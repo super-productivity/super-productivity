@@ -322,10 +322,12 @@ export class ScheduleComponent {
 
   // Calculate context-aware "now" anchored to the first displayed day
   // When viewing a future range, use the start of that range as reference time
-  private _contextNow = computed(() => {
-    // Date.now() is not reactive and computeds cache, so without a time-varying
-    // dependency the reference would freeze at whatever instant this last ran.
-    // Same 2-min tick currentTimeRow and scheduleDays already refresh on.
+  // NOTE: not a computed, as that would cache it for the 2-min refresh tick. While
+  // tracking, scheduleDays rebuilds each second, and an older now would shrink the
+  // tracked task until the next tick, making it flip between split and unsplit.
+  private _contextNow(): number {
+    // Date.now() is not reactive, so without a time-varying dependency scheduleDays
+    // would freeze at whatever instant it last ran while nothing is tracked.
     this.scheduleService.scheduleRefreshTick();
 
     // contextNow anchors dayDates[0] (`startTime = i == 0 ? now` in
@@ -346,7 +348,7 @@ export class ScheduleComponent {
       return Date.now();
     }
     return anchorContextNow(firstDay, Date.now());
-  });
+  }
 
   scheduleDays = computed(() => {
     return this.scheduleService.createScheduleDaysWithContext({
@@ -462,8 +464,7 @@ export class ScheduleComponent {
   }
 
   // Same inputs as scheduleDays for a single day, anchored to the day the same
-  // way _contextNow is. Only the "now" for today's page can differ, by up to
-  // the 2-minute refresh tick that _contextNow is cached for.
+  // way _contextNow is.
   private _createDayPage(
     day: Signal<string | undefined>,
   ): Signal<ScheduleDayPage | undefined> {
