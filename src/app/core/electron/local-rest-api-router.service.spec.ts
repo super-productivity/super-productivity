@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject, of } from 'rxjs';
 import { LocalRestApiRouterService } from './local-rest-api-router.service';
 import { ProjectService } from '../../features/project/project.service';
-import { TagService } from '../../features/tag/tag.service';
 import {
   LOCAL_REST_API_FEATURE_ROUTES,
   LocalRestApiFeatureRoutes,
@@ -17,7 +16,6 @@ describe('LocalRestApiRouterService', () => {
   let isDataLoaded$: BehaviorSubject<boolean>;
   let service: LocalRestApiRouterService;
   let projectServiceMock: jasmine.SpyObj<ProjectService>;
-  let tagServiceMock: jasmine.SpyObj<TagService>;
   let featureRoutes: LocalRestApiFeatureRoutes[];
   let requestHandler: ((payload: LocalRestApiRequestPayload) => void) | null = null;
   let responsePromiseResolve: ((response: LocalRestApiResponsePayload) => void) | null =
@@ -87,10 +85,6 @@ describe('LocalRestApiRouterService', () => {
       list$: of([]),
     });
 
-    tagServiceMock = jasmine.createSpyObj('TagService', [], {
-      tags$: of([]),
-    });
-
     featureRoutes = [];
 
     isDataLoaded$ = new BehaviorSubject<boolean>(true);
@@ -99,7 +93,6 @@ describe('LocalRestApiRouterService', () => {
       providers: [
         LocalRestApiRouterService,
         { provide: ProjectService, useValue: projectServiceMock },
-        { provide: TagService, useValue: tagServiceMock },
         { provide: LOCAL_REST_API_FEATURE_ROUTES, useValue: featureRoutes },
         {
           provide: DataInitStateService,
@@ -190,40 +183,6 @@ describe('LocalRestApiRouterService', () => {
     });
   });
 
-  describe('tag routes', () => {
-    beforeEach(() => {
-      service.init();
-    });
-
-    describe('GET /tags', () => {
-      it('should return all tags', async () => {
-        const tags = [
-          { id: 't1', title: 'Tag 1' },
-          { id: 't2', title: 'Tag 2' },
-        ];
-        Object.defineProperty(tagServiceMock, 'tags$', { get: () => of(tags) });
-
-        const response = await sendRequestAndWait(createRequest('GET', '/tags'));
-
-        expect(response.body.ok).toBe(true);
-      });
-
-      it('should filter tags by query', async () => {
-        const tags = [
-          { id: 't1', title: 'Urgent' },
-          { id: 't2', title: 'Important' },
-        ];
-        Object.defineProperty(tagServiceMock, 'tags$', { get: () => of(tags) });
-
-        const response = await sendRequestAndWait(
-          createRequest('GET', '/tags', { query: { query: 'urgent' } }),
-        );
-
-        expect(response.body.ok).toBe(true);
-      });
-    });
-  });
-
   describe('feature routes', () => {
     beforeEach(() => {
       service.init();
@@ -262,7 +221,7 @@ describe('LocalRestApiRouterService', () => {
       const routes = createFeatureRoutes(undefined);
       featureRoutes.push(routes);
 
-      const response = await sendRequestAndWait(createRequest('GET', '/tags'));
+      const response = await sendRequestAndWait(createRequest('GET', '/projects'));
 
       expect(response.status).toBe(200);
       expect(routes.handle).not.toHaveBeenCalled();
