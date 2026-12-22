@@ -229,6 +229,34 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expect(openList.locator('task')).toBeVisible();
   });
 
+  test('opens the middle task from the details of its sub-subtask without leaving Today', async ({
+    page,
+    workViewPage: workView,
+    taskPage,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await addFamily(client, `R-${p}`, [`M-${p}`, `G-${p}`]);
+    await indent(client, `G-${p}`);
+    for (const name of ['M', 'G']) {
+      await scheduleToday(page, rowOf(client, `${name}-${p}`));
+    }
+    await page.goto('/#/tag/TODAY/tasks');
+    await page.waitForURL(/TODAY/);
+    await expectOutline(client, p, ['M', '  G']);
+
+    await taskPage.openTaskDetail(rowOf(client, `G-${p}`));
+    const panel = page.locator('task-detail-panel');
+    await panel
+      .locator('task-detail-item')
+      .filter({ hasText: `M-${p}` })
+      .click();
+    await expect(panel.locator('task-title').first()).toContainText(`M-${p}`);
+    // R isn't listed on Today, but M is.
+    await expect(page).toHaveURL(/TODAY/);
+  });
+
   test('nests only under a subtask that is listed', async ({
     page,
     workViewPage: workView,

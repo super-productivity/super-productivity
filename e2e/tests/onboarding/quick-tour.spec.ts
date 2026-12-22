@@ -29,7 +29,7 @@ const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
   const input = composer.locator('.main-input');
   await input.fill(title);
   await input.press('Enter');
-  // The first task closes the composer, so the task and its tip show.
+  // The first task closes the composer after a pause, so the task and its tip show.
   await expect(composer).toBeHidden();
 };
 

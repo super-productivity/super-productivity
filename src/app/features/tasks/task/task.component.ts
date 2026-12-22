@@ -227,6 +227,11 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private readonly _issueSyncState = inject(IssueSyncStateService);
+  /** The row this one sits in: for a nested subtask, that of its middle task. */
+  private readonly _parentRow: TaskComponent | null = inject(TaskComponent, {
+    optional: true,
+    skipSelf: true,
+  });
 
   readonly workContextService = inject(WorkContextService);
   readonly layoutService = inject(LayoutService);
@@ -1227,6 +1232,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   addSubTask(): void {
+    if (this.openNestedGroupDraft()) {
+      return;
+    }
     const task = this.task();
     // On a subtask this adds a sibling; in a nested group, one in the same group.
     // The middle task's row opens that input. If it isn't on screen (a collapsed
@@ -1238,6 +1246,19 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       this._taskService.showSubTasks(task.id);
     }
     this._addSubtaskInputService.requestOpen(parentId);
+  }
+
+  /**
+   * Opens the draft of the nested group this row sits in; false if it sits in none.
+   * Asks that very row: the middle task may have another one in the detail panel.
+   */
+  openNestedGroupDraft(): boolean {
+    const middleId = this._nestedTaskService.targetById()[this.task().id];
+    if (!middleId || this._parentRow?.task().id !== middleId) {
+      return false;
+    }
+    this._parentRow._openSubtaskInput();
+    return true;
   }
 
   /**
