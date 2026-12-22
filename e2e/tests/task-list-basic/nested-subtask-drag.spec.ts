@@ -196,6 +196,42 @@ test.describe('Dragging nested subtasks', () => {
       ));
   });
 
+  test('keeps a row in the subtask list where a collapse button covers its edge', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const id = (name: string): string => `${name}-${testPrefix}`;
+    await setUp(client, id);
+    await addFamily(client, id('Q'), ['S'].map(id));
+    await workViewPage.addTask(id('T'));
+
+    // The button of a main task and the one of a nested group.
+    for (const [source, target] of [
+      ['T', 'R'],
+      ['S', 'M'],
+    ]) {
+      const button = rowOf(client, id(target)).locator('.toggle-sub-tasks-btn').first();
+      const list = rowOf(client, id(target)).locator('.task-list-inner').first();
+      await startTaskDrag(page, rowOf(client, id(source)).locator('done-toggle').first());
+      // The button moves as the list makes room for the row, so follow it.
+      for (let i = 0; i < 4; i++) {
+        const listBox = await list.boundingBox();
+        const buttonBox = await button.boundingBox();
+        if (!listBox || !buttonBox) throw new Error('Missing list or collapse button');
+        const halfHeight = buttonBox.height / 2;
+        await page.mouse.move(listBox.x + 3, buttonBox.y + halfHeight, { steps: 15 });
+        await expect(list.locator('.cdk-drag-placeholder')).toHaveCount(1);
+      }
+      await page.mouse.up();
+      await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(
+        0,
+      );
+      await expect(list.locator('task').filter({ hasText: id(source) })).toHaveCount(1);
+    }
+  });
+
   test('promoting an untagged nested child keeps it on the middle task’s tag page', async ({
     page,
     workViewPage,
