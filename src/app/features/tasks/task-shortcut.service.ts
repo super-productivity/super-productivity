@@ -156,9 +156,9 @@ export class TaskShortcutService {
       }
     }
 
-    // All other shortcuts require a focused task
+    // All other shortcuts require a focused task; J and K find one
     if (!focusedTaskId) {
-      return false;
+      return this._focusTaskOnNavigationKey(ev, keys);
     }
 
     // Ctrl+C / Cmd+C: copy the focused task and its sub tasks as a markdown
@@ -411,6 +411,40 @@ export class TaskShortcutService {
     }
 
     return false;
+  }
+
+  /**
+   * After a start, a click on an empty spot or a change of project, no task has
+   * the focus. J and K then return to the one that had it last, else to the
+   * first. The arrow keys keep scrolling the page. While the detail panel is
+   * open they go to its task only, as the panel follows the focused row.
+   */
+  private _focusTaskOnNavigationKey(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
+    if (
+      !checkKeyCombo(ev, keys.selectNextTask) &&
+      !checkKeyCombo(ev, keys.selectPreviousTask)
+    ) {
+      return false;
+    }
+    // A user or plugin binding on the same combo keeps precedence.
+    const otherKeys = { ...keys, selectNextTask: null, selectPreviousTask: null };
+    if (this._isAnyConfiguredCombo(ev, otherKeys)) {
+      return false;
+    }
+    const selectedTaskId = this._taskService.selectedTaskId();
+    if (selectedTaskId) {
+      this._taskService.focusTaskIfPossible(selectedTaskId);
+    } else {
+      this._taskService.focusLastFocusedTask();
+      if (!getDomFocusedTaskId()) {
+        this._taskService.focusFirstTaskIfVisible();
+      }
+    }
+    if (!getDomFocusedTaskId()) {
+      return false;
+    }
+    ev.preventDefault();
+    return true;
   }
 
   private _handleMultiSelectShortcuts(

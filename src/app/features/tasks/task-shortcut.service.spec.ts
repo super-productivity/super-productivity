@@ -97,6 +97,9 @@ describe('TaskShortcutService', () => {
       setCurrentId: jasmine.createSpy('setCurrentId'),
       toggleStartTask: jasmine.createSpy('toggleStartTask'),
       scheduleForTodayById: jasmine.createSpy('scheduleForTodayById'),
+      focusLastFocusedTask: jasmine.createSpy('focusLastFocusedTask'),
+      focusFirstTaskIfVisible: jasmine.createSpy('focusFirstTaskIfVisible'),
+      focusTaskIfPossible: jasmine.createSpy('focusTaskIfPossible'),
       getByIdWithSubTaskData$: jasmine
         .createSpy('getByIdWithSubTaskData$')
         .and.returnValue(of(null)),
@@ -267,6 +270,72 @@ describe('TaskShortcutService', () => {
       stubActiveElement(button);
 
       expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
+    });
+  });
+
+  describe('J and K without a focused task', () => {
+    let row: HTMLElement;
+
+    beforeEach(() => {
+      row = document.createElement('task');
+      row.tabIndex = 0;
+      row.setAttribute('data-task-id', 'some-task');
+      document.body.appendChild(row);
+    });
+
+    afterEach(() => row.remove());
+
+    for (const key of ['j', 'k']) {
+      it(`returns to the last focused task with ${key}`, () => {
+        mockTaskService.focusLastFocusedTask.and.callFake(() => row.focus());
+        const event = createKeyboardEvent(key);
+
+        expect(service.handleTaskShortcuts(event)).toBe(true);
+        expect(event.defaultPrevented).toBe(true);
+        expect(mockTaskService.focusFirstTaskIfVisible).not.toHaveBeenCalled();
+      });
+
+      it(`goes to the first task with ${key} when the last one is gone`, () => {
+        mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+
+        expect(service.handleTaskShortcuts(createKeyboardEvent(key))).toBe(true);
+        expect(mockTaskService.focusLastFocusedTask).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it('leaves the key to others on a page without tasks', () => {
+      const event = createKeyboardEvent('j');
+
+      expect(service.handleTaskShortcuts(event)).toBe(false);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('goes to the task of the open detail panel, and to no other', () => {
+      mockTaskService.selectedTaskId.set('some-task');
+
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
+
+      mockTaskService.focusTaskIfPossible.and.callFake(() => row.focus());
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(true);
+      expect(mockTaskService.focusTaskIfPossible).toHaveBeenCalledWith('some-task');
+      expect(mockTaskService.focusLastFocusedTask).not.toHaveBeenCalled();
+      expect(mockTaskService.focusFirstTaskIfVisible).not.toHaveBeenCalled();
+    });
+
+    it('leaves the key to another shortcut on the same combo', () => {
+      mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+      mockConfigService.cfg.set({
+        keyboard: { ...defaultKeyboardConfig, goToScheduledView: 'J' },
+      });
+
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
+      expect(service.handleTaskShortcuts(createKeyboardEvent('k'))).toBe(true);
+    });
+
+    it('leaves the arrow keys to the page', () => {
+      expect(service.handleTaskShortcuts(createKeyboardEvent('ArrowDown'))).toBe(false);
+      expect(mockTaskService.focusLastFocusedTask).not.toHaveBeenCalled();
+      expect(mockTaskService.focusFirstTaskIfVisible).not.toHaveBeenCalled();
     });
   });
 

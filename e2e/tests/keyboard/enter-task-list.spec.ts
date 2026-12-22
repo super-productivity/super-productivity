@@ -1,0 +1,48 @@
+import { expect, test } from '../../fixtures/test.fixture';
+
+/** Without a focused task, J and K did nothing; W was the only short way in. */
+test('J and K enter the task list, and return to where it was left', async ({
+  page,
+  workViewPage,
+  taskPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask('First entered');
+  await workViewPage.addTask('Second entered');
+  await page.reload();
+  await workViewPage.waitForTaskList();
+
+  const firstTask = taskPage.getAllTasks().first();
+  const secondTask = taskPage.getAllTasks().nth(1);
+  await expect(secondTask).toBeVisible();
+
+  await page.keyboard.press('j');
+  await expect(firstTask).toBeFocused();
+  await page.keyboard.press('j');
+  await expect(secondTask).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(secondTask).not.toBeFocused();
+  await page.keyboard.press('k');
+  await expect(secondTask).toBeFocused();
+});
+
+/** The panel follows the focused row, so another row would replace its task. */
+test('J leaves the detail panel for the row of its task', async ({
+  page,
+  workViewPage,
+  taskPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask('Focused before');
+  await workViewPage.addTask('Shown in the panel');
+  const shownTask = taskPage.getTaskByText('Shown in the panel');
+  await taskPage.getTaskByText('Focused before').focus();
+  await taskPage.openTaskDetail(shownTask);
+  const panel = page.locator('task-detail-panel');
+  await expect(panel.locator(':focus')).toBeVisible();
+
+  await page.keyboard.press('j');
+  await expect(shownTask).toBeFocused();
+  await expect(panel).toContainText('Shown in the panel');
+});
