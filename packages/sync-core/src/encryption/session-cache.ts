@@ -71,11 +71,17 @@ let keyStore: SessionKeyStore | null = null;
 let storeQueue: Promise<unknown> = Promise.resolve();
 
 // Raised by clearSessionKeyCache(), so that a load or derivation that was
-// already running can't bring the dropped keys back.
+// already running can't bring the dropped keys back. A batch that goes on deriving
+// afterwards can still store keys of the old password; they are never used for
+// another one, and the next save replaces them.
 let cacheGeneration = 0;
 
 // The password whose stored keys were looked up last, and that lookup.
 let restored: { passwordHash: string; done: Promise<void> } | null = null;
+
+// After a clear, everything worth restoring is in memory already. Not loading
+// then also keeps encryption from waiting for store calls queued before it.
+let isRestoreNeeded = false;
 
 // A save writes all keys, so one waiting save covers every key derived meanwhile.
 let queuedSave: string | null = null;
@@ -84,6 +90,7 @@ let queuedSave: string | null = null;
 export const setSessionKeyStore = (store: SessionKeyStore | null): void => {
   keyStore = store;
   restored = null;
+  isRestoreNeeded = store !== null;
 };
 
 const enqueueStoreCall = (call: (store: SessionKeyStore) => Promise<void>): void => {
@@ -134,7 +141,7 @@ const ensureStoredKeysRestored = (
   password: string,
   passwordHash: string,
 ): Promise<void> => {
-  if (!keyStore) {
+  if (!isRestoreNeeded) {
     return Promise.resolve();
   }
   if (restored?.passwordHash !== passwordHash) {
@@ -199,7 +206,7 @@ const saveKeys = (password: string, passwordHash: string, generation: number): v
  */
 export const clearSessionKeyCache = (): void => {
   cacheGeneration++;
-  restored = null;
+  isRestoreNeeded = false;
   sessionEncryptKeyCache = null;
   sessionDecryptKeyCache.clear();
   clearLegacyKeyCache();

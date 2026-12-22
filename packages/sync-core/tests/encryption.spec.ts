@@ -637,6 +637,19 @@ describe('encryption', () => {
       expect(keys[0].salt.buffer.byteLength).toBe(16);
     });
 
+    it('does not wait for a stuck store call after a clear', async () => {
+      let release: () => void = () => {};
+      store.save = () => new Promise((resolve) => (release = resolve));
+      await encrypt('x', PASSWORD);
+      await settle();
+      clearSessionKeyCache();
+
+      await expect(encrypt('y', 'different_password')).resolves.toBeTruthy();
+      release();
+      await settle();
+      release();
+    });
+
     it('works without the store when it fails', async () => {
       store.load = () => Promise.reject(new Error('load failed'));
       store.save = () => Promise.reject(new Error('save failed'));

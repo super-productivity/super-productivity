@@ -197,9 +197,10 @@ depends on the fresh IV remaining unique for every encrypted payload; random
 Derived keys (the device's own and up to 100 of other devices' salts) are kept in
 the `sup-sync` IndexedDB database by
 [`session-key-store.ts`](../../src/app/op-log/encryption/session-key-store.ts).
-The encryption password lies in the same database, so they reveal nothing it does
-not. They are dropped by `clearSessionKeyCache()` and ignored when the password
-or the Argon2id parameters no longer match.
+While the encryption password lies in the same database, they reveal nothing it
+does not. They are dropped by `clearSessionKeyCache()`, so call it whenever the
+password is changed or removed, and ignored when the password or the Argon2id
+parameters no longer match.
 
 ### 3. Upload Integration
 

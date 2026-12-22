@@ -81,7 +81,11 @@ test.describe('@supersync derived encryption keys survive a restart (#12730)', (
       clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
       await clientA.sync.setupSuperSync(config);
       clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      await countKeyDerivations(clientB);
+      await restart(clientB);
       await clientB.sync.setupSuperSync(config);
+      // A new device has to derive keys, so the counter works.
+      expect(await getKeyDerivationCount(clientB)).toBeGreaterThan(0);
 
       // Both devices write once and read each other's change, so each knows
       // the key of the other.
@@ -95,7 +99,6 @@ test.describe('@supersync derived encryption keys survive a restart (#12730)', (
       const seqBefore = (await getServerHistory(user.token, 0)).latestSeq;
 
       await countKeyDerivations(clientA);
-      await countKeyDerivations(clientB);
 
       for (const name of ['B start 1', 'B start 2', 'B start 3']) {
         await restart(clientB);
