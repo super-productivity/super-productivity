@@ -13,6 +13,14 @@ export const WEB_OAUTH_CALLBACK_PATH = '/assets/oauth-callback.html';
 export const getWebOAuthCallbackPath = (baseUri: string): string =>
   new URL(WEB_OAUTH_CALLBACK_PATH.slice(1), baseUri).pathname;
 
+/**
+ * Callback of a plugin that ships no Android/iOS client id of its own. Both apps register
+ * it. Microsoft accepts custom schemes only as `scheme://…`, so the `scheme:/…` form that
+ * Google's platform clients need (see `prepareRedirectUri`) doesn't work for them.
+ */
+export const NATIVE_OAUTH_REDIRECT_URI =
+  'com.super-productivity.app://plugin-oauth-callback';
+
 export interface RedirectUriPlatform {
   isElectron: boolean;
   isNative: boolean;
@@ -58,6 +66,9 @@ export const validateOAuthRedirectUri = (
   }
 
   if (platform.isNative) {
+    if (redirectUri === NATIVE_OAUTH_REDIRECT_URI) {
+      return;
+    }
     // A native OAuth callback must use the app's fixed custom scheme, so a plugin-supplied
     // redirectUri override is meaningless here. Reject outright — an allowlist of one value
     // that the user can't usefully set — which also closes the incomplete-scheme-check (no
