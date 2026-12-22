@@ -9,7 +9,6 @@ import {
   verifyLoginMagicLink,
   registerWithMagicLink,
   getJwtSecret,
-  JWT_EXPIRY,
 } from './auth';
 import {
   generateRegistrationOptions,
@@ -475,7 +474,6 @@ export const apiRoutes = async (
         const token = jwt.sign(
           { userId: userInfo.userId, email: userInfo.email, tokenVersion },
           getJwtSecret(),
-          { expiresIn: JWT_EXPIRY },
         );
 
         return reply.send({
