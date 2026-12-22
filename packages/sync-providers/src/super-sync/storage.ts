@@ -2,7 +2,7 @@
  * Narrow storage port for SuperSync's `lastServerSeq` state.
  *
  * Each method takes a host-computed key (the package owns the prefix
- * + hashing logic; see `SuperSyncProvider._getServerSeqKey`). Sync
+ * + hashing logic; see `SuperSyncProvider._getServerSeqKeys`). Sync
  * because `localStorage` (the typical app-side backing) is sync; if a
  * host needs async, change the return types and the provider can
  * `await`.
