@@ -579,7 +579,7 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('offers no subtask where a link chain makes nesting impossible', fakeAsync(() => {
+    it('offers no subtask where a link cycle makes nesting impossible', fakeAsync(() => {
       spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
       openMenu({ parentId: 'parent-1' });
 
