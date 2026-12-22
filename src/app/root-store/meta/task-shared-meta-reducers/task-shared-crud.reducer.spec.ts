@@ -3599,6 +3599,19 @@ describe('taskSharedCrudMetaReducer', () => {
         expect(parent.timeSpentOnDay).toEqual({ [day]: 15 });
         expect(parent.timeEstimate).toBe(20);
       });
+
+      it('should add the time to a parent that was emptied without keeping it', () => {
+        // Another device deleted or moved the other subtask before the undo arrived.
+        const parent = restoreInto(
+          withTime('parent', 0, { subTaskIds: [], timeEstimate: 0 }),
+          [],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(10);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 10 });
+        expect(parent.timeEstimate).toBe(20);
+      });
     });
 
     it('should restore subtask and parent relationship', () => {

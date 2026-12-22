@@ -53,8 +53,8 @@ export const setTaskEstimate = (
     [name, timeEstimate] as const,
   );
 
-/** Deletes the subtask with the keyboard, then clicks Undo in the message. */
-export const deleteSubtaskAndUndo = async (
+/** Deletes the subtask with the keyboard. */
+export const deleteSubtask = async (
   client: Pick<SimulatedE2EClient, 'page'>,
   name: string,
 ): Promise<void> => {
@@ -66,12 +66,20 @@ export const deleteSubtaskAndUndo = async (
     .getByRole('button', { name: 'Delete', exact: true })
     .click();
   await expect(subtask).toHaveCount(0);
+};
+
+/** Deletes the subtask, then clicks Undo in the message. */
+export const deleteSubtaskAndUndo = async (
+  client: Pick<SimulatedE2EClient, 'page'>,
+  name: string,
+): Promise<void> => {
+  await deleteSubtask(client, name);
   // Other messages have an action too, such as the storage warning at startup.
   await client.page
     .locator('snack-custom')
     .getByRole('button', { name: 'Undo', exact: true })
     .click();
-  await expect(subtask).toHaveCount(1);
+  await expect(getSubtaskElement(client, name)).toHaveCount(1);
 };
 
 /** Today as the app stores it (YYYY-MM-DD). */

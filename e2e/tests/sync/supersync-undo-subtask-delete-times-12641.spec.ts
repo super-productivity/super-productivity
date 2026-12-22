@@ -3,6 +3,7 @@ import {
   closeClient,
   createSimulatedClient,
   createTestUser,
+  getSubtaskElement,
   getSuperSyncConfig,
   getTaskElement,
   recordTaskTimeDelta,
@@ -11,6 +12,7 @@ import {
 } from '../../utils/supersync-helpers';
 import { blockBackgroundSync } from '../../utils/time-preserving-resolution-helpers';
 import {
+  deleteSubtask,
   deleteSubtaskAndUndo,
   readDay,
   readTaskTimes,
@@ -22,11 +24,17 @@ import { waitForAppReady } from '../../utils/waits';
 const TRACKED = 60_000;
 const ESTIMATE = 600_000;
 
-// For the undoing device the subtask was the last one, so its time was copied to
-// the parent. For the other device it was not, so its delete took the time off.
-test.describe('@supersync Undo a subtask delete while another device adds one (#12641)', () => {
-  for (const isUndoFirst of [true, false]) {
-    test(`the main task's time and estimate match everywhere (${isUndoFirst ? 'undoing' : 'adding'} device first)`, async ({
+// The devices disagree on whether the undone subtask was the only one.
+// - adds: it was for the undoing device, so its time was copied to the parent. It
+//   was not for the other device, so there the delete took the time off.
+// - deletes: it was not for the undoing device, so the delete copies no time. The
+//   other device has no subtask left when the undo arrives.
+const CASES = (['adds', 'deletes'] as const).flatMap((change) =>
+  [true, false].map((isUndoFirst) => ({ change, isUndoFirst })),
+);
+test.describe('@supersync Undo a subtask delete while another device changes the siblings (#12641)', () => {
+  for (const { change, isUndoFirst } of CASES) {
+    test(`the main task's time and estimate match everywhere (other device ${change} one, ${isUndoFirst ? 'undoing' : 'other'} device first)`, async ({
       browser,
       baseURL,
       testRunId,
@@ -54,6 +62,9 @@ test.describe('@supersync Undo a subtask delete while another device adds one (#
         const day = await readDay(a.page);
         await recordTaskTimeDelta(a, old, day, TRACKED);
         await setTaskEstimate(a.page, old, ESTIMATE);
+        if (change === 'deletes') {
+          await a.workView.addSubTask(getTaskElement(a, parent).first(), other);
+        }
         await a.sync.syncAndWait();
         const b = await join('B');
         await b.sync.syncAndWait();
@@ -70,7 +81,11 @@ test.describe('@supersync Undo a subtask delete while another device adds one (#
 
         // Neither device has synced the other's change.
         await deleteSubtaskAndUndo(a, old);
-        await b.workView.addSubTask(getTaskElement(b, parent).first(), other);
+        if (change === 'adds') {
+          await b.workView.addSubTask(getTaskElement(b, parent).first(), other);
+        } else {
+          await deleteSubtask(b, other);
+        }
 
         for (let round = 0; round < 2; round++) {
           for (const client of isUndoFirst ? [a, b] : [b, a]) {
@@ -86,7 +101,10 @@ test.describe('@supersync Undo a subtask delete while another device adds one (#
               await page.reload();
               await waitForAppReady(page);
             }
-            await waitForTask(page, other);
+            await waitForTask(page, old);
+            await expect(getSubtaskElement({ page }, other)).toHaveCount(
+              change === 'adds' ? 1 : 0,
+            );
             expect(
               await readTaskTimes(page, parent),
               `${clientName}, reloaded: ${isReloaded}`,

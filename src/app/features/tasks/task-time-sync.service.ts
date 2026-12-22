@@ -133,7 +133,7 @@ export class TaskTimeSyncService {
           attached.push({ childId: taskId, inherits: false, recalculates: true });
         }
       } else if (candidate.type === TaskSharedActions.restoreDeletedTask.type) {
-        // Undoing a subtask delete keeps the time of a parent without other
+        // Undoing a subtask delete never lowers the time of a parent that had no
         // subtasks.
         const { parentContext, deletedTaskEntities } = candidate as ReturnType<
           typeof TaskSharedActions.restoreDeletedTask

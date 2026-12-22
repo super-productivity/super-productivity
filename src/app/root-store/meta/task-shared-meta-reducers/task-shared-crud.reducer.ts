@@ -17,10 +17,10 @@ import {
 } from '../../../features/tasks/store/task.reducer';
 import {
   deleteTaskHelper,
+  moveParentTimeWithSubTasks,
   removeTaskFromParentSideEffects,
   reCalcTimeEstimateForParentIfParent,
   reCalcTimesForParentIfParent,
-  reCalcTimeSpentForParentIfParent,
   updateDoneOnForTask,
   updateTimeEstimateForTask,
   updateTimeSpentForTask,
@@ -706,12 +706,13 @@ const handleRestoreDeletedTask = (
         updatedState[TASK_FEATURE_NAME],
       );
       taskState = reCalcTimeEstimateForParentIfParent(parent.id, taskState);
-      // Deleting the last subtask left its time on the parent, so without other
-      // subtasks the total is already right. A sum would also drop time that
-      // another device tracked on the parent before it received the undo.
-      if (currentSubTaskIds.some((id) => !restoredTaskIds.includes(id))) {
-        taskState = reCalcTimeSpentForParentIfParent(parent.id, taskState);
-      }
+      // Not a plain sum: deleting the last subtask left its time on the parent,
+      // and another device may have tracked more there before the undo arrived.
+      taskState = moveParentTimeWithSubTasks(
+        parent.id,
+        updatedState[TASK_FEATURE_NAME],
+        taskState,
+      );
       updatedState = { ...updatedState, [TASK_FEATURE_NAME]: taskState };
     }
   }
