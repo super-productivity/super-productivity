@@ -12,7 +12,13 @@ import {
 } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
+import { BodyClass } from '../../../../app.constants';
 import { T } from '../../../../t.const';
+import {
+  ANI_ENTER_TIMING_,
+  TRANSITION_DURATION_S,
+  TRANSITION_DURATION_XS,
+} from '../../../../ui/animations/animation.const';
 import { TaskPriorityIndicatorComponent } from '../../task-priority-indicator/task-priority-indicator.component';
 import { ADD_TASK_BAR_FIELDS, AddTaskBarChoice } from '../add-task-bar.const';
 import { AddTaskBarPanelService } from '../add-task-bar-panel.service';
@@ -53,13 +59,38 @@ export class AddTaskBarPanelComponent {
     ].filter(({ choices }) => choices.length);
   });
 
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly _panelEl = viewChild<ElementRef<HTMLElement>>('panelEl');
   private readonly _buttons = viewChildren<ElementRef<HTMLButtonElement>>('choiceEl');
+  private _height = 0;
+  private _glide?: Animation;
 
-  // In a list or column, the bar can be at the lower end of what is visible
-  private readonly _showPanelEffect = afterRenderEffect(() =>
-    this._panelEl()?.nativeElement.scrollIntoView({ block: 'nearest' }),
-  );
+  // The choices come and go at once. Only the edge of the bar glides to its new place.
+  private readonly _heightEffect = afterRenderEffect(() => {
+    this.groups();
+    const panelEl = this._panelEl()?.nativeElement;
+    const height = panelEl?.offsetHeight ?? 0;
+    if (height === this._height) {
+      return;
+    }
+    const isGliding = this._glide?.playState === 'running';
+    const from = isGliding ? this._host.offsetHeight : this._height;
+    this._glide?.cancel();
+    this._height = height;
+
+    // In a list or column, the bar can be at the lower end of what is visible. A
+    // glide would undo the scrolling there, as the list starts shorter again.
+    const { top } = this._host.getBoundingClientRect();
+    panelEl?.scrollIntoView({ block: 'nearest' });
+    if (this._host.getBoundingClientRect().top === top && !this._isMotionReduced()) {
+      // Closing is quicker, as it leaves an empty space behind
+      const duration = height > from ? TRANSITION_DURATION_S : TRANSITION_DURATION_XS;
+      this._glide = this._host.animate(
+        [{ height: `${from}px` }, { height: `${height}px` }],
+        { duration: parseFloat(duration), easing: ANI_ENTER_TIMING_ },
+      );
+    }
+  });
 
   // Arrow keys can move the mark out of a long list's visible part
   private readonly _scrollToMarkEffect = afterRenderEffect(() => {
@@ -92,6 +123,13 @@ export class AddTaskBarPanelComponent {
       event.preventDefault();
       next.focus();
     }
+  }
+
+  private _isMotionReduced(): boolean {
+    return (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.body.classList.contains(BodyClass.isDisableAnimations)
+    );
   }
 
   private _getButtons(): HTMLButtonElement[] {

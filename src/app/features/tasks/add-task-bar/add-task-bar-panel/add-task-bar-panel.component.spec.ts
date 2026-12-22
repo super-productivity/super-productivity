@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { BodyClass } from '../../../../app.constants';
 import { AddTaskBarPanelService } from '../add-task-bar-panel.service';
 import { AddTaskBarStateService } from '../add-task-bar-state.service';
 import { AddTaskBarChoice } from '../add-task-bar.const';
@@ -97,16 +98,64 @@ describe('AddTaskBarPanelComponent', () => {
     expect(ids).toEqual(['add-task-bar-choice-repeat', 'add-task-bar-choice-NOTE']);
   });
 
-  it('comes into view once it opens, for a bar at the end of a list', () => {
+  it('comes into view when it opens or grows, for a bar at the end of a list', () => {
     const scrolled: Element[] = [];
     spyOn(Element.prototype, 'scrollIntoView').and.callFake(function (this: Element) {
       scrolled.push(this);
     });
-    panel.toggle('due');
-    fixture.detectChanges();
     panel.toggle('tags');
     fixture.detectChanges();
-    expect(scrolled).toEqual([fixture.nativeElement.querySelector('.panel')]);
+    panel.toggle('due');
+    fixture.detectChanges();
+    const panelEl = fixture.nativeElement.querySelector('.panel');
+    expect(scrolled).toEqual([panelEl, panelEl]);
+  });
+
+  describe('glide to a new height', () => {
+    const getGlide = (): { from: number; to: number } | undefined => {
+      const [glide] = (fixture.nativeElement as HTMLElement).getAnimations();
+      const heights = (glide?.effect as KeyframeEffect | undefined)
+        ?.getKeyframes()
+        .map(({ height }) => parseFloat(height as string));
+      return heights && { from: heights[0], to: heights[1] };
+    };
+
+    it('starts where the edge is, also in the middle of another glide', () => {
+      panel.toggle('due');
+      fixture.detectChanges();
+      const { offsetHeight } = fixture.nativeElement.querySelector('.panel');
+      expect(getGlide()).toEqual({ from: 0, to: offsetHeight });
+      // The choices are all there, only the edge is not
+      expect(getChoice(TOMORROW).offsetHeight).toBeGreaterThan(0);
+
+      fixture.nativeElement.getAnimations()[0].currentTime = 20;
+      panel.close();
+      fixture.detectChanges();
+      const glide = getGlide()!;
+      expect(glide.from).toBeGreaterThan(0);
+      expect(glide.from).toBeLessThan(offsetHeight);
+      expect(glide.to).toBe(0);
+    });
+
+    it('is left out with animations turned off', () => {
+      document.body.classList.add(BodyClass.isDisableAnimations);
+      panel.toggle('due');
+      fixture.detectChanges();
+      expect(getGlide()).toBeUndefined();
+      document.body.classList.remove(BodyClass.isDisableAnimations);
+    });
+
+    it('is left out where the list has to scroll for the panel', () => {
+      const list = document.createElement('div');
+      list.style.cssText = 'height: 150px; overflow: auto; padding-top: 140px';
+      document.body.append(list);
+      list.append(fixture.nativeElement);
+      panel.toggle('due');
+      fixture.detectChanges();
+      expect(list.scrollTop).toBeGreaterThan(0);
+      expect(getGlide()).toBeUndefined();
+      list.remove();
+    });
   });
 
   it('leaves the focus in the title when pressed with a pointer', () => {
