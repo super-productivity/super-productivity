@@ -2594,6 +2594,37 @@ describe('SyncWrapperService', () => {
         expect(result).toBe(SyncStatus.InSync);
       });
 
+      for (const [choice, isMarked] of [
+        ['USE_LOCAL', true],
+        ['USE_REMOTE', true],
+        [undefined, false],
+      ] as const) {
+        it(`${isMarked ? 'ends' : 'keeps'} the provider switch on ${choice ?? 'cancel'} (#12690)`, async () => {
+          mockProviderManager.getLastSyncedProviderId.and.returnValue(
+            SyncProviderId.WebDAV,
+          );
+          mockProviderManager.getActiveProvider.and.returnValue({
+            id: SyncProviderId.SuperSync,
+          } as any);
+          mockSyncService.downloadRemoteOps.and.rejectWith(
+            new LocalDataConflictError(0, null, undefined, null),
+          );
+          mockMatDialog.open.and.returnValue({ afterClosed: () => of(choice) } as any);
+          mockSyncService.forceUploadLocalState = jasmine
+            .createSpy('forceUploadLocalState')
+            .and.resolveTo({ hasUnresolvedOps: false });
+          mockSyncService.forceDownloadRemoteState = jasmine
+            .createSpy('forceDownloadRemoteState')
+            .and.resolveTo();
+
+          await service.sync();
+
+          expect(mockProviderManager.setLastSyncedProviderId.calls.allArgs()).toEqual(
+            isMarked ? [[SyncProviderId.SuperSync]] : [],
+          );
+        });
+      }
+
       it('should return HANDLED_ERROR when user cancels conflict dialog', async () => {
         const conflictError = new LocalDataConflictError(
           2,

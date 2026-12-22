@@ -1430,6 +1430,30 @@ describe('OperationLogSyncService', () => {
         expect(downloadServiceSpy.downloadRemoteOps).toHaveBeenCalled();
       });
 
+      it('should ask on a return to a known account even without new remote ops (#12690)', async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [],
+          needsFullStateUpload: false,
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 5,
+        });
+        const provider = {
+          providerMode: 'superSyncOps',
+          getLastServerSeq: () => Promise.resolve(5),
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        };
+
+        await expectAsync(
+          service.downloadRemoteOps(provider as unknown as OperationSyncCapable, {
+            forceFromSeq0: true,
+          }),
+        ).toBeRejectedWithError(LocalDataConflictError);
+
+        expect(provider.setLastServerSeq).not.toHaveBeenCalled();
+      });
+
       it('should redo the raw rebuild when a prior USE_REMOTE replay was interrupted', async () => {
         // The normal download path excludes this client's own ops server-side,
         // so resuming an interrupted rebuild through it would silently lose them.

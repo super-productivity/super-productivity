@@ -170,6 +170,13 @@ export class ImmediateUploadService implements OnDestroy {
       return false;
     }
 
+    // After a provider switch, wait for the full sync: the user may have to
+    // choose which side to keep first (#12690).
+    const lastSyncedProviderId = this._providerManager.getLastSyncedProviderId();
+    if (lastSyncedProviderId !== null && lastSyncedProviderId !== provider.id) {
+      return false;
+    }
+
     return true;
   }
 

@@ -1353,8 +1353,7 @@ export class SyncWrapperService {
         // this flow's own writes pass the fence; only a FURTHER config change
         // (e.g. provider switch mid-force-upload) aborts it. The delegate
         // fences the coordinator's provider I/O; its local writes are not
-        // threaded — shortcut: flag+guard exclusion covers them, epoch
-        // threading through SyncImportConflictCoordinator is the upgrade path.
+        // threaded: flag+guard exclusion covers them.
         const fenceEpoch = this._providerManager.syncEpoch;
         const rawProvider = this._providerManager.getActiveProvider();
         const syncCapableProvider = await this._wrappedProvider.getOperationSyncCapable(
@@ -1371,6 +1370,7 @@ export class SyncWrapperService {
 
         const forceUploadResult =
           await this._opLogSyncService.forceUploadLocalState(syncCapableProvider);
+        this._providerManager.setLastSyncedProviderId(rawProvider!.id);
         this._providerManager.setSyncStatus(
           forceUploadResult.hasUnresolvedOps ? 'UNKNOWN_OR_CHANGED' : 'IN_SYNC',
         );
@@ -1597,8 +1597,6 @@ export class SyncWrapperService {
           this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
           return 'HANDLED_ERROR';
         }
-        this._providerManager.setSyncStatus('IN_SYNC');
-        return SyncStatus.InSync;
       } else if (resolution === 'USE_REMOTE') {
         // Read the validation latch after the forced download (#7330).
         SyncLog.log(
@@ -1613,14 +1611,16 @@ export class SyncWrapperService {
           this._providerManager.setSyncStatus('ERROR');
           return 'HANDLED_ERROR';
         }
-        this._providerManager.setSyncStatus('IN_SYNC');
-        return SyncStatus.InSync;
       } else {
         this._snackService.open({
           msg: T.F.SYNC.S.LOCAL_DATA_REPLACE_CANCELLED,
         });
         return 'HANDLED_ERROR';
       }
+      // Both sides are equal now, so the next sync is no provider switch (#12690).
+      this._providerManager.setLastSyncedProviderId(rawProvider!.id);
+      this._providerManager.setSyncStatus('IN_SYNC');
+      return SyncStatus.InSync;
     } catch (resolutionError) {
       if (resolutionError instanceof FileSyncTargetChangedError) {
         // Target switched during USE_LOCAL force upload; the guarded write was
