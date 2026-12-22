@@ -57,6 +57,7 @@ export const KEYBOARD_SETTINGS_FORM_CFG: ConfigFormSection<KeyboardConfig> = {
       T.GCF.KEYBOARD.TOGGLE_TASK_VIEW_CUSTOMIZER_PANEL,
     ),
     kbField('toggleIssuePanel', T.GCF.KEYBOARD.TOGGLE_ISSUE_PANEL),
+    kbField('toggleScheduleDayPanel', T.GCF.KEYBOARD.TOGGLE_SCHEDULE_DAY_PANEL),
     kbField('showSearchBar', T.GCF.KEYBOARD.SHOW_SEARCH_BAR),
     kbField('showHelp', T.GCF.KEYBOARD.SHOW_HELP),
     kbField('toggleBacklog', T.GCF.KEYBOARD.TOGGLE_BACKLOG),
