@@ -151,8 +151,8 @@ sessions have the same scope and lifetime.
 There is deliberately no end date (#12728). The app keeps one token for good and
 no released version can renew it, so an end date stops sync on every device.
 Tokens issued before this change carry a 365-day `exp`, which the server
-ignores. It still honours a shorter one, so the 7-day tokens issued before
-February 2026 stay expired. The price is that a leaked token works until the
+ignores. It still honours a shorter one, so the 7-day tokens issued until
+mid-February 2026 stay expired. The price is that a leaked token works until the
 user picks "Sign out other devices" in the app, recovers the passkey or deletes
 the account. End-to-end encryption keeps the tasks unreadable to its holder, but
 the token can delete the data on the server.

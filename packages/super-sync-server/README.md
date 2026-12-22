@@ -628,10 +628,10 @@ same and adds the labels.
 
 **Your proxy must keep query strings and the `Referer` header out of its
 logs.** Released apps open the live-update WebSocket as
-`/api/sync/ws?token=<JWT>`, and that token gives full sync access until it is revoked ("Sign out other devices"
-in the app).
-Until every app in use sends a short-lived ticket there instead (#12471), these
-tokens keep arriving in URLs. Most proxies log the full URL by default (nginx's
+`/api/sync/ws?token=<JWT>`, and that token gives full sync access until
+it is revoked ("Sign out other devices" in the app). Until every app in use
+sends a short-lived ticket there instead (#12471), these tokens keep arriving in
+URLs. Most proxies log the full URL by default (nginx's
 `combined` format, Nginx Proxy Manager, HAProxy's `httplog`, Traefik's access
 log once turned on), so a default setup writes these tokens to disk. The
 bundled Caddy has always replaced the query string in its logs (#8343).

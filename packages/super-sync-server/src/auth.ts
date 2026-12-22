@@ -17,8 +17,8 @@ const MIN_JWT_SECRET_LENGTH = 32;
 // Account tokens have no end date, regardless of authentication method: a device
 // keeps its token for good and no released app can renew it, so an end date
 // stops its sync (#12728). Raising the account's `tokenVersion` revokes them.
-// Tokens signed before that carry a 365-day `exp`, which is ignored. The 7-day
-// ones from before February 2026 are long dead and must not come back to life.
+// Tokens signed before that carry a 365-day `exp`, which is ignored. Shorter
+// ones (last issued in mid-February 2026) are long dead and must stay so.
 const IGNORED_EXPIRY_LIFETIME_S = 365 * 24 * 60 * 60;
 
 export const VERIFICATION_TOKEN_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours

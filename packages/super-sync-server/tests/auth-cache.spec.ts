@@ -204,7 +204,7 @@ describe('auth verification cache', () => {
       ).resolves.toEqual({ valid: false, reason: 'Invalid token' });
     });
 
-    it('does not revive a 7-day token from before February 2026', async () => {
+    it('does not revive an old 7-day token', async () => {
       await expect(verifyToken(createExpiredToken(7, 1))).resolves.toEqual({
         valid: false,
         reason: 'Token expired. Please log in again to get a new token.',
