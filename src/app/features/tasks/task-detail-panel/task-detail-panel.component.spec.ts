@@ -795,26 +795,19 @@ describe('TaskDetailPanelComponent', () => {
       expect(fixture.nativeElement.textContent).not.toContain('Root');
     });
 
-    it('opens the middle task after switching to the stored parent context', async () => {
-      componentRef.setInput('task', { ...MOCK_TASK, id: 'G', parentId: 'R' });
+    it('opens the middle task, and the stored parent for a plain subtask', async () => {
+      for (const [id, shownParentId] of [
+        ['G', 'M'],
+        ['S', 'R'],
+      ]) {
+        componentRef.setInput('task', { ...MOCK_TASK, id, parentId: 'R' });
 
-      await component.openParent();
+        await component.openParent();
 
-      expect(
-        mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
-      ).toHaveBeenCalledBefore(mockTaskService.setSelectedId);
-      expect(mockTaskService.setSelectedId).toHaveBeenCalledWith('M');
-    });
-
-    it('opens only the stored parent for a plain subtask', async () => {
-      componentRef.setInput('task', { ...MOCK_TASK, id: 'S', parentId: 'R' });
-
-      await component.openParent();
-
-      expect(
-        mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
-      ).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'S' }));
-      expect(mockTaskService.setSelectedId).not.toHaveBeenCalled();
+        expect(
+          mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
+        ).toHaveBeenCalledWith(jasmine.objectContaining({ id }), shownParentId);
+      }
     });
   });
 

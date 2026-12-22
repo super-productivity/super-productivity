@@ -967,14 +967,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   }
 
   async openParent(): Promise<void> {
-    // Read before switching: selecting the stored parent replaces this panel's task.
-    const middleId = this._nestedTaskService.targetById()[this.task().id];
-    await this.taskService.setSelectedIdToParentAndSwitchContextIfNecessary(this.task());
-    // The middle task lives in the stored parent's context, so the switch above
-    // already brought its row into view.
-    if (middleId) {
-      this.taskService.setSelectedId(middleId);
-    }
+    await this.taskService.setSelectedIdToParentAndSwitchContextIfNecessary(
+      this.task(),
+      this.displayParentId(),
+    );
   }
 
   editCompleted(): void {
