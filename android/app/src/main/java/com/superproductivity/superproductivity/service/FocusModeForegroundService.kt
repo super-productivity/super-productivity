@@ -228,11 +228,14 @@ class FocusModeForegroundService : Service() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, wakeUpIntent)
             } else {
-                // Exact without the "Alarms & reminders" permission, which new
-                // installs lack; the permission-free setAndAllowWhileIdle can be
-                // minutes late, too much for a break. Only Doze, which needs a
-                // long time without use or motion, can still delay this one.
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, TAG, wakeUpListener, handler)
+                // Without the "Alarms & reminders" permission, which new installs
+                // lack. This one can be minutes late, but works in Doze.
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, wakeUpIntent)
+                // Exact, but Doze can hold it back. Android 12 and 13 want the
+                // permission for it too. Whichever comes second finds nothing to do.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, TAG, wakeUpListener, handler)
+                }
             }
         } catch (e: RuntimeException) {
             Log.e(TAG, "Failed to schedule the countdown end alarm", e)

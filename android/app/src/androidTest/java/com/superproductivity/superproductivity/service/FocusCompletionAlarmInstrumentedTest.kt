@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
@@ -80,14 +81,17 @@ class FocusCompletionAlarmInstrumentedTest {
      */
     @Test
     fun breakThatEndsWhileThePhoneSleepsRingsTheAlarm() {
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        // The service uses other alarms with the "Alarms & reminders" permission,
+        // which a new install lacks from Android 14 on.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            assertFalse("needs a fresh install", alarmManager.canScheduleExactAlarms())
+        }
         assertBreakRingsAfterSleep()
 
-        // The service uses another kind of alarm with the "Alarms & reminders"
-        // permission, which a new install lacks. Granted last and kept: taking
-        // it away again kills the app.
+        // Granted last and kept: taking it away again kills the app.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             shell("appops set ${context.packageName} SCHEDULE_EXACT_ALARM allow")
-            val alarmManager = context.getSystemService(AlarmManager::class.java)
             waitUntil { alarmManager.canScheduleExactAlarms() }
             waitUntil { !FocusModeForegroundService.isRunning }
             FocusModeNotificationHelper.cancelCompletionNotification(context)
