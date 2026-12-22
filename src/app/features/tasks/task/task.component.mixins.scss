@@ -14,7 +14,9 @@
 }
 
 @mixin isDoneForFirstLine($direct-parent-only-sel: false) {
-  :host.isDone .inner-wrapper > .first-line & {
+  // On the line itself, not `:host.isDone`: that also matches the lines of open
+  // subtasks nested inside a finished task.
+  .first-line.isDone & {
     @content;
   }
 }

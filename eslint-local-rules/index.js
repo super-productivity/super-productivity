@@ -14,4 +14,5 @@ module.exports = {
   'no-user-content-in-logs': require('./rules/no-user-content-in-logs'),
   'no-calendar-today': require('./rules/no-calendar-today'),
   'no-sibling-feature-ui': require('./rules/no-sibling-feature-ui'),
+  'require-ime-check': require('./rules/require-ime-check'),
 };

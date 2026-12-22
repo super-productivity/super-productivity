@@ -406,6 +406,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
+    // eslint-disable-next-line local-rules/require-ime-check -- only for the focused card
     if (event.key === 'Enter') {
       this._taskService.setSelectedId(this.task().id);
       event.preventDefault();

@@ -470,6 +470,19 @@ module.exports = tseslint.config(
     },
   },
 
+  // An Enter that confirms a Japanese or Chinese word must not end the text field
+  // it is typed in: ask isImeKeyEvent() first. Templates are covered below.
+  {
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts', 'src/app/util/is-ime-key-event.ts'],
+    plugins: {
+      'local-rules': localRules,
+    },
+    rules: {
+      'local-rules/require-ime-check': 'error',
+    },
+  },
+
   // Service size cap (AGENTS.md → Project rules): no service may exceed 1200
   // lines. 'error' so a new service crossing the cap fails CI on the PR that
   // introduces it — 'warn' would be inert, since `ng lint` defaults to
@@ -506,6 +519,18 @@ module.exports = tseslint.config(
       '@angular-eslint/template/no-negated-async': 'off',
       '@angular-eslint/template/no-positive-tabindex': 'error',
       'prettier/prettier': 'error',
+      // The template half of local-rules/require-ime-check: the `.enter` shorthand
+      // also fires for the Enter that confirms a Japanese or Chinese word. Email,
+      // URL, password, numeric and readonly fields hold no such text.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Element[name=/^(input|textarea)$/]:not(:has(> TextAttribute[name="type"][value=/^(email|url|password|number)$/])):not(:has(> TextAttribute[name="readonly"])):not(:has(> TextAttribute[name="inputmode"][value="numeric"])):has(> BoundEvent[name=/^key(down|up|press)\\..*enter$/])',
+          message:
+            'On a text field, use (keydown)="handler($event)" and check isImeKeyEvent() (src/app/util/is-ime-key-event.ts) there. If no such text can be typed here, disable this line and say why.',
+        },
+      ],
     },
   },
 );

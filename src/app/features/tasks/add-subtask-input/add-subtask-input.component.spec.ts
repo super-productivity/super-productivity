@@ -262,7 +262,25 @@ describe('AddSubtaskInputComponent', () => {
     Object.defineProperty(composingEvent, 'isComposing', { value: true });
     getInput().dispatchEvent(composingEvent);
 
+    // Safari ends the composition first: only the key code is left.
+    getInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }),
+    );
+
     expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft on an Escape that cancels an IME candidate', () => {
+    const closeSpy = jasmine.createSpy('closed');
+    component.closed.subscribe(closeSpy);
+    setInputValue('New subtask');
+
+    getInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }),
+    );
+
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(getInput().value).toBe('New subtask');
   });
 
   describe('commit on blur — touch only (#8791)', () => {
