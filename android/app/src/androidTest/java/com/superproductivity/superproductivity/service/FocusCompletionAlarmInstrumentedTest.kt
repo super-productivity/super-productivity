@@ -1,6 +1,7 @@
 package com.superproductivity.superproductivity.service
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
@@ -79,6 +80,24 @@ class FocusCompletionAlarmInstrumentedTest {
      */
     @Test
     fun breakThatEndsWhileThePhoneSleepsRingsTheAlarm() {
+        assertBreakRingsAfterSleep()
+
+        // The service uses another kind of alarm with the "Alarms & reminders"
+        // permission, which a new install lacks. Granted last and kept: taking
+        // it away again kills the app.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            shell("appops set ${context.packageName} SCHEDULE_EXACT_ALARM allow")
+            val alarmManager = context.getSystemService(AlarmManager::class.java)
+            waitUntil { alarmManager.canScheduleExactAlarms() }
+            waitUntil { !FocusModeForegroundService.isRunning }
+            FocusModeNotificationHelper.cancelCompletionNotification(context)
+            waitUntil { activeCompletionNotification() == null }
+
+            assertBreakRingsAfterSleep()
+        }
+    }
+
+    private fun assertBreakRingsAfterSleep() {
         startFocus(isBreak = true, remainingMs = NEXT_SESSION_MS)
         waitUntil { FocusModeForegroundService.isRunning }
         instrumentation.waitForIdleSync()
@@ -98,10 +117,14 @@ class FocusCompletionAlarmInstrumentedTest {
     }
 
     private fun setClock(timeMs: Long) {
-        val output = instrumentation.uiAutomation.executeShellCommand("cmd alarm set-time $timeMs")
+        shell("cmd alarm set-time $timeMs")
+        check(System.currentTimeMillis() in timeMs..timeMs + TIMEOUT_MS) { "the clock did not move" }
+    }
+
+    private fun shell(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
         // Reading to the end waits for the command to finish.
         ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
-        check(System.currentTimeMillis() in timeMs..timeMs + TIMEOUT_MS) { "the clock did not move" }
     }
 
     private fun assertNextSessionKeepsAlarm(endedIsBreak: Boolean, expectedTitle: String) {
