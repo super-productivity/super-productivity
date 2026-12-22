@@ -137,8 +137,7 @@ test.describe('First-run onboarding', () => {
     await page.keyboard.type('Do laundry');
     await page.keyboard.press('Enter');
 
-    await expect(page.locator('task')).toHaveCount(2);
-    await expect(page.locator('task').filter({ hasText: 'Do laundry' })).toBeVisible();
+    await expect(page.locator('task task-title')).toHaveText(['Do laundry', 'Buy milk']);
     await expect(page.locator('task.isDone')).toHaveCount(0);
     await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     await expect(composer).toBeVisible();
