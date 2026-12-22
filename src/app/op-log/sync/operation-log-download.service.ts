@@ -363,12 +363,10 @@ export class OperationLogDownloadService implements OnDestroy {
       // gate is an allowlist: a future provider mode must opt in explicitly
       // rather than inherit a filter nobody reasoned about for it.
       // Keyed on the CALLER'S intent, never on `forceFromSeq0` alone: that flag
-      // is also set for a provider switch (`SyncWrapperService`), whose whole
-      // point is a fresh state comparison that reaches the conflict gate. A
-      // switch back to a previously-used SuperSync account carries a non-zero
-      // cursor for that provider and a local clock inherited from the other
-      // one, so filtering there would silently drop the server's history, skip
-      // the dialog, and let this device upload its divergent state.
+      // is also set for a provider switch (`SyncWrapperService`). Joining an
+      // account needs its whole history. A return to a previously-used account
+      // discards this result and asks which side to keep, whatever it holds
+      // (`SyncLocalStateService.assertNoReturnToKnownAccount`, #12690).
       //
       // File-based providers (#10119) return their WHOLE op buffer (up to
       // MAX_RECENT_OPS) on every download, so after compaction an old remote op

@@ -86,9 +86,11 @@ describe('ImmediateUploadService', () => {
 
     mockProviderManager = jasmine.createSpyObj('SyncProviderManager', [
       'getActiveProvider',
+      'getLastSyncedProviderId',
       'setSyncStatus',
     ]);
     mockProviderManager.getActiveProvider.and.returnValue(mockProvider);
+    mockProviderManager.getLastSyncedProviderId.and.returnValue(null);
     syncEpoch = 0;
     Object.defineProperty(mockProviderManager, 'syncEpoch', { get: () => syncEpoch });
 
@@ -158,6 +160,41 @@ describe('ImmediateUploadService', () => {
     } else {
       delete (navigator as { onLine?: boolean }).onLine;
     }
+  });
+
+  describe('after a provider switch (#12690)', () => {
+    const triggerWithLastSynced = (id: SyncProviderId): void => {
+      mockProviderManager.getLastSyncedProviderId.and.returnValue(id);
+      mockSyncService.uploadPendingOps.and.resolveTo(completedResult());
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+    };
+
+    it('should wait for the full sync, which may have to ask first', fakeAsync(() => {
+      triggerWithLastSynced(SyncProviderId.WebDAV);
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+    }));
+
+    it('should keep an edit made during the full sync that ends the switch', fakeAsync(() => {
+      isSyncInProgress$.next(true);
+      triggerWithLastSynced(SyncProviderId.WebDAV);
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+
+      mockProviderManager.getLastSyncedProviderId.and.returnValue(
+        SyncProviderId.SuperSync,
+      );
+      isSyncInProgress$.next(false);
+      tick(2000);
+      flush();
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
+    }));
+
+    it('should upload once SuperSync was the last synced provider', fakeAsync(() => {
+      triggerWithLastSynced(SyncProviderId.SuperSync);
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalled();
+    }));
   });
 
   describe('checkmark (IN_SYNC) behavior', () => {
