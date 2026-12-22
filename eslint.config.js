@@ -277,6 +277,20 @@ module.exports = tseslint.config(
       'local-rules/require-text-locale': 'error',
     },
   },
+  // "What day is it?" is the app's day (DateService), not the calendar day: with a
+  // later start of the next day they differ after midnight, and time was booked on
+  // the wrong one. Specs and test helpers are excluded: most run without an offset,
+  // where both days are the same.
+  {
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*test-utils.ts', 'src/app/op-log/testing/**'],
+    plugins: {
+      'local-rules': localRules,
+    },
+    rules: {
+      'local-rules/no-calendar-today': 'error',
+    },
+  },
   // Log history is exportable (`Log.exportLogHistory()` backs the config-page
   // download and the error overlay's "Logs" button) and exported logs are
   // routinely attached to public bug reports, so user content must never reach

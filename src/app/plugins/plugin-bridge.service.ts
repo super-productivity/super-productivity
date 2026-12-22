@@ -976,6 +976,7 @@ export class PluginBridgeService implements OnDestroy {
         taskData.title,
         this._globalConfigService.cfg()?.shortSyntax,
         !!taskData.isIgnoreShortSyntax,
+        this._dateService.todayStr(),
       );
       const newTask = this._taskService.createNewTaskWithDefaults({
         title: subTaskTitleProps.title,
