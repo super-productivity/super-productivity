@@ -1,5 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
-import { pressEnterWhileComposing, pressSafariImeEnter } from '../../utils/ime';
+import { startComposing, pressSafariImeEnter } from '../../utils/ime';
 
 test('confirming an IME candidate with Enter keeps the subtask draft open', async ({
   page,
@@ -14,7 +14,8 @@ test('confirming an IME candidate with Enter keeps the subtask draft open', asyn
   const input = parent.locator('.e2e-add-subtask-input');
   await expect(input).toBeFocused();
 
-  const ime = await pressEnterWhileComposing(page, '日本');
+  const ime = await startComposing(page, '日本');
+  await ime.pressEnter();
   await expect(input).toHaveValue('日本');
   await ime.commit();
   await pressSafariImeEnter(input);

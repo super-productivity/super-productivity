@@ -1,10 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
-import {
-  pressEnterWhileComposing,
-  pressSafariImeEnter,
-  readTaskTitles,
-} from '../../utils/ime';
+import { startComposing, pressSafariImeEnter, readTaskTitles } from '../../utils/ime';
 
 const openDraft = async (page: Page): Promise<Locator> => {
   await page.goto('/#/schedule');
@@ -26,7 +22,8 @@ test('confirming an IME candidate with Enter keeps the schedule draft open', asy
   await workViewPage.waitForTaskList();
   const input = await openDraft(page);
 
-  const ime = await pressEnterWhileComposing(page, '日本');
+  const ime = await startComposing(page, '日本');
+  await ime.pressEnter();
   await expect(input).toBeFocused();
   expect(await readTaskTitles(page)).toEqual([]);
   await ime.commit();
@@ -53,8 +50,9 @@ test('confirming an IME candidate with Enter does not pick a suggested task', as
   const titles = await readTaskTitles(page);
   const input = await openDraft(page);
 
-  const ime = await pressEnterWhileComposing(page, '日本');
+  const ime = await startComposing(page, '日本');
   await expect(page.locator('.select-task-minimal-panel mat-option')).toHaveCount(1);
+  await ime.pressEnter();
   await expect(input).toHaveValue('日本');
   await ime.commit();
   await pressSafariImeEnter(input);

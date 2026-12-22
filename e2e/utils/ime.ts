@@ -3,22 +3,29 @@ import type { Locator, Page } from '@playwright/test';
 import type { RootState } from '../../src/app/root-store/root-state';
 
 /**
- * Types `text` as an unconfirmed candidate and presses Enter, using Chromium's
- * IME emulation: that Enter is a keydown with `isComposing` set. The emulated IME
- * does not commit on Enter; call `commit` to do what a real one does next.
+ * Types `text` as an unconfirmed candidate, using Chromium's IME emulation.
+ *
+ * `pressEnter` sends the keydown Chromium gives a page for the Enter that confirms
+ * it: `isComposing` set and key code 229. (`page.keyboard` would send 13, on which
+ * Material picks the active suggestion, as it never does for a real IME.) The
+ * emulated IME does not commit on Enter; `commit` does what a real one does next.
  */
-export const pressEnterWhileComposing = async (
+export const startComposing = async (
   page: Page,
   text: string,
-): Promise<{ commit: () => Promise<void> }> => {
+): Promise<{ pressEnter: () => Promise<void>; commit: () => Promise<void> }> => {
   const session = await page.context().newCDPSession(page);
   await session.send('Input.imeSetComposition', {
     text,
     selectionStart: text.length,
     selectionEnd: text.length,
   });
-  await page.keyboard.press('Enter');
   return {
+    pressEnter: async () => {
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 };
+      await session.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+      await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    },
     commit: async () => {
       await session.send('Input.insertText', { text });
       await session.detach();
