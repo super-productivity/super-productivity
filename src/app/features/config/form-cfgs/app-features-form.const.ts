@@ -120,8 +120,9 @@ export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
     {
       key: 'isDonatePageEnabled',
       type: 'slide-toggle',
-      // Donations are fully hidden on native iOS and macOS desktop builds, so
-      // this toggle would be inert there — hide it to avoid a dead control.
+      // Donations are fully hidden where a store forbids them (see
+      // IS_DONATION_UI_RESTRICTED), so this toggle would be inert there — hide it
+      // to avoid a dead control.
       hideExpression: () => IS_DONATION_UI_RESTRICTED,
       templateOptions: {
         label: T.GCF.APP_FEATURES.DONATE_PAGE,
