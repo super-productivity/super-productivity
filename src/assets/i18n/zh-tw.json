@@ -45,6 +45,7 @@
     "NO_TASKS": "目前您的積壓工作中沒有工作"
   },
   "BN": {
+    "MENU": "選單",
     "SHOW_ISSUE_PANEL": "顯示議題面板",
     "SHOW_NOTES": "顯示專案筆記",
     "SHOW_SCHEDULE": "行程",
@@ -3184,6 +3185,7 @@
       "NO_THANKS": "不用了",
       "SHOW_ME_MORE": "顯示更多 ›",
       "TASK_SWIPE_LEFT_TOUCH": "向左滑動任務以查看更多操作",
+      "OR_IMPORT": "或從其他應用程式匯入",
       "OR_PRESS": "或按",
       "SKIP_ARIA": "關閉提示"
     },
@@ -3618,6 +3620,7 @@
     "E_REQUIRED": "此欄位為必填"
   },
   "WW": {
+    "ADD_FIRST_TASK": "新增你的第一個任務",
     "ADD_MORE": "新增更多",
     "ADD_SECTION_TITLE": "新增區段",
     "SECTION_OPTIONS": "區段選項",
@@ -3626,6 +3629,9 @@
     "EMPTY_HINT_INBOX": "沒有專案的任務通常會放在這裡。當您知道它們該歸屬何處時，再將它們移到專案中。",
     "EMPTY_HINT_PROJECT": "您在這裡新增的任務都屬於此專案。",
     "EMPTY_HINT_TAG": "帶有此標籤的任務會顯示在這裡。您在這裡新增的任務會自動加上此標籤。",
+    "EMPTY_PROJECT_TITLE": "第一步是什麼？",
+    "EMPTY_TODAY_HINT": "先從一件事開始，之後隨時可以新增更多。",
+    "EMPTY_TODAY_TITLE": "今天你想完成什麼？",
     "EMPTY_HINT_TODAY": "「今天」會顯示您打算今天完成的事。在這裡新增任務，或從收件匣或規劃工具中規劃任務。",
     "ESTIMATE_REMAINING": "剩餘預估時間：",
     "FINISH_DAY": "結束今天",
@@ -3633,6 +3639,7 @@
     "LATER_TODAY": "今天稍後",
     "MOVE_DONE_TO_ARCHIVE": "將已完成工作移至封存",
     "NO_DONE_TASKS": "目前沒有已完成工作",
+    "NO_INBOX_TASKS": "你的收件匣是空的",
     "NO_PLANNED_TASK_ALL_DONE": "所有工作已完成",
     "NO_PLANNED_TASKS": "沒有已計劃的工作",
     "NO_TASKS_IN_MAIN_LIST": "所有任務都已整理到區段中",

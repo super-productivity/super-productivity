@@ -45,6 +45,7 @@
     "NO_TASKS": "現在、バックログにタスクはありません"
   },
   "BN": {
+    "MENU": "メニュー",
     "SHOW_ISSUE_PANEL": "ショー・イシュー・パネル",
     "SHOW_NOTES": "ショープロジェクトノート",
     "SHOW_SCHEDULE": "スケジュール",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "結構です",
       "SHOW_ME_MORE": "もっと見る ›",
       "TASK_SWIPE_LEFT_TOUCH": "タスクを左にスワイプして他の操作を表示",
+      "OR_IMPORT": "または別のアプリからインポート",
       "OR_PRESS": "または",
       "SKIP_ARIA": "ヒントを閉じる"
     },
@@ -3612,6 +3614,7 @@
     "E_REQUIRED": "この項目は必須です"
   },
   "WW": {
+    "ADD_FIRST_TASK": "最初のタスクを追加",
     "ADD_MORE": "さらに追加",
     "ADD_SECTION_TITLE": "セクションを追加",
     "SECTION_OPTIONS": "セクションオプション",
@@ -3620,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "プロジェクトのないタスクは通常ここに入ります。どこに属するかわかったら、プロジェクトに移動してください。",
     "EMPTY_HINT_PROJECT": "ここで追加したタスクはこのプロジェクトに属します。",
     "EMPTY_HINT_TAG": "このタグが付いたタスクがここに表示されます。ここで追加したタスクには自動的にこのタグが付きます。",
+    "EMPTY_PROJECT_TITLE": "最初の一歩は何ですか？",
+    "EMPTY_TODAY_HINT": "まずは1つから始めましょう。あとからいつでも追加できます。",
+    "EMPTY_TODAY_TITLE": "今日やりたいことは何ですか？",
     "EMPTY_HINT_TODAY": "「今日」には今日やる予定のことが表示されます。ここにタスクを追加するか、受信トレイやプランナーから予定を立ててください。",
     "ESTIMATE_REMAINING": "推定残り：",
     "FINISH_DAY": "一日を終える",
@@ -3627,6 +3633,7 @@
     "LATER_TODAY": "今日の後で",
     "MOVE_DONE_TO_ARCHIVE": "アーカイブへの移動が完了しました",
     "NO_DONE_TASKS": "現在、完了したタスクはありません",
+    "NO_INBOX_TASKS": "受信トレイは空です",
     "NO_PLANNED_TASK_ALL_DONE": "完了したすべてのタスク",
     "NO_PLANNED_TASKS": "計画タスクなし",
     "NO_TASKS_IN_MAIN_LIST": "すべてのタスクはセクションに整理されています",

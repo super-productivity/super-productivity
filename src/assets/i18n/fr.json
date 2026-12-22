@@ -45,6 +45,7 @@
     "NO_TASKS": "Il n'y a actuellement aucune tâche dans votre backlog"
   },
   "BN": {
+    "MENU": "Menu",
     "SHOW_ISSUE_PANEL": "Afficher le panneau des problèmes",
     "SHOW_NOTES": "Afficher les notes du projet",
     "SHOW_SCHEDULE": "Planning",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "Non merci",
       "SHOW_ME_MORE": "Montrez-moi plus ›",
       "TASK_SWIPE_LEFT_TOUCH": "Faites glisser la tâche vers la gauche pour plus d'actions",
+      "OR_IMPORT": "ou importez depuis une autre application",
       "OR_PRESS": "ou appuyez sur",
       "SKIP_ARIA": "Fermer l'indication"
     },
@@ -3612,6 +3614,7 @@
     "E_REQUIRED": "Ce champ est requis"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Ajouter votre première tâche",
     "ADD_MORE": "Ajouter plus",
     "ADD_SECTION_TITLE": "Ajouter une section",
     "SECTION_OPTIONS": "Options de la section",
@@ -3620,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "Les tâches sans projet arrivent généralement ici. Déplacez-les dans un projet quand vous savez où elles doivent aller.",
     "EMPTY_HINT_PROJECT": "Les tâches que vous ajoutez ici appartiennent à ce projet.",
     "EMPTY_HINT_TAG": "Les tâches avec cette balise apparaissent ici. Les tâches que vous ajoutez ici reçoivent automatiquement cette balise.",
+    "EMPTY_PROJECT_TITLE": "Quelle est la première étape ?",
+    "EMPTY_TODAY_HINT": "Commencez par une seule chose. Vous pourrez toujours en ajouter d'autres plus tard.",
+    "EMPTY_TODAY_TITLE": "Qu'aimeriez-vous accomplir aujourd'hui ?",
     "EMPTY_HINT_TODAY": "Aujourd'hui affiche ce que vous prévoyez de faire aujourd'hui. Ajoutez une tâche ici, ou planifiez-en une depuis votre boîte de réception ou le planificateur.",
     "ESTIMATE_REMAINING": "Tps. restant:",
     "FINISH_DAY": "Fin de journée",
@@ -3627,6 +3633,7 @@
     "LATER_TODAY": "Plus tard aujourd'hui",
     "MOVE_DONE_TO_ARCHIVE": "Déplacer les tâches terminées vers l'archive",
     "NO_DONE_TASKS": "Il n'y a actuellement aucune tâche terminée",
+    "NO_INBOX_TASKS": "Votre Boîte de réception est vide",
     "NO_PLANNED_TASK_ALL_DONE": "Toutes les tâches terminées",
     "NO_PLANNED_TASKS": "Aucune tâche planifiée",
     "NO_TASKS_IN_MAIN_LIST": "Toutes les tâches sont organisées en sections",

@@ -45,6 +45,7 @@
     "NO_TASKS": "Actualmente no hay tareas en tu backlog"
   },
   "BN": {
+    "MENU": "Menú",
     "SHOW_ISSUE_PANEL": "Mostrar panel de incidencias",
     "SHOW_NOTES": "Mostrar notas del proyecto",
     "SHOW_SCHEDULE": "Agenda",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "No, gracias",
       "SHOW_ME_MORE": "Muéstrame más ›",
       "TASK_SWIPE_LEFT_TOUCH": "Desliza la tarea a la izquierda para ver más acciones",
+      "OR_IMPORT": "o importa desde otra aplicación",
       "OR_PRESS": "o pulsa",
       "SKIP_ARIA": "Cerrar indicación"
     },
@@ -3612,6 +3614,7 @@
     "E_REQUIRED": "Este campo es obligatorio"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Añade tu primera tarea",
     "ADD_MORE": "Añadir más",
     "ADD_SECTION_TITLE": "Añadir sección",
     "SECTION_OPTIONS": "Opciones de sección",
@@ -3620,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "Las tareas sin proyecto suelen acabar aquí. Muévelas a un proyecto cuando sepas a dónde pertenecen.",
     "EMPTY_HINT_PROJECT": "Las tareas que añadas aquí pertenecen a este proyecto.",
     "EMPTY_HINT_TAG": "Las tareas con esta etiqueta aparecen aquí. Las tareas que añadas aquí reciben esta etiqueta automáticamente.",
+    "EMPTY_PROJECT_TITLE": "¿Cuál es el primer paso?",
+    "EMPTY_TODAY_HINT": "Empieza con una sola cosa. Siempre puedes añadir más después.",
+    "EMPTY_TODAY_TITLE": "¿Qué te gustaría hacer hoy?",
     "EMPTY_HINT_TODAY": "Hoy muestra lo que planeas hacer hoy. Añade aquí una tarea o planifica una desde tu Bandeja de entrada o el Planificador.",
     "ESTIMATE_REMAINING": "Estimación restante:",
     "FINISH_DAY": "Finalizar Día",
@@ -3627,6 +3633,7 @@
     "LATER_TODAY": "Más Tarde Hoy",
     "MOVE_DONE_TO_ARCHIVE": "Mover tareas hechas al archivo",
     "NO_DONE_TASKS": "Actualmente no hay tareas hechas",
+    "NO_INBOX_TASKS": "Tu Bandeja de entrada está vacía",
     "NO_PLANNED_TASK_ALL_DONE": "todas las tareas hechas",
     "NO_PLANNED_TASKS": "sin tareas planificadas",
     "NO_TASKS_IN_MAIN_LIST": "Todas las tareas están organizadas en secciones",

@@ -45,6 +45,7 @@
     "NO_TASKS": "您的待办事项列表中当前没有任务"
   },
   "BN": {
+    "MENU": "菜单",
     "SHOW_ISSUE_PANEL": "显示问题面板",
     "SHOW_NOTES": "显示项目备注",
     "SHOW_SCHEDULE": "日程",
@@ -3184,6 +3185,7 @@
       "NO_THANKS": "不用了",
       "SHOW_ME_MORE": "显示更多 ›",
       "TASK_SWIPE_LEFT_TOUCH": "向左滑动任务以查看更多操作",
+      "OR_IMPORT": "或从其他应用导入",
       "OR_PRESS": "或按",
       "SKIP_ARIA": "关闭提示"
     },
@@ -3618,6 +3620,7 @@
     "E_REQUIRED": "此字段是必需的"
   },
   "WW": {
+    "ADD_FIRST_TASK": "添加您的第一个任务",
     "ADD_MORE": "添加更多",
     "ADD_SECTION_TITLE": "添加分区",
     "SECTION_OPTIONS": "分区选项",
@@ -3626,6 +3629,9 @@
     "EMPTY_HINT_INBOX": "没有项目的任务通常会到这里。确定归属后，把它们移到相应项目中。",
     "EMPTY_HINT_PROJECT": "您在这里添加的任务都属于此项目。",
     "EMPTY_HINT_TAG": "带有此标签的任务会显示在这里。您在这里添加的任务会自动获得此标签。",
+    "EMPTY_PROJECT_TITLE": "第一步是什么？",
+    "EMPTY_TODAY_HINT": "先从一件事开始，之后随时可以添加更多。",
+    "EMPTY_TODAY_TITLE": "今天您想完成什么？",
     "EMPTY_HINT_TODAY": "今天显示您计划今天要做的事。在此添加任务，或从收件箱、规划表中安排任务。",
     "ESTIMATE_REMAINING": "剩余估计：",
     "FINISH_DAY": "完成一天",
@@ -3633,6 +3639,7 @@
     "LATER_TODAY": "今天晚些时候",
     "MOVE_DONE_TO_ARCHIVE": "将已完成移至归档",
     "NO_DONE_TASKS": "当前没有已完成的任务",
+    "NO_INBOX_TASKS": "您的收件箱是空的",
     "NO_PLANNED_TASK_ALL_DONE": "所有任务都已完成",
     "NO_PLANNED_TASKS": "没有计划任务",
     "NO_TASKS_IN_MAIN_LIST": "所有任务都已整理到分区中",
