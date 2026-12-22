@@ -3,8 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ofType } from '@ngrx/effects';
 import { NavigationEnd, Router } from '@angular/router';
 import { Action, Store } from '@ngrx/store';
-import { Observable, Subscription } from 'rxjs';
-import { concatMap, filter, first } from 'rxjs/operators';
+import { fromEvent, merge, Observable, Subscription, timer } from 'rxjs';
+import { concatMap, filter, first, takeUntil } from 'rxjs/operators';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
@@ -35,6 +35,12 @@ export type OnboardingStep =
 /** How long the "It's under Help → Quick tour" line stays after No thanks. */
 export const QUICK_TOUR_DECLINED_MS = 2500;
 
+/** How long the composer waits for more input after the first task. */
+export const FIRST_TASK_COMPOSER_IDLE_MS = 3000;
+
+/** `input` covers dictation and input methods that send no key events. */
+const USER_ACTIVITY_EVENTS = ['keydown', 'input', 'pointerdown'];
+
 type OnboardingPhase = 'idle' | 'await-first-task' | OnboardingStep;
 
 /** More projects than the default ones means this is not a new user. */
@@ -59,7 +65,8 @@ const RETURNING_USER_MIN_PROJECTS = 3;
  * earlier tip closed ends guidance without it. Help → Quick tour always works.
  *
  * Starting a Help tour ends guidance, so only one of them is ever on screen.
- * No step advances on a timer; only the No thanks line goes away on its own.
+ * No step advances on a timer; only the No thanks line and the idle composer
+ * after the first task go away on their own.
  * Reloading after the first task ends guidance.
  */
 @Injectable({ providedIn: 'root' })
@@ -247,18 +254,38 @@ export class OnboardingHintService {
    * real task so the user sees it land, next to its tip. Only when a tip follows
    * (a first task created elsewhere ends guidance); later tasks keep it open
    * for rapid adding.
+   *
+   * With a keyboard, the next title often follows right after Enter. It must not
+   * reach the task list, where each letter is a shortcut ("Do laundry" marks the
+   * first task done and opens a dialog). So the composer closes only after a
+   * pause, stays open once the user goes on, and leaves the new row unfocused.
    */
-  shouldAutoCloseFirstTaskComposer(taskId: string): boolean {
+  autoCloseFirstTaskComposer(taskId: string): void {
     const phase = this._phase();
     if (
       this._isFirstTaskComposerAutoCloseUsed ||
       (phase !== 'task-swipe-left' && phase !== 'today-and-inbox') ||
       this.firstTaskId() !== taskId
     ) {
-      return false;
+      return;
     }
     this._isFirstTaskComposerAutoCloseUsed = true;
-    return true;
+
+    // The on-screen keyboard leaves together with the composer.
+    if (this.isSwipeLayout()) {
+      this._layoutService.hideAddTaskBar(taskId);
+      return;
+    }
+    const userActivity$ = merge(
+      ...USER_ACTIVITY_EVENTS.map((name) => fromEvent(document, name, { capture: true })),
+    );
+    timer(FIRST_TASK_COMPOSER_IDLE_MS)
+      .pipe(takeUntil(userActivity$))
+      .subscribe(() => {
+        if (this._layoutService.isShowAddTaskBar()) {
+          this._layoutService.hideAddTaskBar(null);
+        }
+      });
   }
 
   /** Touch input on the phone layout, where tasks are handled with swipes. */
