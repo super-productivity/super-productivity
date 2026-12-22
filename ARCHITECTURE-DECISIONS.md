@@ -449,9 +449,10 @@ which says when not to bump but not what to do instead.
   safety against the clients actually writing today's data.
 - It cannot be reverted once any op carries the new version, and it hard-blocks
   every lagging post-v18.14.0 client on a frozen cursor.
-- The legacy fleet does not age out on its own: there is **no desktop
-  auto-updater** (the block in `electron/start-app.ts` is commented out) and the
-  update banner's dismissal is persisted. Any policy gated on "wait for the old
+- The legacy fleet does not age out on its own: only the Windows installer build
+  can update itself (`electron/self-update.ts`), only from the first release that
+  has it, and only when the user clicks "Update". Everything else is updated by
+  hand or by a store, and the update banner's dismissal is persisted. Any policy gated on "wait for the old
   fleet to shrink" is a permanent no in disguise.
 - Additive fields are safe by construction here: typia uses `createValidate`
   (excess properties are neither rejected nor stripped) and LWW patch application
@@ -484,7 +485,7 @@ a shipped precedent.
 
 - A change genuinely requires removing or renaming a synced field
 - `CURRENT_SCHEMA_VERSION` is raised (record what earned it)
-- A desktop auto-updater ships — it changes the fleet assumption this rests on
+- Desktop updates install without a click — it changes the fleet assumption this rests on
 
 ---
 

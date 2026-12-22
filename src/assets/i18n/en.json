@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Download",
-      "MSG": "A new version of Super Productivity is available ({{version}})."
+      "DOWNLOADING": "Downloading version {{version}}…",
+      "FAILED": "The update did not work. You can install it from the download page instead.",
+      "LATER": "Later",
+      "MSG": "A new version of Super Productivity is available ({{version}}).",
+      "READY": "Version {{version}} is ready. Super Productivity closes, installs it and opens again within a minute or two.",
+      "RESTART": "Restart now",
+      "UPDATE": "Update"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Change Project Settings",

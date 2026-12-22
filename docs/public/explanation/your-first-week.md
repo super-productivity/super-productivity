@@ -148,6 +148,7 @@ Five pages show the steps:
 - A day by the hour: [Time-block your day](../how-to/time-block-your-day.md) covers estimates and the Schedule.
 - Blocked work: [Park tasks you are waiting on](../how-to/park-tasks-you-are-waiting-on.md) covers a waiting tag and a check-again date.
 - Steps with steps of their own: [Nest subtasks](../how-to/nest-subtasks.md) covers a third level below a subtask.
+- A newer version: [Update the desktop app](../how-to/update-the-desktop-app.md) covers the notice and an update by hand.
 
 Inside the app, **Help → Quick tour** walks through the same basics on your own task list.
 
