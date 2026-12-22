@@ -145,10 +145,12 @@ test.describe('@supersync SuperSync browser sign-in', () => {
             if (!container?.classList.contains('mdc-dialog--closing')) return;
             observer.disconnect();
             window.setInterval = originalSetInterval as typeof window.setInterval;
-            void navigator.locks.request(
-              'sp_op_log',
-              () => new Promise((resolve) => setTimeout(resolve, 1000)),
-            );
+            void navigator.locks.request('sp_op_log', async () => {
+              while (container.isConnected) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+              }
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            });
             held.forEach((fn) => fn());
           });
           observer.observe(document.body, {
