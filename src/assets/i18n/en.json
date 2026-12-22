@@ -317,6 +317,7 @@
       "BTN_FEEDBACK": "Give feedback",
       "BTN_LATER": "Maybe later",
       "BTN_RATE_APP_STORE": "Rate on App Store",
+      "BTN_RATE_MICROSOFT_STORE": "Rate on Microsoft Store",
       "BTN_RATE_PLAY_STORE": "Rate on Play Store",
       "BTN_STAR_GITHUB": "Star us on GitHub",
       "FEEDBACK_BACK": "Back",
@@ -2584,6 +2585,7 @@
     "IMPORT_FROM_URL": "Import from URL",
     "IMPORT_FROM_URL_DIALOG_DESCRIPTION": "Please enter the full URL of the Super Productivity backup JSON file to import.",
     "IMPORT_FROM_URL_DIALOG_TITLE": "Import from URL",
+    "MS_TODO_NOT_ON_MOBILE": "This import doesn't work in the Android and iOS apps. Run it on a computer, in the desktop app or at app.super-productivity.com, then use sync to get your tasks onto this device. <a href=\"https://super-productivity.com/docs/how-to/import-from-microsoft-to-do/\" target=\"_blank\" rel=\"noopener\">Step-by-step guide</a>",
     "OPEN_IMPORT_FROM_URL_DIALOG": "Import from URL",
     "PRIVACY_EXPORT": "Export Data (anonymized)",
     "PRIVACY_EXPORT_DESCRIPTION": "Export anonymized data (to send to contact@super-productivity.com for debugging)",
@@ -3311,6 +3313,7 @@
     }
   },
   "PDS": {
+    "ADD_NOTE": "Add a note about your end-of-day routine",
     "ADD_OPEN_TASKS_FROM_WEEK": "Add open tasks from this week",
     "ADD_TASKS_FROM_TODAY": "Add tasks from today",
     "ARCHIVED_TASKS": {
@@ -3333,6 +3336,7 @@
     "FOCUS_SUMMARY": "Focus Sessions",
     "NO_TASKS": "There are no tasks for this day",
     "PLAN_TOMORROW": "Plan",
+    "REMOVE_NOTE": "Remove the note",
     "REVIEW_TASKS": "Review",
     "ROUND_5M": "Round all tasks to 5 minutes",
     "ROUND_15M": "Round all tasks to 15 minutes",

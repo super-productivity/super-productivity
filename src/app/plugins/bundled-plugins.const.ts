@@ -44,7 +44,7 @@ type BundledPluginPath = (typeof BUNDLED_PLUGIN_PATHS)[number];
 // Bundled plugins that cannot work in the Android/iOS apps, so they are neither listed
 // nor loaded there; a copy enabled earlier (or via synced metadata) stays dormant.
 // ms-todo-import: Microsoft rejects its sign-in token requests from the native WebViews
-// (#9546), so its importer button is hidden there and the plugin has no entry point.
+// (#9546), so its importer button only explains where to run the import instead.
 const NATIVE_UNSUPPORTED_BUNDLED_PLUGIN_PATHS: ReadonlySet<BundledPluginPath> = new Set([
   'assets/bundled-plugins/ms-todo-import',
 ]);
