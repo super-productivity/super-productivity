@@ -250,6 +250,10 @@ export class AddTaskBarStateService {
     // Clear the note text but keep the panel expanded so consecutive
     // note-tasks stay convenient (mirrors how project/date are preserved).
     this.noteTxt.set('');
+    // The first task closes the bar in the same tick, before the effects above
+    // could run, and the next one would start with this text.
+    sessionStorage.setItem(SS.ADD_TASK_BAR_TXT, '');
+    sessionStorage.setItem(SS.ADD_TASK_BAR_NOTE, '');
     // Keep isAutoDetected as is to preserve project selection
   }
 

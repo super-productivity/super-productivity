@@ -150,6 +150,32 @@ test.describe('First-run onboarding', () => {
     await page.close();
   });
 
+  // Nothing on Today shows a task planned for another day, so say it was saved.
+  test('confirms a first task that is planned for tomorrow', async ({
+    isolatedContext,
+  }) => {
+    const page = await isolatedContext.newPage();
+    const runtimeErrors = attachPageErrorCollector(page, 'onboarding tomorrow');
+    installDevErrorDialogHandler(page, 'onboarding tomorrow');
+    await openFreshApp(page, { withExamples: true });
+    await expect(page.locator('onboarding-hint')).toContainText(
+      'Click + to add your first task',
+    );
+    // Seeding the example task is not worth a message.
+    await expect(page.locator(INBOX_NAV_ITEM)).toHaveClass(/has-tasks/);
+    await expect(page.locator('snack-custom')).toHaveCount(0);
+
+    await page.locator('.tour-addBtn').click();
+    const input = page.locator('add-task-bar.global .main-input');
+    await input.fill('Call dentist @tomorrow ');
+    await input.press('Enter');
+
+    await expect(page.locator('snack-custom')).toContainText('Call dentist');
+    await expect(page.locator('task')).toHaveCount(0);
+    assertNoRuntimeBrowserErrors(runtimeErrors, 'onboarding tomorrow');
+    await page.close();
+  });
+
   test('the last tip concludes guidance and ends it for good', async ({
     isolatedContext,
   }) => {
@@ -440,6 +466,36 @@ test.describe('First-run onboarding', () => {
       await hint.getByRole('button', { name: 'Close tip' }).tap();
       await expect(hint).toHaveCount(0);
       assertNoRuntimeBrowserErrors(runtimeErrors, 'mobile onboarding');
+      await page.close();
+    });
+
+    test('starts the second task with an empty composer', async ({ isolatedContext }) => {
+      const page = await isolatedContext.newPage();
+      const runtimeErrors = attachPageErrorCollector(page, 'mobile second task');
+      installDevErrorDialogHandler(page, 'mobile second task');
+
+      await openFreshApp(page, { withExamples: false });
+      await expect(page.locator('onboarding-hint')).toContainText(
+        'Tap + to add your first task',
+      );
+      const addBtn = page.getByRole('button', { name: 'Add new task' });
+      const composer = page.locator('add-task-bar.global');
+      const input = composer.locator('.main-input');
+      await addBtn.tap();
+      await input.fill('Buy milk');
+      await input.press('Enter');
+      await expect(composer).toBeHidden();
+
+      await addBtn.tap();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('');
+      await page.keyboard.type('Call dentist');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('task task-title')).toHaveText([
+        'Call dentist',
+        'Buy milk',
+      ]);
+      assertNoRuntimeBrowserErrors(runtimeErrors, 'mobile second task');
       await page.close();
     });
 

@@ -638,7 +638,7 @@ in selectors and the UI. `parentId` never points to a subtask.
   group one row at a time can empty that parent during a concurrent add or delete,
   leaving a hidden third level or different time totals across devices.
   Tracking the middle task tracks only that task.
-- Repeat templates and duplicates don't keep nesting.
+- Repeat templates don't keep nesting.
 - An ignored link stays stored. It counts again once its target is back among the
   siblings, also at the end of a chain.
 
