@@ -173,9 +173,12 @@ export const createWindow = async ({
     Menu.setApplicationMenu(null);
   }
 
+  // A new window's size: capped here, as only macOS shrinks a window that is
+  // larger than the screen.
+  const { workAreaSize } = screen.getPrimaryDisplay();
   const mainWindowState = windowStateKeeper({
-    defaultWidth: 800,
-    defaultHeight: 800,
+    defaultWidth: Math.min(1200, workAreaSize.width),
+    defaultHeight: Math.min(800, workAreaSize.height),
     // maximize() shows a hidden window, so a start-minimized launch must not
     // restore it here. showOrFocus() re-maximizes on first show.
     maximize: !isStartMinimized,
