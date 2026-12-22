@@ -154,6 +154,64 @@ describe('auth verification cache', () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
+  describe('tokens past their expiry date (#12728)', () => {
+    const DAY = 24 * 60 * 60;
+    const createExpiredToken = (
+      lifetimeDays: number,
+      tokenVersion: number = 0,
+      secret: string = jwtSecret,
+    ): string => {
+      const exp = Math.floor(Date.now() / 1000) - 35 * DAY;
+      return jwt.sign(
+        {
+          userId: 1,
+          email: 'user@example.com',
+          tokenVersion,
+          iat: exp - lifetimeDays * DAY,
+          exp,
+        },
+        secret,
+      );
+    };
+
+    beforeEach(() => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        id: 1,
+        tokenVersion: 1,
+        isVerified: 1,
+      } as any);
+    });
+
+    it('accepts a 365-day token while its tokenVersion is current', async () => {
+      await expect(verifyToken(createExpiredToken(365, 1))).resolves.toEqual({
+        valid: true,
+        userId: 1,
+        email: 'user@example.com',
+        tokenVersion: 1,
+      });
+    });
+
+    it('rejects a 365-day token that was signed out', async () => {
+      await expect(verifyToken(createExpiredToken(365, 0))).resolves.toEqual({
+        valid: false,
+        reason: 'Token was revoked. Please log in again to get a new token.',
+      });
+    });
+
+    it('rejects a 365-day token signed with another secret', async () => {
+      await expect(
+        verifyToken(createExpiredToken(365, 1, 'b'.repeat(32))),
+      ).resolves.toEqual({ valid: false, reason: 'Invalid token' });
+    });
+
+    it('does not revive an old 7-day token', async () => {
+      await expect(verifyToken(createExpiredToken(7, 1))).resolves.toEqual({
+        valid: false,
+        reason: 'Token expired. Please log in again to get a new token.',
+      });
+    });
+  });
+
   it('bounds invalidationVersions and keeps recent invalidations newest', () => {
     // A long-ago invalidation must not pin heap forever.
     authCache.invalidate(1);

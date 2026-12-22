@@ -110,6 +110,7 @@ export interface SimulatedE2EClient {
 export const createTestUser = async (
   testId: string,
   maxRetries = 3,
+  tokenIssuedDaysAgo?: number,
 ): Promise<TestUser> => {
   const email = `test-${testId}@e2e.local`;
   const password = 'TestPassword123!';
@@ -121,7 +122,7 @@ export const createTestUser = async (
     const response = await fetch(`${SUPERSYNC_BASE_URL}/api/test/create-user`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, tokenIssuedDaysAgo }),
     });
 
     // Handle rate limiting with exponential backoff
