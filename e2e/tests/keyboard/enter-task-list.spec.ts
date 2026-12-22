@@ -25,6 +25,14 @@ test('J and K enter the task list, and return to where it was left', async ({
   await expect(secondTask).not.toBeFocused();
   await page.keyboard.press('k');
   await expect(secondTask).toBeFocused();
+
+  // A click on a page leaves the focus in the side nav.
+  await page.locator('magic-side-nav').getByText('Inbox', { exact: true }).click();
+  await expect(page).toHaveURL(/INBOX_PROJECT/);
+  await expect(page.locator('magic-side-nav :focus')).toBeVisible();
+  await expect(taskPage.getAllTasks()).toHaveCount(2);
+  await page.keyboard.press('j');
+  await expect(firstTask).toBeFocused();
 });
 
 /** The panel follows the focused row, so another row would replace its task. */

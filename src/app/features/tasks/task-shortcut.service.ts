@@ -19,6 +19,13 @@ import { findAdjacentFocusable } from '../../util/find-adjacent-focusable';
 
 type TaskId = string;
 
+/**
+ * What has the focus when J and K may enter the list: nothing, after a start or
+ * a click on an empty spot (in a team project the list's wrapper), or the side
+ * nav after a change of page.
+ */
+const LIST_ENTRY_SELECTOR = 'body, .task-list-wrapper, magic-side-nav :is(button, a)';
+
 const isNativeContextMenuKey = (ev: KeyboardEvent): boolean =>
   !ev.ctrlKey &&
   !ev.altKey &&
@@ -416,16 +423,14 @@ export class TaskShortcutService {
   }
 
   /**
-   * After a start, a click on an empty spot or a change of project, nothing has
-   * the focus. J and K then return to the task that had it last, else to the
-   * first. The arrow keys keep scrolling the page. While the detail panel is
-   * open they go to its task only, as the panel follows the focused row.
+   * J and K without a focused task return to the one that had the focus last,
+   * else go to the first. The arrow keys keep scrolling the page. While the
+   * detail panel is open they go to its task only, as the panel follows the
+   * focused row.
    */
   private _focusTaskOnNavigationKey(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
     if (
-      // A field, a button or a panel that has the focus keeps it, and the add
-      // task bar covers the list.
-      document.activeElement !== document.body ||
+      !document.activeElement?.matches(LIST_ENTRY_SELECTOR) ||
       this._layoutService.isShowAddTaskBar() ||
       (!checkKeyCombo(ev, keys.selectNextTask) &&
         !checkKeyCombo(ev, keys.selectPreviousTask))

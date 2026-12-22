@@ -276,7 +276,7 @@ describe('TaskShortcutService', () => {
     });
   });
 
-  describe('J and K while nothing has the focus', () => {
+  describe('J and K without a focused task', () => {
     let row: HTMLElement;
 
     beforeEach(() => {
@@ -312,6 +312,38 @@ describe('TaskShortcutService', () => {
       expect(service.handleTaskShortcuts(event)).toBe(false);
       expect(event.defaultPrevented).toBe(false);
     });
+
+    it('goes to the first task when a button stood in for the last one', () => {
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+      mockTaskService.focusLastFocusedTask.and.callFake(() => button.focus());
+      mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(true);
+      expect(document.activeElement).toBe(row);
+      button.remove();
+    });
+
+    for (const [where, html] of [
+      ['a page in the side nav', '<magic-side-nav><button></button></magic-side-nav>'],
+      [
+        'the wrapper of a team list',
+        '<div class="task-list-wrapper" tabindex="-1"></div>',
+      ],
+    ]) {
+      it(`enters the list from ${where}`, () => {
+        mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+        const host = document.createElement('div');
+        host.innerHTML = html;
+        document.body.appendChild(host);
+        host.querySelector<HTMLElement>('button, div')?.focus();
+        expect(host.contains(document.activeElement)).toBe(true);
+
+        expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(true);
+        expect(document.activeElement).toBe(row);
+        host.remove();
+      });
+    }
 
     it('leaves the key to a button that has the focus', () => {
       mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
