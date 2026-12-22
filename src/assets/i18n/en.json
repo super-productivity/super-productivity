@@ -2058,12 +2058,12 @@
         "CLEAR": "Clear selection",
         "D_CONFIRM_DELETE": {
           "MSG": {
-            "ONE": "Delete <strong>{{count}}</strong> task? Its subtasks are deleted too.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks are deleted too."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too."
           },
           "MSG_PLAINSPACE": {
-            "ONE": "Delete <strong>{{count}}</strong> task? Its subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
           },
           "OK": "Delete"
         },

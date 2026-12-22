@@ -91,7 +91,8 @@ import { PLUGIN_INITIALIZER_PROVIDER } from './app/plugins/plugin-initializer';
 import { initializeMatMenuTouchFix } from './app/features/tasks/task-context-menu/mat-menu-touch-monkey-patch';
 import { Log, SyncLog } from './app/core/log';
 import { refreshPlainspaceHostOnceDataLoaded } from './app/features/plainspace/plainspace-default-host.service';
-import { setLegacyKdfWarningHandler } from '@sp/sync-core';
+import { setLegacyKdfWarningHandler, setSessionKeyStore } from '@sp/sync-core';
+import { sessionKeyStore } from './app/op-log/encryption/session-key-store';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
@@ -146,6 +147,9 @@ setLegacyKdfWarningHandler(() => {
     '[DEPRECATION] Legacy PBKDF2 encryption detected. Consider re-syncing to migrate to Argon2id.',
   );
 });
+
+// Derive each encryption key once per device instead of once per app start.
+setSessionKeyStore(sessionKeyStore);
 
 // Register default locale data before bootstrap: LocaleDatePipe is pure, so a
 // date rendered before registration would cache Angular's built-in en-US

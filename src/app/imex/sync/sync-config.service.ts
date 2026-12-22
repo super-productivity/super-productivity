@@ -43,6 +43,7 @@ const SENSITIVE_FIELDS = [
   'encryptKey',
   'accessToken',
   'refreshToken',
+  'accountId',
   'loginName',
   'userName',
   // User-typed presence device name: log history is exportable (rule 9).
