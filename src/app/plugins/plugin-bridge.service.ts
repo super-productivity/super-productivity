@@ -129,7 +129,7 @@ import { EMPTY_SIMPLE_COUNTER } from '../features/simple-counter/simple-counter.
 import {
   toggleSimpleCounterCounter,
   updateSimpleCounter,
-  upsertSimpleCounter,
+  addSimpleCounter,
 } from '../features/simple-counter/store/simple-counter.actions';
 import { DateService } from '../core/date/date.service';
 import { DataInitService } from '../core/data-init/data-init.service';
@@ -2133,7 +2133,6 @@ export class PluginBridgeService implements OnDestroy {
   async setCounter(id: string, value: number): Promise<void> {
     pluginAssert.string(id);
     pluginAssert.number(value);
-    // Allow uppercase, lowercase, numbers, hyphens, underscores
     if (!/^[A-Za-z0-9_-]+$/.test(id)) {
       throw new Error('Invalid counter key: must be alphanumeric with hyphens');
     }
@@ -2142,11 +2141,14 @@ export class PluginBridgeService implements OnDestroy {
     }
     const today = this._dateService.todayStr();
 
-    // Check if counter already exists
-    const existingCounter = await this.getSimpleCounter(id);
+    // Read without `await`: of two calls in a row, only the first may create.
+    let existingCounter: SimpleCounter | undefined;
+    this._store
+      .select(selectAllSimpleCounters)
+      .pipe(take(1))
+      .subscribe((all) => (existingCounter = all.find((c) => c.id === id)));
 
     if (existingCounter) {
-      // Update existing counter's countOnDay only
       this._store.dispatch(
         updateSimpleCounter({
           simpleCounter: {
@@ -2161,9 +2163,8 @@ export class PluginBridgeService implements OnDestroy {
         }),
       );
     } else {
-      // Create new counter with all mandatory fields
       this._store.dispatch(
-        upsertSimpleCounter({
+        addSimpleCounter({
           simpleCounter: {
             ...EMPTY_SIMPLE_COUNTER,
             id,
