@@ -22,7 +22,7 @@ import {
   MatMenuItem,
   MatMenuTrigger,
 } from '@angular/material/menu';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BoardMatchMode, BoardPanelCfg } from '../../boards.model';
 import { T } from '../../../../t.const';
 import { TagService } from '../../../tag/tag.service';
@@ -48,6 +48,8 @@ import {
   withProjectToggled,
   withRuleValue,
 } from '../view-editor.util';
+import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
+import { getProjectDisplayTitle } from '../../../project/get-project-display-title.util';
 
 type ChipKind = 'select' | 'tags' | 'project' | 'flag';
 
@@ -71,6 +73,7 @@ const byTitle = <R>(rows: R[], text: string, title: (row: R) => string): R[] => 
   selector: 'view-rule-chip',
   standalone: true,
   imports: [
+    ProjectTitlePipe,
     NgTemplateOutlet,
     MatIcon,
     MatMenu,
@@ -107,6 +110,7 @@ export class ViewRuleChipComponent {
   private readonly _projectService = inject(ProjectService);
   private readonly _menuTreeService = inject(MenuTreeService);
   private readonly _injector = inject(Injector);
+  private readonly _translateService = inject(TranslateService);
   private readonly _trigger = viewChild(MatMenuTrigger);
   private readonly _menu = viewChild(MatMenu);
   private readonly _filterInput = viewChild('filterInput', { read: ElementRef });
@@ -186,10 +190,8 @@ export class ViewRuleChipComponent {
     if (this.kind() !== 'project') return [];
     const selected = new Set(this.panel().projectIds ?? []);
     const folders = this._menuTreeService.projectFolderMap();
-    const projects = byTitle(
-      this._projectService.listInTreeOrder(),
-      this.filter(),
-      (p) => p.title,
+    const projects = byTitle(this._projectService.listInTreeOrder(), this.filter(), (p) =>
+      getProjectDisplayTitle(p, this._translateService),
     );
     return projects.map((project) => ({
       project,

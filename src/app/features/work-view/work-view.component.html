@@ -392,7 +392,7 @@
               @for (group of customized.groups; track group.key) {
                 <collapsible
                   class="task-section"
-                  [title]="group.key | scheduledDateGroup: todayStr()"
+                  [title]="group.title | scheduledDateGroup: todayStr()"
                   [isIconBefore]="true"
                   [isExpanded]="
                     !customizerService.collapsedGroupIds().includes(group.key)
@@ -406,7 +406,7 @@
                       @let groupAddLabel =
                         T.F.BOARDS.V.ADD_TASK_TO
                           | translate
-                            : { title: group.key | scheduledDateGroup: todayStr() };
+                            : { title: group.title | scheduledDateGroup: todayStr() };
                       <button
                         mat-icon-button
                         [attr.aria-label]="groupAddLabel"
@@ -622,7 +622,7 @@
                     @for (group of groups; track group.key) {
                       <collapsible
                         class="task-section"
-                        [title]="group.key | scheduledDateGroup: todayStr()"
+                        [title]="group.title | scheduledDateGroup: todayStr()"
                         [isIconBefore]="true"
                         [isExpanded]="
                           !customizerService.collapsedGroupIds().includes(group.key)
@@ -676,7 +676,7 @@
                   @for (group of groups; track group.key) {
                     <collapsible
                       class="task-section"
-                      [title]="group.key | scheduledDateGroup: todayStr()"
+                      [title]="group.title | scheduledDateGroup: todayStr()"
                       [isIconBefore]="true"
                       [isExpanded]="
                         !customizerService.collapsedGroupIds().includes(group.key)
