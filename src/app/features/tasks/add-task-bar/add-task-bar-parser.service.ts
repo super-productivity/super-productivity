@@ -47,6 +47,9 @@ interface PreviousParseResult {
   priority: TaskPriority | null;
 }
 
+const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const isSameRepeat = (
   a: AddTaskBarRepeat | null,
   b: AddTaskBarRepeat | null,
@@ -459,8 +462,7 @@ export class AddTaskBarParserService {
    * Applies a value the user picked in one of the add-bar's controls, and takes
    * the syntax that said otherwise out of the input.
    *
-   * All four picks below go through the same three steps, which only work
-   * together:
+   * All picks below go through the same three steps, which only work together:
    *
    * 1. Strip the syntax the pick overrides, so the text cannot keep advertising
    *    a value the task will not get.
@@ -515,6 +517,14 @@ export class AddTaskBarParserService {
     this._stateService.updateDeadlineRemindOption(remindOption);
   }
 
+  applyUserProjectPick(projectId: string): void {
+    const cleanedInput = this._stripSyntaxForUserPick('project');
+    // No ownership flag either: record what a parse of the stripped text reports
+    this._recordUserPick({ projectId: null });
+    this._stateService.updateProjectId(projectId);
+    this._stateService.updateInputTxt(cleanedInput);
+  }
+
   applyUserEstimatePick(estimate: number): void {
     const cleanedInput = this._stripSyntaxForUserPick('estimate');
     // The estimate has no ownership flag — the parse simply reports what the
@@ -533,8 +543,26 @@ export class AddTaskBarParserService {
     this._stateService.updatePriority(priority, cleanedInput);
   }
 
+  /** Deletes a part of the input, keeping track of the syntax in the rest. */
+  removeFromInput(start: number, end: number): void {
+    const text = this._stateService.inputTxt();
+    const cleanedInput = text.slice(0, start) + text.slice(end);
+    if (this._lastParsedRanges?.forText === text) {
+      const offset = end - start;
+      this._lastParsedRanges = {
+        forText: cleanedInput,
+        ranges: this._lastParsedRanges.ranges
+          .filter((r) => r.end <= start || r.start >= end)
+          .map((r) =>
+            r.start < end ? r : { ...r, start: r.start - offset, end: r.end - offset },
+          ),
+      };
+    }
+    this._stateService.updateInputTxt(cleanedInput);
+  }
+
   private _stripSyntaxForUserPick(
-    type: 'date' | 'deadline' | 'estimate' | 'repeat' | 'priority',
+    type: 'project' | 'date' | 'deadline' | 'estimate' | 'repeat' | 'priority',
   ): string {
     const currentInput = this._stateService.inputTxt();
     const cleanedInput = this.removeShortSyntaxFromInput(currentInput, type);
@@ -605,7 +633,7 @@ export class AddTaskBarParserService {
 
   removeShortSyntaxFromInput(
     currentInput: string,
-    type: 'tags' | 'date' | 'estimate' | 'deadline' | 'repeat' | 'priority',
+    type: 'project' | 'tags' | 'date' | 'estimate' | 'deadline' | 'repeat' | 'priority',
     specificTag?: string,
   ): string {
     if (!currentInput) return currentInput;
@@ -613,11 +641,20 @@ export class AddTaskBarParserService {
     let cleanedInput = currentInput;
 
     switch (type) {
+      case 'project':
+        // Remove project syntax (e.g., +Work). No fallback: only the parser knows
+        // where a title of several words ends.
+        cleanedInput = this._removeParsedRanges(cleanedInput, 'project') ?? cleanedInput;
+        break;
+
       case 'tags':
         if (specificTag) {
           // Remove specific tag (e.g., #tagname). Stays token-based: the ranges
           // record which characters were tags, not which tag they named.
-          const tagRegex = new RegExp(`\\s*#${specificTag}\\b`, 'gi');
+          const tagRegex = new RegExp(
+            `(^|\\s+)#${escapeRegExp(specificTag)}(?=[\\s#@+!]|$)`,
+            'gi',
+          );
           cleanedInput = cleanedInput.replace(tagRegex, '');
         } else {
           // Remove all tags (e.g., #tag1 #tag2)
