@@ -62,7 +62,7 @@ const groupByPriority = async (page: Page): Promise<void> => {
   await page.locator('.mat-mdc-menu-item', { hasText: 'Group By' }).click();
   await page.locator('.mat-mdc-menu-item', { hasText: 'Priority' }).last().click();
   await page.keyboard.press('Escape');
-  await expect(page.getByText('High', { exact: true })).toBeVisible();
+  await expect(page.getByText('High (1)', { exact: true })).toBeVisible();
 };
 
 test('groups an overdue family once and adds both tasks to Today', async ({
