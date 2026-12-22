@@ -332,8 +332,12 @@ export class TaskService {
     this._store.dispatch(setSelectedTask({ id, taskDetailTargetPanel }));
   }
 
-  async setSelectedIdToParentAndSwitchContextIfNecessary(task: TaskCopy): Promise<void> {
-    if (!task.parentId) {
+  /** @param shownParentId the middle task for a nested subtask, else the stored parent */
+  async setSelectedIdToParentAndSwitchContextIfNecessary(
+    task: TaskCopy,
+    shownParentId: string | undefined = task.parentId,
+  ): Promise<void> {
+    if (!task.parentId || !shownParentId) {
       throw new Error('No task with parent task given');
     }
     const parentTask = await this.getByIdOnce$(task.parentId).toPromise();
@@ -345,8 +349,11 @@ export class TaskService {
       throw new Error('No active work context');
     }
 
-    // Check if parent task is actually visible in the current context
-    const isParentVisibleInCurrentContext = activeContext.taskIds.includes(task.parentId);
+    // Check if parent task is actually visible in the current context. A middle
+    // task is listed on its own (e.g. on Today) or in its stored parent's row.
+    const isParentVisibleInCurrentContext =
+      activeContext.taskIds.includes(shownParentId) ||
+      activeContext.taskIds.includes(task.parentId);
 
     if (!isParentVisibleInCurrentContext) {
       // Navigate to the context where the parent task belongs
@@ -361,7 +368,7 @@ export class TaskService {
 
     this._store.dispatch(
       setSelectedTask({
-        id: task.parentId,
+        id: shownParentId,
         taskDetailTargetPanel: TaskDetailTargetPanel.Default,
       }),
     );
