@@ -46,6 +46,7 @@ import {
   takeUntil,
 } from 'rxjs/operators';
 import { Project } from '../../../project/project.model';
+import { TaskPromotionService } from '../../task-promotion.service';
 import { TaskService } from '../../task.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
 import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
@@ -93,12 +94,14 @@ import { selectTodayTaskIds } from '../../../work-context/store/work-context.sel
 import { DateService } from '../../../../core/date/date.service';
 import { MenuTouchFixDirective } from '../menu-touch-fix.directive';
 import { TaskLog } from '../../../../core/log';
+import { toFixedPosition } from '../../../../util/to-fixed-position';
 import { isTouchEventInstance } from '../../../../util/is-touch-event.util';
 import { TaskFocusService } from '../../task-focus.service';
 import { DEFAULT_GLOBAL_CONFIG } from 'src/app/features/config/default-global-config.const';
 import { MenuTreeService } from '../../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../../ui/select-option-row/select-option-row.component';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
+import { NestedTaskService } from '../../nested-task.service';
 import { TaskDuplicateService } from '../../task-duplicate.service';
 import { IS_ELECTRON } from '../../../../app.constants';
 import { buildOpenTaskUrl } from '../../../../../../electron/shared-with-frontend/open-task-url';
@@ -172,6 +175,7 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
 export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
+  private readonly _taskPromotionService = inject(TaskPromotionService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _issueService = inject(IssueService);
@@ -191,6 +195,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
   private readonly _menuTreeService = inject(MenuTreeService);
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
+  private readonly _nestedTaskService = inject(NestedTaskService);
   private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private readonly _taskMultiSelectService = inject(TaskMultiSelectService);
@@ -232,6 +237,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     read: MatMenuTrigger,
   });
 
+  private readonly _contextMenuTriggerElRef = viewChild.required<
+    unknown,
+    ElementRef<HTMLElement>
+  >('contextMenuTriggerEl', { read: ElementRef });
+
   readonly contextMenu = viewChild('contextMenu', { read: MatMenu });
 
   task!: TaskWithSubTasks | Task;
@@ -242,6 +252,13 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   quickDates: (QuickDate & { dayStr: string })[] = [];
 
   isCurrent: boolean = false;
+  // A middle task shows its children's sum, so its estimate isn't set from the
+  // menu (as with any parent); the detail panel edits its own value.
+  hasChildTasks: boolean = false;
+  /** A sub-subtask: shows under a sibling subtask (display-only third level). */
+  isNested: boolean = false;
+  canAddSubTask: boolean = false;
+  canIndent: boolean = false;
   /** A linked Plainspace task still assigned to me: it can be handed off. */
   isPlainspaceHandoff: boolean = false;
   readonly plainspaceMembers = signal<PlainspaceMember[] | null>(null);
@@ -303,6 +320,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this.activeQuickDate = this._getActiveQuickDate(v);
     this._pluginTaskContextMenuTarget.set(v.parentId ? 'SUBTASK' : 'TASK');
     this.isCurrent = this._taskService.currentTaskId() === v.id;
+    this.hasChildTasks =
+      v.subTaskIds.length > 0 ||
+      (!!v.parentId && !!this._nestedTaskService.childrenById()[v.id]);
+    this.isNested = !!v.parentId && !!this._nestedTaskService.targetById()[v.id];
+    this.canAddSubTask = this._nestedTaskService.canAddUnder(v.id);
     this.isPlainspaceHandoff =
       v.issueType === PLAINSPACE_TYPE &&
       !!v.issueId &&
@@ -321,8 +343,9 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
     this.isEveryTagQuick =
       this.quickTags.length > 0 && this.quickTags.length === allTags.length;
-    // The weekday in the UI language: under ISO 8601 the locale is `sv`.
-    const locale = this._dateTimeFormatService.currentLocale();
+    // Weekday in the UI language (ISO 8601 is persisted as `sv`); the date
+    // month-first under ISO 8601, like other compact dates (#11348).
+    const locale = this._dateTimeFormatService.monthDayLocale();
     const textLocale = this._dateTimeFormatService.textLocale();
     this.quickDates = QUICK_DATES.map((quickDate) => ({
       ...quickDate,
@@ -345,6 +368,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this.isInTaskRow =
       !!host.closest('task, planner-task[data-task-selectable="true"]') &&
       !this.isInDetailPanel;
+    this.canIndent =
+      !!this.task.parentId && this._nestedTaskService.canIndent(this.task.id, host);
 
     setTimeout(() => {
       if (!this._isOpenedFromKeyboard) {
@@ -380,7 +405,6 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       if (!isTouchActive() && (ev instanceof MouseEvent || isTouchEventInstance(ev))) {
         const clientX = 'touches' in ev ? ev.touches[0].clientX : ev.clientX;
         const clientY = 'touches' in ev ? ev.touches[0].clientY : ev.clientY;
-        this.contextMenuPosition.x = clientX + 10 + 'px';
         const rawY = clientY - 48;
         const safeAreaTop =
           parseInt(
@@ -389,7 +413,12 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
             ),
             10,
           ) || 0;
-        this.contextMenuPosition.y = Math.max(rawY, safeAreaTop) + 'px';
+        const { x, y } = toFixedPosition(this._contextMenuTriggerElRef().nativeElement, {
+          x: clientX + 10,
+          y: Math.max(rawY, safeAreaTop),
+        });
+        this.contextMenuPosition.x = x + 'px';
+        this.contextMenuPosition.y = y + 'px';
       }
     }
 
@@ -471,6 +500,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     // Focus the task element after context menu closes
     // Use setTimeout to ensure menu has fully closed and DOM is settled
     setTimeout(() => {
+      // Nesting re-renders the row and focuses the new one; the old row has the
+      // same id and stays in the DOM while it animates out.
+      if (document.activeElement?.id === 't-' + this.task.id) {
+        return;
+      }
       if (restoreFocusTo?.isConnected) {
         restoreFocusTo.focus({ preventScroll: true });
         return;
@@ -692,8 +726,17 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this._taskService.update(this.task.id, { priority });
   }
 
+  /** On a level-2 task, the row's draft adds a sub-subtask under it. */
   addSubTask(): void {
-    this._addSubtaskInputService.requestOpen(this.task.parentId || this.task.id);
+    this._addSubtaskInputService.requestOpen(this.task.id);
+  }
+
+  indentTask(): void {
+    this._nestedTaskService.indent(this.task.id, this._elementRef.nativeElement);
+  }
+
+  outdentTask(): void {
+    this._nestedTaskService.outdent(this.task.id, this._elementRef.nativeElement);
   }
 
   async duplicate(): Promise<void> {
@@ -785,7 +828,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   }
 
   convertToMainTask(): void {
-    this._taskService.convertToMainTask(this.task);
+    this._taskPromotionService.convertToMainTask(this.task);
   }
 
   onTagsUpdated(tagIds: string[]): void {

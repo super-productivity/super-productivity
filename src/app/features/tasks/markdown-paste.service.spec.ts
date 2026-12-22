@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
@@ -38,7 +39,10 @@ describe('MarkdownPasteService', () => {
       projectId: 'project-1',
     }));
 
-    store = jasmine.createSpyObj<Store>('Store', ['dispatch']);
+    store = jasmine.createSpyObj<Store>('Store', ['dispatch', 'selectSignal']);
+    store.selectSignal.and.returnValue(
+      signal({ ['parent-1']: { subTaskIds: ['existing'] } }),
+    );
 
     TestBed.configureTestingModule({
       providers: [
@@ -88,9 +92,13 @@ describe('MarkdownPasteService', () => {
   it('sets total time spent on a pasted subtask that has a time spent', async () => {
     await service.handleMarkdownPaste('- Child 10m/1h', 'parent-1', 'Parent');
 
-    const action = store.dispatch.calls.mostRecent().args[0] as unknown as { task: Task };
+    const action = store.dispatch.calls.mostRecent().args[0] as unknown as {
+      task: Task;
+      isIgnoreParentTimes?: boolean;
+    };
     expect(action.task.title).toBe('Child');
     expect(action.task.timeSpentOnDay).toEqual({ [getDbDateStr()]: 600000 });
     expect(action.task.timeSpent).toBe(600000);
+    expect(action.isIgnoreParentTimes).toBe(true);
   });
 });

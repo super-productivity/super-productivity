@@ -241,6 +241,17 @@ jobs:
           tracks: internal
           status: completed
 
+      # Only master runs write the Gradle cache, and android-tests.yml (PR-only)
+      # restores it. Resolve its test classpaths here too, or every PR downloads
+      # them from Maven Central again and can fail on its rate limit (429).
+      # After the Play upload, so it cannot delay or break shipping a build.
+      - name: Add Android test dependencies to the Gradle cache
+        continue-on-error: true
+        if: github.ref == 'refs/heads/master'
+        timeout-minutes: 5
+        working-directory: android
+        run: ./gradlew :app:resolveTestDependencies
+
       - name: Wait for main release to be created
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

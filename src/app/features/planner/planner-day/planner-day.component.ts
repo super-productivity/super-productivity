@@ -178,6 +178,10 @@ export class PlannerDayComponent {
       this._externalDragService.setCancelNextDrop(false);
       return;
     }
+    // CDK also drops when the system takes the touch over (a call, a gesture).
+    if (ev.event?.type === 'touchcancel') {
+      return;
+    }
 
     const newDay = ev.container.data;
     const task = ev.item.data;

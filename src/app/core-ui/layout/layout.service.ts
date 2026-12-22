@@ -157,10 +157,15 @@ export class LayoutService {
     this._pendingFocusTaskId = taskId;
   }
 
-  hideAddTaskBar(newTaskId?: string): void {
+  /** @param newTaskId Task to focus; `null` focuses none. */
+  hideAddTaskBar(newTaskId?: string | null): void {
     this._store$.dispatch(hideAddTaskBar());
     const focusTaskId = newTaskId ?? this._pendingFocusTaskId ?? undefined;
     this._pendingFocusTaskId = null;
+    if (newTaskId === null) {
+      this._previouslyFocusedTask = null;
+      return;
+    }
 
     // Focus the last-created (or previously-focused) task with preventScroll
     // so keyboard navigation works without causing a scroll jump.

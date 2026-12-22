@@ -196,12 +196,12 @@ describe('ScheduleWeekDragService', () => {
         },
       }) as ScheduleEvent;
 
-    // drags to the pointer and returns the release
+    // drags to the pointer and returns the release, ended by `eventType`
     const dragTo = (
       event: ScheduleEvent,
       elementsAtPoint: HTMLElement[],
       pointer: { x: number; y: number },
-    ): (() => void) => {
+    ): ((eventType?: string) => void) => {
       const source = {
         data: event,
         element: { nativeElement: document.createElement('div') },
@@ -213,10 +213,10 @@ describe('ScheduleWeekDragService', () => {
         source,
         pointerPosition: pointer,
       } as unknown as CdkDragMove<ScheduleEvent>);
-      return () =>
+      return (eventType = 'mouseup') =>
         service.handleDragReleased({
           source,
-          event: new MouseEvent('mouseup', { clientX: pointer.x, clientY: pointer.y }),
+          event: new MouseEvent(eventType, { clientX: pointer.x, clientY: pointer.y }),
         } as unknown as CdkDragRelease<ScheduleEvent>);
     };
 
@@ -260,6 +260,19 @@ describe('ScheduleWeekDragService', () => {
           isAddToTop: false,
         }),
       );
+      expect(service.dragOverTrayDay()).toBeNull();
+    });
+
+    it('leaves a task where it was when the system takes the touch over', () => {
+      const dueWithTime = new Date(2026, 0, 5, 10, 0).getTime();
+      const task = createTaskEvent({ id: 'timed', dueWithTime });
+      const release = dragTo(task, [tray, col], { x: 50, y: 20 });
+
+      release('touchcancel');
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+      expect(service.isDragging()).toBeFalse();
+      expect(service.currentDragEvent()).toBeNull();
       expect(service.dragOverTrayDay()).toBeNull();
     });
 

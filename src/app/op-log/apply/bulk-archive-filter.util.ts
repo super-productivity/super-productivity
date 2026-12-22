@@ -310,7 +310,7 @@ const applyTaskProjectionFromOp = (op: Operation, projection: TaskEntityMap): vo
 const isTaskArchiveOp = (op: Operation): boolean =>
   op.actionType === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE;
 
-const isTaskDeleteOp = (op: Operation): boolean =>
+export const isTaskDeleteOp = (op: Operation): boolean =>
   op.actionType === ActionType.TASK_SHARED_DELETE ||
   op.actionType === ActionType.TASK_SHARED_DELETE_MULTIPLE;
 

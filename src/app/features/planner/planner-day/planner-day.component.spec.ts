@@ -92,6 +92,7 @@ describe('PlannerDayComponent', () => {
           useValue: {
             currentLocale: signal('en'),
             isoTextLocale: signal('en'),
+            monthDayLocale: signal('en-US'),
           },
         },
       ],
@@ -174,7 +175,11 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
         { provide: LayoutService, useValue: { isXs: signal(false) } },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: signal('en-US'), isoTextLocale: signal(null) },
+          useValue: {
+            currentLocale: signal('en-US'),
+            isoTextLocale: signal(null),
+            monthDayLocale: signal('en-US'),
+          },
         },
       ],
     });
@@ -224,6 +229,13 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       TaskSharedActions.moveTaskInTodayTagList({ toTaskId: 't1', fromTaskId: 't1' }),
     );
+  });
+
+  it('leaves the card where it was when the system takes the touch over', () => {
+    const ev = { ...sameListDrop(), event: new Event('touchcancel') };
+    component.drop('TODO', [task], ev as CdkDragDrop<string, string, TaskCopy>);
+
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 
   describe('with a selected group', () => {

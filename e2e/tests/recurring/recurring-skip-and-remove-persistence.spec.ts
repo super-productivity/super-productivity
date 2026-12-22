@@ -47,8 +47,9 @@ test.describe('Recurring task occurrence and series removal persistence', () => 
     const taskTitle = `${testPrefix}-SkipFutureDaily`;
     const controlTitle = `${testPrefix}-DailyControlSkip`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(START_DATE);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     const task = await createDailyTask(page, workViewPage, taskPage, taskTitle);
@@ -123,8 +124,9 @@ test.describe('Recurring task occurrence and series removal persistence', () => 
     const taskTitle = `${testPrefix}-RemoveDailySeries`;
     const controlTitle = `${testPrefix}-DailyControlRemove`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(START_DATE);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     const task = await createDailyTask(page, workViewPage, taskPage, taskTitle);

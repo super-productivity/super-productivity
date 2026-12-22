@@ -32,6 +32,8 @@ import { WorkContextAppearanceService } from '../../features/work-context/work-c
       #workContextMenu
       [contextId]="contextId()"
       [contextType]="contextType()"
+      [hasFilterItem]="hasFilterItem()"
+      (filterItemClick)="filterItemClicks = filterItemClicks + 1"
     ></work-context-menu>
   `,
 })
@@ -40,6 +42,8 @@ class HostComponent {
   readonly workContextMenu = viewChild.required(WorkContextMenuComponent);
   readonly contextId = signal('project-123');
   readonly contextType = signal(WorkContextType.PROJECT);
+  readonly hasFilterItem = signal(false);
+  filterItemClicks = 0;
 }
 
 describe('WorkContextMenuComponent', () => {
@@ -489,6 +493,23 @@ describe('WorkContextMenuComponent', () => {
       mockProjectService.unarchive.and.returnValue(Promise.resolve());
       await component.restoreProject();
       expect(mockProjectService.unarchive).toHaveBeenCalledWith('project-123');
+    });
+  });
+
+  describe('filter item', () => {
+    it('is left out by default', () => {
+      openMenu();
+      expect(menuButtonByIcon('filter_list')).toBeNull();
+    });
+
+    it('comes first and tells the title bar about a click', () => {
+      host.hasFilterItem.set(true);
+      openMenu();
+
+      const item = menuButtonByIcon('filter_list')!;
+      expect(item.previousElementSibling).toBeNull();
+      item.click();
+      expect(host.filterItemClicks).toBe(1);
     });
   });
 

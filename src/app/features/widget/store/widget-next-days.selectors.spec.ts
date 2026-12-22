@@ -35,6 +35,7 @@ describe('selectWidgetNextDayPlans', () => {
           deadlineDay: null,
           deadlineWithTime: null,
           parentId: null,
+          nestedUnderId: null,
           subTaskIds: [],
           tagIds: [],
           ...t,
