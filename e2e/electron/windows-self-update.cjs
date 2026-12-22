@@ -25,6 +25,8 @@ const INSTALL_DIR = path.join(process.env.LOCALAPPDATA, 'Programs', 'superproduc
 const LOG_FILE = path.join(process.env.APPDATA, 'superProductivity/logs/main.log');
 const UPDATE_DIR = path.join(process.env.TEMP, 'super-productivity-update');
 
+let lastPage;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const powershell = (script) =>
   execFileSync('powershell.exe', ['-NoProfile', '-Command', script], {
@@ -90,6 +92,7 @@ const launch = async (exe) => {
     30_000,
   );
   await page.locator('.route-wrapper').first().waitFor({ timeout: 60_000 });
+  lastPage = page;
   return { browser, page };
 };
 
@@ -202,7 +205,23 @@ const reject = async () => {
   }
 };
 
+// Nobody touches this machine, so the idle dialog would cover the app as soon as
+// a task is tracked. Moving the mouse counts as input.
+const keepAwake = () =>
+  spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -Namespace Test -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, System.IntPtr e);'
+while ($true) { foreach ($x in 1, -1) { [Test.Mouse]::mouse_event(1, $x, 0, 0, [IntPtr]::Zero); Start-Sleep 5 } }`,
+    ],
+    { stdio: 'ignore', env: { ...process.env, PSModulePath: undefined } },
+  );
+
 const update = async () => {
+  const mouse = keepAwake();
+  process.once('exit', () => mouse.kill());
   const exe = findExe();
   expect(installedVersion(exe)).toBe(OLD_VERSION);
   const { browser, page } = await launch(exe);
@@ -291,8 +310,15 @@ $i.Save((Join-Path (Get-Location) '.tmp\\windows-self-update.png'))`);
 
 ({ reject, update })
   [process.argv[2]]()
-  .catch((error) => {
+  .catch(async (error) => {
     console.error(error);
+    await lastPage
+      ?.locator('body')
+      .innerText({ timeout: 5000 })
+      .then(
+        (text) => console.error(`Shown in the app:\n${text}`),
+        () => console.error('The app window is gone'),
+      );
     try {
       screenshotDesktop();
       console.error(fs.readFileSync(LOG_FILE, 'utf8').slice(-6000));
