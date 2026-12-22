@@ -21,7 +21,7 @@ import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Task, TaskWithSubTasks } from '../task.model';
 import { Section } from '../../section/section.model';
-import { signal } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { NestedTaskService } from '../nested-task.service';
 
 describe('TaskListComponent', () => {
@@ -1269,6 +1269,27 @@ describe('TaskListComponent', () => {
       } as unknown as Parameters<TaskListComponent['drop']>[0]);
 
       expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('renders right after the moves, before the drop is reported back', () => {
+      const tick = spyOn(TestBed.inject(ApplicationRef), 'tick').and.callFake(() => {
+        expect(store.dispatch).toHaveBeenCalled();
+      });
+      const list: ListData = {
+        listId: 'SUB',
+        listModelId: 'p1',
+        filteredTasks: [{ id: 's1' }, { id: 's2' }],
+      };
+      void component.onDropListDropped(
+        dropEvent({
+          previous: list,
+          target: list,
+          dragged: { id: 's1', parentId: 'p1' },
+          currentIndex: 1,
+        }),
+      );
+
+      expect(tick).toHaveBeenCalledTimes(1);
     });
 
     it('drops in front of the row below when the same list is shown twice', async () => {
