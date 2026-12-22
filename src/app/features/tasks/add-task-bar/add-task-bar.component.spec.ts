@@ -1990,14 +1990,27 @@ describe('AddTaskBarComponent', () => {
         flush();
       }));
 
-      it('should still add a task if the reading fails', fakeAsync(() => {
+      it('should not add a task once the bar is closed', fakeAsync(() => {
+        typeText('Buy milk');
+        pressEnter();
+        fixture.destroy();
+
+        tick(LOADING_TIME);
+        expect(getAddedTitles()).toEqual([]);
+        flush();
+      }));
+
+      it('should add the task as it was typed if the reading fails', fakeAsync(() => {
+        typeText('Buy milk');
+        tick(LOADING_TIME);
+
         const parser = fixture.debugElement.injector.get(AddTaskBarParserService);
         (parser.parseAndUpdateText as jasmine.Spy).and.rejectWith(
           new Error('chunk not found'),
         );
-        typeText('Buy milk');
+        typeText('Buy milk @tomorrow');
         pressEnter();
-        expect(getAddedTitles()).toEqual(['Buy milk']);
+        expect(getAddedTitles()).toEqual(['Buy milk @tomorrow']);
         expect(() => flush()).toThrowError('chunk not found');
       }));
     });

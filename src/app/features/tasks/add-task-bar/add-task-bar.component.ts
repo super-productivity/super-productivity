@@ -556,7 +556,8 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
               this._dateTimeFormatService.dateInputLocale(),
             );
             const reading = parsing
-              .catch(() => undefined)
+              // The title of the last text that was read would miss some words
+              .catch(() => this.stateService.updateCleanText(null))
               .then(() => {
                 if (this._reading === reading) {
                   this._reading = null;
@@ -1125,14 +1126,19 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     this.focusInput();
   }
 
-  /** Only then is it known whether a value is complete, and what the title is. */
+  /**
+   * Only then is it known whether a value is complete, and what the title is. An
+   * edit or closing the bar in the meantime calls the action off.
+   */
   private _afterReading(action: () => Promise<void>): Promise<void> {
     if (!this._reading) {
       return action();
     }
     const text = this.stateService.inputTxt();
     return this._reading.then(() =>
-      text === this.stateService.inputTxt() ? action() : undefined,
+      !this._destroyRef.destroyed && text === this.stateService.inputTxt()
+        ? action()
+        : undefined,
     );
   }
 

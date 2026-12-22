@@ -190,6 +190,15 @@ describe('AddTaskBarPanelService', () => {
       expect(service.markedChoice()).toBeNull();
     });
 
+    it('marks nothing either if the day could not be read', () => {
+      const text = 'Anna @tomorrow';
+      stateService.updateInputTxt(text);
+      service.onTextInput(text, text.length);
+
+      expect(getChoice(TOMORROW).isSet).toBeFalse();
+      expect(service.markedChoice()).toBeNull();
+    });
+
     it('goes on to the times after a day', async () => {
       await typeInAddTaskBar('Anna @tomorrow ');
       service.moveMark(1);

@@ -340,13 +340,16 @@ export class AddTaskBarPanelService {
     }
     const isGridShown = !q || !!matches.length || /^[\d.:/-]+$/.test(q);
     const phrases = q && !dayPart ? this._choicesService.getPhrases(field, q, days) : [];
+    matches = [...matches, ...phrases].filter(({ typedAs }) => typedAs);
     return isGridShown || phrases.length
       ? {
           field,
           grid: isGridShown ? [...days, ...times] : [],
           list: phrases,
-          matches: [...matches, ...phrases].filter(({ typedAs }) => typedAs),
-          isComplete,
+          matches,
+          // Dates are not read at all if their parser failed to load. Enter would
+          // complete "@tomorrow" again and again.
+          isComplete: isComplete || matches.some(({ typedAs }) => typedAs === q),
         }
       : null;
   }
