@@ -63,6 +63,7 @@ import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password/dialog-enter-encryption-password.component';
 import { SyncLog } from '../../core/log';
 import { SuperSyncEncryptionPromptService } from './super-sync-encryption-prompt.service';
+import { getEffectiveSyncCfg } from './get-effective-sync-cfg.util';
 import { SyncProviderAuthService } from './sync-provider-auth.service';
 import { SyncUploadRejectionNoticeService } from './sync-upload-rejection-notice.service';
 import { promiseTimeout } from '../../util/promise-timeout';
@@ -127,7 +128,7 @@ export class SyncWrapperService {
   syncState$ = this._providerManager.syncStatus$;
 
   syncCfg$: Observable<SyncConfig> = this._globalConfigService.cfg$.pipe(
-    map((cfg) => cfg?.sync),
+    map((cfg) => getEffectiveSyncCfg(cfg?.sync)),
   );
   syncProviderId$: Observable<SyncProviderId | null> = this.syncCfg$.pipe(
     map((cfg) => toSyncProviderId(cfg.syncProvider)),
@@ -148,8 +149,7 @@ export class SyncWrapperService {
    * Sync interval in milliseconds.
    * - When WebSocket is connected: 5 minutes (health check only)
    * - When WebSocket is disconnected: 1 minute for SuperSync
-   * - Other providers: user-configured value
-   * - Return 0 when manual sync only is enabled to disable automatic triggers
+   * - Other providers: user-configured value, or 0 (no automatic triggers) for manual sync only
    */
   syncInterval$: Observable<number> = combineLatest([
     this.syncCfg$,

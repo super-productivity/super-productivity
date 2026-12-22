@@ -581,10 +581,21 @@ describe('SyncWrapperService', () => {
 
     it('should return 0 for manual sync only', async () => {
       configSubject.next(
-        createMockSyncConfig(SyncProviderId.SuperSync, { isManualSyncOnly: true }),
+        createMockSyncConfig(SyncProviderId.WebDAV, { isManualSyncOnly: true }),
       );
 
       expect(await firstValueFrom(service.syncInterval$)).toBe(0);
+      expect((await firstValueFrom(service.syncCfg$)).isManualSyncOnly).toBe(true);
+    });
+
+    it('should ignore a manual sync only value left over from a file provider for SuperSync (#12693)', async () => {
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isManualSyncOnly: true }),
+      );
+
+      expect(await firstValueFrom(service.syncInterval$)).toBe(60000);
+      // Read by the sync on quit and the push when the app goes to the background.
+      expect((await firstValueFrom(service.syncCfg$)).isManualSyncOnly).toBe(false);
     });
 
     it('should use configured interval for non-SuperSync providers', async () => {
