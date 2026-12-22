@@ -50,6 +50,20 @@ const render = (...children: HTMLElement[]): void => {
   root.replaceChildren(...children);
 };
 
+/** A loss note, with the lists and tasks it affects folded away below it. */
+const lossNoteItem = (note: LossNote): HTMLElement => {
+  const text = t(note.key, note.params);
+  if (!note.details?.length) {
+    return el('li', { text });
+  }
+  return el('li', {}, [
+    el('details', {}, [
+      el('summary', { text }),
+      el('ul', {}, note.details.map(lossNoteItem)),
+    ]),
+  ]);
+};
+
 const parseStrings = (): ParseStrings => ({
   untitledList: t('PARSE.UNTITLED_LIST'),
   untitledTask: t('PARSE.UNTITLED_TASK'),
@@ -60,11 +74,33 @@ const parseStrings = (): ParseStrings => ({
 // Step 1 — Microsoft sign-in
 // ---------------------------------------------------------------------------
 
+/** the sign-in step's choices, kept when the user comes back to it */
+let isIncludeCompleted = false;
+let isSkipDoneOn = false;
+let isIncludeStepDoneOn = false;
+let isIncludeCreated = false;
+
+/** A checkbox bound to one of the sign-in choices above. */
+const optionBox = (
+  label: string,
+  isChecked: boolean,
+  onChange: (isChecked: boolean) => void,
+): HTMLLabelElement => {
+  const box = el('input', { type: 'checkbox', checked: isChecked });
+  box.addEventListener('change', () => onChange(box.checked));
+  return el('label', {}, [box, ` ${label}`]);
+};
+
 /** Signs in, reads everything, then drops the token — the import needs it once. */
 const loadModelWithSignIn = async (): Promise<MsTodoImportModel> => {
   const { accessToken } = await api().startOAuthFlow(MS_OAUTH_CONFIG);
   try {
-    return parseGraphData(await loadGraphData(api(), accessToken), parseStrings());
+    return parseGraphData(
+      await loadGraphData(api(), accessToken, { isIncludeCompleted }),
+      parseStrings(),
+      Date.now(),
+      isIncludeCompleted,
+    );
   } finally {
     // the host persists OAuth tokens per device; a failed clear only leaves a
     // read-only token that expires within about an hour
@@ -89,6 +125,15 @@ const renderSignInStep = (errorMsg?: string): void => {
     return;
   }
   const signInBtn = el('button', { text: t('BUTTON.SIGN_IN') });
+  const skipDoneOnLabel = optionBox(t('SIGN_IN.SKIP_DONE_DATES'), isSkipDoneOn, (v) => {
+    isSkipDoneOn = v;
+  });
+  // a sub-option of "completed tasks": indented, and only shown with it
+  skipDoneOnLabel.style.marginLeft = 'var(--s3)';
+  const showSkipDoneOn = (): void => {
+    skipDoneOnLabel.style.display = isIncludeCompleted ? '' : 'none';
+  };
+  showSkipDoneOn();
 
   const submit = async (): Promise<void> => {
     render(
@@ -113,6 +158,17 @@ const renderSignInStep = (errorMsg?: string): void => {
     el('h1', { text: t('TITLE.IMPORT') }),
     el('p', { text: t('SIGN_IN.INTRO') }),
     ...errorLine,
+    optionBox(t('SIGN_IN.INCLUDE_COMPLETED'), isIncludeCompleted, (v) => {
+      isIncludeCompleted = v;
+      showSkipDoneOn();
+    }),
+    skipDoneOnLabel,
+    optionBox(t('SIGN_IN.INCLUDE_STEP_DONE_DATES'), isIncludeStepDoneOn, (v) => {
+      isIncludeStepDoneOn = v;
+    }),
+    optionBox(t('SIGN_IN.INCLUDE_CREATED_DATES'), isIncludeCreated, (v) => {
+      isIncludeCreated = v;
+    }),
     el('p', { className: 'text-muted text-sm', text: t('SIGN_IN.HELP') }),
     // Microsoft's API terms want the privacy statement and the no-warranty
     // notice reachable in the app before the user consents
@@ -157,17 +213,14 @@ const renderPreviewStep = (
   };
 
   const refreshLossyList = (): void => {
-    lossyList.replaceChildren(
-      ...buildLossyNotes(model, selectedIds()).map((note) =>
-        el('li', { text: t(note.key, note.params) }),
-      ),
-    );
+    lossyList.replaceChildren(...buildLossyNotes(model, selectedIds()).map(lossNoteItem));
   };
 
   const projectRows = model.projects.map((project) => {
     const tasks = tasksByProject.get(project.extId) || [];
     const rootCount = tasks.filter((t) => !t.parentExtId).length;
     const subCount = tasks.length - rootCount;
+    const doneCount = tasks.filter((t) => !t.parentExtId && t.isDone).length;
     const title = titleByExtId.get(project.extId) as string;
     const collides = existingTitles.has(title.toLowerCase());
     // flagged emails are mail follow-ups, not tasks the user wrote — opt in
@@ -179,11 +232,12 @@ const renderPreviewStep = (
     checkboxByExtId.set(project.extId, checkbox);
     return el('label', {}, [
       checkbox,
-      ` ${t('PREVIEW.PROJECT_COUNTS', {
-        title,
-        taskCount: rootCount,
-        subTaskCount: subCount,
-      })}`,
+      ` ${t(
+        model.isIncludeCompleted
+          ? 'PREVIEW.PROJECT_COUNTS_DONE'
+          : 'PREVIEW.PROJECT_COUNTS',
+        { title, taskCount: rootCount, doneCount, subTaskCount: subCount },
+      )}`,
       ...(collides
         ? [
             el('span', {
@@ -206,6 +260,9 @@ const renderPreviewStep = (
     }
     const plan = planImport(model, {
       isTagImportant: tagImportantBox.checked,
+      isSkipDoneOn,
+      isIncludeStepDoneOn,
+      isIncludeCreated,
       selectedProjectExtIds: selected,
     });
     void executeImport(plan, buildLossyNotes(model, selected));
@@ -316,11 +373,7 @@ const renderSummaryStep = (result: ImportResult, lossyNotes: LossNote[]): void =
   const lossy = lossyNotes.length
     ? [
         el('h2', { text: t('SUMMARY.NOT_CARRIED_OVER') }),
-        el(
-          'ul',
-          {},
-          lossyNotes.map((note) => el('li', { text: t(note.key, note.params) })),
-        ),
+        el('ul', {}, lossyNotes.map(lossNoteItem)),
       ]
     : [];
 
