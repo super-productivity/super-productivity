@@ -17,7 +17,11 @@ import { Event, NavigationEnd, Router } from '@angular/router';
 import { WorkContextService } from '../work-context/work-context.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { LOCAL_ACTIONS } from '../../util/local-actions.token';
-import { OnboardingHintService, QUICK_TOUR_DECLINED_MS } from './onboarding-hint.service';
+import {
+  FIRST_TASK_COMPOSER_IDLE_MS,
+  OnboardingHintService,
+  QUICK_TOUR_DECLINED_MS,
+} from './onboarding-hint.service';
 import { QuickTourService } from './quick-tour.service';
 
 const ONBOARDING_KEYS = [
@@ -36,6 +40,7 @@ describe('OnboardingHintService', () => {
   let store: MockStore;
   let isShowAddTaskBar: WritableSignal<boolean>;
   let isMobileSideNavOpen: WritableSignal<boolean>;
+  let hideAddTaskBar: jasmine.Spy;
   let selectedTaskId: WritableSignal<string | null>;
   let isTaskContextMenuOpen: WritableSignal<boolean>;
   let syncEnabled: WritableSignal<boolean>;
@@ -119,6 +124,7 @@ describe('OnboardingHintService', () => {
 
     isShowAddTaskBar = signal(false);
     isMobileSideNavOpen = signal(false);
+    hideAddTaskBar = jasmine.createSpy('hideAddTaskBar');
     selectedTaskId = signal(null);
     isTaskContextMenuOpen = signal(false);
     syncEnabled = signal(false);
@@ -142,6 +148,7 @@ describe('OnboardingHintService', () => {
             isShowAddTaskBar,
             isMobileSideNavOpen,
             isShowMobileBottomNav: signal(false),
+            hideAddTaskBar,
           },
         },
         {
@@ -541,11 +548,12 @@ describe('OnboardingHintService', () => {
       expect(service.currentStep()).toBe('task-swipe-left');
     });
 
-    it('auto-closes the composer only for the first task', () => {
+    it('closes the composer right after the first task, once', () => {
       const service = createPhoneService();
       addFirstTask();
-      expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeTrue();
-      expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
+      service.autoCloseFirstTaskComposer('task-1');
+      service.autoCloseFirstTaskComposer('task-1');
+      expect(hideAddTaskBar).toHaveBeenCalledOnceWith('task-1');
     });
 
     it('closing a tip ends all guidance, swipes included', () => {
@@ -558,16 +566,58 @@ describe('OnboardingHintService', () => {
   });
 
   // The composer's backdrop hides the new task and holds back its tip.
-  it('auto-closes the composer once after the first desktop task', () => {
-    const service = createService();
-    addFirstTask();
-    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeTrue();
-    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
-  });
+  describe('composer after the first desktop task', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      isShowAddTaskBar.set(true);
+    });
 
-  it('keeps the composer open when the first desktop task has no tip', () => {
-    const service = createService();
-    addFirstTask([], 'task-1', { projectId: 'work' });
-    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    it('closes once after a pause, without focusing the new row', () => {
+      const service = createService();
+      addFirstTask();
+      service.autoCloseFirstTaskComposer('task-1');
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS - 1);
+      expect(hideAddTaskBar).not.toHaveBeenCalled();
+      jasmine.clock().tick(1);
+      expect(hideAddTaskBar).toHaveBeenCalledOnceWith(null);
+
+      service.autoCloseFirstTaskComposer('task-1');
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+      expect(hideAddTaskBar).toHaveBeenCalledTimes(1);
+    });
+
+    // Letters of the next title would run as shortcuts on the new row.
+    for (const activity of ['keydown', 'input', 'pointerdown']) {
+      it(`stays open when the user goes on with ${activity}`, () => {
+        const service = createService();
+        addFirstTask();
+        service.autoCloseFirstTaskComposer('task-1');
+        jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS - 1);
+        document.body.dispatchEvent(new Event(activity, { bubbles: true }));
+        jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+        expect(hideAddTaskBar).not.toHaveBeenCalled();
+      });
+    }
+
+    it('does nothing when it was closed in the meantime', () => {
+      const service = createService();
+      addFirstTask();
+      service.autoCloseFirstTaskComposer('task-1');
+      isShowAddTaskBar.set(false);
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+      expect(hideAddTaskBar).not.toHaveBeenCalled();
+    });
+
+    it('stays open when no tip follows', () => {
+      const service = createService();
+      addFirstTask([], 'task-1', { projectId: 'work' });
+      service.autoCloseFirstTaskComposer('task-1');
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+      expect(hideAddTaskBar).not.toHaveBeenCalled();
+    });
   });
 });
