@@ -84,7 +84,7 @@ test.describe('@webdav @encryption Surgical sync leaves no old snapshot behind',
       syncFolderPath: `/${folder}`,
       isUseSplitSyncFiles: true,
     };
-    const secretTask = `Secret-${folder}`;
+    const taskTitle = `Task-${folder}`;
     await createSyncFolder(request, folder);
     const a = await setupSyncClient(browser, baseURL);
     let b: Awaited<ReturnType<typeof setupSyncClient>> | undefined;
@@ -92,14 +92,14 @@ test.describe('@webdav @encryption Surgical sync leaves no old snapshot behind',
       const work = new WorkViewPage(a.page);
       const sync = new SyncPage(a.page);
       await work.waitForTaskList();
-      await work.addTask(secretTask);
+      await work.addTask(taskTitle);
       await waitForStatePersistence(a.page);
       await sync.setupWebdavSync(config);
       await waitForSyncComplete(a.page, sync);
 
       const before = await readRemoteFiles(request, folderUrl);
       expect(snapshotFiles(before)).toHaveLength(1);
-      expect(before[snapshotFiles(before)[0]]).toContain(secretTask);
+      expect(before[snapshotFiles(before)[0]]).toContain(taskTitle);
       // A compaction (over 500 changes) backs up sync-state.json like this.
       const backup = await request.put(`${folderUrl}sync-state.json.bak`, {
         headers,
@@ -112,7 +112,7 @@ test.describe('@webdav @encryption Surgical sync leaves no old snapshot behind',
       const after = await readRemoteFiles(request, folderUrl);
       expect(Object.keys(after)).toContain('sync-ops.json');
       expect(
-        Object.keys(after).filter((name) => after[name].includes(secretTask)),
+        Object.keys(after).filter((name) => after[name].includes(taskTitle)),
         'files that are readable without the password',
       ).toEqual([]);
       expect(snapshotFiles(after)).toEqual([]);
@@ -126,7 +126,7 @@ test.describe('@webdav @encryption Surgical sync leaves no old snapshot behind',
         encryptionPassword: FIRST_PASSWORD,
       });
       await waitForSyncComplete(b.page, syncB);
-      await expect(b.page.locator('task', { hasText: secretTask })).toBeVisible();
+      await expect(b.page.locator('task', { hasText: taskTitle })).toBeVisible();
     } finally {
       await closeContextsSafely(a.context, b?.context);
     }
@@ -146,7 +146,7 @@ test.describe('@webdav @encryption Surgical sync leaves no old snapshot behind',
       const work = new WorkViewPage(a.page);
       const sync = new SyncPage(a.page);
       await work.waitForTaskList();
-      await work.addTask(`Secret-${folder}`);
+      await work.addTask(`Task-${folder}`);
       await waitForStatePersistence(a.page);
       await sync.setupWebdavSync({
         ...WEBDAV_CONFIG_TEMPLATE,
