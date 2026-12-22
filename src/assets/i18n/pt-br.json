@@ -45,6 +45,7 @@
     "NO_TASKS": "Seu backlog está vazio. Adicione tarefas aqui para agendá-las mais tarde."
   },
   "BN": {
+    "MENU": "Menu",
     "SHOW_ISSUE_PANEL": "Painel de Provedores de Issues",
     "SHOW_NOTES": "Notas do Projeto",
     "SHOW_SCHEDULE": "Agenda",
@@ -3184,6 +3185,7 @@
       "NO_THANKS": "Não, obrigado",
       "SHOW_ME_MORE": "Mostrar mais ›",
       "TASK_SWIPE_LEFT_TOUCH": "Deslize a tarefa para a esquerda para mais ações",
+      "OR_IMPORT": "ou importe de outro aplicativo",
       "OR_PRESS": "ou pressione",
       "SKIP_ARIA": "Dispensar dica"
     },
@@ -3618,6 +3620,7 @@
     "E_REQUIRED": "Este campo é obrigatório"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Adicione sua primeira tarefa",
     "ADD_MORE": "Adicionar mais",
     "ADD_SECTION_TITLE": "Adicionar seção",
     "SECTION_OPTIONS": "Opções da seção",
@@ -3626,6 +3629,9 @@
     "EMPTY_HINT_INBOX": "Tarefas sem projeto geralmente chegam aqui. Mova-as para um projeto quando souber onde elas pertencem.",
     "EMPTY_HINT_PROJECT": "As tarefas que você adiciona aqui pertencem a este projeto.",
     "EMPTY_HINT_TAG": "Tarefas com esta etiqueta aparecem aqui. As tarefas que você adiciona aqui recebem esta etiqueta automaticamente.",
+    "EMPTY_PROJECT_TITLE": "Qual é o primeiro passo?",
+    "EMPTY_TODAY_HINT": "Comece com uma coisa só. Você sempre pode adicionar mais depois.",
+    "EMPTY_TODAY_TITLE": "O que você gostaria de fazer hoje?",
     "EMPTY_HINT_TODAY": "Hoje mostra o que você planeja fazer hoje. Adicione uma tarefa aqui ou planeje uma a partir da sua Entrada ou do Planejador.",
     "ESTIMATE_REMAINING": "Estimativa restante:",
     "FINISH_DAY": "Encerrar Dia",
@@ -3633,6 +3639,7 @@
     "LATER_TODAY": "Mais tarde hoje",
     "MOVE_DONE_TO_ARCHIVE": "Mover tarefas concluídas para o arquivo",
     "NO_DONE_TASKS": "No momento não há tarefas concluídas",
+    "NO_INBOX_TASKS": "Sua Entrada está vazia",
     "NO_PLANNED_TASK_ALL_DONE": "todas as tarefas concluídas",
     "NO_PLANNED_TASKS": "Nenhuma tarefa agendada",
     "NO_TASKS_IN_MAIN_LIST": "Todas as tarefas estão organizadas em seções",

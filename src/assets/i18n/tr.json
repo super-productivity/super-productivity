@@ -45,6 +45,7 @@
     "NO_TASKS": "Birikmiş işler günlüğünüzde şu anda görev yok"
   },
   "BN": {
+    "MENU": "Menü",
     "SHOW_ISSUE_PANEL": "Sorun Panelini Göster",
     "SHOW_NOTES": "Proje Notlarını Göster",
     "SHOW_SCHEDULE": "Takvim",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "Hayır, teşekkürler",
       "SHOW_ME_MORE": "Daha fazlasını göster ›",
       "TASK_SWIPE_LEFT_TOUCH": "Daha fazla işlem için görevi sola kaydırın",
+      "OR_IMPORT": "veya başka bir uygulamadan içe aktarın",
       "OR_PRESS": "veya basın",
       "SKIP_ARIA": "İpucunu kapat"
     },
@@ -3612,6 +3614,7 @@
     "E_REQUIRED": "Bu alan gereklidir"
   },
   "WW": {
+    "ADD_FIRST_TASK": "İlk görevinizi ekleyin",
     "ADD_MORE": "Daha ekle",
     "ADD_SECTION_TITLE": "Bölüm ekle",
     "SECTION_OPTIONS": "Bölüm seçenekleri",
@@ -3620,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "Projesi olmayan görevler genellikle buraya düşer. Nereye ait olduklarını bildiğinde onları bir projeye taşı.",
     "EMPTY_HINT_PROJECT": "Buraya eklediğin görevler bu projeye aittir.",
     "EMPTY_HINT_TAG": "Bu etikete sahip görevler burada görünür. Buraya eklediğin görevler bu etiketi otomatik olarak alır.",
+    "EMPTY_PROJECT_TITLE": "İlk adım nedir?",
+    "EMPTY_TODAY_HINT": "Tek bir şeyle başlayın. Daha sonra istediğiniz zaman ekleme yapabilirsiniz.",
+    "EMPTY_TODAY_TITLE": "Bugün neyi tamamlamak istersiniz?",
     "EMPTY_HINT_TODAY": "Bugün, bugün yapmayı planladıklarını gösterir. Buraya bir görev ekle ya da Gelen Kutundan veya Planlayıcıdan bir görev planla.",
     "ESTIMATE_REMAINING": "Tahmini kalan süre:",
     "FINISH_DAY": "Günü bitir",
@@ -3627,6 +3633,7 @@
     "LATER_TODAY": "Bugün Daha Sonra",
     "MOVE_DONE_TO_ARCHIVE": "Arşive taşıma işlemi tamamlandı",
     "NO_DONE_TASKS": "Şu anda yapılmış bir görev yok",
+    "NO_INBOX_TASKS": "Gelen kutunuz boş",
     "NO_PLANNED_TASK_ALL_DONE": "tüm görevler tamamlandı",
     "NO_PLANNED_TASKS": "Planlanmış görev yok",
     "NO_TASKS_IN_MAIN_LIST": "Tüm görevler bölümler halinde düzenlenmiştir",

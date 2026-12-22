@@ -166,15 +166,7 @@ export class GlobalConfigEffects {
       this._store.select(selectLocalizationConfig).pipe(
         map((config) => config.lng),
         distinctUntilChanged(),
-        tap((lng) => {
-          if (lng === undefined) {
-            // Initial state - try autoswitch first, then detect browser language
-            const autoswitched = this._languageService.tryAutoswitch();
-            if (!autoswitched) this._languageService.setLng();
-          } else {
-            this._languageService.setLng(lng);
-          }
-        }),
+        tap((lng) => this._languageService.setLng(lng)),
       ),
     { dispatch: false },
   );

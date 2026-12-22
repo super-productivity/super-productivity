@@ -45,6 +45,7 @@
     "NO_TASKS": "백로그가 비어 있습니다. 나중에 계획할 작업을 여기에 추가하세요."
   },
   "BN": {
+    "MENU": "메뉴",
     "SHOW_ISSUE_PANEL": "이슈 제공자 패널",
     "SHOW_NOTES": "프로젝트 노트",
     "SHOW_SCHEDULE": "일정",
@@ -3176,6 +3177,7 @@
       "NO_THANKS": "괜찮아요",
       "SHOW_ME_MORE": "더 보기 ›",
       "TASK_SWIPE_LEFT_TOUCH": "추가 작업을 보려면 작업을 왼쪽으로 스와이프하세요",
+      "OR_IMPORT": "또는 다른 앱에서 가져오기",
       "OR_PRESS": "또는",
       "SKIP_ARIA": "힌트 닫기"
     },
@@ -3610,6 +3612,7 @@
     "E_REQUIRED": "이 입력란은 필수 항목입니다."
   },
   "WW": {
+    "ADD_FIRST_TASK": "첫 번째 작업 추가",
     "ADD_MORE": "더 추가하기",
     "ADD_SECTION_TITLE": "섹션 추가",
     "SECTION_OPTIONS": "섹션 옵션",
@@ -3618,6 +3621,9 @@
     "EMPTY_HINT_INBOX": "프로젝트가 없는 작업은 보통 여기로 옵니다. 어디에 속하는지 알게 되면 프로젝트로 옮기세요.",
     "EMPTY_HINT_PROJECT": "여기에 추가한 작업은 이 프로젝트에 속합니다.",
     "EMPTY_HINT_TAG": "이 태그가 있는 작업이 여기에 표시됩니다. 여기에 추가한 작업에는 자동으로 이 태그가 지정됩니다.",
+    "EMPTY_PROJECT_TITLE": "첫 단계는 무엇인가요?",
+    "EMPTY_TODAY_HINT": "한 가지부터 시작하세요. 나중에 언제든지 더 추가할 수 있습니다.",
+    "EMPTY_TODAY_TITLE": "오늘 무엇을 끝내고 싶으신가요?",
     "EMPTY_HINT_TODAY": "오늘에는 오늘 할 계획인 작업이 표시됩니다. 여기에 작업을 추가하거나 받은 편지함 또는 플래너에서 계획하세요.",
     "ESTIMATE_REMAINING": "예상 남은 시간:",
     "FINISH_DAY": "하루 마무리",
@@ -3625,6 +3631,7 @@
     "LATER_TODAY": "오늘 나중에",
     "MOVE_DONE_TO_ARCHIVE": "보관으로 이동 완료",
     "NO_DONE_TASKS": "현재 완료된 작업이 없습니다",
+    "NO_INBOX_TASKS": "받은 편지함이 비어 있습니다",
     "NO_PLANNED_TASK_ALL_DONE": "모든 작업 완료",
     "NO_PLANNED_TASKS": "계획된 작업 없음",
     "NO_TASKS_IN_MAIN_LIST": "모든 작업이 섹션으로 정리되어 있습니다",
