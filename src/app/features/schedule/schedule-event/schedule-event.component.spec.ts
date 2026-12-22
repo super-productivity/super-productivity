@@ -513,9 +513,15 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         };
       };
 
+      // The drag that leaves the block six 10px rows tall, less the gap below it
+      // (1px on a block this short).
+      const toSixRows = (startHeight: number): number =>
+        60 -
+        parseFloat(getComputedStyle(fixture.nativeElement).marginBottom) -
+        startHeight;
+
       it('should leave an overrun task the dropped length as its time left', () => {
-        // dropped 54px tall: with the 6px gap below it, six 10px rows
-        const store = resizeBy((startHeight) => 54 - startHeight, makeOverrunTaskEvent());
+        const store = resizeBy(toSixRows, makeOverrunTaskEvent());
         expectSavedEstimate(store, 75 + 30);
       });
 
@@ -530,7 +536,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           ...makeOverrunTaskEvent(SVEType.Task, { timeSpent: 57.25 * 60000 }),
           timeLeftInHours: 2 / 60,
         };
-        const store = resizeBy((startHeight) => 54 - startHeight, event);
+        const store = resizeBy(toSixRows, event);
         expectSavedEstimate(store, 57.25 + 30);
       });
 
@@ -543,7 +549,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           // booked two hours ago for one hour: its block sits at its booked end
           const dueWithTime = now - 7200000;
           const event = makeOverrunTaskEvent(SVEType.ScheduledTask, { dueWithTime });
-          const store = resizeBy((startHeight) => 54 - startHeight, event);
+          const store = resizeBy(toSixRows, event);
           expectSavedEstimate(store, 120 + 30);
 
           const { start, end } = getScheduledTaskInterval(
