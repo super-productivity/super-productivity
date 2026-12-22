@@ -22,6 +22,7 @@ import { AppStateActions } from '../../../root-store/app-state/app-state.actions
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { allDataWasLoaded } from '../../../root-store/meta/all-data-was-loaded.actions';
 import { DEFAULT_GLOBAL_CONFIG } from '../default-global-config.const';
+import { AppFeaturesConfig } from '../global-config.model';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { selectAllTasks } from '../../tasks/store/task.selectors';
@@ -102,6 +103,35 @@ describe('GlobalConfigEffects', () => {
 
         expect(TestBed.inject(LanguageService).setLng).toHaveBeenCalledOnceWith(lng);
       });
+    });
+  });
+
+  describe('snackUpdate$', () => {
+    beforeEach(() => {
+      setup();
+      effects.snackUpdate$.subscribe();
+    });
+
+    it('should confirm a changed setting', () => {
+      actions$.next(
+        updateGlobalConfigSection({
+          sectionKey: 'misc',
+          sectionCfg: { startOfNextDay: 4 },
+        }),
+      );
+
+      expect(TestBed.inject(SnackService).open).toHaveBeenCalledTimes(1);
+    });
+
+    it('should stay quiet for an App Features switch, which shows its own state', () => {
+      actions$.next(
+        updateGlobalConfigSection({
+          sectionKey: 'appFeatures',
+          sectionCfg: { isBoardsEnabled: true } as Partial<AppFeaturesConfig>,
+        }),
+      );
+
+      expect(TestBed.inject(SnackService).open).not.toHaveBeenCalled();
     });
   });
 

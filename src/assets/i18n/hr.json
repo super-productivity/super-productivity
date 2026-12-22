@@ -45,6 +45,7 @@
     "NO_TASKS": "Nemaš ništa u backlogu. Dodaj zadatke ovdje da ih kasnije isplaniraš."
   },
   "BN": {
+    "MENU": "Izbornik",
     "SHOW_ISSUE_PANEL": "Ploča usluge za praćenje problema",
     "SHOW_NOTES": "Bilješke projekta",
     "SHOW_SCHEDULE": "Raspored",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Neobavezno: savjeti za početak",
-      "NOTES": "Ništa ovdje nije obavezno. Izbriši ovaj zadatak kad god želiš.\n\n- **Danas i Ulazni pretinac**: Danas prikazuje što je planirano za danas. Zadaci bez vlastitog projekta ostaju u pretincu Ulazni pretinac. Zadatak se može pojaviti na oba popisa.\n- **Projekti**: grupiraj zadatke po temi pomoću **+** pored **Projekti** u bočnoj traci.\n- **Sinkronizacija**: čuvaj svoje podatke na više uređaja u **Postavke → Sinkronizacija i sigurnosne kopije**.\n- **Dolaziš iz Todoista ili TickTicka?** Uvezi svoje zadatke u **Postavke → Sinkronizacija i sigurnosne kopije → Uvoz/izvoz**.\n- **Ture**: **Pomoć → Brza tura** u izborniku bočne trake provest će te kroz osnove na tvom vlastitom zadatku, a **Pomoć → Kako** korak po korak prikazuje kratku sintaksu i navigaciju tipkovnicom. Zatvori turu kad god želiš.\n- **Prilagodi po svom**: odaberi temu ili tamni način i uključi ili isključi značajke poput prikaza, termina, navika, modusa fokusa ili integracija u **Postavke → Općenito**. Dodaci donose još više."
+      "NOTES": "Ništa ovdje nije obavezno. Izbriši ovaj zadatak kad god želiš.\n\n- **Danas i Ulazni pretinac**: Danas prikazuje što je planirano za danas. Zadaci bez vlastitog projekta ostaju u pretincu Ulazni pretinac. Zadatak se može pojaviti na oba popisa.\n- **Projekti**: grupiraj zadatke po temi pomoću **+** pored **Projekti** u bočnoj traci.\n- **Sinkronizacija**: čuvaj svoje podatke na više uređaja u **Postavke → Sinkronizacija i sigurnosne kopije**.\n- **Dolaziš iz aplikacije Todoist, TickTick ili Microsoft To Do?** Uvezi svoje zadatke u **Postavke → Sinkronizacija i sigurnosne kopije → Uvoz/izvoz**.\n- **Ture**: **Pomoć → Brza tura** u izborniku bočne trake provest će te kroz osnove na tvom vlastitom zadatku, a **Pomoć → Kako** korak po korak prikazuje kratku sintaksu i navigaciju tipkovnicom. Zatvori turu kad god želiš.\n- **Prilagodi po svom**: odaberi temu ili tamni način i uključi ili isključi značajke poput prikaza, termina, navika, modusa fokusa ili integracija u **Postavke → Općenito**. Dodaci donose još više."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Vrati",
         "ADD_EXISTING_TASK": "Dodaj postojeći zadatak \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Dodaje na kraj popisa",
+        "ADDS_TO_TOP": "Dodaje na vrh popisa",
         "CREATE_NEW_TAGS": "Stvori nove oznake",
         "DEADLINE_BUTTON": "Rok",
         "DUE_BUTTON": "Raspored",
         "ESTIMATE_BUTTON": "Procjena",
         "HIDDEN_BY_VIEW": "Skriveno ovim prikazom",
+        "NEW_TAG": "Nova oznaka „{{title}}”",
         "NO_SEARCH_MATCHES": "Nema odgovarajućih zadataka ni problema",
         "NOTE_PLACEHOLDER": "Dodaj bilješku… (Ctrl+Enter za dodavanje zadatka)",
-        "PLACEHOLDER_CREATE": "Naslov zadatka #oznaka @16:00",
+        "OR_TYPE": "ili samo upiši",
+        "OTHER_DAY": "Drugi dan",
+        "OTHER_TIME": "Vrijeme…",
+        "PLACEHOLDER_CREATE": "Nazovi Anu #obitelj @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Dodaj postojeći zadatak ili problem …",
         "REPEAT_BUTTON": "Ponavljanje",
         "SEARCH_INFO": "Pretraži probleme i postojeće zadatke koje želiš dodati ovdje",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Izbriši datum",
         "TOOLTIP_CLEAR_DEADLINE": "Ukloni rok",
         "TOOLTIP_CLEAR_ESTIMATE": "Izbriši procjenu",
+        "TOOLTIP_CLEAR_PRIORITY": "Izbriši prioritet",
         "TOOLTIP_CLEAR_REPEAT": "Izbriši ponavljanje",
         "TOOLTIP_CLEAR_TAGS": "Izbriši oznake",
         "TOOLTIP_DISABLE_SEARCH": "Isključi pretragu problema (Ctrl+2)",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Upozorenje"
     },
     "EXPORT_DATA": "Izvoz podataka",
+    "GROUP_BACKUP_RESTORE": "Sigurnosna kopija i vraćanje",
+    "GROUP_FROM_OTHER_APP": "Prelazak iz druge aplikacije",
     "IMPORT_FROM_FILE": "Uvezi iz datoteke",
     "IMPORT_FROM_TICKTICK": "Uvezi iz TickTicka",
     "IMPORT_FROM_TODOIST": "Uvezi iz Todoista",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Prikazi",
-      "BOARDS_HINT": "Spremljeni prikazi u bočnom izborniku. Svaki prikazuje zadatke iz svih projekata po oznaci, projektu, roku ili statusu završenosti, u jednom ili više stupaca, poput Kanban ploče.",
+      "BOARDS_HINT": "Spremljeni prikazi u bočnom izborniku. Svaki prikazuje zadatke iz svih projekata po oznaci, projektu, roku ili statusu završenosti, u jednom ili više stupaca, poput Kanban ploče ili Eisenhowerove matrice.",
       "DONATE_PAGE": "Stranica za donacije",
       "DONATE_PAGE_HINT": "Prikazuje stavku izbornika s načinima podrške razvoju aplikacije.",
       "EXTEND_WITH_PLUGINS": "Pronađi više funkcija u Dodacima",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "Prikaz preko cijelog zaslona za rad na jednom zadatku odjednom, s Pomodoro, Flowtime ili mjeračem odbrojavanja.",
       "HABITS": "Navike",
       "HABITS_HINT": "Prati ponavljajuće navike poput vježbanja ili čitanja jednostavnim dnevnim označavanjem.",
-      "HELP": "Uključi ili isključi specifične funkcije aplikacije u cijelom korisničkom sučelju.",
+      "HELP": "Uključi ono što ti treba, a ostalo ostavi isključeno da aplikacija ostane jednostavna. Isključena funkcija se skriva i prestaje raditi; tvoji podaci ostaju.",
       "ISSUES_PANEL": "Ploča problema",
       "ISSUES_PANEL_HINT": "Bočna ploča za pretraživanje i uvoz problema iz povezanih integracija poput GitHuba, Jire ili GitLaba.",
       "PLANNER": "Planer",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "Ta je datoteka e-pošte prevelika za uvoz.",
     "ENTER_FOCUS_MODE": "Uđi u modus fokusa",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" je deaktivirano. Ponovo aktiviraj u postavkama funkcionalnosti aplikacije.",
+    "FEATURE_OFF_SNACK": "{{featureName}}: funkcija je isključena.",
     "GO_TO_TASK_LIST": "Idi na popis zadataka",
     "HABITS": "Navike",
     "HELP": "Pomoć",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Postavke",
     "SHARE_TASK_LIST_MARKDOWN": "Dijeli popis zadataka",
     "SHOW_TRACKED_TASK": "Prikaži praćeni zadatak",
+    "SWITCH_FEATURE_ON": "Uključi",
     "SIDE_PANEL_MENU": "Izbornik bočne ploče",
     "SYNC_STATE": {
       "ERROR": "Problem sa sinkronizacijom — klikni za ponovni pokušaj",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Pokreni/zaustavi praćenje vremena",
     "TRIGGER_SYNC": "Sinkroniziraj!",
     "UNPLAN_ALL_TASKS": "Ukloni sve zadatke iz plana",
-    "ARCHIVED_PROJECTS": "Arhivirani projekti"
+    "ARCHIVED_PROJECTS": "Arhivirani projekti",
+    "APPEARANCE": "Izgled"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Želiš li preuzeti sigurnosnu kopiju svojih starijih podataka (može se koristiti sa starijim verzijama Super Productivity)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Ne, hvala",
       "SHOW_ME_MORE": "Pokaži mi više ›",
       "TASK_SWIPE_LEFT_TOUCH": "Povuci zadatak lijevo za više akcija",
+      "OR_IMPORT": "ili uvezi iz druge aplikacije",
       "OR_PRESS": "ili pritisni",
       "SKIP_ARIA": "Zanemari upute"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Gotovo",
       "INTRO": "Super Productivity počinje mirno. Više ti je na raspolaganju kad zatreba:",
       "OPEN_SETTINGS": "Otvori postavke ›",
-      "SYNC": "Tvoji podaci ostaju na ovom uređaju. Sinkronizacija i sigurnosne kopije nalaze se u postavke.",
+      "SYNC": "Tvoji podaci ostaju na ovom uređaju. Sinkronizacija, sigurnosne kopije i uvoz iz aplikacija Todoist, TickTick ili Microsoft To Do nalaze se u postavkama.",
       "TITLE": "Želiš više?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Ovo polje je obavezno"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Dodaj svoj prvi zadatak",
     "ADD_MORE": "Dodaj još",
     "ADD_SECTION_TITLE": "Dodaj odjeljak",
     "SECTION_OPTIONS": "Opcije za odjeljke",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Zadaci bez projekta obično završe ovdje. Premjesti ih u projekt kad znaš gdje pripadaju.",
     "EMPTY_HINT_PROJECT": "Zadaci koje ovdje dodaš pripadaju ovom projektu.",
     "EMPTY_HINT_TAG": "Ovdje se pojavljuju zadaci s ovom oznakom. Zadaci koje ovdje dodaš automatski dobivaju ovu oznaku.",
+    "EMPTY_PROJECT_TITLE": "Koji je prvi korak?",
+    "EMPTY_TODAY_HINT": "Počni s jednom stvari. Uvijek možeš kasnije dodati još.",
+    "EMPTY_TODAY_TITLE": "Što želiš danas napraviti?",
     "EMPTY_HINT_TODAY": "Danas prikazuje što planiraš napraviti danas. Dodaj zadatak ovdje ili ga isplaniraj iz Ulaznog pretinca ili Planera.",
     "ESTIMATE_REMAINING": "Preostalo procijenjeno:",
     "FINISH_DAY": "Završi dan",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Kasnije danas",
     "MOVE_DONE_TO_ARCHIVE": "Premjesti završene zadatke u arhivu",
     "NO_DONE_TASKS": "Nema završenih zadataka",
+    "NO_INBOX_TASKS": "Ulazni pretinac je prazan",
     "NO_PLANNED_TASK_ALL_DONE": "svi zadaci su završeni",
     "NO_PLANNED_TASKS": "Nema planiranih zadataka",
     "NO_TASKS_IN_MAIN_LIST": "Svi zadaci su oranizirani u odjeljeke",

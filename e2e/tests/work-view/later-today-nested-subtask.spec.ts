@@ -88,7 +88,7 @@ test('groups an overdue family once and adds both tasks to Today', async ({
   ).toBeVisible();
   await expect(overdue.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
 
-  // exact: a hovered task has its own "Add to Today [Shift+T]" button
+  // The hover button of a row under the pointer is "Add to Today [Shift+T]".
   await overdue.getByRole('button', { name: 'Add to Today', exact: true }).click();
   await expect(overdue).toBeHidden();
   await expect(

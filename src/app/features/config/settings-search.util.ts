@@ -131,17 +131,23 @@ export const searchSettings = (
   if (!q) {
     return [];
   }
-  const has = (key?: string): boolean =>
-    !!key && translate(key).toLowerCase().includes(q);
+  const has = (key: unknown): boolean =>
+    typeof key === 'string' && !!key && translate(key).toLowerCase().includes(q);
 
   return tabs.flatMap((tab, tabIndex) => {
     const isTabMatch = has(tab.labelKey);
     const sectionTargets = tab.sections.flatMap((section) => {
-      const matchedLabelKey = _allFields(section.items)
+      const labelledFields = _allFields(section.items)
         // `props` is the modern name, `templateOptions` the legacy alias — both
         // are in use across the config sections.
-        .map((field) => (field.props ?? field.templateOptions)?.label)
-        .find((val: unknown): val is string => typeof val === 'string' && has(val));
+        .map((field) => field.props ?? field.templateOptions)
+        .filter((props) => !!props?.label);
+      // Descriptions say what a switch is for ("calendar", "Pomodoro", "GitHub"),
+      // but a field named like the query is the better hit.
+      const matchedLabelKey = (
+        labelledFields.find((props) => has(props?.label)) ??
+        labelledFields.find((props) => has(props?.description))
+      )?.label;
       const isMatch = isTabMatch || has(section.title) || has(section.help);
       if (!isMatch && !matchedLabelKey) {
         return [];
