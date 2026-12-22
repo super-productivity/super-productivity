@@ -126,6 +126,9 @@ export class AddTaskBarStateService {
 
   updateInputTxt(inputTxt: string): void {
     this.inputTxt.set(inputTxt);
+    // Saved here as well: the effect no longer runs when the bar closes with this
+    // change, and the old text would start the next task.
+    sessionStorage.setItem(SS.ADD_TASK_BAR_TXT, inputTxt);
   }
 
   clearTags(cleanedInputTxt?: string): void {
@@ -245,11 +248,12 @@ export class AddTaskBarStateService {
       deadlineRemindOption: null,
       priority: null,
     }));
-    this.inputTxt.set('');
+    this.updateInputTxt('');
     this.syntaxHighlight.set(null);
     // Clear the note text but keep the panel expanded so consecutive
     // note-tasks stay convenient (mirrors how project/date are preserved).
     this.noteTxt.set('');
+    sessionStorage.setItem(SS.ADD_TASK_BAR_NOTE, '');
     // Keep isAutoDetected as is to preserve project selection
   }
 

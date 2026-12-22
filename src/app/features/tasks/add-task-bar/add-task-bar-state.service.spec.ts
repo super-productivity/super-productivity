@@ -695,6 +695,25 @@ describe('AddTaskBarStateService', () => {
     });
   });
 
+  // The bar can close right after these changes, and then no effect runs any more.
+  describe('saved draft', () => {
+    it('should be cleared together with the bar', () => {
+      service.inputTxt.set('Buy milk');
+      service.noteTxt.set('Two bottles');
+      TestBed.flushEffects();
+
+      service.resetAfterAdd();
+
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('');
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_NOTE)).toBe('');
+    });
+
+    it('should follow an updated text at once', () => {
+      service.updateInputTxt('Buy milk');
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('Buy milk');
+    });
+  });
+
   describe('note', () => {
     it('should default to empty and collapsed', () => {
       expect(service.noteTxt()).toBe('');

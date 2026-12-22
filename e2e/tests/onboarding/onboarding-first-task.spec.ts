@@ -443,6 +443,39 @@ test.describe('First-run onboarding', () => {
       await page.close();
     });
 
+    test('the second task does not start with the text of the first', async ({
+      isolatedContext,
+    }) => {
+      const page = await isolatedContext.newPage();
+      const runtimeErrors = attachPageErrorCollector(page, 'second mobile task');
+      installDevErrorDialogHandler(page, 'second mobile task');
+
+      await openFreshApp(page, { withExamples: false });
+      await expect(page.locator('onboarding-hint')).toContainText(
+        'Tap + to add your first task',
+      );
+      const addBtn = page.getByRole('button', { name: 'Add new task' });
+      const composer = page.locator('add-task-bar.global');
+      const input = composer.locator('.main-input');
+      await addBtn.tap();
+      await input.fill('Buy milk');
+      await input.press('Enter');
+      // With touch, the first task closes the composer at once.
+      await expect(composer).toBeHidden();
+
+      await addBtn.tap();
+      await expect(input).toHaveValue('');
+      // Typed, because fill() would replace a leftover text.
+      await input.pressSequentially('Call the dentist');
+      await input.press('Enter');
+      await expect(page.locator('task task-title')).toHaveText([
+        'Call the dentist',
+        'Buy milk',
+      ]);
+      assertNoRuntimeBrowserErrors(runtimeErrors, 'second mobile task');
+      await page.close();
+    });
+
     test('deleting the first task from its menu ends the swipe tips', async ({
       isolatedContext,
     }) => {
