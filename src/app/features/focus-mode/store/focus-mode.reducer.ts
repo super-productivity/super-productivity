@@ -92,6 +92,11 @@ export const focusModeReducer = createReducer(
   on(a.hideFocusOverlay, (state) => ({
     ...state,
     isOverlayShown: false,
+    // Closing the preparation screen abandons the run the typed duration was for.
+    _sessionWorkDuration:
+      state.timer.purpose === null && state.currentScreen === FocusScreen.Main
+        ? null
+        : state._sessionWorkDuration,
     // The preparation task is local to the overlay. Closing before the session
     // starts cancels the countdown so reopening cannot continue without it.
     mainState:
@@ -406,26 +411,24 @@ export const focusModeReducer = createReducer(
         // running timer; we don't pop the full-screen overlay on app reopen.
         currentScreen: isBreak ? FocusScreen.Break : FocusScreen.Main,
         mainState: FocusMainUIState.InProgress,
-        // The restored work session is the only surviving record of a typed
-        // duration, so re-seed it or the next cycle would drop to the config.
-        _sessionWorkDuration:
-          !isBreak && mode === FocusModeMode.Pomodoro
-            ? durationMs
-            : state._sessionWorkDuration,
       };
     },
   ),
 
-  on(a.restoreFocusSession, (state, { timer, mode, currentCycle, pausedTaskId }) => ({
-    ...state,
-    timer,
-    mode,
-    currentCycle,
-    pausedTaskId,
-    // Non-intrusive like the native restore: overlay visibility is untouched.
-    currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
-    mainState: FocusMainUIState.InProgress,
-  })),
+  on(
+    a.restoreFocusSession,
+    (state, { timer, mode, currentCycle, pausedTaskId, sessionWorkDuration }) => ({
+      ...state,
+      timer,
+      mode,
+      currentCycle,
+      pausedTaskId,
+      _sessionWorkDuration: sessionWorkDuration,
+      // Non-intrusive like the native restore: overlay visibility is untouched.
+      currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
+      mainState: FocusMainUIState.InProgress,
+    }),
+  ),
 );
 
 // For backward compatibility, export the old State interface name

@@ -704,6 +704,50 @@ describe('FocusModeReducer', () => {
       expect(result._sessionWorkDuration).toBeNull();
     });
 
+    it('should be cleared when the preparation screen is closed', () => {
+      const state = { ...initialState, _sessionWorkDuration: SESSION_DURATION };
+      const result = focusModeReducer(state, a.hideFocusOverlay());
+
+      expect(result._sessionWorkDuration).toBeNull();
+    });
+
+    it('should survive closing the overlay while a session runs', () => {
+      const state = {
+        ...initialState,
+        timer: { ...initialState.timer, purpose: 'work' as const, duration: 1000 },
+        _sessionWorkDuration: SESSION_DURATION,
+      };
+      const result = focusModeReducer(state, a.hideFocusOverlay());
+
+      expect(result._sessionWorkDuration).toBe(SESSION_DURATION);
+    });
+
+    it('should survive closing the overlay on the session-done screen', () => {
+      const state = {
+        ...initialState,
+        currentScreen: FocusScreen.SessionDone,
+        _sessionWorkDuration: SESSION_DURATION,
+      };
+      const result = focusModeReducer(state, a.hideFocusOverlay());
+
+      expect(result._sessionWorkDuration).toBe(SESSION_DURATION);
+    });
+
+    it('should be restored with a session from the local snapshot', () => {
+      const result = focusModeReducer(
+        initialState,
+        a.restoreFocusSession({
+          timer: { ...initialState.timer, purpose: 'work', duration: SESSION_DURATION },
+          mode: FocusModeMode.Pomodoro,
+          currentCycle: 2,
+          pausedTaskId: null,
+          sessionWorkDuration: SESSION_DURATION,
+        }),
+      );
+
+      expect(result._sessionWorkDuration).toBe(SESSION_DURATION);
+    });
+
     it('should survive a Pomodoro settings save, local or synced from another device', () => {
       const state = { ...initialState, _sessionWorkDuration: SESSION_DURATION };
       const result = focusModeReducer(
@@ -980,27 +1024,13 @@ describe('FocusModeReducer', () => {
       expect(result.mode).toBe(FocusModeMode.Pomodoro);
     });
 
-    it('re-seeds the session work duration from a restored Pomodoro work session', () => {
+    it('leaves the session work duration to the re-seed effect (#9645)', () => {
       const result = focusModeReducer(
         { ...initialState, mode: FocusModeMode.Pomodoro },
         a.restoreFocusSessionFromNative({
           durationMs: 40 * 60 * 1000,
           remainingMs: 10 * 60 * 1000,
           isBreak: false,
-          isPaused: false,
-        }),
-      );
-
-      expect(result._sessionWorkDuration).toBe(40 * 60 * 1000);
-    });
-
-    it('does not seed the session work duration from a restored break', () => {
-      const result = focusModeReducer(
-        { ...initialState, mode: FocusModeMode.Pomodoro },
-        a.restoreFocusSessionFromNative({
-          durationMs: 5 * 60 * 1000,
-          remainingMs: 2 * 60 * 1000,
-          isBreak: true,
           isPaused: false,
         }),
       );
@@ -1046,6 +1076,7 @@ describe('FocusModeReducer', () => {
           mode: FocusModeMode.Pomodoro,
           currentCycle: 3,
           pausedTaskId: null,
+          sessionWorkDuration: null,
         }),
       );
 
@@ -1074,6 +1105,7 @@ describe('FocusModeReducer', () => {
           mode: FocusModeMode.Pomodoro,
           currentCycle: 1,
           pausedTaskId: 'task-1',
+          sessionWorkDuration: null,
         }),
       );
 

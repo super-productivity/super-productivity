@@ -80,7 +80,7 @@ export const setFocusSessionDuration = createAction(
  */
 export const setSessionWorkDuration = createAction(
   '[FocusMode] Set Session Work Duration',
-  props<{ duration: number }>(),
+  props<{ duration: number | null }>(),
 );
 
 export const completeTask = createAction('[FocusMode] Complete Task');
@@ -124,5 +124,6 @@ export const restoreFocusSession = createAction(
     mode: FocusModeMode;
     currentCycle: number;
     pausedTaskId: string | null;
+    sessionWorkDuration: number | null;
   }>(),
 );

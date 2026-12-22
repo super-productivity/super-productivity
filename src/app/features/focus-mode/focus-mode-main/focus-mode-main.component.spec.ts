@@ -781,6 +781,52 @@ describe('FocusModeMainComponent', () => {
       expect(globalConfigServiceSpy.updateSection).not.toHaveBeenCalled();
     });
 
+    it('should ignore a zero Pomodoro duration so the field is not rewritten mid-entry', () => {
+      component.onDurationChange(2400000);
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+
+      // "0" is the first keystroke of "0.5h"
+      component.onDurationChange(0);
+      TestBed.tick();
+
+      expect(component.displayDuration()).toBe(2400000);
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('should re-seed a typed duration on start, as closing the overlay clears it', () => {
+      (focusModeServiceSpy.pomodoroConfig as jasmine.Spy).and.returnValue({
+        duration: 1500000,
+      });
+      component.displayDuration.set(2400000);
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+
+      component.onCountdownComplete();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.setSessionWorkDuration({ duration: 2400000 }),
+      );
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: actions.startFocusSession.type,
+          duration: 2400000,
+        }),
+      );
+    });
+
+    it('should not pin the configured duration on start', () => {
+      (focusModeServiceSpy.pomodoroConfig as jasmine.Spy).and.returnValue({
+        duration: 1500000,
+      });
+      component.displayDuration.set(1500000);
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+
+      component.onCountdownComplete();
+
+      expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: actions.setSessionWorkDuration.type }),
+      );
+    });
+
     it('should not remember a duration outside Pomodoro mode', () => {
       (focusModeServiceSpy.mode as jasmine.Spy).and.returnValue(FocusModeMode.Countdown);
 
@@ -1442,7 +1488,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainStateSignal.set(FocusMainUIState.InProgress);
       currentTaskSubject.next(mockTask);
       fixture.detectChanges();
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       tick(800);
 
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(actions.selectFocusTask());
@@ -1466,7 +1512,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainStateSignal.set(FocusMainUIState.InProgress);
       currentTaskSubject.next(selectedTask);
       fixture.detectChanges();
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       tick(800);
 
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(actions.selectFocusTask());
@@ -1542,7 +1588,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       expect(mockStore.dispatch).toHaveBeenCalledWith(actions.startFocusPreparation());
 
       mainStateSignal.set(FocusMainUIState.Countdown);
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       component.onCountdownComplete();
 
       expect(mockStore.dispatch).toHaveBeenCalledWith(
@@ -1566,7 +1612,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mainStateSignal.set(FocusMainUIState.Countdown);
       selectedTaskSubject.next({ ...selectedTask, isDone: true });
       fixture.detectChanges();
-      mockStore.dispatch.calls.reset();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
       component.onCountdownComplete();
 
       expect(component.isPlayButtonDisabled()).toBe(true);

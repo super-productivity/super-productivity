@@ -69,7 +69,7 @@ import {
   SegmentedButtonGroupComponent,
   SegmentedButtonOption,
 } from '../../../ui/segmented-button-group/segmented-button-group.component';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FocusModeStorageService } from '../focus-mode-storage.service';
 import { ANI_STANDARD_TIMING } from '../../../ui/animations/animation.const';
 import { FocusModeTaskSelectorComponent } from '../focus-mode-task-selector/focus-mode-task-selector.component';
@@ -576,6 +576,14 @@ export class FocusModeMainComponent {
 
     // For Flowtime mode, duration must be 0 to count indefinitely
     const duration = this.mode() === FocusModeMode.Flowtime ? 0 : this.displayDuration();
+    // Closing the overlay mid-launch clears the typed duration before this runs.
+    if (
+      this.mode() === FocusModeMode.Pomodoro &&
+      duration !== this.focusModeService.pomodoroConfig()?.duration &&
+      duration !== this.focusModeService.sessionWorkDuration()
+    ) {
+      this._store.dispatch(setSessionWorkDuration({ duration }));
+    }
     this._store.dispatch(startFocusSession({ duration, taskId: task.id }));
     this._pendingTaskId.set(null);
   }
@@ -620,6 +628,11 @@ export class FocusModeMainComponent {
   }
 
   onDurationChange(duration: number): void {
+    // A partial entry like the "0" of "0.5h" would otherwise round-trip through
+    // the display effect and overwrite the input before the user finishes typing.
+    if (this.mode() === FocusModeMode.Pomodoro && duration <= 0) {
+      return;
+    }
     this.displayDuration.set(duration);
     this._store.dispatch(setFocusSessionDuration({ focusSessionDuration: duration }));
 
