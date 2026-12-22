@@ -23,6 +23,7 @@ import { ImportEncryptionHandlerService } from '../sync/import-encryption-handle
 import { PluginService } from '../../plugins/plugin.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 import { DialogBackupsListComponent } from '../local-backup/dialog-backups-list/dialog-backups-list.component';
+import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 
 describe('FileImexComponent', () => {
   let component: FileImexComponent;
@@ -459,6 +460,7 @@ describe('FileImexComponent', () => {
       expect(importers[0]).toBe('FILE_IMEX.GROUP_FROM_OTHER_APP');
       expect(importers).toContain('FILE_IMEX.IMPORT_FROM_TODOIST');
       expect(importers).toContain('FILE_IMEX.IMPORT_FROM_TICKTICK');
+      expect(importers).toContain('FILE_IMEX.IMPORT_FROM_MS_TODO');
       expect(backup).toEqual([
         'FILE_IMEX.GROUP_BACKUP_RESTORE',
         'FILE_IMEX.EXPORT_DATA',
@@ -475,6 +477,37 @@ describe('FileImexComponent', () => {
       expect(all).toContain('FILE_IMEX.PRIVACY_EXPORT');
       expect(grouped).not.toContain('FILE_IMEX.BTN_COMPRESS_ARCHIVE');
       expect(grouped).not.toContain('FILE_IMEX.PRIVACY_EXPORT');
+    });
+  });
+
+  describe('openMsTodoImport', () => {
+    const openOn = async (isNative: boolean): Promise<void> => {
+      (component as { IS_NATIVE_PLATFORM: boolean }).IS_NATIVE_PLATFORM = isNative;
+      await component.openMsTodoImport();
+    };
+
+    it('says where to run the import in the Android and iOS apps', async () => {
+      await openOn(true);
+
+      expect(mockMatDialog.open).toHaveBeenCalledOnceWith(DialogConfirmComponent, {
+        restoreFocus: true,
+        data: {
+          title: T.FILE_IMEX.IMPORT_FROM_MS_TODO,
+          message: T.FILE_IMEX.MS_TODO_NOT_ON_MOBILE,
+          hideCancelButton: true,
+        },
+      });
+      expect(TestBed.inject(PluginService).activatePlugin).not.toHaveBeenCalled();
+    });
+
+    it('opens the importer everywhere else', async () => {
+      await openOn(false);
+
+      expect(TestBed.inject(PluginService).activatePlugin).toHaveBeenCalledOnceWith(
+        'ms-todo-import',
+        true,
+      );
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
     });
   });
 
