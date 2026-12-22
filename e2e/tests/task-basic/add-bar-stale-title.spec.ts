@@ -174,7 +174,7 @@ for (const edit of ['unchanged', 'date', 'plain'] as const) {
     const input = page.locator('add-task-bar.global .main-input');
     await input.fill('Draft');
     await page.locator('[data-test="add-task-bar-repeat-btn"]').click();
-    await page.getByRole('menuitem', { name: 'Every day', exact: true }).click();
+    await page.locator('[data-test="add-task-bar-choice-DAILY"]').click();
     await expect(input).toBeFocused();
 
     const scripts = await holdScripts(page);

@@ -252,10 +252,10 @@ export class MentionListComponent implements AfterContentChecked {
     // Room on either side of the caret line the list was measured against.
     const spaceBelow = visibleHeight - bounds.top;
     const spaceAbove = bounds.top - this.offset;
-    // The global add-task bar is pinned to the bottom of the screen on touch
-    // devices, so a list that only ever drops down renders past the lower edge
-    // and reads as an empty strip with no entries in it (#5146). Flip it above
-    // the caret when it does not fit below and there is more room above.
+    // Near the bottom of the screen, a list that only ever drops down renders past
+    // the lower edge and reads as an empty strip with no entries in it (#5146, when
+    // the add-task bar still used this list). Flip it above the caret when it does
+    // not fit below and there is more room above.
     if (bounds.bottom > visibleHeight && spaceAbove > spaceBelow) {
       dropUp = true;
     }
