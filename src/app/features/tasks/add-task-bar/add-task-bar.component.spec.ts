@@ -31,7 +31,7 @@ import {
 } from '../../config/global-config.model';
 import { first } from 'rxjs/operators';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { signal, Signal } from '@angular/core';
+import { signal, Signal, WritableSignal } from '@angular/core';
 import { AddTaskSuggestion } from './add-task-suggestions.model';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { TaskCopy, TaskReminderOptionId, TaskWithSubTasks } from '../task.model';
@@ -81,6 +81,7 @@ describe('AddTaskBarComponent', () => {
   let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockAddTaskBarIssueSearchService: jasmine.SpyObj<AddTaskBarIssueSearchService>;
   let mockDateService: jasmine.SpyObj<DateService>;
+  let mockShortSyntax: WritableSignal<ShortSyntaxConfig>;
 
   // Mock data
   const mockProjects: Project[] = [
@@ -146,12 +147,6 @@ describe('AddTaskBarComponent', () => {
     startOfNextDay: 4,
     taskNotesTpl: '',
     isDisableAnimations: false,
-  };
-
-  const mockShortSyntaxConfig: ShortSyntaxConfig = {
-    isEnableProject: true,
-    isEnableDue: true,
-    isEnableTag: true,
   };
 
   const createProjectSignals = (projects: Project[]): ProjectServiceSignals => {
@@ -238,6 +233,7 @@ describe('AddTaskBarComponent', () => {
         },
       ]),
     );
+    mockShortSyntax = signal({} as ShortSyntaxConfig);
     mockGlobalConfigService = jasmine.createSpyObj('GlobalConfigService', [], {
       cfg: signal({
         reminder: { defaultTaskRemindOption: TaskReminderOptionId.AtStart },
@@ -245,8 +241,8 @@ describe('AddTaskBarComponent', () => {
       lang$: new BehaviorSubject<LocalizationConfig>(mockLocalizationConfig),
       misc$: new BehaviorSubject<MiscConfig>(mockMiscConfig),
       tasks$: new BehaviorSubject({ defaultProjectId: null }),
-      shortSyntax$: of(mockShortSyntaxConfig),
-      shortSyntax: signal(mockShortSyntaxConfig),
+      shortSyntax$: new BehaviorSubject(mockShortSyntax()),
+      shortSyntax: mockShortSyntax,
       localization: () => ({ timeLocale: DEFAULT_LOCALE }),
     });
     mockStore = jasmine.createSpyObj('Store', ['select', 'dispatch', 'pipe']);
@@ -689,6 +685,95 @@ describe('AddTaskBarComponent', () => {
       await component.addTask();
 
       expect(mockTaskService.add).not.toHaveBeenCalled();
+    });
+
+    describe('while the parse of the submitted draft is pending', () => {
+      const addedTitles = (): (string | null)[] =>
+        mockTaskService.add.calls.allArgs().map(([title]) => title);
+
+      beforeEach(() => {
+        mockTaskService.add.and.returnValue('task-1');
+      });
+
+      it('creates the task from that parse, not from an earlier draft', async () => {
+        component.stateService.updateInputTxt('Fix login');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.stateService.state().cleanText).toBe('Fix login');
+
+        // Enter lands before inputTxt$ hands the edited draft to the parser
+        component.stateService.updateInputTxt('Fix login bug p1');
+        await component.addTask();
+
+        expect(addedTitles()).toEqual(['Fix login bug']);
+        const taskData = mockTaskService.add.calls.mostRecent()
+          .args[2] as Partial<TaskCopy>;
+        expect(taskData.priority).toBe(3);
+      });
+
+      it('creates one task when Enter is pressed twice', async () => {
+        component.stateService.updateInputTxt('Buy milk p1');
+        await Promise.all([component.addTask(), component.addTask()]);
+
+        expect(addedTitles()).toEqual(['Buy milk']);
+      });
+
+      it('gives the repeat template the cleaned title', async () => {
+        const addRepeatCfgSpy = spyOn(
+          TestBed.inject(TaskRepeatCfgService),
+          'addTaskRepeatCfgToTask',
+        );
+        component.stateService.updateRepeatSetting({
+          type: 'PRESET',
+          quickSetting: 'DAILY',
+        });
+        component.stateService.updateInputTxt('Standup p1');
+        await component.addTask();
+
+        expect(addedTitles()).toEqual(['Standup']);
+        const repeatCfg = addRepeatCfgSpy.calls.mostRecent().args[2];
+        expect(repeatCfg.title).toBe('Standup');
+        expect(repeatCfg.priority).toBe(3);
+      });
+
+      it('drops the submit when the draft is edited, and takes the next Enter', async () => {
+        component.stateService.updateInputTxt('Draft');
+        const submit = component.addTask();
+        component.stateService.updateInputTxt('Draft edited');
+        await submit;
+
+        expect(mockTaskService.add).not.toHaveBeenCalled();
+        expect(component.stateService.inputTxt()).toBe('Draft edited');
+
+        await component.addTask();
+        expect(addedTitles()).toEqual(['Draft edited']);
+      });
+
+      it('drops the submit when the bar is closed', async () => {
+        component.stateService.updateInputTxt('Draft');
+        const submit = component.addTask();
+        fixture.destroy();
+        await submit;
+
+        expect(mockTaskService.add).not.toHaveBeenCalled();
+      });
+
+      it("lets the edited draft's submit take over and wait for its own parse", async () => {
+        component.stateService.updateInputTxt('Draft');
+        // Starts the parse of "Draft"
+        fixture.detectChanges();
+        const dropped = component.addTask();
+        component.stateService.updateInputTxt('Draft edited');
+        const takenOver = component.addTask();
+        // Resolves once the parse of "Draft" lands, while "Draft edited" waits
+        await dropped;
+        expect(mockTaskService.add).not.toHaveBeenCalled();
+
+        const duplicate = component.addTask();
+        await Promise.all([takenOver, duplicate]);
+
+        expect(addedTitles()).toEqual(['Draft edited']);
+      });
     });
 
     it('should keep the active tag selected for subsequent tasks in tag context', async () => {
@@ -1216,9 +1301,10 @@ describe('AddTaskBarComponent', () => {
   describe('onSubmitBtnClick', () => {
     it('should add the task and refocus the input for rapid entry', async () => {
       mockTaskService.add.and.returnValue('task-1');
-      const focusSpy = spyOn(component, 'focusInput');
       component.stateService.updateInputTxt('Buy milk');
-      component.stateService.updateCleanText('Buy milk');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const focusSpy = spyOn(component, 'focusInput');
 
       component.onSubmitBtnClick();
       // Wait for the addTask promise (and its .finally) to settle.
@@ -1241,10 +1327,11 @@ describe('AddTaskBarComponent', () => {
 
     it('should NOT refocus for CUSTOM repeat (it opens a dialog)', async () => {
       mockTaskService.add.and.returnValue('task-1');
-      const focusSpy = spyOn(component, 'focusInput');
       component.stateService.updateInputTxt('Buy milk');
-      component.stateService.updateCleanText('Buy milk');
       component.stateService.updateRepeatSetting({ type: 'DIALOG' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const focusSpy = spyOn(component, 'focusInput');
 
       component.onSubmitBtnClick();
       await Promise.resolve();
@@ -1728,6 +1815,15 @@ describe('AddTaskBarComponent', () => {
     };
 
     beforeEach(async () => {
+      const cfg: ShortSyntaxConfig = {
+        isEnableProject: true,
+        isEnableDue: true,
+        isEnableTag: true,
+      };
+      (mockGlobalConfigService.shortSyntax$ as BehaviorSubject<ShortSyntaxConfig>).next(
+        cfg,
+      );
+      mockShortSyntax.set(cfg);
       mockTaskService.add.and.returnValue('task-1');
       renderInBarTag();
       fixture.autoDetectChanges();
@@ -1753,6 +1849,28 @@ describe('AddTaskBarComponent', () => {
         jasmine.objectContaining({ projectId: 'default-project' }),
         component.isAddToBottom(),
       );
+    });
+
+    // Until then "tomorrow" is not known to be a day, and "3" to be a time
+    it('decides what Enter does once the text is parsed', async () => {
+      const parser = fixture.debugElement.injector.get(AddTaskBarParserService);
+      const parse = parser.parseAndUpdateText.bind(parser);
+      let land!: () => void;
+      const loading = new Promise<void>((resolve) => (land = resolve));
+      spyOn(parser, 'parseAndUpdateText').and.callFake(async (...args) => {
+        await loading;
+        return parse(...args);
+      });
+
+      await typeText('Call Anna @tomorrow 3');
+      await press('Enter');
+      expect(inputEl.value).toBe('Call Anna @tomorrow 3');
+
+      land();
+      await parser.nextParseLanded();
+      await fixture.whenStable();
+      expect(inputEl.value).toBe('Call Anna @tomorrow 15:00 ');
+      expect(mockTaskService.add).not.toHaveBeenCalled();
     });
 
     it('takes the choice the arrow keys mark', async () => {
@@ -1866,12 +1984,13 @@ describe('AddTaskBarComponent', () => {
   describe('IME handling (Integration)', () => {
     let inputEl: HTMLTextAreaElement;
 
-    beforeEach(fakeAsync(() => {
+    beforeEach(async () => {
       component.stateService.updateInputTxt('New Task');
       fixture.detectChanges();
-      flush();
+      // Let the parse of the draft land, so Enter submits without waiting
+      await fixture.whenStable();
       inputEl = fixture.debugElement.nativeElement.querySelector('.main-input');
-    }));
+    });
 
     const dispatchEnterKeydown = (options: {
       isComposing: boolean;
@@ -1955,65 +2074,6 @@ describe('AddTaskBarComponent', () => {
       flush();
       expect(inputEl.value).toBe('');
     }));
-
-    // The first date waits for the date parser, which is a chunk of its own
-    describe('while the text is still being read', () => {
-      const LOADING_TIME = 500;
-
-      beforeEach(() => {
-        const parser = fixture.debugElement.injector.get(AddTaskBarParserService);
-        const parse = parser.parseAndUpdateText.bind(parser);
-        spyOn(parser, 'parseAndUpdateText').and.callFake(async (...args) => {
-          await new Promise((resolve) => setTimeout(resolve, LOADING_TIME));
-          return parse(...args);
-        });
-      });
-
-      it('should add the task as soon as it is read', fakeAsync(() => {
-        typeText('Buy milk p1');
-        pressEnter();
-        expect(getAddedTitles()).toEqual([]);
-
-        tick(LOADING_TIME);
-        expect(getAddedTitles()).toEqual(['Buy milk']);
-        flush();
-      }));
-
-      it('should not add a title that went on after Enter', fakeAsync(() => {
-        typeText('Buy milk');
-        pressEnter();
-        typeText('Buy milk and');
-
-        tick(LOADING_TIME * 2);
-        expect(getAddedTitles()).toEqual([]);
-        expect(inputEl.value).toBe('Buy milk and');
-        flush();
-      }));
-
-      it('should not add a task once the bar is closed', fakeAsync(() => {
-        typeText('Buy milk');
-        pressEnter();
-        fixture.destroy();
-
-        tick(LOADING_TIME);
-        expect(getAddedTitles()).toEqual([]);
-        flush();
-      }));
-
-      it('should add the task as it was typed if the reading fails', fakeAsync(() => {
-        typeText('Buy milk');
-        tick(LOADING_TIME);
-
-        const parser = fixture.debugElement.injector.get(AddTaskBarParserService);
-        (parser.parseAndUpdateText as jasmine.Spy).and.rejectWith(
-          new Error('chunk not found'),
-        );
-        typeText('Buy milk @tomorrow');
-        pressEnter();
-        expect(getAddedTitles()).toEqual(['Buy milk @tomorrow']);
-        expect(() => flush()).toThrowError('chunk not found');
-      }));
-    });
   });
 
   describe('single-line title (auto-growing textarea)', () => {

@@ -724,7 +724,7 @@ describe('ScheduleComponent', () => {
     });
   });
 
-  describe('_contextNow computed', () => {
+  describe('_contextNow', () => {
     it('should return the live now while today is day 0 of the displayed range', () => {
       // Arrange - the default getDaysToShow mock starts on the mocked today
       // (2026-01-20), so day 0 contains the pinned clock.
@@ -773,7 +773,7 @@ describe('ScheduleComponent', () => {
     });
 
     it('should keep the reference live as time passes rather than freezing at first read', () => {
-      // The computed caches, and Date.now() is not reactive: without the refresh
+      // scheduleDays caches, and Date.now() is not reactive: without the refresh
       // tick this pins the layout to whenever the view was first rendered.
       let clock = new Date(2026, 0, 20, 9, 0, 0).getTime();
       spyOn(Date, 'now').and.callFake(() => clock);
@@ -788,12 +788,17 @@ describe('ScheduleComponent', () => {
       ]);
       component['_selectedDate'].set(new Date(2026, 0, 21));
       component['_selectedDate'].set(null);
-      expect(component['_contextNow']()).toBe(clock);
+      const passedNow = (): number => {
+        component.scheduleDays();
+        return mockScheduleService.createScheduleDaysWithContext.calls.mostRecent()
+          .args[0].contextNow;
+      };
+      expect(passedNow()).toBe(clock);
 
       clock = new Date(2026, 0, 20, 17, 0, 0).getTime();
       (mockScheduleService as any).scheduleRefreshTick.set(1);
 
-      expect(component['_contextNow']()).toBe(clock);
+      expect(passedNow()).toBe(clock);
     });
 
     it('should keep using midnight when today sits later in the displayed week', () => {
@@ -997,6 +1002,30 @@ describe('ScheduleComponent', () => {
         mockScheduleService.createScheduleDaysWithContext.calls.mostRecent().args[0];
       expect(callArgs.contextNow).toBe(new Date(2026, 0, 27).setHours(0, 0, 0, 0));
       expect(callArgs.realNow).toBe(clock);
+    });
+
+    it('should use the current time on every rebuild between two refresh ticks', () => {
+      // Tracking rebuilds the days each second. With an older now the tracked
+      // task would shrink until the next tick and flip between split and unsplit.
+      let clock = new Date(2026, 0, 20, 9, 0, 0).getTime();
+      spyOn(Date, 'now').and.callFake(() => clock);
+      const timeSpent = signal(0);
+      mockScheduleService.createScheduleDaysWithContext.and.callFake(() => {
+        timeSpent();
+        return [];
+      });
+      mockScheduleService.getDaysToShow.and.returnValue(['2026-01-20', '2026-01-21']);
+      component['_selectedDate'].set(new Date(2026, 0, 21));
+      component['_selectedDate'].set(null);
+      component.scheduleDays();
+
+      clock += 60 * 1000;
+      timeSpent.set(60 * 1000);
+      component.scheduleDays();
+
+      const callArgs =
+        mockScheduleService.createScheduleDaysWithContext.calls.mostRecent().args[0];
+      expect(callArgs.contextNow).toBe(clock);
     });
   });
 

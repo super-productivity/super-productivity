@@ -451,15 +451,12 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private _focusTimeout?: number;
   private _autocompleteTimeout?: number;
   private _processingAutocompleteSelection = false;
-  private _isAddingTask = false;
+  private _activeSubmission?: { inputText: string };
   private _defaultTagIds: string[] = [];
 
   // `inputTxt$` waits for the next render. Enter can come before it, and the
   // task would miss the last letters. So typed text goes to the parser at once.
   private readonly _typedTxt$ = new Subject<string>();
-  // While the text is being read. That is over before the next key, except for the
-  // first date, whose parser has to be loaded.
-  private _reading: Promise<void> | null = null;
 
   ngOnInit(): void {
     this._setProjectInitially();
@@ -563,26 +560,18 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         switchMap(
           ([title, config, allTags, allProjects, defaultProject, defaultDateInfo]) => {
             const { date, time } = defaultDateInfo;
-            const parsing = this._parserService.parseAndUpdateText(
-              title || '',
-              config,
-              allProjects,
-              allTags,
-              defaultProject!,
-              date,
-              time,
-              this._dateTimeFormatService.dateInputLocale(),
+            return from(
+              this._parserService.parseAndUpdateText(
+                title || '',
+                config,
+                allProjects,
+                allTags,
+                defaultProject!,
+                date,
+                time,
+                this._dateTimeFormatService.dateInputLocale(),
+              ),
             );
-            const reading = parsing
-              // The title of the last text that was read would miss some words
-              .catch(() => this.stateService.updateCleanText(null))
-              .then(() => {
-                if (this._reading === reading) {
-                  this._reading = null;
-                }
-              });
-            this._reading = reading;
-            return from(parsing);
           },
         ),
         takeUntilDestroyed(this._destroyRef),
@@ -613,10 +602,14 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   // Public methods
-  async addTask(): Promise<void> {
+  /** With `isEnter`, a half-typed value like "@tom" is completed first. */
+  async addTask(isEnter = false): Promise<void> {
+    const inputText = this.stateService.inputTxt();
+    // A second Enter on the same draft is a duplicate. One on an edited draft
+    // takes over from a submission still waiting for the earlier draft's parse.
     if (
       this._processingAutocompleteSelection ||
-      this._isAddingTask ||
+      this._activeSubmission?.inputText === inputText ||
       this.draftImages.isLoading()
     ) {
       return;
@@ -632,17 +625,35 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       return;
     }
 
-    const currentState = this.stateService.state();
-    const rawInput = this.stateService.inputTxt().trim();
-    if (!rawInput) return;
+    if (!inputText.trim()) return;
 
-    const title = currentState.cleanText || rawInput;
-    if (!title) return;
-
+    const submission = { inputText };
     const draftAttachments = this.draftImages.attachments();
-    this._isAddingTask = true;
+    this._activeSubmission = submission;
     try {
-      const state = currentState;
+      // Create the task from the parse of exactly this text, so the title and
+      // the parsed fields land in the one addTask op. Until it lands the state
+      // holds an earlier draft's result: Enter can beat inputTxt$ to the
+      // parser, and the first date waits for the date-parser chunk.
+      while (!this._parserService.isParsed(inputText)) {
+        // Editing the draft or closing the bar meanwhile drops this submit.
+        if (
+          !(await this._parserService.nextParseLanded()) ||
+          this._activeSubmission !== submission ||
+          this.stateService.inputTxt() !== inputText
+        ) {
+          return;
+        }
+      }
+      // The parse also tells whether a value is complete
+      const choice = isEnter && this.panel.markedChoice();
+      if (choice) {
+        this.onChoicePick(choice);
+        return;
+      }
+      const state = this.stateService.state();
+      const title = state.cleanText || inputText.trim();
+      if (!title) return;
       const newTagIds =
         this.hasNewTags() && (await this._confirmNewTags())
           ? await this._createNewTags(state.newTagTitles)
@@ -835,7 +846,10 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       });
       this._resetAfterAdd();
     } finally {
-      this._isAddingTask = false;
+      // A dropped submit must not unlock the one that took over from it.
+      if (this._activeSubmission === submission) {
+        this._activeSubmission = undefined;
+      }
     }
   }
 
@@ -847,7 +861,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     // repeat-config dialog asynchronously, and refocusing would steal focus
     // from it.
     const willOpenRepeatDialog = this.stateService.state().repeat?.type === 'DIALOG';
-    void this._afterReading(() => this.addTask()).finally(() => {
+    void this.addTask().finally(() => {
       if (!willOpenRepeatDialog) {
         this.focusInput();
       }
@@ -1122,7 +1136,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       if (!this.isSearchMode() && !event.repeat) {
-        void this._afterReading(() => this._takeChoiceOrAddTask());
+        void this.addTask(true);
       }
       return;
     }
@@ -1142,31 +1156,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   onPanelClosed(): void {
     this.panel.close();
     this.focusInput();
-  }
-
-  /**
-   * Only then is it known whether a value is complete, and what the title is. An
-   * edit or closing the bar in the meantime calls the action off.
-   */
-  private _afterReading(action: () => Promise<void>): Promise<void> {
-    if (!this._reading) {
-      return action();
-    }
-    const text = this.stateService.inputTxt();
-    return this._reading.then(() =>
-      !this._destroyRef.destroyed && text === this.stateService.inputTxt()
-        ? action()
-        : undefined,
-    );
-  }
-
-  private async _takeChoiceOrAddTask(): Promise<void> {
-    const choice = this.panel.markedChoice();
-    if (choice) {
-      this.onChoicePick(choice);
-    } else {
-      await this.addTask();
-    }
   }
 
   /** The keys, next to Enter, that work the panel while the focus is in the text. */
