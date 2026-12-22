@@ -145,6 +145,9 @@ export interface SuperSyncDeps {
  * @invariant `_cachedServerSeqKey` is reset to `null` whenever
  *   `setPrivateCfg` is called, ensuring per-user/per-server seq
  *   isolation.
+ * @invariant Every write that drops the stored token first runs
+ *   `_getServerSeqKey`, which moves a cursor still stored under that token to
+ *   its account. Afterwards nothing could find it (#12689).
  * @invariant `deleteAllData` logs only the `validated` response shape,
  *   which must remain primitives-only.
  */
@@ -225,6 +228,7 @@ export class SuperSyncProvider
   }
 
   async setPrivateCfg(cfg: SuperSyncPrivateCfg): Promise<void> {
+    await this._getServerSeqKey();
     this._cachedServerSeqKey = null;
     this._causalRepairSnapshotsSupported = false;
     await this.privateCfg.setComplete(cfg);
@@ -235,8 +239,7 @@ export class SuperSyncProvider
    * hits the persistent store. Needed when another browser tab may have
    * rotated the token on the shared store (sign out other devices): this
    * tab's cached cfg would keep serving the revoked token — striking out
-   * the auth-failure tolerance and wiping the fresh token — and its cached
-   * seq key would read the wrong cursor slot for the new token.
+   * the auth-failure tolerance and wiping the fresh token.
    */
   invalidateCredentialCache(): void {
     this._cachedServerSeqKey = null;
@@ -246,6 +249,7 @@ export class SuperSyncProvider
   async clearAuthCredentials(): Promise<void> {
     const cfg = await this.privateCfg.load();
     if (cfg?.accessToken) {
+      await this._getServerSeqKey();
       await this.privateCfg.setComplete({
         ...cfg,
         accessToken: '',
@@ -505,10 +509,9 @@ export class SuperSyncProvider
    * version claim — and a fresh token is returned for this client, which
    * replaces the stored one so the calling device stays signed in.
    *
-   * The `lastServerSeq` cursor is keyed on the access token (see
-   * `_getServerSeqKey`), so it is carried over to the new token's key —
-   * same server, same account, same op stream; without this the swap would
-   * force a full re-download from seq 0.
+   * The `lastServerSeq` cursor is keyed on the account (see
+   * `_getServerSeqKey`), so it stays valid for the new token. Only for tokens
+   * without a readable account id is it carried over to the new token's key.
    *
    * The server also closes this device's own WebSocket (the revocation
    * closes every socket of the account — a socket's clientId is
@@ -542,11 +545,12 @@ export class SuperSyncProvider
     // without a cursor under its key (which would silently re-download the
     // full op stream from seq 0 on the next sync).
     const newSeqKey = this._computeServerSeqKey(cfg.baseUrl, token);
-    this._deps.storage.setLastServerSeq(newSeqKey, lastServerSeq);
+    const isSeqKeyChanged = oldSeqKey !== newSeqKey;
+    if (isSeqKeyChanged) {
+      this._deps.storage.setLastServerSeq(newSeqKey, lastServerSeq);
+    }
     await this.setPrivateCfg({ ...cfg, accessToken: token });
-    // Guard: if the keys coincide (unchanged token, hash collision) the
-    // removal would delete the cursor just written above.
-    if (oldSeqKey !== newSeqKey) {
+    if (isSeqKeyChanged) {
       this._deps.storage.removeLastServerSeq(oldSeqKey);
     }
   }
@@ -824,21 +828,43 @@ export class SuperSyncProvider
   }
 
   /**
-   * Generates a storage key unique to this server URL + access token
-   * so different users on the same server get separate `lastServerSeq`
-   * tracking. The cached value is invalidated in `setPrivateCfg`
-   * (see class invariant).
+   * Generates a storage key unique to this server URL + account, so different
+   * users on the same server get separate `lastServerSeq` tracking while a new
+   * token for the same account keeps its cursor: a restart at seq 0 re-applies
+   * the account's old full import over this device's own synced work (#12689).
+   * The cached value is invalidated in `setPrivateCfg` (see class invariant).
    */
   private async _getServerSeqKey(): Promise<string> {
     if (this._cachedServerSeqKey) {
       return this._cachedServerSeqKey;
     }
     const cfg = await this.privateCfg.load();
-    this._cachedServerSeqKey = this._computeServerSeqKey(
-      cfg?.baseUrl,
-      cfg?.accessToken ?? '',
-    );
-    return this._cachedServerSeqKey;
+    const accessToken = cfg?.accessToken ?? '';
+    const key = this._computeServerSeqKey(cfg?.baseUrl, accessToken);
+    this._moveTokenSeqToAccount(this._hashServerSeqKey(cfg?.baseUrl, accessToken), key);
+    this._cachedServerSeqKey = key;
+    return key;
+  }
+
+  /**
+   * Versions up to v20.4 stored the cursor under a hash of the token. Move it
+   * while that token is still configured. The old entry must go: `BackupService`
+   * and `deleteAllData` clear the cursor on purpose, and a leftover would bring
+   * it back.
+   */
+  private _moveTokenSeqToAccount(tokenKey: string, accountKey: string): void {
+    if (tokenKey === accountKey) {
+      return;
+    }
+    const { storage } = this._deps;
+    const tokenSeq = storage.getLastServerSeq(tokenKey);
+    if (tokenSeq === null) {
+      return;
+    }
+    if (storage.getLastServerSeq(accountKey) === null) {
+      storage.setLastServerSeq(accountKey, tokenSeq);
+    }
+    storage.removeLastServerSeq(tokenKey);
   }
 
   /**
@@ -847,12 +873,37 @@ export class SuperSyncProvider
    * ordering in `signOutAllOtherDevices`).
    */
   private _computeServerSeqKey(baseUrl: string | undefined, accessToken: string): string {
-    const identifier = `${baseUrl || this._deps.defaultBaseUrl}|${accessToken}`;
+    const accountId = this._getAccountId(accessToken);
+    if (accountId === null) {
+      return this._hashServerSeqKey(baseUrl, accessToken);
+    }
+    // The browser sign-in saves the URL without the trailing slash that a typed
+    // one may have. Requests treat both alike, so the cursor must too.
+    const url = (baseUrl || this._deps.defaultBaseUrl).replace(/\/$/, '');
+    return this._hashServerSeqKey(url, `user:${accountId}`);
+  }
+
+  private _hashServerSeqKey(baseUrl: string | undefined, target: string): string {
+    const identifier = `${baseUrl || this._deps.defaultBaseUrl}|${target}`;
     const hash = identifier
       .split('')
       .reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
       .toString(16);
     return `${LAST_SERVER_SEQ_KEY_PREFIX}${hash}`;
+  }
+
+  /**
+   * The `userId` claim the server signs into every token, or `null` for a token
+   * that can't be read. Not verified: it only selects a local storage slot.
+   */
+  private _getAccountId(accessToken: string): number | null {
+    try {
+      const payload = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const { userId } = JSON.parse(atob(payload)) as { userId?: unknown };
+      return typeof userId === 'number' ? userId : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
