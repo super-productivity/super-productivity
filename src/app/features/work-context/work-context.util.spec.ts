@@ -1,4 +1,10 @@
-import { isDoneTaskForToday, sortDoneTasksByDoneDate } from './work-context.util';
+import {
+  getWorkContextFromUrl,
+  isDoneTaskForToday,
+  sortDoneTasksByDoneDate,
+} from './work-context.util';
+import { WorkContextType } from './work-context.model';
+import { TODAY_TAG } from '../tag/tag.const';
 import { Task, TaskWithSubTasks } from '../tasks/task.model';
 
 describe('sortDoneTasksByDoneDate', () => {
@@ -88,5 +94,46 @@ describe('isDoneTaskForToday', () => {
     const fourHours = 4 * 60 * 60 * 1000;
     expect(isDoneTaskForToday(task({ doneOn }), TODAY, fourHours)).toBe(true);
     expect(isDoneTaskForToday(task({ doneOn }), TODAY, 0)).toBe(false);
+  });
+});
+
+describe('getWorkContextFromUrl', () => {
+  it('reads a tag page', () => {
+    expect(getWorkContextFromUrl('/tag/abc123/tasks')).toEqual({
+      id: 'abc123',
+      type: WorkContextType.TAG,
+    });
+  });
+
+  it('reads a project page', () => {
+    expect(getWorkContextFromUrl('/project/abc123/tasks')).toEqual({
+      id: 'abc123',
+      type: WorkContextType.PROJECT,
+    });
+  });
+
+  it('reads a project whose id ends in "tag" as a project (#12670)', () => {
+    expect(getWorkContextFromUrl('/project/707Mcb2SsjQvsWXE3vtag/tasks')).toEqual({
+      id: '707Mcb2SsjQvsWXE3vtag',
+      type: WorkContextType.PROJECT,
+    });
+  });
+
+  it('reads a tag whose id ends in "project" as a tag', () => {
+    expect(getWorkContextFromUrl('/tag/abcproject/tasks')).toEqual({
+      id: 'abcproject',
+      type: WorkContextType.TAG,
+    });
+  });
+
+  it('maps the timeline to the Today tag', () => {
+    expect(getWorkContextFromUrl('/timeline')).toEqual({
+      id: TODAY_TAG.id,
+      type: WorkContextType.TAG,
+    });
+  });
+
+  it('returns null for pages that are no work context', () => {
+    expect(getWorkContextFromUrl('/config')).toBeNull();
   });
 });

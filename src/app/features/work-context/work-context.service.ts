@@ -40,6 +40,7 @@ import {
   mapEstimateRemainingFromTasks,
   isDoneTaskForToday,
   sortDoneTasksByDoneDate,
+  getWorkContextFromUrl,
 } from './work-context.util';
 import {
   flattenTasks,
@@ -599,12 +600,9 @@ export class WorkContextService {
           return;
         }
 
-        if (urlAfterRedirects.match(/tag\/.+/)) {
-          this._setActiveContext(id, WorkContextType.TAG);
-        } else if (urlAfterRedirects.match(/project\/.+/)) {
-          this._setActiveContext(id, WorkContextType.PROJECT);
-        } else if (urlAfterRedirects.match(/timeline/)) {
-          this._setActiveContext(TODAY_TAG.id, WorkContextType.TAG);
+        const context = getWorkContextFromUrl(urlAfterRedirects);
+        if (context) {
+          this._setActiveContext(context.id, context.type);
         }
       });
   }

@@ -1,5 +1,7 @@
 import { Task, TaskWithSubTasks } from '../tasks/task.model';
 import { isTodayWithOffset } from '../../util/is-today.util';
+import { WorkContextType } from './work-context.model';
+import { TODAY_TAG } from '../tag/tag.const';
 
 /**
  * Order completed tasks by when they were completed, newest first, so the most
@@ -73,4 +75,25 @@ export const hasTasksToWorkOn = (tasks: TaskWithSubTasks[]): boolean => {
     );
   });
   return _tasksToWorkOn && _tasksToWorkOn.length > 0;
+};
+
+/**
+ * Reads the work context a router URL points to. The type must come from the
+ * first path segment: an unanchored `tag/` also matches the end of a project id
+ * (`/project/<id>tag/tasks`), which then looked up a tag that does not exist (#12670).
+ */
+export const getWorkContextFromUrl = (
+  url: string,
+): { id: string; type: WorkContextType } | null => {
+  const id = url.split('/')[2];
+  if (/^\/tag\/.+/.test(url)) {
+    return { id, type: WorkContextType.TAG };
+  }
+  if (/^\/project\/.+/.test(url)) {
+    return { id, type: WorkContextType.PROJECT };
+  }
+  if (/timeline/.test(url)) {
+    return { id: TODAY_TAG.id, type: WorkContextType.TAG };
+  }
+  return null;
 };
