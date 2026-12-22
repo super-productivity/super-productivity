@@ -16,6 +16,7 @@ import {
   mergeChangedFields,
   isCommutingTimeDeltaCrossing,
   isPlanForTodayBesideDisjointUpdates,
+  projectMoveTarget,
 } from './conflict-disjoint-merge.util';
 import { nonCommutingPendingOps } from './reorder-conflict.util';
 import { toEntityKey } from '../util/entity-key.util';
@@ -408,29 +409,69 @@ export const acceptedTimelessSnapshotCoveringLoser = (
 };
 
 /**
+ * Whether a waived op must be decided with the conflicting ops of its task
+ * (`reclassifyTaskConflicts`): a `'patch'` row that a conflicting snapshot
+ * already replaced, or a project move that no conflicting op knows of, or that
+ * a conflicting snapshot replaced with another project.
+ */
+const joinsTaskConflict = (
+  op: Operation,
+  taskId: string,
+  conflictingOps: Operation[],
+): boolean => {
+  const later = conflictingOps.filter(
+    (other) =>
+      compareVectorClocks(op.vectorClock, other.vectorClock) ===
+      VectorClockComparison.LESS_THAN,
+  );
+  const target = projectMoveTarget(op, taskId);
+  if (target === undefined) {
+    return (
+      isLwwUpdatePayload(op.payload) &&
+      op.payload.lwwUpdateMode === 'patch' &&
+      later.some(isTaskResolutionSnapshot)
+    );
+  }
+  return (
+    later.length === 0 ||
+    later.some(
+      (other) =>
+        isTaskResolutionSnapshot(other) &&
+        isLwwUpdatePayload(other.payload) &&
+        other.payload.actionPayload['projectId'] !== target,
+    )
+  );
+};
+
+/**
  * Re-classifies a waived single-task `'patch'` row back into `conflicts` when
  * the same incoming batch contains a conflicting whole-task resolution snapshot
  * that causally dominates it. Leaving such a superseded row in `nonConflicting`
  * beside a compensated local-win snapshot causes `foldFieldOps` to bail out on
  * the opaque row and lets the compensation overwrite plain task edits (#12280).
+ *
+ * A waived single-task project move joins the conflict of its task as well when
+ * no conflicting op dominates it. The local snapshot's clock would miss the
+ * move, so the server would reject it, and the snapshot rebuilt after that
+ * carries absolute time, which erases the time another device tracked. So does
+ * a move that a conflicting snapshot already replaced with another project:
+ * applied after the local snapshot, it would win over the newer move.
  */
-export const reclassifyDominatedTaskPatches = (
+export const reclassifyTaskConflicts = (
   remoteOps: Operation[],
   nonConflicting: Operation[],
   conflicts: EntityConflict[],
   localPendingOpsByEntity: Map<string, Operation[]>,
 ): { nonConflicting: Operation[]; conflicts: EntityConflict[] } => {
-  const conflictingSnapshots = new Map<string, Operation[]>();
+  const conflictingOpsByTask = new Map<string, Operation[]>();
   for (const conflict of conflicts) {
     if (conflict.entityType !== 'TASK') continue;
-    const snapshots = conflict.remoteOps.filter(isTaskResolutionSnapshot);
-    if (snapshots.length > 0) {
-      const list = conflictingSnapshots.get(conflict.entityId) ?? [];
-      list.push(...snapshots);
-      conflictingSnapshots.set(conflict.entityId, list);
-    }
+    conflictingOpsByTask.set(conflict.entityId, [
+      ...(conflictingOpsByTask.get(conflict.entityId) ?? []),
+      ...conflict.remoteOps,
+    ]);
   }
-  if (conflictingSnapshots.size === 0) {
+  if (conflictingOpsByTask.size === 0) {
     return { nonConflicting, conflicts };
   }
   const promoted: EntityConflict[] = [];
@@ -438,27 +479,21 @@ export const reclassifyDominatedTaskPatches = (
   for (const op of nonConflicting) {
     const ids = getOpEntityIds(op);
     const taskId = ids.length === 1 ? ids[0] : undefined;
-    const snapshots = taskId ? conflictingSnapshots.get(taskId) : undefined;
+    const conflictingOps = taskId ? conflictingOpsByTask.get(taskId) : undefined;
     const localPending = taskId
       ? (localPendingOpsByEntity.get(toEntityKey('TASK', taskId)) ?? [])
       : [];
     const localOps =
-      snapshots && localPending.length > 0
+      conflictingOps && localPending.length > 0
         ? nonCommutingPendingOps(op, localPending)
         : [];
     if (
       taskId &&
-      snapshots &&
+      conflictingOps &&
       op.entityType === 'TASK' &&
       op.opType === OpType.Update &&
-      isLwwUpdatePayload(op.payload) &&
-      op.payload.lwwUpdateMode === 'patch' &&
       localOps.length > 0 &&
-      snapshots.some(
-        (snap) =>
-          compareVectorClocks(op.vectorClock, snap.vectorClock) ===
-          VectorClockComparison.LESS_THAN,
-      ) &&
+      joinsTaskConflict(op, taskId, conflictingOps) &&
       isPlanForTodayBesideDisjointUpdates({
         localOps,
         remoteOps: [op],

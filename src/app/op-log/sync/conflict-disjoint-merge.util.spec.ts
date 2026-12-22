@@ -771,6 +771,88 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([planOp()], [clearedNotesPatch])).toBe(true);
     });
 
+    describe('beside a project move', () => {
+      const move = (
+        targetProjectId: unknown = 'P-new',
+        over: Partial<Operation> = {},
+        taskId = 'task-1',
+      ): Operation =>
+        op({
+          id: 'move',
+          actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+          payload: {
+            // The full pre-move task: its due day is no write of the move.
+            actionPayload: {
+              task: { id: taskId, projectId: 'P-old', dueDay: undefined, timeSpent: 5 },
+              targetProjectId,
+            },
+            entityChanges: [],
+          },
+          ...over,
+        });
+
+      it('is true in both directions, also with the tracked time', () => {
+        expect(commutes([planOp()], [move()])).toBe(true);
+        expect(commutes([move()], [planOp()])).toBe(true);
+        expect(commutes([planOp(), syncTimeSpentOp()], [move()])).toBe(true);
+        expect(commutes([move()], [planOp(), syncTimeSpentOp()])).toBe(true);
+        expect(commutes([planOp()], [move(), done])).toBe(true);
+      });
+
+      it('is false when both sides move the task or both plan it', () => {
+        expect(commutes([planOp(), move('P-other')], [move()])).toBe(false);
+        expect(commutes([planOp()], [planOp({ id: 'other-plan' }), move()])).toBe(false);
+      });
+
+      it('is false when the local side both moves and plans the task', () => {
+        const rename = update({ title: 'x' });
+        expect(commutes([planOp(), move()], [rename])).toBe(false);
+        expect(commutes([rename], [move(), planOp()])).toBe(true);
+      });
+
+      it('is false when the local side both moves and tracks the task', () => {
+        expect(commutes([move(), syncTimeSpentOp()], [planOp()])).toBe(false);
+        expect(commutes([planOp()], [syncTimeSpentOp(), move()])).toBe(true);
+      });
+
+      it('is false when the local side plans or tracks the task and edits its tags', () => {
+        const tags = update({ tagIds: ['tag-1'] });
+        expect(commutes([planOp(), tags], [move()])).toBe(false);
+        expect(commutes([planOp(), syncTimeSpentOp(), tags], [move()])).toBe(false);
+        expect(commutes([move()], [planOp(), syncTimeSpentOp(), tags])).toBe(true);
+        expect(
+          commutes([planOp(), syncTimeSpentOp(), update({ title: 'x' })], [move()]),
+        ).toBe(true);
+        // Without a move, the crossing commutes as before.
+        expect(
+          commutes([planOp(), syncTimeSpentOp(), tags], [update({ title: 'x' })]),
+        ).toBe(true);
+      });
+
+      it('is false when the local side tracks the task and clears its reminder', () => {
+        const clear = op({
+          id: 'clear-reminder',
+          actionType: ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+          payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+        });
+        expect(commutes([planOp(), syncTimeSpentOp(), done, clear], [move()])).toBe(
+          false,
+        );
+        expect(commutes([move()], [planOp(), syncTimeSpentOp(), done, clear])).toBe(true);
+        expect(
+          commutes([planOp(), syncTimeSpentOp(), done, clear], [update({ title: 'x' })]),
+        ).toBe(true);
+      });
+
+      it('is false for a move of several tasks, of another task, or without a target', () => {
+        const bulk = move('P-new', { entityIds: ['task-1', 'task-2'] });
+        expect(commutes([planOp()], [bulk])).toBe(false);
+        expect(commutes([planOp()], [move('P-new', {}, 'task-2')])).toBe(false);
+        expect(commutes([planOp()], [move('')])).toBe(false);
+        expect(commutes([planOp()], [move(null)])).toBe(false);
+      });
+    });
+
     it('is false for replace, recreate, overlapping, or malformed LWW rows (#12280)', () => {
       const lww = (
         actionPayload: unknown,

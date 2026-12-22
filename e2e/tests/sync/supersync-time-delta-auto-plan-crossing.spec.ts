@@ -5,6 +5,7 @@ import {
   getSuperSyncConfig,
   createSimulatedClient,
   closeClient,
+  createProjectReliably,
   waitForTask,
   expectExactTaskTime,
   getTaskElement,
@@ -116,18 +117,28 @@ type TaskStep =
   | 'unschedule'
   | 'start'
   | 'stop'
+  | { moveTo: string }
   | { changes: { title?: string; isDone?: boolean; timeEstimate?: number } };
+
+interface TaskView {
+  id: string;
+  dueDay: string | null;
+  timeEstimate: number;
+  /** The titles of the projects whose task lists contain the task. */
+  listedIn: string[];
+}
 
 /**
  * Dispatches one real action through the store and returns the task's id,
- * `dueDay` and estimate afterwards. 'start'/'stop' run the app's own tracking: the timer
- * ticks, the auto-plan effect and the delta flush all happen as for a user.
+ * `dueDay`, estimate and projects afterwards. 'start'/'stop' run the app's own
+ * tracking: the timer ticks, the auto-plan effect and the delta flush all happen
+ * as for a user. `moveTo` names the target project of `TaskService.moveToProject`.
  */
 const onTask = async (
   client: SimulatedE2EClient,
   taskName: string,
   step: TaskStep,
-): Promise<{ id: string; dueDay: string | null; timeEstimate: number }> =>
+): Promise<TaskView> =>
   client.page.evaluate(
     async ({ name, taskStep }) => {
       type Subscription = { unsubscribe: () => void };
@@ -140,28 +151,47 @@ const onTask = async (
       if (!store) {
         throw new Error('E2E store helper is unavailable');
       }
-      const readTask = (): Promise<Record<string, unknown>> =>
+      type Entity = Record<string, unknown>;
+      const read = (): Promise<{ task: Entity; projects: Entity[] }> =>
         new Promise((resolve, reject) => {
           const ref: { current?: Subscription } = {};
           ref.current = store.subscribe((state) => {
             window.setTimeout(() => ref.current?.unsubscribe());
             const root = state as Record<string, { entities?: Record<string, unknown> }>;
-            const entities = (root.tasks ?? root.task)?.entities ?? {};
-            const task = Object.values(entities).find(
-              (value) =>
-                typeof value === 'object' &&
-                value !== null &&
-                String((value as Record<string, unknown>).title).includes(name),
+            const entitiesOf = (slice?: {
+              entities?: Record<string, unknown>;
+            }): Entity[] =>
+              Object.values(slice?.entities ?? {}).filter(
+                (value): value is Entity => typeof value === 'object' && value !== null,
+              );
+            const task = entitiesOf(root.tasks ?? root.task).find((value) =>
+              String(value.title).includes(name),
             );
             if (task) {
-              resolve(task as Record<string, unknown>);
+              resolve({ task, projects: entitiesOf(root.projects ?? root.project) });
             } else {
               reject(new Error(`Task not found: ${name}`));
             }
           });
         });
-      const task = await readTask();
-      if (taskStep === 'unschedule') {
+      const { task, projects } = await read();
+      if (typeof taskStep === 'object' && 'moveTo' in taskStep) {
+        const target = projects.find((project) => project.title === taskStep.moveTo);
+        if (!target) {
+          throw new Error(`Project not found: ${taskStep.moveTo}`);
+        }
+        store.dispatch({
+          type: '[Task Shared] moveToOtherProject',
+          task: { ...task, subTasks: [] },
+          targetProjectId: target.id,
+          meta: {
+            isPersistent: true,
+            entityType: 'TASK',
+            entityId: task.id,
+            opType: 'UPD',
+          },
+        });
+      } else if (taskStep === 'unschedule') {
         store.dispatch({
           type: '[Task Shared] unscheduleTask',
           id: task.id,
@@ -189,11 +219,18 @@ const onTask = async (
           },
         });
       }
-      const current = await readTask();
+      const current = await read();
       return {
-        id: String(current.id),
-        dueDay: (current.dueDay as string | undefined) ?? null,
-        timeEstimate: Number(current.timeEstimate),
+        id: String(current.task.id),
+        dueDay: (current.task.dueDay as string | undefined) ?? null,
+        timeEstimate: Number(current.task.timeEstimate),
+        listedIn: current.projects
+          .filter((project) =>
+            [project.taskIds, project.backlogTaskIds].some(
+              (ids) => Array.isArray(ids) && ids.includes(current.task.id),
+            ),
+          )
+          .map((project) => String(project.title)),
       };
     },
     { name: taskName, taskStep: step },
@@ -430,6 +467,107 @@ test.describe('@supersync rename beside time tracked concurrently on an unschedu
         await fresh.sync.setupSuperSync(syncConfig);
         await fresh.sync.syncAndWait();
         await waitForTask(fresh.page, taskName);
+        await expectConverged();
+      } finally {
+        for (const client of clients) {
+          await closeClient(client);
+        }
+      }
+    });
+  }
+});
+
+/**
+ * One device moves an unscheduled task to another project while the other starts
+ * the timer on it, which also plans it for today. The plan and the move write
+ * different fields, but met in whole-entity LWW: a later move dropped the due
+ * day, for good, and a later plan undid the move on every device.
+ */
+test.describe('@supersync project move beside time tracked on an unscheduled task', () => {
+  for (const [isMoveNewer, isMoverFirst] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ]) {
+    const order = `move is ${isMoveNewer ? 'newer' : 'older'} and the mover syncs ${isMoverFirst ? 'first' : 'last'}`;
+    test(`the project, the due day and the time reach every device when the ${order}`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }) => {
+      test.setTimeout(300000);
+
+      const taskName = `MoveBesideTracker-${Date.now()}`;
+      const target = `Target-${taskName}`;
+      const clients: SimulatedE2EClient[] = [];
+
+      try {
+        const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
+        const mover = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+        clients.push(mover);
+        await mover.sync.setupSuperSync(syncConfig);
+        await mover.workView.addTask(taskName);
+        await waitForTask(mover.page, taskName);
+        await createProjectReliably(mover.page, target);
+        await onTask(mover, taskName, 'unschedule');
+        await expect
+          .poll(async () => (await onTask(mover, taskName, 'read')).dueDay)
+          .toBeNull();
+        await mover.sync.syncAndWait();
+
+        const tracker = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+        clients.push(tracker);
+        await tracker.sync.setupSuperSync(syncConfig);
+        await tracker.sync.syncAndWait();
+        const start = await onTask(mover, taskName, 'read');
+        expect(start.listedIn).toHaveLength(1);
+        expect(start.listedIn).not.toEqual([target]);
+        await expect.poll(() => onTask(tracker, taskName, 'read')).toEqual(start);
+        for (const client of clients) {
+          await blockBackgroundSync(client);
+        }
+
+        if (!isMoveNewer) await onTask(mover, taskName, { moveTo: target });
+        const expectedTime = await track(tracker, taskName);
+        const { dueDay } = await onTask(tracker, taskName, 'read');
+        if (isMoveNewer) await onTask(mover, taskName, { moveTo: target });
+        const moved = { ...start, listedIn: [target] };
+        expect(await onTask(mover, taskName, 'read')).toEqual(moved);
+
+        for (const client of isMoverFirst ? [mover, tracker] : [tracker, mover]) {
+          await sync(client);
+        }
+        for (let round = 0; round < 2; round++) {
+          for (const client of clients) {
+            await sync(client);
+          }
+        }
+
+        const expectConverged = async (): Promise<void> => {
+          const views = (): Promise<TaskView[]> =>
+            Promise.all(clients.map((client) => onTask(client, taskName, 'read')));
+          // All devices in one assertion, so a failure shows the divergence.
+          await expect
+            .poll(views, { timeout: 30000 })
+            .toEqual(clients.map(() => ({ ...moved, dueDay })));
+          for (const client of clients) {
+            await expectExactTaskTime(client, taskName, expectedTime);
+          }
+        };
+        await expectConverged();
+
+        // A restart replays each device's own log.
+        for (const client of clients) {
+          await client.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+          await waitForAppReady(client.page, { ensureRoute: false });
+          await blockBackgroundSync(client);
+          await sync(client);
+        }
+        const fresh = await createSimulatedClient(browser, baseURL!, 'C', testRunId);
+        clients.push(fresh);
+        await fresh.sync.setupSuperSync(syncConfig);
+        await fresh.sync.syncAndWait();
         await expectConverged();
       } finally {
         for (const client of clients) {

@@ -579,8 +579,8 @@ export const rowFields = (op: Operation): string[] | undefined => {
 /**
  * The fields `op` writes on task `entityId`, or undefined when they are not
  * known: an op of another task, a `'replace'` or recreation LWW row, an opaque
- * action outside `OPAQUE_TASK_WRITES`, or any action but `updateTask` read as
- * fields.
+ * action outside `OPAQUE_TASK_WRITES`, or any action but `updateTask` and a
+ * single-task project move read as fields.
  */
 const knownTaskFieldWrites = (
   op: Operation,
@@ -615,6 +615,9 @@ const knownTaskFieldWrites = (
     return fields.length === 0
       ? undefined
       : Object.fromEntries(fields.map((field) => [field, 'set']));
+  }
+  if (projectMoveTarget(op, entityId) !== undefined) {
+    return { projectId: 'set' };
   }
   const opaque = OPAQUE_TASK_WRITES[op.actionType];
   if (opaque || op.actionType !== ActionType.TASK_SHARED_UPDATE) {
@@ -655,15 +658,18 @@ const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolea
  * True when a single-task `planTasksForToday` crosses edits of other fields of
  * the same task, e.g. a done (#11883) with the reminder clears it emits, or a
  * rename (#12050). Either side may mix the auto-plan, `updateTask` edits,
- * single-task non-recreation `'patch'` LWW rows (by written/cleared keys only,
- * #12280), those reminder clears and `syncTimeSpent` deltas (starting the timer
- * plans an unscheduled task beside its delta, #12050), as long as every op's task
+ * single-task project moves (`projectId` only), single-task non-recreation
+ * `'patch'` LWW rows (by written/cleared keys only, #12280), those reminder
+ * clears and `syncTimeSpent` deltas (starting the timer plans an unscheduled
+ * task beside its delta, #12050), as long as every op's task
  * writes are known and no field is written by both sides, except fields both
- * only clear or only add to. Both sides then apply as they are, in either
- * order. Whole-entity LWW instead let the auto-plan's snapshot undo the done,
- * or dropped the auto-plan on every device but its own: the auto-plan is
- * opaque, so neither side could be re-sent as fields (#10393 decision 6,
- * narrowed for these crossings).
+ * only clear or only add to. Beside a move, local ops that plan or track the
+ * task and also hold an edit that cannot be re-sent alone are the one exception
+ * (see below). Both sides then apply as they are, in either order. Whole-entity
+ * LWW instead let the auto-plan's snapshot undo the done, or dropped the
+ * auto-plan on every device but its own: the auto-plan is opaque, so neither
+ * side could be re-sent as fields (#10393 decision 6, narrowed for these
+ * crossings).
  */
 export const isPlanForTodayBesideDisjointUpdates = (params: {
   localOps: Operation[];
@@ -678,6 +684,28 @@ export const isPlanForTodayBesideDisjointUpdates = (params: {
     ![...localOps, ...remoteOps].some(
       (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
     )
+  ) {
+    return false;
+  }
+  // With a move on either side, a plan or tracked time pending beside a write of
+  // `CROSS_ENTITY_TASK_FIELDS` (the move itself, tags) or beside an op without
+  // readable changes (a reminder clear, a `'patch'` row) stays on LWW (a plan
+  // usually comes from the timer, so it brings time). A server rejection cannot
+  // re-send such an op as it is, and the whole-task snapshot sent instead
+  // carries absolute time, which erases the time another device tracked
+  // meanwhile. Remote ops are already published, so they need no such check.
+  const localEdits = localOps.filter(
+    (op) => op.actionType !== ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+  );
+  if (
+    [...localOps, ...remoteOps].some(
+      (op) => projectMoveTarget(op, entityId) !== undefined,
+    ) &&
+    (localEdits.length < localOps.length ||
+      localEdits.some(
+        (op) => op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+      )) &&
+    touchesCrossEntityTaskFields(localEdits, payloadKey, entityId)
   ) {
     return false;
   }

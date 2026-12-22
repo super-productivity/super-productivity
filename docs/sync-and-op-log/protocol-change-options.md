@@ -329,6 +329,14 @@ tasks), the readable edits beside it now re-send
 ([field-level resolution](lww-field-level-resolution.md)). The plan itself still
 follows decision 6; the other losses stay residue.
 
+A second narrowing (2026-12-20, #12620), reproduced the same way: a single-task
+project move on one side and a single-task plan for today on the other now both
+apply as they are, like the edits in decision 6's #11883 exception. It reads the
+move's target, not the plan's payload, so D3 stays closed. When a device plans or
+tracks the task and also moves it, edits its tags or clears its reminder, the
+outcome stays residue, and so does a move of a task that two devices tracked:
+their two plans conflict, and the snapshot that settles them names one project.
+
 ## Missing evidence
 
 - Version spread per app version on SuperSync (#10397), to size the mixed-fleet

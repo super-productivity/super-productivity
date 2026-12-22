@@ -17,7 +17,11 @@ import { calcTotalTimeSpent } from '../../features/tasks/util/calc-total-time-sp
 import { initialTaskState, taskReducer } from '../../features/tasks/store/task.reducer';
 import { taskAdapter } from '../../features/tasks/store/task.adapter';
 import { updateTimeSpentForTask } from '../../features/tasks/store/task.reducer.util';
-import { mergeChangedFields, NOISE_FIELDS } from './conflict-disjoint-merge.util';
+import {
+  mergeChangedFields,
+  NOISE_FIELDS,
+  projectMoveTarget,
+} from './conflict-disjoint-merge.util';
 import { convertOpToAction } from '../apply/operation-converter.util';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 import type { MixedSourceOperationBatch } from '../persistence/operation-log-store.service';
@@ -93,6 +97,10 @@ const PLAIN_TASK_FIELDS: ReadonlySet<string> = new Set(['title', 'notes']);
  * of them are plain (noise fields aside), else undefined: opaque, multi-entity,
  * another task, an LWW row (whose flat payload reads as no fields), or a field
  * with derived writes. A clear keeps its key with the value `undefined`.
+ *
+ * A single-task project move reads as its target. Its list writes need no
+ * overlay: the move itself still applies on every device, and a snapshot that
+ * names the old project would undo it there.
  */
 const plainTaskFields = (
   op: Operation,
@@ -108,6 +116,10 @@ const plainTaskFields = (
   const ids = getOpEntityIds(op);
   if (ids.length !== 1 || ids[0] !== taskId) {
     return undefined;
+  }
+  const projectId = projectMoveTarget(op, taskId);
+  if (projectId !== undefined) {
+    return { projectId };
   }
   const changes = mergeChangedFields([op], 'task', taskId);
   const fields = Object.keys(changes).filter((field) => !NOISE_FIELDS.has(field));
