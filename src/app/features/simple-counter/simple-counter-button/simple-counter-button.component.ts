@@ -14,7 +14,7 @@ import { SimpleCounterService } from '../simple-counter.service';
 import { MatDialog } from '@angular/material/dialog';
 import { T } from 'src/app/t.const';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
-import { merge, of, Subject, Subscription } from 'rxjs';
+import { firstValueFrom, merge, of, Subject, Subscription } from 'rxjs';
 import { DateService } from 'src/app/core/date/date.service';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -79,6 +79,7 @@ export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
   });
 
   private _subs = new Subscription();
+  private _isEditDialogOpen = false;
   private _resetCountdown$ = new Subject();
   private _countdownDuration$ = toObservable(this.simpleCounter).pipe(
     map((c) => c?.countdownDuration),
@@ -243,17 +244,27 @@ export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
     if (!c) {
       throw new Error('No simple counter model');
     }
+    // Android fires a context menu during a long press, so both would open it.
+    if (this._isEditDialogOpen) {
+      return;
+    }
+    this._isEditDialogOpen = true;
 
     // Loaded on demand; the pages barrel is already a preloaded chunk.
     import('../../../routes/pages.routes')
-      .then(({ DialogSimpleCounterEditComponent }) => {
-        this._matDialog.open(DialogSimpleCounterEditComponent, {
-          restoreFocus: true,
-          data: {
-            simpleCounter: c,
-          },
-        });
-      })
-      .catch((err) => this._errorHandler.handleError(err));
+      .then(({ DialogSimpleCounterEditComponent }) =>
+        firstValueFrom(
+          this._matDialog
+            .open(DialogSimpleCounterEditComponent, {
+              restoreFocus: true,
+              data: {
+                simpleCounter: c,
+              },
+            })
+            .afterClosed(),
+        ),
+      )
+      .catch((err) => this._errorHandler.handleError(err))
+      .finally(() => (this._isEditDialogOpen = false));
   }
 }

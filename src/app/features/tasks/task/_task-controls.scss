@@ -394,6 +394,27 @@ done-toggle {
     }
   }
 
+  // On phones a level is indented by just this button's width, so a nested group's
+  // button sits right beside its main task's. Material's tap area would cover half
+  // of that one, so grow this one's only away from it.
+  :host-context(.sub-tasks) & {
+    @include mq(xs, max) {
+      --mat-fab-small-touch-target-display: none;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -12px -12px -12px 0;
+      }
+    }
+  }
+
+  // A drag looks for the list under the pointer, and this button covers its edge.
+  :host-context(.cdk-drop-list-dragging) &,
+  :host-context(.cdk-drop-list-receiving) & {
+    pointer-events: none;
+  }
+
   mat-icon {
     transition: var(--transition-standard);
     font-size: 18px;
