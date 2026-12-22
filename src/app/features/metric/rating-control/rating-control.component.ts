@@ -8,45 +8,43 @@ import {
   signal,
   computed,
   effect,
+  input,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   standalone: true,
-  selector: 'impact-stars',
-  imports: [MatIconModule],
-  templateUrl: './impact-stars.component.html',
-  styleUrls: ['./impact-stars.component.scss'],
+  selector: 'rating-control',
+  imports: [MatIconModule, TranslatePipe],
+  templateUrl: './rating-control.component.html',
+  styleUrls: ['./rating-control.component.scss'],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
-      useExisting: forwardRef(() => ImpactStarsComponent),
+      useExisting: forwardRef(() => RatingControlComponent),
       multi: true,
     },
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ImpactStarsComponent implements ControlValueAccessor {
-  /** 0..maxStars (inclusive). Default 4. */
-  @Input() maxStars = 4;
+export class RatingControlComponent implements ControlValueAccessor {
+  /** 0..maxRating (inclusive). Default 5. */
+  readonly maxRating = input(5);
   /** Disable user interaction. */
   @Input() disabled = false;
   /** Make read-only (focusable for a11y, but not clickable). */
   @Input() readonly = false;
 
-  /** ARIA labels */
-  @Input() ariaLabel = 'Impact rating';
-  @Input() zeroLabel = 'No impact';
-  @Input() lowLabel = 'Low impact';
-  @Input() highLabel = 'High impact';
+  @Input() ariaLabel = '';
+  @Input() ratingLabelKeys: readonly string[] = [];
+  @Input() activeIcon = 'star';
+  @Input() inactiveIcon = 'star_border';
+  @Input() allowClear = true;
 
-  /** Emits on change (0..maxStars). */
+  /** Emits on change (0..maxRating). */
   @Output() valueChange = new EventEmitter<number>();
-
-  // Icons
-  activeIcon = 'star';
-  inactiveIcon = 'star_border';
 
   // Internal state
   private _value = signal(0); // committed
@@ -54,12 +52,12 @@ export class ImpactStarsComponent implements ControlValueAccessor {
 
   value = computed(() => this._hover() ?? this._value());
 
-  stars = computed(() => Array.from({ length: this.maxStars }, (_, i) => i + 1));
+  ratings = computed(() => Array.from({ length: this.maxRating() }, (_, i) => i + 1));
 
   constructor() {
-    // Ensure value never exceeds maxStars if input changes dynamically
+    // Ensure value never exceeds maxRating if input changes dynamically
     effect(() => {
-      if (this._value() > this.maxStars) this._value.set(this.maxStars);
+      if (this._value() > this.maxRating()) this._value.set(this.maxRating());
     });
   }
 
@@ -85,6 +83,11 @@ export class ImpactStarsComponent implements ControlValueAccessor {
   setValue(v: number): void {
     if (this.disabled || this.readonly) return;
     const next = this.sanitize(v);
+    if (next === this._value()) {
+      this._hover.set(null);
+      this.onTouched();
+      return;
+    }
     this._value.set(next);
     this._hover.set(null);
     this.onChange(next);
@@ -98,36 +101,33 @@ export class ImpactStarsComponent implements ControlValueAccessor {
   handleClick(idx: number): void {
     if (this.disabled || this.readonly) return;
     const committed = this._value();
+    if (committed === idx && !this.allowClear) return;
     const next = committed === idx ? 0 : idx;
     this.setValue(next);
   }
   isActive(idx: number): boolean {
     return this.value() >= idx;
   }
-  starLabel(idx: number): string {
-    // e.g., "1 star (low impact)" … "4 stars (high impact)"
-    if (idx === 1) return `star (${this.lowLabel})`;
-    if (idx === this.maxStars) return `stars (${this.highLabel})`;
-    return 'stars';
-  }
   track = (_: number, v: number): number => v;
 
-  // Keyboard a11y: Left/Down -> -1, Right/Up -> +1, Home -> 0, End -> max
+  // Keyboard a11y: Left/Down -> -1, Right/Up -> +1, Home -> first/empty, End -> max
   onKeydown(ev: KeyboardEvent): void {
     if (this.disabled || this.readonly) return;
     const key = ev.key;
     if (key === 'ArrowRight' || key === 'ArrowUp') {
       ev.preventDefault();
-      this.setValue(Math.min(this._value() + 1, this.maxStars));
+      this.setValue(Math.min(this._value() + 1, this.maxRating()));
     } else if (key === 'ArrowLeft' || key === 'ArrowDown') {
       ev.preventDefault();
-      this.setValue(Math.max(this._value() - 1, 0));
+      const current = this._value();
+      const next = current === 0 ? 0 : Math.max(this.allowClear ? 0 : 1, current - 1);
+      this.setValue(next);
     } else if (key === 'Home') {
       ev.preventDefault();
-      this.setValue(0);
+      this.setValue(this.allowClear ? 0 : 1);
     } else if (key === 'End') {
       ev.preventDefault();
-      this.setValue(this.maxStars);
+      this.setValue(this.maxRating());
     } else if (key === ' ' || key === 'Enter') {
       ev.preventDefault();
       this.setValue(this.value()); // commit preview or current
@@ -136,6 +136,6 @@ export class ImpactStarsComponent implements ControlValueAccessor {
 
   private sanitize(v: number): number {
     if (!Number.isFinite(v)) return 0;
-    return Math.max(0, Math.min(this.maxStars, Math.round(v)));
+    return Math.max(0, Math.min(this.maxRating(), Math.round(v)));
   }
 }

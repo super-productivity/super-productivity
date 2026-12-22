@@ -2890,6 +2890,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Mută butoanele de acțiune din antet într-o bandă verticală pe marginea dreaptă a ferestrei. Doar pentru desktop.",
       "START_OF_NEXT_DAY": "Ora de început a următoarei zile",
       "START_OF_NEXT_DAY_HINT": "Ora (oră) de la care dorești să determini că următoarea zi a început. Implicit este miezul nopții, care este 0.",
+      "TASK_CARD_OPACITY": "Opacitatea cardului de sarcină",
       "THEME": "Temă",
       "THEME_EXPERIMENTAL": "Temă (experimental)",
       "THEME_INSTALL_BUTTON": "Instalează temă…",

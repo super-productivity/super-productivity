@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "ヘッダーのアクションボタンをウィンドウ右端の縦型バーに移動します。デスクトップ版のみ。",
       "START_OF_NEXT_DAY": "翌日の開始時間",
       "START_OF_NEXT_DAY_HINT": "いつ（時間単位）から翌日が始まったかをカウントする。デフォルトは0時で、0となる。",
+      "TASK_CARD_OPACITY": "タスクカードの不透明度",
       "THEME": "テーマ",
       "THEME_EXPERIMENTAL": "テーマ(実験的)",
       "THEME_INSTALL_BUTTON": "テーマをインストール…",

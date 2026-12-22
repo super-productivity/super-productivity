@@ -2890,6 +2890,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Presunie tlačidlá akcií v hlavičke do zvislého pruhu pri pravom okraji okna. Iba pre počítačovú aplikáciu.",
       "START_OF_NEXT_DAY": "Čas začiatku nasledujúceho dňa",
       "START_OF_NEXT_DAY_HINT": "od kedy (v hodinách) chcete počítať, že začal ďalší deň. predvolená hodnota je polnoc, čo je 0.",
+      "TASK_CARD_OPACITY": "Nepriehľadnosť karty úlohy",
       "THEME": "Téma",
       "THEME_EXPERIMENTAL": "Téma (experimentálne)",
       "THEME_INSTALL_BUTTON": "Nainštalovať motív…",

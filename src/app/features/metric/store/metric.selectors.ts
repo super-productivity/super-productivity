@@ -158,7 +158,7 @@ export const selectEvaluationLineChartData = createSelector(
     const chart: LineChartData = {
       labels: [],
       datasets: [
-        { data: [], label: 'Impact (1-4)' },
+        { data: [], label: 'Impact (1-5)' },
         { data: [], label: 'Energy (1-3)' },
       ],
     };

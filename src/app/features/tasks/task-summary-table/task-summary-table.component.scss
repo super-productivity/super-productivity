@@ -4,8 +4,11 @@
 
 .summary-table {
   width: 100%;
-
-  background: var(--card-bg);
+  background: var(--task-opacity-surface);
+  backdrop-filter: var(--task-opacity-surface-backdrop-filter);
+  transition:
+    background-color var(--transition-duration-s) ease,
+    backdrop-filter var(--transition-duration-s) ease;
 
   tr {
     height: 36px !important;

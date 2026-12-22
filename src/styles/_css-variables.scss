@@ -181,6 +181,10 @@
   --radius-xl: 16px;
   --radius-pill: 9999px;
   --card-border-radius: var(--radius-md);
+  // Shared surface for task cards, summaries and the task composer. The app
+  // updates the custom opacity and blur values from the task-card setting.
+  --task-opacity-surface: rgba(18, 22, 28, var(--custom-task-opacity, 0.65));
+  --task-opacity-surface-backdrop-filter: blur(var(--custom-task-blur, 5px));
   --window-controls-width: 140px; // Fallback for non-WCO contexts; main-header uses env() directly
 
   // Z-index layers

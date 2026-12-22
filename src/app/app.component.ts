@@ -277,6 +277,19 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   private _subs: Subscription = new Subscription();
 
   constructor() {
+    this._globalConfigService.misc$.subscribe((misc) => {
+      const rawVal = misc?.taskCardOpacity ?? 65;
+      const opacity = rawVal / 100;
+      // 讓模糊度隨拉桿數值連動：拉桿為 0 時模糊度為 0px
+      const blurPx = (rawVal / 100) * 8;
+
+      document.documentElement.style.setProperty(
+        '--custom-task-opacity',
+        opacity.toString(),
+      );
+      document.documentElement.style.setProperty('--custom-task-blur', `${blurPx}px`);
+    });
+
     // Claim the one-shot certificate-trust API before plugins load (#11097)
     this._certTrustService.init();
     this._startupService.init();

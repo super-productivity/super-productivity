@@ -2890,6 +2890,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Přesune tlačítka akcí v záhlaví do svislého pruhu u pravého okraje okna. Pouze pro počítače.",
       "START_OF_NEXT_DAY": "Začátek dalšího dne",
       "START_OF_NEXT_DAY_HINT": "od kdy (v hodinách) chcete počítat, že další den začal. Výchozí hodnota je půlnoc, což je 0.",
+      "TASK_CARD_OPACITY": "Neprůhlednost karty úkolu",
       "THEME": "Motiv",
       "THEME_EXPERIMENTAL": "Motiv (experimentální)",
       "THEME_INSTALL_BUTTON": "Nainstalovat motiv…",

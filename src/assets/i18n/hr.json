@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Premješta gumbe radnji zaglavlja u okomitu traku uz desni rub prozora. Samo za aplikaciju za računala.",
       "START_OF_NEXT_DAY": "Vrijeme početka sljedećeg dana",
       "START_OF_NEXT_DAY_HINT": "Vrijeme (sat) od kojeg želiš da se smatra da je počeo sljedeći dan. Zadano je ponoć, tj. 0.",
+      "TASK_CARD_OPACITY": "Neprozirnost kartice zadatka",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (eksperimentalno)",
       "THEME_INSTALL_BUTTON": "Instaliraj temu…",

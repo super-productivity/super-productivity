@@ -2895,6 +2895,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Move os botões de ação do cabeçalho para uma faixa vertical na extremidade direita da janela. Apenas na aplicação para computador.",
       "START_OF_NEXT_DAY": "Hora de início do dia seguinte",
       "START_OF_NEXT_DAY_HINT": "a partir de quando (em horas) você deseja contar o dia seguinte começou. o padrão é meia-noite, que é 0.",
+      "TASK_CARD_OPACITY": "Opacidade do cartão da tarefa",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (experimental)",
       "THEME_INSTALL_BUTTON": "Instalar tema…",

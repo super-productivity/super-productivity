@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Flyttar knapparna i sidhuvudet till en vertikal remsa vid fönstrets högra kant. Endast skrivbord.",
       "START_OF_NEXT_DAY": "Starttid nästa dag",
       "START_OF_NEXT_DAY_HINT": "från vilken tidpunkt (i timmar) du vill räkna att nästa dag har börjat. Standardinställningen är midnatt, vilket är 0.",
+      "TASK_CARD_OPACITY": "Uppgiftskortets opacitet",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (experimentellt)",
       "THEME_INSTALL_BUTTON": "Installera tema…",

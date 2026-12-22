@@ -1,0 +1,40 @@
+<div class="rating-control-wrapper">
+  <div
+    class="rating-control"
+    role="radiogroup"
+    [attr.aria-label]="ariaLabel"
+    (keydown)="onKeydown($event)"
+    [class.is-disabled]="disabled"
+    [class.is-readonly]="readonly"
+    [class.is-heart-rating]="activeIcon === 'favorite'"
+    tabindex="0"
+  >
+    @for (idx of ratings(); track track($index, idx)) {
+      <button
+        type="button"
+        class="rating-control__item"
+        [class.is-active]="isActive(idx)"
+        role="radio"
+        [attr.aria-checked]="value() === idx"
+        [attr.aria-label]="idx + ': ' + (ratingLabelKeys[idx - 1] | translate)"
+        [title]="ratingLabelKeys[idx - 1] | translate"
+        [disabled]="disabled"
+        (click)="handleClick(idx)"
+        (mouseenter)="preview(idx)"
+        (mouseleave)="preview(null)"
+      >
+        <mat-icon>
+          {{ isActive(idx) ? activeIcon : inactiveIcon }}
+        </mat-icon>
+      </button>
+    }
+  </div>
+  @if (value() > 0) {
+    <span
+      aria-live="polite"
+      class="rating-control__status"
+    >
+      {{ ratingLabelKeys[value() - 1] | translate }}
+    </span>
+  }
+</div>

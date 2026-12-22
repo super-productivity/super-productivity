@@ -1,33 +1,29 @@
 @if (metricForDay(); as metric) {
-  <div class="radio-group">
+  <div class="evaluation-card">
     <label>{{ T.F.METRIC.EVAL_FORM.IMPACT_OF_WORK | translate }}</label>
-    <impact-stars
-      #impactOfWork="ngModel"
+    <rating-control
       (ngModelChange)="updateImpactOfWork($event)"
       [ngModel]="metric.impactOfWork || 0"
       name="impactOfWork"
-      [maxStars]="4"
-      ariaLabel="How impactful was your work today?"
-      zeroLabel="No impact"
-      lowLabel="Low impact"
-      highLabel="High impact"
-    ></impact-stars>
-    <div class="hint">{{ T.F.METRIC.EVAL_FORM.IMPACT_OF_WORK_HINT | translate }}</div>
+      [maxRating]="5"
+      [ariaLabel]="T.F.METRIC.EVAL_FORM.IMPACT_OF_WORK | translate"
+      [ratingLabelKeys]="impactRatingLabelKeys"
+    ></rating-control>
   </div>
 
-  <div class="radio-group">
+  <div class="evaluation-card">
     <label>{{ T.F.METRIC.EVAL_FORM.ENERGY_LEVEL | translate }}</label>
-    <mat-radio-group
-      #energyCheckin="ngModel"
+    <rating-control
       (ngModelChange)="updateEnergyCheckin($event)"
-      [ngModel]="metric.energyCheckin"
+      [ngModel]="metric.energyCheckin ?? 0"
       name="energyCheckin"
-    >
-      <mat-radio-button [value]="1">😫</mat-radio-button>
-      <mat-radio-button [value]="2">😐</mat-radio-button>
-      <mat-radio-button [value]="3">😊</mat-radio-button>
-    </mat-radio-group>
-    <div class="hint">{{ T.F.METRIC.EVAL_FORM.ENERGY_LEVEL_HINT | translate }}</div>
+      [maxRating]="3"
+      [activeIcon]="'favorite'"
+      [inactiveIcon]="'favorite_border'"
+      [allowClear]="false"
+      [ariaLabel]="T.F.METRIC.EVAL_FORM.ENERGY_LEVEL | translate"
+      [ratingLabelKeys]="energyRatingLabelKeys"
+    ></rating-control>
   </div>
 
   <reflection-note

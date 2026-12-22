@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Verschiebt die Aktionsschaltflächen der Kopfzeile in eine vertikale Leiste am rechten Rand des Fensters. Nur Desktop.",
       "START_OF_NEXT_DAY": "Startzeit des nächsten Tages",
       "START_OF_NEXT_DAY_HINT": "Ab wann (in Stunden) der nächste Tag beginnen. Der Standardwert ist Mitternacht, also 0.",
+      "TASK_CARD_OPACITY": "Deckkraft der Aufgabenkarte",
       "THEME": "Thema",
       "THEME_EXPERIMENTAL": "Thema (experimentell)",
       "THEME_INSTALL_BUTTON": "Theme installieren…",
