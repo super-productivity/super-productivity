@@ -45,6 +45,7 @@
     "NO_TASKS": "Det er for øyeblikket ingen oppgaver i backloggen"
   },
   "BN": {
+    "MENU": "Meny",
     "SHOW_ISSUE_PANEL": "Vis problem-panel",
     "SHOW_NOTES": "Vis prosjektnotater",
     "SHOW_SCHEDULE": "Timeplan",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valgfritt: tips for å komme i gang",
-      "NOTES": "Ingenting her er obligatorisk. Slett denne oppgaven når du vil.\n\n- **I dag og Innboks**: I dag viser hva som er planlagt for i dag. Oppgaver uten et eget prosjekt blir liggende i Innboks. En oppgave kan vises i begge listene.\n- **Prosjekter**: grupper oppgaver etter tema med **+** ved siden av **Prosjekter** i sidemenyen.\n- **Synk**: ha dataene dine på flere enheter under **Innstillinger → Synk og sikkerhetskopi**.\n- **Kommer du fra Todoist eller TickTick?** Importer oppgavene dine under **Innstillinger → Synk og sikkerhetskopi → Import Eksport**.\n- **Turer**: **Hjelp → Hurtigtur** i sidemenyen viser deg det grunnleggende på din egen oppgave, og **Hjelp → Slik gjør du det** viser kort syntaks og tastaturnavigasjon steg for steg. Lukk en tur når du vil.\n- **Gjør det til ditt**: velg et tema eller mørk modus, og slå funksjoner som visninger, tidsplan, vaner, fokusmodus eller integrasjoner av og på under **Innstillinger → Generell**. Plugins gir enda mer."
+      "NOTES": "Ingenting her er obligatorisk. Slett denne oppgaven når du vil.\n\n- **I dag og Innboks**: I dag viser hva som er planlagt for i dag. Oppgaver uten et eget prosjekt blir liggende i Innboks. En oppgave kan vises i begge listene.\n- **Prosjekter**: grupper oppgaver etter tema med **+** ved siden av **Prosjekter** i sidemenyen.\n- **Synk**: ha dataene dine på flere enheter under **Innstillinger → Synk og sikkerhetskopi**.\n- **Kommer du fra Todoist, TickTick eller Microsoft To Do?** Importer oppgavene dine under **Innstillinger → Synk og sikkerhetskopi → Import Eksport**.\n- **Turer**: **Hjelp → Hurtigtur** i sidemenyen viser deg det grunnleggende på din egen oppgave, og **Hjelp → Slik gjør du det** viser kort syntaks og tastaturnavigasjon steg for steg. Lukk en tur når du vil.\n- **Gjør det til ditt**: velg et tema eller mørk modus, og slå funksjoner som visninger, tidsplan, vaner, fokusmodus eller integrasjoner av og på under **Innstillinger → Generell**. Plugins gir enda mer."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Legg til igjen",
         "ADD_EXISTING_TASK": "Legg til eksisterende oppgave \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Legges til nederst i listen",
+        "ADDS_TO_TOP": "Legges til øverst i listen",
         "CREATE_NEW_TAGS": "Opprett nye merker",
         "DEADLINE_BUTTON": "Frist",
         "DUE_BUTTON": "Planlegg",
         "ESTIMATE_BUTTON": "Estimert",
         "HIDDEN_BY_VIEW": "Skjult av denne visningen",
+        "NEW_TAG": "Nytt merke «{{title}}»",
         "NO_SEARCH_MATCHES": "Ingen samsvarende oppgaver eller saker",
         "NOTE_PLACEHOLDER": "Legg til et notat … (Ctrl+Enter for å legge til oppgaven)",
-        "PLACEHOLDER_CREATE": "En oppgavetittel #tag @16:00",
+        "OR_TYPE": "eller bare skriv",
+        "OTHER_DAY": "Annen dag",
+        "OTHER_TIME": "Annen tid",
+        "PLACEHOLDER_CREATE": "Ring mor #familie @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Legg til eksisterende oppgave eller saker...",
         "REPEAT_BUTTON": "Gjenta",
         "SEARCH_INFO": "Søk etter saker og eksisterende oppgaver å legge til her",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Fjern dato",
         "TOOLTIP_CLEAR_DEADLINE": "Fjern frist",
         "TOOLTIP_CLEAR_ESTIMATE": "Fjern estimat",
+        "TOOLTIP_CLEAR_PRIORITY": "Fjern prioritet",
         "TOOLTIP_CLEAR_REPEAT": "Fjern gjentakelsesinnstilling",
         "TOOLTIP_CLEAR_TAGS": "Fjern merker",
         "TOOLTIP_DISABLE_SEARCH": "Deaktiver søk etter saker (Ctrl+2)",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Advarsel"
     },
     "EXPORT_DATA": "Eksporter data",
+    "GROUP_BACKUP_RESTORE": "Sikkerhetskopi og gjenoppretting",
+    "GROUP_FROM_OTHER_APP": "Fra en annen app",
     "IMPORT_FROM_FILE": "Importer fra fil",
     "IMPORT_FROM_TICKTICK": "Importer fra TickTick",
     "IMPORT_FROM_TODOIST": "Importer fra Todoist",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Visninger",
-      "BOARDS_HINT": "Lagrede visninger i sidemenyen. Hver visning viser oppgaver fra alle prosjekter etter merke, prosjekt, forfallsdato eller ferdigstatus, i én eller flere kolonner, som en Kanban-tavle.",
+      "BOARDS_HINT": "Lagrede visninger i sidemenyen. Hver visning viser oppgaver fra alle prosjekter etter merke, prosjekt, forfallsdato eller ferdigstatus, i én eller flere kolonner, som en Kanban-tavle eller en Eisenhower-matrise.",
       "DONATE_PAGE": "Donasjonsside",
       "DONATE_PAGE_HINT": "Viser et menyvalg med måter å støtte utviklingen av appen på.",
       "EXTEND_WITH_PLUGINS": "Finn flere funksjoner i Plugins",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "En fullskjermvisning for å jobbe med én oppgave om gangen, med en Pomodoro-, Flowtime- eller nedtellingstidtaker.",
       "HABITS": "Vaner",
       "HABITS_HINT": "Følg gjentakende vaner som trening eller lesing med enkle daglige avkrysninger.",
-      "HELP": "Aktiver eller deaktiver spesifikke app-funksjoner i hele brukergrensesnittet.",
+      "HELP": "Slå på det du trenger, og la resten være av, så holder appen seg enkel. En funksjon som er slått av, skjules og slutter å virke; dataene dine beholdes.",
       "ISSUES_PANEL": "Problempanel",
       "ISSUES_PANEL_HINT": "Et sidepanel for å søke etter og importere saker fra tilkoblede integrasjoner som GitHub, Jira eller GitLab.",
       "PLANNER": "Planlegger",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "Denne e-postfilen er for stor til å importeres.",
     "ENTER_FOCUS_MODE": "Gå inn i fokusmodus",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" deaktivert. Aktiver på nytt i appfunksjonsinnstillingene.",
+    "FEATURE_OFF_SNACK": "{{featureName}} er slått av.",
     "GO_TO_TASK_LIST": "Gå til oppgavelisten",
     "HABITS": "Vaner",
     "HELP": "Hjelp",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Innstillinger",
     "SHARE_TASK_LIST_MARKDOWN": "Del oppgaveliste",
     "SHOW_TRACKED_TASK": "Vis sporet oppgave",
+    "SWITCH_FEATURE_ON": "Slå på",
     "SIDE_PANEL_MENU": "Sidepanelmeny",
     "SYNC_STATE": {
       "ERROR": "Synkroniseringsproblem — klikk for å prøve igjen",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Start / stopp sporingstid",
     "TRIGGER_SYNC": "Utløs synkronisering manuelt",
     "UNPLAN_ALL_TASKS": "Uplanlegg alle oppgaver",
-    "ARCHIVED_PROJECTS": "Arkiverte prosjekter"
+    "ARCHIVED_PROJECTS": "Arkiverte prosjekter",
+    "APPEARANCE": "Utseende"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Vil du laste ned en sikkerhetskopi av dine eldre data (kan brukes med eldre versjoner av Super Productivity)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Nei takk",
       "SHOW_ME_MORE": "Vis meg mer ›",
       "TASK_SWIPE_LEFT_TOUCH": "Sveip oppgaven mot venstre for flere handlinger",
+      "OR_IMPORT": "eller importer fra en annen app",
       "OR_PRESS": "eller trykk",
       "SKIP_ARIA": "Lukk hint"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Ferdig",
       "INTRO": "Super Productivity starter rolig. Mer finnes når du trenger det:",
       "OPEN_SETTINGS": "Åpne innstillinger ›",
-      "SYNC": "Dataene dine blir på denne enheten. Synkronisering og sikkerhetskopier finner du i innstillinger.",
+      "SYNC": "Dataene dine blir på denne enheten. Synkronisering, sikkerhetskopier og import fra Todoist, TickTick eller Microsoft To Do finner du i innstillinger.",
       "TITLE": "Vil du ha mer?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Dette feltet er obligatorisk"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Legg til din første oppgave",
     "ADD_MORE": "Legg til mer",
     "ADD_SECTION_TITLE": "Legg til seksjon",
     "SECTION_OPTIONS": "Seksjonsalternativer",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Oppgaver uten prosjekt havner vanligvis her. Flytt dem til et prosjekt når du vet hvor de hører hjemme.",
     "EMPTY_HINT_PROJECT": "Oppgaver du legger til her, hører til dette prosjektet.",
     "EMPTY_HINT_TAG": "Oppgaver med dette merket vises her. Oppgaver du legger til her, får dette merket automatisk.",
+    "EMPTY_PROJECT_TITLE": "Hva er det første steget?",
+    "EMPTY_TODAY_HINT": "Begynn med én ting. Du kan alltids legge til mer senere.",
+    "EMPTY_TODAY_TITLE": "Hva vil du få gjort i dag?",
     "EMPTY_HINT_TODAY": "I dag viser det du planlegger å gjøre i dag. Legg til en oppgave her, eller planlegg en fra innboksen eller Planleggeren.",
     "ESTIMATE_REMAINING": "Anslått gjenværende:",
     "FINISH_DAY": "Avslutt dagen",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Senere i dag",
     "MOVE_DONE_TO_ARCHIVE": "Flytt ferdig til arkiv",
     "NO_DONE_TASKS": "Det er for øyeblikket ingen utførte oppgaver",
+    "NO_INBOX_TASKS": "Innboksen er tom",
     "NO_PLANNED_TASK_ALL_DONE": "alle oppgaver fullført",
     "NO_PLANNED_TASKS": "Ingen planlagte oppgaver",
     "NO_TASKS_IN_MAIN_LIST": "Alle oppgaver er organisert i seksjoner",

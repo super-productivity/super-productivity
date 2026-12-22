@@ -98,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "選用：入門小提示",
-      "NOTES": "這裡的內容都不是必要的。你可以隨時刪除這個任務。\n\n- **今天與收件匣**：今天會顯示今天規劃的任務。沒有自己專案的任務會留在收件匣。一個任務可以同時出現在兩個清單中。\n- **專案**：使用側邊欄中**專案**旁的 **+**，依主題將任務分組。\n- **同步**：在**設定 → 同步與備份**中，讓你的資料保存在多部裝置上。\n- **從 Todoist 或 TickTick 轉過來？** 在**設定 → 同步與備份 → 匯入/匯出**中匯入你的任務。\n- **導覽**：側邊欄選單中的**說明 → 快速導覽**會用你自己的任務帶你了解基本操作，而**說明 → 操作指南**則會逐步說明簡短語法與鍵盤操作。你可以隨時關閉導覽。\n- **打造專屬設定**：選擇主題或深色模式，並在**設定 → 一般**中開啟或關閉檢視、時間軸、習慣、專注模式或整合等功能。外掛還能帶來更多。"
+      "NOTES": "這裡的內容都不是必要的。你可以隨時刪除這個任務。\n\n- **今天與收件匣**：今天會顯示今天規劃的任務。沒有自己專案的任務會留在收件匣。一個任務可以同時出現在兩個清單中。\n- **專案**：使用側邊欄中**專案**旁的 **+**，依主題將任務分組。\n- **同步**：在**設定 → 同步與備份**中，讓你的資料保存在多部裝置上。\n- **從 Todoist、TickTick 或 Microsoft To Do 轉過來？** 在**設定 → 同步與備份 → 匯入/匯出**中匯入你的任務。\n- **導覽**：側邊欄選單中的**說明 → 快速導覽**會用你自己的任務帶你了解基本操作，而**說明 → 操作指南**則會逐步說明簡短語法與鍵盤操作。你可以隨時關閉導覽。\n- **打造專屬設定**：選擇主題或深色模式，並在**設定 → 一般**中開啟或關閉檢視、時間軸、習慣、專注模式或整合等功能。外掛還能帶來更多。"
     }
   },
   "F": {
@@ -1747,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "重新加入",
         "ADD_EXISTING_TASK": "新增現有工作「{{taskTitle}}」",
+        "ADDS_TO_BOTTOM": "新增到清單末尾",
+        "ADDS_TO_TOP": "新增到清單頂端",
         "CREATE_NEW_TAGS": "建立新標籤",
         "DEADLINE_BUTTON": "截止日期",
         "DUE_BUTTON": "排程",
         "ESTIMATE_BUTTON": "估計",
         "HIDDEN_BY_VIEW": "已被此檢視隱藏",
+        "NEW_TAG": "新標籤「{{title}}」",
         "NO_SEARCH_MATCHES": "沒有符合的任務或議題",
         "NOTE_PLACEHOLDER": "新增筆記…（按 Ctrl+Enter 新增任務）",
-        "PLACEHOLDER_CREATE": "工作標題 #標籤 @16:00",
+        "OR_TYPE": "或直接輸入",
+        "OTHER_DAY": "其他日期",
+        "OTHER_TIME": "其他時間",
+        "PLACEHOLDER_CREATE": "打給媽媽 #家庭 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "新增現有工作或議題...",
         "REPEAT_BUTTON": "重複",
         "SEARCH_INFO": "搜尋議題和現有任務以新增到這裡",
@@ -1771,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "清除日期",
         "TOOLTIP_CLEAR_DEADLINE": "清除截止日期",
         "TOOLTIP_CLEAR_ESTIMATE": "清除估計",
+        "TOOLTIP_CLEAR_PRIORITY": "清除優先順序",
         "TOOLTIP_CLEAR_REPEAT": "清除重複設定",
         "TOOLTIP_CLEAR_TAGS": "清除標籤",
         "TOOLTIP_DISABLE_SEARCH": "停用議題搜尋 (Ctrl+2)",
@@ -2487,6 +2494,8 @@
       "WARNING_TITLE": "警告"
     },
     "EXPORT_DATA": "匯出資料",
+    "GROUP_BACKUP_RESTORE": "備份與還原",
+    "GROUP_FROM_OTHER_APP": "從其他應用程式轉移",
     "IMPORT_FROM_FILE": "從檔案匯入",
     "IMPORT_FROM_TICKTICK": "從 TickTick 匯入",
     "IMPORT_FROM_MS_TODO": "從 Microsoft To Do 匯入",
@@ -2567,7 +2576,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "檢視",
-      "BOARDS_HINT": "側邊選單中的已儲存檢視。每個檢視會依標籤、專案、到期日或完成狀態，以一欄或多欄顯示所有專案中的任務，就像看板一樣。",
+      "BOARDS_HINT": "側邊選單中的已儲存檢視。每個檢視會依標籤、專案、到期日或完成狀態，以一欄或多欄顯示所有專案中的任務，就像看板或艾森豪矩陣一樣。",
       "DONATE_PAGE": "贊助頁面",
       "DONATE_PAGE_HINT": "在選單中顯示一個項目，提供支持應用程式開發的方式。",
       "EXTEND_WITH_PLUGINS": "在外掛中探索更多功能",
@@ -2577,7 +2586,7 @@
       "FOCUS_MODE_HINT": "一次專注於一個任務的全螢幕檢視，搭配番茄鐘、Flowtime 或倒數計時器。",
       "HABITS": "習慣",
       "HABITS_HINT": "透過簡單的每日打卡追蹤運動或閱讀等重複習慣。",
-      "HELP": "啟用或停用整個使用者介面的特定應用程式功能。",
+      "HELP": "開啟您需要的功能，關閉其餘功能，讓應用程式保持簡潔。功能關閉後會被隱藏並停止運作；您的資料會保留。",
       "ISSUES_PANEL": "議題面板",
       "ISSUES_PANEL_HINT": "用來搜尋並匯入已連接整合（如 GitHub、Jira 或 GitLab）議題的側邊面板。",
       "PLANNER": "規劃工具",
@@ -3099,6 +3108,7 @@
     "EML_TOO_LARGE": "該電子郵件檔案太大，無法匯入。",
     "ENTER_FOCUS_MODE": "進入專注模式",
     "FEATURE_DISABLED_SNACK": "「{{featureName}}」已停用。在應用程式功能設定中重新啟用。",
+    "FEATURE_OFF_SNACK": "「{{featureName}}」已關閉。",
     "GO_TO_TASK_LIST": "前往工作清單",
     "HABITS": "習慣",
     "HELP": "說明",
@@ -3134,6 +3144,7 @@
     "SETTINGS": "設定",
     "SHARE_TASK_LIST_MARKDOWN": "分享工作清單",
     "SHOW_TRACKED_TASK": "顯示追蹤中的任務",
+    "SWITCH_FEATURE_ON": "開啟",
     "SIDE_PANEL_MENU": "側邊面板選單",
     "SYNC_STATE": {
       "ERROR": "同步發生問題——點擊以重試",
@@ -3151,7 +3162,8 @@
     "TOGGLE_TRACK_TIME": "開始/停止追蹤時間",
     "TRIGGER_SYNC": "同步！",
     "UNPLAN_ALL_TASKS": "取消計劃所有工作",
-    "ARCHIVED_PROJECTS": "已封存專案"
+    "ARCHIVED_PROJECTS": "已封存專案",
+    "APPEARANCE": "外觀"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "是否要下載舊版資料的備份（可用於較舊版本的 Super Productivity）？",
@@ -3207,7 +3219,7 @@
       "DONE": "完成",
       "INTRO": "Super Productivity 一開始很簡潔。需要時，還有更多功能：",
       "OPEN_SETTINGS": "開啟設定 ›",
-      "SYNC": "你的資料會留在這部裝置上。同步與備份在設定中。",
+      "SYNC": "你的資料會留在這部裝置上。同步、備份以及從 Todoist、TickTick 或 Microsoft To Do 匯入都在設定中。",
       "TITLE": "想要更多嗎？"
     }
   },
