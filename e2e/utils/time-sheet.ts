@@ -9,7 +9,8 @@ export const timeSheetRow = async (page: Page, title: string): Promise<string[]>
   const row = dialog.locator('.table-wrapper tr', { hasText: title });
   await expect(row).toBeVisible();
   const cells = (await row.locator('td').allTextContents()).map((cell) => cell.trim());
-  await page.keyboard.press('Escape');
+  // Not Escape: the tooltip of the button clicked above can take the key.
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   return cells;
 };
