@@ -115,12 +115,17 @@ const createStorageMock = (): {
   const getLastServerSeq = vi.fn().mockReturnValue(null);
   const setLastServerSeq = vi.fn();
   const removeLastServerSeq = vi.fn();
+  let lastSyncedAccount: string | null = null;
   return {
     port: {
       getLastServerSeq: (key: string) => getLastServerSeq(key) as number | null,
       setLastServerSeq: (key: string, value: number) =>
         setLastServerSeq(key, value) as void,
       removeLastServerSeq: (key: string) => removeLastServerSeq(key) as void,
+      getLastSyncedAccount: () => lastSyncedAccount,
+      setLastSyncedAccount: (key: string) => {
+        lastSyncedAccount = key;
+      },
     },
     getLastServerSeq,
     setLastServerSeq,
@@ -1855,6 +1860,34 @@ describe('SuperSyncProvider', () => {
         accessToken: newToken,
       });
       expect(await provider.getLastServerSeq()).toBe(0);
+    });
+
+    it('starts at 0 with a new token after syncing with another account', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+      await provider.setPrivateCfg({
+        baseUrl: BASE_URL,
+        accessToken: createToken({ userId: 8 }),
+      });
+      await provider.setLastServerSeq(5);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(0);
+    });
+
+    it('keeps the cursor when another account was entered but never synced', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+      await provider.setPrivateCfg({
+        baseUrl: BASE_URL,
+        accessToken: createToken({ userId: 8 }),
+      });
+      expect(await provider.getLastServerSeq()).toBe(0);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
     });
 
     it('takes over the cursor of a released version and keeps it readable there', async () => {

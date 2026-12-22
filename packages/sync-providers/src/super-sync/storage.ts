@@ -16,4 +16,10 @@ export interface SuperSyncStorage {
   getLastServerSeq(key: string): number | null;
   setLastServerSeq(key: string, value: number): void;
   removeLastServerSeq(key: string): void;
+  /**
+   * The account key that this device last stored a `lastServerSeq` for, or
+   * `null`. A cursor is valid only while the local data comes from its account.
+   */
+  getLastSyncedAccount(): string | null;
+  setLastSyncedAccount(key: string): void;
 }

@@ -363,6 +363,7 @@ export class SuperSyncProvider
     if (token !== account) {
       this._deps.storage.setLastServerSeq(token, seq);
     }
+    this._deps.storage.setLastSyncedAccount(account);
   }
 
   async uploadSnapshot(
@@ -861,12 +862,19 @@ export class SuperSyncProvider
    * is the only one, and after going back and updating again it is ahead. After
    * a new sign-in only the entry under the account exists. The higher one is
    * what this device has applied, so both continue there.
+   *
+   * The entry under the account ends when the device syncs with another account:
+   * the local data is no longer this account's, so a new token must start at 0,
+   * where the user is asked which data to keep.
    */
   private _alignServerSeqs({ account, token }: ServerSeqKeys): void {
     if (token === account) {
       return;
     }
     const { storage } = this._deps;
+    if (storage.getLastSyncedAccount() !== account) {
+      storage.removeLastServerSeq(account);
+    }
     const accountSeq = storage.getLastServerSeq(account);
     const tokenSeq = storage.getLastServerSeq(token);
     if (accountSeq === tokenSeq) {
@@ -875,6 +883,7 @@ export class SuperSyncProvider
     const seq = Math.max(accountSeq ?? 0, tokenSeq ?? 0);
     storage.setLastServerSeq(account, seq);
     storage.setLastServerSeq(token, seq);
+    storage.setLastSyncedAccount(account);
   }
 
   /**
