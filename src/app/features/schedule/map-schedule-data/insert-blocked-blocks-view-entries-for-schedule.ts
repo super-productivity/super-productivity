@@ -269,10 +269,10 @@ export const insertBlockedBlocksViewEntriesForSchedule = (
   });
 };
 
-// The card of a slice this short keeps its min height and covers the block
-// it precedes (#10194), so the task starts after the block instead.
-// shortcut: fixed duration, so zooming far out can still overlap — derive it
-// from the row height if that gets reported.
+// A slice this short is too low for a readable title, and under one grid row it
+// covers the block it precedes (#10194), so the task starts after the block instead.
+// shortcut: fixed duration, so zooming far out can still make a slice unreadable —
+// derive it from the row height if that gets reported.
 const MIN_SLICE_BEFORE_BLOCK_MS = 10 * 60 * 1000;
 
 const isSliceBeforeBlockTooShort = (
