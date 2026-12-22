@@ -5,6 +5,7 @@ import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -24,6 +25,8 @@ import org.junit.runner.RunWith
  * notification, because cancelling a notification also stops its sound
  * (#10794). The left-over notification must not offer Skip/Complete either:
  * in the next session they would freeze it natively while the app ignores them.
+ *
+ * The alarm must also ring when the phone sleeps at the end of the session.
  *
  * MUST run on an emulator/device: the assertions read the posted notifications
  * back from [NotificationManagerCompat.getActiveNotifications].
@@ -67,6 +70,38 @@ class FocusCompletionAlarmInstrumentedTest {
     @Test
     fun workStartKeepsTheBreakCompleteAlarm() {
         assertNextSessionKeepsAlarm(endedIsBreak = true, expectedTitle = "Break Complete")
+    }
+
+    /**
+     * While a phone sleeps with its screen off, the clock goes on but the uptime
+     * that handler delays run on stops. Moving the clock to the end of the break
+     * leaves the service in that state: its delay still has minutes to go.
+     */
+    @Test
+    fun breakThatEndsWhileThePhoneSleepsRingsTheAlarm() {
+        startFocus(isBreak = true, remainingMs = NEXT_SESSION_MS)
+        waitUntil { FocusModeForegroundService.isRunning }
+        instrumentation.waitForIdleSync()
+
+        val clockOffsetMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        try {
+            setClock(System.currentTimeMillis() + NEXT_SESSION_MS)
+            val alarm = awaitCompletionNotification()
+            assertNotNull("the break ended without an alarm", alarm)
+            assertEquals(
+                "Break Complete",
+                alarm!!.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            )
+        } finally {
+            setClock(SystemClock.elapsedRealtime() + clockOffsetMs)
+        }
+    }
+
+    private fun setClock(timeMs: Long) {
+        val output = instrumentation.uiAutomation.executeShellCommand("cmd alarm set-time $timeMs")
+        // Reading to the end waits for the command to finish.
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+        check(System.currentTimeMillis() in timeMs..timeMs + TIMEOUT_MS) { "the clock did not move" }
     }
 
     private fun assertNextSessionKeepsAlarm(endedIsBreak: Boolean, expectedTitle: String) {
