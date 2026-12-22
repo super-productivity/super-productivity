@@ -112,6 +112,19 @@ describe('AddTaskBarPanelComponent', () => {
   });
 
   describe('glide to a new height', () => {
+    let isMotionReduced: boolean;
+
+    // Keeps out the system's own setting, and a page that is longer than the window
+    // because of what other tests left there: it would scroll for the panel
+    beforeEach(() => {
+      isMotionReduced = false;
+      spyOn(window, 'matchMedia').and.callFake(
+        () => ({ matches: isMotionReduced }) as MediaQueryList,
+      );
+      fixture.nativeElement.style.position = 'fixed';
+      fixture.nativeElement.style.top = '0';
+    });
+
     const getGlide = (): { from: number; to: number } | undefined => {
       const [glide] = (fixture.nativeElement as HTMLElement).getAnimations();
       const heights = (glide?.effect as KeyframeEffect | undefined)
@@ -137,7 +150,7 @@ describe('AddTaskBarPanelComponent', () => {
       expect(glide.to).toBe(0);
     });
 
-    it('is left out with animations turned off', () => {
+    it('is left out with animations turned off in the app', () => {
       document.body.classList.add(BodyClass.isDisableAnimations);
       panel.toggle('due');
       fixture.detectChanges();
@@ -145,11 +158,20 @@ describe('AddTaskBarPanelComponent', () => {
       document.body.classList.remove(BodyClass.isDisableAnimations);
     });
 
+    it('is left out with reduced motion in the system', () => {
+      isMotionReduced = true;
+      panel.toggle('due');
+      fixture.detectChanges();
+      expect(getGlide()).toBeUndefined();
+    });
+
     it('is left out where the list has to scroll for the panel', () => {
       const list = document.createElement('div');
-      list.style.cssText = 'height: 150px; overflow: auto; padding-top: 140px';
+      list.style.cssText =
+        'position: fixed; top: 0; height: 150px; overflow: auto; padding-top: 140px';
       document.body.append(list);
       list.append(fixture.nativeElement);
+      fixture.nativeElement.style.position = '';
       panel.toggle('due');
       fixture.detectChanges();
       expect(list.scrollTop).toBeGreaterThan(0);
