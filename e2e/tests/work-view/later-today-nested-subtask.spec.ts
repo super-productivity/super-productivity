@@ -45,6 +45,9 @@ const setUpFamily = async (
   await child.focus();
   await child.press(INDENT);
   await expect(taskPage.getSubTasks(middle)).toHaveCount(1);
+  // The app focuses the moved row two frames later. Going on before that can
+  // send the next key to it instead of the row the test focuses next.
+  await expect(child).toBeFocused();
   return { middle, child };
 };
 
