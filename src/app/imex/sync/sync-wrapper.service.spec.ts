@@ -3184,6 +3184,23 @@ describe('SyncWrapperService', () => {
       expect(mockMatDialog.open).not.toHaveBeenCalled();
     });
 
+    it('syncs after setup only once a running upload releases the sync cycle', async () => {
+      const guard = TestBed.inject(SyncCycleGuardService);
+      const syncSpy = spyOn(service, 'sync').and.resolveTo(SyncStatus.InSync);
+      mockMatDialog.open.and.returnValue({
+        afterClosed: () => of({ success: true }),
+      } as any);
+      guard.tryBegin();
+
+      await callPrompt();
+      await waitMs(0);
+      expect(syncSpy).not.toHaveBeenCalled();
+
+      guard.end();
+      await waitMs(0);
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('skips when encryption is already enabled', async () => {
       privateCfgLoad.and.resolveTo({ isEncryptionEnabled: true, encryptKey: 'key' });
       openDialogs = [];
