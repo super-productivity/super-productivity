@@ -76,6 +76,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { NgTemplateOutlet } from '@angular/common';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
+import { StoragePersistenceService } from '../../imex/storage-persistence/storage-persistence.service';
 import { FormsModule } from '@angular/forms';
 import { MatFormField, MatPrefix, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -212,6 +213,12 @@ export class ConfigPageComponent implements OnInit {
       }),
     ),
     { initialValue: { providerId: null, needsAuth: false, isEncrypted: false } },
+  );
+
+  /** Browser version only: the browser has not agreed to keep the app's data. */
+  readonly isBrowserStorageAtRisk = toSignal(
+    from(inject(StoragePersistenceService).isBrowserStorageAtRisk()),
+    { initialValue: false },
   );
 
   appVersion: string = getAppVersionStr();

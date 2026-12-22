@@ -50,6 +50,7 @@ import {
 } from '../view-editor.util';
 import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
 import { getProjectDisplayTitle } from '../../../project/get-project-display-title.util';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 type ChipKind = 'select' | 'tags' | 'project' | 'flag';
 
@@ -229,7 +230,7 @@ export class ViewRuleChipComponent {
    * the tag the filter names. Escape and Tab still close the menu.
    */
   onFilterKeydown(ev: KeyboardEvent): void {
-    if (ev.isComposing || ev.keyCode === 229) {
+    if (isImeKeyEvent(ev)) {
       ev.stopPropagation();
       return;
     }

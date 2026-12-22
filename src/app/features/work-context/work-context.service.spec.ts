@@ -27,6 +27,7 @@ import {
   selectActiveWorkContext,
 } from './store/work-context.selectors';
 import { setActiveWorkContext } from './store/work-context.actions';
+import { updateWorkContextData } from '../time-tracking/store/time-tracking.actions';
 import { allDataWasLoaded } from '../../root-store/meta/all-data-was-loaded.actions';
 
 describe('WorkContextService - undoneTasks$ filtering', () => {
@@ -90,6 +91,7 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
     ]);
     timeTrackingServiceMock = jasmine.createSpyObj('TimeTrackingService', [
       'getWorkStartEndForWorkContext$',
+      'getWorkStartEndForWorkContext',
     ]);
     taskArchiveServiceMock = jasmine.createSpyObj('TaskArchiveService', ['loadYoung']);
 
@@ -301,6 +303,32 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
         expect(breakTime).toBe(0);
         done();
       });
+    });
+  });
+
+  describe('addToBreakTimeForActiveContext', () => {
+    it('adds to the current totals of the context it was called for', async () => {
+      const day = '2023-06-13';
+      const dispatch = spyOn(TestBed.inject(MockStore), 'dispatch');
+      timeTrackingServiceMock.getWorkStartEndForWorkContext.and.resolveTo({
+        [day]: { b: 2, bt: 500 },
+      });
+      // what the display stream still shows while the archive is read again
+      service.activeWorkContextTTData$ = of({ [day]: { b: 1, bt: 100 } });
+      service.activeWorkContextId = 'P1';
+      service.activeWorkContextType = WorkContextType.PROJECT;
+
+      const added = service.addToBreakTimeForActiveContext(day, 50);
+      service.activeWorkContextId = 'P2';
+      await added;
+
+      expect(dispatch).toHaveBeenCalledOnceWith(
+        updateWorkContextData({
+          ctx: { id: 'P1', type: WorkContextType.PROJECT },
+          date: day,
+          updates: { b: 3, bt: 550 },
+        }),
+      );
     });
   });
 

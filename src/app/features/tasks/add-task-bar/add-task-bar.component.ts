@@ -104,6 +104,7 @@ import { DateService } from '../../../core/date/date.service';
 import { toPersistableRemindOption } from '../../planner/dialog-schedule-task/task-reminder-options.const';
 import { AddTaskBarImagesService } from './add-task-bar-images.service';
 import { EnlargeImgDirective } from '../../../ui/enlarge-img/enlarge-img.directive';
+import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 export interface TaskAddEvent {
   taskId: string;
@@ -1126,14 +1127,18 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
     // Ctrl/Cmd+Enter reveals the note field instead of submitting, so a note
     // can be added without leaving the keyboard.
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      !isImeKeyEvent(event)
+    ) {
       event.preventDefault();
       this.expandNote();
       return;
     }
 
     // Handle Enter key
-    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+    if (event.key === 'Enter' && !isImeKeyEvent(event)) {
       event.preventDefault();
       if (!this.isSearchMode() && !event.repeat) {
         void this.addTask(true);
@@ -1162,8 +1167,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private _handlePanelKey(event: KeyboardEvent): boolean {
     if (
       !this.panel.view() ||
-      event.isComposing ||
-      event.keyCode === 229 ||
+      isImeKeyEvent(event) ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -1393,7 +1397,11 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   onNoteKeydown(event: KeyboardEvent): void {
     // Ctrl/Cmd+Enter submits from the note field; plain Enter inserts a newline.
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      !isImeKeyEvent(event)
+    ) {
       event.preventDefault();
       void this.addTask();
       return;

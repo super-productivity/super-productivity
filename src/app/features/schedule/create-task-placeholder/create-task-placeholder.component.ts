@@ -199,6 +199,7 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
 
   async onSelectTaskKeyDown(event: KeyboardEvent): Promise<void> {
     if (
+      // eslint-disable-next-line local-rules/require-ime-check -- select-task-minimal keeps IME keys
       event.key === 'Enter' &&
       this.due() &&
       (this.selectedTask() || this.newTaskTitle())

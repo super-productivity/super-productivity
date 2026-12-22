@@ -219,7 +219,7 @@
                 maxlength="100"
                 [value]="clientName()"
                 (input)="clientName.set($any($event.target).value)"
-                (keydown.enter)="$event.preventDefault(); createToken()"
+                (keydown)="onClientNameKeydown($event)"
               />
             </mat-form-field>
             <button
