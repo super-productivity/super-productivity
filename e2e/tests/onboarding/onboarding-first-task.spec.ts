@@ -443,12 +443,10 @@ test.describe('First-run onboarding', () => {
       await page.close();
     });
 
-    test('the second task does not start with the text of the first', async ({
-      isolatedContext,
-    }) => {
+    test('starts the second task with an empty composer', async ({ isolatedContext }) => {
       const page = await isolatedContext.newPage();
-      const runtimeErrors = attachPageErrorCollector(page, 'second mobile task');
-      installDevErrorDialogHandler(page, 'second mobile task');
+      const runtimeErrors = attachPageErrorCollector(page, 'mobile second task');
+      installDevErrorDialogHandler(page, 'mobile second task');
 
       await openFreshApp(page, { withExamples: false });
       await expect(page.locator('onboarding-hint')).toContainText(
@@ -460,19 +458,18 @@ test.describe('First-run onboarding', () => {
       await addBtn.tap();
       await input.fill('Buy milk');
       await input.press('Enter');
-      // With touch, the first task closes the composer at once.
       await expect(composer).toBeHidden();
 
       await addBtn.tap();
+      await expect(input).toBeFocused();
       await expect(input).toHaveValue('');
-      // Typed, because fill() would replace a leftover text.
-      await input.pressSequentially('Call the dentist');
-      await input.press('Enter');
+      await page.keyboard.type('Call dentist');
+      await page.keyboard.press('Enter');
       await expect(page.locator('task task-title')).toHaveText([
-        'Call the dentist',
+        'Call dentist',
         'Buy milk',
       ]);
-      assertNoRuntimeBrowserErrors(runtimeErrors, 'second mobile task');
+      assertNoRuntimeBrowserErrors(runtimeErrors, 'mobile second task');
       await page.close();
     });
 
