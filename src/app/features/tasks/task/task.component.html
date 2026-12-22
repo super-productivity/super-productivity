@@ -319,6 +319,7 @@
       <div class="sub-tasks">
         @if (hasChildTasks()) {
           @let sp = subTaskProgress();
+          @let hideMode = hideSubTasksMode();
           <button
             (click)="toggleSubTaskMode()"
             [title]="
@@ -337,7 +338,7 @@
             color=""
             mat-mini-fab
           >
-            @if (t._hideSubTasksMode === ShowSubTasksMode.HideAll) {
+            @if (hideMode === ShowSubTasksMode.HideAll) {
               <mat-icon>add</mat-icon>
               @if (sp) {
                 <div class="progress-badge sub-task-progress-badge">
@@ -345,18 +346,15 @@
                 </div>
               }
             } @else {
-              <mat-icon
-                [class.isHideDoneTasks]="
-                  t._hideSubTasksMode === ShowSubTasksMode.HideDone
-                "
+              <mat-icon [class.isHideDoneTasks]="hideMode === ShowSubTasksMode.HideDone"
                 >remove
               </mat-icon>
             }
           </button>
           <task-list
             [@expandInOnly]
-            [isHideAll]="!!t._hideSubTasksMode"
-            [isHideDone]="t._hideSubTasksMode === ShowSubTasksMode.HideDone"
+            [isHideAll]="!!hideMode"
+            [isHideDone]="hideMode === ShowSubTasksMode.HideDone"
             [isSubTaskList]="true"
             [listModelId]="t.id"
             [parentId]="t.id"

@@ -38,6 +38,7 @@ import {
 } from './store/task.actions';
 import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
+import { SubTaskVisibilityService } from './sub-task-visibility.service';
 import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import {
@@ -125,6 +126,7 @@ export class TaskService {
   private readonly _deletedTaskIssueSidecar = inject(DeletedTaskIssueSidecarService);
   private readonly _timeBlockDeleteSidecar = inject(TimeBlockDeleteSidecarService);
   private readonly _taskTimeSync = inject(TaskTimeSyncService);
+  private readonly _subTaskVisibility = inject(SubTaskVisibilityService);
 
   currentTaskId$: Observable<string | null> = this._store.pipe(
     select(selectCurrentTaskId),
@@ -1079,7 +1081,7 @@ export class TaskService {
   }
 
   showSubTasks(id: string): void {
-    this.updateUi(id, { _hideSubTasksMode: undefined });
+    this._subTaskVisibility.setMode(id, undefined);
   }
 
   toggleSubTaskMode(
@@ -1098,19 +1100,20 @@ export class TaskService {
     // than a relative toggle command, so the collapse state survives a restart.
     // Replaying a relative command would recompute from live state and diverge
     // across devices. See issue #8781.
-    this.updateUi(taskId, {
-      _hideSubTasksMode: getNextHideSubTasksMode(
-        task._hideSubTasksMode,
+    this._subTaskVisibility.setMode(
+      taskId,
+      getNextHideSubTasksMode(
+        this._subTaskVisibility.modeOf(task),
         rows.hiddenAsDone,
         rows.total,
         isShowLess,
         isEndless,
       ),
-    });
+    );
   }
 
   hideSubTasks(id: string): void {
-    this.updateUi(id, { _hideSubTasksMode: HideSubTasksMode.HideAll });
+    this._subTaskVisibility.setMode(id, HideSubTasksMode.HideAll);
   }
 
   // GLOBAL TASK MODEL STUFF

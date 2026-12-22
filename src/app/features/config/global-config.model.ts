@@ -82,6 +82,8 @@ export type TaskPriorityIconPreset = 'chevrons' | 'numbers';
 
 export type TasksConfig = Readonly<{
   isAutoMarkParentAsDone: boolean;
+  // Optional for on-disk configs that predate it; absent means off
+  isCollapseSubTasksOnStart?: boolean;
   isAutoAddWorkedOnToToday: boolean;
   isConfirmBeforeDelete?: boolean;
   isTrayShowCurrent: boolean;

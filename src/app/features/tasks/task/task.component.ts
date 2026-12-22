@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import { TaskService } from '../task.service';
 import { NestedTaskService } from '../nested-task.service';
+import { SubTaskVisibilityService } from '../sub-task-visibility.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
@@ -227,6 +228,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private readonly _issueSyncState = inject(IssueSyncStateService);
+  private readonly _subTaskVisibility = inject(SubTaskVisibilityService);
   /** The row this one sits in: for a nested subtask, that of its middle task. */
   private readonly _parentRow: TaskComponent | null = inject(TaskComponent, {
     optional: true,
@@ -419,10 +421,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     getChecklistProgress(this.task().notes),
   );
 
+  // The task's stored mode, or this session's while subtasks start collapsed.
+  hideSubTasksMode = computed(() => this._subTaskVisibility.modeOf(this.task()));
+
   // Done/total badge on the toggle while sub tasks are collapsed (null = not shown). #7057
   subTaskProgress = computed<ChecklistProgress | null>(() => {
-    const t = this.task();
-    return t._hideSubTasksMode === HideSubTasksMode.HideAll
+    return this.hideSubTasksMode() === HideSubTasksMode.HideAll
       ? getSubTaskProgress(this.childTasks())
       : null;
   });
@@ -1045,7 +1049,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       this.hideDetailPanel();
       return;
     }
-    if (hasSubTasks && t._hideSubTasksMode !== HideSubTasksMode.HideAll) {
+    if (hasSubTasks && this.hideSubTasksMode() !== HideSubTasksMode.HideAll) {
       this._taskService.toggleSubTaskMode(t.id, true, false);
       return;
     }
@@ -1064,7 +1068,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const t = this.task();
     const hasSubTasks = this.hasChildTasks();
 
-    if (hasSubTasks && t._hideSubTasksMode !== undefined) {
+    if (hasSubTasks && this.hideSubTasksMode() !== undefined) {
       this._taskService.toggleSubTaskMode(t.id, false, false);
     } else if (!this.isSelected()) {
       this.showDetailPanel();
@@ -1242,7 +1246,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const middleId = this._nestedTaskService.targetById()[task.id];
     const isMiddleShown = !!middleId && !!document.getElementById('t-' + middleId);
     const parentId = isMiddleShown ? middleId : task.parentId || task.id;
-    if (!task.parentId && task._hideSubTasksMode === HideSubTasksMode.HideAll) {
+    if (!task.parentId && this.hideSubTasksMode() === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(task.id);
     }
     this._addSubtaskInputService.requestOpen(parentId);
@@ -1279,7 +1283,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       this._taskFocusService.lastFocusedTaskComponent()?.task().id ??
       this.task().id;
     const currentTask = this.task();
-    if (currentTask._hideSubTasksMode === HideSubTasksMode.HideAll) {
+    if (this.hideSubTasksMode() === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(currentTask.id);
     }
     this.isAddSubtaskInputVisible.set(true);

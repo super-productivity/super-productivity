@@ -15,6 +15,7 @@ import { Log } from '../../core/log';
 import { LayoutService } from '../layout/layout.service';
 import { recordSearchNavDebug } from '../../util/search-nav-debug';
 import { NestedTaskService } from '../../features/tasks/nested-task.service';
+import { SubTaskVisibilityService } from '../../features/tasks/sub-task-visibility.service';
 import { isHiddenAsDone } from '../../util/nested-task';
 import { Store } from '@ngrx/store';
 import { RootState } from '../../root-store/root-state';
@@ -43,6 +44,7 @@ export class NavigateToTaskService {
   private _dateService = inject(DateService);
   private _layoutService = inject(LayoutService);
   private _nestedTaskService = inject(NestedTaskService);
+  private _subTaskVisibility = inject(SubTaskVisibilityService);
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
   private _currentTaskId = this._store.selectSignal(selectCurrentTaskId);
   private _projectState = this._store.selectSignal(selectProjectFeatureState);
@@ -291,7 +293,7 @@ export class NavigateToTaskService {
     // (`TaskListComponent.filteredTasks`).
     const middleId = this._nestedTaskService.targetById()[task.id];
     const middle = middleId ? this._taskEntities()[middleId] : undefined;
-    const mode = parent._hideSubTasksMode;
+    const mode = this._subTaskVisibility.modeOf(parent);
     const isFlatTrackedRow =
       !!mode && mode !== HideSubTasksMode.HideDone && this._currentTaskId() === task.id;
     if (!middle || isFlatTrackedRow) {
@@ -314,7 +316,7 @@ export class NavigateToTaskService {
     // out-of-enum values: the template hides those rows, but a strict enum check
     // would decide nothing was wrong and the reveal would fail exactly as it did
     // before this fix.
-    const mode = holder._hideSubTasksMode;
+    const mode = this._subTaskVisibility.modeOf(holder);
     const isHiddenByHolder =
       mode === HideSubTasksMode.HideDone
         ? isHiddenAsDone(row, this._nestedTaskService.childrenById()[row.id])
@@ -325,7 +327,7 @@ export class NavigateToTaskService {
     recordSearchNavDebug('navigateToTask:expandParent', {
       taskId: row.id,
       parentId: holder.id,
-      hideSubTasksMode: holder._hideSubTasksMode ?? null,
+      hideSubTasksMode: mode ?? null,
     });
     this._taskService.showSubTasks(holder.id);
   }
