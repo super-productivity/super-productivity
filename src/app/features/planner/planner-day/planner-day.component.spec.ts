@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { PlannerDayComponent } from './planner-day.component';
 import { PlannerDay } from '../planner.model';
 import { TaskService } from '../../tasks/task.service';
+import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { DateService } from '../../../core/date/date.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
@@ -51,7 +52,7 @@ describe('PlannerDayComponent', () => {
         { provide: PlannerGroupDropService, useValue: createGroupDropStub() },
         { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
         { provide: TaskService, useValue: {} },
-        { provide: DateService, useValue: {} },
+        { provide: DateService, useValue: { getStartOfNextDayDiffMs: () => 0 } },
         { provide: LayoutService, useValue: { isXs: signal(false) } },
         {
           provide: DateTimeFormatService,
@@ -139,6 +140,23 @@ describe('PlannerDayComponent', () => {
     const component = createComponent('de-DE', null);
 
     expect(getDayLabel(component)).toBe('Mo.');
+  });
+
+  it('marks a timed task dropped on another day as a date nobody picked', () => {
+    const component = createComponent('en', null);
+    const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
+    const dueWithTime = new Date(2026, 9, 6, 14, 30).getTime();
+    const task = { id: 't1', dueWithTime } as TaskCopy;
+
+    component.editTaskReminderOrReScheduleIfPossible(task, '2026-10-08');
+
+    expect(scheduleTask).toHaveBeenCalledOnceWith(
+      task,
+      new Date(2026, 9, 8, 14, 30).getTime(),
+      jasmine.anything(),
+      false,
+      true,
+    );
   });
 
   it('labels planned and available time and displays an explicit zero', () => {

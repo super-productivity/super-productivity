@@ -937,6 +937,7 @@ export class TaskListComponent implements OnDestroy {
           TaskSharedActions.unscheduleTask({
             id: taskId,
             isSkipToast: !draggedTask.remindAt,
+            isIndirectDateChange: true,
           }),
         );
       }

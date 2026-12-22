@@ -971,6 +971,8 @@ export class ScheduleWeekDragService {
           id: task.id,
           isLeaveInToday: true,
           today: this._dateService.todayStr(),
+          // the reducer sets today, which the user didn't pick
+          isIndirectDateChange: true,
         }),
       );
     }

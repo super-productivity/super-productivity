@@ -4,7 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, Observable, of } from 'rxjs';
 import { WorkContextMenuComponent } from './work-context-menu.component';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { ProjectService } from '../../features/project/project.service';
@@ -19,6 +19,9 @@ import { DialogCompleteResolveTasksComponent } from '../../features/project/dial
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import { DateService } from '../../core/date/date.service';
+import { TODAY_TAG } from '../../features/tag/tag.const';
+import { Task } from '../../features/tasks/task.model';
+import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { DialogProjectCompleteComponent } from '../../features/project/dialog-project-complete/dialog-project-complete.component';
 import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
 import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
@@ -52,7 +55,11 @@ describe('WorkContextMenuComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let mockProjectService: jasmine.SpyObj<ProjectService>;
   let mockTagService: jasmine.SpyObj<TagService>;
-  let mockWorkContextService: { activeWorkContextId: string | undefined };
+  let mockWorkContextService: {
+    activeWorkContextId: string | undefined;
+    mainListTasks$: Observable<Partial<Task>[]>;
+  };
+  let mockStore: jasmine.SpyObj<Store>;
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockPlainspaceShareService: jasmine.SpyObj<PlainspaceShareService>;
   let mockAppearanceService: jasmine.SpyObj<WorkContextAppearanceService>;
@@ -108,7 +115,7 @@ describe('WorkContextMenuComponent', () => {
     mockProjectService.getByIdLive$.and.returnValue(
       of({ id: 'project-123', title: 'Demo project' } as any),
     );
-    mockWorkContextService = { activeWorkContextId: undefined };
+    mockWorkContextService = { activeWorkContextId: undefined, mainListTasks$: of([]) };
     mockTagService = jasmine.createSpyObj('TagService', ['getTagById$', 'updateTag']);
     mockTagService.getTagById$.and.returnValue(
       of({ id: 'tag-1', title: 'Demo tag' } as any),
@@ -130,7 +137,7 @@ describe('WorkContextMenuComponent', () => {
 
     // Default: project not yet shared → the Collaborate action is visible.
     isSharedOnPlainspace$ = of(false);
-    const mockStore = jasmine.createSpyObj('Store', ['dispatch', 'select']);
+    mockStore = jasmine.createSpyObj('Store', ['dispatch', 'select']);
     mockStore.select.and.callFake(() => isSharedOnPlainspace$);
 
     mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
@@ -368,6 +375,25 @@ describe('WorkContextMenuComponent', () => {
       confirmResult$ = of(false);
       await component.completeProject();
       expect(mockProjectService.complete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('unplanAllTodayTasks()', () => {
+    it('marks the cleared dates as not cleared one by one by the user', async () => {
+      component.contextId = TODAY_TAG.id;
+      mockWorkContextService.mainListTasks$ = of([
+        { id: 'a', isDone: false, dueDay: '2026-06-05' },
+      ]);
+
+      await component.unplanAllTodayTasks();
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.unscheduleTask({
+          id: 'a',
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
+      );
     });
   });
 

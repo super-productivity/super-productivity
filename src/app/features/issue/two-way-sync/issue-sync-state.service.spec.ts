@@ -40,6 +40,15 @@ describe('IssueSyncStateService', () => {
     expect(service.missingTaskIds()).toBe(before);
   });
 
+  it('keeps the unsent edits of a task until they are replaced', () => {
+    expect(service.getUnsentEdits('a')).toEqual({});
+    service.setUnsentEdits('a', { due: undefined });
+    expect('due' in service.getUnsentEdits('a')).toBeTrue();
+    expect(service.getUnsentEdits('b')).toEqual({});
+    service.setUnsentEdits('a', {});
+    expect('due' in service.getUnsentEdits('a')).toBeFalse();
+  });
+
   it('emits push requests', () => {
     const requests: IssueSyncPushRequest[] = [];
     service.pushRequests$.subscribe((r) => requests.push(r));

@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
+import { DirectEdits } from './direct-edit-push';
 
 /** Why the last push of a task failed: a translation key or an error text. */
 export type IssueSyncFailure = { msgKey: string } | { text: string };
@@ -27,6 +28,9 @@ export class IssueSyncStateService {
   private readonly _failures = signal<ReadonlyMap<string, IssueSyncFailure>>(new Map());
   private readonly _missingTaskIds = signal<ReadonlySet<string>>(new Set());
   private readonly _pushRequests$ = new Subject<IssueSyncPushRequest>();
+  // shortcut: in memory, so a date whose push failed is not retried after a
+  // restart — persist it on the task if that turns out to matter.
+  private readonly _unsentEdits = new Map<string, DirectEdits>();
 
   readonly failures = this._failures.asReadonly();
   readonly missingTaskIds = this._missingTaskIds.asReadonly();
@@ -46,6 +50,23 @@ export class IssueSyncStateService {
     return new Promise((resolve) =>
       this._pushRequests$.next({ taskId, isSilent: true, onDone: resolve }),
     );
+  }
+
+  /**
+   * The user's own edits of a task that no push has written yet, for the fields
+   * pushed for direct edits only: their baseline can't tell them from a change
+   * the app made, so it is no queue for them.
+   */
+  getUnsentEdits(taskId: string): DirectEdits {
+    return this._unsentEdits.get(taskId) ?? {};
+  }
+
+  setUnsentEdits(taskId: string, edits: DirectEdits): void {
+    if (Object.keys(edits).length) {
+      this._unsentEdits.set(taskId, edits);
+    } else {
+      this._unsentEdits.delete(taskId);
+    }
   }
 
   reportFailure(taskId: string, failure: IssueSyncFailure): void {

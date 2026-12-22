@@ -397,7 +397,12 @@ export class TaskBulkActionService {
     await this.scheduleFor(result as DateTimePick, tasks);
   }
 
-  async scheduleFor(pick: DateTimePick, tasksArg?: Task[]): Promise<void> {
+  /** `isIndirectDateChange`: a board move, not a date the user picked. */
+  async scheduleFor(
+    pick: DateTimePick,
+    tasksArg?: Task[],
+    isIndirectDateChange: boolean = false,
+  ): Promise<void> {
     const tasks = tasksArg ?? this._resolveInVisualOrder().filter((t) => !t.isDone);
     if (!pick.date || !tasks.length) {
       return;
@@ -429,6 +434,7 @@ export class TaskBulkActionService {
             timedDue,
             task.repeatCfgId ? toPersistableRemindOption(remindOption) : remindOption,
             false,
+            isIndirectDateChange,
           );
           applied++;
         } else if (
@@ -447,6 +453,7 @@ export class TaskBulkActionService {
             due.getTime(),
             defaultRemindOption,
             false,
+            isIndirectDateChange,
           );
           applied++;
         } else if (day === todayStr) {
@@ -455,7 +462,12 @@ export class TaskBulkActionService {
           todayIds.push(task.id);
         } else if (task.dueDay !== day) {
           this._store.dispatch(
-            PlannerActions.planTaskForDay({ task, day, isShowSnack: false }),
+            PlannerActions.planTaskForDay({
+              task,
+              day,
+              isShowSnack: false,
+              ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
+            }),
           );
           applied++;
         }
