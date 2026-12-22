@@ -1883,6 +1883,13 @@ describe('TaskListComponent', () => {
         expect(nest.setNestTarget).toHaveBeenCalledOnceWith('X', 'M');
       });
 
+      it('keeps the link on a reorder inside the group, where a chain can lead', async () => {
+        await dropTask(row('G2'), listOfM, listOfM, 0);
+
+        expect(dispatched()).toEqual([move('G2', 'R', 'R', null)]);
+        expect(nest.setNestTarget).not.toHaveBeenCalled();
+      });
+
       it('moves a nested child out of its group and unlinks it', async () => {
         await dropTask(row('G2'), listOfM, listOfR, 1);
 

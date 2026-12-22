@@ -39,7 +39,7 @@
   "LOSS": {
     "FOLDERS": "Folders flattened into the project list: {{count}}.",
     "COLUMNS": "Kanban columns dropped (tasks keep their order in the project): {{count}}.",
-    "DEMOTED_SUBTASKS": "Deeply nested sub-tasks made direct sub-tasks (2 levels max): {{count}}.",
+    "DEMOTED_SUBTASKS": "Third-level and deeper sub-tasks made direct sub-tasks: {{count}}. The import keeps two levels; you can nest them again afterwards.",
     "RECURRING": "Recurring tasks keeping only their next date (the rule is noted in task notes): {{count}}.",
     "REMINDERS": "Reminders not imported: {{count}}.",
     "SUBTASK_TAGS": "Sub-task tags not imported (sub-tasks have no tags): {{count}}.",

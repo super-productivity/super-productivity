@@ -77,6 +77,28 @@ test.describe('Nested subtask display', () => {
     await expect(page.locator('task-title', { hasText: childTitle })).toBeHidden();
   });
 
+  test('shows an open nested subtask as open when its middle task is finished', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const [root, middle, child] = ['R', 'M', 'G'].map((n) => `${n}-${testPrefix}`);
+    await workViewPage.waitForTaskList();
+    await openInbox(client);
+    await addFamily(client, root, [middle, child]);
+    await indent(client, child);
+
+    await rowOf(client, middle).focus();
+    await page.keyboard.press('d');
+    await expect(rowOf(client, middle)).toHaveClass(/isDone/);
+
+    const titleOf = (title: string): Locator =>
+      rowOf(client, title).locator('.display-value').first();
+    await expect(titleOf(middle)).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(titleOf(child)).toHaveCSS('text-decoration-line', 'none');
+  });
+
   test('keeps the title readable when a nested row with badges gets narrow', async ({
     page,
     workViewPage,
