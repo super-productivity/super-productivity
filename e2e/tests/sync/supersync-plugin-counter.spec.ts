@@ -16,6 +16,7 @@ import {
   getStoreCounterByTitle,
   readStoreCounters,
 } from '../../utils/audit-concurrency-helpers';
+import { snapshot } from '../../utils/reorder-crossing';
 import { flushPendingWrites } from '../../utils/waits';
 
 /**
@@ -178,6 +179,12 @@ test.describe('@supersync Plugin counter', () => {
         Math.max(5, today),
         '2026-01-08' in daysB ? BOTH : DAYS_A,
       );
+      if (isReordered) {
+        const ids = (await readStoreCounters(clientA)).map((c) => c.id);
+        for (const { page } of clients) {
+          expect((await snapshot(page, 'habits', ids)).order[0]).toBe(COUNTER);
+        }
+      }
 
       // Counting goes on from the shared value.
       const next = Math.max(5, today) + 1;
@@ -188,29 +195,32 @@ test.describe('@supersync Plugin counter', () => {
     });
   }
 
-  test('a device that sets up sync later gets the counts', async ({
+  test('keeps the days of a third device that also created it', async ({
     browser,
     baseURL,
     testRunId,
   }) => {
     const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
-    const clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
-    clients.push(clientA);
-    await clientA.sync.setupSuperSync(syncConfig);
-    await enablePlugin(clientA);
-    await count(clientA, 5, DAYS_A);
-    await clientA.sync.syncAndWait();
+    for (const clientName of ['A', 'B', 'C']) {
+      const client = await createSimulatedClient(
+        browser,
+        baseURL!,
+        clientName,
+        testRunId,
+      );
+      clients.push(client);
+      await client.sync.setupSuperSync(syncConfig);
+      await enablePlugin(client);
+      await client.sync.syncAndWait();
+    }
+    const [clientA, clientB, clientC] = clients;
 
-    // The plugin already counts on B before B knows about the account.
-    const clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
-    clients.push(clientB);
-    await enablePlugin(clientB);
-    await count(clientB, 1, {});
-    await callPluginApi(clientB.page, 'incrementCounter', COUNTER);
-    await flushPendingWrites(clientB.page);
-    await clientB.sync.setupSuperSync(syncConfig);
-    await syncAll([clientB, clientA]);
+    await count(clientA, 5, { '2026-01-05': 4, '2026-01-06': 7 });
+    await count(clientB, 2, { '2026-01-07': 9 });
+    await count(clientC, 1, { '2026-01-08': 3 });
+    // C meets A's create together with the merge that B already sent.
+    await syncAll([clientA, clientB, clientC]);
 
-    await expectCounts(clients, 5, DAYS_A);
+    await expectCounts(clients, 5, BOTH);
   });
 });

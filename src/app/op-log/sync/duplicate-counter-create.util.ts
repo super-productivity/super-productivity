@@ -53,6 +53,9 @@ const maxPerDay = (a: CountOnDay = {}, b: CountOnDay = {}): CountOnDay => {
  * The maximum is the same on every device, in any order and any number of
  * times; a sum would count a day twice when a third device merges again.
  *
+ * Both creates must be in the conflict. A count that crosses an already sent
+ * merge is an ordinary habit conflict, where one side's `countOnDay` wins.
+ *
  * Returns undefined when this is not such a conflict: whole-entity LWW decides.
  */
 export const mergeDuplicateCounterCreate = (
