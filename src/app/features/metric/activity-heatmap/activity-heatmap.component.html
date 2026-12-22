@@ -47,7 +47,10 @@
   </div>
 
   @if (heatmapData(); as data) {
-    <heatmap [data]="data" />
+    <heatmap
+      [data]="data"
+      [scrollToDay]="todayStr"
+    />
   } @else {
     <p>{{ T.F.METRIC.CMP.NO_ADDITIONAL_DATA_YET | translate }}</p>
   }

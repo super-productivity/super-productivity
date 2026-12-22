@@ -224,6 +224,58 @@ describe('TaskService', () => {
     });
   });
 
+  describe('setSelectedIdToParentAndSwitchContextIfNecessary', () => {
+    // The open project lists task-1 and task-2.
+    const openParent = async (
+      parentId: string,
+      shownParentId?: string,
+    ): Promise<unknown> => {
+      spyOn(service, 'getByIdOnce$').and.returnValue(
+        of(createMockTask(parentId, { projectId: 'project-of-parent' })),
+      );
+      await service.setSelectedIdToParentAndSwitchContextIfNecessary(
+        createMockTask('sub', { parentId }),
+        shownParentId,
+      );
+      return TestBed.inject(Router).navigate;
+    };
+    const expectSelected = (id: string): void => {
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        setSelectedTask({ id, taskDetailTargetPanel: TaskDetailTargetPanel.Default }),
+      );
+    };
+
+    it('selects a parent that is listed here', async () => {
+      expect(await openParent('task-1')).not.toHaveBeenCalled();
+      expectSelected('task-1');
+    });
+
+    it('goes to the project of a parent that is not', async () => {
+      expect(await openParent('elsewhere')).toHaveBeenCalledOnceWith([
+        'project/project-of-parent/tasks',
+      ]);
+      expectSelected('elsewhere');
+    });
+
+    it('selects the middle task in the row of its stored parent', async () => {
+      expect(await openParent('task-1', 'middle')).not.toHaveBeenCalled();
+      expectSelected('middle');
+    });
+
+    // On Today, for example, where the stored parent may not be planned.
+    it('stays where only the middle task is listed', async () => {
+      expect(await openParent('elsewhere', 'task-2')).not.toHaveBeenCalled();
+      expectSelected('task-2');
+    });
+
+    it('goes to the project of the stored parent where neither is listed', async () => {
+      expect(await openParent('elsewhere', 'middle')).toHaveBeenCalledOnceWith([
+        'project/project-of-parent/tasks',
+      ]);
+      expectSelected('middle');
+    });
+  });
+
   describe('pauseCurrent', () => {
     it('should dispatch unsetCurrentTask', () => {
       service.pauseCurrent();

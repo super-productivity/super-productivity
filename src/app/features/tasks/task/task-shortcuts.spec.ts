@@ -1,4 +1,5 @@
 import {
+  ComponentRef,
   createComponent,
   EnvironmentInjector,
   Injector,
@@ -52,6 +53,7 @@ describe('TaskComponent shortcut handling', () => {
   let storeSpy: jasmine.SpyObj<Store>;
   let activeWorkContext$: BehaviorSubject<{ isEnableBacklog: boolean }>;
   const nestedChildrenById = signal<Record<string, TaskWithSubTasks[]>>({});
+  const nestedTargetById = signal<Record<string, string>>({});
 
   const createSubTask = (title: string): TaskWithSubTasks =>
     ({
@@ -84,6 +86,7 @@ describe('TaskComponent shortcut handling', () => {
       isEnableBacklog: true,
     });
     nestedChildrenById.set({});
+    nestedTargetById.set({});
     taskServiceSpy = jasmine.createSpyObj<TaskService>(
       'TaskService',
       [
@@ -192,7 +195,7 @@ describe('TaskComponent shortcut handling', () => {
           provide: NestedTaskService,
           useValue: {
             childrenById: nestedChildrenById,
-            targetById: signal({}),
+            targetById: nestedTargetById,
             moveInDisplay: () => null,
           },
         },
@@ -605,6 +608,56 @@ describe('TaskComponent shortcut handling', () => {
 
     expect(addSubtaskInputServiceSpy.requestOpen).toHaveBeenCalledWith('parent-1');
     expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
+  });
+
+  describe('adding next to a row that sits in another row', () => {
+    const createRow = (
+      id: string,
+      parentRow?: TaskComponent,
+    ): ComponentRef<TaskComponent> => {
+      const ref = createComponent(TaskComponent, {
+        environmentInjector: TestBed.inject(EnvironmentInjector),
+        elementInjector: Injector.create({
+          providers: parentRow ? [{ provide: TaskComponent, useValue: parentRow }] : [],
+        }),
+      });
+      ref.setInput('task', { ...createSubTask(id), id });
+      return ref;
+    };
+
+    // The middle task may have a second row, in the detail panel.
+    it('opens the draft in that very row for a nested subtask', () => {
+      nestedTargetById.set({ G: 'M' });
+      const middle = createRow('M');
+      const nested = createRow('G', middle.instance);
+
+      nested.instance.addSubTask();
+
+      expect(middle.instance.isAddSubtaskInputVisible()).toBe(true);
+      expect(addSubtaskInputServiceSpy.requestOpen).not.toHaveBeenCalled();
+      nested.destroy();
+      middle.destroy();
+    });
+
+    it('asks for the draft of the stored parent where that row is not its middle task', () => {
+      nestedTargetById.set({ G: 'M' });
+      const root = createRow('parent-1');
+      // A collapsed family shows its tracked nested subtask right in the main task.
+      const tracked = createRow('G', root.instance);
+      const plain = createRow('X', root.instance);
+
+      for (const row of [tracked, plain]) {
+        addSubtaskInputServiceSpy.requestOpen.calls.reset();
+        expect(row.instance.openNestedGroupDraft()).toBe(false);
+        row.instance.addSubTask();
+        expect(addSubtaskInputServiceSpy.requestOpen).toHaveBeenCalledOnceWith(
+          'parent-1',
+        );
+        row.destroy();
+      }
+      expect(root.instance.isAddSubtaskInputVisible()).toBe(false);
+      root.destroy();
+    });
   });
 
   describe('Scheduling shortcuts', () => {

@@ -3542,6 +3542,78 @@ describe('taskSharedCrudMetaReducer', () => {
       );
     });
 
+    describe('time and estimate of the parent', () => {
+      const day = '2026-01-05';
+      const withTime = (id: string, minutes: number, rest: Partial<Task> = {}): Task =>
+        createMockTask({
+          id,
+          timeSpent: minutes,
+          timeSpentOnDay: minutes ? { [day]: minutes } : {},
+          ...rest,
+        });
+      const restoreInto = (parent: Task, siblings: Task[], restored: Task): Task => {
+        const testState = createBaseState();
+        testState[TASK_FEATURE_NAME] = {
+          ...testState[TASK_FEATURE_NAME],
+          ids: [parent, ...siblings].map(({ id }) => id),
+          entities: Object.fromEntries([parent, ...siblings].map((t) => [t.id, t])),
+        };
+        metaReducer(
+          testState,
+          createRestoreAction({
+            taskOverrides: restored,
+            parentContext: {
+              parentTaskId: parent.id,
+              subTaskIds: [...parent.subTaskIds, restored.id],
+            },
+            deletedTaskEntities: { [restored.id]: restored },
+          }),
+        );
+        return mockReducer.calls.mostRecent().args[0][TASK_FEATURE_NAME].entities[
+          parent.id
+        ];
+      };
+      const restored = withTime('restored', 10, { parentId: 'parent', timeEstimate: 30 });
+
+      it('should add the restored subtask to the totals of a parent with other subtasks', () => {
+        const parent = restoreInto(
+          withTime('parent', 75, { subTaskIds: ['other'], timeEstimate: 5 }),
+          [withTime('other', 75, { parentId: 'parent', timeEstimate: 80 })],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(85);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 85 });
+        expect(parent.timeEstimate).toBe(25);
+      });
+
+      it('should keep time tracked on the parent while it had no subtasks', () => {
+        // 10 copied from the deleted subtask, 5 tracked on the parent since.
+        const parent = restoreInto(
+          withTime('parent', 15, { subTaskIds: [], timeEstimate: 30 }),
+          [],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(15);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 15 });
+        expect(parent.timeEstimate).toBe(20);
+      });
+
+      it('should add the time to a parent that was emptied without keeping it', () => {
+        // Another device deleted or moved the other subtask before the undo arrived.
+        const parent = restoreInto(
+          withTime('parent', 0, { subTaskIds: [], timeEstimate: 0 }),
+          [],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(10);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 10 });
+        expect(parent.timeEstimate).toBe(20);
+      });
+    });
+
     it('should restore subtask and parent relationship', () => {
       const testState = createStateWithExistingTasks(['parent-task'], [], [], []);
       testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
