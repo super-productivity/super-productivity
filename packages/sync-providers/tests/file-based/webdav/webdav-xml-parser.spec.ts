@@ -82,8 +82,12 @@ describe('WebdavXmlParser', () => {
         parser.isHtmlResponse('{"title":"Server: There is nothing here, sorry"}'),
       ).toBe(false);
     });
-    it('returns false for XML content', () => {
-      expect(parser.isHtmlResponse('<?xml version="1.0"?><a/>')).toBe(false);
+    it.each([
+      '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html><html></html>',
+      '<!-- login --><html></html>',
+      '<script>location = "/login"</script>',
+    ])('detects a page that starts with other markup: %j', (body) => {
+      expect(parser.isHtmlResponse(body)).toBe(true);
     });
   });
 
@@ -407,10 +411,6 @@ describe('WebdavXmlParser', () => {
 
     it('does not flag JSON content as HTML', () => {
       expect(parser.isHtmlResponse('{"foo": "bar"}')).toBe(false);
-    });
-
-    it('does not flag plain text starting with "<" but not "<html"', () => {
-      expect(parser.isHtmlResponse('<note>this is content</note>')).toBe(false);
     });
 
     it('detects "There is nothing here, sorry" after markup', () => {

@@ -191,18 +191,10 @@ export class WebdavXmlParser {
     return /^\s*there is nothing here, sorry/i.test(text);
   }
 
-  /**
-   * Check if response is HTML instead of expected content
-   */
+  /** Whether a web page or other markup came instead of a sync file. */
   isHtmlResponse(text: string): boolean {
-    const trimmed = text.trim().toLowerCase();
-    return (
-      trimmed.startsWith('<!doctype html') ||
-      trimmed.startsWith('<html') ||
-      // Only in a markup body: a task or note may contain this sentence, and
-      // sync file content starts with `pf_`, never with '<'.
-      (trimmed.startsWith('<') && text.includes('There is nothing here, sorry'))
-    );
+    // Sync files start with `pf_`, so any markup is a page (login, proxy, XHTML).
+    return text.trimStart().startsWith('<');
   }
 
   /**

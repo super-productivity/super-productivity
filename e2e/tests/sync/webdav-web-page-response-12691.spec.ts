@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures/webdav.fixture';
 import { SyncPage } from '../../pages/sync.page';
 import { WorkViewPage } from '../../pages/work-view.page';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForAppReady, waitForStatePersistence } from '../../utils/waits';
 import {
   WEBDAV_CONFIG_TEMPLATE,
   setupSyncClient,
@@ -15,6 +15,8 @@ const LOGIN_PAGE =
   '<!DOCTYPE html><html><head><title>Sign in</title></head>' +
   '<body>Please sign in to use this network</body></html>';
 
+const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
+
 /**
  * #12691: a router, proxy or maintenance page can answer a sync with an HTML
  * page and status 200. The app read that as "the sync file does not exist" and
@@ -22,10 +24,17 @@ const LOGIN_PAGE =
  * "Keep local" or "Keep remote", although the device had nothing unsynced.
  */
 test.describe('@webdav WebDAV server answers with a web page (#12691)', () => {
-  for (const { name, hasUnsyncedTask, isPageForUploadOnly } of [
-    { name: 'nothing unsynced', hasUnsyncedTask: false, isPageForUploadOnly: false },
-    { name: 'an unsynced task', hasUnsyncedTask: true, isPageForUploadOnly: false },
+  for (const {
+    name,
+    hasUnsyncedTask = false,
+    isPageForUploadOnly = false,
+    isRestartWithXhtml = false,
+  } of [
+    { name: 'nothing unsynced' },
+    { name: 'an unsynced task', hasUnsyncedTask: true },
     { name: 'a failed upload', hasUnsyncedTask: true, isPageForUploadOnly: true },
+    // The automatic file format is detected anew after each start.
+    { name: 'a start behind an XHTML page', isRestartWithXhtml: true },
   ]) {
     test(`reports an error and merges on the next sync, with ${name}`, async ({
       browser,
@@ -38,6 +47,7 @@ test.describe('@webdav WebDAV server answers with a web page (#12691)', () => {
       const url = baseURL || 'http://localhost:4242';
       const folder = generateSyncFolderName('e2e-web-page-12691');
       const config = { ...WEBDAV_CONFIG_TEMPLATE, syncFolderPath: `/${folder}` };
+      const setupOptions = { useProductFormatDefault: isRestartWithXhtml };
       await createSyncFolder(request, folder);
 
       const { context: contextA, page: pageA } = await setupSyncClient(browser, url);
@@ -56,12 +66,12 @@ test.describe('@webdav WebDAV server answers with a web page (#12691)', () => {
         await workA.waitForTaskList();
         await workA.addTask('A-first');
         await waitForStatePersistence(pageA);
-        await syncA.setupWebdavSync(config);
+        await syncA.setupWebdavSync(config, setupOptions);
         await syncA.triggerSync();
         expect(await waitForSyncComplete(pageA, syncA)).toBe('success');
 
         await workB.waitForTaskList();
-        await syncB.setupWebdavSync(config);
+        await syncB.setupWebdavSync(config, setupOptions);
         await syncB.triggerSync();
         expect(await waitForSyncComplete(pageB, syncB)).toBe('success');
         await expect(taskOnB('A-first')).toBeVisible();
@@ -97,9 +107,13 @@ test.describe('@webdav WebDAV server answers with a web page (#12691)', () => {
             status: 200,
             contentType: 'text/html',
             headers: { ['access-control-allow-origin']: '*' },
-            body: LOGIN_PAGE,
+            body: isRestartWithXhtml ? XML_DECLARATION + LOGIN_PAGE : LOGIN_PAGE,
           });
         });
+        if (isRestartWithXhtml) {
+          await pageB.reload();
+          await waitForAppReady(pageB);
+        }
         await syncB.triggerSync();
         await expect(waitForSyncComplete(pageB, syncB)).rejects.toThrow(/sync/i);
         // Soft, so that a failure here still shows what the next sync does.
