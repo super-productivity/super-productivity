@@ -41,6 +41,10 @@ const findExe = () => {
 const installedVersion = (exe) =>
   fs.existsSync(exe)
     ? powershell(`(Get-Item -LiteralPath '${exe}').VersionInfo.ProductVersion`)
+        // Written as 1.0.0.0 in the app, unlike in the installer.
+        .split('.')
+        .slice(0, 3)
+        .join('.')
     : 'none';
 const isRunning = () =>
   powershell(
