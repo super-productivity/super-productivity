@@ -17,7 +17,10 @@ import type { NativeHttpExecutor, NativeHttpResponse } from '../../../src/http';
 import type { SyncCredentialStorePort } from '../../../src/credential-store';
 import { DropboxApi } from '../../../src/file-based/dropbox/dropbox-api';
 import { createMockSyncLogger } from '../../helpers/sync-logger';
-import { createMockCredentialStore } from '../../helpers/credential-store';
+import {
+  createMockCredentialStore,
+  createStatefulCredentialStore,
+} from '../../helpers/credential-store';
 
 type DropboxCredentialStore = SyncCredentialStorePort<
   typeof PROVIDER_ID_DROPBOX,
@@ -81,6 +84,7 @@ describe('DropboxApi', () => {
       const existingConfig: DropboxPrivateCfg = {
         accessToken: 'old-access-token',
         refreshToken: 'existing-refresh-token',
+        accountId: 'acc',
         encryptKey: 'important-encryption-key',
       };
 
@@ -105,6 +109,7 @@ describe('DropboxApi', () => {
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
+        accountId: 'acc',
       });
     });
 
@@ -204,6 +209,86 @@ describe('DropboxApi', () => {
       ).rejects.toBeDefined();
 
       expect(credentialStore.updatePartial).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('account of the sign-in (#12731)', () => {
+    const ACCOUNT_URL = 'https://api.dropboxapi.com/2/users/get_current_account';
+    const jsonResponse = (body: unknown, status = 200): Response =>
+      new Response(JSON.stringify(body), { status });
+
+    const setup = (
+      cfg: Partial<DropboxPrivateCfg>,
+      onAccount: (store: DropboxCredentialStore) => Promise<Response> = async () =>
+        jsonResponse({ account_id: 'acc' }),
+    ): { api: DropboxApi; store: DropboxCredentialStore; urls: () => string[] } => {
+      const store = createStatefulCredentialStore<
+        typeof PROVIDER_ID_DROPBOX,
+        DropboxPrivateCfg
+      >({ accessToken: 'old', refreshToken: 'refresh', ...cfg });
+      const built = makeDeps({ credentialStore: store });
+      built.fetchSpy.mockImplementation(async (url: string) =>
+        url === ACCOUNT_URL
+          ? onAccount(store)
+          : jsonResponse({ access_token: 'new', expires_in: 14400 }),
+      );
+      return {
+        api: new DropboxApi('test-app-key', built.deps),
+        store,
+        urls: () => built.fetchSpy.mock.calls.map(([url]) => url as string),
+      };
+    };
+
+    it('adds a missing account at a token refresh', async () => {
+      const { api, store } = setup({ encryptKey: 'key' });
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect(await store.load()).toEqual({
+        accessToken: 'new',
+        refreshToken: 'refresh',
+        encryptKey: 'key',
+        accountId: 'acc',
+      });
+    });
+
+    it('does not ask again when the account is known', async () => {
+      const { api, store, urls } = setup({ accountId: 'known' });
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect((await store.load())?.accountId).toBe('known');
+      expect(urls()).not.toContain(ACCOUNT_URL);
+    });
+
+    it('refreshes the token once even if the account request fails', async () => {
+      const { api, store, urls } = setup({}, async () => jsonResponse({}, 401));
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect((await store.load())?.accessToken).toBe('new');
+      expect((await store.load())?.accountId).toBeUndefined();
+      expect(urls()).toHaveLength(2);
+    });
+
+    it('does not add the account to a sign-in made meanwhile', async () => {
+      const { api, store } = setup({}, async (s) => {
+        await s.setComplete({ accessToken: 'other', refreshToken: 'other' });
+        return jsonResponse({ account_id: 'acc' });
+      });
+      await api.updateAccessTokenFromRefreshTokenIfAvailable();
+      expect((await store.load())?.accountId).toBeUndefined();
+    });
+
+    it.each(['acc', undefined])('returns account %s with the tokens', async (id) => {
+      const { api } = setup({});
+      vi.spyOn(
+        (api as unknown as { _deps: DropboxDeps })._deps,
+        'webFetch',
+      ).mockReturnValue((async () =>
+        jsonResponse({
+          access_token: 'a',
+          refresh_token: 'r',
+          expires_in: 1,
+          account_id: id,
+        })) as unknown as typeof fetch);
+      const result = await api.getTokensFromAuthCode('code', 'verifier', null);
+      // Must be present even when unknown: the caller merges it over the old config.
+      expect(result).toHaveProperty('accountId', id);
     });
   });
 
@@ -339,6 +424,7 @@ describe('DropboxApi', () => {
       const existingConfig: DropboxPrivateCfg = {
         accessToken: 'old-access-token',
         refreshToken: 'existing-refresh-token',
+        accountId: 'acc',
         encryptKey: 'test-key',
       };
       (credentialStore.load as ReturnType<typeof vi.fn>).mockResolvedValue(
@@ -388,6 +474,7 @@ describe('DropboxApi', () => {
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
+        accountId: 'acc',
       });
     });
 
@@ -673,6 +760,7 @@ describe('DropboxApi Native Platform Routing', () => {
     const existingConfig: DropboxPrivateCfg = {
       accessToken: 'test-access-token',
       refreshToken: 'test-refresh-token',
+      accountId: 'acc',
       encryptKey: 'test-key',
     };
     (credentialStore.load as ReturnType<typeof vi.fn>).mockResolvedValue(existingConfig);
@@ -799,6 +887,7 @@ describe('DropboxApi Native Platform Routing', () => {
       (built.credentialStore.load as ReturnType<typeof vi.fn>).mockResolvedValue({
         accessToken: 'test-access-token',
         refreshToken: 'test-refresh-token',
+        accountId: 'acc',
         encryptKey: 'test-key',
       } satisfies DropboxPrivateCfg);
 
@@ -936,6 +1025,7 @@ describe('DropboxApi Native Platform Routing', () => {
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
+        accountId: 'acc',
       });
     });
 
