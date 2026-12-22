@@ -983,6 +983,45 @@ describe('TaskRepeatCfgService', () => {
     });
   });
 
+  describe('deleteTaskRepeatCfgInstance (#11699)', () => {
+    const SKIP_DAY = '2026-06-20';
+
+    const skip = async (cfg: TaskRepeatCfg | undefined): Promise<void> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      await service.deleteTaskRepeatCfgInstance('test-cfg-id', SKIP_DAY);
+    };
+
+    it('writes the skip as a field update of the skipped dates', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: ['2026-06-18'] });
+
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: 'test-cfg-id',
+            changes: { deletedInstanceDates: ['2026-06-18', SKIP_DAY] },
+          },
+        }),
+      );
+    });
+
+    it('starts the list when the series skips nothing yet', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: undefined });
+
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: [SKIP_DAY] });
+    });
+
+    it('does nothing when the day is already skipped or the series is gone', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: [SKIP_DAY] });
+      await skip(undefined);
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('detachTaskRepeatCfgInstance (#11694)', () => {
     const OCCURRENCE_DAY = '2026-06-20';
     let nextGeneratedId: number;
