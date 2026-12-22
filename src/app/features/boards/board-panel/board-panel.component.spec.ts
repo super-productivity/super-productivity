@@ -35,7 +35,10 @@ import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { TaskListComponent } from '../../tasks/task-list/task-list.component';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import type { Signal, WritableSignal } from '@angular/core';
-import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
+import {
+  selectStartOfNextDayDiffMs,
+  selectTodayStr,
+} from '../../../root-store/app-state/app-state.selectors';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DateService } from '../../../core/date/date.service';
@@ -893,9 +896,12 @@ describe('BoardPanelComponent - drop()', () => {
   let updateTagsSpy: jasmine.Spy;
   // The ids of the tags that exist; a test may remove one before `setup`.
   let existingTagIds: WritableSignal<string[]>;
+  // The panel's start-of-next-day offset the rules match in.
+  let startOfNextDayDiffMs: WritableSignal<number>;
 
   beforeEach(() => {
     existingTagIds = signal(TEST_TAG_IDS);
+    startOfNextDayDiffMs = signal(0);
   });
 
   const mkTask = (overrides: Partial<TaskCopy>): TaskCopy =>
@@ -960,7 +966,9 @@ describe('BoardPanelComponent - drop()', () => {
       selectSignal: (selector: unknown) =>
         selector === selectTaskFeatureState
           ? signal({ entities: Object.fromEntries(tasks.map((task) => [task.id, task])) })
-          : storeSignal(selector, existingTagIds),
+          : selector === selectStartOfNextDayDiffMs
+            ? startOfNextDayDiffMs
+            : storeSignal(selector, existingTagIds),
       select: (selectorFn: any, props?: { id: string }) => {
         if (selectorFn === selectUnarchivedProjects)
           return of([{ id: 'p1', backlogTaskIds: [] }]);
@@ -2078,6 +2086,32 @@ describe('BoardPanelComponent - drop()', () => {
       expect(scheduleForSpy).toHaveBeenCalledOnceWith(
         { date: dateStrToUtcDate('2026-09-13'), time: null, remindOption: null },
         tasks,
+      );
+    });
+
+    // #12616: the task's 02:00 is before the panel's 04:00 day start, so the
+    // move has to schedule it for the logical day as it is (Sep 12), not
+    // pre-shifted to Sep 13: scheduleFor shifts the task's time itself.
+    it('schedules a timed task for the logical panel day with a custom day start', async () => {
+      startOfNextDayDiffMs.set(4 * 60 * 60 * 1000);
+      // 02:00 on Sep 15 belongs to the logical day Sep 14
+      const timed = mkTask({
+        id: 'timed',
+        dueWithTime: new Date(2026, 8, 15, 2, 0).getTime(),
+      });
+      await setup([timed]);
+      fixture.componentRef.setInput('panelCfg', {
+        ...DEFAULT_PANEL_CFG,
+        id: 'p',
+        dueState: 'today',
+      });
+      fixture.detectChanges();
+
+      expect(await component.moveTasks(['timed'])).toBeTrue();
+
+      expect(scheduleForSpy).toHaveBeenCalledOnceWith(
+        { date: dateStrToUtcDate('2026-09-12'), time: null, remindOption: null },
+        [timed],
       );
     });
 

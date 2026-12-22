@@ -890,6 +890,26 @@ describe('TaskBulkActionService', () => {
       );
     });
 
+    // #12616: the board passes the logical day; with a 04:00 day start a
+    // timed task's 02:00 lands on the next calendar date, not two days later
+    it("keeps a timed task's clock time for a day-only pick on its logical day", async () => {
+      startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
+      select([t('b', { dueWithTime: new Date(2026, 8, 15, 2, 0).getTime() })]);
+
+      await service.scheduleFor({
+        date: new Date(2026, 8, 12),
+        time: null,
+        remindOption: null,
+      });
+
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'b' }),
+        new Date(2026, 8, 13, 2, 0).getTime(),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+      );
+    });
+
     // #11816: a repeat config holds at most a 1h lead and would overwrite a
     // longer one on the next series edit
     it('caps a day/week lead to 1 hour for repeating tasks only', async () => {
