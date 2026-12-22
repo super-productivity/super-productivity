@@ -900,6 +900,20 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
     }
   });
 
+  it('commutes with the create of a habit it lists, which both devices made', () => {
+    const listed = base.simpleCounter.entities['a']!;
+    const create = addSimpleCounter({ simpleCounter: listed });
+    const [order, edit] = [toOp(habitOrder), toOp(create)];
+    expect(areCommutingReorderAndContentOperations(order, edit)).toBeTrue();
+    expect(areCommutingReorderAndContentOperations(edit, order)).toBeTrue();
+    expect(reduce(reduce(base, habitOrder), create)).toEqual(
+      reduce(reduce(base, create), habitOrder),
+    );
+    // A create of any other habit adds an id to the list.
+    const other = toOp(addSimpleCounter({ simpleCounter: { ...listed, id: 'new' } }));
+    expect(areCommutingReorderAndContentOperations(order, other)).toBeFalse();
+  });
+
   it('does not commute a row of an unlisted habit, a note row or other lists', () => {
     const order = toOp(habitOrder);
     const unlisted = toOp(lwwRow('SIMPLE_COUNTER', 'disabled', 'patch', { title: 'x' }));

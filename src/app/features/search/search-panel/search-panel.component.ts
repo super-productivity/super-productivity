@@ -59,6 +59,7 @@ import {
   mapTasksToSearchItems,
 } from '../search-items.util';
 import type { SearchPanelResult } from '../search-panel.service';
+import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 type SearchSection = 'goTo' | 'open' | 'done';
 
@@ -341,9 +342,7 @@ export class SearchPanelComponent {
   }
 
   onKeydown(ev: KeyboardEvent): void {
-    // 229: the key that commits an IME candidate on WebKit, which reports it
-    // with `isComposing` false.
-    if (ev.isComposing || ev.keyCode === 229) {
+    if (isImeKeyEvent(ev)) {
       return;
     }
     const input = ev.target as HTMLInputElement;
