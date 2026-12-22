@@ -180,9 +180,9 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^backlog-default]: `src/app/features/project/project.const.ts:L11-L18` — a new project has no backlog.
 
-[^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L20` — the backlog button and its counter.
+[^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L18` — the backlog button and its counter.
 
-[^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L67-L118` — a click toggles the backlog, a drag resizes it.
+[^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L68-L121` — a click toggles the backlog, a drag resizes it.
 
 [^archive-button]: `src/app/features/work-view/work-view.component.html:L474-L492` — the archive button, which Today hides while **Finish day** is on.
 
