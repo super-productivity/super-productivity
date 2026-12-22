@@ -3,6 +3,7 @@ import { TaskShortcutService } from './task-shortcut.service';
 import { TaskFocusService } from './task-focus.service';
 import { TaskService } from './task.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { LayoutService } from '../../core-ui/layout/layout.service';
 import { signal } from '@angular/core';
 import { TaskMultiSelectService } from './task-multi-select.service';
 import { TaskBulkActionService } from './task-bulk-action.service';
@@ -36,6 +37,7 @@ describe('TaskShortcutService', () => {
     requestMenuOpen: jasmine.Spy;
   };
   let mockBulkActions: Record<string, jasmine.Spy>;
+  const isShowAddTaskBar = signal(false);
 
   const defaultKeyboardConfig = {
     togglePlay: 'Y',
@@ -148,6 +150,7 @@ describe('TaskShortcutService', () => {
         { provide: TaskFocusService, useValue: mockTaskFocusService },
         { provide: TaskService, useValue: mockTaskService },
         { provide: GlobalConfigService, useValue: mockConfigService },
+        { provide: LayoutService, useValue: { isShowAddTaskBar } },
         { provide: TaskMultiSelectService, useValue: mockMultiSelect },
         { provide: TaskBulkActionService, useValue: mockBulkActions },
       ],
@@ -273,7 +276,7 @@ describe('TaskShortcutService', () => {
     });
   });
 
-  describe('J and K without a focused task', () => {
+  describe('J and K while nothing has the focus', () => {
     let row: HTMLElement;
 
     beforeEach(() => {
@@ -308,6 +311,26 @@ describe('TaskShortcutService', () => {
 
       expect(service.handleTaskShortcuts(event)).toBe(false);
       expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('leaves the key to a button that has the focus', () => {
+      mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+      button.focus();
+
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
+      expect(document.activeElement).toBe(button);
+      button.remove();
+    });
+
+    it('leaves the list alone while the add task bar covers it', () => {
+      mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+      isShowAddTaskBar.set(true);
+
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
+      isShowAddTaskBar.set(false);
+      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(true);
     });
 
     it('goes to the task of the open detail panel, and to no other', () => {

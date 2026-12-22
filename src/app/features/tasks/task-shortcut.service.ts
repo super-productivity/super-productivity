@@ -2,6 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { TaskFocusService } from './task-focus.service';
 import { TaskService } from './task.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { LayoutService } from '../../core-ui/layout/layout.service';
 import { checkKeyCombo } from '../../util/check-key-combo';
 import { Log } from '../../core/log';
 import { TaskComponent } from './task/task.component';
@@ -53,6 +54,7 @@ export class TaskShortcutService {
   private readonly _taskFocusService = inject(TaskFocusService);
   private readonly _taskService = inject(TaskService);
   private readonly _configService = inject(GlobalConfigService);
+  private readonly _layoutService = inject(LayoutService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _bulkActions = inject(TaskBulkActionService);
   readonly isTimeTrackingEnabled = computed(
@@ -156,7 +158,7 @@ export class TaskShortcutService {
       }
     }
 
-    // All other shortcuts require a focused task; J and K find one
+    // All other shortcuts require a focused task; J and K can find one
     if (!focusedTaskId) {
       return this._focusTaskOnNavigationKey(ev, keys);
     }
@@ -414,15 +416,19 @@ export class TaskShortcutService {
   }
 
   /**
-   * After a start, a click on an empty spot or a change of project, no task has
-   * the focus. J and K then return to the one that had it last, else to the
+   * After a start, a click on an empty spot or a change of project, nothing has
+   * the focus. J and K then return to the task that had it last, else to the
    * first. The arrow keys keep scrolling the page. While the detail panel is
    * open they go to its task only, as the panel follows the focused row.
    */
   private _focusTaskOnNavigationKey(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
     if (
-      !checkKeyCombo(ev, keys.selectNextTask) &&
-      !checkKeyCombo(ev, keys.selectPreviousTask)
+      // A field, a button or a panel that has the focus keeps it, and the add
+      // task bar covers the list.
+      document.activeElement !== document.body ||
+      this._layoutService.isShowAddTaskBar() ||
+      (!checkKeyCombo(ev, keys.selectNextTask) &&
+        !checkKeyCombo(ev, keys.selectPreviousTask))
     ) {
       return false;
     }

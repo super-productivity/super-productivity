@@ -28,7 +28,7 @@ test('J and K enter the task list, and return to where it was left', async ({
 });
 
 /** The panel follows the focused row, so another row would replace its task. */
-test('J leaves the detail panel for the row of its task', async ({
+test('J goes to the task of the open detail panel', async ({
   page,
   workViewPage,
   taskPage,
@@ -40,8 +40,13 @@ test('J leaves the detail panel for the row of its task', async ({
   await taskPage.getTaskByText('Focused before').focus();
   await taskPage.openTaskDetail(shownTask);
   const panel = page.locator('task-detail-panel');
-  await expect(panel.locator(':focus')).toBeVisible();
+  const focusedInPanel = panel.locator(':focus');
+  await expect(focusedInPanel).toBeVisible();
 
+  await page.keyboard.press('j');
+  await expect(focusedInPanel).toBeVisible();
+
+  await focusedInPanel.blur();
   await page.keyboard.press('j');
   await expect(shownTask).toBeFocused();
   await expect(panel).toContainText('Shown in the panel');
