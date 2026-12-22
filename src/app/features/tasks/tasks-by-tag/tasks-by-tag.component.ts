@@ -67,8 +67,7 @@ export class TasksByTagComponent {
 
   private _mapToTagWithTasks(tag: Tag): TagWithTimeSpent {
     // if (this.isShowYesterday && this.isForToday) {
-    // Counted back from the summary's day: before the next day starts, the calendar
-    // day's yesterday is the day shown, and its time would count twice.
+    // Counted back from the summary's day, which can differ from the calendar day.
     const yesterdayDate = parseDbDateStr(this.dayStr());
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
     const yesterdayDayStr = getDbDateStr(yesterdayDate);

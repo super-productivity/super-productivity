@@ -20,7 +20,8 @@
  * app's day from the state and need some value when that slice is missing.
  *
  * Not detected: a date that arrives through a parameter without a default, a
- * property, or a helper's return value.
+ * property, or a helper's return value, and arithmetic or a conversion on the
+ * current time, such as `new Date().getTime()`.
  */
 
 const MESSAGE_HINT =

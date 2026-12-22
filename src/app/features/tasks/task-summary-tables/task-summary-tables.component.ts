@@ -156,8 +156,7 @@ export class TaskSummaryTablesComponent {
   ): ProjectWithTasks {
     let yesterdayStr: string | undefined;
     if (this.isShowYesterday() && this.isForToday()) {
-      // Counted back from the summary's day: before the next day starts, the
-      // calendar day's yesterday is the day shown, and its time would count twice.
+      // Counted back from the summary's day, which can differ from the calendar day.
       const yesterday = parseDbDateStr(this.dayStr());
       yesterday.setDate(yesterday.getDate() - 1);
       yesterdayStr = getDbDateStr(yesterday);
