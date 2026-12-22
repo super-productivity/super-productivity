@@ -61,7 +61,7 @@ vi.mock('../src/logger', () => ({
   },
 }));
 
-import { replaceToken, JWT_EXPIRY } from '../src/auth';
+import { replaceToken } from '../src/auth';
 import { prisma } from '../src/db';
 
 describe('replaceToken', () => {
@@ -84,13 +84,13 @@ describe('replaceToken', () => {
     );
   });
 
-  it('should use JWT_EXPIRY (365d)', async () => {
+  it('should sign a token without an end date (#12728)', async () => {
     await replaceToken(1, 'user@example.com');
 
     expect(jwtSignSpy).toHaveBeenCalledTimes(1);
-    const [, , options] = jwtSignSpy.mock.calls[0];
-    expect(options.expiresIn).toBe(JWT_EXPIRY);
-    expect(options.expiresIn).toBe('365d');
+    const [payload, , options] = jwtSignSpy.mock.calls[0];
+    expect(payload).not.toHaveProperty('exp');
+    expect(options?.expiresIn).toBeUndefined();
   });
 
   it('should include incremented tokenVersion in JWT payload', async () => {
