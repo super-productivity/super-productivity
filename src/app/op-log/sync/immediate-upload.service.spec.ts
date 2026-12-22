@@ -177,6 +177,20 @@ describe('ImmediateUploadService', () => {
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
 
+    it('should keep an edit made during the full sync that ends the switch', fakeAsync(() => {
+      isSyncInProgress$.next(true);
+      triggerWithLastSynced(SyncProviderId.WebDAV);
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+
+      mockProviderManager.getLastSyncedProviderId.and.returnValue(
+        SyncProviderId.SuperSync,
+      );
+      isSyncInProgress$.next(false);
+      tick(2000);
+      flush();
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
+    }));
+
     it('should upload once SuperSync was the last synced provider', fakeAsync(() => {
       triggerWithLastSynced(SyncProviderId.SuperSync);
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalled();
