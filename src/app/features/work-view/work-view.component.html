@@ -392,7 +392,12 @@
               @for (group of customized.groups; track group.key) {
                 <collapsible
                   class="task-section"
-                  [title]="group.key | scheduledDateGroup: todayStr()"
+                  [title]="
+                    (group.key | scheduledDateGroup: todayStr()) +
+                    ' (' +
+                    group.tasks.length +
+                    ')'
+                  "
                   [isIconBefore]="true"
                   [isExpanded]="
                     !customizerService.collapsedGroupIds().includes(group.key)
@@ -622,7 +627,12 @@
                     @for (group of groups; track group.key) {
                       <collapsible
                         class="task-section"
-                        [title]="group.key | scheduledDateGroup: todayStr()"
+                        [title]="
+                          (group.key | scheduledDateGroup: todayStr()) +
+                          ' (' +
+                          group.tasks.length +
+                          ')'
+                        "
                         [isIconBefore]="true"
                         [isExpanded]="
                           !customizerService.collapsedGroupIds().includes(group.key)
@@ -676,7 +686,12 @@
                   @for (group of groups; track group.key) {
                     <collapsible
                       class="task-section"
-                      [title]="group.key | scheduledDateGroup: todayStr()"
+                      [title]="
+                        (group.key | scheduledDateGroup: todayStr()) +
+                        ' (' +
+                        group.tasks.length +
+                        ')'
+                      "
                       [isIconBefore]="true"
                       [isExpanded]="
                         !customizerService.collapsedGroupIds().includes(group.key)
