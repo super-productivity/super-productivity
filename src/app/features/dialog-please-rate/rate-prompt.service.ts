@@ -44,7 +44,8 @@ export const WIN_PROMPT_DELAY_MS = 3000;
  * the prompt fires a few seconds after the first productive "win" (see
  * isProgressWin). The prompt is the native review card on Play/iOS, and a calm,
  * non-modal banner elsewhere (the banner opens the full rate/feedback dialog on
- * request, so we never shove a modal in the user's face mid-flow).
+ * request, so we never shove a modal in the user's face mid-flow). The Mac App
+ * Store build never asks, see shouldShowRateDialog.
  */
 @Injectable({ providedIn: 'root' })
 export class RatePromptService {
