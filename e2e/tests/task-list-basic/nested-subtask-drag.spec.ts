@@ -232,6 +232,38 @@ test.describe('Dragging nested subtasks', () => {
     }
   });
 
+  test('leaves subtasks where they are when they are dropped on a project', async ({
+    page,
+    workViewPage,
+    projectPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const id = (name: string): string => `${name}-${testPrefix}`;
+    await workViewPage.waitForTaskList();
+    await projectPage.createProject('Drag target');
+    await openInbox(client);
+    await setUp(client, id);
+    const project = page
+      .locator('nav-item[data-project-id]')
+      .filter({ hasText: 'Drag target' })
+      .first();
+
+    for (const source of ['X', 'G', 'M']) {
+      await startTaskDrag(page, rowOf(client, id(source)).locator('done-toggle').first());
+      const box = await project.boundingBox();
+      if (!box) throw new Error('Missing project');
+      const halfWidth = box.width / 2;
+      const halfHeight = box.height / 2;
+      await page.mouse.move(box.x + halfWidth, box.y + halfHeight, { steps: 15 });
+      await page.mouse.up();
+      await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(
+        0,
+      );
+    }
+    await expectOutline(client, testPrefix, ['R', '  W', '  M', '    G', '    H', '  X']);
+  });
+
   test('promoting an untagged nested child keeps it on the middle task’s tag page', async ({
     page,
     workViewPage,

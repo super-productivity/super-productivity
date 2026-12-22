@@ -843,8 +843,10 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     if (navItemElement.hasAttribute('data-project-id')) {
       // Task is dropped on a project
 
-      // Exclude subtasks dragged on projects
+      // Exclude subtasks dragged on projects. The list they left on the way here
+      // would still take them, as main tasks of the current project.
       if (draggedTask.parentId) {
+        this._externalDragService.setCancelNextDrop(true);
         return;
       }
 
