@@ -30,7 +30,7 @@ import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
 import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
-import { getProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 /** Custom props for the shared `project-select` formly field. */
 export interface SelectProjectProps extends FormlyFieldProps {

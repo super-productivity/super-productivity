@@ -55,7 +55,7 @@ import {
   RECENTLY_DELETED_RETENTION_DAYS,
 } from '../recently-deleted/recently-deleted.util';
 import { TranslateService } from '@ngx-translate/core';
-import { getProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Injectable()
 export class TaskUiEffects {

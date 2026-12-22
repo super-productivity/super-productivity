@@ -60,7 +60,7 @@ import { ADD_TASK_INLINE_BTN_SELECTOR } from '../planner/add-task-inline/add-tas
 import { TASK_CARD_LIST_ADD_BTN_SELECTOR } from './task-card-list.token';
 import { getNextPlannerAddButton } from '../planner/get-next-planner-add-button';
 import { IssueSyncStateService } from '../issue/two-way-sync/issue-sync-state.service';
-import { getProjectDisplayTitle } from '../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../util/get-project-display-title.util';
 
 interface DateTimePick {
   date: Date | null;

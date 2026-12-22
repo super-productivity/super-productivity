@@ -37,7 +37,7 @@ import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
-import { withProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Component({
   selector: 'task-summary-tables',

@@ -53,7 +53,7 @@ import { LS } from '../../core/persistence/storage-keys.const';
 import { LanguageService } from 'src/app/core/language/language.service';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../t.const';
-import { getProjectDisplayTitle } from '../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../util/get-project-display-title.util';
 
 const GROUP_OPTIONS_NO_PROJECT = OPTIONS.group.list.filter(
   (opt) => opt.type !== GROUP_OPTION_TYPE.project,

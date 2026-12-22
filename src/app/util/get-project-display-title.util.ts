@@ -1,6 +1,9 @@
 import { TranslateService } from '@ngx-translate/core';
-import { T } from '../../t.const';
-import { INBOX_PROJECT } from './project.const';
+import { T } from '../t.const';
+
+export const INBOX_PROJECT_ID = 'INBOX_PROJECT';
+/** The title the Inbox is created and stored with. */
+export const INBOX_PROJECT_STORED_TITLE = 'Inbox';
 
 interface TitledProject {
   id: string;
@@ -15,7 +18,7 @@ export const getProjectDisplayTitle = (
   { id, title }: TitledProject,
   translateService: TranslateService,
 ): string =>
-  id === INBOX_PROJECT.id && title === INBOX_PROJECT.title
+  id === INBOX_PROJECT_ID && title === INBOX_PROJECT_STORED_TITLE
     ? translateService.instant(T.G.INBOX_PROJECT_TITLE)
     : title;
 

@@ -37,7 +37,7 @@ import {
 import { AddTaskBarParserService } from './add-task-bar-parser.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { DateField, getTypedDay, getTypedTime, TypedDate } from './typed-value';
-import { getProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 const NR_OF_DAYS = 7;
 const NR_OF_TIMES = 4;

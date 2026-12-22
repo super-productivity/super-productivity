@@ -1,6 +1,6 @@
 import { inject, Pipe, PipeTransform } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { getProjectDisplayTitle } from '../../features/project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../util/get-project-display-title.util';
 
 /** Shows a project's title, with the default Inbox title translated. */
 @Pipe({ name: 'projectTitle' })

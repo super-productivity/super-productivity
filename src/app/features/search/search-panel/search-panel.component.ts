@@ -59,7 +59,7 @@ import {
   mapTasksToSearchItems,
 } from '../search-items.util';
 import type { SearchPanelResult } from '../search-panel.service';
-import { withProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 type SearchSection = 'goTo' | 'open' | 'done';

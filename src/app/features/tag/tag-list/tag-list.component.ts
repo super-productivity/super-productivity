@@ -27,7 +27,7 @@ import { getTaskRepeatInfoText } from '../../tasks/task-detail-panel/get-task-re
 import { TranslateService } from '@ngx-translate/core';
 import { TagListStateService } from './tag-list-state.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { withProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 /**
  * Structural contract of what tag-list actually reads from its input. Both

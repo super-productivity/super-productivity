@@ -45,7 +45,7 @@ import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confir
 import { RenderLinksPipe } from '../../../ui/pipes/render-links.pipe';
 import { isPathSafeToOpen } from '../../../../../electron/shared-with-frontend/is-external-url-allowed';
 import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
-import { withProjectDisplayTitle } from '../../project/get-project-display-title.util';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Component({
   selector: 'note',

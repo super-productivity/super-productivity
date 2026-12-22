@@ -1,6 +1,6 @@
 import { TranslateService } from '@ngx-translate/core';
-import { T } from '../../t.const';
-import { INBOX_PROJECT } from './project.const';
+import { T } from '../t.const';
+import { INBOX_PROJECT } from '../features/project/project.const';
 import {
   getProjectDisplayTitle,
   withProjectDisplayTitle,

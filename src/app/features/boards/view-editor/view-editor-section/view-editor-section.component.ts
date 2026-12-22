@@ -42,7 +42,7 @@ import {
   withoutRule,
   withRuleAdded,
 } from '../view-editor.util';
-import { getProjectDisplayTitle } from '../../../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../../../util/get-project-display-title.util';
 
 let nextSectionId = 0;
 

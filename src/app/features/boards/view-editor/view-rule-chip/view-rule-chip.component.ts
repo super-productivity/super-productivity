@@ -49,7 +49,7 @@ import {
   withRuleValue,
 } from '../view-editor.util';
 import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
-import { getProjectDisplayTitle } from '../../../project/get-project-display-title.util';
+import { getProjectDisplayTitle } from '../../../../util/get-project-display-title.util';
 import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 type ChipKind = 'select' | 'tags' | 'project' | 'flag';
