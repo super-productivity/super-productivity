@@ -45,6 +45,9 @@
     "NO_TASKS": "백로그가 비어 있습니다. 나중에 계획할 작업을 여기에 추가하세요."
   },
   "BN": {
+    "ISSUES": "이슈",
+    "MENU": "메뉴",
+    "PANELS": "패널",
     "SHOW_ISSUE_PANEL": "이슈 제공자 패널",
     "SHOW_NOTES": "프로젝트 노트",
     "SHOW_SCHEDULE": "일정",
@@ -190,6 +193,7 @@
         "MISSING_TAGS": "없는 태그 {{nr}}개",
         "MOVE_DOWN": "아래로 이동",
         "MOVE_UP": "위로 이동",
+        "NO_RULES_HINT": "규칙이 없으면 모든 프로젝트의 모든 작업이 표시됩니다.",
         "OTHER_KEPT": "기타 (유지됨)",
         "PLANNED_HAS_DATE": "날짜 있음",
         "PLANNED_NO_DATE": "날짜 없음",
@@ -232,6 +236,7 @@
       "V": {
         "ADD_NEW_BOARD": "뷰 만들기",
         "ADD_TASK_TO": "{{title}}에 작업 추가",
+        "ALL_TASKS_TITLE": "모든 작업",
         "CONFIRM_DELETE": "이 뷰를 삭제하시겠습니까?",
         "CREATE_NEW_TAG_BTN": "태그 만들기",
         "CREATE_NEW_TAGS_BTN": "태그 만들기",
@@ -295,6 +300,7 @@
       }
     },
     "CLIPBOARD_IMAGE": {
+      "PASTE_ERROR": "붙여넣은 이미지를 저장하거나 미리 볼 수 없습니다. 다시 시도하세요.",
       "PASTE_SUCCESS": "이미지가 붙여넣기되었습니다",
       "SIZE_EXCEEDED": "이미지 크기({{actualSize}})가 최대 허용 크기({{maxSize}})를 초과합니다",
       "STORAGE_QUOTA_EXCEEDED": "저장 공간 한도를 초과했습니다. 공간을 확보하거나 이미지 크기를 줄여주세요."
@@ -492,11 +498,11 @@
         "STORY_POINTS": "스토리 포인트",
         "SUB_TASKS": "하위",
         "SUMMARY": "요약",
+        "UPLOAD_ATTACHMENT": "첨부 파일 업로드",
         "VERSION": "버전",
         "WORKLOG": "작업 로그"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: 이슈 {{issueKey}}의 상태를 <strong>{{statusName}}</strong>로 설정했습니다.",
         "AUTO_CREATE_FAILED": "이슈 자동 생성 실패: {{errorMsg}}",
         "CONNECTION_FAILED": "연결 실패",
         "CONNECTION_FAILED_WITH_ERROR": "연결 실패: {{errorMsg}}",
@@ -523,6 +529,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "원격 이슈가 삭제되었지만 작업 \"{{taskTitle}}\"에 추적된 시간이 있습니다. 그래도 삭제할까요?",
         "TWO_WAY_SYNC_PUSH_FAILED": "양방향 동기화 푸시 실패: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: {{issueTitle}}에 대한 시간 기록이 생성되었습니다",
+        "TRANSITION_SUCCESS": "{{providerName}}: 이슈 {{issueKey}}의 상태를 <strong>{{statusName}}</strong>로 설정했습니다.",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: 시간을 제출했습니다 (이슈: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -535,6 +542,8 @@
         "AUTO_CREATE_TAGS": "동기화된 레이블의 태그 자동 생성",
         "AUTO_CREATE_TAGS_DESCRIPTION": "원격 제공자에서 로컬에 없는 레이블을 가져오면 로컬 태그를 자동으로 만듭니다.",
         "BOTH": "양방향",
+        "DEADLINE_DAY": "마감 날짜",
+        "DEADLINE_WITH_TIME": "마감 날짜/시간",
         "DUE_DAY": "마감일",
         "DUE_WITH_TIME": "마감 날짜/시간",
         "NOTES": "노트 / 설명 동기화 방향",
@@ -576,7 +585,9 @@
         "CHOOSE_STATUS": "할당할 상태 선택",
         "CURRENT_ASSIGNEE": "현재 담당자:",
         "CURRENT_STATUS": "현재 상태:",
-        "TASK_NAME": "작업 이름:"
+        "SUBMIT": "상태 업데이트",
+        "TASK_NAME": "작업 이름:",
+        "TITLE": "{{providerName}}: 상태 업데이트"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "활동",
@@ -647,6 +658,7 @@
         "AUTO_ADD_BACKLOG_JQL_QUERY": "백로그에 작업을 자동으로 추가하는 데 사용할 JQL",
         "IS_ADD_WORKLOG_ON_SUB_TASK_DONE": "하위 작업이 완료되면 Jira에 작업 로그를 제출하는 대화상자 표시",
         "IS_CHECK_TO_RE_ASSIGN_TICKET_ON_TASK_START": "현재 작업 중인 이슈가 현재 사용자에게 할당되었는지 확인",
+        "IS_SYNC_DEADLINE_TO_JIRA": "작업 마감일로 Jira 기한 설정",
         "IS_WORKLOG_ENABLED": "작업이 완료되면 Jira에 작업 로그를 제출하는 대화상자 표시",
         "SEARCH_JQL_QUERY": "검색할 작업을 제한하는 JQL 쿼리",
         "WORKLOG_DEFAULT_ALL_TIME": "작업에 소요된 모든 시간 입력",
@@ -666,7 +678,8 @@
         "ALT_PUBLIC_LINK_HOST": "Jira 링크의 대체 호스트(예: API 호스트와 다른 공개 URL, 경로 접두사 허용)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "고급 구성"
+        "ADV_CFG": "고급 구성",
+        "HELP": "<p>Jira 사용자 이름과 <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\">API 토큰</a>으로 로그인하세요. 최신 Jira 버전에서는 토큰만 허용될 수 있습니다. JQL 쿼리가 제안되는 이슈를 결정합니다.</p><p>작업 로그는 작업에 기록된 전체 시간을 전송하므로, 작업을 두 번 완료하면 시간이 두 번 기록될 수 있습니다. 따라서 자동 전송은 권장하지 않습니다.</p>"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "담당자",
@@ -718,37 +731,35 @@
     },
     "METRIC": {
       "CMP": {
+        "ACTIVITY": "활동",
         "ACTIVITY_HEATMAP": "활동 히트맵",
-        "AVG_BREAKS_PER_DAY": "평균 하루에 휴식",
-        "AVG_TASKS_PER_DAY_WORKED": "평균 일일 작업 수",
-        "AVG_TIME_SPENT_ON_BREAKS": "평균 휴식 시간",
-        "AVG_TIME_SPENT_PER_DAY": "평균 하루에 보낸 시간",
-        "AVG_TIME_SPENT_PER_TASK": "평균 과제 당 소비 된 시간",
-        "COUNTING_SUBTASKS": "(하위 작업 수 계산)",
-        "DAYS_WORKED": "근무일",
         "ENABLE_DAILY_SUMMARY": "일일 요약 켜기",
         "EVALUATION_OVER_TIME": "시간에 따른 영향 및 에너지",
         "FOCUS_SESSION_TRENDS": "시간별 집중 세션 추이",
-        "GLOBAL_METRICS": "글로벌 지표",
         "HEATMAP_SHARE_FAILED": "히트맵을 공유하지 못했습니다",
         "HEATMAP_SHARE_TAGLINE": "{{title}} – Super Productivity 앱으로",
         "HEATMAP_SHARED_TO_DEVICE": "히트맵을 기기 저장소에 저장했습니다",
         "HEATMAP_SHARED_TO_PATH": "히트맵을 {{path}}에 저장했습니다",
         "NO_ADDITIONAL_DATA_YET": "아직 추가 데이터를 수집하지 않았습니다. 일일 요약의 '평가' 패널에서 양식을 사용하세요.",
+        "NO_EVALUATION_DATA_YET": "일일 요약에서 하루를 평가하면 시간에 따른 영향과 에너지를 여기에서 확인할 수 있습니다.",
         "OPEN_DAILY_SUMMARY": "일일 요약 열기",
         "SHARE_HEATMAP": "히트맵 공유",
         "SHARE_STATS": "생산성 통계 공유",
         "SIMPLE_CLICK_COUNTERS_OVER_TIME": "시간 경과에 따른 클릭 카운터",
         "SIMPLE_COUNTERS": "간단한 카운터",
         "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "시간 경과에 따른 스톱워치 카운터",
-        "TASKS_DONE_CREATED": "할 일 목록 (완료 / 생성)",
-        "TIME_ESTIMATED": "예상 시간",
+        "SUMMARY_BREAKS_PER_DAY": "하루 휴식 {{time}}",
+        "SUMMARY_LEAD": "하루 평균 <strong>{{timePerDay}}</strong> 작업 · 작업 <strong>{{total}}개 중 {{done}}개</strong> 완료",
+        "SUMMARY_PER_TASK": "작업당 {{time}}",
+        "SUMMARY_TASKS_DONE": "작업 {{total}}개 중 {{done}}개 완료",
+        "SUMMARY_TRACKED": {
+          "ONE": "{{date}}부터 {{count}}일 동안 {{time}}",
+          "OTHER": "{{date}}부터 {{count}}일 동안 {{time}}"
+        },
         "TIME_FRAME_1_MONTH": "1개월",
         "TIME_FRAME_2_WEEKS": "2주",
         "TIME_FRAME_LABEL": "기간",
-        "TIME_FRAME_MAX": "최대",
-        "TIME_SPENT": "소요 시간",
-        "YEAR": "연도"
+        "TIME_FRAME_MAX": "최대"
       },
       "EVAL_FORM": {
         "ENERGY_LEVEL": "에너지 상태는 어떠신가요?",
@@ -928,9 +939,25 @@
         "BTN_SELECT_IMAGE": "선택",
         "S_BACKGROUND_IMAGE_READ_ERROR": "선택한 이미지 파일을 읽을 수 없습니다.",
         "S_BACKGROUND_IMAGE_RESELECT_REQUIRED": "보안 업데이트 후에는 로컬 배경 이미지 파일을 다시 선택해야 합니다.",
-        "S_BACKGROUND_IMAGE_TOO_LARGE": "선택한 이미지가 너무 큽니다. {{maxSizeKb}}KB보다 작은 파일을 선택하세요.",
         "L_THEME_COLOR": "테마 색",
-        "TITLE": "테마"
+        "TITLE": "테마",
+        "ADVANCED_COLORS": "고급 색상",
+        "BTN_LINK_IMAGE": "링크",
+        "BTN_REMOVE_IMAGE": "사진 제거",
+        "BTN_RESET": "초기화",
+        "BTN_SAME_IMAGE": "두 모드에 같은 사진 사용",
+        "BTN_SEPARATE_DARK_IMAGE": "다크 모드에 다른 사진 사용",
+        "BTN_UPLOAD_IMAGE": "업로드",
+        "D_APPEARANCE": "색상 및 배경",
+        "IMAGE_NOT_ON_DEVICE": "이 사진은 다른 기기에 있습니다",
+        "L_BACKGROUND": "배경",
+        "L_BLUR": "흐림",
+        "L_COLOR": "색상",
+        "L_CUSTOM_COLOR": "사용자 지정 색상",
+        "L_DARK_MODE": "다크 모드",
+        "L_DIM": "어둡게",
+        "L_IMAGE_LINK": "이미지 링크",
+        "L_LIGHT_MODE": "라이트 모드"
       },
       "S": {
         "ARCHIVED": "보관된 프로젝트",
@@ -1028,6 +1055,7 @@
       "PLAN_START_DAY": "{{date}}의 시작",
       "SCHEDULE_TASK_PLACEHOLDER": "작업 일정 지정...",
       "SHIFT_KEY_INFO": "Shift 키를 눌러 일일 계획 모드를 전환하세요",
+      "SHOW_ALL_TASKS": "모든 작업 표시",
       "START": "작업 시작",
       "TOGGLE_DAY_PLANNING_HINT": "Ctrl+1로 일일 계획 모드 전환",
       "TOGGLE_TIME_SCHEDULING_HINT": "Ctrl+1로 시간 일정 모드 전환",
@@ -1039,11 +1067,24 @@
       "TRAY_SHOW_LESS": "간단히 보기"
     },
     "SEARCH_BAR": {
+      "ARCHIVED": "보관됨",
+      "ARCHIVED_DONE_ON": "보관됨 · {{date}} 완료",
       "DELETED": "삭제됨",
-      "INCLUDE_COMPLETED": "완료 및 보관된 작업 포함",
-      "INFO": "보관된 작업을 검색하려면 목록 아이콘을 클릭하십시오.",
+      "DONE": "완료",
+      "DONE_ON": "{{date}} 완료",
+      "DONE_SECTION": "완료 및 보관됨 · {{count}}",
+      "EMPTY_HINT": "완료한 작업을 포함해 작업, 노트, 프로젝트, 태그를 검색합니다.",
+      "KEY_CLOSE": "닫기",
+      "KEY_MOVE": "이동",
+      "KEY_OPEN": "열기",
       "NO_RESULTS": "검색어와 일치하는 작업을 찾을 수 없습니다.",
-      "PLACEHOLDER": "작업 또는 작업 설명 검색"
+      "PLACEHOLDER": "작업 또는 작업 설명 검색",
+      "PROJECT": "프로젝트",
+      "RESULTS": "검색 결과",
+      "SCOPE_EVERYWHERE": "전체",
+      "SCOPE_IN": "{{title}}에서",
+      "SCOPE_TOGGLE": "전체 또는 여기에서만 검색",
+      "TAG": "태그"
     },
     "SIMPLE_COUNTER": {
       "D_CONFIRM_REMOVE": {
@@ -1061,10 +1102,15 @@
         "HELP": "오른쪽 상단에 표시할 버튼을 설정할 수 있습니다. 타이머 또는 클릭할 때마다 수가 증가하는 카운터로 사용할 수 있습니다. '연속 달성 추적'을 켜면 습관도 추적할 수 있습니다.",
         "L_COUNTDOWN_DURATION": "카운트다운 기간",
         "L_DAILY_GOAL": "성공적인 연승을 위한 일일 목표",
+        "L_DAILY_LIMIT": "한도",
+        "L_DAILY_LIMIT_DESCRIPTION": "개수가 한도보다 적게 유지되는 날은 깨끗한 날입니다(1 = 한 번이라도 발생하면 연속 기록이 끊깁니다). 기록이 없는 날도 깨끗한 날로 셉니다.",
         "L_ICON": "아이콘",
         "L_ICON_ON": "켜졌을 때 아이콘",
         "L_IS_ENABLED": "사용",
         "L_IS_HIDE_BUTTON": "도구 모음 버튼 숨기기",
+        "L_STREAK_DIRECTION": "방향",
+        "L_STREAK_DIRECTION_AVOID": "피하기(예: 금연)",
+        "L_STREAK_DIRECTION_BUILD": "쌓기(실천하기)",
         "L_STREAK_MODE": "연속 달성 추적 모드",
         "L_STREAK_MODE_SPECIFIC_DAYS": "특정 요일",
         "L_STREAK_MODE_WEEKLY_FREQUENCY": "주간 빈도 (예: 주 3회)",
@@ -1103,16 +1149,19 @@
       "BTN_SHOW_DEVICES": "연결된 기기 표시",
       "BTN_SYNC_NOW": "지금 동기화",
       "C": {
-        "FORCE_UPLOAD": "이 기기의 로컬 데이터로 서버와 다른 모든 기기의 데이터를 대체합니다. 다른 기기의 동기화되지 않은 변경 사항은 영구적으로 손실됩니다. 계속하시겠습니까?"
+        "FORCE_UPLOAD": "이 기기의 로컬 데이터로 서버와 다른 모든 기기의 데이터를 대체합니다. 다른 기기의 동기화되지 않은 변경 사항은 영구적으로 손실됩니다. 계속하시겠습니까?",
+        "FREE_UP_STORAGE": "동기화 저장 공간을 비울까요? 서버와 다른 기기의 데이터가 이 기기의 데이터로 교체되어 동기화를 다시 시작할 수 있습니다. 이 기기에 아직 도달하지 않은 다른 기기의 변경 사항은 사라집니다. 다른 기기에 더 최신 데이터가 있다면 그 기기에서 실행하세요."
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "다음 링크를 열고 제공된 인증 코드를 아래 입력 필드에 복사하십시오.",
-        "FOLLOW_LINK_MOBILE": "아래 버튼을 눌러 인증해 주세요. 앱으로 자동 리디렉션됩니다.",
         "GET_AUTH_CODE": "인증 코드 받기",
         "L_AUTH_CODE": "인증 코드를 입력",
         "MANUAL_URL_HINT": "브라우저가 열리지 않았나요? 이 URL을 수동으로 복사하세요:",
-        "TITLE": "로그인: {{provider}}",
-        "WAITING_FOR_AUTH": "인증 대기 중..."
+        "TITLE": "로그인: {{provider}}"
+      },
+      "D_CATCH_UP": {
+        "TEXT": "변경 사항 {{count}}개를 이 기기로 가져오는 중입니다. 잠시 걸릴 수 있습니다.",
+        "TITLE": "동기화 기록 불러오는 중"
       },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "추가 정보",
@@ -1271,6 +1320,8 @@
         "SERVER": "서버: {{host}}",
         "SIGN_IN": "SuperSync로 로그인",
         "START_FAILED": "{{host}}에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+        "START_FAILED_HTTP": "{{host}}에서 응답했지만 로그인을 시작할 수 없습니다(HTTP {{status}}). 서버 주소를 확인하거나 나중에 다시 시도하세요.",
+        "START_FAILED_TLS": "{{host}}에 안전한(HTTPS) 연결을 만들 수 없습니다. 인증서가 없거나 만료되었거나 아직 발급되지 않았을 수 있습니다. 이 서버를 직접 운영한다면 HTTPS 설정을 확인하세요.",
         "TIMED_OUT_TEXT": "로그인은 10분 이내에 완료해야 합니다. 또는 브라우저에서 취소되었습니다.",
         "TIMED_OUT_TITLE": "로그인 시간이 초과되었습니다",
         "TITLE": "작업 동기화",
@@ -1578,6 +1629,7 @@
         "AUTH_TOKEN_REJECTED": "동기화 토큰이 서버에 의해 거부되었습니다: {{reason}}. 새 토큰을 발급받으세요.",
         "BTN_CONFIGURE": "구성",
         "BTN_FORCE_OVERWRITE": "강제 덮어쓰기",
+        "BTN_FREE_UP_SPACE": "공간 비우기",
         "BTN_RESOLVE_CONFLICT": "해결…",
         "CHANGE_PASSWORD_FAILED": "비밀번호 변경 실패: {{message}}",
         "CLOCK_DRIFT_WARNING": "기기 시계가 약 {{minutes}}분 차이가 납니다. 동기화 문제가 발생할 수 있습니다.",
@@ -1589,6 +1641,7 @@
         "DEFERRED_ACTION_FAILED": "동기화 중 일부 변경 사항을 저장할 수 없습니다. 복구하려면 다시 로드하세요.",
         "DEFERRED_ACTION_PERMANENT_FAILED": "변경 사항을 저장할 수 없어 동기화가 일시 중지되었습니다. 마지막으로 저장된 상태를 복원하려면 앱을 다시 로드하세요.",
         "DEFERRED_ACTIONS_STUCK": "동기화가 멈춘 것 같습니다. 최근 변경 사항이 대기 중이며 아직 저장되지 않았습니다. 앱을 다시 로드하면 동기화가 복구되지만 해당 변경 사항은 삭제됩니다.",
+        "DEVICE_STORAGE_FULL": "이 기기의 앱 저장 공간이 부족해 최근 변경 사항이 저장되지 않았습니다. 디스크 공간이나 브라우저 저장 공간을 비운 뒤 새로고침하세요.",
         "DISABLE_ENCRYPTION_FAILED": "암호화 비활성화 실패: {{message}}",
         "ENABLE_ENCRYPTION_FAILED": "암호화 활성화 실패: {{message}}",
         "ENCRYPTION_PASSWORD_REQUIRED": "암호화된 데이터를 수신했지만 암호화 비밀번호가 설정되어 있지 않습니다. 동기화 설정에서 암호화 비밀번호를 설정하세요.",
@@ -1636,6 +1689,7 @@
         "OVERWRITE_SERVER_FAILED": "서버 데이터 덮어쓰기 실패: {{message}}",
         "PARTIAL_APPLY_FAILURE": "일부 동기화 작업을 적용하지 못했습니다. 데이터가 검증되었습니다.",
         "PERSIST_FAILED": "변경 사항을 저장하지 못했습니다. 상태가 일관되지 않을 수 있습니다 - 다시 로드하세요.",
+        "PERSIST_STORAGE_OFF": "기기 저장 공간이 꺼져 있는 동안에는 변경 사항을 저장할 수 없습니다. 지금 입력한 내용은 앱을 닫으면 사라집니다.",
         "REMOTE_DATA_TOO_OLD": "원격 데이터가 너무 오래되어 처리할 수 없습니다. 원격 앱을 업데이트하세요.",
         "REMOTE_NOT_ENCRYPTED": "동기화된 데이터가 암호화되지 않았으나, 이 기기에서는 암호화가 활성화되어 있어 연결이 거부되었습니다. 다른 기기에서 암호화를 해제했다면, 이 기기의 동기화 설정에서도 암호화를 비활성화해야 계속 진행할 수 있습니다.",
         "REPLAY_LOCAL_OPS_FAILED": "가져오기 후 로컬 작업을 재생하지 못했습니다. 최근 변경 사항 중 일부가 손실되었을 수 있습니다. 데이터가 검증되었습니다.",
@@ -1643,10 +1697,12 @@
         "RESTORE_ERROR": "데이터를 복원하지 못했습니다",
         "RESTORE_SUCCESS": "데이터가 복원되었습니다",
         "SERVER_MIGRATION_VALIDATION_FAILED": "서버로 데이터를 마이그레이션할 수 없습니다 - 로컬 데이터 검증 실패. 백업을 가져와 보세요.",
+        "SERVER_STORAGE_FULL": "동기화 저장 공간이 가득 찼습니다. 이 기기의 변경 사항은 저장되지만 더 이상 동기화되지 않습니다. 공간을 비우면 이 기기의 모든 내용이 유지되고 서버의 이전 동기화 기록이 삭제됩니다.",
         "SPLIT_FORMAT_ENABLE_SETTING": "이 동기화 폴더가 분할 파일 형식으로 업그레이드되었습니다. 계속하려면 동기화 설정에서 정밀 동기화를 켜세요.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "저장 공간이 부족했습니다. 오래된 데이터가 정리되었습니다.",
         "SUCCESS_DOWNLOAD": "원격에서 동기화된 데이터",
         "SUCCESS_VIA_BUTTON": "데이터가 성공적으로 동기화되었습니다.",
+        "SYNC_BEFORE_CLOSE_FAILED": "종료 전 동기화에 실패했습니다. 변경 사항은 이 기기에 저장되었으며, 다음에 앱을 열 때 동기화를 다시 시도합니다.",
         "SYNC_DATA_RECOVERED_FROM_BACKUP": "기본 파일을 읽을 수 없어 백업에서 동기화 데이터를 복구했습니다.",
         "SYNC_VALIDATION_FAILED": "동기화 후 상태 검증에 실패했습니다. 일부 데이터가 일관되지 않을 수 있습니다.",
         "TIMEOUT_ERROR": "동기화 작업 시간 초과. {{suggestion}}",
@@ -1706,7 +1762,6 @@
         "PLACEHOLDER": "+ 태그 추가"
       },
       "FORM_BASIC": {
-        "D_COLOR": "설정하지 않으면 테마의 기본 색상이 사용됩니다.",
         "L_COLOR": "색상 (정의되지 않은 기본 테마 색상이 사용 된 경우)",
         "L_ICON": "아이콘",
         "L_TITLE": "태그 이름",
@@ -1768,6 +1823,7 @@
         "TOOLTIP_CLEAR_DATE": "날짜 지우기",
         "TOOLTIP_CLEAR_DEADLINE": "마감일 지우기",
         "TOOLTIP_CLEAR_ESTIMATE": "예상 시간 지우기",
+        "TOOLTIP_CLEAR_PRIORITY": "우선순위 지우기",
         "TOOLTIP_CLEAR_REPEAT": "반복 설정 지우기",
         "TOOLTIP_CLEAR_TAGS": "태그 지우기",
         "TOOLTIP_DISABLE_SEARCH": "이슈 검색 비활성화 (Ctrl+1)",
@@ -1798,6 +1854,7 @@
         "LOCAL_ATTACHMENTS": "로컬 첨부파일",
         "NOTES": "노트",
         "PARENT": "부모",
+        "PROJECT": "프로젝트",
         "REMINDER": "알림",
         "REPEAT": "반복",
         "SCHEDULE_TASK": "작업 예약",
@@ -1821,6 +1878,7 @@
         "CHECKLIST_PROGRESS": "체크리스트: {{total}}개 중 {{done}}개 완료",
         "CLEAR_ESTIMATE": "예상 시간 지우기",
         "CONVERT_TO_PARENT_TASK": "상위 작업으로 변환 작업",
+        "COPY_TASK_LINK": "작업 링크 복사",
         "CUSTOM_ESTIMATE": "사용자 지정…",
         "DELETE": "작업 삭제",
         "DELETE_REPEAT_INSTANCE": "반복되는 작업 인스턴스 삭제",
@@ -1830,9 +1888,11 @@
         "EDIT_SCHEDULED": "일정 변경",
         "ESTIMATE": "예상 시간",
         "FOCUS_SESSION": "포커스 세션 시작",
+        "INDENT": "위 작업 아래에 중첩",
         "MARK_DONE": "완료로 표시",
         "MARK_UNDONE": "미완료로 표시",
         "MARK_WONT_DO": "안 함",
+        "MORE": "더보기",
         "MOVE_TO_BACKLOG": "백 로그로 이동",
         "MOVE_TO_BOTTOM": "맨 아래로 이동",
         "MOVE_TO_OTHER_PROJECT": "다른 프로젝트로 이동",
@@ -1846,6 +1906,7 @@
         "OPEN_ATTACH": "파일 또는 링크 첨부",
         "OPEN_ISSUE": "새 브라우저 탭에서 이슈 열기",
         "OPEN_TIME": "시간 예측 / 소요 시간 추가",
+        "OUTDENT": "중첩 그룹에서 꺼내기",
         "REMOVE_DEADLINE": "마감일 제거",
         "REMOVE_FROM_MY_DAY": "내 날에서 제거",
         "REORDER": "순서 변경",
@@ -1869,6 +1930,7 @@
       "D_CONFIRM_DELETE": {
         "MSG": "작업 \"{{title}}\"을(를) 삭제하시겠습니까?",
         "MSG_PLAINSPACE": "작업 \"{{title}}\"을(를) 삭제하시겠습니까? Plainspace에서도 스페이스의 모든 사람에게서 삭제됩니다.",
+        "MSG_REPEAT_INSTANCE": "반복 작업 \"{{title}}\"의 이 사본만 삭제할까요? 반복 작업 자체는 유지됩니다. 일시정지하거나 중지하려면 작업 일정을 열고 반복을 선택하세요.",
         "OK": "삭제"
       },
       "D_CONFIRM_SHORT_SYNTAX_NEW_TAG": {
@@ -1924,7 +1986,9 @@
         "DEADLINE_REMINDER": "마감일 알림",
         "DEADLINE_SECTION": "마감일",
         "DELETE": "작업 삭제",
+        "DISMISS_ALL_REMINDERS": "모든 알림 닫기",
         "DISMISS_ALL_REMINDERS_KEEP_TODAY": "모든 알림 해제 (오늘에 유지)",
+        "DISMISS_REMINDER": "알림 닫기",
         "DISMISS_REMINDER_KEEP_TODAY": "알림 해제 (오늘에 유지)",
         "KEEP_IN_TODAY": "오늘에 유지",
         "DUE_SECTION": "예정",
@@ -1951,6 +2015,7 @@
         "QA_TODAY": "오늘 예약하기",
         "QA_TOMORROW": "내일 일정",
         "REMIND_AT": "에 알림",
+        "REMINDER_FOR_THIS_OCCURRENCE": "이번 발생에 대한 알림",
         "REPEAT": "반복",
         "RO_1D": "시작 1일 전",
         "RO_1H": "시작 1 시간 전",
@@ -2085,9 +2150,12 @@
         "FOUND_RESTORE_FROM_ARCHIVE": "보관함의 이슈와 관련된 복원된 작업 <strong>{{title}}</strong> ",
         "GO_TO_TASK": "작업으로 이동",
         "INPUT_TOO_LONG_VIA_APP_URI": "작업 제목 또는 노트가 너무 깁니다",
+        "INDENT_DEPTH": "작업은 최대 세 단계까지 중첩할 수 있습니다",
+        "INDENT_FIRST": "중첩할 수 있는 위 하위 작업이 없습니다",
         "MOVED_TO_ARCHIVE": " {{nr}} 작업을 보관으로 이동했습니다.",
         "MOVED_TO_PROJECT": "작업 \"{{taskTitle}}\"를 프로젝트 \"{{projectTitle}}\"로 이동했습니다.",
         "NOT_FOUND_VIA_APP_URI": "일치하는 작업을 찾을 수 없습니다: \"{{title}}\"",
+        "OUTDENT_NOT_NESTED": "이 작업은 다른 하위 작업 아래에 중첩되어 있지 않습니다",
         "PROJECT_NOT_FOUND_VIA_APP_URI": "프로젝트를 찾을 수 없어 \"{{title}}\" 작업을 추가하지 않았습니다",
         "REMINDER_ADDED": "<strong>\"{{title}}\"</strong> 작업을 <strong>{{date}}</strong>에 예약했습니다.",
         "REMINDER_DELETED": "할 일 목록 삭제",
@@ -2178,6 +2246,7 @@
         "RULE_KEEPS_EVERY_COPY": "모든 사본 유지",
         "RULE_ONLY_LATEST": "최신 사본만 유지",
         "RULE_PAUSED": "일시 중지됨, 다시 시작할 때까지 새 사본 없음",
+        "RULE_PAUSED_UNTIL": "일시정지됨, {{date}}부터 새 사본 생성",
         "RULE_WAITS": "완료될 때까지 대기",
         "RULE_WEEKLY_ON": "매주 {{daysStr}}",
         "RULE_WITH_POLICY": "{{ruleStr}} · {{policyStr}}",
@@ -2185,6 +2254,12 @@
         "TIME_SPENT_THIS_MONTH": "이번 달",
         "TIME_SPENT_THIS_WEEK": "이번 주",
         "TIME_SPENT_TOTAL": "전체"
+      },
+      "D_PAUSE_ALL": {
+        "MSG": "선택한 날 전에는 반복 작업의 사본이 추가되지 않습니다. 이미 일시정지된 반복 작업은 그대로 유지됩니다.",
+        "OK": "일시정지",
+        "RESUME_ON": "재개일",
+        "TITLE": "모든 반복 작업 일시정지"
       },
       "F": {
         "C_DAY": "일",
@@ -2196,6 +2271,8 @@
         "C_YEAR": "연도",
         "C_YEARS": "년",
         "DEFAULT_ESTIMATE": "기본 견적",
+        "DEADLINE_OFFSET_DAYS": "마감일(각 발생 후 일수)",
+        "DEADLINE_OFFSET_DAYS_DESCRIPTION": "비워 두면 마감일이 없습니다. 0 = 같은 날 마감.",
         "DISABLE_AUTO_UPDATE_SUBTASKS": "하위 작업 자동 업데이트 비활성화",
         "DISABLE_AUTO_UPDATE_SUBTASKS_DESCRIPTION": "최신 인스턴스가 변경될 때 상속된 하위 작업을 자동으로 업데이트하지 않습니다",
         "FALL_BEHIND": "밀린 경우",
@@ -2251,6 +2328,8 @@
         "REPEAT_ON": "반복 요일",
         "REPEAT_UNTIL_DAY": "종료일 (선택 사항)",
         "REPEAT_UNTIL_DAY_DESCRIPTION": "마지막 날도 포함됩니다.",
+        "RESUME_ON_DAY": "재개일(선택 사항)",
+        "RESUME_ON_DAY_DESCRIPTION": "이 날 전에는 사본이 추가되지 않습니다. 비워 두면 수동으로 재개합니다.",
         "SATURDAY": "토요일",
         "SCHEDULE_TYPE_LABEL": "일정 유형",
         "SKIP_OVERDUE": "지연된 인스턴스 건너뛰기",
@@ -2269,7 +2348,17 @@
         "WEEKDAY": "요일",
         "WEEKDAY_REQUIRED": "요일을 하나 이상 선택하세요"
       },
-      "SNACK_REPEAT_DIALOG_FAIL": "반복 설정 대화상자를 열 수 없습니다. 작업 메뉴에서 설정할 수 있습니다."
+      "PAUSE": "일시정지",
+      "PAUSE_ALL": "모두 일시정지",
+      "PREVIEW_HINT": "반복 작업 미리보기: 이동할 수 없습니다. 이 날짜만 이동하려면 클릭한 뒤 \"별도 작업\"을 선택하세요.",
+      "RESUME": "재개",
+      "RESUMES_ON": "{{date}}에 재개",
+      "SNACK_REPEAT_DIALOG_FAIL": "반복 설정 대화상자를 열 수 없습니다. 작업 메뉴에서 설정할 수 있습니다.",
+      "SNACK_REMINDER_THIS_OCCURRENCE": "이번 발생에만 {{reminder}} 알림이 있습니다",
+      "SNACK_TAGS_THIS_OCCURRENCE": "이번 발생만 변경됨: {{tags}}",
+      "SNACK_TIME_REMINDER_THIS_OCCURRENCE": "이번 발생만 {{time}}(으)로 설정되고 {{reminder}} 알림이 있습니다",
+      "SNACK_TIME_THIS_OCCURRENCE": "이번 발생만 {{time}}(으)로 설정됨",
+      "SNACK_USE_FROM_NOW_ON": "지금부터 사용"
     },
     "TASK_VIEW": {
       "CUSTOMIZER": {
@@ -2297,6 +2386,8 @@
         "GROUP_DEADLINE": "마감일",
         "GROUP_DEADLINE_NONE": "마감일 없음",
         "GROUP_DEFAULT": "그룹 없음",
+        "GROUP_PRIORITY": "우선순위",
+        "GROUP_PRIORITY_NONE": "우선순위 없음",
         "GROUP_PROJECT": "프로젝트",
         "GROUP_SCHEDULED_DATE": "예정일",
         "GROUP_TAG": "태그",
@@ -2399,6 +2490,9 @@
       "PLAY_BTN": {
         "TOOLTIP": "{{device}}에서 추적 중 – 여기서 시작하면 넘겨받습니다"
       },
+      "D": {
+        "CONTINUE_HERE": "여기에서 계속"
+      },
       "B": {
         "MOVED_TO": "추적이 {{device}}(으)로 이동했습니다 – 여기서 “{{title}}”을(를) 중지했습니다"
       },
@@ -2410,19 +2504,18 @@
     },
     "WORKLOG": {
       "CMP": {
-        "DAYS_WORKED": "작업한 일수:",
+        "DAYS_WORKED_NR": "작업한 날 {{nr}}일",
+        "DAYS_WORKED_ONE": "작업한 날 1일",
         "EXPORT_DATA": "데이터 내보내기",
-        "MONTH_WORKED": "작업한 개월 수:",
+        "NO_TIME_RECORDED": "아직 기록된 시간이 없습니다. 작업 타이머를 시작하거나 작업에 시간을 수동으로 추가하세요.",
         "REPEATING_TASK": "반복 과제",
         "RESTORE_TASK_FROM_ARCHIVE": "보관함에서 작업 복원",
-        "TASKS": "할 일 목록",
+        "TASKS_NR": "작업 {{nr}}개",
+        "TASKS_ONE": "작업 1개",
         "TOTAL_TIME": "총 소요 시간:",
         "VIEW_TASK_DETAILS": "작업 상세 보기",
         "WEEK_NR": "주 {{nr}}",
-        "WEEK_NR_SHORT": "{{nr}}주",
-        "WEEK_RANGE_TOOLTIP": "{{start}}.–{{end}}., 일수: {{days}}, 시간: {{time}}",
-        "WORKED": "근무한",
-        "WORK_TIMES": "작업 시간"
+        "WEEK_NR_SHORT": "{{nr}}주"
       },
       "D_CONFIRM_RESTORE": " <strong>\"{{title}}\"</strong> 작업을 현재 작업 목록으로 이동 하시겠습니까?",
       "D_EXPORT_TITLE": "작업 로그 내보내기 {{start}}-{{end}}",
@@ -2482,8 +2575,11 @@
       "WARNING_TITLE": "경고"
     },
     "EXPORT_DATA": "데이터 내보내기",
+    "GROUP_BACKUP_RESTORE": "백업 및 복원",
+    "GROUP_FROM_OTHER_APP": "다른 앱에서 가져오기",
     "IMPORT_FROM_FILE": "파일에서 가져오기",
     "IMPORT_FROM_TICKTICK": "TickTick에서 가져오기",
+    "IMPORT_FROM_MS_TODO": "Microsoft To Do에서 가져오기",
     "IMPORT_FROM_TODOIST": "Todoist에서 가져오기",
     "IMPORT_FROM_URL": "URL에서 가져오기",
     "IMPORT_FROM_URL_DIALOG_DESCRIPTION": "가져오려는 Super Productivity 백업 JSON 파일의 전체 URL을 입력하세요.",
@@ -2498,6 +2594,7 @@
     "S_ERR_INVALID_URL": "가져오기 실패: 제공된 URL이 유효하지 않습니다",
     "S_ERR_NETWORK": "가져오기 실패: URL에서 데이터를 가져오는 중 네트워크 오류 발생",
     "S_ERR_TICKTICK_IMPORT_OPEN": "TickTick 가져오기 도구를 열 수 없습니다",
+    "S_ERR_MS_TODO_IMPORT_OPEN": "Microsoft To Do 가져오기 도구를 열 수 없습니다",
     "S_ERR_TODOIST_IMPORT_OPEN": "Todoist 가져오기를 열 수 없습니다",
     "S_IMPORT_FROM_URL_ERR_DECODE": "오류: 가져오기를 위한 URL 매개변수를 디코딩할 수 없습니다. 올바르게 형식화되었는지 확인하십시오.",
     "URL_PLACEHOLDER": "가져올 URL을 입력하세요"
@@ -2513,6 +2610,7 @@
     "COMPLETE": "완료",
     "CONFIRM": "확인",
     "CONTINUE": "계속",
+    "COPY": "복사",
     "DELETE": "삭제",
     "DISCARD": "버리기",
     "DISMISS": "닫기",
@@ -2524,6 +2622,8 @@
     "ENABLED": "사용",
     "EXAMPLE_VAL": "예. 32분",
     "EXTENSION_INFO": "Jira API 및 유휴 시간 처리 기능을 사용하려면 <a target=\"_blank\" href=\"https://chrome.google.com/webstore/detail/super-productivity/ljkbjodfmekklcoibdnhahlaalhihmlb\">Chrome 확장 프로그램을 다운로드</a>하세요. 모바일에서는 작동하지 않습니다. <strong>확장 프로그램이 없으면 이 기능들을 사용할 수 없습니다.</strong>",
+    "HELP": "도움말",
+    "HELP_READ_GUIDE": "전체 가이드 읽기",
     "HIDE": "숨기기",
     "ICON_INP_DESCRIPTION": "모든 utf-8 이모티콘도 지원됩니다!",
     "INBOX_PROJECT_TITLE": "받은 편지함",
@@ -2626,6 +2726,7 @@
       "BROWSER_WARNING": "교차 출처 및 WebView 제한으로 인해 <b>웹 브라우저 또는 Android 앱 버전의 Super Productivity에서는 작동하지 않을 수 있습니다.<br />이 기능을 사용하려면 <a href=\"https://super-productivity.com/download/\">데스크톱 버전을 다운로드하세요</a>!</b>",
       "CAL_COLOR": "캘린더 색상",
       "CAL_PATH": "ICal 소스의 URL",
+      "CAL_NAME": "표시 이름(선택 사항)",
       "CHECK_UPDATES": "X마다 원격 업데이트 확인",
       "DISABLE_FOR_WEB_APP": "웹 애플리케이션 사용 시 비활성화",
       "FILTER_EXCLUDE_REGEX": "정규식과 일치하는 이벤트 제외(선택 사항)",
@@ -2686,6 +2787,7 @@
     },
     "FOCUS_MODE_LOCAL": {
       "HELP": "이 설정은 이 기기에만 적용되며 동기화되지 않습니다.",
+      "L_IS_FOCUS_WINDOW_ON_SESSION_END": "집중 세션이나 휴식이 끝나면 앱 창을 앞으로 가져오기",
       "L_IS_LOOP_BREAK_END_ALARM": "휴식을 종료할 때까지 휴식 종료 소리 반복(이 기기 전용)",
       "L_IS_NOTIFY_ON_SESSION_END": "뽀모도로 세션이나 휴식이 끝나면 브라우저 알림 표시",
       "S_NOTIFICATION_PERMISSION_DENIED": "이 사이트에는 알림이 허용되지 않습니다. 이 옵션을 사용하려면 브라우저에서 알림을 허용하세요.",
@@ -2746,11 +2848,14 @@
       "SYSTEM_SHORTCUTS": "글로벌 단축키 (시스템 전체)",
       "TASK_ADD_ATTACHMENT": "파일 또는 링크 첨부",
       "TASK_ADD_SUB_TASK": "하위 작업 추가",
+      "TASK_ADD_SUB_TASK_UNDER": "포커스된 작업 아래에 하위 작업 추가",
       "TASK_DELETE": "작업 삭제",
       "TASK_DUPLICATE": "작업 복제",
       "TASK_EDIT_TAGS": "태그 편집",
       "TASK_EDIT_TITLE": "제목 수정",
+      "TASK_INDENT": "하위 작업을 위 하위 작업 아래에 중첩",
       "TASK_MOVE_TO_PROJECT": "프로젝트 메뉴로 이동 작업 열기",
+      "TASK_OUTDENT": "중첩된 하위 작업을 그룹에서 꺼내기",
       "TASK_OPEN_CONTEXT_MENU": "작업 상황에 맞는 메뉴 열기",
       "TASK_OPEN_ESTIMATION_DIALOG": "견적 / 소요 시간 수정",
       "TASK_SCHEDULE": "작업 예약",
@@ -2843,6 +2948,7 @@
       "DEFAULT_START_PAGE": "기본 시작 페이지",
       "FIRST_DAY_OF_WEEK": "주의 첫 요일",
       "HELP": "<p><strong>데스크톱 알림이 표시되지 않습니까?</strong> 창의 경우 시스템 > 알림 및 작업을 확인하고 필요한 알림이 활성화되었는지 확인할 수 있습니다.</p>",
+      "IS_AUTO_START_ON_SYSTEM_STARTUP": "시스템 시작 시 시작",
       "IS_CHECK_FOR_UPDATES": "새 버전 자동 확인 (데스크톱만 해당)",
       "IS_CHECK_FOR_UPDATES_HINT": "하루에 한 번 GitHub의 최신 릴리스를 확인하고 새 버전이 있으면 알림을 표시합니다. 표준 웹 요청만 전송되며 개인 데이터는 전송되지 않습니다.",
       "IS_CONFIRM_BEFORE_EXIT": "앱을 종료하기 전에 확인",
@@ -2850,6 +2956,7 @@
       "IS_DARK_MODE": "다크 모드",
       "IS_DISABLE_ANIMATIONS": "모든 애니메이션 비활성화",
       "IS_DISABLE_CELEBRATION": "일일 요약에서 축하 비활성화",
+      "IS_HIDE_NAV_TASK_COUNT": "사이드바에서 작업 수 배지 숨기기",
       "IS_LOCAL_REST_API_ENABLED": "로컬 REST API 활성화(데스크톱 전용)",
       "IS_LOCAL_REST_API_ENABLED_HINT": "로컬 스크립트가 http://127.0.0.1:3876을 통해 실행 중인 앱을 제어할 수 있게 합니다. 이 컴퓨터에서 실행 중인 모든 애플리케이션이 작업을 읽고 수정할 수 있습니다.",
       "LOCAL_REST_API_TOKEN": "액세스 토큰",
@@ -2867,6 +2974,7 @@
       "ASSISTANT_ACCESS_SCOPE_READ": "작업 읽기: 제목, 상태, 날짜, 프로젝트 및 태그",
       "ASSISTANT_ACCESS_SCOPE_READ_NOTES": "작업 노트도 읽기",
       "ASSISTANT_ACCESS_SCOPE_CAPTURE": "받은 편지함에 새 작업 추가",
+      "ASSISTANT_ACCESS_SCOPE_TRACK": "시간 추적 시작, 전환 및 중지",
       "ASSISTANT_ACCESS_KEY": "액세스 키",
       "ASSISTANT_ACCESS_KEY_GENERATE": "액세스 키 생성",
       "ASSISTANT_ACCESS_KEY_REPLACE": "액세스 키 교체",
@@ -3125,7 +3233,6 @@
     "SETTINGS": "설정",
     "SHARE_TASK_LIST_MARKDOWN": "작업 목록 공유",
     "SHOW_TRACKED_TASK": "추적 중인 작업 표시",
-    "SIDE_PANEL_MENU": "사이드 패널 메뉴",
     "SYNC_STATE": {
       "ERROR": "동기화 문제 — 클릭하여 다시 시도",
       "IN_SYNC": "동기화됨 — 클릭하여 지금 동기화",
@@ -3142,7 +3249,8 @@
     "TOGGLE_TRACK_TIME": "추적 시작 / 중지 시간",
     "TRIGGER_SYNC": "수동으로 동기화 트리거",
     "UNPLAN_ALL_TASKS": "모든 작업 일정 해제",
-    "ARCHIVED_PROJECTS": "보관된 프로젝트"
+    "ARCHIVED_PROJECTS": "보관된 프로젝트",
+    "APPEARANCE": "모양"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "레거시 데이터의 백업을 다운로드하시겠습니까(이전 버전의 Super Productivity와 함께 사용할 수 있음)?",
@@ -3176,6 +3284,7 @@
       "NO_THANKS": "괜찮아요",
       "SHOW_ME_MORE": "더 보기 ›",
       "TASK_SWIPE_LEFT_TOUCH": "추가 작업을 보려면 작업을 왼쪽으로 스와이프하세요",
+      "OR_IMPORT": "또는 다른 앱에서 가져오기",
       "OR_PRESS": "또는",
       "SKIP_ARIA": "힌트 닫기"
     },
@@ -3236,20 +3345,24 @@
     "ROUND_UP_30M": "모든 작업을 30분으로 올림",
     "SAVE_AND_GO_HOME": "오늘 하루를 마무리하기",
     "SAVE_AND_GO_HOME_TOOLTIP": "완료된 모든 작업을 보관함(작업 로그)로 옮기고 선택적으로 모든 데이터를 동기화하고 앱을 닫습니다.",
+    "SEE_WEEK_IN_HISTORY": "기록에서 이번 주 보기",
     "START_END": "시작 - 끝",
     "SUMMARY_FOR": " {{dayStr}}의 일일 요약",
     "TASKS_COMPLETED": "완료된 작업",
     "THIS_WEEK": "이번 주",
     "TIME_SPENT_AND_ESTIMATE_LABEL": "소요 시간 / 예상",
     "TIME_SPENT_ESTIMATE_TITLE": "소요 시간: 오늘 보낸 총 시간. 보관된 작업은 포함되지 않습니다. - 예상 시간: 오늘 작업한 작업에 대한 예상 시간에서 다른 날에 이미 소비한 시간을 뺀 시간입니다.",
-    "TIME_SPENT_TODAY_BY_TAG": "태그별로 오늘 보낸 시간",
-    "WEEK": "주"
+    "TIME_SPENT_TODAY_BY_TAG": "태그별로 오늘 보낸 시간"
   },
   "PLAINSPACE": {
+    "ADD_UNASSIGNED_TASK": "담당자 없는 작업 추가",
     "CLAIM": "내가 맡기",
-    "CLAIM_FAILED": "이 작업을 맡을 수 없습니다. 다른 사람이 방금 맡았거나 오프라인 상태일 수 있습니다.",
+    "CLAIM_ALREADY_TAKEN": "다른 사람이 이미 이 작업을 맡았습니다.",
+    "CLAIM_IMPORT_FAILED": "Plainspace에서 작업을 맡았습니다. Super Productivity가 목록에 추가할 수 없었습니다.",
     "CLAIM_POOL_TITLE": "맡을 수 있는 작업",
+    "CLAIM_REQUEST_FAILED": "이 작업을 맡을 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "CLAIM_SUCCESS": "작업을 맡아 목록에 추가했습니다.",
+    "CLAIM_UNAVAILABLE": "이 작업은 더 이상 맡을 수 없습니다.",
     "CONNECT": {
       "ALREADY_CONNECTED": "{{email}}에는 이미 다른 앱이나 기기에서 활성화된 Plainspace 키가 있습니다.",
       "BACK": "뒤로",
@@ -3357,7 +3470,23 @@
       "ERR_TITLE_TOO_LONG": "Plainspace의 제목은 최대 500자입니다.",
       "NOT_IN_LIST": "더 이상 Plainspace 목록에 없습니다. 다시 할당되었거나 삭제되었거나 스페이스에 대한 액세스 권한을 잃었습니다. 여기에는 남아 있지만 더 이상 동기화되지 않습니다.",
       "SERVER_TOO_OLD": "이 Plainspace 서버는 오래되어 제목과 시간을 동기화할 수 없습니다. 완료 상태는 계속 동기화되며, 제목과 시간은 서버가 업데이트되면 동기화됩니다."
-    }
+    },
+    "EVERYONE": "모든 사람",
+    "LOCAL_COPY": "로컬 사본",
+    "YOU": "나",
+    "NO_OPEN_TASKS": "이 프로젝트에 열린 작업이 없습니다.",
+    "NO_OPEN_TASKS_MINE": "이 프로젝트에 내 열린 작업이 없습니다.",
+    "ONLY_MINE": "내 작업만",
+    "SPACE_GONE": {
+      "ACTION": "링크 제거",
+      "MSG": "Plainspace에서 이 스페이스를 더 이상 찾을 수 없습니다. 삭제되었거나 더 이상 접근 권한이 없을 수 있습니다. 링크를 제거하면 작업을 내 작업으로 유지할 수 있습니다."
+    },
+    "TEAM_LOADING": "팀 작업 불러오는 중…",
+    "TEAM_OVERVIEW": "팀 개요",
+    "TEAM_SAVE_FAILED": "Plainspace에 이 작업을 저장할 수 없습니다. 다시 시도하기 전에 공유 목록을 확인하세요.",
+    "TEAM_TASKS": "Plainspace 작업",
+    "TEAM_UNAVAILABLE": "현재 팀 담당 기능을 사용할 수 없습니다.",
+    "UNASSIGNED": "담당자 없음"
   },
   "PLUGINS": {
     "ACTION_TYPE_NOT_ALLOWED": "액션 유형 \"{{type}}\"은(는) 허용되지 않습니다",
@@ -3365,7 +3494,6 @@
     "AUTHORED_BY": "작성자: {{author}}",
     "CANNOT_DELETE_INBOX": "받은 편지함 프로젝트는 삭제할 수 없습니다",
     "CANNOT_NEST_SUBTASKS": "하위 작업을 중첩할 수 없습니다. 선택한 상위 작업이 이미 다른 작업의 하위 작업입니다",
-    "CHOOSE_PLUGIN_FILE": "플러그인 파일 선택",
     "CODE_TOO_LARGE": "플러그인 코드가 너무 큽니다 (최대 {{maxSize}}MB)",
     "CONFIGURATION": "설정",
     "CONFIGURE": "구성",
@@ -3394,6 +3522,7 @@
     "ICON_TOO_LARGE": "플러그인 아이콘이 너무 큽니다(최대 {{maxSize}}KB)",
     "INDEX_HTML_NOT_LOADED": "플러그인 index.html이 로드되지 않았습니다",
     "INDEX_HTML_TOO_LARGE": "플러그인 index.html이 너무 큽니다(최대 {{maxSize}}KB)",
+    "INSTALL_FROM_FILE": "파일에서 설치",
     "INSTALL_PLUGIN": "플러그인 설치",
     "INSTALLING": "설치 중...",
     "LANGUAGES": "언어:",
@@ -3428,6 +3557,7 @@
     "PLUGIN_INSTALLED": "플러그인 \"{{name}}\"을(를) 설치했습니다",
     "PLUGIN_JS_NOT_FOUND": "ZIP 파일에서 플러그인 JavaScript 파일(plugin.js)을 찾을 수 없습니다",
     "PROJECT_DOES_NOT_EXIST": "프로젝트가 존재하지 않습니다",
+    "PROJECT_NAVIGATION_BLOCKED": "지금은 프로젝트를 열 수 없습니다",
     "PROJECT_NOT_FOUND": "프로젝트 \"{{contextId}}\"을(를) 찾을 수 없습니다",
     "RECOMMENDATION": "신뢰할 수 있는 출처의 플러그인만 설치하고 가능하면 코드를 검토하세요. 새 플러그인을 설치하기 전에 항상 데이터를 백업하세요!",
     "REMOVE": "제거하다",
@@ -3449,7 +3579,6 @@
     "TYPE": "유형: {{type}}",
     "UNABLE_TO_PERSIST_DATA": "플러그인 저장소에 데이터를 저장할 수 없습니다",
     "UNKNOWN_ERROR": "알 수 없는 오류가 발생했습니다",
-    "UPLOAD_PLUGIN_INSTRUCTION": "플러그인 ZIP 파일을 업로드하여 설치합니다:",
     "BUILD_YOUR_OWN": "직접 만들어 보시겠습니까?",
     "BUILD_YOUR_OWN_LINK": "플러그인 가이드 읽기",
     "BUILD_WITH_AI": "AI로 만들기",
@@ -3488,9 +3617,6 @@
     "VALIDATION_FAILED": "유효성 검사 실패: {{errors}}",
     "NODE_EXECUTION_BRIDGE_UNAVAILABLE": "Node.js 실행 브리지에 연결할 수 없습니다. 플러그인을 비활성화한 후 다시 활성화해 보세요.",
     "PLUGIN_LOAD_FAILED": "플러그인 \"{{pluginName}}\"을(를) 불러오지 못했습니다: {{error}}",
-    "INTRO": "플러그인은 샌드박스 없이 앱 내부에서 실행됩니다. 기본 제공 플러그인은 Super Productivity 팀이 관리하지만, 업로드한 플러그인은 검토되지 않으며 모든 데이터에 액세스할 수 있으므로 신뢰할 수 있는 것만 설치하세요.",
-    "THIRD_PARTY": "타사",
-    "DETAILS": "세부 정보",
     "COMMUNITY_PLUGINS": "커뮤니티 플러그인",
     "COMMUNITY_WARNING": "커뮤니티 플러그인은 Super Productivity 팀의 검토를 받지 않았습니다. 설치에 따른 위험은 사용자에게 있습니다.",
     "COMMUNITY_GET_LISTED": "내 플러그인을 여기에 표시하기",
@@ -3502,9 +3628,10 @@
     "COMMUNITY_DOWNLOAD_TOO_LARGE": "\"{{name}}\"의 다운로드가 {{maxSize}}MB보다 커서 설치되지 않았습니다.",
     "COMMUNITY_HASH_MISMATCH": "\"{{name}}\"의 다운로드가 목록의 버전과 일치하지 않아 설치되지 않았습니다.",
     "COMMUNITY_MANIFEST_MISMATCH": "\"{{name}}\"의 다운로드가 목록에 있는 플러그인 버전이 아니어서 설치되지 않았습니다.",
+    "TAB_FEATURES": "기능",
+    "TAB_COMMUNITY": "커뮤니티",
     "GROUP_UPLOADED": "업로드한 플러그인",
     "GROUP_INTEGRATIONS": "연동",
-    "GROUP_OTHER": "기타 플러그인",
     "DECLARED_ACCESS": "확인된 권한",
     "CAN_RUN_SYSTEM_COMMANDS": "시스템 명령 실행 및 파일 액세스 (데스크탑 앱만 해당)",
     "CAN_REQUEST_HOSTS": "{{hosts}}(으)로 플러그인 API 요청 보내기",
@@ -3610,6 +3737,7 @@
     "E_REQUIRED": "이 입력란은 필수 항목입니다."
   },
   "WW": {
+    "ADD_FIRST_TASK": "첫 작업 추가",
     "ADD_MORE": "더 추가하기",
     "ADD_SECTION_TITLE": "섹션 추가",
     "SECTION_OPTIONS": "섹션 옵션",
@@ -3618,13 +3746,16 @@
     "EMPTY_HINT_INBOX": "프로젝트가 없는 작업은 보통 여기로 옵니다. 어디에 속하는지 알게 되면 프로젝트로 옮기세요.",
     "EMPTY_HINT_PROJECT": "여기에 추가한 작업은 이 프로젝트에 속합니다.",
     "EMPTY_HINT_TAG": "이 태그가 있는 작업이 여기에 표시됩니다. 여기에 추가한 작업에는 자동으로 이 태그가 지정됩니다.",
-    "EMPTY_HINT_TODAY": "오늘에는 오늘 할 계획인 작업이 표시됩니다. 여기에 작업을 추가하거나 받은 편지함 또는 플래너에서 계획하세요.",
+    "EMPTY_PROJECT_TITLE": "첫 단계는 무엇인가요?",
+    "EMPTY_TODAY_HINT": "한 가지부터 시작하세요. 나중에 언제든 더 추가할 수 있습니다.",
+    "EMPTY_TODAY_TITLE": "오늘 무엇을 완료하고 싶으신가요?",
     "ESTIMATE_REMAINING": "예상 남은 시간:",
     "FINISH_DAY": "하루 마무리",
     "FINISH_DAY_TOOLTIP": "하루를 평가하고, 완료된 모든 작업을 보관함으로 옮기거나(선택 사항) 다음 날을 계획하세요.",
     "LATER_TODAY": "오늘 나중에",
     "MOVE_DONE_TO_ARCHIVE": "보관으로 이동 완료",
     "NO_DONE_TASKS": "현재 완료된 작업이 없습니다",
+    "NO_INBOX_TASKS": "받은 편지함이 비어 있습니다",
     "NO_PLANNED_TASK_ALL_DONE": "모든 작업 완료",
     "NO_PLANNED_TASKS": "계획된 작업 없음",
     "NO_TASKS_IN_MAIN_LIST": "모든 작업이 섹션으로 정리되어 있습니다",
