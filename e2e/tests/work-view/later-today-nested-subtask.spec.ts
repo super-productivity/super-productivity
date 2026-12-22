@@ -2,6 +2,7 @@ import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { WorkViewPage } from '../../pages/work-view.page';
 import { TaskPage } from '../../pages/task.page';
+import { rowOf } from '../../utils/nested-subtask-sync';
 import { scheduleToday } from '../../utils/schedule-task-helper';
 
 // Nested subtasks plan §9 item 3: on Today, a family whose root is not in
@@ -38,7 +39,8 @@ const setUpFamily = async (
   await workViewPage.addSubTask(root, `${prefix}-Child`);
   const subTasks = taskPage.getSubTasks(root);
   const middle = subTasks.filter({ hasText: `${prefix}-Middle` }).first();
-  const child = subTasks.filter({ hasText: `${prefix}-Child` }).last();
+  // Nesting leaves the old row behind until it has animated out; rowOf skips it.
+  const child = rowOf({ page: root.page() }, `${prefix}-Child`);
 
   await child.focus();
   await child.press(INDENT);
