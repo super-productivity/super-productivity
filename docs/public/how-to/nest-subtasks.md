@@ -84,6 +84,6 @@ If the filter hides that subtask, its nested subtasks are hidden too, even those
 ## Related
 
 - [Manage subtasks](https://super-productivity.com/docs/how-to/manage-subtasks/) — add, reorder, move and convert subtasks
-- [Subtasks](https://super-productivity.com/docs/concepts/subtasks/) — how subtasks relate to their main task
+- [Subtasks](https://super-productivity.com/docs/explanation/subtasks/) — how subtasks relate to their main task
 - [Keyboard shortcuts](https://super-productivity.com/docs/reference/keyboard-shortcuts/) — every default key
 - [Set up personal to-do lists](set-up-personal-to-do-lists.md) — lists that use subtasks
