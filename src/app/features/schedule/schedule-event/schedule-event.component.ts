@@ -752,8 +752,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
   private _getEstimateAfterResize(t: TaskCopy, timeChangeInMs: number): number {
     const timeLeft = this._getTimeLeftTheBlockShows(t);
-    // Rows the grid gives the time left, as mapScheduleDaysToScheduleEvents
-    // counts them: whole minutes, rounded to rows.
+    // Rows the time left fills: whole minutes, rounded to rows. The grid rounds a
+    // block's end rather than its length (mapScheduleDaysToScheduleEvents), but
+    // with less than half a row left it draws the block one row tall either way.
     const timeLeftRows = Math.round((Math.floor(timeLeft / 60000) * FH) / 60);
     if (timeLeftRows >= 1) {
       return Math.max(
