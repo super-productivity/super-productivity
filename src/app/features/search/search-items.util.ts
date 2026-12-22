@@ -9,7 +9,7 @@ import {
   RecentlyDeletedEntry,
 } from '../tasks/recently-deleted/recently-deleted.util';
 import { Log } from '../../core/log';
-import { normalizeSearchText } from './search-match.util';
+import { normalizeSearchText, stripMarkdownLineMarks } from './search-match.util';
 import { SearchItem } from './search.model';
 import { getNestTarget } from '../../util/nested-task';
 
@@ -174,7 +174,7 @@ export const mapNotesToSearchItems = (
 
   return notes.map((note) => {
     const content = note.content || '';
-    const title = content.split('\n')[0] || 'Note';
+    const title = stripMarkdownLineMarks(content.split('\n')[0]).trim() || 'Note';
     const project = note.projectId ? projectMap.get(note.projectId) : undefined;
     const ctx: Tag | Project = note.projectId ? project || FALLBACK_CTX : TODAY_TAG;
     return {
