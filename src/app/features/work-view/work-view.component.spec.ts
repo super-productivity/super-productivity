@@ -856,8 +856,20 @@ describe('WorkViewComponent', () => {
         undone: [buildTask('new')],
         createdTask: { projectId: 'ctx' },
       });
-      await cmp.addToSection(target, addEvent(false));
+      await cmp.addToSection(target, { ...addEvent(false), isNewTask: false });
       expect(addSpy).toHaveBeenCalledOnceWith('s1', 'new', null, 's2');
+    });
+
+    it('keeps a new task in the section its title named', async () => {
+      // "/s2" typed into the add bar of s1: the bar has already filed it in s2
+      const target = buildSection('s1', []);
+      const { cmp, addSpy } = await setup({
+        sections: [target, buildSection('s2', ['new'])],
+        undone: [buildTask('new')],
+        createdTask: { projectId: 'ctx' },
+      });
+      await cmp.addToSection(target, addEvent(false));
+      expect(addSpy).not.toHaveBeenCalled();
     });
 
     it('does nothing when the task is already in that section', async () => {

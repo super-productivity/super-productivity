@@ -773,7 +773,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   /** Moves the task the section's add bar created (or picked) into the section. */
   async addToSection(
     section: Section,
-    { taskId, isAddToBottom }: TaskAddEvent,
+    { taskId, isAddToBottom, isNewTask }: TaskAddEvent,
   ): Promise<void> {
     const sectionId = section.id;
     // The bar's chips (project, date, backlog toggle) can send the task out of
@@ -783,7 +783,9 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     }
     const sourceSectionId =
       this.sections().find((s) => s.taskIds.includes(taskId))?.id ?? null;
-    if (sourceSectionId === sectionId) {
+    // A new task is only in a section already if its title named one ("/Section"):
+    // what the user typed wins over the header the bar was opened from.
+    if (sourceSectionId === sectionId || (isNewTask && sourceSectionId)) {
       return;
     }
     const sectionTasks = this.undoneTasksBySection().dict[sectionId] ?? [];
