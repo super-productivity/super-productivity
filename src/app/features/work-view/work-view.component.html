@@ -314,6 +314,22 @@
                       }}
                     </button>
                   </div>
+                  @if (isAwaitingFirstTask()) {
+                    <div class="first-task-options">
+                      @if (addTaskShortcut(); as shortcut) {
+                        <span>
+                          {{ T.ONBOARDING.HINTS.OR_PRESS | translate }}
+                          <kbd>{{ shortcut }}</kbd>
+                        </span>
+                      }
+                      <button
+                        type="button"
+                        (click)="onboardingHintService.openImport()"
+                      >
+                        {{ T.ONBOARDING.HINTS.OR_IMPORT | translate }}
+                      </button>
+                    </div>
+                  }
                 } @else {
                   <!-- "No tasks planned" would contradict the tasks listed below it. -->
                   @if (isAllDone || !isTodayContinuedBelow()) {

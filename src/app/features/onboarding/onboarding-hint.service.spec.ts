@@ -197,15 +197,14 @@ describe('OnboardingHintService', () => {
   });
 
   describe('first task', () => {
-    it('points at + for a new user and hides while the composer is open', () => {
+    it('is awaited without a tip: the first screen asks for it', () => {
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
-
-      isShowAddTaskBar.set(true);
+      expect(service.isAwaitingFirstTask()).toBeTrue();
       expect(service.currentStep()).toBeNull();
 
-      isShowAddTaskBar.set(false);
-      expect(service.currentStep()).toBe('create-task');
+      addFirstTask();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
+      expect(service.currentStep()).toBe('today-and-inbox');
     });
 
     it('ignores example tasks, repeat instances and unknown task ids', () => {
@@ -216,7 +215,7 @@ describe('OnboardingHintService', () => {
       dispatchAddTask(example, { isExampleTask: true });
       dispatchAddTask(repeated);
       dispatchAddTask(makeTask('missing'));
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
       expect(localStorage.getItem(LS.ONBOARDING_PRESET_DONE)).toBeNull();
     });
 
@@ -233,11 +232,12 @@ describe('OnboardingHintService', () => {
       const service = createService();
       addFirstTask();
       expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_PRESET_DONE)).toBeNull();
 
       dataLoaded$.next(true);
       TestBed.tick();
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
     });
 
     it('never changes feature settings', () => {
@@ -253,22 +253,23 @@ describe('OnboardingHintService', () => {
     it('skips returning users with more than the default projects', () => {
       projects$.next([{ id: 'INBOX_PROJECT' }, { id: 'p1' }, { id: 'p2' }]);
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
 
     it('skips users with sync enabled', () => {
       syncEnabled.set(true);
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(OnboardingHintService.isOnboardingInProgress()).toBeFalse();
     });
 
     it('ends guidance when sync is enabled mid-onboarding', () => {
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
       syncEnabled.set(true);
       TestBed.tick();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(service.currentStep()).toBeNull();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
@@ -276,7 +277,7 @@ describe('OnboardingHintService', () => {
     it('does not start over after the first task was added in an earlier session', () => {
       localStorage.setItem(LS.ONBOARDING_PRESET_DONE, 'true');
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
 
@@ -284,21 +285,21 @@ describe('OnboardingHintService', () => {
       localStorage.removeItem(LS.EXAMPLE_TASKS_CREATED);
       setTasks([makeTask('old-task')]);
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
 
     it('keeps guiding when the only existing tasks are seeded examples', () => {
       setTasks([EXAMPLE_TASK]);
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
     });
 
     it('import link ends guidance and opens Settings → Import/Export', () => {
       const service = createService();
       service.openImport();
 
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(OnboardingHintService.isOnboardingInProgress()).toBeFalse();
       expect(routerNavigate).toHaveBeenCalledWith(['/config'], {
         queryParams: { tab: 5, section: 'IMEX_YEAH' },
@@ -459,7 +460,8 @@ describe('OnboardingHintService', () => {
 
     it('ends guidance when the tour is started from Help meanwhile', () => {
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
+      addFirstTask();
+      expect(service.currentStep()).toBe('today-and-inbox');
       isQuickTourActive.set(true);
       TestBed.tick();
       expect(service.currentStep()).toBeNull();

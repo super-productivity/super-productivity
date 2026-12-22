@@ -518,7 +518,6 @@
         "WORKLOG": "작업 로그"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: 이슈 {{issueKey}}의 상태를 <strong>{{statusName}}</strong>로 설정했습니다.",
         "AUTO_CREATE_FAILED": "이슈 자동 생성 실패: {{errorMsg}}",
         "CONNECTION_FAILED": "연결 실패",
         "CONNECTION_FAILED_WITH_ERROR": "연결 실패: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "원격 이슈가 삭제되었지만 작업 \"{{taskTitle}}\"에 추적된 시간이 있습니다. 그래도 삭제할까요?",
         "TWO_WAY_SYNC_PUSH_FAILED": "양방향 동기화 푸시 실패: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: {{issueTitle}}에 대한 시간 기록이 생성되었습니다",
+        "TRANSITION_SUCCESS": "{{providerName}}: 이슈 {{issueKey}}의 상태를 <strong>{{statusName}}</strong>로 설정했습니다.",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: 시간을 제출했습니다 (이슈: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "또는 그냥 입력하세요",
         "OTHER_DAY": "다른 날",
         "OTHER_TIME": "다른 시간",
-        "PLACEHOLDER_CREATE": "작업 제목 #태그 @16:00 t25m",
+        "PLACEHOLDER_CREATE": "안나에게 전화 #가족 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "기존 작업이나 이슈 추가...",
         "REPEAT_BUTTON": "반복",
         "SEARCH_INFO": "이슈와 기존 작업을 검색하여 여기에 추가",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "+를 클릭하여 첫 번째 작업을 추가하세요",
-      "CREATE_TASK_TOUCH": "+를 탭하여 첫 번째 작업을 추가하세요",
       "DECLINED": "괜찮습니다. 도움말 → 빠른 둘러보기에서 언제든 볼 수 있어요.",
       "INBOX_CHIP": "직접 만든 프로젝트가 없는 작업은 {{inboxIcon}} <b>받은 편지함</b>으로 갑니다. 이 작업은 오늘로 계획되어 있어 여기에도 표시됩니다.",
       "INBOX_CHIP_PHONE": "직접 만든 프로젝트가 없는 작업은 ☰ 아래의 {{inboxIcon}} <b>받은 편지함</b>으로 갑니다. 이 작업은 오늘로 계획되어 있어 여기에도 표시됩니다.",

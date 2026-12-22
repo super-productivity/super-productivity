@@ -518,7 +518,6 @@
         "WORKLOG": "工作日誌"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}：將議題 {{issueKey}} 設定為 <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "自動建立議題失敗：{{errorMsg}}",
         "CONNECTION_FAILED": "連線失敗",
         "CONNECTION_FAILED_WITH_ERROR": "連線失敗：{{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "遠端議題已被刪除，但任務「{{taskTitle}}」已有追蹤時間。仍要刪除嗎？",
         "TWO_WAY_SYNC_PUSH_FAILED": "雙向同步傳送失敗：{{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}：已成功為 {{issueTitle}} 建立時間紀錄",
+        "TRANSITION_SUCCESS": "{{providerName}}：將議題 {{issueKey}} 設定為 <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}：時間已提交（議題：{{nrOfIssues}}）"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "或直接輸入",
         "OTHER_DAY": "其他日期",
         "OTHER_TIME": "其他時間",
-        "PLACEHOLDER_CREATE": "任務標題 #標籤 @16:00 t25m",
+        "PLACEHOLDER_CREATE": "打給媽媽 #家庭 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "新增現有任務或議題...",
         "REPEAT_BUTTON": "重複",
         "SEARCH_INFO": "搜尋議題和現有任務以新增到這裡",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "點擊 + 新增你的第一個任務",
-      "CREATE_TASK_TOUCH": "點按 + 新增你的第一個任務",
       "DECLINED": "沒問題。你隨時可以在說明 → 快速導覽找到它。",
       "INBOX_CHIP": "沒有自己專案的任務會進入{{inboxIcon}} <b>收件匣</b>。這個任務已規劃在今天，所以也會顯示在這裡。",
       "INBOX_CHIP_PHONE": "沒有自己專案的任務會進入 ☰ 底下的{{inboxIcon}} <b>收件匣</b>。這個任務已規劃在今天，所以也會顯示在這裡。",

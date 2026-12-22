@@ -32,11 +32,16 @@
              and on every placeholder change), and each swap resets the caret
              to the end, mangling mid-text typing. Without the attribute the
              directive skips that measurement entirely; the aria-label keeps
-             the accessible name stable while the placeholder is detached. -->
+             the accessible name stable while the placeholder is detached, and
+             the example task is no name for the field. -->
         @let inputPlaceholder =
           isSearchMode()
             ? (T.F.TASK.ADD_TASK_BAR.PLACEHOLDER_SEARCH | translate)
             : (T.F.TASK.ADD_TASK_BAR.PLACEHOLDER_CREATE | translate);
+        @let inputLabel =
+          isSearchMode()
+            ? inputPlaceholder
+            : (T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate);
         <textarea
           #inputEl
           class="main-input"
@@ -45,7 +50,7 @@
           [tabindex]="tabindex()"
           [matAutocomplete]="taskAutoCompleteEl"
           [placeholder]="stateService.inputTxt() ? '' : inputPlaceholder"
-          [attr.aria-label]="inputPlaceholder"
+          [attr.aria-label]="inputLabel"
           cdkTextareaAutosize
           cdkAutosizeMinRows="1"
           cdkAutosizeMaxRows="4"

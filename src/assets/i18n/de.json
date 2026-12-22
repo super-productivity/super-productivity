@@ -518,7 +518,6 @@
         "WORKLOG": "Arbeitsprotokoll"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Das Issue {{issueKey}} wurde auf <strong>{{statusName}}</strong> gesetzt",
         "AUTO_CREATE_FAILED": "Issue konnte nicht automatisch erstellt werden: {{errorMsg}}",
         "CONNECTION_FAILED": "Verbindung fehlgeschlagen",
         "CONNECTION_FAILED_WITH_ERROR": "Verbindung fehlgeschlagen: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Remote-Issue wurde gelöscht, aber Aufgabe \"{{taskTitle}}\" hat erfasste Zeit. Trotzdem löschen?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Senden bei der Zwei-Wege-Synchronisierung fehlgeschlagen: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Zeiteintrag für {{issueTitle}} erfolgreich erstellt",
+        "TRANSITION_SUCCESS": "{{providerName}}: Das Issue {{issueKey}} wurde auf <strong>{{statusName}}</strong> gesetzt",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Zeit übermittelt (Issues: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "oder einfach tippen",
         "OTHER_DAY": "Anderer Tag",
         "OTHER_TIME": "Andere Uhrzeit",
-        "PLACEHOLDER_CREATE": "Ein Aufgabentitel #tag @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Anna anrufen #privat @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Vorhandene Aufgabe oder Issues hinzufügen...",
         "REPEAT_BUTTON": "Wiederholen",
         "SEARCH_INFO": "Issues und bestehende Aufgaben suchen, um sie hier hinzuzufügen",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klicke auf +, um deine erste Aufgabe hinzuzufügen",
-      "CREATE_TASK_TOUCH": "Tippe auf +, um deine erste Aufgabe hinzuzufügen",
       "DECLINED": "Kein Problem. Du findest sie jederzeit unter Hilfe → Kurztour.",
       "INBOX_CHIP": "Aufgaben ohne eigenes Projekt landen im {{inboxIcon}} <b>Eingang</b>. Diese ist für heute geplant und erscheint daher auch hier.",
       "INBOX_CHIP_PHONE": "Aufgaben ohne eigenes Projekt landen im {{inboxIcon}} <b>Eingang</b>, unter ☰. Diese ist für heute geplant und erscheint daher auch hier.",

@@ -518,7 +518,6 @@
         "WORKLOG": "Arbeidslogg"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Sett problem {{issueKey}} til <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatisk opprettelse av sak mislyktes: {{errorMsg}}",
         "CONNECTION_FAILED": "Tilkobling mislyktes",
         "CONNECTION_FAILED_WITH_ERROR": "Tilkoblingen mislyktes: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Den eksterne saken ble slettet, men oppgaven «{{taskTitle}}» har registrert tid. Vil du slette den likevel?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Toveissynkronisering (sending) mislyktes: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Tidsoppføring opprettet for {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Sett problem {{issueKey}} til <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Tid sendt inn (saker: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "eller bare skriv",
         "OTHER_DAY": "Annen dag",
         "OTHER_TIME": "Annet tidspunkt",
-        "PLACEHOLDER_CREATE": "En oppgavetittel #merke @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Ring mor #familie @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Legg til eksisterende oppgave eller saker...",
         "REPEAT_BUTTON": "Gjenta",
         "SEARCH_INFO": "Søk etter saker og eksisterende oppgaver å legge til her",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klikk + for å legge til din første oppgave",
-      "CREATE_TASK_TOUCH": "Trykk + for å legge til din første oppgave",
       "DECLINED": "Ikke noe problem. Du finner den under Hjelp → Hurtigtur når du vil.",
       "INBOX_CHIP": "Oppgaver uten et eget prosjekt havner i {{inboxIcon}} <b>Innboks</b>. Denne er planlagt for i dag, så den vises også her.",
       "INBOX_CHIP_PHONE": "Oppgaver uten et eget prosjekt havner i {{inboxIcon}} <b>Innboks</b>, under ☰. Denne er planlagt for i dag, så den vises også her.",

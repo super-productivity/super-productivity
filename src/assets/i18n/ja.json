@@ -518,7 +518,6 @@
         "WORKLOG": "ワークログ"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}：課題 {{issueKey}} を <strong>{{statusName}}</strong> に設定しました",
         "AUTO_CREATE_FAILED": "課題の自動作成に失敗しました: {{errorMsg}}",
         "CONNECTION_FAILED": "接続に失敗しました",
         "CONNECTION_FAILED_WITH_ERROR": "接続に失敗しました: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "リモート課題は削除されましたが、タスク「{{taskTitle}}」には記録済み時間があります。それでも削除しますか？",
         "TWO_WAY_SYNC_PUSH_FAILED": "双方向同期の送信に失敗しました: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: {{issueTitle}}の時間エントリーを正常に作成しました",
+        "TRANSITION_SUCCESS": "{{providerName}}：課題 {{issueKey}} を <strong>{{statusName}}</strong> に設定しました",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: 時間を送信しました（イシュー: {{nrOfIssues}}）"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "または、そのまま入力",
         "OTHER_DAY": "別の日",
         "OTHER_TIME": "別の時刻",
-        "PLACEHOLDER_CREATE": "タスクのタイトル #タグ @16:00 t25m",
+        "PLACEHOLDER_CREATE": "母に電話 #家族 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "既存のタスクや課題を追加してみましょう...",
         "REPEAT_BUTTON": "繰り返し",
         "SEARCH_INFO": "イシューや既存のタスクを検索してここに追加",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "+をクリックして最初のタスクを追加しましょう",
-      "CREATE_TASK_TOUCH": "+をタップして最初のタスクを追加しましょう",
       "DECLINED": "大丈夫です。ヘルプ → クイックツアーからいつでも見られます。",
       "INBOX_CHIP": "自分のプロジェクトに属さないタスクは {{inboxIcon}} <b>受信トレイ</b> に入ります。このタスクは今日の予定なので、ここにも表示されます。",
       "INBOX_CHIP_PHONE": "自分のプロジェクトに属さないタスクは、☰ の中の {{inboxIcon}} <b>受信トレイ</b> に入ります。このタスクは今日の予定なので、ここにも表示されます。",

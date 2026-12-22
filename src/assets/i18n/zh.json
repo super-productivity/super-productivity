@@ -518,7 +518,6 @@
         "WORKLOG": "工作日志"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: 将问题 {{issueKey}} 设置为 <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "自动创建问题失败：{{errorMsg}}",
         "CONNECTION_FAILED": "连接失败",
         "CONNECTION_FAILED_WITH_ERROR": "连接失败：{{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "远程问题已被删除，但任务“{{taskTitle}}”有已追踪时间。仍要删除吗？",
         "TWO_WAY_SYNC_PUSH_FAILED": "双向同步发送失败：{{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}：已成功为 {{issueTitle}} 创建时间记录",
+        "TRANSITION_SUCCESS": "{{providerName}}: 将问题 {{issueKey}} 设置为 <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}：时间已提交（问题：{{nrOfIssues}}）"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "或直接输入",
         "OTHER_DAY": "其他日期",
         "OTHER_TIME": "其他时间",
-        "PLACEHOLDER_CREATE": "任务标题 #标签 @16:00 t25m",
+        "PLACEHOLDER_CREATE": "打给妈妈 #家庭 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "添加现有任务或问题...",
         "REPEAT_BUTTON": "重复",
         "SEARCH_INFO": "搜索问题与已有任务并添加到这里",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "点击 + 添加您的第一个任务",
-      "CREATE_TASK_TOUCH": "点按 + 添加您的第一个任务",
       "DECLINED": "没问题。您随时可以在帮助 → 快速导览找到它。",
       "INBOX_CHIP": "没有自己项目的任务会留在{{inboxIcon}} <b>收件箱</b>。这个任务已计划在今天，所以也会显示在这里。",
       "INBOX_CHIP_PHONE": "没有自己项目的任务会留在{{inboxIcon}} <b>收件箱</b>，位于 ☰ 之下。这个任务已计划在今天，所以也会显示在这里。",

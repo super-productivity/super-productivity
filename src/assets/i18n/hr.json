@@ -518,7 +518,6 @@
         "WORKLOG": "Evidencija rada"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Status za {{issueKey}} postavljen na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatsko stvaranje problema nije uspjelo: {{errorMsg}}",
         "CONNECTION_FAILED": "Povezivanje nije uspjelo",
         "CONNECTION_FAILED_WITH_ERROR": "Povezivanje nije uspjelo: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Udaljeni zadatak je izbrisan, ali \"{{taskTitle}}\" ima zabilježeno vrijeme. Svejedno izbrisati?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Dvosmjerna sinkronizacija (push) nije uspjela: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Uspješno stvoren zapis vremena za {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Status za {{issueKey}} postavljen na <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: vrijeme poslano (problemi: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "ili samo piši",
         "OTHER_DAY": "Drugi dan",
         "OTHER_TIME": "Drugo vrijeme",
-        "PLACEHOLDER_CREATE": "Naslov zadatka #oznaka @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Nazovi Anu #obitelj @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Dodaj postojeći zadatak ili problem …",
         "REPEAT_BUTTON": "Ponavljanje",
         "SEARCH_INFO": "Pretraži probleme i postojeće zadatke koje želiš dodati ovdje",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klikni + za dodavanje prvog zadatka",
-      "CREATE_TASK_TOUCH": "Dodirni + za dodavanje prvog zadatka",
       "DECLINED": "Nema problema. Nalazi se u Pomoć → Brza tura kad god želiš.",
       "INBOX_CHIP": "Zadaci bez vlastitog projekta idu u {{inboxIcon}} <b>Ulazni pretinac</b>. Ovaj je planiran za danas pa se prikazuje i ovdje.",
       "INBOX_CHIP_PHONE": "Zadaci bez vlastitog projekta idu u {{inboxIcon}} <b>Ulazni pretinac</b>, pod ☰. Ovaj je planiran za danas pa se prikazuje i ovdje.",

@@ -518,7 +518,6 @@
         "WORKLOG": "Registro de trabajo"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Establecida incidencia {{issueKey}} a <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Error al crear automáticamente la incidencia: {{errorMsg}}",
         "CONNECTION_FAILED": "Error de conexión",
         "CONNECTION_FAILED_WITH_ERROR": "Error de conexión: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "El issue remoto se eliminó, pero la tarea \"{{taskTitle}}\" tiene tiempo registrado. ¿Eliminar de todos modos?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Error en la sincronización bidireccional: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Entrada de tiempo creada exitosamente para {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Establecida incidencia {{issueKey}} a <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Tiempo enviado (incidencias: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "o simplemente escribe",
         "OTHER_DAY": "Otro día",
         "OTHER_TIME": "Otra hora",
-        "PLACEHOLDER_CREATE": "Un título de tarea #etiqueta @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Llamar a Ana #familia @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Añadir tarea existente o incidencias...",
         "REPEAT_BUTTON": "Repetir",
         "SEARCH_INFO": "Busca incidencias y tareas existentes para añadirlas aquí",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Haz clic en + para añadir tu primera tarea",
-      "CREATE_TASK_TOUCH": "Toca + para añadir tu primera tarea",
       "DECLINED": "Sin problema. Lo encontrarás en Ayuda → Tour rápido cuando quieras.",
       "INBOX_CHIP": "Las tareas sin un proyecto propio van a {{inboxIcon}} <b>Bandeja de entrada</b>. Esta está planificada para hoy, así que también aparece aquí.",
       "INBOX_CHIP_PHONE": "Las tareas sin un proyecto propio van a {{inboxIcon}} <b>Bandeja de entrada</b>, en ☰. Esta está planificada para hoy, así que también aparece aquí.",

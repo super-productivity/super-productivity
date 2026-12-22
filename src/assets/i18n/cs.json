@@ -518,7 +518,6 @@
         "WORKLOG": "Pracovní záznam"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Nastavit úkol {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatické vytvoření problému selhalo: {{errorMsg}}",
         "CONNECTION_FAILED": "Připojení selhalo",
         "CONNECTION_FAILED_WITH_ERROR": "Připojení selhalo: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Vzdálený problém byl smazán, ale u úkolu „{{taskTitle}}“ je sledovaný čas. Přesto jej smazat?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Odesílání obousměrné synchronizace selhalo: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Záznam času pro {{issueTitle}} úspěšně vytvořen",
+        "TRANSITION_SUCCESS": "{{providerName}}: Nastavit úkol {{issueKey}} na <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Čas odeslán (problémy: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1075,8 +1075,8 @@
       "MONTH": "Měsíc",
       "MORE_EVENTS": {
         "ONE": "{{count}} další událost",
-        "FEW": "{{count}} další události",
-        "OTHER": "{{count}} dalších událostí"
+        "OTHER": "{{count}} dalších událostí",
+        "FEW": "{{count}} další události"
       },
       "NEXT_DAY": "Další den",
       "NEXT_MONTH": "Další měsíc",
@@ -1856,7 +1856,7 @@
         "OR_TYPE": "nebo prostě pište",
         "OTHER_DAY": "Jiný den",
         "OTHER_TIME": "Jiný čas",
-        "PLACEHOLDER_CREATE": "Název úkolu #štítek @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Zavolat Anně #rodina @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Přidat existující úkol nebo problémy...",
         "REPEAT_BUTTON": "Opakovat",
         "SEARCH_INFO": "Hledejte problémy a existující úkoly, které sem chcete přidat",
@@ -3375,8 +3375,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klikněte na + pro přidání prvního úkolu",
-      "CREATE_TASK_TOUCH": "Klepněte na + pro přidání prvního úkolu",
       "DECLINED": "V pořádku. Najdete to kdykoli v Nápověda → Rychlá prohlídka.",
       "INBOX_CHIP": "Úkoly bez vlastního projektu jdou do {{inboxIcon}} <b>Příchozích</b>. Tento je naplánován na dnešek, takže se zobrazuje i zde.",
       "INBOX_CHIP_PHONE": "Úkoly bez vlastního projektu jdou do {{inboxIcon}} <b>Příchozích</b>, pod ☰. Tento je naplánován na dnešek, takže se zobrazuje i zde.",

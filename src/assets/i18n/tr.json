@@ -518,7 +518,6 @@
         "WORKLOG": "Çalışma kaydı"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: {{issueKey}} sorununu <strong>{{statusName}}</strong> olarak ayarlayın",
         "AUTO_CREATE_FAILED": "Otomatik sorun oluşturma başarısız: {{errorMsg}}",
         "CONNECTION_FAILED": "Bağlantı başarısız",
         "CONNECTION_FAILED_WITH_ERROR": "Bağlantı başarısız: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Uzak sorun silindi ancak \"{{taskTitle}}\" görevinin izlenen zamanı var. Yine de silinsin mi?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Çift yönlü senkronizasyon gönderimi başarısız: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: {{issueTitle}} için süre kaydı başarıyla oluşturuldu",
+        "TRANSITION_SUCCESS": "{{providerName}}: {{issueKey}} sorununu <strong>{{statusName}}</strong> olarak ayarlayın",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Süre gönderildi (sorunlar: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "ya da doğrudan yazın",
         "OTHER_DAY": "Başka gün",
         "OTHER_TIME": "Başka saat",
-        "PLACEHOLDER_CREATE": "Bir görev başlığı #etiket @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Ayşe'yi ara #aile @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Mevcut görev veya sorunları ekle...",
         "REPEAT_BUTTON": "Tekrar",
         "SEARCH_INFO": "Buraya eklemek için sorunları ve mevcut görevleri ara",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "İlk görevinizi eklemek için + işaretine tıklayın",
-      "CREATE_TASK_TOUCH": "İlk görevinizi eklemek için + işaretine dokunun",
       "DECLINED": "Sorun değil. İstediğiniz zaman Yardım → Hızlı tur altında bulabilirsiniz.",
       "INBOX_CHIP": "Kendi projesi olmayan görevler {{inboxIcon}} <b>Gelen Kutusu</b>'na gider. Bu görev bugün için planlandığından burada da görünür.",
       "INBOX_CHIP_PHONE": "Kendi projesi olmayan görevler ☰ altındaki {{inboxIcon}} <b>Gelen Kutusu</b>'na gider. Bu görev bugün için planlandığından burada da görünür.",

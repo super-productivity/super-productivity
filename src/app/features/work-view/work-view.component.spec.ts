@@ -245,7 +245,7 @@ const configureWorkViewTestBed = (
         provide: GlobalConfigService,
         useValue: {
           appFeatures: signal({ isFinishDayEnabled: false }),
-          cfg: () => ({}),
+          cfg: () => ({ keyboard: { addNewTask: 'Shift+A' } }),
         },
       },
       {
@@ -1740,11 +1740,12 @@ describe('WorkViewComponent', () => {
   describe('emptyStateHint', () => {
     it('invites a first task only during onboarding and keeps the completed state', async () => {
       const isAwaitingFirstTask = signal(true);
+      const openImport = jasmine.createSpy('openImport');
       configureWorkViewTestBed({
         isTodayList: true,
         hasTasksToWorkOn: false,
         isTemplateRendered: true,
-        onboardingHintService: { isAwaitingFirstTask },
+        onboardingHintService: { isAwaitingFirstTask, openImport },
       });
       store = TestBed.inject(MockStore);
       overrideDefaultSelectors(store);
@@ -1758,10 +1759,14 @@ describe('WorkViewComponent', () => {
       expect(view.textContent).toContain(T.WW.EMPTY_TODAY_TITLE);
       expect(view.textContent).toContain(T.WW.EMPTY_TODAY_HINT);
       expect(view.textContent).toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.querySelector('.first-task-options kbd')?.textContent).toBe('Shift+A');
+      view.querySelector<HTMLButtonElement>('.first-task-options button')?.click();
+      expect(openImport).toHaveBeenCalledTimes(1);
 
       isAwaitingFirstTask.set(false);
       fixture.detectChanges();
       expect(view.textContent).not.toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.querySelector('.first-task-options')).toBeNull();
       expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
 
       // The parent stays open even though hasTasksToWorkOn() excludes it.

@@ -518,7 +518,6 @@
         "WORKLOG": "Journal de travail"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}} : définir le ticket {{issueKey}} sur <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Échec de la création automatique du problème : {{errorMsg}}",
         "CONNECTION_FAILED": "Échec de la connexion",
         "CONNECTION_FAILED_WITH_ERROR": "Échec de la connexion : {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Le ticket distant a été supprimé, mais la tâche \"{{taskTitle}}\" contient du temps suivi. Supprimer quand même ?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Échec de l'envoi de la synchronisation bidirectionnelle : {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}} : Entrée de temps créée avec succès pour {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}} : définir le ticket {{issueKey}} sur <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}} : temps soumis (tickets : {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "ou tapez simplement",
         "OTHER_DAY": "Autre jour",
         "OTHER_TIME": "Autre heure",
-        "PLACEHOLDER_CREATE": "Un titre de tâche #balise @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Appeler Anna #perso @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Ajouter une tâche ou des problèmes existants...",
         "REPEAT_BUTTON": "Répéter",
         "SEARCH_INFO": "Rechercher des tickets et des tâches existantes à ajouter ici",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Cliquez sur + pour ajouter votre première tâche",
-      "CREATE_TASK_TOUCH": "Appuyez sur + pour ajouter votre première tâche",
       "DECLINED": "Pas de souci. Vous le retrouverez dans Aide → Visite rapide quand vous voulez.",
       "INBOX_CHIP": "Les tâches sans projet propre vont dans la {{inboxIcon}} <b>Boîte de réception</b>. Celle-ci est planifiée pour aujourd'hui, elle apparaît donc aussi ici.",
       "INBOX_CHIP_PHONE": "Les tâches sans projet propre vont dans la {{inboxIcon}} <b>Boîte de réception</b>, sous ☰. Celle-ci est planifiée pour aujourd'hui, elle apparaît donc aussi ici.",

@@ -518,7 +518,6 @@
         "WORKLOG": "Jurnal de lucru"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Setează problema {{issueKey}} la <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Crearea automată a problemei a eșuat: {{errorMsg}}",
         "CONNECTION_FAILED": "Conexiunea a eșuat",
         "CONNECTION_FAILED_WITH_ERROR": "Conexiunea a eșuat: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Problema la distanță a fost ștearsă dar sarcina \"{{taskTitle}}\" are timp urmărit. Ștergi oricum?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Trimiterea sincronizării bidirecționale a eșuat: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: A fost creat cu succes intervalul de timp pentru {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Setează problema {{issueKey}} la <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Timp trimis (probleme: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1075,8 +1075,8 @@
       "MONTH": "Lună",
       "MORE_EVENTS": {
         "ONE": "încă {{count}} eveniment",
-        "FEW": "încă {{count}} evenimente",
-        "OTHER": "încă {{count}} de evenimente"
+        "OTHER": "încă {{count}} de evenimente",
+        "FEW": "încă {{count}} evenimente"
       },
       "NEXT_DAY": "Ziua următoare",
       "NEXT_MONTH": "Luna viitoare",
@@ -1856,7 +1856,7 @@
         "OR_TYPE": "sau pur și simplu scrie",
         "OTHER_DAY": "Altă zi",
         "OTHER_TIME": "Altă oră",
-        "PLACEHOLDER_CREATE": "Titlul sarcinii #etichetă @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Sun-o pe Ana #acasă @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Adaugă sarcină existentă sau probleme...",
         "REPEAT_BUTTON": "Repetă",
         "SEARCH_INFO": "Caută probleme și sarcini existente pentru a le adăuga aici",
@@ -3375,8 +3375,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Apasă pe + pentru a adăuga prima ta sarcină",
-      "CREATE_TASK_TOUCH": "Atinge + pentru a adăuga prima ta sarcină",
       "DECLINED": "Nicio problemă. Îl găsești la Ajutor → Tur rapid oricând vrei.",
       "INBOX_CHIP": "Sarcinile fără un proiect propriu ajung în {{inboxIcon}} <b>Intrări</b>. Aceasta este planificată pentru azi, așa că apare și aici.",
       "INBOX_CHIP_PHONE": "Sarcinile fără un proiect propriu ajung în {{inboxIcon}} <b>Intrări</b>, sub ☰. Aceasta este planificată pentru azi, așa că apare și aici.",

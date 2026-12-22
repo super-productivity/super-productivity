@@ -518,7 +518,6 @@
         "WORKLOG": "Werklog"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Stel issue {{issueKey}} in op <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatisch aanmaken van issue mislukt: {{errorMsg}}",
         "CONNECTION_FAILED": "Verbinding mislukt",
         "CONNECTION_FAILED_WITH_ERROR": "Verbinding mislukt: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Externe issue is verwijderd, maar taak \"{{taskTitle}}\" heeft geregistreerde tijd. Toch verwijderen?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Tweerichtingssynchronisatie verzenden mislukt: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Tijdregistratie succesvol aangemaakt voor {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Stel issue {{issueKey}} in op <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Tijd ingediend (issues: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "of typ gewoon",
         "OTHER_DAY": "Andere dag",
         "OTHER_TIME": "Andere tijd",
-        "PLACEHOLDER_CREATE": "Een taaktitel #label @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Bel Anna #familie @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Bestaande taak of issues toevoegen...",
         "REPEAT_BUTTON": "Herhalen",
         "SEARCH_INFO": "Zoek issues en bestaande taken om ze hier toe te voegen",
@@ -3349,7 +3349,7 @@
     "TRIGGER_SYNC": "Synchroniseren!",
     "UNPLAN_ALL_TASKS": "Planning van alle taken verwijderen",
     "ARCHIVED_PROJECTS": "Gearchiveerde projecten",
-    "APPEARANCE": "Weergave"
+    "APPEARANCE": "Uiterlijk"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Wil je een back-up van je oude gegevens downloaden (te gebruiken met oudere versies van Super Productivity)?",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klik op + om je eerste taak toe te voegen",
-      "CREATE_TASK_TOUCH": "Tik op + om je eerste taak toe te voegen",
       "DECLINED": "Geen probleem. Je vindt het altijd onder Help → Snelle rondleiding.",
       "INBOX_CHIP": "Taken zonder eigen project gaan naar {{inboxIcon}} <b>Postvak IN</b>. Deze staat voor vandaag gepland, dus verschijnt hij ook hier.",
       "INBOX_CHIP_PHONE": "Taken zonder eigen project gaan naar {{inboxIcon}} <b>Postvak IN</b>, onder ☰. Deze staat voor vandaag gepland, dus verschijnt hij ook hier.",

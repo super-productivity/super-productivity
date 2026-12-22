@@ -518,7 +518,6 @@
         "WORKLOG": "Nhật ký làm việc"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Đã đặt {{issueKey}} thành <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Tự động tạo sự cố thất bại: {{errorMsg}}",
         "CONNECTION_FAILED": "Kết nối thất bại",
         "CONNECTION_FAILED_WITH_ERROR": "Kết nối thất bại: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Sự cố từ xa đã bị xóa nhưng công việc \"{{taskTitle}}\" có thời gian đã theo dõi. Xóa dù sao?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Gửi đồng bộ hai chiều thất bại: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Đã tạo mục cho {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Đã đặt {{issueKey}} thành <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Đã gửi thời gian (sự cố: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "hoặc cứ gõ",
         "OTHER_DAY": "Ngày khác",
         "OTHER_TIME": "Giờ khác",
-        "PLACEHOLDER_CREATE": "Tiêu đề công việc #nhãn @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Gọi cho mẹ #nhà @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Thêm công việc có sẵn hoặc sự cố...",
         "REPEAT_BUTTON": "Lặp lại",
         "SEARCH_INFO": "Tìm sự cố và công việc hiện có để thêm vào đây",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Nhấp + để thêm công việc đầu tiên của bạn",
-      "CREATE_TASK_TOUCH": "Chạm + để thêm công việc đầu tiên của bạn",
       "DECLINED": "Không sao cả. Bạn có thể tìm thấy nó tại Trợ giúp → Tham quan nhanh bất cứ lúc nào.",
       "INBOX_CHIP": "Công việc không thuộc dự án nào của bạn sẽ vào {{inboxIcon}} <b>Hộp thư đến</b>. Công việc này được lên kế hoạch cho hôm nay nên cũng hiển thị ở đây.",
       "INBOX_CHIP_PHONE": "Công việc không thuộc dự án nào của bạn sẽ vào {{inboxIcon}} <b>Hộp thư đến</b>, trong ☰. Công việc này được lên kế hoạch cho hôm nay nên cũng hiển thị ở đây.",

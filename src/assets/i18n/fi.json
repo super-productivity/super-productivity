@@ -518,7 +518,6 @@
         "WORKLOG": "Työloki"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Asetettiin ongelma {{issueKey}} tilaan <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Ongelman automaattinen luonti epäonnistui: {{errorMsg}}",
         "CONNECTION_FAILED": "Yhteys epäonnistui",
         "CONNECTION_FAILED_WITH_ERROR": "Yhteys epäonnistui: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Etäongelma poistettiin, mutta tehtävään \"{{taskTitle}}\" on seurattu aikaa. Poistetaanko se silti?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Kaksisuuntaisen synkronoinnin lähetys epäonnistui: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Aikakirjaus luotiin onnistuneesti kohteelle {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Asetettiin ongelma {{issueKey}} tilaan <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Aika lähetetty (ongelmia: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "tai vain kirjoita",
         "OTHER_DAY": "Muu päivä",
         "OTHER_TIME": "Muu aika",
-        "PLACEHOLDER_CREATE": "Tehtävän otsikko #tunniste @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Soita Annalle #perhe @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Lisää olemassa oleva tehtävä tai ongelma...",
         "REPEAT_BUTTON": "Toisto",
         "SEARCH_INFO": "Hae ongelmia ja olemassa olevia tehtäviä lisättäväksi tähän",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Napsauta + lisätäksesi ensimmäisen tehtävän",
-      "CREATE_TASK_TOUCH": "Napauta + lisätäksesi ensimmäisen tehtävän",
       "DECLINED": "Ei hätää. Löydät sen milloin tahansa kohdasta Ohje → Pikaesittely.",
       "INBOX_CHIP": "Tehtävät ilman omaa projektia menevät kohtaan {{inboxIcon}} <b>Saapuneet</b>. Tämä on suunniteltu tälle päivälle, joten se näkyy myös täällä.",
       "INBOX_CHIP_PHONE": "Tehtävät ilman omaa projektia menevät kohtaan {{inboxIcon}} <b>Saapuneet</b>, ☰-valikon alla. Tämä on suunniteltu tälle päivälle, joten se näkyy myös täällä.",

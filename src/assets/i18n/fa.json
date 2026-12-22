@@ -518,7 +518,6 @@
         "WORKLOG": "گزارش کار"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: وضعیت {{issueKey}} به <strong>{{statusName}}</strong> تغییر کرد",
         "AUTO_CREATE_FAILED": "ایجاد خودکار مسئله ناموفق بود: {{errorMsg}}",
         "CONNECTION_FAILED": "اتصال ناموفق بود",
         "CONNECTION_FAILED_WITH_ERROR": "اتصال ناموفق بود: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "مسئله از راه دور حذف شده، اما برای وظیفه «{{taskTitle}}» زمان ثبت شده است. با این حال حذف شود؟",
         "TWO_WAY_SYNC_PUSH_FAILED": "ارسال همگام‌سازی دوطرفه ناموفق بود: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: ورودی زمان برای {{issueTitle}} با موفقیت ایجاد شد",
+        "TRANSITION_SUCCESS": "{{providerName}}: وضعیت {{issueKey}} به <strong>{{statusName}}</strong> تغییر کرد",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: زمان ارسال شد (مسائل: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "یا فقط بنویسید",
         "OTHER_DAY": "روز دیگر",
         "OTHER_TIME": "زمان دیگر",
-        "PLACEHOLDER_CREATE": "عنوان کار #برچسب @16:00 t25m",
+        "PLACEHOLDER_CREATE": "تماس با مادر #خانواده @15:00 t15m",
         "PLACEHOLDER_SEARCH": "وظایف یا مشکلات موجود را اضافه کنید...",
         "REPEAT_BUTTON": "تکرار",
         "SEARCH_INFO": "مسائل و وظایف موجود را برای افزودن به اینجا جستجو کنید",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "روی + کلیک کنید تا اولین وظیفه خود را اضافه کنید",
-      "CREATE_TASK_TOUCH": "روی + ضربه بزنید تا اولین وظیفه خود را اضافه کنید",
       "DECLINED": "مشکلی نیست. هر وقت خواستید در کمک → تور سریع پیدایش می‌کنید.",
       "INBOX_CHIP": "وظایفی که پروژهٔ مخصوص به خود ندارند به {{inboxIcon}} <b>صندوق پستی</b> می‌روند. این یکی برای امروز برنامه‌ریزی شده، پس اینجا هم نمایش داده می‌شود.",
       "INBOX_CHIP_PHONE": "وظایفی که پروژهٔ مخصوص به خود ندارند به {{inboxIcon}} <b>صندوق پستی</b> زیر ☰ می‌روند. این یکی برای امروز برنامه‌ریزی شده، پس اینجا هم نمایش داده می‌شود.",

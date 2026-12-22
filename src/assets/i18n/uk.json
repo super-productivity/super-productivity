@@ -518,7 +518,6 @@
         "WORKLOG": "Робочий журнал"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Встановлено завдання {{issueKey}} на <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Автоматичне створення задачі не вдалося: {{errorMsg}}",
         "CONNECTION_FAILED": "Помилка з'єднання",
         "CONNECTION_FAILED_WITH_ERROR": "Не вдалося підключитися: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Віддалене завдання було видалено, але завдання \"{{taskTitle}}\" відстежує час. Видалити все одно?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Не вдалося надіслати зміни під час двосторонньої синхронізації: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Запис часу успішно створено для {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Встановлено завдання {{issueKey}} на <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: час надіслано (завдань трекера: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1075,9 +1075,9 @@
       "MONTH": "Місяць",
       "MORE_EVENTS": {
         "ONE": "{{count}} додаткова подія",
+        "OTHER": "{{count}} додаткової події",
         "FEW": "{{count}} додаткові події",
-        "MANY": "{{count}} додаткових подій",
-        "OTHER": "{{count}} додаткової події"
+        "MANY": "{{count}} додаткових подій"
       },
       "NEXT_DAY": "Наступний день",
       "NEXT_MONTH": "Наступний місяць",
@@ -1857,7 +1857,7 @@
         "OR_TYPE": "або просто пишіть",
         "OTHER_DAY": "Інший день",
         "OTHER_TIME": "Інший час",
-        "PLACEHOLDER_CREATE": "Назва завдання #тег @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Дзвінок Анні #дім @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Додати наявне завдання або задачі трекера...",
         "REPEAT_BUTTON": "Повторення",
         "SEARCH_INFO": "Шукайте завдання трекера та наявні завдання, щоб додати їх сюди",
@@ -3376,8 +3376,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Натисніть +, щоб додати перше завдання",
-      "CREATE_TASK_TOUCH": "Торкніться +, щоб додати перше завдання",
       "DECLINED": "Без проблем. Тур завжди можна знайти в Допомога → Швидкий тур.",
       "INBOX_CHIP": "Завдання без власного проєкту потрапляють до {{inboxIcon}} <b>Вхідних</b>. Це завдання заплановане на сьогодні, тому воно відображається і тут.",
       "INBOX_CHIP_PHONE": "Завдання без власного проєкту потрапляють до {{inboxIcon}} <b>Вхідних</b> у меню ☰. Це завдання заплановане на сьогодні, тому воно відображається і тут.",

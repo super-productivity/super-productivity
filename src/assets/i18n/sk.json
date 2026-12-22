@@ -518,7 +518,6 @@
         "WORKLOG": "Záznam práce"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Nastaviť číslo {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatické vytvorenie úlohy zlyhalo: {{errorMsg}}",
         "CONNECTION_FAILED": "Pripojenie zlyhalo",
         "CONNECTION_FAILED_WITH_ERROR": "Pripojenie zlyhalo: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Vzdialený problém bol odstránený, ale pri úlohe \"{{taskTitle}}\" je sledovaný čas. Napriek tomu ju odstrániť?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Odoslanie obojsmernej synchronizácie zlyhalo: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Záznam času pre {{issueTitle}} bol úspešne vytvorený",
+        "TRANSITION_SUCCESS": "{{providerName}}: Nastaviť číslo {{issueKey}} na <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Čas odoslaný (problémy: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1075,8 +1075,8 @@
       "MONTH": "Mesiac",
       "MORE_EVENTS": {
         "ONE": "Ešte {{count}} udalosť",
-        "FEW": "Ešte {{count}} udalosti",
-        "OTHER": "Ešte {{count}} udalostí"
+        "OTHER": "Ešte {{count}} udalostí",
+        "FEW": "Ešte {{count}} udalosti"
       },
       "NEXT_DAY": "Nasledujúci deň",
       "NEXT_MONTH": "Nasledujúci mesiac",
@@ -1856,7 +1856,7 @@
         "OR_TYPE": "alebo jednoducho píšte",
         "OTHER_DAY": "Iný deň",
         "OTHER_TIME": "Iný čas",
-        "PLACEHOLDER_CREATE": "Názov úlohy #značka @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Zavolať Anne #rodina @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Pridať existujúcu úlohu alebo problém…",
         "REPEAT_BUTTON": "Opakovať",
         "SEARCH_INFO": "Vyhľadajte problémy a existujúce úlohy, ktoré chcete pridať sem",
@@ -3375,8 +3375,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Kliknite na + pre pridanie prvej úlohy",
-      "CREATE_TASK_TOUCH": "Ťuknite na + pre pridanie prvej úlohy",
       "DECLINED": "V poriadku. Nájdete to kedykoľvek v Pomoc → Rýchla prehliadka.",
       "INBOX_CHIP": "Úlohy bez vlastného projektu idú do {{inboxIcon}} <b>Doručenej pošty</b>. Táto je naplánovaná na dnes, takže sa zobrazuje aj tu.",
       "INBOX_CHIP_PHONE": "Úlohy bez vlastného projektu idú do {{inboxIcon}} <b>Doručenej pošty</b> v ☰. Táto je naplánovaná na dnes, takže sa zobrazuje aj tu.",

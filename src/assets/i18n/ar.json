@@ -518,7 +518,6 @@
         "WORKLOG": "سجل العمل"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: تعيين المشكلة {{issueKey}} إلى <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "فشل الإنشاء التلقائي للمشكلة: {{errorMsg}}",
         "CONNECTION_FAILED": "فشل الاتصال",
         "CONNECTION_FAILED_WITH_ERROR": "فشل الاتصال: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "تم حذف المشكلة البعيدة لكن المهمة \"{{taskTitle}}\" تحتوي على وقت متتبع. هل تريد الحذف على أي حال؟",
         "TWO_WAY_SYNC_PUSH_FAILED": "فشل دفع المزامنة الثنائية: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: تم إنشاء إدخال الوقت بنجاح لـ {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: تعيين المشكلة {{issueKey}} إلى <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: تم إرسال الوقت (المشكلات: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "أو اكتب مباشرة",
         "OTHER_DAY": "يوم آخر",
         "OTHER_TIME": "وقت آخر",
-        "PLACEHOLDER_CREATE": "عنوان المهمة #وسم @16:00 t25m",
+        "PLACEHOLDER_CREATE": "اتصل بأمي #عائلة @15:00 t15m",
         "PLACEHOLDER_SEARCH": "أضف المهام أو المشاكل الحالية...",
         "REPEAT_BUTTON": "تكرار",
         "SEARCH_INFO": "ابحث في المشكلات والمهام الموجودة لإضافتها هنا",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "انقر على + لإضافة مهمتك الأولى",
-      "CREATE_TASK_TOUCH": "اضغط على + لإضافة مهمتك الأولى",
       "DECLINED": "لا بأس. ستجدها في يساعد → جولة سريعة متى شئت.",
       "INBOX_CHIP": "المهام التي ليس لها مشروع خاص بك تذهب إلى {{inboxIcon}} <b>البريد الوارد</b>. هذه المهمة مخطط لها اليوم، لذا تظهر هنا أيضًا.",
       "INBOX_CHIP_PHONE": "المهام التي ليس لها مشروع خاص بك تذهب إلى {{inboxIcon}} <b>البريد الوارد</b>، ضمن ☰. هذه المهمة مخطط لها اليوم، لذا تظهر هنا أيضًا.",

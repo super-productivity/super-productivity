@@ -1855,7 +1855,7 @@
         "OR_TYPE": "or just type",
         "OTHER_DAY": "Other day",
         "OTHER_TIME": "Other time",
-        "PLACEHOLDER_CREATE": "A task title #tag @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Call Anna #family @3pm t15m",
         "PLACEHOLDER_SEARCH": "Add existing task or issues...",
         "REPEAT_BUTTON": "Repeat",
         "SEARCH_INFO": "Search issues and existing tasks to add here",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Click + to add your first task",
-      "CREATE_TASK_TOUCH": "Tap + to add your first task",
       "DECLINED": "No problem. It's under Help → Quick tour whenever you like.",
       "INBOX_CHIP": "Tasks without a project of your own go to {{inboxIcon}} <b>Inbox</b>. This one is planned for today, so it shows here too.",
       "INBOX_CHIP_PHONE": "Tasks without a project of your own go to {{inboxIcon}} <b>Inbox</b>, under ☰. This one is planned for today, so it shows here too.",

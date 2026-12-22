@@ -518,7 +518,6 @@
         "WORKLOG": "Registro de trabalho"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Issue {{issueKey}} definida como <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Falha na criação automática da issue: {{errorMsg}}",
         "CONNECTION_FAILED": "Falha na conexão",
         "CONNECTION_FAILED_WITH_ERROR": "Falha na conexão: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "A issue remota foi excluída, mas a tarefa \"{{taskTitle}}\" possui tempo registrado. Excluir mesmo assim?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Falha no envio da sincronização bidirecional: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Entrada de tempo criada com sucesso para {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Issue {{issueKey}} definida como <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: tempo enviado (issues: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "ou simplesmente digite",
         "OTHER_DAY": "Outro dia",
         "OTHER_TIME": "Outro horário",
-        "PLACEHOLDER_CREATE": "Título da tarefa #etiqueta @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Ligar para Ana #casa @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Adicionar tarefa ou issues existentes...",
         "REPEAT_BUTTON": "Repetir",
         "SEARCH_INFO": "Pesquise issues e tarefas existentes para adicionar aqui",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Clique em + para adicionar sua primeira tarefa",
-      "CREATE_TASK_TOUCH": "Toque em + para adicionar sua primeira tarefa",
       "DECLINED": "Sem problema. Está em Ajuda → Tour rápido sempre que quiser.",
       "INBOX_CHIP": "Tarefas sem um projeto seu vão para {{inboxIcon}} <b>Entrada</b>. Esta está planejada para hoje, então também aparece aqui.",
       "INBOX_CHIP_PHONE": "Tarefas sem um projeto seu vão para {{inboxIcon}} <b>Entrada</b>, em ☰. Esta está planejada para hoje, então também aparece aqui.",

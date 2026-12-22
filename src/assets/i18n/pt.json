@@ -518,7 +518,6 @@
         "WORKLOG": "Registo de Trabalho"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Tarefa {{issueKey}} atualizada para <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Falha ao criar problema automaticamente: {{errorMsg}}",
         "CONNECTION_FAILED": "Ligação falhou",
         "CONNECTION_FAILED_WITH_ERROR": "Falha na ligação: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "O problema remoto foi eliminado, mas a tarefa \"{{taskTitle}}\" tem tempo registado. Eliminar mesmo assim?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Falha no envio da sincronização bidirecional: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: registo de tempo criado com sucesso para {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Tarefa {{issueKey}} atualizada para <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: tempo enviado (issues: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "ou simplesmente escreva",
         "OTHER_DAY": "Outro dia",
         "OTHER_TIME": "Outra hora",
-        "PLACEHOLDER_CREATE": "Um título de tarefa #etiqueta @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Ligar à Ana #casa @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Adicionar tarefa existente ou problemas...",
         "REPEAT_BUTTON": "Repetir",
         "SEARCH_INFO": "Pesquise issues e tarefas existentes para adicionar aqui",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Clique em + para adicionar a sua primeira tarefa",
-      "CREATE_TASK_TOUCH": "Toque em + para adicionar a sua primeira tarefa",
       "DECLINED": "Sem problema. Encontra-o em Ajuda → Visita rápida sempre que quiser.",
       "INBOX_CHIP": "As tarefas sem um projeto seu vão para {{inboxIcon}} <b>Caixa de entrada</b>. Esta está planeada para hoje, por isso também aparece aqui.",
       "INBOX_CHIP_PHONE": "As tarefas sem um projeto seu vão para {{inboxIcon}} <b>Caixa de entrada</b>, em ☰. Esta está planeada para hoje, por isso também aparece aqui.",

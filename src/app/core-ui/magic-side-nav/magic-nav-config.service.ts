@@ -280,6 +280,13 @@ export class MagicNavConfigService {
         icon: 'help_center',
         children: [
           {
+            type: 'action',
+            id: 'help-quick-tour',
+            label: T.MH.HM.QUICK_TOUR,
+            icon: 'explore',
+            action: () => this._startQuickTour(),
+          },
+          {
             type: 'href',
             id: 'help-online',
             label: T.MH.HM.GET_HELP_ONLINE,
@@ -326,13 +333,6 @@ export class MagicNavConfigService {
             label: T.MH.HM.BUILD_PLUGIN,
             icon: 'extension',
             action: () => openBuildPluginDialog(this._matDialog),
-          },
-          {
-            type: 'action',
-            id: 'help-quick-tour',
-            label: T.MH.HM.QUICK_TOUR,
-            icon: 'explore',
-            action: () => this._startQuickTour(),
           },
           {
             type: 'action',

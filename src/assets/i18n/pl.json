@@ -518,7 +518,6 @@
         "WORKLOG": "Dziennik pracy"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Ustaw zgłoszenie {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatyczne tworzenie zgłoszenia nie powiodło się: {{errorMsg}}",
         "CONNECTION_FAILED": "Błąd połączenia",
         "CONNECTION_FAILED_WITH_ERROR": "Połączenie nie powiodło się: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Zdalne zgłoszenie zostało usunięte, ale zadanie „{{taskTitle}}” ma zarejestrowany czas. Usunąć mimo to?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Wysyłanie synchronizacji dwukierunkowej nie powiodło się: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Pomyślnie utworzono wpis czasu dla {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Ustaw zgłoszenie {{issueKey}} na <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Czas wysłany (zgłoszenia: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1075,9 +1075,9 @@
       "MONTH": "Miesiąc",
       "MORE_EVENTS": {
         "ONE": "Jeszcze {{count}} wydarzenie",
+        "OTHER": "Jeszcze {{count}} wydarzeń",
         "FEW": "Jeszcze {{count}} wydarzenia",
-        "MANY": "Jeszcze {{count}} wydarzeń",
-        "OTHER": "Jeszcze {{count}} wydarzeń"
+        "MANY": "Jeszcze {{count}} wydarzeń"
       },
       "NEXT_DAY": "Następny dzień",
       "NEXT_MONTH": "Następny miesiąc",
@@ -1857,7 +1857,7 @@
         "OR_TYPE": "lub po prostu pisz",
         "OTHER_DAY": "Inny dzień",
         "OTHER_TIME": "Inna godzina",
-        "PLACEHOLDER_CREATE": "Tytuł zadania #tag @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Telefon do Ani #dom @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Dodaj istniejące zadanie lub zgłoszenia...",
         "REPEAT_BUTTON": "Powtarzanie",
         "SEARCH_INFO": "Wyszukaj zgłoszenia i istniejące zadania, aby dodać je tutaj",
@@ -3376,8 +3376,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Kliknij +, aby dodać pierwsze zadanie",
-      "CREATE_TASK_TOUCH": "Dotknij +, aby dodać pierwsze zadanie",
       "DECLINED": "Nie ma problemu. Znajdziesz go w każdej chwili w menu Pomoc → Szybki przewodnik.",
       "INBOX_CHIP": "Zadania bez własnego projektu trafiają do {{inboxIcon}} <b>Inboxa</b>. To jest zaplanowane na dziś, więc pojawia się też tutaj.",
       "INBOX_CHIP_PHONE": "Zadania bez własnego projektu trafiają do {{inboxIcon}} <b>Inboxa</b>, w menu ☰. To jest zaplanowane na dziś, więc pojawia się też tutaj.",

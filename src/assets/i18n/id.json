@@ -518,7 +518,6 @@
         "WORKLOG": "Catatan kerja"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Atur issue {{issueKey}} untuk <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Gagal membuat masalah otomatis: {{errorMsg}}",
         "CONNECTION_FAILED": "Koneksi gagal",
         "CONNECTION_FAILED_WITH_ERROR": "Koneksi gagal: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Issue jarak jauh telah dihapus, tetapi tugas \"{{taskTitle}}\" memiliki waktu terlacak. Tetap hapus?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Pengiriman sinkronisasi dua arah gagal: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Berhasil membuat entri waktu untuk {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Atur issue {{issueKey}} untuk <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Waktu dikirim (isu: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "atau langsung ketik",
         "OTHER_DAY": "Hari lain",
         "OTHER_TIME": "Waktu lain",
-        "PLACEHOLDER_CREATE": "Judul tugas #tag @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Telepon Ibu #rumah @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Tambahkan tugas atau masalah yang sudah ada...",
         "REPEAT_BUTTON": "Ulangi",
         "SEARCH_INFO": "Cari isu dan tugas yang ada untuk ditambahkan di sini",
@@ -3349,7 +3349,7 @@
     "TRIGGER_SYNC": "Sinkronkan!",
     "UNPLAN_ALL_TASKS": "Batalkan jadwal semua tugas",
     "ARCHIVED_PROJECTS": "Proyek yang Diarsipkan",
-    "APPEARANCE": "Tampilan"
+    "APPEARANCE": "Penampilan"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Apakah Anda ingin mengunduh cadangan data lama Anda (dapat digunakan dengan versi Super Productivity yang lebih lama)?",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Klik + untuk menambahkan tugas pertama Anda",
-      "CREATE_TASK_TOUCH": "Ketuk + untuk menambahkan tugas pertama Anda",
       "DECLINED": "Tidak masalah. Anda bisa menemukannya di Bantuan → Tur singkat kapan saja.",
       "INBOX_CHIP": "Tugas tanpa proyek sendiri masuk ke {{inboxIcon}} <b>Kotak masuk</b>. Tugas ini direncanakan untuk hari ini, jadi juga muncul di sini.",
       "INBOX_CHIP_PHONE": "Tugas tanpa proyek sendiri masuk ke {{inboxIcon}} <b>Kotak masuk</b>, di bawah ☰. Tugas ini direncanakan untuk hari ini, jadi juga muncul di sini.",

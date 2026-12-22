@@ -518,7 +518,6 @@
         "WORKLOG": "Registro di lavoro"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}: Imposta issue {{issueKey}} a <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Creazione automatica issue fallita: {{errorMsg}}",
         "CONNECTION_FAILED": "Connessione fallita",
         "CONNECTION_FAILED_WITH_ERROR": "Connessione non riuscita: {{errorMsg}}",
@@ -545,6 +544,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "La issue remota è stata eliminata, ma l'attività \"{{taskTitle}}\" ha tempo tracciato. Eliminare comunque?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Invio sincronizzazione bidirezionale fallito: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: registrazione tempo creata con successo per {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Imposta issue {{issueKey}} a <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: tempo inviato (issue: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -1855,7 +1855,7 @@
         "OR_TYPE": "o scrivi e basta",
         "OTHER_DAY": "Altro giorno",
         "OTHER_TIME": "Altra ora",
-        "PLACEHOLDER_CREATE": "Titolo attività #etichetta @16:00 t25m",
+        "PLACEHOLDER_CREATE": "Chiama Anna #famiglia @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Aggiungi attività esistente o issue...",
         "REPEAT_BUTTON": "Ripeti",
         "SEARCH_INFO": "Cerca issue e attività esistenti da aggiungere qui",
@@ -3374,8 +3374,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Clicca su + per aggiungere la tua prima attività",
-      "CREATE_TASK_TOUCH": "Tocca + per aggiungere la tua prima attività",
       "DECLINED": "Nessun problema. Lo trovi in Aiuto → Tour rapido quando vuoi.",
       "INBOX_CHIP": "Le attività senza un tuo progetto finiscono in {{inboxIcon}} <b>Inbox</b>. Questa è pianificata per oggi, quindi compare anche qui.",
       "INBOX_CHIP_PHONE": "Le attività senza un tuo progetto finiscono in {{inboxIcon}} <b>Inbox</b>, sotto ☰. Questa è pianificata per oggi, quindi compare anche qui.",
