@@ -31,6 +31,12 @@ test.describe('@supersync SuperSync browser sign-in', () => {
 
       clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
       const { page } = clientA;
+      // The background upload runs 2s after sync is turned on. Filling in the
+      // password this fast, the sync after it could be skipped beside that upload.
+      await page.evaluate(() => {
+        const flags = globalThis as typeof globalThis & Record<string, boolean>;
+        flags['__SP_E2E_BLOCK_IMMEDIATE_UPLOAD'] = true;
+      });
       await clientA.sync.clickSyncBtn({ noWaitAfter: true });
       const signIn = page.locator('dialog-sync-setup');
       await signIn.locator('.e2e-sign-in-change-server').click();
