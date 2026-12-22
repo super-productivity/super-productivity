@@ -167,11 +167,11 @@ describe('ConfigPageComponent', () => {
       expect(configService.updateSection).not.toHaveBeenCalled();
     });
 
-    it('writes only time tracking from the Time Tracking tab switch', () => {
+    it('writes only its own switch from a switch repeated beside its settings', () => {
       const configService = TestBed.inject(
         GlobalConfigService,
       ) as jasmine.SpyObj<GlobalConfigService>;
-      component.saveTimeTrackingSwitch({
+      component.saveFeatureSwitch({
         config: { ...NEW_INSTALL_APP_FEATURES, isTimeTrackingEnabled: false },
       });
       expect(configService.updateSection).toHaveBeenCalledOnceWith('appFeatures', {
