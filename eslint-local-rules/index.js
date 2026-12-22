@@ -13,4 +13,5 @@ module.exports = {
   'require-text-locale': require('./rules/require-text-locale'),
   'no-user-content-in-logs': require('./rules/no-user-content-in-logs'),
   'no-sibling-feature-ui': require('./rules/no-sibling-feature-ui'),
+  'require-ime-check': require('./rules/require-ime-check'),
 };
