@@ -45,6 +45,7 @@
     "NO_TASKS": "لا توجد حاليًا أية مهام في الأعمال المتراكمة"
   },
   "BN": {
+    "MENU": "القائمة",
     "SHOW_ISSUE_PANEL": "لجنة إصدار العرض",
     "SHOW_NOTES": "ملاحظات مشروع العرض",
     "SHOW_SCHEDULE": "الجدول الزمني",
@@ -1543,7 +1544,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "معرّف التطبيق (العميل) من تسجيل تطبيقك في Microsoft Entra",
-          "INFO_TEXT": "تستخدم مصادقة Microsoft 365 بروتوكول OAuth. أدخل العميل والمستأجر أولًا، ثم أجرِ المصادقة. <strong>هل تستخدم تسجيل تطبيق Entra الخاص بك؟</strong> على سطح المكتب، سجّل عنوان URI لإعادة التوجيه <code>superproductivity://oauth-callback/onedrive</code> ضمن \"تطبيقات الأجهزة المحمولة وسطح المكتب\"، وفعّل \"السماح بتدفقات العميل العام\"، وامنح الإذن المفوّض <code>Files.ReadWrite.AppFolder</code>. راجع <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">دليل إعداد OneDrive</a>.",
+          "INFO_TEXT": "تستخدم مصادقة Microsoft 365 بروتوكول OAuth. أدخل العميل والمستأجر أولًا، ثم أجرِ المصادقة. <strong>هل تستخدم تسجيل تطبيق Entra الخاص بك؟</strong> على سطح المكتب، سجّل عنوان URI لإعادة التوجيه <code>superproductivity://oauth-callback/onedrive</code> ضمن \"تطبيقات الأجهزة المحمولة وسطح المكتب\"، وفعّل \"السماح بتدفقات العميل العام\"، وامنح الإذن المفوّض <code>Files.ReadWrite.AppFolder</code>. راجع <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">دليل إعداد OneDrive</a>.",
           "L_CLIENT_ID": "معرّف التطبيق (العميل)",
           "L_SYNC_FOLDER_PATH": "مسار مجلد المزامنة",
           "L_TENANT_ID": "معرّف المستأجر",
@@ -1603,7 +1604,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "ملف المزامنة البعيد مقفل من الخادم. قد يُحل ذلك في محاولة المزامنة التالية.",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "ردّ خادم المزامنة بصفحة ويب بدلاً من بيانات المزامنة (مثل صفحة تسجيل دخول أو وكيل أو خطأ). بياناتك البعيدة سليمة على الأرجح — تحقق من عنوان الخادم وبيانات الاعتماد والشبكة ثم أعد المحاولة. إذا استمرت المشكلة، يمكنك الكتابة فوق البيانات البعيدة عبر إعدادات المزامنة ← فرض الكتابة فوق البيانات.",
         "ERROR_SYNC_VERSION_MISMATCH": "تستخدم بيانات المزامنة البعيدة إصدار تنسيق غير متوافق. تأكد من أن كل الأجهزة تشغّل نفس إصدار Super Productivity.",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "فشلت المزامنة: شهادة الخادم غير موثوقة على هذا الجهاز، أو منتهية الصلاحية، أو لا تطابق عنوان الخادم.\n\nبالنسبة لشهادة موقّعة ذاتيًا أو مرجع شهادات خاص، ابحث في إعدادات Android عن \"CA certificate\" وثبّتها هناك (وليس كـ \"VPN & app user certificate\"). يجب أن تتضمن الشهادة عنوان الخادم كـ Subject Alternative Name. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">دليل خطوة بخطوة</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "فشلت المزامنة: شهادة الخادم غير موثوقة على هذا الجهاز، أو منتهية الصلاحية، أو لا تطابق عنوان الخادم.\n\nبالنسبة لشهادة موقّعة ذاتيًا أو مرجع شهادات خاص، ابحث في إعدادات Android عن \"CA certificate\" وثبّتها هناك (وليس كـ \"VPN & app user certificate\"). يجب أن تتضمن الشهادة عنوان الخادم كـ Subject Alternative Name. <a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">دليل خطوة بخطوة</a>",
         "WARN_CLIENT_ID_REGENERATED": "كان معرّف جهاز المزامنة غير صالح وتمت إعادة إنشائه. قد يحدث تعارض مزامنة في المزامنة التالية.",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "تعذر قراءة البيانات البعيدة",
         "FINISH_DAY_SYNC_ERROR": "خطأ في مزامنة إنهاء اليوم",
@@ -3176,6 +3177,7 @@
       "NO_THANKS": "لا، شكرًا",
       "SHOW_ME_MORE": "أرني المزيد ›",
       "TASK_SWIPE_LEFT_TOUCH": "اسحب المهمة إلى اليسار لمزيد من الإجراءات",
+      "OR_IMPORT": "أو استورد من تطبيق آخر",
       "OR_PRESS": "أو اضغط",
       "SKIP_ARIA": "إغلاق التلميح"
     },
@@ -3610,8 +3612,8 @@
     "E_REQUIRED": "هذه الخانة مطلوبه"
   },
   "WW": {
+    "ADD_FIRST_TASK": "أضف مهمتك الأولى",
     "ADD_MORE": "أضف المزيد",
-    "ADD_SCHEDULED_FOR_TOMORROW": "إضافة المهام المخطط لها غدًا ({{nr}})",
     "ADD_SECTION_TITLE": "إضافة قسم",
     "SECTION_OPTIONS": "خيارات القسم",
     "DONE_TASKS": "المهام المنجزة",
@@ -3619,6 +3621,9 @@
     "EMPTY_HINT_INBOX": "عادةً ما تصل المهام التي ليس لها مشروع إلى هنا. انقلها إلى مشروع عندما تعرف مكانها.",
     "EMPTY_HINT_PROJECT": "المهام التي تضيفها هنا تنتمي إلى هذا المشروع.",
     "EMPTY_HINT_TAG": "تظهر هنا المهام التي تحمل هذا الوسم. المهام التي تضيفها هنا تحصل على هذا الوسم تلقائيًا.",
+    "EMPTY_PROJECT_TITLE": "ما الخطوة الأولى؟",
+    "EMPTY_TODAY_HINT": "ابدأ بشيء واحد. يمكنك دائمًا إضافة المزيد لاحقًا.",
+    "EMPTY_TODAY_TITLE": "ما الذي تود إنجازه اليوم؟",
     "EMPTY_HINT_TODAY": "يعرض \"اليوم\" ما تخطط لإنجازه اليوم. أضف مهمة هنا، أو خطّط لواحدة من البريد الوارد أو المخطط.",
     "ESTIMATE_REMAINING": "الباقى من الوقت المتوقع:",
     "FINISH_DAY": "إنهاء اليوم",
@@ -3626,6 +3631,7 @@
     "LATER_TODAY": "لاحقا اليوم",
     "MOVE_DONE_TO_ARCHIVE": "تم النقل إلى الأرشفة",
     "NO_DONE_TASKS": "لا توجد حاليا مهام منتجزة",
+    "NO_INBOX_TASKS": "بريدك الوارد فارغ",
     "NO_PLANNED_TASK_ALL_DONE": "جميع المهام المنجزة",
     "NO_PLANNED_TASKS": "لا توجد مهام مخطط لها",
     "NO_TASKS_IN_MAIN_LIST": "كل المهام منظمة في أقسام",

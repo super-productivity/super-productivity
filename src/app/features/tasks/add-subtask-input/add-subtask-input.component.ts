@@ -42,6 +42,8 @@ export class AddSubtaskInputComponent {
 
   readonly T = T;
   readonly parentId = input.required<string>();
+  /** Set on a middle task's draft: the new subtask of `parentId` shows under it. */
+  readonly nestedUnderId = input<string | null>(null);
   readonly closed = output<AddSubtaskInputCloseReason>();
   readonly titleDraft = signal('');
   readonly inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
@@ -180,7 +182,11 @@ export class AddSubtaskInputComponent {
       return false;
     }
 
-    this._taskService.addSubTaskTo(this.parentId(), { title });
+    const nestedUnderId = this.nestedUnderId();
+    this._taskService.addSubTaskTo(this.parentId(), {
+      title,
+      ...(nestedUnderId ? { nestedUnderId } : {}),
+    });
     this.titleDraft.set('');
     // Clear the element directly too: when composition buffering kept the
     // signal empty, it is already '' and re-setting it would not write the

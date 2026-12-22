@@ -466,17 +466,17 @@ describe('PluginHooksEffects', () => {
   });
 
   describe('languageChange$', () => {
-    it('notifies plugins of the English UI on a fresh Japanese install', () => {
-      languageService.tryAutoswitch();
+    it('notifies plugins of the Japanese UI on a fresh Japanese install', () => {
+      languageService.setLng(undefined);
       const subscription = effects.languageChange$.subscribe();
       TestBed.tick();
 
       expect(pluginI18nServiceMock.setCurrentLanguage).toHaveBeenCalledOnceWith(
-        LanguageCode.en,
+        LanguageCode.ja,
       );
       expect(pluginServiceMock.dispatchHook).toHaveBeenCalledWith(
         PluginHooks.LANGUAGE_CHANGE,
-        { code: LanguageCode.en, newLanguage: LanguageCode.en },
+        { code: LanguageCode.ja, newLanguage: LanguageCode.ja },
       );
       subscription.unsubscribe();
     });

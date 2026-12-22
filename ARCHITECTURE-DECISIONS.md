@@ -4,7 +4,7 @@ This document tracks significant architectural decisions and patterns in the Sup
 
 It is also the **index** of accepted decisions: a decision recorded somewhere else — because it is long enough to stand alone, or because it is enforced as a contributor rule — must still be listed under [Decisions Recorded Elsewhere](#decisions-recorded-elsewhere).
 
-**Decisions:** [1. dueDay/dueWithTime Mutual Exclusivity Pattern](#1-duedayduewithtime-mutual-exclusivity-pattern) · [2. TODAY_TAG Virtual Tag Pattern](#2-today_tag-virtual-tag-pattern) · [3. Sync Package Boundary Direction](#3-sync-package-boundary-direction) · [4. Upload Conflict Safety via the lastSeq Row Lock Under RepeatableRead](#4-upload-conflict-safety-via-the-lastseq-row-lock-under-repeatableread) · [5. Project Completion: Decoupled Resolution over Atomic Multi-Entity Op](#5-project-completion-decoupled-resolution-over-atomic-multi-entity-op) · [6. Passkeys Stay Pending Until Email Verification](#6-passkeys-stay-pending-until-email-verification) · [7. Versioned Delete-Wins Semantics for Project Deletion](#7-versioned-delete-wins-semantics-for-project-deletion) · [8. Additive Data-Model Evolution over Schema Bumps](#8-additive-data-model-evolution-over-schema-bumps) · [9. Calendar Writes Live in Plugins, Behind Per-Provider Opt-In](#9-calendar-writes-live-in-plugins-behind-per-provider-opt-in) · [10. Vector Clocks over Server-Side Entity Versioning](#10-vector-clocks-over-server-side-entity-versioning)
+**Decisions:** [1. dueDay/dueWithTime Mutual Exclusivity Pattern](#1-duedayduewithtime-mutual-exclusivity-pattern) · [2. TODAY_TAG Virtual Tag Pattern](#2-today_tag-virtual-tag-pattern) · [3. Sync Package Boundary Direction](#3-sync-package-boundary-direction) · [4. Upload Conflict Safety via the lastSeq Row Lock Under RepeatableRead](#4-upload-conflict-safety-via-the-lastseq-row-lock-under-repeatableread) · [5. Project Completion: Decoupled Resolution over Atomic Multi-Entity Op](#5-project-completion-decoupled-resolution-over-atomic-multi-entity-op) · [6. Passkeys Stay Pending Until Email Verification](#6-passkeys-stay-pending-until-email-verification) · [7. Versioned Delete-Wins Semantics for Project Deletion](#7-versioned-delete-wins-semantics-for-project-deletion) · [8. Additive Data-Model Evolution over Schema Bumps](#8-additive-data-model-evolution-over-schema-bumps) · [9. Calendar Writes Live in Plugins, Behind Per-Provider Opt-In](#9-calendar-writes-live-in-plugins-behind-per-provider-opt-in) · [10. Vector Clocks over Server-Side Entity Versioning](#10-vector-clocks-over-server-side-entity-versioning) · [11. The Third Task Level Is a Fact on the Child](#11-the-third-task-level-is-a-fact-on-the-child)
 
 ## Active Patterns & Decisions
 
@@ -603,6 +603,61 @@ The server prunes after conflict detection, before storage.
   problem)
 - SuperSync becomes the only supported backend, removing the "file providers need
   the clock path regardless" constraint
+
+---
+
+### 11. The Third Task Level Is a Fact on the Child
+
+**Status**: ✅ Active (since December 2026)
+
+**Decision**: The stored task tree stays two levels deep (`parentId` / `subTaskIds`).
+A nested subtask is an ordinary subtask of the top-level task with an optional
+`nestedUnderId` that names the sibling it is shown under. The third level exists only
+in selectors and the UI. `parentId` never points to a subtask.
+
+**Rationale**:
+
+- Released clients don't age out (record 8), and their reducers assume two levels.
+  With `parentId` three deep they lose the third level when they restore an archived
+  or deleted task, and they diverge on project moves.
+- Nesting uses existing ops on one task each: `updateTask` to nest or un-nest,
+  `addSubTask` to create. A drag that changes both place and level emits a move and a
+  link; losing one of them costs only the place or the grouping. No reducer, action
+  type, schema version or conflict path is new, and a released client stores the field
+  and shows an ordinary subtask.
+- A link that no longer makes sense (target deleted, moved or itself nested) is ignored
+  on read. No cleanup op is needed, so none can race.
+
+**Accepted costs**:
+
+- Moving a middle task to another main task, deleting it or promoting it leaves its
+  nested children as ordinary subtasks of their original parent. Moving the whole
+  group one row at a time can empty that parent during a concurrent add or delete,
+  leaving a hidden third level or different time totals across devices.
+  Tracking the middle task tracks only that task.
+- Repeat templates and duplicates don't keep nesting.
+
+**Implementation**:
+
+- **Reading**: `getNestTarget()` is the only place that decides whether a link counts.
+  Use it or the selectors built on it; never read `nestedUnderId` as a fact.
+- **Writing**: `NestedTaskService` nests and un-nests; `TaskService.addSubTaskTo()` sets
+  the link on a new subtask. "Not nested" is `null` or an absent field.
+- **Display objects** that carry nested children never go into an action.
+
+**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md)
+
+**Key Files**:
+
+- [`nested-task.ts`](src/app/util/nested-task.ts) — the link rule
+- [`nested-task.selectors.ts`](src/app/features/tasks/store/nested-task.selectors.ts) — the display tree
+- [`nested-task.service.ts`](src/app/features/tasks/nested-task.service.ts) — nest and un-nest
+
+**When to Update This Pattern**:
+
+- A fourth level is proposed
+- An action on a middle task should carry its nested subtasks with it (a multi-task op,
+  sync rule 14)
 
 ---
 

@@ -80,6 +80,15 @@ $tabs-wrap-below: 640px;
       &.mdc-tab--active {
         background-color: var(--state-selected);
       }
+
+      // Round the hover/focus state layer and the press ripple like the tab,
+      // so only the color changes on hover, press and select. The tab itself
+      // can't clip: the ink bar lives inside it and slides in from the
+      // previous tab on switch. `.mat-mdc-tab-ripple` clips its ripple already.
+      .mdc-tab__ripple::before,
+      .mat-mdc-tab-ripple {
+        border-radius: var(--card-border-radius) var(--card-border-radius) 0 0;
+      }
     }
 
     // Icons alone didn't tell users which tab is which, so the label always

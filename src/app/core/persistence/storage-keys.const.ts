@@ -121,6 +121,9 @@ export enum LS {
   REPEAT_CFGS_HIDDEN = 'REPEAT_CFGS_HIDDEN',
   // Plainspace account/identity — local-only, never synced (device identity).
   PLAINSPACE_ACCOUNT = 'SUP_PLAINSPACE_ACCOUNT',
+  // Last Plainspace address the user's own SuperSync server advertised, used
+  // while that server is unreachable. Device-local, never synced.
+  PLAINSPACE_ADVERTISED_HOST = 'SUP_PLAINSPACE_ADVERTISED_HOST',
   // Recently deleted trash — device-local, never synced.
   RECENTLY_DELETED_EMPTIED_AT = 'SUP_RECENTLY_DELETED_EMPTIED_AT',
 

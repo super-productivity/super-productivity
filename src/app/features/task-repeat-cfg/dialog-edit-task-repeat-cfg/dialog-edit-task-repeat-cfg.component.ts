@@ -463,7 +463,7 @@ export class DialogEditTaskRepeatCfgComponent {
         ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_PAUSED_UNTIL, {
             date: formatMonthDay(
               dateStrToUtcDate(cfg.resumeOnDay),
-              this._dateTimeFormatService.currentLocale(),
+              this._dateTimeFormatService.monthDayLocale(),
             ),
           })
         : policyKey && translate.instant(policyKey);
@@ -1207,7 +1207,7 @@ export class DialogEditTaskRepeatCfgComponent {
     const date = isDBDateStr(targetDate)
       ? dateStrToUtcDate(targetDate)
       : new Date(targetDate);
-    return formatMonthDay(date, this._dateTimeFormatService.currentLocale());
+    return formatMonthDay(date, this._dateTimeFormatService.monthDayLocale());
   }
 
   private _checkCanRemoveInstance(): void {

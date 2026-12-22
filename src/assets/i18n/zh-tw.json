@@ -45,6 +45,7 @@
     "NO_TASKS": "目前您的積壓工作中沒有工作"
   },
   "BN": {
+    "MENU": "選單",
     "SHOW_ISSUE_PANEL": "顯示議題面板",
     "SHOW_NOTES": "顯示專案筆記",
     "SHOW_SCHEDULE": "行程",
@@ -1545,7 +1546,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "Microsoft Entra 應用程式註冊中的應用程式（用戶端）ID",
-          "INFO_TEXT": "Microsoft 365 驗證使用 OAuth。請先填入用戶端與租用戶資訊，再進行驗證。<strong>使用自己的 Entra 應用程式註冊？</strong>在桌面版中，請在 \"Mobile and desktop applications\" 下註冊重新導向 URI <code>superproductivity://oauth-callback/onedrive</code>，啟用 \"Allow public client flows\"，並授予 <code>Files.ReadWrite.AppFolder</code> 委派權限。請參閱 <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">OneDrive 設定指南</a>。",
+          "INFO_TEXT": "Microsoft 365 驗證使用 OAuth。請先填入用戶端與租用戶資訊，再進行驗證。<strong>使用自己的 Entra 應用程式註冊？</strong>在桌面版中，請在 \"Mobile and desktop applications\" 下註冊重新導向 URI <code>superproductivity://oauth-callback/onedrive</code>，啟用 \"Allow public client flows\"，並授予 <code>Files.ReadWrite.AppFolder</code> 委派權限。請參閱 <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">OneDrive 設定指南</a>。",
           "L_CLIENT_ID": "應用程式（用戶端）ID",
           "L_SYNC_FOLDER_PATH": "同步資料夾路徑",
           "L_TENANT_ID": "租用戶 ID",
@@ -1605,7 +1606,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "遠端同步檔案被伺服器鎖定。下次嘗試同步時可能會解決。",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "同步伺服器回傳的是網頁而不是你的同步資料（例如登入頁、代理伺服器頁或錯誤頁）。你的遠端資料很可能完好——請檢查伺服器網址、憑證與網路，然後再試一次。若問題持續，可透過 同步設定 → 強制覆寫 覆寫遠端資料。",
         "ERROR_SYNC_VERSION_MISMATCH": "遠端同步資料使用不相容的格式版本。請確保所有裝置都執行相同版本的 Super Productivity。",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "同步失敗：伺服器的憑證在此裝置上不受信任、已過期，或與伺服器位址不符。\n\n若使用自簽憑證或私人 CA，請在 Android 設定中搜尋「CA 憑證」並在該處安裝（不要安裝為「VPN 和應用程式使用者憑證」）。憑證必須將伺服器位址列為主體別名（Subject Alternative Name）。<a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">逐步指南</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "同步失敗：伺服器的憑證在此裝置上不受信任、已過期，或與伺服器位址不符。\n\n若使用自簽憑證或私人 CA，請在 Android 設定中搜尋「CA 憑證」並在該處安裝（不要安裝為「VPN 和應用程式使用者憑證」）。憑證必須將伺服器位址列為主體別名（Subject Alternative Name）。<a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">逐步指南</a>",
         "WARN_CLIENT_ID_REGENERATED": "同步裝置 ID 無效，已重新產生。下次同步時可能會發生同步衝突。",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "同步時發生錯誤。無法讀取遠端資料。也許您啟用了加密，但您的本地密碼與用於加密遠端資料的密碼不符？",
         "FINISH_DAY_SYNC_ERROR": "結束一天時發生同步錯誤。請重試。",
@@ -3184,6 +3185,7 @@
       "NO_THANKS": "不用了",
       "SHOW_ME_MORE": "顯示更多 ›",
       "TASK_SWIPE_LEFT_TOUCH": "向左滑動任務以查看更多操作",
+      "OR_IMPORT": "或從其他應用程式匯入",
       "OR_PRESS": "或按",
       "SKIP_ARIA": "關閉提示"
     },
@@ -3618,8 +3620,8 @@
     "E_REQUIRED": "此欄位為必填"
   },
   "WW": {
+    "ADD_FIRST_TASK": "新增你的第一個任務",
     "ADD_MORE": "新增更多",
-    "ADD_SCHEDULED_FOR_TOMORROW": "新增明天計劃的工作（{{nr}}）",
     "ADD_SECTION_TITLE": "新增區段",
     "SECTION_OPTIONS": "區段選項",
     "DONE_TASKS": "已完成工作",
@@ -3627,6 +3629,9 @@
     "EMPTY_HINT_INBOX": "沒有專案的任務通常會放在這裡。當您知道它們該歸屬何處時，再將它們移到專案中。",
     "EMPTY_HINT_PROJECT": "您在這裡新增的任務都屬於此專案。",
     "EMPTY_HINT_TAG": "帶有此標籤的任務會顯示在這裡。您在這裡新增的任務會自動加上此標籤。",
+    "EMPTY_PROJECT_TITLE": "第一步是什麼？",
+    "EMPTY_TODAY_HINT": "先從一件事開始，之後隨時可以新增更多。",
+    "EMPTY_TODAY_TITLE": "今天你想完成什麼？",
     "EMPTY_HINT_TODAY": "「今天」會顯示您打算今天完成的事。在這裡新增任務，或從收件匣或規劃工具中規劃任務。",
     "ESTIMATE_REMAINING": "剩餘預估時間：",
     "FINISH_DAY": "結束今天",
@@ -3634,6 +3639,7 @@
     "LATER_TODAY": "今天稍後",
     "MOVE_DONE_TO_ARCHIVE": "將已完成工作移至封存",
     "NO_DONE_TASKS": "目前沒有已完成工作",
+    "NO_INBOX_TASKS": "你的收件匣是空的",
     "NO_PLANNED_TASK_ALL_DONE": "所有工作已完成",
     "NO_PLANNED_TASKS": "沒有已計劃的工作",
     "NO_TASKS_IN_MAIN_LIST": "所有任務都已整理到區段中",

@@ -45,6 +45,7 @@
     "NO_TASKS": "現在、バックログにタスクはありません"
   },
   "BN": {
+    "MENU": "メニュー",
     "SHOW_ISSUE_PANEL": "ショー・イシュー・パネル",
     "SHOW_NOTES": "ショープロジェクトノート",
     "SHOW_SCHEDULE": "スケジュール",
@@ -1545,7 +1546,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "Microsoft Entra アプリ登録のアプリケーション（クライアント）ID",
-          "INFO_TEXT": "Microsoft 365 の認証には OAuth を使用します。まずクライアントとテナントを入力してから認証してください。<strong>独自の Entra アプリ登録を使用しますか？</strong> デスクトップでは、「モバイルとデスクトップ アプリケーション」にリダイレクト URI <code>superproductivity://oauth-callback/onedrive</code> を登録し、「パブリック クライアント フローを許可する」を有効にして、委任された <code>Files.ReadWrite.AppFolder</code> 権限を付与してください。<a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">OneDrive セットアップガイド</a>を参照してください。",
+          "INFO_TEXT": "Microsoft 365 の認証には OAuth を使用します。まずクライアントとテナントを入力してから認証してください。<strong>独自の Entra アプリ登録を使用しますか？</strong> デスクトップでは、「モバイルとデスクトップ アプリケーション」にリダイレクト URI <code>superproductivity://oauth-callback/onedrive</code> を登録し、「パブリック クライアント フローを許可する」を有効にして、委任された <code>Files.ReadWrite.AppFolder</code> 権限を付与してください。<a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">OneDrive セットアップガイド</a>を参照してください。",
           "L_CLIENT_ID": "アプリケーション（クライアント）ID",
           "L_SYNC_FOLDER_PATH": "同期フォルダーのパス",
           "L_TENANT_ID": "テナント ID",
@@ -1605,7 +1606,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "リモート同期ファイルはサーバーによってロックされています。次回の同期試行で解決する可能性があります。",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "同期サーバーが同期データではなく Web ページを返しました（ログイン、プロキシ、エラーページなど）。リモートのデータはおそらく無事です。サーバー URL、認証情報、ネットワークを確認してから再試行してください。問題が続く場合は、同期設定 →「強制上書き」でリモートを上書きできます。",
         "ERROR_SYNC_VERSION_MISMATCH": "リモート同期データは互換性のない形式バージョンを使用しています。すべてのデバイスで同じバージョンのSuper Productivityを実行してください。",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "同期に失敗しました: サーバーの証明書がこのデバイスで信頼されていないか、有効期限が切れているか、サーバーアドレスと一致しません。\n\n自己署名証明書またはプライベート CA の場合は、Android の設定で「CA 証明書」を検索し、そこでインストールしてください（「VPN とアプリのユーザー証明書」としてではありません）。証明書には、サーバーのアドレスがサブジェクト代替名（Subject Alternative Name）として記載されている必要があります。<a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">手順ガイド</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "同期に失敗しました: サーバーの証明書がこのデバイスで信頼されていないか、有効期限が切れているか、サーバーアドレスと一致しません。\n\n自己署名証明書またはプライベート CA の場合は、Android の設定で「CA 証明書」を検索し、そこでインストールしてください（「VPN とアプリのユーザー証明書」としてではありません）。証明書には、サーバーのアドレスがサブジェクト代替名（Subject Alternative Name）として記載されている必要があります。<a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">手順ガイド</a>",
         "WARN_CLIENT_ID_REGENERATED": "同期デバイスIDが無効だったため再生成されました。次回の同期で競合が発生する可能性があります。",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "同期中にエラーが発生しました。リモートデータを読み取れません。暗号化を有効にしていて、ローカルパスワードがリモートデータの暗号化に使用されたパスワードと一致しない可能性があります。",
         "FINISH_DAY_SYNC_ERROR": "一日の終了処理中に同期エラーが発生しました。再度お試しください。",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "結構です",
       "SHOW_ME_MORE": "もっと見る ›",
       "TASK_SWIPE_LEFT_TOUCH": "タスクを左にスワイプして他の操作を表示",
+      "OR_IMPORT": "または別のアプリからインポート",
       "OR_PRESS": "または",
       "SKIP_ARIA": "ヒントを閉じる"
     },
@@ -3612,8 +3614,8 @@
     "E_REQUIRED": "この項目は必須です"
   },
   "WW": {
+    "ADD_FIRST_TASK": "最初のタスクを追加",
     "ADD_MORE": "さらに追加",
-    "ADD_SCHEDULED_FOR_TOMORROW": "明日予定されているタスクを追加します（{{nr}}）",
     "ADD_SECTION_TITLE": "セクションを追加",
     "SECTION_OPTIONS": "セクションオプション",
     "DONE_TASKS": "完了したタスク",
@@ -3621,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "プロジェクトのないタスクは通常ここに入ります。どこに属するかわかったら、プロジェクトに移動してください。",
     "EMPTY_HINT_PROJECT": "ここで追加したタスクはこのプロジェクトに属します。",
     "EMPTY_HINT_TAG": "このタグが付いたタスクがここに表示されます。ここで追加したタスクには自動的にこのタグが付きます。",
+    "EMPTY_PROJECT_TITLE": "最初の一歩は何ですか？",
+    "EMPTY_TODAY_HINT": "まずは1つから始めましょう。あとからいつでも追加できます。",
+    "EMPTY_TODAY_TITLE": "今日やりたいことは何ですか？",
     "EMPTY_HINT_TODAY": "「今日」には今日やる予定のことが表示されます。ここにタスクを追加するか、受信トレイやプランナーから予定を立ててください。",
     "ESTIMATE_REMAINING": "推定残り：",
     "FINISH_DAY": "一日を終える",
@@ -3628,6 +3633,7 @@
     "LATER_TODAY": "今日の後で",
     "MOVE_DONE_TO_ARCHIVE": "アーカイブへの移動が完了しました",
     "NO_DONE_TASKS": "現在、完了したタスクはありません",
+    "NO_INBOX_TASKS": "受信トレイは空です",
     "NO_PLANNED_TASK_ALL_DONE": "完了したすべてのタスク",
     "NO_PLANNED_TASKS": "計画タスクなし",
     "NO_TASKS_IN_MAIN_LIST": "すべてのタスクはセクションに整理されています",

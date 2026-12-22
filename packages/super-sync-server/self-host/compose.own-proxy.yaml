@@ -31,3 +31,8 @@ services:
       # If your proxy runs on another machine, set SUPERSYNC_BIND to this host's
       # address on the link to it and TRUST_PROXY to the proxy's IP address.
       - '${SUPERSYNC_BIND:-127.0.0.1}:${SUPERSYNC_PORT:-1900}:1900'
+
+  # Only with COMPOSE_PROFILES=plainspace. Proxy PLAINSPACE_DOMAIN to this port.
+  plainspace:
+    ports:
+      - '${PLAINSPACE_BIND:-127.0.0.1}:${PLAINSPACE_PORT:-3000}:3000'

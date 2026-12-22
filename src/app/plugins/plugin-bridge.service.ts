@@ -47,7 +47,7 @@ import { PluginHooksService } from './plugin-hooks';
 import { TaskService } from '../features/tasks/task.service';
 import { TaskMoveToProjectService } from '../features/tasks/task-move-to-project.service';
 import { getDomFocusedTaskId } from '../features/tasks/get-dom-focused-task-id';
-import { addSubTask } from '../features/tasks/store/task.actions';
+import { createAddSubTaskAction } from '../features/tasks/util/create-add-sub-task-action';
 import { selectTaskFeatureState } from '../features/tasks/store/task.selectors';
 import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
@@ -102,8 +102,8 @@ import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
 // Relational fields corrupt parent<->child links when applied as plain values (mirrors
-// `REJECTED_TASK_FIELDS` in the local REST API); `wontDoOn` isn't in the plugin API yet.
-const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn'] as const;
+// `REJECTED_TASK_FIELDS` in the local REST API); the others aren't in the plugin API yet.
+const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn', 'nestedUnderId'];
 
 const toPluginTaskCopy = (
   task: (TaskCopy & { subTasks?: unknown }) | null | undefined,
@@ -888,7 +888,7 @@ export class PluginBridgeService implements OnDestroy {
     if (rejectedField) {
       throw new Error(
         this._translateService.instant(
-          rejectedField === 'wontDoOn'
+          rejectedField === 'wontDoOn' || rejectedField === 'nestedUnderId'
             ? T.PLUGINS.FIELD_NOT_IN_PLUGIN_API
             : T.PLUGINS.FIELD_NOT_UPDATABLE,
           { field: rejectedField },
@@ -967,12 +967,11 @@ export class PluginBridgeService implements OnDestroy {
 
     let createdTask: Task;
     if (taskData.parentId) {
-      // For subtasks, we use the addSubTask action to properly update the parent.
-      // ShortSyntaxEffects now also parses addSubTask, but we opt this path out via
-      // `isIgnoreShortSyntax` and parse only time here (mirroring MarkdownPasteService):
-      // subtasks created via the plugin API intentionally inherit tags/project from
-      // the parent and must not have them reassigned from the title (see addSubTask
-      // reducer).
+      // Dispatch addSubTask and let ShortSyntaxEffects resolve short syntax
+      // (due dates, deadlines, priority, etc.) identically to manual subtask
+      // creation, unless the caller explicitly sets isIgnoreShortSyntax.
+      // Time props are still parsed synchronously here so timeEstimate is
+      // available immediately on creation.
       const subTaskTitleProps = parsePluginSubTaskTitle(
         taskData.title,
         this._globalConfigService.cfg()?.shortSyntax,
@@ -989,10 +988,10 @@ export class PluginBridgeService implements OnDestroy {
 
       // Dispatch the addSubTask action which properly updates parent's subTaskIds
       this._store.dispatch(
-        addSubTask({
+        createAddSubTaskAction(this._store, {
           task: newTask,
           parentId: taskData.parentId,
-          isIgnoreShortSyntax: true,
+          isIgnoreShortSyntax: !!taskData.isIgnoreShortSyntax,
         }),
       );
       createdTask = newTask;

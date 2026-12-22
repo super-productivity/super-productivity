@@ -4,6 +4,7 @@
       <button
         mat-icon-button
         (click)="prevWeek()"
+        [attr.aria-label]="T.F.SIMPLE_COUNTER.HABIT_TRACKER.PREV_WEEK | translate"
         [matTooltip]="T.F.SIMPLE_COUNTER.HABIT_TRACKER.PREV_WEEK | translate"
       >
         <mat-icon>chevron_left</mat-icon>
@@ -12,6 +13,7 @@
       <button
         mat-icon-button
         (click)="nextWeek()"
+        [attr.aria-label]="T.F.SIMPLE_COUNTER.HABIT_TRACKER.NEXT_WEEK | translate"
         [matTooltip]="T.F.SIMPLE_COUNTER.HABIT_TRACKER.NEXT_WEEK | translate"
         [disabled]="dayOffset() >= 0"
       >

@@ -26,6 +26,7 @@
       type="button"
       (click)="shareChart()"
       [disabled]="!isModuleLoaded() || isSharing()"
+      [attr.aria-label]="T.G.SHARE | translate"
       [matTooltip]="T.G.SHARE | translate"
     >
       @if (isSharing()) {

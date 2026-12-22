@@ -31,6 +31,7 @@ describe('isExternalUrlSchemeAllowed', () => {
       'bear://x-callback-url/open-note?id=ABC123',
       'joplin://x-callback-url/openNote?id=abc123def456',
       'siyuan://blocks/20240101000000-abcdefg',
+      'anytype://object?objectId=bafyreiabc123&spaceId=bafyreispace456.2a3b4c',
       // #8859 — Outlook desktop deep-link: opaque EntryID, no `//` authority.
       'outlook:0000000067E6410516B83D47AC4C8EB786CE10920700A34574545A43BF41AC9C4F77801FE8E100000000010C0000A34574545A43BF41AC9C4F77801FE8E10009672045BC0000',
       'webexteams://im?space=ff135070-68f8-11f1-9229-c7e6cca7a7cd&message=f4f13440-6b50-11f1-8868-03e71232fa87',
@@ -42,6 +43,8 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://claude.ai/chat/12345678-abcd-1234-abcd-1234567890ab',
       // Claude Desktop: opaque project id, opens project
       'claude://claude.ai/project/abcdefgh-1234-5678-9abc-def012345678',
+      // Microsoft Store: only the rating form of our own listing
+      'ms-windows-store://review/?ProductId=9NHFVG8361TW',
     ];
     allowed.forEach((url) => {
       it(`allows "${url}"`, () => {
@@ -69,11 +72,13 @@ describe('isExternalUrlSchemeAllowed', () => {
         'bear:',
         'joplin:',
         'siyuan:',
+        'anytype:',
         'outlook:',
         'webexteams:',
         'x-devonthink-item:',
         'parallelcode:',
         'claude:',
+        'ms-windows-store:',
       ]);
     });
   });
@@ -116,6 +121,11 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://arbitrary-path',
       'claude://claude.ai/chat/12345670?q=hi',
       'claude://evil/chat/12345670',
+      // Microsoft Store: any other product or Store page
+      'ms-windows-store://review/?ProductId=9NBLGGH5R558',
+      'ms-windows-store://pdp/?ProductId=9NHFVG8361TW',
+      'ms-windows-store://search/?query=foo',
+      'ms-windows-store:',
     ];
     blocked.forEach((url) => {
       it(`blocks "${url}"`, () => {

@@ -1,4 +1,11 @@
-import { ComponentFixture, fakeAsync, flush, TestBed, tick } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  fakeAsync,
+  flush,
+  flushMicrotasks,
+  TestBed,
+  tick,
+} from '@angular/core/testing';
 import { DEFAULT_DATE_INPUT_LOCALE } from 'src/app/core/date-time-format/date-input-locale';
 import { BehaviorSubject, Observable, of } from 'rxjs';
 import { Store } from '@ngrx/store';
@@ -1696,6 +1703,57 @@ describe('AddTaskBarComponent', () => {
       dispatchEnterKeydown({ isComposing: false });
       expect(mockTaskService.add).toHaveBeenCalled();
     });
+  });
+
+  // Key presses can come faster than renders, e.g. from a text expander or on a
+  // busy device. In fakeAsync nothing renders until detectChanges() or tick().
+  describe('typing faster than the app renders', () => {
+    let inputEl: HTMLTextAreaElement;
+
+    const typeText = (text: string): void => {
+      inputEl.value = text;
+      inputEl.dispatchEvent(new Event('input'));
+      flushMicrotasks();
+    };
+
+    const pressEnter = (): void => {
+      inputEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      flushMicrotasks();
+    };
+
+    const getAddedTitles = (): (string | null)[] =>
+      mockTaskService.add.calls.allArgs().map(([title]) => title);
+
+    beforeEach(() => {
+      mockTaskService.add.and.returnValue('task-1');
+      fixture.detectChanges();
+      inputEl = fixture.nativeElement.querySelector('.main-input');
+    });
+
+    it('should add the letters typed right before Enter', fakeAsync(() => {
+      typeText('Buy mil');
+      fixture.detectChanges();
+      flushMicrotasks();
+
+      typeText('Buy milk');
+      pressEnter();
+
+      expect(getAddedTitles()).toEqual(['Buy milk']);
+      flush();
+    }));
+
+    it('should not carry a title over into the next one', fakeAsync(() => {
+      typeText('Buy milk');
+      pressEnter();
+      expect(inputEl.value).toBe('');
+
+      typeText(inputEl.value + 'Do laundry');
+      pressEnter();
+
+      expect(getAddedTitles()).toEqual(['Buy milk', 'Do laundry']);
+      flush();
+      expect(inputEl.value).toBe('');
+    }));
   });
 
   describe('single-line title (auto-growing textarea)', () => {

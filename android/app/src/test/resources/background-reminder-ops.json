@@ -367,6 +367,7 @@
           "doneOn",
           "wontDoOn",
           "parentId",
+          "nestedUnderId",
           "repeatCfgId",
           "_hideSubTasksMode",
           "issueId",

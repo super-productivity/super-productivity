@@ -45,6 +45,7 @@
     "NO_TASKS": "Actualmente no hay tareas en tu backlog"
   },
   "BN": {
+    "MENU": "Menú",
     "SHOW_ISSUE_PANEL": "Mostrar panel de incidencias",
     "SHOW_NOTES": "Mostrar notas del proyecto",
     "SHOW_SCHEDULE": "Agenda",
@@ -1545,7 +1546,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "ID de aplicación (cliente) del registro de tu aplicación de Microsoft Entra",
-          "INFO_TEXT": "La autenticación de Microsoft 365 usa OAuth. Rellena primero el cliente y el inquilino y, después, autentícate. <strong>¿Usas tu propio registro de aplicación de Entra?</strong> En la aplicación de escritorio, registra el URI de redirección <code>superproductivity://oauth-callback/onedrive</code> en \"Mobile and desktop applications\", activa \"Allow public client flows\" y concede el permiso delegado <code>Files.ReadWrite.AppFolder</code>. Consulta la <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">guía de configuración de OneDrive</a>.",
+          "INFO_TEXT": "La autenticación de Microsoft 365 usa OAuth. Rellena primero el cliente y el inquilino y, después, autentícate. <strong>¿Usas tu propio registro de aplicación de Entra?</strong> En la aplicación de escritorio, registra el URI de redirección <code>superproductivity://oauth-callback/onedrive</code> en \"Mobile and desktop applications\", activa \"Allow public client flows\" y concede el permiso delegado <code>Files.ReadWrite.AppFolder</code>. Consulta la <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">guía de configuración de OneDrive</a>.",
           "L_CLIENT_ID": "ID de aplicación (cliente)",
           "L_SYNC_FOLDER_PATH": "Ruta de la carpeta de sincronización",
           "L_TENANT_ID": "ID de inquilino",
@@ -1605,7 +1606,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "El archivo de sincronización remoto está bloqueado por el servidor. Puede resolverse en el siguiente intento de sincronización.",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "El servidor de sincronización respondió con una página web en lugar de tus datos de sincronización (p. ej. una página de inicio de sesión, de proxy o de error). Es probable que tus datos remotos estén intactos: comprueba la URL del servidor, las credenciales y la red, y vuelve a intentarlo. Si el problema continúa, puedes sobrescribir los datos remotos en Ajustes de sincronización → Forzar sobrescritura.",
         "ERROR_SYNC_VERSION_MISMATCH": "Los datos de sincronización remotos usan una versión de formato incompatible. Asegúrate de que todos los dispositivos ejecuten la misma versión de Super Productivity.",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "Error de sincronización: el certificado del servidor no es de confianza en este dispositivo, ha caducado o no coincide con la dirección del servidor.\n\nPara un certificado autofirmado o una CA privada, busca \"Certificado de CA\" en los ajustes de Android e instálalo allí (no como \"Certificado de usuario de VPN y apps\"). El certificado debe incluir la dirección del servidor como Subject Alternative Name. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">Guía paso a paso</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "Error de sincronización: el certificado del servidor no es de confianza en este dispositivo, ha caducado o no coincide con la dirección del servidor.\n\nPara un certificado autofirmado o una CA privada, busca \"Certificado de CA\" en los ajustes de Android e instálalo allí (no como \"Certificado de usuario de VPN y apps\"). El certificado debe incluir la dirección del servidor como Subject Alternative Name. <a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">Guía paso a paso</a>",
         "WARN_CLIENT_ID_REGENERATED": "El ID del dispositivo de sincronización no era válido y se ha regenerado. Puede producirse un conflicto de sincronización en la próxima sincronización.",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "Error al sincronizar. No se pueden leer datos remotos. ¿Quizás habilitaste el cifrado y tu contraseña local no coincide con la remota?",
         "FINISH_DAY_SYNC_ERROR": "Error de sincronización al finalizar el día. Inténtalo de nuevo.",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "No, gracias",
       "SHOW_ME_MORE": "Muéstrame más ›",
       "TASK_SWIPE_LEFT_TOUCH": "Desliza la tarea a la izquierda para ver más acciones",
+      "OR_IMPORT": "o importa desde otra aplicación",
       "OR_PRESS": "o pulsa",
       "SKIP_ARIA": "Cerrar indicación"
     },
@@ -3612,8 +3614,8 @@
     "E_REQUIRED": "Este campo es obligatorio"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Añade tu primera tarea",
     "ADD_MORE": "Añadir más",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Añadir tareas planificadas para mañana ({{nr}})",
     "ADD_SECTION_TITLE": "Añadir sección",
     "SECTION_OPTIONS": "Opciones de sección",
     "DONE_TASKS": "Tareas Hechas",
@@ -3621,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "Las tareas sin proyecto suelen acabar aquí. Muévelas a un proyecto cuando sepas a dónde pertenecen.",
     "EMPTY_HINT_PROJECT": "Las tareas que añadas aquí pertenecen a este proyecto.",
     "EMPTY_HINT_TAG": "Las tareas con esta etiqueta aparecen aquí. Las tareas que añadas aquí reciben esta etiqueta automáticamente.",
+    "EMPTY_PROJECT_TITLE": "¿Cuál es el primer paso?",
+    "EMPTY_TODAY_HINT": "Empieza con una sola cosa. Siempre puedes añadir más después.",
+    "EMPTY_TODAY_TITLE": "¿Qué te gustaría hacer hoy?",
     "EMPTY_HINT_TODAY": "Hoy muestra lo que planeas hacer hoy. Añade aquí una tarea o planifica una desde tu Bandeja de entrada o el Planificador.",
     "ESTIMATE_REMAINING": "Estimación restante:",
     "FINISH_DAY": "Finalizar Día",
@@ -3628,6 +3633,7 @@
     "LATER_TODAY": "Más Tarde Hoy",
     "MOVE_DONE_TO_ARCHIVE": "Mover tareas hechas al archivo",
     "NO_DONE_TASKS": "Actualmente no hay tareas hechas",
+    "NO_INBOX_TASKS": "Tu Bandeja de entrada está vacía",
     "NO_PLANNED_TASK_ALL_DONE": "todas las tareas hechas",
     "NO_PLANNED_TASKS": "sin tareas planificadas",
     "NO_TASKS_IN_MAIN_LIST": "Todas las tareas están organizadas en secciones",

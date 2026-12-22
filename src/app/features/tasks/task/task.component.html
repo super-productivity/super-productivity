@@ -78,16 +78,16 @@
           (click)="onTimeWrapperClick($event)"
           (keydown.enter)="estimateTime()"
           (keydown.space)="$event.preventDefault(); estimateTime()"
-          [attr.role]="!t.subTasks?.length ? 'button' : null"
-          [attr.tabindex]="!t.subTasks?.length ? 0 : null"
+          [attr.role]="!hasChildTasks() ? 'button' : null"
+          [attr.tabindex]="!hasChildTasks() ? 0 : null"
           [attr.aria-label]="
-            !t.subTasks?.length ? (T.F.TASK.CMP.ESTIMATE | translate) : null
+            !hasChildTasks() ? (T.F.TASK.CMP.ESTIMATE | translate) : null
           "
-          [class.hasNoTimeSpentOrEstimate]="!t.timeSpent && !t.timeEstimate"
-          [class.isEditable]="!t.subTasks?.length"
+          [class.hasNoTimeSpentOrEstimate]="hasNoTimeSpentOrEstimate()"
+          [class.isEditable]="!hasChildTasks()"
           class="time-wrapper"
         >
-          @if (!t.subTasks?.length) {
+          @if (!hasChildTasks()) {
             <div class="time">
               @if (t.timeSpent) {
                 <div class="time-val">
@@ -98,8 +98,8 @@
               <div class="time-val">{{ t.timeEstimate | msToString }}</div>
             </div>
           }
-          @if (t.subTasks?.length) {
-            @let subTaskTimeSpent = t.subTasks | subTaskTotalTimeSpent;
+          @if (hasChildTasks()) {
+            @let subTaskTimeSpent = sumTasks() | subTaskTotalTimeSpent;
             @if (subTaskTimeLeft() || subTaskTimeSpent) {
               <div class="time">
                 <div class="time-val">
@@ -315,9 +315,9 @@
         [progress]="progress()"
       ></progress-bar>
     }
-    @if (t.subTasks?.length || isAddSubtaskInputVisible()) {
+    @if (hasChildTasks() || isAddSubtaskInputVisible()) {
       <div class="sub-tasks">
-        @if (t.subTasks?.length) {
+        @if (hasChildTasks()) {
           @let sp = subTaskProgress();
           <button
             (click)="toggleSubTaskMode()"
@@ -360,14 +360,18 @@
             [isSubTaskList]="true"
             [listModelId]="t.id"
             [parentId]="t.id"
-            [tasks]="t.subTasks"
+            [tasks]="childTasks()"
+            [isNestedList]="!!nestedSubTasks()"
             listId="SUB"
           ></task-list>
         }
         @if (isAddSubtaskInputVisible()) {
+          <!-- On a middle task, the draft adds a sub-subtask: a subtask of the
+               stored parent that shows under this task. -->
           <add-subtask-input
             [@expandFade]
-            [parentId]="t.id"
+            [parentId]="t.parentId || t.id"
+            [nestedUnderId]="t.parentId ? t.id : null"
             (closed)="onAddSubtaskInputClosed($event)"
           ></add-subtask-input>
         }

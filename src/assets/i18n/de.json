@@ -45,6 +45,7 @@
     "NO_TASKS": "Derzeit befinden sich keine Aufgaben in deinem Backlog"
   },
   "BN": {
+    "MENU": "Menü",
     "SHOW_ISSUE_PANEL": "Vorgangspanel anzeigen",
     "SHOW_NOTES": "Projekt-Notizen anzeigen",
     "SHOW_SCHEDULE": "Zeitplan",
@@ -1605,7 +1606,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "Remote-Synchronisationsdatei ist vom Server gesperrt. Das kann sich beim nächsten Synchronisationsversuch lösen.",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "Der Sync-Server hat mit einer Webseite statt mit deinen Sync-Daten geantwortet (z. B. einer Login-, Proxy- oder Fehlerseite). Deine entfernten Daten sind wahrscheinlich unversehrt – prüfe Server-URL, Zugangsdaten und Netzwerk und versuche es erneut. Falls das Problem bestehen bleibt, kannst du die entfernten Daten über Sync-Einstellungen → Überschreiben erzwingen überschreiben.",
         "ERROR_SYNC_VERSION_MISMATCH": "Remote-Synchronisationsdaten verwenden eine inkompatible Formatversion. Stelle sicher, dass auf allen Geräten dieselbe Version von Super Productivity läuft.",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "Synchronisierung fehlgeschlagen: Das Zertifikat des Servers wird auf diesem Gerät nicht als vertrauenswürdig eingestuft, ist abgelaufen oder passt nicht zur Serveradresse.\n\nSuche bei einem selbstsignierten Zertifikat oder einer privaten CA in den Android-Einstellungen nach „CA-Zertifikat“ und installiere es dort (nicht als „VPN- & App-Nutzerzertifikat“). Das Zertifikat muss die Adresse des Servers als Subject Alternative Name enthalten. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">Schritt-für-Schritt-Anleitung</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "Synchronisierung fehlgeschlagen: Das Zertifikat des Servers wird auf diesem Gerät nicht als vertrauenswürdig eingestuft, ist abgelaufen oder passt nicht zur Serveradresse.\n\nSuche bei einem selbstsignierten Zertifikat oder einer privaten CA in den Android-Einstellungen nach „CA-Zertifikat“ und installiere es dort (nicht als „VPN- & App-Nutzerzertifikat“). Das Zertifikat muss die Adresse des Servers als Subject Alternative Name enthalten. <a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">Schritt-für-Schritt-Anleitung</a>",
         "WARN_CLIENT_ID_REGENERATED": "Synchronisations-Geräte-ID war ungültig und wurde neu erstellt. Bei der nächsten Synchronisation kann ein Konflikt auftreten.",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "Fehler bei der Synchronisierung. Remote-Daten konnten nicht gelesen werden. Hast du vielleicht die Verschlüsselung aktiviert und dein lokales Passwort stimmt nicht mit dem überein, das zum Verschlüsseln der Remote-Daten verwendet wurde?",
         "FINISH_DAY_SYNC_ERROR": "Synchronisierungsfehler beim Tagesabschluss. Bitte versuche es erneut.",
@@ -3178,6 +3179,7 @@
       "NO_THANKS": "Nein, danke",
       "SHOW_ME_MORE": "Zeig mir mehr ›",
       "TASK_SWIPE_LEFT_TOUCH": "Wische die Aufgabe nach links für weitere Aktionen",
+      "OR_IMPORT": "oder aus einer anderen App importieren",
       "OR_PRESS": "oder drücke",
       "SKIP_ARIA": "Hinweis schließen"
     },
@@ -3612,8 +3614,8 @@
     "E_REQUIRED": "Dieses Feld wird benötigt"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Erste Aufgabe hinzufügen",
     "ADD_MORE": "Weitere hinzufügen",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Für morgen geplante Aufgaben hinzufügen ({{nr}})",
     "ADD_SECTION_TITLE": "Abschnitt hinzufügen",
     "SECTION_OPTIONS": "Abschnittsoptionen",
     "DONE_TASKS": "Erledigte Aufgaben",
@@ -3621,6 +3623,9 @@
     "EMPTY_HINT_INBOX": "Aufgaben ohne Projekt landen normalerweise hier. Verschiebe sie in ein Projekt, sobald du weißt, wohin sie gehören.",
     "EMPTY_HINT_PROJECT": "Aufgaben, die du hier hinzufügst, gehören zu diesem Projekt.",
     "EMPTY_HINT_TAG": "Aufgaben mit diesem Tag erscheinen hier. Aufgaben, die du hier hinzufügst, erhalten diesen Tag automatisch.",
+    "EMPTY_PROJECT_TITLE": "Was ist der erste Schritt?",
+    "EMPTY_TODAY_HINT": "Fang mit einer Sache an. Weitere kannst du später immer noch hinzufügen.",
+    "EMPTY_TODAY_TITLE": "Was möchtest du heute schaffen?",
     "EMPTY_HINT_TODAY": "Heute zeigt, was du heute vorhast. Füge hier eine Aufgabe hinzu oder plane eine aus deinem Eingang oder dem Planer ein.",
     "ESTIMATE_REMAINING": "Schätzung verbleibend:",
     "FINISH_DAY": "Tag beenden",
@@ -3628,6 +3633,7 @@
     "LATER_TODAY": "Heute später",
     "MOVE_DONE_TO_ARCHIVE": "Erledigte Aufgaben ins Archiv verschieben",
     "NO_DONE_TASKS": "Derzeit gibt es keine erledigten Aufgaben",
+    "NO_INBOX_TASKS": "Dein Eingang ist leer",
     "NO_PLANNED_TASK_ALL_DONE": "alle Aufgaben erledigt",
     "NO_PLANNED_TASKS": "Keine geplanten Aufgaben",
     "NO_TASKS_IN_MAIN_LIST": "Alle Aufgaben sind in Abschnitten organisiert",
