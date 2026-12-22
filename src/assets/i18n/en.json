@@ -603,7 +603,10 @@
     "ISSUE_PANEL": {
       "CALENDAR_AGENDA": {
         "OFFLINE_BANNER_MSG": "Showing cached calendar results. Data may be outdated."
-      }
+      },
+      "EDIT_CONNECTION": "Edit connection",
+      "IMPORT_TASK": "Import task",
+      "OPEN_ORIGINAL_TASK": "Open original task"
     },
     "JIRA": {
       "BANNER": {
@@ -836,7 +839,9 @@
       },
       "NOTE_CMP": {
         "DISABLE_PARSE": "Disable Markdown parsing for preview",
-        "ENABLE_PARSE": "Enable Markdown parsing"
+        "ENABLE_PARSE": "Enable Markdown parsing",
+        "PIN_TO_TODAY": "Pin to Today",
+        "UNPIN_FROM_TODAY": "Unpin from Today"
       },
       "NOTES_CMP": {
         "ADD_BTN": "Add new Note",

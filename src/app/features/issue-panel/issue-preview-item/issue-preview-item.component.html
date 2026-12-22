@@ -1,6 +1,7 @@
 <button
   mat-icon-button
   color=""
+  [attr.aria-label]="T.F.ISSUE_PANEL.IMPORT_TASK | translate"
   (click)="addIssue.emit(itemData())"
 >
   <mat-icon>add</mat-icon>
@@ -12,6 +13,7 @@
   <button
     class="open-issue"
     mat-icon-button
+    [attr.aria-label]="T.F.ISSUE_PANEL.OPEN_ORIGINAL_TASK | translate"
     (click)="openIssue()"
   >
     <mat-icon>open_in_new</mat-icon>
