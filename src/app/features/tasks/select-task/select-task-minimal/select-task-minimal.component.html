@@ -15,9 +15,15 @@
   class="select-task-minimal-panel"
   (optionSelected)="onOptionSelected($event)"
 >
-  @for (task of filteredTasks$ | async; track task.id) {
+  @let tasks = filteredTasks$ | async;
+  @for (task of tasks; track task.id) {
     <mat-option [value]="task">
       {{ task.title }}
+    </mat-option>
+  }
+  @if (tasks?.length) {
+    <mat-option [value]="getValue()">
+      {{ T.MH.ADD_NEW_TASK | translate }}: {{ getValue() }}
     </mat-option>
   }
 </mat-autocomplete>

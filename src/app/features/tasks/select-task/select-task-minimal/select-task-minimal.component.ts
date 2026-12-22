@@ -19,11 +19,13 @@ import {
 import { MatInput } from '@angular/material/input';
 import {
   MatAutocomplete,
+  MatAutocompleteSelectedEvent,
   MatAutocompleteTrigger,
   MatOption,
 } from '@angular/material/autocomplete';
-import { MatOptionSelectionChange } from '@angular/material/core';
 import { AsyncPipe } from '@angular/common';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../../../t.const';
 import { Task } from '../../task.model';
 import { WorkContextService } from '../../../work-context/work-context.service';
 import { map, startWith, takeUntil, withLatestFrom } from 'rxjs/operators';
@@ -45,6 +47,7 @@ import {
     MatOption,
     AsyncPipe,
     ReactiveFormsModule,
+    TranslatePipe,
   ],
   providers: [
     {
@@ -60,6 +63,7 @@ import {
 export class SelectTaskMinimalComponent
   implements OnInit, AfterViewInit, OnDestroy, ControlValueAccessor
 {
+  readonly T = T;
   private _workContextService = inject(WorkContextService);
   private _store = inject(Store);
 
@@ -69,6 +73,7 @@ export class SelectTaskMinimalComponent
 
   // Outputs
   taskSelected = output<Task>();
+  createRequested = output<string>();
   textChanged = output<string>();
   blurred = output<void>();
   keyPressed = output<KeyboardEvent>();
@@ -85,7 +90,6 @@ export class SelectTaskMinimalComponent
 
   readonly inputElement = viewChild<ElementRef>('input');
   readonly autocomplete = viewChild<MatAutocomplete>('auto');
-  readonly autocompleteTrigger = viewChild(MatAutocompleteTrigger);
 
   private _isAutocompleteOpen = false;
 
@@ -126,7 +130,6 @@ export class SelectTaskMinimalComponent
           this.textChanged.emit(value);
           this._onChange(value);
         } else if (value && value.title) {
-          this.taskSelected.emit(value);
           this._onChange(value);
         }
       });
@@ -182,17 +185,13 @@ export class SelectTaskMinimalComponent
   }
 
   // Event handlers
-  onOptionSelected(event: MatOptionSelectionChange): void {
-    const selectedTask: Task = event.source.value;
-
-    // Explicitly set the FormControl value to ensure consistency
-    this.taskSelectCtrl.setValue(selectedTask, { emitEvent: false });
-
-    // Emit the task selected event
-    this.taskSelected.emit(selectedTask);
-
-    // Call onChange to update the form value
-    this._onChange(selectedTask);
+  onOptionSelected(event: MatAutocompleteSelectedEvent): void {
+    const value: Task | string = event.option.value;
+    if (typeof value === 'string') {
+      this.createRequested.emit(value);
+    } else {
+      this.taskSelected.emit(value);
+    }
   }
 
   onBlur(): void {
@@ -201,16 +200,7 @@ export class SelectTaskMinimalComponent
   }
 
   onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && this._isAutocompleteOpen) {
-      event.preventDefault();
-      const trigger = this.autocompleteTrigger();
-      const activeOption = trigger?.activeOption;
-
-      if (activeOption) {
-        this.taskSelectCtrl.setValue(activeOption.value);
-        trigger?.closePanel();
-      }
-
+    if (event.key === 'Enter' && (this._isAutocompleteOpen || event.defaultPrevented)) {
       return;
     }
 
