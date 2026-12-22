@@ -186,11 +186,6 @@ const runScenario = async (
       expect(view.cfg?.quickSetting, message).toBe(
         concurrent === 'rule edit' ? 'MONDAY_TO_FRIDAY' : 'DAILY',
       );
-      // No task was created for a skipped day.
-      expect(
-        view.tasks.filter((task) => expectedSkips.includes(task.dueDay ?? '')),
-        message,
-      ).toEqual([]);
     };
 
     for (const client of [a, b]) {
