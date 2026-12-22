@@ -85,6 +85,8 @@ export const expectOutline = (
 export const openInbox = async ({ page }: Client): Promise<void> => {
   await page.goto(page.url().replace(/#.*$/, '#/project/INBOX_PROJECT/tasks'));
   await page.waitForURL(/INBOX_PROJECT/);
+  // The URL changes first: a task added before the list follows is due today.
+  await expect(page.locator('page-title .page-title-text')).toHaveText('Inbox');
   await page.locator('task-list').first().waitFor({ state: 'visible' });
 };
 
