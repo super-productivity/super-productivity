@@ -95,6 +95,7 @@ gunzip -c backups/supersync_accounts_YYYYMMDD_HHMMSS.sql.gz | \
 
 # 4. Check the accounts are back, then start the server
 docker exec supersync-postgres psql -U supersync supersync -c 'SELECT count(*) FROM users'
+#    (first see "Sign-ins after either restore" below)
 docker compose start supersync
 
 # 5. That's it — clients will re-sync automatically when they connect
@@ -109,6 +110,22 @@ then follow the same steps.
 - Clients hold the complete data — they are the authoritative source
 - Produces a clean, consistent server state
 - Verified by e2e tests (`supersync-server-backup-revert.spec.ts`)
+
+**Sign-ins after either restore:** account tokens have no end date, and the
+server checks only the account ID and its `token_version`.
+
+- An account created after the backup is gone, and the next person to register
+  could get its ID, which the lost account's token would then open. Before you
+  start the server, move the ID sequence past every ID handed out since the
+  backup:
+
+  ```bash
+  docker exec supersync-postgres psql -U supersync supersync -c \
+    "SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT max(id) FROM users) + 100000)"
+  ```
+
+- A "Sign out other devices" made after the backup is undone. If that matters,
+  change `JWT_SECRET`, which signs out every device of every account.
 
 ### Fallback: Full Database Restore
 
@@ -130,7 +147,7 @@ gunzip -c backups/supersync_YYYYMMDD_HHMMSS.sql.gz | \
 docker exec -i supersync-postgres psql -U supersync supersync \
   -c 'TRUNCATE capture_items, capture_grants, capture_keys, capture_auth, capture_connect_codes'
 
-# 4. Restart the server
+# 4. Restart the server (first see "Sign-ins after either restore" above)
 docker compose start supersync
 ```
 

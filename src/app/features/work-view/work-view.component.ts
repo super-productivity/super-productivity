@@ -365,19 +365,20 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   hasNestedDoneTasks = input(false);
   hasDoneTasks = computed(() => this.doneTasks().length > 0 || this.hasNestedDoneTasks());
 
+  /** An empty Today can still list tasks from previous days or for later today below. */
+  isTodayContinuedBelow = computed(
+    () =>
+      this.isShowOverduePanel() ||
+      (this.isOnTodayList() &&
+        (this.laterTodayTasks().length > 0 ||
+          this.laterTodayCalendarEvents().length > 0)),
+  );
+
   // Only when the list is truly empty: overdue, later-today or backlog tasks
   // on screen would contradict a sentence telling the user to add tasks.
   emptyStateHint = computed(() => {
     const ctx = this._activeWorkContext();
-    const hasLaterToday =
-      this.isOnTodayList() &&
-      (this.laterTodayTasks().length > 0 || this.laterTodayCalendarEvents().length > 0);
-    if (
-      !ctx ||
-      this.isShowOverduePanel() ||
-      hasLaterToday ||
-      (this.backlogTasks()?.length ?? 0) > 0
-    ) {
+    if (!ctx || this.isTodayContinuedBelow() || (this.backlogTasks()?.length ?? 0) > 0) {
       return null;
     }
     return getEmptyStateHint(ctx);
