@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Pobierz",
-      "MSG": "Dostępna jest nowa wersja Super Productivity ({{version}})."
+      "DOWNLOADING": "Pobieranie wersji {{version}}…",
+      "FAILED": "Aktualizacja się nie powiodła. Możesz ją zainstalować ze strony pobierania.",
+      "LATER": "Później",
+      "MSG": "Dostępna jest nowa wersja Super Productivity ({{version}}).",
+      "READY": "Wersja {{version}} jest gotowa. Super Productivity zamknie się, zainstaluje ją i otworzy ponownie w ciągu minuty lub dwóch.",
+      "RESTART": "Uruchom ponownie",
+      "UPDATE": "Zaktualizuj"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Zmień ustawienia projektu",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opcjonalne wskazówki na początek",
-      "NOTES": "Nic z tych wskazówek nie jest obowiązkowe. Możesz usunąć to zadanie w dowolnym momencie.\n\n- **Dzisiaj i Skrzynka odbiorcza**: widok Dzisiaj pokazuje zadania zaplanowane na dziś. Zadania, które nie należą do żadnego projektu, trafiają do sekcji Skrzynka odbiorcza. To samo zadanie może się pojawiać na obu listach.\n- **Projekty**: grupuj zadania tematycznie. Kliknij **+** obok sekcji **Projekty** na pasku bocznym.\n- **Synchronizacja**: korzystaj z danych na wielu urządzeniach. Skonfiguruj ją w **Ustawienia → Synchronizacja i kopia zapasowa**.\n- **Todoist lub TickTick?** Zaimportuj swoje zadania w sekcji **Ustawienia → Synchronizacja i kopia zapasowa → Import/Eksport**.\n- **Samouczki**: **Pomoc → Szybki przewodnik** w menu bocznym przeprowadzi Cię przez podstawy obsługi zadań, a **Pomoc → Poradnik** nauczy cię składni i nawigacji za pomocą klawiatury. Możesz zamknąć samouczek w dowolnym momencie.\n- **Dostosuj aplikację do siebie**: wybierz motyw lub tryb ciemny. W sekcji **Ustawienia → Ogólne** możesz też włączać i wyłączać funkcje, takie jak tablice, harmonogram, nawyki, tryb skupienia i integracje. Więcej możliwości dają wtyczki."
+      "NOTES": "Nic z tych wskazówek nie jest obowiązkowe. Możesz usunąć to zadanie w dowolnym momencie.\n\n- **Dzisiaj i Skrzynka odbiorcza**: widok Dzisiaj pokazuje zadania zaplanowane na dziś. Zadania, które nie należą do żadnego projektu, trafiają do sekcji Skrzynka odbiorcza. To samo zadanie może się pojawiać na obu listach.\n- **Projekty**: grupuj zadania tematycznie. Kliknij **+** obok sekcji **Projekty** na pasku bocznym.\n- **Synchronizacja**: korzystaj z danych na wielu urządzeniach. Skonfiguruj ją w **Ustawienia → Synchronizacja i kopia zapasowa**.\n- **Todoist, Microsoft To Do lub TickTick?** Zaimportuj swoje zadania w sekcji **Ustawienia → Synchronizacja i kopia zapasowa → Import/Eksport**.\n- **Samouczki**: **Pomoc → Szybki przewodnik** w menu bocznym przeprowadzi Cię przez podstawy obsługi zadań, a **Pomoc → Poradnik** nauczy cię składni i nawigacji za pomocą klawiatury. Możesz zamknąć samouczek w dowolnym momencie.\n- **Dostosuj aplikację do siebie**: wybierz motyw lub tryb ciemny. W sekcji **Ustawienia → Ogólne** możesz też włączać i wyłączać funkcje, takie jak tablice, harmonogram, nawyki, tryb skupienia i integracje. Więcej możliwości dają wtyczki."
     }
   },
   "F": {
@@ -2748,7 +2754,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Widoki",
-      "BOARDS_HINT": "Zapisane widoki w menu bocznym. Każdy pokazuje zadania ze wszystkich projektów według tagu, projektu, terminu lub stanu ukończenia, w jednej lub kilku kolumnach, jak tablica Kanban.",
+      "BOARDS_HINT": "Zapisane widoki w menu bocznym. Każdy pokazuje zadania ze wszystkich projektów według tagu, projektu, terminu lub stanu ukończenia, w jednej lub kilku kolumnach, jak tablica Kanban lub macierz Eisenhowera.",
       "DONATE_PAGE": "Strona darowizn",
       "DONATE_PAGE_HINT": "Pokazuje opcję menu z możliwościami wsparcia rozwoju tej aplikacji.",
       "EXTEND_WITH_PLUGINS": "Znajdź więcej funkcji w sekcji Wtyczki",
@@ -2758,7 +2764,7 @@
       "FOCUS_MODE_HINT": "Pełnoekranowy tryb skupienia na jednym zadaniu, z trybem Pomodoro, Flowtime lub odliczaniem czasu.",
       "HABITS": "Nawyki",
       "HABITS_HINT": "Buduj regularne nawyki, takie jak ćwiczenia czy czytanie, zaznaczając postępy każdego dnia.",
-      "HELP": "Wyłącz to, czego nie używasz, aby aplikacja pozostała prosta. Wyłączona funkcja jest ukryta i przestaje działać; Twoje dane pozostają.",
+      "HELP": "Włącz to, czego potrzebujesz, a resztę zostaw wyłączoną, aby aplikacja pozostała prosta. Wyłączona funkcja jest ukryta i przestaje działać; Twoje dane pozostają.",
       "ISSUES_PANEL": "Panel zgłoszeń",
       "ISSUES_PANEL_HINT": "Boczny panel do wyszukiwania i importu zgłoszeń ze skonfigurowanych integracji jak GitHub, Jira czy GitLab.",
       "PLANNER": "Planer",
@@ -3289,6 +3295,7 @@
     "EML_TOO_LARGE": "Ten plik wiadomości e-mail jest zbyt duży, aby go zaimportować.",
     "ENTER_FOCUS_MODE": "Włącz tryb skupienia",
     "FEATURE_DISABLED_SNACK": "Wyłączono „{{featureName}}”. Włącz ponownie w sekcji ustawień „Funkcje aplikacji”.",
+    "FEATURE_OFF_SNACK": "Funkcja {{featureName}} jest wyłączona.",
     "GO_TO_TASK_LIST": "Przejdź do listy zadań",
     "HABITS": "Nawyki",
     "HELP": "Pomoc",
@@ -3326,6 +3333,7 @@
     "SETTINGS": "Ustawienia",
     "SHARE_TASK_LIST_MARKDOWN": "Udostępnij listę zadań",
     "SHOW_TRACKED_TASK": "Pokaż śledzone zadanie",
+    "SWITCH_FEATURE_ON": "Włącz",
     "SYNC_STATE": {
       "ERROR": "Problem z synchronizacją — kliknij, aby spróbować ponownie",
       "IN_SYNC": "Zsynchronizowano — kliknij, aby zsynchronizować teraz",
@@ -3399,7 +3407,7 @@
       "DONE": "Gotowe",
       "INTRO": "Super Productivity stawia na prostotę, ale oferuje znacznie więcej. Odkryj dodatkowe funkcje:",
       "OPEN_SETTINGS": "Otwórz ustawienia ›",
-      "SYNC": "Twoje dane zostają na tym urządzeniu. Synchronizację i kopię zapasową znajdziesz w ustawieniach.",
+      "SYNC": "Twoje dane zostają na tym urządzeniu. Synchronizację, kopie zapasowe oraz import z Todoist, Microsoft To Do lub TickTick znajdziesz w Ustawieniach.",
       "TITLE": "Chcesz więcej?"
     }
   },

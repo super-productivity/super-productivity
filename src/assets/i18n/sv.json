@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Ladda ner",
-      "MSG": "En ny version av Super Productivity är tillgänglig ({{version}})."
+      "DOWNLOADING": "Laddar ner version {{version}} …",
+      "FAILED": "Uppdateringen fungerade inte. Du kan installera den från nedladdningssidan i stället.",
+      "LATER": "Senare",
+      "MSG": "En ny version av Super Productivity är tillgänglig ({{version}}).",
+      "READY": "Version {{version}} är klar. Super Productivity stängs, installerar den och öppnas igen inom någon minut.",
+      "RESTART": "Starta om nu",
+      "UPDATE": "Uppdatera"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Ändra projektinställningar",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valfritt: tips för att komma igång",
-      "NOTES": "Inget här är obligatoriskt. Ta bort den här uppgiften när du vill.\n\n- **Idag och Inkorgen**: Idag visar det som är planerat för idag. Uppgifter utan ett eget projekt ligger kvar i Inkorgen. En uppgift kan synas i båda listorna.\n- **Projekt**: gruppera uppgifter efter ämne med **+** bredvid **Projekt** i sidofältet.\n- **Synk**: ha dina data på flera enheter under **Inställningar → Synk och säkerhetskopia**.\n- **Kommer du från Todoist eller TickTick?** Importera dina uppgifter under **Inställningar → Synk och säkerhetskopia → Importera/exportera**.\n- **Turer**: **Hjälp → Snabbtur** i sidofältsmenyn går igenom grunderna med din egen uppgift, och **Hjälp → Guide** visar kort syntax och tangentbordsnavigering steg för steg. Stäng en tur när du vill.\n- **Gör det till ditt**: välj ett tema eller mörkt läge och slå på eller av funktioner som vyer, schema, vanor, fokusläge eller integrationer under **Inställningar → Allmänt**. Tillägg ger ännu mer."
+      "NOTES": "Inget här är obligatoriskt. Ta bort den här uppgiften när du vill.\n\n- **Idag och Inkorgen**: Idag visar det som är planerat för idag. Uppgifter utan ett eget projekt ligger kvar i Inkorgen. En uppgift kan synas i båda listorna.\n- **Projekt**: gruppera uppgifter efter ämne med **+** bredvid **Projekt** i sidofältet.\n- **Synk**: ha dina data på flera enheter under **Inställningar → Synk och säkerhetskopia**.\n- **Kommer du från Todoist, Microsoft To Do eller TickTick?** Importera dina uppgifter under **Inställningar → Synk och säkerhetskopia → Importera/exportera**.\n- **Turer**: **Hjälp → Snabbtur** i sidofältsmenyn går igenom grunderna med din egen uppgift, och **Hjälp → Guide** visar kort syntax och tangentbordsnavigering steg för steg. Stäng en tur när du vill.\n- **Gör det till ditt**: välj ett tema eller mörkt läge och slå på eller av funktioner som vyer, schema, vanor, fokusläge eller integrationer under **Inställningar → Allmänt**. Tillägg ger ännu mer."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Vyer",
-      "BOARDS_HINT": "Sparade vyer i sidomenyn. Varje vy visar uppgifter från alla projekt efter tagg, projekt, förfallodatum eller klar-status, i en eller flera kolumner, som en Kanban-tavla.",
+      "BOARDS_HINT": "Sparade vyer i sidomenyn. Varje vy visar uppgifter från alla projekt efter tagg, projekt, förfallodatum eller klar-status, i en eller flera kolumner, som en Kanban-tavla eller en Eisenhower-matris.",
       "DONATE_PAGE": "Donationssida",
       "DONATE_PAGE_HINT": "Visar ett menyalternativ med sätt att stödja utvecklingen av appen.",
       "EXTEND_WITH_PLUGINS": "Hitta fler funktioner bland tilläggen",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "En helskärmsvy för att arbeta med en uppgift i taget, med en Pomodoro-, Flowtime- eller nedräkningstimer.",
       "HABITS": "Vanor",
       "HABITS_HINT": "Följ återkommande vanor som träning eller läsning med enkla dagliga avbockningar.",
-      "HELP": "Stäng av de funktioner du inte använder för att göra appen enklare. När du stänger av en funktion döljs den och slutar köras. Dina data finns kvar.",
+      "HELP": "Slå på det du behöver och låt resten vara avstängt för att hålla appen enkel. När du stänger av en funktion döljs den och slutar köras. Dina data finns kvar.",
       "ISSUES_PANEL": "Ärendepanel",
       "ISSUES_PANEL_HINT": "En sidopanel för att söka och importera ärenden från anslutna integrationer som GitHub, Jira eller GitLab.",
       "PLANNER": "Planerare",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "E-postfilen är för stor för att importeras.",
     "ENTER_FOCUS_MODE": "Gå till fokusläge",
     "FEATURE_DISABLED_SNACK": "”{{featureName}}” har stängts av. Du kan slå på funktionen igen under Appfunktioner i inställningarna.",
+    "FEATURE_OFF_SNACK": "{{featureName}} är avstängt.",
     "GO_TO_TASK_LIST": "Gå till uppgiftslistan",
     "HABITS": "Vanor",
     "HELP": "Hjälp",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Inställningar",
     "SHARE_TASK_LIST_MARKDOWN": "Dela uppgiftslista",
     "SHOW_TRACKED_TASK": "Visa spårad uppgift",
+    "SWITCH_FEATURE_ON": "Slå på",
     "SYNC_STATE": {
       "ERROR": "Synkroniseringsproblem. Klicka för att försöka igen",
       "IN_SYNC": "Synkroniserad. Klicka för att synkronisera nu",
@@ -3397,7 +3405,7 @@
       "DONE": "Klar",
       "INTRO": "Följande funktioner är avstängda tills vidare för att hålla appen enkel:",
       "OPEN_SETTINGS": "Öppna inställningar ›",
-      "SYNC": "Dina data stannar på den här enheten. I inställningarna kan du synkronisera, säkerhetskopiera och importera från Todoist eller TickTick.",
+      "SYNC": "Dina data stannar på den här enheten. I inställningarna kan du synkronisera, säkerhetskopiera och importera från Todoist, Microsoft To Do eller TickTick.",
       "TITLE": "Vill du ha mer?"
     }
   },

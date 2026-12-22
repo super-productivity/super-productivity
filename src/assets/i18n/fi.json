@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Lataa",
-      "MSG": "Uusi versio Super Productivitysta on saatavilla ({{version}})."
+      "DOWNLOADING": "Ladataan versiota {{version}}…",
+      "FAILED": "Päivitys ei onnistunut. Voit asentaa sen sen sijaan lataussivulta.",
+      "LATER": "Myöhemmin",
+      "MSG": "Uusi versio Super Productivitysta on saatavilla ({{version}}).",
+      "READY": "Versio {{version}} on valmis. Super Productivity sulkeutuu, asentaa sen ja avautuu uudelleen minuutin tai parin kuluessa.",
+      "RESTART": "Käynnistä uudelleen",
+      "UPDATE": "Päivitä"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Muuta projektin asetuksia",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valinnainen: vinkkejä alkuun",
-      "NOTES": "Mikään täällä ei ole pakollista. Poista tämä tehtävä milloin haluat.\n\n- **Tänään ja Saapuneet**: Tänään-näkymä näyttää tälle päivälle suunnitellut tehtävät. Tehtävät, joilla ei ole omaa projektia, pysyvät kohdassa Saapuneet. Tehtävä voi näkyä molemmissa listoissa.\n- **Projektit**: ryhmittele tehtävät aiheen mukaan sivupalkin **Projektit**-kohdan vieressä olevalla **+**-painikkeella.\n- **Synkronointi**: pidä tietosi usealla laitteella kohdassa **Asetukset → Synkronointi ja varmuuskopiot**.\n- **Tuletko Todoististä tai TickTickistä?** Tuo tehtäväsi kohdassa **Asetukset → Synkronointi ja varmuuskopiot → Tuonti/Vienti**.\n- **Esittelyt**: sivupalkin valikon **Ohje → Pikaesittely** käy perusteet läpi omalla tehtävälläsi, ja **Ohje → Ohje** näyttää lyhyen syntaksin ja näppäimistöohjauksen vaihe vaiheelta. Sulje esittely milloin haluat.\n- **Tee siitä omasi**: valitse teema tai tumma tila ja ota ominaisuudet, kuten näkymät, aikataulu, tavat, keskittymismoodi tai integraatiot, käyttöön tai pois käytöstä kohdassa **Asetukset → Yleinen**. Lisäosat tuovat vielä lisää."
+      "NOTES": "Mikään täällä ei ole pakollista. Poista tämä tehtävä milloin haluat.\n\n- **Tänään ja Saapuneet**: Tänään-näkymä näyttää tälle päivälle suunnitellut tehtävät. Tehtävät, joilla ei ole omaa projektia, pysyvät kohdassa Saapuneet. Tehtävä voi näkyä molemmissa listoissa.\n- **Projektit**: ryhmittele tehtävät aiheen mukaan sivupalkin **Projektit**-kohdan vieressä olevalla **+**-painikkeella.\n- **Synkronointi**: pidä tietosi usealla laitteella kohdassa **Asetukset → Synkronointi ja varmuuskopiot**.\n- **Tuletko Todoistista, Microsoft To Dosta tai TickTickistä?** Tuo tehtäväsi kohdassa **Asetukset → Synkronointi ja varmuuskopiot → Tuonti/Vienti**.\n- **Esittelyt**: sivupalkin valikon **Ohje → Pikaesittely** käy perusteet läpi omalla tehtävälläsi, ja **Ohje → Ohje** näyttää lyhyen syntaksin ja näppäimistöohjauksen vaihe vaiheelta. Sulje esittely milloin haluat.\n- **Tee siitä omasi**: valitse teema tai tumma tila ja ota ominaisuudet, kuten näkymät, aikataulu, tavat, keskittymismoodi tai integraatiot, käyttöön tai pois käytöstä kohdassa **Asetukset → Yleinen**. Lisäosat tuovat vielä lisää."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Näkymät",
-      "BOARDS_HINT": "Tallennetut näkymät sivuvalikossa. Jokainen näyttää tehtävät kaikista projekteista tunnisteen, projektin, eräpäivän tai valmiustilan mukaan yhdessä tai useammassa sarakkeessa, kuten Kanban-taulu.",
+      "BOARDS_HINT": "Tallennetut näkymät sivuvalikossa. Jokainen näyttää tehtävät kaikista projekteista tunnisteen, projektin, eräpäivän tai valmiustilan mukaan yhdessä tai useammassa sarakkeessa, kuten Kanban-taulu tai Eisenhowerin matriisi.",
       "DONATE_PAGE": "Lahjoitussivu",
       "DONATE_PAGE_HINT": "Näyttää valikkokohdan, jossa on tapoja tukea sovelluksen kehitystä.",
       "EXTEND_WITH_PLUGINS": "Löydä lisää ominaisuuksia laajennuksista",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Koko näytön näkymä yhteen tehtävään kerrallaan keskittymiseen Pomodoro-, Flowtime- tai lähtölaskenta-ajastimella.",
       "HABITS": "Tavat",
       "HABITS_HINT": "Seuraa toistuvia tapoja, kuten liikuntaa tai lukemista, yksinkertaisilla päivittäisillä merkinnöillä.",
-      "HELP": "Poista käytöstä se, mitä et tarvitse, niin sovellus pysyy yksinkertaisena. Käytöstä poistettu ominaisuus piilotetaan ja sen toiminta lakkaa. Tietosi säilyvät.",
+      "HELP": "Ota käyttöön se, mitä tarvitset, ja jätä muut pois, niin sovellus pysyy yksinkertaisena. Käytöstä poistettu ominaisuus piilotetaan ja sen toiminta lakkaa. Tietosi säilyvät.",
       "ISSUES_PANEL": "Ongelmapaneeli",
       "ISSUES_PANEL_HINT": "Sivupaneeli ongelmien hakemiseen ja tuomiseen yhdistetyistä integraatioista, kuten GitHubista, Jirasta tai GitLabista.",
       "PLANNER": "Suunnittelija",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Sähköpostitiedosto on liian suuri tuotavaksi.",
     "ENTER_FOCUS_MODE": "Siirry keskittymistilaan",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" poistettu käytöstä. Ota uudelleen käyttöön sovellusominaisuuksien asetuksissa.",
+    "FEATURE_OFF_SNACK": "{{featureName}} on pois käytöstä.",
     "GO_TO_TASK_LIST": "Siirry tehtävälistaan",
     "HABITS": "Tavat",
     "HELP": "Ohje",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Asetukset",
     "SHARE_TASK_LIST_MARKDOWN": "Jaa tehtävälista",
     "SHOW_TRACKED_TASK": "Näytä seurattu tehtävä",
+    "SWITCH_FEATURE_ON": "Ota käyttöön",
     "SYNC_STATE": {
       "ERROR": "Synkronointiongelma — yritä uudelleen napsauttamalla",
       "IN_SYNC": "Ajan tasalla — synkronoi nyt napsauttamalla",
@@ -3397,7 +3405,7 @@
       "DONE": "Valmis",
       "INTRO": "Toistaiseksi pois päältä, jotta alku on rauhallinen:",
       "OPEN_SETTINGS": "Avaa asetukset ›",
-      "SYNC": "Tietosi pysyvät tällä laitteella. Synkronointi, varmuuskopiot ja tuonti Todoistista tai TickTickistä löytyvät asetuksista.",
+      "SYNC": "Tietosi pysyvät tällä laitteella. Synkronointi, varmuuskopiot ja tuonti Todoistista, Microsoft To Dosta tai TickTickistä löytyvät asetuksista.",
       "TITLE": "Haluatko lisää?"
     }
   },

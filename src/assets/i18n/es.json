@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Descargar",
-      "MSG": "Hay una nueva versión de Super Productivity disponible ({{version}})."
+      "DOWNLOADING": "Descargando la versión {{version}}…",
+      "FAILED": "La actualización no ha funcionado. Puedes instalarla desde la página de descargas.",
+      "LATER": "Más tarde",
+      "MSG": "Hay una nueva versión de Super Productivity disponible ({{version}}).",
+      "READY": "La versión {{version}} está lista. Super Productivity se cierra, la instala y se vuelve a abrir en uno o dos minutos.",
+      "RESTART": "Reiniciar ahora",
+      "UPDATE": "Actualizar"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Cambiar configuración del proyecto",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opcional: consejos para empezar",
-      "NOTES": "Nada de esto es obligatorio. Borra esta tarea cuando quieras.\n\n- **Hoy y Bandeja de entrada**: Hoy muestra lo planificado para hoy. Las tareas sin un proyecto propio se quedan en Bandeja de entrada. Una tarea puede aparecer en ambas listas.\n- **Proyectos**: agrupa las tareas por tema con el **+** junto a **Proyectos** en la barra lateral.\n- **Sincronización**: mantén tus datos en varios dispositivos en **Ajustes → Sincronización y respaldo**.\n- **¿Vienes de Todoist o TickTick?** Importa tus tareas en **Ajustes → Sincronización y respaldo → Importar/Exportar**.\n- **Tours**: **Ayuda → Tour rápido** en el menú de la barra lateral te guía por lo básico con tu propia tarea, y **Ayuda → Tutorial** muestra paso a paso la sintaxis corta y la navegación con teclado. Cierra un tour cuando quieras.\n- **Hazlo tuyo**: elige un tema o el modo oscuro y activa o desactiva funciones como vistas, cronograma, hábitos, modo concentración o integraciones en **Ajustes → General**. Los plugins añaden aún más."
+      "NOTES": "Nada de esto es obligatorio. Borra esta tarea cuando quieras.\n\n- **Hoy y Bandeja de entrada**: Hoy muestra lo planificado para hoy. Las tareas sin un proyecto propio se quedan en Bandeja de entrada. Una tarea puede aparecer en ambas listas.\n- **Proyectos**: agrupa las tareas por tema con el **+** junto a **Proyectos** en la barra lateral.\n- **Sincronización**: mantén tus datos en varios dispositivos en **Ajustes → Sincronización y respaldo**.\n- **¿Vienes de Todoist, Microsoft To Do o TickTick?** Importa tus tareas en **Ajustes → Sincronización y respaldo → Importar/Exportar**.\n- **Tours**: **Ayuda → Tour rápido** en el menú de la barra lateral te guía por lo básico con tu propia tarea, y **Ayuda → Tutorial** muestra paso a paso la sintaxis corta y la navegación con teclado. Cierra un tour cuando quieras.\n- **Hazlo tuyo**: elige un tema o el modo oscuro y activa o desactiva funciones como vistas, cronograma, hábitos, modo concentración o integraciones en **Ajustes → General**. Los plugins añaden aún más."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Vistas",
-      "BOARDS_HINT": "Vistas guardadas en el menú lateral. Cada una muestra tareas de todos los proyectos por etiqueta, proyecto, fecha de vencimiento o estado de finalización, en una o varias columnas, como un tablero Kanban.",
+      "BOARDS_HINT": "Vistas guardadas en el menú lateral. Cada una muestra tareas de todos los proyectos por etiqueta, proyecto, fecha de vencimiento o estado de finalización, en una o varias columnas, como un tablero Kanban o una matriz de Eisenhower.",
       "DONATE_PAGE": "Página de donaciones",
       "DONATE_PAGE_HINT": "Muestra una entrada de menú con formas de apoyar el desarrollo de la app.",
       "EXTEND_WITH_PLUGINS": "Encuentra más funciones en Plugins",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Una vista a pantalla completa para trabajar en una tarea a la vez, con temporizador Pomodoro, Flowtime o cuenta atrás.",
       "HABITS": "Hábitos",
       "HABITS_HINT": "Haz seguimiento de hábitos recurrentes como hacer ejercicio o leer con sencillos registros diarios.",
-      "HELP": "Desactiva lo que no uses para mantener la aplicación sencilla. Una función desactivada se oculta y deja de actuar; tus datos se conservan.",
+      "HELP": "Activa lo que necesites y deja el resto desactivado para mantener la aplicación sencilla. Una función desactivada se oculta y deja de actuar; tus datos se conservan.",
       "ISSUES_PANEL": "Panel de incidencias",
       "ISSUES_PANEL_HINT": "Un panel lateral para buscar e importar incidencias desde integraciones conectadas como GitHub, Jira o GitLab.",
       "PLANNER": "Planificador",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Ese archivo de correo es demasiado grande para importarlo.",
     "ENTER_FOCUS_MODE": "Entrar en modo de concentración",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" desactivado. Reactive en la configuración de funciones de la aplicación.",
+    "FEATURE_OFF_SNACK": "La función «{{featureName}}» está desactivada.",
     "GO_TO_TASK_LIST": "Ir a la lista de tareas",
     "HABITS": "Hábitos",
     "HELP": "Ayuda",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Ajustes",
     "SHARE_TASK_LIST_MARKDOWN": "Compartir lista de tareas",
     "SHOW_TRACKED_TASK": "Mostrar tarea rastreada",
+    "SWITCH_FEATURE_ON": "Activar",
     "SYNC_STATE": {
       "ERROR": "Problema de sincronización; haz clic para reintentar",
       "IN_SYNC": "Sincronizado; haz clic para sincronizar ahora",
@@ -3397,7 +3405,7 @@
       "DONE": "Hecho",
       "INTRO": "Desactivado por ahora, para mantener la calma:",
       "OPEN_SETTINGS": "Abrir ajustes ›",
-      "SYNC": "Tus datos se quedan en este dispositivo. La sincronización, las copias de seguridad y la importación desde Todoist o TickTick están en Ajustes.",
+      "SYNC": "Tus datos se quedan en este dispositivo. La sincronización, las copias de seguridad y la importación desde Todoist, Microsoft To Do o TickTick están en Ajustes.",
       "TITLE": "¿Quieres más?"
     }
   },

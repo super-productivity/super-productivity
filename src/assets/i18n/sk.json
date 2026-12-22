@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Stiahnuť",
-      "MSG": "Je k dispozícii nová verzia Super Productivity ({{version}})."
+      "DOWNLOADING": "Sťahuje sa verzia {{version}}…",
+      "FAILED": "Aktualizácia sa nepodarila. Môžete ju namiesto toho nainštalovať zo stránky na stiahnutie.",
+      "LATER": "Neskôr",
+      "MSG": "Je k dispozícii nová verzia Super Productivity ({{version}}).",
+      "READY": "Verzia {{version}} je pripravená. Super Productivity sa zatvorí, nainštaluje ju a do minúty či dvoch sa znova otvorí.",
+      "RESTART": "Reštartovať",
+      "UPDATE": "Aktualizovať"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Zmeniť nastavenia projektu",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Voliteľné: tipy na začiatok",
-      "NOTES": "Nič z toho tu nie je povinné. Túto úlohu môžete kedykoľvek odstrániť.\n\n- **Dnes a Doručená pošta**: Dnes zobrazuje, čo je naplánované na dnes. Úlohy bez vlastného projektu zostávajú v časti Doručená pošta. Úloha sa môže zobraziť v oboch zoznamoch.\n- **Projekty**: zoskupujte úlohy podľa témy pomocou **+** vedľa položky **Projekty** v bočnom paneli.\n- **Synchronizácia**: majte svoje dáta na viacerých zariadeniach v **Nastavenia → Synchronizácia a záloha**.\n- **Prichádzate z Todoistu alebo TickTicku?** Importujte svoje úlohy v **Nastavenia → Synchronizácia a záloha → Import/Export**.\n- **Prehliadky**: **Pomoc → Rýchla prehliadka** v ponuke bočného panela vás prevedie základmi na vašej vlastnej úlohe a **Pomoc → Ako na to** krok za krokom ukáže krátku syntax a ovládanie klávesnicou. Prehliadku môžete kedykoľvek zavrieť.\n- **Prispôsobte si to**: vyberte motív alebo tmavý režim a funkcie ako zobrazenia, plán, návyky, režim zamerania či integrácie zapínajte a vypínajte v **Nastavenia → Všeobecné**. Pluginy pridávajú ešte viac."
+      "NOTES": "Nič z toho tu nie je povinné. Túto úlohu môžete kedykoľvek odstrániť.\n\n- **Dnes a Doručená pošta**: Dnes zobrazuje, čo je naplánované na dnes. Úlohy bez vlastného projektu zostávajú v časti Doručená pošta. Úloha sa môže zobraziť v oboch zoznamoch.\n- **Projekty**: zoskupujte úlohy podľa témy pomocou **+** vedľa položky **Projekty** v bočnom paneli.\n- **Synchronizácia**: majte svoje dáta na viacerých zariadeniach v **Nastavenia → Synchronizácia a záloha**.\n- **Prichádzate z Todoistu, Microsoft To Do alebo TickTicku?** Importujte svoje úlohy v **Nastavenia → Synchronizácia a záloha → Import/Export**.\n- **Prehliadky**: **Pomoc → Rýchla prehliadka** v ponuke bočného panela vás prevedie základmi na vašej vlastnej úlohe a **Pomoc → Ako na to** krok za krokom ukáže krátku syntax a ovládanie klávesnicou. Prehliadku môžete kedykoľvek zavrieť.\n- **Prispôsobte si to**: vyberte motív alebo tmavý režim a funkcie ako zobrazenia, plán, návyky, režim zamerania či integrácie zapínajte a vypínajte v **Nastavenia → Všeobecné**. Pluginy pridávajú ešte viac."
     }
   },
   "F": {
@@ -2747,7 +2753,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Zobrazenia",
-      "BOARDS_HINT": "Uložené zobrazenia v bočnom menu. Každé ukazuje úlohy zo všetkých projektov podľa značky, projektu, termínu alebo stavu dokončenia, v jednom alebo viacerých stĺpcoch, ako tabuľa Kanban.",
+      "BOARDS_HINT": "Uložené zobrazenia v bočnom menu. Každé ukazuje úlohy zo všetkých projektov podľa značky, projektu, termínu alebo stavu dokončenia, v jednom alebo viacerých stĺpcoch, ako tabuľa Kanban alebo Eisenhowerova matica.",
       "DONATE_PAGE": "Stránka na podporu projektu",
       "DONATE_PAGE_HINT": "Zobrazí položku menu so spôsobmi, ako podporiť vývoj aplikácie.",
       "EXTEND_WITH_PLUGINS": "Ďalšie funkcie nájdete v Pluginoch",
@@ -2757,7 +2763,7 @@
       "FOCUS_MODE_HINT": "Zobrazenie na celú obrazovku na prácu na jednej úlohe naraz s časovačom Pomodoro, Flowtime alebo odpočítavaním.",
       "HABITS": "Návyky",
       "HABITS_HINT": "Sledujte opakujúce sa návyky, ako je cvičenie alebo čítanie, jednoduchým denným odškrtávaním.",
-      "HELP": "Vypnite, čo nepoužívate, aby aplikácia zostala jednoduchá. Vypnutá funkcia sa skryje a prestane pracovať; vaše dáta zostanú.",
+      "HELP": "Zapnite, čo potrebujete, a zvyšok nechajte vypnutý, aby aplikácia zostala jednoduchá. Vypnutá funkcia sa skryje a prestane pracovať; vaše dáta zostanú.",
       "ISSUES_PANEL": "Panel problémov",
       "ISSUES_PANEL_HINT": "Bočný panel na vyhľadávanie a import problémov z pripojených integrácií, ako sú GitHub, Jira alebo GitLab.",
       "PLANNER": "Plánovač",
@@ -3288,6 +3294,7 @@
     "EML_TOO_LARGE": "Tento súbor e-mailu je príliš veľký na import.",
     "ENTER_FOCUS_MODE": "Vstúpiť do režimu sústredenia",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" zakázané. Znovu povolíte v nastaveniach funkcií aplikácie.",
+    "FEATURE_OFF_SNACK": "Funkcia {{featureName}} je vypnutá.",
     "GO_TO_TASK_LIST": "Prejsť do zoznamu úloh",
     "HABITS": "Návyky",
     "HELP": "Pomoc",
@@ -3325,6 +3332,7 @@
     "SETTINGS": "Nastavenia",
     "SHARE_TASK_LIST_MARKDOWN": "Zdieľať zoznam úloh",
     "SHOW_TRACKED_TASK": "Zobraziť sledovanú úlohu",
+    "SWITCH_FEATURE_ON": "Zapnúť",
     "SYNC_STATE": {
       "ERROR": "Problém so synchronizáciou — kliknutím to skúsite znova",
       "IN_SYNC": "Synchronizované — kliknutím synchronizujete teraz",
@@ -3398,7 +3406,7 @@
       "DONE": "Hotovo",
       "INTRO": "Zatiaľ vypnuté, aby bol pokoj:",
       "OPEN_SETTINGS": "Otvoriť nastavenia ›",
-      "SYNC": "Vaše dáta zostávajú v tomto zariadení. Synchronizáciu, zálohy a import z Todoistu alebo TickTicku nájdete v Nastaveniach.",
+      "SYNC": "Vaše dáta zostávajú v tomto zariadení. Synchronizáciu, zálohy a import z Todoistu, Microsoft To Do alebo TickTicku nájdete v Nastaveniach.",
       "TITLE": "Chcete viac?"
     }
   },

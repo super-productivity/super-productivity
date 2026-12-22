@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Descarcă",
-      "MSG": "O nouă versiune de Super Productivity este disponibilă ({{version}})."
+      "DOWNLOADING": "Se descarcă versiunea {{version}}…",
+      "FAILED": "Actualizarea nu a reușit. O poți instala de pe pagina de descărcare.",
+      "LATER": "Mai tîrziu",
+      "MSG": "O nouă versiune de Super Productivity este disponibilă ({{version}}).",
+      "READY": "Versiunea {{version}} este gata. Super Productivity se închide, o instalează și se redeschide într-un minut sau două.",
+      "RESTART": "Repornește acum",
+      "UPDATE": "Actualizează"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Schimbă setările proiectului",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opțional: sfaturi pentru început",
-      "NOTES": "Nimic de aici nu este obligatoriu. Șterge această sarcină oricînd vrei.\n\n- **Azi și Intrări**: Azi arată ce este planificat pentru azi. Sarcinile fără un proiect propriu rămîn în Intrări. O sarcină poate apărea în ambele liste.\n- **Proiecte**: grupează sarcinile pe teme cu **+** de lîngă **Proiecte** din bara laterală.\n- **Sincronizare**: păstrează-ți datele pe mai multe dispozitive la **Setări → Sincronizare și backup**.\n- **Vii din Todoist sau TickTick?** Importă-ți sarcinile la **Setări → Sincronizare și backup → Importare/Exportare**.\n- **Tururi**: **Ajutor → Tur rapid** din meniul barei laterale îți arată elementele de bază pe propria ta sarcină, iar **Ajutor → Cum să** îți arată pas cu pas sintaxa scurtă și navigarea cu tastatura. Închide un tur oricînd vrei.\n- **Fă-l al tău**: alege o temă sau modul întunecat și activează sau dezactivează funcții precum vizualizări, orar, obiceiuri, mod concentrare sau integrări la **Setări → General**. Plugin-urile adaugă și mai multe."
+      "NOTES": "Nimic de aici nu este obligatoriu. Șterge această sarcină oricînd vrei.\n\n- **Azi și Intrări**: Azi arată ce este planificat pentru azi. Sarcinile fără un proiect propriu rămîn în Intrări. O sarcină poate apărea în ambele liste.\n- **Proiecte**: grupează sarcinile pe teme cu **+** de lîngă **Proiecte** din bara laterală.\n- **Sincronizare**: păstrează-ți datele pe mai multe dispozitive la **Setări → Sincronizare și backup**.\n- **Vii din Todoist, Microsoft To Do sau TickTick?** Importă-ți sarcinile la **Setări → Sincronizare și backup → Importare/Exportare**.\n- **Tururi**: **Ajutor → Tur rapid** din meniul barei laterale îți arată elementele de bază pe propria ta sarcină, iar **Ajutor → Cum să** îți arată pas cu pas sintaxa scurtă și navigarea cu tastatura. Închide un tur oricînd vrei.\n- **Fă-l al tău**: alege o temă sau modul întunecat și activează sau dezactivează funcții precum vizualizări, orar, obiceiuri, mod concentrare sau integrări la **Setări → General**. Plugin-urile adaugă și mai multe."
     }
   },
   "F": {
@@ -2747,7 +2753,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Vizualizări",
-      "BOARDS_HINT": "Vizualizări salvate în meniul lateral. Fiecare arată sarcini din toate proiectele după etichetă, proiect, scadență sau stare de finalizare, într-una sau mai multe coloane, ca o tablă Kanban.",
+      "BOARDS_HINT": "Vizualizări salvate în meniul lateral. Fiecare arată sarcini din toate proiectele după etichetă, proiect, scadență sau stare de finalizare, într-una sau mai multe coloane, ca o tablă Kanban sau o matrice Eisenhower.",
       "DONATE_PAGE": "Pagină de donații",
       "DONATE_PAGE_HINT": "Afișează o intrare în meniu cu modalități de a susține dezvoltarea aplicației.",
       "EXTEND_WITH_PLUGINS": "Găsește mai multe funcții în Plugin-uri",
@@ -2757,7 +2763,7 @@
       "FOCUS_MODE_HINT": "O vizualizare pe tot ecranul pentru a lucra la o singură sarcină odată, cu cronometru Pomodoro, Flowtime sau numărătoare inversă.",
       "HABITS": "Obiceiuri",
       "HABITS_HINT": "Urmărește obiceiuri recurente precum exercițiile sau cititul, cu bifări zilnice simple.",
-      "HELP": "Dezactivează ce nu folosești pentru ca aplicația să rămînă simplă. O funcție dezactivată este ascunsă și nu mai acționează; datele tale rămîn.",
+      "HELP": "Activează ce îți trebuie și lasă restul dezactivat pentru ca aplicația să rămînă simplă. O funcție dezactivată este ascunsă și nu mai acționează; datele tale rămîn.",
       "ISSUES_PANEL": "Panou probleme",
       "ISSUES_PANEL_HINT": "Un panou lateral pentru a căuta și importa probleme din integrările conectate, precum GitHub, Jira sau GitLab.",
       "PLANNER": "Planificator",
@@ -3288,6 +3294,7 @@
     "EML_TOO_LARGE": "Fișierul de e-mail este prea mare pentru import.",
     "ENTER_FOCUS_MODE": "Intră în modul de concentrare",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" dezactivată. Activează din nou din setările aplicației.",
+    "FEATURE_OFF_SNACK": "Funcția {{featureName}} este dezactivată.",
     "GO_TO_TASK_LIST": "Mergi la lista de sarcini",
     "HABITS": "Obiceiuri",
     "HELP": "Ajutor",
@@ -3325,6 +3332,7 @@
     "SETTINGS": "Setări",
     "SHARE_TASK_LIST_MARKDOWN": "Partajează lista de sarcini",
     "SHOW_TRACKED_TASK": "Afișează sarcina urmărită",
+    "SWITCH_FEATURE_ON": "Activează",
     "SYNC_STATE": {
       "ERROR": "Problemă de sincronizare — clic pentru a reîncerca",
       "IN_SYNC": "Sincronizat — clic pentru a sincroniza acum",
@@ -3398,7 +3406,7 @@
       "DONE": "Gata",
       "INTRO": "Dezactivat deocamdată, ca să rămînă simplu:",
       "OPEN_SETTINGS": "Deschide setări ›",
-      "SYNC": "Datele tale rămîn pe acest dispozitiv. Sincronizarea, copiile de rezervă și importul din Todoist sau TickTick sînt în Setări.",
+      "SYNC": "Datele tale rămîn pe acest dispozitiv. Sincronizarea, copiile de rezervă și importul din Todoist, Microsoft To Do sau TickTick sînt în Setări.",
       "TITLE": "Vrei mai mult?"
     }
   },

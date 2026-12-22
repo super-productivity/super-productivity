@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Downloaden",
-      "MSG": "Er is een nieuwe versie van Super Productivity beschikbaar ({{version}})."
+      "DOWNLOADING": "Versie {{version}} wordt gedownload…",
+      "FAILED": "De update is niet gelukt. Je kunt hem in plaats daarvan via de downloadpagina installeren.",
+      "LATER": "Later",
+      "MSG": "Er is een nieuwe versie van Super Productivity beschikbaar ({{version}}).",
+      "READY": "Versie {{version}} is klaar. Super Productivity sluit, installeert hem en opent binnen een minuut of twee opnieuw.",
+      "RESTART": "Nu herstarten",
+      "UPDATE": "Bijwerken"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Projectinstellingen wijzigen",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Optioneel: tips om te beginnen",
-      "NOTES": "Niets hier is verplicht. Verwijder deze taak wanneer je wilt.\n\n- **Vandaag en Postvak IN**: Vandaag toont wat voor vandaag gepland staat. Taken zonder eigen project blijven in Postvak IN. Een taak kan in beide lijsten staan.\n- **Projecten**: groepeer taken per onderwerp met de **+** naast **Projecten** in de zijbalk.\n- **Synchronisatie**: houd je gegevens op meerdere apparaten bij via **Instellingen → Synchronisatie en back-up**.\n- **Kom je van Todoist of TickTick?** Importeer je taken via **Instellingen → Synchronisatie en back-up → Importeren / exporteren**.\n- **Rondleidingen**: **Help → Snelle rondleiding** in het zijbalkmenu loopt met je eigen taak de basis door, en **Help → Uitleg** toont stap voor stap de korte syntaxis en toetsenbordnavigatie. Sluit een rondleiding wanneer je wilt.\n- **Maak het van jou**: kies een thema of donkere modus en zet functies zoals weergaven, agenda, gewoonten, focusmodus of integraties aan of uit via **Instellingen → Algemeen**. Plugins voegen nog meer toe."
+      "NOTES": "Niets hier is verplicht. Verwijder deze taak wanneer je wilt.\n\n- **Vandaag en Postvak IN**: Vandaag toont wat voor vandaag gepland staat. Taken zonder eigen project blijven in Postvak IN. Een taak kan in beide lijsten staan.\n- **Projecten**: groepeer taken per onderwerp met de **+** naast **Projecten** in de zijbalk.\n- **Synchronisatie**: houd je gegevens op meerdere apparaten bij via **Instellingen → Synchronisatie en back-up**.\n- **Kom je van Todoist, Microsoft To Do of TickTick?** Importeer je taken via **Instellingen → Synchronisatie en back-up → Importeren / exporteren**.\n- **Rondleidingen**: **Help → Snelle rondleiding** in het zijbalkmenu loopt met je eigen taak de basis door, en **Help → Uitleg** toont stap voor stap de korte syntaxis en toetsenbordnavigatie. Sluit een rondleiding wanneer je wilt.\n- **Maak het van jou**: kies een thema of donkere modus en zet functies zoals weergaven, agenda, gewoonten, focusmodus of integraties aan of uit via **Instellingen → Algemeen**. Plugins voegen nog meer toe."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Weergaven",
-      "BOARDS_HINT": "Opgeslagen weergaven in het zijmenu. Deze tonen taken uit alle projecten op label, project, vervaldatum of voltooiingsstatus, in een of meer kolommen, zoals een Kanban-bord.",
+      "BOARDS_HINT": "Opgeslagen weergaven in het zijmenu. Deze tonen taken uit alle projecten op label, project, vervaldatum of voltooiingsstatus, in een of meer kolommen, zoals een Kanban-bord of een Eisenhower-matrix.",
       "DONATE_PAGE": "Donatiepagina",
       "DONATE_PAGE_HINT": "Toont een menu-item met manieren om de ontwikkeling van de app te steunen.",
       "EXTEND_WITH_PLUGINS": "Ontdek meer functies in Plugins",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Een schermvullende weergave om aan één taak tegelijk te werken, met een Pomodoro-, Flowtime- of afteltimer.",
       "HABITS": "Gewoonten",
       "HABITS_HINT": "Houd terugkerende gewoonten zoals sporten of lezen bij met eenvoudige dagelijkse check-ins.",
-      "HELP": "Schakel uit wat je niet gebruikt om de app simpel te houden. Een functie uitschakelen verbergt hem en stopt wat hij doet; je gegevens blijven bewaard.",
+      "HELP": "Schakel in wat je nodig hebt en laat de rest uit om de app simpel te houden. Een functie uitschakelen verbergt hem en stopt wat hij doet; je gegevens blijven bewaard.",
       "ISSUES_PANEL": "Issues-paneel",
       "ISSUES_PANEL_HINT": "Een zijpaneel om issues te zoeken en te importeren uit gekoppelde integraties zoals GitHub, Jira of GitLab.",
       "PLANNER": "Planner",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Dat e-mailbestand is te groot om te importeren.",
     "ENTER_FOCUS_MODE": "Focusmodus openen",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" uitgeschakeld. Opnieuw inschakelen in de instellingen voor App-functies.",
+    "FEATURE_OFF_SNACK": "{{featureName}} is uitgeschakeld.",
     "GO_TO_TASK_LIST": "Naar takenlijst",
     "HABITS": "Gewoonten",
     "HELP": "Help",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Instellingen",
     "SHARE_TASK_LIST_MARKDOWN": "Takenlijst delen",
     "SHOW_TRACKED_TASK": "Bijgehouden taak tonen",
+    "SWITCH_FEATURE_ON": "Inschakelen",
     "SYNC_STATE": {
       "ERROR": "Synchronisatieprobleem — klik om opnieuw te proberen",
       "IN_SYNC": "Gesynchroniseerd — klik om nu te synchroniseren",
@@ -3397,7 +3405,7 @@
       "DONE": "Klaar",
       "INTRO": "Voorlopig uitgeschakeld om het rustig te houden:",
       "OPEN_SETTINGS": "Instellingen openen ›",
-      "SYNC": "Je gegevens blijven op dit apparaat. Synchronisatie, back-ups en importeren uit Todoist of TickTick vind je onder Instellingen.",
+      "SYNC": "Je gegevens blijven op dit apparaat. Synchronisatie, back-ups en importeren uit Todoist, Microsoft To Do of TickTick vind je onder Instellingen.",
       "TITLE": "Zin in meer?"
     }
   },

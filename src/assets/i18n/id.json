@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Unduh",
-      "MSG": "Versi baru Super Productivity tersedia ({{version}})."
+      "DOWNLOADING": "Mengunduh versi {{version}}…",
+      "FAILED": "Pembaruan tidak berhasil. Anda dapat memasangnya dari halaman unduhan.",
+      "LATER": "Nanti",
+      "MSG": "Versi baru Super Productivity tersedia ({{version}}).",
+      "READY": "Versi {{version}} siap. Super Productivity akan ditutup, memasangnya, lalu terbuka lagi dalam satu atau dua menit.",
+      "RESTART": "Mulai ulang",
+      "UPDATE": "Perbarui"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Ubah pengaturan proyek",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opsional: tips memulai",
-      "NOTES": "Tidak ada yang wajib di sini. Hapus tugas ini kapan saja.\n\n- **Hari ini dan Kotak masuk**: Hari ini menampilkan apa yang direncanakan untuk hari ini. Tugas tanpa proyek sendiri tetap berada di Kotak masuk. Satu tugas bisa muncul di kedua daftar.\n- **Proyek**: kelompokkan tugas berdasarkan topik dengan **+** di samping **Proyek** pada bilah samping.\n- **Sinkronisasi**: simpan data Anda di beberapa perangkat melalui **Pengaturan → Sinkronisasi & Cadangan**.\n- **Pindahan dari Todoist atau TickTick?** Impor tugas Anda melalui **Pengaturan → Sinkronisasi & Cadangan → Impor/Ekspor**.\n- **Tur**: **Bantuan → Tur singkat** di menu bilah samping memandu Anda memahami dasar-dasarnya dengan tugas Anda sendiri, dan **Bantuan → Cara** menunjukkan sintaks singkat dan navigasi keyboard langkah demi langkah. Tutup tur kapan saja.\n- **Sesuaikan sendiri**: pilih tema atau mode gelap, lalu aktifkan atau nonaktifkan fitur seperti tampilan, jadwal, kebiasaan, mode fokus, atau integrasi di **Pengaturan → Umum**. Plugin menambahkan lebih banyak lagi."
+      "NOTES": "Tidak ada yang wajib di sini. Hapus tugas ini kapan saja.\n\n- **Hari ini dan Kotak masuk**: Hari ini menampilkan apa yang direncanakan untuk hari ini. Tugas tanpa proyek sendiri tetap berada di Kotak masuk. Satu tugas bisa muncul di kedua daftar.\n- **Proyek**: kelompokkan tugas berdasarkan topik dengan **+** di samping **Proyek** pada bilah samping.\n- **Sinkronisasi**: simpan data Anda di beberapa perangkat melalui **Pengaturan → Sinkronisasi & Cadangan**.\n- **Pindahan dari Todoist, Microsoft To Do atau TickTick?** Impor tugas Anda melalui **Pengaturan → Sinkronisasi & Cadangan → Impor/Ekspor**.\n- **Tur**: **Bantuan → Tur singkat** di menu bilah samping memandu Anda memahami dasar-dasarnya dengan tugas Anda sendiri, dan **Bantuan → Cara** menunjukkan sintaks singkat dan navigasi keyboard langkah demi langkah. Tutup tur kapan saja.\n- **Sesuaikan sendiri**: pilih tema atau mode gelap, lalu aktifkan atau nonaktifkan fitur seperti tampilan, jadwal, kebiasaan, mode fokus, atau integrasi di **Pengaturan → Umum**. Plugin menambahkan lebih banyak lagi."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Tampilan",
-      "BOARDS_HINT": "Tampilan tersimpan di menu samping. Masing-masing menampilkan tugas dari semua proyek berdasarkan tag, proyek, tanggal jatuh tempo, atau status selesai, dalam satu kolom atau lebih, seperti papan Kanban.",
+      "BOARDS_HINT": "Tampilan tersimpan di menu samping. Masing-masing menampilkan tugas dari semua proyek berdasarkan tag, proyek, tanggal jatuh tempo, atau status selesai, dalam satu kolom atau lebih, seperti papan Kanban atau matriks Eisenhower.",
       "DONATE_PAGE": "Halaman Donasi",
       "DONATE_PAGE_HINT": "Menampilkan entri menu dengan cara-cara untuk mendukung pengembangan aplikasi.",
       "EXTEND_WITH_PLUGINS": "Temukan lebih banyak fitur di Plugin",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Tampilan layar penuh untuk mengerjakan satu tugas dalam satu waktu, dengan timer Pomodoro, Flowtime, atau hitung mundur.",
       "HABITS": "Kebiasaan",
       "HABITS_HINT": "Lacak kebiasaan rutin seperti olahraga atau membaca dengan check-in harian sederhana.",
-      "HELP": "Matikan yang tidak Anda pakai agar aplikasi tetap sederhana. Fitur yang dimatikan akan disembunyikan dan berhenti bekerja; data Anda tetap ada.",
+      "HELP": "Nyalakan yang Anda perlukan dan biarkan sisanya mati agar aplikasi tetap sederhana. Fitur yang dimatikan akan disembunyikan dan berhenti bekerja; data Anda tetap ada.",
       "ISSUES_PANEL": "Panel Masalah",
       "ISSUES_PANEL_HINT": "Panel samping untuk mencari dan mengimpor isu dari integrasi yang terhubung seperti GitHub, Jira, atau GitLab.",
       "PLANNER": "Perencana",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Berkas email tersebut terlalu besar untuk diimpor.",
     "ENTER_FOCUS_MODE": "Masuk ke Mode Fokus",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" dinonaktifkan. Aktifkan kembali di pengaturan Fitur Aplikasi.",
+    "FEATURE_OFF_SNACK": "{{featureName}} dimatikan.",
     "GO_TO_TASK_LIST": "Buka daftar tugas",
     "HABITS": "Kebiasaan",
     "HELP": "Bantuan",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Pengaturan",
     "SHARE_TASK_LIST_MARKDOWN": "Bagikan Daftar Tugas",
     "SHOW_TRACKED_TASK": "Tampilkan tugas yang dilacak",
+    "SWITCH_FEATURE_ON": "Nyalakan",
     "SYNC_STATE": {
       "ERROR": "Masalah sinkronisasi — klik untuk mencoba lagi",
       "IN_SYNC": "Tersinkron — klik untuk sinkronisasi sekarang",
@@ -3397,7 +3405,7 @@
       "DONE": "Selesai",
       "INTRO": "Dimatikan untuk sementara, agar tetap tenang:",
       "OPEN_SETTINGS": "Buka pengaturan ›",
-      "SYNC": "Data Anda tetap di perangkat ini. Sinkronisasi, cadangan, dan impor dari Todoist atau TickTick ada di Pengaturan.",
+      "SYNC": "Data Anda tetap di perangkat ini. Sinkronisasi, cadangan, dan impor dari Todoist, Microsoft To Do atau TickTick ada di Pengaturan.",
       "TITLE": "Ingin lebih?"
     }
   },

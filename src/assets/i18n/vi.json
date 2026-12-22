@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Tải xuống",
-      "MSG": "Đã có phiên bản mới của Super Productivity ({{version}})."
+      "DOWNLOADING": "Đang tải phiên bản {{version}}…",
+      "FAILED": "Cập nhật không thành công. Bạn có thể cài đặt từ trang tải xuống.",
+      "LATER": "Để sau",
+      "MSG": "Đã có phiên bản mới của Super Productivity ({{version}}).",
+      "READY": "Phiên bản {{version}} đã sẵn sàng. Super Productivity sẽ đóng, cài đặt rồi mở lại sau một hoặc hai phút.",
+      "RESTART": "Khởi động lại ngay",
+      "UPDATE": "Cập nhật"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Thay đổi cài đặt dự án",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Tùy chọn: mẹo bắt đầu",
-      "NOTES": "Không có gì ở đây là bắt buộc. Hãy xóa công việc này bất cứ lúc nào bạn muốn.\n\n- **Hôm nay và Hộp thư đến**: Hôm nay hiển thị những gì được lên kế hoạch cho hôm nay. Các công việc không thuộc dự án riêng của bạn sẽ nằm trong Hộp thư đến. Một công việc có thể xuất hiện ở cả hai danh sách.\n- **Dự án**: nhóm công việc theo chủ đề bằng dấu **+** bên cạnh **Dự án** trong thanh bên.\n- **Đồng bộ**: giữ dữ liệu của bạn trên nhiều thiết bị tại **Cài đặt → Đồng bộ & Sao lưu**.\n- **Chuyển từ Todoist hoặc TickTick sang?** Nhập công việc của bạn tại **Cài đặt → Đồng bộ & Sao lưu → Nhập/Xuất**.\n- **Tham quan**: **Trợ giúp → Tham quan nhanh** trong menu thanh bên hướng dẫn bạn những điều cơ bản ngay trên công việc của chính bạn, còn **Trợ giúp → Cách** cho thấy từng bước cú pháp ngắn và cách điều hướng bằng bàn phím. Bạn có thể đóng phần tham quan bất cứ lúc nào.\n- **Biến nó thành của bạn**: chọn giao diện hoặc chế độ tối, rồi bật hoặc tắt các tính năng như chế độ xem, lên lịch, thói quen, chế độ tập trung hay tích hợp tại **Cài đặt → Chung**. Plugin còn bổ sung nhiều hơn nữa."
+      "NOTES": "Không có gì ở đây là bắt buộc. Hãy xóa công việc này bất cứ lúc nào bạn muốn.\n\n- **Hôm nay và Hộp thư đến**: Hôm nay hiển thị những gì được lên kế hoạch cho hôm nay. Các công việc không thuộc dự án riêng của bạn sẽ nằm trong Hộp thư đến. Một công việc có thể xuất hiện ở cả hai danh sách.\n- **Dự án**: nhóm công việc theo chủ đề bằng dấu **+** bên cạnh **Dự án** trong thanh bên.\n- **Đồng bộ**: giữ dữ liệu của bạn trên nhiều thiết bị tại **Cài đặt → Đồng bộ & Sao lưu**.\n- **Chuyển từ Todoist, Microsoft To Do hoặc TickTick sang?** Nhập công việc của bạn tại **Cài đặt → Đồng bộ & Sao lưu → Nhập/Xuất**.\n- **Tham quan**: **Trợ giúp → Tham quan nhanh** trong menu thanh bên hướng dẫn bạn những điều cơ bản ngay trên công việc của chính bạn, còn **Trợ giúp → Cách** cho thấy từng bước cú pháp ngắn và cách điều hướng bằng bàn phím. Bạn có thể đóng phần tham quan bất cứ lúc nào.\n- **Biến nó thành của bạn**: chọn giao diện hoặc chế độ tối, rồi bật hoặc tắt các tính năng như chế độ xem, lên lịch, thói quen, chế độ tập trung hay tích hợp tại **Cài đặt → Chung**. Plugin còn bổ sung nhiều hơn nữa."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Chế độ xem",
-      "BOARDS_HINT": "Các chế độ xem đã lưu trong menu bên. Mỗi chế độ xem hiển thị công việc từ tất cả dự án theo nhãn, dự án, ngày đến hạn hoặc trạng thái hoàn thành, trong một hoặc nhiều cột, giống như bảng Kanban.",
+      "BOARDS_HINT": "Các chế độ xem đã lưu trong menu bên. Mỗi chế độ xem hiển thị công việc từ tất cả dự án theo nhãn, dự án, ngày đến hạn hoặc trạng thái hoàn thành, trong một hoặc nhiều cột, giống như bảng Kanban hoặc ma trận Eisenhower.",
       "DONATE_PAGE": "Trang quyên góp",
       "DONATE_PAGE_HINT": "Hiển thị một mục menu với các cách ủng hộ việc phát triển ứng dụng.",
       "EXTEND_WITH_PLUGINS": "Tìm thêm tính năng trong Plugin",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Chế độ xem toàn màn hình để làm từng công việc một, với bộ hẹn giờ Pomodoro, Flowtime hoặc đếm ngược.",
       "HABITS": "Thói quen",
       "HABITS_HINT": "Theo dõi các thói quen định kỳ như tập thể dục hay đọc sách bằng những lần điểm danh hàng ngày đơn giản.",
-      "HELP": "Tắt những gì bạn không dùng để ứng dụng luôn đơn giản. Tính năng bị tắt sẽ ẩn đi và ngừng hoạt động; dữ liệu của bạn vẫn còn.",
+      "HELP": "Bật những gì bạn cần và để tắt phần còn lại để ứng dụng luôn đơn giản. Tính năng bị tắt sẽ ẩn đi và ngừng hoạt động; dữ liệu của bạn vẫn còn.",
       "ISSUES_PANEL": "Bảng sự cố",
       "ISSUES_PANEL_HINT": "Bảng bên để tìm kiếm và nhập sự cố từ các tích hợp đã kết nối như GitHub, Jira hoặc GitLab.",
       "PLANNER": "Lập kế hoạch",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Tệp email đó quá lớn để nhập.",
     "ENTER_FOCUS_MODE": "Vào chế độ tập trung",
     "FEATURE_DISABLED_SNACK": "Đã tắt \"{{featureName}}\". Bật lại trong cài đặt Tính năng ứng dụng.",
+    "FEATURE_OFF_SNACK": "{{featureName}} đang tắt.",
     "GO_TO_TASK_LIST": "Đến danh sách công việc",
     "HABITS": "Thói quen",
     "HELP": "Trợ giúp",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Cài đặt",
     "SHARE_TASK_LIST_MARKDOWN": "Chia sẻ danh sách công việc",
     "SHOW_TRACKED_TASK": "Hiển thị công việc đang theo dõi",
+    "SWITCH_FEATURE_ON": "Bật",
     "SYNC_STATE": {
       "ERROR": "Sự cố đồng bộ — nhấp để thử lại",
       "IN_SYNC": "Đã đồng bộ — nhấp để đồng bộ ngay",
@@ -3397,7 +3405,7 @@
       "DONE": "Xong",
       "INTRO": "Tạm thời tắt để giữ mọi thứ gọn nhẹ:",
       "OPEN_SETTINGS": "Mở cài đặt ›",
-      "SYNC": "Dữ liệu của bạn nằm trên thiết bị này. Đồng bộ, sao lưu và nhập từ Todoist hoặc TickTick có trong Cài đặt.",
+      "SYNC": "Dữ liệu của bạn nằm trên thiết bị này. Đồng bộ, sao lưu và nhập từ Todoist, Microsoft To Do hoặc TickTick có trong Cài đặt.",
       "TITLE": "Muốn thêm nữa?"
     }
   },

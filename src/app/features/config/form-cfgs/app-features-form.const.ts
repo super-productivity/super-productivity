@@ -21,6 +21,20 @@ export const TIME_TRACKING_SWITCH_FORM_ITEM: LimitedFormlyFieldConfig<AppFeature
     },
   };
 
+/**
+ * Also shown with the Focus mode settings: they are there while the feature is
+ * switched off, as on a new install, and would do nothing.
+ */
+export const FOCUS_MODE_SWITCH_FORM_ITEM: LimitedFormlyFieldConfig<AppFeaturesConfig> = {
+  key: 'isFocusModeEnabled',
+  type: 'slide-toggle',
+  props: {
+    label: T.GCF.APP_FEATURES.FOCUS_MODE,
+    description: T.GCF.APP_FEATURES.FOCUS_MODE_HINT,
+    icon: 'center_focus_strong',
+  },
+};
+
 export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
   title: T.GCF.APP_FEATURES.TITLE,
   key: 'appFeatures',
@@ -63,15 +77,7 @@ export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
       },
     },
     TIME_TRACKING_SWITCH_FORM_ITEM,
-    {
-      key: 'isFocusModeEnabled',
-      type: 'slide-toggle',
-      templateOptions: {
-        label: T.GCF.APP_FEATURES.FOCUS_MODE,
-        description: T.GCF.APP_FEATURES.FOCUS_MODE_HINT,
-        icon: 'center_focus_strong',
-      },
-    },
+    FOCUS_MODE_SWITCH_FORM_ITEM,
     {
       key: 'isFinishDayEnabled',
       type: 'slide-toggle',

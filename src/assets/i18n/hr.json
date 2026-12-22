@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Preuzmi",
-      "MSG": "Dostupna je nova verzija aplikacije Super Productivity ({{version}})."
+      "DOWNLOADING": "Preuzima se verzija {{version}}…",
+      "FAILED": "Ažuriranje nije uspjelo. Možeš ga instalirati sa stranice za preuzimanje.",
+      "LATER": "Kasnije",
+      "MSG": "Dostupna je nova verzija aplikacije Super Productivity ({{version}}).",
+      "READY": "Verzija {{version}} je spremna. Super Productivity će se zatvoriti, instalirati je i ponovno otvoriti za minutu ili dvije.",
+      "RESTART": "Ponovno pokreni",
+      "UPDATE": "Ažuriraj"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Promijeni postavke projekta",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Neobavezno: savjeti za početak",
-      "NOTES": "Ništa ovdje nije obavezno. Izbriši ovaj zadatak kad god želiš.\n\n- **Danas i Ulazni pretinac**: Danas prikazuje što je planirano za danas. Zadaci bez vlastitog projekta ostaju u pretincu Ulazni pretinac. Zadatak se može pojaviti na oba popisa.\n- **Projekti**: grupiraj zadatke po temi pomoću **+** pored **Projekti** u bočnoj traci.\n- **Sinkronizacija**: čuvaj svoje podatke na više uređaja u **Postavke → Sinkronizacija i sigurnosne kopije**.\n- **Dolaziš iz Todoista ili TickTicka?** Uvezi svoje zadatke u **Postavke → Sinkronizacija i sigurnosne kopije → Uvoz/izvoz**.\n- **Ture**: **Pomoć → Brza tura** u izborniku bočne trake provest će te kroz osnove na tvom vlastitom zadatku, a **Pomoć → Kako** korak po korak prikazuje kratku sintaksu i navigaciju tipkovnicom. Zatvori turu kad god želiš.\n- **Prilagodi po svom**: odaberi temu ili tamni način i uključi ili isključi značajke poput prikaza, termina, navika, modusa fokusa ili integracija u **Postavke → Općenito**. Dodaci donose još više."
+      "NOTES": "Ništa ovdje nije obavezno. Izbriši ovaj zadatak kad god želiš.\n\n- **Danas i Ulazni pretinac**: Danas prikazuje što je planirano za danas. Zadaci bez vlastitog projekta ostaju u pretincu Ulazni pretinac. Zadatak se može pojaviti na oba popisa.\n- **Projekti**: grupiraj zadatke po temi pomoću **+** pored **Projekti** u bočnoj traci.\n- **Sinkronizacija**: čuvaj svoje podatke na više uređaja u **Postavke → Sinkronizacija i sigurnosne kopije**.\n- **Dolaziš iz Todoista, Microsoft To Do ili TickTicka?** Uvezi svoje zadatke u **Postavke → Sinkronizacija i sigurnosne kopije → Uvoz/izvoz**.\n- **Ture**: **Pomoć → Brza tura** u izborniku bočne trake provest će te kroz osnove na tvom vlastitom zadatku, a **Pomoć → Kako** korak po korak prikazuje kratku sintaksu i navigaciju tipkovnicom. Zatvori turu kad god želiš.\n- **Prilagodi po svom**: odaberi temu ili tamni način i uključi ili isključi značajke poput prikaza, termina, navika, modusa fokusa ili integracija u **Postavke → Općenito**. Dodaci donose još više."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Prikazi",
-      "BOARDS_HINT": "Spremljeni prikazi u bočnom izborniku. Svaki prikazuje zadatke iz svih projekata po oznaci, projektu, roku ili statusu završenosti, u jednom ili više stupaca, poput Kanban ploče.",
+      "BOARDS_HINT": "Spremljeni prikazi u bočnom izborniku. Svaki prikazuje zadatke iz svih projekata po oznaci, projektu, roku ili statusu završenosti, u jednom ili više stupaca, poput Kanban ploče ili Eisenhowerove matrice.",
       "DONATE_PAGE": "Stranica za donacije",
       "DONATE_PAGE_HINT": "Prikazuje stavku izbornika s načinima podrške razvoju aplikacije.",
       "EXTEND_WITH_PLUGINS": "Pronađi više funkcija u Dodacima",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Prikaz preko cijelog zaslona za rad na jednom zadatku odjednom, s Pomodoro, Flowtime ili mjeračem odbrojavanja.",
       "HABITS": "Navike",
       "HABITS_HINT": "Prati ponavljajuće navike poput vježbanja ili čitanja jednostavnim dnevnim označavanjem.",
-      "HELP": "Isključi što ne koristiš da aplikacija ostane jednostavna. Isključena značajka se skriva i prestaje raditi; tvoji podaci ostaju.",
+      "HELP": "Uključi što trebaš, a ostalo ostavi isključeno da aplikacija ostane jednostavna. Isključena značajka se skriva i prestaje raditi; tvoji podaci ostaju.",
       "ISSUES_PANEL": "Ploča problema",
       "ISSUES_PANEL_HINT": "Bočna ploča za pretraživanje i uvoz problema iz povezanih integracija poput GitHuba, Jire ili GitLaba.",
       "PLANNER": "Planer",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Ta je datoteka e-pošte prevelika za uvoz.",
     "ENTER_FOCUS_MODE": "Uđi u modus fokusa",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" je deaktivirano. Ponovo aktiviraj u postavkama funkcionalnosti aplikacije.",
+    "FEATURE_OFF_SNACK": "Značajka {{featureName}} je isključena.",
     "GO_TO_TASK_LIST": "Idi na popis zadataka",
     "HABITS": "Navike",
     "HELP": "Pomoć",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Postavke",
     "SHARE_TASK_LIST_MARKDOWN": "Dijeli popis zadataka",
     "SHOW_TRACKED_TASK": "Prikaži praćeni zadatak",
+    "SWITCH_FEATURE_ON": "Uključi",
     "SYNC_STATE": {
       "ERROR": "Problem sa sinkronizacijom — klikni za ponovni pokušaj",
       "IN_SYNC": "Sinkronizirano — klikni za sinkronizaciju sada",
@@ -3397,7 +3405,7 @@
       "DONE": "Gotovo",
       "INTRO": "Zasad isključeno, da ostane mirno:",
       "OPEN_SETTINGS": "Otvori postavke ›",
-      "SYNC": "Tvoji podaci ostaju na ovom uređaju. Sinkronizacija, sigurnosne kopije i uvoz iz Todoista ili TickTicka nalaze se u Postavkama.",
+      "SYNC": "Tvoji podaci ostaju na ovom uređaju. Sinkronizacija, sigurnosne kopije i uvoz iz Todoista, Microsoft To Do ili TickTicka nalaze se u Postavkama.",
       "TITLE": "Želiš više?"
     }
   },

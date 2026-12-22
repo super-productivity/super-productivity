@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Last ned",
-      "MSG": "En ny versjon av Super Productivity er tilgjengelig ({{version}})."
+      "DOWNLOADING": "Laster ned versjon {{version}} …",
+      "FAILED": "Oppdateringen virket ikke. Du kan installere den fra nedlastingssiden i stedet.",
+      "LATER": "Senere",
+      "MSG": "En ny versjon av Super Productivity er tilgjengelig ({{version}}).",
+      "READY": "Versjon {{version}} er klar. Super Productivity lukkes, installerer den og åpnes igjen i løpet av et minutt eller to.",
+      "RESTART": "Start på nytt nå",
+      "UPDATE": "Oppdater"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Endre prosjektinnstillinger",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valgfritt: tips for å komme i gang",
-      "NOTES": "Ingenting her er obligatorisk. Slett denne oppgaven når du vil.\n\n- **I dag og Innboks**: I dag viser hva som er planlagt for i dag. Oppgaver uten et eget prosjekt blir liggende i Innboks. En oppgave kan vises i begge listene.\n- **Prosjekter**: grupper oppgaver etter tema med **+** ved siden av **Prosjekter** i sidemenyen.\n- **Synk**: ha dataene dine på flere enheter under **Innstillinger → Synk og sikkerhetskopi**.\n- **Kommer du fra Todoist eller TickTick?** Importer oppgavene dine under **Innstillinger → Synk og sikkerhetskopi → Import Eksport**.\n- **Turer**: **Hjelp → Hurtigtur** i sidemenyen viser deg det grunnleggende på din egen oppgave, og **Hjelp → Slik gjør du det** viser kort syntaks og tastaturnavigasjon steg for steg. Lukk en tur når du vil.\n- **Gjør det til ditt**: velg et tema eller mørk modus, og slå funksjoner som visninger, tidsplan, vaner, fokusmodus eller integrasjoner av og på under **Innstillinger → Generell**. Plugins gir enda mer."
+      "NOTES": "Ingenting her er obligatorisk. Slett denne oppgaven når du vil.\n\n- **I dag og Innboks**: I dag viser hva som er planlagt for i dag. Oppgaver uten et eget prosjekt blir liggende i Innboks. En oppgave kan vises i begge listene.\n- **Prosjekter**: grupper oppgaver etter tema med **+** ved siden av **Prosjekter** i sidemenyen.\n- **Synk**: ha dataene dine på flere enheter under **Innstillinger → Synk og sikkerhetskopi**.\n- **Kommer du fra Todoist, Microsoft To Do eller TickTick?** Importer oppgavene dine under **Innstillinger → Synk og sikkerhetskopi → Import Eksport**.\n- **Turer**: **Hjelp → Hurtigtur** i sidemenyen viser deg det grunnleggende på din egen oppgave, og **Hjelp → Slik gjør du det** viser kort syntaks og tastaturnavigasjon steg for steg. Lukk en tur når du vil.\n- **Gjør det til ditt**: velg et tema eller mørk modus, og slå funksjoner som visninger, tidsplan, vaner, fokusmodus eller integrasjoner av og på under **Innstillinger → Generell**. Plugins gir enda mer."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Visninger",
-      "BOARDS_HINT": "Lagrede visninger i sidemenyen. Hver visning viser oppgaver fra alle prosjekter etter merke, prosjekt, forfallsdato eller ferdigstatus, i én eller flere kolonner, som en Kanban-tavle.",
+      "BOARDS_HINT": "Lagrede visninger i sidemenyen. Hver visning viser oppgaver fra alle prosjekter etter merke, prosjekt, forfallsdato eller ferdigstatus, i én eller flere kolonner, som en Kanban-tavle eller en Eisenhower-matrise.",
       "DONATE_PAGE": "Donasjonsside",
       "DONATE_PAGE_HINT": "Viser et menyvalg med måter å støtte utviklingen av appen på.",
       "EXTEND_WITH_PLUGINS": "Finn flere funksjoner i Plugins",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "En fullskjermvisning for å jobbe med én oppgave om gangen, med en Pomodoro-, Flowtime- eller nedtellingstidtaker.",
       "HABITS": "Vaner",
       "HABITS_HINT": "Følg gjentakende vaner som trening eller lesing med enkle daglige avkrysninger.",
-      "HELP": "Slå av det du ikke bruker, så appen holder seg enkel. En funksjon som er slått av, skjules og slutter å virke. Dataene dine beholdes.",
+      "HELP": "Slå på det du trenger, og la resten være av, så appen holder seg enkel. En funksjon som er slått av, skjules og slutter å virke. Dataene dine beholdes.",
       "ISSUES_PANEL": "Problempanel",
       "ISSUES_PANEL_HINT": "Et sidepanel for å søke etter og importere saker fra tilkoblede integrasjoner som GitHub, Jira eller GitLab.",
       "PLANNER": "Planlegger",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Denne e-postfilen er for stor til å importeres.",
     "ENTER_FOCUS_MODE": "Gå inn i fokusmodus",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" deaktivert. Aktiver på nytt i appfunksjonsinnstillingene.",
+    "FEATURE_OFF_SNACK": "{{featureName}} er slått av.",
     "GO_TO_TASK_LIST": "Gå til oppgavelisten",
     "HABITS": "Vaner",
     "HELP": "Hjelp",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Innstillinger",
     "SHARE_TASK_LIST_MARKDOWN": "Del oppgaveliste",
     "SHOW_TRACKED_TASK": "Vis oppgaven det tas tid på",
+    "SWITCH_FEATURE_ON": "Slå på",
     "SYNC_STATE": {
       "ERROR": "Synkroniseringsproblem — klikk for å prøve igjen",
       "IN_SYNC": "Synkronisert — klikk for å synkronisere nå",
@@ -3397,7 +3405,7 @@
       "DONE": "Ferdig",
       "INTRO": "Slått av foreløpig, så det holder seg rolig:",
       "OPEN_SETTINGS": "Åpne innstillinger ›",
-      "SYNC": "Dataene dine blir på denne enheten. Synkronisering, sikkerhetskopier og import fra Todoist eller TickTick finner du i innstillingene.",
+      "SYNC": "Dataene dine blir på denne enheten. Synkronisering, sikkerhetskopier og import fra Todoist, Microsoft To Do eller TickTick finner du i innstillingene.",
       "TITLE": "Vil du ha mer?"
     }
   },

@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "İndir",
-      "MSG": "Super Productivity'nin yeni bir sürümü mevcut ({{version}})."
+      "DOWNLOADING": "{{version}} sürümü indiriliyor…",
+      "FAILED": "Güncelleme başarısız oldu. Bunun yerine indirme sayfasından yükleyebilirsiniz.",
+      "LATER": "Daha sonra",
+      "MSG": "Super Productivity'nin yeni bir sürümü mevcut ({{version}}).",
+      "READY": "{{version}} sürümü hazır. Super Productivity kapanır, sürümü yükler ve bir iki dakika içinde yeniden açılır.",
+      "RESTART": "Şimdi yeniden başlat",
+      "UPDATE": "Güncelle"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Proje ayarlarını değiştir",
@@ -106,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "İsteğe bağlı: Başlangıç ipuçları",
-      "NOTES": "Buradaki hiçbir şey zorunlu değildir. Bu görevi dilediğiniz zaman silebilirsiniz.\n\n- **Bugün ve Gelen kutusu**: Bugün, bugün için planlananları gösterir. Kendi projesi olmayan görevler Gelen kutusu içinde kalır. Bir görev her iki listede de görünebilir.\n- **Projeler**: Kenar çubuğundaki **Projeler** seçeneğinin yanında bulunan **+** simgesini kullanarak görevleri konuya göre gruplandırın.\n- **Eşitleme**: Verilerinizi **Ayarlar → Senkronizasyon ve Yedek** bölümünden birden fazla cihazda tutun.\n- **Todoist veya TickTick'ten mi geliyorsunuz?** Görevlerinizi **Ayarlar → Senkronizasyon ve Yedek → İçe Aktar/Dışa Aktar** bölümünden içe aktarın.\n- **Turlar**: Kenar çubuğu menüsündeki **Yardım → Hızlı tur** temel bilgileri kendi göreviniz üzerinde adım adım gösterir, **Yardım → Nasıl yapılır** ise kısa sözdizimini ve klavye gezinmesini gösterir. Bir turu dilediğiniz zaman kapatabilirsiniz.\n- **Kendinize göre kişiselleştirin**: Bir tema veya karanlık mod seçin ve görünümler, zamanlama, alışkanlıklar, odak modu veya entegrasyonlar gibi özellikleri **Ayarlar → Genel** bölümünden açıp kapatın. Eklentiler çok daha fazlasını ekler."
+      "NOTES": "Buradaki hiçbir şey zorunlu değildir. Bu görevi dilediğiniz zaman silebilirsiniz.\n\n- **Bugün ve Gelen kutusu**: Bugün, bugün için planlananları gösterir. Kendi projesi olmayan görevler Gelen kutusu içinde kalır. Bir görev her iki listede de görünebilir.\n- **Projeler**: Kenar çubuğundaki **Projeler** seçeneğinin yanında bulunan **+** simgesini kullanarak görevleri konuya göre gruplandırın.\n- **Eşitleme**: Verilerinizi **Ayarlar → Senkronizasyon ve Yedek** bölümünden birden fazla cihazda tutun.\n- **Todoist, Microsoft To Do veya TickTick'ten mi geliyorsunuz?** Görevlerinizi **Ayarlar → Senkronizasyon ve Yedek → İçe Aktar/Dışa Aktar** bölümünden içe aktarın.\n- **Turlar**: Kenar çubuğu menüsündeki **Yardım → Hızlı tur** temel bilgileri kendi göreviniz üzerinde adım adım gösterir, **Yardım → Nasıl yapılır** ise kısa sözdizimini ve klavye gezinmesini gösterir. Bir turu dilediğiniz zaman kapatabilirsiniz.\n- **Kendinize göre kişiselleştirin**: Bir tema veya karanlık mod seçin ve görünümler, zamanlama, alışkanlıklar, odak modu veya entegrasyonlar gibi özellikleri **Ayarlar → Genel** bölümünden açıp kapatın. Eklentiler çok daha fazlasını ekler."
     }
   },
   "F": {
@@ -2746,7 +2752,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Görünümler",
-      "BOARDS_HINT": "Yan menüde kayıtlı görünümler. Her biri tüm projelerdeki görevleri etikete, projeye, son tarihe veya tamamlanma durumuna göre, bir Kanban panosu gibi bir veya daha fazla sütunda gösterir.",
+      "BOARDS_HINT": "Yan menüde kayıtlı görünümler. Her biri tüm projelerdeki görevleri etikete, projeye, son tarihe veya tamamlanma durumuna göre, bir Kanban panosu veya Eisenhower matrisi gibi bir veya daha fazla sütunda gösterir.",
       "DONATE_PAGE": "Bağış Sayfası",
       "DONATE_PAGE_HINT": "Uygulamanın geliştirilmesini desteklemenin yollarını içeren bir menü girişi gösterir.",
       "EXTEND_WITH_PLUGINS": "Daha fazla özelliği Eklentiler'de bulun",
@@ -2756,7 +2762,7 @@
       "FOCUS_MODE_HINT": "Pomodoro, Flowtime veya geri sayım zamanlayıcısıyla, aynı anda tek bir görev üzerinde çalışmak için tam ekran bir görünüm.",
       "HABITS": "Alışkanlıklar",
       "HABITS_HINT": "Egzersiz veya okuma gibi düzenli alışkanlıklarını basit günlük işaretlemelerle takip et.",
-      "HELP": "Uygulama sade kalsın diye kullanmadıklarınızı kapatın. Kapatılan özellik gizlenir ve çalışmayı bırakır; verileriniz kalır.",
+      "HELP": "Uygulama sade kalsın diye ihtiyacınız olanları açın, gerisini kapalı bırakın. Kapatılan özellik gizlenir ve çalışmayı bırakır; verileriniz kalır.",
       "ISSUES_PANEL": "Sorun Paneli",
       "ISSUES_PANEL_HINT": "GitHub, Jira veya GitLab gibi bağlı entegrasyonlardan sorunları aramak ve içe aktarmak için bir yan panel.",
       "PLANNER": "Planlayıcı",
@@ -3287,6 +3293,7 @@
     "EML_TOO_LARGE": "Bu e-posta dosyası içe aktarmak için çok büyük.",
     "ENTER_FOCUS_MODE": "Odak Moduna Geç",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" devre dışı bırakıldı. Uygulama Özellikleri ayarlarından yeniden etkinleştirin.",
+    "FEATURE_OFF_SNACK": "{{featureName}} kapalı.",
     "GO_TO_TASK_LIST": "Görev listesine git",
     "HABITS": "Alışkanlıklar",
     "HELP": "Yardım",
@@ -3324,6 +3331,7 @@
     "SETTINGS": "Ayarlar",
     "SHARE_TASK_LIST_MARKDOWN": "Görev Listesini Paylaş",
     "SHOW_TRACKED_TASK": "İzlenen görevi göster",
+    "SWITCH_FEATURE_ON": "Aç",
     "SYNC_STATE": {
       "ERROR": "Senkronizasyon sorunu — yeniden denemek için tıklayın",
       "IN_SYNC": "Senkronize — şimdi senkronize etmek için tıklayın",
@@ -3397,7 +3405,7 @@
       "DONE": "Tamam",
       "INTRO": "Sakin bir başlangıç için şimdilik kapalı:",
       "OPEN_SETTINGS": "Ayarları aç ›",
-      "SYNC": "Verileriniz bu cihazda kalır. Eşitleme, yedekler ve Todoist ya da TickTick'ten içe aktarma Ayarlar'dadır.",
+      "SYNC": "Verileriniz bu cihazda kalır. Eşitleme, yedekler ve Todoist, Microsoft To Do ya da TickTick'ten içe aktarma Ayarlar'dadır.",
       "TITLE": "Daha fazlası ister misiniz?"
     }
   },

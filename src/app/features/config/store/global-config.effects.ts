@@ -66,7 +66,14 @@ export class GlobalConfigEffects {
           const isPublicPropUpdated = Object.keys(sectionCfg).find(
             (key) => key.charAt(0) !== '_',
           );
-          if (isPublicPropUpdated && isPublicSection && !isSkipSnack) {
+          // The switch shows its new state, and its feature appears or goes at once.
+          const isAppFeatureSwitch = sectionKey === 'appFeatures';
+          if (
+            isPublicPropUpdated &&
+            isPublicSection &&
+            !isSkipSnack &&
+            !isAppFeatureSwitch
+          ) {
             this._snackService.open({
               type: 'SUCCESS',
               msg: T.F.CONFIG.S.UPDATE_SECTION,
