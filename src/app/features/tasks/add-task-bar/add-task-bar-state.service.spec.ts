@@ -327,6 +327,16 @@ describe('AddTaskBarStateService', () => {
 
       expect(service.inputTxt()).toBe(inputText);
     });
+
+    it('should save the draft at once, even if the bar closes before effects run', () => {
+      service.updateInputTxt('charlie');
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('charlie');
+
+      service.updateInputTxt('');
+
+      // no flush: the closing bar destroys the effect first
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('');
+    });
   });
 
   describe('clearTags', () => {

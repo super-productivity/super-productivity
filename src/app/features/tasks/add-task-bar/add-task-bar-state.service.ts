@@ -126,6 +126,9 @@ export class AddTaskBarStateService {
 
   updateInputTxt(inputTxt: string): void {
     this.inputTxt.set(inputTxt);
+    // Saved here too: when the bar closes in the same tick, as after a clicked search
+    // result, the effect above can't run and the next task would start with the old text.
+    sessionStorage.setItem(SS.ADD_TASK_BAR_TXT, inputTxt);
   }
 
   clearTags(cleanedInputTxt?: string): void {
