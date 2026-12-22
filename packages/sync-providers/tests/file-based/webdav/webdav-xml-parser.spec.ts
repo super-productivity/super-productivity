@@ -4,7 +4,7 @@ import {
   WebdavXmlParser,
   type FileMeta,
 } from '../../../src/file-based/webdav/webdav-xml-parser';
-import { RemoteFileNotFoundAPIError } from '../../../src/errors';
+import { RemoteFileNotFoundAPIError, WebPageResponseSPError } from '../../../src/errors';
 
 type CriticalFn = (message: string, meta?: SyncLogMeta) => void;
 
@@ -70,11 +70,6 @@ describe('WebdavXmlParser', () => {
         parser.isHtmlResponse('<div class="body">There is nothing here, sorry</div>'),
       ).toBe(true);
     });
-    it('detects a body that is the bare "There is nothing here" message', () => {
-      // A server's plain-text "not found" answer, with no markup around it.
-      expect(parser.isHtmlResponse('There is nothing here, sorry.')).toBe(true);
-      expect(parser.isHtmlResponse('  There is nothing here, sorry.\n')).toBe(true);
-    });
     it('does not flag sync file content that contains the sentence', () => {
       // A task title or note may contain the sentence. Unencrypted,
       // uncompressed sync files are prefixed JSON and never start with '<'.
@@ -100,7 +95,17 @@ describe('WebdavXmlParser', () => {
       ).not.toThrow();
     });
 
-    it('throws RemoteFileNotFoundAPIError for HTML error pages', () => {
+    it.each(['There is nothing here, sorry.', '  There is nothing here, sorry.\n'])(
+      'reads the bare not-found text %j as a missing file',
+      (body) => {
+        const parser = new WebdavXmlParser(NOOP_SYNC_LOGGER);
+        expect(() =>
+          parser.validateResponseContent(body, 'file.txt', 'download'),
+        ).toThrow(RemoteFileNotFoundAPIError);
+      },
+    );
+
+    it('throws WebPageResponseSPError for web pages, never "not found" (#12691)', () => {
       const logger = makeLogger();
       const parser = new WebdavXmlParser(logger);
       expect(() =>
@@ -109,7 +114,7 @@ describe('WebdavXmlParser', () => {
           'file.txt',
           'download',
         ),
-      ).toThrow(RemoteFileNotFoundAPIError);
+      ).toThrow(WebPageResponseSPError);
       expect(logger.critical).toHaveBeenCalled();
       // Privacy invariant: log meta must not echo the response body.
       const [, meta] = logger.critical.mock.calls[0];

@@ -1,5 +1,5 @@
 import type { SyncLogger } from '@sp/sync-core';
-import { RemoteFileNotFoundAPIError } from '../../errors';
+import { RemoteFileNotFoundAPIError, WebPageResponseSPError } from '../../errors';
 
 // Runtime DOMParser: browsers (and Capacitor WebViews on Android/iOS)
 // supply this global. The package's vitest env (Node) polyfills it via
@@ -134,8 +134,14 @@ export class WebdavXmlParser {
   constructor(private readonly _logger: SyncLogger) {}
 
   /**
-   * Validates that response content is not an HTML error page
-   * Used by operations that expect specific content types
+   * Rejects a success response whose body is not the requested file.
+   *
+   * A web page (login, proxy or maintenance page) says nothing about the file,
+   * so it must not read as "not found": the sync would take the server for a
+   * new or reset one and replace its data (#12691).
+   *
+   * @throws RemoteFileNotFoundAPIError only for a server's "not found" text
+   * @throws WebPageResponseSPError for any other web page
    */
   validateResponseContent(
     content: string,
@@ -159,6 +165,10 @@ export class WebdavXmlParser {
       );
     }
 
+    if (this._isNotFoundText(content)) {
+      throw new RemoteFileNotFoundAPIError(path);
+    }
+
     if (this.isHtmlResponse(content)) {
       // B3.x: never log the response body — only its shape/length.
       this._logger.critical(
@@ -168,8 +178,17 @@ export class WebdavXmlParser {
           operation,
         },
       );
-      throw new RemoteFileNotFoundAPIError(path);
+      throw new WebPageResponseSPError();
     }
+  }
+
+  /**
+   * A server's bare "not found" text (mailbox.org sends it). Only at the start
+   * of the body: a task or note may contain this sentence, and sync file
+   * content starts with `pf_`.
+   */
+  private _isNotFoundText(text: string): boolean {
+    return /^\s*there is nothing here, sorry/i.test(text);
   }
 
   /**
@@ -180,11 +199,8 @@ export class WebdavXmlParser {
     return (
       trimmed.startsWith('<!doctype html') ||
       trimmed.startsWith('<html') ||
-      // A server's bare "not found" text (mailbox.org sends it), or a markup
-      // body that contains it. Nowhere else: a task or note may contain this
-      // sentence, which must not read as an error page on every download, and
-      // sync file content starts with `pf_`, never with the sentence or '<'.
-      trimmed.startsWith('there is nothing here, sorry') ||
+      // Only in a markup body: a task or note may contain this sentence, and
+      // sync file content starts with `pf_`, never with '<'.
       (trimmed.startsWith('<') && text.includes('There is nothing here, sorry'))
     );
   }
