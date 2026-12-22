@@ -34,7 +34,7 @@ import {
   MatMenuTrigger,
 } from '@angular/material/menu';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
-import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
+import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 
@@ -54,7 +54,7 @@ import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.compon
     AsyncPipe,
     NgTemplateOutlet,
     CollapsibleComponent,
-    MsToStringPipe,
+    MsToClockStringPipe,
     TranslatePipe,
   ],
 })

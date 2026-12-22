@@ -81,7 +81,7 @@ describe('search-items.util', () => {
       expect(item.normTitle).toBe('reunion plan');
       expect(item.normBody).toContain('call bob');
       expect(item.normBody).toContain('https://example.com/ticket?id=sp-123');
-      // The snippet shows the notes as written.
+      // The snippet is cut from the notes, not from the text for matching.
       expect(item.body).toBe('Call Bob');
     });
 
@@ -277,6 +277,15 @@ describe('search-items.util', () => {
       expect(item.isNote).toBeTrue();
       expect(item.normBody).toContain('second line');
       expect(item.contextPath).toBe('Folder 1 › My Project');
+    });
+
+    it('leaves the marks of a heading or list out of the title', () => {
+      const getTitle = (content: string): string =>
+        mapNotesToSearchItems([{ id: 'n1', content } as Note], [], NO_FOLDERS)[0].title;
+      expect(getTitle('## Launch plan\n- [ ] book room')).toBe('Launch plan');
+      expect(getTitle('- [ ] book room')).toBe('book room');
+      expect(getTitle('24. Dezember planen')).toBe('24. Dezember planen');
+      expect(getTitle('# ')).toBe('Note');
     });
 
     it('puts a note without a project in Today', () => {
