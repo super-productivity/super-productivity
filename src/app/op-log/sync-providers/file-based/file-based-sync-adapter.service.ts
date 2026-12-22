@@ -2834,8 +2834,7 @@ export class FileBasedSyncAdapterService {
       FILE_BASED_SYNC_CONSTANTS.OPS_BACKUP_FILE,
       opsEncoded,
     );
-    // #12729: only now is the old snapshot unreferenced. Both copies may be plaintext
-    // or under a rotated key. Replace the .bak: a racing compactor may need it.
+    // #12729: unreferenced only now. Replace the .bak: a racing compactor may need it.
     if (supersededStateFile) await removeGenStateFile(provider, supersededStateFile);
     await this._writeBakFile(
       provider,
