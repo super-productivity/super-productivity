@@ -50,6 +50,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isMarkdownFormattingInNotesEnabled: true,
     notesTemplate: defaultTaskNotesTemplate,
     priorityIconPreset: 'chevrons',
+    isOpenDetailsOnClick: false,
   },
   misc: {
     isConfirmBeforeExit: false,

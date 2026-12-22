@@ -43,6 +43,7 @@ import { SubmitTrigger } from 'src/app/features/tasks/task.model';
     ['[class.is-focused]']: 'isFocused()',
     ['[class.is-editing]']: 'isEditing()',
     ['[class.is-readonly]']: 'readonly()',
+    ['[class.no-edit-on-click]']: '!isEditOnClick()',
   },
 })
 export class TaskTitleComponent implements OnDestroy {
@@ -56,6 +57,9 @@ export class TaskTitleComponent implements OnDestroy {
   // A separate issue row can show the key. Editing always uses the full title.
   readonly displayValue = input<string>();
   readonly readonly = input<boolean>(false); // When true, disables editing and only displays the value
+  // When false, a click does not start editing and reaches the host instead;
+  // focusInput() (keyboard) still edits.
+  readonly isEditOnClick = input<boolean>(true);
 
   // Reset value only if user is not currently editing (prevents overwriting edits during sync)
   @Input() set resetToLastExternalValueTrigger(value: unknown) {
@@ -142,8 +146,9 @@ export class TaskTitleComponent implements OnDestroy {
       return;
     }
 
-    // Don't enter edit mode if readonly or clicking the textarea (already editing)
-    if (this.readonly() || target?.tagName === 'TEXTAREA') {
+    // Don't enter edit mode if readonly, click-to-edit is off, or clicking the
+    // textarea (already editing)
+    if (this.readonly() || !this.isEditOnClick() || target?.tagName === 'TEXTAREA') {
       return;
     }
 
