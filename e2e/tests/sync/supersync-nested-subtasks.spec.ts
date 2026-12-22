@@ -23,8 +23,8 @@ import {
 /**
  * Nesting is one display-only link on the nested subtask. An edit that crosses
  * it on another device must never lose a task: a link whose middle task was
- * deleted, moved or nested itself goes inert and the subtask shows as an
- * ordinary one, the same on every device and in both upload orders.
+ * deleted or moved goes inert and the subtask shows as an ordinary one, the same
+ * on every device and in both upload orders.
  */
 
 type Edit = (client: SimulatedE2EClient, id: (name: string) => string) => Promise<void>;
@@ -99,11 +99,12 @@ const CROSSINGS: Crossing[] = [
     expected: ['R3', '  M3', '    T3'],
   },
   {
-    // Nest G under M vs nest M under X: M's own link wins, G's goes inert.
+    // Nest G under M vs nest M under X: three levels is the most, so G joins
+    // the group M is in now.
     families: { R4: ['X4', 'M4', 'G4'] },
     nest: (client, id) => indent(client, id('G4')),
     crossing: (client, id) => indent(client, id('M4')),
-    expected: ['R4', '  X4', '    M4', '  G4'],
+    expected: ['R4', '  X4', '    M4', '    G4'],
   },
   {
     // Nest G under M vs move M to another task.

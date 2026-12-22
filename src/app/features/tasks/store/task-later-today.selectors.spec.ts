@@ -975,20 +975,21 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         expect(runLaterToday(tasks, todayStr, 0, 'M')).toEqual([]);
       });
 
-      it('should ignore a nest link that does not show', () => {
-        // M is nested itself, so G's link is a chain and G shows flat.
+      it('should follow a chain of nest links to the group it shows in', () => {
+        // M is nested itself, so G shows under X too, not under M.
         const [, middle, child] = family(
           { dueDay: todayStr, nestedUnderId: 'X' },
           { dueWithTime: todayAt(14, 0) },
         );
         const tasks = [
           createMockTask({ id: 'R', title: 'Root', subTaskIds: ['X', 'M', 'G'] }),
-          createMockTask({ id: 'X', title: 'Other', parentId: 'R' }),
+          createMockTask({ id: 'X', title: 'Other', parentId: 'R', dueDay: todayStr }),
           middle,
           child,
         ];
 
         expect(runLaterToday(tasks, todayStr, 0, 'M').map((t) => t.id)).toEqual(['G']);
+        expect(runLaterToday(tasks, todayStr, 0, 'X')).toEqual([]);
       });
     });
 

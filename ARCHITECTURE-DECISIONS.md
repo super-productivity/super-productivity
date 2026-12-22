@@ -625,8 +625,11 @@ in selectors and the UI. `parentId` never points to a subtask.
   link; losing one of them costs only the place or the grouping. No reducer, action
   type, schema version or conflict path is new, and a released client stores the field
   and shows an ordinary subtask.
-- A link that no longer makes sense (target deleted, moved or itself nested) is ignored
-  on read. No cleanup op is needed, so none can race.
+- A link that no longer makes sense (target deleted or moved, or a cycle) is ignored on
+  read. No cleanup op is needed, so none can race.
+- Links may chain. A chain shows in the group of the level-2 task it ends at, so a release
+  that shows three levels keeps a deeper task from a later one in its group. This had to
+  be in the first release with nesting, because that release doesn't age out either.
 
 **Accepted costs**:
 
@@ -645,7 +648,8 @@ in selectors and the UI. `parentId` never points to a subtask.
   the link on a new subtask. "Not nested" is `null` or an absent field.
 - **Display objects** that carry nested children never go into an action.
 
-**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md)
+**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md) (its §5
+still has the first rule for chains, which showed them flat)
 
 **Key Files**:
 
