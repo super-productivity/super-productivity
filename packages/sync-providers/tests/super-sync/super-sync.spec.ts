@@ -1778,6 +1778,199 @@ describe('SuperSyncProvider', () => {
     });
   });
 
+  // #12689: a new token for the same account must not restart at seq 0.
+  describe('cursor across tokens of one account', () => {
+    const BASE_URL = 'https://sync.example.com';
+
+    /** Unsigned, but shaped like the tokens the server issues. */
+    const createToken = (claims: Record<string, unknown>): string =>
+      ['header', JSON.stringify(claims), 'signature']
+        .map((part) => Buffer.from(part).toString('base64url'))
+        .join('.');
+    const oldToken = createToken({ userId: 7, email: 'jö@example.com', iat: 1 });
+    const newToken = createToken({ userId: 7, email: 'jö@example.com', iat: 2 });
+
+    /** The key that versions up to v20.4 stored the cursor under. */
+    const releasedKey = (token: string, baseUrl = BASE_URL): string =>
+      `super_sync_last_server_seq_${`${baseUrl}|${token}`
+        .split('')
+        .reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
+        .toString(16)}`;
+
+    const buildWithStore = (
+      initialCfg: SuperSyncPrivateCfg,
+    ): BuildProviderResult & { stored: Map<string, number> } => {
+      const built = buildProvider();
+      const stored = new Map<string, number>();
+      built.storage.getLastServerSeq.mockImplementation(
+        (key: string) => stored.get(key) ?? null,
+      );
+      built.storage.setLastServerSeq.mockImplementation((key: string, seq: number) => {
+        stored.set(key, seq);
+      });
+      built.storage.removeLastServerSeq.mockImplementation((key: string) => {
+        stored.delete(key);
+      });
+      let cfg = initialCfg;
+      built.cfgStore.load.mockImplementation(async () => cfg);
+      built.cfgStore.setComplete.mockImplementation(async (next: SuperSyncPrivateCfg) => {
+        cfg = next;
+      });
+      return { ...built, stored };
+    };
+
+    it('keeps the cursor when a new token for the same account is saved', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('keeps the cursor when the sign-in drops the trailing slash of the URL', async () => {
+      const { provider } = buildWithStore({
+        baseUrl: `${BASE_URL}/`,
+        accessToken: oldToken,
+      });
+      await provider.setLastServerSeq(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('starts at 0 for another account and for another server', async () => {
+      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+      await provider.setLastServerSeq(42);
+
+      await provider.setPrivateCfg({
+        baseUrl: BASE_URL,
+        accessToken: createToken({ userId: 8 }),
+      });
+      expect(await provider.getLastServerSeq()).toBe(0);
+
+      await provider.setPrivateCfg({
+        baseUrl: 'https://other.example.com',
+        accessToken: newToken,
+      });
+      expect(await provider.getLastServerSeq()).toBe(0);
+    });
+
+    it('takes over the cursor of a released version and keeps it readable there', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+
+      expect(stored.get(releasedKey(oldToken))).toBe(42);
+      expect([...stored.values()]).toEqual([42, 42]);
+    });
+
+    it('takes it over when the new token is saved before any sync ran', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('takes it over when rejected credentials are cleared before any sync ran', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+
+      await provider.clearAuthCredentials();
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+    });
+
+    it('writes every new cursor where a released version reads it', async () => {
+      const { provider, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+
+      await provider.setLastServerSeq(42);
+      expect(stored.get(releasedKey(oldToken))).toBe(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+      await provider.getLastServerSeq();
+      expect(stored.get(releasedKey(newToken))).toBe(42);
+    });
+
+    it.each([
+      ['ahead, after going back to a released version', 50, 50],
+      ['behind, left over from an earlier sign-in', 5, 42],
+    ])(
+      'continues at the higher cursor when the token entry is %s',
+      async (_l, seq, expected) => {
+        const { provider, stored } = buildWithStore({
+          baseUrl: BASE_URL,
+          accessToken: oldToken,
+        });
+        await provider.setLastServerSeq(42);
+        stored.set(releasedKey(oldToken), seq);
+        provider.invalidateCredentialCache();
+
+        expect(await provider.getLastServerSeq()).toBe(expected);
+        expect(stored.get(releasedKey(oldToken))).toBe(expected);
+      },
+    );
+
+    it('keeps the cursor when signing out other devices', async () => {
+      const { provider, fetchMock, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+      fetchMock.mockResolvedValue(okResponse({ token: newToken }));
+
+      await provider.signOutAllOtherDevices();
+
+      expect(await provider.getLastServerSeq()).toBe(42);
+      expect(stored.has(releasedKey(oldToken))).toBe(false);
+      expect(stored.get(releasedKey(newToken))).toBe(42);
+    });
+
+    it('starts at 0 after deleteAllData, also right after the update', async () => {
+      const { provider, fetchMock, stored } = buildWithStore({
+        baseUrl: BASE_URL,
+        accessToken: oldToken,
+      });
+      stored.set(releasedKey(oldToken), 42);
+      fetchMock.mockResolvedValue(okResponse({ success: true }));
+
+      await provider.deleteAllData();
+      expect(stored.size).toBe(0);
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+
+      expect(await provider.getLastServerSeq()).toBe(0);
+    });
+
+    it.each([
+      ['no payload', 'opaque-token'],
+      ['a payload that is no JSON', 'a.b.c'],
+      ['no user id', createToken({ email: 'a@example.com' })],
+    ])('keys the cursor on the token when it has %s', async (_label, accessToken) => {
+      const { provider, stored } = buildWithStore({ baseUrl: BASE_URL, accessToken });
+
+      await provider.setLastServerSeq(42);
+
+      expect([...stored.entries()]).toEqual([[releasedKey(accessToken), 42]]);
+    });
+  });
+
   describe('uploadSnapshot', () => {
     it('uploads snapshot with gzip compression', async () => {
       const { provider, cfgStore, fetchMock } = buildProvider();
