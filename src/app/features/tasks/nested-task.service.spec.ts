@@ -206,22 +206,18 @@ describe('NestedTaskService', () => {
     ]);
   });
 
-  it('keeps the link of a deeper task dropped inside the group it shows in', () => {
-    // D sits under G for a version that shows a fourth level. Here both show under M.
+  it('replaces an old link that leads to the group of the drop through a chain', () => {
+    // D was nested under G, then became a main task. The drop made it a subtask again.
     useEntities({
       R: task({ id: 'R', subTaskIds: ['M', 'X', 'G', 'D'] }),
       D: task({ id: 'D', parentId: 'R', nestedUnderId: 'G' }),
     });
 
     service.setNestTarget('D', 'M');
-    expect(store.dispatch).not.toHaveBeenCalled();
-
-    service.setNestTarget('D', 'X');
-    service.setNestTarget('D', null);
-    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual(
-      ['X', null].map((nestedUnderId) => [
-        TaskSharedActions.updateTask({ task: { id: 'D', changes: { nestedUnderId } } }),
-      ]),
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      TaskSharedActions.updateTask({
+        task: { id: 'D', changes: { nestedUnderId: 'M' } },
+      }),
     );
   });
 

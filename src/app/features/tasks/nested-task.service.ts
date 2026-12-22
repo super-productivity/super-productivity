@@ -169,13 +169,11 @@ export class NestedTaskService {
 
   /**
    * Shows `taskId` under `nestedUnderId`, or flat for null. Compares with the stored
-   * link, not only with where the task shows: a move to another parent leaves the
-   * link inert, and it would count again once its middle task follows there. A link
-   * that leads there through a chain stays, as a later version may show it deeper.
+   * link, not with where the task shows: a move to another parent leaves the link
+   * inert, and it would count again once its middle task follows there.
    */
   setNestTarget(taskId: string, nestedUnderId: string | null): void {
-    const link = this._entities()[taskId]?.nestedUnderId ?? null;
-    if (link !== nestedUnderId && this.targetById()[taskId] !== nestedUnderId) {
+    if ((this._entities()[taskId]?.nestedUnderId ?? null) !== nestedUnderId) {
       this._dispatchLink(taskId, nestedUnderId);
     }
   }

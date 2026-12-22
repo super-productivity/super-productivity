@@ -639,6 +639,8 @@ in selectors and the UI. `parentId` never points to a subtask.
   leaving a hidden third level or different time totals across devices.
   Tracking the middle task tracks only that task.
 - Repeat templates and duplicates don't keep nesting.
+- An ignored link stays stored. It counts again once its target is back among the
+  siblings, also at the end of a chain.
 
 **Implementation**:
 
@@ -648,8 +650,8 @@ in selectors and the UI. `parentId` never points to a subtask.
   the link on a new subtask. "Not nested" is `null` or an absent field.
 - **Display objects** that carry nested children never go into an action.
 
-**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md) (its §5
-still has the first rule for chains, which showed them flat)
+**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md) (it
+still describes the first rule for chains, which showed them flat)
 
 **Key Files**:
 

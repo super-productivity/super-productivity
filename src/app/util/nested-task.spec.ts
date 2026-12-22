@@ -99,7 +99,7 @@ describe('nested-task', () => {
     });
 
     it('ends a chain at a link that does not count', () => {
-      // B was moved to another parent, so A follows its own link no further.
+      // C's link names a subtask of another parent, so the chain ends at C.
       const e = tree(
         { id: 'R', subTaskIds: ['C', 'B', 'A'] },
         { id: 'R2', subTaskIds: ['X'] },
