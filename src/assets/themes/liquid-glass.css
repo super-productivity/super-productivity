@@ -939,10 +939,16 @@ body .cdk-overlay-pane div.mat-mdc-select-panel {
 .mat-mdc-menu-panel,
 .mat-mdc-select-panel,
 .mat-mdc-autocomplete-panel,
-.mat-mdc-snackbar-surface,
+.mat-mdc-snack-bar-container,
 .bottom-panel-sheet .mat-bottom-sheet-container {
   backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
   -webkit-backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
+}
+
+/* A message fades in on this element, and what lies in a faded one can't blur
+ * the page. The surface in it has the same size. */
+.mat-mdc-snack-bar-container {
+  border-radius: var(--mat-snack-bar-container-shape);
 }
 
 /* Dialog content may paint up to the edge, so the light edge lies on top of
