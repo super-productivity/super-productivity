@@ -39,6 +39,7 @@ import {
   LockAcquisitionTimeoutError,
   MissingRefreshTokenAPIError,
   InvalidFilePrefixError,
+  WebPageResponseSPError,
   JsonParseError,
   SyncDataCorruptedError,
   ClientUpdateRequiredSPError,
@@ -2318,7 +2319,7 @@ describe('SyncWrapperService', () => {
         ),
       );
 
-      const result = await service.sync();
+      const result = await service.sync(true);
 
       expect(result).toBe('HANDLED_ERROR');
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
@@ -2330,6 +2331,37 @@ describe('SyncWrapperService', () => {
       );
       const callArgs = mockSnackService.open.calls.mostRecent().args[0];
       expect(callArgs['actionFn']).toBeUndefined();
+    });
+
+    it('should NOT offer force-overwrite when the server answered with a web page (#12691)', async () => {
+      mockSyncService.downloadRemoteOps.and.returnValue(
+        Promise.reject(new WebPageResponseSPError()),
+      );
+
+      const result = await service.sync(true);
+
+      expect(result).toBe('HANDLED_ERROR');
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      const callArgs = mockSnackService.open.calls.mostRecent().args[0];
+      expect(callArgs).toEqual(
+        jasmine.objectContaining({
+          msg: T.F.SYNC.S.ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA,
+          type: 'ERROR',
+        }),
+      );
+      expect(callArgs['actionFn']).toBeUndefined();
+    });
+
+    it('should only set the error status when a background sync gets a web page (#12691)', async () => {
+      mockSyncService.downloadRemoteOps.and.returnValue(
+        Promise.reject(new WebPageResponseSPError()),
+      );
+
+      const result = await service.sync();
+
+      expect(result).toBe('HANDLED_ERROR');
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
     it('should handle SyncDataCorruptedError with version-mismatch message (no force-overwrite)', async () => {
