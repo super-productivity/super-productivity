@@ -6,6 +6,8 @@ import {
   OnInit,
   inject,
   Input,
+  input,
+  output,
   viewChild,
 } from '@angular/core';
 import { WorkContextType } from '../../features/work-context/work-context.model';
@@ -93,6 +95,10 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
 
   /** For a trigger: `[matMenuTriggerFor]="workContextMenu.menu()"`. */
   readonly menu = viewChild.required(MatMenu);
+
+  /** The title bar's filter/group/sort button, where it has no room for it. */
+  readonly hasFilterItem = input(false);
+  readonly filterItemClick = output<void>();
 
   // TODO: Skipped for migration because:
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
