@@ -27,6 +27,7 @@ import { T } from '../../../../t.const';
 import { DialogConfirmComponent } from '../../../../ui/dialog-confirm/dialog-confirm.component';
 import { LocaleDatePipe } from '../../../../ui/pipes/locale-date.pipe';
 import { AgentCaptureService } from '../agent-capture.service';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 /**
  * SuperSync settings block for agent task capture: switch, MCP URL, tokens
@@ -112,6 +113,12 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
 
   refreshGrants(): Promise<void> {
     return this._run(() => this._load());
+  }
+
+  onClientNameKeydown(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || isImeKeyEvent(ev)) return;
+    ev.preventDefault();
+    void this.createToken();
   }
 
   createToken(): Promise<void> {
