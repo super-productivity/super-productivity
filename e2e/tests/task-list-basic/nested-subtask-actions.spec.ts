@@ -166,7 +166,7 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expectOutline(client, p, ['R', '  G', '  H', 'N', ...otherWithM]);
   });
 
-  test('duplicates the family with ordinary subtasks', async ({
+  test('duplicates the family with its nested subtasks', async ({
     page,
     workViewPage: workView,
     testPrefix: p,
@@ -184,8 +184,9 @@ test.describe('Actions on a family with nested subtasks', () => {
       new RegExp(`G-${p}\\s*$`),
       new RegExp(`X-${p}\\s*$`),
     ]);
-    // No row inside another row: the copy is flat, the original stays nested.
-    await expect(copy.locator('xpath=.//task//task')).toHaveCount(0);
+    await expect(copy.locator('xpath=.//task//task//task-title')).toHaveText([
+      new RegExp(`G-${p}\\s*$`),
+    ]);
     const original = page
       .locator('task-title', { hasText: new RegExp(`R-${p}\\s*$`) })
       .locator('xpath=ancestor::task[1]');
