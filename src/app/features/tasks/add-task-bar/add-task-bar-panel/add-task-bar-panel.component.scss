@@ -1,10 +1,16 @@
 @use '../../../../../styles/_globals.scss' as *;
 
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
   container-type: inline-size;
   // For the glide to a new height. Unlike `hidden`, it can't be scrolled to a choice.
   overflow: clip;
+
+  // Gives way to the rest of a full bar, but not with its first row
+  &:has(.panel) {
+    min-height: calc(var(--s) * 7);
+  }
 }
 
 .panel {
@@ -12,7 +18,7 @@
 
   box-sizing: border-box;
   // What is left below the app's header and above the keyboard, next to the title
-  // and the row of the bar itself
+  // and one row of the bar itself. With more of it, the floating bar leaves less.
   max-height: clamp(
     calc(var(--s) * 20),
     calc(
