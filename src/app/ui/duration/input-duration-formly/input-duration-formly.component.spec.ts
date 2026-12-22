@@ -4,7 +4,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { FormlyModule } from '@ngx-formly/core';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { MatInputModule } from '@angular/material/input';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { StringToMsPipe } from '../string-to-ms.pipe';
 import { MsToStringPipe } from '../ms-to-string.pipe';
 import { InputDurationDirective } from '../input-duration.directive';
@@ -22,11 +22,11 @@ describe('InputDurationFormlyComponent', () => {
         FormlyModule.forRoot(),
         BrowserAnimationsModule,
         MatInputModule,
-        TranslateModule.forRoot(),
         InputDurationDirective,
         StringToMsPipe,
         MsToStringPipe,
       ],
+      providers: [provideTranslateService()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(InputDurationFormlyComponent);

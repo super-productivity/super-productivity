@@ -33,8 +33,7 @@ describe('#11883 a done that syncs before "add to today" from another device', (
   for (const providerId of [undefined, SyncProviderId.Dropbox]) {
     // #12050: with a reminder, the done also dismisses it as its own op.
     for (const reminder of ['none', 'remindAt', 'deadlineRemindAt'] as Reminder[]) {
-      // Not yet the auto-plan tracking emits beside its time delta: see the
-      // shortcut in isPlanForTodayBesideDisjointUpdates.
+      // The auto-plan tracking emits beside its time delta: see the #12050 spec.
       for (const [doneIsNewer, desktopSyncsFirst] of [
         [true, true],
         [false, true],
@@ -47,7 +46,7 @@ describe('#11883 a done that syncs before "add to today" from another device', (
           const [first, second] = desktopSyncsFirst
             ? (['D', 'P'] as const)
             : (['P', 'D'] as const);
-          const harness = await SyncFuzzHarness.create({ providerId });
+          const harness = await SyncFuzzHarness.create(providerId && { providerId });
           const desktop = await harness.addDevice('D');
           const phone = await harness.addDevice('P');
           const run = (device: FuzzDevice, intent: Intent): Promise<unknown> =>

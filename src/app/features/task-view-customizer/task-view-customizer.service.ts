@@ -1,4 +1,8 @@
-import { getTaskPriority } from '../tasks/task-priority.const';
+import {
+  getTaskPriority,
+  TASK_PRIORITY_LABEL_KEY,
+  TASK_PRIORITY_LEVELS,
+} from '../tasks/task-priority.const';
 import { computed, effect, Injectable, inject, signal } from '@angular/core';
 import { Observable, Subject, animationFrameScheduler, combineLatest, of } from 'rxjs';
 import { map, observeOn, switchMap, take } from 'rxjs/operators';
@@ -366,8 +370,15 @@ export class TaskViewCustomizerService {
       // default branch is store-driven only — emitting it on the same tick drops
       // the extra frame between a drag-drop dispatch and the list re-render that
       // otherwise surfaces as a snap-back flicker on drop.
-      switchMap(({ result, isDefault }) =>
-        isDefault ? of(result) : of(result).pipe(observeOn(animationFrameScheduler)),
+      //
+      // The first emission is never deferred: the list would otherwise render
+      // empty first and then animate every row in, and a search reveal that
+      // measures mid-animation scrolls to where the row was while the rows
+      // above it were still collapsed, leaving it focused off-screen. (#11482)
+      switchMap(({ result, isDefault }, index) =>
+        isDefault || index === 0
+          ? of(result)
+          : of(result).pipe(observeOn(animationFrameScheduler)),
       ),
     );
   }
@@ -507,6 +518,15 @@ export class TaskViewCustomizerService {
                 ));
           acc[key] = acc[key] || [];
           acc[key].push(task);
+        } else if (groupType === GROUP_OPTION_TYPE.priority) {
+          const priority = getTaskPriority(task.priority);
+          const key = priority
+            ? this._translateService.instant(TASK_PRIORITY_LABEL_KEY[priority])
+            : this._translateService.instant(
+                T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE,
+              );
+          acc[key] = acc[key] || [];
+          acc[key].push(task);
         }
         return acc;
       },
@@ -526,6 +546,19 @@ export class TaskViewCustomizerService {
   ): string[] {
     const keys = Object.keys(grouped);
     const ascending = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+    if (groupType === GROUP_OPTION_TYPE.priority) {
+      // Match priority sorting: high first, tasks without a priority last.
+      const order = [...TASK_PRIORITY_LEVELS]
+        .reverse()
+        .map((priority) =>
+          this._translateService.instant(TASK_PRIORITY_LABEL_KEY[priority]),
+        );
+      order.push(
+        this._translateService.instant(T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE),
+      );
+      return keys.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
 
     if (groupType !== GROUP_OPTION_TYPE.tag) {
       return keys.sort(ascending);

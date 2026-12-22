@@ -138,19 +138,6 @@ export interface UploadResult {
   /** Verified server originals to restore atomically with deferred acknowledgement. */
   pendingAcknowledgementOriginals?: ReadonlyMap<string, Operation>;
   /**
-   * Number of local-win update ops created during LWW conflict resolution.
-   * These ops need to be uploaded to propagate local state to other clients.
-   * Set by OperationLogSyncService.uploadPendingOps after processing piggybacked ops.
-   */
-  localWinOpsCreated?: number;
-  /**
-   * Number of operations that were permanently rejected (validation errors, etc.).
-   * Transient errors (INTERNAL_ERROR) and resolved conflicts (CONFLICT_CONCURRENT)
-   * are NOT counted here. Only operations that will never sync successfully.
-   * Set by OperationLogSyncService.uploadPendingOps from RejectedOpsHandlerService.
-   */
-  permanentRejectionCount?: number;
-  /**
    * True when piggybacked ops were limited (more ops exist on server).
    * Caller should trigger a download to get the remaining operations.
    */
@@ -165,11 +152,6 @@ export interface UploadResult {
    * - Any piggybacked operation has isPayloadEncrypted: true (server still has encrypted data)
    */
   piggybackHasOnlyUnencryptedData?: boolean;
-  /**
-   * True when upload was cancelled due to piggybacked SYNC_IMPORT conflict dialog.
-   * Callers should skip post-upload logic (LWW re-upload, IN_SYNC status).
-   */
-  cancelled?: boolean;
   /**
    * The lastServerSeq value the caller must persist via setLastServerSeq AFTER it has
    * applied the piggybacked ops (processRemoteOps). Only set when piggybacked ops were
@@ -245,13 +227,6 @@ export interface UploadOptions {
    * When SYNC_IMPORT is uploaded, piggybacked ops are irrelevant anyway as they'll be superseded.
    */
   skipPiggybackProcessing?: boolean;
-
-  /**
-   * If true, skip the server migration check (which downloads ops to verify server state).
-   * Used for force upload scenarios where we're intentionally overwriting remote data.
-   * Without this, the download would fail with DecryptError when password has changed.
-   */
-  skipServerMigrationCheck?: boolean;
 }
 
 /**

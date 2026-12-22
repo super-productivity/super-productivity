@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { AddTaskInlineComponent } from './add-task-inline.component';
 import { ADD_TASK_INLINE_BTN_SELECTOR } from './add-task-inline.const';
 
@@ -26,7 +26,8 @@ class TestHostComponent {}
 describe('AddTaskInlineComponent', () => {
   it('should mark the collapsed add button so focus recovery can find it', () => {
     TestBed.configureTestingModule({
-      imports: [TestHostComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [TestHostComponent, NoopAnimationsModule],
+      providers: [provideTranslateService()],
     });
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();

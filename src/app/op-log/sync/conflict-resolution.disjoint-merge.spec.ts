@@ -125,7 +125,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
     entityId,
     localOps,
     remoteOps,
-    suggestedResolution: 'manual',
   });
 
   const mergedOpArgs = (entityId = 'task-1'): Operation | undefined =>
@@ -1400,7 +1399,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
         entityId: 'note-1',
         localOps: [localOp],
         remoteOps: [remoteOp],
-        suggestedResolution: 'manual',
       },
     ]);
     const replacement = mergedOpArgs('note-1');
@@ -1459,7 +1457,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
         entityId: 'cfg-1',
         localOps: [localOp],
         remoteOps: [remoteOp],
-        suggestedResolution: 'manual',
       },
     ]);
 
@@ -1698,6 +1695,45 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
       });
       expect(patch.timestamp).toBe(2000);
       expect(appliedOpIds()).toEqual(['r', patch.id]);
+    });
+
+    it("keeps the other side's older field when its later rename beats the local one (#12367)", async () => {
+      // A marked the task done (1000), B renamed it (2000), A renamed it again
+      // (3000); B resolves. Detection emits one conflict per remote op, and
+      // alone the done toggle's conflict would keep B's side: its snapshot of
+      // B's undone task would replace A's done toggle on every device.
+      let task: Record<string, unknown> = { id: 'task-1', title: 'B title' };
+      mockStore.select.and.callFake(() => of(task));
+      mockOperationApplier.applyOperations.and.callFake(async () => {
+        task = { id: 'task-1', title: 'A title', isDone: true };
+        return { appliedOps: [] };
+      });
+      const doneOnA = op({
+        id: 'r-done',
+        clientId: 'A',
+        vectorClock: { A: 1 },
+        timestamp: 1000,
+        payload: { task: { id: 'task-1', changes: { isDone: true } } },
+      });
+      const renameOnB = title(
+        { id: 'l', clientId: 'B', vectorClock: { B: 1 }, timestamp: 2000 },
+        'B title',
+      );
+      const renameOnA = title(
+        { id: 'r-title', clientId: 'A', vectorClock: { A: 2 }, timestamp: 3000 },
+        'A title',
+      );
+
+      await service.autoResolveConflictsLWW([
+        conflictOf([renameOnB], [doneOnA]),
+        conflictOf([renameOnB], [renameOnA]),
+      ]);
+
+      // Both of A's ops apply as themselves; B re-sends nothing.
+      expect(appliedOpIds()).toEqual(['r-done', 'r-title']);
+      expect(mergedOpArgs()).toBeUndefined();
+      const rejected = mockOpLogStore.markRejected.calls.allArgs().flat(2);
+      expect(rejected).toEqual(['l']);
     });
 
     it('re-sends each winning local op as its own row at its own time, oldest first, each dominating the one before (#10422)', async () => {

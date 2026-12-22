@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "ホスト（例：https：//www.openproject.org/）",
+    "TOKEN": "アクセストークン",
+    "HOW_TO_GET_TOKEN": "トークンの入手方法は？",
+    "PROJECT_ID": "プロジェクトID",
+    "PROJECT_ID_DESC": "ブラウザでプロジェクトを表示すると、URLの一部として見つけることができます。",
+    "SCOPE": "範囲",
+    "SCOPE_ALL": "すべて",
+    "SCOPE_CREATED": "自分で作成",
+    "SCOPE_ASSIGNED": "私に割り当てられた",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "OpenProjectにレポートするタイムトラッキングダイアログを表示する",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "OpenProjectプロジェクトでタイムトラッキングモジュールを有効にする必要があります",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "サブタスクが完了したときにタイムトラッキングダイアログを表示する",
+    "DEFAULT_TIME": "ダイアログのデフォルトの時間値",
+    "DEFAULT_TIME_ALL_TIME": "タスクに費やしたすべての時間を記入してください",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "費やした時間から記録した時間を差し引いたすべての時間を入力します",
+    "DEFAULT_TIME_TODAY": "今日過ごした時間だけを埋める",
+    "DEFAULT_TIME_YESTERDAY": "昨日過ごした時間だけを埋める",
+    "TRANSITION_ON_START": "タスク開始のステータス",
+    "TRANSITION_ON_DONE": "タスク完了のステータス",
+    "TRANSITION_DO_NOT": "移行しない",
+    "TRANSITION_ALWAYS_ASK": "常にダイアログを開く"
+  },
+  "DISPLAY": {
+    "SUMMARY": "概要",
+    "TYPE": "種類",
+    "STATUS": "地位",
+    "PRIORITY": "優先権",
+    "AUTHOR": "著者",
+    "ASSIGNEE": "担当者",
+    "TIME_SPENT": "滞在時間",
+    "DESCRIPTION": "形容",
+    "ATTACHMENTS": "添付 ファイル"
+  }
+}

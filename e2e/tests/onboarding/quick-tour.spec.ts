@@ -5,7 +5,7 @@ import {
   attachPageErrorCollector,
   installDevErrorDialogHandler,
 } from '../../utils/runtime-errors';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 // Up to the inline icon, whose ligature name is part of the text content.
 const INBOX_TIP = 'Tasks without a project of your own go to';
@@ -29,8 +29,7 @@ const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
   const input = composer.locator('.main-input');
   await input.fill(title);
   await input.press('Enter');
-  await expect(composer).toBeVisible();
-  await input.press('Escape');
+  // The first task closes the composer after a pause, so the task and its tip show.
   await expect(composer).toBeHidden();
 };
 
@@ -52,6 +51,7 @@ Reflect.deleteProperty(pixel5TestOptions, 'defaultBrowserType');
 
 const openQuickTourFromHelp = async (page: Page): Promise<void> => {
   await page.locator('magic-side-nav').getByText('Help', { exact: true }).click();
+  await waitForMenuSettled(page);
   await page.getByText('Quick tour', { exact: true }).click();
 };
 
@@ -83,6 +83,7 @@ test.describe('Quick tour', () => {
 
     // 2: add a subtask from the task's menu.
     await task.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Add subtask' }).click();
     const subtaskInput = page.locator('.e2e-add-subtask-input');
     await subtaskInput.fill('Tour subtask');
@@ -210,6 +211,7 @@ test.describe('Quick tour', () => {
     await expect(hint).toHaveCount(0, { timeout: 5000 });
 
     await page.locator('magic-side-nav').getByText('Help', { exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByText('How to: Create a task', { exact: true }).click();
     const tourStep = page.locator('.shepherd-element');
     await expect(tourStep).toContainText('Create a task');
@@ -341,6 +343,7 @@ test.describe('Quick tour', () => {
       await expect(page.locator('add-task-bar.global')).toBeHidden();
       await page.locator('.tour-navMenuBtn').tap();
       await page.getByText('Help', { exact: true }).first().tap();
+      await waitForMenuSettled(page);
       await page.getByText('Quick tour', { exact: true }).tap();
       await expect(hint).toContainText('Swipe a task left for its menu');
       await expect(hint).toContainText('1 of 4');

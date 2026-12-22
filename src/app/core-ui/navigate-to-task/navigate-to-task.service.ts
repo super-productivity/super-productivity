@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { SearchQueryParams } from '../../pages/search-page/search-page.model';
+import { SearchQueryParams } from '../../features/search/search.model';
 import { devError } from '../../util/dev-error';
 import { TaskService } from '../../features/tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archive-orchestrator.service';
@@ -14,6 +14,8 @@ import { T } from '../../t.const';
 import { Log } from '../../core/log';
 import { LayoutService } from '../layout/layout.service';
 import { recordSearchNavDebug } from '../../util/search-nav-debug';
+import { NestedTaskService } from '../../features/tasks/nested-task.service';
+import { isHiddenAsDone } from '../../util/nested-task';
 import { Store } from '@ngrx/store';
 import { RootState } from '../../root-store/root-state';
 import {
@@ -40,6 +42,7 @@ export class NavigateToTaskService {
   private _snackService = inject(SnackService);
   private _dateService = inject(DateService);
   private _layoutService = inject(LayoutService);
+  private _nestedTaskService = inject(NestedTaskService);
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
   private _currentTaskId = this._store.selectSignal(selectCurrentTaskId);
   private _projectState = this._store.selectSignal(selectProjectFeatureState);
@@ -64,10 +67,11 @@ export class NavigateToTaskService {
         throw new Error(`Task with id ${taskId} not found`);
       }
       const contextTask = await this._getContextTask(task, isArchiveTask);
-      const { location, repairTargetProjectId } = this._resolveNavTarget(
-        contextTask,
-        isArchiveTask,
-      );
+      const homeTarget = this._resolveNavTarget(contextTask, isArchiveTask);
+      const { location, repairTargetProjectId } =
+        isFromSearch && !isArchiveTask
+          ? (this._getCurrentContextTarget(contextTask) ?? homeTarget)
+          : homeTarget;
       if (!location) {
         // Never fall through with an empty location: `''.startsWith` would make
         // the same-context check below always true and swallow the navigation.
@@ -93,7 +97,15 @@ export class NavigateToTaskService {
       // still well before the navigation below.
       this._expandCollapsedParent(task, isArchiveTask);
 
-      if (this._router.url.startsWith(location)) {
+      // Search opens over the current view, so it often starts in the task's own
+      // context. It still takes the route-change path below: only there does
+      // WorkViewComponent open the backlog, section or done panel that hides the
+      // row. The exception is a URL that already carries this `focusItem`: the
+      // router would ignore the same URL, so focus the row in place instead.
+      if (
+        this._router.url.startsWith(location) &&
+        (!isFromSearch || this._isFocusItemInUrl(taskId))
+      ) {
         recordSearchNavDebug('navigateToTask:sameContext', {
           taskId,
           currentUrl: this._router.url,
@@ -207,6 +219,27 @@ export class NavigateToTaskService {
   }
 
   /**
+   * Search opens over the current view. When that view lists the task too, the
+   * jump stays there instead of moving to the task's home context: a search
+   * narrowed to a tag lands in the tag, not in the task's project or Today.
+   * `null` when the current view is not a project or tag list showing it.
+   */
+  private _getCurrentContextTarget(task: Task): NavTarget | null {
+    const match = /^\/(project|tag)\/([^/?#]+)\/tasks(?:[/?#]|$)/.exec(this._router.url);
+    if (!match) {
+      return null;
+    }
+    const [, type, id] = match;
+    const location = `/${type}/${id}/tasks`;
+    const isShownHere =
+      type === 'project'
+        ? task.projectId === id && !this._getProjectMembershipRepairTarget(task.id)
+        : // Today lists by due date, which the resolver already prefers.
+          id !== TODAY_TAG.id && !!task.tagIds?.includes(id);
+    return isShownHere ? { location, repairTargetProjectId: null } : null;
+  }
+
+  /**
    * Returns the project the task must be (re-)listed in, or `null` when its
    * project relationship is intact. Reads live store state synchronously so the
    * resolver and the repair below act on the very same snapshot — there is no
@@ -252,6 +285,24 @@ export class NavigateToTaskService {
     if (parent?.id !== task.parentId) {
       return;
     }
+    // A sub-subtask renders inside its middle task's row, so the parent must
+    // reveal that row and the middle task the sub-subtask. Exception: a
+    // collapsed parent shows its tracked task as a flat row, nested or not
+    // (`TaskListComponent.filteredTasks`).
+    const middleId = this._nestedTaskService.targetById()[task.id];
+    const middle = middleId ? this._taskEntities()[middleId] : undefined;
+    const mode = parent._hideSubTasksMode;
+    const isFlatTrackedRow =
+      !!mode && mode !== HideSubTasksMode.HideDone && this._currentTaskId() === task.id;
+    if (!middle || isFlatTrackedRow) {
+      this._expandIfRowHidden(parent, task);
+      return;
+    }
+    this._expandIfRowHidden(parent, middle);
+    this._expandIfRowHidden(middle, task);
+  }
+
+  private _expandIfRowHidden(holder: Task, row: Task): void {
     // Mirrors `filterDoneTasks` together with the bindings that feed it
     // (`task.component.html`: isHideDone = mode === HideDone, isHideAll = !!mode,
     // and isHideDone wins): HideDone drops only done subtasks, any OTHER truthy
@@ -263,20 +314,20 @@ export class NavigateToTaskService {
     // out-of-enum values: the template hides those rows, but a strict enum check
     // would decide nothing was wrong and the reveal would fail exactly as it did
     // before this fix.
-    const mode = parent._hideSubTasksMode;
-    const isHiddenByParent =
+    const mode = holder._hideSubTasksMode;
+    const isHiddenByHolder =
       mode === HideSubTasksMode.HideDone
-        ? task.isDone
-        : !!mode && this._currentTaskId() !== task.id;
-    if (!isHiddenByParent) {
+        ? isHiddenAsDone(row, this._nestedTaskService.childrenById()[row.id])
+        : !!mode && this._currentTaskId() !== row.id;
+    if (!isHiddenByHolder) {
       return;
     }
     recordSearchNavDebug('navigateToTask:expandParent', {
-      taskId: task.id,
-      parentId: parent.id,
-      hideSubTasksMode: parent._hideSubTasksMode ?? null,
+      taskId: row.id,
+      parentId: holder.id,
+      hideSubTasksMode: holder._hideSubTasksMode ?? null,
     });
-    this._taskService.showSubTasks(parent.id);
+    this._taskService.showSubTasks(holder.id);
   }
 
   private _repairProjectMembership(taskId: string, targetProjectId: string): void {
@@ -337,8 +388,9 @@ export class NavigateToTaskService {
     // never opens the split, so a task in a CLOSED backlog has no row and ends in
     // the snack below.)
     //
-    // This is NOT the reported bug: global search runs from `/search`, so it never
-    // matches the same-context check above and always routes. The cost lands on the
+    // This is NOT the reported bug: global search skips the same-context check
+    // above (unless its `focusItem` is already in the URL) and always routes. The
+    // cost lands on the
     // in-app callers (tracked-task pill, notification actions, issue creation,
     // calendar events), and it fails loudly through the snack below.
     //
@@ -363,6 +415,13 @@ export class NavigateToTaskService {
         recordSearchNavDebug('navigateToTask:focusFailed', { taskId });
         this._showNavErrorSnack();
       },
+    );
+  }
+
+  private _isFocusItemInUrl(taskId: string): boolean {
+    const query = this._router.url.split('?')[1];
+    return (
+      !!query && new URLSearchParams(query.split('#')[0]).get('focusItem') === taskId
     );
   }
 

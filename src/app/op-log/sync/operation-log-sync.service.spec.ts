@@ -1430,6 +1430,30 @@ describe('OperationLogSyncService', () => {
         expect(downloadServiceSpy.downloadRemoteOps).toHaveBeenCalled();
       });
 
+      it('should ask on a return to a known account even without new remote ops (#12690)', async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [],
+          needsFullStateUpload: false,
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 5,
+        });
+        const provider = {
+          providerMode: 'superSyncOps',
+          getLastServerSeq: () => Promise.resolve(5),
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        };
+
+        await expectAsync(
+          service.downloadRemoteOps(provider as unknown as OperationSyncCapable, {
+            forceFromSeq0: true,
+          }),
+        ).toBeRejectedWithError(LocalDataConflictError);
+
+        expect(provider.setLastServerSeq).not.toHaveBeenCalled();
+      });
+
       it('should redo the raw rebuild when a prior USE_REMOTE replay was interrupted', async () => {
         // The normal download path excludes this client's own ops server-side,
         // so resuming an interrupted rebuild through it would silently lose them.
@@ -5191,7 +5215,6 @@ describe('OperationLogSyncService', () => {
         piggybackedOps: [],
         rejectedCount: 0,
         rejectedOps: [],
-        localWinOpsCreated: 0,
       });
       serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
         kind: 'created',
@@ -5352,7 +5375,6 @@ describe('OperationLogSyncService', () => {
             errorCode: 'VALIDATION_ERROR',
           },
         ],
-        localWinOpsCreated: 0,
       });
 
       const mockProvider = {
@@ -6301,49 +6323,6 @@ describe('OperationLogSyncService', () => {
         service.forceDownloadRemoteState(mockProvider),
       ).toBeRejectedWithError(/USE_REMOTE incomplete/);
       expect(setLastServerSeqSpy).not.toHaveBeenCalled();
-    });
-
-    it('should process downloaded ops without confirmation', async () => {
-      const mockOps: Operation[] = [
-        {
-          id: 'op1',
-          actionType: 'ACTION' as ActionType,
-          opType: OpType.Update,
-          entityType: 'TASK',
-          entityId: 'task1',
-          payload: {},
-          clientId: 'remote',
-          vectorClock: {},
-          timestamp: Date.now(),
-          schemaVersion: 1,
-        },
-      ];
-
-      downloadServiceSpy.downloadRemoteOps.and.resolveTo({
-        newOps: mockOps,
-        needsFullStateUpload: false,
-        success: true,
-        providerMode: 'superSyncOps',
-        failedFileCount: 0,
-        latestServerSeq: 1,
-      });
-
-      const mockProvider = {
-        supportsOperationSync: true,
-        setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
-      } as any;
-
-      await service.forceDownloadRemoteState(mockProvider);
-
-      expect(remoteOpsProcessingServiceSpy.processRemoteOps).toHaveBeenCalledWith(
-        mockOps,
-        {
-          skipConflictDetection: true,
-          callerHoldsOperationLogLock: true,
-          skipRecoveryPoint: true,
-          isReplayFromEmptyBaseline: true,
-        },
-      );
     });
 
     it('should update lastServerSeq after processing ops', async () => {
@@ -7769,7 +7748,8 @@ describe('OperationLogSyncService', () => {
     });
 
     // The batch is already partitioned here, so the ops ahead of a REPAIR are
-    // gone; the first gate check already judged its prefix (#12203).
+    // gone and its prefix can't be judged. A deferral here only blocks the
+    // apply; the next cycle's first gate check judges the prefix (#12203).
     it('should recheck before the full-state apply assuming the REPAIR prefix is held', async () => {
       const gate = TestBed.inject(SyncImportConflictGateService);
       spyOn(gate, 'checkIncomingFullStateConflict').and.resolveTo({

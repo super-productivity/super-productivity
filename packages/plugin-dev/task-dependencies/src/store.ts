@@ -2,6 +2,7 @@ import {
   DEPS_KEY_PREFIX,
   DepsMap,
   depsKey,
+  getDeleteCleanup,
   parseBlockers,
   serializeBlockers,
   taskIdFromKey,
@@ -83,4 +84,21 @@ export const removeBlocker = async (
     taskId,
     current.filter((id) => id !== blockerId),
   );
+};
+
+/**
+ * Drop links to and from deleted tasks. Ids in `existingIds` were restored
+ * (e.g. by undo) and keep their links, since a restored task gets its old id back.
+ */
+export const cleanupDeletedTasks = async (
+  api: StorageApi,
+  deletedIds: readonly string[],
+  existingIds: ReadonlySet<string>,
+): Promise<void> => {
+  const goneIds = deletedIds.filter((id) => !existingIds.has(id));
+  if (!goneIds.length) return;
+  const writes = getDeleteCleanup(await loadAllDeps(api, goneIds), goneIds);
+  for (const [taskId, blockedBy] of Object.entries(writes)) {
+    await saveBlockers(api, taskId, blockedBy);
+  }
 };

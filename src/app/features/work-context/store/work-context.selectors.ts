@@ -9,7 +9,6 @@ import {
   selectMapOfAllTasksInActiveProjects,
   selectAllTasksInActiveProjects,
   selectTaskEntities,
-  selectTaskEntitiesInActiveProjects,
   selectTaskFeatureState,
   selectTaskSchedulingSnapshotRecord,
 } from '../../tasks/store/task.selectors';
@@ -20,6 +19,7 @@ import { selectNoteTodayOrder } from '../../note/store/note.reducer';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { Log } from '../../../core/log';
 import { isTodayWithOffset } from '../../../util/is-today.util';
+import { getNestTarget } from '../../../util/nested-task';
 import { Tag } from '../../tag/tag.model';
 import {
   selectStartOfNextDayDiffMs,
@@ -142,11 +142,14 @@ export const selectActiveContextTypeAndId = createSelector(
   }),
 );
 
+// Fed by the scheduling snapshot (as a Record) instead of the active-project
+// task entities: membership and order read only id/tagIds/dueDay/dueWithTime/
+// parentId, so a `timeSpent`-only tick skips this selector entirely.
 export const selectActiveWorkContext = createSelector(
   selectActiveContextTypeAndId,
   selectProjectFeatureState,
   selectTagFeatureState,
-  selectTaskEntitiesInActiveProjects,
+  selectTaskSchedulingSnapshotRecord,
   selectNoteTodayOrder,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
@@ -154,7 +157,18 @@ export const selectActiveWorkContext = createSelector(
     { activeId, activeType },
     projectState,
     tagState,
-    activeTaskEntities,
+    // Typed by the fields read, so a snapshot Record and plain task entities fit.
+    activeTaskEntities: Record<
+      string,
+      | {
+          id: string;
+          tagIds: string[];
+          dueDay?: string | null;
+          dueWithTime?: number | null;
+          parentId?: string | null;
+        }
+      | undefined
+    >,
     todayOrder,
     todayStr,
     startOfNextDayDiffMs,
@@ -299,7 +313,7 @@ export const selectUndoneTaskIdsForActiveContext = createSelector(
   selectActiveWorkContext,
   selectTaskEntities,
   (activeContext, entities): string[] => {
-    return activeContext.taskIds.filter((id: string) => {
+    const undoneIds = activeContext.taskIds.filter((id: string) => {
       const task: Task | undefined = entities[id];
       if (!task) {
         // NOTE: there is the rare chance that activeWorkContext$ and selectTaskEntities
@@ -308,6 +322,12 @@ export const selectUndoneTaskIdsForActiveContext = createSelector(
         devError('Task not found');
       }
       return !task?.isDone;
+    });
+    // A nested subtask shown under a listed one has no row a move could pass.
+    return undoneIds.filter((id) => {
+      const task = entities[id];
+      const targetId = task && getNestTarget(task, entities);
+      return !targetId || !undoneIds.includes(targetId);
     });
   },
 );

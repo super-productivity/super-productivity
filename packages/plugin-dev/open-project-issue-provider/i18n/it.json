@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (es.: https://www.openproject.org/)",
+    "TOKEN": "Token di accesso",
+    "HOW_TO_GET_TOKEN": "Come ottenere un token?",
+    "PROJECT_ID": "ID progetto",
+    "PROJECT_ID_DESC": "Può essere trovato come parte dell'URL, quando si visualizza il progetto nel Browser.",
+    "SCOPE": "Scopo",
+    "SCOPE_ALL": "Tutti",
+    "SCOPE_CREATED": "Creato da me",
+    "SCOPE_ASSIGNED": "Assegnato a me",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Mostra la finestra di dialogo del monitoraggio del tempo per segnalare a OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Richiede che il modulo di monitoraggio del tempo sia abilitato per il progetto OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Mostra la finestra di dialogo di monitoraggio del tempo quando le attività secondarie sono completate",
+    "DEFAULT_TIME": "Valore di tempo predefinito per la finestra di dialogo",
+    "DEFAULT_TIME_ALL_TIME": "Compila tutto il tempo speso per l'attività",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Inserisci tutto il tempo trascorso meno il tempo registrato",
+    "DEFAULT_TIME_TODAY": "Riempi solo il tempo trascorso oggi",
+    "DEFAULT_TIME_YESTERDAY": "Riempi solo il tempo trascorso ieri",
+    "TRANSITION_ON_START": "Stato per avvio attività",
+    "TRANSITION_ON_DONE": "Stato per completamento attività",
+    "TRANSITION_DO_NOT": "Non effettuare la transizione",
+    "TRANSITION_ALWAYS_ASK": "Apri sempre una finestra di dialogo"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Riepilogo",
+    "TYPE": "Tipo",
+    "STATUS": "Stato",
+    "PRIORITY": "Priorità",
+    "AUTHOR": "Autore",
+    "ASSIGNEE": "Assegnatario",
+    "TIME_SPENT": "Tempo impiegato",
+    "DESCRIPTION": "Descrizione",
+    "ATTACHMENTS": "Allegati"
+  }
+}

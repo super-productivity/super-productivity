@@ -3,6 +3,8 @@ import { OperationLogStoreService } from '../../../persistence/operation-log-sto
 import { RepairOperationService } from '../../../validation/repair-operation.service';
 import { RepairSyncContextService } from '../../../validation/repair-sync-context.service';
 import { StateSnapshotService } from '../../../backup/state-snapshot.service';
+import { OperationLogSyncService } from '../../../sync/operation-log-sync.service';
+import { SyncSessionValidationService } from '../../../sync/sync-session-validation.service';
 import { ProjectState } from '../../../../features/project/project.model';
 import { executeIntent, Intent, SETUP_INTENTS, viewOf } from './sync-fuzz-actions';
 import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
@@ -97,6 +99,14 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
     expect(repair?.op.vectorClock[b.clientId]).toBe(2);
   };
 
+  /** Retention removes every op before `seq`. */
+  const pruneBefore = (harness: SyncFuzzHarness, seq: number): void => {
+    harness.server.rows.splice(
+      0,
+      harness.server.rows.findIndex((row) => row.serverSeq === seq),
+    );
+  };
+
   const askedOn = (harness: SyncFuzzHarness, device: string): boolean =>
     harness.events.some(
       (e) =>
@@ -139,12 +149,8 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
     await run(a, ['addProject', 'offline']);
     await remoteRenameThenRepair(harness, b, run);
 
-    // Retention removes every op before the REPAIR.
     const repairSeq = harness.server.latestSeq;
-    harness.server.rows.splice(
-      0,
-      harness.server.rows.findIndex((row) => row.serverSeq === repairSeq),
-    );
+    pruneBefore(harness, repairSeq);
 
     await harness.sync(a);
 
@@ -246,5 +252,65 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
     await harness.sync(a);
 
     await expectAskedKeepingWork(harness, a);
+  }, 60_000);
+
+  it('keeps both sides of an overlapping edit until the user picks one', async () => {
+    const { harness, a, b, run } = await setup();
+    await run(a, ['renameTask', 't1', 'Offline on A']);
+    await remoteRenameThenRepair(harness, b, run);
+    const repairSeq = harness.server.latestSeq;
+    pruneBefore(harness, repairSeq);
+
+    await harness.sync(a);
+
+    expect(askedOn(harness, 'A')).toBeTrue();
+    expect(await t1TitleOn(harness, a)).toBe('Offline on A');
+    expect(await unsyncedOn(harness, a)).toBeGreaterThan(0);
+    expect(await harness.as(a, () => a.client.getLastServerSeq())).toBeLessThan(
+      repairSeq,
+    );
+
+    harness.importDialogAnswer = 'USE_REMOTE';
+    await harness.sync(a);
+    expect(await t1TitleOn(harness, a)).toBe('Remote after retention');
+  }, 60_000);
+
+  // The download runs first, so the upload's piggyback only meets the REPAIR
+  // when it lands between the two.
+  it('asks when the REPAIR arrives on the upload piggyback', async () => {
+    const { harness, a, b, run } = await setup();
+    await run(a, ['addProject', 'offline']);
+    await remoteRenameThenRepair(harness, b, run);
+    const repairSeq = harness.server.latestSeq;
+    pruneBefore(harness, repairSeq);
+
+    const up = await harness.as(a, () =>
+      TestBed.inject(SyncSessionValidationService).withSession(() =>
+        TestBed.inject(OperationLogSyncService).uploadPendingOps(a.client, {
+          isNeverSynced: false,
+        }),
+      ),
+    );
+
+    expect(up.kind).toBe('cancelled');
+    expect(askedOn(harness, 'A')).toBeTrue();
+    expect(await harness.as(a, () => a.client.getLastServerSeq())).toBeLessThan(
+      repairSeq,
+    );
+
+    // The server took A's project, but A still counts it as pending, so the
+    // next sync asks again rather than skipping the REPAIR.
+    await harness.sync(a);
+    await expectAskedKeepingWork(harness, a);
+
+    // Taking the server's data keeps both: A's project is on the server after
+    // the REPAIR, so the dialog listed it as lost needlessly.
+    harness.importDialogAnswer = 'USE_REMOTE';
+    await harness.sync(a);
+    await harness.sync(b);
+    expect(await t1TitleOn(harness, a)).toBe('Remote after retention');
+    expect(await offlineProjectsOn(harness, a)).toBe(1);
+    expect(await unsyncedOn(harness, a)).toBe(0);
+    expect(await offlineProjectsOn(harness, b)).toBe(1);
   }, 60_000);
 });

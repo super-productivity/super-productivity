@@ -1,13 +1,14 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { PlannerRepeatProjectionComponent } from './planner-repeat-projection.component';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 
@@ -31,15 +32,17 @@ describe('PlannerRepeatProjectionComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PlannerRepeatProjectionComponent, TranslateModule.forRoot()],
+      imports: [PlannerRepeatProjectionComponent],
       providers: [
+        provideTranslateService(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],
     })
-      // The chip list needs the whole store; the hover text does not.
+      // The chip list and the context menu need the whole store; the hover
+      // text does not.
       .overrideComponent(PlannerRepeatProjectionComponent, {
-        remove: { imports: [TagListComponent] },
+        remove: { imports: [TagListComponent, RepeatCfgContextMenuComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       })
       .compileComponents();

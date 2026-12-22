@@ -85,8 +85,9 @@ import { ElectronEffects } from '../core/electron/electron.effects';
 import { DropboxEffects } from '../imex/sync/dropbox/store/dropbox.effects';
 import { FinishDayBeforeCloseEffects } from '../features/finish-day-before-close/finish-day-before-close.effects';
 import { JiraIssueEffects } from '../features/issue/providers/jira/jira-issue.effects';
-import { OpenProjectEffects } from '../features/issue/providers/open-project/open-project.effects';
 import { PluginTimeTrackingEffects } from '../plugins/issue-provider/plugin-time-tracking.effects';
+import { PluginIssueTransitionEffects } from '../plugins/issue-provider/plugin-issue-transition.effects';
+import { MigratedProviderPluginEnableEffects } from '../plugins/issue-provider/migrated-provider-plugin-enable.effects';
 import { PluginFinishDayWorklogEffects } from '../plugins/issue-provider/plugin-finish-day-worklog.effects';
 import { ReminderCountdownEffects } from '../features/reminder/store/reminder-countdown.effects';
 import { SyncEffects } from '../imex/sync/sync.effects';
@@ -210,8 +211,9 @@ import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects
     EffectsModule.forFeature([DropboxEffects]),
     EffectsModule.forFeature([FinishDayBeforeCloseEffects]),
     EffectsModule.forFeature([JiraIssueEffects]),
-    EffectsModule.forFeature([OpenProjectEffects]),
     EffectsModule.forFeature([PluginTimeTrackingEffects]),
+    EffectsModule.forFeature([PluginIssueTransitionEffects]),
+    EffectsModule.forFeature([MigratedProviderPluginEnableEffects]),
     EffectsModule.forFeature([PluginFinishDayWorklogEffects]),
     EffectsModule.forFeature([ReminderCountdownEffects]),
     EffectsModule.forFeature([SyncEffects]),

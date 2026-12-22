@@ -83,7 +83,9 @@ export class ConflictResolutionPlannerService {
 
     // One field patch per entity, built from ALL of its conflicts (detection
     // emits one per remote op): per-conflict patches would dominate one
-    // another and a superseded sibling would drop its fields.
+    // another and a superseded sibling would drop its fields. Without a
+    // patch, an entity whose local fields all lost resolves by the ONE plan
+    // of its conflicts too (#12367).
     const plansByEntity = new Map<string, LwwConflictResolutionPlan<EntityConflict>[]>();
     for (const plan of plans) {
       const key = toEntityKey(
@@ -92,7 +94,9 @@ export class ConflictResolutionPlannerService {
       );
       plansByEntity.set(key, [...(plansByEntity.get(key) ?? []), plan]);
     }
-    const patchedEntityKeys = new Map<string, boolean>();
+    // Per entity: true once its conflicts resolved together, false when each
+    // resolves by its own plan.
+    const resolvedTogether = new Map<string, boolean>();
 
     // #10102: ONE recreation per archive intent, shared by every row it won.
     const archiveWinOpByConflict = new Map<EntityConflict, Operation | undefined>();
@@ -107,30 +111,40 @@ export class ConflictResolutionPlannerService {
       group.conflicts.forEach((c) => archiveWinOpByConflict.set(c, archiveWinOp));
     }
 
-    for (const plan of plans) {
+    for (const conflictPlan of plans) {
       // BEFORE the whole-entity LWW plan, try a field patch that keeps both
       // sides' fields. Delete/archive, opaque and multi-entity conflicts fall
-      // through to the whole-entity LWW path below.
+      // through to the whole-entity LWW path below, one plan per conflict.
       const entityKey = toEntityKey(
-        plan.conflict.entityType as EntityType,
-        plan.conflict.entityId,
+        conflictPlan.conflict.entityType as EntityType,
+        conflictPlan.conflict.entityId,
       );
-      if (patchedEntityKeys.get(entityKey)) continue;
-      const merged =
-        disableDisjointMerge || patchedEntityKeys.has(entityKey)
+      if (resolvedTogether.get(entityKey)) continue;
+      let plan = conflictPlan;
+      if (!resolvedTogether.has(entityKey)) {
+        const entityPlans = plansByEntity.get(entityKey) ?? [conflictPlan];
+        const together = disableDisjointMerge
           ? undefined
-          : await this.localWinOps._tryCreateFieldPatch(
-              plansByEntity.get(entityKey) ?? [plan],
-              nonConflictingOps,
+          : await this.localWinOps._tryCreateFieldPatch(entityPlans, nonConflictingOps);
+        resolvedTogether.set(entityKey, !!together);
+        if (together?.kind === 'field-patch') {
+          mergedResolutions.push(together.merged);
+          OpLog.normal(
+            `ConflictResolutionService: Field patch for ` +
+              `${plan.conflict.entityType}:${plan.conflict.entityId} (kept both sides)`,
+          );
+          continue;
+        }
+        if (together) {
+          plan = together.plan;
+          if (entityPlans.length > 1) {
+            OpLog.normal(
+              `ConflictResolutionService: No local field won for ` +
+                `${plan.conflict.entityType}:${plan.conflict.entityId}; ` +
+                `its ${entityPlans.length} conflicts resolve as one`,
             );
-      patchedEntityKeys.set(entityKey, !!merged);
-      if (merged) {
-        mergedResolutions.push(merged);
-        OpLog.normal(
-          `ConflictResolutionService: Field patch for ` +
-            `${plan.conflict.entityType}:${plan.conflict.entityId} (kept both sides)`,
-        );
-        continue;
+          }
+        }
       }
 
       let localWinOp: Operation | undefined;

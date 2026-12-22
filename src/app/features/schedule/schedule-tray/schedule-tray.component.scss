@@ -17,7 +17,7 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--bg-lighter);
+    background: var(--bg);
     @include extraBorder('-right');
   }
 
@@ -29,6 +29,24 @@
 .filler,
 .tray-cell {
   @include extraBorder('-top');
+}
+
+// Phone: one line of capacity under each date, read as part of the date
+// label rather than a second boxed row.
+:host(.is-compact) {
+  .filler,
+  .tray-cell {
+    border-top: 0;
+  }
+
+  .tray-cell {
+    align-items: center;
+    padding: 0 var(--s-half) var(--s-half);
+  }
+
+  .summary {
+    text-align: center;
+  }
 }
 
 .tray-cell {

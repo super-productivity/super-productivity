@@ -13,7 +13,7 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { MatButton } from '@angular/material/button';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { DatePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -33,7 +33,7 @@ import { firstValueFrom } from 'rxjs';
     MatDialogContent,
     MatDialogActions,
     MatButton,
-    TranslateModule,
+    TranslatePipe,
     DatePipe,
     MatIcon,
     MatProgressSpinner,

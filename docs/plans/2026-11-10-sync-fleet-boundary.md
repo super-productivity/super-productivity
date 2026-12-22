@@ -154,7 +154,14 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   counter spent on a rejected op looks the same, so a `REPAIR` rebuilt after
   a stale rejection can ask where deferring was safe. So can the author's
   next `REPAIR` after one this device deferred, because a deferred `REPAIR`
-  never reaches the device's clock.
+  never reaches the device's clock. A `REPAIR` whose clock is at the
+  20-entry cap always asks, as the entries the server pruned cannot be
+  checked: accounts that have used 20 or more client IDs get the dialog for
+  every causal `REPAIR` that meets pending work, as before #9773. Local
+  compaction deletes the last full-state op 7 days after it was applied (24
+  hours in an emergency); its clock then no longer counts, so on an account
+  where little else has synced since, a `REPAIR` can ask where deferring was
+  safe.
 
 ### Production numbers (from #9962, 2026-09-07 and 2026-09-10, not re-measured)
 

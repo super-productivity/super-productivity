@@ -456,15 +456,15 @@ PluginAPI.registerIssueProvider({
     {
       key: 'isAutoTimeBlock',
       type: 'checkbox' as const,
-      label: 'Auto time blocking',
+      label: 'Add scheduled tasks to Google Calendar',
       description:
-        'When you schedule a task to a specific time, automatically create a matching event in Google Calendar. Rescheduling, completing, or deleting the task updates the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
     },
     {
       key: 'timeBlockCalendarId',
       type: 'select' as const,
-      label: 'Time block calendar',
-      description: 'Which calendar to create time block events in.',
+      label: 'Calendar for scheduled tasks',
+      description: 'Which calendar to create the events in.',
       required: false,
       showIf: 'isAutoTimeBlock',
       options: [{ label: 'Primary', value: 'primary' }],

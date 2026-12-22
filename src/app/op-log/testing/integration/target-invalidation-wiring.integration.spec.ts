@@ -111,6 +111,17 @@ describe('Target-invalidation wiring (real DI)', () => {
     expect(getCursor()).toBe(42);
   });
 
+  it('keeps the seq cursor across a password change (#12692)', async () => {
+    stubProvider(webdavCfg);
+
+    await providerManager.setProviderConfig(SyncProviderId.WebDAV, {
+      ...webdavCfg,
+      password: 'pw-2',
+    } as never);
+
+    expect(getCursor()).toBe(42);
+  });
+
   it('drops the seq cursor when the target actually moves', async () => {
     stubProvider(webdavCfg);
 

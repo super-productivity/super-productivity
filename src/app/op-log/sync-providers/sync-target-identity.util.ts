@@ -1,14 +1,19 @@
 /**
- * Fields describing HOW content is encrypted, not WHICH remote is addressed.
+ * Fields that never say WHICH remote is addressed: how content is encrypted, and
+ * the WebDAV/Nextcloud password. The password only signs in to the remote that
+ * URL, user and folder already name, and those still count. Treating a new one as
+ * a move cost users one side of their unsynced changes (#12692).
  *
  * Every other field counts as identity-affecting, so an unrecognised or newly
  * added one errs toward invalidating rather than silently reusing one target's
  * cursor against another. Only add a field here once it provably cannot change
- * which remote is addressed.
+ * which remote is addressed. OAuth tokens can: they are the only trace of an
+ * account switch on Dropbox and OneDrive.
  */
-const CONTENT_ONLY_CFG_FIELDS: ReadonlySet<string> = new Set([
+const NON_IDENTITY_CFG_FIELDS: ReadonlySet<string> = new Set([
   'encryptKey',
   'isEncryptionEnabled',
+  'password',
 ]);
 
 /**
@@ -32,14 +37,14 @@ const isUnset = (value: unknown): boolean => value === undefined || value === ''
  */
 const toTargetIdentity = (cfg: Record<string, unknown>): string =>
   Object.entries(cfg)
-    .filter(([k, v]) => !CONTENT_ONLY_CFG_FIELDS.has(k) && !isUnset(v))
+    .filter(([k, v]) => !NON_IDENTITY_CFG_FIELDS.has(k) && !isUnset(v))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
     .join('&');
 
 /**
  * Whether two configs address a DIFFERENT remote (account switch behind the same
- * provider id, folder/URL change) rather than a content-only edit. Keeps
+ * provider id, folder/URL change) rather than a content-only or password edit. Keeps
  * per-target state alive across routine saves — see
  * `FileBasedSyncAdapterService.invalidateAllTargets` for why firing on a
  * content-only save loses data. No previous config (first-time setup) counts as

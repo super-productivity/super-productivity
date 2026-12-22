@@ -463,7 +463,7 @@ export class ClipboardImageService {
       return null;
     }
 
-    const id = preferredId || this._generateImageId();
+    const id = preferredId || this.generateImageId();
     const mimeType = blob.type || 'image/png';
 
     return IS_ELECTRON
@@ -487,7 +487,8 @@ export class ClipboardImageService {
     return `${INDEXEDDB_PROTOCOL}${id}`;
   }
 
-  private _generateImageId(): string {
+  /** New storage id; custom image folders only resolve files named like this. */
+  generateImageId(): string {
     const timestamp = Date.now();
     const random = Math.random().toString(36).substring(2, 10);
     return `clip-${timestamp}-${random}`;

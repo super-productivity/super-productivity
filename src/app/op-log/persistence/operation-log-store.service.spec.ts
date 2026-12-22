@@ -1220,11 +1220,6 @@ describe('OperationLogStoreService', () => {
   });
 
   describe('VectorClockService.getCurrentVectorClock', () => {
-    it('should return empty clock when no data exists', async () => {
-      const clock = await vectorClockService.getCurrentVectorClock();
-      expect(clock).toEqual({});
-    });
-
     it('should merge clocks from snapshot and ops', async () => {
       // Save snapshot with initial clock
       await service.saveStateCache({

@@ -10,7 +10,7 @@ import { TaskService } from '../../tasks/task.service';
 import { DateService } from '../../../core/date/date.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { CdkDragDrop, CdkDragStart, DragRef } from '@angular/cdk/drag-drop';
 import { of } from 'rxjs';
 import { TaskCopy, TaskWithSubTasks } from '../../tasks/task.model';
@@ -77,8 +77,9 @@ describe('PlannerDayComponent', () => {
 
   const createRenderedComponent = (): ComponentFixture<PlannerDayComponent> => {
     TestBed.configureTestingModule({
-      imports: [PlannerDayComponent, TranslateModule.forRoot()],
+      imports: [PlannerDayComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: TaskMultiDragService, useValue: createMultiDragStub() },
         { provide: PlannerGroupDropService, useValue: createGroupDropStub() },
@@ -91,6 +92,7 @@ describe('PlannerDayComponent', () => {
           useValue: {
             currentLocale: signal('en'),
             isoTextLocale: signal('en'),
+            monthDayLocale: signal('en-US'),
           },
         },
       ],
@@ -173,7 +175,11 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
         { provide: LayoutService, useValue: { isXs: signal(false) } },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: signal('en-US'), isoTextLocale: signal(null) },
+          useValue: {
+            currentLocale: signal('en-US'),
+            isoTextLocale: signal(null),
+            monthDayLocale: signal('en-US'),
+          },
         },
       ],
     });
@@ -223,6 +229,13 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       TaskSharedActions.moveTaskInTodayTagList({ toTaskId: 't1', fromTaskId: 't1' }),
     );
+  });
+
+  it('leaves the card where it was when the system takes the touch over', () => {
+    const ev = { ...sameListDrop(), event: new Event('touchcancel') };
+    component.drop('TODO', [task], ev as CdkDragDrop<string, string, TaskCopy>);
+
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 
   describe('with a selected group', () => {

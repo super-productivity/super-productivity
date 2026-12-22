@@ -8,7 +8,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SnackParams } from '../../../core/snack/snack.model';
 import { T } from 'src/app/t.const';
@@ -115,9 +119,9 @@ describe('DialogScheduleTaskComponent', () => {
         MatInputModule,
         MatDatepickerModule,
         MatNativeDateModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore<Partial<RootState>>({
           initialState: {
             [CONFIG_FEATURE_NAME]: {

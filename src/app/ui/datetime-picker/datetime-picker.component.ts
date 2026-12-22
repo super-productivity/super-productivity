@@ -25,7 +25,7 @@ import {
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { DateService } from '../../core/date/date.service';
 import { getDbDateStr } from '../../util/get-db-date-str';
@@ -79,7 +79,6 @@ const QUICK_ACCESS_ITEMS = [
     MatInput,
     MatSelect,
     MatOption,
-    TranslateModule,
     TranslatePipe,
     TimeStepDirective,
     TimeHourTypeaheadDirective,

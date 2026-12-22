@@ -6,6 +6,7 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -58,9 +59,26 @@ export class ProjectTaskPageComponent {
   );
 
   private readonly _providerId = computed(() => this.teamOverview()?.providerId);
-  readonly onlyMine = linkedSignal({
-    source: this._providerId,
-    computation: () => false,
+  private readonly _focusItem = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('focusItem'))),
+    { initialValue: null },
+  );
+  /**
+   * Everyone for each shared project, and again for each new jump to a task
+   * (`focusItem`): the jump asks to see that task, which Only mine can hide.
+   * Search opens over this page, so a search jump no longer rebuilds it.
+   */
+  readonly onlyMine = linkedSignal<
+    { providerId: string | undefined; focusItem: string | null },
+    boolean
+  >({
+    source: () => ({ providerId: this._providerId(), focusItem: this._focusItem() }),
+    computation: (source, previous) =>
+      !!previous &&
+      source.providerId === previous.source.providerId &&
+      (!source.focusItem || source.focusItem === previous.source.focusItem)
+        ? previous.value
+        : false,
   });
   private readonly _ownedIds = computed(() => {
     const team = this.teamOverview();

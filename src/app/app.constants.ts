@@ -128,6 +128,7 @@ export enum BodyClass {
   isAndroidKeyboardHidden = 'isAndroidKeyboardHidden',
   isFullScreen = 'isFullScreen',
   isAddTaskBarOpen = 'isAddTaskBarOpen',
+  isDraggingMiddleTask = 'isDraggingMiddleTask',
   isMaterialSymbolsLoaded = 'isMaterialSymbolsLoaded',
   hasAndroidWebViewTextZoom = 'hasAndroidWebViewTextZoom',
 

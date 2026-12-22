@@ -1748,6 +1748,24 @@ describe('Task Selectors', () => {
         const r1 = fromSelectors.selectOpenTaskIds(mockState);
         expect(fromSelectors.selectOpenTaskIds(bumpTimeSpent('task3'))).toBe(r1);
       });
+
+      it('selectOverdueTasksWithSubTasks is referentially stable', () => {
+        const r1 = fromSelectors.selectOverdueTasksWithSubTasks(mockState);
+        // task3 is due today → not overdue
+        expect(fromSelectors.selectOverdueTasksWithSubTasks(bumpTimeSpent('task3'))).toBe(
+          r1,
+        );
+      });
+
+      it('selectOverdueTasksWithSubTasks hands a ticked overdue member live data', () => {
+        const r1 = fromSelectors.selectOverdueTasksWithSubTasks(mockState);
+        // task6 is overdue (dueDay: yesterday)
+        const r2 = fromSelectors.selectOverdueTasksWithSubTasks(bumpTimeSpent('task6'));
+        expect(r2.map((t) => t.id)).toEqual(r1.map((t) => t.id));
+        expect(r2.find((t) => t.id === 'task6')!.timeSpent).toBe(
+          (mockTasks.task6.timeSpent || 0) + 1000,
+        );
+      });
     });
 
     describe('selectAllTasksWithSubTasks (per-id live re-map)', () => {

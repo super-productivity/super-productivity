@@ -11,7 +11,7 @@ import { take } from 'rxjs/operators';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import {
@@ -32,7 +32,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
   templateUrl: './folder-context-menu.component.html',
   styleUrls: ['./folder-context-menu.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatMenu, MatMenuContent, MatMenuItem, MatIcon, TranslateModule],
+  imports: [MatMenu, MatMenuContent, MatMenuItem, MatIcon, TranslatePipe],
   standalone: true,
 })
 export class FolderContextMenuComponent {

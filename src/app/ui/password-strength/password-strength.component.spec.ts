@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { PasswordStrengthComponent } from './password-strength.component';
 
 describe('PasswordStrengthComponent', () => {
@@ -8,7 +8,8 @@ describe('PasswordStrengthComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PasswordStrengthComponent, TranslateModule.forRoot()],
+      imports: [PasswordStrengthComponent],
+      providers: [provideTranslateService()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PasswordStrengthComponent);

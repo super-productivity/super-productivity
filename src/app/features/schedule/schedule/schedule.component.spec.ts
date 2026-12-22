@@ -15,7 +15,7 @@ import {
 } from '../../issue/store/issue-provider.selectors';
 import { HiddenCalendarProvidersService } from '../../calendar-integration/hidden-calendar-providers.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { SCHEDULE_CONSTANTS } from '../schedule.constants';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { ScheduleDay } from '../schedule.model';
@@ -127,8 +127,9 @@ describe('ScheduleComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [ScheduleComponent, TranslateModule.forRoot()],
+      imports: [ScheduleComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: { issueProvider: { ids: [], entities: {} } } }),
         { provide: TaskService, useValue: mockTaskService },
         { provide: LayoutService, useValue: mockLayoutService },

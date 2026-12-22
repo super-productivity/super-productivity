@@ -46,6 +46,7 @@ import {
   selectAllTasks,
   selectAllTasksWithSubTasks,
   selectCurrentTaskId,
+  selectCurrentTaskNestTargetId,
   selectTasksWithSubTasksByIdsFactory,
   TaskWithSubTasksCache,
 } from '../tasks/store/task.selectors';
@@ -391,13 +392,12 @@ export class WorkContextService {
     this.backlogTasks$,
   ]).pipe(map(([today, backlog]) => [...today, ...backlog]));
 
+  // Subscribed on demand only (task pickers, start-first shortcut): the selector
+  // recomputes on every time tracking tick, so it must not stay hot app-wide.
   startableTasksForActiveContext$: Observable<Task[]> = this._store$.pipe(
     select(selectStartableTasksForActiveContext),
-    shareReplay(1),
+    shareReplay({ bufferSize: 1, refCount: true }),
   );
-  startableTasksForActiveContext = toSignal(this.startableTasksForActiveContext$, {
-    initialValue: [],
-  });
 
   trackableTasksForActiveContext$: Observable<Task[]> = this._store$.pipe(
     select(selectTrackableTasksForActiveContext),
@@ -503,10 +503,11 @@ export class WorkContextService {
     this.isTodayList$,
     this._globalTrackingIntervalService.minuteTick$,
     this._store$.select(selectCurrentTaskId),
+    this._store$.select(selectCurrentTaskNestTargetId),
   ]).pipe(
-    map(([tasks, isTodayList, , currentTaskId]) =>
+    map(([tasks, isTodayList, , currentTaskId, currentMiddleId]) =>
       (isTodayList
-        ? this._filterFutureScheduledTasksForToday(tasks, currentTaskId)
+        ? this._filterFutureScheduledTasksForToday(tasks, currentTaskId, currentMiddleId)
         : tasks
       ).filter((task) => task && !task.isDone),
     ),
@@ -526,9 +527,13 @@ export class WorkContextService {
     switchMap((isToday) =>
       isToday ? this._store$.select(selectAllTasksWithSubTasks) : this.mainListTasks$,
     ),
+    map((tasks) => tasks.filter((task) => task && task.isDone)),
+    // A time tracking tick re-emits the source with only the tracked (undone)
+    // task changed; skip the sort and Today filter when no done task changed.
+    distinctUntilChanged(fastArrayCompare),
     // Show completed tasks newest-first (by completion time) so the task you
     // just finished is at the top of the Done list.
-    map((tasks) => sortDoneTasksByDoneDate(tasks.filter((task) => task && task.isDone))),
+    map(sortDoneTasksByDoneDate),
   );
 
   // On Today only done tasks due or completed today are listed: rendering every
@@ -594,9 +599,9 @@ export class WorkContextService {
           return;
         }
 
-        if (urlAfterRedirects.match(/tag\/.+/)) {
+        if (urlAfterRedirects.match(/^\/tag\/.+/)) {
           this._setActiveContext(id, WorkContextType.TAG);
-        } else if (urlAfterRedirects.match(/project\/.+/)) {
+        } else if (urlAfterRedirects.match(/^\/project\/.+/)) {
           this._setActiveContext(id, WorkContextType.PROJECT);
         } else if (urlAfterRedirects.match(/timeline/)) {
           this._setActiveContext(TODAY_TAG.id, WorkContextType.TAG);
@@ -856,11 +861,13 @@ export class WorkContextService {
    * Hides what the "Later Today" panel shows, so an upcoming appointment is not
    * listed twice. The tracked task is never hidden: working on it makes it
    * current, so it belongs in the main list even if it starts later. The same
-   * goes for the parent of a tracked subtask, as the panel drops it as well.
+   * goes for the parent of a tracked subtask and the middle task of a tracked
+   * sub-subtask, as the panel drops them as well.
    */
   private _filterFutureScheduledTasksForToday(
     tasks: TaskWithSubTasks[],
     currentTaskId: string | null,
+    currentMiddleId: string | null,
   ): TaskWithSubTasks[] {
     if (!tasks) {
       return [];
@@ -877,7 +884,9 @@ export class WorkContextService {
 
     const isTracked = (task: TaskWithSubTasks): boolean =>
       !!currentTaskId &&
-      (task.id === currentTaskId || task.subTaskIds.includes(currentTaskId));
+      (task.id === currentTaskId ||
+        task.id === currentMiddleId ||
+        task.subTaskIds.includes(currentTaskId));
 
     return tasks.filter(
       (task) =>

@@ -1,7 +1,7 @@
 import { NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BoardComponent } from './board.component';
 import { BoardPanelComponent } from '../board-panel/board-panel.component';
@@ -34,8 +34,9 @@ describe('BoardComponent', () => {
     tagIds = signal(new Set(existing));
     isXs = signal(false);
     await TestBed.configureTestingModule({
-      imports: [BoardComponent, TranslateModule.forRoot()],
+      imports: [BoardComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: Store, useValue: { dispatch } },
         { provide: BoardsService, useValue: { editBoard: jasmine.createSpy() } },

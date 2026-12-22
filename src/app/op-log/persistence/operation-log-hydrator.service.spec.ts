@@ -19,7 +19,6 @@ import { OperationLogSnapshotService } from './operation-log-snapshot.service';
 import { OperationLogCompactionService } from './operation-log-compaction.service';
 import { OperationLogRecoveryService } from './operation-log-recovery.service';
 import { TabSeqFrontierService } from './tab-seq-frontier.service';
-import { SyncHydrationService } from './sync-hydration.service';
 import {
   ActionType,
   Operation,
@@ -63,7 +62,6 @@ describe('OperationLogHydratorService', () => {
   let mockSnapshotService: jasmine.SpyObj<OperationLogSnapshotService>;
   let mockCompactionService: jasmine.SpyObj<OperationLogCompactionService>;
   let mockRecoveryService: jasmine.SpyObj<OperationLogRecoveryService>;
-  let mockSyncHydrationService: jasmine.SpyObj<SyncHydrationService>;
   let mockClientIdProvider: jasmine.SpyObj<ClientIdProvider>;
 
   const mockState = {
@@ -182,9 +180,6 @@ describe('OperationLogHydratorService', () => {
       'cleanupCorruptOps',
       'attemptRecovery',
     ]);
-    mockSyncHydrationService = jasmine.createSpyObj('SyncHydrationService', [
-      'hydrateFromRemoteSync',
-    ]);
     mockClientIdProvider = jasmine.createSpyObj('ClientIdProvider', ['loadClientId']);
     mockClientIdProvider.loadClientId.and.resolveTo('test-client');
 
@@ -237,7 +232,6 @@ describe('OperationLogHydratorService', () => {
     mockRecoveryService.recoverPendingRemoteOps.and.resolveTo([]);
     mockRecoveryService.cleanupCorruptOps.and.returnValue(Promise.resolve());
     mockRecoveryService.attemptRecovery.and.returnValue(Promise.resolve());
-    mockSyncHydrationService.hydrateFromRemoteSync.and.returnValue(Promise.resolve());
 
     TestBed.configureTestingModule({
       providers: [
@@ -257,7 +251,6 @@ describe('OperationLogHydratorService', () => {
         { provide: OperationLogSnapshotService, useValue: mockSnapshotService },
         { provide: OperationLogCompactionService, useValue: mockCompactionService },
         { provide: OperationLogRecoveryService, useValue: mockRecoveryService },
-        { provide: SyncHydrationService, useValue: mockSyncHydrationService },
         { provide: CLIENT_ID_PROVIDER, useValue: mockClientIdProvider },
       ],
     });

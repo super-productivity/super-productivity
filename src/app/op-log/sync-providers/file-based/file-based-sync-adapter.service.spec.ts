@@ -14,6 +14,7 @@ import {
 } from './file-based-sync.types';
 import {
   AuthFailSPError,
+  DecryptNoPasswordError,
   LegacySyncFormatDetectedError,
   EncryptNoPasswordError,
   FileSyncTargetChangedError,
@@ -21,6 +22,7 @@ import {
   JsonParseError,
   PlaintextWhenEncryptionExpectedError,
   RemoteFileNotFoundAPIError,
+  WebPageResponseSPError,
   SplitSyncFormatDetectedError,
   SyncDataCorruptedError,
   UploadRevToMatchMismatchAPIError,
@@ -515,6 +517,62 @@ describe('FileBasedSyncAdapterService', () => {
           jasmine.objectContaining({ version: 3, format: 'split' }),
         );
       });
+    });
+
+    describe('with a web page in place of sync-ops.json (#12691)', () => {
+      const pageFor = (...paths: string[]): void => {
+        const answer = async (
+          path: string,
+        ): Promise<{ dataStr: string; rev: string }> => {
+          if (paths.includes(path)) throw new WebPageResponseSPError();
+          const dataStr = files.get(path);
+          if (dataStr === undefined) throw new RemoteFileNotFoundAPIError(path);
+          return { dataStr, rev: path + '-rev' };
+        };
+        mockProvider.getFileRev.and.callFake(answer);
+        mockProvider.downloadFile.and.callFake(answer);
+      };
+
+      it('keeps syncing an existing v2 folder', async () => {
+        files.set(C.SYNC_FILE, addPrefix(createMockSyncData()));
+        pageFor(C.OPS_FILE);
+        const result = await adapter.downloadOps(0);
+        expect(result.snapshotState).toBeDefined();
+        await adapter.setLastServerSeq!(result.latestSeq);
+        await adapter.uploadOps([createMockSyncOp()], 'client1');
+        expect(parseWithPrefix(files.get(C.SYNC_FILE)!).version).toBe(2);
+        expect(files.has(C.OPS_FILE)).toBeFalse();
+      });
+
+      it('still recognises a v3 folder by its tombstone', async () => {
+        splitSyncEnabled = true;
+        await adapter.uploadOps([createMockSyncOp()], 'client1');
+        splitSyncEnabled = undefined;
+        const tombstone = files.get(C.SYNC_FILE);
+        mockProvider.getFileRev.and.rejectWith(new WebPageResponseSPError());
+        mockProvider.getFileRev
+          .withArgs(C.SYNC_FILE, null)
+          .and.resolveTo({ rev: 'tombstone-rev' });
+        expect((await adapter.downloadOps(0)).latestSeq).toBeGreaterThan(0);
+        expect(files.get(C.SYNC_FILE)).toBe(tombstone!);
+      });
+
+      for (const [name, paths] of [
+        ['sync-data.json is missing', [C.OPS_FILE]],
+        ['a page answers for sync-data.json too', [C.OPS_FILE, C.SYNC_FILE]],
+      ] as const) {
+        it(`stops without writing when ${name}`, async () => {
+          pageFor(...paths);
+          const runs: (() => Promise<unknown>)[] = [
+            () => adapter.downloadOps(0),
+            () => adapter.uploadOps([createMockSyncOp()], 'client1'),
+          ];
+          for (const run of runs) {
+            await expectAsync(run()).toBeRejectedWithError(WebPageResponseSPError);
+          }
+          expect(mockProvider.uploadFile).not.toHaveBeenCalled();
+        });
+      }
     });
 
     for (const path of [C.OPS_FILE, C.SYNC_FILE]) {
@@ -1085,6 +1143,29 @@ describe('FileBasedSyncAdapterService', () => {
       // The default `adapter` (outer beforeEach) is created with isEncrypt=false.
       expect(await adapter.isEncryptionEnabled!()).toBe(false);
       expect(await adapter.isEncryptionKeyMissing!()).toBe(false);
+    });
+
+    // A device that has just disabled encryption, with no key left, must stop
+    // at an encrypted primary (password prompt) instead of recovering from a
+    // plaintext .bak and healing the primary with plaintext.
+    it('should refuse an encrypted primary without a key, with no .bak recovery or upload', async () => {
+      const encryptedMain =
+        getSyncFilePrefix({ isCompress: false, isEncrypt: true, modelVersion: 2 }) +
+        'bm90LXZhbGlkLWNpcGhlcnRleHQ=';
+      mockProvider.downloadFile.and.callFake((path: string) =>
+        Promise.resolve(
+          path === FILE_BASED_SYNC_CONSTANTS.BACKUP_FILE
+            ? { dataStr: addPrefix(createMockSyncData({ syncVersion: 5 })), rev: 'bak' }
+            : { dataStr: encryptedMain, rev: 'enc-rev' },
+        ),
+      );
+
+      await expectAsync(adapter.downloadOps(0)).toBeRejectedWithError(
+        DecryptNoPasswordError,
+      );
+      const downloaded = mockProvider.downloadFile.calls.allArgs().map((args) => args[0]);
+      expect(downloaded).not.toContain(FILE_BASED_SYNC_CONSTANTS.BACKUP_FILE);
+      expect(mockProvider.uploadFile).not.toHaveBeenCalled();
     });
   });
 

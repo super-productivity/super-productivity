@@ -501,6 +501,7 @@ body::before {
  * Scope `.week-header` to schedule-week: worklog uses the same class
  * for plain "Week N" headings and should remain unboxed. */
 schedule-week .week-header:not(.isInPanel),
+schedule-week schedule-tray.is-horizontal-scroll .filler,
 .weekday-header {
   background: var(--lg-solid-utility-bg) !important;
 }
@@ -1059,13 +1060,6 @@ planner-task {
 
 .mat-mdc-menu-panel .mat-mdc-menu-content {
   padding-block: var(--lg-menu-inset) !important;
-}
-
-/* The task context menu opens with the quick-access row, a straight-edged
- * grid whose separators and hover fills are meant to meet the panel edge
- * (`quickAccessRow` mixin). Keep it flush with the top. */
-.mat-mdc-menu-panel .mat-mdc-menu-content:has(> .quick-access) {
-  padding-top: 0 !important;
 }
 
 .mat-mdc-menu-panel .mat-mdc-menu-item {

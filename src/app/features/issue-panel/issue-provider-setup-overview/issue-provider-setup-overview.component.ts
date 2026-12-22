@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { T } from '../../../t.const';
 import { MatIcon } from '@angular/material/icon';
-import { TranslateModule } from '@ngx-translate/core';
 import { IssueProviderKey, isValidIssueProviderKey } from '../../issue/issue.model';
 import { DialogEditIssueProviderComponent } from '../../issue/dialog-edit-issue-provider/dialog-edit-issue-provider.component';
 import { Store } from '@ngrx/store';
@@ -17,7 +16,7 @@ import { IssueLog } from '../../../core/log';
 
 @Component({
   selector: 'issue-provider-setup-overview',
-  imports: [MatIcon, TranslateModule],
+  imports: [MatIcon],
   templateUrl: './issue-provider-setup-overview.component.html',
   styleUrl: './issue-provider-setup-overview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

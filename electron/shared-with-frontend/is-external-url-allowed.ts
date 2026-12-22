@@ -14,8 +14,8 @@
  * exists to block. They are allow-listed because productivity users routinely
  * link tasks to such apps (#8429: obsidian:// links stopped opening after the
  * GHSA-hr87 fix; #8859: outlook: deep-links to mail items; #9292: siyuan://
- * links to notes; x-devonthink-item: links to DEVONthink documents, reported by
- * email with no issue). The GHSA-hr87 fix was a regression that silently broke
+ * links to notes; #11151: anytype:// links to objects; x-devonthink-item:
+ * links to DEVONthink documents, reported by email with no issue). The GHSA-hr87 fix was a regression that silently broke
  * every previously-working scheme at once, so the popular note/task apps in this
  * same low-risk class (notion:, things:, omnifocus:, bear:, joplin:) are
  * restored proactively alongside #8859.
@@ -46,6 +46,7 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   'bear:',
   'joplin:',
   'siyuan:',
+  'anytype:',
   'outlook:', // #8859 — Outlook desktop deep-links (outlook:<EntryID>)
   'webexteams:',
   'x-devonthink-item:', // DEVONthink item links (x-devonthink-item://<uuid>)
@@ -57,7 +58,16 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   // only permit deep-links to explicit chat or project timelines, blocking arbitrary
   // prompt pre-fills or local folder initialization routes.
   'claude:',
+  // Microsoft Store app. Restricted below in `isExternalUrlSchemeAllowed` to
+  // MS_STORE_REVIEW_URL, so a link in a note cannot open other Store pages.
+  'ms-windows-store:',
 ];
+
+/**
+ * Opens the rating form of our own listing in the Microsoft Store app.
+ * https://learn.microsoft.com/windows/uwp/monetize/request-ratings-and-reviews
+ */
+export const MS_STORE_REVIEW_URL = 'ms-windows-store://review/?ProductId=9NHFVG8361TW';
 
 const LOCAL_FILE_URL_PREFIX = 'file:///';
 const ASCII_CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
@@ -126,6 +136,9 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
     }
     const path = parsed.pathname;
     return path.startsWith('/chat/') || path.startsWith('/project/');
+  }
+  if (parsed.protocol === 'ms-windows-store:') {
+    return trimmed === MS_STORE_REVIEW_URL;
   }
   if (parsed.protocol === 'file:') {
     // Allow ONLY the canonical local form `file:///<path>`. Anything with an

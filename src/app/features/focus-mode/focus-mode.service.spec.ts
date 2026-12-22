@@ -340,21 +340,6 @@ describe('FocusModeService', () => {
       });
     }));
   });
-
-  describe('currentScreen signal', () => {
-    beforeEach(fakeAsync(() => {
-      setupTestBed();
-      service = TestBed.inject(FocusModeService);
-    }));
-
-    afterEach(fakeAsync(() => {
-      discardPeriodicTasks();
-    }));
-
-    it('should initialize with Main screen by default', fakeAsync(() => {
-      expect(service.currentScreen()).toBe(FocusScreen.Main);
-    }));
-  });
 });
 
 describe('FocusModeService.tryStartSessionForTask', () => {

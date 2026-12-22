@@ -1,4 +1,4 @@
-import { parseDueDay, parseGraphData, RawTask } from './from-graph';
+import { parseDueDay, parseGraphData, parseReminder, RawTask } from './from-graph';
 
 const LISTS = [
   { id: 'L1', displayName: 'Tasks', wellknownListName: 'defaultList' },
@@ -46,6 +46,7 @@ describe('parseGraphData', () => {
       isRecurring: false,
       repeat: null,
       hasReminder: true,
+      remindAt: null,
       hasAttachments: true,
     });
   });
@@ -165,5 +166,64 @@ describe('parseDueDay', () => {
   it('rejects missing and impossible dates', () => {
     expect(parseDueDay(null)).toBeNull();
     expect(parseDueDay({ dateTime: '2026-13-40T00:00:00', timeZone: 'UTC' })).toBeNull();
+  });
+});
+
+describe('parseReminder', () => {
+  const NOW = Date.UTC(2026, 11, 8, 12, 0);
+  const AT = '2026-12-10T08:30:00.0000000';
+  const AT_TS = Date.UTC(2026, 11, 10, 8, 30);
+  // jest runs in the system zone; compute the local day from the instant
+  const AT_LOCAL_DAY = new Date(AT_TS).toLocaleDateString('sv-SE');
+  const withReminder = (overrides: Partial<RawTask> = {}): RawTask => ({
+    id: 'T1',
+    isReminderOn: true,
+    reminderDateTime: { dateTime: AT, timeZone: 'UTC' },
+    ...overrides,
+  });
+
+  it('reads a future UTC reminder as a timestamp', () => {
+    expect(parseReminder(withReminder(), null, NOW)).toBe(AT_TS);
+  });
+
+  it('keeps a reminder on the due day', () => {
+    expect(parseReminder(withReminder(), AT_LOCAL_DAY, NOW)).toBe(AT_TS);
+  });
+
+  it('leaves out a reminder on another day than the due date', () => {
+    expect(parseReminder(withReminder(), '2026-12-20', NOW)).toBeNull();
+  });
+
+  it('leaves out past reminders', () => {
+    expect(parseReminder(withReminder(), null, AT_TS)).toBeNull();
+    expect(parseReminder(withReminder(), null, AT_TS + 1)).toBeNull();
+  });
+
+  it('leaves out reminders on repeating tasks', () => {
+    const recurrence = { pattern: { type: 'daily', interval: 1 } };
+    expect(parseReminder(withReminder({ recurrence }), null, NOW)).toBeNull();
+  });
+
+  it('leaves out switched-off, zoned and malformed reminders', () => {
+    expect(parseReminder(withReminder({ isReminderOn: false }), null, NOW)).toBeNull();
+    for (const reminderDateTime of [
+      { dateTime: AT, timeZone: 'W. Europe Standard Time' },
+      { dateTime: '2026-99-10T08:30:00', timeZone: 'UTC' },
+      { dateTime: '2026-12-10T25:30:00', timeZone: 'UTC' },
+      { dateTime: 'soon', timeZone: 'UTC' },
+      null,
+    ]) {
+      expect(parseReminder(withReminder({ reminderDateTime }), null, NOW)).toBeNull();
+    }
+  });
+
+  it('is applied by parseGraphData relative to the given time', () => {
+    const raw = { lists: LISTS, tasksByListId: { L1: [withReminder()] } };
+    expect(parseGraphData(raw, undefined, NOW).tasks[0]).toEqual(
+      expect.objectContaining({ hasReminder: true, remindAt: AT_TS }),
+    );
+    expect(parseGraphData(raw, undefined, AT_TS).tasks[0]).toEqual(
+      expect.objectContaining({ hasReminder: true, remindAt: null }),
+    );
   });
 });

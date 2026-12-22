@@ -43,10 +43,8 @@ import {
 import { Log } from '../../core/log';
 import { DialogArchiveCompressionComponent } from '../../features/archive/dialog-archive-compression/dialog-archive-compression.component';
 import { DialogBackupsListComponent } from '../local-backup/dialog-backups-list/dialog-backups-list.component';
-import {
-  BackupRepairFailedError,
-  DataValidationFailedError,
-} from '../../op-log/core/errors/sync-errors';
+import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { alertDialog } from '../../util/native-dialogs';
 import { PluginService } from '../../plugins/plugin.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
@@ -272,12 +270,6 @@ export class FileImexComponent implements OnInit {
           type: 'ERROR',
           msg: T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE,
         });
-      } else if (e instanceof DataValidationFailedError) {
-        this._snackService.open({
-          type: 'ERROR',
-          msg: `Import failed: ${e.message}`,
-          isSkipTranslate: true,
-        });
       } else {
         this._snackService.open({
           type: 'ERROR',
@@ -341,8 +333,20 @@ export class FileImexComponent implements OnInit {
     );
   }
 
-  openMsTodoImport(): Promise<void> {
-    return this._openImportPlugin(
+  async openMsTodoImport(): Promise<void> {
+    // Microsoft rejects sign-in token requests from the native WebViews (#9546)
+    if (this.IS_NATIVE_PLATFORM) {
+      this._matDialog.open(DialogConfirmComponent, {
+        restoreFocus: true,
+        data: {
+          title: T.FILE_IMEX.IMPORT_FROM_MS_TODO,
+          message: T.FILE_IMEX.MS_TODO_NOT_ON_MOBILE,
+          hideCancelButton: true,
+        },
+      });
+      return;
+    }
+    await this._openImportPlugin(
       MS_TODO_IMPORT_PLUGIN_ID,
       T.FILE_IMEX.S_ERR_MS_TODO_IMPORT_OPEN,
     );
