@@ -29,6 +29,8 @@ import { ProjectService } from '../../project/project.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
 import { provideEmptyNestedTaskService } from '../nested-task.test-helper';
 import { NestedTaskService } from '../nested-task.service';
+import { TaskFocusService } from '../task-focus.service';
+import { TaskComponent } from '../task/task.component';
 
 // The project row's services pull in the whole store; no spec here moves a task.
 const PROJECT_ROW_PROVIDERS = [
@@ -1553,20 +1555,20 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(stopSpy).toHaveBeenCalled();
   });
 
-  it('adds to the group of a focused nested row, not to the task of the panel', () => {
-    const nestedTaskService = TestBed.inject(NestedTaskService);
-    const { targetById } = nestedTaskService;
-    (targetById as WritableSignal<Record<string, string>>).set({ G: 'M' });
-    // M may be collapsed to G, its tracked row: the new one would be hidden.
-    const expandSpy = spyOn(nestedTaskService, 'expandGroup');
-    const row = document.createElement('task');
-    row.id = 't-G';
+  it('leaves the add-subtask shortcut on a nested row to the group it sits in', () => {
+    let isInGroup = true;
+    TestBed.inject(TaskFocusService).lastFocusedTaskComponent.set({
+      openNestedGroupDraft: () => isInGroup,
+    } as TaskComponent);
 
-    component.onKeydown(keydown('a', row));
-
-    expect(addSubTaskToSpy).toHaveBeenCalledOnceWith('P', { nestedUnderId: 'M' });
-    expect(expandSpy).toHaveBeenCalledOnceWith('M');
+    component.onKeydown(keydown('a', document.createElement('task')));
     expect(component.isAddSubtaskInputVisible()).toBe(false);
+
+    // Any other row is next to the ones the section adds.
+    isInGroup = false;
+    component.onKeydown(keydown('a', document.createElement('task')));
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+    expect(addSubTaskToSpy).not.toHaveBeenCalled();
   });
 
   describe('the shortcut that adds under the task', () => {
