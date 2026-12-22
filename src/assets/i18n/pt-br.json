@@ -98,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opcional: dicas para começar",
-      "NOTES": "Nada aqui é obrigatório. Exclua esta tarefa quando quiser.\n\n- **Hoje e Entrada**: Hoje mostra o que está planejado para hoje. Tarefas sem um projeto seu ficam em Entrada. Uma tarefa pode aparecer nas duas listas.\n- **Projetos**: agrupe tarefas por assunto com o **+** ao lado de **Projetos** na barra lateral.\n- **Sincronização**: mantenha seus dados em vários dispositivos em **Configurações → Sincronização e Backup**.\n- **Vindo do Todoist ou do TickTick?** Importe suas tarefas em **Configurações → Sincronização e Backup → Importar/Exportar**.\n- **Tours**: **Ajuda → Tour rápido** no menu da barra lateral apresenta o básico com a sua própria tarefa, e **Ajuda → Como fazer** mostra passo a passo a sintaxe curta e a navegação pelo teclado. Feche um tour quando quiser.\n- **Deixe do seu jeito**: escolha um tema ou o modo escuro e ative ou desative recursos como visualizações, agenda, hábitos, modo foco ou integrações em **Configurações → Geral**. Os plugins acrescentam ainda mais."
+      "NOTES": "Nada aqui é obrigatório. Exclua esta tarefa quando quiser.\n\n- **Hoje e Entrada**: Hoje mostra o que está planejado para hoje. Tarefas sem um projeto seu ficam em Entrada. Uma tarefa pode aparecer nas duas listas.\n- **Projetos**: agrupe tarefas por assunto com o **+** ao lado de **Projetos** na barra lateral.\n- **Sincronização**: mantenha seus dados em vários dispositivos em **Configurações → Sincronização e Backup**.\n- **Vindo do Todoist, do TickTick ou do Microsoft To Do?** Importe suas tarefas em **Configurações → Sincronização e Backup → Importar/Exportar**.\n- **Tours**: **Ajuda → Tour rápido** no menu da barra lateral apresenta o básico com a sua própria tarefa, e **Ajuda → Como fazer** mostra passo a passo a sintaxe curta e a navegação pelo teclado. Feche um tour quando quiser.\n- **Deixe do seu jeito**: escolha um tema ou o modo escuro e ative ou desative recursos como visualizações, agenda, hábitos, modo foco ou integrações em **Configurações → Geral**. Os plugins acrescentam ainda mais."
     }
   },
   "F": {
@@ -1747,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Adicionar de volta",
         "ADD_EXISTING_TASK": "Adicionar tarefa existente \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Adiciona ao final da lista",
+        "ADDS_TO_TOP": "Adiciona ao topo da lista",
         "CREATE_NEW_TAGS": "Criar novas etiquetas",
         "DEADLINE_BUTTON": "Prazo",
         "DUE_BUTTON": "Agendar",
         "ESTIMATE_BUTTON": "Estimativa",
         "HIDDEN_BY_VIEW": "Oculta por esta visualização",
+        "NEW_TAG": "Nova etiqueta “{{title}}”",
         "NO_SEARCH_MATCHES": "Nenhuma tarefa ou issue correspondente",
         "NOTE_PLACEHOLDER": "Adicionar uma nota… (Ctrl+Enter para adicionar a tarefa)",
-        "PLACEHOLDER_CREATE": "Título da tarefa #etiqueta @16:00",
+        "OR_TYPE": "ou simplesmente digite",
+        "OTHER_DAY": "Outro dia",
+        "OTHER_TIME": "Outra hora",
+        "PLACEHOLDER_CREATE": "Ligar para Ana #casa @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Adicionar tarefa ou issues existentes...",
         "REPEAT_BUTTON": "Repetir",
         "SEARCH_INFO": "Pesquise issues e tarefas existentes para adicionar aqui",
@@ -1771,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Limpar data",
         "TOOLTIP_CLEAR_DEADLINE": "Limpar prazo",
         "TOOLTIP_CLEAR_ESTIMATE": "Limpar estimativa",
+        "TOOLTIP_CLEAR_PRIORITY": "Limpar prioridade",
         "TOOLTIP_CLEAR_REPEAT": "Limpar configuração de repetição",
         "TOOLTIP_CLEAR_TAGS": "Limpar etiquetas",
         "TOOLTIP_DISABLE_SEARCH": "Desativar pesquisa de issues (Ctrl+2)",
@@ -2487,6 +2494,8 @@
       "WARNING_TITLE": "Aviso"
     },
     "EXPORT_DATA": "Exportar Dados",
+    "GROUP_BACKUP_RESTORE": "Backup e restauração",
+    "GROUP_FROM_OTHER_APP": "Vindo de outro aplicativo",
     "IMPORT_FROM_FILE": "Importar de Arquivo",
     "IMPORT_FROM_TICKTICK": "Importar do TickTick",
     "IMPORT_FROM_MS_TODO": "Importar do Microsoft To Do",
@@ -2567,7 +2576,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Visualizações",
-      "BOARDS_HINT": "Visualizações salvas no menu lateral. Cada uma mostra tarefas de todos os projetos por etiqueta, projeto, data de entrega ou status de conclusão, em uma ou mais colunas, como um quadro Kanban.",
+      "BOARDS_HINT": "Visualizações salvas no menu lateral. Cada uma mostra tarefas de todos os projetos por etiqueta, projeto, data de entrega ou status de conclusão, em uma ou mais colunas, como um quadro Kanban ou uma matriz de Eisenhower.",
       "DONATE_PAGE": "Página de doação",
       "DONATE_PAGE_HINT": "Mostra um item de menu com formas de apoiar o desenvolvimento do app.",
       "EXTEND_WITH_PLUGINS": "Encontre mais recursos em Plugins",
@@ -2577,7 +2586,7 @@
       "FOCUS_MODE_HINT": "Uma visualização em tela cheia para trabalhar em uma tarefa por vez, com um temporizador Pomodoro, Flowtime ou de contagem regressiva.",
       "HABITS": "Hábitos",
       "HABITS_HINT": "Acompanhe hábitos recorrentes, como exercícios ou leitura, com check-ins diários simples.",
-      "HELP": "Ativar ou desativar recursos específicos do aplicativo na interface.",
+      "HELP": "Ative o que você precisa e deixe o resto desativado para manter o aplicativo simples. Um recurso desativado fica oculto e deixa de funcionar; seus dados são mantidos.",
       "ISSUES_PANEL": "Painel de issues",
       "ISSUES_PANEL_HINT": "Um painel lateral para pesquisar e importar issues de integrações conectadas como GitHub, Jira ou GitLab.",
       "PLANNER": "Planejador",
@@ -3099,6 +3108,7 @@
     "EML_TOO_LARGE": "Esse arquivo de e-mail é grande demais para ser importado.",
     "ENTER_FOCUS_MODE": "Entrar no modo foco",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" desativado. Reative nas configurações de Recursos do App.",
+    "FEATURE_OFF_SNACK": "{{featureName}}: recurso desativado.",
     "GO_TO_TASK_LIST": "Ir para a lista de tarefas",
     "HABITS": "Hábitos",
     "HELP": "Ajuda",
@@ -3134,6 +3144,7 @@
     "SETTINGS": "Configurações",
     "SHARE_TASK_LIST_MARKDOWN": "Compartilhar Lista de Tarefas",
     "SHOW_TRACKED_TASK": "Mostrar tarefa sendo registrada",
+    "SWITCH_FEATURE_ON": "Ativar",
     "SIDE_PANEL_MENU": "Menu do Painel Lateral",
     "SYNC_STATE": {
       "ERROR": "Problema de sincronização — clique para tentar novamente",
@@ -3151,7 +3162,8 @@
     "TOGGLE_TRACK_TIME": "Iniciar/parar registro de trabalho",
     "TRIGGER_SYNC": "Sincronizar!",
     "UNPLAN_ALL_TASKS": "Desagendar tudo",
-    "ARCHIVED_PROJECTS": "Projetos arquivados"
+    "ARCHIVED_PROJECTS": "Projetos arquivados",
+    "APPEARANCE": "Aparência"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Deseja baixar um backup dos seus dados legados (pode ser usado com versões mais antigas do Super Productivity)?",
@@ -3207,7 +3219,7 @@
       "DONE": "Concluído",
       "INTRO": "O Super Productivity começa tranquilo. Há mais quando você precisar:",
       "OPEN_SETTINGS": "Abrir configurações ›",
-      "SYNC": "Seus dados ficam neste dispositivo. Sincronização e backups estão em Configurações.",
+      "SYNC": "Seus dados ficam neste dispositivo. Sincronização, backups e importação do Todoist, do TickTick ou do Microsoft To Do estão em Configurações.",
       "TITLE": "Quer mais?"
     }
   },

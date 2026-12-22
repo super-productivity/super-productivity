@@ -24,7 +24,6 @@ import { SETTINGS_SYNC_BACKUP_TAB_INDEX } from '../config/settings-search.util';
 import { IMEX_FORM } from '../config/form-cfgs/imex-form.const';
 
 export type OnboardingStep =
-  | 'create-task'
   | 'task-swipe-left'
   | 'today-and-inbox'
   // Shown once on the next page when the user left Today on the last tip.
@@ -51,8 +50,9 @@ const RETURNING_USER_MIN_PROJECTS = 3;
  * start with a calm feature set (see NEW_INSTALL_APP_FEATURES), so guidance
  * only teaches the basics and never changes settings.
  *
- * 1. Point at "+" until the user creates their first real task (any local
- *    creation path; example tasks and repeat instances do not count).
+ * 1. No tip until the user creates their first real task (any local creation
+ *    path; example tasks and repeat instances do not count): the empty Today
+ *    asks for it, with the shortcut and the import link (work-view.component).
  * 2. Phones only: on the task row, "swipe left for more actions" (advances once
  *    the task menu was opened and closed, a task is marked done or the first
  *    task is deleted).
@@ -114,13 +114,11 @@ export class OnboardingHintService {
     const phase = this._phase();
     if (
       phase === 'idle' ||
+      phase === 'await-first-task' ||
       this._layoutService.isShowAddTaskBar() ||
       this._layoutService.isMobileSideNavOpen()
     ) {
       return null;
-    }
-    if (phase === 'await-first-task') {
-      return 'create-task';
     }
     if (phase === 'task-swipe-left' || phase === 'today-and-inbox') {
       const isTaskUiOpen =

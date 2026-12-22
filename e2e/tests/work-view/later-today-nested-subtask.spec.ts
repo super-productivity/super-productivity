@@ -88,8 +88,8 @@ test('groups an overdue family once and adds both tasks to Today', async ({
   ).toBeVisible();
   await expect(overdue.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
 
-  // Not by name: a task under the resting mouse shows a button of the same name.
-  await overdue.locator('.overdue-btn-wrapper button').click();
+  // The hover button of a row under the pointer is "Add to Today [Shift+T]".
+  await overdue.getByRole('button', { name: 'Add to Today', exact: true }).click();
   await expect(overdue).toBeHidden();
   await expect(
     page.locator('task-list[listModelId="UNDONE"] task task task-title', {

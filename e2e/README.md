@@ -107,6 +107,14 @@ npm run e2e:electron   # on Linux, inside xvfb-run
 (that workflow's `paths` filter skips docs-only, translation-only and mobile-only
 changes).
 
+### Windows self-update
+
+[electron/windows-self-update.cjs](electron/windows-self-update.cjs) lets an
+installed app update itself to the newest published release. It changes the hosts
+file and the installed app, so it runs only in
+[windows-self-update.yml](../.github/workflows/windows-self-update.yml), on pull
+requests that touch the updater or the installer.
+
 ### WebDAV Sync Tests
 
 ```bash
