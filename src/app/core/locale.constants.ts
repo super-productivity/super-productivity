@@ -45,21 +45,6 @@ export const SUPPORTED_LANGUAGE_CODES: ReadonlySet<string> = new Set<string>(
   Object.values(LanguageCode),
 );
 
-/**
- * We're assuming that the other language speakers are likely to speak English
- * and as English offers most likely the best experience, we use it as default
- */
-export const AUTO_SWITCH_LNGS: LanguageCode[] = [
-  LanguageCode.zh,
-  LanguageCode.zh_tw,
-  LanguageCode.ar,
-  LanguageCode.fa,
-  LanguageCode.ja,
-  LanguageCode.ko,
-  LanguageCode.ru,
-  LanguageCode.tr,
-];
-
 export const RTL_LANGUAGES: LanguageCode[] = [
   LanguageCode.ar,
   LanguageCode.fa,
