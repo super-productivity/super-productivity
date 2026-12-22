@@ -1040,11 +1040,12 @@ describe('SuperSyncProvider', () => {
       cfgStore.setComplete.mockResolvedValue(undefined);
       storage.getLastServerSeq.mockReturnValue(42);
       // Degenerate server response: the "fresh" token equals the old one, so
-      // both keys hash identically — removal would wipe the cursor.
+      // both keys hash identically — removal would wipe the cursor just written.
       fetchMock.mockResolvedValue(okResponse({ token: testConfig.accessToken }));
 
       await provider.signOutAllOtherDevices();
 
+      expect(storage.setLastServerSeq).toHaveBeenCalledWith(expect.any(String), 42);
       expect(storage.removeLastServerSeq).not.toHaveBeenCalled();
     });
 
@@ -1856,7 +1857,7 @@ describe('SuperSyncProvider', () => {
       expect(await provider.getLastServerSeq()).toBe(0);
     });
 
-    it('moves the cursor of a released version to the account', async () => {
+    it('takes over the cursor of a released version and keeps it readable there', async () => {
       const { provider, stored } = buildWithStore({
         baseUrl: BASE_URL,
         accessToken: oldToken,
@@ -1865,11 +1866,11 @@ describe('SuperSyncProvider', () => {
 
       expect(await provider.getLastServerSeq()).toBe(42);
 
-      expect(stored.has(releasedKey(oldToken))).toBe(false);
-      expect([...stored.values()]).toEqual([42]);
+      expect(stored.get(releasedKey(oldToken))).toBe(42);
+      expect([...stored.values()]).toEqual([42, 42]);
     });
 
-    it('moves it when the new token is saved before any sync ran', async () => {
+    it('takes it over when the new token is saved before any sync ran', async () => {
       const { provider, stored } = buildWithStore({
         baseUrl: BASE_URL,
         accessToken: oldToken,
@@ -1881,7 +1882,7 @@ describe('SuperSyncProvider', () => {
       expect(await provider.getLastServerSeq()).toBe(42);
     });
 
-    it('moves it when rejected credentials are cleared before any sync ran', async () => {
+    it('takes it over when rejected credentials are cleared before any sync ran', async () => {
       const { provider, stored } = buildWithStore({
         baseUrl: BASE_URL,
         accessToken: oldToken,
@@ -1894,18 +1895,38 @@ describe('SuperSyncProvider', () => {
       expect(await provider.getLastServerSeq()).toBe(42);
     });
 
-    it('does not let a leftover token entry replace the account cursor', async () => {
+    it('writes every new cursor where a released version reads it', async () => {
       const { provider, stored } = buildWithStore({
         baseUrl: BASE_URL,
         accessToken: oldToken,
       });
-      await provider.setLastServerSeq(42);
-      stored.set(releasedKey(oldToken), 5);
-      provider.invalidateCredentialCache();
 
-      expect(await provider.getLastServerSeq()).toBe(42);
-      expect(stored.has(releasedKey(oldToken))).toBe(false);
+      await provider.setLastServerSeq(42);
+      expect(stored.get(releasedKey(oldToken))).toBe(42);
+
+      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+      await provider.getLastServerSeq();
+      expect(stored.get(releasedKey(newToken))).toBe(42);
     });
+
+    it.each([
+      ['ahead, after going back to a released version', 50, 50],
+      ['behind, left over from an earlier sign-in', 5, 42],
+    ])(
+      'continues at the higher cursor when the token entry is %s',
+      async (_l, seq, expected) => {
+        const { provider, stored } = buildWithStore({
+          baseUrl: BASE_URL,
+          accessToken: oldToken,
+        });
+        await provider.setLastServerSeq(42);
+        stored.set(releasedKey(oldToken), seq);
+        provider.invalidateCredentialCache();
+
+        expect(await provider.getLastServerSeq()).toBe(expected);
+        expect(stored.get(releasedKey(oldToken))).toBe(expected);
+      },
+    );
 
     it('keeps the cursor when signing out other devices', async () => {
       const { provider, fetchMock, stored } = buildWithStore({
@@ -1918,7 +1939,8 @@ describe('SuperSyncProvider', () => {
       await provider.signOutAllOtherDevices();
 
       expect(await provider.getLastServerSeq()).toBe(42);
-      expect(stored.size).toBe(1);
+      expect(stored.has(releasedKey(oldToken))).toBe(false);
+      expect(stored.get(releasedKey(newToken))).toBe(42);
     });
 
     it('starts at 0 after deleteAllData, also right after the update', async () => {
@@ -1930,6 +1952,7 @@ describe('SuperSyncProvider', () => {
       fetchMock.mockResolvedValue(okResponse({ success: true }));
 
       await provider.deleteAllData();
+      expect(stored.size).toBe(0);
       await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
 
       expect(await provider.getLastServerSeq()).toBe(0);

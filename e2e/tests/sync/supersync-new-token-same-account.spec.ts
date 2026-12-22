@@ -82,20 +82,20 @@ const recordDownloadPositions = (page: Page): number[] => {
   return positions;
 };
 
-/** Moves the stored position to the key that released versions (<= v20.4) use. */
+/** Leaves the position only under the key that released versions (<= v20.4) use. */
 const storePositionLikeReleasedVersion = (page: Page, token: string): Promise<number> =>
   page.evaluate(
     ({ prefix, identifier }) => {
       const keys = Object.keys(localStorage).filter((key) => key.startsWith(prefix));
-      if (keys.length !== 1) {
-        throw new Error(`Expected one stored position, found ${keys.length}`);
+      if (!keys.length) {
+        throw new Error('No stored position');
       }
       const seq = localStorage.getItem(keys[0]) as string;
       const hash = identifier
         .split('')
         .reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
         .toString(16);
-      localStorage.removeItem(keys[0]);
+      keys.forEach((key) => localStorage.removeItem(key));
       localStorage.setItem(`${prefix}${hash}`, seq);
       return Number(seq);
     },
