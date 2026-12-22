@@ -81,10 +81,14 @@ export const expectOutline = (
     .poll(async () => byFamily(await outlineOf(client, runId)), { timeout: 15000 })
     .toEqual(byFamily(expected));
 
-/** Every family is listed here, also where a restored task is not due today. */
+/**
+ * Every family is listed here, also where a restored task is not due today.
+ * The URL changes before the view does: until the title follows, a new task still
+ * gets Today's date.
+ */
 export const openInbox = async ({ page }: Client): Promise<void> => {
   await page.goto(page.url().replace(/#.*$/, '#/project/INBOX_PROJECT/tasks'));
-  await page.waitForURL(/INBOX_PROJECT/);
+  await expect(page.locator('page-title .page-title-text')).toHaveText('Inbox');
   await page.locator('task-list').first().waitFor({ state: 'visible' });
 };
 
