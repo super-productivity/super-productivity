@@ -37,7 +37,10 @@ describe('TaskShortcutService', () => {
     requestMenuOpen: jasmine.Spy;
   };
   let mockBulkActions: Record<string, jasmine.Spy>;
-  const isShowAddTaskBar = signal(false);
+  const mockLayoutService = {
+    isShowAddTaskBar: signal(false),
+    isMobileSideNavOpen: signal(false),
+  };
 
   const defaultKeyboardConfig = {
     togglePlay: 'Y',
@@ -150,7 +153,7 @@ describe('TaskShortcutService', () => {
         { provide: TaskFocusService, useValue: mockTaskFocusService },
         { provide: TaskService, useValue: mockTaskService },
         { provide: GlobalConfigService, useValue: mockConfigService },
-        { provide: LayoutService, useValue: { isShowAddTaskBar } },
+        { provide: LayoutService, useValue: mockLayoutService },
         { provide: TaskMultiSelectService, useValue: mockMultiSelect },
         { provide: TaskBulkActionService, useValue: mockBulkActions },
       ],
@@ -356,14 +359,16 @@ describe('TaskShortcutService', () => {
       button.remove();
     });
 
-    it('leaves the list alone while the add task bar covers it', () => {
-      mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
-      isShowAddTaskBar.set(true);
+    for (const cover of ['isShowAddTaskBar', 'isMobileSideNavOpen'] as const) {
+      it(`leaves the list alone while it is covered (${cover})`, () => {
+        mockTaskService.focusFirstTaskIfVisible.and.callFake(() => row.focus());
+        mockLayoutService[cover].set(true);
 
-      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
-      isShowAddTaskBar.set(false);
-      expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(true);
-    });
+        expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(false);
+        mockLayoutService[cover].set(false);
+        expect(service.handleTaskShortcuts(createKeyboardEvent('j'))).toBe(true);
+      });
+    }
 
     it('goes to the task of the open detail panel, and to no other', () => {
       mockTaskService.selectedTaskId.set('some-task');

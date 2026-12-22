@@ -431,7 +431,9 @@ export class TaskShortcutService {
   private _focusTaskOnNavigationKey(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
     if (
       !document.activeElement?.matches(LIST_ENTRY_SELECTOR) ||
+      // These two cover the list.
       this._layoutService.isShowAddTaskBar() ||
+      this._layoutService.isMobileSideNavOpen() ||
       (!checkKeyCombo(ev, keys.selectNextTask) &&
         !checkKeyCombo(ev, keys.selectPreviousTask))
     ) {
