@@ -47,7 +47,7 @@ describe('insertBlockedBlocksViewEntriesForSchedule', () => {
   });
 
   // #10194: as "now" approaches a block, the slice before it shrinks to a few
-  // minutes but its card keeps a min height and covers the block
+  // minutes, too low for a readable title
   it('should move a task after the block instead of leaving a tiny slice before it', () => {
     const entries: SVE[] = [
       taskEntry('A', 0, 30 * MIN),
