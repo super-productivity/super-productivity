@@ -23,6 +23,7 @@ import { Task, TaskWithSubTasks } from '../task.model';
 import { Section } from '../../section/section.model';
 import { signal } from '@angular/core';
 import { NestedTaskService } from '../nested-task.service';
+import { BodyClass } from '../../../app.constants';
 
 describe('TaskListComponent', () => {
   let component: TaskListComponent;
@@ -844,6 +845,38 @@ describe('TaskListComponent', () => {
         createStartEvent() as never,
       );
       expect(dropListServiceMock.startMarkingDropTargets).not.toHaveBeenCalled();
+    });
+
+    // Without it, the styles for such a drag would search the page in every drag.
+    describe('the class on the body', () => {
+      const isSet = (): boolean =>
+        document.body.classList.contains(BodyClass.isDraggingMiddleTask);
+      const startDragOf = (id: string): void =>
+        component.onDragStarted(
+          { id, parentId: 'R' } as TaskWithSubTasks,
+          createStartEvent() as never,
+        );
+
+      beforeEach(() => nest.childrenById.set({ M: [{ id: 'G' } as Task] }));
+
+      it('is there only while a subtask with nested children is dragged', () => {
+        startDragOf('X');
+        expect(isSet()).toBe(false);
+        component.onDragEnded();
+
+        startDragOf('M');
+        expect(isSet()).toBe(true);
+        component.onDragEnded();
+        expect(isSet()).toBe(false);
+      });
+
+      it('goes with a list that goes away during the drag', () => {
+        startDragOf('M');
+
+        fixture.destroy();
+
+        expect(isSet()).toBe(false);
+      });
     });
   });
 

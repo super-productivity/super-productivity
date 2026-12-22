@@ -66,6 +66,7 @@ import { performHapticFeedback } from '../../../util/haptic-feedback';
 import { DateService } from '../../../core/date/date.service';
 import { canDropTaskIntoSubTaskList } from '../util/can-convert-task-to-sub-task';
 import { TaskMultiSelectService } from '../task-multi-select.service';
+import { BodyClass } from '../../../app.constants';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
 
 export type TaskListId = 'PARENT' | 'SUB';
@@ -249,6 +250,10 @@ export class TaskListComponent implements OnDestroy {
   });
 
   ngOnDestroy(): void {
+    // A list that goes away mid-drag gets no drag end.
+    if (this.isDraggingMiddleTask) {
+      this._setDraggingMiddleTask(false);
+    }
     this._clearDragPointerTracking?.();
     this._scheduleExternalDragService.setActiveTask(null);
     this.dropListService.setActiveDragPointer(null);
@@ -271,7 +276,7 @@ export class TaskListComponent implements OnDestroy {
   }
 
   onDragStarted(task: TaskWithSubTasks, event: CdkDragStart): void {
-    this.isDraggingMiddleTask = !!task.parentId && this._hasNestedChildren(task.id);
+    this._setDraggingMiddleTask(!!task.parentId && this._hasNestedChildren(task.id));
     // On touch, drag starts after a long-press delay; confirm the pickup.
     if (isTouchActive()) {
       performHapticFeedback('longPress');
@@ -292,11 +297,16 @@ export class TaskListComponent implements OnDestroy {
   }
 
   onDragEnded(): void {
-    this.isDraggingMiddleTask = false;
+    this._setDraggingMiddleTask(false);
     this.multiDrag.finish();
     this._clearDragPointerTracking?.();
     this._scheduleExternalDragService.setActiveTask(null);
     this.dropListService.setActiveDragPointer(null);
+  }
+
+  private _setDraggingMiddleTask(isDragging: boolean): void {
+    this.isDraggingMiddleTask = isDragging;
+    document.body.classList.toggle(BodyClass.isDraggingMiddleTask, isDragging);
   }
 
   private _startDragPointerTracking(): void {
