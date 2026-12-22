@@ -1111,8 +1111,9 @@ export class SuperSyncProvider
     // `SuperSyncHttpStatusError` from the non-2xx branch) carry only scrubbed
     // content and propagate unchanged. Foreign errors from the native HTTP
     // executor (e.g. iOS TLS-cert errors like "Hostname mismatch for
-    // example.com") can embed the resolved hostname in `.message`. Replace those with a name-only surface; the logger
-    // above also records only error name/code metadata.
+    // example.com") can embed the resolved hostname in `.message`. Replace
+    // those with a name-only surface; the logger above also records only error
+    // name/code metadata.
     if (
       error instanceof AuthFailSPError ||
       error instanceof ClientUpdateRequiredSPError ||
