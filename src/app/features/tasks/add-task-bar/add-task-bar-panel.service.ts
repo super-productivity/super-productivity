@@ -286,9 +286,10 @@ export class AddTaskBarPanelService {
           grid: [],
           list,
           matches: list,
+          // Not for a label alone: the Inbox is not typed by its translated name
           isComplete:
             !matches.length ||
-            choices.some((choice) => getTexts(choice).includes(q.trim())),
+            choices.some(({ typedAs }) => typedAs?.toLowerCase() === q.trim()),
         }
       : null;
   }

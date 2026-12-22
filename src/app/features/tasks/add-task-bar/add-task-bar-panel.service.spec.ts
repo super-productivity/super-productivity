@@ -1,11 +1,17 @@
+import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { T } from '../../../t.const';
 import { ShortSyntaxConfig } from '../../config/global-config.model';
+import { Project } from '../../project/project.model';
+import { createProject } from '../../project/project.test-helper';
+import { ProjectService } from '../../project/project.service';
 import { AddTaskBarPanelService } from './add-task-bar-panel.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { AddTaskBarChoice, REPEAT_SUGGESTIONS } from './add-task-bar.const';
 import {
   ADD_TASK_BAR_TEST_NOW,
   provideAddTaskBar,
+  TEST_PROJECTS,
   TEST_TAGS,
   typeInAddTaskBar,
 } from './add-task-bar.test-helper';
@@ -349,6 +355,27 @@ describe('AddTaskBarPanelService', () => {
       expect(getChoice('WORK').isSet).toBeTrue();
       expect(service.markedChoice()).toBeNull();
     });
+
+    it('completes the translated name of the Inbox, which is no title', async () => {
+      await typeInAddTaskBar(`Anna +${T.G.INBOX_PROJECT_TITLE}`);
+      await pick(service.markedChoice()!);
+      expect(stateService.inputTxt()).toBe('Anna +Inbox ');
+    });
+
+    for (const title of ['Work', 'Work @home', 'Work 2h']) {
+      it(`sets "${title}" directly, whose title does not stand for it`, async () => {
+        const projects = TestBed.inject(ProjectService).listInTreeOrder;
+        (projects as WritableSignal<Project[]>).set([
+          ...TEST_PROJECTS,
+          createProject({ id: 'OTHER', title }),
+        ]);
+        await typeInAddTaskBar('Anna +wor');
+
+        expect(service.pick(getChoice('OTHER'))).toBeNull();
+        expect(stateService.inputTxt()).toBe('Anna');
+        expect(stateService.state().projectId).toBe('OTHER');
+      });
+    }
   });
 
   describe('typed tag', () => {

@@ -46,6 +46,8 @@ const HALF_HOUR = 30 * 60 * 1000;
 
 // The short syntax ends a one-word tag at these, so its title cannot be typed
 const UNTYPEABLE_TAG_REG_EX = /^\S*[()+#@!|]\S*$/;
+// It ends the title of a project before these
+const UNTYPEABLE_PROJECT_REG_EX = /\s(?:[#@]|t?\d+[mh]\b)/i;
 
 // Label for an interval recurrence, which has no entry in the quick-setting
 // list. Only reached for counts >= 2 (an interval of 1 is parsed as the
@@ -94,6 +96,16 @@ export class AddTaskBarChoicesService {
   // Includes menu-hidden projects: hiding only affects the sidebar (#8207)
   readonly allProjects = this._projectService.listInTreeOrder;
   readonly allTags = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
+
+  // The projects that a typed title finds. If several share it, that is the first.
+  private readonly _typeableProjects = computed(() => {
+    const titles = new Set<string>();
+    return this.allProjects().filter(({ title }) => {
+      const isFirst = !titles.has(title.toLowerCase());
+      titles.add(title.toLowerCase());
+      return isFirst && !UNTYPEABLE_PROJECT_REG_EX.test(title);
+    });
+  });
 
   readonly selectedProject = computed(() =>
     this.allProjects().find((p) => p.id === this._stateService.state().projectId),
@@ -228,6 +240,7 @@ export class AddTaskBarChoicesService {
 
   getProjects(): AddTaskBarChoice[] {
     const folders = this._menuTreeService.projectFolderMap();
+    const typeableProjects = new Set(this._typeableProjects());
     const { projectId } = this._stateService.state();
     return this.allProjects().map((project) => ({
       id: project.id,
@@ -235,7 +248,7 @@ export class AddTaskBarChoicesService {
       isSet: project.id === projectId,
       ...this.getProjectIcon(project),
       folder: folders.get(project.id),
-      typedAs: project.title,
+      typedAs: typeableProjects.has(project) ? project.title : undefined,
       pick: () => this._parserService.applyUserProjectPick(project.id),
     }));
   }
@@ -419,10 +432,11 @@ export class AddTaskBarChoicesService {
 
   /** What to type for a field: its value, or a likely one. */
   getExample(field: AddTaskBarField): string | null {
-    const { date, time, estimate, priority, repeat } = this._stateService.state();
+    const { projectId, date, time, estimate, priority, repeat } =
+      this._stateService.state();
     switch (field) {
       case 'project': {
-        const project = this.selectedProject();
+        const project = this._typeableProjects().find(({ id }) => id === projectId);
         return project ? `+${project.title}` : null;
       }
       case 'due': {
