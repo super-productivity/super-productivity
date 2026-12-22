@@ -25,8 +25,10 @@ import {
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../t.const';
+import { getWeekNumber } from '../../util/get-week-number';
+import { DEFAULT_FIRST_DAY_OF_WEEK } from '../../core/locale.constants';
 import { DateService } from '../../core/date/date.service';
 import { getDbDateStr } from '../../util/get-db-date-str';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -94,6 +96,7 @@ const QUICK_ACCESS_ITEMS = [
 export class DateTimePickerComponent implements AfterViewInit {
   private _dateService = inject(DateService);
   private _globalConfigService = inject(GlobalConfigService);
+  private readonly _translate = inject(TranslateService);
   private readonly _cdr = inject(ChangeDetectorRef);
   private _el = inject(ElementRef);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
@@ -137,17 +140,33 @@ export class DateTimePickerComponent implements AfterViewInit {
     () => this._globalConfigService.localization() !== undefined,
   );
 
+  // Week numbers should only be shown when explicitly enabled (iso/us)
+  // null/undefined = "none (system default)" = hide week column entirely
+  readonly showWeekNumbers = computed(() => {
+    const localization = this._globalConfigService.localization();
+    const weekNumberSystem = localization?.weekNumberSystem;
+    return weekNumberSystem === 'iso' || weekNumberSystem === 'us';
+  });
+
   private _lastView: MatCalendarView | null = null;
   private _viewChangeEffect = effect((onCleanup) => {
     const cal = this.calendar();
     if (cal) {
       this._lastView = cal.currentView;
+      // Track localization to re-render when config changes
+      this._globalConfigService.localization();
+      setTimeout(() => this._renderWeekNumbers(cal));
       const sub = cal.stateChanges.subscribe(() => {
-        if (cal.currentView !== this._lastView) {
-          this._lastView = cal.currentView;
+        const viewChanged = cal.currentView !== this._lastView;
+        this._lastView = cal.currentView;
+        if (viewChanged) {
           this.isInitialFocus = true;
-          this._cdr.markForCheck();
         }
+        // Material emits stateChanges before the new month rows have finished
+        // rendering. Recompute on the next task rather than observing private
+        // DOM mutations for the lifetime of the component.
+        setTimeout(() => this._renderWeekNumbers(cal));
+        this._cdr.markForCheck();
       });
       onCleanup(() => sub.unsubscribe());
     }
@@ -313,6 +332,107 @@ export class DateTimePickerComponent implements AfterViewInit {
   quickAccessBtnClick(ev: MouseEvent, val: QuickAccessId): void {
     ev.preventDefault();
     this.quickAccessClick.emit(val);
+  }
+
+  // Week numbers attach to each week row's <tr> as an absolutely positioned
+  // cell hanging outside the table's left edge. Row heights come from
+  // percentage padding that scales with the table width, so a cell sharing
+  // its row aligns at any picker width — a separate fixed-height column
+  // cannot.
+  private _renderWeekNumbers(cal: MatCalendar<Date>): void {
+    const calendarEl = this._el.nativeElement.querySelector(
+      '.mat-calendar',
+    ) as HTMLElement | null;
+    if (!calendarEl) {
+      return;
+    }
+
+    // null / undefined / 'none' = hide the week column entirely;
+    // year and multi-year views have no week rows to attach to.
+    const show = this.showWeekNumbers() && cal.currentView === 'month';
+    calendarEl.classList.toggle('sp-week-numbers', show);
+
+    const weekRows = Array.from(
+      calendarEl.querySelectorAll<HTMLElement>('.mat-calendar-body tr[role="row"]'),
+    );
+    if (!show || weekRows.length === 0) {
+      calendarEl.querySelectorAll('.wk-cell').forEach((cell) => cell.remove());
+      return;
+    }
+
+    const weekNumbers = this._computeWeekNumbers(cal, weekRows.length);
+    weekRows.forEach((row, i) => {
+      // Upsert, never skip-if-present: Angular re-renders the rows when the
+      // month changes and can reuse <tr> elements.
+      let cell = row.querySelector<HTMLElement>(':scope > .wk-cell');
+      if (!cell) {
+        cell = document.createElement('td');
+        cell.className = 'wk-cell';
+        cell.setAttribute('aria-hidden', 'true'); // visual aid only
+        row.appendChild(cell);
+      }
+      const num = weekNumbers[i];
+      cell.textContent = num === null || num === undefined ? '' : String(num);
+    });
+
+    // Header label on the weekday-name row only (the divider row is untouched)
+    const headerRow = calendarEl.querySelector('.mat-calendar-table-header tr');
+    if (headerRow) {
+      let headCell = headerRow.querySelector(':scope > .wk-cell');
+      if (!headCell) {
+        headCell = document.createElement('th');
+        headCell.className = 'wk-cell';
+        headCell.setAttribute('aria-hidden', 'true');
+        headerRow.appendChild(headCell);
+      }
+      headCell.textContent = this._translate.instant(T.G.WEEK);
+    }
+  }
+
+  // Calculate week numbers from MatCalendar's actual month state, deriving
+  // each row's dates from the active month instead of parsing localized
+  // aria-label text (which fails for non-English locales).
+  private _computeWeekNumbers(
+    cal: MatCalendar<Date>,
+    rowCount: number,
+  ): (number | null)[] {
+    const localization = this._globalConfigService.localization();
+    const weekNumberSystem = localization?.weekNumberSystem as 'iso' | 'us';
+    const firstDayOfWeek = this.getFirstDayOfWeek();
+
+    const month = cal.activeDate.getMonth();
+    const firstOfMonth = new Date(cal.activeDate.getFullYear(), month, 1);
+
+    // Days to go back to reach the first day of the week containing the 1st
+    const daysToWeekStart = (firstOfMonth.getDay() - firstDayOfWeek + 7) % 7;
+    const firstWeekRowStart = new Date(firstOfMonth);
+    firstWeekRowStart.setDate(firstOfMonth.getDate() - daysToWeekStart);
+
+    const weekNumbers: (number | null)[] = [];
+    for (let i = 0; i < rowCount; i++) {
+      const daysIntoGrid = i * 7;
+      const weekStart = new Date(firstWeekRowStart);
+      weekStart.setDate(firstWeekRowStart.getDate() + daysIntoGrid);
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6);
+      // Only number rows that contain a date in the current month
+      const inCurrentMonth =
+        weekStart.getMonth() === month ||
+        weekEnd.getMonth() === month ||
+        (weekStart.getMonth() < month && weekEnd.getMonth() > month);
+      weekNumbers.push(
+        inCurrentMonth
+          ? getWeekNumber(weekStart, firstDayOfWeek, weekNumberSystem)
+          : null,
+      );
+    }
+    return weekNumbers;
+  }
+
+  // Get the first day of week from config or default
+  private getFirstDayOfWeek(): number {
+    const cfg = this._globalConfigService.localization()?.firstDayOfWeek;
+    return cfg !== null && cfg !== undefined ? cfg : DEFAULT_FIRST_DAY_OF_WEEK;
   }
 
   private _lastMouseCoords: { x: number; y: number } | null = null;
