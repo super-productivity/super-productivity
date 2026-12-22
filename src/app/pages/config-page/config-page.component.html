@@ -259,6 +259,11 @@
                 <p class="sync-summary__intro">
                   {{ 'PS.SYNC.EMPTY_STATE_HINT' | translate }}
                 </p>
+                @if (isBrowserStorageAtRisk()) {
+                  <p class="sync-summary__intro">
+                    {{ T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED | translate }}
+                  </p>
+                }
                 <div class="sync-summary__actions">
                   <button
                     (click)="openSyncCfgDialog()"
