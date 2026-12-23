@@ -1,14 +1,25 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { LocalRestApiSectionRoutesService } from './local-rest-api-section-routes.service';
-import { SectionService } from './section.service';
-import { Section } from './section.model';
+import { Section, SectionState } from './section.model';
+import {
+  addSection,
+  addTaskToSection,
+  removeTaskFromSection,
+  updateSection,
+} from './store/section.actions';
+import {
+  adapter,
+  initialSectionState,
+  sectionReducer,
+  selectAll,
+} from './store/section.reducer';
 import { ProjectService } from '../project/project.service';
 import { Project } from '../project/project.model';
 import { TaskService } from '../tasks/task.service';
-import { Task } from '../tasks/task.model';
 import { WorkContextType } from '../work-context/work-context.model';
 import { selectTodayTaskIds } from '../work-context/store/work-context.selectors';
 import {
@@ -18,8 +29,9 @@ import {
 
 describe('LocalRestApiSectionRoutesService', () => {
   let service: LocalRestApiSectionRoutesService;
-  let sectionServiceMock: jasmine.SpyObj<SectionService>;
-  let sections$: BehaviorSubject<Section[]>;
+  // The real SectionService and reducer, so the specs see what a request ends in.
+  let sections$: BehaviorSubject<SectionState>;
+  let actions: Action[];
 
   const createSection = (id: string, overrides: Partial<Section> = {}): Section => ({
     id,
@@ -64,81 +76,60 @@ describe('LocalRestApiSectionRoutesService', () => {
     return response.body.data as T;
   };
 
-  const expectNoChange = (): void => {
-    expect(sectionServiceMock.addSection).not.toHaveBeenCalled();
-    expect(sectionServiceMock.updateSection).not.toHaveBeenCalled();
-    expect(sectionServiceMock.updateSectionOrder).not.toHaveBeenCalled();
-    expect(sectionServiceMock.deleteSection).not.toHaveBeenCalled();
-  };
+  const taskIdsBySection = (): Record<string, string[]> =>
+    Object.fromEntries(selectAll(sections$.value).map((s) => [s.id, s.taskIds]));
+
+  const actionTypes = (): string[] => actions.map((action) => action.type);
 
   beforeEach(() => {
-    sections$ = new BehaviorSubject<Section[]>([
-      createSection('s1', { taskIds: ['t1', 't2'] }),
-      createSection('s2', { taskIds: ['t3'] }),
-      createSection('p', {
-        contextId: 'p1',
-        contextType: WorkContextType.PROJECT,
-        taskIds: ['t1'],
-      }),
-    ]);
-
-    sectionServiceMock = jasmine.createSpyObj<SectionService>('SectionService', [
-      'addSection',
-      'updateSection',
-      'updateSectionOrder',
-      'deleteSection',
-    ]);
-    sectionServiceMock.addSection.and.callFake(
-      (title, contextId, contextType, initial = {}) => {
-        sections$.next([
-          ...sections$.value,
-          createSection('new', { title, contextId, contextType, ...initial }),
-        ]);
-        return 'new';
-      },
+    actions = [];
+    sections$ = new BehaviorSubject(
+      adapter.setAll(
+        [
+          createSection('s1', { taskIds: ['t1', 't2'] }),
+          createSection('s2', { taskIds: ['t3'] }),
+          createSection('p', {
+            contextId: 'p1',
+            contextType: WorkContextType.PROJECT,
+            taskIds: ['t1'],
+          }),
+        ],
+        initialSectionState,
+      ),
     );
-    sectionServiceMock.updateSection.and.callFake((id, changes) => {
-      sections$.next(
-        sections$.value.map((s) => (s.id === id ? { ...s, ...changes } : s)),
-      );
-    });
-
-    const task = (id: string, overrides: Partial<Task> = {}): Task =>
-      ({ id, projectId: 'p1', ...overrides }) as Task;
 
     TestBed.configureTestingModule({
       providers: [
         LocalRestApiSectionRoutesService,
-        { provide: SectionService, useValue: sectionServiceMock },
         {
           provide: Store,
           useValue: {
             select: (selector: unknown) =>
               selector === selectTodayTaskIds
-                ? of(['t1', 't2', 't3', 't4', 'sub'])
-                : sections$,
+                ? of(['t1', 't2', 't3', 't4', 't5', 'sub'])
+                : sections$.pipe(map(selectAll)),
+            dispatch: (action: Action) => {
+              actions.push(action);
+              sections$.next(sectionReducer(sections$.value, action));
+            },
           },
         },
         {
           provide: TaskService,
-          useValue: {
-            allTasks$: of([
-              task('t1'),
-              task('t2'),
-              task('t3', { projectId: 'p2' }),
-              task('t4'),
-              task('notToday'),
-              task('sub', { parentId: 't1' }),
-            ]),
-          },
+          useValue: { allTasks$: of([{ id: 't1' }, { id: 'sub', parentId: 'x' }]) },
         },
         {
           provide: ProjectService,
           useValue: {
             list: signal([
-              { id: 'p1', isArchived: false },
-              { id: 'old', isArchived: true },
-            ] as Project[]),
+              {
+                id: 'p1',
+                isArchived: false,
+                taskIds: ['t1', 't2'],
+                backlogTaskIds: ['later'],
+              },
+              { id: 'old', isArchived: true, taskIds: [], backlogTaskIds: [] },
+            ] as unknown as Project[]),
           },
         },
       ],
@@ -166,43 +157,55 @@ describe('LocalRestApiSectionRoutesService', () => {
     it('creates an open, empty section in Today by default', async () => {
       const response = await handle(request('POST', '/sections', { title: 'Deep work' }));
       expect(response.status).toBe(201);
-      expect(sectionServiceMock.addSection).toHaveBeenCalledOnceWith(
-        'Deep work',
-        'TODAY',
-        WorkContextType.TAG,
-        { isExpanded: true, taskIds: [] },
-      );
-      expect(data<Section>(response).id).toBe('new');
+      const { id, ...section } = data<Section>(response);
+      expect(section).toEqual({
+        contextId: 'TODAY',
+        contextType: WorkContextType.TAG,
+        title: 'Deep work',
+        isExpanded: true,
+        taskIds: [],
+      });
+      expect(id).toBeTruthy();
     });
 
-    it('takes its tasks out of the other sections of the context only', async () => {
-      await handle(
+    it('takes tasks without a section in with the same action', async () => {
+      const response = await handle(
         request('POST', '/sections', {
           title: 'A',
           isExpanded: false,
-          taskIds: ['t4', 't1'],
+          taskIds: ['t5', 't4'],
         }),
       );
-      expect(sectionServiceMock.updateSection).toHaveBeenCalledOnceWith('s1', {
-        taskIds: ['t2'],
-      });
-      expect(sectionServiceMock.addSection).toHaveBeenCalledOnceWith(
-        'A',
-        'TODAY',
-        WorkContextType.TAG,
-        { isExpanded: false, taskIds: ['t4', 't1'] },
+      expect(data<Section>(response).taskIds).toEqual(['t5', 't4']);
+      expect(data<Section>(response).isExpanded).toBe(false);
+      expect(actionTypes()).toEqual([addSection.type]);
+    });
+
+    it('moves tasks out of other sections of the context only', async () => {
+      const response = await handle(
+        request('POST', '/sections', { title: 'A', taskIds: ['t1', 't4', 't3', 't5'] }),
       );
+      expect(data<Section>(response).taskIds).toEqual(['t1', 't4', 't3', 't5']);
+      expect(taskIdsBySection()).toEqual(
+        jasmine.objectContaining({ s1: ['t2'], s2: [], p: ['t1'] }),
+      );
+      expect(actionTypes()).toEqual([
+        addSection.type,
+        addTaskToSection.type,
+        addTaskToSection.type,
+      ]);
     });
 
     it('creates a section in a project', async () => {
-      await handle(
+      const response = await handle(
         request('POST', '/sections', { title: 'A', contextId: 'p1', taskIds: ['t2'] }),
       );
-      expect(sectionServiceMock.addSection).toHaveBeenCalledOnceWith(
-        'A',
-        'p1',
-        WorkContextType.PROJECT,
-        { isExpanded: true, taskIds: ['t2'] },
+      expect(data<Section>(response)).toEqual(
+        jasmine.objectContaining({
+          contextId: 'p1',
+          contextType: WorkContextType.PROJECT,
+          taskIds: ['t2'],
+        }),
       );
     });
 
@@ -222,11 +225,16 @@ describe('LocalRestApiSectionRoutesService', () => {
           { title: 'A', contextId: 'p1', taskIds: ['t3'] },
           'INVALID_INPUT',
         ],
+        [
+          'a task in the backlog of the project',
+          { title: 'A', contextId: 'p1', taskIds: ['later'] },
+          'INVALID_INPUT',
+        ],
       ] as const
     ).forEach(([name, body, code]) => {
       it(`rejects ${name} and changes nothing`, async () => {
         expect(errorCode(await handle(request('POST', '/sections', body)))).toBe(code);
-        expectNoChange();
+        expect(actions).toEqual([]);
       });
     });
 
@@ -241,49 +249,82 @@ describe('LocalRestApiSectionRoutesService', () => {
   });
 
   describe('PATCH /sections/:id', () => {
-    it('updates title, state and tasks in one change', async () => {
+    it('updates title and state in one action', async () => {
       const response = await handle(
-        request('PATCH', '/sections/s1', {
-          title: 'New',
-          isExpanded: false,
-          taskIds: ['t2', 't1'],
-        }),
+        request('PATCH', '/sections/s1', { title: 'New', isExpanded: false }),
       );
       expect(response.status).toBe(200);
-      expect(sectionServiceMock.updateSection).toHaveBeenCalledOnceWith('s1', {
-        title: 'New',
-        isExpanded: false,
-        taskIds: ['t2', 't1'],
+      expect(data<Section>(response)).toEqual(
+        jasmine.objectContaining({
+          title: 'New',
+          isExpanded: false,
+          taskIds: ['t1', 't2'],
+        }),
+      );
+      expect(actionTypes()).toEqual([updateSection.type]);
+    });
+
+    (
+      [
+        ['reorders', ['t2', 't1'], { s1: ['t2', 't1'], s2: ['t3'] }],
+        ['adds in the middle', ['t1', 't4', 't2'], { s1: ['t1', 't4', 't2'] }],
+        ['takes over from another section', ['t3', 't1', 't2'], { s2: [] }],
+        ['takes tasks out', ['t2'], { s1: ['t2'] }],
+        ['replaces everything', ['t5', 't3', 't4'], { s1: ['t5', 't3', 't4'], s2: [] }],
+        ['empties', [], { s1: [] }],
+      ] as [string, string[], Record<string, string[]>][]
+    ).forEach(([name, taskIds, expected]) => {
+      it(`${name} with the actions of drag and drop`, async () => {
+        const response = await handle(request('PATCH', '/sections/s1', { taskIds }));
+        expect(data<Section>(response).taskIds).toEqual(taskIds);
+        expect(taskIdsBySection()).toEqual(
+          jasmine.objectContaining({ ...expected, p: ['t1'] }),
+        );
+        // A whole array would lose what another device does at the same time.
+        expect(actionTypes()).not.toContain(updateSection.type);
       });
     });
 
-    it('moves a task over from another section', async () => {
-      await handle(request('PATCH', '/sections/s2', { taskIds: ['t1', 't3'] }));
-      expect(sections$.value.map((s) => s.taskIds)).toEqual([
-        ['t2'],
-        ['t1', 't3'],
-        ['t1'],
+    it('writes one action for one added task', async () => {
+      await handle(request('PATCH', '/sections/s1', { taskIds: ['t1', 't4', 't2'] }));
+      expect(actions).toEqual([
+        jasmine.objectContaining({
+          type: addTaskToSection.type,
+          sectionId: 's1',
+          taskId: 't4',
+          afterTaskId: 't1',
+          sourceSectionId: null,
+        }),
+      ]);
+    });
+
+    it('keeps the place in Today of a task it takes out', async () => {
+      await handle(request('PATCH', '/sections/s1', { taskIds: ['t1'] }));
+      expect(actions).toEqual([
+        jasmine.objectContaining({
+          type: removeTaskFromSection.type,
+          taskId: 't2',
+          workContextId: 'TODAY',
+          workContextAfterTaskId: 't1',
+        }),
       ]);
     });
 
     it('writes nothing when nothing changes', async () => {
       const same = { title: 'Section s1', isExpanded: true, taskIds: ['t1', 't2'] };
       expect((await handle(request('PATCH', '/sections/s1', same))).status).toBe(200);
-      expectNoChange();
+      expect(actions).toEqual([]);
     });
 
     it('moves a section behind another one or to the top', async () => {
+      const today = async (): Promise<string[]> =>
+        data<Section[]>(
+          await handle(request('GET', '/sections', undefined, { contextId: 'TODAY' })),
+        ).map((s) => s.id);
       await handle(request('PATCH', '/sections/s1', { afterSectionId: 's2' }));
-      expect(sectionServiceMock.updateSectionOrder).toHaveBeenCalledOnceWith('TODAY', [
-        's2',
-        's1',
-      ]);
-      sectionServiceMock.updateSectionOrder.calls.reset();
-      await handle(request('PATCH', '/sections/s2', { afterSectionId: null }));
-      expect(sectionServiceMock.updateSectionOrder).toHaveBeenCalledOnceWith('TODAY', [
-        's2',
-        's1',
-      ]);
+      expect(await today()).toEqual(['s2', 's1']);
+      await handle(request('PATCH', '/sections/s1', { afterSectionId: null }));
+      expect(await today()).toEqual(['s1', 's2']);
     });
 
     it('rejects a bad place, and a move mixed with other changes', async () => {
@@ -297,7 +338,7 @@ describe('LocalRestApiSectionRoutesService', () => {
           'INVALID_INPUT',
         );
       }
-      expectNoChange();
+      expect(actions).toEqual([]);
     });
 
     it('answers 404 for an unknown section', async () => {
@@ -309,7 +350,7 @@ describe('LocalRestApiSectionRoutesService', () => {
   it('deletes a section', async () => {
     const response = await handle(request('DELETE', '/sections/s1'));
     expect(data(response)).toEqual({ deleted: true, id: 's1' });
-    expect(sectionServiceMock.deleteSection).toHaveBeenCalledOnceWith('s1');
+    expect(Object.keys(taskIdsBySection())).toEqual(['s2', 'p']);
     expect(errorCode(await handle(request('DELETE', '/sections/nope')))).toBe(
       'SECTION_NOT_FOUND',
     );

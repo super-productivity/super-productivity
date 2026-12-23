@@ -19,6 +19,7 @@ import { WorkContextType } from '../work-context/work-context.model';
 import { selectTodayTaskIds } from '../work-context/store/work-context.selectors';
 import { Section } from './section.model';
 import { SectionService } from './section.service';
+import { sanitizeSectionTitle } from './section.util';
 import { selectAllSections } from './store/section.selectors';
 
 interface CreateSectionFields {
@@ -144,11 +145,16 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
       return taskError;
     }
 
-    await this._takeFromOtherSections(contextId, taskIds);
+    // Tasks without a section come with the new one, in the same op. The others
+    // have to be moved out of theirs.
+    const sectionOf = await this._getSectionIdByTaskId(contextId);
     const id = this._sectionService.addSection(title, contextId, contextType, {
       isExpanded,
-      taskIds,
+      taskIds: taskIds.filter((taskId) => !sectionOf.has(taskId)),
     });
+    if (id !== null) {
+      await this._setTasks(id, taskIds);
+    }
     return createSuccessResponse(
       requestId,
       201,
@@ -198,12 +204,13 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
       if (taskError) {
         return taskError;
       }
-      await this._takeFromOtherSections(section.contextId, fields.taskIds, sectionId);
     }
 
     const changes: Partial<Section> = {};
-    if (fields.title !== undefined && fields.title.trim() !== section.title) {
-      changes.title = fields.title;
+    const title =
+      fields.title === undefined ? undefined : sanitizeSectionTitle(fields.title);
+    if (title !== undefined && title !== section.title) {
+      changes.title = title;
     }
     if (
       fields.isExpanded !== undefined &&
@@ -211,11 +218,11 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
     ) {
       changes.isExpanded = fields.isExpanded;
     }
-    if (fields.taskIds && !this._isSameOrder(fields.taskIds, section.taskIds)) {
-      changes.taskIds = fields.taskIds;
-    }
     if (Object.keys(changes).length > 0) {
       this._sectionService.updateSection(sectionId, changes);
+    }
+    if (fields.taskIds) {
+      await this._setTasks(sectionId, fields.taskIds);
     }
     return createSuccessResponse(requestId, 200, await this._getSection(sectionId));
   }
@@ -260,22 +267,68 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
     return createSuccessResponse(requestId, 200, { deleted: true, id: sectionId });
   }
 
-  /** A task is in at most one section of a context, as with drag and drop. */
-  private async _takeFromOtherSections(
-    contextId: string,
-    taskIds: string[],
-    exceptSectionId?: string,
-  ): Promise<void> {
-    const taken = new Set(taskIds);
-    for (const section of await this._getSections()) {
-      if (section.contextId !== contextId || section.id === exceptSectionId) {
-        continue;
-      }
-      const rest = section.taskIds.filter((id) => !taken.has(id));
-      if (rest.length !== section.taskIds.length) {
-        this._sectionService.updateSection(section.id, { taskIds: rest });
+  /**
+   * Brings the section to `taskIds` with the ops of drag and drop, one per task
+   * that is not in place yet. Not as one `updateSection` with the whole array:
+   * sync merges placements of different tasks, but of two whole arrays it keeps
+   * one and drops what the other device did.
+   */
+  private async _setTasks(sectionId: string, taskIds: string[]): Promise<void> {
+    const section = await this._getSection(sectionId);
+    if (!section) {
+      return;
+    }
+    const { contextId, contextType } = section;
+    const wanted = new Set(taskIds);
+    const contextTaskIds = await this._getContextTaskIds(contextId);
+    for (const taskId of section.taskIds) {
+      if (!wanted.has(taskId)) {
+        // Behind its predecessor, so it keeps its place in the context.
+        const anchor = contextTaskIds[contextTaskIds.indexOf(taskId) - 1] ?? null;
+        this._sectionService.removeTaskFromSection(
+          sectionId,
+          taskId,
+          contextId,
+          contextType,
+          anchor,
+        );
       }
     }
+
+    const sectionOf = await this._getSectionIdByTaskId(contextId);
+    let current = section.taskIds.filter((taskId) => wanted.has(taskId));
+    taskIds.forEach((taskId, index) => {
+      if (current[index] === taskId) {
+        return;
+      }
+      const afterTaskId = taskIds[index - 1] ?? null;
+      this._sectionService.addTaskToSection(
+        sectionId,
+        taskId,
+        afterTaskId,
+        sectionOf.get(taskId) ?? null,
+      );
+      current = current.filter((id) => id !== taskId);
+      current.splice(index, 0, taskId);
+    });
+  }
+
+  private async _getSectionIdByTaskId(contextId: string): Promise<Map<string, string>> {
+    return new Map(
+      (await this._getSections())
+        .filter((section) => section.contextId === contextId)
+        .flatMap((section) =>
+          section.taskIds.map((taskId): [string, string] => [taskId, section.id]),
+        ),
+    );
+  }
+
+  /** The tasks the context shows, in order. A project's backlog has no sections. */
+  private async _getContextTaskIds(contextId: string): Promise<string[]> {
+    return contextId === TODAY_TAG.id
+      ? firstValueFrom(this._store.select(selectTodayTaskIds))
+      : (this._projectService.list().find((project) => project.id === contextId)
+          ?.taskIds ?? []);
   }
 
   private async _validateTaskIds(
@@ -289,22 +342,13 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
     if (!taskIds.length) {
       return undefined;
     }
+    const contextTaskIds = new Set(await this._getContextTaskIds(contextId));
+    // Today also lists a subtask whose parent is not in Today, but like in the
+    // app only main tasks go into sections (#9376).
     const tasks = await firstValueFrom(this._taskService.allTasks$);
-    const mainTaskIds = new Set(
-      tasks
-        .filter(
-          (task) =>
-            !task.parentId &&
-            (contextId === TODAY_TAG.id || task.projectId === contextId),
-        )
-        .map((task) => task.id),
-    );
-    const todayTaskIds =
-      contextId === TODAY_TAG.id
-        ? new Set(await firstValueFrom(this._store.select(selectTodayTaskIds)))
-        : undefined;
+    const subTaskIds = new Set(tasks.filter((t) => t.parentId).map((t) => t.id));
     const invalidTaskIds = taskIds.filter(
-      (id) => !mainTaskIds.has(id) || (todayTaskIds && !todayTaskIds.has(id)),
+      (id) => !contextTaskIds.has(id) || subTaskIds.has(id),
     );
     return invalidTaskIds.length
       ? this._invalid(
