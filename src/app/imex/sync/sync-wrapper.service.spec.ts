@@ -1661,26 +1661,29 @@ describe('SyncWrapperService', () => {
       expect(syncSpy).toHaveBeenCalledWith(true);
     });
 
-    it('offers the manual conflict choice from background sync', async () => {
+    it('opens the conflict dialog and resumes background sync after a choice', async () => {
       mockSyncService.downloadRemoteOps.and.rejectWith(
         new ManualConflictResolutionRequiredError(),
       );
+      mockSyncService.forceUploadLocalState = jasmine
+        .createSpy('forceUploadLocalState')
+        .and.resolveTo({ hasUnresolvedOps: false });
+      mockMatDialog.open.and.returnValue({
+        afterClosed: () => of('USE_LOCAL'),
+      } as MatDialogRef<DialogSyncConflictComponent>);
 
       const result = await service.sync();
 
-      expect(result).toBe('HANDLED_ERROR');
-      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-      expect(mockSnackService.open).toHaveBeenCalledWith({
-        msg: T.F.SYNC.S.MANUAL_CONFLICT_RESOLUTION_REQUIRED,
-        type: 'ERROR',
-        actionStr: T.F.SYNC.S.BTN_RESOLVE_CONFLICT,
-        actionFn: jasmine.any(Function),
-      });
-      expect(mockMatDialog.open).not.toHaveBeenCalled();
-      const snack = mockSnackService.open.calls.mostRecent().args[0] as SnackParams;
-      const syncSpy = spyOn(service, 'sync').and.resolveTo('HANDLED_ERROR');
-      await snack.actionFn!();
-      expect(syncSpy).toHaveBeenCalledWith(true);
+      expect(result).toBe(SyncStatus.InSync);
+      expect(mockMatDialog.open).toHaveBeenCalledWith(
+        DialogSyncConflictComponent,
+        jasmine.objectContaining({ disableClose: true }),
+      );
+      expect(mockSyncService.forceUploadLocalState).toHaveBeenCalledOnceWith(
+        mockSyncCapableProvider,
+      );
+      expect(mockSnackService.open).not.toHaveBeenCalled();
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('IN_SYNC');
     });
 
     // The diagnostic embeds `entityCount=N`. _isTimeoutError matches /\b504\b/,

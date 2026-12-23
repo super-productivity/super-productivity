@@ -17,10 +17,10 @@ The **Automatically resolve sync conflicts** preference controls how this device
 
 **Location:** Advanced section of Configure Sync.[^location]
 
-| Value | Default[^default] | Behavior                                           |
-| ----- | ----------------- | -------------------------------------------------- |
-| On    | Yes               | Resolves conflicts when supported.[^auto]          |
-| Off   | No                | Pauses sync for a local or remote choice.[^policy] |
+| Value | Default[^default] | Behavior                                                    |
+| ----- | ----------------- | ----------------------------------------------------------- |
+| On    | Yes               | Resolves conflicts when supported.[^auto]                   |
+| Off   | No                | Opens a local or remote choice for every detected conflict. |
 
 Some conflicts still need a choice when this preference is on.[^existing]
 
@@ -28,8 +28,8 @@ Each device has its own value. Other devices can still resolve the same conflict
 
 ## Manual resolution
 
-When a conflict stops automatic resolution, a manual sync opens the choice dialog.[^existing]
-A background sync shows a **Resolve…** action.[^background]
+When this preference is off, the choice dialog opens for conflicts found by both manual and background sync.[^existing]
+The conflicting operation batch is held until you choose.[^policy] Choosing either side resolves the conflict and allows sync to continue.
 
 | Choice      | Result                                        |
 | ----------- | --------------------------------------------- |
@@ -50,8 +50,6 @@ Neither choice merges only the item that caused the conflict.
 [^location]: `src/app/features/config/form-cfgs/sync-form.const.ts:L564-L601` — declares the preference in the Advanced sync form.
 
 [^existing]: `src/app/imex/sync/sync-wrapper.service.ts:L1093-L1111` — local-data and unsupported conflicts still use the choice dialog.
-
-[^background]: `src/app/imex/sync/sync-conflict-recovery.util.ts:L10-L35` — background sync offers a Resolve action.
 
 [^choices]: `src/app/imex/sync/sync-wrapper.service.ts:L1579-L1595` — the local and remote choices upload or download full state.
 

@@ -1095,10 +1095,7 @@ export class SyncWrapperService {
         error instanceof ManualConflictResolutionRequiredError ||
         error instanceof UnsupportedMultiEntityConflictError
       ) {
-        if (
-          error instanceof ManualConflictResolutionRequiredError ||
-          error instanceof UnsupportedMultiEntityConflictError
-        ) {
+        if (error instanceof UnsupportedMultiEntityConflictError) {
           this._providerManager.setSyncStatus('ERROR');
           // Keep this instanceof check above the string-heuristic branches below.
           if (!isUserTriggered) {
