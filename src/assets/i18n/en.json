@@ -894,7 +894,9 @@
       "PLANNED_LOAD": "Planned: {{planned}}",
       "PLAN_VIEW": {
         "NO_DEADLINES": "No deadlines",
-        "NO_SCHEDULED_ITEMS": "No scheduled items"
+        "NO_SCHEDULED_ITEMS": "No scheduled items",
+        "HIDE_COMPLETED_SCHEDULED_TASKS": "Hide completed scheduled tasks",
+        "SHOW_COMPLETED_SCHEDULED_TASKS": "Show completed scheduled tasks"
       },
       "S": {
         "REMOVED_PLAN_DATE": "Removed plan date for task \"{{taskTitle}}\"",

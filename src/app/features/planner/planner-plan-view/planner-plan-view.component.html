@@ -1,3 +1,21 @@
+<div class="planner-options">
+  <button
+    mat-button
+    class="completed-scheduled-tasks-toggle"
+    [attr.aria-pressed]="hideCompletedScheduledTasks()"
+    (click)="toggleCompletedScheduledTasksVisibility()"
+  >
+    <mat-icon>
+      {{ hideCompletedScheduledTasks() ? 'visibility' : 'visibility_off' }}
+    </mat-icon>
+    {{
+      (hideCompletedScheduledTasks()
+        ? T.F.PLANNER.PLAN_VIEW.SHOW_COMPLETED_SCHEDULED_TASKS
+        : T.F.PLANNER.PLAN_VIEW.HIDE_COMPLETED_SCHEDULED_TASKS
+      ) | translate
+    }}
+  </button>
+</div>
 <div class="days">
   @let overdue = overdue$ | async;
   @let overdueDeadlines = overdueDeadlines$ | async;
@@ -8,7 +26,10 @@
     ></planner-day-overdue>
   }
   @for (day of days$ | async; track day.dayDate) {
-    <planner-day [day]="day"></planner-day>
+    <planner-day
+      [day]="day"
+      [hideCompletedScheduledTasks]="hideCompletedScheduledTasks()"
+    ></planner-day>
   }
   @if (isLoadingMore$ | async) {
     <div class="loading-more">

@@ -32,6 +32,16 @@
   }
 }
 
+.planner-options {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--s3);
+
+  @include mq(xs, max) {
+    padding-inline: var(--s2);
+  }
+}
+
 // Equal space on both sides of the day dividers. Padding instead of a grid gap,
 // since the columns clip their overflow and would cut off task shadows.
 .days > planner-day,

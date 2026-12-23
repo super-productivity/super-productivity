@@ -1,3 +1,5 @@
+@let anyVisibleScheduledItems = hasVisibleScheduledItems();
+
 <header>
   <div class="day-title">
     @if (day.isToday) {
@@ -109,7 +111,7 @@
     <!-- The day's last list holds all that follows its tasks and the free space
          below, so that a task can be dropped anywhere in the day. -->
     <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
-    @if (day.scheduledIItems.length === 0) {
+    @if (!anyVisibleScheduledItems) {
       <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
     }
   </div>
@@ -117,9 +119,9 @@
 
 <div
   class="scheduled"
-  [class.no-items]="day.scheduledIItems.length === 0"
+  [class.no-items]="!anyVisibleScheduledItems"
 >
-  @if (day.scheduledIItems.length > 0) {
+  @if (anyVisibleScheduledItems) {
     <div class="section-title">
       <mat-icon>alarm</mat-icon>
     </div>
@@ -135,72 +137,74 @@
     (cdkDropListDropped)="drop('SCHEDULED', day.scheduledIItems, $event)"
   >
     @for (scheduledItem of day.scheduledIItems; track scheduledItem.id) {
-      <div
-        class="scheduled-item"
-        [ngClass]="scheduledItem.type"
-      >
-        @if (scheduledItem.type === SCHEDULE_ITEM_TYPE.Task) {
-          <div
-            class="time"
-            (click)="editTaskReminderOrReScheduleIfPossible(scheduledItem.task)"
-          >
-            <span
-              class="time-time"
-              [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
-            ></span>
-            <mat-icon>alarm</mat-icon>
-          </div>
-        } @else {
-          <div
-            class="time time-time"
-            [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
-          ></div>
-        }
-
-        <!-- -->
-        @switch (scheduledItem.type) {
-          @case (SCHEDULE_ITEM_TYPE.Task) {
-            <planner-task
-              cdkDrag
-              [task]="scheduledItem.task"
-              [day]="day.dayDate"
-              [focusable]="true"
-              [cdkDragData]="scheduledItem.task"
-              [cdkDragStartDelay]="dragDelayForTouch()"
-              (cdkDragStarted)="onDragStarted(scheduledItem.task, $event)"
-              (cdkDragEnded)="onDragEnded()"
-              [cdkDragDisabled]="multiSelect.isTouchSelectionMode()"
-              [cdkDragLockAxis]="isXs() ? 'y' : ''"
+      @if (shouldShowScheduledItem(scheduledItem)) {
+        <div
+          class="scheduled-item"
+          [ngClass]="scheduledItem.type"
+        >
+          @if (scheduledItem.type === SCHEDULE_ITEM_TYPE.Task) {
+            <div
+              class="time"
+              (click)="editTaskReminderOrReScheduleIfPossible(scheduledItem.task)"
             >
-              @if (
-                multiSelect.selectedIds().has(scheduledItem.task.id) &&
-                multiSelect.count() > 1
-              ) {
-                <ng-template cdkDragPreview>
-                  <task-group-drag-preview
-                    [count]="multiDrag.ids().length || multiSelect.count()"
-                    [tasks]="multiDrag.plannerPreviewTasks()"
-                  ></task-group-drag-preview>
-                </ng-template>
-              }
-            </planner-task>
+              <span
+                class="time-time"
+                [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
+              ></span>
+              <mat-icon>alarm</mat-icon>
+            </div>
+          } @else {
+            <div
+              class="time time-time"
+              [innerHTML]="scheduledItem.start | roundDuration | shortTimeHtml"
+            ></div>
           }
-          @case (SCHEDULE_ITEM_TYPE.CalEvent) {
-            <planner-calendar-event
-              [calendarEvent]="scheduledItem.calendarEvent"
-            ></planner-calendar-event>
+
+          <!-- -->
+          @switch (scheduledItem.type) {
+            @case (SCHEDULE_ITEM_TYPE.Task) {
+              <planner-task
+                cdkDrag
+                [task]="scheduledItem.task"
+                [day]="day.dayDate"
+                [focusable]="true"
+                [cdkDragData]="scheduledItem.task"
+                [cdkDragStartDelay]="dragDelayForTouch()"
+                (cdkDragStarted)="onDragStarted(scheduledItem.task, $event)"
+                (cdkDragEnded)="onDragEnded()"
+                [cdkDragDisabled]="multiSelect.isTouchSelectionMode()"
+                [cdkDragLockAxis]="isXs() ? 'y' : ''"
+              >
+                @if (
+                  multiSelect.selectedIds().has(scheduledItem.task.id) &&
+                  multiSelect.count() > 1
+                ) {
+                  <ng-template cdkDragPreview>
+                    <task-group-drag-preview
+                      [count]="multiDrag.ids().length || multiSelect.count()"
+                      [tasks]="multiDrag.plannerPreviewTasks()"
+                    ></task-group-drag-preview>
+                  </ng-template>
+                }
+              </planner-task>
+            }
+            @case (SCHEDULE_ITEM_TYPE.CalEvent) {
+              <planner-calendar-event
+                [calendarEvent]="scheduledItem.calendarEvent"
+              ></planner-calendar-event>
+            }
+            @case (SCHEDULE_ITEM_TYPE.RepeatProjection) {
+              <planner-repeat-projection
+                [repeatCfg]="scheduledItem.repeatCfg"
+                [dayDate]="day.dayDate"
+              ></planner-repeat-projection>
+            }
           }
-          @case (SCHEDULE_ITEM_TYPE.RepeatProjection) {
-            <planner-repeat-projection
-              [repeatCfg]="scheduledItem.repeatCfg"
-              [dayDate]="day.dayDate"
-            ></planner-repeat-projection>
-          }
-        }
-      </div>
+        </div>
+      }
     }
 
-    @if (day.scheduledIItems.length > 0) {
+    @if (anyVisibleScheduledItems) {
       <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
     }
   </div>

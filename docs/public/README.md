@@ -15,6 +15,7 @@ Each page serves one Diátaxis quadrant:
 - [Explanation](explanation/) — understanding-oriented background
 
 New users start with [Your first week with Super Productivity](explanation/your-first-week.md).
+To focus on unfinished time slots in the Planner, see [Hide completed scheduled tasks in the Planner](how-to/hide-completed-scheduled-tasks-in-the-planner.md).
 
 The migration from [`docs/wiki`](../wiki/) is in progress.
 New and converted pages belong here.

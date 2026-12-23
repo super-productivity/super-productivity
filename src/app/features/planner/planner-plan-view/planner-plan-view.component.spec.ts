@@ -3,6 +3,7 @@ import { PlannerPlanViewComponent } from './planner-plan-view.component';
 import { PlannerService } from '../planner.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, of } from 'rxjs';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   selectUndoneOverdue,
   selectUndoneOverdueDeadlineTasks,
@@ -26,6 +27,7 @@ describe('PlannerPlanViewComponent', () => {
       imports: [PlannerPlanViewComponent],
       providers: [
         { provide: PlannerService, useValue: mockPlannerService },
+        provideTranslateService(),
         provideMockStore({
           selectors: [
             { selector: selectUndoneOverdue, value: [] },
@@ -42,6 +44,19 @@ describe('PlannerPlanViewComponent', () => {
 
   afterEach(() => {
     TestBed.inject(MockStore).resetSelectors();
+  });
+
+  it('toggles completed scheduled tasks visibility', () => {
+    const button = fixture.nativeElement.querySelector(
+      '.completed-scheduled-tasks-toggle',
+    ) as HTMLButtonElement;
+
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+
+    button.click();
+    fixture.detectChanges();
+
+    expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('should call resetScrollState on destroy', () => {
