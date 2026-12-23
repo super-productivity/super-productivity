@@ -255,6 +255,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     syncProvider: null,
     syncInterval: minute,
     isManualSyncOnly: false,
+    isAutoConflictResolutionEnabled: true,
 
     webDav: {
       baseUrl: null,

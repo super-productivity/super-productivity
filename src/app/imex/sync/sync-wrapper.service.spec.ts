@@ -51,6 +51,7 @@ import {
   HttpNotOkAPIError,
   IncompleteRemoteOperationsError,
   FileSyncTargetChangedError,
+  ManualConflictResolutionRequiredError,
   UnsupportedMultiEntityConflictError,
   PlaintextWhenEncryptionExpectedError,
 } from '../../op-log/core/errors/sync-errors';
@@ -1652,6 +1653,28 @@ describe('SyncWrapperService', () => {
             'SYNC_MULTI_ENTITY_UNSUPPORTED side=remote ' +
             `actionType=${ActionType.TASK_SHARED_UPDATE_MULTIPLE} entityCount=2`,
         },
+      });
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
+      const snack = mockSnackService.open.calls.mostRecent().args[0] as SnackParams;
+      const syncSpy = spyOn(service, 'sync').and.resolveTo('HANDLED_ERROR');
+      await snack.actionFn!();
+      expect(syncSpy).toHaveBeenCalledWith(true);
+    });
+
+    it('offers the manual conflict choice from background sync', async () => {
+      mockSyncService.downloadRemoteOps.and.rejectWith(
+        new ManualConflictResolutionRequiredError(),
+      );
+
+      const result = await service.sync();
+
+      expect(result).toBe('HANDLED_ERROR');
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockSnackService.open).toHaveBeenCalledWith({
+        msg: T.F.SYNC.S.MANUAL_CONFLICT_RESOLUTION_REQUIRED,
+        type: 'ERROR',
+        actionStr: T.F.SYNC.S.BTN_RESOLVE_CONFLICT,
+        actionFn: jasmine.any(Function),
       });
       expect(mockMatDialog.open).not.toHaveBeenCalled();
       const snack = mockSnackService.open.calls.mostRecent().args[0] as SnackParams;

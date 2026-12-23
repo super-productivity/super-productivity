@@ -629,6 +629,7 @@ describe('GlobalConfigReducer', () => {
           syncProvider: SyncProviderId.SuperSync,
           syncInterval: 300000,
           isManualSyncOnly: true,
+          isAutoConflictResolutionEnabled: false,
         },
       };
 
@@ -639,6 +640,7 @@ describe('GlobalConfigReducer', () => {
           syncProvider: null,
           syncInterval: 600000,
           isManualSyncOnly: false,
+          isAutoConflictResolutionEnabled: true,
           isCompressionEnabled: true,
         },
       };
@@ -654,6 +656,7 @@ describe('GlobalConfigReducer', () => {
       expect(result.sync.syncProvider).toBe(SyncProviderId.SuperSync);
       expect(result.sync.syncInterval).toBe(300000);
       expect(result.sync.isManualSyncOnly).toBe(true);
+      expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
       // Shared sync settings updated
       expect(result.sync.isCompressionEnabled).toBe(true);
     });
@@ -773,8 +776,8 @@ describe('GlobalConfigReducer', () => {
       });
     });
 
-    describe('local-only sync schedule settings preservation', () => {
-      it('should use sync schedule settings from snapshot on initial load', () => {
+    describe('local-only sync settings preservation', () => {
+      it('should use local-only sync settings from snapshot on initial load', () => {
         const snapshotConfig: GlobalConfigState = {
           ...initialGlobalConfigState,
           sync: {
@@ -782,6 +785,7 @@ describe('GlobalConfigReducer', () => {
             syncProvider: SyncProviderId.WebDAV,
             syncInterval: 600000,
             isManualSyncOnly: true,
+            isAutoConflictResolutionEnabled: false,
           },
         };
 
@@ -794,9 +798,10 @@ describe('GlobalConfigReducer', () => {
 
         expect(result.sync.syncInterval).toBe(600000);
         expect(result.sync.isManualSyncOnly).toBe(true);
+        expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
       });
 
-      it('should preserve local sync schedule settings during sync hydration', () => {
+      it('should preserve local-only sync settings during sync hydration', () => {
         const oldState: GlobalConfigState = {
           ...initialGlobalConfigState,
           sync: {
@@ -804,6 +809,7 @@ describe('GlobalConfigReducer', () => {
             syncProvider: SyncProviderId.WebDAV,
             syncInterval: 300000,
             isManualSyncOnly: true,
+            isAutoConflictResolutionEnabled: false,
           },
         };
 
@@ -814,6 +820,7 @@ describe('GlobalConfigReducer', () => {
             syncProvider: null,
             syncInterval: 600000,
             isManualSyncOnly: false,
+            isAutoConflictResolutionEnabled: true,
           },
         };
 
@@ -826,6 +833,7 @@ describe('GlobalConfigReducer', () => {
 
         expect(result.sync.syncInterval).toBe(300000);
         expect(result.sync.isManualSyncOnly).toBe(true);
+        expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
       });
     });
 
@@ -961,7 +969,7 @@ describe('GlobalConfigReducer', () => {
       expect('isEnableUserProfiles' in result.appFeatures).toBe(false);
     });
 
-    it('should update sync schedule settings for local actions', () => {
+    it('should update local-only sync settings for local actions', () => {
       const result = globalConfigReducer(
         initialGlobalConfigState,
         updateGlobalConfigSection({
@@ -969,12 +977,14 @@ describe('GlobalConfigReducer', () => {
           sectionCfg: {
             syncInterval: 600000,
             isManualSyncOnly: true,
+            isAutoConflictResolutionEnabled: false,
           },
         }),
       );
 
       expect(result.sync.syncInterval).toBe(600000);
       expect(result.sync.isManualSyncOnly).toBe(true);
+      expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
     });
 
     it('should preserve local-only sync settings for remote sync section updates', () => {
@@ -987,6 +997,7 @@ describe('GlobalConfigReducer', () => {
           isEncryptionEnabled: true,
           syncInterval: 300000,
           isManualSyncOnly: true,
+          isAutoConflictResolutionEnabled: false,
           isCompressionEnabled: false,
         },
       };
@@ -998,6 +1009,7 @@ describe('GlobalConfigReducer', () => {
           isEncryptionEnabled: false,
           syncInterval: 600000,
           isManualSyncOnly: false,
+          isAutoConflictResolutionEnabled: true,
           isCompressionEnabled: true,
         },
       });
@@ -1017,6 +1029,7 @@ describe('GlobalConfigReducer', () => {
       expect(result.sync.isEncryptionEnabled).toBe(true);
       expect(result.sync.syncInterval).toBe(300000);
       expect(result.sync.isManualSyncOnly).toBe(true);
+      expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
       expect(result.sync.isCompressionEnabled).toBe(true);
     });
 
@@ -1030,6 +1043,7 @@ describe('GlobalConfigReducer', () => {
         syncProvider: SyncProviderId.WebDAV,
         syncInterval: 300000,
         isManualSyncOnly: true,
+        isAutoConflictResolutionEnabled: false,
       };
       const remoteSync = {
         isEnabled: false,
@@ -1037,6 +1051,7 @@ describe('GlobalConfigReducer', () => {
         syncProvider: SyncProviderId.Dropbox,
         syncInterval: 60000,
         isManualSyncOnly: false,
+        isAutoConflictResolutionEnabled: true,
       };
       const oldState: GlobalConfigState = {
         ...initialGlobalConfigState,
@@ -1091,6 +1106,7 @@ describe('GlobalConfigReducer', () => {
           isEncryptionEnabled: true,
           syncInterval: 300000,
           isManualSyncOnly: true,
+          isAutoConflictResolutionEnabled: true,
         },
       });
       const ownReplayAction = {
@@ -1106,6 +1122,7 @@ describe('GlobalConfigReducer', () => {
       expect(result.sync.isEncryptionEnabled).toBe(true);
       expect(result.sync.syncInterval).toBe(300000);
       expect(result.sync.isManualSyncOnly).toBe(true);
+      expect(result.sync.isAutoConflictResolutionEnabled).toBe(true);
     });
 
     it('should update shared sync settings for remote sync section updates', () => {

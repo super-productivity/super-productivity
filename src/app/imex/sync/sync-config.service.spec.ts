@@ -87,6 +87,7 @@ describe('SyncConfigService', () => {
         syncProvider: SyncProviderId.WebDAV,
         syncInterval: 300000,
         isEncryptionEnabled: true,
+        isAutoConflictResolutionEnabled: false,
         isUseSplitSyncFiles: true,
         encryptKey: 'secret-key',
         webDav: {
@@ -105,6 +106,7 @@ describe('SyncConfigService', () => {
       expect(globalConfigService.updateSection).toHaveBeenCalledWith('sync', {
         isEnabled: true,
         isEncryptionEnabled: true,
+        isAutoConflictResolutionEnabled: false,
         isUseSplitSyncFiles: true,
         syncProvider: SyncProviderId.WebDAV,
         syncInterval: 300000,

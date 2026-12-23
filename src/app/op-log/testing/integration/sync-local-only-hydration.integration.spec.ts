@@ -85,6 +85,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
       isEncryptionEnabled: true,
       syncInterval: 300000,
       isManualSyncOnly: true,
+      isAutoConflictResolutionEnabled: false,
     });
 
     const result = composedReducer(
@@ -98,6 +99,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
     expect(result.sync.isEncryptionEnabled).toBe(true);
     expect(result.sync.syncInterval).toBe(300000);
     expect(result.sync.isManualSyncOnly).toBe(true);
+    expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
   });
 
   it("preserves this device's local-only settings against a foreign client op", () => {
@@ -110,6 +112,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
         isEncryptionEnabled: true,
         syncInterval: 300000,
         isManualSyncOnly: true,
+        isAutoConflictResolutionEnabled: false,
         isCompressionEnabled: false,
       },
     };
@@ -121,6 +124,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
       isEncryptionEnabled: false,
       syncInterval: 60000,
       isManualSyncOnly: false,
+      isAutoConflictResolutionEnabled: true,
       // genuinely shared key — must sync
       isCompressionEnabled: true,
     });
@@ -130,12 +134,13 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
       bulkApplyOperations({ operations: [foreignOp], localClientId: 'device-A' }),
     );
 
-    // Local-only device/schedule settings are preserved...
+    // Local-only device settings are preserved...
     expect(result.sync.syncProvider).toBe(SyncProviderId.WebDAV);
     expect(result.sync.isEnabled).toBe(true);
     expect(result.sync.isEncryptionEnabled).toBe(true);
     expect(result.sync.syncInterval).toBe(300000);
     expect(result.sync.isManualSyncOnly).toBe(true);
+    expect(result.sync.isAutoConflictResolutionEnabled).toBe(false);
     // ...while genuinely shared settings still sync.
     expect(result.sync.isCompressionEnabled).toBe(true);
   });
@@ -189,6 +194,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
         isEncryptionEnabled: true,
         syncInterval: 900000,
         isManualSyncOnly: true,
+        isAutoConflictResolutionEnabled: false,
         isCompressionEnabled: true,
       },
     };
@@ -201,6 +207,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
         isEncryptionEnabled: false,
         syncInterval: 300000,
         isManualSyncOnly: false,
+        isAutoConflictResolutionEnabled: false,
         isCompressionEnabled: false,
       },
     };
@@ -213,6 +220,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
         isEncryptionEnabled: false,
         syncInterval: 60000,
         isManualSyncOnly: false,
+        isAutoConflictResolutionEnabled: true,
         isCompressionEnabled: false,
       },
     };
@@ -222,6 +230,7 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
     };
     delete wireSync['syncInterval'];
     delete wireSync['isManualSyncOnly'];
+    delete wireSync['isAutoConflictResolutionEnabled'];
     const wireConfig = {
       ...winningConfig,
       sync: wireSync,
@@ -247,9 +256,11 @@ describe('Sync local-only settings — hydration replay integration (#8077)', ()
     expect(clientAResult.sync.syncProvider).toBe(SyncProviderId.WebDAV);
     expect(clientAResult.sync.syncInterval).toBe(900000);
     expect(clientAResult.sync.isManualSyncOnly).toBe(true);
+    expect(clientAResult.sync.isAutoConflictResolutionEnabled).toBe(false);
     expect(clientBResult.sync.syncProvider).toBe(SyncProviderId.Dropbox);
     expect(clientBResult.sync.syncInterval).toBe(60000);
     expect(clientBResult.sync.isManualSyncOnly).toBe(false);
+    expect(clientBResult.sync.isAutoConflictResolutionEnabled).toBe(true);
     expect({
       misc: clientBResult.misc,
       isCompressionEnabled: clientBResult.sync.isCompressionEnabled,

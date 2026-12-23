@@ -157,6 +157,15 @@ export class UnsupportedMultiEntityConflictError extends Error {
   }
 }
 
+/** A conflict was found while this device is configured to require a manual choice. */
+export class ManualConflictResolutionRequiredError extends Error {
+  override name = 'ManualConflictResolutionRequiredError';
+
+  constructor() {
+    super('Manual conflict resolution is enabled on this device.');
+  }
+}
+
 /**
  * The file-sync target changed (provider switch, account switch behind the same
  * provider id, or an identity-affecting config/folder change) while a file

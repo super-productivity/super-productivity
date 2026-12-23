@@ -118,6 +118,8 @@ export class SyncHydrationService {
         syncProvider: currentSyncConfig.syncProvider,
         syncInterval: currentSyncConfig.syncInterval,
         isManualSyncOnly: currentSyncConfig.isManualSyncOnly,
+        isAutoConflictResolutionEnabled:
+          currentSyncConfig.isAutoConflictResolutionEnabled,
       };
 
       const typedDownloadedData = downloadedMainModelData as
