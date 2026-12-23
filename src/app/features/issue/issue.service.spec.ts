@@ -838,6 +838,37 @@ describe('IssueService', () => {
       expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
     });
 
+    it('attaches the child of a sub-task, and its own children, to the root task', async () => {
+      // parent-uid is itself a sub-task: only one nesting level exists (#7307)
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.callFake(
+        async (id: string) =>
+          id === 'parent-uid'
+            ? {
+                task: createMockTask({ id: 'parent-task-id', parentId: 'root-task-id' }),
+                subTasks: null,
+                isFromArchive: false,
+              }
+            : null,
+      );
+      taskServiceSpy.addSubTaskTo.and.returnValue('sub-id');
+      (caldavServiceMock as any).getSubTasks = jasmine
+        .createSpy('getSubTasks')
+        .and.resolveTo([{ id: 'grandchild-uid', title: 'Grandchild' }]);
+
+      await service.addTaskFromIssue({
+        issueDataReduced: caldavIssue as any,
+        issueProviderId: 'caldav-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+
+      const calls = taskServiceSpy.addSubTaskTo.calls.allArgs();
+      expect(calls.map(([parentId, task]) => [parentId, task?.issueId])).toEqual([
+        ['root-task-id', 'child-uid'],
+        ['root-task-id', 'grandchild-uid'],
+      ]);
+      expect(taskServiceSpy.add).not.toHaveBeenCalled();
+    });
+
     it('should call addSubTaskTo once per child even when provider returns duplicates', async () => {
       taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
       taskServiceSpy.add.and.returnValue('parent-task-id');
