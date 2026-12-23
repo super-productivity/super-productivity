@@ -116,7 +116,9 @@ export class ShortSyntaxEffects {
           }),
         ),
       ),
-      mergeMap(([{ task, originalAction }, tags, projects, defaultProjectId]) => {
+      // One by one: a title with a date takes longer to parse, and pasted lines
+      // have to arrive in their order.
+      concatMap(([{ task, originalAction }, tags, projects, defaultProjectId]) => {
         // Guard: task may have been archived/deleted while the effect was in flight
         // (e.g., a concurrent sync applied a moveToArchive op). Skip processing
         // to prevent "Cannot read properties of undefined" errors.

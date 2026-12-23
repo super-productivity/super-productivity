@@ -172,9 +172,10 @@ for (const placement of ['top', 'bottom'] as const) {
     }
     await page.locator('add-task-bar.global .main-input').evaluate((element, project) => {
       const clipboardData = new DataTransfer();
+      // a line without a date is parsed faster, but must not overtake the others
       clipboardData.setData(
         'text/plain',
-        ['One', 'Two', 'Three'].map((t) => `- ${t} +${project} @tomorrow`).join('\n'),
+        `- One +${project} @tomorrow\n- Two +${project}\n- Three +${project} @tomorrow`,
       );
       element.dispatchEvent(
         new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
@@ -191,7 +192,9 @@ for (const placement of ['top', 'bottom'] as const) {
         ids.map((id) => tasks.entities[id].title),
       );
     };
-    const pasted = ['One', 'Two', 'Three'];
-    await expect.poll(lists).toEqual([pasted, pasted]);
+    await expect.poll(lists).toEqual([
+      ['One', 'Two', 'Three'],
+      ['One', 'Three'],
+    ]);
   });
 }
