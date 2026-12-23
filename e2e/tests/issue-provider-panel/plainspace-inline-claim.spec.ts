@@ -161,7 +161,7 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   const localId = await myTask.getAttribute('data-task-id');
   const detailPanel = page.locator('task-detail-panel');
   const closeDetailPanel = page.getByRole('button', {
-    name: 'Close right panel or drag to resize',
+    name: 'Close panel or drag to resize',
   });
   const notes = detailPanel.locator('inline-markdown');
   // The time row shows "spent / estimate" with no dedicated class any more.

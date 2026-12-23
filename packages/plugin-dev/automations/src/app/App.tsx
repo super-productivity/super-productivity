@@ -1,4 +1,5 @@
 import { createSignal, onMount } from 'solid-js';
+import type { PluginAPI as PluginAPIType } from '@super-productivity/plugin-api';
 import './App.css';
 import { RuleList } from './components/RuleList';
 import { RuleEditor } from './components/RuleEditor';
@@ -6,6 +7,8 @@ import { AutomationRule } from '../types';
 import { exportRules } from '../utils/export-rules';
 import { sendMessage } from '../utils/messaging';
 import { validateRule } from '../utils/rule-validator';
+
+declare const PluginAPI: PluginAPIType;
 
 function App() {
   const [isLoading, setIsLoading] = createSignal(true);
@@ -35,6 +38,9 @@ function App() {
   };
 
   onMount(async () => {
+    // Rules can change on another device while this page is open. The editor works on
+    // its own copy, so refreshing the list leaves an open draft alone.
+    PluginAPI.registerHook(PluginAPI.Hooks.PERSISTED_DATA_CHANGED, fetchRules);
     await Promise.all([fetchRules(), fetchData()]);
     setIsLoading(false);
   });

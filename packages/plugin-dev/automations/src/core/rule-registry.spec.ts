@@ -11,7 +11,12 @@ describe('RuleRegistry', () => {
 
   beforeEach(() => {
     loadSyncedDataMock = vi.fn<PluginAPI['loadSyncedData']>().mockResolvedValue(null);
-    persistDataSyncedMock = vi.fn<PluginAPI['persistDataSynced']>().mockResolvedValue();
+    // Like the host: a load returns what was saved last. Every mutation loads first.
+    persistDataSyncedMock = vi
+      .fn<PluginAPI['persistDataSynced']>()
+      .mockImplementation(async (data) => {
+        loadSyncedDataMock.mockResolvedValue(data);
+      });
     mockPlugin = {
       loadSyncedData: loadSyncedDataMock,
       persistDataSynced: persistDataSyncedMock,
@@ -327,9 +332,7 @@ describe('RuleRegistry', () => {
       id: 'saved',
       name: 'Saved rule',
     };
-    persistDataSyncedMock
-      .mockRejectedValueOnce(new Error('Temporary persistence failure'))
-      .mockResolvedValueOnce();
+    persistDataSyncedMock.mockRejectedValueOnce(new Error('Temporary persistence failure'));
     registry = new RuleRegistry(mockPlugin);
 
     await expect(registry.addOrUpdateRule(failedRule)).rejects.toThrow(
@@ -361,14 +364,12 @@ describe('RuleRegistry', () => {
       name: 'Second rule',
     };
     let resolveFirstPersist: () => void = () => undefined;
-    persistDataSyncedMock
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstPersist = resolve;
-          }),
-      )
-      .mockResolvedValueOnce();
+    persistDataSyncedMock.mockImplementationOnce(async (data) => {
+      await new Promise<void>((resolve) => {
+        resolveFirstPersist = resolve;
+      });
+      loadSyncedDataMock.mockResolvedValue(data);
+    });
     registry = new RuleRegistry(mockPlugin);
 
     const firstMutation = registry.addOrUpdateRule(firstRule);
@@ -618,5 +619,92 @@ describe('RuleRegistry', () => {
     const enabledRules = await registry.getEnabledRules();
     expect(enabledRules).toHaveLength(1);
     expect(enabledRules[0].id).toBe('r1');
+  });
+
+  describe('reload', () => {
+    const ruleA: AutomationRule = {
+      id: 'a',
+      name: 'A',
+      isEnabled: true,
+      trigger: { type: 'taskCompleted' },
+      conditions: [],
+      actions: [],
+    };
+    const ruleB: AutomationRule = { ...ruleA, id: 'b', name: 'B' };
+
+    const persistedRules = (): unknown =>
+      JSON.parse(persistDataSyncedMock.mock.calls.at(-1)?.[0] ?? 'null');
+
+    const startWithRuleA = async (): Promise<void> => {
+      loadSyncedDataMock.mockResolvedValue(JSON.stringify([ruleA]));
+      registry = new RuleRegistry(mockPlugin);
+      await registry.getRules();
+    };
+
+    it('runs rules synced from another device', async () => {
+      await startWithRuleA();
+
+      loadSyncedDataMock.mockResolvedValue(JSON.stringify([ruleA, ruleB]));
+      await registry.reload();
+
+      expect(await registry.getRules()).toEqual([ruleA, ruleB]);
+    });
+
+    it('keeps rules that arrived without a reload when toggling a rule', async () => {
+      await startWithRuleA();
+
+      loadSyncedDataMock.mockResolvedValue(JSON.stringify([ruleA, ruleB]));
+      await registry.toggleRuleStatus('a', false);
+
+      expect(persistedRules()).toEqual([{ ...ruleA, isEnabled: false }, ruleB]);
+      expect(await registry.getRules()).toEqual([{ ...ruleA, isEnabled: false }, ruleB]);
+    });
+
+    it('does not bring back a rule that another device deleted', async () => {
+      await startWithRuleA();
+
+      loadSyncedDataMock.mockResolvedValue(JSON.stringify([ruleB]));
+      await registry.toggleRuleStatus('a', false);
+
+      expect(persistDataSyncedMock).not.toHaveBeenCalled();
+      expect(await registry.getRules()).toEqual([ruleB]);
+    });
+
+    it('reads the synced rules only after a running save has finished', async () => {
+      await startWithRuleA();
+
+      let finishSave: () => void = () => undefined;
+      persistDataSyncedMock.mockImplementationOnce(async (data) => {
+        await new Promise<void>((resolve) => (finishSave = resolve));
+        loadSyncedDataMock.mockResolvedValue(data);
+      });
+      const save = registry.addOrUpdateRule(ruleB);
+      await vi.waitFor(() => expect(persistDataSyncedMock).toHaveBeenCalledTimes(1));
+      const loadsBeforeReload = loadSyncedDataMock.mock.calls.length;
+      const reload = registry.reload();
+      await Promise.resolve();
+      expect(loadSyncedDataMock).toHaveBeenCalledTimes(loadsBeforeReload);
+
+      finishSave();
+      await Promise.all([save, reload]);
+
+      expect(await registry.getRules()).toEqual([ruleA, ruleB]);
+    });
+
+    it('keeps the running rules but refuses to save while loading fails', async () => {
+      await startWithRuleA();
+
+      loadSyncedDataMock.mockRejectedValue(new Error('Temporary load failure'));
+      await registry.reload();
+      expect(await registry.getRules()).toEqual([ruleA]);
+      await expect(registry.toggleRuleStatus('a', false)).rejects.toThrow(
+        'Automation rules failed to initialize',
+      );
+      expect(persistDataSyncedMock).not.toHaveBeenCalled();
+
+      loadSyncedDataMock.mockResolvedValue(JSON.stringify([ruleA, ruleB]));
+      await registry.toggleRuleStatus('a', false);
+      expect(persistedRules()).toEqual([{ ...ruleA, isEnabled: false }, ruleB]);
+    });
   });
 });

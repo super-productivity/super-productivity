@@ -25,6 +25,7 @@ import {
   updateSimpleCounterOrder,
 } from '../../../../features/simple-counter/store/simple-counter.actions';
 import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
+import { addSubTask } from '../../../../features/tasks/store/task.actions';
 import {
   syncTimeSpent,
   syncTimeTracking,
@@ -37,6 +38,11 @@ import { BackupService } from '../../../backup/backup.service';
 import { OperationLogSyncService } from '../../../sync/operation-log-sync.service';
 import { OperationLogStoreService } from '../../../persistence/operation-log-store.service';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
+import {
+  getNestTarget,
+  NestLinkTask,
+  nestedChildrenOf,
+} from '../../../../util/nested-task';
 import { moveItemInArray } from '../../../../util/move-item-in-array';
 import { SyncFuzzHarness } from './sync-fuzz-harness';
 
@@ -67,6 +73,12 @@ export type Intent =
   // A second project and task moves (MOVE_WEIGHTS and MOVE_SETUP only):
   | ['addProject', string]
   | ['moveTask', string, string]
+  // Subtask families and nesting (NEST_WEIGHTS and NEST_SETUP only). A
+  // subtask is added under its stored parent, optionally linked to a middle
+  // task (the last element, or null):
+  | ['addSubTask', string, string, string | null]
+  | ['nestTask', string, string]
+  | ['unnestTask', string]
   // State replacements (REPLACEMENT_WEIGHTS only):
   | ['forceUpload']
   | ['exportBackup', string]
@@ -163,6 +175,30 @@ const newTask = (id: string): Task => ({
   projectId: INBOX,
   created: Date.now(),
 });
+
+/**
+ * Whether `child` (a subtask, or one about to be added) may link to `middleId`
+ * so that the link is honored on this device: a stored sibling without a
+ * link of its own, and `child` must have no nested children itself, since
+ * nesting stops at three levels (the Phase 1b indent and add rules).
+ */
+const canNestUnder = (
+  view: DeviceView,
+  child: Pick<Task, 'id' | 'parentId'>,
+  middleId: string,
+): boolean => {
+  const entities: Record<string, NestLinkTask> = Object.fromEntries(
+    view.tasks.map((t) => [t.id, t]),
+  );
+  const linked: NestLinkTask = { ...child, nestedUnderId: middleId };
+  return (
+    getNestTarget(linked, { ...entities, [child.id]: linked }) === middleId &&
+    nestedChildrenOf(child.id, entities).length === 0
+  );
+};
+
+const isNested = (view: DeviceView, t: Task): boolean =>
+  !!getNestTarget(t, Object.fromEntries(view.tasks.map((x) => [x.id, x])));
 
 const noteList = (view: DeviceView, ctx: 'P' | 'T'): string[] =>
   ctx === 'P' ? view.projectNoteIds : view.todayNoteIds;
@@ -262,6 +298,64 @@ export const executeIntent = async (
       );
       return [{ entity: `task:${id}`, field: 'projectId', value: targetProjectId }];
     }
+    case 'addSubTask': {
+      // TaskService.addSubTaskTo, from a task's "add subtask" entry or, with
+      // a middle task, Phase 1b's "add subtask" on a level-2 row. A FIRST
+      // subtask only under a parent without time or estimate: the reducer
+      // moves those onto it, which the time oracle would read as lost on the
+      // parent. TaskInternalEffects.setDefaultEstimateIfNonGiven$ writes
+      // nothing at the default config (defaultEstimateSubTasks 0).
+      const [, id, parentId, middleId] = intent;
+      const parent = task(parentId);
+      if (task(id) || !parent || parent.parentId) return undefined;
+      const hasTime = Object.keys(parent.timeSpentOnDay ?? {}).length > 0;
+      if (!parent.subTaskIds.length && (hasTime || parent.timeEstimate)) {
+        return undefined;
+      }
+      if (middleId && !canNestUnder(view, { id, parentId }, middleId)) return undefined;
+      await run(
+        addSubTask({
+          task: {
+            ...newTask(id),
+            projectId: parent.projectId,
+            ...(middleId ? { nestedUnderId: middleId } : {}),
+          },
+          parentId,
+        }),
+      );
+      return [
+        { entity: `task:${id}`, field: 'title', value: id },
+        ...(middleId
+          ? [{ entity: `task:${id}`, field: 'nestedUnderId', value: middleId }]
+          : []),
+      ];
+    }
+    case 'nestTask': {
+      // Phase 1b's indent of a level-2 row: one updateTask on the subtask
+      // (plan §6.2). A nested row has nowhere to go: moving it to another
+      // middle task is a drag across levels, Phase 2.
+      const [, id, middleId] = intent;
+      const t = task(id);
+      if (!t?.parentId || isNested(view, t)) return undefined;
+      if (!canNestUnder(view, t, middleId)) return undefined;
+      await run(
+        TaskSharedActions.updateTask({
+          task: { id, changes: { nestedUnderId: middleId } },
+        }),
+      );
+      return [{ entity: `task:${id}`, field: 'nestedUnderId', value: middleId }];
+    }
+    case 'unnestTask': {
+      // Phase 1b's outdent, offered on a nested row: null, not undefined,
+      // which JSON drops and so would clear nothing on other devices.
+      const [, id] = intent;
+      const t = task(id);
+      if (!t || !isNested(view, t)) return undefined;
+      await run(
+        TaskSharedActions.updateTask({ task: { id, changes: { nestedUnderId: null } } }),
+      );
+      return [{ entity: `task:${id}`, field: 'nestedUnderId', value: null }];
+    }
     case 'renameTask': {
       const [, id, title] = intent;
       if (!task(id)) return undefined;
@@ -288,7 +382,8 @@ export const executeIntent = async (
     case 'track': {
       const [, id, duration] = intent;
       const t = task(id);
-      if (!t) return undefined;
+      // Play on a parent starts its first open subtask instead.
+      if (!t || t.subTaskIds.length) return undefined;
       const writes: FuzzWrite[] = [];
       // Starting and tracking a task, as the app does it:
       // - setCurrentTask reopens a done task: TaskInternalEffects
@@ -296,10 +391,9 @@ export const executeIntent = async (
       //   any tick (#9904);
       // - it also plans an unscheduled task for today
       //   (planStartedTaskForToday$, on by default via
-      //   isAutoAddWorkedOnToToday). Its Today-membership and parent checks
-      //   never skip a task here: membership comes from dueDay/dueWithTime,
-      //   and there are no subtasks. The tick's autoAddTodayTagOnTracking
-      //   then finds the task planned;
+      //   isAutoAddWorkedOnToToday), unless its parent is in Today: Today
+      //   membership comes from dueDay (the fuzz sets no dueWithTime). The
+      //   tick's autoAddTodayTagOnTracking then finds the task planned;
       // - TaskService's tick and _flushAccumulatedTimeSpent: the local add
       //   (not an op, so its place in the batch changes no op), then the
       //   persistent task delta and the touched contexts' session data.
@@ -323,12 +417,16 @@ export const executeIntent = async (
           isFromTrackingReminder: false,
         }),
       );
-      if (!t.dueDay && typeof t.dueWithTime !== 'number') {
+      const isParentInToday = !!t.parentId && task(t.parentId)?.dueDay === day;
+      if (!t.dueDay && typeof t.dueWithTime !== 'number' && !isParentInToday) {
         await run(
           TaskSharedActions.planTasksForToday({
             taskIds: [id],
             today: day,
             startOfNextDayDiffMs: 0,
+            // Top-level tasks leave it out, so the other mixes' ops stay as
+            // they were.
+            ...(t.parentId ? { parentTaskMap: { [id]: t.parentId } } : {}),
           }),
         );
         writes.push({
@@ -355,16 +453,28 @@ export const executeIntent = async (
       return writes;
     }
     case 'deleteTask': {
+      // Left out: a parent, whose delete takes its subtasks along (the ledger
+      // keys an intent by one entity), and a parent's last subtask, whose
+      // delete copies its time onto the parent (removeTaskFromParentSideEffects).
       const [, id] = intent;
       const t = task(id);
-      if (!t || t.parentId) return undefined;
-      await run(TaskSharedActions.deleteTask({ task: { ...t, subTasks: [] } }));
+      if (!t || t.subTaskIds.length) return undefined;
+      const parent = t.parentId ? task(t.parentId) : undefined;
+      if (parent?.subTaskIds.length === 1) return undefined;
+      await run(
+        TaskSharedActions.deleteTask({
+          task: { ...t, subTasks: [] },
+          hadSiblings: !!parent && parent.subTaskIds.length > 1,
+        }),
+      );
       return [];
     }
     case 'archiveTask': {
       const [, id] = intent;
       const t = task(id);
-      if (!t || !t.isDone || t.parentId) return undefined;
+      // Done subtasks go to the archive with their parent; a parent is left
+      // out, as for deleteTask.
+      if (!t || !t.isDone || t.parentId || t.subTaskIds.length) return undefined;
       // TaskArchiveOrchestratorService.moveToArchive: persist to the archive
       // first (the local ArchiveOperationHandler skips moveToArchive), then dispatch.
       const tasks = [{ ...t, subTasks: [] }];
@@ -643,6 +753,31 @@ export const generateIntent = (
         break;
       case 'addProject':
         break;
+      // Like moveTask's target, these draw only when their kind is rolled.
+      case 'addSubTask': {
+        const parent = pick(view.tasks.filter((x) => x.subTaskIds.length));
+        if (!parent) break;
+        const id = nextId('s');
+        const child = { id, parentId: parent.id };
+        const middle =
+          random() < 0.5
+            ? pick(parent.subTaskIds.filter((m) => canNestUnder(view, child, m)))
+            : undefined;
+        return ['addSubTask', id, parent.id, middle ?? null];
+      }
+      case 'nestTask':
+        if (t?.parentId && !isNested(view, t)) {
+          const middle = pick(
+            view.tasks.filter((m) => canNestUnder(view, t, m.id)).map((m) => m.id),
+          );
+          if (middle) return ['nestTask', t.id, middle];
+        }
+        break;
+      case 'unnestTask': {
+        const nested = pick(view.tasks.filter((x) => isNested(view, x)));
+        if (nested) return ['unnestTask', nested.id];
+        break;
+      }
       case 'addHabit':
         return ['addHabit', nextId('h')];
       case 'editHabit':
@@ -695,6 +830,44 @@ export const SETUP_INTENTS: Intent[] = [
 export const MOVE_SETUP: Intent[] = [
   ['addProject', 'p1'],
   ['addProject', 'p2'],
+];
+
+/**
+ * Two subtask families, which device A creates after SETUP_INTENTS, only in a
+ * run that nests (a generated NEST_WEIGHTS run, or a trace with a nesting
+ * step), as MOVE_SETUP: t1 (in Today) holds s1, s2 and s3, with s3 nested
+ * under s1; t3 holds s4 and s5.
+ */
+export const NEST_SETUP: Intent[] = [
+  ['addSubTask', 's1', 't1', null],
+  ['addSubTask', 's2', 't1', null],
+  ['addSubTask', 's3', 't1', 's1'],
+  ['addSubTask', 's4', 't3', null],
+  ['addSubTask', 's5', 't3', null],
+];
+
+/** The intents that only a nesting run has (see NEST_SETUP). */
+export const NEST_INTENTS: ReadonlySet<Intent[0]> = new Set([
+  'addSubTask',
+  'nestTask',
+  'unnestTask',
+]);
+
+/**
+ * Nesting, unnesting and adding subtasks crossing task edits, tracking and
+ * subtask deletes in the NEST_SETUP families (plan §10: nest and unnest
+ * intents on seeded subtask families). A separate mix, so seeds of the other
+ * mixes keep their traces.
+ */
+export const NEST_WEIGHTS: IntentWeights = [
+  ['renameTask', 3],
+  ['editTaskNotes', 1],
+  ['track', 3],
+  ['doneTask', 1],
+  ['deleteTask', 1],
+  ['addSubTask', 1],
+  ['nestTask', 4],
+  ['unnestTask', 3],
 ];
 
 /**

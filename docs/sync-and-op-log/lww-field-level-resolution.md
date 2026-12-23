@@ -358,14 +358,19 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      the older day. `reissueCrossedPendingReorders` does not cover this: it compares
      order arrays and only looks at pending ops, while the plan here may be
      uploaded already. Re-declaring the op would make released clients lose a
-     rename beside it, and a conflict row carries the whole task. These
-     stay open: two planner ops; a timed schedule, an unschedule or short syntax
-     with a day against a planner op; `moveBeforeTask` (a drag in the week
-     schedule), whose payload names a task instead of a day; a plan for today that
-     a conflict row carries because the tracking device and any other one also
-     edited the same field (e.g. both renamed the task); and a row or a delete
-     that leaves the task in an old day's `planner.days` list. The newest plan wins
-     also when it is automatic, be it from tracking or from the start of a new day.
+     rename beside it, and a conflict row carries the whole task. An appointment
+     and a cleared plan also declare `TASK` and are written again the same way
+     (#12634), the appointment with the reminder the task had before the
+     download. These stay open there: two planner ops; short syntax with a day
+     against a planner op, which also carries a title, a project and tags;
+     `moveBeforeTask` (a drag in the week schedule), whose payload names a task
+     instead of a day; a plan that a conflict row carries because two devices
+     also edited the same field (e.g. both renamed the task, or one set a time
+     and a third cleared it); a time the task got shortly before a plan for
+     today, which the plan written again does not carry; and a row or a delete
+     that leaves the task in an old day's `planner.days` list. The newest plan
+     wins also when it is automatic, be it from tracking or from the start of a
+     new day, or a snoozed reminder, which sends the time of the task again.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -652,8 +657,15 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
 - **Server order of remote winners (#10423):** an incoming nonconflicting op
   that a remote winner of the same entity causally dominates reached the
   server first, so it is persisted and applied before that winner
-  (`orderIncomingPrefix`). A winner beside a local win of its entity keeps
-  its place after the local win, which it must override on replay.
+  (`orderIncomingPrefix`). A planner op counts as an op of its task there:
+  otherwise a plan was applied after the same device's later clear or
+  appointment when that one won a conflict, and the old day came back
+  (#12634). A subtask that is deleted, moved or converted counts as a write of
+  the parent it leaves: otherwise the delete of a parent's last subtask was
+  applied before the ops that emptied the parent, and its time was lost
+  (#12666). A winner also stays behind the earlier winners it dominates. A
+  winner beside a local win that declares its entity keeps its place after the
+  local win, which it must override on replay.
 - **A winner that also tracks time:** a remote `syncTimeSpent` refuses the
   patch only where it reaches the conflict. Beside a readable local side it is
   disjoint, so detection drops it (`isCommutingTimeDeltaCrossing`) and the

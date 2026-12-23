@@ -138,6 +138,13 @@ Releases are immutable once published: GitHub rejects later asset uploads, so a
 missing asset can only ship in a new version (v19.3.1 lost its universal DMG and
 `latest-mac.yml` this way, leaving DMG users on 19.3.0).
 
+Windows installations update themselves from the published release
+([`electron/self-update.ts`](../electron/self-update.ts)): the `vX.Y.Z` tag and the
+asset `Super-Productivity-Setup.exe`, signed as `CN=SignPath Foundation`, are what
+released versions look for. If one of these changes, released versions send their
+users to the download page. [`windows-self-update.yml`](../.github/workflows/windows-self-update.yml)
+updates an installed build of a branch to the newest published release.
+
 ## What publishing the GitHub release triggers
 
 For a non-prerelease release, publishing the draft starts:

@@ -188,6 +188,20 @@ describe('CalendarEventActionsService', () => {
     );
   });
 
+  it('keeps past days blocked for calendar events (#12434)', async () => {
+    const today = new Date(2026, 2, 20);
+    spyOn(TestBed.inject(DateService), 'getLogicalTodayDate').and.returnValue(today);
+    matDialog.open.and.returnValue({
+      afterClosed: () => of(false),
+    } as never);
+
+    await service.reschedule(createCalendarEvent());
+
+    expect(matDialog.open.calls.mostRecent().args[1]?.data).toEqual(
+      jasmine.objectContaining({ minDate: today }),
+    );
+  });
+
   // With the day starting at 04:00, an event at 02:00 on the 21st belongs to
   // logical day 20; the dialog shows that day, and saving it unchanged must
   // keep the event where it is (#12012)

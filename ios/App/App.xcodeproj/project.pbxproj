@@ -48,6 +48,7 @@
 		DD10CA0000000000000000B2 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A1 /* Localizable.strings */; };
 		DD10CA0000000000000000B3 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A3 /* WidgetPresentation.swift */; };
 		DD10CA0000000000000000B4 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A3 /* WidgetPresentation.swift */; };
+		DD1A9C0000000000000000B1 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -121,6 +122,7 @@
 		DDC0DE0000000000000000A2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DD10CA0000000000000000A2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		DD10CA0000000000000000A3 /* WidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPresentation.swift; sourceTree = "<group>"; };
+		DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -207,6 +209,7 @@
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
@@ -348,6 +351,33 @@
 			knownRegions = (
 				en,
 				Base,
+				ar,
+				cs,
+				de,
+				es,
+				fa,
+				fi,
+				fr,
+				he,
+				hr,
+				id,
+				it,
+				ja,
+				ko,
+				nb,
+				nl,
+				pl,
+				"pt-BR",
+				"pt-PT",
+				ro,
+				ru,
+				sk,
+				sv,
+				tr,
+				uk,
+				vi,
+				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -372,6 +402,7 @@
 			files = (
 				DDC0DE0000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+				DD1A9C0000000000000000B1 /* InfoPlist.xcstrings in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,

@@ -1,6 +1,5 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
-import { getWontDoChanges } from './util/is-wont-do-task';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
@@ -28,13 +27,14 @@ import {
   toPersistableRemindOption,
 } from '../planner/dialog-schedule-task/task-reminder-options.const';
 import { DialogDeadlineComponent } from './dialog-deadline/dialog-deadline.component';
+import { getWontDoChanges } from './util/is-wont-do-task';
 import { T } from '../../t.const';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { isValidSplitTime } from '../../util/is-valid-split-time';
 import { combineDateAndTime } from '../../util/combine-date-and-time';
 import { getRepeatDueWithTime } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { truncate } from '../../util/truncate';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from './util/remind-option-to-milliseconds';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
 import { playDoneSound } from './util/play-done-sound';
 import {
@@ -49,6 +49,7 @@ import {
   dedupeByRepeatCfg,
   dedupeSubtasksOfSelectedParents,
   orderForMarkDone,
+  orderForWontDo,
   resolveDoneIntent,
   resolveTagIntent,
   splitParentOnly,
@@ -61,6 +62,7 @@ import { ADD_TASK_INLINE_BTN_SELECTOR } from '../planner/add-task-inline/add-tas
 import { TASK_CARD_LIST_ADD_BTN_SELECTOR } from './task-card-list.token';
 import { getNextPlannerAddButton } from '../planner/get-next-planner-add-button';
 import { IssueSyncStateService } from '../issue/two-way-sync/issue-sync-state.service';
+import { getProjectDisplayTitle } from '../../util/get-project-display-title.util';
 
 interface DateTimePick {
   date: Date | null;
@@ -159,7 +161,7 @@ export class TaskBulkActionService {
 
   /** Finishes the undone tasks as "won't do", like the single-task menu entry. */
   async markWontDo(): Promise<void> {
-    const tasks = orderForMarkDone(
+    const tasks = orderForWontDo(
       this._resolveInVisualOrder().filter((t) => !t.isDone),
       this._taskService.currentTaskId(),
     );
@@ -329,7 +331,11 @@ export class TaskBulkActionService {
         'MOVED_TO_PROJECT',
         movedCount,
         skippedSubtasks.length,
-        { projectTitle: project?.title ?? '' },
+        {
+          projectTitle: project
+            ? getProjectDisplayTitle(project, this._translateService)
+            : '',
+        },
         'forward',
       );
     }
@@ -417,7 +423,12 @@ export class TaskBulkActionService {
     await this.scheduleFor(result as DateTimePick, tasks);
   }
 
-  async scheduleFor(pick: DateTimePick, tasksArg?: Task[]): Promise<void> {
+  /** `isIndirectDateChange`: a board move, not a date the user picked. */
+  async scheduleFor(
+    pick: DateTimePick,
+    tasksArg?: Task[],
+    isIndirectDateChange: boolean = false,
+  ): Promise<void> {
     const tasks = tasksArg ?? this._resolveInVisualOrder().filter((t) => !t.isDone);
     if (!pick.date || !tasks.length) {
       return;
@@ -449,6 +460,7 @@ export class TaskBulkActionService {
             timedDue,
             task.repeatCfgId ? toPersistableRemindOption(remindOption) : remindOption,
             false,
+            isIndirectDateChange,
           );
           applied++;
         } else if (
@@ -467,6 +479,7 @@ export class TaskBulkActionService {
             due.getTime(),
             defaultRemindOption,
             false,
+            isIndirectDateChange,
           );
           applied++;
         } else if (day === todayStr) {
@@ -475,7 +488,12 @@ export class TaskBulkActionService {
           todayIds.push(task.id);
         } else if (task.dueDay !== day) {
           this._store.dispatch(
-            PlannerActions.planTaskForDay({ task, day, isShowSnack: false }),
+            PlannerActions.planTaskForDay({
+              task,
+              day,
+              isShowSnack: false,
+              ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
+            }),
           );
           applied++;
         }
@@ -593,7 +611,7 @@ export class TaskBulkActionService {
             deadlineWithTime,
             deadlineRemindAt:
               pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
-                ? remindOptionToMilliseconds(deadlineWithTime, pick.remindOption)
+                ? getRemindAtForPickedTime(deadlineWithTime, pick.remindOption)
                 : undefined,
           }
         : { deadlineDay: getDbDateStr(pick.date) };

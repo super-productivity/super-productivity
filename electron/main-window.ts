@@ -14,6 +14,8 @@ import * as path from 'path';
 import { pathToFileURL } from 'node:url';
 import { IPC } from './shared-with-frontend/ipc-events.const';
 import { isExternalUrlSchemeAllowed } from './shared-with-frontend/is-external-url-allowed';
+import { isOpenTaskUrl } from './shared-with-frontend/open-task-url';
+import { processProtocolUrl } from './protocol-handler';
 import { isLocalFileUrl, openLocalPath } from './open-url';
 import { getApiUserAgent, isGitLabApiUrl, isJiraApiUrl } from './api-user-agent';
 import { readFileSync, watch } from 'fs';
@@ -173,9 +175,12 @@ export const createWindow = async ({
     Menu.setApplicationMenu(null);
   }
 
+  // A new window's size: capped here, as only macOS shrinks a window that is
+  // larger than the screen.
+  const { workAreaSize } = screen.getPrimaryDisplay();
   const mainWindowState = windowStateKeeper({
-    defaultWidth: 800,
-    defaultHeight: 800,
+    defaultWidth: Math.min(1200, workAreaSize.width),
+    defaultHeight: Math.min(800, workAreaSize.height),
     // maximize() shows a hidden window, so a start-minimized launch must not
     // restore it here. showOrFocus() re-maximizes on first show.
     maximize: !isStartMinimized,
@@ -671,6 +676,12 @@ function initWinEventListeners(app: Electron.App): void {
     // See openLocalPath / issue #8695.
     if (isLocalFileUrl(url)) {
       openLocalPath(url);
+      return;
+    }
+    // Our own task links never leave the app, see OPEN_EXTERNAL in
+    // ipc-handlers/system.ts.
+    if (isOpenTaskUrl(url)) {
+      processProtocolUrl(url, mainWin);
       return;
     }
     // needed for mac; especially for jira urls we might have a host like this www.host.de//

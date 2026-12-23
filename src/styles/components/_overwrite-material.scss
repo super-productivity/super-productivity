@@ -654,7 +654,8 @@ mat-icon,
 
 body.isMaterialSymbolsLoaded .mat-icon,
 body.isMaterialSymbolsLoaded mat-icon {
-  visibility: visible;
+  // Not `visible`: that also shows the icons of a hidden button.
+  visibility: inherit;
 }
 
 .mat-icon.mat-icon {
@@ -861,13 +862,13 @@ body.isVerticalActionBar .cdk-overlay-pane.mat-mdc-tooltip-panel {
     pointer-events: auto;
     transition: margin var(--transition-duration-s);
   }
-  body.hasMobileBottomNav.isAddTaskBarOpen mat-snack-bar-container {
-    margin-bottom: calc(
-      var(--bottom-nav-height) + var(--bottom-nav-safe-area) +
-        var(--bottom-nav-extra-offset) + 48px
-    ) !important;
-    pointer-events: auto;
-  }
+}
+
+// With touch, the floating add task bar is at the bottom, with messages above it
+body.isTouchPrimary.isAddTaskBarOpen mat-snack-bar-container {
+  margin-bottom: calc(
+    var(--add-task-bar-height) + var(--safe-area-bottom) + var(--s3)
+  ) !important;
 }
 
 .mat-expansion-panel-header {

@@ -37,7 +37,7 @@ export interface HintStepConfig {
   /** Gesture icon shown before the message */
   icon?: string;
   /** Keyboard shortcut shown as "or press …" (never on touch) */
-  shortcut?: 'addNewTask' | 'togglePlay';
+  shortcut?: 'togglePlay';
   /** Pulse the target element to draw attention to it */
   isPulse: boolean;
   /**
@@ -52,13 +52,11 @@ export interface HintStepConfig {
   isPolled?: boolean;
   /**
    * End guidance (part 1) or skip the step (tour) when no target shows up.
-   * Part 1's first steps wait instead, but an invisible later tip would keep
+   * The swipe tip waits instead, but an invisible later tip would keep
    * onboarding "in progress", which holds back the install prompt, sync
    * reminder and task snacks.
    */
   isEndedWhenMissing?: boolean;
-  /** Quiet "or import from another app" link below the message */
-  isImportOffered?: boolean;
   /** Footer buttons: the tour offer, or the tour's Next */
   actions?: 'offer' | 'next';
 }
@@ -101,20 +99,6 @@ const firstTaskInboxChip = (firstTaskId: string | null): string[] =>
   firstTaskId ? [`${taskRow(firstTaskId)} tag-list tag`] : [];
 
 export const HINT_STEP_CONFIGS = new Map<HintStep, HintStepConfig>([
-  [
-    'create-task',
-    {
-      // The header + on wide layouts, the bottom-nav + at phone width. Which one
-      // exists follows the layout, not the input: a mouse in a narrow window, or a
-      // touch device that switches to a mouse, only has the bottom-nav +.
-      candidates: () => ['.tour-addBtn', '.add-task-button'],
-      message: ({ isTouch }) =>
-        isTouch ? T.ONBOARDING.HINTS.CREATE_TASK_TOUCH : T.ONBOARDING.HINTS.CREATE_TASK,
-      shortcut: 'addNewTask',
-      isPulse: true,
-      isImportOffered: true,
-    },
-  ],
   // Phones only. Anchored to the task row; task.component itself is untouched.
   [
     'task-swipe-left',

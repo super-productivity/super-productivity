@@ -1314,6 +1314,11 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
   });
 
   describe('autoSyncSubtaskTemplatesFromNewest$', () => {
+    const subTask1Template = {
+      title: 'SubTask 1',
+      notes: 'Notes 1',
+      timeEstimate: 3600000,
+    };
     const movedTemplate = { title: 'SubTask 2', notes: 'Notes 2', timeEstimate: 7200000 };
 
     const mockNewestCopy = (
@@ -1388,6 +1393,29 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       mockNewestCopy(target, [mockSubTask2], []);
 
       expectSeriesUpdates([{ id: mockRepeatCfg.id, templates: [movedTemplate] }]);
+    });
+
+    it('copies a sub-subtask into the templates as an ordinary subtask', () => {
+      const child: Task = { ...mockSubTask2, nestedUnderId: mockSubTask1.id };
+      actions$ = of(addSubTask({ task: child, parentId: mockTask.id }));
+      mockNewestCopy(mockTask, [mockSubTask1, child], [subTask1Template]);
+
+      expectSeriesUpdates([
+        { id: mockRepeatCfg.id, templates: [subTask1Template, movedTemplate] },
+      ]);
+    });
+
+    it('leaves the series alone when a subtask is only indented', () => {
+      const child: Task = { ...mockSubTask2, nestedUnderId: mockSubTask1.id };
+      actions$ = of(
+        TaskSharedActions.updateTask({
+          task: { id: child.id, changes: { nestedUnderId: mockSubTask1.id } },
+        }),
+      );
+      taskService.getByIdOnce$.withArgs(child.id).and.returnValue(of(child));
+      mockNewestCopy(mockTask, [mockSubTask1, child], [subTask1Template, movedTemplate]);
+
+      expectSeriesUpdates([]);
     });
 
     it('drops a linked subtask removed by the issue provider while its parent survives', () => {
@@ -1786,6 +1814,14 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
   });
 
   describe('addRepeatCfgToTaskUpdateTask$', () => {
+    // Early morning before every slot used below, so each still gets its reminder.
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2025, 0, 15, 6));
+    });
+
+    afterEach(() => jasmine.clock().uninstall());
+
     it('should schedule task for today when DAILY repeat pattern matches (issue #5594)', () => {
       testScheduler.run(({ hot, expectObservable }) => {
         const todayStr = getDbDateStr();
@@ -3880,7 +3916,7 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
   let testScheduler: TestScheduler;
 
   // Fixed reference date: Wednesday, January 15, 2025
-  const FIXED_WEDNESDAY = new Date(2025, 0, 15, 12, 0, 0);
+  const FIXED_WEDNESDAY = new Date(2025, 0, 15, 6, 0, 0);
 
   const baseTask: Task = {
     ...DEFAULT_TASK,
@@ -4099,6 +4135,38 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
 
         expectObservable(effects.addRepeatCfgToTaskUpdateTask$).toBe('-a', {
           a: expectedAction,
+        });
+      });
+    });
+
+    it('should not remind for a slot that has already passed when repeating from a past day (#12434)', () => {
+      // Now is Jan 15, 12:00; the picked start is Jan 7, 09:00.
+      jasmine.clock().mockDate(new Date(2025, 0, 15, 12));
+      testScheduler.run(({ hot, expectObservable }) => {
+        actions$ = hot('-a', {
+          a: addTaskRepeatCfgToTask({
+            taskRepeatCfg: {
+              ...baseRepeatCfg,
+              startDate: '2025-01-07',
+              startTime: '09:00',
+              repeatCycle: 'DAILY',
+              repeatEvery: 1,
+            },
+            taskId: 'test-task-id',
+            startTime: '09:00',
+            remindAt: TaskReminderOptionId.AtStart,
+          }),
+        });
+        taskService.getByIdOnce$.and.returnValue(of(baseTask));
+
+        expectObservable(effects.addRepeatCfgToTaskUpdateTask$).toBe('-a', {
+          a: TaskSharedActions.scheduleTaskWithTime({
+            task: baseTask,
+            dueWithTime: new Date(2025, 0, 15, 9).getTime(),
+            remindAt: undefined,
+            isMoveToBacklog: false,
+            isSkipAutoRemoveFromToday: true,
+          }),
         });
       });
     });

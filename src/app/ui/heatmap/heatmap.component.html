@@ -20,7 +20,10 @@
 
         <div class="weeks">
           @for (week of heatmapData.weeks; track $index) {
-            <div class="week">
+            <div
+              #weekEl
+              class="week"
+            >
               @for (day of week.days; track $index) {
                 <div
                   [class]="getDayClass(day)"

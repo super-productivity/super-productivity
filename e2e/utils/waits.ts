@@ -269,3 +269,32 @@ export const waitForMenuSettled = async (page: Page, timeout = 5000): Promise<vo
     { timeout },
   );
 };
+
+/**
+ * Wait until every open dialog has finished its open animation.
+ *
+ * A dialog grows from 80% to full size, and Playwright's stability check can pass
+ * before the first frame of that. The press then lands on the button while the
+ * release misses it, because the button has moved: no click fires and the dialog
+ * stays open.
+ *
+ * Call this after opening a dialog and before clicking anything inside it.
+ */
+export const waitForDialogSettled = async (page: Page, timeout = 5000): Promise<void> => {
+  await page.waitForFunction(
+    () => {
+      const dialogs = Array.from(document.querySelectorAll('mat-dialog-container'));
+      return (
+        dialogs.length > 0 &&
+        dialogs.every(
+          (dialog) =>
+            dialog.classList.contains('mdc-dialog--open') &&
+            !dialog.classList.contains('mdc-dialog--opening') &&
+            !dialog.querySelector('.mdc-dialog__container')?.getAnimations().length,
+        )
+      );
+    },
+    undefined,
+    { timeout },
+  );
+};
