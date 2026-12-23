@@ -126,7 +126,10 @@ export class TaskRepeatCfgEffects {
                 (task.dueWithTime && task.dueWithTime - startOfNextDayDiffMs) ||
                 this._dateService.getLogicalTodayDate().getTime();
             const dateTime = getRepeatDueWithTimeForCfg(
-              taskRepeatCfg,
+              {
+                ...taskRepeatCfg,
+                startTime: taskRepeatCfg.startTime ?? startTime,
+              },
               targetDayTimestamp,
               startOfNextDayDiffMs,
             );
@@ -299,6 +302,9 @@ export class TaskRepeatCfgEffects {
         const changesForUpdate: Partial<TaskRepeatCfgCopy> = isTimedTask
           ? { ...taskRepeatCfg, startTime: undefined, remindAt: undefined }
           : taskRepeatCfg;
+        if (isTimedTask) {
+          delete changesForUpdate.weekdayStartTimes;
+        }
         this._updateRegularTaskInstance(
           task,
           changesForUpdate as Partial<TaskRepeatCfgCopy>,
