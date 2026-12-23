@@ -568,11 +568,17 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
     }
 
     if (isScheduled && taskBefore) {
-      this._showScheduleUndo(
-        taskBefore,
-        newDay,
-        hasValidTime ? (this.plannedTimestamp() ?? undefined) : undefined,
-      );
+      const plannedTimestamp = hasValidTime ? this.plannedTimestamp() : null;
+      this._showScheduleUndo(taskBefore, newDay, plannedTimestamp ?? undefined);
+      // The repeat offer must be the last snackbar request: SnackService
+      // debounces rendering, so a later schedule-undo snack would replace it.
+      if (plannedTimestamp) {
+        this._repeatSeriesOffer.offerTimeChange(
+          this._liveTask() ?? taskBefore,
+          plannedTimestamp,
+          this.selectedReminderCfgId,
+        );
+      }
     }
 
     this.close(true);
@@ -609,12 +615,6 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       newDate.getTime(),
       this.selectedReminderCfgId,
       false,
-    );
-    // after scheduling, so this offer replaces the "scheduled" snack
-    this._repeatSeriesOffer.offerTimeChange(
-      this._liveTask() ?? task,
-      plannedTimestamp,
-      this.selectedReminderCfgId,
     );
     // TODO if we want this, we should add it as an effect
     // const isTodayI = isToday(newDate);
