@@ -87,13 +87,20 @@
 
   // The detail rows are flat (no card background of their own), so over a
   // background image the panel needs a surface to stay readable (#12655).
-  // Same milkglass as the side nav.
-  :host-context(.hasBgImage) & {
+  // Same milkglass as the side nav. On a pseudo-element, because
+  // backdrop-filter on .side itself makes it a stacking context, which puts the
+  // whole panel below .bg-overlay and its edge handles below .content.
+  :host-context(.hasBgImage) &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    // Level with the overlay and later in the DOM: above it, below .side-inner.
+    z-index: var(--z-bg-overlay);
     background: var(--c-light-50);
     backdrop-filter: blur(20px);
   }
 
-  :host-context(.isDarkTheme.hasBgImage) & {
+  :host-context(.isDarkTheme.hasBgImage) &::before {
     background: var(--c-dark-50);
     backdrop-filter: blur(20px) saturate(180%);
   }
