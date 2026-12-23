@@ -67,7 +67,7 @@ Its tasks still appear in Today, and you can still move tasks into it or pick it
 ## Check the result
 
 The side menu shows the folders `Work` and `Private` with their projects.
-Check that Today groups open tasks by project or shows only the open tasks that match your filter.
+Check that the main task list in Today groups open tasks by project or shows only those that match your filter.
 
 ## Related
 
