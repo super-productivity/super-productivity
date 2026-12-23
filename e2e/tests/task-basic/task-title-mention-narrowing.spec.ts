@@ -1,7 +1,18 @@
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
-import { ensureGlobalAddTaskBarOpen } from '../../utils/element-helpers';
+import type { WorkViewPage } from '../../pages/work-view.page';
 
-test.describe('Add task bar: #tag suggestions after ArrowDown and more typing', () => {
+// opens inline title editing of a new task, with the cursor after `Buy milk `
+const editTitle = async (page: Page, workViewPage: WorkViewPage): Promise<Locator> => {
+  await workViewPage.addTask('Buy milk');
+  await page.locator('task task-title .display-value').click();
+  const input = page.locator('task task-title textarea');
+  await expect(input).toBeFocused();
+  await input.fill('Buy milk ');
+  return input;
+};
+
+test.describe('Task title: #tag suggestions after ArrowDown and more typing', () => {
   test('Enter inserts the tag that still matches', async ({
     page,
     workViewPage,
@@ -11,18 +22,18 @@ test.describe('Add task bar: #tag suggestions after ArrowDown and more typing', 
     await tagPage.createTag('errands');
     await tagPage.createTag('email');
 
-    const input = await ensureGlobalAddTaskBarOpen(page);
-    await input.click();
-    await input.pressSequentially('Buy milk #e');
+    const input = await editTitle(page, workViewPage);
+    await input.pressSequentially('#e');
 
+    // each row starts with the tag's icon name
     const items = page.locator('mention-list li');
-    await expect(items).toHaveText(['email', 'errands']);
+    await expect(items).toHaveText([/ email$/, / errands$/]);
 
     await input.press('ArrowDown');
     await expect(items.nth(1)).toHaveClass(/active/);
 
     await input.pressSequentially('r');
-    await expect(items).toHaveText(['errands']);
+    await expect(items).toHaveText([/ errands$/]);
 
     await input.press('Enter');
 
@@ -41,9 +52,8 @@ test.describe('Add task bar: #tag suggestions after ArrowDown and more typing', 
       await tagPage.createTag(name);
     }
 
-    const input = await ensureGlobalAddTaskBarOpen(page);
-    await input.click();
-    await input.pressSequentially('Buy milk #w');
+    const input = await editTitle(page, workViewPage);
+    await input.pressSequentially('#w');
 
     const items = page.locator('mention-list li');
     await expect(items).toHaveCount(workTags.length + 1);

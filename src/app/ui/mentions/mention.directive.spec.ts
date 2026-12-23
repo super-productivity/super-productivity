@@ -427,7 +427,8 @@ describe('MentionDirective', () => {
       expect(input.value).toBe('#emails ');
     });
 
-    // the add-task bar hands over its items again after each keystroke
+    // items are handed over again as new objects when tags, projects or the
+    // short-syntax settings change while the list is open
     it('should keep the highlighted item when the items are handed over again', () => {
       setLabels(['errands', 'email']);
       pressKey('#', 51);
