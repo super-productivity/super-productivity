@@ -83,6 +83,11 @@ export class AutomationManager {
     }
   }
 
+  async reloadRules() {
+    await this.ruleRegistry.reload();
+    await this.syncShortcuts();
+  }
+
   async saveRule(value: unknown) {
     await this.ruleRegistry.addOrUpdateRule(value);
     await this.syncShortcuts();
