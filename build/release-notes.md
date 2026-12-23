@@ -1,28 +1,36 @@
 For all current downloads, package links, and platform-specific notes: [see the docs](https://super-productivity.com/docs/how-to/downloads-and-install/).
 
-### Tasks and planning
+## Super Productivity 20.4.0
 
-- Set priority and paste images as you add a task. Group your list by priority, and change priority or toggle suggested tags directly in the task menu.
-- Choose whether changes to a recurring task’s tags or scheduled time carry over to future occurrences.
-- The schedule shows events as filled blocks with fewer icons. Scheduled tasks keep their booked end times while you track time.
-- When the timer picks a task for you, it favors one already in progress. The desktop task widget and system tray show the time left in Pomodoro and Countdown sessions.
+### Tasks and time tracking
 
-### Mobile and desktop
+- Pause recurring tasks until a date you choose. Recurring tasks also have their own context menu. (#12394, #12566)
+- Search opens in a panel over your current view. (#12393)
+- Task details now show the parent task directly below the title.
+- Track streaks for habits you want to avoid. (#12078)
+- The app asks before you take over a timer running on another device. (#12323)
+- History now uses a single column. Your daily summary links to the week in History. (#12463, #12458)
 
-- Add the task widget to your iOS Home Screen. On phones, the bottom bar has text labels, and you can tap status numbers in the work view to see what they mean.
-- Copy a link that opens a specific task in the desktop app. Supported desktop builds also offer a launch-at-startup setting.
-- Fixed a startup crash on Android 12 and 13.
+### Mobile
 
-### Plugins and integrations
+- On Android, alarm-style reminders keep ringing until you respond. The widget can show overdue tasks or tasks with a specific tag. (#12547, #12443)
+- On iOS, tap the status bar to scroll to the top. The widget and launch screen now support dark mode. (#12345)
+- On phones, Search, Help and Settings stay pinned in the navigation drawer. (#12456)
 
-- Link tasks and view their dependencies on a timeline with the Task Dependencies & Gantt plugin.
-- Dynamic Time Board and Liquid Glass UI join the community catalog. On desktop, you can now install Joplin Notes Sync from its listing.
-- Give iCal calendars nicknames and sync task deadlines to Jira due dates.
-- In Plainspace, see who owns a shared task and claim unassigned tasks from the project list.
-- Set task priority and place tasks in project backlogs through the local REST API. Use the desktop MCP connection to check, start or stop time tracking.
+### Languages and integrations
 
-### Sync and fixes
+- Use Super Productivity in Hebrew with a right-to-left layout. (#11087)
+- Microsoft To Do imports now include upcoming reminders. GitLab issue descriptions appear in task notes. (#12386, #12397)
+- Find Daily Report and Vikunja in the community plugin catalog. (#12331, #10583)
 
-- SuperSync loads long histories faster on a new device’s first sync. The storage-full notice now offers a way to free up space.
-- Mark overdue recurring tasks done from their reminders. Completing or deleting a recurring CalDAV task preserves the series on the server.
-- Timed deadlines respect your custom start of day, and recurring tasks appear just once on the schedule when clocks move forward.
+### Self-hosting
+
+- Set up SuperSync with one Compose file and automatically generated secrets. SMTP is optional. (#12466, #12467)
+- You can use your own reverse proxy, serve the web app at `/app/` and host Plainspace alongside SuperSync. (#12473, #12470, #12567)
+
+### Fixes and performance
+
+- Fixed sync issues that could undo task completion or overwrite tracked time and note edits. (#12372, #12309)
+- Overnight calendar events now show the correct duration on each day. (#12388)
+- Fixed ISO 8601 formatting for compact task dates and device last-seen timestamps. (#11448, #11543)
+- The app starts faster. (#12334)

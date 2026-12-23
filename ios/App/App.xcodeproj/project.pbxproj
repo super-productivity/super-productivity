@@ -26,8 +26,10 @@
 		B63E17B12C5F3D8A00A1B2C3 /* StoreReviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B63E17B02C5F3D8A00A1B2C3 /* StoreReviewPlugin.swift */; };
 		B63E17B32C5F3D8A00A1B2C3 /* StoreReviewPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */; };
 		B63E17A52C5F3D8A00A1B2C3 /* CustomViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B63E17A42C5F3D8A00A1B2C3 /* CustomViewController.swift */; };
+		DD5CE00000000000000000B1 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD5CE00000000000000000A1 /* SceneDelegate.swift */; };
 		DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */; };
 		DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */; };
+		DDA7F1C00000000000000002 /* HapticFeedbackPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */; };
 		DDCAFE0000000000000000B3 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000A2 /* WidgetShared.swift */; };
 		DDCAFE0000000000000000B4 /* DoneQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000A3 /* DoneQueue.swift */; };
 		DDCAFE0000000000000000B5 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000A2 /* WidgetShared.swift */; };
@@ -46,6 +48,7 @@
 		DD10CA0000000000000000B2 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A1 /* Localizable.strings */; };
 		DD10CA0000000000000000B3 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A3 /* WidgetPresentation.swift */; };
 		DD10CA0000000000000000B4 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10CA0000000000000000A3 /* WidgetPresentation.swift */; };
+		DD1A9C0000000000000000B1 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +102,7 @@
 		B63E17B02C5F3D8A00A1B2C3 /* StoreReviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreReviewPlugin.swift; sourceTree = "<group>"; };
 		B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StoreReviewPlugin.m; sourceTree = "<group>"; };
 		B63E17A42C5F3D8A00A1B2C3 /* CustomViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomViewController.swift; sourceTree = "<group>"; };
+		DD5CE00000000000000000A1 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 		DDCAFE0000000000000000A1 /* SupWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SupWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DDCAFE0000000000000000A2 /* WidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShared.swift; sourceTree = "<group>"; };
@@ -111,12 +115,14 @@
 		DDCAFE0000000000000000A9 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridgePlugin.swift; sourceTree = "<group>"; };
 		DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WidgetBridgePlugin.m; sourceTree = "<group>"; };
+		DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticFeedbackPlugin.swift; sourceTree = "<group>"; };
 		DDCAFE0000000000000000AC /* WidgetDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataTests.swift; sourceTree = "<group>"; };
 		DDBEEF0000000000000000A1 /* SupWidgetTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SupWidgetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DDC0DE0000000000000000A1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DDC0DE0000000000000000A2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DD10CA0000000000000000A2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		DD10CA0000000000000000A3 /* WidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPresentation.swift; sourceTree = "<group>"; };
+		DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -189,6 +195,7 @@
 				DDC0DE0000000000000000A1 /* PrivacyInfo.xcprivacy */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				DD5CE00000000000000000A1 /* SceneDelegate.swift */,
 				B63E17A42C5F3D8A00A1B2C3 /* CustomViewController.swift */,
 				B63E17A02C5F3D8A00A1B2C3 /* WebDavHttpPlugin.swift */,
 				B63E17A22C5F3D8A00A1B2C3 /* WebDavHttpPlugin.m */,
@@ -196,11 +203,13 @@
 				B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */,
 				DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */,
 				DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */,
+				DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */,
 				DDCAFE0000000000000000A9 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				DD1A9C0000000000000000A1 /* InfoPlist.xcstrings */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
@@ -342,6 +351,33 @@
 			knownRegions = (
 				en,
 				Base,
+				ar,
+				cs,
+				de,
+				es,
+				fa,
+				fi,
+				fr,
+				he,
+				hr,
+				id,
+				it,
+				ja,
+				ko,
+				nb,
+				nl,
+				pl,
+				"pt-BR",
+				"pt-PT",
+				ro,
+				ru,
+				sk,
+				sv,
+				tr,
+				uk,
+				vi,
+				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -366,6 +402,7 @@
 			files = (
 				DDC0DE0000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+				DD1A9C0000000000000000B1 /* InfoPlist.xcstrings in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -438,6 +475,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				994800000000000000000001 /* ShareInbox.swift in App */,
 				994800000000000000000003 /* ShareInboxPlugin.swift in Sources */,
+				DD5CE00000000000000000B1 /* SceneDelegate.swift in Sources */,
 				B63E17A52C5F3D8A00A1B2C3 /* CustomViewController.swift in Sources */,
 				B63E17A12C5F3D8A00A1B2C3 /* WebDavHttpPlugin.swift in Sources */,
 				B63E17A32C5F3D8A00A1B2C3 /* WebDavHttpPlugin.m in Sources */,
@@ -445,6 +483,7 @@
 				B63E17B32C5F3D8A00A1B2C3 /* StoreReviewPlugin.m in Sources */,
 				DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */,
 				DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */,
+				DDA7F1C00000000000000002 /* HapticFeedbackPlugin.swift in Sources */,
 				DDCAFE0000000000000000B3 /* WidgetShared.swift in Sources */,
 				DDCAFE0000000000000000B4 /* DoneQueue.swift in Sources */,
 			);

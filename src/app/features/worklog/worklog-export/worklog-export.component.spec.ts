@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { WorklogExportComponent } from './worklog-export.component';
 import { WorklogService } from '../worklog.service';
@@ -41,8 +41,9 @@ describe('WorklogExportComponent', () => {
     tasks: WorklogTask[],
   ): Promise<ComponentFixture<WorklogExportComponent>> => {
     TestBed.configureTestingModule({
-      imports: [WorklogExportComponent, TranslateModule.forRoot()],
+      imports: [WorklogExportComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         provideMockStore({
           selectors: [{ selector: selectAllProjects, value: projects }],

@@ -151,6 +151,28 @@ describe('LayoutService', () => {
       }, 100);
     });
 
+    it('leaves the focus alone when hide is called with null', fakeAsync(() => {
+      const newTaskElement = document.createElement('div');
+      newTaskElement.id = 't-new-task';
+      newTaskElement.tabIndex = 0;
+      mockRenderedTaskElement(newTaskElement);
+      document.body.appendChild(newTaskElement);
+      spyOn(newTaskElement, 'focus');
+      spyOn(mockTaskElement, 'focus');
+
+      try {
+        service.setPendingFocusTaskId('new-task');
+        service.hideAddTaskBar(null);
+        tick(100);
+
+        expect(mockStore.dispatch).toHaveBeenCalledWith(hideAddTaskBar());
+        expect(newTaskElement.focus).not.toHaveBeenCalled();
+        expect(mockTaskElement.focus).not.toHaveBeenCalled();
+      } finally {
+        newTaskElement.remove();
+      }
+    }));
+
     it('should restore focus to task with preventScroll when hiding add task bar without new task id', (done) => {
       // Spy on focus method
       spyOn(mockTaskElement, 'focus');

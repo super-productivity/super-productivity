@@ -92,34 +92,26 @@ describe('sanitizeIcalUrlForDisplay', () => {
 });
 
 describe('CalDAV display name (#9144)', () => {
-  const caldavProvider = (overrides: Record<string, unknown> = {}): IssueProvider =>
+  // the migrated provider keeps resourceName first in its pluginConfig
+  const caldavProvider = (): IssueProvider =>
     ({
       id: 'ip-1',
       issueProviderKey: 'CALDAV',
-      caldavUrl: 'https://dav.example.com/cal/personal',
-      ...overrides,
+      pluginId: 'caldav-issue-provider',
+      pluginConfig: {
+        resourceName: 'Family',
+        caldavUrl: 'https://dav.example.com/cal/personal',
+        username: 'me',
+        password: 'secret',
+      },
     }) as unknown as IssueProvider;
 
   it('prefers the user-entered resourceName over the raw URL', () => {
-    expect(getIssueProviderTooltip(caldavProvider({ resourceName: 'Family' }))).toBe(
-      'Family',
-    );
+    expect(getIssueProviderTooltip(caldavProvider())).toBe('Family');
   });
 
-  it('falls back to the URL when no resourceName is set', () => {
-    expect(getIssueProviderTooltip(caldavProvider())).toBe(
-      'https://dav.example.com/cal/personal',
-    );
-  });
-
-  it('derives initials from the resourceName when present', () => {
-    expect(getIssueProviderInitials(caldavProvider({ resourceName: 'Family' }))).toBe(
-      'FA',
-    );
-  });
-
-  it('derives initials from the host when no resourceName is set', () => {
-    expect(getIssueProviderInitials(caldavProvider())).toBe('DA');
+  it('derives initials from the resourceName', () => {
+    expect(getIssueProviderInitials(caldavProvider())).toBe('FA');
   });
 });
 describe('iCal display name', () => {

@@ -83,6 +83,39 @@ export default defineConfig({
       testMatch: /scenarios\/landing\/hero\.spec\.ts$/,
       use: { viewport: { width: 1000, height: 720 }, deviceScaleFactor: 2 },
     },
+    // Homepage chapters (Boards, Focus, History): a tighter window than the hero
+    // keeps task titles readable at the ~650 px the site shows them. 800×628 CSS
+    // @2x → 1600×1256, the Boards and Focus aspect ratio on the site.
+    {
+      name: 'landingChapters',
+      testMatch: /scenarios\/landing\/chapters\.spec\.ts$/,
+      use: { viewport: { width: 800, height: 628 }, deviceScaleFactor: 2 },
+    },
+    // The phone app's own Boards screen, the site's closer crop below 640 px.
+    {
+      name: 'landingChaptersPhone',
+      testMatch: /scenarios\/landing\/chapters-phone\.spec\.ts$/,
+      use: {
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    // Feature screenshots for the website's pages and blog posts. 1028×768 CSS
+    // @2x → 2056×1536, the 4:3 frame those pages use.
+    {
+      name: 'landingSite',
+      testMatch: /scenarios\/landing\/site\.spec\.ts$/,
+      use: { viewport: { width: 1028, height: 768 }, deviceScaleFactor: 2 },
+    },
+    // Pictures for the wiki's First Steps page: a small window, so that the text
+    // stays readable at the width of a wiki page.
+    {
+      name: 'wikiFirstSteps',
+      testMatch: /scenarios\/wiki\/first-steps\.spec\.ts$/,
+      use: { viewport: { width: 920, height: 620 }, deviceScaleFactor: 2 },
+    },
     // Optional website scenes + phone shot (opt-in via SP_SCREENSHOT_LANDING_SCENES=1).
     {
       name: 'landingScenes',

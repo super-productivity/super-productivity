@@ -1,3 +1,4 @@
+import { mirrorLegacyProviderFields } from '../mirror-legacy-provider-fields.util';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -24,11 +25,13 @@ import {
   IssueProviderKey,
   IssueProviderTypeMap,
   BuiltInIssueProviderKey,
+  MigratedIssueProviderKey,
 } from '../issue.model';
 import {
   DEFAULT_ISSUE_PROVIDER_CFGS,
   ICAL_TYPE,
   ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
+  MIGRATED_PROVIDER_LEGACY_FIELDS,
   ISSUE_PROVIDER_FORM_CFGS_MAP,
   ISSUE_PROVIDER_HUMANIZED,
 } from '../issue.const';
@@ -39,7 +42,6 @@ import {
 } from '../../config/global-config.model';
 import { IssueProviderActions } from '../store/issue-provider.actions';
 import { NgClass } from '@angular/common';
-import { OpenProjectAdditionalCfgComponent } from '../providers/open-project/open-project-view-components/openproject-cfg/open-project-additional-cfg.component';
 import { nanoid } from 'nanoid';
 import { HelperClasses, IS_ELECTRON, IS_WEB_BROWSER } from '../../../app.constants';
 import { MatInputModule } from '@angular/material/input';
@@ -59,6 +61,10 @@ import { MatIcon } from '@angular/material/icon';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import {
+  getSyncDirectionMapping,
+  isPushableMapping,
+} from '../../../plugins/issue-provider/plugin-sync-direction.util';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { PluginService } from '../../../plugins/plugin.service';
 import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
@@ -88,7 +94,6 @@ type OptionsLoadState = 'idle' | 'loading' | 'loaded' | 'empty' | 'failed';
 @Component({
   selector: 'dialog-edit-issue-provider',
   imports: [
-    OpenProjectAdditionalCfgComponent,
     FormsModule,
     MatInputModule,
     NgClass,
@@ -155,6 +160,9 @@ export class DialogEditIssueProviderComponent {
           ...ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
           ...(this._pluginRegistry.hasProvider(this.issueProviderKey)
             ? {
+                ...MIGRATED_PROVIDER_LEGACY_FIELDS[
+                  this.issueProviderKey as MigratedIssueProviderKey
+                ],
                 pluginId:
                   this._pluginRegistry.getProvider(this.issueProviderKey)?.pluginId ??
                   this.issueProviderKey.replace('plugin:', ''),
@@ -255,14 +263,14 @@ export class DialogEditIssueProviderComponent {
           IssueProviderActions.updateIssueProvider({
             issueProvider: {
               id: this.issueProvider!.id,
-              changes: this.model as IssueProvider,
+              changes: mirrorLegacyProviderFields(this.model) as IssueProvider,
             },
           }),
         );
       } else {
         this._store.dispatch(
           IssueProviderActions.addIssueProvider({
-            issueProvider: this.model as IssueProvider,
+            issueProvider: mirrorLegacyProviderFields(this.model) as IssueProvider,
           }),
         );
       }
@@ -615,10 +623,18 @@ export class DialogEditIssueProviderComponent {
       const isPushSupported = !!provider?.definition.updateIssue;
       const currentTwoWaySync =
         (migrated['twoWaySync'] as Record<string, PluginSyncDirection> | undefined) ?? {};
+      const pullOnlyFields = new Set(
+        (provider?.definition.fieldMappings ?? [])
+          .filter((m) => !isPushableMapping(m))
+          .map((m) => m.taskField as string),
+      );
       const normalizedCurrentTwoWaySync = Object.fromEntries(
         Object.entries(currentTwoWaySync).map(([field, direction]) => [
           field,
-          this._normalizeSyncDirectionForCapabilities(direction, isPushSupported),
+          this._normalizeSyncDirectionForCapabilities(
+            direction,
+            isPushSupported && !pullOnlyFields.has(field),
+          ),
         ]),
       );
       migrated['twoWaySync'] = {
@@ -643,7 +659,7 @@ export class DialogEditIssueProviderComponent {
     for (const m of fieldMappings) {
       twoWaySync[m.taskField] = this._normalizeSyncDirectionForCapabilities(
         m.defaultDirection as PluginSyncDirection,
-        isPushSupported,
+        isPushSupported && isPushableMapping(m),
       );
     }
     return { twoWaySync };
@@ -768,13 +784,22 @@ export class DialogEditIssueProviderComponent {
 
   private _buildTwoWaySyncSection(
     pluginKey: IssueProviderKey,
-    fieldMappings: { taskField: string; issueField: string; defaultDirection: string }[],
+    fieldMappings: {
+      taskField: string;
+      issueField: string;
+      defaultDirection: string;
+      isPullOnly?: boolean;
+      isDirectEditPush?: boolean;
+    }[],
   ): unknown {
     const provider = this._pluginRegistry.getProvider(pluginKey);
     const isPushSupported = !!provider?.definition.updateIssue;
-    const syncDirectionOptions = [
+    const pullDirectionOptions = [
       { value: 'off', label: T.F.ISSUE.TWO_WAY_SYNC.OFF },
       { value: 'pullOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PULL_ONLY },
+    ];
+    const syncDirectionOptions = [
+      ...pullDirectionOptions,
       ...(isPushSupported
         ? [
             { value: 'pushOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PUSH_ONLY },
@@ -790,13 +815,22 @@ export class DialogEditIssueProviderComponent {
       dueWithTime: T.F.ISSUE.TWO_WAY_SYNC.DUE_WITH_TIME,
       timeEstimate: T.F.ISSUE.TWO_WAY_SYNC.TIME_ESTIMATE,
       tagIds: T.F.ISSUE.TWO_WAY_SYNC.TAGS,
+      deadlineDay: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_DAY,
+      deadlineWithTime: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_WITH_TIME,
     };
-    const syncFields: any[] = fieldMappings.map((m) => ({
+    // A pull-only date pair shares the first mapping's direction: one select.
+    const directionMappings = fieldMappings.filter(
+      (m) => getSyncDirectionMapping(m, fieldMappings) === m,
+    );
+    const syncFields: any[] = directionMappings.map((m) => ({
       key: ('pluginConfig.twoWaySync.' + m.taskField) as keyof IssueIntegrationCfg,
       type: 'select' as const,
       props: {
         label: TASK_FIELD_LABELS[m.taskField] ?? m.taskField,
-        options: syncDirectionOptions,
+        options: isPushableMapping(m) ? syncDirectionOptions : pullDirectionOptions,
+        ...(m.isDirectEditPush && isPushSupported
+          ? { description: T.F.ISSUE.TWO_WAY_SYNC.DIRECT_EDIT_PUSH_DESCRIPTION }
+          : {}),
       },
     }));
     if (provider?.definition.createIssue) {

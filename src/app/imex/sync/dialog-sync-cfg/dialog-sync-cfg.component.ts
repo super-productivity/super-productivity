@@ -644,6 +644,7 @@ export class DialogSyncCfgComponent implements AfterViewInit {
         accessToken: identityChanged ? '' : existingCfg?.accessToken,
         refreshToken: identityChanged ? '' : existingCfg?.refreshToken,
         tokenExpiresAt: identityChanged ? 0 : existingCfg?.tokenExpiresAt,
+        accountId: identityChanged ? undefined : existingCfg?.accountId,
       };
       await oneDriveProvider.privateCfg.setComplete(mergedCfg);
 

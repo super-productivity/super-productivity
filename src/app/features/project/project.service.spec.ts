@@ -161,6 +161,7 @@ describe('ProjectService', () => {
       return createTask({
         id: `new-task-${taskCounter}`,
         title: `New Task ${taskCounter}`,
+        tagIds: [],
       });
     });
     taskArchiveOrchestrator.getAllTasksForProject.and.callFake((projectId: string) =>

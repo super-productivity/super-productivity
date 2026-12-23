@@ -7,7 +7,7 @@ import {
   SVESplitTaskStart,
 } from '../../schedule/schedule.model';
 import { TaskCopy, TaskWithoutReminder } from '../../tasks/task.model';
-import { SVEType } from '../../schedule/schedule.const';
+import { FH, SVEType } from '../../schedule/schedule.const';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import {
   isContinuedTaskType,
@@ -74,6 +74,23 @@ export const insertBlockedBlocksViewEntriesForSchedule = (
         // NOTE: blockedBlock.start > viewEntry.start is implicated by above checks
         // if (blockedBlock.start > viewEntry.start && blockedBlock.start < veEnd) {
         if (blockedBlock.start < veEnd) {
+          // too little left to show after the block
+          // => end at the block instead of splitting
+          if (veEnd - blockedBlock.start < MIN_REST_AFTER_BLOCK_MS) {
+            viewEntry.duration = blockedBlock.start - viewEntry.start;
+            // NOTE: the rest still takes its time, so the next task starts where
+            // it would after a split and doesn't jump once the rest is shown
+            // (unless another block starts within the rest)
+            moveAllEntriesAfterTime(
+              viewEntries.slice(veIndex + 1),
+              blockedBlock.end - blockedBlock.start,
+              blockedBlock.start,
+            );
+            viewEntries.splice(veIndex, 0, ...viewEntriesToAddForBB);
+            veIndex += viewEntriesToAddForBB.length;
+            break;
+          }
+
           if (isTaskDataType(viewEntry)) {
             const currentVE: SVESplitTaskStart =
               viewEntry as unknown as SVESplitTaskStart;
@@ -269,11 +286,15 @@ export const insertBlockedBlocksViewEntriesForSchedule = (
   });
 };
 
-// The card of a slice this short keeps its min height and covers the block
-// it precedes (#10194), so the task starts after the block instead.
-// shortcut: fixed duration, so zooming far out can still overlap — derive it
-// from the row height if that gets reported.
+// A slice this short is too low for a readable title, and under one grid row it
+// covers the block it precedes (#10194), so the task starts after the block instead.
+// shortcut: fixed duration, so zooming far out can still make a slice unreadable —
+// derive it from the row height if that gets reported.
 const MIN_SLICE_BEFORE_BLOCK_MS = 10 * 60 * 1000;
+
+// One grid row: a shorter rest is still drawn a full row high and can share
+// that row with the next task, which then covers it completely.
+const MIN_REST_AFTER_BLOCK_MS = (60 / FH) * 60 * 1000;
 
 const isSliceBeforeBlockTooShort = (
   viewEntry: SVE,

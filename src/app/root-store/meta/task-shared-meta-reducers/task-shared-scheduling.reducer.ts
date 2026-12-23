@@ -195,13 +195,25 @@ const handlePlanTasksForToday = (
     state[appStateFeatureKey]?.startOfNextDayDiffMs ??
     0;
 
+  // Whether the parent is in Today is derived from its schedule, exactly like
+  // computeOrderedTaskIdsForToday: TODAY_TAG.taskIds only orders and can still
+  // hold yesterday's parent (the overdue cleanup is local-only and runs after
+  // sync), which made adding its subtask a silent no-op (#12313).
+  const isParentInToday = (parentId: string): boolean => {
+    const parent = state[TASK_FEATURE_NAME].entities[parentId];
+    if (!parent) return false;
+    return parent.dueWithTime
+      ? isTodayWithOffset(parent.dueWithTime, today, offsetMs)
+      : parent.dueDay === today;
+  };
+
   // Filter out tasks that don't exist, are already in today, or whose parent is in today
   const newTasksForToday = taskIds.filter((taskId) => {
     // Skip tasks that don't exist in the store (can happen during sync)
     if (!state[TASK_FEATURE_NAME].entities[taskId]) return false;
     if (todayTag.taskIds.includes(taskId)) return false;
     const parentId = parentTaskMap[taskId];
-    return !parentId || !todayTag.taskIds.includes(parentId);
+    return !parentId || !isParentInToday(parentId);
   });
 
   // Filter for tasks that need updates:

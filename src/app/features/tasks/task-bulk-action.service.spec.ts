@@ -179,8 +179,8 @@ describe('TaskBulkActionService', () => {
         {
           provide: TranslateService,
           useValue: {
-            currentLang: 'en',
-            defaultLang: 'en',
+            getCurrentLang: () => 'en',
+            getFallbackLang: () => 'en',
             instant: (key: string) => key,
           },
         },
@@ -826,6 +826,7 @@ describe('TaskBulkActionService', () => {
         jasmine.any(Number),
         TaskReminderOptionId.DoNotRemind,
         false,
+        false,
       );
       expect(snackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -887,6 +888,7 @@ describe('TaskBulkActionService', () => {
         new Date(2026, 8, 11, 2, 0).getTime(),
         TaskReminderOptionId.DoNotRemind,
         false,
+        false,
       );
     });
 
@@ -904,12 +906,37 @@ describe('TaskBulkActionService', () => {
         jasmine.any(Number),
         TaskReminderOptionId.w1,
         false,
+        false,
       );
       expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
         jasmine.objectContaining({ id: 'repeating' }),
         jasmine.any(Number),
         TaskReminderOptionId.h1,
         false,
+        false,
+      );
+    });
+
+    it('marks the dates of a board move as not picked by the user', async () => {
+      const tasks = [t('a'), t('b', { dueWithTime: 1_000 })];
+      select(tasks);
+      await service.scheduleFor(
+        { date: new Date(2026, 8, 10), time: null, remindOption: null },
+        tasks,
+        true,
+      );
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: PlannerActions.planTaskForDay.type,
+          isIndirectDateChange: true,
+        }),
+      );
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'b' }),
+        jasmine.any(Number),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+        true,
       );
     });
   });

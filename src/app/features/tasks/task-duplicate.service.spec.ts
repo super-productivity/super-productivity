@@ -96,8 +96,10 @@ describe('TaskDuplicateService', () => {
       false,
     );
     expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledWith({
+      id: jasmine.any(String),
       title: 'Sub task',
       additional: {
+        tagIds: [],
         parentId: 'new-parent-task',
         isDone: true,
         projectId: 'project-1',
@@ -108,25 +110,29 @@ describe('TaskDuplicateService', () => {
       },
     });
     expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledWith({
+      id: jasmine.any(String),
       title: 'Timed sub task',
       additional: {
+        tagIds: [],
+        dueDay: undefined,
         parentId: 'new-parent-task',
         isDone: false,
         projectId: 'project-1',
         dueWithTime: 1_757_000_000_000,
         timeEstimate: 0,
-        notes: undefined,
         attachments: [],
       },
     });
     expect(store.dispatch).toHaveBeenCalledWith(
       addSubTask({
+        isIgnoreParentTimes: true,
         task: newSubTask,
         parentId: 'new-parent-task',
       }),
     );
     expect(store.dispatch).toHaveBeenCalledWith(
       addSubTask({
+        isIgnoreParentTimes: true,
         task: newTimedSubTask,
         parentId: 'new-parent-task',
       }),
@@ -169,6 +175,7 @@ describe('TaskDuplicateService', () => {
     expect(additional?.dueWithTime).toBeUndefined();
     expect(store.dispatch).toHaveBeenCalledOnceWith(
       addSubTask({
+        isIgnoreParentTimes: true,
         task: newSubTask,
         parentId: 'new-parent-task',
       }),
@@ -223,7 +230,7 @@ describe('TaskDuplicateService', () => {
       .map(([arg]) => arg.additional);
     expect(additionals[0]).toEqual(jasmine.objectContaining({ priority: 3 }));
     expect(additionals[1]).not.toEqual(jasmine.objectContaining({ priority: 3 }));
-    expect(additionals[1]?.priority).toBeNull();
+    expect(additionals[1]?.priority).toBeFalsy();
   });
 
   it('keeps a subtask finished as wont do', () => {

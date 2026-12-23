@@ -97,6 +97,7 @@ describe('ScheduleWeekDragService', () => {
         id: 'task-1',
         isLeaveInToday: true,
         today: '2026-03-20',
+        isIndirectDateChange: true,
       }),
     );
   });
@@ -196,12 +197,12 @@ describe('ScheduleWeekDragService', () => {
         },
       }) as ScheduleEvent;
 
-    // drags to the pointer and returns the release
+    // drags to the pointer and returns the release, ended by `eventType`
     const dragTo = (
       event: ScheduleEvent,
       elementsAtPoint: HTMLElement[],
       pointer: { x: number; y: number },
-    ): (() => void) => {
+    ): ((eventType?: string) => void) => {
       const source = {
         data: event,
         element: { nativeElement: document.createElement('div') },
@@ -213,10 +214,10 @@ describe('ScheduleWeekDragService', () => {
         source,
         pointerPosition: pointer,
       } as unknown as CdkDragMove<ScheduleEvent>);
-      return () =>
+      return (eventType = 'mouseup') =>
         service.handleDragReleased({
           source,
-          event: new MouseEvent('mouseup', { clientX: pointer.x, clientY: pointer.y }),
+          event: new MouseEvent(eventType, { clientX: pointer.x, clientY: pointer.y }),
         } as unknown as CdkDragRelease<ScheduleEvent>);
     };
 
@@ -260,6 +261,19 @@ describe('ScheduleWeekDragService', () => {
           isAddToTop: false,
         }),
       );
+      expect(service.dragOverTrayDay()).toBeNull();
+    });
+
+    it('leaves a task where it was when the system takes the touch over', () => {
+      const dueWithTime = new Date(2026, 0, 5, 10, 0).getTime();
+      const task = createTaskEvent({ id: 'timed', dueWithTime });
+      const release = dragTo(task, [tray, col], { x: 50, y: 20 });
+
+      release('touchcancel');
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+      expect(service.isDragging()).toBeFalse();
+      expect(service.currentDragEvent()).toBeNull();
       expect(service.dragOverTrayDay()).toBeNull();
     });
 
@@ -596,6 +610,27 @@ describe('ScheduleWeekDragService', () => {
       } as ScheduleEvent['data'];
 
       expect((service as any)._calculateRowSpan(event)).toBe(1.5 * FH);
+    });
+
+    it('should size a day part of an overnight calendar event by the whole event', () => {
+      // the 22:00-24:00 part of a 22:00-01:30 event: a drop moves all 3.5h
+      const event = {
+        id: 'cal-1_2026-10-23',
+        type: SVEType.CalendarEvent,
+        style: '',
+        startHours: 22,
+        timeLeftInHours: 2,
+        data: {
+          id: 'cal-1',
+          calProviderId: 'prov',
+          issueProviderKey: 'ICAL',
+          title: 'Overnight',
+          start: 0,
+          duration: 3.5 * 60 * 60 * 1000,
+        },
+      } as unknown as ScheduleEvent;
+
+      expect((service as any)._calculateRowSpan(event)).toBe(3.5 * FH);
     });
   });
 

@@ -9,36 +9,8 @@
  * shot matches the site's plain surfaces.
  */
 import { test } from '../../fixture';
-import {
-  addTrackedTime,
-  applySideNavCollapsed,
-  applyTheme,
-  gotoAndSettle,
-} from '../../helpers';
-import type { Page } from '@playwright/test';
-import { markDone, startTimer } from './landing-helpers';
-
-const RUNNING_TASK = 't-pr-review';
-const DONE_TASK_TITLE = 'Water balcony plants';
-
-/** Earlier work today, so "Working today" and the running task's progress bar aren't empty. */
-const TRACKED_TODAY = [
-  { taskId: RUNNING_TASK, minutesByDay: [[0, 15]] as const },
-  { taskId: 't-water-plants', minutesByDay: [[0, 9]] as const },
-];
-/** How long the timer has been running at capture time ("Without break"). */
-const SESSION_MS = 12 * 60_000;
-
-/** Tracked time is kept in memory only, so it is re-applied after every reload. */
-const stageDay = async (page: Page): Promise<void> => {
-  await gotoAndSettle(page, '/#/tag/TODAY/tasks');
-  await page.locator('task').first().waitFor({ state: 'visible' });
-  await markDone(page, DONE_TASK_TITLE);
-  await addTrackedTime(page, TRACKED_TODAY);
-  await startTimer(page, RUNNING_TASK);
-  await page.clock.runFor(SESSION_MS);
-  await page.waitForTimeout(500);
-};
+import { applySideNavCollapsed, applyTheme } from '../../helpers';
+import { stageDay } from './landing-helpers';
 
 test.describe('@screenshot landing hero', () => {
   test.use({ locale: 'en', theme: 'light' });

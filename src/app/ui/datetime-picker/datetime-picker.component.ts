@@ -25,7 +25,7 @@ import {
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { DateService } from '../../core/date/date.service';
 import { getDbDateStr } from '../../util/get-db-date-str';
@@ -47,6 +47,7 @@ import { expandFadeAnimation } from '../animations/expand.ani';
 import { fadeAnimation } from '../animations/fade.ani';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 const DEFAULT_TIME = '09:00';
 
@@ -79,7 +80,6 @@ const QUICK_ACCESS_ITEMS = [
     MatInput,
     MatSelect,
     MatOption,
-    TranslateModule,
     TranslatePipe,
     TimeStepDirective,
     TimeHourTypeaheadDirective,
@@ -289,6 +289,7 @@ export class DateTimePickerComponent implements AfterViewInit {
   }
 
   onTimeKeyDown(ev: KeyboardEvent): void {
+    if (isImeKeyEvent(ev)) return;
     if (ev.key === 'Enter') {
       // Enter in the open list picks an option; the overlay applies it after
       // this handler, so submitting here would save the previous time.

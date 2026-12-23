@@ -53,16 +53,10 @@ export const getIssueProviderTooltip = (issueProvider: IssueProvider): string =>
     switch (issueProvider.issueProviderKey) {
       case 'JIRA':
         return issueProvider.host;
-      case 'CALDAV':
-        // resourceName is a required field the user filled in themselves, so it
-        // reads better than the raw URL (#9144).
-        return issueProvider.resourceName || issueProvider.caldavUrl;
       case 'ICAL':
         return (
           issueProvider.name?.trim() || sanitizeIcalUrlForDisplay(issueProvider.icalUrl)
         );
-      case 'OPEN_PROJECT':
-        return issueProvider.projectId;
       case 'PLAINSPACE':
         return issueProvider.spaceId || undefined;
       default:
@@ -110,12 +104,6 @@ export const getIssueProviderInitials = (
         ?.replace('http://', '')
         ?.substring(0, 2)
         ?.toUpperCase();
-    case 'CALDAV':
-      return (issueProvider.resourceName || issueProvider.caldavUrl)
-        ?.replace('https://', '')
-        ?.replace('http://', '')
-        ?.substring(0, 2)
-        ?.toUpperCase();
     case 'ICAL': {
       const name = issueProvider.name?.trim();
       if (name) return name.substring(0, 2).toUpperCase();
@@ -127,9 +115,6 @@ export const getIssueProviderInitials = (
         .substring(0, 2)
         .toUpperCase();
     }
-    case 'OPEN_PROJECT':
-      return issueProvider.projectId?.substring(0, 2).toUpperCase();
-
     case 'PLAINSPACE':
       return issueProvider.spaceId?.substring(0, 2)?.toUpperCase() || 'PS';
   }

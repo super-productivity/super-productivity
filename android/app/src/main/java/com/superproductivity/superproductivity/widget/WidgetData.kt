@@ -29,7 +29,46 @@ enum class WidgetCheckboxAction {
     OPEN_APP
 }
 
-/** A project a widget instance can be pointed at (#9518). */
+/**
+ * What one widget instance lists besides Today, which is the absence of a
+ * selection. Stored as one string per widget ([encode]/[decode]): a bare id is
+ * a project, the only kind before tags and Overdue existed, so selections made
+ * back then keep working. App ids never contain ':' (nanoid alphabet), so the
+ * prefixed forms cannot collide with a project id.
+ */
+sealed interface WidgetSource {
+    data class Project(val id: String) : WidgetSource
+    data class Tag(val id: String) : WidgetSource
+    data object Overdue : WidgetSource
+
+    companion object {
+        private const val TAG_PREFIX = "tag:"
+        private const val OVERDUE_KEY = "view:overdue"
+
+        fun decode(stored: String?): WidgetSource? = when {
+            stored.isNullOrEmpty() -> null
+            stored == OVERDUE_KEY -> Overdue
+            stored.startsWith(TAG_PREFIX) -> Tag(stored.removePrefix(TAG_PREFIX))
+            else -> Project(stored)
+        }
+
+        fun encode(source: WidgetSource): String = when (source) {
+            is Project -> source.id
+            is Tag -> TAG_PREFIX + source.id
+            Overdue -> OVERDUE_KEY
+        }
+
+        /**
+         * The key a header or row tap hands to Angular (getWidgetListRoute in
+         * widget.effects.ts), or null to open Today: the app has no Overdue page,
+         * Today shows the overdue tasks.
+         */
+        fun openKey(source: WidgetSource?): String? =
+            source?.takeIf { it !is Overdue }?.let(::encode)
+    }
+}
+
+/** A project or tag a widget instance can be pointed at (#9518). */
 data class WidgetProject(
     val id: String,
     val title: String
@@ -104,19 +143,19 @@ object WidgetData {
      * @param pendingDoneTargets per-task done-state targets queued via
      * [WidgetDoneQueue] but not yet acknowledged by Angular — overlaid so a checkbox
      * tap is reflected immediately even while the app process is dead.
-     * @param selectedProjectId the project this widget instance shows, or null for
-     * Today. An id missing from the snapshot (deleted, archived or hidden project,
-     * or a blob written before `projects` existed) falls back to Today.
+     * @param selectedSource the list this widget instance shows, or null for
+     * Today. A list missing from the snapshot (deleted, archived or hidden project,
+     * deleted tag, or a blob written before the field existed) falls back to Today.
      * @param doneTapTimes when this device's widget checkbox last marked each task
      * done ([WidgetDoneQueue.peekDoneTapTimes]). Local instants only: a synced
      * `doneOn` comes from whichever device completed the task, with its clock.
      * @param nowMs picks the day a Today widget lists ([activeDay]) and ends the
-     * done grace of project rows.
+     * done grace of the other lists' rows.
      */
     fun parse(
         json: String,
         pendingDoneTargets: Map<String, Boolean> = emptyMap(),
-        selectedProjectId: String? = null,
+        selectedSource: WidgetSource? = null,
         doneTapTimes: Map<String, Long> = emptyMap(),
         nowMs: Long = System.currentTimeMillis()
     ): List<WidgetTask> {
@@ -124,10 +163,8 @@ object WidgetData {
         if (root.optInt("v", -1) != SUPPORTED_VERSION) {
             return emptyList()
         }
-        val projectTasks = selectedProjectId
-            ?.let { usableProject(root, it) }
-            ?.optJSONArray("tasks")
-        val tasksArray = projectTasks
+        val listTasks = selectedSource?.let { sourceTasks(root, it) }
+        val tasksArray = listTasks
             ?: activeDay(root, nowMs).optJSONArray("tasks")
             ?: return emptyList()
         val projectColors = root.optJSONObject("projectColors")
@@ -136,10 +173,10 @@ object WidgetData {
             val task = tasksArray.getJSONObject(i)
             val id = task.getString("id")
             val isDone = pendingDoneTargets[id] ?: task.optBoolean("isDone", false)
-            // Today keeps its done tasks. A project widget shows one only for five
+            // Today keeps its done tasks. Any other list shows one only for five
             // seconds after this widget's own checkbox tap, as confirmation; the
-            // recent done tasks Angular adds to project lists exist just for that.
-            if (projectTasks != null && isDone &&
+            // recent done tasks Angular adds to those lists exist just for that.
+            if (listTasks != null && isDone &&
                 !isInDoneGrace(doneTapTimes[id] ?: 0L, nowMs)
             ) {
                 continue
@@ -184,31 +221,48 @@ object WidgetData {
             ?: root
     }
 
-    /** The projects the snapshot offers for the widget's project picker. */
-    fun parseProjects(json: String): List<WidgetProject> {
+    /** The projects the snapshot offers for the widget's list picker. */
+    fun parseProjects(json: String): List<WidgetProject> = parseLists(json, "projects")
+
+    /** The tags the snapshot offers for the widget's list picker. */
+    fun parseTags(json: String): List<WidgetProject> = parseLists(json, "tags")
+
+    private fun parseLists(json: String, field: String): List<WidgetProject> {
         val root = JSONObject(json)
         if (root.optInt("v", -1) != SUPPORTED_VERSION) {
             return emptyList()
         }
-        val projects = root.optJSONArray("projects") ?: return emptyList()
-        return (0 until projects.length()).mapNotNull { i ->
-            projects.getJSONObject(i).takeIf(::isUsableProject)?.let {
+        val lists = root.optJSONArray(field) ?: return emptyList()
+        return (0 until lists.length()).mapNotNull { i ->
+            lists.getJSONObject(i).takeIf(::isUsableList)?.let {
                 WidgetProject(it.getString("id"), it.getString("title"))
             }
         }
     }
 
     /**
-     * The header for a project widget, or null when [projectId] is not a usable
-     * project in the snapshot — the same check [parse] uses, so header and rows
-     * always fall back to Today together.
+     * Whether [source] is a usable list in the snapshot — the same check [parse]
+     * uses, so header, taps and rows always fall back to Today together.
      */
-    fun projectTitle(json: String, projectId: String): String? {
+    fun isAvailable(json: String, source: WidgetSource): Boolean {
+        val root = JSONObject(json)
+        return root.optInt("v", -1) == SUPPORTED_VERSION && sourceTasks(root, source) != null
+    }
+
+    /**
+     * The title of a project or tag widget's list, or null when it is not usable
+     * in the snapshot (or for Overdue, whose header is a native string).
+     */
+    fun listTitle(json: String, source: WidgetSource): String? {
         val root = JSONObject(json)
         if (root.optInt("v", -1) != SUPPORTED_VERSION) {
             return null
         }
-        return usableProject(root, projectId)?.getString("title")
+        return when (source) {
+            is WidgetSource.Project -> usableList(root, "projects", source.id)
+            is WidgetSource.Tag -> usableList(root, "tags", source.id)
+            WidgetSource.Overdue -> null
+        }?.getString("title")
     }
 
     /** The checkbox action for [task], from its DISPLAYED state (pending overlay included). */
@@ -226,24 +280,32 @@ object WidgetData {
     fun isProjectOpenRequestFresh(queuedAtMs: Long, nowMs: Long): Boolean =
         queuedAtMs > 0L && nowMs >= queuedAtMs && nowMs - queuedAtMs < PROJECT_OPEN_REQUEST_TTL_MS
 
-    private fun usableProject(root: JSONObject, projectId: String): JSONObject? {
-        val projects = root.optJSONArray("projects") ?: return null
-        return (0 until projects.length())
-            .map { projects.getJSONObject(it) }
-            .firstOrNull { !it.isNull("id") && it.optString("id") == projectId }
-            ?.takeIf(::isUsableProject)
+    private fun sourceTasks(root: JSONObject, source: WidgetSource): JSONArray? =
+        when (source) {
+            is WidgetSource.Project -> usableList(root, "projects", source.id)?.optJSONArray("tasks")
+            is WidgetSource.Tag -> usableList(root, "tags", source.id)?.optJSONArray("tasks")
+            WidgetSource.Overdue -> root.optJSONArray("overdue")
+        }
+
+    private fun usableList(root: JSONObject, field: String, id: String): JSONObject? {
+        val lists = root.optJSONArray(field) ?: return null
+        return (0 until lists.length())
+            .map { lists.getJSONObject(it) }
+            .firstOrNull { !it.isNull("id") && it.optString("id") == id }
+            ?.takeIf(::isUsableList)
     }
 
-    private fun isUsableProject(project: JSONObject): Boolean =
-        !project.isNull("id") && project.optString("id").isNotEmpty() &&
-            !project.isNull("title") && project.optString("title").isNotEmpty() &&
-            project.optJSONArray("tasks") != null
+    private fun isUsableList(list: JSONObject): Boolean =
+        !list.isNull("id") && list.optString("id").isNotEmpty() &&
+            !list.isNull("title") && list.optString("title").isNotEmpty() &&
+            list.optJSONArray("tasks") != null
 
     /**
      * Puts the title captures from [CaptureInbox.pendingJson] (widget quick adds)
      * above the snapshot, newest first like the add bar's add-to-top. A capture
      * with a `projectId` (quick add on a project widget) is listed only on widgets
-     * showing that project; one without, only on Today widgets. This follows the
+     * showing that project; one without, only on Today widgets — a tag or Overdue
+     * widget's quick add goes to Today, so it lists none. This follows the
      * import contract (AndroidCaptureImportService), which files a capture in its
      * project when that project is still usable and in Today otherwise. The
      * capture id becomes the task id, so one already in the snapshot (imported,
@@ -252,8 +314,12 @@ object WidgetData {
     fun withPendingCaptures(
         tasks: List<WidgetTask>,
         capturesJson: String,
-        selectedProjectId: String? = null
+        selectedSource: WidgetSource? = null
     ): List<WidgetTask> {
+        if (selectedSource != null && selectedSource !is WidgetSource.Project) {
+            return tasks
+        }
+        val selectedProjectId = (selectedSource as? WidgetSource.Project)?.id
         val known = tasks.mapTo(HashSet()) { it.id }
         val captures = JSONArray(capturesJson)
         val pending = (0 until captures.length())

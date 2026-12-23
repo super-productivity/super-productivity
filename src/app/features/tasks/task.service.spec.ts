@@ -224,6 +224,58 @@ describe('TaskService', () => {
     });
   });
 
+  describe('setSelectedIdToParentAndSwitchContextIfNecessary', () => {
+    // The open project lists task-1 and task-2.
+    const openParent = async (
+      parentId: string,
+      shownParentId?: string,
+    ): Promise<unknown> => {
+      spyOn(service, 'getByIdOnce$').and.returnValue(
+        of(createMockTask(parentId, { projectId: 'project-of-parent' })),
+      );
+      await service.setSelectedIdToParentAndSwitchContextIfNecessary(
+        createMockTask('sub', { parentId }),
+        shownParentId,
+      );
+      return TestBed.inject(Router).navigate;
+    };
+    const expectSelected = (id: string): void => {
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        setSelectedTask({ id, taskDetailTargetPanel: TaskDetailTargetPanel.Default }),
+      );
+    };
+
+    it('selects a parent that is listed here', async () => {
+      expect(await openParent('task-1')).not.toHaveBeenCalled();
+      expectSelected('task-1');
+    });
+
+    it('goes to the project of a parent that is not', async () => {
+      expect(await openParent('elsewhere')).toHaveBeenCalledOnceWith([
+        'project/project-of-parent/tasks',
+      ]);
+      expectSelected('elsewhere');
+    });
+
+    it('selects the middle task in the row of its stored parent', async () => {
+      expect(await openParent('task-1', 'middle')).not.toHaveBeenCalled();
+      expectSelected('middle');
+    });
+
+    // On Today, for example, where the stored parent may not be planned.
+    it('stays where only the middle task is listed', async () => {
+      expect(await openParent('elsewhere', 'task-2')).not.toHaveBeenCalled();
+      expectSelected('task-2');
+    });
+
+    it('goes to the project of the stored parent where neither is listed', async () => {
+      expect(await openParent('elsewhere', 'middle')).toHaveBeenCalledOnceWith([
+        'project/project-of-parent/tasks',
+      ]);
+      expectSelected('middle');
+    });
+  });
+
   describe('pauseCurrent', () => {
     it('should dispatch unsetCurrentTask', () => {
       service.pauseCurrent();
@@ -331,6 +383,28 @@ describe('TaskService', () => {
       expect(clearOneSpy).toHaveBeenCalledWith('subtask-1');
     });
 
+    // The payload also feeds "Recently deleted" and the calendar effects, so a
+    // row listing only some subtasks must not shorten it.
+    it('should dispatch all stored subtasks when the row lists only some', () => {
+      const doneSub = createMockTask('done-sub', { parentId: 'parent', isDone: true });
+      const openSub = createMockTask('open-sub', { parentId: 'parent' });
+      const parent = createMockTask('parent', { subTaskIds: ['done-sub', 'open-sub'] });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['done-sub']: doneSub,
+        ['open-sub']: openSub,
+      });
+      store.refreshState();
+
+      service.remove(createMockTaskWithSubTasks(parent, [doneSub]));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.deleteTask({
+          task: { ...parent, subTasks: [doneSub, openSub] },
+        }),
+      );
+    });
+
     // Regression: deleting a sub-task via keyboard shortcut (Backspace) passes the
     // raw Task entity, which has no `subTasks` array — remove() must not throw. #9280
     it('should still dispatch when removing a sub-task without a subTasks array', () => {
@@ -380,6 +454,25 @@ describe('TaskService', () => {
       expect(action?.taskIds).toEqual(['parent']);
       expect(action?.tasks?.map(({ id }) => id)).toEqual(['parent', 'subtask']);
       expect(clearOneSpy.calls.allArgs()).toEqual([['parent'], ['subtask']]);
+    });
+
+    it('records a parent that keeps a subtask outside the delete', () => {
+      const parent = createMockTask('parent', { subTaskIds: ['sub-1', 'sub-2'] });
+      const sub1 = createMockTask('sub-1', { parentId: 'parent' });
+      const sub2 = createMockTask('sub-2', { parentId: 'parent' });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['sub-1']: sub1,
+        ['sub-2']: sub2,
+      });
+      store.refreshState();
+
+      service.removeMultipleTasks(['sub-1']);
+
+      const action = (store.dispatch as jasmine.Spy).calls.mostRecent().args[0] as
+        | ReturnType<typeof TaskSharedActions.deleteTasks>
+        | undefined;
+      expect(action?.parentIdsKeepingSubTasks).toEqual(['parent']);
     });
   });
 
@@ -591,6 +684,19 @@ describe('TaskService', () => {
         }),
       );
       expect(id).toBeTruthy();
+    });
+
+    it('should keep a further subtask from taking over the parent times', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ['parent-1']: createMockTask('parent-1', { subTaskIds: ['existing'] }),
+      });
+      store.refreshState();
+
+      service.addSubTaskTo('parent-1', { title: 'Subtask' });
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: addSubTask.type, isIgnoreParentTimes: true }),
+      );
     });
 
     it('should not focus the new subtask when it already has a title', () => {

@@ -1,16 +1,45 @@
 import SwiftUI
 import WidgetKit
 
-// Static styling matching the Android v1 widget (res/values/colors.xml):
-// widget_bg #F5F8F8F7, widget_ink #DE000000, widget_ink_muted #8A000000,
-// widget_separator #1F000000, widget_brand #8B4A9D.
-private enum WidgetStyle {
-    static let bg = Color(red: 0xF8 / 255, green: 0xF8 / 255, blue: 0xF7 / 255)
-        .opacity(0xF5 / 255)
-    static let ink = Color.black.opacity(0xDE / 255)
-    static let inkMuted = Color.black.opacity(0x8A / 255)
-    static let separator = Color.black.opacity(0x1F / 255)
-    static let brand = Color(red: 0x8B / 255, green: 0x4A / 255, blue: 0x9D / 255)
+// Styling matching the Android v1 widget, light and dark like its
+// res/values/colors.xml and res/values-night/colors.xml:
+//               light       dark
+// widget_bg     #F5F8F8F7   #F5131314
+// widget_ink    #DE000000   #E6E6E6
+// widget_muted  #8A000000   #A6EBEBEB
+// widget_sep    #1F000000   #1AFFFFFF
+// widget_brand  #8B4A9D     #A05DB1
+// Picked from the view's `colorScheme`: WidgetKit renders each appearance
+// with its own environment, so the widget follows the system as it switches.
+private struct WidgetStyle {
+    let bg: Color
+    let ink: Color
+    let inkMuted: Color
+    let separator: Color
+    let brand: Color
+
+    private static let light = WidgetStyle(
+        bg: Color(red: 0xF8 / 255, green: 0xF8 / 255, blue: 0xF7 / 255)
+            .opacity(0xF5 / 255),
+        ink: Color.black.opacity(0xDE / 255),
+        inkMuted: Color.black.opacity(0x8A / 255),
+        separator: Color.black.opacity(0x1F / 255),
+        brand: Color(red: 0x8B / 255, green: 0x4A / 255, blue: 0x9D / 255)
+    )
+
+    private static let dark = WidgetStyle(
+        bg: Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x14 / 255)
+            .opacity(0xF5 / 255),
+        ink: Color(red: 0xE6 / 255, green: 0xE6 / 255, blue: 0xE6 / 255),
+        inkMuted: Color(red: 0xEB / 255, green: 0xEB / 255, blue: 0xEB / 255)
+            .opacity(0xA6 / 255),
+        separator: Color.white.opacity(0x1A / 255),
+        brand: Color(red: 0xA0 / 255, green: 0x5D / 255, blue: 0xB1 / 255)
+    )
+
+    static func of(_ colorScheme: ColorScheme) -> WidgetStyle {
+        colorScheme == .dark ? dark : light
+    }
 }
 
 struct TaskListEntry: TimelineEntry {
@@ -97,8 +126,11 @@ struct TaskListProvider: TimelineProvider {
 
 struct TaskListWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: TaskListEntry
+
+    private var style: WidgetStyle { WidgetStyle.of(colorScheme) }
 
     // Unlike the Android ListView the widget cannot scroll; cap rows to what
     // the family fits and summarize the rest as "+N more".
@@ -110,7 +142,7 @@ struct TaskListWidgetView: View {
         VStack(alignment: .leading, spacing: 6) {
             header
             Rectangle()
-                .fill(WidgetStyle.separator)
+                .fill(style.separator)
                 .frame(height: 1)
             if entry.tasks.isEmpty {
                 emptyState
@@ -118,7 +150,7 @@ struct TaskListWidgetView: View {
                 taskList
             }
         }
-        .containerBackground(for: .widget) { WidgetStyle.bg }
+        .containerBackground(for: .widget) { style.bg }
         // Tap anywhere outside a checkbox opens the app (no per-task
         // navigation, matching Android v1).
         .widgetURL(URL(string: "com.super-productivity.app://widget"))
@@ -128,10 +160,10 @@ struct TaskListWidgetView: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(WidgetStyle.brand)
+                .foregroundStyle(style.brand)
             Text(WidgetStrings.today)
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(WidgetStyle.ink)
+                .foregroundStyle(style.ink)
             Spacer()
         }
     }
@@ -143,7 +175,7 @@ struct TaskListWidgetView: View {
                 Spacer()
                 Text(entry.isExpired ? WidgetStrings.expired : WidgetStrings.empty)
                     .font(.system(size: 14))
-                    .foregroundStyle(WidgetStyle.inkMuted)
+                    .foregroundStyle(style.inkMuted)
                 Spacer()
             }
             Spacer()
@@ -153,12 +185,12 @@ struct TaskListWidgetView: View {
     private var taskList: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(entry.tasks.prefix(maxRows), id: \.id) { task in
-                TaskRowView(task: task)
+                TaskRowView(task: task, style: style)
             }
             if entry.totalTaskCount > maxRows {
                 Text(WidgetStrings.more(entry.totalTaskCount - maxRows))
                     .font(.system(size: 12))
-                    .foregroundStyle(WidgetStyle.inkMuted)
+                    .foregroundStyle(style.inkMuted)
                     .padding(.leading, 30)
             }
             Spacer(minLength: 0)
@@ -169,6 +201,7 @@ struct TaskListWidgetView: View {
 
 private struct TaskRowView: View {
     let task: WidgetTask
+    let style: WidgetStyle
 
     var body: some View {
         HStack(spacing: 8) {
@@ -177,7 +210,7 @@ private struct TaskRowView: View {
             Button(intent: ToggleDoneIntent(taskId: task.id, setDone: !task.isDone)) {
                 Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
-                    .foregroundStyle(task.isDone ? WidgetStyle.brand : WidgetStyle.inkMuted)
+                    .foregroundStyle(task.isDone ? style.brand : style.inkMuted)
                     .frame(
                         width: WidgetLayout.taskToggleHitTarget,
                         height: WidgetLayout.taskToggleHitTarget
@@ -206,7 +239,7 @@ private struct TaskRowView: View {
 
             Text(task.title)
                 .font(.system(size: 14))
-                .foregroundStyle(task.isDone ? WidgetStyle.inkMuted : WidgetStyle.ink)
+                .foregroundStyle(task.isDone ? style.inkMuted : style.ink)
                 .lineLimit(1)
 
             Spacer(minLength: 0)

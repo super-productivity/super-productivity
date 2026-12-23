@@ -1,4 +1,4 @@
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { Log } from '../../../core/log';
 import { TestBed } from '@angular/core/testing';
@@ -43,8 +43,8 @@ describe('AddTaskBarImagesService', () => {
     );
     snack = jasmine.createSpyObj('SnackService', ['open']);
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         { provide: ClipboardImageService, useValue: clipboard },
         { provide: SnackService, useValue: snack },
       ],

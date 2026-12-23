@@ -30,10 +30,12 @@ import { map, startWith, takeUntil, withLatestFrom } from 'rxjs/operators';
 import { Observable, Subject } from 'rxjs';
 import { ReactiveFormsModule } from '@angular/forms';
 import { Store } from '@ngrx/store';
+import { IS_ANDROID_WEB_VIEW } from '../../../../util/is-android-web-view';
 import {
   selectStartableTasksActiveContextFirst,
   selectTrackableTasksActiveContextFirst,
 } from '../../../work-context/store/work-context.selectors';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 @Component({
   selector: 'select-task-minimal',
@@ -201,6 +203,9 @@ export class SelectTaskMinimalComponent
   }
 
   onKeyDown(event: KeyboardEvent): void {
+    // Not in the Android app: some keyboards there send the Enter that submits
+    // while the last word is still underlined (#8791).
+    if (!IS_ANDROID_WEB_VIEW && isImeKeyEvent(event)) return;
     if (event.key === 'Enter' && this._isAutocompleteOpen) {
       event.preventDefault();
       const trigger = this.autocompleteTrigger();

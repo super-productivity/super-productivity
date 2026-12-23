@@ -357,7 +357,6 @@ export class ConflictBulkPreservationService {
           entityId,
           localOps: [archiveOp, ...pendingFor(rootId), ...ownOps],
           remoteOps: [],
-          suggestedResolution: 'local',
         });
         if (op) ops.push(op);
       }

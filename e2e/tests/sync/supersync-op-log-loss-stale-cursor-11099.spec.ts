@@ -15,8 +15,8 @@ import { waitForAppReady } from '../../utils/waits';
  * sync credentials (`sup-sync`) and localStorage must get the account's data
  * back on the next sync.
  *
- * The download cursor (`super_sync_last_server_seq_<hash of url|token>`) lives
- * in localStorage. Re-entering the same token derives the same key, so a stale
+ * The download cursor (`super_sync_last_server_seq_<hash of url and account>`)
+ * lives in localStorage. Re-entering the same token derives the same key, so a stale
  * cursor would download only ops newer than the loss and the client would never
  * see the data it lost. Unlike the file-based providers (see
  * webdav-reset-db-overwrite-11063.spec.ts) the remote is not overwritten, but
