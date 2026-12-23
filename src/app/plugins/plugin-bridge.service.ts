@@ -965,7 +965,6 @@ export class PluginBridgeService implements OnDestroy {
       dueDay: taskData.dueDay ?? undefined,
     };
 
-    let createdTask: Task;
     if (taskData.parentId) {
       // Dispatch addSubTask and let ShortSyntaxEffects resolve short syntax
       // (due dates, deadlines, priority, etc.) identically to manual subtask
@@ -976,6 +975,7 @@ export class PluginBridgeService implements OnDestroy {
         taskData.title,
         this._globalConfigService.cfg()?.shortSyntax,
         !!taskData.isIgnoreShortSyntax,
+        this._dateService.todayStr(),
       );
       const newTask = this._taskService.createNewTaskWithDefaults({
         title: subTaskTitleProps.title,
@@ -994,13 +994,12 @@ export class PluginBridgeService implements OnDestroy {
           isIgnoreShortSyntax: !!taskData.isIgnoreShortSyntax,
         }),
       );
-      createdTask = newTask;
 
       PluginLog.log('PluginBridge: Subtask added successfully', {
-        taskId: createdTask.id,
+        taskId: newTask.id,
       });
 
-      return createdTask.id;
+      return newTask.id;
     } else {
       // For main tasks, use the regular add method
       const taskId = this._taskService.add(

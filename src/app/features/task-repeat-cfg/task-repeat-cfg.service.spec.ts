@@ -935,7 +935,7 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       await expectAsync(
-        service._getActionsForTaskRepeatCfg(cfgWithoutId as any),
+        service._getActionsForTaskRepeatCfg(cfgWithoutId as any, Date.now()),
       ).toBeRejectedWithError('No taskRepeatCfg.id');
     });
 
@@ -948,7 +948,10 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       // Should not throw, but return actions with fallback date handling
-      const result = await service._getActionsForTaskRepeatCfg(cfgInvalid as any);
+      const result = await service._getActionsForTaskRepeatCfg(
+        cfgInvalid as any,
+        Date.now(),
+      );
       // When startDate is undefined, it falls back to '1970-01-01' and should work
       expect(result).toBeDefined();
     });

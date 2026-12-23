@@ -173,6 +173,7 @@ export class AddTaskBarParserService implements OnDestroy {
         'replace',
         true,
         dateLocale,
+        this._dateService.todayStr(),
       );
     } catch (e) {
       // e.g. the date-parser chunk failed to load. A submit waits for this
