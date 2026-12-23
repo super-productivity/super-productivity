@@ -8,17 +8,25 @@ import { Store } from '@ngrx/store';
 import { of } from 'rxjs';
 import { FocusModeService, getDisplayedSessionTime } from './focus-mode.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { FocusModeConfig } from '../config/global-config.model';
 import { FocusScreen, FocusModeMode, FocusMainUIState } from './focus-mode.model';
 import * as selectors from './store/focus-mode.selectors';
 import * as actions from './store/focus-mode.actions';
 import { selectFocusModeConfig } from '../config/store/global-config.reducer';
 import { FocusModeStrategyFactory } from './focus-mode-strategies';
 import { DEFAULT_TASK, TaskCopy } from '../tasks/task.model';
+import { selectCurrentTaskId } from '../tasks/store/task.selectors';
 
 describe('FocusModeService', () => {
   let service: FocusModeService;
   let mockStore: jasmine.SpyObj<Store>;
   let isRunningValue: boolean;
+  let timerPurpose: 'work' | 'break' | null;
+  let focusModeConfigValue: FocusModeConfig | undefined;
+  let taskRemindersVisibilityOverride: boolean | null;
+  let voiceReminderVisibilityOverride: boolean | null;
+  let currentTaskIdValue: string | null;
+  let pausedTaskIdValue: string | null;
 
   const setupTestBed = (): void => {
     const storeSpy = jasmine.createSpyObj('Store', [
@@ -53,6 +61,12 @@ describe('FocusModeService', () => {
       }
       if (selector === selectors.selectIsRunning) {
         return of(isRunningValue);
+      }
+      if (selector === selectCurrentTaskId) {
+        return of(currentTaskIdValue);
+      }
+      if (selector === selectors.selectPausedTaskId) {
+        return of(pausedTaskIdValue);
       }
       if (selector === selectors.selectTimeElapsed) {
         return of(0);
@@ -106,6 +120,12 @@ describe('FocusModeService', () => {
       if (selector === selectors.selectIsRunning) {
         return () => isRunningValue;
       }
+      if (selector === selectCurrentTaskId) {
+        return () => currentTaskIdValue;
+      }
+      if (selector === selectors.selectPausedTaskId) {
+        return () => pausedTaskIdValue;
+      }
       if (selector === selectors.selectTimeElapsed) {
         return () => 0;
       }
@@ -130,11 +150,20 @@ describe('FocusModeService', () => {
       if (selector === selectors.selectLastSessionDuration) {
         return () => 0;
       }
+      if (selector === selectors.selectTimer) {
+        return () => ({ purpose: timerPurpose });
+      }
+      if (selector === selectors.selectTaskRemindersVisibilityOverride) {
+        return () => taskRemindersVisibilityOverride;
+      }
+      if (selector === selectors.selectVoiceReminderVisibilityOverride) {
+        return () => voiceReminderVisibilityOverride;
+      }
       if (selector === selectors.selectTimeDuration) {
         return () => 300_000;
       }
       if (selector === selectFocusModeConfig) {
-        return () => ({});
+        return () => focusModeConfigValue;
       }
       return () => null;
     });
@@ -152,6 +181,12 @@ describe('FocusModeService', () => {
 
   beforeEach(() => {
     isRunningValue = false;
+    timerPurpose = null;
+    focusModeConfigValue = { isSkipPreparation: false };
+    taskRemindersVisibilityOverride = null;
+    voiceReminderVisibilityOverride = null;
+    currentTaskIdValue = null;
+    pausedTaskIdValue = null;
   });
 
   describe('signals', () => {
@@ -196,6 +231,70 @@ describe('FocusModeService', () => {
       expect(service.timeRemaining()).toBe(1500000);
       expect(service.progress()).toBe(0);
       expect(service.sessionDuration()).toBe(300000);
+    }));
+
+    it('shows task reminders outside a focus session', fakeAsync(() => {
+      timerPurpose = null;
+      focusModeConfigValue = {
+        isSkipPreparation: false,
+        isShowTaskRemindersInFocusMode: false,
+      };
+
+      expect(service.shouldShowTaskReminders()).toBe(true);
+    }));
+
+    it('uses the saved reminder preference during a focus session', fakeAsync(() => {
+      timerPurpose = 'work';
+      focusModeConfigValue = {
+        isSkipPreparation: false,
+        isShowTaskRemindersInFocusMode: false,
+      };
+
+      expect(service.shouldShowTaskReminders()).toBe(false);
+    }));
+
+    it('prefers the session reminder override over the saved preference', fakeAsync(() => {
+      timerPurpose = 'break';
+      focusModeConfigValue = {
+        isSkipPreparation: false,
+        isShowTaskRemindersInFocusMode: false,
+      };
+      taskRemindersVisibilityOverride = true;
+
+      expect(service.shouldShowTaskReminders()).toBe(true);
+    }));
+
+    it('uses the saved voice reminder preference during a focus session', fakeAsync(() => {
+      timerPurpose = 'work';
+      focusModeConfigValue = {
+        isSkipPreparation: false,
+        isEnableVoiceReminderInFocusMode: false,
+      };
+
+      expect(service.shouldEnableVoiceReminder()).toBe(false);
+    }));
+
+    it('prefers the session voice reminder override', fakeAsync(() => {
+      timerPurpose = 'work';
+      focusModeConfigValue = {
+        isSkipPreparation: false,
+        isEnableVoiceReminderInFocusMode: false,
+      };
+      voiceReminderVisibilityOverride = true;
+
+      expect(service.shouldEnableVoiceReminder()).toBe(true);
+    }));
+
+    it('uses the tracked task as the focus task', fakeAsync(() => {
+      currentTaskIdValue = 'tracked-task';
+
+      expect(service.focusModeTaskId()).toBe('tracked-task');
+    }));
+
+    it('keeps the paused task as the focus task', fakeAsync(() => {
+      pausedTaskIdValue = 'paused-task';
+
+      expect(service.focusModeTaskId()).toBe('paused-task');
     }));
 
     it('should initialize session signals', fakeAsync(() => {

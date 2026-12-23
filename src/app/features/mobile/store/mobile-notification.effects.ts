@@ -1,4 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { createEffect } from '@ngrx/effects';
 import {
   debounceTime,
@@ -55,6 +56,7 @@ import { LS } from '../../../core/persistence/storage-keys.const';
 import { loadArmedIds, loadArmedTriggers, saveArmed } from '../armed-reminder-store';
 import { Task } from '../../tasks/task.model';
 import { T } from '../../../t.const';
+import { FocusModeService } from '../../focus-mode/focus-mode.service';
 
 const DELAY_PERMISSIONS = 2000;
 const DELAY_SCHEDULE = 5000;
@@ -105,6 +107,13 @@ export class MobileNotificationEffects {
   private _globalConfigService = inject(GlobalConfigService);
   private _dateService = inject(DateService);
   private _dataInitStateService = inject(DataInitStateService);
+  private _focusModeService = inject(FocusModeService);
+  private _shouldShowTaskReminders$ = toObservable(
+    this._focusModeService.shouldShowTaskReminders,
+  ).pipe(distinctUntilChanged());
+  private _focusModeTaskId$ = toObservable(this._focusModeService.focusModeTaskId).pipe(
+    distinctUntilChanged(),
+  );
   // Single-shot guard so we don't spam the user with duplicate warnings.
   private _hasShownNotificationWarning = false;
   // Track scheduled reminder IDs to cancel removed ones. Seeded from the
@@ -211,8 +220,8 @@ export class MobileNotificationEffects {
    * - We WANT notifications scheduled for synced tasks (user-facing functionality)
    * - Native scheduling calls are idempotent - rescheduling the same reminder is harmless
    * - Cancellation of removed reminders correctly handles tasks deleted via sync
-   * - Reacts to reminder-config changes (disableReminders) so the master toggle
-   *   takes effect immediately; unrelated cfg changes are filtered via _reminderCfg$
+   * - Reacts to reminder-config and Focus Mode visibility changes so either
+   *   control cancels or re-arms task reminder alarms immediately
    */
   scheduleNotifications$ =
     this._platformService.isNative &&
@@ -225,10 +234,18 @@ export class MobileNotificationEffects {
                 .select(selectAllTasksWithReminder)
                 .pipe(this._onScheduleFieldChange(['id', 'remindAt', 'title'])),
               this._reminderCfg$,
+              this._shouldShowTaskReminders$,
+              this._focusModeTaskId$,
               this._onStartAndResume$,
             ]),
           ),
-          tap(async ([tasksWithReminders, reminderCfg]) => {
+          tap(async (values) => {
+            const [
+              tasksWithReminders,
+              reminderCfg,
+              shouldShowTaskReminders,
+              focusModeTaskId,
+            ] = values;
             try {
               // Without this, alarms scheduled on prior ticks keep firing on Android
               // via AlarmManager even after the user disables reminders.
@@ -241,9 +258,10 @@ export class MobileNotificationEffects {
                 return;
               }
 
-              const currentReminderIds = new Set(
-                (tasksWithReminders || []).map((t) => t.id),
+              const remindersToSchedule = (tasksWithReminders || []).filter(
+                (task) => shouldShowTaskReminders || task.id === focusModeTaskId,
               );
+              const currentReminderIds = new Set(remindersToSchedule.map((t) => t.id));
 
               // Cancel reminders that are no longer in the list
               for (const previousId of this._scheduledReminderIds) {
@@ -257,13 +275,13 @@ export class MobileNotificationEffects {
                 }
               }
 
-              if (!tasksWithReminders || tasksWithReminders.length === 0) {
+              if (remindersToSchedule.length === 0) {
                 this._scheduledReminderIds.clear();
                 return;
               }
 
               Log.log('MobileEffects: scheduling reminders', {
-                reminderCount: tasksWithReminders.length,
+                reminderCount: remindersToSchedule.length,
                 platform: this._platformService.platform,
               });
 
@@ -275,7 +293,7 @@ export class MobileNotificationEffects {
               }
 
               // Schedule each reminder using the platform-appropriate method
-              for (const task of tasksWithReminders) {
+              for (const task of remindersToSchedule) {
                 // Skip reminders that are already in the past (already fired)
                 // These will be handled by the dialog when the user opens the app
                 if (task.remindAt! < Date.now()) {
@@ -297,7 +315,7 @@ export class MobileNotificationEffects {
               this._scheduledReminderIds = currentReminderIds;
 
               Log.log('MobileEffects: scheduled reminders', {
-                reminderCount: tasksWithReminders.length,
+                reminderCount: remindersToSchedule.length,
                 platform: this._platformService.platform,
               });
             } catch (error) {
@@ -354,11 +372,21 @@ export class MobileNotificationEffects {
               this._store
                 .select(selectRepeatCfgIdsWithUndoneInstance)
                 .pipe(distinctUntilChanged((a, b) => a.join() === b.join())),
+              this._shouldShowTaskReminders$,
+              this._focusModeTaskId$,
               this._onStartAndResume$,
             ]),
           ),
           debounceTime(REPEAT_RESCHEDULE_DEBOUNCE),
-          tap(async ([cfgs, tasksWithReminders, reminderCfg, openCfgIds]) => {
+          tap(async (values) => {
+            const [
+              cfgs,
+              tasksWithReminders,
+              reminderCfg,
+              openCfgIds,
+              shouldShowTaskReminders,
+              focusModeTaskId,
+            ] = values;
             try {
               if (reminderCfg?.disableReminders) {
                 for (const previousId of this._scheduledRepeatReminderIds.keys()) {
@@ -372,7 +400,7 @@ export class MobileNotificationEffects {
 
               const now = Date.now();
               const isIOS = this._platformService.isIOS();
-              const upcoming = getUpcomingRepeatReminders(
+              const upcomingAll = getUpcomingRepeatReminders(
                 cfgs,
                 now,
                 this._dateService.getStartOfNextDayDiffMs(),
@@ -389,6 +417,9 @@ export class MobileNotificationEffects {
                   ),
                 },
               );
+              const upcoming = upcomingAll.filter(
+                ({ taskId }) => shouldShowTaskReminders || taskId === focusModeTaskId,
+              );
               const current = new Map(upcoming.map((u) => [u.taskId, u.triggerAtMs]));
 
               // IDs whose real instance already exists with a live reminder.
@@ -397,7 +428,11 @@ export class MobileNotificationEffects {
               // upcoming set (which happens the moment an occurrence's instance
               // is created) — doing so would kill a live reminder.
               const liveReminderIds = new Set(
-                (tasksWithReminders || []).map((t) => t.id),
+                (tasksWithReminders || [])
+                  .filter(
+                    (task) => shouldShowTaskReminders || task.id === focusModeTaskId,
+                  )
+                  .map((t) => t.id),
               );
 
               // `rpt_<cfgId>_` of each active config: an id minus its

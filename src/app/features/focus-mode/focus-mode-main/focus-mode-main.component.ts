@@ -28,6 +28,8 @@ import {
   pauseFocusSession,
   resetCycles,
   selectFocusTask,
+  setTaskRemindersVisibilityOverride,
+  setVoiceReminderVisibilityOverride,
   setFocusModeMode,
   setFocusSessionDuration,
   startFocusPreparation,
@@ -599,6 +601,30 @@ export class FocusModeMainComponent {
 
   resumeSession(): void {
     this._store.dispatch(unPauseFocusSession());
+  }
+
+  shouldShowTaskReminders(): boolean {
+    return this.focusModeService.shouldShowTaskReminders();
+  }
+
+  shouldEnableVoiceReminder(): boolean {
+    return this.focusModeService.shouldEnableVoiceReminder();
+  }
+
+  toggleTaskReminders(): void {
+    this._store.dispatch(
+      setTaskRemindersVisibilityOverride({
+        isEnabled: !this.shouldShowTaskReminders(),
+      }),
+    );
+  }
+
+  toggleVoiceReminder(): void {
+    this._store.dispatch(
+      setVoiceReminderVisibilityOverride({
+        isEnabled: !this.shouldEnableVoiceReminder(),
+      }),
+    );
   }
 
   resetCycles(): void {

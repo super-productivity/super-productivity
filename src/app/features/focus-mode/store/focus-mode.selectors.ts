@@ -123,6 +123,16 @@ export const selectPausedTaskId = createSelector(
   (state) => state.pausedTaskId,
 );
 
+export const selectTaskRemindersVisibilityOverride = createSelector(
+  selectFocusModeState,
+  (state) => state.isShowTaskRemindersOverride,
+);
+
+export const selectVoiceReminderVisibilityOverride = createSelector(
+  selectFocusModeState,
+  (state) => state.isEnableVoiceReminderOverride,
+);
+
 // Internal flag for break resume tracking
 export const selectIsResumingBreak = createSelector(
   selectFocusModeState,

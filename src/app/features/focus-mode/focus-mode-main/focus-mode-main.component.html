@@ -277,6 +277,45 @@
         </button>
       }
 
+      @if (!isXs()) {
+        <button
+          mat-icon-button
+          class="task-reminders-toggle-btn"
+          [attr.aria-pressed]="shouldShowTaskReminders()"
+          [matTooltip]="
+            (shouldShowTaskReminders()
+              ? T.F.FOCUS_MODE.MUTE_TASK_REMINDERS
+              : T.F.FOCUS_MODE.SHOW_TASK_REMINDERS) | translate
+          "
+          [attr.aria-label]="
+            (shouldShowTaskReminders()
+              ? T.F.FOCUS_MODE.MUTE_TASK_REMINDERS
+              : T.F.FOCUS_MODE.SHOW_TASK_REMINDERS) | translate
+          "
+          (click)="toggleTaskReminders()"
+        >
+          <mat-icon>{{ shouldShowTaskReminders() ? 'notifications_active' : 'notifications_off' }}</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          class="voice-reminder-toggle-btn"
+          [attr.aria-pressed]="shouldEnableVoiceReminder()"
+          [matTooltip]="
+            (shouldEnableVoiceReminder()
+              ? T.F.FOCUS_MODE.MUTE_VOICE_REMINDER
+              : T.F.FOCUS_MODE.ENABLE_VOICE_REMINDER) | translate
+          "
+          [attr.aria-label]="
+            (shouldEnableVoiceReminder()
+              ? T.F.FOCUS_MODE.MUTE_VOICE_REMINDER
+              : T.F.FOCUS_MODE.ENABLE_VOICE_REMINDER) | translate
+          "
+          (click)="toggleVoiceReminder()"
+        >
+          <mat-icon>{{ shouldEnableVoiceReminder() ? 'volume_up' : 'volume_off' }}</mat-icon>
+        </button>
+      }
+
       @if (isXs()) {
         <button
           mat-icon-button
@@ -351,6 +390,30 @@
 
 <mat-menu #secondarySessionActions="matMenu">
   <ng-template matMenuContent>
+    <button
+      mat-menu-item
+      [attr.aria-pressed]="shouldShowTaskReminders()"
+      (click)="toggleTaskReminders()"
+    >
+      <span>{{
+        (shouldShowTaskReminders()
+          ? T.F.FOCUS_MODE.MUTE_TASK_REMINDERS
+          : T.F.FOCUS_MODE.SHOW_TASK_REMINDERS) | translate
+      }}</span>
+    </button>
+    <button
+      mat-menu-item
+      [attr.aria-pressed]="shouldEnableVoiceReminder()"
+      (click)="toggleVoiceReminder()"
+    >
+      <mat-icon>{{ shouldEnableVoiceReminder() ? 'volume_up' : 'volume_off' }}</mat-icon>
+      <span>{{
+        (shouldEnableVoiceReminder()
+          ? T.F.FOCUS_MODE.MUTE_VOICE_REMINDER
+          : T.F.FOCUS_MODE.ENABLE_VOICE_REMINDER) | translate
+      }}</span>
+    </button>
+
     @if (isShowCompleteSessionButton() && isPomodoro()) {
       <button
         mat-menu-item

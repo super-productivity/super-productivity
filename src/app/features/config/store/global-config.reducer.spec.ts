@@ -837,8 +837,27 @@ describe('GlobalConfigReducer', () => {
       const legacyFocusMode = (overrides: object): object => {
         const base = { ...initialGlobalConfigState.focusMode } as Record<string, unknown>;
         delete base.autoStartFocusOnPlay;
+        delete base.isShowTaskRemindersInFocusMode;
+        delete base.isEnableVoiceReminderInFocusMode;
         return Object.assign(base, overrides);
       };
+
+      it('should default focus mode reminders to enabled for existing configs', () => {
+        const legacyConfig = {
+          ...initialGlobalConfigState,
+          focusMode: legacyFocusMode({}),
+        };
+
+        const result = globalConfigReducer(
+          initialGlobalConfigState,
+          loadAllData({
+            appDataComplete: { globalConfig: legacyConfig } as unknown as AppDataComplete,
+          }),
+        );
+
+        expect(result.focusMode.isShowTaskRemindersInFocusMode).toBe(true);
+        expect(result.focusMode.isEnableVoiceReminderInFocusMode).toBe(true);
+      });
 
       it('should backfill autoStartFocusOnPlay=true from legacy isSyncSessionWithTracking=true (real persisted shape)', () => {
         const legacyConfig = {

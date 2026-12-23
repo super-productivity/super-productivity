@@ -86,6 +86,16 @@ export const setOvertimeEnabled = createAction(
   props<{ enabled: boolean }>(),
 );
 
+export const setTaskRemindersVisibilityOverride = createAction(
+  '[FocusMode] Set Task Reminders Visibility Override',
+  props<{ isEnabled: boolean }>(),
+);
+
+export const setVoiceReminderVisibilityOverride = createAction(
+  '[FocusMode] Set Voice Reminder Visibility Override',
+  props<{ isEnabled: boolean }>(),
+);
+
 /**
  * Re-adopt a focus session that survived an Android app swipe in the native
  * foreground service, after the WebView was recreated with an idle store
@@ -115,5 +125,7 @@ export const restoreFocusSession = createAction(
     mode: FocusModeMode;
     currentCycle: number;
     pausedTaskId: string | null;
+    isShowTaskRemindersOverride?: boolean | null;
+    isEnableVoiceReminderOverride?: boolean | null;
   }>(),
 );

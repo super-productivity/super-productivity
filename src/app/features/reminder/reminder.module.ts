@@ -48,6 +48,7 @@ import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service
 import { getNewestPossibleDueDate } from '../task-repeat-cfg/store/get-newest-possible-due-date.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { isRepeatCfgPaused } from '../task-repeat-cfg/is-repeat-cfg-paused.util';
+import { FocusModeService } from '../focus-mode/focus-mode.service';
 
 const REMINDER_ALARM_SOUND = 'copper-bell-ding.mp3';
 const SNOOZE_10M_MS = 10 * 60 * 1000;
@@ -85,6 +86,7 @@ export class ReminderModule {
   private readonly _syncWrapperService = inject(SyncWrapperService);
   private readonly _dateService = inject(DateService);
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
+  private readonly _focusModeService = inject(FocusModeService);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
 
   constructor() {
@@ -116,6 +118,13 @@ export class ReminderModule {
                 );
               }),
             ),
+            map((reminders) => {
+              if (this._focusModeService.shouldShowTaskReminders()) {
+                return reminders;
+              }
+              const focusModeTaskId = this._focusModeService.focusModeTaskId();
+              return reminders.filter((reminder) => reminder.id === focusModeTaskId);
+            }),
             // NOTE: we simply filter for open dialogs, as reminders are re-queried quite often
             filter(
               (reminders) =>

@@ -9,6 +9,7 @@ import { UiHelperService } from '../ui-helper/ui-helper.service';
 import { NotifyService } from '../../core/notify/notify.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { TaskService } from '../tasks/task.service';
+import { FocusModeService } from '../focus-mode/focus-mode.service';
 import { SyncTriggerService } from '../../imex/sync/sync-trigger.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { GlobalConfigService } from '../config/global-config.service';
@@ -39,6 +40,8 @@ describe('ReminderModule dialog opening', () => {
   let syncDone$: Subject<void>;
   let isFocusWindow: boolean;
   let useAlarmStyleReminders: boolean;
+  let shouldShowTaskReminders: boolean;
+  let focusModeTaskId: string | null;
 
   const reminder = {
     id: 'task-1',
@@ -56,6 +59,8 @@ describe('ReminderModule dialog opening', () => {
     ]);
     isFocusWindow = false;
     useAlarmStyleReminders = false;
+    shouldShowTaskReminders = true;
+    focusModeTaskId = null;
 
     const taskServiceSpy = jasmine.createSpyObj('TaskService', ['currentTaskId']);
     taskServiceSpy.currentTaskId.and.returnValue(null);
@@ -87,6 +92,13 @@ describe('ReminderModule dialog opening', () => {
           useValue: jasmine.createSpyObj('LayoutService', ['isShowAddTaskBar']),
         },
         { provide: TaskService, useValue: taskServiceSpy },
+        {
+          provide: FocusModeService,
+          useValue: {
+            shouldShowTaskReminders: () => shouldShowTaskReminders,
+            focusModeTaskId: () => focusModeTaskId,
+          },
+        },
         {
           provide: TaskRepeatCfgService,
           useValue: jasmine.createSpyObj('TaskRepeatCfgService', [
@@ -189,6 +201,31 @@ describe('ReminderModule dialog opening', () => {
     syncDone$.next();
     tick(1000);
     remindersActive$.next([reminder]);
+
+    expect(matDialogSpy.open).toHaveBeenCalledTimes(1);
+  }));
+
+  it('defers task reminders during a focus session until they are enabled', fakeAsync(() => {
+    shouldShowTaskReminders = false;
+    TestBed.inject(ReminderModule);
+    syncDone$.next();
+    tick(1000);
+
+    remindersActive$.next([reminder]);
+
+    expect(matDialogSpy.open).not.toHaveBeenCalled();
+
+    shouldShowTaskReminders = true;
+    remindersActive$.next([reminder]);
+
+    expect(matDialogSpy.open).toHaveBeenCalledTimes(1);
+  }));
+
+  it('keeps the active focus task reminder visible when other-task alarms are muted', fakeAsync(() => {
+    shouldShowTaskReminders = false;
+    focusModeTaskId = 'task-1';
+
+    triggerReminder();
 
     expect(matDialogSpy.open).toHaveBeenCalledTimes(1);
   }));
@@ -378,6 +415,13 @@ describe('ReminderModule iOS notification actions', () => {
           useValue: jasmine.createSpyObj('LayoutService', ['isShowAddTaskBar']),
         },
         { provide: TaskService, useValue: taskServiceSpy },
+        {
+          provide: FocusModeService,
+          useValue: {
+            shouldShowTaskReminders: () => true,
+            focusModeTaskId: () => null,
+          },
+        },
         { provide: TaskRepeatCfgService, useValue: taskRepeatCfgServiceSpy },
         {
           provide: SyncTriggerService,
@@ -921,6 +965,13 @@ describe('ReminderModule _handleAfterDataLoaded gate (#8551)', () => {
           useValue: jasmine.createSpyObj('SyncWrapperService', ['sync']),
         },
         { provide: Store, useValue: jasmine.createSpyObj('Store', ['dispatch']) },
+        {
+          provide: FocusModeService,
+          useValue: {
+            shouldShowTaskReminders: () => true,
+            focusModeTaskId: () => null,
+          },
+        },
         { provide: GlobalConfigService, useValue: { cfg: () => ({}) } },
         {
           provide: CapacitorReminderService,

@@ -59,6 +59,7 @@ import { GlobalTrackingIntervalService } from '../core/global-tracking-interval/
 import { BeforeFinishDayService } from '../features/before-finish-day/before-finish-day.service';
 import { PluginLog } from '../core/log';
 import { LanguageService } from '../core/language/language.service';
+import { FocusModeService } from '../features/focus-mode/focus-mode.service';
 
 // Coalesces a sync batch or bulk action into one DATA_CHANGED call while
 // keeping views responsive. Time tracking updates the tracked task once a
@@ -77,6 +78,7 @@ export class PluginHooksEffects {
   private readonly _beforeFinishDayService = inject(BeforeFinishDayService);
   private readonly _globalTrackingInterval = inject(GlobalTrackingIntervalService);
   private readonly _languageService = inject(LanguageService);
+  private readonly _focusModeService = inject(FocusModeService);
 
   taskComplete$ = createEffect(
     () =>
@@ -473,6 +475,21 @@ export class PluginHooksEffects {
         ),
         tap((todayStr) => {
           this.pluginService.dispatchHook(PluginHooks.DAY_CHANGE, { todayStr });
+        }),
+      ),
+    { dispatch: false },
+  );
+
+  // This state hook is replayed to plugins that load after the initial value.
+  // It creates no app actions or sync operations; it only controls plugin speech.
+  focusModeVoiceReminderChange$ = createEffect(
+    () =>
+      toObservable(this._focusModeService.shouldEnableVoiceReminder).pipe(
+        distinctUntilChanged(),
+        tap((isEnabled) => {
+          this.pluginService.dispatchHook(PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE, {
+            isEnabled,
+          });
         }),
       ),
     { dispatch: false },

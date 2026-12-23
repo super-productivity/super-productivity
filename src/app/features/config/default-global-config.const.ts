@@ -125,6 +125,8 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isPauseTrackingDuringBreak: true,
     autoStartFocusOnPlay: false,
     isManualBreakStart: false,
+    isShowTaskRemindersInFocusMode: true,
+    isEnableVoiceReminderInFocusMode: true,
   },
   flowtime: {
     isBreakEnabled: false,

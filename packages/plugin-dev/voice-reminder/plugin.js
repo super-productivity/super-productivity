@@ -10,6 +10,7 @@ if (!window.speechSynthesis) {
   var _vrDefaultTtsRate = 0.7;
   var _vrUnloaded = false;
   var _vrStartGen = 0;
+  var _vrCanSpeakDuringFocus = true;
 
   var _vrDefaults = {
     isEnabled: false,
@@ -82,7 +83,7 @@ if (!window.speechSynthesis) {
     // plugin is still loaded (#8281)
     if (myGen !== _vrStartGen) return;
     _vrStopTimer();
-    if (!cfg.isEnabled || _vrUnloaded) return;
+    if (!cfg.isEnabled || !_vrCanSpeakDuringFocus || _vrUnloaded) return;
 
     var intervalMs = Math.max(cfg.interval || 300000, 5000);
     _vrInterval = setInterval(function () {
@@ -99,6 +100,21 @@ if (!window.speechSynthesis) {
   PluginAPI.registerHook('currentTaskChange', function (payload) {
     _vrCurrentTask = payload && payload.current ? payload.current : null;
   });
+
+  // Feature-detect so this plugin keeps working on hosts without the hook.
+  var focusModeVoiceReminderHook =
+    PluginAPI.Hooks && PluginAPI.Hooks.FOCUS_MODE_VOICE_REMINDER_CHANGE;
+  if (focusModeVoiceReminderHook) {
+    PluginAPI.registerHook(focusModeVoiceReminderHook, function (payload) {
+      _vrCanSpeakDuringFocus = !payload || payload.isEnabled !== false;
+      if (!_vrCanSpeakDuringFocus) {
+        _vrStopTimer();
+        window.speechSynthesis.cancel();
+        return;
+      }
+      return _vrStartTimer();
+    });
+  }
 
   // Stop the reminder timer and any in-flight speech when the plugin is
   // disabled/reloaded — without this the interval survives unload (#8281).

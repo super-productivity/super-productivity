@@ -9,6 +9,22 @@ export const FOCUS_MODE_FORM_CFG: ConfigFormSection<FocusModeConfig> = {
   docsUrl: `${DOCS_URL}explanation/timers-and-focus-mode/`,
   items: [
     {
+      key: 'isShowTaskRemindersInFocusMode',
+      type: 'checkbox',
+      defaultValue: true,
+      templateOptions: {
+        label: T.GCF.FOCUS_MODE.L_SHOW_TASK_REMINDERS_IN_FOCUS_MODE,
+      },
+    },
+    {
+      key: 'isEnableVoiceReminderInFocusMode',
+      type: 'checkbox',
+      defaultValue: true,
+      templateOptions: {
+        label: T.GCF.FOCUS_MODE.L_ENABLE_VOICE_REMINDER_IN_FOCUS_MODE,
+      },
+    },
+    {
       key: 'autoStartFocusOnPlay',
       type: 'checkbox',
       templateOptions: {

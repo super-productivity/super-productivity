@@ -373,6 +373,10 @@ export type FocusModeConfig = Readonly<{
   isStartInBackground?: boolean;
   /** Note: Controls Pomodoro overtime only (keeps timer running until manually ended) */
   isManualBreakStart?: boolean;
+  /** Show task reminders during focus sessions; unset values default to true. */
+  isShowTaskRemindersInFocusMode?: boolean;
+  /** Allow the Voice Reminder plugin during focus sessions; unset defaults to true. */
+  isEnableVoiceReminderInFocusMode?: boolean;
 }>;
 
 export type TaskWidgetConfig = Readonly<{

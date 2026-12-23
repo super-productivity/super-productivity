@@ -28,6 +28,7 @@ export {
   WorkContextChangePayload,
   PluginDayContext,
   DayChangePayload,
+  FocusModeVoiceReminderChangePayload,
   // Export the new unified types
   Task,
   Project,

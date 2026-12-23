@@ -1,4 +1,5 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { EMPTY, Observable, of, ReplaySubject } from 'rxjs';
 import { PluginHooksEffects } from './plugin-hooks.effects';
@@ -33,6 +34,7 @@ import { setSelectedTask } from '../features/tasks/store/task.actions';
 import { BeforeFinishDayService } from '../features/before-finish-day/before-finish-day.service';
 import { TranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../core/date-time-format/date-time-format.service';
+import { FocusModeService } from '../features/focus-mode/focus-mode.service';
 
 describe('PluginHooksEffects', () => {
   let effects: PluginHooksEffects;
@@ -113,6 +115,10 @@ describe('PluginHooksEffects', () => {
           },
         }),
         { provide: PluginService, useValue: pluginServiceMock },
+        {
+          provide: FocusModeService,
+          useValue: { shouldEnableVoiceReminder: signal(false) },
+        },
         { provide: PluginI18nService, useValue: pluginI18nServiceMock },
         LanguageService,
         {
@@ -172,6 +178,16 @@ describe('PluginHooksEffects', () => {
   afterEach(() => {
     store.resetSelectors();
   });
+
+  it('publishes the effective Voice Reminder permission to plugins', fakeAsync(() => {
+    effects.focusModeVoiceReminderChange$.subscribe();
+    tick();
+
+    expect(pluginServiceMock.dispatchHook).toHaveBeenCalledWith(
+      PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE,
+      { isEnabled: false },
+    );
+  }));
 
   describe('taskComplete$', () => {
     const completeTask = (task: TaskWithSubTasks): void => {

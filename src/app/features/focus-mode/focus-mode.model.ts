@@ -45,6 +45,10 @@ export interface FocusModeState {
   // Task tracking during breaks
   pausedTaskId: string | null;
 
+  // Session-only override; null uses the global Focus Mode preference.
+  isShowTaskRemindersOverride: boolean | null;
+  isEnableVoiceReminderOverride: boolean | null;
+
   // Internal flag: tracks if break resume is in progress
   _isResumingBreak: boolean;
 

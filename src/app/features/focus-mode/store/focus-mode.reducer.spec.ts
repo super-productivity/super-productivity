@@ -187,6 +187,28 @@ describe('FocusModeReducer', () => {
       expect(result.mainState).toBe(FocusMainUIState.InProgress);
     });
 
+    it('should reset the task reminder override when a new session starts', () => {
+      const state = focusModeReducer(
+        initialState,
+        a.setTaskRemindersVisibilityOverride({ isEnabled: false }),
+      );
+      const stateWithVoiceOverride = focusModeReducer(
+        state,
+        a.setVoiceReminderVisibilityOverride({ isEnabled: false }),
+      );
+
+      expect(state.isShowTaskRemindersOverride).toBe(false);
+      expect(stateWithVoiceOverride.isEnableVoiceReminderOverride).toBe(false);
+
+      const result = focusModeReducer(
+        stateWithVoiceOverride,
+        a.startFocusSession({ duration: 30 * 60 * 1000 }),
+      );
+
+      expect(result.isShowTaskRemindersOverride).toBeNull();
+      expect(result.isEnableVoiceReminderOverride).toBeNull();
+    });
+
     it('should pause focus session', () => {
       const runningState = {
         ...initialState,
@@ -973,6 +995,8 @@ describe('FocusModeReducer', () => {
       expect(restored.currentScreen).toBe(FocusScreen.Main);
       expect(restored.mainState).toBe(FocusMainUIState.InProgress);
       expect(restored.isOverlayShown).toBe(initialState.isOverlayShown);
+      expect(restored.isShowTaskRemindersOverride).toBeNull();
+      expect(restored.isEnableVoiceReminderOverride).toBeNull();
       const ticked = focusModeReducer(restored, a.tick());
       expect(ticked.timer.elapsed).toBeGreaterThanOrEqual(tenMinutes);
       expect(ticked.timer.isRunning).toBe(true);
@@ -993,11 +1017,15 @@ describe('FocusModeReducer', () => {
           mode: FocusModeMode.Pomodoro,
           currentCycle: 1,
           pausedTaskId: 'task-1',
+          isShowTaskRemindersOverride: false,
+          isEnableVoiceReminderOverride: true,
         }),
       );
 
       expect(restored.currentScreen).toBe(FocusScreen.Break);
       expect(restored.pausedTaskId).toBe('task-1');
+      expect(restored.isShowTaskRemindersOverride).toBe(false);
+      expect(restored.isEnableVoiceReminderOverride).toBe(true);
       expect(focusModeReducer(restored, a.tick()).timer.elapsed).toBe(60_000);
     });
   });
