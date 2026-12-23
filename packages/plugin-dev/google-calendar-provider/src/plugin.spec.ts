@@ -920,4 +920,182 @@ describe('Google Calendar Plugin', () => {
       expect(mockHttp.delete).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('timeBlock.logWorkSession', () => {
+    const cfg = { writeCalendarId: 'default-cal', workSessionCalendarId: 'worked-cal' };
+    const session = {
+      taskId: 'V1StGXR8_Z5jdHi6B-myT',
+      title: 'Write report',
+      start: new Date('2026-05-14T09:00:00Z').getTime(),
+      end: new Date('2026-05-14T09:45:00Z').getTime(),
+    };
+    let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
+
+    const log = (s = session, config: Record<string, unknown> = cfg): Promise<void> =>
+      definition.timeBlock!.logWorkSession!(s, config, mockHttp as any);
+
+    beforeEach(() => {
+      mockHttp = {
+        get: vi.fn(),
+        post: vi.fn().mockResolvedValue({}),
+        put: vi.fn(),
+        patch: vi.fn().mockResolvedValue({}),
+        delete: vi.fn(),
+      };
+    });
+
+    // Unset means off: the host calls logWorkSession only while this key is on
+    // (covered by work-session-log.effects.spec.ts).
+    it('offers the opt-in checkbox the host checks, with its own calendar choice', () => {
+      const field = (key: string): any =>
+        definition.configFields.find((f) => f.key === key);
+
+      expect(field('isLogWorkSessions').type).toBe('checkbox');
+      expect(field('workSessionCalendarId').type).toBe('select');
+      expect(field('workSessionCalendarId').showIf).toBe('isLogWorkSessions');
+      expect(field('workSessionCalendarId').required).toBe(true);
+    });
+
+    it('inserts an event with the session start and end into the tracked time calendar', async () => {
+      await log();
+
+      expect(mockHttp.post).toHaveBeenCalledTimes(1);
+      expect(mockHttp.patch).not.toHaveBeenCalled();
+      const [url, body] = mockHttp.post.mock.calls[0];
+      expect(url).toBe(
+        'https://www.googleapis.com/calendar/v3/calendars/worked-cal/events',
+      );
+      expect(body.summary).toBe('Write report');
+      expect(body.start).toEqual({ dateTime: '2026-05-14T09:00:00.000Z' });
+      expect(body.end).toEqual({ dateTime: '2026-05-14T09:45:00.000Z' });
+    });
+
+    it('adds nothing to the default calendar when no tracked time calendar is chosen', async () => {
+      await expect(log(session, { writeCalendarId: 'default-cal' })).rejects.toThrow(
+        'No calendar configured for tracked time',
+      );
+
+      expect(mockHttp.post).not.toHaveBeenCalled();
+    });
+
+    it('gives each session its own event ID in the format Google accepts', async () => {
+      await log();
+      await log({
+        ...session,
+        start: session.end + 60_000,
+        end: session.end + 3_600_000,
+      });
+
+      const [first, second] = mockHttp.post.mock.calls.map((c: any) => c[1].id);
+      expect(first).not.toBe(second);
+      // Google allows only base32hex characters and 5-1024 of them.
+      expect(first).toMatch(/^[a-v0-9]{5,1024}$/);
+      expect(second).toMatch(/^[a-v0-9]{5,1024}$/);
+    });
+
+    it('does not reuse the ID of the auto time block of the same task', async () => {
+      mockHttp.patch.mockRejectedValueOnce({ status: 404 });
+      await definition.timeBlock!.upsertEvent(
+        session.taskId,
+        { title: 'x', dueWithTime: session.start, durationMs: 60_000, isDone: false },
+        cfg,
+        mockHttp as any,
+      );
+      await log();
+
+      const [timeBlock, workSession] = mockHttp.post.mock.calls.map((c: any) => c[1].id);
+      expect(workSession).not.toBe(timeBlock);
+    });
+
+    it('updates the existing event on a retry instead of adding a second one', async () => {
+      // The first write reached Google but its response was lost.
+      mockHttp.post
+        .mockRejectedValueOnce({ status: 0 })
+        .mockRejectedValueOnce({ status: 409 });
+
+      await expect(log()).rejects.toEqual({ status: 0 });
+      // The host may retry with a later end, see recordWorkSessionStep.
+      await log({ ...session, end: new Date('2026-05-14T10:15:00Z').getTime() });
+
+      const [firstId, retryId] = mockHttp.post.mock.calls.map((c: any) => c[1].id);
+      expect(retryId).toBe(firstId);
+      expect(mockHttp.patch).toHaveBeenCalledTimes(1);
+      const [url, body] = mockHttp.patch.mock.calls[0];
+      expect(url).toBe(
+        `https://www.googleapis.com/calendar/v3/calendars/worked-cal/events/${firstId}`,
+      );
+      expect(body.end).toEqual({ dateTime: '2026-05-14T10:15:00.000Z' });
+    });
+
+    it.each([
+      { label: 'offline', err: { status: 0 } },
+      { label: 'no write access', err: { status: 403 } },
+      { label: 'calendar deleted', err: { status: 404 } },
+    ])('rejects when the write fails, so the host retries: $label', async ({ err }) => {
+      mockHttp.post.mockRejectedValue(err);
+
+      await expect(log()).rejects.toBe(err);
+      expect(mockHttp.patch).not.toHaveBeenCalled();
+    });
+
+    it('rejects when updating the existing event fails', async () => {
+      mockHttp.post.mockRejectedValue({ status: 409 });
+      mockHttp.patch.mockRejectedValue({ status: 0 });
+
+      await expect(log()).rejects.toEqual({ status: 0 });
+    });
+
+    it('retries on a rate-limit error and then succeeds', async () => {
+      vi.useFakeTimers();
+      mockHttp.post.mockRejectedValueOnce({ status: 429 }).mockResolvedValueOnce({});
+
+      const p = log();
+      await vi.runAllTimersAsync();
+      await p;
+
+      expect(mockHttp.post).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not read a logged session back into the schedule or search', async () => {
+      await log();
+      const written = mockHttp.post.mock.calls[0][1];
+      const own = {
+        id: 'own-event',
+        summary: 'Dentist',
+        start: { dateTime: '2026-05-14T11:00:00Z' },
+        end: { dateTime: '2026-05-14T12:00:00Z' },
+      };
+      mockHttp.get.mockResolvedValue({ items: [written, own] });
+      const readCfg = { readCalendarIds: ['worked-cal'] };
+
+      const schedule = await definition.getNewIssuesForBacklog!(readCfg, mockHttp as any);
+      const search = await definition.searchIssues('r', readCfg, mockHttp as any);
+
+      expect(schedule.map((e) => e.title)).toEqual(['Dentist']);
+      expect(search.map((e) => e.title)).toEqual(['Dentist']);
+    });
+
+    it('still shows later events on a day with many logged sessions', async () => {
+      await log();
+      const written = mockHttp.post.mock.calls[0][1];
+      const later = {
+        id: 'later-event',
+        summary: 'Dentist',
+        start: { dateTime: '2026-05-14T11:00:00Z' },
+        end: { dateTime: '2026-05-14T12:00:00Z' },
+      };
+      // Google cuts the list off before the plugin can filter its own events out.
+      mockHttp.get.mockImplementation(async (_url: string, opts: any) => ({
+        items: [...Array(120).fill(written), later].slice(0, +opts.params.maxResults),
+      }));
+
+      const readCfg = { readCalendarIds: ['worked-cal'] };
+      const schedule = await definition.getNewIssuesForBacklog!(readCfg, mockHttp as any);
+      // The agenda panel loads its list with an empty search.
+      const agenda = await definition.searchIssues('', readCfg, mockHttp as any);
+
+      expect(schedule.map((e) => e.title)).toEqual(['Dentist']);
+      expect(agenda.map((e) => e.title)).toEqual(['Dentist']);
+    });
+  });
 });

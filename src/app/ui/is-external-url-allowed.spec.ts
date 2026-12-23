@@ -32,6 +32,9 @@ describe('isExternalUrlSchemeAllowed', () => {
       'joplin://x-callback-url/openNote?id=abc123def456',
       'siyuan://blocks/20240101000000-abcdefg',
       'anytype://object?objectId=bafyreiabc123&spaceId=bafyreispace456.2a3b4c',
+      // #12606 — SnapNote note link: opaque note UUID
+      'snapnote://note?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd',
+      'SNAPNOTE://note?uuid=94E74B4D-0275-470A-8EF5-CD375C18A3CD',
       // #8859 — Outlook desktop deep-link: opaque EntryID, no `//` authority.
       'outlook:0000000067E6410516B83D47AC4C8EB786CE10920700A34574545A43BF41AC9C4F77801FE8E100000000010C0000A34574545A43BF41AC9C4F77801FE8E10009672045BC0000',
       'webexteams://im?space=ff135070-68f8-11f1-9229-c7e6cca7a7cd&message=f4f13440-6b50-11f1-8868-03e71232fa87',
@@ -78,6 +81,7 @@ describe('isExternalUrlSchemeAllowed', () => {
         'x-devonthink-item:',
         'parallelcode:',
         'claude:',
+        'snapnote:',
         'ms-windows-store:',
       ]);
     });
@@ -121,6 +125,15 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://arbitrary-path',
       'claude://claude.ai/chat/12345670?q=hi',
       'claude://evil/chat/12345670',
+      // SnapNote: anything but a link to one note by its UUID
+      'snapnote:',
+      'snapnote://note',
+      'snapnote://note?uuid=',
+      'snapnote://note?uuid=../../etc/passwd',
+      'snapnote://note?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd&content=hi',
+      'snapnote://note?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd#x',
+      'snapnote://note/new?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd',
+      'snapnote://open?path=C:/Users/me/x.txt',
       // Microsoft Store: any other product or Store page
       'ms-windows-store://review/?ProductId=9NBLGGH5R558',
       'ms-windows-store://pdp/?ProductId=9NHFVG8361TW',
@@ -160,6 +173,14 @@ describe('isExternalUrlSchemeAllowed', () => {
         'C:\\Users\\me\\doc.pdf',
         './rel/x',
         'file:///home/x',
+      ].forEach((p) => expect(isPathSafeToOpen(p)).toBe(true));
+    });
+
+    it('allows remote and in-app image sources, which the renderer gates with it', () => {
+      [
+        'https://example.com/a.png',
+        'data:image/png;base64,AA',
+        'indexeddb://clipboard-images/a',
       ].forEach((p) => expect(isPathSafeToOpen(p)).toBe(true));
     });
 

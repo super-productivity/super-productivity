@@ -175,7 +175,9 @@ subtasks (`getSubTasks`, with `parentId` on results), a poll interval per
 provider config (`getPollIntervalMs`), version markers instead of timestamps
 (`isLastUpdatedOpaque`), and calendar time-block operations. A field mapping
 marked `isPullOnly` is never pushed; the `deadlineDay` and `deadlineWithTime`
-task fields require it. `createIssue` receives the task id, and a result whose
+task fields require it. Adding `isDirectEditPush` to it lets the user turn on
+pushing the dates they set or clear themselves; a cleared date reaches
+`updateIssue` as `null`. `createIssue` receives the task id, and a result whose
 `createdForTaskId` names it is skipped by auto-import while that task exists,
 and always while sync is enabled. A pull-only date pair reading one issue field
 shares the first mapping's sync direction and shows one setting. When

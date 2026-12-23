@@ -288,6 +288,11 @@ export class ShortSyntaxEffects {
                   targetProjectId,
                   schedulingInfo,
                   ...autoPlanFields,
+                  // An import brings its title along; nobody typed the date in it.
+                  ...(originalAction.type !== TaskSharedActions.updateTask.type &&
+                  originalAction.task.issueId
+                    ? { isIndirectDateChange: true }
+                    : {}),
                 }),
               );
 
