@@ -767,6 +767,118 @@ describe('Google Calendar Plugin', () => {
     });
   });
 
+  describe('timeBlock.upsertAllDayEvent', () => {
+    const cfg = { timeBlockCalendarId: 'cal-1', isAutoTimeBlockAllDay: true };
+    const dayData = { title: 'My Task', dueDay: '2026-05-14', isDone: false };
+    const timedData = {
+      title: 'My Task',
+      dueWithTime: new Date('2026-05-14T15:00:00Z').getTime(),
+      durationMs: 30 * 60 * 1000,
+      isDone: false,
+    };
+    let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
+
+    beforeEach(() => {
+      mockHttp = {
+        get: vi.fn(),
+        post: vi.fn().mockResolvedValue({}),
+        put: vi.fn(),
+        patch: vi.fn().mockResolvedValue({}),
+        delete: vi.fn(),
+      };
+    });
+
+    const upsertAllDay = (data = dayData): Promise<void> =>
+      definition.timeBlock!.upsertAllDayEvent!(
+        'task-1',
+        data,
+        cfg as any,
+        mockHttp as any,
+      );
+
+    it('is offered as an opt-in checkbox under auto time blocking', () => {
+      const field = definition.configFields.find(
+        (f) => f.key === 'isAutoTimeBlockAllDay',
+      );
+      expect(field?.type).toBe('checkbox');
+      expect(field?.showIf).toBe('isAutoTimeBlock');
+    });
+
+    it('creates a free all-day event tagged with the task', async () => {
+      mockHttp.patch.mockRejectedValueOnce({ status: 404 });
+
+      await upsertAllDay();
+
+      const [url, body] = mockHttp.post.mock.calls[0];
+      expect(url).toContain('/calendars/cal-1/events');
+      expect(body).toMatchObject({
+        summary: 'My Task',
+        start: { date: '2026-05-14' },
+        end: { date: '2026-05-15' },
+        transparency: 'transparent',
+        extendedProperties: { private: { spTaskId: 'task-1' } },
+      });
+    });
+
+    it('replaces a timed event and restores a deleted one', async () => {
+      await upsertAllDay();
+
+      expect(mockHttp.patch.mock.calls[0][1]).toEqual({
+        summary: 'My Task',
+        start: { date: '2026-05-14', dateTime: null },
+        end: { date: '2026-05-15', dateTime: null },
+        transparency: 'transparent',
+        status: 'confirmed',
+      });
+      expect(mockHttp.post).not.toHaveBeenCalled();
+    });
+
+    it('ends on the next day across a year boundary', async () => {
+      await upsertAllDay({ ...dayData, dueDay: '2026-12-31' });
+
+      expect(mockHttp.patch.mock.calls[0][1].end.date).toBe('2027-01-01');
+    });
+
+    it('marks a done task like a timed block does', async () => {
+      await upsertAllDay({ ...dayData, isDone: true });
+
+      expect(mockHttp.patch.mock.calls[0][1].summary).toBe('[DONE] My Task');
+    });
+
+    it('becomes a busy timed event again when the task gets a time', async () => {
+      await upsertAllDay();
+      await definition.timeBlock!.upsertEvent(
+        'task-1',
+        timedData,
+        cfg as any,
+        mockHttp as any,
+      );
+
+      const [dayCall, timedCall] = mockHttp.patch.mock.calls;
+      expect(timedCall[0]).toBe(dayCall[0]);
+      expect(timedCall[1]).toEqual({
+        summary: 'My Task',
+        start: { dateTime: '2026-05-14T15:00:00.000Z', date: null },
+        end: { dateTime: '2026-05-14T15:30:00.000Z', date: null },
+        transparency: 'opaque',
+        status: 'confirmed',
+      });
+    });
+
+    it('leaves free/busy and status of timed events alone while the option is off', async () => {
+      await definition.timeBlock!.upsertEvent(
+        'task-1',
+        timedData,
+        { timeBlockCalendarId: 'cal-1' } as any,
+        mockHttp as any,
+      );
+
+      const body = mockHttp.patch.mock.calls[0][1];
+      expect(body).not.toHaveProperty('transparency');
+      expect(body).not.toHaveProperty('status');
+    });
+  });
+
   describe('timeBlock.deleteEvent', () => {
     const cfg = { timeBlockCalendarId: 'cal-1' };
     let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
@@ -783,6 +895,14 @@ describe('Google Calendar Plugin', () => {
 
     it('swallows a 404 (event already gone)', async () => {
       mockHttp.delete.mockRejectedValue({ status: 404 });
+
+      await expect(
+        definition.timeBlock!.deleteEvent('task-1', cfg as any, mockHttp as any),
+      ).resolves.toBeUndefined();
+    });
+
+    it('swallows a 410 (event already deleted)', async () => {
+      mockHttp.delete.mockRejectedValue({ status: 410 });
 
       await expect(
         definition.timeBlock!.deleteEvent('task-1', cfg as any, mockHttp as any),
