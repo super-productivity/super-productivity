@@ -77,8 +77,8 @@
         <!-- Not gated on isDataLoaded: the shell paints before op-log hydration
              finishes, and the primary quick-capture entry point must not be
              missing for that window (#9420). Absent below 600px, where the
-             bottom nav's FAB is its home instead. -->
-        @if (!hasBottomNav()) {
+             bottom nav's FAB is its home instead when enabled. -->
+        @if (!hasBottomNav() && isAddTaskButtonEnabled()) {
           <button
             emlDrop
             (click)="layoutService.showAddTaskBar()"

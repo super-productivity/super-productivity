@@ -630,6 +630,17 @@ describe('MainHeaderComponent action placement', () => {
     return host;
   };
 
+  it('hides the add-task button on desktop when the app feature is disabled', async () => {
+    appFeatures = signal({
+      ...DEFAULT_GLOBAL_CONFIG.appFeatures,
+      isAddTaskButtonEnabled: false,
+    });
+
+    const host = await mountAtWidth(1400);
+
+    expect(host.querySelector('.tour-addBtn')).toBeNull();
+  });
+
   /**
    * Let the fit settle. It is a `computed()`, so there is nothing to wait out —
    * only the width that feeds it, which arrives from a ResizeObserver. The

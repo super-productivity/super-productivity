@@ -35,11 +35,63 @@ export const FOCUS_MODE_SWITCH_FORM_ITEM: LimitedFormlyFieldConfig<AppFeaturesCo
   },
 };
 
+const subSectionHeading = (
+  text: string,
+): LimitedFormlyFieldConfig<AppFeaturesConfig> => ({
+  type: 'tpl',
+  className: 'tpl',
+  templateOptions: {
+    tag: 'h3',
+    class: 'sub-section-heading',
+    text,
+  },
+});
+
 export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
   title: T.GCF.APP_FEATURES.TITLE,
   key: 'appFeatures',
   help: T.GCF.APP_FEATURES.HELP,
   items: [
+    subSectionHeading(T.GCF.APP_FEATURES.TOOLBAR),
+    TIME_TRACKING_SWITCH_FORM_ITEM,
+    FOCUS_MODE_SWITCH_FORM_ITEM,
+    {
+      key: 'isAddTaskButtonEnabled',
+      type: 'slide-toggle',
+      templateOptions: {
+        label: T.GCF.APP_FEATURES.ADD_TASK_BUTTON,
+        description: T.GCF.APP_FEATURES.ADD_TASK_BUTTON_HINT,
+        icon: 'add',
+      },
+    },
+    {
+      key: 'isIssuesPanelEnabled',
+      type: 'slide-toggle',
+      templateOptions: {
+        label: T.GCF.APP_FEATURES.ISSUES_PANEL,
+        description: T.GCF.APP_FEATURES.ISSUES_PANEL_HINT,
+        icon: 'webhook',
+      },
+    },
+    {
+      key: 'isProjectNotesEnabled',
+      type: 'slide-toggle',
+      templateOptions: {
+        label: T.GCF.APP_FEATURES.PROJECT_NOTES,
+        description: T.GCF.APP_FEATURES.PROJECT_NOTES_HINT,
+        icon: 'comment',
+      },
+    },
+    {
+      key: 'isSyncIconEnabled',
+      type: 'slide-toggle',
+      templateOptions: {
+        label: T.GCF.APP_FEATURES.SYNC_BUTTON,
+        description: T.GCF.APP_FEATURES.SYNC_BUTTON_HINT,
+        icon: 'sync',
+      },
+    },
+    subSectionHeading(T.GCF.APP_FEATURES.SIDEBAR),
     {
       key: 'isPlannerEnabled',
       type: 'slide-toggle',
@@ -76,44 +128,6 @@ export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
         icon: 'heart_check',
       },
     },
-    TIME_TRACKING_SWITCH_FORM_ITEM,
-    FOCUS_MODE_SWITCH_FORM_ITEM,
-    {
-      key: 'isFinishDayEnabled',
-      type: 'slide-toggle',
-      templateOptions: {
-        label: T.GCF.APP_FEATURES.FINISH_DAY,
-        description: T.GCF.APP_FEATURES.FINISH_DAY_HINT,
-        icon: 'done_all',
-      },
-    },
-    {
-      key: 'isIssuesPanelEnabled',
-      type: 'slide-toggle',
-      templateOptions: {
-        label: T.GCF.APP_FEATURES.ISSUES_PANEL,
-        description: T.GCF.APP_FEATURES.ISSUES_PANEL_HINT,
-        icon: 'webhook',
-      },
-    },
-    {
-      key: 'isProjectNotesEnabled',
-      type: 'slide-toggle',
-      templateOptions: {
-        label: T.GCF.APP_FEATURES.PROJECT_NOTES,
-        description: T.GCF.APP_FEATURES.PROJECT_NOTES_HINT,
-        icon: 'comment',
-      },
-    },
-    {
-      key: 'isSyncIconEnabled',
-      type: 'slide-toggle',
-      templateOptions: {
-        label: T.GCF.APP_FEATURES.SYNC_BUTTON,
-        description: T.GCF.APP_FEATURES.SYNC_BUTTON_HINT,
-        icon: 'sync',
-      },
-    },
     {
       key: 'isSearchEnabled',
       type: 'slide-toggle',
@@ -121,6 +135,15 @@ export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
         label: T.GCF.APP_FEATURES.SEARCH,
         description: T.GCF.APP_FEATURES.SEARCH_HINT,
         icon: 'search',
+      },
+    },
+    {
+      key: 'isHelpEnabled',
+      type: 'slide-toggle',
+      templateOptions: {
+        label: T.GCF.APP_FEATURES.HELP_MENU,
+        description: T.GCF.APP_FEATURES.HELP_MENU_HINT,
+        icon: 'help_center',
       },
     },
     {
@@ -134,6 +157,16 @@ export const APP_FEATURES_FORM_CFG: ConfigFormSection<AppFeaturesConfig> = {
         label: T.GCF.APP_FEATURES.DONATE_PAGE,
         description: T.GCF.APP_FEATURES.DONATE_PAGE_HINT,
         icon: 'favorite',
+      },
+    },
+    subSectionHeading(T.GCF.APP_FEATURES.OTHER),
+    {
+      key: 'isFinishDayEnabled',
+      type: 'slide-toggle',
+      templateOptions: {
+        label: T.GCF.APP_FEATURES.FINISH_DAY,
+        description: T.GCF.APP_FEATURES.FINISH_DAY_HINT,
+        icon: 'done_all',
       },
     },
   ],

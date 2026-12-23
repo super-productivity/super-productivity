@@ -22,6 +22,10 @@ export type AppFeaturesConfig = Readonly<{
   isDonatePageEnabled: boolean;
   isHabitsEnabled: boolean;
   isFinishDayEnabled: boolean;
+  /** Optional for compatibility with persisted settings created before this switch existed. */
+  isHelpEnabled?: boolean;
+  /** Optional for compatibility with persisted settings created before this switch existed. */
+  isAddTaskButtonEnabled?: boolean;
 }>;
 
 export type MiscConfig = Readonly<{
