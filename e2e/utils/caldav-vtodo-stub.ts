@@ -141,7 +141,11 @@ export const stubCaldav = async (page: Page): Promise<CaldavStub> => {
   return stub;
 };
 
-export const foreignTodo = (uid: string, summary: string): StoredTodo => ({
+export const foreignTodo = (
+  uid: string,
+  summary: string,
+  parentUid?: string,
+): StoredTodo => ({
   path: `${CALENDAR_PATH}${uid}.ics`,
   etag: `"${uid}"`,
   body: [
@@ -153,6 +157,7 @@ export const foreignTodo = (uid: string, summary: string): StoredTodo => ({
     'DTSTAMP:20260101T000000Z',
     `SUMMARY:${summary}`,
     `CATEGORIES:${CATEGORY}`,
+    ...(parentUid ? [`RELATED-TO:${parentUid}`] : []),
     'STATUS:NEEDS-ACTION',
     'END:VTODO',
     'END:VCALENDAR',
@@ -212,6 +217,7 @@ export const addProvider = async (
         twoWaySync?: Record<string, string>;
       }
     | undefined,
+  extraConfig: Record<string, unknown> = {},
 ): Promise<void> => {
   const id = `caldav-e2e-${Date.now()}`;
   const provider = {
@@ -230,6 +236,7 @@ export const addProvider = async (
       username: 'synthetic-user',
       password: 'synthetic-only-not-a-credential',
       categoryFilter: CATEGORY,
+      ...extraConfig,
       ...(serverWrites
         ? {
             isAutoCreateIssues: !!serverWrites.createOnServer,

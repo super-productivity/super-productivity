@@ -580,13 +580,11 @@ export class SyncWrapperService {
       // Perform actual sync: download first, then upload
       SyncLog.log('SyncWrapperService: Starting op-log sync...');
 
-      // Detect provider switch: force fresh download to trigger conflict dialog
-      const lastSyncedProvider = this._providerManager.getLastSyncedProviderId();
-      const isProviderSwitch =
-        lastSyncedProvider !== null && lastSyncedProvider !== providerId;
-      if (isProviderSwitch) {
+      // Detect a switch of provider or account: force fresh download to trigger conflict dialog
+      const isTargetSwitch = await this._providerManager.isSyncTargetSwitch(rawProvider!);
+      if (isTargetSwitch) {
         SyncLog.warn(
-          `SyncWrapperService: Provider switch detected (${lastSyncedProvider} → ${providerId}). ` +
+          `SyncWrapperService: Sync target switch detected (now ${providerId}). ` +
             'Forcing download from seq 0 for fresh state comparison.',
         );
       }
@@ -602,7 +600,7 @@ export class SyncWrapperService {
       const downloadResult = await this._opLogSyncService.downloadRemoteOps(
         syncCapableProvider,
         {
-          forceFromSeq0: isProviderSwitch || undefined,
+          forceFromSeq0: isTargetSwitch || undefined,
           isNeverSynced: isNeverSyncedAtSyncStart,
           fenceEpoch,
           keepDecryptedPrefix: true,

@@ -627,6 +627,30 @@ describe('backlog and subtasks', () => {
     expect(server.reports).toHaveLength(1);
   });
 
+  it('brings all open descendants with a todo, nearest level first', async () => {
+    server.todos.push(
+      todo('level4', ['RELATED-TO:level3']),
+      todo('level3', ['RELATED-TO:child']),
+      todo('done', ['RELATED-TO:child', 'STATUS:COMPLETED']),
+      todo('below-done', ['RELATED-TO:done']),
+    );
+    const c = cfg({ isAddSubTasks: true });
+    const ids = async (id: string): Promise<string[]> =>
+      (await definition.getSubTasks!(id, c, http)).map((r) => r.id);
+    expect(await ids('parent')).toEqual(['child', 'level3', 'level4']);
+    expect(await ids('level3')).toEqual(['level4']);
+  });
+
+  it('ends on todos that name each other as parent', async () => {
+    server.todos.push(todo('a', ['RELATED-TO:b']), todo('b', ['RELATED-TO:a']));
+    const subTasks = await definition.getSubTasks!(
+      'a',
+      cfg({ isAddSubTasks: true }),
+      http,
+    );
+    expect(subTasks.map((r) => r.id)).toEqual(['b']);
+  });
+
   it('imports the open child of a parent completed by STATUS alone', async () => {
     server.todos.push(
       todo('done', ['STATUS:COMPLETED']),

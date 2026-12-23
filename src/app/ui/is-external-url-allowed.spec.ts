@@ -46,6 +46,10 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://claude.ai/chat/12345678-abcd-1234-abcd-1234567890ab',
       // Claude Desktop: opaque project id, opens project
       'claude://claude.ai/project/abcdefgh-1234-5678-9abc-def012345678',
+      // Our own scheme (#12606): only the link "Copy task link" produces
+      'superproductivity://open-task?id=Xh7mR2kq9VbN4tYc1LpZs',
+      'SuperProductivity://Open-Task?id=Xh7mR2kq9VbN4tYc1LpZs',
+      'superproductivity://open-task?id=a%2Fb%20c',
       // Microsoft Store: only the rating form of our own listing
       'ms-windows-store://review/?ProductId=9NHFVG8361TW',
     ];
@@ -81,6 +85,7 @@ describe('isExternalUrlSchemeAllowed', () => {
         'x-devonthink-item:',
         'parallelcode:',
         'claude:',
+        'superproductivity:',
         'snapnote:',
         'ms-windows-store:',
       ]);
@@ -125,6 +130,34 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://arbitrary-path',
       'claude://claude.ai/chat/12345670?q=hi',
       'claude://evil/chat/12345670',
+      // Our own scheme: a synced note must not trigger any other action on click
+      'superproductivity:',
+      'superproductivity://',
+      'superproductivity://create-task/Evil',
+      'superproductivity://create-task?title=Evil',
+      'superproductivity://complete-task?title=Mine',
+      'superproductivity://task-toggle-start',
+      'superproductivity://toggle-visibility',
+      'superproductivity://oauth-callback?code=evil',
+      'superproductivity://plainspace-connect',
+      'superproductivity://add-note',
+      'superproductivity://add-task',
+      'superproductivity://today',
+      'superproductivity://inbox',
+      'superproductivity://create-task?id=abc',
+      // open-task in any other shape, or without a usable id
+      'superproductivity://open-task',
+      'superproductivity://open-task?id=',
+      'superproductivity://open-task?id=%20%20',
+      `superproductivity://open-task?id=${'x'.repeat(201)}`,
+      'superproductivity://open-task?title=abc',
+      'superproductivity://open-task?id=abc&title=x',
+      'superproductivity://open-task?id=abc#x',
+      'superproductivity://open-task/create-task?id=abc',
+      'superproductivity://user@open-task?id=abc',
+      'superproductivity://open-task:80?id=abc',
+      'superproductivity:open-task?id=abc',
+      'superproductivity://create-task\t?id=abc',
       // SnapNote: anything but a link to one note by its UUID
       'snapnote:',
       'snapnote://note',

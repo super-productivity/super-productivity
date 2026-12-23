@@ -16,6 +16,9 @@ describe('TaskSchedulingService', () => {
   const task = { ...DEFAULT_TASK, id: 'task-1', title: 'Task 1' } as Task;
 
   beforeEach(() => {
+    // a time that already passed gets no reminder, so pin "now" before DUE
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 10, 24, 10, 0));
     TestBed.configureTestingModule({
       providers: [
         TaskSchedulingService,
@@ -31,6 +34,8 @@ describe('TaskSchedulingService', () => {
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch');
   });
+
+  afterEach(() => jasmine.clock().uninstall());
 
   describe('scheduleTask', () => {
     it('should dispatch scheduleTaskWithTime with the full payload', () => {
@@ -73,6 +78,35 @@ describe('TaskSchedulingService', () => {
     it('should not mark the time of a new task', async () => {
       expect(await addAndSchedule({})).not.toEqual(
         jasmine.objectContaining({ isIndirectDateChange: jasmine.anything() }),
+      );
+    });
+
+    // e.g. the Today shortcut on an overdue task that was due at 09:00
+    it('should not set a reminder for a time earlier today (#12434)', () => {
+      const earlierToday = new Date(2026, 10, 24, 9, 0).getTime();
+      service.scheduleTask(task, earlierToday, TaskReminderOptionId.AtStart);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.scheduleTaskWithTime({
+          task,
+          dueWithTime: earlierToday,
+          remindAt: undefined,
+          isMoveToBacklog: false,
+        }),
+      );
+    });
+
+    it('should not set a reminder when the time has already passed (#12434)', () => {
+      const pastDue = new Date(2026, 10, 20, 14, 0).getTime();
+      service.scheduleTask(task, pastDue, TaskReminderOptionId.AtStart);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.scheduleTaskWithTime({
+          task,
+          dueWithTime: pastDue,
+          remindAt: undefined,
+          isMoveToBacklog: false,
+        }),
       );
     });
   });

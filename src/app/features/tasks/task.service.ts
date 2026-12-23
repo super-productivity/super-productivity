@@ -1057,23 +1057,23 @@ export class TaskService {
     this.update(id, { isDone: false });
   }
 
-  /**
-   * Toggle done state with checkmark animation.
-   * Returns the timeout handle so callers can clear it on destroy.
-   */
+  /** Toggle done state, skipping the 200ms checkmark delay when animations are off. */
   toggleDoneWithAnimation(
     taskId: string,
     isDone: boolean,
     setAnimation: (animate: boolean) => void,
   ): number | undefined {
-    if (isDone) {
+    if (
+      isDone ||
+      this._globalConfigService.misc()?.isDisableAnimations ||
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    ) {
       setAnimation(false);
-      this.setUnDone(taskId);
+      this.update(taskId, { isDone: !isDone });
       return undefined;
-    } else {
-      setAnimation(true);
-      return window.setTimeout(() => this.setDone(taskId), 200);
     }
+    setAnimation(true);
+    return window.setTimeout(() => this.setDone(taskId), 200);
   }
 
   showSubTasks(id: string): void {

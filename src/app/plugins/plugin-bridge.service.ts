@@ -49,6 +49,7 @@ import { TaskMoveToProjectService } from '../features/tasks/task-move-to-project
 import { getDomFocusedTaskId } from '../features/tasks/get-dom-focused-task-id';
 import { createAddSubTaskAction } from '../features/tasks/util/create-add-sub-task-action';
 import { selectTaskFeatureState } from '../features/tasks/store/task.selectors';
+import { toPluginTaskDefaults } from './util/to-plugin-task-defaults.util';
 import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
 import { selectConfigFeatureState } from '../features/config/store/global-config.reducer';
@@ -948,22 +949,19 @@ export class PluginBridgeService implements OnDestroy {
       taskData.parentId,
     );
 
-    // One mapping from PluginCreateTaskData to task defaults for both branches:
-    // maintaining it twice is how `dueDay` came to be honoured for main tasks
-    // and silently dropped for subtasks.
-    const additional: Partial<TaskCopy> = {
-      projectId: taskData.projectId || undefined,
-      tagIds: taskData.tagIds || [],
-      notes: taskData.notes || '',
-      timeEstimate: taskData.timeEstimate || 0,
-      isDone: taskData.isDone || false,
-      // The dueDay key must always be present, even when undefined:
-      // createNewTaskWithDefaults only auto-assigns today's date while
-      // `'dueDay' in additional` is false, and a task created through the API
-      // must not inherit a due date from whichever view the user happened to be
-      // on. Matches TaskService.addSubTaskTo().
-      dueDay: taskData.dueDay ?? undefined,
-    };
+    const { id } = taskData;
+    if (
+      id &&
+      ((await this.getTasks()).some((t) => t.id === id) ||
+        (await this._taskArchiveService.hasTask(id)))
+    ) {
+      return id;
+    }
+
+    const additional = toPluginTaskDefaults(
+      taskData,
+      this._globalConfigService.cfg()?.tasks?.defaultProjectId,
+    );
 
     if (taskData.parentId) {
       // Dispatch addSubTask and let ShortSyntaxEffects resolve short syntax
