@@ -180,6 +180,36 @@ describe('AddTaskBarPanelComponent', () => {
     });
   });
 
+  describe('in a bar that is full', () => {
+    let host: HTMLElement;
+    let panelEl: HTMLElement;
+
+    beforeEach(() => {
+      host = fixture.nativeElement;
+      host.style.width = '150px';
+      host.style.height = '100px';
+      panel.toggle('tags');
+      fixture.detectChanges();
+      host.getAnimations({ subtree: true }).forEach((glide) => glide.finish());
+      panelEl = host.querySelector('.panel')!;
+    });
+
+    it('keeps the choices in place when set values take the room from them', () => {
+      host.style.height = '60px';
+      TestBed.inject(AddTaskBarStateService).updateTagIds(['CALLS']);
+      fixture.detectChanges();
+      expect(panelEl.scrollTop).toBe(40);
+    });
+
+    it('starts at the top for another field', () => {
+      panelEl.scrollTop = 20;
+      expect(panelEl.scrollTop).toBe(20);
+      panel.toggle('due');
+      fixture.detectChanges();
+      expect(panelEl.scrollTop).toBe(0);
+    });
+  });
+
   it('leaves the focus in the title when pressed with a pointer', () => {
     panel.toggle('due');
     fixture.detectChanges();

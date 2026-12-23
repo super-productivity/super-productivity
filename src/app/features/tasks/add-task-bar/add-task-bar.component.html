@@ -118,113 +118,115 @@
     </div>
   </div>
 
-  @if (!isSearchMode() && draftImages.images().length) {
-    <div class="draft-images">
-      @for (image of draftImages.images(); track image.id) {
-        <div class="draft-image">
-          <button
-            class="draft-image-preview"
-            type="button"
-            [disabled]="image.isLoading"
-            [matTooltip]="image.title"
-            [attr.aria-label]="image.title"
-            [enlargeImg]="image.preview"
-          >
-            @if (image.preview) {
-              <img
-                [src]="image.preview"
-                [alt]="image.title"
-              />
-            } @else {
-              <span role="status">{{ T.G.PROCESSING | translate }}</span>
-            }
-          </button>
-          <button
-            class="draft-image-remove"
-            type="button"
-            [attr.aria-label]="T.G.REMOVE | translate"
-            [matTooltip]="T.G.REMOVE | translate"
-            (click)="draftImages.discard(image.id)"
-          >
-            ×
-          </button>
-        </div>
-      }
-    </div>
-  }
+  <div class="below-title">
+    @if (!isSearchMode() && draftImages.images().length) {
+      <div class="draft-images">
+        @for (image of draftImages.images(); track image.id) {
+          <div class="draft-image">
+            <button
+              class="draft-image-preview"
+              type="button"
+              [disabled]="image.isLoading"
+              [matTooltip]="image.title"
+              [attr.aria-label]="image.title"
+              [enlargeImg]="image.preview"
+            >
+              @if (image.preview) {
+                <img
+                  [src]="image.preview"
+                  [alt]="image.title"
+                />
+              } @else {
+                <span role="status">{{ T.G.PROCESSING | translate }}</span>
+              }
+            </button>
+            <button
+              class="draft-image-remove"
+              type="button"
+              [attr.aria-label]="T.G.REMOVE | translate"
+              [matTooltip]="T.G.REMOVE | translate"
+              (click)="draftImages.discard(image.id)"
+            >
+              ×
+            </button>
+          </div>
+        }
+      </div>
+    }
 
-  @if (isSearchMode()) {
-    <div class="search-action-bar">
-      <mat-icon>playlist_add</mat-icon>
-      @if (activatedIssueTask() && activatedIssueTask()!.issueType === undefined) {
-        <div class="add-issue-info-text bold">
-          {{
-            T.F.TASK.ADD_TASK_BAR.ADD_EXISTING_TASK
-              | translate: { taskTitle: activatedIssueTask()!.title }
-          }}
-        </div>
-      } @else {
-        <div class="add-issue-info-text">
-          {{ T.F.TASK.ADD_TASK_BAR.SEARCH_INFO | translate }}
-        </div>
-      }
-    </div>
-  } @else {
-    <add-task-bar-actions
-      [isHideTagBtn]="!!planForDay()"
-      [isHideDueBtn]="isPlannedDay()"
-      [isHideDeadlineBtn]="!!planForDay()"
-      (refocus)="focusInput()"
-      (panelFocus)="focusPanel()"
-      (noteClick)="toggleNote()"
-      (scheduleDialogOpenChange)="onScheduleDialogOpenChange($event)"
-    ></add-task-bar-actions>
+    @if (isSearchMode()) {
+      <div class="search-action-bar">
+        <mat-icon>playlist_add</mat-icon>
+        @if (activatedIssueTask() && activatedIssueTask()!.issueType === undefined) {
+          <div class="add-issue-info-text bold">
+            {{
+              T.F.TASK.ADD_TASK_BAR.ADD_EXISTING_TASK
+                | translate: { taskTitle: activatedIssueTask()!.title }
+            }}
+          </div>
+        } @else {
+          <div class="add-issue-info-text">
+            {{ T.F.TASK.ADD_TASK_BAR.SEARCH_INFO | translate }}
+          </div>
+        }
+      </div>
+    } @else {
+      <add-task-bar-actions
+        [isHideTagBtn]="!!planForDay()"
+        [isHideDueBtn]="isPlannedDay()"
+        [isHideDeadlineBtn]="!!planForDay()"
+        (refocus)="focusInput()"
+        (panelFocus)="focusPanel()"
+        (noteClick)="toggleNote()"
+        (scheduleDialogOpenChange)="onScheduleDialogOpenChange($event)"
+      ></add-task-bar-actions>
 
-    <add-task-bar-panel
-      [moreChoices]="moreChoices()"
-      (picked)="onChoicePick($event)"
-      (closed)="onPanelClosed()"
-      (keydown)="onPanelKeydown($event)"
-    ></add-task-bar-panel>
+      <add-task-bar-panel
+        [moreChoices]="moreChoices()"
+        (picked)="onChoicePick($event)"
+        (closed)="onPanelClosed()"
+        (keydown)="onPanelKeydown($event)"
+      ></add-task-bar-panel>
 
-    @if (isHiddenInView()) {
-      <div
-        class="view-hidden-note"
-        role="status"
-      >
-        <mat-icon>visibility_off</mat-icon>
-        <span>{{ T.F.TASK.ADD_TASK_BAR.HIDDEN_BY_VIEW | translate }}</span>
-        <button
-          mat-button
-          (click)="applyViewPrefill(); focusInput()"
+      @if (isHiddenInView()) {
+        <div
+          class="view-hidden-note"
+          role="status"
         >
-          {{ T.F.TASK.ADD_TASK_BAR.ADD_BACK_VIEW_VALUES | translate }}
-        </button>
-      </div>
-    }
+          <mat-icon>visibility_off</mat-icon>
+          <span>{{ T.F.TASK.ADD_TASK_BAR.HIDDEN_BY_VIEW | translate }}</span>
+          <button
+            mat-button
+            (click)="applyViewPrefill(); focusInput()"
+          >
+            {{ T.F.TASK.ADD_TASK_BAR.ADD_BACK_VIEW_VALUES | translate }}
+          </button>
+        </div>
+      }
 
-    @if (stateService.isNoteExpanded()) {
-      <div
-        class="note-input-section"
-        @expandFade
-      >
-        <!-- Placeholder only while empty — same caret-preserving reason as the
-             main input above. -->
-        @let notePlaceholder = T.F.TASK.ADD_TASK_BAR.NOTE_PLACEHOLDER | translate;
-        <textarea
-          #noteEl
-          class="note-input"
-          cdkTextareaAutosize
-          cdkAutosizeMinRows="3"
-          cdkAutosizeMaxRows="8"
-          [(ngModel)]="stateService.noteTxt"
-          [placeholder]="stateService.noteTxt() ? '' : notePlaceholder"
-          [attr.aria-label]="notePlaceholder"
-          (keydown)="onNoteKeydown($event)"
-        ></textarea>
-      </div>
+      @if (stateService.isNoteExpanded()) {
+        <div
+          class="note-input-section"
+          @expandFade
+        >
+          <!-- Placeholder only while empty — same caret-preserving reason as the
+               main input above. -->
+          @let notePlaceholder = T.F.TASK.ADD_TASK_BAR.NOTE_PLACEHOLDER | translate;
+          <textarea
+            #noteEl
+            class="note-input"
+            cdkTextareaAutosize
+            cdkAutosizeMinRows="3"
+            cdkAutosizeMaxRows="8"
+            [(ngModel)]="stateService.noteTxt"
+            [placeholder]="stateService.noteTxt() ? '' : notePlaceholder"
+            [attr.aria-label]="notePlaceholder"
+            (keydown)="onNoteKeydown($event)"
+          ></textarea>
+        </div>
+      }
     }
-  }
+  </div>
 </div>
 
 <mat-autocomplete
