@@ -72,13 +72,14 @@ export const mapToSearchResultsForJQL = (
   });
 
   const issues = uniqueIssues.map((issue) => {
+    const summary = issue.fields.summary;
     return {
-      title: issue.key + ' ' + issue.summaryText,
-      titleHighlighted: issue.key + ' ' + issue.summary,
+      title: issue.key + ' ' + summary,
+      titleHighlighted: issue.key + ' ' + summary,
       issueType: JIRA_TYPE as IssueProviderKey,
       issueData: {
         ...issue,
-        summary: issue.summaryText,
+        summary,
         // NOTE: we always use the key, because it allows us to create the right link
         id: issue.key,
       } as unknown as JiraIssueReduced,

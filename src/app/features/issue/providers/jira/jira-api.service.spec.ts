@@ -290,6 +290,17 @@ describe('JiraApiService', () => {
         'Bearer token',
       );
     });
+
+    it('uses Basic auth for scoped tokens even when legacy PAT auth is enabled', () => {
+      expect(
+        authorizationFor({
+          ...baseCfg,
+          cloudId: '01234567-89ab-cdef-0123-456789abcdef',
+          usePAT: true,
+          password: 'scoped-token',
+        }),
+      ).toBe('Basic ' + btoa('user:scoped-token'));
+    });
   });
 
   describe('_sendRequestToExecutor$ fetch fallback path', () => {
@@ -356,6 +367,118 @@ describe('JiraApiService', () => {
       );
 
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('scoped token request routing', () => {
+    let service: JiraApiService;
+    let fetchSpy: jasmine.Spy;
+    const scopedCfg: JiraCfg = {
+      ...baseCfg,
+      allowFetchFallback: true,
+      cloudId: '01234567-89ab-cdef-0123-456789abcdef',
+      searchJqlQuery: 'project = TEST',
+    };
+
+    beforeEach(() => {
+      service = setupService(new Subject<boolean>());
+      fetchSpy = spyOn(window, 'fetch');
+      spyOnProperty(navigator, 'onLine').and.returnValue(true);
+    });
+
+    it('uses the scoped REST v3 search endpoint for issue suggestions', (done) => {
+      fetchSpy.and.returnValue(
+        jsonResponse({
+          issues: [
+            {
+              key: 'TEST-1',
+              id: '1',
+              fields: { summary: 'Scoped search result' },
+            },
+          ],
+        }),
+      );
+
+      service.issuePicker$('needle', scopedCfg).subscribe({
+        next: (results) => {
+          expect(results[0].title).toContain('Scoped search result');
+          expect(String(fetchSpy.calls.mostRecent().args[0])).toBe(
+            'https://api.atlassian.com/ex/jira/01234567-89ab-cdef-0123-456789abcdef/rest/api/3/search/jql',
+          );
+          const requestInit = fetchSpy.calls.mostRecent().args[1] as RequestInit;
+          expect(requestInit.method).toBe('POST');
+          expect(JSON.parse(requestInit.body as string)).toEqual(
+            jasmine.objectContaining({
+              jql: '(project = TEST) AND (text ~ "needle" OR key = "needle")',
+            }),
+          );
+          expect((requestInit.headers as Record<string, string>).authorization).toBe(
+            'Basic ' + btoa('user:pass'),
+          );
+          done();
+        },
+        error: done.fail,
+      });
+    });
+
+    it('rejects malformed Cloud IDs without making a request', (done) => {
+      service.getCurrentUser$({ ...scopedCfg, cloudId: 'not-a-cloud-id' }).subscribe({
+        next: () => done.fail('expected an invalid Cloud ID error'),
+        error: () => {
+          expect(fetchSpy).not.toHaveBeenCalled();
+          done();
+        },
+      });
+    });
+
+    it('keeps classic Jira requests on the configured host when Cloud ID is empty', (done) => {
+      fetchSpy.and.returnValue(jsonResponse({ sections: [] }));
+
+      service.issuePicker$('needle', { ...baseCfg, allowFetchFallback: true }).subscribe({
+        next: () => {
+          expect(String(fetchSpy.calls.mostRecent().args[0])).toContain(
+            'https://jira.example.com/rest/api/latest/issue/picker',
+          );
+          done();
+        },
+        error: done.fail,
+      });
+    });
+
+    it('does not fall back to the classic search endpoint for scoped tokens', (done) => {
+      fetchSpy.and.returnValues(
+        jsonResponse({ errorMessages: ['not found'] }, 404),
+        jsonResponse({ issues: [] }),
+      );
+
+      service.search$('project = TEST', scopedCfg).subscribe({
+        next: () => done.fail('expected scoped search to report the 404'),
+        error: () => {
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+          expect(String(fetchSpy.calls.mostRecent().args[0])).toContain(
+            'https://api.atlassian.com/ex/jira/01234567-89ab-cdef-0123-456789abcdef/rest/api/3/search/jql',
+          );
+          done();
+        },
+      });
+    });
+
+    it('does not fall back to Server/DC auto-import search for scoped tokens', (done) => {
+      fetchSpy.and.returnValues(
+        jsonResponse({ errorMessages: ['not found'] }, 404),
+        jsonResponse({ issues: [] }),
+      );
+
+      service.findAutoImportIssues$(scopedCfg).subscribe({
+        next: () => done.fail('expected scoped search to report the 404'),
+        error: () => {
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+          expect(String(fetchSpy.calls.mostRecent().args[0])).toContain(
+            'https://api.atlassian.com/ex/jira/01234567-89ab-cdef-0123-456789abcdef/rest/api/3/search/jql',
+          );
+          done();
+        },
+      });
     });
   });
 

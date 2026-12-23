@@ -15,6 +15,7 @@ export const DEFAULT_JIRA_CFG: JiraCfg = {
   userName: null,
   password: null,
   usePAT: false,
+  cloudId: null,
   allowFetchFallback: false,
   altPublicLinkHost: null,
 

@@ -15,6 +15,7 @@ Each page serves one Diátaxis quadrant:
 - [Explanation](explanation/) — understanding-oriented background
 
 New users start with [Your first week with Super Productivity](explanation/your-first-week.md).
+For Jira Cloud, see [Use a scoped Jira token](how-to/use-scoped-jira-token.md).
 
 The migration from [`docs/wiki`](../wiki/) is in progress.
 New and converted pages belong here.
