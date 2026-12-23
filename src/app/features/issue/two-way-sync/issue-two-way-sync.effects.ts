@@ -863,7 +863,7 @@ export class IssueTwoWaySyncEffects {
     const dates = pickBy(toPush, (key) =>
       fieldMappings.some((m) => m.isDirectEditPush && m.issueField === key),
     );
-    this._syncState.setUnsentEdits(task.id, dates);
+    this._syncState.setUnsentEdits(task.id, dates, syncValues);
 
     if (Object.keys(toPush).length > 0) {
       const { written, writtenIssue } = await writeToIssue(
@@ -881,6 +881,7 @@ export class IssueTwoWaySyncEffects {
       this._syncState.setUnsentEdits(
         task.id,
         pickBy(dates, (key) => !(key in written)),
+        syncValues,
       );
       // Update sync baseline and issueLastUpdated to prevent poll from
       // treating our own push as an external update
@@ -1062,12 +1063,16 @@ export class IssueTwoWaySyncEffects {
           isPushDirection(syncConfig[m.taskField] ?? m.defaultDirection),
         );
         const directEditMappings = pushableMappings.filter((m) => m.isDirectEditPush);
+        // Read now: a push queued before this one may have moved the baseline
+        // since the snapshot.
+        const queuedTask = await firstValueFrom(this._taskService.getByIdOnce$(task.id));
+        const editBaseline = (queuedTask ?? task).issueLastSyncedValues ?? {};
         const edits = {
-          ...this._syncState.getUnsentEdits(task.id),
+          ...this._syncState.getUnsentEdits(task.id, editBaseline),
           ...(isIndirect ? {} : getDirectEdits(task, changes, directEditMappings, ctx)),
         };
         // Kept until written, so Retry can send them after a failure below.
-        this._syncState.setUnsentEdits(task.id, edits);
+        this._syncState.setUnsentEdits(task.id, edits, editBaseline);
 
         // Early exit: check if any changed field is pushable before fetching
         const hasPushableField = pushableMappings.some(
@@ -1132,7 +1137,7 @@ export class IssueTwoWaySyncEffects {
 
         const didPush = Object.keys(toPush).length > 0;
         if (!didPush) {
-          this._syncState.setUnsentEdits(task.id, {});
+          this._syncState.setUnsentEdits(task.id, {}, lastSyncedValues);
           return true;
         }
         const { written, writtenIssue } = await writeToIssue(
@@ -1146,6 +1151,7 @@ export class IssueTwoWaySyncEffects {
         this._syncState.setUnsentEdits(
           task.id,
           pickBy(edits, (key) => key in toPush && !(key in written)),
+          lastSyncedValues,
         );
 
         const pushedDecisions = decisions.filter(
@@ -1258,7 +1264,12 @@ export class IssueTwoWaySyncEffects {
                 { issueId: current.issueId! },
               );
               const hasUnsentEdits =
-                Object.keys(this._syncState.getUnsentEdits(current.id)).length > 0;
+                Object.keys(
+                  this._syncState.getUnsentEdits(
+                    current.id,
+                    current.issueLastSyncedValues ?? {},
+                  ),
+                ).length > 0;
               return Object.keys(pending).length || hasUnsentEdits
                 ? this._pushChanges$(current, pending)
                 : EMPTY;

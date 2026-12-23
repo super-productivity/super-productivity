@@ -2270,6 +2270,50 @@ describe('IssueTwoWaySyncEffects', () => {
       expect(remote['dtstart']).toBe(DAY);
     }));
 
+    describe('a failed date whose issue date changed since', () => {
+      /** The server's new planned date, as a poll records it on the task. */
+      const pollNewDate = (taskFields: Partial<Task>): void => {
+        remote = { ...remote, dtstart: OTHER_DAY };
+        marker++;
+        current = {
+          ...current,
+          ...taskFields,
+          issueLastSyncedValues: { ...remote },
+          issueLastUpdated: marker,
+        };
+      };
+
+      it('is not sent by a later change the app made', fakeAsync(() => {
+        link({ dueDay: DAY }, { dtstart: DAY });
+        failNextPush(new Error('offline'));
+        edit(TaskSharedActions.unscheduleTask({ id: 'task-1' }), { dueDay: undefined });
+        pollNewDate({ dueDay: OTHER_DAY });
+        edit(
+          TaskSharedActions.unscheduleTask({
+            id: 'task-1',
+            isIndirectDateChange: true,
+          }),
+          { dueDay: undefined },
+        );
+
+        expect(pushed()).toEqual([{ dtstart: undefined }]);
+        expect(remote['dtstart']).toBe(OTHER_DAY);
+      }));
+
+      it('is not sent along with another edit, nor by Retry', fakeAsync(() => {
+        link({}, { dtstart: undefined }, { ...DATES_ON, dueDay: 'pushOnly' });
+        failNextPush(new Error('offline'));
+        planForDay(DAY);
+        pollNewDate({});
+        setDeadlineDay(DAY);
+        retry();
+
+        expect(pushed()).toEqual([{ dtstart: DAY }, { due: DAY }]);
+        expect(remote['dtstart']).toBe(OTHER_DAY);
+        expect(syncState.failures().has('task-1')).toBeFalse();
+      }));
+    });
+
     it('sends a held-back date along with the edit that makes it fit', fakeAsync(() => {
       link({ dueDay: DAY }, { dtstart: DAY });
       writeAllBut(['due']);
