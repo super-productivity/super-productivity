@@ -411,7 +411,7 @@
                 <collapsible
                   class="task-section"
                   [title]="
-                    (group.key | scheduledDateGroup: todayStr()) +
+                    (group.title | scheduledDateGroup: todayStr()) +
                     (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                   "
                   [isIconBefore]="true"
@@ -425,7 +425,7 @@
                       @let groupAddLabel =
                         T.F.BOARDS.V.ADD_TASK_TO
                           | translate
-                            : { title: group.key | scheduledDateGroup: todayStr() };
+                            : { title: group.title | scheduledDateGroup: todayStr() };
                       <button
                         mat-icon-button
                         [attr.aria-label]="groupAddLabel"
@@ -644,7 +644,7 @@
                       <collapsible
                         class="task-section"
                         [title]="
-                          (group.key | scheduledDateGroup: todayStr()) +
+                          (group.title | scheduledDateGroup: todayStr()) +
                           (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                         "
                         [isIconBefore]="true"
@@ -701,7 +701,7 @@
                     <collapsible
                       class="task-section"
                       [title]="
-                        (group.key | scheduledDateGroup: todayStr()) +
+                        (group.title | scheduledDateGroup: todayStr()) +
                         (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                       "
                       [isIconBefore]="true"

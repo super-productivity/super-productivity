@@ -460,9 +460,9 @@ export class StartupService {
           Log.log(details);
           if (quotaInMib - usageInMib <= 333) {
             alertDialog(
-              `There is only very little disk space available (${
-                quotaInMib - usageInMib
-              }mb). This might affect how the app is running.`,
+              this._translateService.instant(T.APP.LOW_DISK_SPACE, {
+                mib: quotaInMib - usageInMib,
+              }),
             );
           }
         });

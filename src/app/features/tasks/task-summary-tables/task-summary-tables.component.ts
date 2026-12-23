@@ -38,6 +38,7 @@ import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Component({
   selector: 'task-summary-tables',
@@ -97,7 +98,11 @@ export class TaskSummaryTablesComponent {
     // NOTE: the order is like the ones in the menu
     const mappedProjects = allProjects
       .filter((project) => this.projectIds().includes(project.id))
-      .map((project) => this._mapToProjectWithTasks(project));
+      .map((project) =>
+        this._mapToProjectWithTasks(
+          withProjectDisplayTitle(project, this._translateService),
+        ),
+      );
 
     if (this.flatTasks().find((task) => !task.projectId)) {
       const noProjectProject: ProjectWithTasks = this._mapToProjectWithTasks({

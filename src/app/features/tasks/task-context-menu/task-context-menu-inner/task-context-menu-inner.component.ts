@@ -120,6 +120,7 @@ import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-st
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
 import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace-api.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
+import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
 
 // At most three short names fit before the "all tags" arrow at the menu's
 // width; with longer names fewer show (see `.tag-chips`). The touch menu runs
@@ -151,6 +152,7 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
 @Component({
   selector: 'task-context-menu-inner',
   imports: [
+    ProjectTitlePipe,
     AsyncPipe,
     MatIcon,
     MatMenu,

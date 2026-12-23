@@ -273,7 +273,7 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
       devError(`Failed to create or schedule task: ${error}`);
       this._snackService.open({
         type: 'ERROR',
-        msg: 'Failed to create or schedule task',
+        msg: T.F.SCHEDULE.CREATE_TASK_FAILED,
       });
     }
   }

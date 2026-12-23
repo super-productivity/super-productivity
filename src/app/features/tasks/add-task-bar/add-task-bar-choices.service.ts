@@ -13,7 +13,7 @@ import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { normalizeClockStr } from '../../../util/normalize-clock-str';
 import { unique } from '../../../util/unique';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
-import { DEFAULT_PROJECT_ICON, INBOX_PROJECT } from '../../project/project.const';
+import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
 import { Project } from '../../project/project.model';
 import { ProjectService } from '../../project/project.service';
 import { Tag } from '../../tag/tag.model';
@@ -37,6 +37,7 @@ import {
 import { AddTaskBarParserService } from './add-task-bar-parser.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { DateField, getTypedDay, getTypedTime, TypedDate } from './typed-value';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 const NR_OF_DAYS = 7;
 const NR_OF_TIMES = 4;
@@ -182,9 +183,7 @@ export class AddTaskBarChoicesService {
   });
 
   getProjectLabel(project: Project): string {
-    return project.id === INBOX_PROJECT.id && project.title === INBOX_PROJECT.title
-      ? this._translateService.instant(T.G.INBOX_PROJECT_TITLE)
-      : project.title;
+    return getProjectDisplayTitle(project, this._translateService);
   }
 
   getProjectIcon({ icon, theme }: Project): AddTaskBarIcon {

@@ -1,7 +1,7 @@
 <input
   #input
   [formControl]="taskSelectCtrl"
-  [placeholder]="placeholder() || 'Enter task name...'"
+  [placeholder]="placeholder()"
   [matAutocomplete]="auto"
   (blur)="onBlur()"
   (keydown)="onKeyDown($event)"
