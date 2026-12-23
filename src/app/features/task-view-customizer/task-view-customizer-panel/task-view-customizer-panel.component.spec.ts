@@ -4,6 +4,7 @@ import { MatMenuTrigger } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { provideTranslateService } from '@ngx-translate/core';
+import { of } from 'rxjs';
 import { TaskViewCustomizerPanelComponent } from './task-view-customizer-panel.component';
 import { TaskViewCustomizerService } from '../task-view-customizer.service';
 import { TagService } from '../../tag/tag.service';
@@ -41,6 +42,9 @@ describe('TaskViewCustomizerPanelComponent', () => {
     selectedFilter: WritableSignal<FilterOption>;
     isCustomized: WritableSignal<boolean>;
     availableGroupOptions: () => GroupOption[];
+    applyGroupToOverdueTasks: WritableSignal<boolean>;
+    applyGroupToLaterTodayTasks: WritableSignal<boolean>;
+    applyGroupToDoneTasks: WritableSignal<boolean>;
     setSort: jasmine.Spy;
     setFilter: jasmine.Spy;
   };
@@ -53,6 +57,9 @@ describe('TaskViewCustomizerPanelComponent', () => {
       selectedFilter: signal<FilterOption>(DEFAULT_OPTIONS.filter),
       isCustomized: signal(false),
       availableGroupOptions: () => OPTIONS.group.list,
+      applyGroupToOverdueTasks: signal(true),
+      applyGroupToLaterTodayTasks: signal(true),
+      applyGroupToDoneTasks: signal(false),
       setSort: jasmine.createSpy('setSort'),
       setFilter: jasmine.createSpy('setFilter'),
     };
@@ -71,7 +78,7 @@ describe('TaskViewCustomizerPanelComponent', () => {
           provide: GlobalConfigService,
           useValue: { appFeatures: signal({ isBoardsEnabled: true }) },
         },
-        { provide: WorkContextService, useValue: {} },
+        { provide: WorkContextService, useValue: { isTodayList$: of(true) } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
@@ -101,6 +108,42 @@ describe('TaskViewCustomizerPanelComponent', () => {
     customizer.isCustomized.set(true);
     const texts = openMenuTexts();
     expect(texts.some((t) => t.includes(T.F.BOARDS.V.SAVE_AS_VIEW))).toBeTrue();
+  });
+
+  it('shows the Today group-scope checkboxes and updates their values', () => {
+    openMenuTexts();
+    const groupByItem = Array.from(overlay.querySelectorAll('[mat-menu-item]')).find(
+      (item) => item.textContent?.includes(T.F.TASK_VIEW.CUSTOMIZER.GROUP_BY),
+    );
+    expect(groupByItem).toBeTruthy();
+    (groupByItem as HTMLElement).click();
+    fixture.detectChanges();
+
+    const checkboxes = Array.from(
+      overlay.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]'),
+    );
+    expect(checkboxes.length).toBe(3);
+    expect(checkboxes[0].textContent).toContain(
+      T.F.TASK_VIEW.CUSTOMIZER.APPLY_GROUP_TO_OVERDUE,
+    );
+    expect(checkboxes[1].textContent).toContain(
+      T.F.TASK_VIEW.CUSTOMIZER.APPLY_GROUP_TO_LATER_TODAY,
+    );
+    expect(checkboxes[2].textContent).toContain(
+      T.F.TASK_VIEW.CUSTOMIZER.APPLY_GROUP_TO_DONE,
+    );
+    expect(checkboxes.map((checkbox) => checkbox.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'true',
+      'false',
+    ]);
+    expect(customizer.applyGroupToOverdueTasks()).toBeTrue();
+    expect(customizer.applyGroupToLaterTodayTasks()).toBeTrue();
+    expect(customizer.applyGroupToDoneTasks()).toBeFalse();
+
+    checkboxes[0].click();
+    fixture.detectChanges();
+    expect(customizer.applyGroupToOverdueTasks()).toBeFalse();
   });
 
   it("writes the list's customizer state", () => {

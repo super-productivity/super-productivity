@@ -36,6 +36,7 @@ import { MenuTreeService } from '../menu-tree/menu-tree.service';
 import {
   SortOption,
   CustomizerContextState,
+  DEFAULT_GROUP_SCOPE,
   DEFAULT_OPTIONS,
   FilterOption,
   GroupOption,
@@ -135,6 +136,11 @@ export class TaskViewCustomizerService {
   public selectedGroup = signal<GroupOption>(DEFAULT_OPTIONS.group);
   public selectedFilter = signal<FilterOption>(DEFAULT_OPTIONS.filter);
   public collapsedGroupIds = signal<string[]>([]);
+  public applyGroupToOverdueTasks = signal(DEFAULT_GROUP_SCOPE.applyGroupToOverdueTasks);
+  public applyGroupToLaterTodayTasks = signal(
+    DEFAULT_GROUP_SCOPE.applyGroupToLaterTodayTasks,
+  );
+  public applyGroupToDoneTasks = signal(DEFAULT_GROUP_SCOPE.applyGroupToDoneTasks);
 
   // The customizer is a menu anchored to the header's filter button, so the
   // keyboard shortcut can only ask that button to open it.
@@ -182,6 +188,17 @@ export class TaskViewCustomizerService {
         this.selectedGroup.set(this._sanitizeGroupForContext(stored?.group, activeType));
         this.selectedFilter.set(this._sanitizeFilter(stored?.filter));
         this.collapsedGroupIds.set(stored?.collapsedGroupIds ?? []);
+        this.applyGroupToOverdueTasks.set(
+          stored?.applyGroupToOverdueTasks ??
+            DEFAULT_GROUP_SCOPE.applyGroupToOverdueTasks,
+        );
+        this.applyGroupToLaterTodayTasks.set(
+          stored?.applyGroupToLaterTodayTasks ??
+            DEFAULT_GROUP_SCOPE.applyGroupToLaterTodayTasks,
+        );
+        this.applyGroupToDoneTasks.set(
+          stored?.applyGroupToDoneTasks ?? DEFAULT_GROUP_SCOPE.applyGroupToDoneTasks,
+        );
       });
 
     effect(() => {
@@ -189,10 +206,21 @@ export class TaskViewCustomizerService {
       const group = this.selectedGroup();
       const filter = this.selectedFilter();
       const collapsedGroupIds = this.collapsedGroupIds();
+      const applyGroupToOverdueTasks = this.applyGroupToOverdueTasks();
+      const applyGroupToLaterTodayTasks = this.applyGroupToLaterTodayTasks();
+      const applyGroupToDoneTasks = this.applyGroupToDoneTasks();
       if (!this._currentContextKey) return;
       this._stateByContext = {
         ...this._stateByContext,
-        [this._currentContextKey]: { sort, group, filter, collapsedGroupIds },
+        [this._currentContextKey]: {
+          sort,
+          group,
+          filter,
+          collapsedGroupIds,
+          applyGroupToOverdueTasks,
+          applyGroupToLaterTodayTasks,
+          applyGroupToDoneTasks,
+        },
       };
       lsSetJSON(LS.TASK_VIEW_CUSTOMIZER_BY_CONTEXT, this._stateByContext);
     });
@@ -747,6 +775,9 @@ export class TaskViewCustomizerService {
     this.setSort(DEFAULT_OPTIONS.sort);
     this.setGroup(DEFAULT_OPTIONS.group);
     this.setFilter(DEFAULT_OPTIONS.filter);
+    this.applyGroupToOverdueTasks.set(DEFAULT_GROUP_SCOPE.applyGroupToOverdueTasks);
+    this.applyGroupToLaterTodayTasks.set(DEFAULT_GROUP_SCOPE.applyGroupToLaterTodayTasks);
+    this.applyGroupToDoneTasks.set(DEFAULT_GROUP_SCOPE.applyGroupToDoneTasks);
   }
 
   /**

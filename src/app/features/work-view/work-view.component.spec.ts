@@ -213,6 +213,9 @@ const configureWorkViewTestBed = (
           customizeUndoneTasks: () => of({ list: [] as TaskWithSubTasks[] }),
           isCustomized: signal(false),
           selectedFilter: signal({ type: null }),
+          applyGroupToOverdueTasks: signal(true),
+          applyGroupToLaterTodayTasks: signal(true),
+          applyGroupToDoneTasks: signal(false),
           ...overrides.customizerService,
         },
       },
@@ -944,7 +947,7 @@ describe('WorkViewComponent', () => {
    * loop can only expire silently. Driven through the real entry point (the
    * `focusItem` query param) so the wiring is covered, not just the helper. (#8780)
    */
-  describe('focusItem reveals collapsed containers (#8780)', () => {
+  describe('work view grouping and focusItem reveals collapsed containers (#8780)', () => {
     const buildCollapsibleSection = (id: string, taskIds: string[]): Section =>
       ({
         id,
@@ -996,6 +999,9 @@ describe('WorkViewComponent', () => {
       embedPluginId?: string | null;
       /** An active customizer filter, e.g. `'priority'`. */
       filterType?: string;
+      applyGroupToOverdueTasks?: boolean;
+      applyGroupToLaterTodayTasks?: boolean;
+      applyGroupToDoneTasks?: boolean;
     }): {
       cmp: WorkViewComponent;
       toggleGroupExpansion: jasmine.Spy;
@@ -1029,6 +1035,9 @@ describe('WorkViewComponent', () => {
           collapsedGroupIds,
           groupTasksBySelectedGroup: () => opts.panelGroups ?? null,
           selectedFilter: signal({ type: opts.filterType ?? null }),
+          applyGroupToOverdueTasks: signal(opts.applyGroupToOverdueTasks ?? true),
+          applyGroupToLaterTodayTasks: signal(opts.applyGroupToLaterTodayTasks ?? true),
+          applyGroupToDoneTasks: signal(opts.applyGroupToDoneTasks ?? false),
           toggleGroupExpansion,
           setFilter,
         },
@@ -1079,6 +1088,60 @@ describe('WorkViewComponent', () => {
         setFilter,
       };
     };
+
+    describe('Today grouping scope', () => {
+      const groups = [
+        {
+          key: 'Project A',
+          title: 'Project A',
+          tasks: [buildTask('grouped')],
+          tagId: null,
+          newTaskPrefill: null,
+        },
+      ];
+
+      it('applies selected grouping to the enabled Today sections', () => {
+        const { cmp } = setup({
+          isTodayList: true,
+          doneTasks: [buildTask('done')],
+          overdueTasks: [buildTask('overdue')],
+          laterTodayTasks: [buildTask('later')],
+          panelGroups: groups,
+          applyGroupToDoneTasks: true,
+        });
+
+        expect(cmp.overdueGroups()).toEqual(groups);
+        expect(cmp.laterTodayGroups()).toEqual(groups);
+        expect(cmp.doneGroups()).toEqual(groups);
+      });
+
+      it('keeps disabled sections and Done by default ungrouped', () => {
+        const { cmp } = setup({
+          isTodayList: true,
+          doneTasks: [buildTask('done')],
+          overdueTasks: [buildTask('overdue')],
+          laterTodayTasks: [buildTask('later')],
+          panelGroups: groups,
+          applyGroupToOverdueTasks: false,
+          applyGroupToLaterTodayTasks: false,
+        });
+
+        expect(cmp.overdueGroups()).toBeNull();
+        expect(cmp.laterTodayGroups()).toBeNull();
+        expect(cmp.doneGroups()).toBeNull();
+      });
+
+      it('does not apply the Today Done grouping preference in other contexts', () => {
+        const { cmp } = setup({
+          isTodayList: false,
+          doneTasks: [buildTask('done')],
+          panelGroups: groups,
+          applyGroupToDoneTasks: true,
+        });
+
+        expect(cmp.doneGroups()).toBeNull();
+      });
+    });
 
     /** Re-runs a focus attempt the way a freshly rendered split pane does. */
     const retriggerFocusAttempt = (cmp: WorkViewComponent): void => {

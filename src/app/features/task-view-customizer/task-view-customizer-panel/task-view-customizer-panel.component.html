@@ -126,6 +126,66 @@
       </span>
     </button>
   }
+  @if (isTodayList()) {
+    <mat-divider></mat-divider>
+    <button
+      mat-menu-item
+      role="menuitemcheckbox"
+      [attr.aria-checked]="customizerService.applyGroupToOverdueTasks()"
+      (click)="
+        customizerService.applyGroupToOverdueTasks.set(
+          !customizerService.applyGroupToOverdueTasks()
+        )
+      "
+    >
+      <mat-icon aria-hidden="true">
+        {{
+          customizerService.applyGroupToOverdueTasks()
+            ? 'check_box'
+            : 'check_box_outline_blank'
+        }}
+      </mat-icon>
+      <span>{{ T.F.TASK_VIEW.CUSTOMIZER.APPLY_GROUP_TO_OVERDUE | translate }}</span>
+    </button>
+    <button
+      mat-menu-item
+      role="menuitemcheckbox"
+      [attr.aria-checked]="customizerService.applyGroupToLaterTodayTasks()"
+      (click)="
+        customizerService.applyGroupToLaterTodayTasks.set(
+          !customizerService.applyGroupToLaterTodayTasks()
+        )
+      "
+    >
+      <mat-icon aria-hidden="true">
+        {{
+          customizerService.applyGroupToLaterTodayTasks()
+            ? 'check_box'
+            : 'check_box_outline_blank'
+        }}
+      </mat-icon>
+      <span>{{ T.F.TASK_VIEW.CUSTOMIZER.APPLY_GROUP_TO_LATER_TODAY | translate }}</span>
+    </button>
+    <button
+      mat-menu-item
+      role="menuitemcheckbox"
+      [attr.aria-checked]="customizerService.applyGroupToDoneTasks()"
+      (click)="
+        customizerService.applyGroupToDoneTasks.set(
+          !customizerService.applyGroupToDoneTasks()
+        )
+      "
+    >
+      <mat-icon aria-hidden="true">
+        {{
+          customizerService.applyGroupToDoneTasks()
+            ? 'check_box'
+            : 'check_box_outline_blank'
+        }}
+      </mat-icon>
+      <span>{{ T.F.TASK_VIEW.CUSTOMIZER.APPLY_GROUP_TO_DONE | translate }}</span>
+    </button>
+  }
 </mat-menu>
 
 <!-- Filter submenu -->

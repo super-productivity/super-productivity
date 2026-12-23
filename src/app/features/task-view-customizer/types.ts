@@ -91,7 +91,16 @@ export interface CustomizerContextState {
   group: GroupOption;
   filter: FilterOption;
   collapsedGroupIds: string[];
+  applyGroupToOverdueTasks?: boolean;
+  applyGroupToLaterTodayTasks?: boolean;
+  applyGroupToDoneTasks?: boolean;
 }
+
+export const DEFAULT_GROUP_SCOPE = {
+  applyGroupToOverdueTasks: true,
+  applyGroupToLaterTodayTasks: true,
+  applyGroupToDoneTasks: false,
+};
 
 export const DEFAULT_OPTIONS = {
   sort: {

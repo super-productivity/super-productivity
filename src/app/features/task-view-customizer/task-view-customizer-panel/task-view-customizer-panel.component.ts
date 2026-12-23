@@ -6,6 +6,7 @@ import {
   Injector,
   ViewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { BoardsService } from '../../boards/boards.service';
@@ -72,6 +73,9 @@ export class TaskViewCustomizerPanelComponent {
   readonly OPTIONS = OPTIONS;
   readonly PRESETS = PRESETS;
   readonly FILTER_COMMON = FILTER_COMMON;
+  readonly isTodayList = toSignal(this._workContextService.isTodayList$, {
+    initialValue: false,
+  });
 
   allTags = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
 

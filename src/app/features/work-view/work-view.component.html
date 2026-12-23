@@ -777,16 +777,43 @@
                 [isGroup]="true"
               >
                 @if (isDoneListBuilt()) {
-                  <task-list
-                    class="tour-doneList"
-                    [noTasksMsg]="
-                      (nrOfDoneArchived ? T.WW.DONE_TASKS_IN_ARCHIVE : T.WW.NO_DONE_TASKS)
-                        | translate
-                    "
-                    [tasks]="doneTasks()"
-                    listId="PARENT"
-                    listModelId="DONE"
-                  ></task-list>
+                  @if (doneGroups(); as groups) {
+                    @for (group of groups; track group.key) {
+                      @let isCollapsed =
+                        customizerService.collapsedGroupIds().includes(group.key);
+                      <collapsible
+                        class="task-section"
+                        [title]="
+                          (group.title | scheduledDateGroup: todayStr()) +
+                          (isCollapsed ? ' (' + group.tasks.length + ')' : '')
+                        "
+                        [isIconBefore]="true"
+                        [isExpanded]="!isCollapsed"
+                        (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
+                        [isGroup]="true"
+                      >
+                        <task-list
+                          [tasks]="group.tasks"
+                          [isSortingDisabled]="true"
+                          listId="PARENT"
+                          listModelId="DONE"
+                        ></task-list>
+                      </collapsible>
+                    }
+                  } @else {
+                    <task-list
+                      class="tour-doneList"
+                      [noTasksMsg]="
+                        (nrOfDoneArchived
+                          ? T.WW.DONE_TASKS_IN_ARCHIVE
+                          : T.WW.NO_DONE_TASKS
+                        ) | translate
+                      "
+                      [tasks]="doneTasks()"
+                      listId="PARENT"
+                      listModelId="DONE"
+                    ></task-list>
+                  }
                 }
                 <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
               </collapsible>
