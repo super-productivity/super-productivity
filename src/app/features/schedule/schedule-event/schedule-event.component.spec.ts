@@ -540,27 +540,61 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expectSavedEstimate(store, 57.25 + 30);
       });
 
-      it('should give the tracked task past its booked end the dropped length from now', () => {
+      // Resizes the block of the tracked task, booked for one hour, at noon. Its
+      // dueWithTime is given relative to noon.
+      const resizeTrackedTask = (
+        changes: Partial<TaskCopy>,
+        getDeltaY = toSixRows,
+      ): MockStore => {
         const now = new Date(2026, 6, 15, 12).getTime();
         jasmine.clock().install();
         jasmine.clock().mockDate(new Date(now));
         try {
           currentTaskId = 'task-1';
-          // booked two hours ago for one hour: its block sits at its booked end
-          const dueWithTime = now - 7200000;
-          const event = makeOverrunTaskEvent(SVEType.ScheduledTask, { dueWithTime });
-          const store = resizeBy(toSixRows, event);
-          expectSavedEstimate(store, 120 + 30);
-
-          const { start, end } = getScheduledTaskInterval(
-            { ...(event.data as TaskCopy), dueWithTime, timeEstimate: 150 * 60000 },
-            'task-1',
-            now,
-          );
-          expect(end - start).toBe(30 * 60000);
+          const event = makeOverrunTaskEvent(SVEType.ScheduledTask, {
+            ...changes,
+            dueWithTime: now + (changes.dueWithTime ?? 0),
+          });
+          return resizeBy(getDeltaY, event);
         } finally {
           jasmine.clock().uninstall();
         }
+      };
+
+      it('should give the tracked task before its booked end the dropped length from now', () => {
+        // booked 58 minutes ago: its block runs from now to its end, 2 minutes away
+        const dueWithTime = -58 * 60000;
+        const store = resizeTrackedTask({ dueWithTime, timeSpent: 0 });
+        expectSavedEstimate(store, 58 + 30);
+
+        const { start, end } = getScheduledTaskInterval(
+          {
+            id: 'task-1',
+            dueWithTime,
+            timeEstimate: 88 * 60000,
+            timeSpent: 0,
+            subTaskIds: [],
+          },
+          'task-1',
+          0,
+        );
+        expect(end - start).toBe(30 * 60000);
+      });
+
+      it('should not count the idle time since the booked start once the booked end passed', () => {
+        // booked five hours ago, tracked only since now: its block sits one row
+        // tall at its booked end, and dragging it five rows taller adds 25 minutes
+        // to the estimate as for any other block
+        const store = resizeTrackedTask(
+          { dueWithTime: -5 * 3600000, timeSpent: 0 },
+          () => 50,
+        );
+        expectSavedEstimate(store, 60 + 25);
+      });
+
+      it('should leave the tracked task past its booked end the dropped length after its time spent', () => {
+        const store = resizeTrackedTask({ dueWithTime: -2 * 3600000 });
+        expectSavedEstimate(store, 75 + 30);
       });
     });
   });
