@@ -25,6 +25,7 @@ import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
 import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
 import { GlobalConfigState } from '../../config/global-config.model';
 import { getRepeatableTaskId } from '../get-repeatable-task-id.util';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
 
 describe('TaskRepeatCleanupEffects', () => {
   let effects: TaskRepeatCleanupEffects;
@@ -579,6 +580,63 @@ describe('TaskRepeatCleanupEffects', () => {
       ]);
 
       sub.unsubscribe();
+    }));
+
+    // An untouched instance due on the spring-forward day plus a newer one
+    // (#12038). Hours are relative to the skipped hour.
+    const expectSpringForwardCleanup = (
+      { startHour, dayStartHour }: { startHour: number; dayStartHour: number },
+      today: 'sunday' | 'monday',
+      expectedIds: string[],
+    ): void => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        pending('This timezone has no spring-forward transition');
+        return;
+      }
+      const { sunday, missingHour } = gap;
+      const startTime = `0${missingHour + startHour}:30`;
+      const todayDate = new Date(sunday);
+      todayDate.setDate(todayDate.getDate() + (today === 'monday' ? 1 : 0));
+      spyOn(TestBed.inject(DateService), 'todayStr').and.returnValue(
+        getDbDateStr(todayDate),
+      );
+      startOfNextDayDiffMs = (missingHour + dayStartHour) * 60 * 60 * 1000;
+      repeatCfgs$.next([skipOverdueCfg('cfg-dst', '', { title: 'Bed', startTime })]);
+      const base: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: 'dst-instance',
+        title: 'Bed',
+        repeatCfgId: 'cfg-dst',
+        created: sunday.getTime(),
+        dueWithTime: getDateTimeFromClockString(startTime, sunday),
+      };
+      const newer: Task = { ...base, id: 'dst-newer', created: base.created + DAY_MS };
+      repeatableTasks$.next([wrapWithSubTasks(base), wrapWithSubTasks(newer)]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+      sub.unsubscribe();
+      expect(getDispatchedDeleteIds()).toEqual(expectedIds);
+    };
+
+    it('deletes an overdue instance due just after the day start on a spring-forward day', fakeAsync(() => {
+      expectSpringForwardCleanup({ startHour: 2, dayStartHour: 2 }, 'monday', [
+        'dst-instance',
+      ]);
+    }));
+
+    it("keeps today's instance due just after the day start on a spring-forward day", fakeAsync(() => {
+      expectSpringForwardCleanup({ startHour: 2, dayStartHour: 2 }, 'sunday', []);
+    }));
+
+    it('deletes an overdue instance whose start time falls in the skipped hour', fakeAsync(() => {
+      // In Berlin, Saturday's 02:30 moves to 03:30, past the 03:00 day start.
+      // It is still Saturday's instance, so it is overdue on Sunday.
+      expectSpringForwardCleanup({ startHour: 0, dayStartHour: 1 }, 'sunday', [
+        'dst-instance',
+      ]);
     }));
 
     it('deletes timed overdue instances whose reminder was cleared or snoozed', fakeAsync(() => {

@@ -72,7 +72,8 @@ export const createSortedBlockerBlocks = (
   return blockedBlocks;
 };
 
-const getRepeatInstanceDay = (
+/** The logical day a repeat instance with this `startTime` was created for. */
+export const getLogicalDayOfRepeatInstance = (
   dueWithTime: number,
   startTime: string | undefined,
   startOfNextDayDiffMs: number,
@@ -123,7 +124,7 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   const concreteInstanceDays = new Set<string>();
   scheduledTasks.forEach((task) => {
     if (task.repeatCfgId) {
-      const day = getRepeatInstanceDay(
+      const day = getLogicalDayOfRepeatInstance(
         task.dueWithTime,
         repeatStartTimes?.get(task.repeatCfgId),
         startOfNextDayDiffMs,

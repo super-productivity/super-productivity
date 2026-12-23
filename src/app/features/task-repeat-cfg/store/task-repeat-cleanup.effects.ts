@@ -20,6 +20,7 @@ import { DeletedTaskIssueSidecarService } from '../../issue/two-way-sync/deleted
 import { TODAY_TAG } from '../../tag/tag.const';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
+import { getLogicalDayOfRepeatInstance } from '../../schedule/map-schedule-data/create-sorted-blocker-blocks';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getRepeatDeadlineDay } from './get-repeat-deadline-day.util';
 import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
@@ -304,7 +305,11 @@ export class TaskRepeatCleanupEffects {
                     // logical day, so a late-night instance (#3378) keys to the
                     // day it was created for
                     const dueStr = task.dueWithTime
-                      ? getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)
+                      ? getLogicalDayOfRepeatInstance(
+                          task.dueWithTime,
+                          cfg?.startTime,
+                          startOfNextDayDiffMs,
+                        )
                       : (task.dueDay ?? null);
                     if (!dueStr || dueStr >= todayStr) {
                       continue;
