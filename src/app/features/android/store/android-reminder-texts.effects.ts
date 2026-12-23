@@ -46,6 +46,9 @@ export class AndroidReminderTextsEffects {
       done: t(T.F.BOARDS.DEFAULT.DONE),
       snooze10m: t(SNOOZE_FOR, { m: 10 }),
       snooze: t(SNOOZE),
+      oneHour: t(T.GLOBAL_RELATIVE_TIME.FUTURE.AN_HOUR),
+      threeHours: t(T.GLOBAL_RELATIVE_TIME.FUTURE.HOURS, { count: 3 }),
+      tomorrow: t(T.G.TOMORROW),
     };
   }
 

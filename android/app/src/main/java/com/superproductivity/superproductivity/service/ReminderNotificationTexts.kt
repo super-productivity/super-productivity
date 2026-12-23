@@ -19,6 +19,9 @@ data class ReminderNotificationTexts(
     val done: String = "Done",
     val snooze10m: String = "Snooze 10m",
     val snooze: String = "Snooze",
+    val oneHour: String = "in an hour",
+    val threeHours: String = "in 3 hours",
+    val tomorrow: String = "Tomorrow",
 ) {
     fun bodyFor(reminderType: String): String = when (reminderType) {
         "DUE_DATE" -> dueDate
@@ -44,6 +47,9 @@ data class ReminderNotificationTexts(
                 done = text("done", defaults.done),
                 snooze10m = text("snooze10m", defaults.snooze10m),
                 snooze = text("snooze", defaults.snooze),
+                oneHour = text("oneHour", defaults.oneHour),
+                threeHours = text("threeHours", defaults.threeHours),
+                tomorrow = text("tomorrow", defaults.tomorrow),
             )
         }
     }
