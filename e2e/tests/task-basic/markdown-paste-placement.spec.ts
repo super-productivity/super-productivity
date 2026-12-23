@@ -12,7 +12,13 @@ interface TaskShape {
 }
 interface RootShape {
   tasks: { entities: Record<string, TaskShape> };
-  projects: { entities: Record<string, { taskIds: string[]; backlogTaskIds: string[] }> };
+  projects: {
+    entities: Record<
+      string,
+      { title: string; taskIds: string[]; backlogTaskIds: string[] }
+    >;
+  };
+  planner: { days: Record<string, string[]> };
 }
 const state = (page: Page): Promise<RootShape> =>
   page.evaluate(() => {
@@ -144,5 +150,48 @@ for (const placement of ['top', 'bottom', 'backlog'] as const) {
           ),
         );
     }
+  });
+}
+
+for (const placement of ['top', 'bottom'] as const) {
+  test(`pasted tasks keep their order in the lists their titles name, added to the ${placement} (#12809)`, async ({
+    page,
+    projectPage,
+    testPrefix,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    // Creating a project opens it; paste from another list, so the tasks have to move.
+    await projectPage.createProject('Target');
+    await page.goto('/#/tag/TODAY/tasks');
+    await workViewPage.waitForTaskList();
+    await page.locator('.tour-addBtn').click();
+    if (placement === 'bottom') {
+      await page.locator('[data-test="add-task-bar-more-btn"]').click();
+      await page.locator('[data-test="add-task-bar-choice-ADD_TO"]').click();
+    }
+    await page.locator('add-task-bar.global .main-input').evaluate((element, project) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData(
+        'text/plain',
+        ['One', 'Two', 'Three'].map((t) => `- ${t} +${project} @tomorrow`).join('\n'),
+      );
+      element.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+      );
+    }, `${testPrefix}-Target`);
+    await page.locator('dialog-confirm button[e2e="confirmBtn"]').click();
+
+    const lists = async (): Promise<string[][]> => {
+      const { tasks, projects, planner } = await state(page);
+      const target = Object.values(projects.entities).find((p) =>
+        p.title.endsWith('Target'),
+      )!;
+      return [target.taskIds, Object.values(planner.days).flat()].map((ids) =>
+        ids.map((id) => tasks.entities[id].title),
+      );
+    };
+    const pasted = ['One', 'Two', 'Three'];
+    await expect.poll(lists).toEqual([pasted, pasted]);
   });
 }

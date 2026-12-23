@@ -5,6 +5,7 @@ import {
   DEFAULT_DATE_INPUT_LOCALE,
 } from '../../../core/date-time-format/date-input-locale';
 import { provideMockActions } from '@ngrx/effects/testing';
+import { Action } from '@ngrx/store';
 import { provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, firstValueFrom, of, Subject } from 'rxjs';
 import { ShortSyntaxEffects } from './short-syntax.effects';
@@ -415,6 +416,46 @@ describe('ShortSyntaxEffects', () => {
 
         expect(action.schedulingInfo.day).toBeDefined();
         expect('isIndirectDateChange' in action).toBe(false);
+      });
+    });
+
+    // Pasted lists are added one by one, so the wrong position reverses them.
+    describe('position of the task (#12809)', () => {
+      const getAction = async (original: Action): Promise<any> => {
+        const action = firstValueFrom(effects.shortSyntax$);
+        actions$.next(original);
+        return action;
+      };
+      const task = createTask('task-1', { title: 'Call Anna @today' });
+
+      beforeEach(() => taskServiceMock.getByIdOnce$.and.returnValue(of(task)));
+
+      for (const isAddToBottom of [true, false]) {
+        it(`is where a new task was added (to the ${isAddToBottom ? 'bottom' : 'top'})`, async () => {
+          const action = await getAction(
+            TaskSharedActions.addTask({
+              task,
+              workContextId: 'project-1',
+              workContextType: WorkContextType.PROJECT,
+              isAddToBacklog: false,
+              isAddToBottom,
+            }),
+          );
+
+          expect(action.isAddToBottom).toBe(isAddToBottom);
+          expect(action.schedulingInfo.isAddToTop).toBe(!isAddToBottom);
+        });
+      }
+
+      it('is not set by a title edit', async () => {
+        const action = await getAction(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { title: task.title } },
+          }),
+        );
+
+        expect(action.isAddToBottom).toBeUndefined();
+        expect(action.schedulingInfo.isAddToTop).toBe(false);
       });
     });
 
