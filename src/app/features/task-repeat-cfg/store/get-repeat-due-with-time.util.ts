@@ -1,5 +1,7 @@
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { isValidSplitTime } from '../../../util/is-valid-split-time';
+import { parseDbDateStr } from '../../../util/parse-db-date-str';
 
 const MS_PER_MINUTE = 60 * 1000;
 
@@ -57,4 +59,35 @@ export const getLogicalDayOfTimestamp = (
   const d = new Date(timestamp);
   const clock = `${d.getHours()}:${d.getMinutes()}`;
   return getLogicalDayForClockTime(clock, d, startOfNextDayDiffMs);
+};
+
+/** The logical day a repeat instance with this `startTime` was created for. */
+export const getLogicalDayOfRepeatInstance = (
+  dueWithTime: number,
+  startTime: string | undefined,
+  startOfNextDayDiffMs: number,
+): string => {
+  if (startOfNextDayDiffMs === 0) return getDbDateStr(dueWithTime);
+
+  const actualDay = getLogicalDayOfTimestamp(dueWithTime, startOfNextDayDiffMs);
+  if (!isValidSplitTime(startTime)) return actualDay;
+
+  // A skipped clock time can move past the day boundary. Use the configured
+  // day's slot only when it produces this exact timestamp.
+  const configuredDay = getLogicalDayForClockTime(
+    startTime,
+    dueWithTime,
+    startOfNextDayDiffMs,
+  );
+  if (
+    configuredDay !== actualDay &&
+    getRepeatDueWithTime(
+      startTime,
+      parseDbDateStr(configuredDay),
+      startOfNextDayDiffMs,
+    ) === dueWithTime
+  ) {
+    return configuredDay;
+  }
+  return actualDay;
 };

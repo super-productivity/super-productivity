@@ -19,8 +19,10 @@ import { Log } from '../../../core/log';
 import { DeletedTaskIssueSidecarService } from '../../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
-import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
-import { getLogicalDayOfRepeatInstance } from '../../schedule/map-schedule-data/create-sorted-blocker-blocks';
+import {
+  getLogicalDayOfRepeatInstance,
+  getRepeatDueWithTime,
+} from './get-repeat-due-with-time.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getRepeatDeadlineDay } from './get-repeat-deadline-day.util';
 import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
@@ -312,6 +314,11 @@ export class TaskRepeatCleanupEffects {
                         )
                       : (task.dueDay ?? null);
                     if (!dueStr || dueStr >= todayStr) {
+                      continue;
+                    }
+                    // todayStr() switches an hour early on a fall-back night, so
+                    // a late-night instance can still be ahead. Keep it (#12038).
+                    if (task.dueWithTime && task.dueWithTime > Date.now()) {
                       continue;
                     }
                     if (

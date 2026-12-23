@@ -25,7 +25,7 @@ import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
 import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
 import { GlobalConfigState } from '../../config/global-config.model';
 import { getRepeatableTaskId } from '../get-repeatable-task-id.util';
-import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
+import { findFallBackSunday, findSpringForwardSunday } from '../../tasks/dst.test-helper';
 
 describe('TaskRepeatCleanupEffects', () => {
   let effects: TaskRepeatCleanupEffects;
@@ -637,6 +637,57 @@ describe('TaskRepeatCleanupEffects', () => {
       expectSpringForwardCleanup({ startHour: 0, dayStartHour: 1 }, 'sunday', [
         'dst-instance',
       ]);
+    }));
+
+    // Saturday's late-night instance plus Sunday's newer one. In Berlin the day
+    // starts at 04:00 and the instance is due on Sunday at 03:30, but Sunday
+    // counts as today from 03:00 on, 4h after midnight.
+    const expectFallBackCleanup = (
+      hoursAfterDayChange: number,
+      expectedIds: string[],
+    ): void => {
+      const fallBack = findFallBackSunday(2026);
+      if (!fallBack) {
+        pending('This timezone has no fall-back transition');
+        return;
+      }
+      const { sunday, repeatedHour } = fallBack;
+      const hourMs = 60 * 60 * 1000;
+      const startTime = `0${repeatedHour + 1}:30`;
+      startOfNextDayDiffMs = (repeatedHour + 2) * hourMs;
+      const dayChange = sunday.getTime() + startOfNextDayDiffMs;
+      const msAfterDayChange = hoursAfterDayChange * hourMs;
+      jasmine.clock().mockDate(new Date(dayChange + msAfterDayChange));
+      spyOn(TestBed.inject(DateService), 'todayStr').and.callFake(() =>
+        getDbDateStr(Date.now() - startOfNextDayDiffMs),
+      );
+      repeatCfgs$.next([skipOverdueCfg('cfg-dst', '', { title: 'Bed', startTime })]);
+      const saturday = new Date(sunday);
+      saturday.setDate(saturday.getDate() - 1);
+      const base: Task = {
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: 'dst-instance',
+        title: 'Bed',
+        repeatCfgId: 'cfg-dst',
+        created: saturday.getTime(),
+        dueWithTime: getDateTimeFromClockString(startTime, sunday),
+      };
+      const newer: Task = { ...base, id: 'dst-newer', created: Date.now() };
+      repeatableTasks$.next([wrapWithSubTasks(base), wrapWithSubTasks(newer)]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+      sub.unsubscribe();
+      expect(getDispatchedDeleteIds()).toEqual(expectedIds);
+    };
+
+    it('keeps an instance that is not due yet when a fall-back night changes the day early', fakeAsync(() => {
+      expectFallBackCleanup(0, []);
+    }));
+
+    it('deletes the instance of a fall-back night once it is overdue', fakeAsync(() => {
+      expectFallBackCleanup(1, ['dst-instance']);
     }));
 
     it('deletes timed overdue instances whose reminder was cleared or snoozed', fakeAsync(() => {
