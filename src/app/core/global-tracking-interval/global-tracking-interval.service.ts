@@ -29,13 +29,16 @@ import { Log } from '../log';
 import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { androidInterface } from '../../features/android/android-interface';
+import { IS_IOS_NATIVE } from '../../util/is-native-platform';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- same as androidInterface above
+import { iosInterface } from '../../features/ios/ios-interface';
 
 const MINUTE_MS = 60 * 1000;
 const toMinute = (timestamp: number): number => Math.floor(timestamp / MINUTE_MS);
 
 /**
  * Builds the shared 1s tick source. When a background-state stream is given
- * (Android WebView), the interval is unsubscribed while the app is
+ * (Android WebView, iOS), the interval is unsubscribed while the app is
  * backgrounded: the tracking/focus foreground services keep the process alive
  * there, so a free-running interval would run store dispatches + change
  * detection once per second around the clock — the web-layer half of the
@@ -43,6 +46,10 @@ const toMinute = (timestamp: number): number => Math.floor(timestamp / MINUTE_MS
  * and on resume AndroidForegroundTrackingEffects emits one capped wake-up
  * tick covering the gap (mirroring the iOS resume path), while current-task
  * time is reconciled from the native counter anyway.
+ *
+ * iOS suspends the interval by itself, but may wake the app for a background
+ * sync: a tick then would credit the whole absence to the current task, past
+ * the cap that the resume path applies (handleIosResume).
  *
  * Desktop/Electron intentionally keeps the free-running interval — tracking
  * while the window is hidden/minimized is a feature there.
@@ -70,7 +77,11 @@ export class GlobalTrackingIntervalService {
   private _dateService = inject(DateService);
 
   globalInterval$: Observable<number> = createGlobalInterval$(
-    IS_ANDROID_WEB_VIEW ? androidInterface.isInBackground$ : undefined,
+    IS_ANDROID_WEB_VIEW
+      ? androidInterface.isInBackground$
+      : IS_IOS_NATIVE
+        ? iosInterface.isInBackground$
+        : undefined,
   ).pipe(share());
   private _currentTrackingStart: number;
   private _wakeUpTick$ = new Subject<Tick>();

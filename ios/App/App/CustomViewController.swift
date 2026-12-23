@@ -8,5 +8,6 @@ class CustomViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ShareInboxPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
         bridge?.registerPluginInstance(HapticFeedbackPlugin())
+        bridge?.registerPluginInstance(BackgroundRefreshPlugin())
     }
 }

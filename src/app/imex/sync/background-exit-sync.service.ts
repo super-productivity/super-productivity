@@ -30,6 +30,8 @@ import { SyncWrapperService } from './sync-wrapper.service';
  */
 export const BACKGROUND_EXIT_SYNC_BUDGET_MS = 20000;
 
+export type BackgroundSyncResult = SyncStatus | 'HANDLED_ERROR' | 'SKIPPED' | 'BUDGET';
+
 /**
  * Pushes local ops while the mobile app goes to the background — the last
  * moment the OS reliably lets JS run. Ops left only on the phone stay invisible
@@ -60,13 +62,34 @@ export class BackgroundExitSyncService {
   async flushAndPush(): Promise<void> {
     // The budget covers the flush too: a hung write must not keep iOS from
     // reaching BackgroundTask.finish().
-    const push$ = defer(() => this._flushThenCanPush()).pipe(
-      switchMap((canPush) => (canPush ? this._syncWhenIdle$() : of('SKIPPED' as const))),
+    await this._syncWithinBudget(() => this._flushThenCanPush());
+  }
+
+  /**
+   * Syncs in background time the OS granted to a suspended app, within the same
+   * budget. Unlike {@link flushAndPush} it also runs with nothing to push: it is
+   * there to fetch other devices' changes. Never throws.
+   */
+  async syncInBackgroundTime(): Promise<BackgroundSyncResult> {
+    return this._syncWithinBudget(async () => {
+      // Already done unless the OS had to start the app for this.
+      await firstValueFrom(this._syncTrigger.afterInitialSyncDoneStrict$);
+      return this._canAutoSync();
+    });
+  }
+
+  private async _syncWithinBudget(
+    canSync: () => Promise<boolean>,
+  ): Promise<BackgroundSyncResult> {
+    const sync$ = defer(canSync).pipe(
+      switchMap((isAllowed) =>
+        isAllowed ? this._syncWhenIdle$() : of('SKIPPED' as const),
+      ),
     );
     try {
       const result = await firstValueFrom(
         race(
-          push$,
+          sync$,
           timer(BACKGROUND_EXIT_SYNC_BUDGET_MS).pipe(map(() => 'BUDGET' as const)),
         ),
       );
@@ -75,8 +98,10 @@ export class BackgroundExitSyncService {
         // like a crash, and its ops are retried on the next sync.
         SyncLog.log('BackgroundExitSync: budget elapsed before sync settled');
       }
+      return result;
     } catch (e) {
       SyncLog.err('BackgroundExitSync: sync threw', e);
+      return 'HANDLED_ERROR';
     }
   }
 
@@ -87,7 +112,11 @@ export class BackgroundExitSyncService {
       // Still try to push: ops persisted before the failure are worth sending.
       SyncLog.err('BackgroundExitSync: flush failed', e);
     }
-    return this._canPush();
+    // Nothing to push: skip, so a file picker or permission dialog pausing the
+    // app costs no sync. Downloads wait for resume, which triggers its own.
+    return (
+      (await this._canAutoSync()) && (await this._opLogStore.getUnsynced()).length > 0
+    );
   }
 
   /**
@@ -111,7 +140,7 @@ export class BackgroundExitSyncService {
     );
   }
 
-  private async _canPush(): Promise<boolean> {
+  private async _canAutoSync(): Promise<boolean> {
     // E2E tests block automatic sync to drive it by hand.
     if ((globalThis as Record<string, unknown>).__SP_E2E_BLOCK_AUTO_SYNC) {
       return false;
@@ -121,11 +150,10 @@ export class BackgroundExitSyncService {
     if (!this._syncTrigger.isInitialSyncDoneSync()) {
       return false;
     }
-    const [isReady, isOnline, cfg, unsynced] = await Promise.all([
+    const [isReady, isOnline, cfg] = await Promise.all([
       firstValueFrom(this._syncWrapper.isEnabledAndReady$),
       firstValueFrom(this._isOnline$),
       firstValueFrom(this._syncWrapper.syncCfg$),
-      this._opLogStore.getUnsynced(),
     ]);
     // Same gate as the background triggers this replaces: SyncEffects runs
     // them only while syncInterval$ is non-zero. Not read from syncInterval$:
@@ -134,8 +162,6 @@ export class BackgroundExitSyncService {
     const isAutoSync =
       !cfg.isManualSyncOnly &&
       (cfg.syncProvider === SyncProviderId.SuperSync || !!cfg.syncInterval);
-    // Nothing to push: skip, so a file picker or permission dialog pausing the
-    // app costs no sync. Downloads wait for resume, which triggers its own.
-    return isReady && isOnline && isAutoSync && unsynced.length > 0;
+    return isReady && isOnline && isAutoSync;
   }
 }
