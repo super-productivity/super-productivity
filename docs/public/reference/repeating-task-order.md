@@ -21,7 +21,7 @@ Settings → Tasks → **Default order number for repeating tasks** sets the val
 - A value above `0` places generated copies at the bottom of normal tasks.
 - When multiple series create copies at the same time, a lower number places its copy higher in the task list.
 
-[^order]: [`TaskRepeatCfg.order`](https://github.com/super-productivity/super-productivity/blob/master/src/app/features/task-repeat-cfg/task-repeat-cfg.model.ts)
+[`TaskRepeatCfg.order`](https://github.com/super-productivity/super-productivity/blob/master/src/app/features/task-repeat-cfg/task-repeat-cfg.model.ts)
 documents the top/bottom threshold. The [repeat config sort](https://github.com/super-productivity/super-productivity/blob/master/src/app/features/task-repeat-cfg/sort-repeatable-task-cfg.ts)
 and [task creation](https://github.com/super-productivity/super-productivity/blob/master/src/app/features/task-repeat-cfg/task-repeat-cfg.service.ts)
 use this value.
