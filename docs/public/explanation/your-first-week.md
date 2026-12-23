@@ -38,6 +38,8 @@ A task carries any number of tags, and a tag view lists the tasks that carry it,
 | Good for      | A list that owns its tasks, such as a trip | A label across lists, such as `errand` |
 | Grouped by    | Folders in the side menu                   | Folders in the side menu               |
 
+To reveal every tag in a folder and its nested folders, open the folder's **More actions** menu and choose **Show all tags**.
+
 The app has no "area" level above projects.
 To keep work and private tasks apart, group projects into folders: see [Separate work and private tasks](../how-to/separate-work-and-private-tasks.md).
 [Projects vs tags](https://super-productivity.com/docs/explanation/project-view/#projects-vs-tags) covers the comparison in more depth.

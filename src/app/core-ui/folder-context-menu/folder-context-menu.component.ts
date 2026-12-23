@@ -120,6 +120,11 @@ export class FolderContextMenuComponent {
       });
   }
 
+  showAllTags(): void {
+    if (this.treeKind !== MenuTreeKind.TAG) return;
+    this._menuTreeService.expandAllTagFolders(this._cleanFolderId(this.folderId));
+  }
+
   addSubfolder(): void {
     const dialogRef = this._matDialog.open(DialogPromptComponent, {
       autoFocus: DIALOG_AUTO_FOCUS_TYPING,

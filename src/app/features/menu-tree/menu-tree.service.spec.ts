@@ -360,6 +360,98 @@ describe('MenuTreeService', () => {
     });
   });
 
+  describe('expandAllTagFolders', () => {
+    const expandAllTagFolders = (folderId: string): void => {
+      service.expandAllTagFolders(folderId);
+    };
+
+    it('expands the selected folder and all nested folders only', () => {
+      const tree: MenuTreeTreeNode[] = [
+        {
+          id: 'target',
+          k: MenuTreeKind.FOLDER,
+          name: 'Target',
+          isExpanded: false,
+          children: [
+            { id: 'tag-1', k: MenuTreeKind.TAG },
+            {
+              id: 'child',
+              k: MenuTreeKind.FOLDER,
+              name: 'Child',
+              isExpanded: false,
+              children: [
+                { id: 'tag-2', k: MenuTreeKind.TAG },
+                {
+                  id: 'grandchild',
+                  k: MenuTreeKind.FOLDER,
+                  name: 'Grandchild',
+                  isExpanded: false,
+                  children: [{ id: 'tag-3', k: MenuTreeKind.TAG }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'sibling',
+          k: MenuTreeKind.FOLDER,
+          name: 'Sibling',
+          isExpanded: false,
+          children: [{ id: 'tag-4', k: MenuTreeKind.TAG }],
+        },
+      ];
+      const targetFolder = tree[0] as MenuTreeFolderNode;
+      store.overrideSelector(selectMenuTreeTagTree, tree);
+      store.refreshState();
+      const dispatchSpy = spyOn(store, 'dispatch');
+
+      expandAllTagFolders('target');
+
+      const updatedTree = (
+        dispatchSpy.calls.mostRecent().args[0] as unknown as {
+          tree: MenuTreeTreeNode[];
+        }
+      ).tree;
+      const expectedTree: MenuTreeTreeNode[] = [
+        {
+          ...targetFolder,
+          isExpanded: true,
+          children: [
+            { id: 'tag-1', k: MenuTreeKind.TAG },
+            {
+              id: 'child',
+              k: MenuTreeKind.FOLDER,
+              name: 'Child',
+              isExpanded: true,
+              children: [
+                { id: 'tag-2', k: MenuTreeKind.TAG },
+                {
+                  id: 'grandchild',
+                  k: MenuTreeKind.FOLDER,
+                  name: 'Grandchild',
+                  isExpanded: true,
+                  children: [{ id: 'tag-3', k: MenuTreeKind.TAG }],
+                },
+              ],
+            },
+          ],
+        },
+        tree[1],
+      ];
+      expect(updatedTree).toEqual(expectedTree);
+      expect(tree[0].k === MenuTreeKind.FOLDER && tree[0].isExpanded).toBeFalse();
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when the folder does not exist', () => {
+      const dispatchSpy = spyOn(store, 'dispatch');
+
+      expandAllTagFolders('missing');
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('addProjectToFolder / addTagToFolder', () => {
     const folderNode = (
       id: string,

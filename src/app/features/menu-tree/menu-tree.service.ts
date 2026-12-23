@@ -214,6 +214,34 @@ export class MenuTreeService {
     this._store.dispatch(deleteFolder({ folderId, treeType: MenuTreeKind.TAG }));
   }
 
+  expandAllTagFolders(folderId: string): void {
+    const tree = this._cloneTree(this.tagTree());
+    const folder = this._findFolder(tree, folderId);
+    if (!folder) return;
+
+    let hasExpansionChange = false;
+    const expandFolders = (nodes: MenuTreeTreeNode[]): void => {
+      nodes.forEach((node) => {
+        if (node.k !== MenuTreeKind.FOLDER) return;
+        if (node.isExpanded !== true) {
+          node.isExpanded = true;
+          hasExpansionChange = true;
+        }
+        expandFolders(node.children);
+      });
+    };
+
+    if (folder.isExpanded !== true) {
+      folder.isExpanded = true;
+      hasExpansionChange = true;
+    }
+    expandFolders(folder.children);
+
+    if (hasExpansionChange) {
+      this.setTagTree(tree);
+    }
+  }
+
   updateFolderInProject(folderId: string, name: string): void {
     this._store.dispatch(
       updateFolder({ folderId, name, treeType: MenuTreeKind.PROJECT }),
