@@ -60,7 +60,9 @@ npm run package
   - [ ] Pending subtask
 ```
 
-Tasks are linked using HTML comments containing unique IDs.
+Tasks are linked using HTML comments containing unique IDs. The plugin adds missing
+IDs to the file right after the first import. Keep them when you edit a row: a row
+that is renamed and has no ID becomes a new task.
 
 Text before the first task (header) and unindented text after the last task
 (footer) stays in the file and is not imported. Indent text below a task to make

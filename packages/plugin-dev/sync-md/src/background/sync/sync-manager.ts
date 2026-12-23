@@ -58,6 +58,8 @@ export const initSyncManager = (config: LocalUserCfg): void => {
 const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
   if (syncInProgress) return;
   syncInProgress = true;
+  let importedContent: string | null = null;
+  let isFileChanged = false;
 
   try {
     const fileStats = await getFileStats(config.filePath);
@@ -72,6 +74,7 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
 
         try {
           await mdToSp(content, projectId);
+          importedContent = content;
         } catch (syncError) {
           console.error('[sync-md] Initial sync failed:', syncError);
 
@@ -88,6 +91,17 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
     // Verify sync state after initial sync
     const verificationResult = await verifySyncState(config);
     logSyncVerification(verificationResult, 'initial sync');
+
+    if (importedContent !== null) {
+      // An export would overwrite what the user typed since the file was read
+      isFileChanged = (await readTasksFile(config.filePath)) !== importedContent;
+      const isIdMissing = verificationResult.differences.some(
+        ({ type }) => type === 'missing-in-md',
+      );
+      if (isIdMissing && !isFileChanged) {
+        await writeMissingIds(config);
+      }
+    }
   } catch (outerError) {
     console.error('[sync-md] Fatal error in initial sync:', outerError);
 
@@ -97,6 +111,25 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
     });
   } finally {
     syncInProgress = false;
+  }
+
+  if (isFileChanged) {
+    await handleMdToSpSync(config);
+  }
+};
+
+/**
+ * Without IDs, tasks are found by title only, so a row renamed later would become a
+ * new task and lose the time, tags and dates of the old one.
+ */
+const writeMissingIds = async (config: LocalUserCfg): Promise<void> => {
+  stopFileWatcher();
+  try {
+    await spToMd(config);
+  } finally {
+    startFileWatcher(config.filePath, () => {
+      handleFileChange(config);
+    });
   }
 };
 

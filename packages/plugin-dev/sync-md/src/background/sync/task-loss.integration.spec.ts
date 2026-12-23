@@ -142,6 +142,23 @@ describe('Importing and exporting keeps all tasks and notes', () => {
       await expectSynced('- [ ] A', '  - [ ] Sub');
     });
 
+    it('lists each new or moved subtask once when the app splits a large batch', async () => {
+      const titles = Array.from({ length: 60 }, (_, i) => `Task ${i}`);
+      await importWithIds('- [ ] A', '- [ ] B', ...titles.map((t) => `- [ ] ${t}`));
+      const added = titles.map((_, i) => `  - [ ] New ${i}`);
+      const moved = titles.map((title) => `  ${row(title)}`);
+
+      app.file = lines(
+        row('A').replace(' A', ' A2'),
+        ...added,
+        row('B').replace(' B', ' B2'),
+        ...moved,
+      );
+      await expectSynced('- [ ] A2', ...added, '- [ ] B2', ...moved.map(withoutIds));
+
+      expect(app.getTasks()).toHaveLength(122);
+    });
+
     it('sends one batch for changes that need no extra step', async () => {
       await importWithIds('- [ ] A', '  - [ ] Sub', '- [ ] B');
       const before = app.batchCount;

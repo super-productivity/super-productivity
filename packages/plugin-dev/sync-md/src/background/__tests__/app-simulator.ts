@@ -8,6 +8,8 @@ import { spToMd } from '../sync/sp-to-md';
 
 const REPO_ROOT = path.resolve(__dirname, '../../../../../..');
 const REDUCERS = './src/app/root-store/meta/task-shared-meta-reducers';
+// MAX_BATCH_OPERATIONS_SIZE in the app
+const CHUNK_SIZE = 50;
 const CONFIG = { filePath: '/test/tasks.md', projectId: 'project1' };
 
 interface AppState {
@@ -94,7 +96,9 @@ export const createAppSimulator = (): (() => AppSimulator) => {
       app.file = content;
     });
     // Mirrors PluginBridgeService.batchUpdateForProject
-    const batchUpdateForProject = async (request: BatchUpdateRequest): Promise<unknown> => {
+    const batchUpdateForProject = async (
+      request: BatchUpdateRequest,
+    ): Promise<unknown> => {
       const createdTaskIds: Record<string, string> = {};
       request.operations.forEach((op) => {
         if (op.type === 'create') {
@@ -102,12 +106,15 @@ export const createAppSimulator = (): (() => AppSimulator) => {
         }
       });
       app.batchCount++;
-      state = reducer(state, {
-        type: '[Task Shared] batchUpdateForProject',
-        ...request,
-        createdTaskIds,
-        createdTaskTimestamp: 1,
-      });
+      for (let i = 0; i < request.operations.length; i += CHUNK_SIZE) {
+        state = reducer(state, {
+          type: '[Task Shared] batchUpdateForProject',
+          projectId: request.projectId,
+          operations: request.operations.slice(i, i + CHUNK_SIZE),
+          createdTaskIds,
+          createdTaskTimestamp: 1,
+        });
+      }
       return { success: true, createdTaskIds: { ...createdTaskIds } };
     };
     Object.assign(PluginAPI, {

@@ -145,15 +145,16 @@ export const generateTaskOperations = (
   const matches = matchRowsToTasks(mdTasks, parentRows, spTasks);
   const getId = (row: ParsedTask): string => matches.get(row)?.id ?? `temp_${row.line}`;
 
-  const operations: Array<BatchTaskCreate | BatchTaskUpdate | BatchTaskDelete> = [];
+  const creates: BatchTaskCreate[] = [];
+  const updates: BatchTaskUpdate[] = [];
   const updatesById = new Map<string, BatchTaskUpdate['updates']>();
-  const addUpdates = (taskId: string, updates: BatchTaskUpdate['updates']): void => {
+  const addUpdates = (taskId: string, changes: BatchTaskUpdate['updates']): void => {
     const existing = updatesById.get(taskId);
     if (existing) {
-      Object.assign(existing, updates);
-    } else if (Object.keys(updates).length > 0) {
-      updatesById.set(taskId, updates);
-      operations.push({ type: 'update', taskId, updates });
+      Object.assign(existing, changes);
+    } else if (Object.keys(changes).length > 0) {
+      updatesById.set(taskId, changes);
+      updates.push({ type: 'update', taskId, updates: changes });
     }
   };
 
@@ -169,7 +170,7 @@ export const generateTaskOperations = (
     if (spTask) {
       addUpdates(spTask.id, getTaskUpdates(row, spTask, parentId));
     } else {
-      operations.push(createTask(row, parentId));
+      creates.push(createTask(row, parentId));
     }
   });
 
@@ -191,18 +192,20 @@ export const generateTaskOperations = (
 
   // Third pass: delete tasks that exist in SP but not in MD
   const keptIds = new Set([...matches.values()].map((task) => task.id));
-  spTasks.forEach((spTask) => {
-    if (!keptIds.has(spTask.id) && spTask.projectId === projectId) {
-      operations.push({ type: 'delete', taskId: spTask.id });
-    }
-  });
+  const deletes = spTasks
+    .filter((spTask) => !keptIds.has(spTask.id) && spTask.projectId === projectId)
+    .map((spTask): BatchTaskDelete => ({ type: 'delete', taskId: spTask.id }));
 
   // The reorder comes last so that newly created tasks are ordered correctly
   const rootIds = mdTasks.filter((row) => !parentRows.has(row)).map(getId);
   const reorder: BatchTaskReorder[] = rootIds.length
     ? [{ type: 'reorder', taskIds: rootIds }]
     : [];
-  const allOperations = [...operations, ...reorder];
+  // The app splits large batches, and a new or moved subtask adds itself to its
+  // parent's list: after the update that sets the list, it would be in it twice.
+  const moves = updates.filter((op) => op.updates.parentId);
+  const otherUpdates = updates.filter((op) => !op.updates.parentId);
+  const allOperations = [...creates, ...moves, ...otherUpdates, ...deletes, ...reorder];
 
   const validation = validateOperations(allOperations, spTasks);
   if (!validation.isValid) {
