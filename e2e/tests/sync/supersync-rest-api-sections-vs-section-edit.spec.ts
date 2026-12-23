@@ -88,9 +88,10 @@ test.describe('@supersync Local REST API section tasks vs concurrent section edi
           const isDragOut = edit === 'drag out of the section';
           // In one request, the API client takes "Four" over from S2 and either
           // moves "Two" to the top of S1 and adds "Loose", or takes "Two" and
-          // "Three" out, which come right after the task B drags out.
+          // "One" out. New tasks go to the top, so in Today those two come right
+          // after "Three", which B drags out of S1.
           const apiNames = isDragOut
-            ? ['Four', 'One']
+            ? ['Four', 'Three']
             : ['Two', 'One', 'Four', 'Three', 'Loose'];
           await callLocalRestApi(a.page, 'PATCH', `/sections/${s1}`, {
             taskIds: apiNames.map((name) => id[name]),
@@ -103,7 +104,7 @@ test.describe('@supersync Local REST API section tasks vs concurrent section edi
             isDrag
               ? moveTask(id.Five, s1, s2, null)
               : isDragOut
-                ? removeTask(id.One, s1)
+                ? removeTask(id.Three, s1)
                 : orderSections([s2, s1]),
           );
 

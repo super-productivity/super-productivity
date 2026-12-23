@@ -347,22 +347,21 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
       );
     }
 
-    const otherSectionOf = new Map(
-      sectionsOfContext
-        .filter((other) => other.id !== sectionId)
-        .flatMap((other) =>
-          other.taskIds.map((taskId): [string, string] => [taskId, other.id]),
-        ),
-    );
     const unmoved = getUnmovedIds(section.taskIds, taskIds);
     taskIds.forEach((taskId, index) => {
-      const otherSectionId = otherSectionOf.get(taskId);
-      if (!unmoved.has(taskId) || otherSectionId) {
+      const sourceIds: (string | null)[] = sectionsOfContext
+        .filter((other) => other.id !== sectionId && other.taskIds.includes(taskId))
+        .map((other) => other.id);
+      if (!sourceIds.length && !unmoved.has(taskId)) {
+        sourceIds.push(null);
+      }
+      // More than one only after two devices sectioned the task at the same time.
+      for (const sourceId of sourceIds) {
         this._sectionService.addTaskToSection(
           sectionId,
           taskId,
           taskIds[index - 1] ?? null,
-          otherSectionId ?? null,
+          sourceId,
         );
       }
     });

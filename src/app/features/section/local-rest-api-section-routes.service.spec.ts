@@ -452,12 +452,21 @@ describe('LocalRestApiSectionRoutesService', () => {
       expect(actions).toEqual([]);
     });
 
-    it('takes a task out of another section that lists it as well', async () => {
+    it('takes a task out of every other section that lists it', async () => {
       // Two devices can put a task into different sections at the same time.
       setSectionTaskIds('s2', ['t1', 't3']);
       await handle(request('PATCH', '/sections/s1', { taskIds: ['t1', 't2'] }));
       expect(taskIdsBySection()).toEqual(
         jasmine.objectContaining({ s1: ['t1', 't2'], s2: ['t3'] }),
+      );
+
+      setSectionTaskIds('s2', ['t1', 't3']);
+      const response = await handle(
+        request('POST', '/sections', { title: 'A', taskIds: ['t1'] }),
+      );
+      expect(data<Section>(response).taskIds).toEqual(['t1']);
+      expect(taskIdsBySection()).toEqual(
+        jasmine.objectContaining({ s1: ['t2'], s2: ['t3'] }),
       );
     });
 
