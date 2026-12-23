@@ -4,9 +4,9 @@
  * contain subtasks referencing non-existent parents
  */
 
-import { generateTaskOperations } from '../../sync/generate-task-operations';
 import { ParsedTask } from '../../sync/markdown-parser';
 import { Task } from '@super-productivity/plugin-api';
+import { getOperations } from '../test-utils';
 
 describe('Orphaned Subtask Fix - Issue #6021', () => {
   const projectId = 'test-project';
@@ -20,35 +20,19 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'non-existent-parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Orphaned Subtask',
         },
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       // Should create the task without parentId (as root task)
       const createOps = operations.filter((op) => op.type === 'create');
       expect(createOps).toHaveLength(1);
       expect(createOps[0].data.title).toBe('Orphaned Subtask');
       expect(createOps[0].data.parentId).toBeUndefined();
-
-      // Should log warning
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Orphaned subtask detected'),
-      );
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Orphaned Subtask'),
-      );
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('non-existent-parent'),
-      );
-
-      consoleWarnSpy.mockRestore();
     });
 
     it('should handle multiple orphaned subtasks', () => {
@@ -59,7 +43,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'missing-parent-1',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 0,
           originalLine: '  - [ ] Orphan 1',
@@ -70,7 +53,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'missing-parent-2',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Orphan 2',
@@ -81,16 +63,13 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'missing-parent-1', // Same missing parent as orphan1
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 2,
           originalLine: '  - [ ] Orphan 3',
         },
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       // All three should be created as root tasks
       const createOps = operations.filter((op) => op.type === 'create');
@@ -98,16 +77,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
       createOps.forEach((op) => {
         expect(op.data.parentId).toBeUndefined();
       });
-
-      // Should log warnings (at least once per orphan)
-      expect(consoleWarnSpy).toHaveBeenCalled();
-      expect(
-        consoleWarnSpy.mock.calls.some((call) =>
-          call[0]?.includes('Orphaned subtask detected'),
-        ),
-      ).toBe(true);
-
-      consoleWarnSpy.mockRestore();
     });
 
     it('should preserve valid parent-child relationships', () => {
@@ -118,7 +87,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Parent Task',
@@ -129,21 +97,21 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Valid Child',
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       const createOps = operations.filter((op) => op.type === 'create');
       const childOp = createOps.find((op) => op.data.title === 'Valid Child');
 
-      // Valid child should keep its parentId
-      expect(childOp).toBeDefined();
-      expect(childOp!.data.parentId).toBe('parent');
+      // The parent gets a new ID, so the child has to refer to the operation that creates it
+      const parentOp = createOps.find((op) => op.data.title === 'Parent Task');
+      expect(parentOp!.tempId).toBe('temp_0');
+      expect(childOp!.data.parentId).toBe('temp_0');
     });
 
     it('should handle mix of valid and orphaned subtasks', () => {
@@ -154,7 +122,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Parent Task',
@@ -165,7 +132,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Valid Child',
@@ -176,35 +142,23 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'deleted-parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 2,
           originalLine: '  - [ ] Orphaned Subtask',
         },
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       const createOps = operations.filter((op) => op.type === 'create');
 
       // Valid child should have parent
       const validChild = createOps.find((op) => op.data.title === 'Valid Child');
-      expect(validChild!.data.parentId).toBe('parent');
+      expect(validChild!.data.parentId).toBe('temp_0');
 
       // Orphan should not have parent
       const orphan = createOps.find((op) => op.data.title === 'Orphaned Subtask');
       expect(orphan!.data.parentId).toBeUndefined();
-
-      // Should warn about the orphan
-      expect(consoleWarnSpy).toHaveBeenCalled();
-      const orphanWarnings = consoleWarnSpy.mock.calls.filter((call) =>
-        call[0]?.includes('Orphaned subtask detected'),
-      );
-      expect(orphanWarnings.length).toBeGreaterThanOrEqual(1);
-
-      consoleWarnSpy.mockRestore();
     });
   });
 
@@ -217,7 +171,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Parent Without ID',
@@ -228,14 +181,13 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'temp_0', // References temp ID
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Child of Parent',
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       const createOps = operations.filter((op) => op.type === 'create');
       const childOp = createOps.find((op) => op.data.title === 'Child of Parent');
@@ -252,7 +204,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Parent 1',
@@ -263,7 +214,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'temp_0',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Child 1',
@@ -274,7 +224,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 2,
           originalLine: '- [ ] Parent 2',
@@ -285,14 +234,13 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'temp_2',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 3,
           originalLine: '  - [ ] Child 2',
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       const createOps = operations.filter((op) => op.type === 'create');
 
@@ -308,12 +256,21 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
     it('should validate parent exists in SP tasks', () => {
       const mdTasks: ParsedTask[] = [
         {
+          id: 'sp-parent',
+          title: 'SP Parent Task',
+          parentId: null,
+          completed: false,
+          isSubtask: false,
+          indent: 0,
+          line: -1, // Tasks without a row in the note
+          originalLine: '',
+        },
+        {
           id: 'child',
           title: 'Child Task',
           parentId: 'sp-parent', // References SP task
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 0,
           originalLine: '  - [ ] Child Task',
@@ -330,7 +287,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
         } as Task,
       ];
 
-      const operations = generateTaskOperations(mdTasks, spTasks, projectId);
+      const operations = getOperations(mdTasks, spTasks);
 
       const createOps = operations.filter((op) => op.type === 'create');
       const childOp = createOps.find((op) => op.data.title === 'Child Task');
@@ -347,7 +304,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'sp-subtask',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 0,
           originalLine: '  - [ ] Child Task',
@@ -371,20 +327,13 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
         } as Task,
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      const operations = generateTaskOperations(mdTasks, spTasks, projectId);
+      const operations = getOperations(mdTasks, spTasks);
 
       const createOps = operations.filter((op) => op.type === 'create');
       const childOp = createOps.find((op) => op.data.title === 'Child Task');
 
       // Should convert to root task since parent is not a root task
       expect(childOp!.data.parentId).toBeUndefined();
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Orphaned subtask detected'),
-      );
-
-      consoleWarnSpy.mockRestore();
     });
   });
 
@@ -397,7 +346,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'non-existent-parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 0,
           originalLine: '  - [ ] Existing Child',
@@ -414,9 +362,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
         } as Task,
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      const operations = generateTaskOperations(mdTasks, spTasks, projectId);
+      const operations = getOperations(mdTasks, spTasks);
 
       const updateOps = operations.filter((op) => op.type === 'update');
       const childUpdate = updateOps.find((op) => op.taskId === 'existing-child');
@@ -424,41 +370,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
       // Should update parentId to null (remove invalid parent)
       expect(childUpdate).toBeDefined();
       expect(childUpdate!.updates.parentId).toBeNull();
-
-      expect(consoleWarnSpy).toHaveBeenCalled();
-
-      consoleWarnSpy.mockRestore();
-    });
-  });
-
-  describe('Operation Validation Warnings', () => {
-    it('should log validation warnings for operations with invalid parents', () => {
-      // This test uses the validation function that runs after operations are generated
-      const mdTasks: ParsedTask[] = [
-        {
-          id: 'task1',
-          title: 'Task 1',
-          parentId: null,
-          completed: false,
-          isSubtask: false,
-          depth: 0,
-          indent: 0,
-          line: 0,
-          originalLine: '- [ ] Task 1',
-        },
-      ];
-
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      generateTaskOperations(mdTasks, [], projectId);
-
-      // Should not have any validation warnings for valid operations
-      const validationWarnings = consoleWarnSpy.mock.calls.filter((call) =>
-        call[0]?.includes('Operation warnings'),
-      );
-      expect(validationWarnings).toHaveLength(0);
-
-      consoleWarnSpy.mockRestore();
     });
   });
 
@@ -471,7 +382,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Task',
@@ -479,7 +389,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
       ];
 
       expect(() => {
-        generateTaskOperations(mdTasks, [], projectId);
+        getOperations(mdTasks, []);
       }).not.toThrow();
     });
 
@@ -491,7 +401,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: undefined as any,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Task',
@@ -499,7 +408,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
       ];
 
       expect(() => {
-        generateTaskOperations(mdTasks, [], projectId);
+        getOperations(mdTasks, []);
       }).not.toThrow();
     });
 
@@ -511,14 +420,13 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: '',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 0,
           originalLine: '  - [ ] Child',
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       const createOps = operations.filter((op) => op.type === 'create');
       expect(createOps[0].data.parentId).toBeUndefined();
@@ -531,14 +439,13 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
         parentId: `missing-parent-${i}`,
         completed: false,
         isSubtask: true,
-        depth: 1,
         indent: 2,
         line: i,
         originalLine: `  - [ ] Orphan ${i}`,
       }));
 
       expect(() => {
-        const operations = generateTaskOperations(mdTasks, [], projectId);
+        const operations = getOperations(mdTasks, []);
         expect(operations.length).toBeGreaterThan(0);
       }).not.toThrow();
     });
@@ -553,7 +460,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Parent',
@@ -564,7 +470,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Valid Child',
@@ -575,7 +480,6 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           parentId: 'missing-parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 2,
           originalLine: '  - [ ] Orphan',
@@ -593,7 +497,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
         } as Task,
       ];
 
-      const operations = generateTaskOperations(mdTasks, spTasks, projectId);
+      const operations = getOperations(mdTasks, spTasks);
 
       // Find the update operation for parent's subTaskIds
       const updateOps = operations.filter((op) => op.type === 'update');

@@ -1,5 +1,5 @@
-import { parseMarkdown, parseMarkdownWithErrors } from '../../sync/markdown-parser';
-import { generateTaskOperations } from '../../sync/generate-task-operations';
+import { ParsedTask, parseRows } from '../../sync/markdown-parser';
+import { getOperations, parseMarkdown } from '../test-utils';
 
 describe('Error Scenarios and Boundary Conditions', () => {
   describe('Markdown Parser - Error Scenarios', () => {
@@ -12,11 +12,11 @@ describe('Error Scenarios and Boundary Conditions', () => {
 [x] Task without dash
   - [ ] Orphaned subtask`;
 
-      const result = parseMarkdownWithErrors(malformed);
+      const result = parseRows(malformed);
 
       // Should parse valid tasks and skip invalid ones
       expect(result.tasks.length).toBeGreaterThan(0);
-      expect(result.errors.length).toBe(0); // Current parser doesn't report these as errors
+      expect(result.unparsedRows).toEqual([]);
     });
 
     it('should handle extremely long task titles', () => {
@@ -47,12 +47,11 @@ describe('Error Scenarios and Boundary Conditions', () => {
 - [ ] <!--id1-->   \t   
 - [ ] Valid task`;
 
-      const result = parseMarkdownWithErrors(markdown);
+      const result = parseRows(markdown);
 
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe('Valid task');
-      expect(result.errors).toContain('Skipping task with empty title at line 1');
-      expect(result.errors).toContain('Skipping task with empty title at line 2');
+      expect(result.unparsedRows.map((row) => row.id)).toEqual(['id1']);
     });
 
     it('should handle circular parent references gracefully', () => {
@@ -113,8 +112,6 @@ describe('Error Scenarios and Boundary Conditions', () => {
   });
 
   describe('Task Operations - Error Scenarios', () => {
-    const projectId = 'test-project';
-
     it('should handle tasks with missing required fields', () => {
       const invalidTasks = [
         { title: '', id: 'empty-title', completed: false } as any,
@@ -122,7 +119,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
         { title: 'No ID', completed: false } as any,
       ];
 
-      const operations = generateTaskOperations(invalidTasks, [], projectId);
+      const operations = getOperations(invalidTasks, []);
 
       // Should handle gracefully
       expect(operations).toBeDefined();
@@ -140,7 +137,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
 
       // Should not throw
       expect(() => {
-        generateTaskOperations(mdTasks, spTasks, projectId);
+        getOperations(mdTasks, spTasks);
       }).not.toThrow();
     });
 
@@ -150,7 +147,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
         { id: 'task2', title: 'Task 2', parentId: 'task1', completed: false },
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       // Should not cause infinite loop
       expect(operations).toBeDefined();
@@ -165,7 +162,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
       }));
 
       const start = Date.now();
-      const operations = generateTaskOperations(largeMdTasks, [], projectId);
+      const operations = getOperations(largeMdTasks, []);
       const duration = Date.now() - start;
 
       // Should complete in reasonable time (adjusted for CI environments)
@@ -184,14 +181,14 @@ describe('Error Scenarios and Boundary Conditions', () => {
         { id: 'normal', title: 'Normal Task', parentId: null, completed: false },
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       // Should create orphan task but handle missing parent
       const createOps = operations.filter((op) => op.type === 'create');
       expect(createOps.length).toBeGreaterThanOrEqual(1);
     });
 
-    it('should convert orphaned subtasks to root tasks and warn', () => {
+    it('should convert orphaned subtasks to root tasks', () => {
       const mdTasks: ParsedTask[] = [
         {
           id: 'orphan',
@@ -199,7 +196,6 @@ describe('Error Scenarios and Boundary Conditions', () => {
           parentId: 'non-existent-parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 1,
           originalLine: '  - [ ] Orphan Subtask',
@@ -210,15 +206,13 @@ describe('Error Scenarios and Boundary Conditions', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 2,
           originalLine: '- [ ] Normal Task',
         },
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       // Orphan should be created as root task (no parentId in create operation)
       const createOps = operations.filter((op) => op.type === 'create');
@@ -228,13 +222,6 @@ describe('Error Scenarios and Boundary Conditions', () => {
 
       expect(orphanCreate).toBeDefined();
       expect(orphanCreate?.data.parentId).toBeUndefined();
-
-      // Should have logged warning
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Orphaned subtask detected'),
-      );
-
-      consoleWarnSpy.mockRestore();
     });
 
     it('should handle duplicate operations gracefully', () => {
@@ -243,7 +230,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
         { id: 'dup', title: 'Task 2', completed: false }, // Same ID
       ];
 
-      const operations = generateTaskOperations(mdTasks, [], projectId);
+      const operations = getOperations(mdTasks, []);
 
       // Should handle duplicates
       expect(operations).toBeDefined();
@@ -258,14 +245,14 @@ describe('Error Scenarios and Boundary Conditions', () => {
       expect(() => parseMarkdown(undefined as any)).toThrow();
 
       // generateTaskOperations expects arrays, so null will throw
-      expect(() => generateTaskOperations(null as any, [], 'project')).toThrow();
-      expect(() => generateTaskOperations([], null as any, 'project')).toThrow();
+      expect(() => getOperations(null as any, [])).toThrow();
+      expect(() => getOperations([], null as any)).toThrow();
       // null projectId is handled gracefully
-      expect(() => generateTaskOperations([], [], null as any)).not.toThrow();
+      expect(() => getOperations([], [])).not.toThrow();
     });
 
     it('should handle empty arrays and edge cases', () => {
-      const emptyOps = generateTaskOperations([], [], 'project');
+      const emptyOps = getOperations([], []);
       expect(emptyOps).toEqual([]);
 
       const emptyParse = parseMarkdown('');
@@ -311,8 +298,8 @@ describe('Error Scenarios and Boundary Conditions', () => {
       const tasks2 = [{ id: '2', title: 'Task 2', completed: false }];
 
       // Simulate concurrent operations
-      const ops1 = generateTaskOperations(tasks1, [], 'project');
-      const ops2 = generateTaskOperations(tasks2, [], 'project');
+      const ops1 = getOperations(tasks1, []);
+      const ops2 = getOperations(tasks2, []);
 
       expect(ops1).toBeDefined();
       expect(ops2).toBeDefined();
@@ -338,7 +325,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
     });
 
     it('should handle tasks with extremely long notes', () => {
-      const longNote = 'Note line\n'.repeat(1000);
+      const longNote = '  Note line\n'.repeat(1000);
       const markdown = `- [ ] Task with huge note\n${longNote}`;
 
       const tasks = parseMarkdown(markdown);
@@ -368,7 +355,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
   });
 
   describe('Operation Validation', () => {
-    it('should validate operations and catch invalid parent references', () => {
+    it('should not pass on a reference to a parent that does not exist', () => {
       const mdTasks: ParsedTask[] = [
         {
           id: 'child',
@@ -376,22 +363,13 @@ describe('Error Scenarios and Boundary Conditions', () => {
           parentId: 'invalid-parent',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 0,
           originalLine: '  - [ ] Child',
         },
       ];
 
-      const consoleWarnSpy = jest.spyOn(console, 'warn');
-
-      // Should not throw, but should log warnings
-      expect(() => {
-        generateTaskOperations(mdTasks, [], 'test-project');
-      }).not.toThrow();
-
-      expect(consoleWarnSpy).toHaveBeenCalled();
-      consoleWarnSpy.mockRestore();
+      expect(JSON.stringify(getOperations(mdTasks, []))).not.toContain('invalid-parent');
     });
 
     it('should handle null parent IDs safely', () => {
@@ -402,7 +380,6 @@ describe('Error Scenarios and Boundary Conditions', () => {
           parentId: null,
           completed: false,
           isSubtask: false,
-          depth: 0,
           indent: 0,
           line: 0,
           originalLine: '- [ ] Task 1',
@@ -410,7 +387,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
       ];
 
       expect(() => {
-        generateTaskOperations(mdTasks, [], 'test-project');
+        getOperations(mdTasks, []);
       }).not.toThrow();
     });
 
@@ -422,7 +399,6 @@ describe('Error Scenarios and Boundary Conditions', () => {
           parentId: 'missing-parent-id',
           completed: false,
           isSubtask: true,
-          depth: 1,
           indent: 2,
           line: 5,
           originalLine: '  - [ ] Orphaned Subtask',
@@ -430,7 +406,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
       ];
 
       // Should create as root task, not crash
-      const operations = generateTaskOperations(mdTasks, [], 'test-project');
+      const operations = getOperations(mdTasks, []);
 
       const createOp = operations.find(
         (op) => op.type === 'create' && op.data.title === 'Orphaned Subtask',

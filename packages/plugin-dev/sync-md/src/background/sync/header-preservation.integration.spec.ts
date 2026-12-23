@@ -3,11 +3,7 @@ import { spToMd } from './sp-to-md';
 import { LocalUserCfg } from '../local-config';
 import { Task } from '@super-productivity/plugin-api';
 // Import mocked modules
-import {
-  ensureDirectoryExists,
-  writeTasksFile,
-  readTasksFile,
-} from '../helper/file-utils';
+import { writeTasksFile } from '../helper/file-utils';
 
 // Mock dependencies
 jest.mock('../helper/file-utils');
@@ -39,6 +35,7 @@ describe('Header Preservation Integration', () => {
     // Setup PluginAPI mock
     (global as any).PluginAPI = {
       getTasks: jest.fn().mockResolvedValue(mockTasks),
+      getArchivedTasks: jest.fn().mockResolvedValue([]),
       getAllProjects: jest.fn().mockResolvedValue(mockProjects),
       batchUpdateForProject: jest.fn().mockImplementation(({ operations }) => {
         // Simulate batch operations
@@ -81,19 +78,15 @@ This is my project description.
     // Step 1: Parse markdown and sync to SP
     await mdToSp(markdownWithHeader, mockConfig.projectId);
 
-    // Step 2: Mock the file read to return the original content with header
-    (readTasksFile as jest.Mock).mockResolvedValue(markdownWithHeader);
+    // Step 2: Mock file operations
+    (writeTasksFile as jest.Mock).mockResolvedValue(true);
 
-    // Mock file operations
-    (ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
-    (writeTasksFile as jest.Mock).mockResolvedValue(undefined);
-
-    // Setup mock tasks that would have been created from mdToSp
+    // Setup mock tasks that would have been created from mdToSp, one of them done by now
     mockTasks = [
       {
         id: 'task-1',
         title: 'Task 1',
-        isDone: false,
+        isDone: true,
         projectId: 'test-project',
         parentId: null,
         subTaskIds: [],
@@ -123,7 +116,7 @@ This is my project description.
     mockProjects[0].taskIds = ['task-1', 'task-2'];
 
     // Step 3: Run spToMd and verify header is preserved
-    await spToMd(mockConfig);
+    await spToMd(mockConfig, markdownWithHeader);
 
     // Verify the written content includes the header
     expect(writeTasksFile).toHaveBeenCalled();
@@ -137,7 +130,7 @@ This is my project description.
     expect(writtenContent).toContain('- Update documentation');
 
     // And should include the tasks
-    expect(writtenContent).toContain('- [ ] <!--task-1--> Task 1');
+    expect(writtenContent).toContain('- [x] <!--task-1--> Task 1');
     expect(writtenContent).toContain('- [ ] <!--task-2--> Task 2');
     expect(writtenContent).toContain('  - [ ] <!--subtask-1--> Subtask 2.1');
   });
@@ -147,9 +140,7 @@ This is my project description.
 - [ ] Task 2`;
 
     // Mock file operations
-    (readTasksFile as jest.Mock).mockResolvedValue(markdownNoHeader);
-    (ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
-    (writeTasksFile as jest.Mock).mockResolvedValue(undefined);
+    (writeTasksFile as jest.Mock).mockResolvedValue(true);
 
     // Setup mock tasks
     mockTasks = [
@@ -174,7 +165,7 @@ This is my project description.
     (global as any).PluginAPI.getTasks.mockResolvedValue(mockTasks);
 
     // Run spToMd
-    await spToMd(mockConfig);
+    await spToMd(mockConfig, markdownNoHeader);
 
     // Verify no header was added
     const writtenContent = (writeTasksFile as jest.Mock).mock.calls[0][1];

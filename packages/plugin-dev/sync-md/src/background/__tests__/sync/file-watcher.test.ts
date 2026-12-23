@@ -1,3 +1,4 @@
+import { FILE_WATCH_POLL_INTERVAL_MS } from '../../config.const';
 import { startFileWatcher, stopFileWatcher } from '../../sync/file-watcher';
 
 // Set up Node.js environment for tests
@@ -155,18 +156,15 @@ describe('File Watcher', () => {
 
       startFileWatcher(mockFilePath, mockCallback);
 
-      // Let initial mtime check complete
-      await Promise.resolve();
-
-      // File deleted - no callback
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
+      // Initial check and first poll: file deleted - no callback
+      await jest.advanceTimersByTimeAsync(FILE_WATCH_POLL_INTERVAL_MS);
+      expect(mockExecuteNodeScript).toHaveBeenCalledTimes(2);
       expect(mockCallback).not.toHaveBeenCalled();
 
-      // File recreated - no callback (new file, no change from null)
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
-      expect(mockCallback).not.toHaveBeenCalled();
+      // File is back: syncing waits for this
+      await jest.advanceTimersByTimeAsync(FILE_WATCH_POLL_INTERVAL_MS);
+      expect(mockExecuteNodeScript).toHaveBeenCalledTimes(3);
+      expect(mockCallback).toHaveBeenCalledTimes(1);
     });
 
     it('should handle executeNodeScript errors gracefully', async () => {
@@ -180,17 +178,21 @@ describe('File Watcher', () => {
         })
         .mockRejectedValueOnce(new Error('Script execution failed'));
 
+      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+
       startFileWatcher(mockFilePath, mockCallback);
 
-      // Let initial mtime check complete
-      await Promise.resolve();
-
-      // Advance timer to trigger poll that will fail
-      jest.advanceTimersByTime(1000);
-      await Promise.resolve();
-
-      // Should not crash, callback should not be called
+      // Initial check and the poll that fails
+      await jest.advanceTimersByTimeAsync(FILE_WATCH_POLL_INTERVAL_MS);
+      expect(mockExecuteNodeScript).toHaveBeenCalledTimes(2);
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
       expect(mockCallback).not.toHaveBeenCalled();
+
+      // Goes on polling
+      await jest.advanceTimersByTimeAsync(FILE_WATCH_POLL_INTERVAL_MS);
+      expect(mockExecuteNodeScript).toHaveBeenCalledTimes(3);
+
+      consoleWarnSpy.mockRestore();
     });
   });
 

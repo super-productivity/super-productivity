@@ -4,12 +4,13 @@ import {
   generateLargeMarkdown,
   MarkdownBuilder,
   measureExecutionTime,
+  parseMarkdown,
   ParsedTaskBuilder,
   TaskBuilder,
 } from '../test-utils';
-import { parseMarkdown, parseMarkdownWithHeader } from '../../sync/markdown-parser';
+import { parseRows } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
-import { convertTasksToMarkdown } from '../../sync/sp-to-md';
+import { updateMarkdown } from '../../sync/update-markdown';
 import { mdToSp } from '../../sync/md-to-sp';
 
 // Mock dependencies
@@ -47,7 +48,6 @@ describe('Comprehensive Sync Tests', () => {
         .withTitle('Parsed Task')
         .withCompleted(true)
         .withIndent(2)
-        .withDepth(1)
         .withIsSubtask(true)
         .withParentId('parent-id')
         .build();
@@ -153,7 +153,7 @@ describe('Comprehensive Sync Tests', () => {
 
       // Convert to markdown
       const markdownTime = await measureExecutionTime(() => {
-        convertTasksToMarkdown(tasks);
+        updateMarkdown('', tasks);
       });
 
       expect(markdownTime).toBeLessThan(50);
@@ -168,7 +168,7 @@ describe('Comprehensive Sync Tests', () => {
       );
 
       const opsTime = await measureExecutionTime(() => {
-        generateTaskOperations([], tasks, 'test-project');
+        generateTaskOperations([], tasks);
       });
 
       expect(opsTime).toBeLessThan(50);
@@ -221,7 +221,7 @@ describe('Comprehensive Sync Tests', () => {
         .withNotes(`Notes with ${specialChars}`)
         .build();
 
-      const markdown = convertTasksToMarkdown([task]);
+      const markdown = updateMarkdown('', [task]);
 
       expect(markdown).toContain(specialChars);
     });
@@ -272,10 +272,10 @@ describe('Comprehensive Sync Tests', () => {
       });
 
       // First cycle: SP to MD
-      const markdown1 = convertTasksToMarkdown(initialTasks);
+      const markdown1 = updateMarkdown('', initialTasks);
 
       // Second cycle: MD to SP - parse the actual markdown
-      const result = parseMarkdownWithHeader(markdown1);
+      const result = parseRows(markdown1);
       const parsed = result.tasks;
 
       // Verify consistency

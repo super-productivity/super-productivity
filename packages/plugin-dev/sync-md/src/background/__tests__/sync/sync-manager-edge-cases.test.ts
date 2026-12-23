@@ -4,47 +4,12 @@ import * as fileWatcher from '../../sync/file-watcher';
 import * as fileUtils from '../../helper/file-utils';
 import { spToMd } from '../../sync/sp-to-md';
 import { mdToSp } from '../../sync/md-to-sp';
-import { verifySyncState, logSyncVerification } from '../../sync/verify-sync';
 
 // Mock dependencies
 jest.mock('../../sync/file-watcher');
 jest.mock('../../helper/file-utils');
 jest.mock('../../sync/sp-to-md');
 jest.mock('../../sync/md-to-sp');
-jest.mock('../../sync/verify-sync');
-jest.mock('../../../shared/logger', () => ({
-  log: {
-    critical: jest.fn(),
-    err: jest.fn(),
-    error: jest.fn(),
-    log: jest.fn(),
-    normal: jest.fn(),
-    info: jest.fn(),
-    verbose: jest.fn(),
-    debug: jest.fn(),
-    warn: jest.fn(),
-  },
-}));
-
-// Mock PluginAPI
-(global as any).PluginAPI = {
-  registerHook: jest.fn(),
-  onWindowFocusChange: jest.fn(),
-  log: {
-    critical: jest.fn(),
-    err: jest.fn(),
-    error: jest.fn(),
-    log: jest.fn(),
-    normal: jest.fn(),
-    info: jest.fn(),
-    verbose: jest.fn(),
-    debug: jest.fn(),
-    warn: jest.fn(),
-  },
-  persistDataSynced: jest.fn(),
-  loadSyncedData: jest.fn(),
-  showSnack: jest.fn(),
-};
 
 describe('Sync Manager - Edge Cases', () => {
   const mockConfig: LocalUserCfg = {
@@ -57,13 +22,10 @@ describe('Sync Manager - Edge Cases', () => {
     jest.useFakeTimers();
 
     // Setup basic mocks
-    (fileUtils.getFileStats as jest.Mock).mockResolvedValue(null);
+    localStorage.clear();
     (fileUtils.readTasksFile as jest.Mock).mockResolvedValue('- [ ] Test task');
-    (fileUtils.ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
-    (spToMd as jest.Mock).mockResolvedValue(undefined);
+    (spToMd as jest.Mock).mockResolvedValue('- [ ] Test task');
     (mdToSp as jest.Mock).mockResolvedValue(undefined);
-    (verifySyncState as jest.Mock).mockResolvedValue({ isInSync: true, differences: [] });
-    (logSyncVerification as jest.Mock).mockReturnValue(undefined);
     (fileWatcher.startFileWatcher as jest.Mock).mockImplementation(() => {});
     (fileWatcher.stopFileWatcher as jest.Mock).mockImplementation(() => {});
 
@@ -80,7 +42,9 @@ describe('Sync Manager - Edge Cases', () => {
     };
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // The next test can only sync once the sync of this one has ended.
+    await jest.runAllTimersAsync();
     jest.useRealTimers();
   });
 
@@ -106,16 +70,16 @@ describe('Sync Manager - Edge Cases', () => {
     });
 
     it('should handle readTasksFile returning null', async () => {
-      (fileUtils.getFileStats as jest.Mock).mockResolvedValue({ mtime: new Date() });
       (fileUtils.readTasksFile as jest.Mock).mockResolvedValue(null);
 
       initSyncManager(mockConfig);
 
       // Let async operations settle
-      await Promise.resolve();
+      await jest.runAllTimersAsync();
 
-      // Should not call mdToSp with null content
+      // The note may only be out of reach, so nothing is imported or created
       expect(mdToSp).not.toHaveBeenCalled();
+      expect(spToMd).not.toHaveBeenCalled();
     });
   });
 });

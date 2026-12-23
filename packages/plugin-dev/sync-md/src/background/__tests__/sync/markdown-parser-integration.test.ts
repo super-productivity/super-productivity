@@ -1,4 +1,4 @@
-import { parseMarkdown } from '../../sync/markdown-parser';
+import { parseMarkdown } from '../test-utils';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 
 describe('Markdown Parser Integration - 4-space indented subtasks', () => {
@@ -19,8 +19,7 @@ describe('Markdown Parser Integration - 4-space indented subtasks', () => {
 
     // Step 2: Generate operations for empty SP
     const spTasks: any[] = [];
-    const projectId = 'test-project';
-    const operations = generateTaskOperations(parsedTasks, spTasks, projectId);
+    const operations = generateTaskOperations(parsedTasks, spTasks);
 
     // Verify operations maintain parent-child relationships
     const createOps = operations.filter((op) => op.type === 'create');

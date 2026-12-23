@@ -1,6 +1,7 @@
 import { generateTaskOperations } from './generate-task-operations';
-import { ParsedTask, parseMarkdown, parseMarkdownWithErrors } from './markdown-parser';
-import { BatchOperation, Task } from '@super-productivity/plugin-api';
+import { ParsedTask } from './markdown-parser';
+import { getOperations, parseMarkdown } from '../__tests__/test-utils';
+import { Task } from '@super-productivity/plugin-api';
 
 describe('generateTaskOperations', () => {
   describe('when parent task gains new subtasks', () => {
@@ -27,7 +28,6 @@ describe('generateTaskOperations', () => {
           originalLine: '- [ ] <!--E5kE65eTZ3lZS0wS3gTIB--> a',
           parentId: null,
           isSubtask: false,
-          depth: 0,
         },
         {
           line: 1,
@@ -38,7 +38,6 @@ describe('generateTaskOperations', () => {
           originalLine: '    - [ ] 1',
           parentId: 'E5kE65eTZ3lZS0wS3gTIB',
           isSubtask: true,
-          depth: 1,
         },
         {
           line: 2,
@@ -49,7 +48,6 @@ describe('generateTaskOperations', () => {
           originalLine: '    - [ ] 2',
           parentId: 'E5kE65eTZ3lZS0wS3gTIB',
           isSubtask: true,
-          depth: 1,
         },
         {
           line: 3,
@@ -60,11 +58,10 @@ describe('generateTaskOperations', () => {
           originalLine: '    - [ ] 3',
           parentId: 'E5kE65eTZ3lZS0wS3gTIB',
           isSubtask: true,
-          depth: 1,
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
+      const operations = generateTaskOperations(mdTasks, spTasks);
 
       // Should NOT have an update operation that sets parentId to null
       const parentUpdate = operations.find(
@@ -125,12 +122,11 @@ describe('generateTaskOperations', () => {
           originalLine: '- [x] Important Task',
           parentId: null,
           isSubtask: false,
-          depth: 0,
           notes: 'New notes',
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
+      const operations = getOperations(mdTasks, spTasks);
 
       // Should update the existing task (matched by title)
       const updateOp = operations.find(
@@ -178,7 +174,6 @@ describe('generateTaskOperations', () => {
           originalLine: '- [ ] Duplicate Title',
           parentId: null,
           isSubtask: false,
-          depth: 0,
         },
         {
           line: 1,
@@ -189,11 +184,10 @@ describe('generateTaskOperations', () => {
           originalLine: '- [ ] Duplicate Title',
           parentId: null,
           isSubtask: false,
-          depth: 0,
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
+      const operations = getOperations(mdTasks, spTasks);
 
       // Should have one update (first match by title)
       const updateOps = operations.filter((op) => op.type === 'update');
@@ -238,7 +232,6 @@ describe('generateTaskOperations', () => {
           originalLine: '- [ ] <!--parent-task--> Parent Task',
           parentId: null,
           isSubtask: false,
-          depth: 0,
         },
         {
           line: 1,
@@ -249,11 +242,10 @@ describe('generateTaskOperations', () => {
           originalLine: '  - [ ] Child Task',
           parentId: 'parent-task',
           isSubtask: true,
-          depth: 1,
         },
       ];
 
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
+      const operations = getOperations(mdTasks, spTasks);
 
       // Should update the child task to have the parent
       const childUpdateOp = operations.find(
@@ -277,190 +269,42 @@ describe('generateTaskOperations', () => {
     });
   });
 
-  describe('when cleaning up deleted task references', () => {
-    it('should remove deleted tasks from parent subTaskIds', () => {
-      // Existing SP tasks with parent-child relationship
-      const spTasks: Task[] = [
-        {
-          id: 'parent-task',
-          title: 'Parent Task',
-          isDone: false,
-          projectId: 'test-project',
-          subTaskIds: ['child-1', 'child-2', 'child-3'],
-        },
-        {
-          id: 'child-1',
-          title: 'Child 1',
-          isDone: false,
-          projectId: 'test-project',
-          parentId: 'parent-task',
-        },
-        {
-          id: 'child-2',
-          title: 'Child 2',
-          isDone: false,
-          projectId: 'test-project',
-          parentId: 'parent-task',
-        },
-        {
-          id: 'child-3',
-          title: 'Child 3',
-          isDone: false,
-          projectId: 'test-project',
-          parentId: 'parent-task',
-        },
-      ];
+  describe('when a task has no row', () => {
+    const task = (id: string, extra: Partial<Task> = {}): Task =>
+      ({
+        id,
+        title: id.toUpperCase(),
+        isDone: false,
+        projectId: 'p',
+        subTaskIds: [],
+        ...extra,
+      }) as Task;
 
-      // Markdown only shows parent and one child (others will be deleted)
-      const mdTasks: ParsedTask[] = [
-        {
-          line: 0,
-          indent: 0,
-          completed: false,
-          id: 'parent-task',
-          title: 'Parent Task',
-          originalLine: '- [ ] <!--parent-task--> Parent Task',
-          parentId: null,
-          isSubtask: false,
-          depth: 0,
-        },
-        {
-          line: 1,
-          indent: 2,
-          completed: false,
-          id: 'child-1',
-          title: 'Child 1',
-          originalLine: '  - [ ] <!--child-1--> Child 1',
-          parentId: 'parent-task',
-          isSubtask: true,
-          depth: 1,
-        },
-      ];
+    it('should not delete it', () => {
+      const operations = generateTaskOperations(parseMarkdown('- [x] <!--a--> A'), [
+        task('a'),
+        task('b'),
+      ]);
 
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
-
-      // Should delete the missing children
-      const deleteOps = operations.filter((op) => op.type === 'delete');
-      expect(deleteOps).toHaveLength(2);
-      expect(deleteOps.map((op) => op.taskId)).toContain('child-2');
-      expect(deleteOps.map((op) => op.taskId)).toContain('child-3');
-
-      // Should update parent to remove deleted children from subTaskIds
-      const parentUpdateOp = operations.find(
-        (op) => op.type === 'update' && op.taskId === 'parent-task',
-      );
-
-      expect(parentUpdateOp).toBeDefined();
-      if (parentUpdateOp?.type === 'update') {
-        expect(parentUpdateOp.updates.subTaskIds).toEqual(['child-1']);
-        expect(parentUpdateOp.updates.subTaskIds).not.toContain('child-2');
-        expect(parentUpdateOp.updates.subTaskIds).not.toContain('child-3');
-      }
+      expect(operations).toEqual([
+        { type: 'update', taskId: 'a', updates: { isDone: true } },
+        { type: 'reorder', taskIds: ['a'] },
+      ]);
     });
 
-    it('should create new update operation when parent has no existing updates', () => {
-      // Parent task with subtasks that will be deleted
-      const spTasks: Task[] = [
-        {
-          id: 'parent-task',
-          title: 'Parent Task',
-          isDone: false,
-          projectId: 'test-project',
-          subTaskIds: ['child-to-delete'],
-        },
-        {
-          id: 'child-to-delete',
-          title: 'Child to Delete',
-          isDone: false,
-          projectId: 'test-project',
-          parentId: 'parent-task',
-        },
-      ];
+    it('should keep it in the list of its parent', () => {
+      const markdown = '- [ ] <!--p--> P\n  - [ ] <!--d--> D\n  - [ ] <!--c--> C';
+      const operations = generateTaskOperations(parseMarkdown(markdown), [
+        task('p', { subTaskIds: ['c', 'hidden', 'd'] }),
+        task('c', { parentId: 'p' }),
+        task('hidden', { parentId: 'p' }),
+        task('d', { parentId: 'p' }),
+      ]);
 
-      // Markdown shows only the parent (child will be deleted)
-      const mdTasks: ParsedTask[] = [
-        {
-          line: 0,
-          indent: 0,
-          completed: false,
-          id: 'parent-task',
-          title: 'Parent Task',
-          originalLine: '- [ ] <!--parent-task--> Parent Task',
-          parentId: null,
-          isSubtask: false,
-          depth: 0,
-        },
-      ];
-
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
-
-      // Should delete the child
-      const deleteOps = operations.filter((op) => op.type === 'delete');
-      expect(deleteOps).toHaveLength(1);
-      expect(deleteOps[0].taskId).toBe('child-to-delete');
-
-      // Should create update operation for parent to clear subTaskIds
-      const parentUpdateOp = operations.find(
-        (op) => op.type === 'update' && op.taskId === 'parent-task',
-      );
-
-      expect(parentUpdateOp).toBeDefined();
-      if (parentUpdateOp?.type === 'update') {
-        expect(parentUpdateOp.updates.subTaskIds).toEqual([]);
-      }
-    });
-
-    it('should update existing operation when parent already has pending updates', () => {
-      // Parent task that will get both a property update and subTaskIds cleanup
-      const spTasks: Task[] = [
-        {
-          id: 'parent-task',
-          title: 'Old Title',
-          isDone: false,
-          projectId: 'test-project',
-          subTaskIds: ['child-to-delete'],
-        },
-        {
-          id: 'child-to-delete',
-          title: 'Child to Delete',
-          isDone: false,
-          projectId: 'test-project',
-          parentId: 'parent-task',
-        },
-      ];
-
-      // Markdown shows parent with new title but no children
-      const mdTasks: ParsedTask[] = [
-        {
-          line: 0,
-          indent: 0,
-          completed: false,
-          id: 'parent-task',
-          title: 'New Title', // Changed title
-          originalLine: '- [ ] <!--parent-task--> New Title',
-          parentId: null,
-          isSubtask: false,
-          depth: 0,
-        },
-      ];
-
-      const operations = generateTaskOperations(mdTasks, spTasks, 'test-project');
-
-      // Should delete the child
-      const deleteOps = operations.filter((op) => op.type === 'delete');
-      expect(deleteOps).toHaveLength(1);
-      expect(deleteOps[0].taskId).toBe('child-to-delete');
-
-      // Should have one update operation with both title and subTaskIds
-      const updateOps = operations.filter((op) => op.type === 'update');
-      expect(updateOps).toHaveLength(1);
-
-      const parentUpdateOp = updateOps[0];
-      expect(parentUpdateOp.taskId).toBe('parent-task');
-      if (parentUpdateOp.type === 'update') {
-        expect(parentUpdateOp.updates.title).toBe('New Title');
-        expect(parentUpdateOp.updates.subTaskIds).toEqual([]);
-      }
+      expect(operations).toEqual([
+        { type: 'update', taskId: 'p', updates: { subTaskIds: ['d', 'c', 'hidden'] } },
+        { type: 'reorder', taskIds: ['p'] },
+      ]);
     });
   });
 
@@ -480,7 +324,7 @@ describe('generateTaskOperations', () => {
       it(`should complete, not delete, the task for "- [${marker}]"`, () => {
         const mdTasks = parseMarkdown(`- [${marker}] <!--task-1--> Write report`);
 
-        const operations = generateTaskOperations(mdTasks, spTasks, 'p');
+        const operations = generateTaskOperations(mdTasks, spTasks);
 
         expect(operations.some((op) => op.type === 'delete')).toBe(false);
         expect(operations).toContainEqual(
@@ -491,119 +335,6 @@ describe('generateTaskOperations', () => {
           }),
         );
       });
-    });
-  });
-
-  describe('when an identified row cannot be parsed', () => {
-    const task = (id: string, extra: Partial<Task> = {}): Task => ({
-      id,
-      title: id.toUpperCase(),
-      isDone: false,
-      projectId: 'p',
-      subTaskIds: [],
-      ...extra,
-    });
-    const sync = (markdown: string, spTasks: Task[]): BatchOperation[] => {
-      const { tasks, unparsedRows } = parseMarkdownWithErrors(markdown);
-      return generateTaskOperations(tasks, spTasks, 'p', unparsedRows);
-    };
-    const changes = (operations: BatchOperation[]): BatchOperation[] =>
-      operations.filter((op) => op.type !== 'reorder');
-
-    [
-      '- [-] <!--a--> A',
-      '* [x] <!--a--> A',
-      '- [ x] <!--a--> A',
-      '- [ ] <!--a-->',
-    ].forEach((row) => {
-      it(`should keep the task unchanged for "${row}"`, () => {
-        const operations = sync(`${row}\n- [ ] <!--b--> B`, [task('a'), task('b')]);
-
-        expect(changes(operations)).toEqual([]);
-        expect(operations).toContainEqual({ type: 'reorder', taskIds: ['a', 'b'] });
-      });
-    });
-
-    it('should warn about the row and end the header before it', () => {
-      const result = parseMarkdownWithErrors('# Tasks\n- [-] <!--a--> A');
-
-      expect(result.errors).toEqual([
-        'Could not parse task at line 2, keeping it unchanged',
-      ]);
-      expect(result.header).toBe('# Tasks');
-      expect(result.tasks).toEqual([]);
-      expect(result.unparsedRows.map((row) => row.id)).toEqual(['a']);
-    });
-
-    it('should keep a parent in place with its subtasks and leave the task above alone', () => {
-      const markdown = [
-        '- [ ] <!--a--> A',
-        '- [-] <!--p--> P',
-        '  Note of P',
-        '  - [ ] <!--c--> C',
-        '- [ ] <!--b--> B',
-      ].join('\n');
-      const spTasks = [
-        task('a'),
-        task('p', { subTaskIds: ['c'] }),
-        task('c', { parentId: 'p' }),
-        task('b'),
-      ];
-
-      const operations = sync(markdown, spTasks);
-
-      expect(changes(operations)).toEqual([]);
-      expect(operations).toContainEqual({ type: 'reorder', taskIds: ['a', 'p', 'b'] });
-    });
-
-    it('should keep a subtask under its parent in its position', () => {
-      const markdown = [
-        '- [ ] <!--p--> P',
-        '  - [-] <!--c--> C',
-        '  - [ ] <!--d--> D',
-      ].join('\n');
-      const spTasks = [
-        task('p', { subTaskIds: ['c', 'd'] }),
-        task('c', { parentId: 'p' }),
-        task('d', { parentId: 'p' }),
-      ];
-
-      expect(changes(sync(markdown, spTasks))).toEqual([]);
-    });
-
-    it('should still delete a task whose row was removed', () => {
-      const operations = sync('- [ ] <!--a--> A', [task('a'), task('b')]);
-
-      expect(changes(operations)).toEqual([{ type: 'delete', taskId: 'b' }]);
-    });
-
-    it('should not create a task for an unknown ID', () => {
-      const operations = sync('- [-] <!--new--> New\n- [ ] <!--a--> A', [task('a')]);
-
-      expect(changes(operations)).toEqual([]);
-    });
-
-    it('should keep note lines containing HTML comments with spaces inside', () => {
-      const markdown = [
-        '- [ ] <!--a--> A',
-        '  * [x] <!-- see below --> Foo',
-        '  bar',
-      ].join('\n');
-
-      const result = parseMarkdownWithErrors(markdown);
-
-      expect(result.errors).toEqual([]);
-      expect(result.unparsedRows).toEqual([]);
-      expect(result.tasks).toHaveLength(1);
-      expect(result.tasks[0].notes).toBe('* [x] <!-- see below --> Foo\nbar');
-
-      const operations = generateTaskOperations(
-        result.tasks,
-        [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })],
-        'p',
-        result.unparsedRows,
-      );
-      expect(changes(operations)).toEqual([]);
     });
   });
 });

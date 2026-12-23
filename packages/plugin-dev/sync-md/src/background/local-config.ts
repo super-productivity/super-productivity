@@ -1,6 +1,8 @@
 export interface LocalUserCfg {
   filePath: string;
   projectId: string;
+  /** False after the user stopped syncing; older settings don't have it. */
+  enabled?: boolean;
 }
 
 // Storage key for local config
@@ -20,9 +22,5 @@ export const loadLocalConfig = (): LocalUserCfg | null => {
 };
 
 export const saveLocalConfig = (config: LocalUserCfg): void => {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(config));
-  } catch (error) {
-    console.error('[sync-md] Failed to save config:', error);
-  }
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(config));
 };

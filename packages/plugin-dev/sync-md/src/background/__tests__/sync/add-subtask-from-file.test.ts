@@ -1,8 +1,7 @@
-import { parseMarkdown } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
-import { convertTasksToMarkdown } from '../../sync/sp-to-md';
+import { updateMarkdown } from '../../sync/update-markdown';
 import { Task, BatchTaskCreate, BatchTaskUpdate } from '@super-productivity/plugin-api';
-import { TaskBuilder } from '../test-utils';
+import { parseMarkdown, TaskBuilder } from '../test-utils';
 
 /**
  * Tests for issue #6021: Sync.md crashes when adding subtask to markdown file directly.
@@ -12,8 +11,6 @@ import { TaskBuilder } from '../test-utils';
  * The MD→SP sync should create the new subtask without errors or oscillation.
  */
 describe('Add subtask from markdown file (#6021)', () => {
-  const PROJECT_ID = 'test-project';
-
   describe('parsing subtask added without ID', () => {
     it('should parse a new subtask added without an ID under an existing parent', () => {
       const markdown = [
@@ -77,7 +74,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       // Should have a create operation for the new subtask
       const createOps = operations.filter(
@@ -114,7 +111,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       // Should have an update for parent's subTaskIds including temp ID for new subtask
       const updateOps = operations.filter(
@@ -154,7 +151,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       // Should NOT update existing subtask
       const sub1Updates = operations.filter(
@@ -185,7 +182,7 @@ describe('Add subtask from markdown file (#6021)', () => {
       ];
 
       // Step 2: SP→MD generates the markdown
-      const markdown = convertTasksToMarkdown(spTasks);
+      const markdown = updateMarkdown('', spTasks);
       expect(markdown).toContain('<!--parent-1-->');
       expect(markdown).toContain('<!--sub-1-->');
 
@@ -196,7 +193,7 @@ describe('Add subtask from markdown file (#6021)', () => {
       const parsedTasks = parseMarkdown(editedMarkdown);
       expect(parsedTasks).toHaveLength(3);
 
-      const operations = generateTaskOperations(parsedTasks, spTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, spTasks);
 
       // Should have exactly 1 create op for the new subtask
       const createOps = operations.filter(
@@ -226,11 +223,11 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const finalMarkdown = convertTasksToMarkdown(updatedSpTasks);
+      const finalMarkdown = updateMarkdown('', updatedSpTasks);
 
       // Step 6: Parse the final markdown and check no more operations needed
       const finalParsed = parseMarkdown(finalMarkdown);
-      const finalOps = generateTaskOperations(finalParsed, updatedSpTasks, PROJECT_ID);
+      const finalOps = generateTaskOperations(finalParsed, updatedSpTasks);
 
       // Only reorder operations should remain (no creates, updates, or deletes)
       const nonReorderOps = finalOps.filter((op) => op.type !== 'reorder');
@@ -260,7 +257,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       const createOps = operations.filter(
         (op) => op.type === 'create',
@@ -297,7 +294,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       const createOps = operations.filter(
         (op) => op.type === 'create',
@@ -331,7 +328,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       const createOps = operations.filter(
         (op) => op.type === 'create',
@@ -356,7 +353,7 @@ describe('Add subtask from markdown file (#6021)', () => {
           .build(),
       ];
 
-      const operations = generateTaskOperations(parsedTasks, existingSpTasks, PROJECT_ID);
+      const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
       const createOps = operations.filter(
         (op) => op.type === 'create',

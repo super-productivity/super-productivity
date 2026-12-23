@@ -1,6 +1,6 @@
-import { parseMarkdown } from '../../sync/markdown-parser';
+import { parseMarkdown } from '../test-utils';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
-import { convertTasksToMarkdown } from '../../sync/sp-to-md';
+import { updateMarkdown } from '../../sync/update-markdown';
 import { Task, BatchTaskUpdate } from '@super-productivity/plugin-api';
 
 describe('Subtask Cleanup Issue', () => {
@@ -85,11 +85,7 @@ describe('Subtask Cleanup Issue', () => {
       }),
     ];
 
-    const operations = generateTaskOperations(
-      parsedTasks,
-      existingSpTasks,
-      'INBOX_PROJECT',
-    );
+    const operations = generateTaskOperations(parsedTasks, existingSpTasks);
 
     // Find update operations for the moved tasks
     const updateOps = operations.filter(
@@ -162,7 +158,7 @@ describe('Subtask Cleanup Issue', () => {
       }),
     ];
 
-    const markdown = convertTasksToMarkdown(spTasks);
+    const markdown = updateMarkdown('', spTasks);
     const lines = markdown.split('\n').filter((line) => line.trim());
 
     // Count occurrences of each task by their specific IDs
@@ -233,11 +229,7 @@ describe('Subtask Cleanup Issue', () => {
       }),
     ];
 
-    const operations = generateTaskOperations(
-      parsedTasks,
-      existingSpTasks,
-      'INBOX_PROJECT',
-    );
+    const operations = generateTaskOperations(parsedTasks, existingSpTasks);
     const updateOps = operations.filter(
       (op) => op.type === 'update',
     ) as BatchTaskUpdate[];

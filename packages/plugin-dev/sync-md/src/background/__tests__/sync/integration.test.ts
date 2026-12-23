@@ -1,6 +1,7 @@
 import { Task } from '@super-productivity/plugin-api';
-import { parseMarkdown } from '../../sync/markdown-parser';
-import { convertTasksToMarkdown } from '../../sync/sp-to-md';
+import { getOperations, parseMarkdown } from '../test-utils';
+import { mergeTasks } from '../../sync/merge-tasks';
+import { updateMarkdown } from '../../sync/update-markdown';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 
 describe('Integration Tests - Full Sync Workflows', () => {
@@ -74,7 +75,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
       );
 
       // Step 3: Convert back to markdown
-      const regeneratedMarkdown = convertTasksToMarkdown(spTasks);
+      const regeneratedMarkdown = updateMarkdown('', spTasks);
 
       // Step 4: Parse regenerated markdown
       const reparsedTasks = parseMarkdown(regeneratedMarkdown);
@@ -109,7 +110,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
       const tasks = createTaskHierarchy('parent-1', 3);
 
       // Convert to markdown
-      const markdown = convertTasksToMarkdown(tasks);
+      const markdown = updateMarkdown('', tasks);
 
       // Parse back to internal format
       const parsedTasks = parseMarkdown(markdown);
@@ -138,11 +139,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
 
       const existingSpTasks: Task[] = [];
 
-      const operations = generateTaskOperations(
-        markdownTasks,
-        existingSpTasks,
-        projectId,
-      );
+      const operations = getOperations(markdownTasks, existingSpTasks);
 
       expect(operations).toHaveLength(3); // 2 creates + 1 reorder
 
@@ -153,8 +150,10 @@ describe('Integration Tests - Full Sync Workflows', () => {
       expect(createOps[0].data.title).toBe('New Task');
       expect(createOps[0].data.parentId).toBeUndefined();
 
+      // Refers to the operation above: the app gives the new task an ID of its own
+      expect(createOps[0].tempId).toBe('temp_0');
       expect(createOps[1].data.title).toBe('New Subtask');
-      expect(createOps[1].data.parentId).toBe('new-task');
+      expect(createOps[1].data.parentId).toBe('temp_0');
     });
 
     it('should generate correct operations for updated tasks', () => {
@@ -178,11 +177,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
         }),
       ];
 
-      const operations = generateTaskOperations(
-        markdownTasks,
-        existingSpTasks,
-        projectId,
-      );
+      const operations = getOperations(markdownTasks, existingSpTasks);
 
       const updateOps = operations.filter((op) => op.type === 'update');
       expect(updateOps).toHaveLength(2);
@@ -198,9 +193,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
       expect(subtaskUpdate?.updates.notes).toBe('Updated note content');
     });
 
-    it('should generate correct operations for deleted tasks', () => {
-      const markdownTasks = parseMarkdown(`- [ ] <!--remaining-task--> Remaining Task`);
-
+    it('should find the task whose row was deleted', () => {
       const existingSpTasks: Task[] = [
         createMockTask({
           id: 'remaining-task',
@@ -214,22 +207,25 @@ describe('Integration Tests - Full Sync Workflows', () => {
         }),
       ];
 
-      const operations = generateTaskOperations(
-        markdownTasks,
-        existingSpTasks,
-        projectId,
-      );
+      const { removedIds } = mergeTasks({
+        content: '- [ ] <!--remaining-task--> Remaining Task',
+        lastSynced: `- [ ] <!--remaining-task--> Remaining Task
+- [ ] <!--deleted-task--> Task to Delete`,
+        tasks: existingSpTasks,
+        hiddenIds: new Set(),
+      });
 
-      const deleteOps = operations.filter((op) => op.type === 'delete');
-      expect(deleteOps).toHaveLength(1);
-      expect(deleteOps[0].taskId).toBe('deleted-task');
+      expect(removedIds).toEqual(['deleted-task']);
     });
 
     it('should handle complex sync scenarios with mixed operations', () => {
-      const markdownTasks = parseMarkdown(`- [x] <!--existing-1--> Updated Existing Task
-  - [ ] <!--new-subtask--> New Subtask
-- [ ] <!--new-parent--> New Parent Task
-  - [x] <!--existing-2--> Moved Existing Task`);
+      const lastSynced = `- [ ] <!--existing-1--> Original Existing Task
+- [ ] <!--existing-2--> Moved Existing Task
+- [ ] <!--deleted-task--> Task to Delete`;
+      const content = `- [x] <!--existing-1--> Updated Existing Task
+  - [ ] New Subtask
+- [ ] New Parent Task
+  - [x] <!--existing-2--> Moved Existing Task`;
 
       const existingSpTasks: Task[] = [
         createMockTask({
@@ -251,36 +247,35 @@ describe('Integration Tests - Full Sync Workflows', () => {
         }),
       ];
 
-      const operations = generateTaskOperations(
-        markdownTasks,
-        existingSpTasks,
-        projectId,
-      );
+      const { rows, removedIds } = mergeTasks({
+        content,
+        lastSynced,
+        tasks: existingSpTasks,
+        hiddenIds: new Set(),
+      });
+      const operations = generateTaskOperations(rows, existingSpTasks);
 
-      // Should have: 2 creates, 2 updates, 1 delete, 1 reorder
+      // Should have: 2 creates, 2 updates, 1 reorder and 1 task to delete
       const createOps = operations.filter((op) => op.type === 'create');
       const updateOps = operations.filter((op) => op.type === 'update');
-      const deleteOps = operations.filter((op) => op.type === 'delete');
       const reorderOps = operations.filter((op) => op.type === 'reorder');
 
       expect(createOps).toHaveLength(2); // New subtask + new parent
       expect(updateOps).toHaveLength(2); // Updated existing tasks
-      expect(deleteOps).toHaveLength(1); // Deleted task
+      expect(removedIds).toEqual(['deleted-task']);
       expect(reorderOps).toHaveLength(1); // Reorder parent tasks
 
       // Verify create operations
       expect(createOps.find((op) => op.data.title === 'New Subtask')).toBeDefined();
-      expect(createOps.find((op) => op.data.title === 'New Parent Task')).toBeDefined();
+      const newParent = createOps.find((op) => op.data.title === 'New Parent Task');
+      expect(newParent?.tempId).toBe('temp_2');
 
       // Verify updates
       const existingUpdate = updateOps.find((op) => op.taskId === 'existing-1');
       expect(existingUpdate?.updates.isDone).toBe(true);
 
       const movedUpdate = updateOps.find((op) => op.taskId === 'existing-2');
-      expect(movedUpdate?.updates.parentId).toBe('new-parent');
-
-      // Verify delete
-      expect(deleteOps[0].taskId).toBe('deleted-task');
+      expect(movedUpdate?.updates.parentId).toBe('temp_2');
     });
   });
 
@@ -299,7 +294,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
 
       // Should not throw error, should handle gracefully
       expect(() => {
-        generateTaskOperations(markdownTasks, existingSpTasks, projectId);
+        getOperations(markdownTasks, existingSpTasks);
       }).not.toThrow();
     });
 
@@ -309,11 +304,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
 
       const existingSpTasks: Task[] = [];
 
-      const operations = generateTaskOperations(
-        markdownTasks,
-        existingSpTasks,
-        projectId,
-      );
+      const operations = getOperations(markdownTasks, existingSpTasks);
 
       // Should handle duplicate IDs without crashing
       expect(operations.length).toBeGreaterThan(0);
@@ -326,11 +317,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
 
       const existingSpTasks: Task[] = [];
 
-      const operations = generateTaskOperations(
-        markdownTasks,
-        existingSpTasks,
-        projectId,
-      );
+      const operations = getOperations(markdownTasks, existingSpTasks);
 
       // Should create operations for tasks without IDs
       const createOps = operations.filter((op) => op.type === 'create');
@@ -357,7 +344,7 @@ describe('Integration Tests - Full Sync Workflows', () => {
       // Convert to markdown and back
       const start = performance.now();
 
-      const markdown = convertTasksToMarkdown(tasks);
+      const markdown = updateMarkdown('', tasks);
       const parsedTasks = parseMarkdown(markdown);
 
       const end = performance.now();
@@ -379,19 +366,16 @@ describe('Integration Tests - Full Sync Workflows', () => {
 
       const parsedTasks = parseMarkdown(markdown);
 
-      // With 4-space indent being most common, the 2-space task is not a subtask
-      // We get: parent (depth 0), child (depth 0), and 4-space tasks as subtasks
-      expect(parsedTasks).toHaveLength(5); // Parent, child, and 3 subtasks of child
-
-      // The 4-space tasks become subtasks of child
-      const deepNote1 = parsedTasks.find((t) => t.title === 'Deep note 1');
-      expect(deepNote1?.parentId).toBe('child');
-      expect(deepNote1?.isSubtask).toBe(true);
-
-      // The 6+ space content becomes notes
-      const evenDeeperTask = parsedTasks.find((t) => t.title === 'Even deeper note');
-      expect(evenDeeperTask?.notes).toContain('Very deep note');
-      expect(evenDeeperTask?.notes).toContain('Extremely deep note');
+      // Two levels are tasks, everything below is the subtask's note
+      expect(parsedTasks.map((t) => [t.title, t.parentId])).toEqual([
+        ['Parent', null],
+        ['Child', 'parent'],
+      ]);
+      expect(parsedTasks[1].notes).toBe(`- [ ] Deep note 1
+- [ ] Deep note 2
+  - [ ] Even deeper note
+    - [ ] Very deep note
+      - [ ] Extremely deep note`);
     });
 
     it('should handle markdown with mixed content types', () => {
@@ -446,11 +430,11 @@ _End of document_`;
       ];
 
       // Convert to markdown
-      const markdown = convertTasksToMarkdown(originalTasks);
+      const markdown = updateMarkdown('', originalTasks);
 
       // Parse back and generate operations
       const parsedTasks = parseMarkdown(markdown);
-      const operations = generateTaskOperations(parsedTasks, originalTasks, projectId);
+      const operations = getOperations(parsedTasks, originalTasks);
 
       // Should have minimal operations (only reorder and subTaskIds update)
       // Now we expect one update operation for the parent's subTaskIds
@@ -482,7 +466,7 @@ _End of document_`;
   - [ ] <!--task-1--> Task 1`;
 
       const parsedTasks = parseMarkdown(newMarkdown);
-      const operations = generateTaskOperations(parsedTasks, existingTasks, projectId);
+      const operations = getOperations(parsedTasks, existingTasks);
 
       // Should have updates to change parent-child relationships
       const updateOps = operations.filter((op) => op.type === 'update');
