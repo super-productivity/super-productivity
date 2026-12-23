@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { isAutomaticDayPlanAction } from '../calendar-integration/time-block/automatic-day-plan-actions';
 import { AddTasksForTomorrowService } from './add-tasks-for-tomorrow.service';
 import { Store } from '@ngrx/store';
 import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
@@ -239,6 +240,7 @@ describe('AddTasksForTomorrowService', () => {
         taskIds: string[];
       };
       expect(actualCall.type).toBe('[Task Shared] planTasksForToday');
+      expect(isAutomaticDayPlanAction(actualCall)).toBe(true);
       expect(actualCall.taskIds.length).toBe(2);
       expect(actualCall.taskIds).toContain('task3');
       expect(actualCall.taskIds).toContain('task4');
