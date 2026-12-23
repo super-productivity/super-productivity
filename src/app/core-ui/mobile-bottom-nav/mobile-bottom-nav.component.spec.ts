@@ -161,6 +161,12 @@ describe('MobileBottomNavComponent', () => {
   const menuTrigger = (): HTMLElement | null =>
     nav().querySelector<HTMLElement>('button[aria-haspopup="menu"]');
 
+  it('hides the add-task button when its app feature is disabled', async () => {
+    await render({ isAddTaskButtonEnabled: false });
+
+    expect(nav().querySelector('.add-task-button')).toBeNull();
+  });
+
   /** Opens the panels menu and returns the item selectors it rendered. */
   const openPanelsMenu = (): string[] => {
     const trigger = menuTrigger();

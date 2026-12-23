@@ -121,6 +121,9 @@ export class MagicNavConfigService {
   private readonly isSearchEnabled = computed(
     () => this._configService.appFeatures().isSearchEnabled,
   );
+  private readonly isHelpEnabled = computed(
+    () => this._configService.appFeatures().isHelpEnabled ?? true,
+  );
   readonly isHideNavTaskCount = computed(
     () => this._configService.misc()?.isHideNavTaskCount ?? false,
   );
@@ -273,83 +276,87 @@ export class MagicNavConfigService {
             } as NavItem,
           ]
         : []),
-      {
-        type: 'menu',
-        id: 'help',
-        label: T.MH.HELP,
-        icon: 'help_center',
-        children: [
-          {
-            type: 'action',
-            id: 'help-quick-tour',
-            label: T.MH.HM.QUICK_TOUR,
-            icon: 'explore',
-            action: () => this._startQuickTour(),
-          },
-          {
-            type: 'href',
-            id: 'help-online',
-            label: T.MH.HM.GET_HELP_ONLINE,
-            icon: 'help_center',
-            href: DOCS_URL,
-          },
-          {
-            type: 'action',
-            id: 'help-report',
-            label: T.MH.HM.REPORT_A_PROBLEM,
-            icon: 'bug_report',
-            action: () => this._openBugReport(),
-          },
-          {
-            type: 'href',
-            id: 'help-feedback',
-            label: T.MH.HM.SEND_FEEDBACK,
-            icon: 'feedback',
-            href: 'https://github.com/super-productivity/super-productivity/discussions',
-          },
-          // CONTRIBUTING.md links to GitHub Sponsors, so this link follows the
-          // same store rules as the donate page above.
-          ...(!IS_DONATION_UI_RESTRICTED
-            ? [
+      ...(this.isHelpEnabled()
+        ? [
+            {
+              type: 'menu' as const,
+              id: 'help',
+              label: T.MH.HELP,
+              icon: 'help_center',
+              children: [
                 {
-                  type: 'href' as const,
-                  id: 'help-contribute',
-                  label: T.MH.HM.CONTRIBUTE,
-                  icon: 'volunteer_activism',
-                  href: 'https://github.com/super-productivity/super-productivity/blob/master/CONTRIBUTING.md',
+                  type: 'action',
+                  id: 'help-quick-tour',
+                  label: T.MH.HM.QUICK_TOUR,
+                  icon: 'explore',
+                  action: () => this._startQuickTour(),
                 },
-              ]
-            : []),
-          {
-            type: 'href',
-            id: 'help-reddit',
-            label: T.MH.HM.REDDIT_COMMUNITY,
-            icon: 'forum',
-            href: 'https://www.reddit.com/r/superProductivity/',
-          },
-          {
-            type: 'action',
-            id: 'help-build-plugin',
-            label: T.MH.HM.BUILD_PLUGIN,
-            icon: 'extension',
-            action: () => openBuildPluginDialog(this._matDialog),
-          },
-          {
-            type: 'action',
-            id: 'tour-create-task',
-            label: T.MH.HM.CREATE_TASK,
-            icon: 'add_task',
-            action: () => this._startTour(TourId.CreateTask),
-          },
-          {
-            type: 'action',
-            id: 'tour-keyboard',
-            label: T.MH.HM.KEYBOARD,
-            icon: 'directions',
-            action: () => this._startTour(TourId.KeyboardNav),
-          },
-        ],
-      },
+                {
+                  type: 'href',
+                  id: 'help-online',
+                  label: T.MH.HM.GET_HELP_ONLINE,
+                  icon: 'help_center',
+                  href: DOCS_URL,
+                },
+                {
+                  type: 'action',
+                  id: 'help-report',
+                  label: T.MH.HM.REPORT_A_PROBLEM,
+                  icon: 'bug_report',
+                  action: () => this._openBugReport(),
+                },
+                {
+                  type: 'href',
+                  id: 'help-feedback',
+                  label: T.MH.HM.SEND_FEEDBACK,
+                  icon: 'feedback',
+                  href: 'https://github.com/super-productivity/super-productivity/discussions',
+                },
+                // CONTRIBUTING.md links to GitHub Sponsors, so this link follows the
+                // same store rules as the donate page above.
+                ...(!IS_DONATION_UI_RESTRICTED
+                  ? [
+                      {
+                        type: 'href' as const,
+                        id: 'help-contribute',
+                        label: T.MH.HM.CONTRIBUTE,
+                        icon: 'volunteer_activism',
+                        href: 'https://github.com/super-productivity/super-productivity/blob/master/CONTRIBUTING.md',
+                      },
+                    ]
+                  : []),
+                {
+                  type: 'href',
+                  id: 'help-reddit',
+                  label: T.MH.HM.REDDIT_COMMUNITY,
+                  icon: 'forum',
+                  href: 'https://www.reddit.com/r/superProductivity/',
+                },
+                {
+                  type: 'action',
+                  id: 'help-build-plugin',
+                  label: T.MH.HM.BUILD_PLUGIN,
+                  icon: 'extension',
+                  action: () => openBuildPluginDialog(this._matDialog),
+                },
+                {
+                  type: 'action',
+                  id: 'tour-create-task',
+                  label: T.MH.HM.CREATE_TASK,
+                  icon: 'add_task',
+                  action: () => this._startTour(TourId.CreateTask),
+                },
+                {
+                  type: 'action',
+                  id: 'tour-keyboard',
+                  label: T.MH.HM.KEYBOARD,
+                  icon: 'directions',
+                  action: () => this._startTour(TourId.KeyboardNav),
+                },
+              ],
+            } as NavItem,
+          ]
+        : []),
 
       {
         type: 'route',

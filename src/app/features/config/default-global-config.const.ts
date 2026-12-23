@@ -35,6 +35,8 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isDonatePageEnabled: true,
     isHabitsEnabled: true,
     isFinishDayEnabled: true,
+    isHelpEnabled: true,
+    isAddTaskButtonEnabled: true,
   },
   localization: {
     lng: undefined,

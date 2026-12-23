@@ -2757,6 +2757,8 @@
   },
   "GCF": {
     "APP_FEATURES": {
+      "ADD_TASK_BUTTON": "Add new task button",
+      "ADD_TASK_BUTTON_HINT": "Shows the quick-add button in the header or mobile bottom bar. Keyboard shortcuts and task links still work.",
       "BOARDS": "Views",
       "BOARDS_HINT": "Saved views in the side menu. Each shows tasks from all projects by tag, project, due date or done state, in one or more columns, like a Kanban board or an Eisenhower matrix.",
       "DONATE_PAGE": "Donate page",
@@ -2768,9 +2770,12 @@
       "FOCUS_MODE_HINT": "A full-screen view for working on one task at a time, with a Pomodoro, Flowtime or countdown timer.",
       "HABITS": "Habits",
       "HABITS_HINT": "Track recurring habits like exercise or reading with simple daily check-ins.",
-      "HELP": "Switch on what you need and leave the rest off to keep the app simple. Switching a feature off hides it and stops what it does; your data stays.",
+      "HELP": "Switch on what you need and leave the rest off to keep the app simple. Switching a feature off hides its views and controls; your data stays.",
+      "HELP_MENU": "Help menu",
+      "HELP_MENU_HINT": "Shows the Help menu at the bottom of the side menu.",
       "ISSUES_PANEL": "Issues panel",
       "ISSUES_PANEL_HINT": "A side panel to search and import issues from connected integrations like GitHub, Jira or GitLab.",
+      "OTHER": "Other",
       "PLANNER": "Planner",
       "PLANNER_HINT": "Plan your tasks across the coming days by dragging them onto specific dates.",
       "PROJECT_NOTES": "Project notes",
@@ -2779,11 +2784,13 @@
       "SCHEDULE_HINT": "A calendar view of your days and weeks with tasks and events by time, plus a side panel to time-block today's tasks next to your list.",
       "SEARCH": "Search",
       "SEARCH_HINT": "Find any task, including archived ones, and your notes. Opens from the side menu or a keyboard shortcut.",
+      "SIDEBAR": "Sidebar",
       "SYNC_BUTTON": "Sync button",
       "SYNC_BUTTON_HINT": "Shows a button in the header to start syncing manually and see the sync status.",
       "TIME_TRACKING": "Time tracking",
       "TIME_TRACKING_HINT": "The play button for starting and stopping a timer on the current task to track how long you work on it.",
-      "TITLE": "App Features"
+      "TITLE": "App Features",
+      "TOOLBAR": "Toolbar"
     },
     "AUTO_BACKUPS": {
       "BROWSE": "Browse backups",

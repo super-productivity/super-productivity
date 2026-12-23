@@ -109,6 +109,9 @@ export class MobileBottomNavComponent {
   readonly isScheduleDayPanelEnabled = computed(
     () => this._globalConfigService.appFeatures().isSchedulerEnabled,
   );
+  readonly isAddTaskButtonEnabled = computed(
+    () => this._globalConfigService.appFeatures().isAddTaskButtonEnabled ?? true,
+  );
 
   // Second slot: configurable destination, Planner by default (#7637). The
   // panels button can be swapped for a destination the same way.

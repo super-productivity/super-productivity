@@ -118,6 +118,20 @@ describe('NEW_INSTALL_CONFIG_SECTIONS', () => {
       );
       expect(result.takeABreak).toEqual(takeABreak);
     });
+
+    it('defaults new app feature switches on for existing installs', () => {
+      const appFeaturesWithoutNewSwitches = { ...DEFAULT_GLOBAL_CONFIG.appFeatures };
+      delete appFeaturesWithoutNewSwitches.isHelpEnabled;
+      delete appFeaturesWithoutNewSwitches.isAddTaskButtonEnabled;
+
+      const result = loadStoredConfig({
+        ...DEFAULT_GLOBAL_CONFIG,
+        appFeatures: appFeaturesWithoutNewSwitches,
+      });
+
+      expect(result.appFeatures.isHelpEnabled).toBeTrue();
+      expect(result.appFeatures.isAddTaskButtonEnabled).toBeTrue();
+    });
   });
 
   describe('getInitialNewInstallSections', () => {

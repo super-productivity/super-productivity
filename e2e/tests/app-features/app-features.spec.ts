@@ -15,6 +15,18 @@ const goToMainView = async (page: Page): Promise<void> => {
 };
 
 test.describe('App Features', () => {
+  test('groups feature switches by Toolbar, Sidebar, and Other', async ({ page }) => {
+    await goToConfig(page);
+
+    await expect(
+      page.getByRole('heading', { name: 'Toolbar', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Sidebar', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Other', exact: true })).toBeVisible();
+  });
+
   // check simple feature toggles which effectively just hide ui elements
   [
     {
@@ -47,6 +59,14 @@ test.describe('App Features', () => {
     {
       label: 'Sync button',
       locator: (page: Page) => page.locator('.sync-btn'),
+    },
+    {
+      label: 'Help menu',
+      locator: (page: Page) => page.getByRole('menuitem', { name: 'Help' }),
+    },
+    {
+      label: 'Add new task button',
+      locator: (page: Page) => page.locator('.tour-addBtn'),
     },
   ].forEach((feature) => {
     test(`Element assigned with App feature ${feature.title ?? feature.label} is only visible if feature is enabled`, async ({
@@ -127,5 +147,27 @@ test.describe('App Features', () => {
     await sidePanelMenuButton.click();
     await expect(notesButton).toBeVisible();
     await expect(issuePanelButton).not.toBeAttached();
+  });
+
+  test('Add new task button app feature hides the mobile bottom-nav button', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const featureSwitch = page.getByRole('switch', {
+      name: 'Add new task button',
+      exact: true,
+    });
+
+    await goToMainView(page);
+    await expect(page.locator('.add-task-button')).toBeVisible();
+
+    await goToConfig(page);
+    await expect(featureSwitch).toBeVisible();
+    await expect(featureSwitch).toBeChecked();
+    await featureSwitch.click();
+    await expect(featureSwitch).not.toBeChecked();
+
+    await goToMainView(page);
+    await expect(page.locator('.add-task-button')).not.toBeAttached();
   });
 });

@@ -57,16 +57,18 @@
       ></span>
     </button>
   }
-  <button
-    mat-fab
-    class="add-task-button"
-    [class.smaller]="hasProjectBacklog()"
-    color="primary"
-    (click)="showAddTaskBar()"
-    [attr.aria-label]="T.GCF.KEYBOARD.GLOBAL_ADD_TASK | translate"
-  >
-    <mat-icon>add</mat-icon>
-  </button>
+  @if (isAddTaskButtonEnabled()) {
+    <button
+      mat-fab
+      class="add-task-button"
+      [class.smaller]="hasProjectBacklog()"
+      color="primary"
+      (click)="showAddTaskBar()"
+      [attr.aria-label]="T.GCF.KEYBOARD.GLOBAL_ADD_TASK | translate"
+    >
+      <mat-icon>add</mat-icon>
+    </button>
+  }
 
   @if (panelsSlot() || sidePanelItemCount() > 0) {
     <!-- The panels button can be swapped for a destination like the slot

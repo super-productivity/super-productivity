@@ -245,6 +245,9 @@ export class MainHeaderComponent implements OnDestroy {
   readonly isTimeTrackingEnabled = computed(() => {
     return this.globalConfigService.appFeatures().isTimeTrackingEnabled;
   });
+  readonly isAddTaskButtonEnabled = computed(
+    () => this.globalConfigService.appFeatures().isAddTaskButtonEnabled ?? true,
+  );
   // Keep the focus entry point visible on mobile too when the feature is enabled.
   // Otherwise Android users can only discover focus mode by rotating to a wider layout (#8157).
   readonly isFocusModeEnabled = computed(
