@@ -1048,6 +1048,48 @@ describe('TaskComponent shortcut handling', () => {
     });
   });
 
+  describe('moveToRegularList — backlog task card action (#7494)', () => {
+    let projectService: jasmine.SpyObj<ProjectService>;
+
+    beforeEach(() => {
+      projectService = TestBed.inject(ProjectService) as jasmine.SpyObj<ProjectService>;
+      fixture.componentRef.setInput('task', createTopLevelTask('Move me'));
+      fixture.componentRef.setInput('isInSubTaskList', false);
+      fixture.componentRef.setInput('isBacklog', true);
+    });
+
+    it('shows the action for a top-level backlog task in a project', () => {
+      expect(component.isShowMoveToRegular()).toBeTrue();
+    });
+
+    it('calls the existing regular-list operation', () => {
+      component.moveToRegularList();
+
+      expect(projectService.moveTaskToTodayList).toHaveBeenCalledWith(
+        'top-1',
+        'project-1',
+      );
+    });
+
+    it('does not show or move tasks outside the backlog', () => {
+      fixture.componentRef.setInput('isBacklog', false);
+
+      expect(component.isShowMoveToRegular()).toBeFalse();
+      component.moveToRegularList();
+
+      expect(projectService.moveTaskToTodayList).not.toHaveBeenCalled();
+    });
+
+    it('does not show or move subtasks', () => {
+      fixture.componentRef.setInput('task', createSubTask('Subtask'));
+
+      expect(component.isShowMoveToRegular()).toBeFalse();
+      component.moveToRegularList();
+
+      expect(projectService.moveTaskToTodayList).not.toHaveBeenCalled();
+    });
+  });
+
   describe('detail panel toggle button (#9850)', () => {
     const setTask = (overrides: Partial<TaskWithSubTasks>): void => {
       fixture.componentRef.setInput('task', {
