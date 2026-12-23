@@ -1,3 +1,5 @@
+import { isOpenTaskUrl } from './open-task-url';
+
 /**
  * URL schemes that are permitted to reach the OS handler via shell.openExternal.
  *
@@ -58,6 +60,10 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   // only permit deep-links to explicit chat or project timelines, blocking arbitrary
   // prompt pre-fills or local folder initialization routes.
   'claude:',
+  // Our own scheme (#12606). Restricted below in `isExternalUrlSchemeAllowed` to
+  // `open-task?id=<id>`: the other actions create or complete tasks, control
+  // tracking or feed the OAuth flow, and a synced note must not trigger them.
+  'superproductivity:',
   // Microsoft Store app. Restricted below in `isExternalUrlSchemeAllowed` to
   // MS_STORE_REVIEW_URL, so a link in a note cannot open other Store pages.
   'ms-windows-store:',
@@ -136,6 +142,9 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
     }
     const path = parsed.pathname;
     return path.startsWith('/chat/') || path.startsWith('/project/');
+  }
+  if (parsed.protocol === 'superproductivity:') {
+    return isOpenTaskUrl(trimmed);
   }
   if (parsed.protocol === 'ms-windows-store:') {
     return trimmed === MS_STORE_REVIEW_URL;

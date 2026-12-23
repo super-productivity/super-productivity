@@ -241,6 +241,14 @@ describe('RenderLinksPipe', () => {
       expect((result.match(/<a /g) || []).length).toBe(2);
     });
 
+    it('should link a markdown task link but no other superproductivity:// action (#12606)', () => {
+      const uri = 'superproductivity://open-task?id=Xh7mR2kq9VbN4tYc1LpZs';
+      expect(html(pipe.transform(`[Task](${uri})`))).toContain(`href="${uri}"`);
+      expect(
+        html(pipe.transform('[Task](superproductivity://create-task?title=x)')),
+      ).not.toContain('<a ');
+    });
+
     it('should auto-link plain webexteams:// URIs and preserve query params', () => {
       const uri =
         'webexteams://im?space=ff135070-68f8-11f1-9229-c7e6cca7a7cd&message=f4f13440-6b50-11f1-8868-03e71232fa87';
