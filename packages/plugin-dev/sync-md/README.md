@@ -62,7 +62,13 @@ npm run package
 
 Tasks are linked using HTML comments containing unique IDs. The plugin adds missing
 IDs to the file right after the first import. Keep them when you edit a row: a row
-that is renamed and has no ID becomes a new task.
+that is renamed and has no ID becomes a new task. A comment with several words is
+not an ID and stays part of the title. A comment with one word counts as an ID and is
+replaced if no task has it.
+
+A change to a task in the app, or a new row in the file, rewrites the task list in
+the format above: headings between tasks become notes of the task above, and blank
+lines and empty checkboxes in the list are removed.
 
 Text before the first task (header) and unindented text after the last task
 (footer) stays in the file and is not imported. Indent text below a task to make

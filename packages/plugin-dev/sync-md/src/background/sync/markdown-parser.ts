@@ -23,9 +23,13 @@ export interface TaskParseResult {
   footer?: string;
 }
 
-const TASK_LINE = /^(\s*)- \[([ xX])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/;
+/** An ID has no spaces inside. Any other comment before a title is the user's own text. */
+export const ID_COMMENT = String.raw`<!--\s*([^\s>]+)\s*-->`;
+const TASK_LINE = new RegExp(
+  String.raw`^(\s*)- \[([ xX])\]\s*(?:${ID_COMMENT}\s*)?(.*)$`,
+);
 // A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
-const UNPARSED_ROW = /^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--\s*([^\s>]+)\s*-->/;
+const UNPARSED_ROW = new RegExp(String.raw`^(\s*)[-*+]\s*\[[^\]]*\]\s*${ID_COMMENT}`);
 
 /**
  * Index of the first line below the task list, including the blank lines before it.
@@ -69,17 +73,26 @@ const detectIndentation = (
   const allCounts = new Map<number, number>();
   const identifiedCounts = new Map<number, number>();
   let hasValidSample = false;
+  let hasIdentifiedRoot = false;
 
   for (const line of lines) {
-    const match = line.match(/^(\s+)- \[(?:[^\]]*\]\s*(<!--))?/);
-    if (match) {
-      hasValidSample ||= !!line.match(TASK_LINE)?.[4].trim();
-      const indentSize = match[1].length;
+    const isTask = !!line.match(TASK_LINE)?.[4].trim();
+    const isIdentified = UNPARSED_ROW.test(line);
+    const indentSize = line.search(/\S|$/);
+    hasIdentifiedRoot ||= isIdentified && indentSize === 0;
+    // Rows that never get an ID must not count, or the size changes once the others have one
+    if (indentSize > 0 && /^\s+- \[/.test(line) && (isTask || isIdentified)) {
+      hasValidSample ||= isTask;
       allCounts.set(indentSize, (allCounts.get(indentSize) || 0) + 1);
-      if (match[2]) {
+      if (isIdentified) {
         identifiedCounts.set(indentSize, (identifiedCounts.get(indentSize) || 0) + 1);
       }
     }
+  }
+  // The app wrote this file and no subtask has an ID: the deeper rows are checkboxes
+  // in notes, however many there are, and the others are new subtasks
+  if (hasIdentifiedRoot && identifiedCounts.size === 0 && allCounts.size > 0) {
+    return { size: Math.min(...allCounts.keys()), hasValidSample };
   }
   // Checkboxes in notes have no ID and must not pass for subtasks
   const indentCounts = identifiedCounts.size > 0 ? identifiedCounts : allCounts;
@@ -245,9 +258,11 @@ export const parseMarkdownWithErrors = (
     const isUnparsedRow = !!unparsedId && unparsedDepth <= 1 && !isNoteCandidate;
 
     if ((taskMatch && !isNoteCandidate) || isUnparsedRow) {
-      // Mark the first task line if not already marked. An empty checkbox is never
-      // imported, so above the first task it is part of the user's header.
-      if (firstTaskLineIndex === -1 && (!isBlankTitle || unparsedId)) {
+      // Mark the first task line if not already marked. An empty or too deeply indented
+      // checkbox is not imported, so above the first task it is part of the header.
+      const isTaskRow =
+        !!taskMatch && !isBlankTitle && getDepth(taskMatch[1].length) <= 1;
+      if (firstTaskLineIndex === -1 && (isTaskRow || isUnparsedRow)) {
         firstTaskLineIndex = i;
         // Extract header content (everything before the first task)
         if (i > 0) {

@@ -18,12 +18,14 @@ let mdToSpDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let spToMdDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let isWindowFocused = document.hasFocus();
 let pendingMdToSpSync: LocalUserCfg | null = null;
+let activeConfig: LocalUserCfg | null = null;
 
 // Initialize to a value that ensures the cooldown is expired at startup
 let lastMdToSpSyncTimestamp = -SP_HOOK_COOLDOWN_MS;
 
 export const initSyncManager = (config: LocalUserCfg): void => {
   // Reset all internal state for a clean start
+  activeConfig = config;
   syncInProgress = false;
   lastMdToSpSyncTimestamp = -SP_HOOK_COOLDOWN_MS;
   if (mdToSpDebounceTimer) {
@@ -48,9 +50,7 @@ export const initSyncManager = (config: LocalUserCfg): void => {
     .catch((error) => log.error('SyncMD initial sync failed', error));
 
   // Set up file watcher for ongoing sync
-  startFileWatcher(config.filePath, () => {
-    handleFileChange(config);
-  });
+  watchFile();
 
   // Set up hooks for SP changes
   setupSpHooks(config);
@@ -140,10 +140,20 @@ const writeMissingIds = async (
     await writeTasksFile(config.filePath, content);
     return true;
   } finally {
-    startFileWatcher(config.filePath, () => {
-      handleFileChange(config);
-    });
+    watchFile();
   }
+};
+
+/**
+ * Always watches the file from the current settings: a sync started before the
+ * settings changed must not switch back to the old file.
+ */
+const watchFile = (): void => {
+  const config = activeConfig;
+  if (!config) return;
+  startFileWatcher(config.filePath, () => {
+    handleFileChange(config);
+  });
 };
 
 const handleFileChange = (config: LocalUserCfg): void => {
@@ -254,9 +264,7 @@ const handleMdToSpSync = async (config: LocalUserCfg): Promise<void> => {
     lastMdToSpSyncTimestamp = Date.now();
 
     // Re-enable file watcher after all sync operations are complete
-    startFileWatcher(config.filePath, () => {
-      handleFileChange(config);
-    });
+    watchFile();
     syncInProgress = false;
   }
 };
@@ -321,9 +329,7 @@ const handleSpChange = (config: LocalUserCfg): void => {
     } finally {
       // Re-enable file watcher
       console.log('[sync-md] SP to MD sync complete, re-enabling file watcher');
-      startFileWatcher(config.filePath, () => {
-        handleFileChange(config);
-      });
+      watchFile();
 
       syncInProgress = false;
     }

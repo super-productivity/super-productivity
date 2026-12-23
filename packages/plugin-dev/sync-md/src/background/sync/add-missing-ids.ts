@@ -1,9 +1,18 @@
 import { Task } from '@super-productivity/plugin-api';
 import { addKeptRows } from './generate-task-operations';
-import { ParsedTask, parseMarkdownWithHeader } from './markdown-parser';
+import { ID_COMMENT, ParsedTask, parseMarkdownWithHeader } from './markdown-parser';
 import { findParentRows } from './match-rows';
 
-const CHECKBOX_AND_ID = /^(\s*- \[[^\]]*\]\s*)(?:<!--.*?-->\s*)?/;
+const CHECKBOX_AND_ID = new RegExp(
+  String.raw`^(\s*- \[[^\]]*\]\s*)(?:${ID_COMMENT}\s*)?`,
+);
+
+const getStructure = (rows: ParsedTask[]): string => {
+  const parentRows = findParentRows(rows);
+  return JSON.stringify(
+    rows.map((row) => [row.line, row.title, row.notes, parentRows.get(row)?.line]),
+  );
+};
 
 /**
  * Add the ID of each task to its row and leave the rest of the text as it is. The file
@@ -16,11 +25,14 @@ export const addMissingIds = (
   rootIds: string[],
 ): string => {
   const taskById = new Map(projectTasks.map((task) => [task.id, task]));
-  const { tasks, unparsedRows } = parseMarkdownWithHeader(
-    content,
-    new Map(projectTasks.map(({ id, parentId }) => [id, parentId ?? null])),
+  const taskParents = new Map(
+    projectTasks.map(({ id, parentId }) => [id, parentId ?? null]),
   );
-  const rows = addKeptRows(tasks, unparsedRows, projectTasks);
+  const readRows = (text: string): ParsedTask[] => {
+    const { tasks, unparsedRows } = parseMarkdownWithHeader(text, taskParents);
+    return addKeptRows(tasks, unparsedRows, projectTasks);
+  };
+  const rows = readRows(content);
   const parentRows = findParentRows(rows);
   const lines = content.split('\n');
 
@@ -50,5 +62,8 @@ export const addMissingIds = (
     rows.filter((row) => !parentRows.has(row)),
     rootIds.filter((id) => taskById.has(id)),
   );
-  return lines.join('\n');
+  const newContent = lines.join('\n');
+  // Rows with an ID decide how unclear indentation is read. If the IDs would turn
+  // tasks into notes or move them, the next import would delete or move the tasks.
+  return getStructure(readRows(newContent)) === getStructure(rows) ? newContent : content;
 };

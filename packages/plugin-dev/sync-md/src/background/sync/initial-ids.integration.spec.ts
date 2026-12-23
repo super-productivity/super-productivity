@@ -175,6 +175,118 @@ describe('Writing IDs into the file after the first import', () => {
     );
   });
 
+  it('keeps watching the new file when the path changes during the write', async () => {
+    app.file = '- [ ] A';
+    const write = jest.mocked(writeTasksFile).getMockImplementation()!;
+    jest.mocked(writeTasksFile).mockImplementationOnce(async (path, content) => {
+      await write(path, content);
+      initSyncManager({ filePath: '/test/new.md', projectId: 'project1' });
+    });
+
+    await start();
+
+    expect(writeTasksFile).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(startFileWatcher).mock.lastCall![0]).toBe('/test/new.md');
+    expect(isWatching).toBe(true);
+  });
+
+  it('watches the new file when an older sync ends after the path changed', async () => {
+    app.file = '- [ ] A';
+    const newConfig = { filePath: '/test/new.md', projectId: 'project1' };
+    let isPathChanged = false;
+    jest.mocked(stopFileWatcher).mockImplementation(() => {
+      isWatching = false;
+      // The first stop is the start itself, the second one comes before the write
+      if (jest.mocked(stopFileWatcher).mock.calls.length === 2 && !isPathChanged) {
+        isPathChanged = true;
+        initSyncManager(newConfig);
+        isWatching = false;
+      }
+    });
+    jest.mocked(stopFileWatcher).mockClear();
+
+    await start();
+
+    expect(isPathChanged).toBe(true);
+    expect(jest.mocked(startFileWatcher).mock.lastCall![0]).toBe('/test/new.md');
+    expect(isWatching).toBe(true);
+  });
+
+  it('keeps a comment before the title', async () => {
+    const titles = ['<!-- a > b --> Foo', '<!-- due: may --> Bar', '<!-- only this -->'];
+    app.file = lines(...titles.map((title) => `- [ ] ${title}`));
+    await start();
+    expect(app.file).toBe(
+      lines(...titles.map((title) => `- [ ] <!--${app.find(title)?.id}--> ${title}`)),
+    );
+    const before = app.file;
+
+    await app.importFile();
+    await app.exportFile();
+
+    expect(app.file.trimEnd()).toBe(before);
+    expect(app.getTasks().map((task) => task.title)).toEqual(titles);
+  });
+
+  it.each([
+    [
+      'an empty nested checkbox',
+      ['- [ ] A', '  - [ ] one', '    - [ ] ', '    - [ ] deep', '- [ ] B'],
+    ],
+    [
+      'a nested row with a comment',
+      ['- [ ] A', '  - [ ] s1', '  - [ ] s2', '      - [ ] <!-- due: may --> deep'],
+    ],
+  ])('changes no task on the second start with %s', async (_name, rows) => {
+    app.file = lines(...rows);
+    await start();
+    const before = app.getTasks();
+    const file = app.file;
+
+    await start();
+
+    expect(app.getTasks()).toEqual(before);
+    expect(app.file).toBe(file);
+  });
+
+  it('does not write IDs that would change which rows are subtasks', async () => {
+    // Only the row with the unknown ID sets the indent size here, until others have one
+    app.file = lines('- [ ] A', '   - [ ] A1', '- [ ] B', '    - [ ] <!--old--> B1');
+    const file = app.file;
+
+    await start();
+
+    expect(app.getTasks()).toHaveLength(4);
+    expect(app.file).toBe(file);
+  });
+
+  it('keeps an indented checkbox above the first task', async () => {
+    const header = lines('# H', '    - [ ] code sample');
+    app.file = lines(header, '- [ ] A', '  - [ ] A1', '  - [ ] A2');
+    await start();
+
+    await app.exportFile();
+    await app.importFile();
+    await app.exportFile();
+
+    expect(app.file.startsWith(header + '\n')).toBe(true);
+    expect(app.getTasks()).toHaveLength(3);
+  });
+
+  it('adds a new subtask below its parent when another task has a checklist note', async () => {
+    app.file = lines('- [ ] A', '- [ ] B');
+    await start();
+    app.setTask(app.find('A')!.id, { notes: '- [ ] milk\n- [ ] eggs' });
+    await app.exportFile();
+
+    app.file = app.file.trimEnd() + '\n  - [ ] sub';
+    await app.importFile();
+
+    expect(app.find('sub', 'B')).toBeDefined();
+    expect(app.find('A')!.notes).toBe('- [ ] milk\n- [ ] eggs');
+    expect(app.getTasks()).toHaveLength(3);
+  });
+
   it('does not write the file when the import fails', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     app.file = '- [ ] A';
