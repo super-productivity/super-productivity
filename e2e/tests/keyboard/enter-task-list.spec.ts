@@ -20,6 +20,9 @@ test('J and K enter the task list, and return to where it was left', async ({
   await expect(firstTask).toBeFocused();
   await page.keyboard.press('j');
   await expect(secondTask).toBeFocused();
+  // From task to task, J focuses the row once more in a timeout, which undoes an
+  // Escape that comes sooner than anyone can press it.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
 
   await page.keyboard.press('Escape');
   await expect(secondTask).not.toBeFocused();

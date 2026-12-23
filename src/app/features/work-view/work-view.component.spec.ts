@@ -245,7 +245,7 @@ const configureWorkViewTestBed = (
         provide: GlobalConfigService,
         useValue: {
           appFeatures: signal({ isFinishDayEnabled: false }),
-          cfg: () => ({}),
+          cfg: () => ({ keyboard: { addNewTask: 'Shift+A' } }),
         },
       },
       {
@@ -1740,11 +1740,12 @@ describe('WorkViewComponent', () => {
   describe('emptyStateHint', () => {
     it('invites a first task only during onboarding and keeps the completed state', async () => {
       const isAwaitingFirstTask = signal(true);
+      const openImport = jasmine.createSpy('openImport');
       configureWorkViewTestBed({
         isTodayList: true,
         hasTasksToWorkOn: false,
         isTemplateRendered: true,
-        onboardingHintService: { isAwaitingFirstTask },
+        onboardingHintService: { isAwaitingFirstTask, openImport },
       });
       store = TestBed.inject(MockStore);
       overrideDefaultSelectors(store);
@@ -1758,10 +1759,14 @@ describe('WorkViewComponent', () => {
       expect(view.textContent).toContain(T.WW.EMPTY_TODAY_TITLE);
       expect(view.textContent).toContain(T.WW.EMPTY_TODAY_HINT);
       expect(view.textContent).toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.querySelector('.first-task-options kbd')?.textContent).toBe('Shift+A');
+      view.querySelector<HTMLButtonElement>('.first-task-options button')?.click();
+      expect(openImport).toHaveBeenCalledTimes(1);
 
       isAwaitingFirstTask.set(false);
       fixture.detectChanges();
       expect(view.textContent).not.toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.querySelector('.first-task-options')).toBeNull();
       expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
 
       // The parent stays open even though hasTasksToWorkOn() excludes it.
@@ -1825,6 +1830,56 @@ describe('WorkViewComponent', () => {
       );
       expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
       expect(view.textContent).toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    describe('Today with tasks further down', () => {
+      const renderToday = async (
+        tasks: { overdue?: TaskWithSubTasks[]; laterToday?: TaskWithSubTasks[] },
+        doneTasks: TaskWithSubTasks[] = [],
+      ): Promise<HTMLElement> => {
+        configureWorkViewTestBed({
+          isTodayList: true,
+          hasTasksToWorkOn: false,
+          isTemplateRendered: true,
+          customizerService: { groupTasksBySelectedGroup: () => null },
+        });
+        store = TestBed.inject(MockStore);
+        overrideDefaultSelectors(store);
+        store.overrideSelector(selectOverdueTasksWithSubTasks, tasks.overdue ?? []);
+        store.overrideSelector(
+          selectLaterTodayTasksWithSubTasks,
+          (tasks.laterToday ?? []).map((task) => ({
+            ...task,
+            dueWithTime: getEndOfTodayTime(getDbDateStr(), 0),
+          })),
+        );
+        await TestBed.compileComponents();
+        const fixture = TestBed.createComponent(WorkViewComponent);
+        fixture.componentRef.setInput('undoneTasks', []);
+        fixture.componentRef.setInput('doneTasks', doneTasks);
+        fixture.componentRef.setInput('backlogTasks', []);
+        fixture.detectChanges();
+        return fixture.nativeElement as HTMLElement;
+      };
+
+      it('does not say "No tasks planned" above tasks from previous days', async () => {
+        const view = await renderToday({ overdue: [buildTask('o1')] });
+        expect(view.querySelector('.overdue-tasks')).not.toBeNull();
+        expect(view.textContent).not.toContain(T.WW.NO_PLANNED_TASKS);
+        expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+      });
+
+      it('does not say "No tasks planned" above tasks for later today', async () => {
+        const view = await renderToday({ laterToday: [buildTask('l1')] });
+        expect(view.textContent).not.toContain(T.WW.NO_PLANNED_TASKS);
+        expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+        expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
+      });
+
+      it('still praises a finished list', async () => {
+        const view = await renderToday({ overdue: [buildTask('o1')] }, [buildTask('d1')]);
+        expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      });
     });
 
     it('keeps the plain empty state for the Inbox', async () => {

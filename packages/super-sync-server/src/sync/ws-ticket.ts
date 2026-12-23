@@ -5,7 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
  *
  * Browsers can't set headers on a WebSocket handshake, so the credential goes
  * in the URL — and every reverse proxy logs URLs by default. Released clients
- * put their 365-day account JWT there (`?token=`), which only the bundled
+ * put their account JWT there (`?token=`), which only the bundled
  * Caddy's log filter keeps out of access logs. Current clients instead ask
  * `POST /api/sync/ws-ticket` (bearer-authenticated, so the JWT stays in a
  * header) for a ticket and open the socket with `?ticket=`. A ticket found in

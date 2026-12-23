@@ -36,7 +36,7 @@ import { TaskMultiSelectService } from '../../tasks/task-multi-select.service';
 import { TASK_CARD_LIST } from '../../tasks/task-card-list.token';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { checkKeyCombo } from '../../../util/check-key-combo';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { DialogScheduleTaskComponent } from '../dialog-schedule-task/dialog-schedule-task.component';
 import { DialogDeadlineComponent } from '../../tasks/dialog-deadline/dialog-deadline.component';
 import { DialogTimeEstimateComponent } from '../../tasks/dialog-time-estimate/dialog-time-estimate.component';
@@ -406,6 +406,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
+    // eslint-disable-next-line local-rules/require-ime-check -- only for the focused card
     if (event.key === 'Enter') {
       this._taskService.setSelectedId(this.task().id);
       event.preventDefault();
@@ -520,7 +521,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     } else if (checkKeyCombo(keyboardEvent, keys.taskScheduleDeadline)) {
       this._openTaskDialog(DialogDeadlineComponent);
     } else if (checkKeyCombo(keyboardEvent, keys.taskOpenEstimationDialog)) {
-      this._openTaskDialog(DialogTimeEstimateComponent);
+      this._openTaskDialog(DialogTimeEstimateComponent, {});
     } else if (
       checkKeyCombo(keyboardEvent, keys.taskOpenContextMenu) ||
       this._isNativeContextMenuKey(keyboardEvent)
@@ -803,7 +804,11 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     );
   }
 
-  private _openTaskDialog(component: Parameters<MatDialog['open']>[0]): void {
+  private _openTaskDialog(
+    component: Parameters<MatDialog['open']>[0],
+    // the schedule and deadline dialogs focus inside instead
+    config: MatDialogConfig = { autoFocus: false },
+  ): void {
     const rows = this._plannerRows();
     const index = rows.indexOf(this._elementRef.nativeElement);
     const fallbackId =
@@ -812,7 +817,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       null;
     const fallbackEl = this._localAddButton();
     this._matDialog
-      .open(component, { autoFocus: false, data: { task: this.task() } })
+      .open(component, { ...config, data: { task: this.task() } })
       .afterClosed()
       .subscribe(() => {
         this._restoreFocus(this.task().id, fallbackId, fallbackEl);

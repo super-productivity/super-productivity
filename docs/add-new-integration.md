@@ -223,6 +223,10 @@ configuration. A `clientSecret` embedded in plugin source or configuration is no
 confidential. Include one only when the provider explicitly treats that client as
 public; never commit a confidential OAuth secret.
 
+If you leave out `mobileClientId` or `iosClientId`, the Android or iOS app uses
+`clientId` with the redirect URI `com.super-productivity.app://plugin-oauth-callback`.
+Register that URI with the provider. The Microsoft To Do importer works this way.
+
 ### API tokens and passwords
 
 Do not store secrets in synced plugin data or provider configuration merely

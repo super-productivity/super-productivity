@@ -779,8 +779,10 @@ export class TaskListComponent implements OnDestroy {
     targetListData: DropModelDataForList,
     orderedIds: string[],
   ): void {
-    const { childrenById } = this._nestedTaskService;
+    const { childrenById, targetById } = this._nestedTaskService;
     const nestedUnderId = targetListData.isNestedList ? targetListData.listModelId : null;
+    // Read before the move, which can bring an old link back to life.
+    const isReorderInGroup = !!nestedUnderId && targetById()[task.id] === nestedUnderId;
     const targetParentId = nestedUnderId
       ? childrenById()[nestedUnderId]?.[0].parentId
       : targetListData.listModelId;
@@ -807,7 +809,10 @@ export class TaskListComponent implements OnDestroy {
       // empty the parent while another device is adding or deleting a child.
       this._move(task.id, srcParentId, targetParentId, 'SUB', 'SUB', orderedIds, task);
     }
-    this._nestedTaskService.setNestTarget(task.id, nestedUnderId);
+    // A deeper task (see getNestTarget) keeps its link when it only changes places.
+    if (!isReorderInGroup) {
+      this._nestedTaskService.setNestTarget(task.id, nestedUnderId);
+    }
   }
 
   private _isListGroupDrag(): boolean {

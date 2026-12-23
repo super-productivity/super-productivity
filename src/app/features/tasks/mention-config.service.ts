@@ -5,10 +5,7 @@ import { MentionConfig, Mentions } from '../../ui/mentions/mention-config';
 import { GlobalConfigService } from '../config/global-config.service';
 import { TagService } from '../tag/tag.service';
 import { ProjectService } from '../project/project.service';
-import {
-  CHRONO_SUGGESTIONS,
-  REPEAT_SUGGESTIONS,
-} from './add-task-bar/add-task-bar.const';
+import { CHRONO_SUGGESTIONS } from './add-task-bar/add-task-bar.const';
 import { DEFAULT_PROJECT_ICON } from '../project/project.const';
 import {
   DEFAULT_PROJECT_COLOR,
@@ -35,7 +32,6 @@ const buildMentionConfig = (
   cfg: ShortSyntaxConfig,
   tagSuggestions: Tag[],
   projectSuggestions: Project[],
-  isWithRepeat: boolean,
 ): MentionConfig => {
   const mentions: Mentions[] = [];
   if (cfg.isEnableTag) {
@@ -55,11 +51,7 @@ const buildMentionConfig = (
   }
   if (cfg.isEnableDue) {
     mentions.push({
-      items: toChronoItems(
-        isWithRepeat
-          ? [...CHRONO_SUGGESTIONS, ...REPEAT_SUGGESTIONS]
-          : CHRONO_SUGGESTIONS,
-      ),
+      items: toChronoItems(CHRONO_SUGGESTIONS),
       labelKey: 'title',
       triggerChar: '@',
     });
@@ -93,8 +85,9 @@ const buildMentionConfig = (
 };
 
 /**
- * Single source of truth for the task short-syntax (#tag, @due, +project)
- * autocomplete config. Used by AddTaskBarComponent and TaskTitleComponent.
+ * The task short-syntax (#tag, @due, +project) autocomplete config for title
+ * edits of existing tasks. The add task bar offers its own choices, see
+ * AddTaskBarPanelService.
  *
  * Exposed as a root-provided service (not a factory) so the sort/filter
  * pipeline runs once, shared across every editor instance.
@@ -105,23 +98,14 @@ export class MentionConfigService {
   private readonly _tagService = inject(TagService);
   private readonly _projectService = inject(ProjectService);
 
-  private readonly _sources$ = combineLatest([
+  // Recurrence phrases are parsed as plain dates here, so they are not offered
+  readonly mentionConfig$: Observable<MentionConfig> = combineLatest([
     this._globalConfigService.shortSyntax$,
     this._tagService.tagsNoMyDayAndNoListSorted$,
     // includes menu-hidden projects: hiding only affects the sidebar (#11190)
     this._projectService.listSorted$,
-  ]);
-
-  // Title edits of existing tasks: recurrence phrases are parsed as plain
-  // dates there, so they are not offered.
-  readonly mentionConfig$: Observable<MentionConfig> = this._sources$.pipe(
-    map(([cfg, tags, projects]) => buildMentionConfig(cfg, tags, projects, false)),
-    shareReplay({ bufferSize: 1, refCount: true }),
-  );
-
-  // Task creation: the due-date trigger also offers recurrence phrases.
-  readonly addTaskBarMentionConfig$: Observable<MentionConfig> = this._sources$.pipe(
-    map(([cfg, tags, projects]) => buildMentionConfig(cfg, tags, projects, true)),
+  ]).pipe(
+    map(([cfg, tags, projects]) => buildMentionConfig(cfg, tags, projects)),
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 }

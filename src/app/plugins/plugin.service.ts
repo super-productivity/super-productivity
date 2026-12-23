@@ -44,7 +44,7 @@ import {
   logSkippedPluginTranslations,
   readPluginTranslationsFromZip,
 } from './util/read-plugin-translations-from-zip.util';
-import { BUNDLED_PLUGIN_IDS, PLATFORM_PLUGIN_PATHS } from './bundled-plugins.const';
+import { BUNDLED_PLUGIN_IDS, DISCOVERED_PLUGIN_PATHS } from './bundled-plugins.const';
 
 /**
  * Thrown by `_fireOnReady` when the user explicitly DENIES a nodeExecution consent
@@ -82,7 +82,6 @@ export class PluginService implements OnDestroy {
   );
   private readonly _syncAdapterRegistry = inject(IssueSyncAdapterRegistryService);
   private readonly _snackService = inject(SnackService);
-  private readonly _bundledPluginPaths = inject(PLATFORM_PLUGIN_PATHS);
 
   private _isInitialized = false;
   private _initRun: Promise<void> | null = null;
@@ -134,10 +133,8 @@ export class PluginService implements OnDestroy {
   }
 
   private async _discoverBuiltInPlugins(): Promise<void> {
-    const pluginPaths = this._bundledPluginPaths;
-
     // Only load manifests for discovery
-    for (const path of pluginPaths) {
+    for (const path of DISCOVERED_PLUGIN_PATHS) {
       try {
         const manifestUrl = `${path}/manifest.json`;
         const manifest = await this._http.get<PluginManifest>(manifestUrl).toPromise();

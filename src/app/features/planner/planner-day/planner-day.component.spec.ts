@@ -5,8 +5,10 @@ import localeDe from '@angular/common/locales/de';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { PlannerDayComponent } from './planner-day.component';
-import { PlannerDay } from '../planner.model';
+import { PlannerDay, ScheduleItem } from '../planner.model';
+import { PlannerActions } from '../store/planner.actions';
 import { TaskService } from '../../tasks/task.service';
+import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { DateService } from '../../../core/date/date.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
@@ -320,5 +322,100 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
       expect(groupDrop.drop).not.toHaveBeenCalled();
       expect(store.dispatch).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('PlannerDayComponent drop of a task with a time', () => {
+  const ADD_BTN_TOP = 200;
+  const task = {
+    id: 't1',
+    dueWithTime: new Date(2026, 4, 10, 15).getTime(),
+  } as TaskCopy;
+  let component: PlannerDayComponent;
+  let store: MockStore;
+  let scheduling: jasmine.SpyObj<TaskSchedulingService>;
+
+  beforeEach(() => {
+    scheduling = jasmine.createSpyObj('TaskSchedulingService', ['scheduleTask']);
+    TestBed.configureTestingModule({
+      imports: [PlannerDayComponent],
+      providers: [
+        provideMockStore(),
+        { provide: TaskMultiDragService, useValue: createMultiDragStub() },
+        { provide: PlannerGroupDropService, useValue: createGroupDropStub() },
+        { provide: MatDialog, useValue: {} },
+        { provide: TaskService, useValue: {} },
+        { provide: TaskSchedulingService, useValue: scheduling },
+        {
+          provide: DateService,
+          useValue: { getStartOfNextDayDiffMs: () => 0, todayStr: () => '2026-05-10' },
+        },
+        { provide: LayoutService, useValue: { isXs: signal(false) } },
+        { provide: DateTimeFormatService, useValue: {} },
+      ],
+    });
+    TestBed.overrideComponent(PlannerDayComponent, { set: { template: '' } });
+    component = TestBed.createComponent(PlannerDayComponent).componentInstance;
+    component.day = {
+      dayDate: '2026-05-11',
+      scheduledIItems: [] as ScheduleItem[],
+    } as PlannerDay;
+    store = TestBed.inject(MockStore);
+    spyOn(store, 'dispatch');
+  });
+
+  const dropAt = (y: number): void => {
+    const nativeElement = document.createElement('div');
+    const addBtn = nativeElement.appendChild(document.createElement('add-task-inline'));
+    spyOn(addBtn, 'getBoundingClientRect').and.returnValue({
+      top: ADD_BTN_TOP,
+    } as DOMRect);
+    component.drop('TODO', [], {
+      container: { data: '2026-05-11', element: { nativeElement } },
+      previousContainer: { data: '2026-05-10' },
+      item: { data: task },
+      currentIndex: 0,
+      previousIndex: 0,
+      dropPoint: { x: 50, y },
+    } as unknown as CdkDragDrop<string, string, TaskCopy>);
+  };
+
+  const expectTimeTaken = (): void => {
+    expect(scheduling.scheduleTask).not.toHaveBeenCalled();
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      PlannerActions.transferTask({
+        task,
+        prevDay: '2026-05-10',
+        newDay: '2026-05-11',
+        targetIndex: 0,
+        today: '2026-05-10',
+        targetTaskId: undefined,
+      }),
+    );
+  };
+
+  it('keeps the time in the free space below the tasks', () => {
+    dropAt(ADD_BTN_TOP + 1);
+
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(scheduling.scheduleTask).toHaveBeenCalledOnceWith(
+      task,
+      new Date(2026, 4, 11, 15).getTime(),
+      jasmine.anything(),
+      false,
+    );
+  });
+
+  it('takes the time away among the untimed tasks', () => {
+    dropAt(ADD_BTN_TOP - 1);
+
+    expectTimeTaken();
+  });
+
+  it('takes the time away in the untimed list of a day that has a timed one', () => {
+    component.day.scheduledIItems = [{ id: 'other' } as ScheduleItem];
+    dropAt(ADD_BTN_TOP + 1);
+
+    expectTimeTaken();
   });
 });

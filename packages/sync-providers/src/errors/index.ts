@@ -264,16 +264,17 @@ export class EmptyRemoteBodySPError extends InvalidDataSPError {
 }
 
 /**
- * A server answered a file request with a web page and a success status, e.g.
- * a login, proxy or maintenance page. Nothing is known about the remote file:
- * it is neither missing (`RemoteFileNotFoundAPIError`) nor corrupt
- * (`InvalidDataSPError`, which this must not extend: that allows recovery from
- * the backup and an overwrite). The sync fails and the next one retries.
+ * A web page came instead of the sync server's answer, e.g. a login, proxy or
+ * maintenance page. Nothing is known about the sign-in (`AuthFailSPError`) or
+ * the remote data: it is neither missing (`RemoteFileNotFoundAPIError`) nor
+ * corrupt (`InvalidDataSPError`, which this must not extend: that allows
+ * recovery from the backup and an overwrite). The sync fails and the next one
+ * retries.
  */
 export class WebPageResponseSPError extends Error {
   override name = 'WebPageResponseSPError';
   constructor() {
-    super('The server answered with a web page instead of the requested file.');
+    super('The server answered with a web page instead of the sync data.');
   }
 }
 

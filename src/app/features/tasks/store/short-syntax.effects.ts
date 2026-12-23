@@ -30,6 +30,7 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
 import { MatDialog } from '@angular/material/dialog';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
+import { getNewTagsConfirmData } from '../util/get-new-tags-confirm';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -142,6 +143,7 @@ export class ShortSyntaxEffects {
                 isReplaceTagIds ? 'replace' : 'combine',
                 false,
                 this._dateTimeFormatService.dateInputLocale(),
+                this._dateService.todayStr(),
               ),
             )
             .then((r) => {
@@ -319,19 +321,7 @@ export class ShortSyntaxEffects {
           .open(DialogConfirmComponent, {
             restoreFocus: true,
             autoFocus: true,
-            data: {
-              okTxt:
-                uniqueNewTitles.length > 1
-                  ? T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAGS.OK
-                  : T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAG.OK,
-              message:
-                uniqueNewTitles.length > 1
-                  ? T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAGS.MSG
-                  : T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAG.MSG,
-              translateParams: {
-                tagsTxt: `<strong>${uniqueNewTitles.join(', ')}</strong>`,
-              },
-            },
+            data: getNewTagsConfirmData(uniqueNewTitles),
           })
           .afterClosed()
           .pipe(

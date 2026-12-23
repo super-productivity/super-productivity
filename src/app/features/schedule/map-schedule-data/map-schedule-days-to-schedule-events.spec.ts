@@ -116,6 +116,40 @@ describe('mapScheduleDaysToScheduleEvents()', () => {
     } as any);
   });
 
+  describe('rows of events that follow each other off the 5 minute steps', () => {
+    const minutes = (n: number): number => n * 60000;
+    const rowsOf = (start: Date, ...durations: number[]): string[] => {
+      let next = start.getTime();
+      const entries = durations.map((duration, i) => {
+        const entry = fakeTaskEntry(`T${i}`, { start: next, duration });
+        next += duration;
+        return entry;
+      });
+      return mapScheduleDaysToScheduleEvents([fakeDay({ entries })], FH).eventsFlat.map(
+        ({ style }) => style.split('grid-row: ')[1],
+      );
+    };
+
+    it('should end an event in the row where the next one starts', () => {
+      // 9:03 to 9:11 to 9:21
+      expect(rowsOf(new Date(2020, 0, 1, 9, 3), minutes(8), minutes(10))).toEqual([
+        '110 / span 1',
+        '111 / span 2',
+      ]);
+    });
+
+    it('should count the seconds before the first event', () => {
+      // 9:01:40 to 9:08:00 to 9:18:00, so the first one ends in the 9:10 row
+      expect(
+        rowsOf(new Date(2020, 0, 1, 9, 1, 40), minutes(6) + 20000, minutes(10)),
+      ).toEqual(['109 / span 2', '111 / span 2']);
+    });
+
+    it('should end an event that runs past midnight on the next day', () => {
+      expect(rowsOf(new Date(2020, 0, 1, 23, 50), minutes(20))).toEqual(['287 / span 4']);
+    });
+  });
+
   it('should preserve incomplete-fit indication on rendered events', () => {
     const res = mapScheduleDaysToScheduleEvents(
       [

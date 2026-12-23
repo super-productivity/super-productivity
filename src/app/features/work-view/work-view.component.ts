@@ -206,7 +206,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.takeABreakService.timeWorkingWithoutABreak$,
   );
   layoutService = inject(LayoutService);
-  readonly isAwaitingFirstTask = inject(OnboardingHintService).isAwaitingFirstTask;
+  readonly onboardingHintService = inject(OnboardingHintService);
+  readonly isAwaitingFirstTask = this.onboardingHintService.isAwaitingFirstTask;
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
   workContextService = inject(WorkContextService);
@@ -365,19 +366,20 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   hasNestedDoneTasks = input(false);
   hasDoneTasks = computed(() => this.doneTasks().length > 0 || this.hasNestedDoneTasks());
 
+  /** An empty Today can still list tasks from previous days or for later today below. */
+  isTodayContinuedBelow = computed(
+    () =>
+      this.isShowOverduePanel() ||
+      (this.isOnTodayList() &&
+        (this.laterTodayTasks().length > 0 ||
+          this.laterTodayCalendarEvents().length > 0)),
+  );
+
   // Only when the list is truly empty: overdue, later-today or backlog tasks
   // on screen would contradict a sentence telling the user to add tasks.
   emptyStateHint = computed(() => {
     const ctx = this._activeWorkContext();
-    const hasLaterToday =
-      this.isOnTodayList() &&
-      (this.laterTodayTasks().length > 0 || this.laterTodayCalendarEvents().length > 0);
-    if (
-      !ctx ||
-      this.isShowOverduePanel() ||
-      hasLaterToday ||
-      (this.backlogTasks()?.length ?? 0) > 0
-    ) {
+    if (!ctx || this.isTodayContinuedBelow() || (this.backlogTasks()?.length ?? 0) > 0) {
       return null;
     }
     return getEmptyStateHint(ctx);
@@ -395,6 +397,11 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     const isProject = this._activeWorkContext()?.type === WorkContextType.PROJECT;
     return isProject && !this.isInbox() ? 'project' : null;
   });
+
+  /** Named below the welcome's button while the first task is missing. */
+  readonly addTaskShortcut = computed(() =>
+    isTouchActive() ? null : this._globalConfigService.cfg()?.keyboard?.addNewTask,
+  );
 
   todayRemainingInProject = toSignal(this.workContextService.todayRemainingInProject$, {
     initialValue: 0,

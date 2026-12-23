@@ -45,6 +45,7 @@
     "NO_TASKS": "Det finns för närvarande inga eftersläpande uppgifter"
   },
   "BN": {
+    "MENU": "Meny",
     "SHOW_ISSUE_PANEL": "Visa ärendepanelen",
     "SHOW_NOTES": "Visa projektanteckningar",
     "SHOW_SCHEDULE": "Schema",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valfritt: tips för att komma igång",
-      "NOTES": "Inget här är obligatoriskt. Ta bort den här uppgiften när du vill.\n\n- **Idag och Inkorgen**: Idag visar det som är planerat för idag. Uppgifter utan ett eget projekt ligger kvar i Inkorgen. En uppgift kan synas i båda listorna.\n- **Projekt**: gruppera uppgifter efter ämne med **+** bredvid **Projekt** i sidofältet.\n- **Synk**: ha dina data på flera enheter under **Inställningar → Synk och säkerhetskopia**.\n- **Kommer du från Todoist eller TickTick?** Importera dina uppgifter under **Inställningar → Synk och säkerhetskopia → Importera/exportera**.\n- **Turer**: **Hjälp → Snabbtur** i sidofältsmenyn går igenom grunderna med din egen uppgift, och **Hjälp → Guide** visar kort syntax och tangentbordsnavigering steg för steg. Stäng en tur när du vill.\n- **Gör det till ditt**: välj ett tema eller mörkt läge och slå på eller av funktioner som vyer, schema, vanor, fokusläge eller integrationer under **Inställningar → Allmänt**. Tillägg ger ännu mer."
+      "NOTES": "Inget här är obligatoriskt. Ta bort den här uppgiften när du vill.\n\n- **Idag och Inkorgen**: Idag visar det som är planerat för idag. Uppgifter utan ett eget projekt ligger kvar i Inkorgen. En uppgift kan synas i båda listorna.\n- **Projekt**: gruppera uppgifter efter ämne med **+** bredvid **Projekt** i sidofältet.\n- **Synk**: ha dina data på flera enheter under **Inställningar → Synk och säkerhetskopia**.\n- **Kommer du från Todoist, TickTick eller Microsoft To Do?** Importera dina uppgifter under **Inställningar → Synk och säkerhetskopia → Importera/exportera**.\n- **Turer**: **Hjälp → Snabbtur** i sidofältsmenyn går igenom grunderna med din egen uppgift, och **Hjälp → Guide** visar kort syntax och tangentbordsnavigering steg för steg. Stäng en tur när du vill.\n- **Gör det till ditt**: välj ett tema eller mörkt läge och slå på eller av funktioner som vyer, schema, vanor, fokusläge eller integrationer under **Inställningar → Allmänt**. Tillägg ger ännu mer."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Lägg tillbaka",
         "ADD_EXISTING_TASK": "Lägg till den existerande uppgiften \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Läggs till längst ner i listan",
+        "ADDS_TO_TOP": "Läggs till högst upp i listan",
         "CREATE_NEW_TAGS": "Skapa nya taggar",
         "DEADLINE_BUTTON": "Deadline",
         "DUE_BUTTON": "Schemalägg",
         "ESTIMATE_BUTTON": "Uppskattning",
         "HIDDEN_BY_VIEW": "Dold av den här vyn",
+        "NEW_TAG": "Ny tagg ”{{title}}”",
         "NO_SEARCH_MATCHES": "Inga matchande uppgifter eller ärenden",
         "NOTE_PLACEHOLDER": "Lägg till en anteckning… (Ctrl+Enter för att lägga till uppgift)",
-        "PLACEHOLDER_CREATE": "En uppgiftstitel #tagg @16:00",
+        "OR_TYPE": "eller skriv bara",
+        "OTHER_DAY": "Annan dag",
+        "OTHER_TIME": "Annan tid",
+        "PLACEHOLDER_CREATE": "Ring Anna #familj @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Lägg till befintliga uppgifter eller ärenden...",
         "REPEAT_BUTTON": "Upprepa",
         "SEARCH_INFO": "Sök ärenden och befintliga uppgifter att lägga till här",
@@ -1769,7 +1776,8 @@
         "TOOLTIP_ADD_TO_TOP": "Lägg till i toppen (Ctrl+1)",
         "TOOLTIP_CLEAR_DATE": "Rensa datum",
         "TOOLTIP_CLEAR_DEADLINE": "Rensa deadline",
-        "TOOLTIP_CLEAR_ESTIMATE": "Tydlig uppskattning",
+        "TOOLTIP_CLEAR_ESTIMATE": "Rensa uppskattning",
+        "TOOLTIP_CLEAR_PRIORITY": "Rensa prioritet",
         "TOOLTIP_CLEAR_REPEAT": "Rensa upprepningsinställning",
         "TOOLTIP_CLEAR_TAGS": "Rensa taggar",
         "TOOLTIP_DISABLE_SEARCH": "Inaktivera ärendesökning (Ctrl+2)",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Varning"
     },
     "EXPORT_DATA": "Export Data",
+    "GROUP_BACKUP_RESTORE": "Säkerhetskopiering och återställning",
+    "GROUP_FROM_OTHER_APP": "Från en annan app",
     "IMPORT_FROM_FILE": "Importera från fil",
     "IMPORT_FROM_TICKTICK": "Importera från TickTick",
     "IMPORT_FROM_TODOIST": "Importera från Todoist",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Vyer",
-      "BOARDS_HINT": "Sparade vyer i sidomenyn. Varje vy visar uppgifter från alla projekt efter tagg, projekt, förfallodatum eller klar-status, i en eller flera kolumner, som en Kanban-tavla.",
+      "BOARDS_HINT": "Sparade vyer i sidomenyn. Varje vy visar uppgifter från alla projekt efter tagg, projekt, förfallodatum eller klar-status, i en eller flera kolumner, som en Kanban-tavla eller en Eisenhower-matris.",
       "DONATE_PAGE": "Donationssida",
       "DONATE_PAGE_HINT": "Visar ett menyalternativ med sätt att stödja utvecklingen av appen.",
       "EXTEND_WITH_PLUGINS": "Hitta fler funktioner bland Plugins",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "En helskärmsvy för att arbeta med en uppgift i taget, med en Pomodoro-, Flowtime- eller nedräkningstimer.",
       "HABITS": "Vanor",
       "HABITS_HINT": "Följ återkommande vanor som träning eller läsning med enkla dagliga avbockningar.",
-      "HELP": "Aktivera eller inaktivera specifika appfunktioner i gränssnittet.",
+      "HELP": "Slå på det du behöver och låt resten vara av, så förblir appen enkel. En avstängd funktion döljs och slutar fungera; dina data finns kvar.",
       "ISSUES_PANEL": "Ärendepanel",
       "ISSUES_PANEL_HINT": "En sidopanel för att söka och importera ärenden från anslutna integrationer som GitHub, Jira eller GitLab.",
       "PLANNER": "Planerare",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "E-postfilen är för stor för att importeras.",
     "ENTER_FOCUS_MODE": "Gå till fokusläge",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" inaktiverad. Återaktivera i Appfunktionsinställningarna.",
+    "FEATURE_OFF_SNACK": "Funktionen {{featureName}} är avstängd.",
     "GO_TO_TASK_LIST": "Gå till uppgiftslistan",
     "HABITS": "Vanor",
     "HELP": "Hjälp",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Inställningar",
     "SHARE_TASK_LIST_MARKDOWN": "Dela uppgiftslista",
     "SHOW_TRACKED_TASK": "Visa spårad uppgift",
+    "SWITCH_FEATURE_ON": "Slå på",
     "SIDE_PANEL_MENU": "Sidopanelmeny",
     "SYNC_STATE": {
       "ERROR": "Synkroniseringsproblem. Klicka för att försöka igen",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Starta/stoppa spårningstiden",
     "TRIGGER_SYNC": "Synkronisera!",
     "UNPLAN_ALL_TASKS": "Avplanera alla uppgifter",
-    "ARCHIVED_PROJECTS": "Arkiverade projekt"
+    "ARCHIVED_PROJECTS": "Arkiverade projekt",
+    "APPEARANCE": "Utseende"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Vill du ladda ner en säkerhetskopia av dina gamla data (kan användas med äldre versioner av Super Productivity)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Nej tack",
       "SHOW_ME_MORE": "Visa mig mer ›",
       "TASK_SWIPE_LEFT_TOUCH": "Svep uppgiften åt vänster för fler åtgärder",
+      "OR_IMPORT": "eller importera från en annan app",
       "OR_PRESS": "eller tryck",
       "SKIP_ARIA": "Stäng ledtråd"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Klar",
       "INTRO": "Super Productivity börjar lugnt. Mer finns när du behöver det:",
       "OPEN_SETTINGS": "Öppna inställningar ›",
-      "SYNC": "Dina data stannar på den här enheten. Synk och säkerhetskopior finns under inställningar.",
+      "SYNC": "Dina data stannar på den här enheten. Synk, säkerhetskopior och import från Todoist, TickTick eller Microsoft To Do finns under inställningar.",
       "TITLE": "Vill du ha mer?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Detta fält är obligatoriskt"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Lägg till din första uppgift",
     "ADD_MORE": "Lägg till mer",
     "ADD_SECTION_TITLE": "Lägg till sektion",
     "SECTION_OPTIONS": "Sektionsalternativ",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Uppgifter utan projekt hamnar oftast här. Flytta dem till ett projekt när du vet var de hör hemma.",
     "EMPTY_HINT_PROJECT": "Uppgifter som du lägger till här hör till det här projektet.",
     "EMPTY_HINT_TAG": "Uppgifter med den här taggen visas här. Uppgifter som du lägger till här får taggen automatiskt.",
+    "EMPTY_PROJECT_TITLE": "Vilket är det första steget?",
+    "EMPTY_TODAY_HINT": "Börja med en sak. Du kan alltid lägga till mer senare.",
+    "EMPTY_TODAY_TITLE": "Vad vill du få gjort idag?",
     "EMPTY_HINT_TODAY": "Idag visar vad du planerar att göra idag. Lägg till en uppgift här, eller planera en från din inkorg eller Planeraren.",
     "ESTIMATE_REMAINING": "Uppskattad återstående tid:",
     "FINISH_DAY": "Avsluta dagen",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Senare idag",
     "MOVE_DONE_TO_ARCHIVE": "Flyttad till arkivet",
     "NO_DONE_TASKS": "Det finns för närvarande inga slutförda uppgifter.",
+    "NO_INBOX_TASKS": "Inkorgen är tom",
     "NO_PLANNED_TASK_ALL_DONE": "alla uppgifter utförda",
     "NO_PLANNED_TASKS": "inga uppgifter planerade",
     "NO_TASKS_IN_MAIN_LIST": "Alla uppgifter är organiserade i sektioner",

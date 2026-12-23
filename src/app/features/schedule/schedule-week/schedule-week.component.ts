@@ -104,6 +104,12 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   workStartEnd = input<{ workStartRow: number; workEndRow: number } | null>(null);
   currentTimeRow = input<number | null>(null);
   todayDateStr = input<string | undefined>(undefined);
+  todayColIndex = computed(() => {
+    const today = this.todayDateStr();
+    if (!today) return 0;
+    const idx = this.daysToShow().indexOf(today);
+    return idx >= 0 ? idx : 0;
+  });
   deadlineTasksByDay = input<Record<string, TaskCopy[]> | null>(null);
   isCtrlPressed = signal<boolean>(false);
   isTaskDragActive = input<boolean>(false);

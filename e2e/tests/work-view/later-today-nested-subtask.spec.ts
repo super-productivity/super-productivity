@@ -45,6 +45,9 @@ const setUpFamily = async (
   await child.focus();
   await child.press(INDENT);
   await expect(taskPage.getSubTasks(middle)).toHaveCount(1);
+  // The app focuses the moved row two frames later. Going on before that can
+  // send the next key to it instead of the row the test focuses next.
+  await expect(child).toBeFocused();
   return { middle, child };
 };
 
@@ -85,7 +88,8 @@ test('groups an overdue family once and adds both tasks to Today', async ({
   ).toBeVisible();
   await expect(overdue.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
 
-  await overdue.getByRole('button', { name: 'Add to Today' }).click();
+  // The hover button of a row under the pointer is "Add to Today [Shift+T]".
+  await overdue.getByRole('button', { name: 'Add to Today', exact: true }).click();
   await expect(overdue).toBeHidden();
   await expect(
     page.locator('task-list[listModelId="UNDONE"] task task task-title', {

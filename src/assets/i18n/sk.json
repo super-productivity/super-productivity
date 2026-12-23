@@ -45,6 +45,7 @@
     "NO_TASKS": "Momentálne nemáte v zozname nevybavených úloh žiadne úlohy"
   },
   "BN": {
+    "MENU": "Ponuka",
     "SHOW_ISSUE_PANEL": "Zobraziť panel problémov",
     "SHOW_NOTES": "Zobraziť poznámky k projektu",
     "SHOW_SCHEDULE": "Rozvrh",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Voliteľné: tipy na začiatok",
-      "NOTES": "Nič z toho tu nie je povinné. Túto úlohu môžete kedykoľvek odstrániť.\n\n- **Dnes a Doručená pošta**: Dnes zobrazuje, čo je naplánované na dnes. Úlohy bez vlastného projektu zostávajú v časti Doručená pošta. Úloha sa môže zobraziť v oboch zoznamoch.\n- **Projekty**: zoskupujte úlohy podľa témy pomocou **+** vedľa položky **Projekty** v bočnom paneli.\n- **Synchronizácia**: majte svoje dáta na viacerých zariadeniach v **Nastavenia → Synchronizácia a záloha**.\n- **Prichádzate z Todoistu alebo TickTicku?** Importujte svoje úlohy v **Nastavenia → Synchronizácia a záloha → Import/Export**.\n- **Prehliadky**: **Pomoc → Rýchla prehliadka** v ponuke bočného panela vás prevedie základmi na vašej vlastnej úlohe a **Pomoc → Ako na to** krok za krokom ukáže krátku syntax a ovládanie klávesnicou. Prehliadku môžete kedykoľvek zavrieť.\n- **Prispôsobte si to**: vyberte motív alebo tmavý režim a funkcie ako zobrazenia, plán, návyky, režim zamerania či integrácie zapínajte a vypínajte v **Nastavenia → Všeobecné**. Pluginy pridávajú ešte viac."
+      "NOTES": "Nič z toho tu nie je povinné. Túto úlohu môžete kedykoľvek odstrániť.\n\n- **Dnes a Doručená pošta**: Dnes zobrazuje, čo je naplánované na dnes. Úlohy bez vlastného projektu zostávajú v časti Doručená pošta. Úloha sa môže zobraziť v oboch zoznamoch.\n- **Projekty**: zoskupujte úlohy podľa témy pomocou **+** vedľa položky **Projekty** v bočnom paneli.\n- **Synchronizácia**: majte svoje dáta na viacerých zariadeniach v **Nastavenia → Synchronizácia a záloha**.\n- **Prichádzate z Todoistu, TickTicku alebo Microsoft To Do?** Importujte svoje úlohy v **Nastavenia → Synchronizácia a záloha → Import/Export**.\n- **Prehliadky**: **Pomoc → Rýchla prehliadka** v ponuke bočného panela vás prevedie základmi na vašej vlastnej úlohe a **Pomoc → Ako na to** krok za krokom ukáže krátku syntax a ovládanie klávesnicou. Prehliadku môžete kedykoľvek zavrieť.\n- **Prispôsobte si to**: vyberte motív alebo tmavý režim a funkcie ako zobrazenia, plán, návyky, režim zamerania či integrácie zapínajte a vypínajte v **Nastavenia → Všeobecné**. Pluginy pridávajú ešte viac."
     }
   },
   "F": {
@@ -1747,14 +1748,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Pridať späť",
         "ADD_EXISTING_TASK": "Pridať existujúcu úlohu \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Pridá na koniec zoznamu",
+        "ADDS_TO_TOP": "Pridá na začiatok zoznamu",
         "CREATE_NEW_TAGS": "Vytvoriť nové značky",
         "DEADLINE_BUTTON": "Termín",
         "DUE_BUTTON": "Naplánovať",
         "ESTIMATE_BUTTON": "Odhad",
         "HIDDEN_BY_VIEW": "Skryté týmto zobrazením",
+        "NEW_TAG": "Nová značka „{{title}}“",
         "NO_SEARCH_MATCHES": "Žiadne zodpovedajúce úlohy ani problémy",
         "NOTE_PLACEHOLDER": "Pridať poznámku… (Ctrl+Enter pridá úlohu)",
-        "PLACEHOLDER_CREATE": "Názov úlohy #tag @16:00",
+        "OR_TYPE": "alebo jednoducho napíšte",
+        "OTHER_DAY": "Iný deň",
+        "OTHER_TIME": "Iný čas",
+        "PLACEHOLDER_CREATE": "Zavolať Anne #rodina @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Pridať existujúcu úlohu alebo problémy...",
         "REPEAT_BUTTON": "Opakovať",
         "SEARCH_INFO": "Vyhľadajte problémy a existujúce úlohy, ktoré chcete pridať sem",
@@ -1771,6 +1778,7 @@
         "TOOLTIP_CLEAR_DATE": "Vymazať dátum",
         "TOOLTIP_CLEAR_DEADLINE": "Odstrániť termín",
         "TOOLTIP_CLEAR_ESTIMATE": "Vymazať odhad",
+        "TOOLTIP_CLEAR_PRIORITY": "Vymazať prioritu",
         "TOOLTIP_CLEAR_REPEAT": "Vymazať nastavenie opakovania",
         "TOOLTIP_CLEAR_TAGS": "Vymazať značky",
         "TOOLTIP_DISABLE_SEARCH": "Zakázať vyhľadávanie problémov (Ctrl+2)",
@@ -2485,6 +2493,8 @@
       "WARNING_TITLE": "Upozornenie"
     },
     "EXPORT_DATA": "Export Data",
+    "GROUP_BACKUP_RESTORE": "Záloha a obnovenie",
+    "GROUP_FROM_OTHER_APP": "Prechod z inej aplikácie",
     "IMPORT_FROM_FILE": "Import from file",
     "IMPORT_FROM_TICKTICK": "Importovať z TickTick",
     "IMPORT_FROM_TODOIST": "Importovať z Todoist",
@@ -2563,7 +2573,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Zobrazenia",
-      "BOARDS_HINT": "Uložené zobrazenia v bočnom menu. Každé ukazuje úlohy zo všetkých projektov podľa značky, projektu, termínu alebo stavu dokončenia, v jednom alebo viacerých stĺpcoch, ako tabuľa Kanban.",
+      "BOARDS_HINT": "Uložené zobrazenia v bočnom menu. Každé ukazuje úlohy zo všetkých projektov podľa značky, projektu, termínu alebo stavu dokončenia, v jednom alebo viacerých stĺpcoch, ako tabuľa Kanban alebo Eisenhowerova matica.",
       "DONATE_PAGE": "Stránka darovania",
       "DONATE_PAGE_HINT": "Zobrazí položku menu so spôsobmi, ako podporiť vývoj aplikácie.",
       "EXTEND_WITH_PLUGINS": "Ďalšie funkcie nájdete v Pluginoch",
@@ -2573,7 +2583,7 @@
       "FOCUS_MODE_HINT": "Zobrazenie na celú obrazovku na prácu na jednej úlohe naraz s časovačom Pomodoro, Flowtime alebo odpočítavaním.",
       "HABITS": "Návyky",
       "HABITS_HINT": "Sledujte opakujúce sa návyky, ako je cvičenie alebo čítanie, jednoduchým denným odškrtávaním.",
-      "HELP": "Povoľte alebo zakážte konkrétne funkcie aplikácie v celom používateľskom rozhraní.",
+      "HELP": "Zapnite, čo potrebujete, a zvyšok nechajte vypnutý, aby aplikácia zostala jednoduchá. Vypnutá funkcia sa skryje a prestane fungovať; vaše dáta zostanú.",
       "ISSUES_PANEL": "Panel problémov",
       "ISSUES_PANEL_HINT": "Bočný panel na vyhľadávanie a import problémov z pripojených integrácií, ako sú GitHub, Jira alebo GitLab.",
       "PLANNER": "Plánovač",
@@ -3093,6 +3103,7 @@
     "EML_TOO_LARGE": "Tento súbor e-mailu je príliš veľký na import.",
     "ENTER_FOCUS_MODE": "Vstúpiť do režimu zamerania",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" zakázané. Znovu povolíte v nastaveniach funkcií aplikácie.",
+    "FEATURE_OFF_SNACK": "{{featureName}}: funkcia je vypnutá.",
     "GO_TO_TASK_LIST": "Prejsť do zoznamu úloh",
     "HABITS": "Návyky",
     "HELP": "Pomoc",
@@ -3128,6 +3139,7 @@
     "SETTINGS": "Nastavenia",
     "SHARE_TASK_LIST_MARKDOWN": "Zdieľať zoznam úloh",
     "SHOW_TRACKED_TASK": "Zobraziť sledovanú úlohu",
+    "SWITCH_FEATURE_ON": "Zapnúť",
     "SIDE_PANEL_MENU": "Bočný panel menu",
     "SYNC_STATE": {
       "ERROR": "Problém so synchronizáciou — kliknutím skúsite znova",
@@ -3145,7 +3157,8 @@
     "TOGGLE_TRACK_TIME": "Začať/pozastaviť sledovanie času",
     "TRIGGER_SYNC": "Ručné spustenie synchronizácie",
     "UNPLAN_ALL_TASKS": "Zrušiť plánovanie všetkých úloh",
-    "ARCHIVED_PROJECTS": "Archivované projekty"
+    "ARCHIVED_PROJECTS": "Archivované projekty",
+    "APPEARANCE": "Vzhľad"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Chcete si stiahnuť zálohu starších údajov (možno ich použiť so staršími verziami Super Productivity)?",
@@ -3179,6 +3192,7 @@
       "NO_THANKS": "Nie, ďakujem",
       "SHOW_ME_MORE": "Ukáž mi viac ›",
       "TASK_SWIPE_LEFT_TOUCH": "Potiahnite úlohu doľava pre ďalšie akcie",
+      "OR_IMPORT": "alebo importujte z inej aplikácie",
       "OR_PRESS": "alebo stlačte",
       "SKIP_ARIA": "Zavrieť nápovedu"
     },
@@ -3200,7 +3214,7 @@
       "DONE": "Hotovo",
       "INTRO": "Super Productivity začína pokojne. Viac je poruke, keď to budete potrebovať:",
       "OPEN_SETTINGS": "Otvoriť nastavenia ›",
-      "SYNC": "Vaše dáta zostávajú v tomto zariadení. Synchronizácia a zálohy sú v nastaveniach.",
+      "SYNC": "Vaše dáta zostávajú v tomto zariadení. Synchronizácia, zálohy a import z Todoistu, TickTicku alebo Microsoft To Do sú v nastaveniach.",
       "TITLE": "Chcete viac?"
     }
   },
@@ -3613,6 +3627,7 @@
     "E_REQUIRED": "This field is required"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Pridať prvú úlohu",
     "ADD_MORE": "Add more",
     "ADD_SECTION_TITLE": "Pridať sekciu",
     "SECTION_OPTIONS": "Možnosti sekcie",
@@ -3621,6 +3636,9 @@
     "EMPTY_HINT_INBOX": "Úlohy bez projektu zvyčajne skončia tu. Keď budete vedieť, kam patria, presuňte ich do projektu.",
     "EMPTY_HINT_PROJECT": "Úlohy, ktoré sem pridáte, patria do tohto projektu.",
     "EMPTY_HINT_TAG": "Zobrazujú sa tu úlohy s touto značkou. Úlohy, ktoré sem pridáte, dostanú túto značku automaticky.",
+    "EMPTY_PROJECT_TITLE": "Aký je prvý krok?",
+    "EMPTY_TODAY_HINT": "Začnite jednou vecou. Ďalšie môžete kedykoľvek pridať neskôr.",
+    "EMPTY_TODAY_TITLE": "Čo by ste dnes chceli stihnúť?",
     "EMPTY_HINT_TODAY": "Dnes ukazuje, čo plánujete urobiť dnes. Pridajte úlohu sem alebo naplánujte niektorú z Doručenej pošty či Plánovača.",
     "ESTIMATE_REMAINING": "Estimate remaining:",
     "FINISH_DAY": "Finish Day",
@@ -3628,6 +3646,7 @@
     "LATER_TODAY": "Neskôr dnes",
     "MOVE_DONE_TO_ARCHIVE": "Presunúť hotovo do archívu",
     "NO_DONE_TASKS": "Momentálne nie sú dokončené žiadne úlohy",
+    "NO_INBOX_TASKS": "Doručená pošta je prázdna",
     "NO_PLANNED_TASK_ALL_DONE": "všetky úlohy sú dokončené",
     "NO_PLANNED_TASKS": "No planned tasks",
     "NO_TASKS_IN_MAIN_LIST": "Všetky úlohy sú usporiadané do sekcií",

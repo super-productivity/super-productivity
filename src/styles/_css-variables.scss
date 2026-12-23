@@ -80,6 +80,10 @@
   --keyboard-overlay-offset: 0px;
   --visual-viewport-height: 100vh;
 
+  // For the messages above the floating add task bar. The bar writes its height to
+  // `.cdk-overlay-container`, not here, for the same reason.
+  --add-task-bar-height: 0px;
+
   // -----------------------------
   // Spacing System
   // -----------------------------
