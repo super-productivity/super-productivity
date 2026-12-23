@@ -161,6 +161,8 @@ export const addSubTask = createAction(
      * other subtask replays first. Absent on ops of older clients.
      */
     isIgnoreParentTimes?: boolean;
+    /** Keeps repeat-template tags when creating a recurring subtask. */
+    isPreserveTagIds?: boolean;
   }) => ({
     ...taskProps,
     meta: {

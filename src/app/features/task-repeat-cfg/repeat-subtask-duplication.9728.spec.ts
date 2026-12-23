@@ -36,6 +36,7 @@ import { RootState } from '../../root-store/root-state';
 import { createCombinedTaskSharedMetaReducer } from '../../root-store/meta/task-shared-meta-reducers/test-helpers';
 import { createBaseState } from '../../root-store/meta/task-shared-meta-reducers/test-utils';
 import { TASK_FEATURE_NAME, taskReducer } from '../tasks/store/task.reducer';
+import { TAG_FEATURE_NAME } from '../tag/store/tag.reducer';
 import { appStateFeatureKey } from '../../root-store/app-state/app-state.reducer';
 import { toEntityKey } from '@sp/sync-core';
 import { addSubTask } from '../tasks/store/task.actions';
@@ -163,6 +164,35 @@ describe('Recurring task subtask duplication (#9728)', () => {
 
     expect(state[TASK_FEATURE_NAME].entities[parentId]).toBeDefined();
     expect(subTaskIdsOf(state, parentId).length).toBe(15);
+  });
+
+  it('copies template tags to new subtasks and defaults missing tags to none', async () => {
+    const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+    taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]) as any);
+    taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
+
+    const cfgWithTaggedSubTasks: TaskRepeatCfg = {
+      ...cfg,
+      subTaskTemplates: [
+        { title: 'Bonus step', tagIds: ['tag1'] },
+        { title: 'Regular step' },
+      ],
+    };
+    const actions = await service._getActionsForTaskRepeatCfg(
+      cfgWithTaggedSubTasks,
+      DAY.getTime(),
+    );
+    const state = applyAll(applyAll(baseState, actions), actions);
+    const subtasks = subTaskIdsOf(state, parentId).map(
+      (id) => state[TASK_FEATURE_NAME].entities[id] as Task,
+    );
+
+    expect(subtasks.map((task) => task.tagIds)).toEqual([['tag1'], []]);
+    expect(
+      state[TAG_FEATURE_NAME].entities['tag1']?.taskIds.filter(
+        (id) => id === subtasks[0].id,
+      ).length,
+    ).toBe(1);
   });
 
   it('does NOT duplicate subtasks when two callers both create the same instance', async () => {
