@@ -27,8 +27,9 @@ class SnoozePickerActivity : AppCompatActivity() {
                 }
             }
         }
+        val title = intent.getStringExtra(ReminderActionReceiver.EXTRA_TITLE)
         dialog = AlertDialog.Builder(this)
-            .setTitle(texts.snooze)
+            .setTitle("${texts.snooze} – $title")
             .setItems(labels.toTypedArray()) { _, which ->
                 val triggerAt = presets[which].triggerAt(
                     System.currentTimeMillis(), startOfNextDayDiffMs = offset

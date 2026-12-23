@@ -387,7 +387,7 @@ object ReminderNotificationHelper {
         )
 
         val pickerIntent = Intent(context, SnoozePickerActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtras(snoozeIntent)
         }
         val pickerPendingIntent = PendingIntent.getActivity(
