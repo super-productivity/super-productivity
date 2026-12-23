@@ -66,6 +66,10 @@ Text before the first task (header) and unindented text after the last task
 (footer) stays in the file and is not imported. Indent text below a task to make
 it a note of that task.
 
+Notes of a parent task are written directly below it, before its subtasks. Text
+below a subtask belongs to the subtask if it is indented deeper than the
+subtask's own row, otherwise to the parent.
+
 A checkbox row with a title always counts as a task, also in the footer: the text
 between it and the task above then becomes notes of that task. Add new tasks above
 the footer. If all tasks are removed, the footer can't be told apart from the

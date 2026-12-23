@@ -141,9 +141,9 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
       const createOps = operations.filter((op) => op.type === 'create');
       const childOp = createOps.find((op) => op.data.title === 'Valid Child');
 
-      // Valid child should keep its parentId
+      // Valid child should refer to the created parent
       expect(childOp).toBeDefined();
-      expect(childOp!.data.parentId).toBe('parent');
+      expect(childOp!.data.parentId).toBe('temp_0');
     });
 
     it('should handle mix of valid and orphaned subtasks', () => {
@@ -191,7 +191,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
 
       // Valid child should have parent
       const validChild = createOps.find((op) => op.data.title === 'Valid Child');
-      expect(validChild!.data.parentId).toBe('parent');
+      expect(validChild!.data.parentId).toBe('temp_0');
 
       // Orphan should not have parent
       const orphan = createOps.find((op) => op.data.title === 'Orphaned Subtask');
@@ -305,7 +305,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
   });
 
   describe('SP Task Parent Validation', () => {
-    it('should validate parent exists in SP tasks', () => {
+    it('should not use a parent that is missing in the file', () => {
       const mdTasks: ParsedTask[] = [
         {
           id: 'child',
@@ -335,8 +335,9 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
       const createOps = operations.filter((op) => op.type === 'create');
       const childOp = createOps.find((op) => op.data.title === 'Child Task');
 
-      // Should keep parent reference since it exists in SP
-      expect(childOp!.data.parentId).toBe('sp-parent');
+      // The parent is deleted as it has no row, which would delete the child with it
+      expect(operations).toContainEqual({ type: 'delete', taskId: 'sp-parent' });
+      expect(childOp!.data.parentId).toBeUndefined();
     });
 
     it('should reject parent ID that exists in SP but is itself a subtask', () => {

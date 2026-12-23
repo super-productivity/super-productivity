@@ -66,17 +66,23 @@ const removeIndent = (line: string, size: number): string =>
 const detectIndentation = (
   lines: string[],
 ): { size: number; hasValidSample: boolean } => {
-  const indentCounts = new Map<number, number>();
+  const allCounts = new Map<number, number>();
+  const identifiedCounts = new Map<number, number>();
   let hasValidSample = false;
 
   for (const line of lines) {
-    const match = line.match(/^(\s+)- \[/);
-    if (match && match[1].length > 0) {
+    const match = line.match(/^(\s+)- \[(?:[^\]]*\]\s*(<!--))?/);
+    if (match) {
       hasValidSample ||= !!line.match(TASK_LINE)?.[4].trim();
       const indentSize = match[1].length;
-      indentCounts.set(indentSize, (indentCounts.get(indentSize) || 0) + 1);
+      allCounts.set(indentSize, (allCounts.get(indentSize) || 0) + 1);
+      if (match[2]) {
+        identifiedCounts.set(indentSize, (identifiedCounts.get(indentSize) || 0) + 1);
+      }
     }
   }
+  // Checkboxes in notes have no ID and must not pass for subtasks
+  const indentCounts = identifiedCounts.size > 0 ? identifiedCounts : allCounts;
 
   // Find the most common indent size
   let mostCommonIndent = 2;
@@ -356,10 +362,19 @@ export const parseMarkdownWithErrors = (
         }
       }
     } else if (line.trim()) {
-      // Notes below a malformed child belong to it, but dedented notes can
-      // still belong to its parsed parent.
-      if (currentTaskIndex < 0) {
-        const noteIndent = line.match(/^\s*/)?.[0].length ?? 0;
+      const noteIndent = line.match(/^\s*/)?.[0].length ?? 0;
+      const subtaskIndent = tasks[currentTaskIndex]?.isSubtask
+        ? tasks[currentTaskIndex].indent
+        : -1;
+      const parentIndex = parentStack.findIndex((entry) => entry.indent < noteIndent);
+      if (noteIndent <= subtaskIndent && parentIndex >= 0) {
+        // Indented no deeper than the subtask above: the note belongs to its parent,
+        // like the ones older versions wrote below the subtasks.
+        parentStack.length = parentIndex + 1;
+        currentTaskIndex = parentStack[parentIndex].taskIndex;
+      } else if (currentTaskIndex < 0) {
+        // Notes below a malformed child belong to it, but dedented notes can
+        // still belong to its parsed parent.
         while (
           parentStack.length > 0 &&
           parentStack[parentStack.length - 1].taskIndex < 0 &&

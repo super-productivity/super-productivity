@@ -66,7 +66,7 @@ export const spToMd = async (config: LocalUserCfg): Promise<void> => {
  * Convert SP tasks to markdown format with proper hierarchy
  * Implements the user requirements:
  * - Tasks and subtasks as markdown checklists
- * - Task notes shown below subtasks
+ * - Task notes shown directly below their task
  * - Proper indentation for subtasks
  */
 export const convertTasksToMarkdown = (tasks: Task[]): string => {
@@ -91,6 +91,9 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
     // Add parent task
     lines.push(formatTask(parentTask));
 
+    // Below the subtasks, the notes could be read back as those of the last subtask
+    lines.push(...formatNotes(parentTask, 2));
+
     // Add subtasks in the order specified by subTaskIds
     if (parentTask.subTaskIds && parentTask.subTaskIds.length > 0) {
       // Create a map for quick lookup
@@ -105,16 +108,7 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
         const subtask = subtasksMap.get(subTaskId);
         if (subtask) {
           lines.push(formatTask(subtask, 2)); // 2 spaces indent
-
-          // Add subtask notes if present
-          if (subtask.notes && subtask.notes.trim()) {
-            const noteLines = subtask.notes.split('\n');
-            for (const noteLine of noteLines) {
-              if (noteLine.trim()) {
-                lines.push(`    ${noteLine}`); // 4 spaces indent for notes
-              }
-            }
-          }
+          lines.push(...formatNotes(subtask, 4));
         }
       }
     } else {
@@ -122,26 +116,7 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
       const subtasks = subtasksByParent.get(parentTask.id!) || [];
       for (const subtask of subtasks) {
         lines.push(formatTask(subtask, 2)); // 2 spaces indent
-
-        // Add subtask notes if present
-        if (subtask.notes && subtask.notes.trim()) {
-          const noteLines = subtask.notes.split('\n');
-          for (const noteLine of noteLines) {
-            if (noteLine.trim()) {
-              lines.push(`    ${noteLine}`); // 4 spaces indent for notes
-            }
-          }
-        }
-      }
-    }
-
-    // Add parent task notes after subtasks
-    if (parentTask.notes && parentTask.notes.trim()) {
-      const noteLines = parentTask.notes.split('\n');
-      for (const noteLine of noteLines) {
-        if (noteLine.trim()) {
-          lines.push(`  ${noteLine}`); // 2 spaces indent for parent notes
-        }
+        lines.push(...formatNotes(subtask, 4));
       }
     }
   }
@@ -159,6 +134,14 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
 
   return lines.join('\n').trim();
 };
+
+// Checkboxes in notes are always at the depth of subtask notes, so that those of a
+// parent aren't read back as subtasks.
+const formatNotes = (task: Task, indent: number): string[] =>
+  (task.notes ?? '')
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => ' '.repeat(/^\s*- \[[ xX]\]/.test(line) ? 4 : indent) + line);
 
 /**
  * Format a single task as a markdown checkbox

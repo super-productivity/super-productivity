@@ -1,0 +1,120 @@
+import { execFileSync } from 'child_process';
+import * as path from 'path';
+import { TextDecoder, TextEncoder } from 'util';
+import { BatchUpdateRequest, Task } from '@super-productivity/plugin-api';
+import { readTasksFile, writeTasksFile } from '../helper/file-utils';
+import { mdToSp } from '../sync/md-to-sp';
+import { spToMd } from '../sync/sp-to-md';
+
+const REPO_ROOT = path.resolve(__dirname, '../../../../../..');
+const REDUCERS = './src/app/root-store/meta/task-shared-meta-reducers';
+const CONFIG = { filePath: '/test/tasks.md', projectId: 'project1' };
+
+interface AppState {
+  tasks: { ids: string[]; entities: Record<string, Task> };
+  projects: { entities: Record<string, { id: string; taskIds: string[] }> };
+}
+type Reducer = (state: AppState, action: unknown) => AppState;
+
+/**
+ * Bundle the app's real batch reducer. The app is ESM and Angular, which jest can't
+ * load directly; a hand-written fake would hide how the reducer treats subtasks.
+ */
+const loadApp = (): { reducer: Reducer; initialState: AppState } => {
+  const entry = `
+    import '@angular/compiler';
+    import { taskBatchUpdateMetaReducer } from '${REDUCERS}/task-batch-update.reducer';
+    import { createBaseState } from '${REDUCERS}/test-utils';
+    export const reducer = taskBatchUpdateMetaReducer((state) => state);
+    export const initialState = createBaseState();`;
+  const code = execFileSync(
+    require.resolve('esbuild/bin/esbuild'),
+    [
+      '--bundle',
+      '--platform=node',
+      '--format=cjs',
+      '--loader=ts',
+      '--log-level=error',
+      `--tsconfig=${path.join(REPO_ROOT, 'tsconfig.json')}`,
+    ],
+    { input: entry, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 2 ** 26 },
+  );
+  // The app's dependencies expect these browser globals, which jsdom lacks
+  Object.assign(globalThis, { TextDecoder, TextEncoder });
+  const mod = { exports: {} };
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, require);
+  return mod.exports as { reducer: Reducer; initialState: AppState };
+};
+
+export interface AppSimulator {
+  file: string;
+  /** Number of batches sent to the app so far; each one is a synced operation. */
+  batchCount: number;
+  getTasks: () => Task[];
+  find: (title: string, parentTitle?: string) => Task | undefined;
+  setTask: (id: string, changes: Partial<Task>) => void;
+  importFile: () => Promise<void>;
+  exportFile: () => Promise<void>;
+}
+
+/** The plugin's real import and export around the app's real reducer. */
+export const createAppSimulator = (): (() => AppSimulator) => {
+  const { reducer, initialState } = loadApp();
+
+  return () => {
+    let state = initialState;
+    let nextId = 1;
+    const getTasks = (): Task[] =>
+      Object.values(state.tasks.entities).map((task) => ({ ...task }));
+
+    const app: AppSimulator = {
+      file: '',
+      batchCount: 0,
+      getTasks,
+      find: (title, parentTitle) =>
+        getTasks().find(
+          (t) =>
+            t.title === title &&
+            (parentTitle === undefined ||
+              state.tasks.entities[t.parentId ?? '']?.title === parentTitle),
+        ),
+      setTask: (id, changes) => {
+        const entities = {
+          ...state.tasks.entities,
+          [id]: { ...state.tasks.entities[id], ...changes },
+        };
+        state = { ...state, tasks: { ...state.tasks, entities } };
+      },
+      importFile: () => mdToSp(app.file, CONFIG.projectId),
+      exportFile: () => spToMd(CONFIG),
+    };
+
+    jest.mocked(readTasksFile).mockImplementation(async () => app.file);
+    jest.mocked(writeTasksFile).mockImplementation(async (_path, content) => {
+      app.file = content;
+    });
+    // Mirrors PluginBridgeService.batchUpdateForProject
+    const batchUpdateForProject = async (request: BatchUpdateRequest): Promise<unknown> => {
+      const createdTaskIds: Record<string, string> = {};
+      request.operations.forEach((op) => {
+        if (op.type === 'create') {
+          createdTaskIds[op.tempId] = `id${nextId++}`;
+        }
+      });
+      app.batchCount++;
+      state = reducer(state, {
+        type: '[Task Shared] batchUpdateForProject',
+        ...request,
+        createdTaskIds,
+        createdTaskTimestamp: 1,
+      });
+      return { success: true, createdTaskIds: { ...createdTaskIds } };
+    };
+    Object.assign(PluginAPI, {
+      getTasks: async () => getTasks(),
+      getAllProjects: async () => Object.values(state.projects.entities),
+      batchUpdateForProject,
+    });
+    return app;
+  };
+};

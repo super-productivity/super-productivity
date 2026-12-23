@@ -1,5 +1,6 @@
 import { parseMarkdownWithHeader } from './markdown-parser';
 import { generateTaskOperations } from './generate-task-operations';
+import { runOperations } from './run-operations';
 // import { Task } from '@super-productivity/plugin-api';
 
 /**
@@ -56,20 +57,7 @@ export const mdToSp = async (
         operations,
       );
 
-      const result = await PluginAPI.batchUpdateForProject({
-        projectId,
-        operations,
-      });
-
-      // Handle batch operation errors
-      if (!result.success && result.errors && result.errors.length > 0) {
-        const errorSummary = result.errors
-          .map((e) => `Op ${e.operationIndex}: ${e.message}`)
-          .slice(0, 3)
-          .join('; ');
-
-        throw new Error(`Batch operations failed: ${errorSummary}`);
-      }
+      await runOperations(projectId, operations, projectTasks);
 
       console.log('[sync-md] Sync operations completed successfully');
     }
