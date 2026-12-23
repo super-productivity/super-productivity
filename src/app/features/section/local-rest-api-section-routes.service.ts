@@ -50,6 +50,42 @@ const UPDATE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The most ids that can stay where they are when `current` is brought to the
+ * order of `target`: a longest run of ids both lists have in the same order.
+ * Moving one task in a long list is then one op, in both directions.
+ */
+const getUnmovedIds = (
+  current: readonly string[],
+  target: readonly string[],
+): Set<string> => {
+  const targetIndex = new Map(target.map((id, index) => [id, index]));
+  // Per id, the longest run that ends with it.
+  const runs: { id: string; index: number; length: number; previous: number }[] = [];
+  let best = -1;
+  for (const id of current) {
+    const index = targetIndex.get(id);
+    if (index === undefined) {
+      continue;
+    }
+    let previous = -1;
+    runs.forEach((run, i) => {
+      if (run.index < index && run.length > (runs[previous]?.length ?? 0)) {
+        previous = i;
+      }
+    });
+    runs.push({ id, index, length: (runs[previous]?.length ?? 0) + 1, previous });
+    if (runs[runs.length - 1].length > (runs[best]?.length ?? 0)) {
+      best = runs.length - 1;
+    }
+  }
+  const unmoved = new Set<string>();
+  for (let i = best; i >= 0; i = runs[i].previous) {
+    unmoved.add(runs[i].id);
+  }
+  return unmoved;
+};
+
+/**
  * Local REST API routes under `/sections`: group and order the tasks of Today
  * or of a project. Like the app, no other context has sections.
  */
@@ -269,7 +305,7 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
 
   /**
    * Brings the section to `taskIds` with the ops of drag and drop, one per task
-   * that is not in place yet. Not as one `updateSection` with the whole array:
+   * that has to move. Not as one `updateSection` with the whole array:
    * sync merges placements of different tasks, but of two whole arrays it keeps
    * one and drops what the other device did.
    */
@@ -296,20 +332,16 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
     }
 
     const sectionOf = await this._getSectionIdByTaskId(contextId);
-    let current = section.taskIds.filter((taskId) => wanted.has(taskId));
+    const unmoved = getUnmovedIds(section.taskIds, taskIds);
     taskIds.forEach((taskId, index) => {
-      if (current[index] === taskId) {
-        return;
+      if (!unmoved.has(taskId)) {
+        this._sectionService.addTaskToSection(
+          sectionId,
+          taskId,
+          taskIds[index - 1] ?? null,
+          sectionOf.get(taskId) ?? null,
+        );
       }
-      const afterTaskId = taskIds[index - 1] ?? null;
-      this._sectionService.addTaskToSection(
-        sectionId,
-        taskId,
-        afterTaskId,
-        sectionOf.get(taskId) ?? null,
-      );
-      current = current.filter((id) => id !== taskId);
-      current.splice(index, 0, taskId);
     });
   }
 

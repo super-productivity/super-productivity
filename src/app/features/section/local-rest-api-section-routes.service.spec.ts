@@ -285,6 +285,35 @@ describe('LocalRestApiSectionRoutesService', () => {
       });
     });
 
+    it('moves one task in a long section with one action, up or down', async () => {
+      const move = async (taskIds: string[]): Promise<void> => {
+        actions = [];
+        const response = await handle(request('PATCH', '/sections/s1', { taskIds }));
+        expect(data<Section>(response).taskIds).toEqual(taskIds);
+        expect(actionTypes()).toEqual([addTaskToSection.type]);
+      };
+      await handle(
+        request('PATCH', '/sections/s1', { taskIds: ['t1', 't2', 't3', 't4', 't5'] }),
+      );
+      await move(['t2', 't3', 't4', 't5', 't1']);
+      await move(['t1', 't2', 't3', 't4', 't5']);
+      await move(['t1', 't2', 't4', 't5', 't3']);
+      await move(['t1', 't5', 't2', 't4', 't3']);
+    });
+
+    it('reaches every order of a section', async () => {
+      const permute = (ids: string[]): string[][] =>
+        ids.length < 2
+          ? [ids]
+          : ids.flatMap((id) =>
+              permute(ids.filter((other) => other !== id)).map((rest) => [id, ...rest]),
+            );
+      for (const taskIds of permute(['t1', 't2', 't3', 't4'])) {
+        const response = await handle(request('PATCH', '/sections/s1', { taskIds }));
+        expect(data<Section>(response).taskIds).toEqual(taskIds);
+      }
+    });
+
     it('writes one action for one added task', async () => {
       await handle(request('PATCH', '/sections/s1', { taskIds: ['t1', 't4', 't2'] }));
       expect(actions).toEqual([

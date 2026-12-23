@@ -99,6 +99,7 @@ import { handleIosBackground } from './app/features/ios/handle-ios-background';
 import { scrollToTopOnStatusTap } from './app/features/ios/scroll-to-top-on-status-tap';
 import { TaskService } from './app/features/tasks/task.service';
 import { LOCAL_REST_API_FEATURE_ROUTES } from './app/core/electron/local-rest-api-feature-routes';
+import { LocalRestApiRequestPayload } from '../electron/shared-with-frontend/local-rest-api.model';
 import { LocalRestApiTaskRoutesService } from './app/features/tasks/local-rest-api-task-routes.service';
 import { LocalRestApiFocusRoutesService } from './app/features/focus-mode/local-rest-api-focus-routes.service';
 import { LocalRestApiTaskRepeatCfgRoutesService } from './app/features/task-repeat-cfg/local-rest-api-task-repeat-cfg-routes.service';
@@ -467,6 +468,14 @@ bootstrapApplication(AppComponent, {
         },
         flushPendingWrites: () =>
           appRef.injector.get(OperationWriteFlushService).flushPendingWrites(),
+        // The renderer's side of the Local REST API, which only Electron calls.
+        handleLocalRestApiRequest: async (request: LocalRestApiRequestPayload) => {
+          for (const routes of appRef.injector.get(LOCAL_REST_API_FEATURE_ROUTES)) {
+            const response = await routes.handle(request);
+            if (response) return response;
+          }
+          return undefined;
+        },
         compact: async () => {
           const { OperationLogCompactionService } =
             await import('./app/op-log/persistence/operation-log-compaction.service');
