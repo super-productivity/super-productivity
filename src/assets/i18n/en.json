@@ -3193,6 +3193,7 @@
     "TASKS": {
       "DEFAULT_PROJECT": "Default project to use for tasks if none is specified",
       "IS_AUTO_ADD_WORKED_ON_TO_TODAY": "Automatically add worked-on tasks to today",
+      "IS_OVERDUE_BY_DEADLINE_ONLY": "Only mark tasks overdue if their deadline has passed",
       "IS_AUTO_MARK_PARENT_AS_DONE": "Automatically mark parent task as completed when all subtasks are completed",
       "IS_CONFIRM_BEFORE_DELETE": "Confirm before deleting tasks",
       "IS_MARKDOWN_FORMATTING_IN_NOTES_ENABLED": "Enable Markdown formatting in task notes",

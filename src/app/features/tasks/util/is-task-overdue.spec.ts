@@ -1,5 +1,6 @@
 import {
   getLogicalTodayStartMs,
+  isTaskDeadlineMissed,
   isTaskOverdue,
   isTaskOverdueByThreshold,
 } from './is-task-overdue';
@@ -110,5 +111,44 @@ describe('isTaskOverdue', () => {
         );
       });
     });
+  });
+});
+
+describe('isTaskDeadlineMissed', () => {
+  const TODAY_STR = '2026-03-15';
+  const TODAY_START_MS = new Date(2026, 2, 15).getTime();
+
+  it('is true only when the deadline is before today', () => {
+    expect(
+      isTaskDeadlineMissed(
+        createTask({ deadlineDay: '2026-03-14' }),
+        TODAY_STR,
+        TODAY_START_MS,
+      ),
+    ).toBe(true);
+    expect(
+      isTaskDeadlineMissed(
+        createTask({ deadlineDay: TODAY_STR }),
+        TODAY_STR,
+        TODAY_START_MS,
+      ),
+    ).toBe(false);
+  });
+
+  it('uses the logical start of today for time-specific deadlines', () => {
+    expect(
+      isTaskDeadlineMissed(
+        createTask({ deadlineWithTime: TODAY_START_MS - 1 }),
+        TODAY_STR,
+        TODAY_START_MS,
+      ),
+    ).toBe(true);
+    expect(
+      isTaskDeadlineMissed(
+        createTask({ deadlineWithTime: TODAY_START_MS }),
+        TODAY_STR,
+        TODAY_START_MS,
+      ),
+    ).toBe(false);
   });
 });

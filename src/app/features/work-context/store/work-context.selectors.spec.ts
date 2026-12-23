@@ -1,6 +1,7 @@
 import { TODAY_TAG } from '../../tag/tag.const';
 import { fakeEntityStateFromArray } from '../../../util/fake-entity-state-from-array';
 import {
+  computeOrderedTaskIdsForToday,
   selectActiveWorkContext,
   selectStartableTasksForActiveContext,
   selectTimelineTasks,
@@ -17,13 +18,79 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 /**
  * Tests for work-context selectors.
  *
- * IMPORTANT: TODAY_TAG is a "virtual tag" - membership is determined by task.dueDay,
- * NOT by task.tagIds. TODAY_TAG.taskIds only stores ordering.
+ * IMPORTANT: TODAY_TAG is a "virtual tag" - membership is derived from planned
+ * dates, NOT by task.tagIds. TODAY_TAG.taskIds only stores ordering.
  * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
 describe('workContext selectors', () => {
   // Get today's date string for tests
   const todayStr = getDbDateStr();
+  const yesterdayStr = getDbDateStr(new Date(Date.now() - 86400000));
+
+  describe('computeOrderedTaskIdsForToday with deadline-only overdue', () => {
+    it('keeps unfinished earlier-day plans without missed deadlines in Today without changing their dates', () => {
+      const yesterdayAtNoon = new Date(`${yesterdayStr}T12:00:00`).getTime();
+      const tasks = {
+        pastDay: {
+          id: 'pastDay',
+          dueDay: yesterdayStr,
+          deadlineDay: todayStr,
+          isDone: false,
+          subTaskIds: [],
+        },
+        pastTime: {
+          id: 'pastTime',
+          dueWithTime: yesterdayAtNoon,
+          isDone: false,
+          subTaskIds: [],
+        },
+        missedDeadline: {
+          id: 'missedDeadline',
+          dueDay: yesterdayStr,
+          deadlineDay: yesterdayStr,
+          isDone: false,
+          subTaskIds: [],
+        },
+        completed: {
+          id: 'completed',
+          dueDay: yesterdayStr,
+          isDone: true,
+          subTaskIds: [],
+        },
+        today: {
+          id: 'today',
+          dueDay: todayStr,
+          isDone: false,
+          subTaskIds: [],
+        },
+      };
+
+      const result = computeOrderedTaskIdsForToday(
+        { taskIds: ['pastDay', 'pastTime', 'today'] },
+        tasks,
+        todayStr,
+        0,
+        true,
+      );
+
+      expect(result).toEqual(['pastDay', 'pastTime', 'today']);
+      expect(tasks.pastDay.dueDay).toBe(yesterdayStr);
+      expect(tasks.pastTime.dueWithTime).toBe(yesterdayAtNoon);
+    });
+
+    it('keeps the existing exact-day membership when deadline-only overdue is off', () => {
+      const result = computeOrderedTaskIdsForToday(
+        { taskIds: ['pastDay', 'today'] },
+        {
+          pastDay: { id: 'pastDay', dueDay: yesterdayStr, isDone: false },
+          today: { id: 'today', dueDay: todayStr, isDone: false },
+        },
+        todayStr,
+      );
+
+      expect(result).toEqual(['today']);
+    });
+  });
 
   describe('selectUndoneTaskIdsForActiveContext', () => {
     const idsFor = (isMiddleDone: boolean): string[] => {
@@ -62,6 +129,7 @@ describe('workContext selectors', () => {
         [],
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(
         jasmine.objectContaining({
@@ -131,10 +199,33 @@ describe('workContext selectors', () => {
         [],
         todayStr,
         0,
+        false,
       );
 
       // Should filter out task3 (stale) and auto-add task2 (missing from order)
       expect(result.taskIds).toEqual(['task1', 'task2']);
+    });
+
+    it('includes an unfinished earlier-day plan when deadline-only overdue is enabled', () => {
+      const task = {
+        id: 'pastPlan',
+        tagIds: [],
+        dueDay: yesterdayStr,
+        isDone: false,
+        subTaskIds: [],
+      } as Partial<TaskCopy> as TaskCopy;
+      const result = selectActiveWorkContext.projector(
+        { activeId: TODAY_TAG.id, activeType: WorkContextType.TAG } as any,
+        fakeEntityStateFromArray([]),
+        fakeEntityStateFromArray([TODAY_TAG]),
+        fakeEntityStateFromArray([task]).entities,
+        [],
+        todayStr,
+        0,
+        true,
+      );
+
+      expect(result.taskIds).toEqual(['pastPlan']);
     });
 
     describe('with startOfNextDayDiff offset', () => {
@@ -166,6 +257,7 @@ describe('workContext selectors', () => {
           [],
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
 
         expect(result.taskIds).toEqual(['task1']);
@@ -216,6 +308,7 @@ describe('workContext selectors', () => {
           [],
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
 
         // task-not-today excluded (5 AM - 4h = 1 AM Feb 16 != Feb 15)
@@ -239,6 +332,7 @@ describe('workContext selectors', () => {
         [],
         todayStr,
         0,
+        false,
       );
 
       expect(result.taskIds).toEqual(['active']);
@@ -261,6 +355,7 @@ describe('workContext selectors', () => {
         [],
         todayStr,
         0,
+        false,
       );
 
       expect(result.icon).toBe('rocket');
@@ -282,6 +377,7 @@ describe('workContext selectors', () => {
         [],
         todayStr,
         0,
+        false,
       );
 
       expect(result.icon).toBeNull();
@@ -534,6 +630,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual([]);
     });
@@ -566,8 +663,37 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1', 'task2']);
+    });
+
+    it('includes unfinished earlier-day plans without missed deadlines when enabled', () => {
+      const earlierPlan = {
+        id: 'earlierPlan',
+        dueDay: yesterdayStr,
+        isDone: false,
+        subTaskIds: [],
+      } as Partial<TaskCopy> as TaskCopy;
+      const missedDeadline = {
+        id: 'missedDeadline',
+        dueDay: yesterdayStr,
+        deadlineDay: yesterdayStr,
+        isDone: false,
+        subTaskIds: [],
+      } as Partial<TaskCopy> as TaskCopy;
+      const tagState = fakeEntityStateFromArray([TODAY_TAG]);
+      const taskState = fakeEntityStateFromArray([earlierPlan, missedDeadline]) as any;
+
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+        true,
+      );
+
+      expect(result).toEqual(['earlierPlan']);
     });
 
     it('should filter out stale taskIds (tasks that no longer have dueDay === today)', () => {
@@ -597,6 +723,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1']);
     });
@@ -628,6 +755,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1', 'task2']);
     });
@@ -660,6 +788,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['parent']); // subtask excluded - shown nested under parent
     });
@@ -692,6 +821,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['subtask1']); // subtask included as top-level item
     });
@@ -718,6 +848,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1']); // deleted tasks filtered out
     });
@@ -749,6 +880,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['active-task']); // archived task ID filtered out
     });
@@ -781,6 +913,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1']); // Should be included via dueWithTime fallback
     });
@@ -813,6 +946,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1']); // dueWithTime takes priority - task IS in today
     });
@@ -845,6 +979,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual([]); // Should NOT be included
     });
@@ -877,6 +1012,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1']); // Should be included via dueWithTime (no duplicates)
     });
@@ -918,6 +1054,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       expect(result).toEqual(['task1', 'task2']); // Both included, task2 appended
     });
@@ -955,6 +1092,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       // dueWithTime takes priority - task IS in today (despite stale dueDay)
       expect(result).toEqual(['task1']);
@@ -994,6 +1132,7 @@ describe('workContext selectors', () => {
         taskState.entities,
         todayStr,
         0,
+        false,
       );
       // Task should NOT appear in today (dueWithTime is for tomorrow)
       expect(result).toEqual([]);
@@ -1025,6 +1164,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual(['task1']);
       });
@@ -1050,6 +1190,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual([]);
       });
@@ -1075,6 +1216,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual([]);
       });
@@ -1101,6 +1243,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual([]);
       });
@@ -1127,6 +1270,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual(['task1']);
       });
@@ -1149,6 +1293,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         expect(result).toEqual(['task1']);
       });
@@ -1198,6 +1343,7 @@ describe('workContext selectors', () => {
           taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
+          false,
         );
         // task-offset-out excluded, the other two included in stored order
         expect(result).toEqual(['task-dueday', 'task-offset-ok']);

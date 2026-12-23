@@ -20,6 +20,13 @@ export const TASKS_SETTINGS_FORM_CFG: ConfigFormSection<TasksConfig> = {
       },
     },
     {
+      key: 'isOverdueByDeadlineOnly',
+      type: 'checkbox',
+      templateOptions: {
+        label: T.GCF.TASKS.IS_OVERDUE_BY_DEADLINE_ONLY,
+      },
+    },
+    {
       key: 'isAutoMarkParentAsDone',
       type: 'checkbox',
       templateOptions: {

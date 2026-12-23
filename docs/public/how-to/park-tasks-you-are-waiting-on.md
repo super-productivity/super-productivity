@@ -43,7 +43,8 @@ Its view lists every parked task from every project.
 - **Unblocked:** remove the `waiting` tag and work on it.
 - **No longer needed:** delete it or mark it done.
 
-A parked task that you leave alone past its day moves to **From previous days**, below the main list in Today.
+By default, a parked task left past its day moves to **From previous days** in Today.
+The [Today explanation](../explanation/your-first-week.md#today-the-planner-and-the-schedule-are-views-by-date) describes the deadline setting that changes this behavior.
 
 ## Check the result
 
