@@ -21,6 +21,7 @@ import { Log } from '../../../core/log';
 import { DateService } from '../../../core/date/date.service';
 import { ContextMenuComponent } from '../../../ui/context-menu/context-menu.component';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 import { TaskRepeatCfg } from '../task-repeat-cfg.model';
 import { TaskRepeatCfgService } from '../task-repeat-cfg.service';
 import { TaskRepeatCfgWriteService } from '../task-repeat-cfg-write.service';
@@ -60,6 +61,7 @@ import { formatMonthDay } from '../../../util/format-month-day.util';
     MatTooltip,
     TranslatePipe,
     SelectOptionRowComponent,
+    ProjectTitlePipe,
     MenuTouchFixDirective,
   ],
 })

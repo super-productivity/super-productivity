@@ -354,5 +354,25 @@ describe('RepeatCfgContextMenuComponent', () => {
         'p2',
       );
     }));
+
+    it('translates the default Inbox project title via ProjectTitlePipe', fakeAsync(() => {
+      TestBed.inject(TranslateService).setTranslation(
+        'en',
+        { G: { INBOX_PROJECT_TITLE: 'Eingang' } },
+        true,
+      );
+      projectsSignal.set([project('INBOX_PROJECT', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: 'p2' });
+      openMenu();
+
+      clickMenuItem('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const submenuItems = Array.from(
+        panels[panels.length - 1].querySelectorAll('[mat-menu-item]'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      expect(submenuItems).toEqual(['Eingang']);
+    }));
   });
 });

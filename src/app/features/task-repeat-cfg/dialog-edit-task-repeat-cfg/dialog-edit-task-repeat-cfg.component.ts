@@ -88,6 +88,7 @@ import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 import { getNextCreatedOccurrence } from '../store/get-next-created-occurrence.util';
 import { getNewestPossibleDueDate } from '../store/get-newest-possible-due-date.util';
 import { SCHEDULE_AFFECTING_FIELDS } from '../store/schedule-affecting-fields.const';
@@ -216,6 +217,7 @@ interface RuleSummary {
     MatOption,
     MatSelectTrigger,
     SelectOptionRowComponent,
+    ProjectTitlePipe,
     RepeatTaskHeatmapComponent,
     CollapsibleComponent,
   ],

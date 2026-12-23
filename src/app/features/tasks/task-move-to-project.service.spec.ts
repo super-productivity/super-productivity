@@ -100,6 +100,20 @@ describe('TaskMoveToProjectService', () => {
     expect(taskService.moveToProject).toHaveBeenCalledWith(t, 'p2');
   });
 
+  it('does not move the passed task when no live instances remain', async () => {
+    const t = task({ repeatCfgId: 'cfg' });
+    repeatCfgService.getTaskRepeatCfgByIdAllowUndefined$.and.returnValue(
+      of({ id: 'cfg', projectId: 'p1' } as TaskRepeatCfg),
+    );
+    taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+
+    expect(await service.moveToProject(t, 'p2')).toBeTrue();
+    expect(repeatCfgService.updateTaskRepeatCfg).toHaveBeenCalledOnceWith('cfg', {
+      projectId: 'p2',
+    });
+    expect(taskService.moveToProject).not.toHaveBeenCalled();
+  });
+
   it('moves every instance after confirmation and skips on cancel', async () => {
     const t1 = task({ id: 'a', repeatCfgId: 'cfg' });
     const t2 = task({ id: 'b', repeatCfgId: 'cfg' });

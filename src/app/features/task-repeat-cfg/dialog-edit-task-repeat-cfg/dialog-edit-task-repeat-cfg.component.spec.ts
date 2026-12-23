@@ -2238,5 +2238,37 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       expect(mockTaskMoveToProjectService.moveRepeatCfgToProject).not.toHaveBeenCalled();
       expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
     });
+
+    it('translates the default Inbox project title in the trigger and options', async () => {
+      const fixture = await setupTestBed(
+        { repeatCfg: { ...dailyRepeatCfg, projectId: 'INBOX_PROJECT' } },
+        undefined,
+        true,
+      );
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', { G: { INBOX_PROJECT_TITLE: 'Eingang' } }, true);
+      translate.use('en');
+      mockProjectsSignal.set([project('INBOX_PROJECT', 'Inbox'), project('p2', 'Work')]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expandOptions(fixture);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const loader = TestbedHarnessEnvironment.loader(fixture);
+      const selects = await loader.getAllHarnesses(MatSelectHarness);
+      let projectSelect: MatSelectHarness | undefined;
+      for (const select of selects) {
+        if ((await select.getValueText()) === 'Eingang') {
+          projectSelect = select;
+          break;
+        }
+      }
+      expect(projectSelect).toBeDefined();
+      await projectSelect!.open();
+      const options = await projectSelect!.getOptions();
+      const optionTexts = await Promise.all(options.map((o) => o.getText()));
+      expect(optionTexts).toEqual(['Eingang', 'Work']);
+    });
   });
 });

@@ -80,7 +80,7 @@
         (click)="moveToProject(project.id)"
       >
         <select-option-row
-          [title]="project.title"
+          [title]="project | projectTitle"
           [icon]="project.icon"
           [defaultIcon]="DEFAULT_PROJECT_ICON"
           [color]="project.theme?.primary"

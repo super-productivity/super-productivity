@@ -132,12 +132,12 @@
                 (selectionChange)="onProjectChange($event.value)"
               >
                 @if (selectedProject(); as project) {
-                  <mat-select-trigger>{{ project.title }}</mat-select-trigger>
+                  <mat-select-trigger>{{ project | projectTitle }}</mat-select-trigger>
                 }
                 @for (project of projects(); track project.id) {
                   <mat-option [value]="project.id">
                     <select-option-row
-                      [title]="project.title"
+                      [title]="project | projectTitle"
                       [icon]="project.icon"
                       [defaultIcon]="DEFAULT_PROJECT_ICON"
                       [color]="project.theme?.primary"

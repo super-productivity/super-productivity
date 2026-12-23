@@ -85,7 +85,6 @@ export class TaskMoveToProjectService {
       targetProject,
       projectId,
       opts,
-      task,
     );
   }
 
@@ -144,7 +143,6 @@ export class TaskMoveToProjectService {
     targetProject: Project | undefined,
     projectId: string,
     opts: { isSkipConfirm?: boolean },
-    fallbackTask?: TaskWithSubTasks,
   ): Promise<boolean> {
     const totalInstances =
       nonArchiveInstancesWithSubTasks.length + archiveInstances.length;
@@ -170,15 +168,11 @@ export class TaskMoveToProjectService {
     }
 
     this._taskRepeatCfgService.updateTaskRepeatCfg(repeatCfg.id, { projectId });
-    if (nonArchiveInstancesWithSubTasks.length > 0) {
-      nonArchiveInstancesWithSubTasks.forEach((instance) => {
-        if (instance.projectId !== projectId) {
-          this._taskService.moveToProject(instance, projectId);
-        }
-      });
-    } else if (fallbackTask && fallbackTask.projectId !== projectId) {
-      this._taskService.moveToProject(fallbackTask, projectId);
-    }
+    nonArchiveInstancesWithSubTasks.forEach((instance) => {
+      if (instance.projectId !== projectId) {
+        this._taskService.moveToProject(instance, projectId);
+      }
+    });
 
     const archiveUpdates: Update<TaskCopy>[] = [];
     archiveInstances.forEach((archiveTask) => {
