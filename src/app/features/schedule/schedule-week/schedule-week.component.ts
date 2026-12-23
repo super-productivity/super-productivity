@@ -134,7 +134,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   openDay = output<string>();
   daysToShow = input<string[]>([]);
   workStartEnd = input<{ workStartRow: number; workEndRow: number } | null>(null);
-  currentTimeRow = input<number | null>(null);
+  // CSS grid rows start at 1, but the rounded current time is 0 just after midnight.
+  currentTimeRow = input<number | null, number | null>(null, {
+    transform: (row) => (row === null ? null : Math.max(1, row)),
+  });
   todayDateStr = input<string | undefined>(undefined);
   todayColIndex = computed(() => {
     const today = this.todayDateStr();
