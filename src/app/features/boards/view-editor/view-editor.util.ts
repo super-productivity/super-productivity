@@ -15,7 +15,7 @@ import {
 } from '../boards.util';
 import { deepEqual } from '@sp/sync-core';
 import { T } from '../../../t.const';
-import { TASK_DATE_RULES } from '../../tasks/task-criteria/task-criteria.model';
+import { TASK_PLANNED_DATE_RULES } from '../../tasks/task-criteria/task-criteria.model';
 
 /**
  * The view editor's rules: which a stored panel has set, what adding or
@@ -125,8 +125,8 @@ const without = <K extends keyof BoardPanelCfg>(
   return out;
 };
 
-const isKnownDateRule = (value: string): boolean =>
-  (TASK_DATE_RULES as readonly string[]).includes(value);
+const isKnownPlannedDateRule = (value: string): boolean =>
+  (TASK_PLANNED_DATE_RULES as readonly string[]).includes(value);
 
 /** What every rule has. */
 interface RuleDefBase {
@@ -232,6 +232,10 @@ const VIEW_RULES: {
     options: [
       { value: PLANNED_HAS_DATE, label: T.F.BOARDS.EDITOR.PLANNED_HAS_DATE },
       { value: PLANNED_NO_DATE, label: T.F.BOARDS.EDITOR.PLANNED_NO_DATE },
+      {
+        value: 'todayOrOverdueOrUnscheduled',
+        label: T.F.BOARDS.FORM.DUE_STATE_TODAY_OR_OVERDUE_OR_UNSCHEDULED,
+      },
       ...DATE_RULE_OPTIONS,
     ],
     added: 'today',
@@ -410,7 +414,7 @@ export const getPlannedDateChoice = (panel: BoardPanelCfg): string | null => {
   if (isSetString(panel.dueState) && !hasStaleDueState(panel)) {
     const dueState = panel.dueState as string;
     if (dueState === 'none') return PLANNED_NO_DATE;
-    return isKnownDateRule(dueState) ? dueState : OTHER_VALUE;
+    return isKnownPlannedDateRule(dueState) ? dueState : OTHER_VALUE;
   }
   switch (panel.scheduledState) {
     case BoardPanelCfgScheduledState.Scheduled:
@@ -428,7 +432,8 @@ export const getPlannedDateChoice = (panel: BoardPanelCfg): string | null => {
 /**
  * Writes the planned-date select (only called when the user changes it):
  * "Has a date" and "No date" are scheduled states without a date rule; a date
- * rule is `dueState` (normalize adds the "scheduled" it implies).
+ * rule is `dueState` (normalize adds "scheduled" when it requires a date;
+ * the rule including unscheduled tasks must explicitly store "All").
  */
 export const withPlannedDateChoice = (
   panel: BoardPanelCfg,
@@ -449,7 +454,14 @@ export const withPlannedDateChoice = (
       scheduledState: BoardPanelCfgScheduledState.NotScheduled,
     };
   }
-  if (choice && isKnownDateRule(choice)) {
+  if (choice === 'todayOrOverdueOrUnscheduled') {
+    return {
+      ...panel,
+      dueState: choice,
+      scheduledState: BoardPanelCfgScheduledState.All,
+    };
+  }
+  if (choice && isKnownPlannedDateRule(choice)) {
     return { ...panel, dueState: choice };
   }
   return withoutRule(panel, 'plannedDate');

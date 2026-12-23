@@ -9,9 +9,11 @@ import {
 import { TaskCopy, TaskPriority } from '../tasks/task.model';
 import {
   TASK_DATE_RULES,
+  TASK_PLANNED_DATE_RULES,
   TaskCriteria,
   TaskCriteriaCtx,
   TaskDateRule,
+  TaskPlannedDateRule,
 } from '../tasks/task-criteria/task-criteria.model';
 import { matchesTaskCriteria, TaskSortKey } from '../tasks/task-criteria/task-criteria';
 import { DEFAULT_BOARD_CFG, DEFAULT_PANEL_CFG } from './boards.const';
@@ -169,17 +171,28 @@ export const isPanelUntagged = (
 ): boolean => panel.isUntagged === true && !panel.includedTagIds?.length;
 
 /**
- * Whether the panel's planned-date rule is stale: released clients don't know
- * `dueState` and their board form can set "not scheduled" next to it (this
- * client stores "scheduled" with a date rule). Their later edit wins, as they
- * show it. ("All" next to a date rule is left alone: it doesn't contradict
- * the rule, the date rule keeps applying here and a save stores "scheduled".)
+ * Whether the panel's planned-date rule is stale: released clients that don't
+ * know `dueState` can set "not scheduled" next to it (this client stores
+ * "scheduled" with a date rule requiring a date). Their later edit wins, as
+ * they show it. ("All" next to a rule requiring a date doesn't contradict
+ * that rule: the rule keeps applying here and a save stores "scheduled".)
+ * The rule including unscheduled tasks stores "All", so either narrower
+ * scheduled state is an edit on a client that doesn't know the rule.
  */
 export const hasStaleDueState = (
   panel: Pick<BoardPanelCfg, 'dueState' | 'scheduledState'>,
-): boolean =>
-  panel.scheduledState === BoardPanelCfgScheduledState.NotScheduled &&
-  isScheduledDateRule(parseDateRule(panel.dueState));
+): boolean => {
+  if (panel.dueState === 'todayOrOverdueOrUnscheduled') {
+    return (
+      panel.scheduledState === BoardPanelCfgScheduledState.Scheduled ||
+      panel.scheduledState === BoardPanelCfgScheduledState.NotScheduled
+    );
+  }
+  return (
+    panel.scheduledState === BoardPanelCfgScheduledState.NotScheduled &&
+    isScheduledDateRule(parseDateRule(panel.dueState))
+  );
+};
 
 /**
  * The panel without the rules a released client's edit made stale (see
@@ -200,8 +213,8 @@ const withoutStaleRules = (panel: BoardPanelCfg): BoardPanelCfg => {
 /**
  * Turns the board editor's model into what is stored: the form's sort select
  * becomes `sortBy`/`sortKey`, an untagged column drops its (hidden) tag lists,
- * a date rule implies "scheduled", and Formly's nulls are dropped, so no op
- * carries them to released clients.
+ * a rule requiring a date implies "scheduled", and Formly's nulls are dropped,
+ * so no op carries them to released clients.
  */
 export const normalizeBoardForSave = (board: BoardCfg): BoardCfg =>
   withDueStateImpliesScheduled({
@@ -222,9 +235,11 @@ export const normalizeBoardForSave = (board: BoardCfg): BoardCfg =>
   });
 
 /**
- * A due rule implies "scheduled". The form hides the scheduled-state field
- * while a due rule is set, so this stores the matching value: released clients
- * that don't know `dueState` then still show only scheduled tasks there.
+ * A due rule requiring a date implies "scheduled". This stores the matching
+ * state: released clients that don't know `dueState` still show only
+ * scheduled tasks there.
+ * The planned-date-only rule including unscheduled tasks is not in
+ * `TASK_DATE_RULES`: it keeps the "All" fallback written by the editor.
  */
 export const withDueStateImpliesScheduled = (board: BoardCfg): BoardCfg => ({
   ...board,
@@ -239,6 +254,13 @@ export const withDueStateImpliesScheduled = (board: BoardCfg): BoardCfg => ({
 const parseDateRule = (value: string | undefined): TaskDateRule | undefined =>
   value && (TASK_DATE_RULES as readonly string[]).includes(value)
     ? (value as TaskDateRule)
+    : undefined;
+
+const parsePlannedDateRule = (
+  value: string | undefined,
+): TaskPlannedDateRule | undefined =>
+  value && (TASK_PLANNED_DATE_RULES as readonly string[]).includes(value)
+    ? (value as TaskPlannedDateRule)
     : undefined;
 
 const isScheduledDateRule = (rule: TaskDateRule | undefined): boolean =>
@@ -262,11 +284,13 @@ const parsePriorityRule = (
 
 /**
  * A board panel's filters as task criteria. Unknown values (written by a newer
- * client) are left out, so they mean "any". A planned-date rule implies
- * "scheduled", so the scheduled state is only used without one.
+ * client) are left out, so they mean "any". A recognized planned-date rule
+ * decides date membership; the scheduled state is only used without one.
  */
 export const panelToCriteria = (panel: BoardPanelCfg): TaskCriteria => {
-  const plannedDate = hasStaleDueState(panel) ? undefined : parseDateRule(panel.dueState);
+  const plannedDate = hasStaleDueState(panel)
+    ? undefined
+    : parsePlannedDateRule(panel.dueState);
   const criteria: TaskCriteria = {
     includedTagIds: panel.includedTagIds,
     includedTagsMatch: panel.includedTagsMatch === 'any' ? 'any' : 'all',
@@ -472,6 +496,9 @@ export const criteriaToPanelFields = (criteria: TaskCriteria): Partial<BoardPane
     fields.scheduledState = BoardPanelCfgScheduledState.NotScheduled;
   } else if (criteria.plannedDate) {
     fields.dueState = criteria.plannedDate;
+    if (criteria.plannedDate === 'todayOrOverdueOrUnscheduled') {
+      fields.scheduledState = BoardPanelCfgScheduledState.All;
+    }
   }
   if (criteria.deadline) fields.deadlineState = criteria.deadline;
   if (criteria.estimate !== undefined) fields.estimateRule = String(criteria.estimate);
