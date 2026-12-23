@@ -1,8 +1,10 @@
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { TestBed } from '@angular/core/testing';
 import { CapacitorNotificationService } from './capacitor-notification.service';
-import { CapacitorPlatformService } from './capacitor-platform.service';
 import { LocalNotificationsWeb } from '@capacitor/local-notifications/dist/esm/web';
+import de from '../../../assets/i18n/de.json';
+import en from '../../../assets/i18n/en.json';
+import { CapacitorPlatformService } from './capacitor-platform.service';
 
 describe('CapacitorNotificationService', () => {
   let service: CapacitorNotificationService;
@@ -195,6 +197,60 @@ describe('CapacitorNotificationService', () => {
   describe('removeAllListeners', () => {
     it('should not throw when not available', async () => {
       await expectAsync(service.removeAllListeners()).toBeResolved();
+    });
+  });
+
+  describe('registerReminderActions (#9344)', () => {
+    // The plugin proxy answers asynchronously.
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+    let registerSpy: jasmine.Spy;
+    let translate: TranslateService;
+    let nativeService: CapacitorNotificationService;
+
+    const titles = (): string[] =>
+      registerSpy.calls
+        .mostRecent()
+        .args[0].types[0].actions.map((a: { title: string }) => a.title);
+
+    beforeEach(() => {
+      registerSpy = spyOn(
+        LocalNotificationsWeb.prototype,
+        'registerActionTypes',
+      ).and.resolveTo();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideTranslateService(),
+          CapacitorNotificationService,
+          {
+            provide: CapacitorPlatformService,
+            useValue: { capabilities: { scheduledNotifications: true } },
+          },
+        ],
+      });
+      translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', en);
+      translate.setTranslation('de', de);
+      nativeService = TestBed.inject(CapacitorNotificationService);
+    });
+
+    it('names the buttons once the language is loaded, and again when it changes', async () => {
+      await nativeService.registerReminderActions();
+
+      translate.use('en');
+      await settle();
+      expect(titles()).toEqual(['Done', 'Snooze 10m', 'Snooze 60m']);
+
+      translate.use('de');
+      await settle();
+      expect(titles()[0]).toBe('Erledigt');
+      expect(registerSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('registers nothing on a language change before it was asked to', async () => {
+      translate.use('en');
+      await settle();
+      expect(registerSpy).not.toHaveBeenCalled();
     });
   });
 });

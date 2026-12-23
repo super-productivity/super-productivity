@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { of } from 'rxjs';
 import { TaskSchedulingService } from './task-scheduling.service';
 import { TaskService } from './task.service';
 import { DEFAULT_TASK, Task, TaskReminderOptionId } from './task.model';
@@ -19,7 +20,10 @@ describe('TaskSchedulingService', () => {
       providers: [
         TaskSchedulingService,
         provideMockStore(),
-        { provide: TaskService, useValue: {} },
+        {
+          provide: TaskService,
+          useValue: { add: () => task.id, getByIdOnce$: () => of(task) },
+        },
         { provide: GlobalConfigService, useValue: {} },
       ],
     });
@@ -39,6 +43,36 @@ describe('TaskSchedulingService', () => {
           remindAt: DUE - M15_MS,
           isMoveToBacklog: false,
         }),
+      );
+      expect((store.dispatch as jasmine.Spy).calls.mostRecent().args[0]).not.toEqual(
+        jasmine.objectContaining({ isIndirectDateChange: jasmine.anything() }),
+      );
+    });
+
+    it('marks a date the user did not pick', () => {
+      service.scheduleTask(task, DUE, TaskReminderOptionId.m15, false, true);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ dueWithTime: DUE, isIndirectDateChange: true }),
+      );
+    });
+  });
+
+  describe('addAndSchedule', () => {
+    const addAndSchedule = async (additional: Partial<Task>): Promise<unknown> => {
+      await service.addAndSchedule('Task 1', additional, DUE, TaskReminderOptionId.m15);
+      return (store.dispatch as jasmine.Spy).calls.mostRecent().args[0];
+    };
+
+    it('should mark the time of an imported issue as not picked by the user', async () => {
+      expect(await addAndSchedule({ issueId: 'item-1' })).toEqual(
+        jasmine.objectContaining({ dueWithTime: DUE, isIndirectDateChange: true }),
+      );
+    });
+
+    it('should not mark the time of a new task', async () => {
+      expect(await addAndSchedule({})).not.toEqual(
+        jasmine.objectContaining({ isIndirectDateChange: jasmine.anything() }),
       );
     });
   });

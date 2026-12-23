@@ -626,14 +626,10 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
   private _applyDateChanges(taskIds: string[], isNewTask = false): Promise<void> {
     const criteria = this.criteria();
     const ctx = this.criteriaCtx();
-    return this._changes.applyDateChanges(
-      taskIds,
-      (task) => {
-        const changes = this._changesToMatch(task, criteria, ctx);
-        return changes && isNewTask ? withoutBarChoices(changes) : changes;
-      },
-      ctx.startOfNextDayDiffMs,
-    );
+    return this._changes.applyDateChanges(taskIds, (task) => {
+      const changes = this._changesToMatch(task, criteria, ctx);
+      return changes && isNewTask ? withoutBarChoices(changes) : changes;
+    });
   }
 
   editDeadline(task: TaskCopy, ev: MouseEvent): void {

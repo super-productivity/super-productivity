@@ -892,7 +892,7 @@ task-detail-panel .task-title-wrapper.task-title-wrapper {
  * --------------------------------------------------------- */
 
 body.hasBgImage magic-side-nav .nav-sidenav,
-body.hasBgImage right-panel .side,
+body.hasBgImage right-panel .side::before,
 body.hasBgImage > .action-nav-right--teleported {
   background: color-mix(in srgb, var(--sidenav-bg) 55%, var(--surface-1)) !important;
 }
