@@ -485,9 +485,10 @@ planner-day .scheduled-item .time {
   background: none !important;
 }
 
-/* A deadline in the planner has its box inside the row, whose own edges would run
- * along it as a second line. */
-planner-deadline-task {
+/* In the planner, a deadline and what a recurring task will add have their box inside
+ * the row, whose own edges would run along it as a second line. */
+planner-deadline-task,
+planner-repeat-projection {
   border-block: none !important;
 }
 
@@ -499,6 +500,15 @@ planner-day-overdue planner-deadline-task {
  * as wide. */
 work-view .later-today-cal-events.later-today-cal-events {
   padding: 0;
+}
+
+/* These are dimmed on top of a colour that is muted already. Without a fill below
+ * them, that is too pale for small print. */
+planner-calendar-event:not(.isBeingSubmitted),
+planner-deadline-task > div,
+planner-repeat-projection > div,
+.mat-mdc-dialog-actions .bulk-actions-header {
+  opacity: 1 !important;
 }
 
 /* The icon above a time badge is trimmed to make room for it, so the badge
@@ -878,21 +888,110 @@ task-detail-panel .task-title-wrapper.task-title-wrapper {
  * Over a background image
  *
  * The app's own panes let half of the picture through, which is too much
- * behind small text.
+ * behind small text: a picture can be as dark as the text or as bright.
  * --------------------------------------------------------- */
 
 body.hasBgImage magic-side-nav .nav-sidenav,
-body.hasBgImage right-panel .side {
-  background: var(--sidenav-bg) !important;
+body.hasBgImage right-panel .side,
+body.hasBgImage > .action-nav-right--teleported {
+  background: color-mix(in srgb, var(--sidenav-bg) 55%, var(--surface-1)) !important;
+}
+
+body.hasBgImage mobile-bottom-nav .mobile-bottom-nav {
+  background: color-mix(
+    in srgb,
+    var(--lg-mobile-nav-bg) 65%,
+    var(--surface-1)
+  ) !important;
 }
 
 body.hasBgImage magic-side-nav .nav-sidenav.mobile {
   background: var(--sidenav-bg-mobile) !important;
 }
 
-body.hasBgImage .mat-mdc-outlined-button,
-body.hasBgImage main-header button.isActive {
+/* On a pane that takes on the picture's tone, white would hide the brand's tint. */
+body.hasBgImage:not(.isDarkTheme) magic-side-nav {
+  --sidenav-item-active-bg: color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+body.hasBgImage .mat-mdc-outlined-button {
   background-color: var(--card-bg) !important;
+}
+
+/* The running task in the header and the handle of the backlog. */
+body.hasBgImage :is(tracked-task-pill, split) {
+  --bg-lighter: var(--card-bg);
+}
+
+/* What lies right on the picture gets a pane: the title and the buttons of the page,
+ * its times, the titles of groups and calendar events. */
+body.hasBgImage main-header :is(.page-title, .page-title-actions, .action-nav-right),
+body.hasBgImage work-view .status-bar.status-bar,
+body.hasBgImage work-view .collapsible-title::before {
+  border-radius: 999px;
+  background: var(--card-bg);
+}
+
+body.hasBgImage planner-calendar-event {
+  background: var(--card-bg);
+}
+
+body.hasBgImage main-header {
+  --header-title-padding-inline-start: 12px;
+  --header-title-padding-inline-end: var(--s2);
+  --header-title-actions-inset: calc(-1 * var(--s-half));
+  /* The name keeps its room next to the wider padding. */
+  --header-title-text-min: calc(6ch + 20px);
+}
+
+body.hasBgImage work-view .status-bar.status-bar {
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--s-half) var(--s2);
+}
+
+/* Pages with a lot to read lie on one pane. */
+body.hasBgImage :is(daily-summary, metric-page) .page-wrapper,
+body.hasBgImage history .history-column.history-column,
+body.hasBgImage work-view .no-tasks-illu-wrapper.no-tasks-illu-wrapper {
+  border-radius: var(--lg-radius-lg);
+  background: var(--card-bg);
+}
+
+body.hasBgImage :is(daily-summary, metric-page) .page-wrapper {
+  margin: var(--s) var(--s2) var(--s4);
+  padding-bottom: var(--s4);
+}
+
+body.hasBgImage history .history-column.history-column {
+  max-width: 640px;
+  margin-top: var(--s);
+  padding: 1px var(--s2) var(--s4);
+}
+
+body.hasBgImage work-view .no-tasks-illu-wrapper.no-tasks-illu-wrapper {
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--s3);
+}
+
+/* Around the arrow and the title, but not as wide as the row: it is no task. */
+body.hasBgImage work-view .collapsible-header {
+  isolation: isolate;
+}
+
+body.hasBgImage work-view .collapsible-header .collapsible-title {
+  position: relative;
+  flex: 0 1 auto;
+  margin-inline-end: auto;
+}
+
+body.hasBgImage work-view .collapsible-title::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -5px -12px;
+  inset-inline-start: -30px;
 }
 
 /* ---------------------------------------------------------
@@ -1126,6 +1225,19 @@ mention-list,
   --bg-lightest: var(--lg-solid-utility-bg);
 }
 
+/* The app's orange and green have a contrast of 2.2 and 2.8 on white, too little for
+ * small print. These are the tones that Apple uses for "Increase contrast". */
+body:not(.isDarkTheme)
+  :is(schedule-week, schedule-month, config-page, .mat-mdc-dialog-container) {
+  --color-warning: #c55300;
+  --color-success: #008932;
+  --color-danger: #e9152d;
+}
+
+body.isDarkTheme :is(config-page, .mat-mdc-dialog-container) {
+  --color-danger: #ff6165;
+}
+
 datetime-picker .press-enter-msg.press-enter-msg {
   background: var(--lg-tooltip-bg);
   box-shadow: var(--lg-tooltip-shadow);
@@ -1223,6 +1335,12 @@ search-panel .done-toggle.done-toggle {
 /* Notes lie on the side panel, so they are lifted no more than a task is. */
 note {
   --card-shadow: 0 0 0 0.5px var(--lg-hairline), var(--task-shadow);
+}
+
+/* Material's own cards, such as the rows on the page of all recurring tasks. */
+.mat-mdc-card {
+  --mat-card-elevated-container-shape: var(--task-border-radius);
+  --mat-card-outlined-container-shape: var(--task-border-radius);
 }
 
 /* The tables of the daily summary, instead of Material's hard lower edge. */
