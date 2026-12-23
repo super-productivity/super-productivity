@@ -622,7 +622,7 @@ export class TimeBlockSyncEffects {
       tasks
         // A task imported from this calendar has no block of its own.
         .filter((task) => !(task.issueId && task.issueProviderId === ctx.providerId))
-        // Imports from other calendars can have a timed mirror but never an all-day one.
+        // Calendar-event tasks never get an all-day block, so still delete any old timed one.
         .filter((task) => !replacesTimedBlock || this._isCalendarEventTask(task, ctx))
         .forEach(
           (task) => void this._queueTimeBlockOperation(task.id, { type: 'delete', ctx }),
@@ -682,7 +682,10 @@ export class TimeBlockSyncEffects {
   ): Promise<void> {
     // A task created from a calendar event is already on a calendar; writing a
     // task-id-based time block for it duplicates the meeting (#9206, #12524).
+    // Delete instead of returning so any block written before this guard is
+    // cleaned up rather than frozen at an old time.
     if (this._isCalendarEventTask(task, ctx)) {
+      await ctx.definition.timeBlock!.deleteEvent(task.id, ctx.config, ctx.http);
       return;
     }
 
