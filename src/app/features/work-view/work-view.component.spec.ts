@@ -1850,6 +1850,17 @@ describe('WorkViewComponent', () => {
         expect(createdTaskListIds).toContain(listId);
       });
 
+      it(`does not build a collapsed ${listId} group while its panel is open`, async () => {
+        const collapsedGroupIds = signal(['g1']);
+        await renderGrouped(collapsedGroupIds);
+        clickHeader(title);
+        expect(createdTaskListIds).not.toContain(listId);
+
+        collapsedGroupIds.set([]);
+        fixture.detectChanges();
+        expect(createdTaskListIds).toContain(listId);
+      });
+
       it(`still reaches a ${listId} group of a collapsed panel with "expand all"`, async () => {
         const toggleGroupExpansion = await renderGrouped(signal(['g1']));
 
