@@ -233,6 +233,12 @@ export class SelectTaskMinimalComponent
     }
   }
 
+  // A composition (IME) changes the text in input events, whose keydowns
+  // onKeyDown skips, and MentionDirective can hide the list there.
+  onInput(): void {
+    this._wasMentionListShown = this.isMentionListShown();
+  }
+
   onKeyDown(event: KeyboardEvent): void {
     // Not in the Android app: some keyboards there send the Enter that submits
     // while the last word is still underlined (#8791).

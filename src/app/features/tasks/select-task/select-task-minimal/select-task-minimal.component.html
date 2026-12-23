@@ -6,6 +6,7 @@
   [mentionConfig]="(mentionCfg$ | async) ?? {}"
   (listShownChange)="onMentionListShownChange($event)"
   (blur)="onBlur()"
+  (input)="onInput()"
   (keydown)="onKeyDown($event)"
   matInput
   autocomplete="off"

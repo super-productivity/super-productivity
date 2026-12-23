@@ -186,5 +186,25 @@ describe('SelectTaskMinimalComponent', () => {
 
       expect(emitted).toEqual(['#', 'z', 'Escape']);
     });
+
+    it('should close the editor on Escape after composing text no tag matches', () => {
+      const emitted: string[] = [];
+      component.keyPressed.subscribe((ev) => emitted.push(ev.key));
+      component.onMentionListShownChange(true);
+      component.onKeyDown(new KeyboardEvent('keydown', { key: '#' }));
+
+      // An IME composes "zzz": onKeyDown skips the keydown, and MentionDirective
+      // hides the list in the input event that follows.
+      component.onKeyDown(new KeyboardEvent('keydown', { key: 'z', keyCode: 229 }));
+      component.onMentionListShownChange(false);
+      fixture.nativeElement.querySelector('input').dispatchEvent(new Event('input'));
+
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      escape.preventDefault();
+      escape.stopImmediatePropagation();
+      component.onKeyDown(escape);
+
+      expect(emitted).toEqual(['#', 'Escape']);
+    });
   });
 });
