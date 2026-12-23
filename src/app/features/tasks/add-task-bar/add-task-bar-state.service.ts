@@ -234,9 +234,13 @@ export class AddTaskBarStateService {
   }
 
   resetAfterAdd(): void {
-    // Only clear input text and tags, preserve project, date, and estimate
+    // The project and the day stay, for several tasks in a row. The rest belongs to
+    // one task: a time would put the next one into the same slot (#8046).
     this._taskInputState.update((state) => ({
       ...state,
+      time: null,
+      remindOption: null,
+      estimate: null,
       tagIds: [],
       tagIdsFromTxt: [],
       newTagTitles: [],

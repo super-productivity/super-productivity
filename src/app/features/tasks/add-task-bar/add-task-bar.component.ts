@@ -1307,7 +1307,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     if (this._defaultTagIds.length > 0) {
       this.stateService.updateTagIds(this._defaultTagIds);
     }
-    // Reset parser state but don't reset project/date/estimate
+    // Reset parser state but don't reset project/date
     this._parserService.resetPreviousResult();
   }
 
