@@ -654,7 +654,8 @@ mat-icon,
 
 body.isMaterialSymbolsLoaded .mat-icon,
 body.isMaterialSymbolsLoaded mat-icon {
-  visibility: visible;
+  // Not `visible`: that also shows the icons of a hidden button.
+  visibility: inherit;
 }
 
 .mat-icon.mat-icon {

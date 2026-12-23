@@ -1809,7 +1809,6 @@
         "ADD_EXISTING_TASK": "Add existing task \"{{taskTitle}}\"",
         "ADDS_TO_BOTTOM": "Adds to the end of the list",
         "ADDS_TO_TOP": "Adds to the top of the list",
-        "CREATE_NEW_TAGS": "Create new tags",
         "DEADLINE_BUTTON": "Deadline",
         "ESTIMATE_BUTTON": "Estimate",
         "HIDDEN_BY_VIEW": "Hidden by this view",
