@@ -94,6 +94,36 @@ describe('Footer preservation (#4751)', () => {
     expect(file).toBe(original);
   });
 
+  it('does not double line endings of notes in files with Windows line endings', async () => {
+    file = `${TASK_LINE}\r\n`;
+    task = { ...task, notes: 'one\r\ntwo' } as Task;
+
+    await spToMd(CONFIG);
+
+    expect(file).toBe(`${TASK_LINE}\r\n  one\r\n  two`);
+  });
+
+  it('does not grow the file when a title contains a line break', async () => {
+    file = `${TASK_LINE}\n\nFooter\n`;
+    task = { ...task, title: 'Task 1\nmore' } as Task;
+
+    await spToMd(CONFIG);
+    await spToMd(CONFIG);
+
+    expect(file).toBe(`${TASK_LINE} more\n\nFooter\n`);
+  });
+
+  it('keeps an empty checkbox and the text above it in the footer', async () => {
+    const original = `${TASK_LINE}\n\n## Template\nfill in:\n- [ ]\n\nbye\n`;
+    file = original;
+
+    await mdToSp(file, CONFIG.projectId);
+    await spToMd(CONFIG);
+
+    expect(task.notes).toBe('');
+    expect(file).toBe(original);
+  });
+
   it('does not write the file when reading it fails', async () => {
     (readTasksFile as jest.Mock).mockRejectedValue(new Error('EACCES'));
     (writeTasksFile as jest.Mock).mockClear();

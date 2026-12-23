@@ -36,7 +36,8 @@ const findFooterStart = (lines: string[]): number => {
   let lastTaskRow = lines.length - 1;
   while (
     lastTaskRow >= 0 &&
-    !TASK_LINE.test(lines[lastTaskRow]) &&
+    // An empty checkbox is never imported, so it doesn't extend the task list
+    !lines[lastTaskRow].match(TASK_LINE)?.[4].trim() &&
     !UNPARSED_ROW.test(lines[lastTaskRow])
   ) {
     lastTaskRow--;

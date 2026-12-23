@@ -266,6 +266,12 @@ const handleSpChange = (config: LocalUserCfg): void => {
       // Verify sync state after SP change sync
       const verificationResult = await verifySyncState(config);
       logSyncVerification(verificationResult, 'SP to MD sync (SP change)');
+    } catch (error) {
+      console.error('[sync-md] SP to MD sync failed:', error);
+      PluginAPI.showSnack({
+        msg: `Sync.md: Could not update ${config.filePath}. Check permissions.`,
+        type: 'ERROR',
+      });
     } finally {
       // Re-enable file watcher
       console.log('[sync-md] SP to MD sync complete, re-enabling file watcher');

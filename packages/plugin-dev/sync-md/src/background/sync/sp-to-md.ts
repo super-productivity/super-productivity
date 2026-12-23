@@ -55,7 +55,7 @@ export const spToMd = async (config: LocalUserCfg): Promise<void> => {
   const { header, footer } = parseMarkdownWithHeader(existingContent ?? '');
   const content = [header, markdown, footer].filter(Boolean).join('\n');
   const finalContent = /^[^\n]*\r\n/.test(existingContent ?? '')
-    ? content.replace(/\n/g, '\r\n')
+    ? content.replace(/\r?\n/g, '\r\n')
     : content;
 
   // Write to file
@@ -166,7 +166,8 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
 export const formatTask = (task: Task, indent: number = 0): string => {
   const indentStr = ' '.repeat(indent);
   const checkbox = task.isDone ? '[x]' : '[ ]';
-  const title = task.title;
+  // A second title line would be read back as text outside the task
+  const title = task.title.replace(/[\r\n]+/g, ' ');
   const id = task.id ? `<!--${task.id}--> ` : '';
 
   return `${indentStr}- ${checkbox} ${id}${title}`;
