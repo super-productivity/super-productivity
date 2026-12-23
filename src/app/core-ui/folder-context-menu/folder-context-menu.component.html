@@ -35,6 +35,14 @@
     @if (treeKind === MenuTreeKind.TAG) {
       <button
         mat-menu-item
+        (click)="showAllTags()"
+      >
+        <mat-icon>label</mat-icon>
+        <span>{{ T.F.TAG_FOLDER.SHOW_ALL_TAGS | translate }}</span>
+      </button>
+
+      <button
+        mat-menu-item
         (click)="addTag()"
       >
         <mat-icon>add</mat-icon>

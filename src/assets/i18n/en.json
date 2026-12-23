@@ -1844,7 +1844,8 @@
       },
       "TOOLTIP_CREATE": "Create tag folder",
       "ADD_SUBFOLDER": "Add subfolder",
-      "ADD_TAG": "Add tag"
+      "ADD_TAG": "Add tag",
+      "SHOW_ALL_TAGS": "Show all tags"
     },
     "TASK": {
       "ADD_TASK_BAR": {
