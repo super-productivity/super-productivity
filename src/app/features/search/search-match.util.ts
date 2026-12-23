@@ -91,27 +91,40 @@ export interface HighlightSegment {
  * from, so matches found in normalized text map back onto the original.
  */
 const normalizeWithSourceIndex = (text: string): { norm: string; src: number[] } => {
-  if (!NON_ASCII.test(text)) {
-    // Lowercasing ASCII keeps every index: the common case, kept cheap for long
-    // notes.
+  const norm = normalizeSearchText(text);
+  if (norm.length === text.length) {
     return {
-      norm: text.toLowerCase(),
+      norm,
       src: Array.from({ length: text.length }, (_, i) => i),
     };
   }
-  let norm = '';
+  let mapped = '';
   const src: number[] = [];
   let i = 0;
-  for (const char of text) {
-    const piece =
-      char.charCodeAt(0) < 0x80 ? char.toLowerCase() : normalizeSearchText(char);
-    for (let k = 0; k < piece.length; k++) {
-      src.push(i);
+  for (const token of text.matchAll(/\S+|\s+/g)) {
+    const chunk = token[0];
+    const normChunk = normalizeSearchText(chunk);
+    if (normChunk.length === chunk.length) {
+      for (let k = 0; k < normChunk.length; k++) {
+        src.push(i + k);
+      }
+      mapped += normChunk;
+      i += chunk.length;
+      continue;
     }
-    norm += piece;
-    i += char.length;
+    let pos = i;
+    for (const char of chunk) {
+      const piece =
+        char.charCodeAt(0) < 0x80 ? char.toLowerCase() : normalizeSearchText(char);
+      for (let k = 0; k < piece.length; k++) {
+        src.push(pos);
+      }
+      mapped += piece;
+      pos += char.length;
+    }
+    i += chunk.length;
   }
-  return { norm, src };
+  return { norm: mapped, src };
 };
 
 /** `text` split into runs, each word of `terms` marked wherever it occurs. */

@@ -149,6 +149,16 @@ describe('search-match.util', () => {
         'See the [[brief]](https://x.org/[SP-123]).',
       );
     });
+
+    it('highlights and snippets Greek words ending in capital sigma', () => {
+      const query = parseSearchQuery('οδος');
+      expect(getSearchTier(query, normalizeSearchText('ΟΔΟΣ'), '')).toBe(1);
+      expect(marked(highlightMatches('ΟΔΟΣ', query.terms))).toBe('[ΟΔΟΣ]');
+      expect(marked(highlightMatches('ΟΔΟΣ Αθηνάς', query.terms))).toBe('[ΟΔΟΣ] Αθηνάς');
+      expect(marked(getMatchSnippet('Οδός: ΟΔΟΣ 12', query.terms))).toBe(
+        '[Οδός]: [ΟΔΟΣ] 12',
+      );
+    });
   });
 
   describe('stripMarkdownLineMarks', () => {
