@@ -61,6 +61,7 @@ export class RatePromptService {
   /** Call once during deferred startup. */
   init(): void {
     const lastStartDay = localStorage.getItem(LS.APP_START_COUNT_LAST_START_DAY);
+    // eslint-disable-next-line local-rules/no-calendar-today -- only counts app starts, once a day
     const todayStr = getDbDateStr();
     let appStarts = +(localStorage.getItem(LS.APP_START_COUNT) || 0);
     if (lastStartDay !== todayStr) {

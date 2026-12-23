@@ -9,9 +9,7 @@ import {
 /** A new install, which starts with Focus mode, Views and more switched off. */
 const openNewInstall = async (page: Page): Promise<void> => {
   await page.goto('/');
-  await expect(page.locator('onboarding-hint')).toContainText(
-    'Click + to add your first task',
-  );
+  await expect(page.getByRole('button', { name: 'Add your first task' })).toBeVisible();
 };
 
 const mainFocusButton = 'main-header focus-button';

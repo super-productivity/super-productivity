@@ -206,7 +206,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.takeABreakService.timeWorkingWithoutABreak$,
   );
   layoutService = inject(LayoutService);
-  readonly isAwaitingFirstTask = inject(OnboardingHintService).isAwaitingFirstTask;
+  readonly onboardingHintService = inject(OnboardingHintService);
+  readonly isAwaitingFirstTask = this.onboardingHintService.isAwaitingFirstTask;
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
   workContextService = inject(WorkContextService);
@@ -396,6 +397,11 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     const isProject = this._activeWorkContext()?.type === WorkContextType.PROJECT;
     return isProject && !this.isInbox() ? 'project' : null;
   });
+
+  /** Named below the welcome's button while the first task is missing. */
+  readonly addTaskShortcut = computed(() =>
+    isTouchActive() ? null : this._globalConfigService.cfg()?.keyboard?.addNewTask,
+  );
 
   todayRemainingInProject = toSignal(this.workContextService.todayRemainingInProject$, {
     initialValue: 0,

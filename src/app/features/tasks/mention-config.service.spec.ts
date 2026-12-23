@@ -77,6 +77,10 @@ describe('MentionConfigService', () => {
           [],
           [],
           NOW,
+          undefined,
+          undefined,
+          undefined,
+          getDbDateStr(NOW),
         );
         const changes = r?.taskChanges;
         const label = `${triggerChar}${phrase}`;
