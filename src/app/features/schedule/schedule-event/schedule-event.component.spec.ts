@@ -420,6 +420,42 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component._resizeHeight()).toBe('');
       });
 
+      it('should snap the dragged end to 5 minutes while Alt is held', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        // +12 min from 11:00: 11:15 in quarter hours, 11:10 with Alt
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 124 }));
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        document.dispatchEvent(
+          new MouseEvent('mousemove', { clientY: 124, altKey: true }),
+        );
+        expect(component.resizeLabel()).toContain('(1h\u00a010m)');
+
+        // releasing Alt without moving goes back to quarter hours, pressing it again
+        // switches back to 5 minutes
+        const keyup = new KeyboardEvent('keyup', { key: 'Alt', cancelable: true });
+        document.dispatchEvent(keyup);
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        expect(keyup.defaultPrevented).toBe(true);
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Alt', altKey: true }),
+        );
+        expect(component.resizeLabel()).toContain('(1h\u00a010m)');
+
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { timeEstimate: 70 * 60000 } },
+          }),
+        );
+      });
+
       it('should save the duration it shows for a block shrunk to its shortest', () => {
         placeOnGrid();
         const store = TestBed.inject(MockStore);

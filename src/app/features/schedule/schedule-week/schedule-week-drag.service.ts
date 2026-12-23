@@ -16,7 +16,11 @@ import {
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { calculateTimeFromYPosition, getSnappedDragTopRow } from '../schedule-utils';
+import {
+  calculateTimeFromYPosition,
+  getScheduleSnapMinutes,
+  getSnappedDragTopRow,
+} from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
@@ -103,6 +107,8 @@ export class ScheduleWeekDragService {
   // Top of a dragged grid block when the drag started, until the first move
   // event tells where the block was grabbed.
   private _dragStartBlockTop: number | null = null;
+  // Alt is held: the block moves in 5-minute steps instead of quarter hours.
+  private _isFineSnap = false;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -154,8 +160,14 @@ export class ScheduleWeekDragService {
     }
   }
 
+  /** Alt was pressed or released during a drag. */
+  setFineSnapMode(isFineSnap: boolean): void {
+    this._isFineSnap = isFineSnap;
+  }
+
   handleDragStarted(ev: CdkDragStart<ScheduleEvent>): void {
     this._isDragging.set(true);
+    this._isFineSnap = ev.event?.altKey ?? false;
     this._currentDragEvent.set(ev.source.data);
     this._dragPreviewContext.set(null);
     this._dragOverTaskId.set(null);
@@ -212,6 +224,9 @@ export class ScheduleWeekDragService {
       );
       this._dragStartBlockTop = null;
     }
+    // Read Alt from the pointer too: its keyup is missed when the window loses
+    // focus while it is held, such as on Alt+Tab.
+    this._isFineSnap = ev.event?.altKey ?? false;
     const pointer: PointerPosition = {
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
@@ -480,6 +495,7 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
+    this._isFineSnap = false;
     this._prevDragOverEl = null;
     this._dragCloneEl = null;
     this._dragOverTrayDay.set(null);
@@ -692,8 +708,15 @@ export class ScheduleWeekDragService {
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
 
-    // The cursor holds the preview's middle; its top snaps to quarter hours.
-    const row = getSnappedDragTopRow(relativeY, rowHeight, Math.floor(rowSpan / 2));
+    // A block keeps the point it was grabbed at under the cursor; anything
+    // else is centred on it rather than hanging from its top edge. The top
+    // snaps to quarter hours, or to the 5-minute rows while Alt is held.
+    const row = getSnappedDragTopRow(
+      relativeY,
+      rowHeight,
+      this._grabOffsetRows ?? Math.floor(rowSpan / 2),
+      getScheduleSnapMinutes(this._isFineSnap),
+    );
 
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
@@ -806,7 +829,12 @@ export class ScheduleWeekDragService {
     const totalRows = 24 * FH;
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
-    const row = getSnappedDragTopRow(relativeY, rowHeight, Math.floor(rowSpan / 2));
+    const row = getSnappedDragTopRow(
+      relativeY,
+      rowHeight,
+      this._grabOffsetRows ?? Math.floor(rowSpan / 2),
+      getScheduleSnapMinutes(this._isFineSnap),
+    );
 
     const offsetRows = row - 1;
     const offsetY = offsetRows * rowHeight;

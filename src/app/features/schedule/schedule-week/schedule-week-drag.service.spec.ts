@@ -626,6 +626,68 @@ describe('ScheduleWeekDragService', () => {
       expect(calendarEventActionsSpy.moveToStartTime).toHaveBeenCalledTimes(1);
     });
 
+    const NINE_FIFTY_FIVE = 595;
+    const TEN = 600;
+    const minuteOfDay = (timestamp: number): number => {
+      const date = new Date(timestamp);
+      const hourMinutes = date.getHours() * 60;
+      return hourMinutes + date.getMinutes();
+    };
+
+    it('moves the block in 5-minute steps while Alt is held, and in quarter hours otherwise', () => {
+      const sourceEl = document.createElement('schedule-event');
+      setupCalendarGrid();
+      // 1px rows; the block was grabbed 2 rows below its top and the pointer is
+      // at 10:05, so its top is at 9:55: a quarter hour snaps it to 10:00
+      // (centred on the pointer, it would land at 9:50 or 9:45)
+      const moveAndDrop = (event: MouseEvent): number => {
+        service.handleDragStarted({
+          source: { data: createCalendarEvent(), element: { nativeElement: sourceEl } },
+          event: new MouseEvent('mousemove'),
+        } as unknown as CdkDragStart<ScheduleEvent>);
+        service.handleDragMoved({
+          source: { data: createCalendarEvent(), element: { nativeElement: sourceEl } },
+          pointerPosition: { x: 125, y: 121 },
+          distance: { x: 0, y: 119 },
+          event,
+        } as unknown as CdkDragMove<ScheduleEvent>);
+        service.handleDragReleased(createReleaseEvent(createCalendarEvent(), sourceEl));
+        return minuteOfDay(
+          calendarEventActionsSpy.moveToStartTime.calls.mostRecent().args[1],
+        );
+      };
+
+      expect(moveAndDrop(new MouseEvent('mousemove', { altKey: true }))).toBe(
+        NINE_FIFTY_FIVE,
+      );
+      expect(moveAndDrop(new MouseEvent('mousemove'))).toBe(TEN);
+    });
+
+    it('switches to 5-minute steps when Alt is pressed while the block is held still', () => {
+      const sourceEl = document.createElement('schedule-event');
+      setupCalendarGrid();
+      service.handleDragStarted({
+        source: { data: createCalendarEvent(), element: { nativeElement: sourceEl } },
+        event: new MouseEvent('mousemove'),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      service.handleDragMoved({
+        source: { data: createCalendarEvent(), element: { nativeElement: sourceEl } },
+        pointerPosition: { x: 125, y: 121 },
+        distance: { x: 0, y: 119 },
+        event: new MouseEvent('mousemove'),
+      } as unknown as CdkDragMove<ScheduleEvent>);
+      expect(service.dragPreviewStyle()).toContain('grid-row: 121 / span 6');
+
+      service.setFineSnapMode(true);
+      service.refreshPreviewForCurrentPointer();
+      expect(service.dragPreviewStyle()).toContain('grid-row: 120 / span 6');
+
+      service.handleDragReleased(createReleaseEvent(createCalendarEvent(), sourceEl));
+      expect(
+        minuteOfDay(calendarEventActionsSpy.moveToStartTime.calls.mostRecent().args[1]),
+      ).toBe(NINE_FIFTY_FIVE);
+    });
+
     it('resets the dragged calendar event after the provider write resolves', async () => {
       const sourceEl = document.createElement('schedule-event');
       setupCalendarGrid();

@@ -1,4 +1,8 @@
-import { getSnappedDragTopRow, getSnappedResizeEndMinutes } from './schedule-utils';
+import {
+  getScheduleSnapMinutes,
+  getSnappedDragTopRow,
+  getSnappedResizeEndMinutes,
+} from './schedule-utils';
 
 const at = (hours: number, minutes = 0): number => {
   const hourMinutes = hours * 60;
@@ -23,6 +27,19 @@ describe('getSnappedDragTopRow', () => {
     );
   });
 
+  it('moves the top in 5-minute steps while Alt is held', () => {
+    const fine = getScheduleSnapMinutes(true);
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 5), ROW_HEIGHT, 6, fine)).toBe(
+      rowAt(14, 5),
+    );
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 7), ROW_HEIGHT, 6, fine)).toBe(
+      rowAt(14, 5),
+    );
+    expect(getSnappedDragTopRow(pointerYForTopAt(24, 30), ROW_HEIGHT, 6, fine)).toBe(
+      rowAt(23, 55),
+    );
+  });
+
   it('stays within the day', () => {
     expect(getSnappedDragTopRow(0, ROW_HEIGHT, 6)).toBe(rowAt(0));
     expect(getSnappedDragTopRow(pointerYForTopAt(24, 30), ROW_HEIGHT, 6)).toBe(
@@ -35,6 +52,13 @@ describe('getSnappedResizeEndMinutes', () => {
   it('snaps the end to the nearest quarter hour', () => {
     expect(getSnappedResizeEndMinutes(at(10), at(11, 7))).toBe(at(11));
     expect(getSnappedResizeEndMinutes(at(10), at(11, 8))).toBe(at(11, 15));
+  });
+
+  it('snaps the end to the nearest 5 minutes while Alt is held', () => {
+    const fine = getScheduleSnapMinutes(true);
+    expect(getSnappedResizeEndMinutes(at(10), at(11, 7), fine)).toBe(at(11, 5));
+    expect(getSnappedResizeEndMinutes(at(10), at(9), fine)).toBe(at(10, 5));
+    expect(getSnappedResizeEndMinutes(at(10, 13), at(10), fine)).toBe(at(10, 20));
   });
 
   it('keeps the end on a quarter-hour line for a block starting off the grid', () => {

@@ -45,6 +45,7 @@ import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { FH } from '../schedule.const';
 import {
+  getScheduleSnapMinutes,
   getSnappedResizeEndMinutes,
   SCHEDULE_MIN_RESIZE_MINUTES,
 } from '../schedule-utils';
@@ -626,6 +627,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   private readonly _resizeEndMinutes = signal<number | null>(null);
   private _startY = 0;
   private _startHeight = 0;
+  private _lastResizeClientY = 0;
   private _endResizeGesture: (() => void) | null = null;
 
   /** Start, end and duration the block will get, shown while it is resized. */
@@ -688,16 +690,29 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     this._endResizeGesture?.();
     this._startY = event.clientY;
+    this._lastResizeClientY = event.clientY;
     this._startHeight = this._elRef.nativeElement.offsetHeight;
     this._resizeEndMinutes.set(this._getBlockMinutes().endMinutes);
 
-    const moveHandler = (e: MouseEvent): void => this._onResizeMove(e);
+    const moveHandler = (e: MouseEvent): void =>
+      this._onResizeMove(e, e.clientY, e.altKey);
     const endHandler = (): void => this._onResizeEnd();
+    // Pressing or releasing Alt switches between quarter-hour and 5-minute steps
+    // while the pointer is held still.
+    const keyHandler = (e: KeyboardEvent): void => {
+      if (e.key === 'Alt') {
+        this._onResizeMove(e, this._lastResizeClientY, e.altKey);
+      }
+    };
     document.addEventListener('mousemove', moveHandler);
     document.addEventListener('mouseup', endHandler);
+    document.addEventListener('keydown', keyHandler);
+    document.addEventListener('keyup', keyHandler);
     this._endResizeGesture = () => {
       document.removeEventListener('mousemove', moveHandler);
       document.removeEventListener('mouseup', endHandler);
+      document.removeEventListener('keydown', keyHandler);
+      document.removeEventListener('keyup', keyHandler);
       this._endResizeGesture = null;
       this._isResizing.set(false);
       this._resizeEndMinutes.set(null);
@@ -708,10 +723,12 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     this._isResizing.set(true);
   }
 
-  private _onResizeMove(event: MouseEvent): void {
+  private _onResizeMove(event: Event, clientY: number, isFineSnap: boolean): void {
     if (!this._isResizing()) return;
 
+    // Also keeps the browser from moving focus to its menu when Alt is released.
     event.preventDefault();
+    this._lastResizeClientY = clientY;
     const gridContainer = this._elRef.nativeElement.closest(
       '.grid-container',
     ) as HTMLElement | null;
@@ -719,13 +736,17 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     const pxPerMinute = gridContainer.getBoundingClientRect().height / (24 * 60);
     const { startMinutes, endMinutes, renderedEndMinutes } = this._getBlockMinutes();
-    const draggedMinutes = (event.clientY - this._startY) / pxPerMinute;
+    const draggedMinutes = (clientY - this._startY) / pxPerMinute;
     // A press that moves less than half a row is a click, which opens the task: on
     // a 5 minute block the handle is a good part of it. So the end stays put.
     const newEndMinutes =
       Math.abs(draggedMinutes) < 60 / FH / 2
         ? endMinutes
-        : getSnappedResizeEndMinutes(startMinutes, endMinutes + draggedMinutes);
+        : getSnappedResizeEndMinutes(
+            startMinutes,
+            endMinutes + draggedMinutes,
+            getScheduleSnapMinutes(isFineSnap),
+          );
 
     this._resizeEndMinutes.set(newEndMinutes);
     const heightDelta = (newEndMinutes - renderedEndMinutes) * pxPerMinute;
