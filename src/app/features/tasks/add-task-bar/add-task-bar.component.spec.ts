@@ -712,6 +712,29 @@ describe('AddTaskBarComponent', () => {
         expect(taskData.priority).toBe(3);
       });
 
+      it('creates a completed task from the ^d marker', async () => {
+        component.stateService.updateInputTxt('Fix login ^d');
+        fixture.detectChanges();
+
+        await component.addTask();
+
+        expect(addedTitles()).toEqual(['Fix login']);
+        const taskData = mockTaskService.add.calls.mostRecent()
+          .args[2] as Partial<TaskCopy>;
+        expect(taskData.isDone).toBe(true);
+        expect(taskData.doneOn).toEqual(jasmine.any(Number));
+        expect(component.stateService.state().isDone).toBe(false);
+      });
+
+      it('does not add a task when the completion marker is the whole title', async () => {
+        component.stateService.updateInputTxt('^d');
+        fixture.detectChanges();
+
+        await component.addTask();
+
+        expect(mockTaskService.add).not.toHaveBeenCalled();
+      });
+
       it('creates one task when Enter is pressed twice', async () => {
         component.stateService.updateInputTxt('Buy milk p1');
         await Promise.all([component.addTask(), component.addTask()]);

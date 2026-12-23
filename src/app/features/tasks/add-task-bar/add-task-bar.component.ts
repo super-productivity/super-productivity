@@ -654,6 +654,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         return;
       }
       const state = this.stateService.state();
+      if (state.isDone && !state.cleanText?.trim()) return;
       const title = state.cleanText || inputText.trim();
       if (!title) return;
       const newTagIds =
@@ -672,6 +673,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         ]),
         // needs to be 0
         timeEstimate: state.estimate || 0,
+        ...(state.isDone ? { isDone: true, doneOn: Date.now() } : {}),
         attachments: [
           ...(state.attachments.length > 0
             ? state.attachments

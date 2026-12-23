@@ -29,6 +29,7 @@ export interface AddTaskBarState {
   deadlineTime?: string | null;
   deadlineRemindOption?: TaskReminderOptionId | null;
   priority?: TaskPriority | null;
+  isDone?: boolean;
 }
 
 /** A value of the new task that the bar can set. */
@@ -144,6 +145,7 @@ export const INITIAL_ADD_TASK_BAR_STATE: AddTaskBarState = {
   deadlineTime: null,
   deadlineRemindOption: null,
   priority: null,
+  isDone: false,
 };
 
 // Every entry must be a phrase shortSyntax() parses to a date that is not in
