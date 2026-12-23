@@ -246,7 +246,8 @@ describe('ScheduleWeekDragService', () => {
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
-        distance: { x: 0, y: 0 },
+        // pressed where the drag starts
+        distance: { x: pointer.x - start.x, y: pointer.y - start.y },
       } as unknown as CdkDragMove<ScheduleEvent>);
       return (eventType = 'mouseup') =>
         service.handleDragReleased({
@@ -408,41 +409,6 @@ describe('ScheduleWeekDragService', () => {
       });
     });
 
-    it('shows the preview where a drag starts, before the pointer moves on', () => {
-      const dueWithTime = new Date(2026, 0, 5, 10, 0).getTime();
-      const source = {
-        data: createTaskEvent({ id: 'timed', dueWithTime }),
-        element: { nativeElement: document.createElement('div') },
-      };
-      spyOn(document, 'elementsFromPoint').and.returnValue([col]);
-
-      service.handleDragStarted({
-        source,
-        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
-      } as unknown as CdkDragStart<ScheduleEvent>);
-
-      // 30min block centred on the pointer: its top edge is 3 rows above y=126
-      expect(source.element.nativeElement.style.opacity).toBe('0');
-      expect(service.dragPreviewStyle()).toBe(
-        'grid-row: 124 / span 6; grid-column: 2 / span 1',
-      );
-      expect(service.dragPreviewContext()).toEqual({
-        kind: 'time',
-        timestamp: new Date(2026, 0, 5, 10, 15).getTime(),
-      });
-
-      // the first move event at the same pointer leaves the preview where it is
-      const startStyle = service.dragPreviewStyle();
-      const startContext = service.dragPreviewContext();
-      service.handleDragMoved({
-        source,
-        pointerPosition: { x: 50, y: 126 },
-      } as unknown as CdkDragMove<ScheduleEvent>);
-
-      expect(service.dragPreviewStyle()).toBe(startStyle);
-      expect(service.dragPreviewContext()).toEqual(startContext);
-    });
-
     it('schedules a chip at the time it is dropped on', () => {
       // 1h chip centred on the pointer: its top edge is 6 rows above y=126, at 10:00
       dragTo(createTrayChipEvent({}), [col], { x: 50, y: 126 })();
@@ -512,6 +478,41 @@ describe('ScheduleWeekDragService', () => {
         event: new MouseEvent('mouseup', { clientX: 50, clientY: dropY }),
       } as unknown as CdkDragRelease<ScheduleEvent>);
     };
+
+    it('shows the preview where a drag starts, before the pointer moves on', () => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+      };
+
+      // pressed at y = 121, the CDK starts the drag 5px further down
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      // until a move event says where it was grabbed, the block stays on its rows
+      expect(block.style.opacity).toBe('0');
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 121 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({ kind: 'time', timestamp: DUE });
+
+      // the first move event replaces it, with the block held at its grab point
+      service.handleDragMoved({
+        source,
+        pointerPosition: { x: 50, y: 127 },
+        distance: { x: 0, y: 6 },
+      } as unknown as CdkDragMove<ScheduleEvent>);
+
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 127 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({
+        kind: 'time',
+        timestamp: DUE + THIRTY_MINUTES_MS,
+      });
+    });
 
     it('keeps its time when barely moved, wherever it was grabbed', () => {
       grabAndDropAt(121);
