@@ -66,15 +66,25 @@ const syncAfter = async (c: Client, trigger: () => Promise<void>): Promise<void>
 
 const syncNow = (c: Client): Promise<void> => syncAfter(c, () => c.sync.syncBtn.click());
 
-const setupDropbox = async (c: Client, account: string): Promise<void> => {
+/** Stops at the encryption question: signed in, but the provider is not saved yet. */
+const signInForSetup = async (c: Client, account: string): Promise<void> => {
   await c.sync.syncBtn.click();
   await passSyncSignInDialog(c.page);
   await c.sync.providerSelect.click();
   await c.page.locator('mat-option', { hasText: 'Dropbox' }).click();
   await c.sync.saveBtn.click();
   await enterAuthCode(c.page, account);
+  await expect(c.page.locator('.e2e-setup-encrypt-skip')).toBeVisible();
+};
+
+const skipEncryption = async (c: Client): Promise<void> => {
   await syncAfter(c, () => c.page.locator('.e2e-setup-encrypt-skip').click());
   await expect(c.page.locator('dialog-sync-cfg')).toBeHidden();
+};
+
+const setupDropbox = async (c: Client, account: string): Promise<void> => {
+  await signInForSetup(c, account);
+  await skipEncryption(c);
 };
 
 /** Presses "Re-authenticate"; the app syncs by itself about a second later. */
@@ -195,5 +205,31 @@ test.describe('Dropbox sign-in with unsynced changes #12731', () => {
     await signInAgain(b, OTHER_ACCOUNT);
     await expect(b.page.locator('dialog-sync-conflict')).toBeVisible({ timeout: 30000 });
     expect(await pendingOpCount(b.page)).toBeGreaterThan(0);
+  });
+});
+
+test.describe('Dropbox first setup', () => {
+  const contexts: BrowserContext[] = [];
+
+  test.afterEach(async () => {
+    await closeContextsSafely(...contexts.splice(0));
+  });
+
+  test('does not sync before the encryption question is answered', async ({
+    browser,
+    baseURL,
+  }) => {
+    const client = await createClient(browser, baseURL, contexts, new FakeDropbox());
+    const pageErrors: string[] = [];
+    client.page.on('pageerror', ({ message }) => pageErrors.push(message));
+    await addTask(client, 'First task');
+    await signInForSetup(client, ACCOUNT);
+
+    // The app used to sync one second after the sign-in, without a saved provider.
+    await client.page.waitForTimeout(2500);
+    expect(pageErrors).toEqual([]);
+
+    await skipEncryption(client);
+    await expectTasks(client, ['First task']);
   });
 });
