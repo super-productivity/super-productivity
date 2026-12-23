@@ -3,9 +3,20 @@
 
 :host {
   display: block;
+
+  // Match the planner task row's tag alignment.
+  ::ng-deep .tags-container {
+    margin-left: var(--s-half);
+  }
 }
 
 :host > div {
+  --done-toggle-size: 30px;
+
+  @include touchOnlyDevice {
+    --done-toggle-size: 40px;
+  }
+
   flex: 1;
   display: flex;
   align-items: center;
@@ -24,31 +35,54 @@
     border-color: var(--c-primary);
   }
 
+  done-toggle {
+    --done-toggle-size: 30px;
+
+    margin-left: var(--s-half);
+    align-self: center;
+    cursor: pointer;
+
+    @include touchOnlyDevice {
+      --done-toggle-size: 40px;
+    }
+  }
+
   mat-icon {
-    margin-left: var(--s);
-    margin-right: var(--s);
+    box-sizing: border-box;
+    display: flex;
+    flex: 0 0 var(--done-toggle-size);
+    align-items: center;
+    justify-content: center;
+    margin-left: var(--s-half);
+    margin-right: 0;
     opacity: 0.8;
     font-size: var(--planner-item-ico-size);
     height: var(--planner-item-ico-size);
     width: var(--planner-item-ico-size);
-    min-width: var(--planner-item-ico-size);
-    max-width: var(--planner-item-ico-size);
+    min-width: var(--done-toggle-size);
+    max-width: var(--done-toggle-size);
   }
 }
 
 .wrap {
   flex-grow: 1;
+  flex-shrink: 1;
   min-width: 0;
 }
 
 .title {
-  font-size: var(--planner-font-size-mobile);
+  font-size: var(--planner-font-size);
+  padding-left: var(--s-half);
+  padding-right: var(--s-half);
+  padding-top: var(--s-quarter);
+  padding-bottom: var(--s-quarter);
+
+  line-height: var(--line-height-normal);
+  position: relative;
   overflow: hidden;
   overflow-wrap: anywhere;
-
-  @include mq(xs) {
-    font-size: var(--planner-font-size);
-  }
+  flex-grow: 1;
+  flex-shrink: 1;
 }
 
 .original-time-remaining {

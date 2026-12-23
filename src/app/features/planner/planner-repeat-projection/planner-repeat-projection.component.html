@@ -1,12 +1,17 @@
 <div
   #row
   (click)="editTaskRepeatCfg()"
-  [title]="
-    (T.F.PLANNER.EDIT_REPEATED_TASK | translate: { taskName: repeatCfg().title }) +
-    (isSeparable() ? '  ' + (T.F.TASK_REPEAT.PREVIEW_HINT | translate) : '')
-  "
+  [title]="T.F.PLANNER.EDIT_REPEATED_TASK | translate: { taskName: repeatCfg().title }"
 >
-  <mat-icon>repeat</mat-icon>
+  @if (canCompleteOccurrence()) {
+    <done-toggle
+      [isDone]="false"
+      [attr.aria-label]="T.F.TASK.CMP.TOGGLE_DONE | translate"
+      (toggled)="completeOccurrence()"
+    ></done-toggle>
+  } @else {
+    <mat-icon>repeat</mat-icon>
+  }
   <div class="wrap">
     <div class="title">
       {{ repeatCfg().title }}
@@ -15,7 +20,7 @@
     <tag-list
       class="planner-tag-list-shared"
       [isShowProjectTagAlways]="true"
-      [task]="repeatCfg()"
+      [task]="tagListTask()"
     ></tag-list>
   </div>
   <div class="planner-time-remaining-shared">
