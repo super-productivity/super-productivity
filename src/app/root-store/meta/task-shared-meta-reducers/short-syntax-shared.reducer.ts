@@ -309,6 +309,7 @@ const handlePlanForDay = (
   const additionalChanges: MutableTaskChanges = {
     dueDay: day,
     dueWithTime: undefined,
+    remindAt: undefined,
   };
 
   const todayTag = getTag(updatedState, TODAY_TAG.id);
