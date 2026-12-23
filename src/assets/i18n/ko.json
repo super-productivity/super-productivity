@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "다운로드",
-      "MSG": "Super Productivity의 새 버전을 사용할 수 있습니다 ({{version}})."
+      "DOWNLOADING": "{{version}} 버전을 다운로드 중…",
+      "FAILED": "업데이트에 실패했습니다. 대신 다운로드 페이지에서 설치할 수 있습니다.",
+      "LATER": "나중에",
+      "MSG": "Super Productivity의 새 버전을 사용할 수 있습니다 ({{version}}).",
+      "READY": "{{version}} 버전이 준비됐습니다. Super Productivity가 종료된 뒤 업데이트를 설치하고 1~2분 안에 다시 열립니다.",
+      "RESTART": "지금 다시 시작",
+      "UPDATE": "업데이트"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "프로젝트 설정 변경",
@@ -317,6 +323,7 @@
       "BTN_FEEDBACK": "피드백 보내기",
       "BTN_LATER": "나중에",
       "BTN_RATE_APP_STORE": "App Store에서 평가",
+      "BTN_RATE_MICROSOFT_STORE": "Microsoft Store에서 평가하기",
       "BTN_RATE_PLAY_STORE": "Play Store에서 평가",
       "BTN_STAR_GITHUB": "GitHub에서 스타 주기",
       "FEEDBACK_BACK": "뒤로",
@@ -1049,6 +1056,7 @@
       "VIEW_DAY": "일 보기",
       "VIEW_MONTH": "월 보기",
       "VIEW_WEEK": "주 보기",
+      "CALENDAR_WEEK": "달력 주",
       "NO_TASKS": "현재 작업이 없습니다. 상단 바의 더하기(+) 버튼으로 작업을 추가해 주세요.",
       "NOW": "지금",
       "PLAN_END_DAY": "{{date}}의 끝",
@@ -1799,13 +1807,18 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "다시 추가",
         "ADD_EXISTING_TASK": "기존 작업 \"{{taskTitle}}\"추가",
+        "ADDS_TO_BOTTOM": "목록 끝에 추가됩니다",
+        "ADDS_TO_TOP": "목록 맨 위에 추가됩니다",
         "CREATE_NEW_TAGS": "새 태그 만들기",
         "DEADLINE_BUTTON": "마감일",
-        "DUE_BUTTON": "일정",
         "ESTIMATE_BUTTON": "예상 시간",
         "HIDDEN_BY_VIEW": "이 뷰에서 숨겨짐",
+        "NEW_TAG": "새 태그 “{{title}}”",
         "NO_SEARCH_MATCHES": "일치하는 작업이나 이슈가 없습니다",
         "NOTE_PLACEHOLDER": "노트 추가… (Ctrl+Enter로 작업 추가)",
+        "OR_TYPE": "또는 바로 입력",
+        "OTHER_DAY": "다른 날",
+        "OTHER_TIME": "다른 시간",
         "PLACEHOLDER_CREATE": "작업 제목 #태그 @16:00",
         "PLACEHOLDER_SEARCH": "기존 작업이나 이슈 추가...",
         "REPEAT_BUTTON": "반복",
@@ -1817,9 +1830,7 @@
         "TOMORROW": "내일",
         "TOOLTIP_ADD_TASK": "작업 추가",
         "TOOLTIP_ADD_TO_BACKLOG": "백로그에 추가",
-        "TOOLTIP_ADD_TO_BOTTOM": "맨 아래에 추가 (Ctrl+3)",
         "TOOLTIP_ADD_TO_TODAY": "오늘에 추가",
-        "TOOLTIP_ADD_TO_TOP": "맨 위에 추가 (Ctrl+3)",
         "TOOLTIP_CLEAR_DATE": "날짜 지우기",
         "TOOLTIP_CLEAR_DEADLINE": "마감일 지우기",
         "TOOLTIP_CLEAR_ESTIMATE": "예상 시간 지우기",
@@ -1827,8 +1838,7 @@
         "TOOLTIP_CLEAR_REPEAT": "반복 설정 지우기",
         "TOOLTIP_CLEAR_TAGS": "태그 지우기",
         "TOOLTIP_DISABLE_SEARCH": "이슈 검색 비활성화 (Ctrl+1)",
-        "TOOLTIP_ENABLE_SEARCH": "이슈 검색 활성화 (Ctrl+1)",
-        "TOOLTIP_NOTE": "노트(Ctrl+2)"
+        "TOOLTIP_ENABLE_SEARCH": "이슈 검색 활성화 (Ctrl+1)"
       },
       "ADDITIONAL_INFO": {
         "ADD_ATTACHMENT": "첨부파일 추가",
@@ -3198,6 +3208,7 @@
     "EML_TOO_LARGE": "해당 이메일 파일은 너무 커서 가져올 수 없습니다.",
     "ENTER_FOCUS_MODE": "포커스 모드 시작",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\"이(가) 비활성화되었습니다. 앱 기능 설정에서 다시 활성화할 수 있습니다.",
+    "FEATURE_OFF_SNACK": "{{featureName}} 기능이 꺼져 있습니다.",
     "GO_TO_TASK_LIST": "작업 목록으로 이동",
     "HABITS": "습관",
     "HELP": "도움말",
@@ -3233,6 +3244,7 @@
     "SETTINGS": "설정",
     "SHARE_TASK_LIST_MARKDOWN": "작업 목록 공유",
     "SHOW_TRACKED_TASK": "추적 중인 작업 표시",
+    "SWITCH_FEATURE_ON": "켜기",
     "SYNC_STATE": {
       "ERROR": "동기화 문제 — 클릭하여 다시 시도",
       "IN_SYNC": "동기화됨 — 클릭하여 지금 동기화",
@@ -3275,8 +3287,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "+를 클릭하여 첫 번째 작업을 추가하세요",
-      "CREATE_TASK_TOUCH": "+를 탭하여 첫 번째 작업을 추가하세요",
       "DECLINED": "괜찮습니다. 도움말 → 빠른 둘러보기에서 언제든 볼 수 있어요.",
       "INBOX_CHIP": "직접 만든 프로젝트가 없는 작업은 {{inboxIcon}} <b>받은 편지함</b>으로 갑니다. 이 작업은 오늘로 계획되어 있어 여기에도 표시됩니다.",
       "INBOX_CHIP_PHONE": "직접 만든 프로젝트가 없는 작업은 ☰ 아래의 {{inboxIcon}} <b>받은 편지함</b>으로 갑니다. 이 작업은 오늘로 계획되어 있어 여기에도 표시됩니다.",
@@ -3311,6 +3321,7 @@
     }
   },
   "PDS": {
+    "ADD_NOTE": "하루 마무리 루틴에 대한 메모 추가",
     "ADD_OPEN_TASKS_FROM_WEEK": "이번 주의 미완료 작업 추가",
     "ADD_TASKS_FROM_TODAY": "오늘부터 할 일 추가",
     "ARCHIVED_TASKS": {
@@ -3333,6 +3344,7 @@
     "FOCUS_SUMMARY": "집중 세션",
     "NO_TASKS": "오늘은 아무 작업도 없습니다.",
     "PLAN_TOMORROW": "계획",
+    "REMOVE_NOTE": "메모 삭제",
     "REVIEW_TASKS": "검토",
     "ROUND_5M": "모든 작업을 5분으로 반올림",
     "ROUND_15M": "모든 작업을 15분으로 반올림",
@@ -3737,7 +3749,7 @@
     "E_REQUIRED": "이 입력란은 필수 항목입니다."
   },
   "WW": {
-    "ADD_FIRST_TASK": "첫 작업 추가",
+    "ADD_FIRST_TASK": "첫 번째 작업 추가",
     "ADD_MORE": "더 추가하기",
     "ADD_SECTION_TITLE": "섹션 추가",
     "SECTION_OPTIONS": "섹션 옵션",
@@ -3747,8 +3759,8 @@
     "EMPTY_HINT_PROJECT": "여기에 추가한 작업은 이 프로젝트에 속합니다.",
     "EMPTY_HINT_TAG": "이 태그가 있는 작업이 여기에 표시됩니다. 여기에 추가한 작업에는 자동으로 이 태그가 지정됩니다.",
     "EMPTY_PROJECT_TITLE": "첫 단계는 무엇인가요?",
-    "EMPTY_TODAY_HINT": "한 가지부터 시작하세요. 나중에 언제든 더 추가할 수 있습니다.",
-    "EMPTY_TODAY_TITLE": "오늘 무엇을 완료하고 싶으신가요?",
+    "EMPTY_TODAY_HINT": "한 가지부터 시작하세요. 나중에 언제든지 더 추가할 수 있습니다.",
+    "EMPTY_TODAY_TITLE": "오늘 무엇을 끝내고 싶으신가요?",
     "ESTIMATE_REMAINING": "예상 남은 시간:",
     "FINISH_DAY": "하루 마무리",
     "FINISH_DAY_TOOLTIP": "하루를 평가하고, 완료된 모든 작업을 보관함으로 옮기거나(선택 사항) 다음 날을 계획하세요.",
