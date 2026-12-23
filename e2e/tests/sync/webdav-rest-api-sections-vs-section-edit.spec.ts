@@ -11,6 +11,7 @@ import {
   orderSections,
   readSections,
   readTaskTitles,
+  removeTask,
 } from '../../utils/section-sync';
 import {
   closeContextsSafely,
@@ -41,10 +42,17 @@ interface Client {
   work: WorkViewPage;
 }
 
-type Edit = 'reorder of the sections' | 'drag between the sections';
+type Edit =
+  | 'reorder of the sections'
+  | 'drag between the sections'
+  | 'drag out of the section';
 type SyncOrder = 'API client syncs first' | 'other device syncs first';
 
-const EDITS: Edit[] = ['reorder of the sections', 'drag between the sections'];
+const EDITS: Edit[] = [
+  'reorder of the sections',
+  'drag between the sections',
+  'drag out of the section',
+];
 const SYNC_ORDERS: SyncOrder[] = ['API client syncs first', 'other device syncs first'];
 
 test.describe('@webdav Local REST API section tasks vs concurrent section edit', () => {
@@ -115,18 +123,27 @@ test.describe('@webdav Local REST API section tasks vs concurrent section edit',
           const b = await join();
           await sync(b);
 
-          // The API client moves "Two" to the top of S1, takes "Four" over from
-          // S2 and adds "Loose", in one request.
+          const isDrag = edit === 'drag between the sections';
+          const isDragOut = edit === 'drag out of the section';
+          // In one request, the API client takes "Four" over from S2 and either
+          // moves "Two" to the top of S1 and adds "Loose", or takes "Two" and
+          // "Three" out, which come right after the task B drags out.
+          const apiNames = isDragOut
+            ? ['Four', 'One']
+            : ['Two', 'One', 'Four', 'Three', 'Loose'];
           await callLocalRestApi(a.page, 'PATCH', `/sections/${s1}`, {
-            taskIds: [id.Two, id.One, id.Four, id.Three, id.Loose],
+            taskIds: apiNames.map((name) => id[name]),
           });
-          const apiTitles = ['Two', 'One', 'Four', 'Three', 'Loose'].map(title);
+          const apiTitles = apiNames.map(title);
           expect((await readSections(a.page, [s1]))[s1]?.tasks).toEqual(apiTitles);
 
-          const isDrag = edit === 'drag between the sections';
           await dispatch(
             b.page,
-            isDrag ? moveTask(id.Five, s1, s2, null) : orderSections([s2, s1]),
+            isDrag
+              ? moveTask(id.Five, s1, s2, null)
+              : isDragOut
+                ? removeTask(id.One, s1)
+                : orderSections([s2, s1]),
           );
 
           const [first, second] = order === 'API client syncs first' ? [a, b] : [b, a];
@@ -136,8 +153,8 @@ test.describe('@webdav Local REST API section tasks vs concurrent section edit',
           await sync(second);
 
           const expected = {
-            order: isDrag ? [s1, s2] : [s2, s1],
-            s1: apiTitles,
+            order: isDrag || isDragOut ? [s1, s2] : [s2, s1],
+            s1: isDragOut ? [title('Four')] : apiTitles,
             s2: isDrag ? [] : [title('Five')],
             isDraggedInS1: isDrag,
           };

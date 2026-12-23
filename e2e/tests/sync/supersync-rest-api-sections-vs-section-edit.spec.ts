@@ -16,6 +16,7 @@ import {
   orderSections,
   readSections,
   readTaskTitles,
+  removeTask,
   type SectionView,
 } from '../../utils/section-sync';
 
@@ -27,10 +28,17 @@ import {
  * apply on every device in either sync order. syncAndWait() fails on the
  * conflict dialog. The WebDAV spec of the same name covers file-based providers.
  */
-type Edit = 'reorder of the sections' | 'drag between the sections';
+type Edit =
+  | 'reorder of the sections'
+  | 'drag between the sections'
+  | 'drag out of the section';
 type SyncOrder = 'API client syncs first' | 'other device syncs first';
 
-const EDITS: Edit[] = ['reorder of the sections', 'drag between the sections'];
+const EDITS: Edit[] = [
+  'reorder of the sections',
+  'drag between the sections',
+  'drag out of the section',
+];
 const SYNC_ORDERS: SyncOrder[] = ['API client syncs first', 'other device syncs first'];
 
 test.describe('@supersync Local REST API section tasks vs concurrent section edit', () => {
@@ -76,18 +84,27 @@ test.describe('@supersync Local REST API section tasks vs concurrent section edi
           const b = await join('B');
           await b.sync.syncAndWait();
 
-          // The API client moves "Two" to the top of S1, takes "Four" over from
-          // S2 and adds "Loose", in one request.
+          const isDrag = edit === 'drag between the sections';
+          const isDragOut = edit === 'drag out of the section';
+          // In one request, the API client takes "Four" over from S2 and either
+          // moves "Two" to the top of S1 and adds "Loose", or takes "Two" and
+          // "Three" out, which come right after the task B drags out.
+          const apiNames = isDragOut
+            ? ['Four', 'One']
+            : ['Two', 'One', 'Four', 'Three', 'Loose'];
           await callLocalRestApi(a.page, 'PATCH', `/sections/${s1}`, {
-            taskIds: [id.Two, id.One, id.Four, id.Three, id.Loose],
+            taskIds: apiNames.map((name) => id[name]),
           });
-          const apiTitles = ['Two', 'One', 'Four', 'Three', 'Loose'].map(title);
+          const apiTitles = apiNames.map(title);
           expect((await readSections(a.page, [s1]))[s1]?.tasks).toEqual(apiTitles);
 
-          const isDrag = edit === 'drag between the sections';
           await dispatch(
             b.page,
-            isDrag ? moveTask(id.Five, s1, s2, null) : orderSections([s2, s1]),
+            isDrag
+              ? moveTask(id.Five, s1, s2, null)
+              : isDragOut
+                ? removeTask(id.One, s1)
+                : orderSections([s2, s1]),
           );
 
           const [first, second] = order === 'API client syncs first' ? [a, b] : [b, a];
@@ -108,13 +125,15 @@ test.describe('@supersync Local REST API section tasks vs concurrent section edi
           });
           const onA = await read(a.page);
           expect(await read(b.page)).toEqual(onA);
-          expect(onA.order).toEqual(isDrag ? [s1, s2] : [s2, s1]);
+          expect(onA.order).toEqual(isDrag || isDragOut ? [s1, s2] : [s2, s1]);
           expect(onA.sections[s2]?.tasks).toEqual(isDrag ? [] : [title('Five')]);
           // "Five" and "Two" were both dropped at the top. Which one is first
           // depends on the sync order, the order the API client asked for stays.
           const s1Titles = onA.sections[s1]?.tasks ?? [];
           expect(s1Titles.includes(title('Five'))).toBe(isDrag);
-          expect(s1Titles.filter((t) => t !== title('Five'))).toEqual(apiTitles);
+          expect(s1Titles.filter((t) => t !== title('Five'))).toEqual(
+            isDragOut ? [title('Four')] : apiTitles,
+          );
           const sortedTitles = names.map(title).sort();
           expect(await readTaskTitles(a.page)).toEqual(sortedTitles);
           expect(await readTaskTitles(b.page)).toEqual(sortedTitles);

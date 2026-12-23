@@ -1,4 +1,3 @@
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Action, Store } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
@@ -14,11 +13,22 @@ import {
 import {
   adapter,
   initialSectionState,
+  SECTION_FEATURE_NAME,
   sectionReducer,
   selectAll,
 } from './store/section.reducer';
 import { ProjectService } from '../project/project.service';
 import { Project } from '../project/project.model';
+import { PROJECT_FEATURE_NAME, projectAdapter } from '../project/store/project.reducer';
+import { TODAY_TAG } from '../tag/tag.const';
+import { TAG_FEATURE_NAME, tagAdapter } from '../tag/store/tag.reducer';
+import { TASK_FEATURE_NAME, taskAdapter } from '../tasks/store/task.reducer';
+import { RootState } from '../../root-store/root-state';
+import { sectionSharedMetaReducer } from '../../root-store/meta/task-shared-meta-reducers/section-shared.reducer';
+import {
+  createBaseState,
+  createMockTask,
+} from '../../root-store/meta/task-shared-meta-reducers/test-utils';
 import { TaskService } from '../tasks/task.service';
 import { WorkContextType } from '../work-context/work-context.model';
 import { selectTodayTaskIds } from '../work-context/store/work-context.selectors';
@@ -28,9 +38,19 @@ import {
 } from '../../../../electron/shared-with-frontend/local-rest-api.model';
 
 describe('LocalRestApiSectionRoutesService', () => {
+  // The real SectionService and reducers, so the specs see what a request ends
+  // in, also in the task order of Today and of the project.
+  type State = RootState & { [SECTION_FEATURE_NAME]: SectionState };
+  const reducer = sectionSharedMetaReducer((state, action) => {
+    const current = state as State;
+    return {
+      ...current,
+      [SECTION_FEATURE_NAME]: sectionReducer(current[SECTION_FEATURE_NAME], action),
+    } as State;
+  });
+
   let service: LocalRestApiSectionRoutesService;
-  // The real SectionService and reducer, so the specs see what a request ends in.
-  let sections$: BehaviorSubject<SectionState>;
+  let state$: BehaviorSubject<State>;
   let actions: Action[];
 
   const createSection = (id: string, overrides: Partial<Section> = {}): Section => ({
@@ -76,15 +96,72 @@ describe('LocalRestApiSectionRoutesService', () => {
     return response.body.data as T;
   };
 
+  const allSections = (state: State): Section[] => selectAll(state[SECTION_FEATURE_NAME]);
+
   const taskIdsBySection = (): Record<string, string[]> =>
-    Object.fromEntries(selectAll(sections$.value).map((s) => [s.id, s.taskIds]));
+    Object.fromEntries(allSections(state$.value).map((s) => [s.id, s.taskIds]));
+
+  const todayTaskIds = (state: State): string[] =>
+    state[TAG_FEATURE_NAME].entities[TODAY_TAG.id]?.taskIds ?? [];
+
+  /** The tasks of Today without a section, in the order the app shows them. */
+  const looseTodayTaskIds = (): string[] => {
+    const { s1, s2 } = taskIdsBySection();
+    return todayTaskIds(state$.value).filter((id) => ![...s1, ...s2].includes(id));
+  };
+
+  const updateProject = (id: string, changes: Partial<Project>): void => {
+    const state = state$.value;
+    state$.next({
+      ...state,
+      [PROJECT_FEATURE_NAME]: projectAdapter.updateOne(
+        { id, changes },
+        state[PROJECT_FEATURE_NAME],
+      ),
+    });
+  };
+
+  const setSectionTaskIds = (id: string, taskIds: string[]): void => {
+    const state = state$.value;
+    state$.next({
+      ...state,
+      [SECTION_FEATURE_NAME]: adapter.updateOne(
+        { id, changes: { taskIds } },
+        state[SECTION_FEATURE_NAME],
+      ),
+    });
+  };
 
   const actionTypes = (): string[] => actions.map((action) => action.type);
 
   beforeEach(() => {
     actions = [];
-    sections$ = new BehaviorSubject(
-      adapter.setAll(
+    const base = createBaseState();
+    const project = base[PROJECT_FEATURE_NAME].entities.project1 as Project;
+    const tasks = ['t1', 't2', 't3', 't4', 't5', 'later', 'notToday']
+      .map((id) => createMockTask({ id }))
+      .concat(createMockTask({ id: 'sub', parentId: 'x' }));
+    state$ = new BehaviorSubject<State>({
+      ...base,
+      [TASK_FEATURE_NAME]: taskAdapter.setAll(tasks, base[TASK_FEATURE_NAME]),
+      [TAG_FEATURE_NAME]: tagAdapter.setAll(
+        [{ ...TODAY_TAG, taskIds: ['t1', 't2', 't3', 't4', 't5', 'sub'] }],
+        base[TAG_FEATURE_NAME],
+      ),
+      [PROJECT_FEATURE_NAME]: projectAdapter.setAll(
+        [
+          {
+            ...project,
+            id: 'p1',
+            isArchived: false,
+            taskIds: ['t1', 't2'],
+            backlogTaskIds: ['later'],
+          },
+          { ...project, id: 'old', isArchived: true, taskIds: [], backlogTaskIds: [] },
+        ],
+        base[PROJECT_FEATURE_NAME],
+      ),
+      [SECTION_FEATURE_NAME]: adapter.setAll(
         [
           createSection('s1', { taskIds: ['t1', 't2'] }),
           createSection('s2', { taskIds: ['t3'] }),
@@ -96,7 +173,7 @@ describe('LocalRestApiSectionRoutesService', () => {
         ],
         initialSectionState,
       ),
-    );
+    });
 
     TestBed.configureTestingModule({
       providers: [
@@ -105,31 +182,31 @@ describe('LocalRestApiSectionRoutesService', () => {
           provide: Store,
           useValue: {
             select: (selector: unknown) =>
-              selector === selectTodayTaskIds
-                ? of(['t1', 't2', 't3', 't4', 't5', 'sub'])
-                : sections$.pipe(map(selectAll)),
+              state$.pipe(
+                map((state) =>
+                  selector === selectTodayTaskIds
+                    ? todayTaskIds(state)
+                    : allSections(state),
+                ),
+              ),
             dispatch: (action: Action) => {
               actions.push(action);
-              sections$.next(sectionReducer(sections$.value, action));
+              state$.next(reducer(state$.value, action) as State);
             },
           },
         },
         {
           provide: TaskService,
-          useValue: { allTasks$: of([{ id: 't1' }, { id: 'sub', parentId: 'x' }]) },
+          useValue: { allTasks$: of(tasks) },
         },
         {
           provide: ProjectService,
+          // Like the service: unarchived projects only.
           useValue: {
-            list: signal([
-              {
-                id: 'p1',
-                isArchived: false,
-                taskIds: ['t1', 't2'],
-                backlogTaskIds: ['later'],
-              },
-              { id: 'old', isArchived: true, taskIds: [], backlogTaskIds: [] },
-            ] as unknown as Project[]),
+            list: (): Project[] =>
+              Object.values(state$.value[PROJECT_FEATURE_NAME].entities).filter(
+                (p): p is Project => !!p && !p.isArchived,
+              ),
           },
         },
       ],
@@ -327,16 +404,61 @@ describe('LocalRestApiSectionRoutesService', () => {
       ]);
     });
 
-    it('keeps the place in Today of a task it takes out', async () => {
-      await handle(request('PATCH', '/sections/s1', { taskIds: ['t1'] }));
-      expect(actions).toEqual([
-        jasmine.objectContaining({
-          type: removeTaskFromSection.type,
-          taskId: 't2',
-          workContextId: 'TODAY',
-          workContextAfterTaskId: 't1',
-        }),
-      ]);
+    describe('taking tasks out', () => {
+      it('keeps their place among the tasks without a section', async () => {
+        await handle(request('PATCH', '/sections/s1', { taskIds: ['t2', 't3', 't5'] }));
+        expect(looseTodayTaskIds()).toEqual(['t1', 't4', 'sub']);
+        await handle(request('PATCH', '/sections/s1', { taskIds: [] }));
+        expect(looseTodayTaskIds()).toEqual(['t1', 't2', 't3', 't4', 't5', 'sub']);
+      });
+
+      it('anchors them on a task without a section, as drag and drop does', async () => {
+        await handle(request('PATCH', '/sections/s1', { taskIds: ['t1', 't5'] }));
+        await handle(request('PATCH', '/sections/s1', { taskIds: ['t1'] }));
+        const removals = actions.filter(
+          (action) => action.type === removeTaskFromSection.type,
+        );
+        // Not on 't1' in the same section: another device may move it.
+        expect(removals).toEqual([
+          jasmine.objectContaining({ taskId: 't2', workContextAfterTaskId: null }),
+          jasmine.objectContaining({ taskId: 't5', workContextAfterTaskId: 't4' }),
+        ]);
+      });
+    });
+
+    it('leaves a task alone that is in the section but not in the project list', async () => {
+      // "Move to backlog" does not take a task out of its section.
+      setSectionTaskIds('p', ['later', 't1']);
+      const projectBefore = state$.value[PROJECT_FEATURE_NAME].entities.p1;
+
+      const [section] = data<Section[]>(
+        await handle(request('GET', '/sections', undefined, { contextId: 'p1' })),
+      );
+      expect(section.taskIds).toEqual(['t1']);
+      for (const taskIds of [section.taskIds, ['t2'], []]) {
+        const response = await handle(request('PATCH', '/sections/p', { taskIds }));
+        expect(data<Section>(response).taskIds).toEqual(taskIds);
+      }
+      expect(state$.value[PROJECT_FEATURE_NAME].entities.p1).toEqual(projectBefore);
+    });
+
+    it('does not reach the sections of an archived project', async () => {
+      updateProject('p1', { isArchived: true });
+      const response = await handle(request('PATCH', '/sections/p', { taskIds: [] }));
+      expect(errorCode(response)).toBe('SECTION_NOT_FOUND');
+      expect(
+        data<Section[]>(await handle(request('GET', '/sections'))).map((s) => s.id),
+      ).toEqual(['s1', 's2']);
+      expect(actions).toEqual([]);
+    });
+
+    it('takes a task out of another section that lists it as well', async () => {
+      // Two devices can put a task into different sections at the same time.
+      setSectionTaskIds('s2', ['t1', 't3']);
+      await handle(request('PATCH', '/sections/s1', { taskIds: ['t1', 't2'] }));
+      expect(taskIdsBySection()).toEqual(
+        jasmine.objectContaining({ s1: ['t1', 't2'], s2: ['t3'] }),
+      );
     });
 
     it('writes nothing when nothing changes', async () => {

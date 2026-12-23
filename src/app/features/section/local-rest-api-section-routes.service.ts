@@ -183,10 +183,14 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
 
     // Tasks without a section come with the new one, in the same op. The others
     // have to be moved out of theirs.
-    const sectionOf = await this._getSectionIdByTaskId(contextId);
+    const sectioned = new Set(
+      (await this._getSections())
+        .filter((section) => section.contextId === contextId)
+        .flatMap((section) => section.taskIds),
+    );
     const id = this._sectionService.addSection(title, contextId, contextType, {
       isExpanded,
-      taskIds: taskIds.filter((taskId) => !sectionOf.has(taskId)),
+      taskIds: taskIds.filter((taskId) => !sectioned.has(taskId)),
     });
     if (id !== null) {
       await this._setTasks(id, taskIds);
@@ -248,10 +252,7 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
     if (title !== undefined && title !== section.title) {
       changes.title = title;
     }
-    if (
-      fields.isExpanded !== undefined &&
-      fields.isExpanded !== (section.isExpanded ?? true)
-    ) {
+    if (fields.isExpanded !== undefined && fields.isExpanded !== section.isExpanded) {
       changes.isExpanded = fields.isExpanded;
     }
     if (Object.keys(changes).length > 0) {
@@ -315,44 +316,56 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
       return;
     }
     const { contextId, contextType } = section;
+    const sectionsOfContext = (await this._getSections()).filter(
+      (other) => other.contextId === contextId,
+    );
+    const sectioned = new Set(sectionsOfContext.flatMap((other) => other.taskIds));
     const wanted = new Set(taskIds);
+    const isRemoved = (taskId: string): boolean =>
+      section.taskIds.includes(taskId) && !wanted.has(taskId);
     const contextTaskIds = await this._getContextTaskIds(contextId);
-    for (const taskId of section.taskIds) {
-      if (!wanted.has(taskId)) {
-        // Behind its predecessor, so it keeps its place in the context.
-        const anchor = contextTaskIds[contextTaskIds.indexOf(taskId) - 1] ?? null;
-        this._sectionService.removeTaskFromSection(
-          sectionId,
-          taskId,
-          contextId,
-          contextType,
-          anchor,
-        );
+    // A removed task keeps its place among the tasks without a section. As in
+    // the app, the anchor is one of those, so another device that moves a task
+    // of a section does not get in the way. Last one first, because all tasks
+    // between two such anchors go directly behind the same one.
+    let anchor: string | null = null;
+    const removals: { taskId: string; anchor: string | null }[] = [];
+    for (const taskId of contextTaskIds) {
+      if (isRemoved(taskId)) {
+        removals.push({ taskId, anchor });
+      } else if (!sectioned.has(taskId)) {
+        anchor = taskId;
       }
     }
+    for (const removal of removals.reverse()) {
+      this._sectionService.removeTaskFromSection(
+        sectionId,
+        removal.taskId,
+        contextId,
+        contextType,
+        removal.anchor,
+      );
+    }
 
-    const sectionOf = await this._getSectionIdByTaskId(contextId);
+    const otherSectionOf = new Map(
+      sectionsOfContext
+        .filter((other) => other.id !== sectionId)
+        .flatMap((other) =>
+          other.taskIds.map((taskId): [string, string] => [taskId, other.id]),
+        ),
+    );
     const unmoved = getUnmovedIds(section.taskIds, taskIds);
     taskIds.forEach((taskId, index) => {
-      if (!unmoved.has(taskId)) {
+      const otherSectionId = otherSectionOf.get(taskId);
+      if (!unmoved.has(taskId) || otherSectionId) {
         this._sectionService.addTaskToSection(
           sectionId,
           taskId,
           taskIds[index - 1] ?? null,
-          sectionOf.get(taskId) ?? null,
+          otherSectionId ?? null,
         );
       }
     });
-  }
-
-  private async _getSectionIdByTaskId(contextId: string): Promise<Map<string, string>> {
-    return new Map(
-      (await this._getSections())
-        .filter((section) => section.contextId === contextId)
-        .flatMap((section) =>
-          section.taskIds.map((taskId): [string, string] => [taskId, section.id]),
-        ),
-    );
   }
 
   /** The tasks the context shows, in order. A project's backlog has no sections. */
@@ -395,8 +408,34 @@ export class LocalRestApiSectionRoutesService implements LocalRestApiFeatureRout
     return a.length === b.length && a.every((id, i) => id === b[i]);
   }
 
-  private _getSections(): Promise<Section[]> {
-    return firstValueFrom(this._store.select(selectAllSections));
+  /**
+   * The sections of Today and of unarchived projects, with the tasks the app
+   * shows in them. A section can hold more, e.g. a task that went to the
+   * backlog. Those ids stay out of the answers and out of the actions:
+   * `removeTaskFromSection` would put them into the project's task list.
+   */
+  private async _getSections(): Promise<Section[]> {
+    const taskIdsByContext = new Map<string, Set<string>>();
+    for (const { id, isArchived } of this._projectService.list()) {
+      if (!isArchived) {
+        taskIdsByContext.set(id, new Set(await this._getContextTaskIds(id)));
+      }
+    }
+    taskIdsByContext.set(
+      TODAY_TAG.id,
+      new Set(await this._getContextTaskIds(TODAY_TAG.id)),
+    );
+    const sections = await firstValueFrom(this._store.select(selectAllSections));
+    return sections.flatMap((section) => {
+      const shown = taskIdsByContext.get(section.contextId);
+      return shown
+        ? {
+            ...section,
+            isExpanded: section.isExpanded ?? true,
+            taskIds: section.taskIds.filter((taskId) => shown.has(taskId)),
+          }
+        : [];
+    });
   }
 
   /** By id equality over the list, so ids like `__proto__` find nothing. */
