@@ -32,6 +32,7 @@ export class SegmentedButtonGroupComponent {
   readonly options = input.required<readonly SegmentedButtonOption[]>();
   readonly selectedId = input<string | number | null>(null);
   readonly ariaLabel = input<string>('');
+  readonly appearance = input<'default' | 'pill'>('default');
   readonly size = input<'md' | 'lg'>('lg');
 
   readonly selectionChange = output<string | number>();

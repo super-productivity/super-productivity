@@ -1,12 +1,8 @@
+@use './heatmap-palette' as palette;
+
 .heatmap-container {
-  --heatmap-container-bg: var(--c-dark-10);
-  --heatmap-cell-border: transparent;
+  @include palette.light;
   --heatmap-hover-outline: var(--c-dark-20);
-  --heatmap-level-0-bg: var(--c-dark-10);
-  --heatmap-level-1-bg: color-mix(in srgb, var(--c-primary) 20%, transparent);
-  --heatmap-level-2-bg: color-mix(in srgb, var(--c-primary) 40%, transparent);
-  --heatmap-level-3-bg: color-mix(in srgb, var(--c-primary) 60%, transparent);
-  --heatmap-level-4-bg: var(--c-primary);
 
   display: flex;
   flex-direction: column;
@@ -14,6 +10,50 @@
   padding: var(--s2);
   background: var(--heatmap-container-bg);
   border-radius: var(--card-border-radius);
+}
+
+.weekly-labels {
+  position: relative;
+  --cell-size: 15px;
+
+  @media (pointer: coarse) {
+    --cell-size: 22px;
+  }
+
+  .heatmap-months .month-label {
+    width: var(--cell-size);
+    white-space: nowrap;
+  }
+
+  .heatmap-months {
+    overflow: clip;
+    width: max-content;
+
+    .month-label:last-child {
+      display: flex;
+      justify-content: flex-end;
+    }
+  }
+}
+
+.day-tooltip {
+  position: absolute;
+  z-index: var(--z-hover-controls);
+  pointer-events: none;
+  width: max-content;
+  max-width: 100%;
+  margin-top: calc(-1 * var(--s-half));
+  padding: var(--s-half) var(--s);
+  border-radius: var(--s-half);
+  background: var(--surface-floating);
+  color: var(--text-color);
+  box-shadow: var(--whiteframe-shadow-4dp);
+  font-size: var(--font-size-sm);
+}
+
+.day-detail {
+  font-size: 12px;
+  text-align: center;
 }
 
 .heatmap-label {
@@ -91,8 +131,8 @@
   }
 
   .day-label {
-    height: 12px;
-    line-height: 12px;
+    height: var(--cell-size, 12px);
+    line-height: var(--cell-size, 12px);
     flex-shrink: 0;
   }
 }
@@ -112,8 +152,18 @@
 }
 
 .day {
-  width: 12px;
-  height: 12px;
+  width: var(--cell-size, 12px);
+  height: var(--cell-size, 12px);
+
+  &.unscheduled {
+    box-shadow: inset 0 0 0 1px var(--divider-color);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
   border-radius: 2px;
   cursor: pointer;
   transition: var(--transition-fast);
@@ -126,24 +176,22 @@
     cursor: default;
   }
 
-  &.level-0 {
-    background: var(--heatmap-level-0-bg);
-  }
+  @include palette.levels;
 
-  &.level-1 {
-    background: var(--heatmap-level-1-bg);
-  }
+  &.goal-missed {
+    position: relative;
 
-  &.level-2 {
-    background: var(--heatmap-level-2-bg);
-  }
-
-  &.level-3 {
-    background: var(--heatmap-level-3-bg);
-  }
-
-  &.level-4 {
-    background: var(--heatmap-level-4-bg);
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block-start: var(--s-quarter);
+      inset-inline-end: var(--s-quarter);
+      width: var(--s-half);
+      height: var(--s-half);
+      border-radius: 50%;
+      background: var(--text-color-most-intense);
+      box-shadow: 0 0 0 1px var(--bg);
+    }
   }
 
   &:not(.empty):hover {
@@ -153,68 +201,11 @@
   }
 }
 
-.heatmap-legend {
-  display: flex;
-  align-items: center;
-  gap: var(--s-half);
-  font-size: 11px;
-  color: var(--text-color-muted);
-  padding-right: var(--s-half);
-
-  span {
-    margin: 0 var(--s-half);
-  }
-
-  .legend-item {
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-    box-shadow: inset 0 0 0 1px var(--heatmap-cell-border);
-
-    &.level-0 {
-      background: var(--heatmap-level-0-bg);
-    }
-
-    &.level-1 {
-      background: var(--heatmap-level-1-bg);
-    }
-
-    &.level-2 {
-      background: var(--heatmap-level-2-bg);
-    }
-
-    &.level-3 {
-      background: var(--heatmap-level-3-bg);
-    }
-
-    &.level-4 {
-      background: var(--heatmap-level-4-bg);
-    }
-  }
-}
-
 // Dark theme support
 :host-context(.isDarkTheme) {
   .heatmap-container {
-    --heatmap-container-bg: var(--c-light-05);
-    --heatmap-cell-border: transparent;
+    @include palette.dark;
     --heatmap-hover-outline: var(--c-light-60);
-    --heatmap-level-0-bg: rgba(var(--ink-on-channel), 0.16);
-    --heatmap-level-1-bg: color-mix(
-      in srgb,
-      var(--c-primary) 38%,
-      rgba(var(--ink-on-channel), 0.16)
-    );
-    --heatmap-level-2-bg: color-mix(
-      in srgb,
-      var(--c-primary) 55%,
-      rgba(var(--ink-on-channel), 0.16)
-    );
-    --heatmap-level-3-bg: color-mix(
-      in srgb,
-      var(--c-primary) 72%,
-      rgba(var(--ink-on-channel), 0.16)
-    );
   }
 
   .scrollable-content {

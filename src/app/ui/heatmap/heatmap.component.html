@@ -1,5 +1,9 @@
 @if (data(); as heatmapData) {
-  <div class="heatmap-container">
+  <div
+    #container
+    class="heatmap-container"
+    [class.weekly-labels]="weeklyLabels()"
+  >
     <div class="heatmap-grid">
       <div class="day-labels">
         <div class="month-spacer"></div>
@@ -11,6 +15,7 @@
       <div
         class="scrollable-content"
         #scrollableContent
+        (scroll)="hovered.set(null)"
       >
         <div class="heatmap-months">
           @for (month of heatmapData.monthLabels; track $index) {
@@ -18,16 +23,30 @@
           }
         </div>
 
-        <div class="weeks">
-          @for (week of heatmapData.weeks; track $index) {
+        <div
+          class="weeks"
+          (mouseleave)="hovered.set(null)"
+        >
+          @for (week of heatmapData.weeks; track $index; let column = $index) {
             <div
               #weekEl
               class="week"
             >
               @for (day of week.days; track $index) {
+                @let index = column * 7 + $index;
+                @let title = getDayTitle(day);
                 <div
+                  #cell
                   [class]="getDayClass(day)"
-                  [title]="getDayTitle(day)"
+                  [title]="weeklyLabels() ? '' : title"
+                  [attr.role]="day ? 'img' : null"
+                  [attr.aria-label]="title || null"
+                  [attr.tabindex]="day ? (activeIndex() === index ? 0 : -1) : null"
+                  (pointerenter)="showHover($event, cell, container, day)"
+                  (focus)="activeIndex.set(index); inspected.set(day)"
+                  (blur)="inspected.set(null)"
+                  (pointerup)="inspected.set(day)"
+                  (keydown)="moveFocus($event, index)"
                 ></div>
               }
             </div>
@@ -36,20 +55,26 @@
       </div>
     </div>
 
+    @if (hovered(); as tip) {
+      <div
+        class="day-tooltip"
+        aria-hidden="true"
+        [style.top.px]="tip.top"
+        [style.left.%]="tip.position"
+        [style.transform]="'translate(-' + tip.position + '%, -100%)'"
+      >
+        {{ getDayTitle(tip.day) }}
+      </div>
+    }
+
     @if (label()) {
       <div class="heatmap-label">{{ label() }}</div>
     }
 
-    @if (showLegend()) {
-      <div class="heatmap-legend">
-        <span>{{ T.HEATMAP.LEGEND_LESS | translate }}</span>
-        <div class="legend-item level-0"></div>
-        <div class="legend-item level-1"></div>
-        <div class="legend-item level-2"></div>
-        <div class="legend-item level-3"></div>
-        <div class="legend-item level-4"></div>
-        <span>{{ T.HEATMAP.LEGEND_MORE | translate }}</span>
-      </div>
+    @if (inspected(); as day) {
+      <div class="day-detail">{{ getDayTitle(day) }}</div>
+    } @else if (showLegend()) {
+      <heatmap-legend />
     }
   </div>
 }

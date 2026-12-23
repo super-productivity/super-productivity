@@ -23,6 +23,26 @@
   }
 }
 
+.view-switch {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+
+  segmented-button-group {
+    max-width: 14rem;
+  }
+}
+
+section {
+  min-width: 0;
+  margin-bottom: var(--s2);
+}
+
+h3 {
+  margin: 0 0 var(--s);
+  overflow-wrap: anywhere;
+}
+
 .navigation-bar {
   display: flex;
   align-items: center;

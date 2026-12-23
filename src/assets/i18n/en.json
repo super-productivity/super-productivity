@@ -1172,7 +1172,8 @@
         "DISABLED_HABITS": "Disabled habits",
         "NEXT_WEEK": "Next week",
         "PREV_WEEK": "Previous week",
-        "TODAY": "Today"
+        "TODAY": "Today",
+        "WEEKLY": "Weekly"
       },
       "N": {
         "COUNTDOWN_COMPLETE": "Countdown finished!",
@@ -3277,8 +3278,12 @@
       "ONE": "{{date}}: {{taskCount}} task, {{timeSpent}}",
       "OTHER": "{{date}}: {{taskCount}} tasks, {{timeSpent}}"
     },
+    "GOAL_IN_PROGRESS": "In progress",
+    "GOAL_NOT_REACHED": "Goal not reached",
+    "GOAL_REACHED": "Goal reached",
     "LEGEND_LESS": "Less",
-    "LEGEND_MORE": "More"
+    "LEGEND_MORE": "More",
+    "NOT_SCHEDULED": "Not scheduled"
   },
   "MH": {
     "ADD_NEW_TASK": "Add new Task",

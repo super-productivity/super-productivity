@@ -5,11 +5,12 @@ import localeSv from '@angular/common/locales/sv';
 import { HabitTrackerComponent } from './habit-tracker.component';
 import { SimpleCounterService } from '../simple-counter.service';
 import { DateService } from '../../../core/date/date.service';
+import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -57,6 +58,7 @@ describe('HabitTrackerComponent', () => {
       imports: [HabitTrackerComponent, NoopAnimationsModule],
       providers: [
         provideTranslateService(),
+        provideNativeDateAdapter(),
         { provide: SimpleCounterService, useValue: simpleCounterService },
         { provide: MatDialog, useValue: matDialog },
         {
@@ -83,6 +85,307 @@ describe('HabitTrackerComponent', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('simpleCounters', [mockCounter]);
     fixture.detectChanges();
+  });
+
+  describe('History', () => {
+    const show = (changes: Partial<SimpleCounter>): HTMLElement => {
+      fixture.componentRef.setInput('simpleCounters', [{ ...mockCounter, ...changes }]);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      host.querySelectorAll<HTMLButtonElement>('[role=radio]')[1].click();
+      fixture.detectChanges();
+      return host;
+    };
+
+    it('shows a single legend above all habit heatmaps during inspection', () => {
+      const host = show({});
+      fixture.componentRef.setInput('simpleCounters', [
+        mockCounter,
+        { ...mockCounter, id: 'c2', title: 'Second habit' },
+      ]);
+      fixture.detectChanges();
+
+      expect(host.querySelectorAll('heatmap')).toHaveSize(2);
+      expect(host.querySelectorAll('heatmap-legend')).toHaveSize(1);
+      expect(host.querySelector('.navigation-bar heatmap-legend')).not.toBeNull();
+      expect(host.querySelector('heatmap heatmap-legend')).toBeNull();
+
+      host.querySelector<HTMLElement>('heatmap .day[tabindex="0"]')!.focus();
+      fixture.detectChanges();
+      expect(host.querySelector('heatmap .day-detail')).not.toBeNull();
+      expect(host.querySelectorAll('heatmap-legend')).toHaveSize(1);
+
+      host.querySelector<HTMLButtonElement>('[role=radio]')!.click();
+      fixture.detectChanges();
+      expect(host.querySelector('heatmap-legend')).toBeNull();
+    });
+
+    it('keeps the selected week and allows read-only inspection by keyboard and touch', () => {
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('heatmap')).toBeNull();
+      component.prevWeek();
+      show({
+        type: SimpleCounterType.StopWatch,
+        streakMinValue: 60000,
+        countOnDay: { ['2026-05-18']: 30000 },
+      });
+      expect(host.querySelector('.habit-grid')).toBeNull();
+      const cells = host.querySelectorAll<HTMLElement>('heatmap .day');
+      const today = cells[cells.length - 1];
+      expect(today.getAttribute('aria-label')).toContain('30s');
+      expect(today.tabIndex).toBe(0);
+      today.focus();
+      today.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(cells[cells.length - 8]);
+      today.dispatchEvent(new Event('pointerup'));
+      fixture.detectChanges();
+      expect(host.querySelector('.day-detail')?.textContent).toContain('30s');
+      expect(simpleCounterService.setCounterForDate).not.toHaveBeenCalled();
+      host.querySelector<HTMLButtonElement>('[role=radio]')!.click();
+      fixture.detectChanges();
+      expect(component.dayOffset()).toBe(-7);
+      expect(host.querySelector('.habit-grid')).not.toBeNull();
+    });
+
+    it('scrolls to the latest day without overflowing a narrow phone', fakeAsync(() => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        F: { SIMPLE_COUNTER: { HABIT_TRACKER: { WEEKLY: 'Weekly' } } },
+        MH: { HISTORY: 'History', HABITS: 'Habits' },
+        HEATMAP: { LEGEND_LESS: 'Less', LEGEND_MORE: 'More' },
+      });
+      translate.use('en');
+      const host = show({});
+      host.style.width = '320px';
+      tick();
+      const viewport = host.querySelector<HTMLElement>('.scrollable-content')!;
+      const cells = host.querySelectorAll<HTMLElement>('heatmap .day');
+      const today = cells[cells.length - 1].getBoundingClientRect();
+      const bounds = viewport.getBoundingClientRect();
+      expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+      expect(today.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(today.right).toBeLessThanOrEqual(bounds.right + 1);
+      expect(host.scrollWidth).toBeLessThanOrEqual(320);
+    }));
+
+    it('starts in November for an October date and aligns the first partial week', () => {
+      logicalToday = new Date(2024, 9, 31);
+      todayDateStr.set(getDbDateStr(logicalToday));
+      show({});
+      const data = component.histories()[0].data;
+      const days = data.weeks.flatMap((week) => week.days);
+      expect(days.slice(0, 3)).toEqual([null, null, null]);
+      expect(days[3]?.dateStr).toBe('2023-11-01');
+      expect(days.at(-1)?.dateStr).toBe('2024-10-31');
+      expect(days.filter(Boolean)).toHaveSize(366);
+      expect(data.monthLabels.filter(Boolean)).toEqual([
+        'Nov',
+        'Dec',
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+      ]);
+    });
+
+    it('shows a date and value immediately on hover and clears it on exit', () => {
+      const host = show({ countOnDay: { ['2026-05-18']: 7 } });
+      const cell = host.querySelector<HTMLElement>('.day[tabindex="0"]')!;
+      expect(cell.title).toBe('');
+      cell.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      fixture.detectChanges();
+      expect(host.querySelector('.day-tooltip')?.textContent?.trim()).toBe(
+        cell.getAttribute('aria-label') ?? '',
+      );
+      expect(cell.getAttribute('aria-label')).toContain(' · 7');
+      host.querySelector('.weeks')!.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      expect(host.querySelector('.day-tooltip')).toBeNull();
+    });
+
+    it('scales to the highest scheduled-day value even below the goal', () => {
+      show({ streakMinValue: 8, countOnDay: { ['2026-05-11']: 2, ['2026-05-18']: 4 } });
+      const days = component.histories()[0].data.weeks.flatMap((week) => week.days);
+      expect(days.at(-15)).toEqual(
+        jasmine.objectContaining({ level: 0, unscheduled: false }),
+      );
+      expect(days.at(-8)?.level).toBe(2);
+      expect(days.at(-2)).toEqual(jasmine.objectContaining({ unscheduled: true }));
+      expect(days.at(-1)?.level).toBe(4);
+    });
+
+    it('distinguishes click counts above the goal using scheduled-day activity', () => {
+      const host = show({
+        streakMinValue: 1,
+        countOnDay: {
+          ['2026-05-04']: 1,
+          ['2026-05-11']: 10,
+          ['2026-05-17']: 1000,
+          ['2026-05-18']: 20,
+        },
+      });
+      const cells = host.querySelectorAll<HTMLElement>('heatmap .day');
+      expect(cells[cells.length - 15].classList).toContain('level-1');
+      expect(cells[cells.length - 8].classList).toContain('level-2');
+      expect(cells[cells.length - 2].classList).toContain('unscheduled');
+      expect(cells[cells.length - 1].classList).toContain('level-4');
+    });
+
+    it('marks missed countdown goals and shows the live goal status on inspection', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        HEATMAP: {
+          GOAL_IN_PROGRESS: 'In progress',
+          GOAL_NOT_REACHED: 'Goal not reached',
+          GOAL_REACHED: 'Goal reached',
+          NOT_SCHEDULED: 'Not scheduled',
+        },
+      });
+      translate.use('en');
+      const counter = {
+        ...mockCounter,
+        type: SimpleCounterType.RepeatedCountdownReminder,
+        streakMinValue: 4,
+        countOnDay: {
+          ['2026-04-27']: 5,
+          ['2026-05-11']: 2,
+          ['2026-05-17']: 1,
+          ['2026-05-18']: 3,
+        },
+      };
+      const host = show(counter);
+      const cells = host.querySelectorAll<HTMLElement>('heatmap .day');
+      const beforeStart = cells[cells.length - 29];
+      const reached = cells[cells.length - 22];
+      const missed = cells[cells.length - 15];
+      const partial = cells[cells.length - 8];
+      const unscheduled = cells[cells.length - 2];
+      const today = cells[cells.length - 1];
+
+      expect(beforeStart.classList).not.toContain('goal-missed');
+      expect(reached.classList).not.toContain('goal-missed');
+      expect(reached.getAttribute('aria-label')).toContain('5 / 4 · Goal reached');
+      expect(missed.classList).toContain('goal-missed');
+      expect(missed.getAttribute('aria-label')).toContain('0 / 4 · Goal not reached');
+      expect(partial.classList).toContain('goal-missed');
+      expect(partial.getAttribute('aria-label')).toContain('2 / 4 · Goal not reached');
+      expect(unscheduled.classList).not.toContain('goal-missed');
+      expect(unscheduled.getAttribute('aria-label')).toContain('1 · Not scheduled');
+      expect(today.classList).not.toContain('goal-missed');
+      expect(today.getAttribute('aria-label')).toContain('3 / 4 · In progress');
+
+      today.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      fixture.detectChanges();
+      expect(host.querySelector('.day-tooltip')?.textContent).toContain(
+        '3 / 4 · In progress',
+      );
+
+      fixture.componentRef.setInput('simpleCounters', [
+        { ...counter, countOnDay: { ...counter.countOnDay, ['2026-05-18']: 4 } },
+      ]);
+      fixture.detectChanges();
+      expect(host.querySelector('.day-tooltip')?.textContent).toContain(
+        '4 / 4 · Goal reached',
+      );
+      expect(today.getAttribute('aria-label')).toContain('4 / 4 · Goal reached');
+    });
+
+    it('shows click counter and stopwatch goal status without corner dots', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        HEATMAP: { GOAL_NOT_REACHED: 'Goal not reached' },
+      });
+      translate.use('en');
+      const click = {
+        ...mockCounter,
+        streakMinValue: 4,
+        countOnDay: { ['2026-05-11']: 2 },
+      };
+      const stopwatch = {
+        ...mockCounter,
+        id: 'c2',
+        type: SimpleCounterType.StopWatch,
+        streakMinValue: 60000,
+        countOnDay: { ['2026-05-11']: 30000 },
+      };
+      const host = show(click);
+      fixture.componentRef.setInput('simpleCounters', [click, stopwatch]);
+      fixture.detectChanges();
+
+      expect(host.querySelector('.goal-missed')).toBeNull();
+      const heatmaps = host.querySelectorAll('heatmap');
+      const clickDays = heatmaps[0].querySelectorAll('.day');
+      const stopwatchDays = heatmaps[1].querySelectorAll('.day');
+      expect(clickDays[clickDays.length - 8].getAttribute('aria-label')).toContain(
+        '2 / 4 · Goal not reached',
+      );
+      expect(
+        stopwatchDays[stopwatchDays.length - 8].getAttribute('aria-label'),
+      ).toContain('30s / 1m · Goal not reached');
+    });
+
+    it('credits only elapsed clean avoid days starting with the first entry', () => {
+      show({
+        streakDirection: 'avoid',
+        streakMode: 'weekly-frequency',
+        streakMinValue: 2,
+        countOnDay: { ['2026-05-15']: 1, ['2026-05-16']: 2 },
+      });
+      const recent = component
+        .histories()[0]
+        .data.weeks.flatMap((week) => week.days)
+        .slice(-5);
+      expect(recent[0]).toEqual(jasmine.objectContaining({ unscheduled: true }));
+      expect(recent.map((day) => day?.level)).toEqual([0, 4, 0, 4, 0]);
+      expect(recent[1]).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'reached' } }),
+      );
+      expect(recent[2]).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'missed' } }),
+      );
+      expect(recent[4]).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'pending' } }),
+      );
+      logicalToday.setDate(19);
+      todayDateStr.set(getDbDateStr(logicalToday));
+      const updated = component.histories()[0].data.weeks.flatMap((week) => week.days);
+      expect(updated.at(-2)?.level).toBe(4);
+      expect(updated.at(-2)).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'reached' } }),
+      );
+      expect(updated.at(-1)?.dateStr).toBe('2026-05-19');
+    });
+
+    it('marks an avoid countdown goal as missed as soon as the daily limit is reached', () => {
+      const host = show({
+        type: SimpleCounterType.RepeatedCountdownReminder,
+        streakDirection: 'avoid',
+        streakMinValue: 2,
+        countOnDay: { ['2026-05-18']: 2 },
+      });
+      const today = host.querySelector<HTMLElement>('.day[tabindex="0"]')!;
+      expect(today.classList).toContain('goal-missed');
+    });
+
+    it('scales plain counters to the visible maximum and ignores stale goals', () => {
+      const host = show({
+        isTrackStreaks: false,
+        countOnDay: { ['2024-01-01']: 100, ['2026-05-17']: 4, ['2026-05-18']: 8 },
+      });
+      const days = component.histories()[0].data.weeks.flatMap((week) => week.days);
+      expect(days.slice(-2).map((day) => day?.level)).toEqual([2, 4]);
+      expect(host.querySelector('.goal-missed')).toBeNull();
+      expect(
+        host.querySelector('.day[tabindex="0"]')?.getAttribute('aria-label'),
+      ).not.toContain(' / ');
+    });
   });
 
   it('uses the UI language for weekday headers with ISO formatting enabled', () => {
@@ -122,6 +425,24 @@ describe('HabitTrackerComponent', () => {
         expect(childRect.left).toBeGreaterThanOrEqual(navigationRect.left);
         expect(childRect.right).toBeLessThanOrEqual(navigationRect.right);
       });
+    } finally {
+      document.body.removeChild(element);
+    }
+  });
+
+  it('places the week navigation below the view switch at desktop widths', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    element.style.width = '800px';
+    document.body.appendChild(element);
+
+    try {
+      fixture.detectChanges();
+      const viewSwitch = element.querySelector<HTMLElement>('.view-switch')!;
+      const dateRange = element.querySelector<HTMLElement>('.range-label')!;
+
+      expect(dateRange.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        viewSwitch.getBoundingClientRect().bottom,
+      );
     } finally {
       document.body.removeChild(element);
     }

@@ -168,9 +168,9 @@ describe('HeatmapComponent', () => {
       '.legend-item.level-0',
     ) as HTMLElement;
 
-    expect(getComputedStyle(inactiveLegendItem).boxShadow).not.toContain(
-      'rgba(255, 255, 255',
-    );
+    const computed = getComputedStyle(inactiveLegendItem);
+    expect(computed.boxShadow).not.toContain('rgba(255, 255, 255');
+    expect(computed.backgroundColor).toBe('rgba(255, 255, 255, 0.16)');
   });
 
   it('takes weekday abbreviations from the locale-aware date adapter', () => {
@@ -249,6 +249,12 @@ describe('HeatmapComponent', () => {
       const scrollEl = render();
       const week = 50; // Dec 17 to 23
       expect(weekRight(scrollEl, week)).toBeCloseTo(scrollEl.clientWidth, 0);
+    });
+
+    it('starts keyboard navigation on the day brought into view', () => {
+      const scrollEl = render();
+      const activeDay = scrollEl.querySelector('.day[tabindex="0"]');
+      expect(activeDay?.getAttribute('aria-label')).toContain('12/22/26');
     });
 
     it('stays at January while that week is in view', () => {
