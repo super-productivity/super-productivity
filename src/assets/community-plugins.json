@@ -388,9 +388,9 @@
     "authorUrl": "https://github.com/BoyuanGIT",
     "id": "personal-calendar-workspace",
     "release": {
-      "version": "0.2.15",
-      "downloadUrl": "https://github.com/BoyuanGIT/super-productivity-calendar-plugin/releases/download/v0.2.15/calendar-workspace-0.2.15.zip",
-      "sha256": "d70556b071d6c401896135ea26fe4cda493b837e8c46613059b3ab0af1df58ee"
+      "version": "0.2.19",
+      "downloadUrl": "https://github.com/BoyuanGIT/super-productivity-calendar-plugin/releases/download/v0.2.19/calendar-workspace-0.2.19.zip",
+      "sha256": "9dcc819c4b270ac877c08fbc89159777cc4098cfbf306885e68fdb30dc774565"
     }
   }
 ]
