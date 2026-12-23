@@ -165,6 +165,21 @@ struct TaskListWidgetView: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(style.ink)
             Spacer()
+            // Own tap target: opens the app's add task bar, not just the app.
+            Link(destination: WidgetLinks.addTask) {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(style.brand)
+                    .frame(
+                        width: WidgetLayout.addTaskHitTarget,
+                        height: WidgetLayout.addTaskHitTarget
+                    )
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(WidgetStrings.addTask))
+            // Let the tap target reach into the widget's margins, so the header
+            // keeps its height and no task row is lost.
+            .padding(-WidgetLayout.addTaskHitTargetOverlap)
         }
     }
 
