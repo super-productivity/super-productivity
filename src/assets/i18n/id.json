@@ -45,6 +45,7 @@
     "NO_TASKS": "Saat ini tidak ada tugas di backlog Anda"
   },
   "BN": {
+    "MENU": "Menu",
     "SHOW_ISSUE_PANEL": "Tampilkan Panel Masalah",
     "SHOW_NOTES": "Tampilkan Catatan Proyek",
     "SHOW_SCHEDULE": "Jadwal",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opsional: tips memulai",
-      "NOTES": "Tidak ada yang wajib di sini. Hapus tugas ini kapan saja.\n\n- **Hari ini dan Kotak masuk**: Hari ini menampilkan apa yang direncanakan untuk hari ini. Tugas tanpa proyek sendiri tetap berada di Kotak masuk. Satu tugas bisa muncul di kedua daftar.\n- **Proyek**: kelompokkan tugas berdasarkan topik dengan **+** di samping **Proyek** pada bilah samping.\n- **Sinkronisasi**: simpan data Anda di beberapa perangkat melalui **Pengaturan → Sinkronisasi & Cadangan**.\n- **Pindahan dari Todoist atau TickTick?** Impor tugas Anda melalui **Pengaturan → Sinkronisasi & Cadangan → Impor/Ekspor**.\n- **Tur**: **Bantuan → Tur singkat** di menu bilah samping memandu Anda memahami dasar-dasarnya dengan tugas Anda sendiri, dan **Bantuan → Cara** menunjukkan sintaks singkat dan navigasi keyboard langkah demi langkah. Tutup tur kapan saja.\n- **Sesuaikan sendiri**: pilih tema atau mode gelap, lalu aktifkan atau nonaktifkan fitur seperti tampilan, jadwal, kebiasaan, mode fokus, atau integrasi di **Pengaturan → Umum**. Plugin menambahkan lebih banyak lagi."
+      "NOTES": "Tidak ada yang wajib di sini. Hapus tugas ini kapan saja.\n\n- **Hari ini dan Kotak masuk**: Hari ini menampilkan apa yang direncanakan untuk hari ini. Tugas tanpa proyek sendiri tetap berada di Kotak masuk. Satu tugas bisa muncul di kedua daftar.\n- **Proyek**: kelompokkan tugas berdasarkan topik dengan **+** di samping **Proyek** pada bilah samping.\n- **Sinkronisasi**: simpan data Anda di beberapa perangkat melalui **Pengaturan → Sinkronisasi & Cadangan**.\n- **Pindahan dari Todoist, TickTick, atau Microsoft To Do?** Impor tugas Anda melalui **Pengaturan → Sinkronisasi & Cadangan → Impor/Ekspor**.\n- **Tur**: **Bantuan → Tur singkat** di menu bilah samping memandu Anda memahami dasar-dasarnya dengan tugas Anda sendiri, dan **Bantuan → Cara** menunjukkan sintaks singkat dan navigasi keyboard langkah demi langkah. Tutup tur kapan saja.\n- **Sesuaikan sendiri**: pilih tema atau mode gelap, lalu aktifkan atau nonaktifkan fitur seperti tampilan, jadwal, kebiasaan, mode fokus, atau integrasi di **Pengaturan → Umum**. Plugin menambahkan lebih banyak lagi."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Tambahkan kembali",
         "ADD_EXISTING_TASK": "Tambahkan tugas yang ada \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Ditambahkan ke akhir daftar",
+        "ADDS_TO_TOP": "Ditambahkan ke awal daftar",
         "CREATE_NEW_TAGS": "Buat tag baru",
         "DEADLINE_BUTTON": "Tenggat waktu",
         "DUE_BUTTON": "Jadwalkan",
         "ESTIMATE_BUTTON": "Perkiraan",
         "HIDDEN_BY_VIEW": "Disembunyikan oleh tampilan ini",
+        "NEW_TAG": "Tag baru “{{title}}”",
         "NO_SEARCH_MATCHES": "Tidak ada tugas atau isu yang cocok",
         "NOTE_PLACEHOLDER": "Tambahkan catatan… (Ctrl+Enter untuk menambahkan tugas)",
-        "PLACEHOLDER_CREATE": "Judul tugas #tag @16:00",
+        "OR_TYPE": "atau cukup ketik",
+        "OTHER_DAY": "Hari lain",
+        "OTHER_TIME": "Waktu lain",
+        "PLACEHOLDER_CREATE": "Telepon Ibu #rumah @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Tambahkan tugas atau masalah yang sudah ada...",
         "REPEAT_BUTTON": "Ulangi",
         "SEARCH_INFO": "Cari isu dan tugas yang ada untuk ditambahkan di sini",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Bersihkan tanggal",
         "TOOLTIP_CLEAR_DEADLINE": "Hapus tenggat waktu",
         "TOOLTIP_CLEAR_ESTIMATE": "Bersihkan perkiraan",
+        "TOOLTIP_CLEAR_PRIORITY": "Bersihkan prioritas",
         "TOOLTIP_CLEAR_REPEAT": "Hapus pengaturan pengulangan",
         "TOOLTIP_CLEAR_TAGS": "Bersihkan tag",
         "TOOLTIP_DISABLE_SEARCH": "Nonaktifkan pencarian masalah (Ctrl+2)",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Peringatan"
     },
     "EXPORT_DATA": "Ekspor Data",
+    "GROUP_BACKUP_RESTORE": "Cadangkan & pulihkan",
+    "GROUP_FROM_OTHER_APP": "Pindah dari aplikasi lain",
     "IMPORT_FROM_FILE": "Impor dari file",
     "IMPORT_FROM_TICKTICK": "Impor dari TickTick",
     "IMPORT_FROM_TODOIST": "Impor dari Todoist",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Tampilan",
-      "BOARDS_HINT": "Tampilan tersimpan di menu samping. Masing-masing menampilkan tugas dari semua proyek berdasarkan tag, proyek, tanggal jatuh tempo, atau status selesai, dalam satu kolom atau lebih, seperti papan Kanban.",
+      "BOARDS_HINT": "Tampilan tersimpan di menu samping. Masing-masing menampilkan tugas dari semua proyek berdasarkan tag, proyek, tanggal jatuh tempo, atau status selesai, dalam satu kolom atau lebih, seperti papan Kanban atau matriks Eisenhower.",
       "DONATE_PAGE": "Halaman Donasi",
       "DONATE_PAGE_HINT": "Menampilkan entri menu dengan cara-cara untuk mendukung pengembangan aplikasi.",
       "EXTEND_WITH_PLUGINS": "Temukan lebih banyak fitur di Plugin",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "Tampilan layar penuh untuk mengerjakan satu tugas dalam satu waktu, dengan timer Pomodoro, Flowtime, atau hitung mundur.",
       "HABITS": "Kebiasaan",
       "HABITS_HINT": "Lacak kebiasaan rutin seperti olahraga atau membaca dengan check-in harian sederhana.",
-      "HELP": "Aktifkan atau nonaktifkan fitur aplikasi tertentu di seluruh UI.",
+      "HELP": "Aktifkan yang Anda butuhkan dan biarkan sisanya nonaktif agar aplikasi tetap sederhana. Fitur yang dinonaktifkan akan disembunyikan dan berhenti bekerja; data Anda tetap tersimpan.",
       "ISSUES_PANEL": "Panel Masalah",
       "ISSUES_PANEL_HINT": "Panel samping untuk mencari dan mengimpor isu dari integrasi yang terhubung seperti GitHub, Jira, atau GitLab.",
       "PLANNER": "Perencana",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "Berkas email tersebut terlalu besar untuk diimpor.",
     "ENTER_FOCUS_MODE": "Masukkan Mode Fokus",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" dinonaktifkan. Aktifkan kembali di pengaturan Fitur Aplikasi.",
+    "FEATURE_OFF_SNACK": "{{featureName}} sedang nonaktif.",
     "GO_TO_TASK_LIST": "Buka daftar tugas",
     "HABITS": "Kebiasaan",
     "HELP": "Bantuan",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Pengaturan",
     "SHARE_TASK_LIST_MARKDOWN": "Bagikan Daftar Tugas",
     "SHOW_TRACKED_TASK": "Tampilkan tugas yang dilacak",
+    "SWITCH_FEATURE_ON": "Aktifkan",
     "SIDE_PANEL_MENU": "Menu Panel Samping",
     "SYNC_STATE": {
       "ERROR": "Masalah sinkronisasi — klik untuk mencoba lagi",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Mulai/Hentikan waktu pelacakan",
     "TRIGGER_SYNC": "Memicu sinkronisasi secara manual",
     "UNPLAN_ALL_TASKS": "Batalkan perencanaan semua tugas",
-    "ARCHIVED_PROJECTS": "Proyek yang Diarsipkan"
+    "ARCHIVED_PROJECTS": "Proyek yang Diarsipkan",
+    "APPEARANCE": "Penampilan"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Apakah Anda ingin mengunduh cadangan data lama Anda (dapat digunakan dengan versi Super Productivity yang lebih lama)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Tidak, terima kasih",
       "SHOW_ME_MORE": "Tampilkan lebih banyak ›",
       "TASK_SWIPE_LEFT_TOUCH": "Geser tugas ke kiri untuk tindakan lainnya",
+      "OR_IMPORT": "atau impor dari aplikasi lain",
       "OR_PRESS": "atau tekan",
       "SKIP_ARIA": "Tutup petunjuk"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Selesai",
       "INTRO": "Super Productivity dimulai dengan tenang. Masih ada lagi saat Anda membutuhkannya:",
       "OPEN_SETTINGS": "Buka pengaturan ›",
-      "SYNC": "Data Anda tetap berada di perangkat ini. Sinkronisasi dan pencadangan ada di pengaturan.",
+      "SYNC": "Data Anda tetap berada di perangkat ini. Sinkronisasi, pencadangan, dan impor dari Todoist, TickTick, atau Microsoft To Do ada di pengaturan.",
       "TITLE": "Ingin lebih?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Bagian ini diperlukan"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Tambahkan tugas pertama Anda",
     "ADD_MORE": "Tambahkan lebih banyak",
     "ADD_SECTION_TITLE": "Tambah bagian",
     "SECTION_OPTIONS": "Opsi bagian",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Tugas tanpa proyek biasanya masuk ke sini. Pindahkan ke proyek saat Anda tahu tempatnya.",
     "EMPTY_HINT_PROJECT": "Tugas yang Anda tambahkan di sini termasuk dalam proyek ini.",
     "EMPTY_HINT_TAG": "Tugas dengan tag ini muncul di sini. Tugas yang Anda tambahkan di sini otomatis mendapatkan tag ini.",
+    "EMPTY_PROJECT_TITLE": "Apa langkah pertamanya?",
+    "EMPTY_TODAY_HINT": "Mulailah dengan satu hal. Anda selalu bisa menambahkan yang lain nanti.",
+    "EMPTY_TODAY_TITLE": "Apa yang ingin Anda selesaikan hari ini?",
     "EMPTY_HINT_TODAY": "Hari ini menampilkan apa yang Anda rencanakan untuk hari ini. Tambahkan tugas di sini, atau rencanakan dari Kotak masuk atau Perencana.",
     "ESTIMATE_REMAINING": "Perkiraan tersisa:",
     "FINISH_DAY": "Selesai Hari",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Nanti Hari Ini",
     "MOVE_DONE_TO_ARCHIVE": "Pemindahan dilakukan ke arsip",
     "NO_DONE_TASKS": "Saat ini tidak ada tugas yang dilakukan",
+    "NO_INBOX_TASKS": "Kotak masuk Anda kosong",
     "NO_PLANNED_TASK_ALL_DONE": "semua tugas selesai",
     "NO_PLANNED_TASKS": "Tidak ada tugas yang direncanakan",
     "NO_TASKS_IN_MAIN_LIST": "Semua tugas diatur ke dalam bagian",

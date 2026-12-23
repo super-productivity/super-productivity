@@ -45,6 +45,7 @@
     "NO_TASKS": "現在、バックログにタスクはありません"
   },
   "BN": {
+    "MENU": "メニュー",
     "SHOW_ISSUE_PANEL": "ショー・イシュー・パネル",
     "SHOW_NOTES": "ショープロジェクトノート",
     "SHOW_SCHEDULE": "スケジュール",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "任意: はじめてのヒント",
-      "NOTES": "ここにあるものは必須ではありません。このタスクはいつでも削除できます。\n\n- **今日と受信トレイ**: 今日には今日の予定が表示されます。自分のプロジェクトがないタスクは受信トレイに残ります。1つのタスクが両方のリストに表示されることもあります。\n- **プロジェクト**: サイドバーの**プロジェクト**の横にある**+**で、タスクをトピックごとにまとめられます。\n- **同期**: **設定 → 同期とバックアップ**で、複数のデバイスにデータを保管できます。\n- **TodoistやTickTickから移行しますか？** **設定 → 同期とバックアップ → インポート/エクスポート**でタスクをインポートできます。\n- **ツアー**: サイドバーのメニューにある**ヘルプ → クイックツアー**では、あなた自身のタスクを使って基本を案内します。**ヘルプ → 使い方**では、短縮構文とキーボード操作をステップごとに紹介します。ツアーはいつでも閉じられます。\n- **自分好みに**: テーマやダークモードを選び、ビュー、スケジュール、習慣、集中モード、連携などの機能を**設定 → 一般**でオン/オフできます。プラグインでさらに拡張できます。"
+      "NOTES": "ここにあるものは必須ではありません。このタスクはいつでも削除できます。\n\n- **今日と受信トレイ**: 今日には今日の予定が表示されます。自分のプロジェクトがないタスクは受信トレイに残ります。1つのタスクが両方のリストに表示されることもあります。\n- **プロジェクト**: サイドバーの**プロジェクト**の横にある**+**で、タスクをトピックごとにまとめられます。\n- **同期**: **設定 → 同期とバックアップ**で、複数のデバイスにデータを保管できます。\n- **Todoist、TickTick、Microsoft To Doから移行しますか？** **設定 → 同期とバックアップ → インポート/エクスポート**でタスクをインポートできます。\n- **ツアー**: サイドバーのメニューにある**ヘルプ → クイックツアー**では、あなた自身のタスクを使って基本を案内します。**ヘルプ → 使い方**では、短縮構文とキーボード操作をステップごとに紹介します。ツアーはいつでも閉じられます。\n- **自分好みに**: テーマやダークモードを選び、ビュー、スケジュール、習慣、集中モード、連携などの機能を**設定 → 一般**でオン/オフできます。プラグインでさらに拡張できます。"
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "元に戻す",
         "ADD_EXISTING_TASK": "既存のタスク「{{taskTitle}}」を追加",
+        "ADDS_TO_BOTTOM": "リストの最後に追加します",
+        "ADDS_TO_TOP": "リストの先頭に追加します",
         "CREATE_NEW_TAGS": "新しいタグを作成する",
         "DEADLINE_BUTTON": "期限",
         "DUE_BUTTON": "予定",
         "ESTIMATE_BUTTON": "見積もる",
         "HIDDEN_BY_VIEW": "このビューでは非表示",
+        "NEW_TAG": "新しいタグ「{{title}}」",
         "NO_SEARCH_MATCHES": "一致するタスクまたはイシューはありません",
         "NOTE_PLACEHOLDER": "メモを追加…（Ctrl+Enter でタスクを追加）",
-        "PLACEHOLDER_CREATE": "タスクタイトル #tag@16:00",
+        "OR_TYPE": "または直接入力",
+        "OTHER_DAY": "別の日",
+        "OTHER_TIME": "別の時刻",
+        "PLACEHOLDER_CREATE": "母に電話 #家族 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "既存のタスクや課題を追加してみましょう...",
         "REPEAT_BUTTON": "繰り返し",
         "SEARCH_INFO": "イシューや既存のタスクを検索してここに追加",
@@ -1767,11 +1774,12 @@
         "TOOLTIP_ADD_TO_BOTTOM": "下部に追加(Ctrl+1)",
         "TOOLTIP_ADD_TO_TODAY": "今日に追加",
         "TOOLTIP_ADD_TO_TOP": "トップに追加(Ctrl+1)",
-        "TOOLTIP_CLEAR_DATE": "クリアデート",
+        "TOOLTIP_CLEAR_DATE": "日付をクリア",
         "TOOLTIP_CLEAR_DEADLINE": "期限をクリア",
-        "TOOLTIP_CLEAR_ESTIMATE": "明確な推定値",
+        "TOOLTIP_CLEAR_ESTIMATE": "見積もりをクリア",
+        "TOOLTIP_CLEAR_PRIORITY": "優先度をクリア",
         "TOOLTIP_CLEAR_REPEAT": "繰り返し設定をクリア",
-        "TOOLTIP_CLEAR_TAGS": "タグはクリア",
+        "TOOLTIP_CLEAR_TAGS": "タグをクリア",
         "TOOLTIP_DISABLE_SEARCH": "イシュー検索を無効にする(Ctrl+2)",
         "TOOLTIP_ENABLE_SEARCH": "問題検索を有効にする(Ctrl+2)",
         "TOOLTIP_NOTE": "メモ（Ctrl+2）"
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "警告"
     },
     "EXPORT_DATA": "データのエクスポート",
+    "GROUP_BACKUP_RESTORE": "バックアップと復元",
+    "GROUP_FROM_OTHER_APP": "他のアプリからの移行",
     "IMPORT_FROM_FILE": "ファイルからインポート",
     "IMPORT_FROM_TICKTICK": "TickTick からインポート",
     "IMPORT_FROM_TODOIST": "Todoist からインポート",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "ビュー",
-      "BOARDS_HINT": "サイドメニューに保存されたビューです。各ビューは、すべてのプロジェクトのタスクをタグ、プロジェクト、期日、完了状態で、カンバンボードのように 1 つ以上の列に表示します。",
+      "BOARDS_HINT": "サイドメニューに保存されたビューです。各ビューは、すべてのプロジェクトのタスクをタグ、プロジェクト、期日、完了状態で、カンバンボードやアイゼンハワーマトリクスのように 1 つ以上の列に表示します。",
       "DONATE_PAGE": "寄付ページ",
       "DONATE_PAGE_HINT": "アプリの開発を支援する方法を案内するメニュー項目を表示します。",
       "EXTEND_WITH_PLUGINS": "プラグインでさらに機能を探す",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "ポモドーロ、Flowtime、カウントダウンタイマーを使って、1 つのタスクに集中して取り組むための全画面表示です。",
       "HABITS": "習慣",
       "HABITS_HINT": "運動や読書などの習慣を、シンプルな毎日のチェックインで記録します。",
-      "HELP": "UI全体で特定のアプリ機能を有効または無効にします。",
+      "HELP": "必要なものだけをオンにし、残りはオフのままにしてアプリをシンプルに保ちましょう。機能をオフにすると非表示になり、動作も止まりますが、データは残ります。",
       "ISSUES_PANEL": "課題パネル",
       "ISSUES_PANEL_HINT": "GitHub、Jira、GitLab などの連携サービスからイシューを検索してインポートするサイドパネルです。",
       "PLANNER": "プランナー",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "このメールファイルは大きすぎてインポートできません。",
     "ENTER_FOCUS_MODE": "フォーカスモードに入る",
     "FEATURE_DISABLED_SNACK": "「{{featureName}}」が無効になりました。アプリ機能設定で再度有効にできます。",
+    "FEATURE_OFF_SNACK": "{{featureName}}はオフになっています。",
     "GO_TO_TASK_LIST": "タスクリストへ",
     "HABITS": "習慣",
     "HELP": "ヘルプ",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "設定",
     "SHARE_TASK_LIST_MARKDOWN": "タスクリストを共有する",
     "SHOW_TRACKED_TASK": "トラッキング中のタスクを表示",
+    "SWITCH_FEATURE_ON": "オンにする",
     "SIDE_PANEL_MENU": "サイドパネルメニュー",
     "SYNC_STATE": {
       "ERROR": "同期に問題があります — クリックして再試行",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "追跡時間の開始/停止",
     "TRIGGER_SYNC": "手動で同期をトリガーする",
     "UNPLAN_ALL_TASKS": "すべてのタスクを計画解除",
-    "ARCHIVED_PROJECTS": "アーカイブ済みプロジェクト"
+    "ARCHIVED_PROJECTS": "アーカイブ済みプロジェクト",
+    "APPEARANCE": "外観"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "レガシーデータのバックアップをダウンロードしますか(古いバージョンのSuper Productivityで使用できます)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "結構です",
       "SHOW_ME_MORE": "もっと見る ›",
       "TASK_SWIPE_LEFT_TOUCH": "タスクを左にスワイプして他の操作を表示",
+      "OR_IMPORT": "または別のアプリからインポート",
       "OR_PRESS": "または",
       "SKIP_ARIA": "ヒントを閉じる"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "完了",
       "INTRO": "Super Productivityは静かに始まります。必要になったら、さらに多くの機能があります:",
       "OPEN_SETTINGS": "設定を開く ›",
-      "SYNC": "データはこのデバイスに保存されます。同期とバックアップは設定にあります。",
+      "SYNC": "データはこのデバイスに保存されます。同期、バックアップ、Todoist・TickTick・Microsoft To Doからのインポートは設定にあります。",
       "TITLE": "もっと使ってみますか？"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "この項目は必須です"
   },
   "WW": {
+    "ADD_FIRST_TASK": "最初のタスクを追加",
     "ADD_MORE": "さらに追加",
     "ADD_SECTION_TITLE": "セクションを追加",
     "SECTION_OPTIONS": "セクションオプション",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "プロジェクトのないタスクは通常ここに入ります。どこに属するかわかったら、プロジェクトに移動してください。",
     "EMPTY_HINT_PROJECT": "ここで追加したタスクはこのプロジェクトに属します。",
     "EMPTY_HINT_TAG": "このタグが付いたタスクがここに表示されます。ここで追加したタスクには自動的にこのタグが付きます。",
+    "EMPTY_PROJECT_TITLE": "最初の一歩は何ですか？",
+    "EMPTY_TODAY_HINT": "まずは1つから始めましょう。あとからいつでも追加できます。",
+    "EMPTY_TODAY_TITLE": "今日やりたいことは何ですか？",
     "EMPTY_HINT_TODAY": "「今日」には今日やる予定のことが表示されます。ここにタスクを追加するか、受信トレイやプランナーから予定を立ててください。",
     "ESTIMATE_REMAINING": "推定残り：",
     "FINISH_DAY": "一日を終える",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "今日の後で",
     "MOVE_DONE_TO_ARCHIVE": "アーカイブへの移動が完了しました",
     "NO_DONE_TASKS": "現在、完了したタスクはありません",
+    "NO_INBOX_TASKS": "受信トレイは空です",
     "NO_PLANNED_TASK_ALL_DONE": "完了したすべてのタスク",
     "NO_PLANNED_TASKS": "計画タスクなし",
     "NO_TASKS_IN_MAIN_LIST": "すべてのタスクはセクションに整理されています",

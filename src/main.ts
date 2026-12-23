@@ -91,7 +91,8 @@ import { PLUGIN_INITIALIZER_PROVIDER } from './app/plugins/plugin-initializer';
 import { initializeMatMenuTouchFix } from './app/features/tasks/task-context-menu/mat-menu-touch-monkey-patch';
 import { Log, SyncLog } from './app/core/log';
 import { refreshPlainspaceHostOnceDataLoaded } from './app/features/plainspace/plainspace-default-host.service';
-import { setLegacyKdfWarningHandler } from '@sp/sync-core';
+import { setLegacyKdfWarningHandler, setSessionKeyStore } from '@sp/sync-core';
+import { sessionKeyStore } from './app/op-log/encryption/session-key-store';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
@@ -104,6 +105,7 @@ import { LocalRestApiTaskRepeatCfgRoutesService } from './app/features/task-repe
 import { LocalRestApiAssistantCaptureRoutesService } from './app/features/tasks/assistant-capture/local-rest-api-assistant-capture-routes.service';
 import { LocalRestApiNoteRoutesService } from './app/features/note/local-rest-api-note-routes.service';
 import { LocalRestApiSimpleCounterRoutesService } from './app/features/simple-counter/local-rest-api-simple-counter-routes.service';
+import { LocalRestApiTagRoutesService } from './app/features/tag/local-rest-api-tag-routes.service';
 import { PluginOAuthRedirectHandler } from './app/plugins/oauth/plugin-oauth-redirect.handler';
 import { OAuthCallbackHandlerService } from './app/imex/sync/oauth-callback-handler.service';
 import { GlobalConfigService } from './app/features/config/global-config.service';
@@ -145,6 +147,9 @@ setLegacyKdfWarningHandler(() => {
     '[DEPRECATION] Legacy PBKDF2 encryption detected. Consider re-syncing to migrate to Argon2id.',
   );
 });
+
+// Derive each encryption key once per device instead of once per app start.
+setSessionKeyStore(sessionKeyStore);
 
 // Register default locale data before bootstrap: LocaleDatePipe is pure, so a
 // date rendered before registration would cache Angular's built-in en-US
@@ -272,6 +277,11 @@ bootstrapApplication(AppComponent, {
     {
       provide: LOCAL_REST_API_FEATURE_ROUTES,
       useClass: LocalRestApiSimpleCounterRoutesService,
+      multi: true,
+    },
+    {
+      provide: LOCAL_REST_API_FEATURE_ROUTES,
+      useClass: LocalRestApiTagRoutesService,
       multi: true,
     },
     {

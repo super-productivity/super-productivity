@@ -45,6 +45,7 @@
     "NO_TASKS": "Momentan nu există sarcini restante"
   },
   "BN": {
+    "MENU": "Meniu",
     "SHOW_ISSUE_PANEL": "Panou furnizor de probleme",
     "SHOW_NOTES": "Notițe proiect",
     "SHOW_SCHEDULE": "Program",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opțional: sfaturi pentru început",
-      "NOTES": "Nimic de aici nu este obligatoriu. Șterge această sarcină oricînd vrei.\n\n- **Azi și Intrări**: Azi arată ce este planificat pentru azi. Sarcinile fără un proiect propriu rămîn în Intrări. O sarcină poate apărea în ambele liste.\n- **Proiecte**: grupează sarcinile pe teme cu **+** de lîngă **Proiecte** din bara laterală.\n- **Sincronizare**: păstrează-ți datele pe mai multe dispozitive la **Setări → Sincronizare și backup**.\n- **Vii din Todoist sau TickTick?** Importă-ți sarcinile la **Setări → Sincronizare și backup → Importare/Exportare**.\n- **Tururi**: **Ajutor → Tur rapid** din meniul barei laterale îți arată elementele de bază pe propria ta sarcină, iar **Ajutor → Cum să** îți arată pas cu pas sintaxa scurtă și navigarea cu tastatura. Închide un tur oricînd vrei.\n- **Fă-l al tău**: alege o temă sau modul întunecat și activează sau dezactivează funcții precum vizualizări, orar, obiceiuri, mod concentrare sau integrări la **Setări → General**. Plugin-urile adaugă și mai multe."
+      "NOTES": "Nimic de aici nu este obligatoriu. Șterge această sarcină oricînd vrei.\n\n- **Azi și Intrări**: Azi arată ce este planificat pentru azi. Sarcinile fără un proiect propriu rămîn în Intrări. O sarcină poate apărea în ambele liste.\n- **Proiecte**: grupează sarcinile pe teme cu **+** de lîngă **Proiecte** din bara laterală.\n- **Sincronizare**: păstrează-ți datele pe mai multe dispozitive la **Setări → Sincronizare și backup**.\n- **Vii din Todoist, TickTick sau Microsoft To Do?** Importă-ți sarcinile la **Setări → Sincronizare și backup → Importare/Exportare**.\n- **Tururi**: **Ajutor → Tur rapid** din meniul barei laterale îți arată elementele de bază pe propria ta sarcină, iar **Ajutor → Cum să** îți arată pas cu pas sintaxa scurtă și navigarea cu tastatura. Închide un tur oricînd vrei.\n- **Fă-l al tău**: alege o temă sau modul întunecat și activează sau dezactivează funcții precum vizualizări, orar, obiceiuri, mod concentrare sau integrări la **Setări → General**. Plugin-urile adaugă și mai multe."
     }
   },
   "F": {
@@ -1747,14 +1748,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Adaugă înapoi",
         "ADD_EXISTING_TASK": "Adaugă sarcină existentă \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Se adaugă la sfîrșitul listei",
+        "ADDS_TO_TOP": "Se adaugă la începutul listei",
         "CREATE_NEW_TAGS": "Creează etichete noi",
         "DEADLINE_BUTTON": "Termen limită",
         "DUE_BUTTON": "Planifică",
         "ESTIMATE_BUTTON": "Estimează",
         "HIDDEN_BY_VIEW": "Ascuns de această vizualizare",
+        "NEW_TAG": "Etichetă nouă „{{title}}”",
         "NO_SEARCH_MATCHES": "Nicio sarcină sau problemă potrivită",
         "NOTE_PLACEHOLDER": "Adaugă o notiță… (Ctrl+Enter pentru a adăuga o sarcină)",
-        "PLACEHOLDER_CREATE": "O #etichetă în titlul sarcinii @16:00",
+        "OR_TYPE": "sau scrie direct",
+        "OTHER_DAY": "Altă zi",
+        "OTHER_TIME": "Altă oră",
+        "PLACEHOLDER_CREATE": "Sun-o pe Ana #acasă @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Adaugă sarcină existentă sau probleme...",
         "REPEAT_BUTTON": "Repetă",
         "SEARCH_INFO": "Caută probleme și sarcini existente pentru a le adăuga aici",
@@ -1771,6 +1778,7 @@
         "TOOLTIP_CLEAR_DATE": "Șterge data",
         "TOOLTIP_CLEAR_DEADLINE": "Șterge termenul limită",
         "TOOLTIP_CLEAR_ESTIMATE": "Șterge estimarea",
+        "TOOLTIP_CLEAR_PRIORITY": "Șterge prioritatea",
         "TOOLTIP_CLEAR_REPEAT": "Șterge setarea de repetare",
         "TOOLTIP_CLEAR_TAGS": "Șterge etichetele",
         "TOOLTIP_DISABLE_SEARCH": "Dezactivează căutarea problemelor (Ctrl+2)",
@@ -2485,6 +2493,8 @@
       "WARNING_TITLE": "Avertisment"
     },
     "EXPORT_DATA": "Exportă datele",
+    "GROUP_BACKUP_RESTORE": "Backup și restaurare",
+    "GROUP_FROM_OTHER_APP": "Dintr-o altă aplicație",
     "IMPORT_FROM_FILE": "Importă din fișier",
     "IMPORT_FROM_TICKTICK": "Importă din TickTick",
     "IMPORT_FROM_TODOIST": "Importă din Todoist",
@@ -2563,7 +2573,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Vizualizări",
-      "BOARDS_HINT": "Vizualizări salvate în meniul lateral. Fiecare arată sarcini din toate proiectele după etichetă, proiect, scadență sau stare de finalizare, într-una sau mai multe coloane, ca o tablă Kanban.",
+      "BOARDS_HINT": "Vizualizări salvate în meniul lateral. Fiecare arată sarcini din toate proiectele după etichetă, proiect, scadență sau stare de finalizare, într-una sau mai multe coloane, ca o tablă Kanban sau o matrice Eisenhower.",
       "DONATE_PAGE": "Pagină de donații",
       "DONATE_PAGE_HINT": "Afișează o intrare în meniu cu modalități de a susține dezvoltarea aplicației.",
       "EXTEND_WITH_PLUGINS": "Găsește mai multe funcții în Plugin-uri",
@@ -2573,7 +2583,7 @@
       "FOCUS_MODE_HINT": "O vizualizare pe tot ecranul pentru a lucra la o singură sarcină odată, cu cronometru Pomodoro, Flowtime sau numărătoare inversă.",
       "HABITS": "Obiceiuri",
       "HABITS_HINT": "Urmărește obiceiuri recurente precum exercițiile sau cititul, cu bifări zilnice simple.",
-      "HELP": "Activează sau dezactivează anumite funcții ale aplicației din interfață.",
+      "HELP": "Activează ce îți trebuie și lasă restul dezactivat, ca aplicația să rămînă simplă. O funcție dezactivată este ascunsă și nu mai face nimic; datele tale se păstrează.",
       "ISSUES_PANEL": "Panou probleme",
       "ISSUES_PANEL_HINT": "Un panou lateral pentru a căuta și importa probleme din integrările conectate, precum GitHub, Jira sau GitLab.",
       "PLANNER": "Planificator",
@@ -3093,6 +3103,7 @@
     "EML_TOO_LARGE": "Fișierul de e-mail este prea mare pentru import.",
     "ENTER_FOCUS_MODE": "Intră în modul de concentrare",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" dezactivată. Activează din nou din setările aplicației.",
+    "FEATURE_OFF_SNACK": "{{featureName}}: funcție dezactivată.",
     "GO_TO_TASK_LIST": "Mergi la lista de sarcini",
     "HABITS": "Obiceiuri",
     "HELP": "Ajutor",
@@ -3128,6 +3139,7 @@
     "SETTINGS": "Setări",
     "SHARE_TASK_LIST_MARKDOWN": "Partajează lista de sarcini",
     "SHOW_TRACKED_TASK": "Afișează sarcina urmărită",
+    "SWITCH_FEATURE_ON": "Activează",
     "SIDE_PANEL_MENU": "Meniu panou lateral",
     "SYNC_STATE": {
       "ERROR": "Problemă de sincronizare — clic pentru a reîncerca",
@@ -3145,7 +3157,8 @@
     "TOGGLE_TRACK_TIME": "Pornește/oprește urmărirea timpului",
     "TRIGGER_SYNC": "Sincronizează!",
     "UNPLAN_ALL_TASKS": "Anulează planificarea tuturor sarcinilor",
-    "ARCHIVED_PROJECTS": "Proiecte arhivate"
+    "ARCHIVED_PROJECTS": "Proiecte arhivate",
+    "APPEARANCE": "Aspect"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Vrei să descarci o copie de rezervă a datelor tale moștenite (poate fi folosită cu versiunile mai vechi ale Super Productivity)?",
@@ -3179,6 +3192,7 @@
       "NO_THANKS": "Nu, mulțumesc",
       "SHOW_ME_MORE": "Arată-mi mai multe ›",
       "TASK_SWIPE_LEFT_TOUCH": "Glisează sarcina spre stînga pentru mai multe acțiuni",
+      "OR_IMPORT": "sau importă din altă aplicație",
       "OR_PRESS": "sau apasă",
       "SKIP_ARIA": "Închide indicația"
     },
@@ -3200,7 +3214,7 @@
       "DONE": "Gata",
       "INTRO": "Super Productivity începe calm. Mai mult e la îndemînă cînd ai nevoie:",
       "OPEN_SETTINGS": "Deschide setări ›",
-      "SYNC": "Datele tale rămîn pe acest dispozitiv. Sincronizarea și backup-urile sînt în setări.",
+      "SYNC": "Datele tale rămîn pe acest dispozitiv. Sincronizarea, backup-urile și importul din Todoist, TickTick sau Microsoft To Do sînt în setări.",
       "TITLE": "Vrei mai mult?"
     }
   },
@@ -3613,6 +3627,7 @@
     "E_REQUIRED": "Acest cîmp este obligatoriu"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Adaugă prima ta sarcină",
     "ADD_MORE": "Adaugă mai multe",
     "ADD_SECTION_TITLE": "Adaugă secțiune",
     "SECTION_OPTIONS": "Opțiuni de secțiune",
@@ -3621,6 +3636,9 @@
     "EMPTY_HINT_INBOX": "Sarcinile fără proiect ajung de obicei aici. Mută-le într-un proiect cînd știi unde le e locul.",
     "EMPTY_HINT_PROJECT": "Sarcinile pe care le adaugi aici aparțin acestui proiect.",
     "EMPTY_HINT_TAG": "Sarcinile cu această etichetă apar aici. Sarcinile pe care le adaugi aici primesc automat această etichetă.",
+    "EMPTY_PROJECT_TITLE": "Care este primul pas?",
+    "EMPTY_TODAY_HINT": "Începe cu un singur lucru. Poți adăuga oricînd altele mai tîrziu.",
+    "EMPTY_TODAY_TITLE": "Ce ai vrea să faci azi?",
     "EMPTY_HINT_TODAY": "Azi arată ce plănuiești să faci azi. Adaugă o sarcină aici sau planifică una din Intrări sau din Planificator.",
     "ESTIMATE_REMAINING": "Rămas estimat:",
     "FINISH_DAY": "Finalizează ziua",
@@ -3628,6 +3646,7 @@
     "LATER_TODAY": "Astăzi, mai tîrziu",
     "MOVE_DONE_TO_ARCHIVE": "Mută sarcinile finalizate în arhivă",
     "NO_DONE_TASKS": "Momentan, nu există sarcini finalizate",
+    "NO_INBOX_TASKS": "Lista Intrări este goală",
     "NO_PLANNED_TASK_ALL_DONE": "toate sarcinile au fost finalizate",
     "NO_PLANNED_TASKS": "Nu există sarcini planificate",
     "NO_TASKS_IN_MAIN_LIST": "Toate sarcinile sînt organizate în secțiuni",

@@ -64,6 +64,24 @@ describe('SelectTaskMinimalComponent', () => {
     fixture.detectChanges();
   });
 
+  // `keyCode: 229` with `isComposing: false` is what Safari sends.
+  for (const init of [
+    { isComposing: true, keyCode: 13 },
+    { isComposing: false, keyCode: 229 },
+  ]) {
+    it(`should keep an Enter that confirms an IME candidate (${JSON.stringify(init)})`, () => {
+      const keyPressed = jasmine.createSpy('keyPressed');
+      component.keyPressed.subscribe(keyPressed);
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...init }));
+      expect(keyPressed).not.toHaveBeenCalled();
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 }));
+      expect(keyPressed).toHaveBeenCalledTimes(1);
+    });
+  }
+
   describe('filteredTasks$', () => {
     it('should filter tasks by search text', (done) => {
       component.filteredTasks$.pipe(skip(1), first()).subscribe((result) => {

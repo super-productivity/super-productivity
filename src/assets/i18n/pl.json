@@ -45,6 +45,7 @@
     "NO_TASKS": "Obecnie nie ma żadnych zadań w Twoim rejestrze zadań"
   },
   "BN": {
+    "MENU": "Menu",
     "SHOW_ISSUE_PANEL": "Pokaż panel zgłoszeń",
     "SHOW_NOTES": "Pokaż notatki projektu",
     "SHOW_SCHEDULE": "Harmonogram",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Opcjonalnie: wskazówki na start",
-      "NOTES": "Nic tutaj nie jest obowiązkowe. Usuń to zadanie, kiedy chcesz.\n\n- **Dzisiaj i Skrzynka odbiorcza**: widok „Dzisiaj” pokazuje to, co zaplanowano na dziś. Zadania bez własnego projektu zostają w widoku „Skrzynka odbiorcza”. Zadanie może pojawić się na obu listach.\n- **Projekty**: grupuj zadania tematycznie za pomocą **+** obok **Projekty** na pasku bocznym.\n- **Synchronizacja**: trzymaj dane na kilku urządzeniach w **Ustawienia → Synchronizacja i kopia zapasowa**.\n- **Przychodzisz z Todoista lub TickTicka?** Zaimportuj swoje zadania w **Ustawienia → Synchronizacja i kopia zapasowa → Import/eksport**.\n- **Przewodniki**: **Pomoc → Krótki przewodnik** w menu paska bocznego przeprowadzi Cię przez podstawy na Twoim własnym zadaniu, a **Pomoc → Poradnik** pokazuje krok po kroku krótką składnię i nawigację klawiaturą. Zamknij przewodnik, kiedy chcesz.\n- **Dopasuj do siebie**: wybierz motyw lub tryb ciemny i włączaj lub wyłączaj funkcje, takie jak widoki, harmonogram, nawyki, tryb skupienia czy integracje, w **Ustawienia → Ogólne**. Wtyczki dodają jeszcze więcej."
+      "NOTES": "Nic tutaj nie jest obowiązkowe. Usuń to zadanie, kiedy chcesz.\n\n- **Dzisiaj i Skrzynka odbiorcza**: widok „Dzisiaj” pokazuje to, co zaplanowano na dziś. Zadania bez własnego projektu zostają w widoku „Skrzynka odbiorcza”. Zadanie może pojawić się na obu listach.\n- **Projekty**: grupuj zadania tematycznie za pomocą **+** obok **Projekty** na pasku bocznym.\n- **Synchronizacja**: trzymaj dane na kilku urządzeniach w **Ustawienia → Synchronizacja i kopia zapasowa**.\n- **Przychodzisz z Todoista, TickTicka lub Microsoft To Do?** Zaimportuj swoje zadania w **Ustawienia → Synchronizacja i kopia zapasowa → Import/eksport**.\n- **Przewodniki**: **Pomoc → Krótki przewodnik** w menu paska bocznego przeprowadzi Cię przez podstawy na Twoim własnym zadaniu, a **Pomoc → Poradnik** pokazuje krok po kroku krótką składnię i nawigację klawiaturą. Zamknij przewodnik, kiedy chcesz.\n- **Dopasuj do siebie**: wybierz motyw lub tryb ciemny i włączaj lub wyłączaj funkcje, takie jak widoki, harmonogram, nawyki, tryb skupienia czy integracje, w **Ustawienia → Ogólne**. Wtyczki dodają jeszcze więcej."
     }
   },
   "F": {
@@ -1748,14 +1749,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Dodaj z powrotem",
         "ADD_EXISTING_TASK": "Dodaj istniejące zadanie \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Dodaje na koniec listy",
+        "ADDS_TO_TOP": "Dodaje na początek listy",
         "CREATE_NEW_TAGS": "Utwórz nowe tagi",
         "DEADLINE_BUTTON": "Termin ostateczny",
         "DUE_BUTTON": "Zaplanuj",
         "ESTIMATE_BUTTON": "Szacowanie",
         "HIDDEN_BY_VIEW": "Ukryte przez ten widok",
+        "NEW_TAG": "Nowy tag „{{title}}”",
         "NO_SEARCH_MATCHES": "Brak pasujących zadań lub zgłoszeń",
         "NOTE_PLACEHOLDER": "Dodaj notatkę… (Ctrl+Enter dodaje zadanie)",
-        "PLACEHOLDER_CREATE": "Tytuł zadania #tag @16:00",
+        "OR_TYPE": "lub po prostu wpisz",
+        "OTHER_DAY": "Inny dzień",
+        "OTHER_TIME": "Inna pora",
+        "PLACEHOLDER_CREATE": "Telefon do Ani #dom @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Dodaj istniejące zadanie lub zgłoszenia...",
         "REPEAT_BUTTON": "Powtórz",
         "SEARCH_INFO": "Wyszukaj zgłoszenia i istniejące zadania, aby dodać je tutaj",
@@ -1772,6 +1779,7 @@
         "TOOLTIP_CLEAR_DATE": "Wyczyść datę",
         "TOOLTIP_CLEAR_DEADLINE": "Wyczyść termin",
         "TOOLTIP_CLEAR_ESTIMATE": "Wyczyść szacowanie",
+        "TOOLTIP_CLEAR_PRIORITY": "Wyczyść priorytet",
         "TOOLTIP_CLEAR_REPEAT": "Wyczyść ustawienie powtarzania",
         "TOOLTIP_CLEAR_TAGS": "Wyczyść tagi",
         "TOOLTIP_DISABLE_SEARCH": "Wyłącz wyszukiwanie zgłoszeń (Ctrl+2)",
@@ -2486,6 +2494,8 @@
       "WARNING_TITLE": "Ostrzeżenie"
     },
     "EXPORT_DATA": "Eksportuj dane",
+    "GROUP_BACKUP_RESTORE": "Kopia zapasowa i przywracanie",
+    "GROUP_FROM_OTHER_APP": "Przejście z innej aplikacji",
     "IMPORT_FROM_FILE": "Importuj z pliku",
     "IMPORT_FROM_TICKTICK": "Importuj z TickTick",
     "IMPORT_FROM_TODOIST": "Importuj z Todoist",
@@ -2564,7 +2574,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Widoki",
-      "BOARDS_HINT": "Zapisane widoki w menu bocznym. Każdy pokazuje zadania ze wszystkich projektów według tagu, projektu, terminu lub stanu ukończenia, w jednej lub kilku kolumnach, jak tablica Kanban.",
+      "BOARDS_HINT": "Zapisane widoki w menu bocznym. Każdy pokazuje zadania ze wszystkich projektów według tagu, projektu, terminu lub stanu ukończenia, w jednej lub kilku kolumnach, jak tablica Kanban lub macierz Eisenhowera.",
       "DONATE_PAGE": "Strona darowizn",
       "DONATE_PAGE_HINT": "Pokazuje pozycję menu ze sposobami wsparcia rozwoju aplikacji.",
       "EXTEND_WITH_PLUGINS": "Więcej funkcji znajdziesz we wtyczkach",
@@ -2574,7 +2584,7 @@
       "FOCUS_MODE_HINT": "Widok pełnoekranowy do pracy nad jednym zadaniem naraz, z timerem Pomodoro, Flowtime lub odliczaniem.",
       "HABITS": "Nawyki",
       "HABITS_HINT": "Śledź powtarzające się nawyki, takie jak ćwiczenia czy czytanie, za pomocą prostych codziennych odhaczeń.",
-      "HELP": "Włącz lub wyłącz konkretne funkcje aplikacji w całym interfejsie użytkownika.",
+      "HELP": "Włącz to, czego potrzebujesz, a resztę zostaw wyłączoną, aby aplikacja pozostała prosta. Wyłączona funkcja jest ukryta i przestaje działać; Twoje dane pozostają.",
       "ISSUES_PANEL": "Panel zgłoszeń",
       "ISSUES_PANEL_HINT": "Panel boczny do wyszukiwania i importowania zgłoszeń z połączonych integracji, takich jak GitHub, Jira czy GitLab.",
       "PLANNER": "Planer",
@@ -3094,6 +3104,7 @@
     "EML_TOO_LARGE": "Ten plik wiadomości e-mail jest zbyt duży, aby go zaimportować.",
     "ENTER_FOCUS_MODE": "Tryb skupienia",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" wyłączone. Włącz ponownie w ustawieniach Funkcji aplikacji.",
+    "FEATURE_OFF_SNACK": "{{featureName}}: funkcja jest wyłączona.",
     "GO_TO_TASK_LIST": "Przejdź do listy zadań",
     "HABITS": "Nawyki",
     "HELP": "Pomoc",
@@ -3129,6 +3140,7 @@
     "SETTINGS": "Ustawienia",
     "SHARE_TASK_LIST_MARKDOWN": "Udostępnij listę zadań",
     "SHOW_TRACKED_TASK": "Pokaż śledzone zadanie",
+    "SWITCH_FEATURE_ON": "Włącz",
     "SIDE_PANEL_MENU": "Menu panelu bocznego",
     "SYNC_STATE": {
       "ERROR": "Problem z synchronizacją — kliknij, aby spróbować ponownie",
@@ -3146,7 +3158,8 @@
     "TOGGLE_TRACK_TIME": "Start/Stop zliczania czasu",
     "TRIGGER_SYNC": "Ręczne wyzwalanie synchronizacji",
     "UNPLAN_ALL_TASKS": "Odplanuj wszystkie zadania",
-    "ARCHIVED_PROJECTS": "Zarchiwizowane projekty"
+    "ARCHIVED_PROJECTS": "Zarchiwizowane projekty",
+    "APPEARANCE": "Wygląd"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Czy chcesz pobrać kopię zapasową starszych danych (może być używana ze starszymi wersjami Super Productivity)?",
@@ -3180,6 +3193,7 @@
       "NO_THANKS": "Nie, dziękuję",
       "SHOW_ME_MORE": "Pokaż więcej ›",
       "TASK_SWIPE_LEFT_TOUCH": "Przesuń zadanie w lewo, aby zobaczyć więcej akcji",
+      "OR_IMPORT": "lub zaimportuj z innej aplikacji",
       "OR_PRESS": "lub naciśnij",
       "SKIP_ARIA": "Zamknij wskazówkę"
     },
@@ -3201,7 +3215,7 @@
       "DONE": "Gotowe",
       "INTRO": "Super Productivity zaczyna spokojnie. Więcej jest pod ręką, gdy tego potrzebujesz:",
       "OPEN_SETTINGS": "Otwórz ustawienia ›",
-      "SYNC": "Twoje dane zostają na tym urządzeniu. Synchronizacja i kopie zapasowe są w ustawieniach.",
+      "SYNC": "Twoje dane zostają na tym urządzeniu. Synchronizacja, kopie zapasowe i import z Todoista, TickTicka lub Microsoft To Do są w ustawieniach.",
       "TITLE": "Chcesz więcej?"
     }
   },
@@ -3614,6 +3628,7 @@
     "E_REQUIRED": "To pole jest wymagane"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Dodaj pierwsze zadanie",
     "ADD_MORE": "Dodaj więcej",
     "ADD_SECTION_TITLE": "Dodaj sekcję",
     "SECTION_OPTIONS": "Opcje sekcji",
@@ -3622,6 +3637,9 @@
     "EMPTY_HINT_INBOX": "Zadania bez projektu zwykle trafiają tutaj. Przenieś je do projektu, gdy będziesz wiedzieć, gdzie należą.",
     "EMPTY_HINT_PROJECT": "Zadania dodane tutaj należą do tego projektu.",
     "EMPTY_HINT_TAG": "Tutaj pojawiają się zadania z tym tagiem. Zadania dodane tutaj automatycznie otrzymują ten tag.",
+    "EMPTY_PROJECT_TITLE": "Jaki jest pierwszy krok?",
+    "EMPTY_TODAY_HINT": "Zacznij od jednej rzeczy. Zawsze możesz dodać więcej później.",
+    "EMPTY_TODAY_TITLE": "Co chcesz dziś zrobić?",
     "EMPTY_HINT_TODAY": "Dzisiaj pokazuje, co planujesz zrobić dzisiaj. Dodaj tutaj zadanie lub zaplanuj je z Inboxa albo Planera.",
     "ESTIMATE_REMAINING": "Pozostało zaplanowanego czasu:",
     "FINISH_DAY": "Zakończ dzień",
@@ -3629,6 +3647,7 @@
     "LATER_TODAY": "Później dziś",
     "MOVE_DONE_TO_ARCHIVE": "Przenieś gotowe do archiwum",
     "NO_DONE_TASKS": "Obecnie nie ma żadnych wykonanych zadań",
+    "NO_INBOX_TASKS": "Skrzynka odbiorcza jest pusta",
     "NO_PLANNED_TASK_ALL_DONE": "wszystkie zadania zakończone",
     "NO_PLANNED_TASKS": "Nie zaplanowano zadań",
     "NO_TASKS_IN_MAIN_LIST": "Wszystkie zadania są uporządkowane w sekcjach",

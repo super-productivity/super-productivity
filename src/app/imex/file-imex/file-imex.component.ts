@@ -72,7 +72,6 @@ export class FileImexComponent implements OnInit {
 
   readonly fileInputRef = viewChild<ElementRef>('fileInput');
   T: typeof T = T;
-  readonly IS_NATIVE_PLATFORM = IS_NATIVE_PLATFORM;
 
   ngOnInit(): void {
     this._activatedRoute.queryParams.pipe(first()).subscribe((params) => {

@@ -21,6 +21,7 @@ import {
   getProject,
   getProjectOrUndefined,
   getTag,
+  handleTagUpdates,
   hasInvalidTodayTag,
   removeTaskFromPlannerDays,
   removeTasksFromList,
@@ -153,7 +154,10 @@ const handleApplyShortSyntax = (
 
   updatedState = { ...updatedState, [TASK_FEATURE_NAME]: taskState };
 
-  return updatedState;
+  // Step 4: Keep the order of the added and removed tags in step
+  return finalTaskChanges.tagIds
+    ? handleTagUpdates(updatedState, task.id, currentTask.tagIds, finalTaskChanges.tagIds)
+    : updatedState;
 };
 
 /**

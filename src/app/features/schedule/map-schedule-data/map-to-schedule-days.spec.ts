@@ -1362,4 +1362,102 @@ describe('mapToScheduleDays()', () => {
       ),
     ).toEqual([NDS, NDS, NDS]);
   });
+
+  describe('task ending seconds after a lunch break starts', () => {
+    const SEC = 1000;
+    const TRACKING_START = new Date(1970, 0, 1, 9, 0, 7).getTime();
+    const typesAt = (secSinceStart: number, isTracked: boolean): string[] => {
+      const passed = secSinceStart * SEC;
+      const task = fakeTaskEntry('A', {
+        timeEstimate: h(3),
+        timeSpent: isTracked ? passed : 0,
+      });
+      return mapToScheduleDays(
+        TRACKING_START + passed,
+        [NDS],
+        [task, fakeTaskEntry('B', { timeEstimate: h(0.25) })],
+        [],
+        [],
+        [],
+        [],
+        isTracked ? 'A' : null,
+        {},
+        { startTime: '9:00', endTime: '17:00' },
+        { startTime: '12:00', endTime: '13:00' },
+      )[0]
+        .entries.filter((entry) => (entry.data as TaskCopy | undefined)?.id === 'A')
+        .map((entry) => entry.type);
+    };
+    const changesOver = (isTracked: boolean): string[] =>
+      Array.from({ length: 10 * 60 }, (_, sec) =>
+        typesAt(sec, isTracked).join(' + '),
+      ).filter((types, i, all) => types !== all[i - 1]);
+
+    it('should stay unsplit all the time while it is tracked', () => {
+      expect(changesOver(true)).toEqual(['Task']);
+    });
+
+    it('should switch to a split only once while time passes untracked', () => {
+      expect(changesOver(false)).toEqual(['Task', 'SplitTask + SplitTaskContinuedLast']);
+    });
+  });
+
+  describe('task ending seconds after the work day ends', () => {
+    const NEXT_DAY = '1970-01-02';
+    const entriesFor = (
+      timeEstimate: number,
+      addA: Partial<TaskCopy> = {},
+      now: number = N,
+    ): (string | number | boolean | undefined)[][][] =>
+      mapToScheduleDays(
+        now,
+        [NDS, NEXT_DAY],
+        [
+          fakeTaskEntry('A', { timeEstimate, ...addA }),
+          fakeTaskEntry('B', { timeEstimate: h(1) }),
+        ],
+        [],
+        [],
+        [],
+        [],
+        null,
+        {},
+        { startTime: '9:00', endTime: '17:00' },
+      ).map((day) =>
+        day.entries
+          .filter((entry) => entry.type.includes('Task'))
+          .map((entry) => [
+            (entry.data as TaskCopy).id,
+            entry.type,
+            (entry.start - new Date(day.dayDate + 'T00:00').getTime()) / H,
+            entry.duration / H,
+            entry.isBeyondBudget,
+          ]),
+      );
+    const SEVEN_SEC = 7 * 1000;
+
+    it('should end with the work day and leave nothing for the next one', () => {
+      expect(entriesFor(h(8) + SEVEN_SEC)).toEqual([
+        [['A', 'Task', 9, 8, undefined]],
+        [['B', 'Task', 9, 1, undefined]],
+      ]);
+    });
+
+    it('should still mark a task planned for the day as over budget', () => {
+      const workStart = N + h(9);
+      expect(entriesFor(h(8) + SEVEN_SEC, { dueDay: NDS }, workStart)[0]).toEqual([
+        ['A', 'TaskPlannedForDay', 9, 8, true],
+      ]);
+    });
+
+    it('should carry a rest that is long enough to the next day', () => {
+      expect(entriesFor(h(8.5))).toEqual([
+        [['A', 'SplitTask', 9, 8, undefined]],
+        [
+          ['A', 'SplitTaskContinuedLast', 9, 0.5, undefined],
+          ['B', 'Task', 9.5, 1, undefined],
+        ],
+      ]);
+    });
+  });
 });

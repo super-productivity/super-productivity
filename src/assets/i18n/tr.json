@@ -45,6 +45,7 @@
     "NO_TASKS": "Birikmiş işler günlüğünüzde şu anda görev yok"
   },
   "BN": {
+    "MENU": "Menü",
     "SHOW_ISSUE_PANEL": "Sorun Panelini Göster",
     "SHOW_NOTES": "Proje Notlarını Göster",
     "SHOW_SCHEDULE": "Takvim",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "İsteğe bağlı: Başlangıç ipuçları",
-      "NOTES": "Buradaki hiçbir şey zorunlu değildir. Bu görevi dilediğiniz zaman silebilirsiniz.\n\n- **Bugün ve Gelen kutusu**: Bugün, bugün için planlananları gösterir. Kendi projesi olmayan görevler Gelen kutusu içinde kalır. Bir görev her iki listede de görünebilir.\n- **Projeler**: Kenar çubuğundaki **Projeler** seçeneğinin yanında bulunan **+** simgesini kullanarak görevleri konuya göre gruplandırın.\n- **Eşitleme**: Verilerinizi **Ayarlar → Senkronizasyon ve Yedek** bölümünden birden fazla cihazda tutun.\n- **Todoist veya TickTick'ten mi geliyorsunuz?** Görevlerinizi **Ayarlar → Senkronizasyon ve Yedek → İçe Aktar/Dışa Aktar** bölümünden içe aktarın.\n- **Turlar**: Kenar çubuğu menüsündeki **Yardım → Hızlı tur** temel bilgileri kendi göreviniz üzerinde adım adım gösterir, **Yardım → Nasıl yapılır** ise kısa sözdizimini ve klavye gezinmesini gösterir. Bir turu dilediğiniz zaman kapatabilirsiniz.\n- **Kendinize göre kişiselleştirin**: Bir tema veya karanlık mod seçin ve görünümler, zamanlama, alışkanlıklar, odak modu veya entegrasyonlar gibi özellikleri **Ayarlar → Genel** bölümünden açıp kapatın. Eklentiler çok daha fazlasını ekler."
+      "NOTES": "Buradaki hiçbir şey zorunlu değildir. Bu görevi dilediğiniz zaman silebilirsiniz.\n\n- **Bugün ve Gelen kutusu**: Bugün, bugün için planlananları gösterir. Kendi projesi olmayan görevler Gelen kutusu içinde kalır. Bir görev her iki listede de görünebilir.\n- **Projeler**: Kenar çubuğundaki **Projeler** seçeneğinin yanında bulunan **+** simgesini kullanarak görevleri konuya göre gruplandırın.\n- **Eşitleme**: Verilerinizi **Ayarlar → Senkronizasyon ve Yedek** bölümünden birden fazla cihazda tutun.\n- **Todoist, TickTick veya Microsoft To Do'dan mı geliyorsunuz?** Görevlerinizi **Ayarlar → Senkronizasyon ve Yedek → İçe Aktar/Dışa Aktar** bölümünden içe aktarın.\n- **Turlar**: Kenar çubuğu menüsündeki **Yardım → Hızlı tur** temel bilgileri kendi göreviniz üzerinde adım adım gösterir, **Yardım → Nasıl yapılır** ise kısa sözdizimini ve klavye gezinmesini gösterir. Bir turu dilediğiniz zaman kapatabilirsiniz.\n- **Kendinize göre kişiselleştirin**: Bir tema veya karanlık mod seçin ve görünümler, zamanlama, alışkanlıklar, odak modu veya entegrasyonlar gibi özellikleri **Ayarlar → Genel** bölümünden açıp kapatın. Eklentiler çok daha fazlasını ekler."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Geri ekle",
         "ADD_EXISTING_TASK": "Mevcut \"{{taskTitle}}\" görevini ekle",
+        "ADDS_TO_BOTTOM": "Listenin sonuna eklenir",
+        "ADDS_TO_TOP": "Listenin başına eklenir",
         "CREATE_NEW_TAGS": "Yeni etiketler oluştur",
         "DEADLINE_BUTTON": "Son tarih",
         "DUE_BUTTON": "Planla",
         "ESTIMATE_BUTTON": "Tahmin",
         "HIDDEN_BY_VIEW": "Bu görünüm tarafından gizlendi",
+        "NEW_TAG": "Yeni etiket “{{title}}”",
         "NO_SEARCH_MATCHES": "Eşleşen görev veya sorun yok",
         "NOTE_PLACEHOLDER": "Bir not ekleyin… (Ctrl+Enter ile görev ekle)",
-        "PLACEHOLDER_CREATE": "Bir görev başlığı #etiket @16:00",
+        "OR_TYPE": "veya doğrudan yazın",
+        "OTHER_DAY": "Başka gün",
+        "OTHER_TIME": "Başka saat",
+        "PLACEHOLDER_CREATE": "Ayşe'yi ara #aile @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Mevcut görev veya sorunları ekle...",
         "REPEAT_BUTTON": "Tekrar",
         "SEARCH_INFO": "Buraya eklemek için sorunları ve mevcut görevleri ara",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Tarihi temizle",
         "TOOLTIP_CLEAR_DEADLINE": "Son teslim tarihini temizle",
         "TOOLTIP_CLEAR_ESTIMATE": "Tahmini temizle",
+        "TOOLTIP_CLEAR_PRIORITY": "Önceliği temizle",
         "TOOLTIP_CLEAR_REPEAT": "Tekrar ayarını temizle",
         "TOOLTIP_CLEAR_TAGS": "Etiketleri temizle",
         "TOOLTIP_DISABLE_SEARCH": "Sorun aramayı devre dışı bırak (Ctrl+2)",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Uyarı"
     },
     "EXPORT_DATA": "Verileri Dışa Aktar",
+    "GROUP_BACKUP_RESTORE": "Yedekleme ve geri yükleme",
+    "GROUP_FROM_OTHER_APP": "Başka bir uygulamadan geçiş",
     "IMPORT_FROM_FILE": "Dosyadan içe aktar",
     "IMPORT_FROM_TICKTICK": "TickTick'ten içe aktar",
     "IMPORT_FROM_TODOIST": "Todoist'ten aktar",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Görünümler",
-      "BOARDS_HINT": "Yan menüde kayıtlı görünümler. Her biri tüm projelerdeki görevleri etikete, projeye, son tarihe veya tamamlanma durumuna göre, bir Kanban panosu gibi bir veya daha fazla sütunda gösterir.",
+      "BOARDS_HINT": "Yan menüde kayıtlı görünümler. Her biri tüm projelerdeki görevleri etikete, projeye, son tarihe veya tamamlanma durumuna göre, bir Kanban panosu veya Eisenhower matrisi gibi bir veya daha fazla sütunda gösterir.",
       "DONATE_PAGE": "Bağış Sayfası",
       "DONATE_PAGE_HINT": "Uygulamanın geliştirilmesini desteklemenin yollarını içeren bir menü girişi gösterir.",
       "EXTEND_WITH_PLUGINS": "Daha fazla özelliği Eklentiler'de bulun",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "Pomodoro, Flowtime veya geri sayım zamanlayıcısıyla, aynı anda tek bir görev üzerinde çalışmak için tam ekran bir görünüm.",
       "HABITS": "Alışkanlıklar",
       "HABITS_HINT": "Egzersiz veya okuma gibi düzenli alışkanlıklarını basit günlük işaretlemelerle takip et.",
-      "HELP": "Kullanıcı arayüzü genelinde belirli uygulama özelliklerini etkinleştirin veya devre dışı bırakın.",
+      "HELP": "İhtiyacınız olanları açın, uygulamanın sade kalması için gerisini kapalı bırakın. Kapatılan bir özellik gizlenir ve çalışmayı bırakır; verileriniz silinmez.",
       "ISSUES_PANEL": "Sorunlar Paneli",
       "ISSUES_PANEL_HINT": "GitHub, Jira veya GitLab gibi bağlı entegrasyonlardan sorunları aramak ve içe aktarmak için bir yan panel.",
       "PLANNER": "Planlayıcı",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "Bu e-posta dosyası içe aktarmak için çok büyük.",
     "ENTER_FOCUS_MODE": "Odak Moduna Geç",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" devre dışı bırakıldı. Uygulama Özellikleri ayarlarından yeniden etkinleştirin.",
+    "FEATURE_OFF_SNACK": "{{featureName}} kapalı.",
     "GO_TO_TASK_LIST": "Görev listesine git",
     "HABITS": "Alışkanlıklar",
     "HELP": "Yardım",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Ayarlar",
     "SHARE_TASK_LIST_MARKDOWN": "Görev Listesini Paylaş",
     "SHOW_TRACKED_TASK": "İzlenen görevi göster",
+    "SWITCH_FEATURE_ON": "Etkinleştir",
     "SIDE_PANEL_MENU": "Yan Panel Menüsü",
     "SYNC_STATE": {
       "ERROR": "Eşitleme sorunu — yeniden denemek için tıklayın",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Başlat / Durdur takip süresi",
     "TRIGGER_SYNC": "Senkronizasyonu manuel olarak tetikle",
     "UNPLAN_ALL_TASKS": "Tüm görevlerin plandan kaldır",
-    "ARCHIVED_PROJECTS": "Arşivlenmiş Projeler"
+    "ARCHIVED_PROJECTS": "Arşivlenmiş Projeler",
+    "APPEARANCE": "Görünüm"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Eski verilerinizin bir yedeğini indirmek istiyor musunuz (Süper Üretkenlik'in eski sürümleriyle kullanılabilir)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Hayır, teşekkürler",
       "SHOW_ME_MORE": "Daha fazlasını göster ›",
       "TASK_SWIPE_LEFT_TOUCH": "Daha fazla işlem için görevi sola kaydırın",
+      "OR_IMPORT": "veya başka bir uygulamadan içe aktarın",
       "OR_PRESS": "veya basın",
       "SKIP_ARIA": "İpucunu kapat"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Tamam",
       "INTRO": "Super Productivity sakin başlar. İhtiyaç duyduğunuzda daha fazlası hazır:",
       "OPEN_SETTINGS": "Ayarlar aç ›",
-      "SYNC": "Verileriniz bu cihazda kalır. Senkronizasyon ve yedekler Ayarlar içindedir.",
+      "SYNC": "Verileriniz bu cihazda kalır. Senkronizasyon, yedekler ve Todoist, TickTick veya Microsoft To Do'dan içe aktarma Ayarlar içindedir.",
       "TITLE": "Daha fazlası ister misiniz?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Bu alan gereklidir"
   },
   "WW": {
+    "ADD_FIRST_TASK": "İlk görevinizi ekleyin",
     "ADD_MORE": "Daha ekle",
     "ADD_SECTION_TITLE": "Bölüm ekle",
     "SECTION_OPTIONS": "Bölüm seçenekleri",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Projesi olmayan görevler genellikle buraya düşer. Nereye ait olduklarını bildiğinde onları bir projeye taşı.",
     "EMPTY_HINT_PROJECT": "Buraya eklediğin görevler bu projeye aittir.",
     "EMPTY_HINT_TAG": "Bu etikete sahip görevler burada görünür. Buraya eklediğin görevler bu etiketi otomatik olarak alır.",
+    "EMPTY_PROJECT_TITLE": "İlk adım nedir?",
+    "EMPTY_TODAY_HINT": "Tek bir şeyle başlayın. Daha sonra istediğiniz zaman ekleme yapabilirsiniz.",
+    "EMPTY_TODAY_TITLE": "Bugün neyi tamamlamak istersiniz?",
     "EMPTY_HINT_TODAY": "Bugün, bugün yapmayı planladıklarını gösterir. Buraya bir görev ekle ya da Gelen Kutundan veya Planlayıcıdan bir görev planla.",
     "ESTIMATE_REMAINING": "Tahmini kalan süre:",
     "FINISH_DAY": "Günü bitir",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Bugün Daha Sonra",
     "MOVE_DONE_TO_ARCHIVE": "Arşive taşıma işlemi tamamlandı",
     "NO_DONE_TASKS": "Şu anda yapılmış bir görev yok",
+    "NO_INBOX_TASKS": "Gelen kutunuz boş",
     "NO_PLANNED_TASK_ALL_DONE": "tüm görevler tamamlandı",
     "NO_PLANNED_TASKS": "Planlanmış görev yok",
     "NO_TASKS_IN_MAIN_LIST": "Tüm görevler bölümler halinde düzenlenmiştir",

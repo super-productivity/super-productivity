@@ -45,6 +45,7 @@
     "NO_TASKS": "您的待办事项列表中当前没有任务"
   },
   "BN": {
+    "MENU": "菜单",
     "SHOW_ISSUE_PANEL": "显示问题面板",
     "SHOW_NOTES": "显示项目备注",
     "SHOW_SCHEDULE": "日程",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "可选：入门小提示",
-      "NOTES": "这里的内容都不是必需的。您可以随时删除这个任务。\n\n- **今天和收件箱**：今天会显示今天计划的任务。没有自己项目的任务会留在收件箱。一个任务可以同时出现在两个列表中。\n- **项目**：使用侧边栏中**项目**旁的 **+**，按主题对任务分组。\n- **同步**：在**设置 → 同步与备份**中，让您的数据保存在多台设备上。\n- **从 Todoist 或 TickTick 转过来？** 在**设置 → 同步与备份 → 导入/导出**中导入您的任务。\n- **导览**：侧边栏菜单中的**帮助 → 快速导览**会用您自己的任务带您了解基本操作，而**帮助 → 操作指南**则会逐步介绍简短语法和键盘操作。您可以随时关闭导览。\n- **打造专属设置**：选择主题或深色模式，并在**设置 → 常规**中开启或关闭视图、计划、习惯、专注模式或集成等功能。插件还能带来更多。"
+      "NOTES": "这里的内容都不是必需的。您可以随时删除这个任务。\n\n- **今天和收件箱**：今天会显示今天计划的任务。没有自己项目的任务会留在收件箱。一个任务可以同时出现在两个列表中。\n- **项目**：使用侧边栏中**项目**旁的 **+**，按主题对任务分组。\n- **同步**：在**设置 → 同步与备份**中，让您的数据保存在多台设备上。\n- **从 Todoist、TickTick 或 Microsoft To Do 转过来？** 在**设置 → 同步与备份 → 导入/导出**中导入您的任务。\n- **导览**：侧边栏菜单中的**帮助 → 快速导览**会用您自己的任务带您了解基本操作，而**帮助 → 操作指南**则会逐步介绍简短语法和键盘操作。您可以随时关闭导览。\n- **打造专属设置**：选择主题或深色模式，并在**设置 → 常规**中开启或关闭视图、计划、习惯、专注模式或集成等功能。插件还能带来更多。"
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "重新添加",
         "ADD_EXISTING_TASK": "添加现有任务 \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "添加到列表末尾",
+        "ADDS_TO_TOP": "添加到列表顶部",
         "CREATE_NEW_TAGS": "创建新标签",
         "DEADLINE_BUTTON": "截止日期",
         "DUE_BUTTON": "安排",
         "ESTIMATE_BUTTON": "估计",
         "HIDDEN_BY_VIEW": "此视图已隐藏",
+        "NEW_TAG": "新标签“{{title}}”",
         "NO_SEARCH_MATCHES": "没有匹配的任务或问题",
         "NOTE_PLACEHOLDER": "添加笔记…（按 Ctrl+Enter 添加任务）",
-        "PLACEHOLDER_CREATE": "任务标题 #tag @16:00",
+        "OR_TYPE": "或直接输入",
+        "OTHER_DAY": "其他日期",
+        "OTHER_TIME": "其他时间",
+        "PLACEHOLDER_CREATE": "打给妈妈 #家庭 @15:00 t15m",
         "PLACEHOLDER_SEARCH": "添加现有任务或问题...",
         "REPEAT_BUTTON": "重复",
         "SEARCH_INFO": "搜索问题与已有任务并添加到这里",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "清除日期",
         "TOOLTIP_CLEAR_DEADLINE": "清除截止日期",
         "TOOLTIP_CLEAR_ESTIMATE": "清除估算",
+        "TOOLTIP_CLEAR_PRIORITY": "清除优先级",
         "TOOLTIP_CLEAR_REPEAT": "清除重复设置",
         "TOOLTIP_CLEAR_TAGS": "清除标签",
         "TOOLTIP_DISABLE_SEARCH": "禁用问题搜索 (Ctrl+1)",
@@ -2486,6 +2494,8 @@
       "WARNING_TITLE": "警告"
     },
     "EXPORT_DATA": "导出数据",
+    "GROUP_BACKUP_RESTORE": "备份与恢复",
+    "GROUP_FROM_OTHER_APP": "从其他应用迁移",
     "IMPORT_FROM_FILE": "从文件导入",
     "IMPORT_FROM_TICKTICK": "从 TickTick 导入",
     "IMPORT_FROM_MS_TODO": "从 Microsoft To Do 导入",
@@ -2566,7 +2576,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "视图",
-      "BOARDS_HINT": "侧边菜单中的已保存视图。每个视图按标签、项目、计划日期或完成状态展示所有项目中的任务，可用一列或多列，类似看板。",
+      "BOARDS_HINT": "侧边菜单中的已保存视图。每个视图按标签、项目、计划日期或完成状态展示所有项目中的任务，可用一列或多列，类似看板或艾森豪威尔矩阵。",
       "DONATE_PAGE": "捐赠页面",
       "DONATE_PAGE_HINT": "在菜单中显示一个入口，提供支持应用开发的方式。",
       "EXTEND_WITH_PLUGINS": "在插件中查找更多功能",
@@ -2576,7 +2586,7 @@
       "FOCUS_MODE_HINT": "一次专注一个任务的全屏视图，配有番茄钟、Flowtime 或倒计时。",
       "HABITS": "习惯",
       "HABITS_HINT": "用简单的每日打卡追踪锻炼、阅读等重复习惯。",
-      "HELP": "在用户界面中全局启用或禁用特定的应用功能。",
+      "HELP": "开启您需要的功能，关闭其余功能，让应用保持简洁。功能关闭后会被隐藏并停止运行；您的数据会保留。",
       "ISSUES_PANEL": "问题面板",
       "ISSUES_PANEL_HINT": "用于搜索和导入 GitHub、Jira、GitLab 等已连接集成的议题的侧边面板。",
       "PLANNER": "规划表",
@@ -3098,6 +3108,7 @@
     "EML_TOO_LARGE": "该邮件文件过大，无法导入。",
     "ENTER_FOCUS_MODE": "进入专注模式",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\"已禁用。在应用功能设置中重新启用。",
+    "FEATURE_OFF_SNACK": "“{{featureName}}”已关闭。",
     "GO_TO_TASK_LIST": "转到任务列表",
     "HABITS": "习惯",
     "HELP": "帮助",
@@ -3133,6 +3144,7 @@
     "SETTINGS": "设置",
     "SHARE_TASK_LIST_MARKDOWN": "共享任务列表",
     "SHOW_TRACKED_TASK": "显示正在追踪的任务",
+    "SWITCH_FEATURE_ON": "开启",
     "SIDE_PANEL_MENU": "侧边栏菜单",
     "SYNC_STATE": {
       "ERROR": "同步出现问题——点击重试",
@@ -3150,7 +3162,8 @@
     "TOGGLE_TRACK_TIME": "开始/停止跟踪时间",
     "TRIGGER_SYNC": "同步！",
     "UNPLAN_ALL_TASKS": "取消计划所有任务",
-    "ARCHIVED_PROJECTS": "已归档项目"
+    "ARCHIVED_PROJECTS": "已归档项目",
+    "APPEARANCE": "外观"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "是否要下载旧版数据的备份（可用于旧版本的 Super Productivity）？",
@@ -3184,6 +3197,7 @@
       "NO_THANKS": "不用了",
       "SHOW_ME_MORE": "显示更多 ›",
       "TASK_SWIPE_LEFT_TOUCH": "向左滑动任务以查看更多操作",
+      "OR_IMPORT": "或从其他应用导入",
       "OR_PRESS": "或按",
       "SKIP_ARIA": "关闭提示"
     },
@@ -3205,7 +3219,7 @@
       "DONE": "完成",
       "INTRO": "Super Productivity 一开始很简洁。需要时，还有更多功能：",
       "OPEN_SETTINGS": "打开设置 ›",
-      "SYNC": "您的数据会留在这台设备上。同步与备份在设置中。",
+      "SYNC": "您的数据会留在这台设备上。同步、备份以及从 Todoist、TickTick 或 Microsoft To Do 导入都在设置中。",
       "TITLE": "想要更多吗？"
     }
   },
@@ -3618,6 +3632,7 @@
     "E_REQUIRED": "此字段是必需的"
   },
   "WW": {
+    "ADD_FIRST_TASK": "添加您的第一个任务",
     "ADD_MORE": "添加更多",
     "ADD_SECTION_TITLE": "添加分区",
     "SECTION_OPTIONS": "分区选项",
@@ -3626,6 +3641,9 @@
     "EMPTY_HINT_INBOX": "没有项目的任务通常会到这里。确定归属后，把它们移到相应项目中。",
     "EMPTY_HINT_PROJECT": "您在这里添加的任务都属于此项目。",
     "EMPTY_HINT_TAG": "带有此标签的任务会显示在这里。您在这里添加的任务会自动获得此标签。",
+    "EMPTY_PROJECT_TITLE": "第一步是什么？",
+    "EMPTY_TODAY_HINT": "先从一件事开始，之后随时可以添加更多。",
+    "EMPTY_TODAY_TITLE": "今天您想完成什么？",
     "EMPTY_HINT_TODAY": "今天显示您计划今天要做的事。在此添加任务，或从收件箱、规划表中安排任务。",
     "ESTIMATE_REMAINING": "剩余估计：",
     "FINISH_DAY": "完成一天",
@@ -3633,6 +3651,7 @@
     "LATER_TODAY": "今天晚些时候",
     "MOVE_DONE_TO_ARCHIVE": "将已完成移至归档",
     "NO_DONE_TASKS": "当前没有已完成的任务",
+    "NO_INBOX_TASKS": "您的收件箱是空的",
     "NO_PLANNED_TASK_ALL_DONE": "所有任务都已完成",
     "NO_PLANNED_TASKS": "没有计划任务",
     "NO_TASKS_IN_MAIN_LIST": "所有任务都已整理到分区中",

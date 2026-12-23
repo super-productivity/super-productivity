@@ -17,7 +17,7 @@ export const resetWsTicketService = (): void => {
 };
 
 interface WsQuery {
-  /** Legacy: the 365-day account JWT. Released clients only. */
+  /** Legacy: the account JWT. Released clients only. */
   token?: string;
   /** Short-lived, single-use ticket from POST /ws-ticket. */
   ticket?: string;
@@ -175,7 +175,7 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
       try {
         const { token, ticket, clientId } = req.query as WsQuery;
 
-        // Current clients send `ticket`; released ones send the 365-day JWT as
+        // Current clients send `ticket`; released ones send the JWT as
         // `token` and keep working (see ws-ticket.ts for retiring it).
         if (!token && !ticket) {
           Logger.warn('[ws] Connection rejected: missing token');

@@ -54,6 +54,8 @@ const _importReasonParity: MutuallyAssignable<SyncImportReason, SuperSyncImportR
   true;
 void _importReasonParity;
 
+const LAST_SYNCED_ACCOUNT_KEY = 'super_sync_last_synced_account';
+
 export type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
 /**
  * App-side factory wiring concrete adapters into the package's SuperSync
@@ -75,6 +77,8 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     },
     setLastServerSeq: (key, value) => localStorage.setItem(key, String(value)),
     removeLastServerSeq: (key) => localStorage.removeItem(key),
+    getLastSyncedAccount: () => localStorage.getItem(LAST_SYNCED_ACCOUNT_KEY),
+    setLastSyncedAccount: (key) => localStorage.setItem(LAST_SYNCED_ACCOUNT_KEY, key),
   };
 
   const responseValidators: SuperSyncDeps['responseValidators'] = {

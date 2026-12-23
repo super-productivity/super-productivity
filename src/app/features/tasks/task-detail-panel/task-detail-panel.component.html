@@ -32,9 +32,7 @@
       <task-detail-item
         [label]="T.F.TASK.ADDITIONAL_INFO.PARENT | translate"
         (collapseParent)="collapseParent()"
-        (editActionTriggered)="
-          taskService.setSelectedIdToParentAndSwitchContextIfNecessary(task())
-        "
+        (editActionTriggered)="openParent()"
         (keyPress)="onItemKeyPress($event)"
       >
         <mat-icon input-title>subdirectory_arrow_right</mat-icon>
@@ -429,13 +427,13 @@
         [label]="T.F.TASK.ADDITIONAL_INFO.SUB_TASKS_EMPTY | translate"
         (collapseParent)="collapseParent()"
         (editActionTriggered)="
-          isSubtaskListCollapsed() ? subtasksExpanded.set(true) : addSubTask()
+          isSubtaskListCollapsed() ? toggleSubtasks() : openSubtaskInput()
         "
         (keyPress)="onItemKeyPress($event)"
       >
         <mat-icon input-title>list</mat-icon>
         <div input-value>
-          @if (task().subTasks?.length; as count) {
+          @if (childTasks().length; as count) {
             <button
               class="subtasks-toggle focus-ring"
               type="button"
@@ -448,22 +446,26 @@
               }}</mat-icon>
             </button>
           }
-          @if (task().subTasks?.length && subtasksExpanded()) {
+          @if (childTasks().length && subtasksExpanded()) {
             <task-list
               class="sub-tasks"
               [isHideDone]="task()._hideSubTasksMode === ShowSubTasksMode.HideDone"
               [isSubTaskList]="true"
+              [isNestedList]="isNestedParent()"
               [listModelId]="task().id || ''"
               [parentId]="task().id || ''"
-              [tasks]="task().subTasks || []"
+              [tasks]="childTasks()"
               listId="SUB"
             ></task-list>
           }
+          <!-- On a level-2 task the draft adds a sub-subtask: a subtask of the
+               stored parent that shows under this task. -->
           <div [hidden]="isSubtaskListCollapsed()">
             @if (isAddSubtaskInputVisible()) {
               <add-subtask-input
                 [@expandFade]
-                [parentId]="task().id"
+                [parentId]="task().parentId || task().id"
+                [nestedUnderId]="task().parentId ? task().id : null"
                 (closed)="onAddSubtaskInputClosed($event)"
               ></add-subtask-input>
             }

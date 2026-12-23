@@ -45,6 +45,7 @@
     "NO_TASKS": "Tồn đọng của bạn trống. Thêm công việc vào đây để lên kế hoạch sau."
   },
   "BN": {
+    "MENU": "Menu",
     "SHOW_ISSUE_PANEL": "Bảng nhà cung cấp sự cố",
     "SHOW_NOTES": "Ghi chú dự án",
     "SHOW_SCHEDULE": "Lịch trình",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Tùy chọn: mẹo bắt đầu",
-      "NOTES": "Không có gì ở đây là bắt buộc. Hãy xóa công việc này bất cứ lúc nào bạn muốn.\n\n- **Hôm nay và Hộp thư đến**: Hôm nay hiển thị những gì được lên kế hoạch cho hôm nay. Các công việc không thuộc dự án riêng của bạn sẽ nằm trong Hộp thư đến. Một công việc có thể xuất hiện ở cả hai danh sách.\n- **Dự án**: nhóm công việc theo chủ đề bằng dấu **+** bên cạnh **Dự án** trong thanh bên.\n- **Đồng bộ**: giữ dữ liệu của bạn trên nhiều thiết bị tại **Cài đặt → Đồng bộ & Sao lưu**.\n- **Chuyển từ Todoist hoặc TickTick sang?** Nhập công việc của bạn tại **Cài đặt → Đồng bộ & Sao lưu → Nhập/Xuất**.\n- **Tham quan**: **Trợ giúp → Tham quan nhanh** trong menu thanh bên hướng dẫn bạn những điều cơ bản ngay trên công việc của chính bạn, còn **Trợ giúp → Cách** cho thấy từng bước cú pháp ngắn và cách điều hướng bằng bàn phím. Bạn có thể đóng phần tham quan bất cứ lúc nào.\n- **Biến nó thành của bạn**: chọn giao diện hoặc chế độ tối, rồi bật hoặc tắt các tính năng như chế độ xem, lên lịch, thói quen, chế độ tập trung hay tích hợp tại **Cài đặt → Chung**. Plugin còn bổ sung nhiều hơn nữa."
+      "NOTES": "Không có gì ở đây là bắt buộc. Hãy xóa công việc này bất cứ lúc nào bạn muốn.\n\n- **Hôm nay và Hộp thư đến**: Hôm nay hiển thị những gì được lên kế hoạch cho hôm nay. Các công việc không thuộc dự án riêng của bạn sẽ nằm trong Hộp thư đến. Một công việc có thể xuất hiện ở cả hai danh sách.\n- **Dự án**: nhóm công việc theo chủ đề bằng dấu **+** bên cạnh **Dự án** trong thanh bên.\n- **Đồng bộ**: giữ dữ liệu của bạn trên nhiều thiết bị tại **Cài đặt → Đồng bộ & Sao lưu**.\n- **Chuyển từ Todoist, TickTick hoặc Microsoft To Do sang?** Nhập công việc của bạn tại **Cài đặt → Đồng bộ & Sao lưu → Nhập/Xuất**.\n- **Tham quan**: **Trợ giúp → Tham quan nhanh** trong menu thanh bên hướng dẫn bạn những điều cơ bản ngay trên công việc của chính bạn, còn **Trợ giúp → Cách** cho thấy từng bước cú pháp ngắn và cách điều hướng bằng bàn phím. Bạn có thể đóng phần tham quan bất cứ lúc nào.\n- **Biến nó thành của bạn**: chọn giao diện hoặc chế độ tối, rồi bật hoặc tắt các tính năng như chế độ xem, lên lịch, thói quen, chế độ tập trung hay tích hợp tại **Cài đặt → Chung**. Plugin còn bổ sung nhiều hơn nữa."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Thêm lại",
         "ADD_EXISTING_TASK": "Thêm việc \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Thêm vào cuối danh sách",
+        "ADDS_TO_TOP": "Thêm vào đầu danh sách",
         "CREATE_NEW_TAGS": "Tạo nhãn mới",
         "DEADLINE_BUTTON": "Hạn chót",
         "DUE_BUTTON": "Lên lịch",
         "ESTIMATE_BUTTON": "Ước tính",
         "HIDDEN_BY_VIEW": "Bị ẩn bởi chế độ xem này",
+        "NEW_TAG": "Nhãn mới “{{title}}”",
         "NO_SEARCH_MATCHES": "Không có công việc hoặc sự cố phù hợp",
         "NOTE_PLACEHOLDER": "Thêm ghi chú… (Ctrl+Enter để thêm công việc)",
-        "PLACEHOLDER_CREATE": "tiêu đề #nhãn @16:00 t25m ",
+        "OR_TYPE": "hoặc chỉ cần gõ",
+        "OTHER_DAY": "Ngày khác",
+        "OTHER_TIME": "Giờ khác",
+        "PLACEHOLDER_CREATE": "Gọi cho mẹ #nhà @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Thêm việc hoặc sự cố...",
         "REPEAT_BUTTON": "Lặp lại",
         "SEARCH_INFO": "Tìm sự cố và công việc hiện có để thêm vào đây",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Xóa ngày",
         "TOOLTIP_CLEAR_DEADLINE": "Xóa hạn chót",
         "TOOLTIP_CLEAR_ESTIMATE": "Xóa ước tính",
+        "TOOLTIP_CLEAR_PRIORITY": "Xóa ưu tiên",
         "TOOLTIP_CLEAR_REPEAT": "Xóa lặp",
         "TOOLTIP_CLEAR_TAGS": "Xóa nhãn",
         "TOOLTIP_DISABLE_SEARCH": "Tắt tìm sự cố",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Cảnh báo"
     },
     "EXPORT_DATA": "Xuất dữ liệu",
+    "GROUP_BACKUP_RESTORE": "Sao lưu & khôi phục",
+    "GROUP_FROM_OTHER_APP": "Chuyển từ ứng dụng khác",
     "IMPORT_FROM_FILE": "Nhập từ tệp",
     "IMPORT_FROM_TICKTICK": "Nhập từ TickTick",
     "IMPORT_FROM_TODOIST": "Nhập từ Todoist",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Chế độ xem",
-      "BOARDS_HINT": "Các chế độ xem đã lưu trong menu bên. Mỗi chế độ xem hiển thị công việc từ tất cả dự án theo nhãn, dự án, ngày đến hạn hoặc trạng thái hoàn thành, trong một hoặc nhiều cột, giống như bảng Kanban.",
+      "BOARDS_HINT": "Các chế độ xem đã lưu trong menu bên. Mỗi chế độ xem hiển thị công việc từ tất cả dự án theo nhãn, dự án, ngày đến hạn hoặc trạng thái hoàn thành, trong một hoặc nhiều cột, giống như bảng Kanban hoặc ma trận Eisenhower.",
       "DONATE_PAGE": "Trang quyên góp",
       "DONATE_PAGE_HINT": "Hiển thị một mục menu với các cách ủng hộ việc phát triển ứng dụng.",
       "EXTEND_WITH_PLUGINS": "Tìm thêm tính năng trong Plugin",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "Chế độ xem toàn màn hình để làm từng công việc một, với bộ hẹn giờ Pomodoro, Flowtime hoặc đếm ngược.",
       "HABITS": "Thói quen",
       "HABITS_HINT": "Theo dõi các thói quen định kỳ như tập thể dục hay đọc sách bằng những lần điểm danh hàng ngày đơn giản.",
-      "HELP": "Bật hoặc tắt các tính năng ứng dụng cụ thể trong giao diện.",
+      "HELP": "Bật những gì bạn cần và tắt phần còn lại để ứng dụng luôn đơn giản. Tính năng đã tắt sẽ bị ẩn và ngừng hoạt động; dữ liệu của bạn vẫn được giữ.",
       "ISSUES_PANEL": "Bảng sự cố",
       "ISSUES_PANEL_HINT": "Bảng bên để tìm kiếm và nhập sự cố từ các tích hợp đã kết nối như GitHub, Jira hoặc GitLab.",
       "PLANNER": "Lập kế hoạch",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "Tệp email đó quá lớn để nhập.",
     "ENTER_FOCUS_MODE": "Vào chế độ tập trung",
     "FEATURE_DISABLED_SNACK": "Đã tắt \"{{featureName}}\". Bật lại trong cài đặt Tính năng ứng dụng.",
+    "FEATURE_OFF_SNACK": "{{featureName}} đang tắt.",
     "GO_TO_TASK_LIST": "Đến danh sách công việc",
     "HABITS": "Thói quen",
     "HELP": "Trợ giúp",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Cài đặt",
     "SHARE_TASK_LIST_MARKDOWN": "Chia sẻ danh sách công việc",
     "SHOW_TRACKED_TASK": "Hiển thị công việc đang theo dõi",
+    "SWITCH_FEATURE_ON": "Bật",
     "SIDE_PANEL_MENU": "Menu bảng bên",
     "SYNC_STATE": {
       "ERROR": "Sự cố đồng bộ — nhấp để thử lại",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Bắt đầu/dừng theo dõi thời gian",
     "TRIGGER_SYNC": "Đồng bộ!",
     "UNPLAN_ALL_TASKS": "Hủy lên kế hoạch tất cả công việc",
-    "ARCHIVED_PROJECTS": "Dự án đã lưu trữ"
+    "ARCHIVED_PROJECTS": "Dự án đã lưu trữ",
+    "APPEARANCE": "Giao diện"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Bạn có muốn tải xuống bản sao lưu dữ liệu cũ (có thể dùng với phiên bản cũ của Super Productivity)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Không, cảm ơn",
       "SHOW_ME_MORE": "Cho tôi xem thêm ›",
       "TASK_SWIPE_LEFT_TOUCH": "Vuốt công việc sang trái để xem thêm hành động",
+      "OR_IMPORT": "hoặc nhập từ ứng dụng khác",
       "OR_PRESS": "hoặc nhấn",
       "SKIP_ARIA": "Bỏ qua gợi ý"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Xong",
       "INTRO": "Super Productivity khởi đầu nhẹ nhàng. Còn nhiều hơn thế khi bạn cần:",
       "OPEN_SETTINGS": "Mở cài đặt ›",
-      "SYNC": "Dữ liệu của bạn nằm trên thiết bị này. Đồng bộ và sao lưu nằm trong cài đặt.",
+      "SYNC": "Dữ liệu của bạn nằm trên thiết bị này. Đồng bộ, sao lưu và nhập từ Todoist, TickTick hoặc Microsoft To Do nằm trong cài đặt.",
       "TITLE": "Muốn nhiều hơn?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Trường này là bắt buộc"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Thêm công việc đầu tiên",
     "ADD_MORE": "Thêm nữa",
     "ADD_SECTION_TITLE": "Thêm mục",
     "SECTION_OPTIONS": "Tùy chọn mục",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Công việc không có dự án thường được đưa vào đây. Hãy chuyển chúng vào một dự án khi bạn biết chúng thuộc về đâu.",
     "EMPTY_HINT_PROJECT": "Công việc bạn thêm ở đây thuộc về dự án này.",
     "EMPTY_HINT_TAG": "Công việc có nhãn này sẽ xuất hiện ở đây. Công việc bạn thêm ở đây sẽ tự động nhận nhãn này.",
+    "EMPTY_PROJECT_TITLE": "Bước đầu tiên là gì?",
+    "EMPTY_TODAY_HINT": "Hãy bắt đầu với một việc. Bạn luôn có thể thêm sau.",
+    "EMPTY_TODAY_TITLE": "Hôm nay bạn muốn hoàn thành việc gì?",
     "EMPTY_HINT_TODAY": "Hôm nay hiển thị những gì bạn dự định làm hôm nay. Thêm một công việc ở đây, hoặc lên kế hoạch từ Hộp thư đến hay Lập kế hoạch.",
     "ESTIMATE_REMAINING": "Ước tính còn lại:",
     "FINISH_DAY": "Kết thúc ngày",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Hôm nay sau đó",
     "MOVE_DONE_TO_ARCHIVE": "Di chuyển công việc hoàn thành vào lưu trữ",
     "NO_DONE_TASKS": "Hiện không có công việc hoàn thành",
+    "NO_INBOX_TASKS": "Hộp thư đến của bạn đang trống",
     "NO_PLANNED_TASK_ALL_DONE": "tất cả công việc đã hoàn thành",
     "NO_PLANNED_TASKS": "Không có công việc đã lên kế hoạch",
     "NO_TASKS_IN_MAIN_LIST": "Tất cả công việc được tổ chức vào các mục",

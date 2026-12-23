@@ -454,27 +454,6 @@ export const startApp = (): void => {
     process.exit(333);
   });
 
-  // AUTO-UPDATER
-  // ------------
-  // appIN.on('ready', () => {
-  //  // init auto-updates
-  //  log.info('INIT AUTO UPDATES');
-  //  // log.info(autoUpdater.getFeedURL());
-  //  autoUpdater.logger = log;
-  //  autoUpdater.logger.transports.file.level = 'info';
-  //  autoUpdater.checkForUpdatesAndNotify();
-  // });
-  //
-  // autoUpdater.on('update-downloaded', (ev, info) => {
-  //  log(ev);
-  //  // Wait 5 seconds, then quit and install
-  //  // In your application, you don't need to wait 5 seconds.
-  //  // You could call autoUpdater.quitAndInstall(); immediately
-  //  setTimeout(function() {
-  //    autoUpdater.quitAndInstall();
-  //  }, 5000)
-  // });
-
   // HELPER FUNCTIONS
   // ----------------
   // eslint-disable-next-line prefer-arrow/prefer-arrow-functions

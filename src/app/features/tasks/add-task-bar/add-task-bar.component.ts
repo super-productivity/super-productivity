@@ -1,13 +1,16 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   HostListener,
   inject,
+  Injector,
   input,
   OnDestroy,
   OnInit,
@@ -16,13 +19,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
-import { MentionModule } from '../../../ui/mentions';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
-import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { LS } from '../../../core/persistence/storage-keys.const';
 import { blendInOutAnimation } from 'src/app/ui/animations/blend-in-out.ani';
 import { expandFadeAnimation } from '../../../ui/animations/expand.ani';
@@ -41,15 +43,20 @@ import {
   filter,
   first,
   map,
-  startWith,
   switchMap,
   timeout,
-  withLatestFrom,
 } from 'rxjs/operators';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
 import { IosKeyboardService } from '../../../core/theme/ios-keyboard.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { BehaviorSubject, combineLatest, firstValueFrom, from, Observable } from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatest,
+  firstValueFrom,
+  from,
+  merge,
+  Subject,
+} from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import {
@@ -67,7 +74,10 @@ import { truncate } from '../../../util/truncate';
 import { SnackService } from '../../../core/snack/snack.service';
 import type { ViewTaskPrefill } from '../view-task-list.token';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
-import { AddTaskBarState } from './add-task-bar.const';
+import { AddTaskBarChoice, AddTaskBarField, AddTaskBarState } from './add-task-bar.const';
+import { AddTaskBarChoicesService } from './add-task-bar-choices.service';
+import { AddTaskBarPanelService } from './add-task-bar-panel.service';
+import { AddTaskBarPanelComponent } from './add-task-bar-panel/add-task-bar-panel.component';
 import { AddTaskBarParserService } from './add-task-bar-parser.service';
 import { rollWeekendDateForRepeat } from './roll-weekend-date-for-repeat';
 import { ShortSyntaxSegment, splitTextByRanges } from '../short-syntax-ranges';
@@ -77,16 +87,14 @@ import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
+import { getNewTagsConfirmData } from '../util/get-new-tags-confirm';
 import { unique } from '../../../util/unique';
-import { MentionConfigService } from '../mention-config.service';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
 import { DEFAULT_TASK_REPEAT_CFG } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { getQuickSettingUpdates } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/get-quick-setting-updates';
 import { getIntervalRepeatUpdates } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/get-interval-repeat-updates';
 import { getDefaultSkipOverdue } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/get-default-skip-overdue';
 import { TranslateService, TranslatePipe } from '@ngx-translate/core';
-import { ShortSyntaxTag, shortSyntaxToTags } from './short-syntax-to-tags';
-import { DEFAULT_PROJECT_COLOR } from '../../work-context/work-context.const';
 import { Log } from '../../../core/log';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { BodyClass } from '../../../app.constants';
@@ -94,11 +102,10 @@ import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const'
 import { Store } from '@ngrx/store';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { DateService } from '../../../core/date/date.service';
-import { MenuTreeService } from '../../menu-tree/menu-tree.service';
-import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { toPersistableRemindOption } from '../../planner/dialog-schedule-task/task-reminder-options.const';
 import { AddTaskBarImagesService } from './add-task-bar-images.service';
 import { EnlargeImgDirective } from '../../../ui/enlarge-img/enlarge-img.directive';
+import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 export interface TaskAddEvent {
   taskId: string;
@@ -129,9 +136,6 @@ export interface TaskAddEvent {
     MatButton,
     MatIcon,
     MatTooltip,
-    AsyncPipe,
-    NgTemplateOutlet,
-    MentionModule,
     MatAutocomplete,
     MatAutocompleteTrigger,
     MatOption,
@@ -139,11 +143,16 @@ export interface TaskAddEvent {
     IssueIconPipe,
     TagComponent,
     AddTaskBarActionsComponent,
+    AddTaskBarPanelComponent,
     TranslatePipe,
-    SelectOptionRowComponent,
     EnlargeImgDirective,
   ],
-  providers: [AddTaskBarStateService, AddTaskBarParserService],
+  providers: [
+    AddTaskBarStateService,
+    AddTaskBarParserService,
+    AddTaskBarChoicesService,
+    AddTaskBarPanelService,
+  ],
 })
 export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   readonly draftImages = inject(AddTaskBarImagesService);
@@ -157,15 +166,18 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private readonly _matDialog = inject(MatDialog);
   private readonly _snackService = inject(SnackService);
   private readonly _parserService = inject(AddTaskBarParserService);
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly _overlayContainer = inject(OverlayContainer);
   private readonly _destroyRef = inject(DestroyRef);
+  private readonly _injector = inject(Injector);
   private readonly _translateService = inject(TranslateService);
   private readonly _store = inject(Store);
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private readonly _markdownPasteService = inject(MarkdownPasteService);
   private readonly _dateService = inject(DateService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
-  private readonly _menuTreeService = inject(MenuTreeService);
   readonly stateService = inject(AddTaskBarStateService);
+  readonly panel = inject(AddTaskBarPanelService);
   readonly iosKeyboardService = inject(IosKeyboardService);
 
   T = T;
@@ -206,7 +218,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       this._noMatchesForTerm() === this.stateService.inputTxt(),
   );
   activatedSuggestion$ = new BehaviorSubject<AddTaskSuggestion | null>(null);
-  isMentionListShown = signal(false);
   isScheduleDialogOpen = signal(false);
 
   // Computed signals for projects and tags
@@ -220,14 +231,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   activatedIssueTask = toSignal(this.activatedSuggestion$, { initialValue: null });
 
   // Computed values
-  projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());
-  tagFolderMap = computed(() => this._menuTreeService.tagFolderMap());
-
-  getFolderPath(id?: string): string | null {
-    if (!id) return null;
-    return this.projectFolderMap().get(id) || this.tagFolderMap().get(id) || null;
-  }
-
   hasNewTags = computed(() => this.stateService.state().newTagTitles.length > 0);
   /** The user's choices leave the new task outside the view it's added in. */
   isHiddenInView = computed(() => {
@@ -259,12 +262,76 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   currentProject = computed(() =>
     this.projects().find((p) => p.id === this.stateService.state().projectId),
   );
-  // The submit (+) button is always in the layout so its space is reserved; it
-  // is only visually shown while composing a task (hidden via visibility, not
-  // display, so the input width never jumps).
+  // The submit button shares its place with the search toggle, so the input width
+  // never jumps
   isSubmitVisible = computed(
     () => !this.isSearchMode() && this.stateService.inputTxt().length > 0,
   );
+
+  /** The day is the one the bar plans for, which goes without saying. */
+  isPlannedDay = computed(() => {
+    const { date, time } = this.stateService.state();
+    return !!this.planForDay() && date === this.planForDay() && !time;
+  });
+
+  // With touch, the floating bar is at the bottom. Messages show above it, however
+  // tall it is (see mat-snack-bar-container in _overwrite-material.scss).
+  private readonly _floatingBarEffect = effect((onCleanup) => {
+    if (!this.isGlobalBarVariant()) {
+      return;
+    }
+    const { style } = this._overlayContainer.getContainerElement();
+    const observer = new ResizeObserver(() =>
+      style.setProperty('--add-task-bar-height', `${this._host.offsetHeight}px`),
+    );
+    observer.observe(this._host);
+    document.body.classList.add(BodyClass.isAddTaskBarOpen);
+    onCleanup(() => {
+      observer.disconnect();
+      document.body.classList.remove(BodyClass.isAddTaskBarOpen);
+    });
+  });
+
+  // Taking another date off again brings the day back, not a task without one
+  private readonly _plannedDayEffect = effect(() => {
+    const day = this.planForDay();
+    if (day && !this.isNoDefaults() && !this.stateService.state().date) {
+      this.stateService.updateDate(day);
+    }
+  });
+
+  moreChoices = computed<AddTaskBarChoice[]>(() => {
+    const isAddToBottom = this.isAddToBottom();
+    return [
+      {
+        id: 'NOTE',
+        label: this._translateService.instant(T.F.TASK.ADDITIONAL_INFO.NOTES),
+        icon: 'chat_bubble_outline',
+        shortcut: 'Ctrl+2',
+        isSet: this.stateService.isNoteExpanded(),
+        pick: () => this.toggleNote(),
+      },
+      {
+        id: 'ADD_TO',
+        label: this._translateService.instant(
+          isAddToBottom
+            ? T.F.TASK.ADD_TASK_BAR.ADDS_TO_BOTTOM
+            : T.F.TASK.ADD_TASK_BAR.ADDS_TO_TOP,
+        ),
+        icon: isAddToBottom ? 'vertical_align_bottom' : 'vertical_align_top',
+        shortcut: 'Ctrl+3',
+        isKeepOpen: true,
+        pick: () => this.toggleIsAddToBottom(),
+      },
+      {
+        id: 'SEARCH',
+        label: this._translateService.instant(T.F.TASK.ADD_TASK_BAR.PLACEHOLDER_SEARCH),
+        icon: 'search',
+        shortcut: 'Ctrl+1',
+        pick: () => this.toggleSearchMode(),
+      },
+    ];
+  });
 
   defaultProject$ = combineLatest([
     this.projects$,
@@ -316,38 +383,18 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   // Create observable from signal in injection context
   private readonly _isSearchIssueProviders$ = toObservable(this.isSearchMode);
 
-  // Tag mention functionality - will be initialized in ngOnInit
-  tagMentions$: Observable<ShortSyntaxTag[]> = this.stateService.inputTxt$.pipe(
-    filter((val) => typeof val === 'string'),
-    withLatestFrom(
-      this._tagService.tagsNoMyDayAndNoListSorted$,
-      this._projectService.listSorted$,
-      this._workContextService.activeWorkContext$,
-      this._globalConfigService.shortSyntax$,
-    ),
-    switchMap(([val, tags, projects, activeWorkContext, shortSyntaxConfig]) =>
-      from(
-        shortSyntaxToTags({
-          val,
-          tags,
-          projects,
-          defaultColor: activeWorkContext?.theme?.primary || DEFAULT_PROJECT_COLOR,
-          shortSyntaxConfig,
-          dateLocale: this._dateTimeFormatService.dateInputLocale(),
-        }),
-      ),
-    ),
-    startWith([]),
-  );
-
-  mentionCfg$ = inject(MentionConfigService).addTaskBarMentionConfig$;
-
   // View children
   inputEl = viewChild<ElementRef<HTMLTextAreaElement>>('inputEl');
+  private readonly _inputModel = viewChild('inputEl', { read: NgModel });
   noteEl = viewChild<ElementRef<HTMLTextAreaElement>>('noteEl');
   highlightEl = viewChild<ElementRef<HTMLElement>>('highlightEl');
   taskAutoCompleteEl = viewChild<MatAutocomplete>('taskAutoCompleteEl');
   actionsComponent = viewChild(AddTaskBarActionsComponent);
+  private readonly _panelEl = viewChild<unknown, ElementRef<HTMLElement>>(
+    AddTaskBarPanelComponent,
+    { read: ElementRef },
+  );
+  private readonly _panelComponent = viewChild(AddTaskBarPanelComponent);
 
   // Segments of the raw input for the highlight overlay behind the textarea.
   // Ranges are pinned to the text they were parsed from (the parse is async),
@@ -406,8 +453,12 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private _focusTimeout?: number;
   private _autocompleteTimeout?: number;
   private _processingAutocompleteSelection = false;
-  private _isAddingTask = false;
+  private _activeSubmission?: { inputText: string };
   private _defaultTagIds: string[] = [];
+
+  // `inputTxt$` waits for the next render. Enter can come before it, and the
+  // task would miss the last letters. So typed text goes to the parser at once.
+  private readonly _typedTxt$ = new Subject<string>();
 
   ngOnInit(): void {
     this._setProjectInitially();
@@ -416,8 +467,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     this.applyViewPrefill();
     this._setupTextParsing();
     this._setupSuggestions();
-
-    document.body.classList.add(BodyClass.isAddTaskBarOpen);
   }
 
   ngAfterViewInit(): void {
@@ -429,7 +478,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   ngOnDestroy(): void {
     window.clearTimeout(this._focusTimeout);
     window.clearTimeout(this._autocompleteTimeout);
-    document.body.classList.remove(BodyClass.isAddTaskBarOpen);
   }
 
   // Setup methods
@@ -498,7 +546,12 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   private _setupTextParsing(): void {
     combineLatest([
-      this.stateService.inputTxt$.pipe(distinctUntilChanged()),
+      merge(this.stateService.inputTxt$, this._typedTxt$).pipe(
+        // A picked search result is in the field itself, as an object, until the
+        // field is emptied
+        filter((txt) => typeof txt === 'string'),
+        distinctUntilChanged(),
+      ),
       this._globalConfigService.shortSyntax$,
       this.tags$,
       this.projects$,
@@ -551,10 +604,14 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   // Public methods
-  async addTask(): Promise<void> {
+  /** With `isEnter`, a half-typed value like "@tom" is completed first. */
+  async addTask(isEnter = false): Promise<void> {
+    const inputText = this.stateService.inputTxt();
+    // A second Enter on the same draft is a duplicate. One on an edited draft
+    // takes over from a submission still waiting for the earlier draft's parse.
     if (
       this._processingAutocompleteSelection ||
-      this._isAddingTask ||
+      this._activeSubmission?.inputText === inputText ||
       this.draftImages.isLoading()
     ) {
       return;
@@ -570,17 +627,35 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       return;
     }
 
-    const currentState = this.stateService.state();
-    const rawInput = this.stateService.inputTxt().trim();
-    if (!rawInput) return;
+    if (!inputText.trim()) return;
 
-    const title = currentState.cleanText || rawInput;
-    if (!title) return;
-
+    const submission = { inputText };
     const draftAttachments = this.draftImages.attachments();
-    this._isAddingTask = true;
+    this._activeSubmission = submission;
     try {
-      const state = currentState;
+      // Create the task from the parse of exactly this text, so the title and
+      // the parsed fields land in the one addTask op. Until it lands the state
+      // holds an earlier draft's result: Enter can beat inputTxt$ to the
+      // parser, and the first date waits for the date-parser chunk.
+      while (!this._parserService.isParsed(inputText)) {
+        // Editing the draft or closing the bar meanwhile drops this submit.
+        if (
+          !(await this._parserService.nextParseLanded()) ||
+          this._activeSubmission !== submission ||
+          this.stateService.inputTxt() !== inputText
+        ) {
+          return;
+        }
+      }
+      // The parse also tells whether a value is complete
+      const choice = isEnter && this.panel.markedChoice();
+      if (choice) {
+        this.onChoicePick(choice);
+        return;
+      }
+      const state = this.stateService.state();
+      const title = state.cleanText || inputText.trim();
+      if (!title) return;
       const newTagIds =
         this.hasNewTags() && (await this._confirmNewTags())
           ? await this._createNewTags(state.newTagTitles)
@@ -773,7 +848,10 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       });
       this._resetAfterAdd();
     } finally {
-      this._isAddingTask = false;
+      // A dropped submit must not unlock the one that took over from it.
+      if (this._activeSubmission === submission) {
+        this._activeSubmission = undefined;
+      }
     }
   }
 
@@ -906,6 +984,57 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       target.value = value;
     }
     this.stateService.updateInputTxt(value);
+    this._typedTxt$.next(value);
+    if (!this.isSearchMode()) {
+      this.panel.onTextInput(value, target.selectionStart);
+    }
+  }
+
+  onChoicePick(choice: AddTaskBarChoice): void {
+    if (choice.dialog) {
+      const actions = this.actionsComponent();
+      this.panel.close();
+      return choice.dialog === 'due'
+        ? actions?.openScheduleDialog()
+        : actions?.openDeadlineDialog();
+    }
+    const isFocusInPanel = this._isFocusInPanel();
+    if (isFocusInPanel && !choice.isKeepOpen) {
+      this.focusInput();
+    }
+    const typed = this.panel.pick(choice);
+    if (typed) {
+      this._setTypedText(typed.text, typed.caret);
+    } else if (isFocusInPanel && choice.isKeepOpen) {
+      this.focusPanel();
+    }
+  }
+
+  /** Moves the focus into the panel, unless it is there already. */
+  focusPanel(): void {
+    window.clearTimeout(this._focusTimeout);
+    // The panel may still have to render, or to replace the focused choice
+    afterNextRender(
+      () => {
+        if (!this._isFocusInPanel()) {
+          this._panelComponent()?.focusChoice();
+        }
+      },
+      { injector: this._injector },
+    );
+  }
+
+  private _isFocusInPanel(): boolean {
+    return !!this._panelEl()?.nativeElement.contains(document.activeElement);
+  }
+
+  private _setTypedText(text: string, caret: number): void {
+    this.stateService.updateInputTxt(text);
+    // The binding fills the field with the next render, too late for the caret
+    this._inputModel()?.control.setValue(text);
+    this.inputEl()?.nativeElement.setSelectionRange(caret, caret);
+    this._typedTxt$.next(text);
+    this.panel.onTextInput(text, caret);
   }
 
   onPaste(event: ClipboardEvent): void {
@@ -933,21 +1062,37 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;
-    const component = target.closest('add-task-bar');
-    const overlayContainer = target.closest(
-      '.cdk-overlay-container, .enlarged-image-wrapper',
-    );
-
-    // If click is outside the component and not on autocomplete or menu options, close it
-    if (!component && !overlayContainer && !this.isScheduleDialogOpen()) {
-      this.done.emit();
+    if (
+      target.closest('.cdk-overlay-container, .enlarged-image-wrapper') ||
+      this.isScheduleDialogOpen()
+    ) {
+      return;
     }
+    if (target.closest('add-task-bar')) {
+      if (!target.closest('add-task-bar-panel, add-task-bar-actions')) {
+        this._closeOpenedPanel();
+      }
+    } else if (!this._closeOpenedPanel()) {
+      // Outside, or on a search result, whose list is gone by now
+      this.done.emit();
+    } else if (this.isGlobalBarVariant()) {
+      // The backdrop took the focus, and nothing else can want it
+      this.focusInput();
+    }
+  }
+
+  /** Closes the panel if a button opened it. One for a typed value stays. */
+  private _closeOpenedPanel(): boolean {
+    const isOpened = this.panel.isOpened();
+    if (isOpened) {
+      this.panel.close();
+    }
+    return isOpened;
   }
 
   toggleIsAddToBottom(): void {
     this.isAddToBottom.update((v) => !v);
     localStorage.setItem(LS.IS_ADD_TO_BOTTOM, JSON.stringify(this.isAddToBottom()));
-    this.focusInput();
   }
 
   toggleIsAddToBacklog(): void {
@@ -957,13 +1102,15 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   toggleSearchMode(): void {
     this.isSearchMode.update((mode) => !mode);
+    this.panel.close();
     this._noMatchesForTerm.set(null);
     this.focusInput();
   }
 
   onInputKeydown(event: KeyboardEvent): void {
-    // Early return if mention popup is handling the key
-    if (this._shouldMentionHandleKey(event)) {
+    if (this._handlePanelKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
       return;
     }
 
@@ -981,17 +1128,21 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
     // Ctrl/Cmd+Enter reveals the note field instead of submitting, so a note
     // can be added without leaving the keyboard.
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      !isImeKeyEvent(event)
+    ) {
       event.preventDefault();
       this.expandNote();
       return;
     }
 
     // Handle Enter key
-    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+    if (event.key === 'Enter' && !isImeKeyEvent(event)) {
       event.preventDefault();
       if (!this.isSearchMode() && !event.repeat) {
-        void this.addTask();
+        void this.addTask(true);
       }
       return;
     }
@@ -1002,47 +1153,84 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     }
   }
 
-  private _shouldMentionHandleKey(event: KeyboardEvent): boolean {
-    const mentionHandledKeys = ['Escape', 'Enter'];
-    return mentionHandledKeys.includes(event.key) && this.isMentionListShown();
+  onPanelKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey) {
+      this._handleCtrlShortcut(event);
+    }
+  }
+
+  onPanelClosed(): void {
+    this.panel.close();
+    this.focusInput();
+  }
+
+  /** The keys, next to Enter, that work the panel while the focus is in the text. */
+  private _handlePanelKey(event: KeyboardEvent): boolean {
+    if (
+      !this.panel.view() ||
+      isImeKeyEvent(event) ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey
+    ) {
+      return false;
+    }
+    switch (event.key) {
+      case 'Escape':
+        this.panel.close();
+        return true;
+      case 'ArrowDown':
+      case 'ArrowUp':
+        if (this.panel.isOpened()) {
+          this.focusPanel();
+        } else {
+          this.panel.moveMark(event.key === 'ArrowDown' ? 1 : -1);
+        }
+        return true;
+      case 'Tab': {
+        const choice = this.panel.markedChoice();
+        if (choice) {
+          this.onChoicePick(choice);
+        }
+        return !!choice;
+      }
+      default:
+        return false;
+    }
   }
 
   private _handleCtrlShortcut(event: KeyboardEvent): void {
-    // Numbers 1-3 match the left-to-right order of the icon toggles below the
-    // input (search · note · add-to-top/bottom); these are local and harmless to
-    // let bubble.
+    // Local and harmless to let bubble
     const localToggles: Record<string, () => void> = {
       ['1']: () => this.toggleSearchMode(),
       ['2']: () => this.toggleNote(),
       ['3']: () => this.toggleIsAddToBottom(),
     };
-    // 4-9 open the action chips' menus/dialogs; stop propagation so the keystroke
-    // doesn't also reach a global handler.
-    const actionShortcuts: Record<string, () => void> = {
-      ['4']: () => this._callActionMethod('openProjectMenu'),
-      ['5']: () => this._callActionMethod('openScheduleDialog'),
-      ['6']: () => this._callActionMethod('openTagsMenu'),
-      ['7']: () => this._callActionMethod('openEstimateMenu'),
-      ['8']: () => this._callActionMethod('openRepeatMenu'),
-      ['9']: () => this._callActionMethod('openDeadlineDialog'),
+    const fields: Record<string, AddTaskBarField> = {
+      ['4']: 'project',
+      ['5']: 'due',
+      ['6']: 'tags',
+      ['7']: 'estimate',
+      ['8']: 'repeat',
+      ['9']: 'deadline',
     };
 
     const localToggle = localToggles[event.key];
-    const actionShortcut = actionShortcuts[event.key];
+    const field = fields[event.key];
     if (localToggle) {
       event.preventDefault();
       localToggle();
-    } else if (actionShortcut) {
+    } else if (field && !this.isSearchMode()) {
       event.preventDefault();
+      // so the keystroke doesn't also reach a global handler
       event.stopPropagation();
-      actionShortcut();
-    }
-  }
-
-  private _callActionMethod(methodName: keyof AddTaskBarActionsComponent): void {
-    const actionsComp = this.actionsComponent();
-    if (actionsComp) {
-      (actionsComp[methodName] as () => void)();
+      this.panel.toggle(field);
+      if (this.panel.isOpened()) {
+        this.focusPanel();
+      } else {
+        this.focusInput();
+      }
     }
   }
 
@@ -1070,9 +1258,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   private async _confirmNewTags(): Promise<boolean> {
     const dialogRef = this._matDialog.open(DialogConfirmComponent, {
-      data: {
-        message: `${this._translateService.instant(T.F.TASK.ADD_TASK_BAR.CREATE_NEW_TAGS)}: ${this.stateService.state().newTagTitles.join(', ')}?`,
-      },
+      data: getNewTagsConfirmData(this.stateService.state().newTagTitles),
     });
     return await dialogRef.afterClosed().toPromise();
   }
@@ -1114,6 +1300,10 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   private _resetAfterAdd(): void {
     this.stateService.resetAfterAdd();
+    this.panel.close();
+    // The binding empties the field with the next render. It is too late for the
+    // next letter, and does nothing if this text was never rendered.
+    this._inputModel()?.control.setValue('');
     if (this._defaultTagIds.length > 0) {
       this.stateService.updateTagIds(this._defaultTagIds);
     }
@@ -1206,7 +1396,11 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   onNoteKeydown(event: KeyboardEvent): void {
     // Ctrl/Cmd+Enter submits from the note field; plain Enter inserts a newline.
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      !isImeKeyEvent(event)
+    ) {
       event.preventDefault();
       void this.addTask();
       return;
@@ -1223,12 +1417,9 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   private _focusNote(): void {
+    window.clearTimeout(this._focusTimeout);
     // Defer so the textarea has been rendered by the `@if` before focusing.
     window.setTimeout(() => this.noteEl()?.nativeElement.focus());
-  }
-
-  updateListShown(isShown: boolean): void {
-    window.setTimeout(() => this.isMentionListShown.set(isShown));
   }
 
   onScheduleDialogOpenChange(isOpen: boolean): void {

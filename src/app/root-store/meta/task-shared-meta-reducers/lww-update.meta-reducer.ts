@@ -23,11 +23,10 @@ import {
   taskAdapter,
 } from '../../../features/tasks/store/task.reducer';
 import {
+  moveParentTimeWithSubTasks,
   reCalcTimeEstimateForParentIfParent,
-  reCalcTimeSpentForParentIfParent,
 } from '../../../features/tasks/store/task.reducer.util';
-import { Task, TaskState, TimeSpentOnDay } from '../../../features/tasks/task.model';
-import { calcTotalTimeSpent } from '../../../features/tasks/util/calc-total-time-spent';
+import { Task } from '../../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../../features/project/project.const';
 import { RECREATE_FALLBACK } from '../../../op-log/core/recreate-fallback.const';
 import { OpLog } from '../../../core/log';
@@ -353,30 +352,6 @@ const syncParentSubTaskIds = (
   };
 };
 
-const getSubTaskTimeOnDay = (parentId: string, taskState: TaskState): TimeSpentOnDay =>
-  reCalcTimeSpentForParentIfParent(parentId, taskState).entities[parentId]
-    ?.timeSpentOnDay ?? {};
-
-/**
- * Moves a parent's time from the subtask sum `before` a row to the sum `after`
- * it. A stored total above `before` is never lowered: it holds time tracked on
- * the parent itself, or the parent's own row arrived first and already counts
- * this one. Adding the difference on top would count that row twice.
- */
-const getParentTimeOnDay = (
-  stored: TimeSpentOnDay,
-  before: TimeSpentOnDay,
-  after: TimeSpentOnDay,
-): TimeSpentOnDay => {
-  const timeSpentOnDay: Record<string, number> = {};
-  for (const day of new Set([...Object.keys(stored), ...Object.keys(after)])) {
-    const isAbove = (stored[day] ?? 0) > (before[day] ?? 0);
-    const total = Math.max(after[day] ?? 0, isAbove ? stored[day] : 0);
-    if (total > 0) timeSpentOnDay[day] = total;
-  }
-  return timeSpentOnDay;
-};
-
 /**
  * Updates the totals a parent stores for its subtasks. The task reducers keep
  * them in step for ordinary edits, but an LWW row writes only the subtask, so
@@ -406,13 +381,7 @@ const syncParentTotals = (
     // A parent deleted before the row arrived is a benign race.
     if (!parentId || parent?.id !== parentId) continue;
     if (isTimeWritten) {
-      const timeSpentOnDay = getParentTimeOnDay(
-        parent.timeSpentOnDay ?? {},
-        getSubTaskTimeOnDay(parentId, tasksBefore),
-        getSubTaskTimeOnDay(parentId, taskState),
-      );
-      const changes = { timeSpentOnDay, timeSpent: calcTotalTimeSpent(timeSpentOnDay) };
-      taskState = taskAdapter.updateOne({ id: parentId, changes }, taskState);
+      taskState = moveParentTimeWithSubTasks(parentId, tasksBefore, taskState);
     }
     if (isEstimateChanged) {
       taskState = reCalcTimeEstimateForParentIfParent(parentId, taskState);

@@ -947,6 +947,9 @@ describe('IssueService', () => {
       const addCall = taskServiceSpy.add.calls.mostRecent();
       const taskData = addCall.args[2] as Partial<Task>;
       expect(taskData.dueDay).toBeUndefined();
+      // The key must be present: TaskService dates tasks that lack it while the
+      // Today view is open (#12588).
+      expect('dueDay' in taskData).toBe(true);
     });
 
     it('should set dueDay to today when isAddToBacklog is not set', async () => {
