@@ -94,6 +94,7 @@ export class PlannerDayComponent {
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
   //  and migrating would break narrowing currently.
   @Input() day!: PlannerDay;
+  @Input() hideCompletedScheduledTasks = false;
 
   @HostBinding('attr.data-day') get dataDayAttr(): string | undefined {
     return this.day?.dayDate;
@@ -127,6 +128,18 @@ export class PlannerDayComponent {
           this._dateTimeFormatService.currentLocale(),
         );
   });
+
+  protected shouldShowScheduledItem(item: ScheduleItem): boolean {
+    return (
+      !this.hideCompletedScheduledTasks ||
+      item.type !== ScheduleItemType.Task ||
+      !item.task.isDone
+    );
+  }
+
+  protected hasVisibleScheduledItems(): boolean {
+    return this.day.scheduledIItems.some((item) => this.shouldShowScheduledItem(item));
+  }
 
   getProgressBarClass(percentage: number | undefined): string {
     if (!percentage) return 'bg-success';

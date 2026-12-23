@@ -5,7 +5,7 @@ import localeDe from '@angular/common/locales/de';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { PlannerDayComponent } from './planner-day.component';
-import { PlannerDay, ScheduleItem } from '../planner.model';
+import { PlannerDay, ScheduleItem, ScheduleItemType } from '../planner.model';
 import { PlannerActions } from '../store/planner.actions';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
@@ -165,6 +165,62 @@ describe('PlannerDayComponent', () => {
     const dayLoad = fixture.nativeElement.querySelector('.day-load');
 
     expect(dayLoad?.textContent.trim()).toBe('Planned: 0m / Available: 7h');
+  });
+
+  it('hides completed timed task rows without changing the schedule data', () => {
+    const fixture = createRenderedComponent();
+    const completedTask = { id: 'completed', isDone: true } as TaskCopy;
+    const scheduledItem: ScheduleItem = {
+      id: completedTask.id,
+      type: ScheduleItemType.Task,
+      start: 0,
+      end: 1000,
+      task: completedTask,
+    };
+    fixture.componentInstance.day = {
+      ...fixture.componentInstance.day,
+      itemsTotal: 1,
+      scheduledIItems: [scheduledItem],
+    };
+    fixture.componentInstance.hideCompletedScheduledTasks = true;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.scheduled-item')).toBeNull();
+    expect(fixture.componentInstance.day.scheduledIItems).toEqual([scheduledItem]);
+  });
+
+  it('hides only completed timed tasks when requested', () => {
+    const component = createComponent('en', null);
+    const completedTask = {
+      id: 'completed',
+      type: ScheduleItemType.Task,
+      start: 0,
+      end: 1000,
+      task: { id: 'completed', isDone: true } as TaskCopy,
+    } as ScheduleItem;
+    const unfinishedTask = {
+      ...completedTask,
+      id: 'unfinished',
+      task: { id: 'unfinished', isDone: false } as TaskCopy,
+    } as ScheduleItem;
+    const calendarEvent = {
+      id: 'event',
+      type: ScheduleItemType.CalEvent,
+      start: 0,
+      end: 1000,
+    } as ScheduleItem;
+    const state = component as unknown as {
+      hideCompletedScheduledTasks: boolean;
+      shouldShowScheduledItem: (item: ScheduleItem) => boolean;
+    };
+
+    expect(state.shouldShowScheduledItem(completedTask)).toBeTrue();
+
+    state.hideCompletedScheduledTasks = true;
+
+    expect(state.shouldShowScheduledItem(completedTask)).toBeFalse();
+    expect(state.shouldShowScheduledItem(unfinishedTask)).toBeTrue();
+    expect(state.shouldShowScheduledItem(calendarEvent)).toBeTrue();
   });
 });
 

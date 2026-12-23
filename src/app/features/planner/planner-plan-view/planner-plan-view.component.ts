@@ -21,6 +21,9 @@ import {
 } from '../../tasks/store/task.selectors';
 import { PlannerDayOverdueComponent } from '../planner-day-overdue/planner-day-overdue.component';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
+import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'planner-plan-view',
@@ -32,6 +35,9 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
     AsyncPipe,
     PlannerDayOverdueComponent,
     MatProgressSpinner,
+    MatButton,
+    MatIcon,
+    TranslatePipe,
   ],
 })
 export class PlannerPlanViewComponent {
@@ -57,6 +63,7 @@ export class PlannerPlanViewComponent {
   private _pendingIntervals: ReturnType<typeof setInterval>[] = [];
 
   visibleDayDate = signal<string | null>(null);
+  hideCompletedScheduledTasks = signal(false);
 
   protected readonly T = T;
 
@@ -96,6 +103,10 @@ export class PlannerPlanViewComponent {
       this._plannerService.ensureDayLoaded(dayDate);
       this._pollForElement(dayDate);
     }
+  }
+
+  toggleCompletedScheduledTasksVisibility(): void {
+    this.hideCompletedScheduledTasks.update((isHidden) => !isHidden);
   }
 
   private _scrollToElement(host: HTMLElement, el: HTMLElement): void {
