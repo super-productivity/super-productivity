@@ -58,6 +58,40 @@ describe('shortSyntaxSharedMetaReducer', () => {
     });
   });
 
+  describe('applyShortSyntax action - tags', () => {
+    it('adds the task to the order of a new tag', () => {
+      const testState = createStateWithExistingTasks(['task1'], [], ['other'], []);
+      const action = TaskSharedActions.applyShortSyntax({
+        task: createMockTask({ id: 'task1' }),
+        taskChanges: { tagIds: ['tag1'] },
+      });
+
+      metaReducer(testState, action);
+      expectStateUpdate(
+        expectTagUpdate('tag1', { taskIds: ['task1', 'other'] }),
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
+    it('takes the task out of the order of a removed tag', () => {
+      const testState = createStateWithExistingTasks([], [], ['task1', 'other'], []);
+      const action = TaskSharedActions.applyShortSyntax({
+        task: createMockTask({ id: 'task1' }),
+        taskChanges: { tagIds: [] },
+      });
+
+      metaReducer(testState, action);
+      expectStateUpdate(
+        expectTagUpdate('tag1', { taskIds: ['other'] }),
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+  });
+
   describe('applyShortSyntax action - project move', () => {
     it('should move task to target project', () => {
       // Create state with task in project1 and a project2

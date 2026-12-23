@@ -29,6 +29,7 @@ test('reads the mix names of the real profiles file', () => {
     'tasks',
     'replace',
     'move',
+    'nest',
   ]);
   assert.deepEqual(profileNames('export const OTHER = 1;'), []);
 });

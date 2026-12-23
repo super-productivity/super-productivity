@@ -263,6 +263,11 @@ added (measured 2026-09 in
    local `moveNoteToOtherProject` does undeclared (#11656). An LWW Update of a
    subtask updates the time and estimate totals stored on its parent, as every
    local time or estimate edit of a subtask does undeclared (#12609).
+   `deleteTask` takes the task's subtasks along but declares only the task, so
+   it never conflicts with a `moveSubTask` into that task from another device.
+   The moving device writes the subtask back under its old parent when such a
+   delete arrives (`subtask-move-crossing.util.ts`, #12633). Archiving the
+   task instead is still open.
 3. **No new crossing may reach the fail-closed stop.** A PR that adds a
    multi-entity action, or changes what one declares or writes, names the path
    that resolves its conflicts with concurrent edits of every entity it

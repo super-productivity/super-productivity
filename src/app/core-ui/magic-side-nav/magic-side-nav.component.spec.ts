@@ -1,5 +1,5 @@
 import { TaskMultiDragService } from '../../features/tasks/task-multi-drag.service';
-import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Router } from '@angular/router';
@@ -7,7 +7,7 @@ import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { By } from '@angular/platform-browser';
 import { provideTranslateService } from '@ngx-translate/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
 
 import { MagicSideNavComponent } from './magic-side-nav.component';
 import { MagicNavConfigService } from './magic-nav-config.service';
@@ -35,6 +35,7 @@ describe('MagicSideNavComponent', () => {
     onNavItemClick: jasmine.Spy;
   };
   let routerMock: { events: typeof EMPTY; currentNavigation: jasmine.Spy };
+  let pointerUp$: Subject<MouseEvent>;
 
   const navConfig: NavConfig = {
     items: [],
@@ -53,6 +54,7 @@ describe('MagicSideNavComponent', () => {
       events: EMPTY,
       currentNavigation: jasmine.createSpy('currentNavigation').and.returnValue(null),
     };
+    pointerUp$ = new Subject();
     isXs = signal(false);
     isMobileSideNavOpen = signal(false);
     focusSideNavTrigger = signal(0);
@@ -113,7 +115,7 @@ describe('MagicSideNavComponent', () => {
           useValue: { isAllDataLoadedInitially$: of(false) },
         },
         { provide: Router, useValue: routerMock },
-        { provide: DragDropRegistry, useValue: { pointerUp: EMPTY } },
+        { provide: DragDropRegistry, useValue: { pointerUp: pointerUp$ } },
         {
           provide: ScheduleExternalDragService,
           useValue: {
@@ -503,6 +505,21 @@ describe('MagicSideNavComponent', () => {
 
       expect(backSpy).not.toHaveBeenCalled();
     });
+  });
+
+  // The list it left takes a drop outside of all lists.
+  it('cancels the drop of a subtask on a project', () => {
+    const project = document.createElement('nav-item');
+    project.setAttribute('data-project-id', 'P');
+    spyOn(document, 'elementsFromPoint').and.returnValue([project]);
+    const drag = TestBed.inject(ScheduleExternalDragService);
+    (drag.activeTask as WritableSignal<unknown>).set({ id: 'S', parentId: 'R' });
+    fixture = TestBed.createComponent(MagicSideNavComponent);
+    fixture.detectChanges();
+
+    pointerUp$.next(new MouseEvent('mouseup', { clientX: 5, clientY: 5 }));
+
+    expect(drag.setCancelNextDrop).toHaveBeenCalledOnceWith(true);
   });
 
   describe('layout shortcut triggers', () => {

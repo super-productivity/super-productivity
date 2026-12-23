@@ -17,7 +17,9 @@ import {
 } from '../../../features/tasks/store/task.reducer';
 import {
   deleteTaskHelper,
+  moveParentTimeWithSubTasks,
   removeTaskFromParentSideEffects,
+  reCalcTimeEstimateForParentIfParent,
   reCalcTimesForParentIfParent,
   updateDoneOnForTask,
   updateTimeEstimateForTask,
@@ -25,12 +27,7 @@ import {
 } from '../../../features/tasks/store/task.reducer.util';
 import { Tag } from '../../../features/tag/tag.model';
 import { Project } from '../../../features/project/project.model';
-import {
-  DEFAULT_TASK,
-  Task,
-  TaskState,
-  TaskWithSubTasks,
-} from '../../../features/tasks/task.model';
+import { DEFAULT_TASK, Task, TaskState } from '../../../features/tasks/task.model';
 import { calcTotalTimeSpent } from '../../../features/tasks/util/calc-total-time-spent';
 import { IN_PROGRESS_TAG, TODAY_TAG } from '../../../features/tag/tag.const';
 import { unique } from '../../../util/unique';
@@ -48,6 +45,7 @@ import {
   getPreviousRepeatInstanceId,
   getProject,
   getTag,
+  handleTagUpdates,
   hasInvalidTodayTag,
   isValidTaskProjectIdUpdate,
   ProjectTaskList,
@@ -118,11 +116,17 @@ const handleAddTask = (
     [TASK_FEATURE_NAME]: taskAdapter.addOne(newTask, updatedState[TASK_FEATURE_NAME]),
   };
 
+  // Another device's create of a task with the same id leaves the existing task as
+  // it is, so do not list it in a second project if it was moved here (#8729).
+  const existingTask = state[TASK_FEATURE_NAME].entities[task.id];
+  const isInOtherProject = !!existingTask && existingTask.projectId !== task.projectId;
+
   // Update project if task has projectId - but only for main tasks (not subtasks)
   if (
     task.projectId &&
     state[PROJECT_FEATURE_NAME].entities[task.projectId] &&
-    !task.parentId
+    !task.parentId &&
+    !isInOtherProject
   ) {
     const project = getProject(state, task.projectId);
     const targetList: ProjectTaskList =
@@ -445,14 +449,19 @@ const updateCalendarAutoImportDismissals = (
     : taskState;
 };
 
-const handleDeleteTask = (state: RootState, task: TaskWithSubTasks): RootState => {
+const handleDeleteTask = (
+  state: RootState,
+  { task, hadSiblings }: ReturnType<typeof TaskSharedActions.deleteTask>,
+): RootState => {
   let updatedState = state;
 
   // Delete task from task state using helper
   updatedState = {
     ...updatedState,
     [TASK_FEATURE_NAME]: updateCalendarAutoImportDismissals(
-      deleteTaskHelper(updatedState[TASK_FEATURE_NAME], task),
+      // A concurrent move can leave this child last only on the receiving device.
+      // Unmarked deletes keep the original last-child time transfer.
+      deleteTaskHelper(updatedState[TASK_FEATURE_NAME], task, !hadSiblings),
       getCalendarAutoImportDismissals([task, ...(task.subTasks ?? [])]),
       true,
     ),
@@ -474,8 +483,11 @@ const handleDeleteTask = (state: RootState, task: TaskWithSubTasks): RootState =
 
 const handleDeleteTasks = (
   state: RootState,
-  taskIds: string[],
-  capturedCalendarAutoImportDismissals: unknown = [],
+  {
+    taskIds,
+    calendarAutoImportDismissals: capturedCalendarAutoImportDismissals = [],
+    parentIdsKeepingSubTasks,
+  }: ReturnType<typeof TaskSharedActions.deleteTasks>,
 ): RootState => {
   let updatedState = state;
 
@@ -509,8 +521,12 @@ const handleDeleteTasks = (
   //     siblings from each intermediate recalc, leaving the parent's timeSpent
   //     at 0 while timeSpentOnDay held the last subtask's entries.
   // Iteration follows the parent's subTaskIds order rather than the payload's,
-  // so every client replays the same "last" subtask.
+  // so every client replays the same "last" subtask. A parent recorded as kept
+  // was not emptied where the delete happened, so it never inherits time here.
   const allIdsSet = new Set(allIds);
+  const keptParentIds = new Set(
+    Array.isArray(parentIdsKeepingSubTasks) ? parentIdsKeepingSubTasks : [],
+  );
   const parentIdsHandled = new Set<string>();
   taskIds.forEach((id) => {
     const parentId = (state[TASK_FEATURE_NAME].entities[id] as Task | undefined)
@@ -529,7 +545,11 @@ const handleDeleteTasks = (
         const subTask = newTaskState.entities[subId] as Task | undefined;
         if (subTask) {
           newTaskState = taskAdapter.removeOne(subId, newTaskState);
-          newTaskState = removeTaskFromParentSideEffects(newTaskState, subTask, true);
+          newTaskState = removeTaskFromParentSideEffects(
+            newTaskState,
+            subTask,
+            !keptParentIds.has(parentId),
+          );
         }
       });
   });
@@ -688,16 +708,19 @@ const handleRestoreDeletedTask = (
         currentSubTaskIds,
         restoredTaskIds,
       );
-      updatedState = {
-        ...updatedState,
-        [TASK_FEATURE_NAME]: taskAdapter.updateOne(
-          {
-            id: parentContext.parentTaskId,
-            changes: { subTaskIds: mergedSubTaskIds },
-          },
-          updatedState[TASK_FEATURE_NAME],
-        ),
-      };
+      let taskState = taskAdapter.updateOne(
+        { id: parent.id, changes: { subTaskIds: mergedSubTaskIds } },
+        updatedState[TASK_FEATURE_NAME],
+      );
+      taskState = reCalcTimeEstimateForParentIfParent(parent.id, taskState);
+      // Not a plain sum: deleting the last subtask left its time on the parent,
+      // and another device may have tracked more there before the undo arrived.
+      taskState = moveParentTimeWithSubTasks(
+        parent.id,
+        updatedState[TASK_FEATURE_NAME],
+        taskState,
+      );
+      updatedState = { ...updatedState, [TASK_FEATURE_NAME]: taskState };
     }
   }
 
@@ -1063,47 +1086,6 @@ const handleUpdateTask = (
   return updatedState;
 };
 
-const handleTagUpdates = (
-  state: RootState,
-  taskId: string,
-  oldTagIds: string[],
-  newTagIds: string[],
-): RootState => {
-  // PERF: Use Sets for O(1) lookups instead of O(n) Array.includes()
-  const oldTagIdSet = new Set(oldTagIds);
-  const newTagIdSet = new Set(newTagIds);
-  // Filter TODAY_TAG from both sides - it's a virtual tag where membership is
-  // determined by task.dueDay, not by being in tagIds
-  const tagsToRemoveFrom = oldTagIds
-    .filter((oldId) => !newTagIdSet.has(oldId))
-    .filter((oldId) => oldId !== TODAY_TAG.id)
-    .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
-  const tagsToAddTo = newTagIds
-    .filter((newId) => !oldTagIdSet.has(newId))
-    .filter((newId) => newId !== TODAY_TAG.id)
-    .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
-
-  const removeUpdates = tagsToRemoveFrom.map(
-    (tagId): Update<Tag> => ({
-      id: tagId,
-      changes: {
-        taskIds: getTag(state, tagId).taskIds.filter((id) => id !== taskId),
-      },
-    }),
-  );
-
-  const addUpdates = tagsToAddTo.map(
-    (tagId): Update<Tag> => ({
-      id: tagId,
-      changes: {
-        taskIds: unique([taskId, ...getTag(state, tagId).taskIds]),
-      },
-    }),
-  );
-
-  return updateTags(state, [...removeUpdates, ...addUpdates]);
-};
-
 // =============================================================================
 // META REDUCER
 // =============================================================================
@@ -1144,15 +1126,13 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
     >;
     return handleConvertToSubTask(state, taskId, targetParentId, afterTaskId);
   },
-  [TaskSharedActions.deleteTask.type]: () => {
-    const { task } = action as ReturnType<typeof TaskSharedActions.deleteTask>;
-    return handleDeleteTask(state, task);
-  },
+  [TaskSharedActions.deleteTask.type]: () =>
+    handleDeleteTask(state, action as ReturnType<typeof TaskSharedActions.deleteTask>),
   [TaskSharedActions.deleteTasks.type]: () => {
-    const { taskIds, calendarAutoImportDismissals } = action as ReturnType<
-      typeof TaskSharedActions.deleteTasks
-    >;
-    return handleDeleteTasks(state, taskIds, calendarAutoImportDismissals);
+    return handleDeleteTasks(
+      state,
+      action as ReturnType<typeof TaskSharedActions.deleteTasks>,
+    );
   },
   [TaskSharedActions.restoreDeletedTask.type]: () => {
     return handleRestoreDeletedTask(

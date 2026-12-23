@@ -19,6 +19,7 @@ import {
   HeatmapComponent,
 } from '../../../ui/heatmap/heatmap.component';
 import { T } from '../../../t.const';
+import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TranslatePipe } from '@ngx-translate/core';
 import { calcRepeatTaskSeriesTimeSpent } from '../calc-repeat-task-series-time-spent.util';
@@ -36,6 +37,7 @@ export class RepeatTaskHeatmapComponent {
   private readonly _taskService = inject(TaskService);
   private readonly _taskArchiveService = inject(TaskArchiveService);
   private readonly _dateAdapter = inject(DateAdapter);
+  private readonly _dateService = inject(DateService);
 
   readonly repeatCfgId = input.required<string>();
 
@@ -58,7 +60,10 @@ export class RepeatTaskHeatmapComponent {
       return null;
     }
     // Counts that are zero are left out rather than shown as "-".
-    const summary = calcRepeatTaskSeriesTimeSpent(tasks);
+    const summary = calcRepeatTaskSeriesTimeSpent(
+      tasks,
+      this._dateService.getLogicalTodayDate(),
+    );
     if (!summary.total) {
       return null;
     }
@@ -133,7 +138,7 @@ export class RepeatTaskHeatmapComponent {
     hasData: boolean;
   } {
     const dayMap = new Map<string, DayData>();
-    const now = new Date();
+    const now = this._dateService.getLogicalTodayDate();
     const oneYearAgo = new Date(now);
     oneYearAgo.setFullYear(now.getFullYear() - 1);
 

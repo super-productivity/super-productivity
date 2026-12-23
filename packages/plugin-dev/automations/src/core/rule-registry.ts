@@ -162,16 +162,24 @@ export class RuleRegistry {
   private persistedRules: unknown[] = [];
   private plugin: PluginAPI;
   private initPromise: Promise<void>;
-  private saveQueue: Promise<void> = Promise.resolve();
+  // Loads and mutations share one queue, so neither works on a list the other is replacing.
+  private queue: Promise<void>;
 
   private initError: Error | null = null;
 
   constructor(plugin: PluginAPI) {
     this.plugin = plugin;
     this.initPromise = this.loadRules();
+    this.queue = this.initPromise;
+  }
+
+  /** Picks up rules that changed outside this registry, e.g. synced from another device. */
+  reload(): Promise<void> {
+    return this.enqueue(() => this.loadRules());
   }
 
   private async loadRules() {
+    this.initError = null;
     try {
       const data = await this.plugin.loadSyncedData();
       if (data === null) {
@@ -215,7 +223,6 @@ export class RuleRegistry {
     } catch (e) {
       this.initError = e instanceof Error ? e : new Error(String(e));
       this.plugin.log.error('Failed to load rules', e);
-      this.initDefaultRules();
     }
   }
 
@@ -238,10 +245,20 @@ export class RuleRegistry {
     }
   }
 
+  private enqueue(job: () => Promise<void>): Promise<void> {
+    const pendingJob = this.queue.then(job);
+    this.queue = pendingJob.catch(() => undefined);
+    return pendingJob;
+  }
+
   private enqueueMutation(mutation: () => Promise<void>): Promise<void> {
-    const pendingMutation = this.saveQueue.then(mutation);
-    this.saveQueue = pendingMutation.catch(() => undefined);
-    return pendingMutation;
+    return this.enqueue(async () => {
+      // Saving writes the whole list, so start from the stored one: the list in
+      // memory is outdated until the host has reported a synced change.
+      await this.loadRules();
+      this.ensureInitializedForMutation();
+      await mutation();
+    });
   }
 
   private upsertPersistedRule(persistedRules: unknown[], rule: AutomationRule) {
@@ -277,8 +294,6 @@ export class RuleRegistry {
       throw new Error('Invalid automation rule');
     }
 
-    await this.initPromise;
-    this.ensureInitializedForMutation();
     await this.enqueueMutation(async () => {
       const nextRules = [...this.rules];
       const nextPersistedRules = [...this.persistedRules];
@@ -310,8 +325,6 @@ export class RuleRegistry {
     }
 
     if (rules.length === 0) return;
-    await this.initPromise;
-    this.ensureInitializedForMutation();
     await this.enqueueMutation(async () => {
       const nextRules = [...this.rules];
       const nextPersistedRules = [...this.persistedRules];
@@ -335,8 +348,6 @@ export class RuleRegistry {
       throw new Error('Invalid automation rule ID');
     }
 
-    await this.initPromise;
-    this.ensureInitializedForMutation();
     await this.enqueueMutation(async () => {
       const nextRules = this.rules.filter((r) => r.id !== ruleId);
       const nextPersistedRules = this.persistedRules.filter(
@@ -356,8 +367,6 @@ export class RuleRegistry {
       throw new Error('Invalid automation rule status');
     }
 
-    await this.initPromise;
-    this.ensureInitializedForMutation();
     await this.enqueueMutation(async () => {
       const index = this.rules.findIndex((r) => r.id === ruleId);
       if (index !== -1) {

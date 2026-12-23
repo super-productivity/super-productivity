@@ -5,6 +5,7 @@ import {
   PluginHttp,
 } from './plugin-issue-provider.model';
 import { IssueProviderPluginType } from '../../features/issue/issue.model';
+import { IssueSyncAdapter } from '../../features/issue/two-way-sync/issue-sync-adapter.interface';
 import { TagService } from '../../features/tag/tag.service';
 
 const MOCK_FIELD_MAPPINGS: PluginFieldMapping[] = [
@@ -312,6 +313,63 @@ describe('createPluginSyncAdapter', () => {
         pluginConfig: { twoWaySync: { deadlineDay: 'pushOnly' } },
       }),
     ).toEqual({ deadlineDay: 'pullOnly' } as never);
+  });
+
+  describe('mappings pushed for direct edits only', () => {
+    const dateMapping = (taskField: 'dueDay' | 'dueWithTime'): PluginFieldMapping => ({
+      taskField,
+      issueField: 'dtstart',
+      defaultDirection: 'pullOnly',
+      isPullOnly: true,
+      isDirectEditPush: true,
+      toIssueValue: (v: unknown) => v,
+      toTaskValue: (v: unknown) => v,
+    });
+    const createDateAdapter = (
+      updateIssue = jasmine.createSpy('updateIssue').and.resolveTo(undefined),
+    ): IssueSyncAdapter<IssueProviderPluginType> =>
+      createPluginSyncAdapter(
+        createMockDefinition({
+          fieldMappings: [dateMapping('dueWithTime'), dateMapping('dueDay')],
+          updateIssue,
+        }),
+        () => mockHttpHelper,
+        mockTagService,
+        'test-plugin',
+      );
+    const syncConfig = (twoWaySync: Record<string, string>): unknown =>
+      createDateAdapter().getSyncConfig({ ...MOCK_CFG, pluginConfig: { twoWaySync } });
+
+    it('stay pull only until the first of the group is set to push', () => {
+      expect(
+        createDateAdapter()
+          .getFieldMappings()
+          .map((m) => [m.defaultDirection, m.isDirectEditPush]),
+      ).toEqual([
+        ['pullOnly', true],
+        ['pullOnly', true],
+      ]);
+      expect(syncConfig({ title: 'both' })).toEqual({});
+      // The settings show and store the group's first field only.
+      expect(syncConfig({ dueDay: 'both' })).toEqual({});
+      expect(syncConfig({ dueWithTime: 'both', dueDay: 'pullOnly' })).toEqual({
+        dueWithTime: 'both',
+        dueDay: 'both',
+      });
+    });
+
+    it('send a cleared field as null, and only that one', async () => {
+      const updateIssue = jasmine.createSpy('updateIssue').and.resolveTo(undefined);
+      await createDateAdapter(updateIssue).pushChanges(
+        '1',
+        { dtstart: undefined, summary: undefined },
+        MOCK_CFG,
+      );
+      expect(updateIssue.calls.mostRecent().args[1]).toEqual({
+        dtstart: null,
+        summary: undefined,
+      });
+    });
   });
 
   it('should throw when creating without createIssue', async () => {

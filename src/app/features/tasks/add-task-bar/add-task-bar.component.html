@@ -32,24 +32,25 @@
              and on every placeholder change), and each swap resets the caret
              to the end, mangling mid-text typing. Without the attribute the
              directive skips that measurement entirely; the aria-label keeps
-             the accessible name stable while the placeholder is detached. -->
+             the accessible name stable while the placeholder is detached, and
+             the example task is no name for the field. -->
         @let inputPlaceholder =
           isSearchMode()
             ? (T.F.TASK.ADD_TASK_BAR.PLACEHOLDER_SEARCH | translate)
             : (T.F.TASK.ADD_TASK_BAR.PLACEHOLDER_CREATE | translate);
+        @let inputLabel =
+          isSearchMode()
+            ? inputPlaceholder
+            : (T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate);
         <textarea
           #inputEl
           class="main-input"
           autocomplete="on"
           [(ngModel)]="stateService.inputTxt"
           [tabindex]="tabindex()"
-          [mention]="tagMentions$ | async"
-          [mentionConfig]="mentionCfg$ | async"
-          [mentionListTemplate]="mentionListTemplate"
-          (listShownChange)="updateListShown($event)"
           [matAutocomplete]="taskAutoCompleteEl"
           [placeholder]="stateService.inputTxt() ? '' : inputPlaceholder"
-          [attr.aria-label]="inputPlaceholder"
+          [attr.aria-label]="inputLabel"
           cdkTextareaAutosize
           cdkAutosizeMinRows="1"
           cdkAutosizeMaxRows="4"
@@ -65,26 +66,6 @@
     </div>
 
     <div class="right-button-controls">
-      <!-- Always in the layout so its space is reserved and the input width never
-           jumps; only shown while composing (visibility, not display). -->
-      <div
-        class="separator-box"
-        [class.is-invisible]="!isSubmitVisible()"
-      >
-        <button
-          mat-icon-button
-          class="e2e-add-task-submit add-task-submit-btn"
-          (click)="onSubmitBtnClick()"
-          type="submit"
-          [disabled]="!isSubmitVisible() || draftImages.isLoading()"
-          [attr.aria-label]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate"
-          [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate"
-          matTooltipPosition="above"
-        >
-          <mat-icon>send</mat-icon>
-        </button>
-      </div>
-
       @if (currentProject()?.isEnableBacklog) {
         @let backlogLabel =
           isAddToBacklog()
@@ -101,176 +82,151 @@
           <mat-icon>{{ isAddToBacklog() ? 'inbox' : 'today' }}</mat-icon>
         </button>
       }
+
+      <!-- One place for both, so the input width never jumps -->
+      @if (isSubmitVisible()) {
+        <button
+          mat-icon-button
+          class="e2e-add-task-submit add-task-submit-btn"
+          (click)="onSubmitBtnClick()"
+          type="submit"
+          [disabled]="draftImages.isLoading()"
+          [attr.aria-label]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate"
+          [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate"
+          matTooltipPosition="above"
+        >
+          <mat-icon>send</mat-icon>
+        </button>
+      } @else {
+        @let searchLabel =
+          isSearchMode()
+            ? (T.F.TASK.ADD_TASK_BAR.TOOLTIP_DISABLE_SEARCH | translate)
+            : (T.F.TASK.ADD_TASK_BAR.TOOLTIP_ENABLE_SEARCH | translate);
+        <button
+          mat-icon-button
+          class="search-toggle-btn"
+          type="button"
+          [attr.aria-pressed]="isSearchMode()"
+          (click)="toggleSearchMode()"
+          [attr.aria-label]="searchLabel"
+          [matTooltip]="searchLabel"
+          matTooltipPosition="above"
+        >
+          <mat-icon>{{ isSearchMode() ? 'close' : 'search' }}</mat-icon>
+        </button>
+      }
     </div>
   </div>
 
-  @if (!isSearchMode() && draftImages.images().length) {
-    <div class="draft-images">
-      @for (image of draftImages.images(); track image.id) {
-        <div class="draft-image">
-          <button
-            class="draft-image-preview"
-            type="button"
-            [disabled]="image.isLoading"
-            [matTooltip]="image.title"
-            [attr.aria-label]="image.title"
-            [enlargeImg]="image.preview"
-          >
-            @if (image.preview) {
-              <img
-                [src]="image.preview"
-                [alt]="image.title"
-              />
-            } @else {
-              <span role="status">{{ T.G.PROCESSING | translate }}</span>
-            }
-          </button>
-          <button
-            class="draft-image-remove"
-            type="button"
-            [attr.aria-label]="T.G.REMOVE | translate"
-            [matTooltip]="T.G.REMOVE | translate"
-            (click)="draftImages.discard(image.id)"
-          >
-            ×
-          </button>
-        </div>
-      }
-    </div>
-  }
-
-  <!-- Add-to-top/bottom and search toggles. They are prepended to the actions
-       row (create mode) or the search info row so they scroll together with the
-       rest of that row, instead of overlaying the input. -->
-  <ng-template #inlineActionControls>
-    <div class="inline-action-controls">
-      @let searchLabel =
-        isSearchMode()
-          ? (T.F.TASK.ADD_TASK_BAR.TOOLTIP_DISABLE_SEARCH | translate)
-          : (T.F.TASK.ADD_TASK_BAR.TOOLTIP_ENABLE_SEARCH | translate);
-      <button
-        mat-icon-button
-        class="search-toggle-btn"
-        [class.active]="isSearchMode()"
-        [attr.aria-pressed]="isSearchMode()"
-        (click)="toggleSearchMode()"
-        [attr.aria-label]="searchLabel"
-        [matTooltip]="searchLabel"
-        matTooltipPosition="above"
-      >
-        <mat-icon>search</mat-icon>
-      </button>
-
-      <!-- Note toggle only makes sense while composing a task (the note field
-           lives in create mode), so it is hidden in search mode. -->
-      @if (!isSearchMode()) {
-        <button
-          mat-icon-button
-          class="note-toggle-btn"
-          data-test="add-task-bar-note-btn"
-          [class.active]="stateService.isNoteExpanded()"
-          [class.has-value]="!!stateService.noteTxt()"
-          [attr.aria-pressed]="stateService.isNoteExpanded()"
-          (click)="toggleNote()"
-          [attr.aria-label]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_NOTE | translate"
-          [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_NOTE | translate"
-          matTooltipPosition="above"
-        >
-          <!-- Filled bubble once a note has text, outline while empty — mirrors
-               the detail panel's has-notes / empty-notes icon states. -->
-          <mat-icon>{{
-            stateService.noteTxt() ? 'chat' : 'chat_bubble_outline'
-          }}</mat-icon>
-        </button>
-      }
-
-      @let addToBottomLabel =
-        isAddToBottom()
-          ? (T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TO_TOP | translate)
-          : (T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TO_BOTTOM | translate);
-      <button
-        mat-icon-button
-        class="switch-add-to-bot-btn"
-        (click)="toggleIsAddToBottom()"
-        [attr.aria-label]="addToBottomLabel"
-        [matTooltip]="addToBottomLabel"
-        matTooltipPosition="above"
-      >
-        <mat-icon
-          >{{ isAddToBottom() ? 'vertical_align_bottom' : 'vertical_align_top' }}
-        </mat-icon>
-      </button>
-    </div>
-  </ng-template>
-
-  @if (isSearchMode()) {
-    <div class="search-action-bar">
-      <ng-container [ngTemplateOutlet]="inlineActionControls"></ng-container>
-
-      @if (activatedIssueTask() && activatedIssueTask()!.issueType === undefined) {
-        <div class="add-issue-info-text bold">
-          <mat-icon>playlist_add</mat-icon>
-          {{
-            T.F.TASK.ADD_TASK_BAR.ADD_EXISTING_TASK
-              | translate: { taskTitle: activatedIssueTask()!.title }
-          }}
-        </div>
-      } @else {
-        <div class="add-issue-info-text">
-          <mat-icon>playlist_add</mat-icon>
-          {{ T.F.TASK.ADD_TASK_BAR.SEARCH_INFO | translate }}
-        </div>
-      }
-    </div>
-  } @else {
-    <add-task-bar-actions
-      [isHideTagBtn]="!!planForDay()"
-      [isHideDueBtn]="!!planForDay()"
-      [isHideDeadlineBtn]="!!planForDay()"
-      (refocus)="focusInput()"
-      (scheduleDialogOpenChange)="onScheduleDialogOpenChange($event)"
-    >
-      <ng-container [ngTemplateOutlet]="inlineActionControls"></ng-container>
-    </add-task-bar-actions>
-
-    @if (isHiddenInView()) {
-      <div
-        class="view-hidden-note"
-        role="status"
-      >
-        <mat-icon>visibility_off</mat-icon>
-        <span>{{ T.F.TASK.ADD_TASK_BAR.HIDDEN_BY_VIEW | translate }}</span>
-        <button
-          mat-button
-          (click)="applyViewPrefill(); focusInput()"
-        >
-          {{ T.F.TASK.ADD_TASK_BAR.ADD_BACK_VIEW_VALUES | translate }}
-        </button>
+  <div class="below-title">
+    @if (!isSearchMode() && draftImages.images().length) {
+      <div class="draft-images">
+        @for (image of draftImages.images(); track image.id) {
+          <div class="draft-image">
+            <button
+              class="draft-image-preview"
+              type="button"
+              [disabled]="image.isLoading"
+              [matTooltip]="image.title"
+              [attr.aria-label]="image.title"
+              [enlargeImg]="image.preview"
+            >
+              @if (image.preview) {
+                <img
+                  [src]="image.preview"
+                  [alt]="image.title"
+                />
+              } @else {
+                <span role="status">{{ T.G.PROCESSING | translate }}</span>
+              }
+            </button>
+            <button
+              class="draft-image-remove"
+              type="button"
+              [attr.aria-label]="T.G.REMOVE | translate"
+              [matTooltip]="T.G.REMOVE | translate"
+              (click)="draftImages.discard(image.id)"
+            >
+              ×
+            </button>
+          </div>
+        }
       </div>
     }
 
-    @if (stateService.isNoteExpanded()) {
-      <div
-        class="note-input-section"
-        @expandFade
-      >
-        <!-- Placeholder only while empty — same caret-preserving reason as the
-             main input above. -->
-        @let notePlaceholder = T.F.TASK.ADD_TASK_BAR.NOTE_PLACEHOLDER | translate;
-        <textarea
-          #noteEl
-          class="note-input"
-          cdkTextareaAutosize
-          cdkAutosizeMinRows="3"
-          cdkAutosizeMaxRows="8"
-          [(ngModel)]="stateService.noteTxt"
-          [placeholder]="stateService.noteTxt() ? '' : notePlaceholder"
-          [attr.aria-label]="notePlaceholder"
-          (keydown)="onNoteKeydown($event)"
-        ></textarea>
+    @if (isSearchMode()) {
+      <div class="search-action-bar">
+        <mat-icon>playlist_add</mat-icon>
+        @if (activatedIssueTask() && activatedIssueTask()!.issueType === undefined) {
+          <div class="add-issue-info-text bold">
+            {{
+              T.F.TASK.ADD_TASK_BAR.ADD_EXISTING_TASK
+                | translate: { taskTitle: activatedIssueTask()!.title }
+            }}
+          </div>
+        } @else {
+          <div class="add-issue-info-text">
+            {{ T.F.TASK.ADD_TASK_BAR.SEARCH_INFO | translate }}
+          </div>
+        }
       </div>
+    } @else {
+      <add-task-bar-actions
+        [isHideTagBtn]="!!planForDay()"
+        [isHideDueBtn]="isPlannedDay()"
+        [isHideDeadlineBtn]="!!planForDay()"
+        (refocus)="focusInput()"
+        (panelFocus)="focusPanel()"
+        (noteClick)="toggleNote()"
+        (scheduleDialogOpenChange)="onScheduleDialogOpenChange($event)"
+      ></add-task-bar-actions>
+
+      <add-task-bar-panel
+        [moreChoices]="moreChoices()"
+        (picked)="onChoicePick($event)"
+        (closed)="onPanelClosed()"
+        (keydown)="onPanelKeydown($event)"
+      ></add-task-bar-panel>
+
+      @if (isHiddenInView()) {
+        <div
+          class="view-hidden-note"
+          role="status"
+        >
+          <mat-icon>visibility_off</mat-icon>
+          <span>{{ T.F.TASK.ADD_TASK_BAR.HIDDEN_BY_VIEW | translate }}</span>
+          <button
+            mat-button
+            (click)="applyViewPrefill(); focusInput()"
+          >
+            {{ T.F.TASK.ADD_TASK_BAR.ADD_BACK_VIEW_VALUES | translate }}
+          </button>
+        </div>
+      }
+
+      @if (stateService.isNoteExpanded()) {
+        <div
+          class="note-input-section"
+          @expandFade
+        >
+          <!-- Placeholder only while empty — same caret-preserving reason as the
+               main input above. -->
+          @let notePlaceholder = T.F.TASK.ADD_TASK_BAR.NOTE_PLACEHOLDER | translate;
+          <textarea
+            #noteEl
+            class="note-input"
+            cdkTextareaAutosize
+            cdkAutosizeMinRows="3"
+            cdkAutosizeMaxRows="8"
+            [(ngModel)]="stateService.noteTxt"
+            [placeholder]="stateService.noteTxt() ? '' : notePlaceholder"
+            [attr.aria-label]="notePlaceholder"
+            (keydown)="onNoteKeydown($event)"
+          ></textarea>
+        </div>
+      }
     }
-  }
+  </div>
 </div>
 
 <mat-autocomplete
@@ -309,22 +265,6 @@
     </mat-option>
   }
 </mat-autocomplete>
-
-<ng-template
-  #mentionListTemplate
-  let-item="item"
->
-  @if (item.id) {
-    <select-option-row
-      [title]="item.title"
-      [icon]="item.icon"
-      [color]="item.color"
-      [folderPath]="getFolderPath(item.id)"
-    ></select-option-row>
-  } @else {
-    {{ item.title }}
-  }
-</ng-template>
 
 @if (isSearchLoading()) {
   <div class="spinner">

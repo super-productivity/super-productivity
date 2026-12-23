@@ -781,6 +781,12 @@ records only the durable format boundary and its owners.
 | **v2 monolith (default)**                   | `sync-data.json` plus recovery backup                                                                 | Downloads the changed monolith, merges its retained ops, rebuilds current state plus both archive partitions, and conditionally rewrites the complete monolith.             |
 | **v3 split files (opt-in “Surgical sync”)** | `sync-ops.json`, referenced snapshot generation, compatibility state/backup files, and a v2 tombstone | Conditionally rewrites the bounded ops commit point. A full state/archive snapshot is written only for initial bootstrap, compaction, migration, force-upload, or recovery. |
 
+Only `sync-ops.json` knows the random name of the v3 snapshot generation, and
+providers cannot list files. Code that replaces `sync-ops.json` must therefore read
+that name first and remove the old generation after the new file is committed.
+Otherwise a copy stays on the remote for good, readable without the password if
+encryption was turned on in between (#12729).
+
 Both formats carry a vector clock, schema version, synthetic `syncVersion`, and
 a bounded `recentOps` buffer. That common adapter and envelope do not themselves
 provide physical compare-and-swap. The provider interface calls its

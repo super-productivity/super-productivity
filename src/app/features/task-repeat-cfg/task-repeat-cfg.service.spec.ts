@@ -10,7 +10,6 @@ import {
   deleteTaskRepeatCfgs,
   updateTaskRepeatCfg,
   updateTaskRepeatCfgs,
-  upsertTaskRepeatCfg,
 } from './store/task-repeat-cfg.actions';
 import {
   DEFAULT_TASK_REPEAT_CFG,
@@ -269,19 +268,6 @@ describe('TaskRepeatCfgService', () => {
           type: updateTaskRepeatCfgs.type,
           ids,
           changes,
-        }),
-      );
-    });
-  });
-
-  describe('upsertTaskRepeatCfg', () => {
-    it('should dispatch upsertTaskRepeatCfg action', () => {
-      service.upsertTaskRepeatCfg(mockTaskRepeatCfg);
-
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: upsertTaskRepeatCfg.type,
-          taskRepeatCfg: mockTaskRepeatCfg,
         }),
       );
     });
@@ -949,7 +935,7 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       await expectAsync(
-        service._getActionsForTaskRepeatCfg(cfgWithoutId as any),
+        service._getActionsForTaskRepeatCfg(cfgWithoutId as any, Date.now()),
       ).toBeRejectedWithError('No taskRepeatCfg.id');
     });
 
@@ -962,7 +948,10 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       // Should not throw, but return actions with fallback date handling
-      const result = await service._getActionsForTaskRepeatCfg(cfgInvalid as any);
+      const result = await service._getActionsForTaskRepeatCfg(
+        cfgInvalid as any,
+        Date.now(),
+      );
       // When startDate is undefined, it falls back to '1970-01-01' and should work
       expect(result).toBeDefined();
     });
@@ -980,6 +969,45 @@ describe('TaskRepeatCfgService', () => {
 
       // Should return empty array when no valid target date can be computed
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('deleteTaskRepeatCfgInstance (#11699)', () => {
+    const SKIP_DAY = '2026-06-20';
+
+    const skip = async (cfg: TaskRepeatCfg | undefined): Promise<void> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      await service.deleteTaskRepeatCfgInstance('test-cfg-id', SKIP_DAY);
+    };
+
+    it('writes the skip as a field update of the skipped dates', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: ['2026-06-18'] });
+
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: 'test-cfg-id',
+            changes: { deletedInstanceDates: ['2026-06-18', SKIP_DAY] },
+          },
+        }),
+      );
+    });
+
+    it('starts the list when the series skips nothing yet', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: undefined });
+
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: [SKIP_DAY] });
+    });
+
+    it('does nothing when the day is already skipped or the series is gone', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: [SKIP_DAY] });
+      await skip(undefined);
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
     });
   });
 

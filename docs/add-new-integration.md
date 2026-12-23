@@ -175,7 +175,9 @@ subtasks (`getSubTasks`, with `parentId` on results), a poll interval per
 provider config (`getPollIntervalMs`), version markers instead of timestamps
 (`isLastUpdatedOpaque`), and calendar time-block operations. A field mapping
 marked `isPullOnly` is never pushed; the `deadlineDay` and `deadlineWithTime`
-task fields require it. `createIssue` receives the task id, and a result whose
+task fields require it. Adding `isDirectEditPush` to it lets the user turn on
+pushing the dates they set or clear themselves; a cleared date reaches
+`updateIssue` as `null`. `createIssue` receives the task id, and a result whose
 `createdForTaskId` names it is skipped by auto-import while that task exists,
 and always while sync is enabled. A pull-only date pair reading one issue field
 shares the first mapping's sync direction and shows one setting. When
@@ -222,6 +224,10 @@ See the Google Calendar provider for desktop, Android, iOS, scope, and PKCE
 configuration. A `clientSecret` embedded in plugin source or configuration is not
 confidential. Include one only when the provider explicitly treats that client as
 public; never commit a confidential OAuth secret.
+
+If you leave out `mobileClientId` or `iosClientId`, the Android or iOS app uses
+`clientId` with the redirect URI `com.super-productivity.app://plugin-oauth-callback`.
+Register that URI with the provider. The Microsoft To Do importer works this way.
 
 ### API tokens and passwords
 

@@ -298,6 +298,49 @@ describe('SyncProviderManager target-change notification', () => {
     });
   });
 
+  describe('isSyncTargetSwitch()', () => {
+    const KEY = 'SP_LAST_SYNCED_PROVIDER_ID';
+    const superSync = (isReturn: boolean): SyncProviderBase<SyncProviderId> =>
+      ({
+        id: SyncProviderId.SuperSync,
+        isReturnToEarlierAccount: () => Promise.resolve(isReturn),
+      }) as unknown as SyncProviderBase<SyncProviderId>;
+    let previous: string | null;
+
+    beforeEach(() => {
+      previous = localStorage.getItem(KEY);
+      localStorage.removeItem(KEY);
+    });
+
+    afterEach(() => {
+      if (previous === null) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, previous);
+    });
+
+    it('is false on the first-ever sync', async () => {
+      expect(await service.isSyncTargetSwitch(superSync(false))).toBe(false);
+    });
+
+    it('is true after another provider', async () => {
+      service.setLastSyncedProviderId(SyncProviderId.WebDAV);
+      expect(await service.isSyncTargetSwitch(superSync(false))).toBe(true);
+    });
+
+    it('is true when the same provider returns to an earlier account (#12709)', async () => {
+      service.setLastSyncedProviderId(SyncProviderId.SuperSync);
+      expect(await service.isSyncTargetSwitch(superSync(true))).toBe(true);
+      expect(await service.isSyncTargetSwitch(superSync(false))).toBe(false);
+    });
+
+    it('is false for the last synced provider when it has no accounts', async () => {
+      service.setLastSyncedProviderId(SyncProviderId.WebDAV);
+      const webdav = {
+        id: SyncProviderId.WebDAV,
+      } as unknown as SyncProviderBase<SyncProviderId>;
+      expect(await service.isSyncTargetSwitch(webdav)).toBe(false);
+    });
+  });
+
   describe('invalidateCredentialCache()', () => {
     it('delegates to the provider credential-cache hook', async () => {
       const invalidate = jasmine.createSpy('invalidateCredentialCache');

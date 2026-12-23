@@ -1318,6 +1318,58 @@ describe('TaskRepeatCleanupEffects', () => {
       sub.unsubscribe();
     }));
 
+    it('deletes an overdue instance whose subtasks were only nested', fakeAsync(() => {
+      const titles = ['Check soil', 'Fetch can'];
+      repeatCfgs$.next([
+        skipOverdueCfg('cfg-nested', '', {
+          title: 'Water plants',
+          shouldInheritSubtasks: true,
+          subTaskTemplates: titles.map((title) => ({
+            title,
+            timeEstimate: 0,
+            notes: '',
+          })),
+        }),
+      ]);
+      const instance = (id: string, created: number): TaskWithSubTasks => {
+        const task = wrapWithSubTasks({
+          ...DEFAULT_TASK,
+          projectId: 'p1',
+          id,
+          title: 'Water plants',
+          repeatCfgId: 'cfg-nested',
+          created,
+          dueDay: getDbDateStr(created),
+        } as Task);
+        titles.forEach((title, i) =>
+          task.subTasks.push({
+            ...DEFAULT_TASK,
+            projectId: 'p1',
+            id: `${id}-${i}`,
+            title,
+            parentId: id,
+          } as Task),
+        );
+        return task;
+      };
+      const yesterdayNested = instance('nested-yesterday', yesterdayMs);
+      yesterdayNested.subTasks[1] = {
+        ...yesterdayNested.subTasks[1],
+        nestedUnderId: yesterdayNested.subTasks[0].id,
+      };
+
+      repeatableTasks$.next([yesterdayNested, instance('nested-today', todayMs)]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds())
+        .withContext('nesting alone is no edit of the template')
+        .toEqual(['nested-yesterday']);
+
+      sub.unsubscribe();
+    }));
+
     it('keeps an overdue instance whose subtask has user metadata', fakeAsync(() => {
       repeatCfgs$.next([
         skipOverdueCfg('cfg-subtask-meta', '', {

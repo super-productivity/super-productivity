@@ -174,6 +174,104 @@ describe('sync fuzz oracle real-path negative controls', () => {
     expect(membership(moved.failures)).toEqual(['membership:unlisted-in-own-project']);
   }, 60_000);
 
+  it('detects a nesting or unnesting that reverted, in a run that alone creates the families', async () => {
+    const steps: FuzzStep[] = [
+      { d: 'A', a: ['nestTask', 's2', 's1'], s: 1 },
+      { d: 'B', a: ['unnestTask', 's3'], s: 1 },
+      { d: 'C', a: ['addSubTask', 's11', 't1', 's2'], s: 1 },
+      { d: 'A', s: 1 },
+      { d: 'B', s: 1 },
+    ];
+    let tasks: Entities | undefined;
+    let reverted: Record<string, unknown> = {};
+    corruptOutcome((state) => {
+      tasks = state.task as Entities;
+      for (const [id, link] of Object.entries(reverted)) {
+        tasks.entities[id]['nestedUnderId'] = link;
+      }
+    });
+    // Also the release gate's broken-build check: a client that drops a
+    // remote outdent (`nestedUnderId: null`) fails this run with divergence,
+    // older-write-won and restart signatures.
+    const kept = await runFuzz({ steps });
+    expect(kept.steps).toEqual(steps);
+    expect(kept.failures).withContext(JSON.stringify(kept.failures)).toEqual([]);
+    const nesting = (id: string): unknown => tasks!.entities[id]['nestedUnderId'];
+    expect(['s2', 's3', 's11'].map(nesting)).toEqual(['s1', null, 's2']);
+    expect(tasks!.entities['t1']['subTaskIds']).toEqual(['s1', 's2', 's3', 's11']);
+
+    const failuresWhenReverting = async (
+      links: Record<string, unknown>,
+    ): Promise<string[]> => {
+      reverted = links;
+      const { failures } = await runFuzz({ steps });
+      reverted = {};
+      return failures
+        .filter((f) => f.signature.endsWith(':task.nestedUnderId'))
+        .map((f) => `${f.signature} ${f.detail.split('.')[0]}`)
+        .sort();
+    };
+    // s3's link was written twice (NEST_SETUP, then the unnest), so going
+    // back to the first write is an older write winning.
+    expect(await failuresWhenReverting({ s2: undefined, s3: 's1' })).toEqual([
+      'field-reverted:task.nestedUnderId task:s2',
+      'older-write-won:task.nestedUnderId task:s3',
+    ]);
+    // A run reports each signature once, so the added subtask's link is
+    // reverted on its own.
+    expect(await failuresWhenReverting({ s11: undefined })).toEqual([
+      'field-reverted:task.nestedUnderId task:s11',
+    ]);
+
+    await runFuzz({ steps: [{ d: 'A', a: ['renameTask', 't3', 'x'], s: 1 }] });
+    expect(tasks!.ids).not.toContain('s1');
+  }, 60_000);
+
+  it('leaves out the subtask steps that take subtasks along or move time onto a task', async () => {
+    const step = (a: FuzzStep['a']): FuzzStep => ({ d: 'A', a });
+    const steps: FuzzStep[] = [
+      step(['addSubTask', 's11', 't1', null]),
+      // Play on a parent starts a subtask instead.
+      step(['track', 't1', 1000]),
+      // A parent's delete or archive takes its subtasks along.
+      step(['deleteTask', 't1']),
+      step(['doneTask', 't1', true]),
+      step(['archiveTask', 't1']),
+      // t3's last subtask copies its time onto t3 when deleted.
+      step(['deleteTask', 's4']),
+      step(['deleteTask', 's5']),
+      // A first subtask takes over its parent's time.
+      step(['track', 't2', 1000]),
+      step(['addSubTask', 's12', 't2', null]),
+    ];
+    const { steps: executed } = await runFuzz({ steps });
+    expect(executed).toEqual([steps[0], steps[3], steps[5], steps[7]]);
+  }, 60_000);
+
+  it('tracks a subtask as starting it does: planned for today unless its parent is', async () => {
+    let tasks: Entities | undefined;
+    corruptOutcome((state) => {
+      tasks = state.task as Entities;
+    });
+    const steps: FuzzStep[] = [
+      { d: 'A', a: ['track', 's1', 2000] },
+      { d: 'A', a: ['track', 's4', 3000], s: 1 },
+      { d: 'B', a: ['addSubTask', 's11', 't1', null], s: 1 },
+    ];
+    const { failures } = await runFuzz({ steps });
+    expect(failures).withContext(JSON.stringify(failures)).toEqual([]);
+    const day = fuzzDay();
+    const of = (id: string): unknown[] => [
+      tasks!.entities[id]['dueDay'],
+      tasks!.entities[id]['timeSpent'],
+    ];
+    // t1 is in Today (SETUP_INTENTS), t3 is not.
+    expect(of('s1')).toEqual([undefined, 2000]);
+    expect(of('t1')).toEqual([day, 2000]);
+    expect(of('s4')).toEqual([day, 3000]);
+    expect(of('t3')).toEqual([undefined, 3000]);
+  }, 60_000);
+
   it('checks supplied creation values without treating defaults as user edits', async () => {
     expect((await runFuzz({ steps: [] })).failures).toEqual([]);
     corruptOutcome((state) => {
