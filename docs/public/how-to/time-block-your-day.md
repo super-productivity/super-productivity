@@ -40,7 +40,8 @@ The Schedule sizes each task by its estimate.
 The task now has a start time, and the app reminds you when it starts.
 To move it, drag it to another time; to change its estimate, drag its bottom edge with the mouse.
 Both follow the same 15-minute steps and show the new time on the block's top edge.
-For a start or estimate between the steps, open the task's details.
+To move or resize in 5-minute steps instead, hold `Alt` (`Option` on a Mac) while you drag.
+For any other start or estimate, open the task's details.
 A task without an estimate takes 15 minutes on the grid.
 To pick a time while you type, add it to the title with `@`, such as `Call the bank @16:00`.
 On a phone, the grid opens over the list, so pick the time in the task's details with **Schedule Task** instead.
