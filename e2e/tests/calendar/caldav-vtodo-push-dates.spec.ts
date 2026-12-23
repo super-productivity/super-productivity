@@ -7,6 +7,7 @@ import {
   stubCaldav,
   tasksTitled,
 } from '../../utils/caldav-vtodo-stub';
+import { waitForDialogSettled } from '../../utils/waits';
 
 /**
  * CalDAV task provider, opt-in date push (#10099, #7882): the planned date and
@@ -29,6 +30,7 @@ const openDialog = async (
   await row.focus();
   await row.press(key);
   await expect(dialog).toBeVisible();
+  await waitForDialogSettled(page);
   return dialog;
 };
 
