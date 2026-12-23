@@ -77,4 +77,33 @@ test.describe('Add Task Bar: typed values', () => {
     const task = taskPage.getTaskByText(title);
     await expect(tagPage.getTagOnTask(task, tagName)).toBeVisible();
   });
+
+  // #8046: the second task got the first one's time and estimate, unnoticed.
+  test('the next task gets the day but neither the time nor the estimate', async ({
+    page,
+    workViewPage,
+    plannerPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const input = await ensureGlobalAddTaskBarOpen(page);
+    await input.fill(`${testPrefix} Dentist @tomorrow 3pm t30m`);
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await input.fill(`${testPrefix} Buy milk`);
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await input.press('Escape');
+
+    await plannerPage.navigateToPlanner();
+    const tomorrow = page.locator('planner-day').nth(1);
+    const timed = tomorrow.locator('.scheduled-items planner-task');
+    await expect(timed).toHaveCount(1);
+    await expect(timed).toContainText('Dentist');
+    await expect(timed).toContainText('30m');
+    const untimed = tomorrow.locator('.normal-tasks-items planner-task');
+    await expect(untimed).toHaveCount(1);
+    await expect(untimed).toContainText('Buy milk');
+    await expect(untimed).not.toContainText('30m');
+  });
 });
