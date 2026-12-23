@@ -231,7 +231,11 @@ export interface IssueProviderPluginDefinition {
     http: PluginHttp,
     ctx?: { existingIssueIds: string[] },
   ): Promise<PluginSearchResult[]>;
-  /** Optional: child issues added as subtasks when their parent issue is added. */
+  /** Optional: child issues added as subtasks when their parent issue is added.
+   *  Deeper descendants can be included, after their parent and with `parentId`:
+   *  the app shows up to three levels and puts anything below on the third.
+   *  The host skips issues that already have a task. Hosts up to v20.4.0 add
+   *  everything returned, on one level. */
   getSubTasks?(
     issueId: string,
     config: Record<string, unknown>,
