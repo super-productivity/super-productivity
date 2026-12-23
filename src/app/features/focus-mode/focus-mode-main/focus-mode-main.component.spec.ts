@@ -14,11 +14,21 @@ import { SimpleCounterService } from '../../simple-counter/simple-counter.servic
 import { FocusModeService } from '../focus-mode.service';
 import { FocusMainUIState, FocusModeMode } from '../focus-mode.model';
 import { TaskCopy } from '../../tasks/task.model';
-import { SimpleCounter } from '../../simple-counter/simple-counter.model';
+import {
+  SimpleCounter,
+  SimpleCounterType,
+} from '../../simple-counter/simple-counter.model';
 import * as actions from '../store/focus-mode.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { EffectsModule } from '@ngrx/effects';
-import { Component, EventEmitter, Output, signal, WritableSignal } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import { FocusModeTaskSelectorComponent } from '../focus-mode-task-selector/focus-mode-task-selector.component';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { DialogPomodoroSettingsComponent } from '../dialog-pomodoro-settings/dialog-pomodoro-settings.component';
@@ -35,7 +45,9 @@ import { LayoutService } from '../../../core-ui/layout/layout.service';
 })
 class MockFocusModeTaskSelectorComponent {
   @Output() taskSelected = new EventEmitter<string>();
+  @Output() simpleCounterSelected = new EventEmitter<string>();
   @Output() closed = new EventEmitter<void>();
+  @Input() isHabitSelectionEnabled = true;
 }
 
 // Fakes `matchMedia` so the inline-launch tests don't read the CI host's real
@@ -66,6 +78,8 @@ describe('FocusModeMainComponent', () => {
   let mockIssueService: jasmine.SpyObj<IssueService>;
   let focusModeServiceSpy: jasmine.SpyObj<FocusModeService>;
   let currentTaskSubject: BehaviorSubject<TaskCopy | null>;
+  let enabledSimpleCounters$: BehaviorSubject<SimpleCounter[]>;
+  let selectedSimpleCounterIdSignal: WritableSignal<string | null>;
   let mainStateSignal: WritableSignal<FocusMainUIState>;
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
 
@@ -100,9 +114,11 @@ describe('FocusModeMainComponent', () => {
     });
 
     currentTaskSubject = new BehaviorSubject<TaskCopy | null>(mockTask);
+    enabledSimpleCounters$ = new BehaviorSubject<SimpleCounter[]>([]);
+    selectedSimpleCounterIdSignal = signal(null);
     const taskServiceSpy = jasmine.createSpyObj(
       'TaskService',
-      ['currentTaskId', 'update'],
+      ['currentTaskId', 'update', 'setCurrentId'],
       {
         currentTask$: currentTaskSubject.asObservable(),
       },
@@ -118,7 +134,11 @@ describe('FocusModeMainComponent', () => {
       Promise.resolve('https://github.com/test/repo/issues/123'),
     );
 
-    const simpleCounterServiceSpy = jasmine.createSpyObj('SimpleCounterService', ['']);
+    const simpleCounterServiceSpy = jasmine.createSpyObj(
+      'SimpleCounterService',
+      ['setCounterOn', 'setCounterOff'],
+      { enabledSimpleCounters$: enabledSimpleCounters$.asObservable() },
+    );
 
     mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
     mockMatDialog.open.and.returnValue({
@@ -135,6 +155,7 @@ describe('FocusModeMainComponent', () => {
       currentCycle: jasmine.createSpy().and.returnValue(1),
       sessionDuration: jasmine.createSpy().and.returnValue(0),
       mode: jasmine.createSpy().and.returnValue(FocusModeMode.Pomodoro),
+      selectedSimpleCounterId: selectedSimpleCounterIdSignal,
       mainState: mainStateSignal,
       focusModeConfig: jasmine.createSpy().and.returnValue({
         isSkipPreparation: false,
@@ -642,6 +663,30 @@ describe('FocusModeMainComponent', () => {
       expect(startSessionDispatchCount).toBe(1);
     }));
 
+    it('starts a selected time-based habit without binding a task', () => {
+      const habit: SimpleCounter = {
+        id: 'habit-1',
+        title: 'Meditation',
+        type: SimpleCounterType.StopWatch,
+        isEnabled: true,
+        isOn: false,
+        icon: 'spa',
+        countOnDay: {},
+      } as SimpleCounter;
+      currentTaskSubject.next(null);
+      enabledSimpleCounters$.next([habit]);
+      selectedSimpleCounterIdSignal.set(habit.id);
+      component.displayDuration.set(900000);
+
+      component.startSession();
+
+      expect(component.displayedSimpleCounter()).toEqual(habit);
+      expect(component.isPlayButtonDisabled()).toBe(false);
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.startFocusSession({ duration: 900000 }),
+      );
+    });
+
     it('should not start a session on destroy when the inline launch was cancelled', fakeAsync(() => {
       focusModeServiceSpy.focusModeConfig.and.returnValue({
         isSkipPreparation: false,
@@ -887,9 +932,11 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
     mockIssueService = jasmine.createSpyObj('IssueService', ['issueLink']);
     mockIssueService.issueLink.and.returnValue(Promise.resolve('https://example.com'));
 
-    const simpleCounterServiceSpy = jasmine.createSpyObj('SimpleCounterService', [''], {
-      enabledSimpleCounters$: of([]),
-    });
+    const simpleCounterServiceSpy = jasmine.createSpyObj(
+      'SimpleCounterService',
+      ['setCounterOn', 'setCounterOff'],
+      { enabledSimpleCounters$: of([]) },
+    );
 
     const mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
     mockMatDialog.open.and.returnValue({
@@ -908,6 +955,7 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       currentCycle: currentCycleSignal,
       sessionDuration: signal(0),
       mode: modeSignal,
+      selectedSimpleCounterId: signal(null),
       mainState: mainStateSignal,
       focusModeConfig: signal({
         isSkipPreparation: false,
@@ -1205,8 +1253,10 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
   let fixture: ComponentFixture<FocusModeMainComponent>;
   let mockStore: jasmine.SpyObj<Store>;
   let mockTaskService: jasmine.SpyObj<TaskService>;
+  let mockSimpleCounterService: jasmine.SpyObj<SimpleCounterService>;
   let currentTaskSubject: BehaviorSubject<TaskCopy | null>;
   let selectedTaskSubject: BehaviorSubject<TaskCopy>;
+  let selectedSimpleCounterIdSignal: WritableSignal<string | null>;
   let focusModeConfigSignal: WritableSignal<any>;
   let mainStateSignal: WritableSignal<FocusMainUIState>;
   let isSessionPausedSignal: WritableSignal<boolean>;
@@ -1239,6 +1289,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
     });
     mainStateSignal = signal(FocusMainUIState.Preparation);
     isSessionPausedSignal = signal(false);
+    selectedSimpleCounterIdSignal = signal(null);
 
     const storeSpy = jasmine.createSpyObj('Store', [
       'dispatch',
@@ -1279,9 +1330,11 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
     const issueServiceSpy = jasmine.createSpyObj('IssueService', ['issueLink']);
     issueServiceSpy.issueLink.and.returnValue(Promise.resolve('https://example.com'));
 
-    const simpleCounterServiceSpy = jasmine.createSpyObj('SimpleCounterService', [''], {
-      enabledSimpleCounters$: of([]),
-    });
+    mockSimpleCounterService = jasmine.createSpyObj(
+      'SimpleCounterService',
+      ['setCounterOn', 'setCounterOff'],
+      { enabledSimpleCounters$: of([]) },
+    );
 
     const mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
     mockMatDialog.open.and.returnValue({
@@ -1298,6 +1351,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       isSessionPaused: isSessionPausedSignal,
       isBreakActive: signal(false),
       currentCycle: signal(1),
+      selectedSimpleCounterId: selectedSimpleCounterIdSignal,
       sessionDuration: signal(0),
       mode: signal(FocusModeMode.Pomodoro),
       mainState: mainStateSignal,
@@ -1320,7 +1374,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: TaskAttachmentService, useValue: taskAttachmentServiceSpy },
         { provide: IssueService, useValue: issueServiceSpy },
-        { provide: SimpleCounterService, useValue: simpleCounterServiceSpy },
+        { provide: SimpleCounterService, useValue: mockSimpleCounterService },
         { provide: FocusModeService, useValue: focusModeServiceMock },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
@@ -1652,6 +1706,33 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       // before the dispatch, even though effects paused it during dispatch.
       expect(component.isTaskSelectorOpen()).toBe(true);
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(actions.selectFocusTask());
+    });
+  });
+
+  describe('habit selection', () => {
+    it('stops the previously selected habit and clears current task tracking', () => {
+      selectedSimpleCounterIdSignal.set('previous-habit');
+
+      component.onSimpleCounterSelected('new-habit');
+
+      expect(mockSimpleCounterService.setCounterOff).toHaveBeenCalledOnceWith(
+        'previous-habit',
+      );
+      expect(mockTaskService.setCurrentId).toHaveBeenCalledOnceWith(null);
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.selectFocusSimpleCounter({ simpleCounterId: 'new-habit' }),
+      );
+    });
+
+    it('clears the selected habit when switching back to a task', () => {
+      selectedSimpleCounterIdSignal.set('habit-1');
+
+      component.onTaskSelected(mockTask.id);
+
+      expect(mockSimpleCounterService.setCounterOff).toHaveBeenCalledOnceWith('habit-1');
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.selectFocusSimpleCounter({ simpleCounterId: null }),
+      );
     });
   });
 

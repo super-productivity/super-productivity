@@ -41,6 +41,15 @@ describe('FocusModeStorageService', () => {
 
     expect(localStorage.getItem(LS.LAST_COUNTDOWN_DURATION)).toBe('30000');
   });
+
+  it('persists and clears the selected simple counter ID', () => {
+    service.setSelectedSimpleCounterId('habit-1');
+    expect(service.getSelectedSimpleCounterId()).toBe('habit-1');
+
+    service.setSelectedSimpleCounterId(null);
+    expect(service.getSelectedSimpleCounterId()).toBeNull();
+  });
+
   describe('session snapshot', () => {
     const snapshot = {
       timer: {
@@ -61,6 +70,17 @@ describe('FocusModeStorageService', () => {
       service.setSessionSnapshot(snapshot);
 
       expect(service.getSessionSnapshot()).toEqual(snapshot);
+    });
+
+    it('round-trips the selected simple counter in a session snapshot', () => {
+      const snapshotWithCounter = {
+        ...snapshot,
+        selectedSimpleCounterId: 'habit-1',
+      };
+
+      service.setSessionSnapshot(snapshotWithCounter);
+
+      expect(service.getSessionSnapshot()).toEqual(snapshotWithCounter);
     });
 
     it('returns null for corrupt or mis-shaped data', () => {

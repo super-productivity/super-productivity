@@ -12,6 +12,8 @@ import {
   deleteSimpleCounter,
   deleteSimpleCounters,
   updateSimpleCounter,
+  setSimpleCounterCounterOn,
+  setSimpleCounterCounterOff,
 } from './store/simple-counter.actions';
 import { selectAllSimpleCounters } from './store/simple-counter.reducer';
 import { DateService } from 'src/app/core/date/date.service';
@@ -91,6 +93,44 @@ describe('SimpleCounterService', () => {
 
   afterEach(() => {
     store.resetSelectors();
+  });
+
+  describe('setCounterOn and setCounterOff', () => {
+    it('initializes a repeated countdown before turning it on', () => {
+      const counter = createCounter('countdown', {
+        type: SimpleCounterType.RepeatedCountdownReminder,
+        countdownDuration: 60000,
+      });
+      mockCounters([counter]);
+
+      service.setCounterOn(counter.id);
+
+      expect(service.getCountdownRemaining(counter.id)).toBe(60000);
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterOn({ id: counter.id }),
+      );
+    });
+
+    it('preserves an existing countdown remainder when resuming', () => {
+      const counter = createCounter('countdown', {
+        type: SimpleCounterType.RepeatedCountdownReminder,
+        countdownDuration: 60000,
+      });
+      mockCounters([counter]);
+      service.startCountdown(counter.id, 25000);
+
+      service.setCounterOn(counter.id);
+
+      expect(service.getCountdownRemaining(counter.id)).toBe(25000);
+    });
+
+    it('turns the counter off explicitly', () => {
+      service.setCounterOff('counter1');
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterOff({ id: 'counter1' }),
+      );
+    });
   });
 
   describe('increaseCounterToday', () => {

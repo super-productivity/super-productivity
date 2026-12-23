@@ -203,6 +203,7 @@ describe('FocusModeModel', () => {
         currentCycle: 0,
         lastCompletedDuration: 0,
         pausedTaskId: null,
+        selectedSimpleCounterId: null,
         _isResumingBreak: false,
         _isOvertimeEnabled: false,
       };

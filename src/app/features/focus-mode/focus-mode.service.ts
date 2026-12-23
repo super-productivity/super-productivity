@@ -40,6 +40,9 @@ export class FocusModeService {
   mode = this._store.selectSignal(selectors.selectMode);
   isOverlayShown = this._store.selectSignal(selectors.selectIsOverlayShown);
   currentCycle = this._store.selectSignal(selectors.selectCurrentCycle);
+  selectedSimpleCounterId = this._store.selectSignal(
+    selectors.selectSelectedSimpleCounterId,
+  );
 
   // Timer signals
   isRunning = this._store.selectSignal(selectors.selectIsRunning);

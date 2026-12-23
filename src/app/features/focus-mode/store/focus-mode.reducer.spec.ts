@@ -58,6 +58,83 @@ describe('FocusModeReducer', () => {
     });
   });
 
+  describe('focus target actions', () => {
+    it('sets and clears the selected simple counter', () => {
+      const selected = focusModeReducer(
+        { ...initialState, pausedTaskId: 'task-1' },
+        a.selectFocusSimpleCounter({ simpleCounterId: 'habit-1' }),
+      );
+      const cleared = focusModeReducer(
+        selected,
+        a.selectFocusSimpleCounter({ simpleCounterId: null }),
+      );
+
+      expect(selected.selectedSimpleCounterId).toBe('habit-1');
+      expect(selected.pausedTaskId).toBeNull();
+      expect(cleared.selectedSimpleCounterId).toBeNull();
+    });
+
+    it('preserves the selected counter when restoring an older snapshot without the field', () => {
+      const state = { ...initialState, selectedSimpleCounterId: 'habit-1' };
+      const result = focusModeReducer(
+        state,
+        a.restoreFocusSession({
+          timer: {
+            ...initialState.timer,
+            isRunning: true,
+            startedAt: 1,
+            duration: FOCUS_MODE_DEFAULTS.SESSION_DURATION,
+            purpose: 'work',
+          },
+          mode: FocusModeMode.Pomodoro,
+          currentCycle: 1,
+          pausedTaskId: 'task-1',
+        }),
+      );
+
+      expect(result.selectedSimpleCounterId).toBe('habit-1');
+      expect(result.pausedTaskId).toBeNull();
+    });
+
+    it('restores a selected counter from a newer snapshot', () => {
+      const result = focusModeReducer(
+        initialState,
+        a.restoreFocusSession({
+          timer: {
+            ...initialState.timer,
+            isRunning: true,
+            startedAt: 1,
+            duration: FOCUS_MODE_DEFAULTS.SESSION_DURATION,
+            purpose: 'work',
+          },
+          mode: FocusModeMode.Pomodoro,
+          currentCycle: 1,
+          pausedTaskId: 'task-1',
+          selectedSimpleCounterId: 'habit-1',
+        }),
+      );
+
+      expect(result.selectedSimpleCounterId).toBe('habit-1');
+      expect(result.pausedTaskId).toBeNull();
+    });
+
+    it('does not restore paused task metadata with a native-restored habit session', () => {
+      const state = { ...initialState, selectedSimpleCounterId: 'habit-1' };
+      const result = focusModeReducer(
+        state,
+        a.restoreFocusSessionFromNative({
+          durationMs: FOCUS_MODE_DEFAULTS.SESSION_DURATION,
+          remainingMs: FOCUS_MODE_DEFAULTS.SESSION_DURATION / 2,
+          isBreak: false,
+          isPaused: false,
+          pausedTaskId: 'task-1',
+        }),
+      );
+
+      expect(result.pausedTaskId).toBeNull();
+    });
+  });
+
   describe('mode actions', () => {
     it('should set focus mode', () => {
       const action = a.setFocusModeMode({ mode: FocusModeMode.Pomodoro });

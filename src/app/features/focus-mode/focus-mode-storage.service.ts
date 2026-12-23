@@ -12,6 +12,7 @@ export interface FocusSessionSnapshot {
   currentCycle: number;
   pausedTaskId: string | null;
   trackedTaskId: string | null;
+  selectedSimpleCounterId?: string | null;
   savedAt: number;
 }
 
@@ -28,12 +29,27 @@ const isSnapshot = (value: unknown): value is FocusSessionSnapshot => {
     (t.startedAt === null || typeof t.startedAt === 'number') &&
     Object.values(FocusModeMode).includes(s.mode as FocusModeMode) &&
     typeof s.currentCycle === 'number' &&
+    (s.selectedSimpleCounterId === undefined ||
+      s.selectedSimpleCounterId === null ||
+      typeof s.selectedSimpleCounterId === 'string') &&
     typeof s.savedAt === 'number'
   );
 };
 
 @Injectable({ providedIn: 'root' })
 export class FocusModeStorageService {
+  getSelectedSimpleCounterId(): string | null {
+    return localStorage.getItem(LS.FOCUS_MODE_SIMPLE_COUNTER_ID) || null;
+  }
+
+  setSelectedSimpleCounterId(simpleCounterId: string | null): void {
+    if (simpleCounterId) {
+      localStorage.setItem(LS.FOCUS_MODE_SIMPLE_COUNTER_ID, simpleCounterId);
+    } else {
+      localStorage.removeItem(LS.FOCUS_MODE_SIMPLE_COUNTER_ID);
+    }
+  }
+
   getLastCountdownDuration(): number | null {
     const raw = localStorage.getItem(LS.LAST_COUNTDOWN_DURATION);
     if (!raw) {

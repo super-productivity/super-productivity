@@ -23,5 +23,22 @@
     >
       <mat-icon>send</mat-icon>
     </button>
+
+    @if (isHabitSelectionEnabled() && selectableSimpleCounters().length) {
+      <section class="simple-counter-options">
+        <h3>{{ T.F.FOCUS_MODE.SELECT_HABIT | translate }}</h3>
+        @for (simpleCounter of selectableSimpleCounters(); track simpleCounter.id) {
+          <button
+            mat-button
+            class="simple-counter-option"
+            type="button"
+            (click)="selectSimpleCounter(simpleCounter.id)"
+          >
+            <mat-icon>{{ simpleCounter.icon || 'hourglass_top' }}</mat-icon>
+            <span>{{ simpleCounter.title }}</span>
+          </button>
+        }
+      </section>
+    }
   </div>
 </div>

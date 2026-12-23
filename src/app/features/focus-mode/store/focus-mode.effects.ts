@@ -225,32 +225,35 @@ export class FocusModeEffects {
         this.store.select(selectors.selectTimer),
         this.store.select(selectors.selectPausedTaskId),
         this.taskService.currentTaskId$,
+        this.store.select(selectors.selectSelectedSimpleCounterId),
       ),
-      switchMap(([_action, cfg, timer, pausedTaskId, currentTaskId]) => {
-        if (timer.purpose !== 'work' && timer.purpose !== 'break') {
-          return EMPTY;
-        }
-        // Bug #6534 Fix: Clear _isResumingBreak flag when not resuming tracking during break.
-        // Without this, the flag stays stale and causes syncTrackingStartToSession$
-        // to treat the next manual tracking start as a break resume.
-        if (timer.purpose === 'break' && cfg?.isPauseTrackingDuringBreak) {
-          return of(actions.clearResumingBreakFlag());
-        }
-        if (currentTaskId || !pausedTaskId) {
-          return EMPTY;
-        }
-        return this.store.select(selectTaskById, { id: pausedTaskId }).pipe(
-          take(1),
-          switchMap((task) => {
-            if (!task) return EMPTY;
-            if (!task.isDone) return of(setCurrentTask({ id: pausedTaskId }));
-            // Resume already restarted the timer; completed work needs task selection.
-            return timer.purpose === 'work'
-              ? of(actions.selectFocusTask(), actions.showFocusOverlay())
-              : EMPTY;
-          }),
-        );
-      }),
+      switchMap(
+        ([_action, cfg, timer, pausedTaskId, currentTaskId, selectedSimpleCounterId]) => {
+          if (timer.purpose !== 'work' && timer.purpose !== 'break') {
+            return EMPTY;
+          }
+          // Bug #6534 Fix: Clear _isResumingBreak flag when not resuming tracking during break.
+          // Without this, the flag stays stale and causes syncTrackingStartToSession$
+          // to treat the next manual tracking start as a break resume.
+          if (timer.purpose === 'break' && cfg?.isPauseTrackingDuringBreak) {
+            return of(actions.clearResumingBreakFlag());
+          }
+          if (selectedSimpleCounterId || currentTaskId || !pausedTaskId) {
+            return EMPTY;
+          }
+          return this.store.select(selectTaskById, { id: pausedTaskId }).pipe(
+            take(1),
+            switchMap((task) => {
+              if (!task) return EMPTY;
+              if (!task.isDone) return of(setCurrentTask({ id: pausedTaskId }));
+              // Resume already restarted the timer; completed work needs task selection.
+              return timer.purpose === 'work'
+                ? of(actions.selectFocusTask(), actions.showFocusOverlay())
+                : EMPTY;
+            }),
+          );
+        },
+      ),
     ),
   );
 
@@ -266,11 +269,21 @@ export class FocusModeEffects {
         this.store.select(selectors.selectPausedTaskId),
         this.taskService.currentTaskId$,
         this.store.select(selectLastCurrentTask),
+        this.store.select(selectors.selectSelectedSimpleCounterId),
       ),
-      filter(([action, pausedTaskId, currentTaskId, lastCurrentTask]) =>
-        action.taskId
-          ? action.taskId !== currentTaskId
-          : !currentTaskId && (!!pausedTaskId || !!lastCurrentTask),
+      filter(
+        ([
+          action,
+          pausedTaskId,
+          currentTaskId,
+          lastCurrentTask,
+          selectedSimpleCounterId,
+        ]) =>
+          action.taskId
+            ? action.taskId !== currentTaskId
+            : !selectedSimpleCounterId &&
+              !currentTaskId &&
+              (!!pausedTaskId || !!lastCurrentTask),
       ),
       switchMap(([action, pausedTaskId, _currentTaskId, lastCurrentTask]) => {
         // Prefer an explicit selection, then pausedTaskId, then lastCurrentTask.
