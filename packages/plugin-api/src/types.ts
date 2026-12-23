@@ -423,8 +423,10 @@ export interface Task {
   /**
    * Set when the task was finished as "won't do" instead of completed: the
    * `doneOn` of that finish. It only counts while the task is done and the value
-   * equals `doneOn`; a stale value left behind after reopening does not. Read-only:
-   * `updateTask` rejects it.
+   * equals `doneOn`; a stale value left behind after reopening does not (one
+   * exception: `batchUpdateForProject` writes `isDone` without touching `doneOn`,
+   * so a won't-do task unchecked in one call and re-checked in a later one counts
+   * as won't do again). Read-only: `updateTask` rejects it.
    */
   wontDoOn?: number | null;
   attachments?: any[];

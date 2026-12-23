@@ -3618,7 +3618,7 @@
     "FAILED_TO_REMOVE": "Failed to remove plugin",
     "FAILED_TO_REMOVE_UPLOADED_PLUGINS": "Failed to remove uploaded plugins",
     "FAILED_TO_SAVE_CONFIG": "Failed to save plugin configuration",
-    "FIELD_NOT_IN_PLUGIN_API": "\"{{field}}\" is not part of the plugin API",
+    "FIELD_NOT_IN_PLUGIN_API": "\"{{field}}\" cannot be set via the plugin API",
     "FIELD_NOT_UPDATABLE": "\"{{field}}\" cannot be set via updateTask — re-parenting is not supported. Create subtasks with addTask({ parentId }), or restructure via batchUpdateForProject",
     "FILE_TOO_LARGE": "File too large ({{fileSize}}MB). Maximum size is {{maxSize}}MB",
     "GO_BACK": "Go Back",
