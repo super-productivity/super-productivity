@@ -915,6 +915,30 @@ describe('TaskBulkActionService', () => {
   });
 
   describe('openDeadlineDialog', () => {
+    beforeEach(() => {
+      // a time that already passed gets no reminder, so pin "now" before it
+      spyOn(Date, 'now').and.returnValue(new Date(2026, 8, 9, 10).getTime());
+    });
+
+    it('sets a past deadline time without a reminder (#12434)', async () => {
+      select([t('a')]);
+      dialogResult = {
+        date: new Date(2026, 8, 1),
+        time: '14:00',
+        remindOption: TaskReminderOptionId.AtStart,
+      };
+
+      await service.openDeadlineDialog();
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.setDeadline({
+          taskId: 'a',
+          deadlineWithTime: new Date(2026, 8, 1, 14).getTime(),
+          deadlineRemindAt: undefined,
+        }),
+      );
+    });
+
     it('sets and displays the next calendar morning for a deadline before the day start', async () => {
       startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
       select([t('a'), t('b')]);

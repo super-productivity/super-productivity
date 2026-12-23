@@ -86,7 +86,7 @@ import { MarkdownPasteService } from '../markdown-paste.service';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
-import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from '../util/remind-option-to-milliseconds';
 import { getNewTagsConfirmData } from '../util/get-new-tags-confirm';
 import { unique } from '../../../util/unique';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
@@ -705,7 +705,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
             state.deadlineRemindOption &&
             state.deadlineRemindOption !== TaskReminderOptionId.DoNotRemind
           ) {
-            taskData.deadlineRemindAt = remindOptionToMilliseconds(
+            taskData.deadlineRemindAt = getRemindAtForPickedTime(
               deadlineTimestamp,
               state.deadlineRemindOption,
             );

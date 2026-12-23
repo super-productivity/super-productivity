@@ -4542,6 +4542,11 @@ describe('shortSyntax localized dates', () => {
       expect(formatDateToISO(dueOf(r))).toBe('2027-01-03');
     });
 
+    it('should keep an explicit past date in the past (#12434)', async () => {
+      const r = await parseIn({ language: 'en', isDayFirst: true }, 'Task @1.12.2025');
+      expect(formatDateToISO(dueOf(r))).toBe('2025-12-01');
+    });
+
     it('should still read an impossible month as the day for a month-first format', async () => {
       const r = await parseIn({ language: 'en', isDayFirst: false }, 'Task @25/4');
       expect(formatDateToISO(dueOf(r))).toBe('2027-04-25');

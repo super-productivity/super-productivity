@@ -5,7 +5,7 @@ import { TaskService } from './task.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { GlobalConfigService } from '../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from './util/remind-option-to-milliseconds';
 
 /**
  * Scheduling a task with a due time and reminder. Thin wrappers around the
@@ -54,7 +54,7 @@ export class TaskSchedulingService {
       TaskSharedActions.scheduleTaskWithTime({
         task,
         dueWithTime: due,
-        remindAt: remindOptionToMilliseconds(due, remindCfg),
+        remindAt: getRemindAtForPickedTime(due, remindCfg),
         isMoveToBacklog,
       }),
     );
@@ -75,7 +75,7 @@ export class TaskSchedulingService {
       TaskSharedActions.reScheduleTaskWithTime({
         task,
         dueWithTime: due,
-        remindAt: remindOptionToMilliseconds(due, remindCfg),
+        remindAt: getRemindAtForPickedTime(due, remindCfg),
         isMoveToBacklog,
       }),
     );
