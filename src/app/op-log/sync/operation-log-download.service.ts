@@ -363,7 +363,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // gate is an allowlist: a future provider mode must opt in explicitly
       // rather than inherit a filter nobody reasoned about for it.
       // Keyed on the CALLER'S intent, never on `forceFromSeq0` alone: that flag
-      // is also set for a provider switch (`SyncWrapperService`). Joining an
+      // is also set for a switch of provider or account (`SyncWrapperService`). Joining an
       // account needs its whole history. A return to a previously-used account
       // discards this result and asks which side to keep, whatever it holds
       // (`SyncLocalStateService.assertNoReturnToKnownAccount`, #12690).

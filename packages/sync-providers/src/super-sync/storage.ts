@@ -1,3 +1,10 @@
+export interface LastSyncedAccount {
+  /** The key its `lastServerSeq` is stored under. */
+  account: string;
+  /** Hash of the token used, independent of the server URL. */
+  tokenId: string;
+}
+
 /**
  * Narrow storage port for SuperSync's `lastServerSeq` state.
  *
@@ -17,9 +24,9 @@ export interface SuperSyncStorage {
   setLastServerSeq(key: string, value: number): void;
   removeLastServerSeq(key: string): void;
   /**
-   * The account key that this device last stored a `lastServerSeq` for, or
-   * `null`. A cursor is valid only while the local data comes from its account.
+   * The account that this device last stored a `lastServerSeq` for, or `null`.
+   * The local data comes from it.
    */
-  getLastSyncedAccount(): string | null;
-  setLastSyncedAccount(key: string): void;
+  getLastSyncedAccount(): LastSyncedAccount | null;
+  setLastSyncedAccount(value: LastSyncedAccount): void;
 }

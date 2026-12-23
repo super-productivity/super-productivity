@@ -116,7 +116,7 @@ const createStorageMock = (): {
   const getLastServerSeq = vi.fn().mockReturnValue(null);
   const setLastServerSeq = vi.fn();
   const removeLastServerSeq = vi.fn();
-  let lastSyncedAccount: string | null = null;
+  let lastSyncedAccount: ReturnType<SuperSyncStorage['getLastSyncedAccount']> = null;
   return {
     port: {
       getLastServerSeq: (key: string) => getLastServerSeq(key) as number | null,
@@ -124,8 +124,8 @@ const createStorageMock = (): {
         setLastServerSeq(key, value) as void,
       removeLastServerSeq: (key: string) => removeLastServerSeq(key) as void,
       getLastSyncedAccount: () => lastSyncedAccount,
-      setLastSyncedAccount: (key: string) => {
-        lastSyncedAccount = key;
+      setLastSyncedAccount: (value) => {
+        lastSyncedAccount = value;
       },
     },
     getLastServerSeq,
@@ -1943,18 +1943,78 @@ describe('SuperSyncProvider', () => {
       expect(await provider.getLastServerSeq()).toBe(0);
     });
 
-    it('starts at 0 with a new token after syncing with another account', async () => {
-      const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
-      await provider.setLastServerSeq(42);
-      await provider.setPrivateCfg({
+    // #12709: the device must be asked which side to keep, so the cursor that
+    // tells a return from a first join has to survive the other account.
+    describe('return to an earlier account', () => {
+      const otherAccount = {
         baseUrl: BASE_URL,
         accessToken: createToken({ userId: 8 }),
+      };
+
+      it.each([
+        ['the same token', { baseUrl: BASE_URL, accessToken: oldToken }],
+        ['a new token', { baseUrl: BASE_URL, accessToken: newToken }],
+      ])('is reported with %s until the account is synced', async (_label, cfg) => {
+        const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+        await provider.setLastServerSeq(42);
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+        await provider.setPrivateCfg(otherAccount);
+        await provider.setLastServerSeq(5);
+
+        await provider.setPrivateCfg(cfg);
+        // Reading the cursor must not end the switch.
+        expect(await provider.getLastServerSeq()).toBe(42);
+        expect(await provider.isReturnToEarlierAccount()).toBe(true);
+
+        await provider.setLastServerSeq(43);
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
       });
-      await provider.setLastServerSeq(5);
 
-      await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: newToken });
+      it('is reported for the same user id on another server', async () => {
+        const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+        await provider.setLastServerSeq(42);
+        await provider.setPrivateCfg({
+          baseUrl: 'https://other.example.com',
+          accessToken: newToken,
+        });
+        await provider.setLastServerSeq(5);
 
-      expect(await provider.getLastServerSeq()).toBe(0);
+        await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: oldToken });
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(true);
+      });
+
+      it('is reported when only a released version stored the cursor', async () => {
+        const { provider, stored } = buildWithStore(otherAccount);
+        stored.set(releasedKey(oldToken), 42);
+        stored.set(releasedKey(otherAccount.accessToken), 5);
+
+        await provider.setPrivateCfg({ baseUrl: BASE_URL, accessToken: oldToken });
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(true);
+      });
+
+      it('is not reported when the account is joined for the first time', async () => {
+        const { provider } = buildWithStore({ baseUrl: BASE_URL, accessToken: oldToken });
+        await provider.setLastServerSeq(42);
+
+        await provider.setPrivateCfg(otherAccount);
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+      });
+
+      it('is not reported when one token is used on two addresses of a server', async () => {
+        const home = { baseUrl: 'http://192.168.0.2:1900', accessToken: oldToken };
+        const away = { baseUrl: BASE_URL, accessToken: oldToken };
+        const { provider } = buildWithStore(home);
+        await provider.setLastServerSeq(42);
+        await provider.setPrivateCfg(away);
+        await provider.setLastServerSeq(43);
+
+        await provider.setPrivateCfg(home);
+
+        expect(await provider.isReturnToEarlierAccount()).toBe(false);
+      });
     });
 
     it('keeps the cursor when another account was entered but never synced', async () => {

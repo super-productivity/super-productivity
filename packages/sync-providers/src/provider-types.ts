@@ -44,6 +44,12 @@ export interface SyncProviderBase<
    * can change underneath it — e.g. SuperSync's token-derived cursor key.
    */
   invalidateCredentialCache?(): void;
+  /**
+   * Whether the configured account was synced on this device before, but another
+   * account of the same provider since. Implement when switching accounts keeps
+   * the provider id, so that the host can't see the switch itself (#12709).
+   */
+  isReturnToEarlierAccount?(): Promise<boolean>;
 }
 
 export interface FileRevResponse {
