@@ -95,6 +95,8 @@ it wrong: any claim about which releases carry a change must be re-derived with
 `git tag --contains`, never recalled, because the next tag can invert it without
 any code changing.
 
+- [What keeps people from using Super Productivity](research/2026-12-23-adoption-barriers.md)
+  — ranked barriers from finding the app to the second device, with next steps
 - [Recurring events implementation plan](research/recurring-events-implementation-plan.md)
 - [Snap Wayland GPU root cause and shipped fix](research/snap-wayland-gpu-fix-research.md)
   — kept past its research life because `electron-builder.yaml`,
