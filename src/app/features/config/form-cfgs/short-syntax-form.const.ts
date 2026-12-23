@@ -23,6 +23,14 @@ export const SHORT_SYNTAX_FORM_CFG: ConfigFormSection<ShortSyntaxConfig> = {
       },
     },
     {
+      key: 'isEnableSubTask',
+      type: 'checkbox',
+      defaultValue: false,
+      templateOptions: {
+        label: T.GCF.SHORT_SYNTAX.IS_ENABLE_SUB_TASK,
+      },
+    },
+    {
       key: 'isEnableDue',
       type: 'checkbox',
       templateOptions: {

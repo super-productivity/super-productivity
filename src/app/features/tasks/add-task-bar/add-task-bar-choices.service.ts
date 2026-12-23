@@ -1,5 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
+import { distinctUntilChanged } from 'rxjs';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
@@ -25,7 +27,8 @@ import {
   RepeatQuickSetting,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { TASK_PRIORITY_LABEL_KEY, TASK_PRIORITY_LEVELS } from '../task-priority.const';
-import { TaskReminderOptionId } from '../task.model';
+import { Task, TaskReminderOptionId } from '../task.model';
+import { TaskService } from '../task.service';
 import {
   ADD_TASK_BAR_FIELDS,
   AddTaskBarChoice,
@@ -43,6 +46,7 @@ const NR_OF_DAYS = 7;
 const NR_OF_TIMES = 4;
 const DAY_TIMES = ['09:00', '12:00', '15:00', '18:00', '21:00'];
 const MAX_PHRASES = 10;
+const MAX_PARENT_TASKS = 10;
 const HALF_HOUR = 30 * 60 * 1000;
 
 // The short syntax ends a one-word tag at these, so its title cannot be typed
@@ -93,10 +97,26 @@ export class AddTaskBarChoicesService {
   private readonly _dateService = inject(DateService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
   private readonly _translateService = inject(TranslateService);
+  private readonly _allTasks = toSignal(
+    inject(TaskService).allTasks$.pipe(
+      distinctUntilChanged(
+        (previous, current) =>
+          previous.length === current.length &&
+          previous.every(
+            (task, i) =>
+              task.id === current[i].id &&
+              task.title === current[i].title &&
+              task.projectId === current[i].projectId,
+          ),
+      ),
+    ),
+    { initialValue: [] },
+  );
 
   // Includes menu-hidden projects: hiding only affects the sidebar (#8207)
   readonly allProjects = this._projectService.listInTreeOrder;
   readonly allTags = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
+  readonly allTasks = this._allTasks;
 
   // The projects that a typed title finds. If several share it, that is the first.
   private readonly _typeableProjects = computed(() => {
@@ -268,6 +288,27 @@ export class AddTaskBarChoicesService {
         pick: () => (isSet ? this.removeTag(tag) : this._stateService.toggleTag(tag)),
       };
     });
+  }
+
+  getParentTasks(query: string): AddTaskBarChoice[] {
+    const search = query.trim().toLowerCase();
+    const seenTitles = new Set<string>();
+    return this.allTasks()
+      .filter(({ title }) => {
+        const normalizedTitle = title.trim().toLowerCase();
+        if (!normalizedTitle.includes(search) || seenTitles.has(normalizedTitle)) {
+          return false;
+        }
+        seenTitles.add(normalizedTitle);
+        return true;
+      })
+      .slice(0, MAX_PARENT_TASKS)
+      .map(({ id, title }: Task) => ({
+        id,
+        label: title.trim(),
+        typedAs: title.trim(),
+        icon: 'account_tree',
+      }));
   }
 
   getEstimates(): AddTaskBarChoice[] {

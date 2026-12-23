@@ -21,7 +21,7 @@ import {
   getLogicalDayOfTimestamp,
 } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { formatTimeHHmm } from '../../../util/format-time-hhmm';
-import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
+import { Task, TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
 import { millisecondsDiffToRemindOption } from '../util/remind-option-to-milliseconds';
 import { getTaskPriority } from '../task-priority.const';
@@ -34,6 +34,7 @@ import { Log } from '../../../core/log';
 interface PreviousParseResult {
   cleanText: string | null;
   projectId: string | null;
+  parentId: string | null;
   tagIds: string[];
   newTagTitles: string[];
   timeSpentOnDay: TimeSpentOnDay | null;
@@ -131,10 +132,12 @@ export class AddTaskBarParserService implements OnDestroy {
     defaultDate?: string,
     defaultTime?: string,
     dateLocale: DateInputLocale = DEFAULT_DATE_INPUT_LOCALE,
+    allTasks: Task[] = [],
   ): Promise<void> {
     const parseRunId = ++this._parseRunId;
 
     if (!text) {
+      this._stateService.updateParentId(null);
       if (this._previousParseResult?.isDeadlineFromSyntax) {
         this._stateService.updateDeadline(null, null);
         this._stateService.updateDeadlineRemindOption(null);
@@ -153,6 +156,7 @@ export class AddTaskBarParserService implements OnDestroy {
     }
 
     if (!config) {
+      this._stateService.updateParentId(null);
       this._stateService.updateSyntaxHighlight(null);
       this._previousParseResult = null;
       this._lastParsedRanges = null;
@@ -174,6 +178,7 @@ export class AddTaskBarParserService implements OnDestroy {
         true,
         dateLocale,
         this._dateService.todayStr(),
+        allTasks,
       );
     } catch (e) {
       // e.g. the date-parser chunk failed to load. A submit waits for this
@@ -231,6 +236,7 @@ export class AddTaskBarParserService implements OnDestroy {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
+        parentId: null,
         tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
@@ -338,9 +344,15 @@ export class AddTaskBarParserService implements OnDestroy {
         repeat = currentState.repeat || null;
       }
 
+      const parentId = parseResult.taskChanges.parentId ?? null;
+      const parentTask = parentId
+        ? allTasks.find((task) => task.id === parentId)
+        : undefined;
+
       currentResult = {
         cleanText: parseResult.taskChanges.title || text,
-        projectId: parseResult.projectId || null,
+        projectId: parentTask?.projectId || parseResult.projectId || null,
+        parentId,
         tagIds: tagIds,
         newTagTitles: newTagTitles,
         timeSpentOnDay: parseResult.taskChanges.timeSpentOnDay || null,
@@ -364,6 +376,13 @@ export class AddTaskBarParserService implements OnDestroy {
       this._previousParseResult.cleanText !== currentResult.cleanText
     ) {
       this._stateService.updateCleanText(currentResult.cleanText);
+    }
+
+    if (
+      !this._previousParseResult ||
+      this._previousParseResult.parentId !== currentResult.parentId
+    ) {
+      this._stateService.updateParentId(currentResult.parentId);
     }
 
     if (

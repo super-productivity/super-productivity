@@ -62,6 +62,10 @@ export class AddTaskBarStateService {
     this.isAutoDetected.set(false);
   }
 
+  updateParentId(parentId: string | null): void {
+    this._taskInputState.update((state) => ({ ...state, parentId }));
+  }
+
   updateDate(date: string | null, time?: string | null, cleanedInputTxt?: string): void {
     this._taskInputState.update((state) => ({
       ...state,

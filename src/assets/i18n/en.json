@@ -3146,11 +3146,12 @@
       "WORK_START_DESCRIPTION": "e.g. 9:00"
     },
     "SHORT_SYNTAX": {
-      "HELP": "<p>Type <strong>#tag</strong>, <strong>+project</strong>, <strong>@due date</strong> or a time like <strong>30m</strong> in a task title to set it as you add the task.</p>",
+      "HELP": "<p>Type <strong>#tag</strong>, <strong>+project</strong>, <strong>@due date</strong> or a time like <strong>30m</strong> in a task title to set it as you add the task. To create a subtask, enable the option and type <strong>&gt;parent task</strong>.</p>",
       "IS_ENABLE_DEADLINE": "Enable deadline short syntax (!<deadline time>)",
       "IS_ENABLE_DUE": "Enable planned at short syntax (@<planned time>)",
       "IS_ENABLE_PRIORITY": "Enable priority short syntax (p1 = High, p2 = Medium, p3 = Low)",
       "IS_ENABLE_PROJECT": "Enable project short syntax (+<project>)",
+      "IS_ENABLE_SUB_TASK": "Enable subtask short syntax (>parent task)",
       "IS_ENABLE_TAG": "Enable tag short syntax (#<tag>)",
       "TITLE": "Short Syntax",
       "URL_BEHAVIOR_EXTRACT": "Extract URL to attachments",

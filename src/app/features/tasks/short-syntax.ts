@@ -37,6 +37,7 @@ export type ShortSyntaxTokenType =
   | 'priority'
   | 'tag'
   | 'project'
+  | 'parent'
   | 'url';
 
 // A span of the *raw* input consumed by a parse stage, e.g. '@every friday',
@@ -440,6 +441,43 @@ interface ShortSyntaxMarkers {
   isDueTimeOnly?: boolean;
 }
 
+const parseParentTaskTracked = (
+  tracked: TrackedTitle,
+  allTasks: Task[],
+): { parentId: string; ranges: TextRange[] } | null => {
+  const candidates = allTasks
+    .filter(({ id, title }) => !!id && !!title?.trim())
+    .map(({ id, title }) => ({ id, title: title.trim() }))
+    .sort((a, b) => b.title.length - a.title.length);
+
+  for (let start = tracked.text.indexOf('>'); start !== -1; ) {
+    const text = tracked.text;
+    const previousChar = text[start - 1] ?? '';
+    const nextChar = text[start + 1] ?? '';
+    if ((!previousChar || /\s/.test(previousChar)) && nextChar && !/\s/.test(nextChar)) {
+      const parent = candidates.find(({ title }) => {
+        const end = start + 1 + title.length;
+        return (
+          text.slice(start + 1, end).toLowerCase() === title.toLowerCase() &&
+          isTokenBoundary(text[end] ?? '')
+        );
+      });
+      if (parent) {
+        const end = start + 1 + parent.title.length;
+        const remainingText = text.slice(0, start) + text.slice(end);
+        if (remainingText.trim()) {
+          const ranges = tracked.rawRanges(start, end);
+          tracked.remove(start, end);
+          tracked.trim();
+          return { parentId: parent.id, ranges };
+        }
+      }
+    }
+    start = text.indexOf('>', start + 1);
+  }
+  return null;
+};
+
 export const shortSyntax = async (
   task: Task | Partial<Task>,
   config: ShortSyntaxConfig,
@@ -458,6 +496,7 @@ export const shortSyntax = async (
   // The day typed time spent ("30m/1h") is booked on: DateService.todayStr(), as
   // for tracked time. Required, so that no caller falls back to the calendar day.
   todayStr: string,
+  allTasks?: Task[],
 ): Promise<
   | {
       taskChanges: Partial<Task> & ShortSyntaxMarkers;
@@ -483,6 +522,7 @@ export const shortSyntax = async (
   let newTagTitles: string[] = [];
   let attachments: TaskAttachment[] = [];
   let repeat: ShortSyntaxRepeat | null = null;
+  let parentId: string | undefined;
   const parsedRanges: ShortSyntaxRange[] = [];
   // The working title all stages strip from; maps every surviving character
   // back to its raw-input position so consumed spans highlight exactly.
@@ -491,6 +531,18 @@ export const shortSyntax = async (
   const pushRanges = (type: ShortSyntaxTokenType, ranges: TextRange[]): void => {
     ranges.forEach((r) => parsedRanges.push({ type, ...r }));
   };
+
+  // Parent syntax only applies while creating a task. Editing an existing
+  // title must not silently change parent membership outside addSubTask.
+  if (config.isEnableSubTask === true && !task.id && allTasks?.length) {
+    const parentResult = parseParentTaskTracked(tracked, allTasks);
+    if (parentResult) {
+      parentId = parentResult.parentId;
+      taskChanges = { ...taskChanges, parentId };
+      pushRanges('parent', parentResult.ranges);
+      isTitleChanged = true;
+    }
+  }
 
   // First, so the due stage never sees the token: "@someday p1" would
   // otherwise hand its "1" to the numeric-hour fallback. Not for issue tasks:
@@ -572,6 +624,12 @@ export const shortSyntax = async (
       title: urlChanges.title,
     };
     pushRanges('url', urlChanges.ranges);
+  }
+
+  // A syntax-only draft is not a task. Keep its input intact so the add bar
+  // cannot submit a child with an empty title.
+  if (parentId && !tracked.text.trim()) {
+    return;
   }
 
   if (Object.keys(taskChanges).length === 0 && attachments.length === 0) {
