@@ -403,6 +403,8 @@ body.isDarkTheme {
   --lg-backdrop-light-bg: rgba(0, 0, 0, 0.3);
 
   --c-success: #30d158;
+  /* A step lighter, as `--brand` is: on these cards the 500 tone has a contrast of 2.8. */
+  --c-warn: var(--palette-warn-300);
 
   /* Outer 0.5px hairline added on dark — drop shadows can't lift a
    * dark surface off a near-black wallpaper, so cards rely on a
@@ -466,7 +468,7 @@ body::before {
  * Scope `.week-header` to schedule-week: the history uses the same class
  * for plain "Week N" headings, which stay unboxed. */
 schedule-week .week-header:not(.isInPanel),
-schedule-week schedule-tray.is-horizontal-scroll .filler,
+schedule-week .filler,
 .weekday-header {
   background: var(--lg-solid-utility-bg) !important;
 }
@@ -483,12 +485,47 @@ planner-day .scheduled-item .time {
   background: none !important;
 }
 
+/* A deadline in the planner has its box inside the row, whose own edges would run
+ * along it as a second line. */
+planner-deadline-task {
+  border-block: none !important;
+}
+
+planner-day-overdue planner-deadline-task {
+  margin-bottom: var(--task-list-row-gap);
+}
+
+/* Calendar events below the tasks for later today: boxes like the tasks, so they are
+ * as wide. */
+work-view .later-today-cal-events.later-today-cal-events {
+  padding: 0;
+}
+
 /* The icon above a time badge is trimmed to make room for it, so the badge
  * needs neither a box nor an outline. Its outline ran along the card's edge. */
 task .time-badge,
 board-panel-cards .time-badge {
   border-color: transparent !important;
   background: none !important;
+}
+
+/* The app dims the icons of a row. A deadline that comes close and a date that has
+ * passed are what one looks for, and dimmed they are hard to read on these cards.
+ * With the lighter `--c-warn` of dark mode, the date can keep more of the red. */
+:is(task, board-panel-cards)
+  :is(.deadline-btn:is(.mat-warn, .mat-accent), [data-scheduled-date-color='overdue']) {
+  --task-icon-default-opacity: 1;
+  --role-label-weight: 75%;
+  opacity: 1;
+}
+
+/* The date of a deadline that comes close, mixed as the app mixes a late one. */
+task .deadline-btn.mat-accent .time-badge {
+  color: color-mix(
+    in srgb,
+    var(--c-accent) var(--role-label-weight),
+    var(--role-label-anchor)
+  );
 }
 
 /* Respect the "disable colored background tint" setting —
@@ -1045,6 +1082,12 @@ dialog-prompt mat-dialog-content.isNoMsg {
   border-radius: calc(var(--lg-radius-lg) - var(--lg-menu-inset));
 }
 
+/* The lines between these rows would touch the pills. */
+.mat-mdc-menu-panel .mat-mdc-menu-content .quick-divider {
+  --mat-menu-divider-top-spacing: 3px;
+  --mat-menu-divider-bottom-spacing: 3px;
+}
+
 div.mat-mdc-select-panel,
 div.mat-mdc-autocomplete-panel {
   padding: var(--lg-menu-inset);
@@ -1065,6 +1108,15 @@ inline-input,
 onboarding-hint,
 .color-panel {
   --card-bg: var(--lg-solid-utility-bg);
+}
+
+/* Counts and times on top of an icon, and the column of times that the days slide
+ * under when the week is scrolled sideways. */
+simple-counter-button,
+focus-button,
+schedule-week,
+schedule-month .deadline-badge {
+  --bg-lighter: var(--lg-solid-utility-bg);
 }
 
 create-task-placeholder,
@@ -1173,6 +1225,13 @@ note {
   --card-shadow: 0 0 0 0.5px var(--lg-hairline), var(--task-shadow);
 }
 
+/* The tables of the daily summary, instead of Material's hard lower edge. */
+task-summary-table .table-wrapper {
+  box-shadow:
+    0 0 0 0.5px var(--lg-hairline),
+    var(--task-shadow);
+}
+
 /* Sub-tasks lie on their parent's card. They have no surface of their own, just
  * a hairline between two of them: a second card in the card reads as clutter. */
 task .sub-tasks {
@@ -1205,6 +1264,17 @@ collapsible.task-section > .collapsible-header {
  * to be opaque in both modes. The app only fills it in dark mode. */
 task.isCurrent.isCurrent .box {
   background: var(--task-c-current-bg) !important;
+}
+
+/* Its progress. The app draws the line across the whole row, close below the tags.
+ * Here it would stick out of the round corners, so it starts and ends clear of them. */
+task progress-bar.bg-accent {
+  max-width: calc(100% - 2 * var(--s2));
+}
+
+task progress-bar.bg-accent::after {
+  top: -1px;
+  inset-inline: var(--s2) auto;
 }
 
 /* What is dragged lies above other text, and the app fills it with colours that
@@ -1325,7 +1395,8 @@ segmented-button-group .segment.segment.is-active {
   box-shadow: var(--lg-segment-shadow) !important;
 }
 
-.mat-mdc-tab-header.mat-mdc-tab-header {
+.mat-mdc-tab-header.mat-mdc-tab-header,
+.mat-mdc-tab-header .mat-mdc-tab-list {
   --mat-tab-divider-color: transparent;
   border-bottom-color: transparent !important;
 }
@@ -1405,6 +1476,7 @@ body board-panel:not(.isListLayout) {
   --mat-form-field-outlined-hover-label-text-color: var(--text-color-muted);
   --mat-form-field-outlined-focus-label-text-color: var(--text-color-muted);
   --mat-form-field-focus-select-arrow-color: var(--text-color-muted);
+  --mat-select-focused-arrow-color: var(--text-color-muted);
 }
 
 .mat-mdc-form-field .mdc-text-field--outlined {
@@ -1422,6 +1494,11 @@ body board-panel:not(.isListLayout) {
   .mdc-text-field--outlined:not(.mdc-text-field--focused):not(.mdc-text-field--invalid)
   .mdc-notched-outline__trailing {
   border-color: var(--extra-border-color);
+}
+
+/* The browser draws the arrows of a number field, white even in dark mode. */
+body.isDarkTheme input[type='number'] {
+  color-scheme: dark;
 }
 
 /* ---------------------------------------------------------
@@ -1456,6 +1533,12 @@ body:not(.hasBgImage) .header-wrapper:not(.isNotScrolled)::after {
   opacity: 1;
 }
 
+/* The button to add a task takes the project's colour, which can be as dark as the page.
+ * `--brand` is a lighter tone of it. */
+body.isDarkTheme main-header .mat-mdc-icon-button.mat-primary {
+  --mat-icon-button-icon-color: var(--brand);
+}
+
 /* The running task sticks to the top of the list, clear of that edge. */
 task.isCurrent.isCurrent {
   top: var(--lg-scroll-edge);
@@ -1474,6 +1557,12 @@ body.isMac.isElectron main-header {
 *:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* A long text gets the focus so that the arrow keys scroll it. It is as wide as its
+ * dialog, so the ring goes inside. */
+mat-dialog-content:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ---------------------------------------------------------
