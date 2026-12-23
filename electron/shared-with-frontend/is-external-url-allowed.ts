@@ -58,6 +58,10 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   // only permit deep-links to explicit chat or project timelines, blocking arbitrary
   // prompt pre-fills or local folder initialization routes.
   'claude:',
+  // SnapNote note links (#12606). Its URL handler is undocumented, so this is
+  // restricted below in `isExternalUrlSchemeAllowed` to the one form known to
+  // carry only an opaque id.
+  'snapnote:',
   // Microsoft Store app. Restricted below in `isExternalUrlSchemeAllowed` to
   // MS_STORE_REVIEW_URL, so a link in a note cannot open other Store pages.
   'ms-windows-store:',
@@ -69,6 +73,8 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
  */
 export const MS_STORE_REVIEW_URL = 'ms-windows-store://review/?ProductId=9NHFVG8361TW';
 
+const SNAPNOTE_NOTE_URL_RE =
+  /^snapnote:\/\/note\?uuid=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const LOCAL_FILE_URL_PREFIX = 'file:///';
 const ASCII_CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const _isSlash = (char: string): boolean => char === '/' || char === '\\';
@@ -136,6 +142,9 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
     }
     const path = parsed.pathname;
     return path.startsWith('/chat/') || path.startsWith('/project/');
+  }
+  if (parsed.protocol === 'snapnote:') {
+    return SNAPNOTE_NOTE_URL_RE.test(trimmed);
   }
   if (parsed.protocol === 'ms-windows-store:') {
     return trimmed === MS_STORE_REVIEW_URL;
