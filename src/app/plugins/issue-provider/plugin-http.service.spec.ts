@@ -76,6 +76,38 @@ describe('PluginHttpService', () => {
         /Unsupported URL scheme/,
       );
     });
+
+    it('should omit the URL from invalid-URL errors', async () => {
+      const http = service.createHttpHelper(noopHeaders);
+      let caught: Error | undefined;
+      try {
+        await http.get(
+          'git.acme-corp.example/api/v1/repos/acme-corp/secret-project/issues/12',
+        );
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/Invalid URL/);
+      expect(caught?.message).not.toContain('git.acme-corp.example');
+      expect(caught?.message).not.toContain('secret-project');
+    });
+
+    it('should omit the parsed scheme from unsupported-scheme errors', async () => {
+      const http = service.createHttpHelper(noopHeaders);
+      let caught: Error | undefined;
+      try {
+        await http.get(
+          'git.acme-corp.example:3000/api/v1/repos/acme-corp/secret-project/issues/12',
+        );
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/Unsupported URL scheme/);
+      expect(caught?.message).not.toContain('git.acme-corp.example');
+      expect(caught?.message).not.toContain('secret-project');
+    });
   });
 
   describe('private/local network blocking', () => {
@@ -161,6 +193,19 @@ describe('PluginHttpService', () => {
       await expectAsync(http.get('https://[fe80::1]/api')).toBeRejectedWithError(
         /private\/local/,
       );
+    });
+
+    it('should omit the hostname from private/local network errors', async () => {
+      const http = service.createHttpHelper(noopHeaders);
+      let caught: Error | undefined;
+      try {
+        await http.get('https://10.42.17.88/api');
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/private\/local/);
+      expect(caught?.message).not.toContain('10.42.17.88');
     });
   });
 
@@ -505,5 +550,24 @@ describe('PluginHttpService - blockRedirects falls back to HttpClient on native'
     req.flush({ ok: true });
     await expectAsync(promise).toBeResolved();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-2xx with an Error whose message has the status, as on web', async () => {
+    const http = service.createHttpHelper(() => ({}), { blockRedirects: true });
+    const promise = http.get('https://api.example.com/data');
+    await new Promise((r) => setTimeout(r, 0));
+    httpMock
+      .expectOne('https://api.example.com/data')
+      .flush({ message: 'nope' }, { status: 429, statusText: 'Too Many Requests' });
+
+    const error = await promise.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toEqual(
+      jasmine.objectContaining({
+        message: '[PluginHttp] Request failed with status 429',
+        status: 429,
+        error: { message: 'nope' },
+      }),
+    );
   });
 });

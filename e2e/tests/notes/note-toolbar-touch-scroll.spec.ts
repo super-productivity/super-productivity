@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { fillMarkdownEditor, markdownEditor } from '../../utils/markdown-editor';
+import { waitForMenuSettled } from '../../utils/waits';
 
 // MatTooltip only takes its touch code path when `Platform.ANDROID`/`IOS` is
 // true, and that check is UA-sniffed — a touch-enabled context alone is not
@@ -31,7 +32,8 @@ test.describe('Fullscreen note editor toolbar on a phone', () => {
 
     // The notes page object drives the desktop side panel; on the phone layout
     // Project Notes is only reachable through the side panel menu.
-    await page.locator('button[aria-label="Side Panel Menu"]').first().tap();
+    await page.getByRole('button', { name: 'Panels', exact: true }).tap();
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-item', { hasText: 'Project Notes' }).first().tap();
 
     const noteText = `${testPrefix}-toolbar-note`;

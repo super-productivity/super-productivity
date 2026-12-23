@@ -5,7 +5,7 @@ import { MatDialogRef } from '@angular/material/dialog';
 import { ReactiveFormsModule } from '@angular/forms';
 import { FormlyModule } from '@ngx-formly/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyMaterialModule } from '@ngx-formly/material';
 import { RepeatSectionTypeComponent } from '../../config/repeat-section-type/repeat-section-type.component';
 
@@ -40,9 +40,9 @@ describe('DialogFlowtimeSettingsComponent', () => {
         }),
         FormlyMaterialModule,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: globalConfigServiceMock },
         { provide: MatDialogRef, useValue: matDialogRefMock },
       ],

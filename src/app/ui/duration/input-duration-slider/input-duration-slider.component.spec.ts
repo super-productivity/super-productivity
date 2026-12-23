@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { InputDurationSliderComponent } from './input-duration-slider.component';
 
 describe('InputDurationSliderComponent', () => {
@@ -21,11 +21,8 @@ describe('InputDurationSliderComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        InputDurationSliderComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [InputDurationSliderComponent, NoopAnimationsModule],
+      providers: [provideTranslateService()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(InputDurationSliderComponent);
@@ -89,6 +86,31 @@ describe('InputDurationSliderComponent', () => {
     expect(emittedValues).toEqual([2 * HOUR]);
 
     sub.unsubscribe();
+  });
+
+  describe('first focus (isInitialFocus)', () => {
+    const inputEl = (): HTMLInputElement =>
+      fixture.nativeElement.querySelector('input') as HTMLInputElement;
+
+    it('does not select the value by default', () => {
+      const select = spyOn(inputEl(), 'select');
+
+      inputEl().dispatchEvent(new Event('focus'));
+
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('selects the value once when opted in, so that a later click can place the cursor', () => {
+      fixture.componentRef.setInput('isInitialFocus', true);
+      fixture.detectChanges();
+      const select = spyOn(inputEl(), 'select');
+
+      inputEl().dispatchEvent(new Event('focus'));
+      inputEl().dispatchEvent(new Event('focus'));
+
+      expect(inputEl().hasAttribute('cdkFocusInitial')).toBeTrue();
+      expect(select).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('Enter handling (blurOnEnter)', () => {

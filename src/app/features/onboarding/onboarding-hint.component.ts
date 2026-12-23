@@ -300,8 +300,7 @@ export class OnboardingHintComponent {
       }
       // Re-resolve: a better target may have appeared (e.g. the opened side nav).
       const config = HINT_STEP_CONFIGS.get(step);
-      // Keep following the current target when nothing resolves, e.g. while the
-      // layout swaps the header + for the bottom-nav one.
+      // Keep following the current target when nothing resolves.
       const targetEl =
         (config ? this._resolveTarget(config)?.el : null) ??
         (this._targetEl?.isConnected ? this._targetEl : null);
@@ -443,7 +442,7 @@ export class OnboardingHintComponent {
     const config = HINT_STEP_CONFIGS.get(step);
     const rect = targetEl.getBoundingClientRect();
     // Prefer the rendered height: an estimate that is too small makes a hint
-    // placed above its target (e.g. the mobile + button) cover it.
+    // placed above its target (e.g. ☰ in the bottom nav) cover it.
     const estimatedHintHeight = isTouchActive() ? 76 : 48;
     const hintHeight = this._measureHintHeight() ?? estimatedHintHeight;
     // Clear the target's pulse glow (8px box-shadow ring) and the hint's arrow.

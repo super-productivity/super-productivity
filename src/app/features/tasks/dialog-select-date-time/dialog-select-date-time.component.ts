@@ -79,7 +79,7 @@ export class DialogSelectDateTimeComponent {
 
   // Default to today's midnight if dialog was spawned without data
   readonly dateTime = signal<Date | null>(
-    this._dialogData.dateTime
+    this._dialogData.dateTime != null
       ? new Date(this._dialogData.dateTime)
       : new Date(new Date().setHours(0, 0, 0, 0)),
   );

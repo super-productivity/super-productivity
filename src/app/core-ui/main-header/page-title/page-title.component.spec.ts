@@ -1,3 +1,5 @@
+import { ProjectService } from '../../../features/project/project.service';
+import { TagService } from '../../../features/tag/tag.service';
 import {
   Component,
   EnvironmentProviders,
@@ -10,14 +12,19 @@ import {
 } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { NavigationEnd, provideRouter, Router, RouterLink } from '@angular/router';
 import { MatTooltip } from '@angular/material/tooltip';
 import { By } from '@angular/platform-browser';
+import { MatDialog } from '@angular/material/dialog';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { LayoutService } from '../../layout/layout.service';
-import { TranslateModule, TranslatePipe, TranslateService } from '@ngx-translate/core';
+import {
+  TranslatePipe,
+  TranslateService,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { MatMenu, MatMenuTrigger } from '@angular/material/menu';
 import { Store } from '@ngrx/store';
 
@@ -38,6 +45,9 @@ import { PluginMenuEntryCfg } from '../../../plugins/plugin-api.model';
 import { PluginState } from '../../../plugins/plugin-state.model';
 import { BoardCfg } from '../../../features/boards/boards.model';
 import { BoardsService } from '../../../features/boards/boards.service';
+import { DEFAULT_PROJECT } from '../../../features/project/project.const';
+import { TODAY_TAG } from '../../../features/tag/tag.const';
+import { SnackService } from '../../../core/snack/snack.service';
 
 // The title's spacing tokens are declared by main-header and inherited, so this
 // host pulls in that stylesheet and mounts the real `page-title` under it —
@@ -88,6 +98,7 @@ describe('PageTitleComponent', () => {
   let isShared$: BehaviorSubject<boolean>;
   let isXxxs$: BehaviorSubject<{ matches: boolean }>;
   let isXs: WritableSignal<boolean>;
+  let isCustomized: WritableSignal<boolean>;
   let openMenuRequest$: Subject<void>;
   let openSpy: jasmine.Spy;
   let pluginMenuEntries: WritableSignal<PluginMenuEntryCfg[]>;
@@ -95,6 +106,10 @@ describe('PageTitleComponent', () => {
   let pluginStates: Map<string, PluginState>;
   let editBoardSpy: jasmine.Spy;
   let setViewLayoutSpy: jasmine.Spy;
+  let projectGetByIdSpy: jasmine.Spy;
+  let tagGetByIdSpy: jasmine.Spy;
+  let dialogOpenSpy: jasmine.Spy;
+  let snackOpenSpy: jasmine.Spy;
   let langChange$: Subject<unknown>;
   let translateInstant: (key: string) => string;
 
@@ -117,10 +132,14 @@ describe('PageTitleComponent', () => {
       provide: BoardsService,
       useValue: { editBoard: editBoardSpy, setViewLayout: setViewLayoutSpy },
     },
+    { provide: ProjectService, useValue: { getByIdOnce$: projectGetByIdSpy } },
+    { provide: TagService, useValue: { getTagById$: tagGetByIdSpy } },
     // The phone breakpoint (LayoutService); the smallest one (350px) is the
     // page title's own.
     { provide: LayoutService, useValue: { isXs: () => isXs() } },
     { provide: BreakpointObserver, useValue: { observe: () => isXxxs$ } },
+    { provide: MatDialog, useValue: { open: dialogOpenSpy } },
+    { provide: SnackService, useValue: { open: snackOpenSpy } },
     {
       provide: WorkContextService,
       useValue: {
@@ -139,7 +158,7 @@ describe('PageTitleComponent', () => {
     },
     {
       provide: TaskViewCustomizerService,
-      useValue: { isCustomized: () => false, openMenuRequest$ },
+      useValue: { isCustomized: () => isCustomized(), openMenuRequest$ },
     },
     {
       provide: PluginBridgeService,
@@ -192,9 +211,14 @@ describe('PageTitleComponent', () => {
     pluginStates = new Map();
     isXxxs$ = new BehaviorSubject<{ matches: boolean }>({ matches: false });
     isXs = signal(false);
+    isCustomized = signal(false);
     openMenuRequest$ = new Subject<void>();
     editBoardSpy = jasmine.createSpy('editBoard').and.returnValue(Promise.resolve());
     setViewLayoutSpy = jasmine.createSpy('setViewLayout');
+    projectGetByIdSpy = jasmine.createSpy('getByIdOnce$').and.returnValue(of(undefined));
+    tagGetByIdSpy = jasmine.createSpy('getTagById$').and.returnValue(of(undefined));
+    dialogOpenSpy = jasmine.createSpy('open');
+    snackOpenSpy = jasmine.createSpy('open');
     openSpy = jasmine
       .createSpy('openProjectOnPlainspace')
       .and.returnValue(Promise.resolve());
@@ -212,7 +236,6 @@ describe('PageTitleComponent', () => {
       ['/planner', T.MH.PLANNER],
       ['/boards', T.MH.BOARDS],
       ['/habits', T.MH.HABITS],
-      ['/search', T.MH.SEARCH],
       ['/scheduled-list', T.WW.RECURRING_TASKS],
       ['/donate', T.MH.DONATE],
       ['/config', T.PS.GLOBAL_SETTINGS],
@@ -445,7 +468,6 @@ describe('PageTitleComponent', () => {
       ['/planner', NAV_SECTION_ICON.PLANNER],
       ['/boards', NAV_SECTION_ICON.BOARDS],
       ['/habits', NAV_SECTION_ICON.HABITS],
-      ['/search', NAV_SECTION_ICON.SEARCH],
       ['/scheduled-list', NAV_SECTION_ICON.RECURRING_TASKS],
       ['/donate', NAV_SECTION_ICON.DONATE],
       ['/config', NAV_SECTION_ICON.SETTINGS],
@@ -485,8 +507,8 @@ describe('PageTitleComponent', () => {
   const configureRender = async (): Promise<void> => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), TitleHostComponent],
-      providers: stubProviders({ realTranslate: true }),
+      imports: [TitleHostComponent],
+      providers: [provideTranslateService(), ...stubProviders({ realTranslate: true })],
     })
       .overrideComponent(PageTitleComponent, {
         set: {
@@ -617,6 +639,44 @@ describe('PageTitleComponent', () => {
       }
     });
 
+    // With one more button "Today" read "T…" at 360px.
+    describe('the filter button on phones', () => {
+      let openMenuSpy: jasmine.Spy;
+
+      const filterButton = (host: HTMLElement): HTMLButtonElement =>
+        host.querySelector<HTMLButtonElement>('.task-filter-btn')!;
+      const workContextMenu = (host: HTMLElement): HTMLElement =>
+        host.querySelector<HTMLElement>('work-context-menu')!;
+
+      beforeEach(() => {
+        openMenuSpy = spyOn(MatMenuTrigger.prototype, 'openMenu');
+        isXs.set(true);
+      });
+
+      it('takes no room and leaves its action to the ⋮ menu', async () => {
+        const host = await renderAt('/active/tasks');
+        expect(filterButton(host).getBoundingClientRect().width).toBe(0);
+        expect(filterButton(host).tabIndex).toBe(-1);
+
+        workContextMenu(host).dispatchEvent(new CustomEvent('filterItemClick'));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(openMenuSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('shows while a filter, group or sort is active', async () => {
+        isCustomized.set(true);
+        const host = await renderAt('/active/tasks');
+        expect(filterButton(host).getBoundingClientRect().width).toBeGreaterThan(0);
+        expect(filterButton(host).tabIndex).toBe(0);
+      });
+
+      it('still opens with the shortcut', async () => {
+        await renderAt('/active/tasks');
+        openMenuRequest$.next();
+        expect(openMenuSpy).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('adds the Plainspace button for a shared project', async () => {
       typeAndId$.next({ activeId: 'p1', activeType: WorkContextType.PROJECT });
       isShared$.next(true);
@@ -670,12 +730,15 @@ describe('PageTitleComponent', () => {
     let navigateSpy: jasmine.Spy;
     let title: HTMLElement;
     let tooltip: MatTooltip;
+    let fixture: ComponentFixture<PageTitleComponent>;
 
     const renderTitle = async (url: string): Promise<void> => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [TranslateModule.forRoot()],
-        providers: stubProviders({ realTranslate: true, realRouter: true }),
+        providers: [
+          provideTranslateService(),
+          ...stubProviders({ realTranslate: true, realRouter: true }),
+        ],
       })
         .overrideComponent(PageTitleComponent, {
           set: {
@@ -696,12 +759,17 @@ describe('PageTitleComponent', () => {
       const router = TestBed.inject(Router);
       spyOnProperty(router, 'url', 'get').and.returnValue(url);
       navigateSpy = spyOn(router, 'navigateByUrl').and.resolveTo(true);
-      const fixture = TestBed.createComponent(PageTitleComponent);
+      fixture = TestBed.createComponent(PageTitleComponent);
       fixture.detectChanges();
       const titleDe = fixture.debugElement.query(By.css('.page-title'));
       title = titleDe.nativeElement as HTMLElement;
       tooltip = titleDe.injector.get(MatTooltip);
     };
+
+    const waitForDialogOpen = (): Promise<void> =>
+      new Promise((resolve) => {
+        dialogOpenSpy.and.callFake(() => resolve());
+      });
 
     const navigatedTo = (): string[] =>
       navigateSpy.calls.allArgs().map(([tree]) => String(tree));
@@ -739,10 +807,42 @@ describe('PageTitleComponent', () => {
       });
     });
 
-    [
-      ['the task list', '/active/tasks'],
-      ['/boards without a view', '/boards'],
-    ].forEach(([label, url]) => {
+    it('opens tag settings on the Today task list, not a link', async () => {
+      tagGetByIdSpy.and.returnValue(of(TODAY_TAG));
+      await renderTitle('/tag/TODAY/tasks');
+      const dialogOpened = waitForDialogOpen();
+      title.click();
+      await dialogOpened;
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(title.getAttribute('role')).toBe('button');
+      expect(tooltip.message).toBe(T.MH.SETTINGS);
+      expect(tagGetByIdSpy).toHaveBeenCalledOnceWith('TODAY');
+      expect(dialogOpenSpy).toHaveBeenCalledTimes(1);
+      expect(dialogOpenSpy.calls.mostRecent().args[1].data).toEqual({
+        isProject: false,
+        entity: TODAY_TAG,
+      });
+    });
+
+    it('opens project settings on the project task list, not a link', async () => {
+      typeAndId$.next({ activeId: 'p1', activeType: WorkContextType.PROJECT });
+      projectGetByIdSpy.and.returnValue(of(DEFAULT_PROJECT));
+      await renderTitle('/project/p1/tasks');
+      const dialogOpened = waitForDialogOpen();
+      title.click();
+      await dialogOpened;
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(title.getAttribute('role')).toBe('button');
+      expect(tooltip.message).toBe(T.MH.SETTINGS);
+      expect(projectGetByIdSpy).toHaveBeenCalledOnceWith('p1');
+      expect(dialogOpenSpy).toHaveBeenCalledTimes(1);
+      expect(dialogOpenSpy.calls.mostRecent().args[1].data).toEqual({
+        isProject: true,
+        entity: DEFAULT_PROJECT,
+      });
+    });
+
+    [['/boards without a view', '/boards']].forEach(([label, url]) => {
       it(`still links to the task list on ${label}`, async () => {
         await renderTitle(url);
         title.click();

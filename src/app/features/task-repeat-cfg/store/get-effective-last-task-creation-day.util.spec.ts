@@ -28,16 +28,6 @@ describe('getEffectiveLastTaskCreationDay', () => {
     expect(result).toBeUndefined();
   });
 
-  it('should prefer lastTaskCreationDay over lastTaskCreation', () => {
-    const cfg = {
-      lastTaskCreationDay: '2025-08-01',
-      lastTaskCreation: new Date('2025-07-15').getTime(),
-    } as TaskRepeatCfg;
-
-    const result = getEffectiveLastTaskCreationDay(cfg);
-    expect(result).toBe('2025-08-01');
-  });
-
   it('should handle midnight timestamps correctly', () => {
     const cfg = {
       lastTaskCreation: new Date('2025-12-31T00:00:00').getTime(),

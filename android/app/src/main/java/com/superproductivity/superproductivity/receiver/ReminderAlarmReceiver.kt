@@ -7,11 +7,15 @@ import android.os.SystemClock
 import android.util.Log
 import com.superproductivity.superproductivity.service.BackgroundReminderSettingsStore
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
+import com.superproductivity.superproductivity.service.FiredAlarmCheck
 import com.superproductivity.superproductivity.service.QuickFetchCoalescer
 import com.superproductivity.superproductivity.service.ReminderChangeResult
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
+import com.superproductivity.superproductivity.service.RepeatReminderCache
 import com.superproductivity.superproductivity.service.SuperSyncBackgroundProvider
+import com.superproductivity.superproductivity.service.TrackingForegroundService
 import com.superproductivity.superproductivity.service.buildPayloadDecryptor
+import com.superproductivity.superproductivity.service.resolveFiredAlarm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Receives alarm broadcasts and shows reminder notifications.
  * Before showing, does a quick server check to suppress stale notifications
- * (task deleted/done/dismissed on another device). Fail-open on any error.
+ * (task deleted/done/dismissed on another device) and to move the alarm to a
+ * later time set there. Fail-open on any error.
  */
 class ReminderAlarmReceiver : BroadcastReceiver() {
 
@@ -62,10 +67,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 nowMs = SystemClock::elapsedRealtime,
             )
 
-        // Not tied to one alarm: a derivation that misses the deadline keeps
-        // running (best effort: Android may kill the idle process) and caches the
-        // key for the next alarm and SyncReminderWorker.
-        private val derivingScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        // Not tied to one alarm: work that misses the deadline keeps running
+        // (best effort: Android may kill the idle process). A late derivation
+        // still caches the key for the next alarm and SyncReminderWorker.
+        private val detachedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
         // Whole stale check, both fetches included, must end inside the ~10s
         // goAsync() window. A cold derivation measured 1.4s on an x86 emulator
@@ -96,19 +101,50 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        // Checked when the alarm fires, not by cancelling it when tracking starts:
+        // tracking can end natively (notification Pause/Done with the app swiped
+        // away) where no JS runs to re-arm a cancelled alarm (#6823). Memory
+        // only: a fresh process after a kill has none, and then it rings.
+        val trackedTaskId = TrackingForegroundService.currentTaskId.takeIf {
+            TrackingForegroundService.isTracking && TrackingForegroundService.resumeAfterRestore
+        }
+        if (isReminderForTrackedTask(reminderType, relatedId, trackedTaskId)) {
+            Log.d(TAG, "Task is being tracked, dropping alarm: id=$notificationId")
+            ReminderNotificationHelper.cancelReminder(context, notificationId)
+            return
+        }
+
         val pendingResult = goAsync()
 
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             try {
-                val isStale = isTaskStale(context, relatedId, triggerAtMs, reminderType)
-                if (isStale) {
-                    Log.d(TAG, "Suppressed stale notification: id=$notificationId, task=$relatedId")
-                    ReminderNotificationHelper.cancelReminder(context, notificationId)
-                } else {
-                    ReminderNotificationHelper.showNotification(
+                // Hard cap on top of the fetch timeouts: system DNS ignores
+                // OkHttp's callTimeout, and a lookup stuck past the goAsync()
+                // window was an ACTION_SHOW_REMINDER ANR in Play vitals.
+                val check = awaitWithin(CHECK_BUDGET_MS, detachedScope) {
+                    checkFiredAlarm(context, relatedId, triggerAtMs, reminderType)
+                } ?: run {
+                    Log.d(TAG, "Stale check over budget, failing open: id=$notificationId")
+                    FiredAlarmCheck.Ring
+                }
+                when (check) {
+                    FiredAlarmCheck.Ring -> ReminderNotificationHelper.showNotification(
                         context, notificationId, reminderId, relatedId,
                         title, reminderType, useAlarmStyle, isOngoing
                     )
+                    FiredAlarmCheck.Drop -> {
+                        Log.d(TAG, "Suppressed stale notification: id=$notificationId, task=$relatedId")
+                        ReminderNotificationHelper.cancelReminder(context, notificationId)
+                    }
+                    // Moved later on another device: SyncReminderWorker may only see
+                    // that after the new time has passed, and then no longer arms it.
+                    is FiredAlarmCheck.Rearm -> {
+                        Log.d(TAG, "Reminder moved, re-arming: id=$notificationId")
+                        ReminderNotificationHelper.scheduleReminder(
+                            context, notificationId, reminderId, relatedId,
+                            title, reminderType, check.atMs, useAlarmStyle, isOngoing
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 // Fail-open: show notification on any error
@@ -124,9 +160,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Quick server check: is this task stale (deleted/done/dismissed/rescheduled)?
+     * Quick server check: is this alarm stale (deleted/done/dismissed) or moved?
      * Uses fetchQuick with tight OkHttp timeouts (5s callTimeout) that actually
-     * interrupt blocking I/O. Returns false (fail-open) on any error or timeout.
+     * interrupt blocking I/O. Rings (fail-open) on any error or timeout.
      *
      * Only checks the triggering task — all other reminder management is left
      * to the SyncReminderWorker which owns the seq cursor and handles pagination.
@@ -134,14 +170,20 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
      * @param triggerAtMs The alarm's scheduled trigger time. Used to distinguish
      *   "this is the current schedule" from "this was rescheduled to a different time".
      */
-    private suspend fun isTaskStale(context: Context, taskId: String, triggerAtMs: Long, reminderType: String): Boolean {
+    private suspend fun checkFiredAlarm(
+        context: Context,
+        taskId: String,
+        triggerAtMs: Long,
+        reminderType: String,
+    ): FiredAlarmCheck {
         val deadlineMs = SystemClock.elapsedRealtime() + CHECK_BUDGET_MS
-        val credentials = BackgroundSyncCredentialStore.get(context) ?: return false
+        val nowMs = System.currentTimeMillis()
+        val credentials = BackgroundSyncCredentialStore.get(context) ?: return FiredAlarmCheck.Ring
         val lastSeq = BackgroundSyncCredentialStore.getLastServerSeq(
             context, credentials.baseUrl
         )
 
-        // Token in the key: a re-login on the same server keeps lastSeq, and one
+        // Token in the key: every login on a server restarts at lastSeq 0, and one
         // account's result must never answer for another's alarms.
         val cacheKey = Triple(credentials.baseUrl, credentials.accessToken, lastSeq)
         val result = staleCheckFetches.get(cacheKey) {
@@ -149,21 +191,24 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             // goAsync() window. Ops with unknown salts degrade to envelope-only
             // parsing and are reported in unreadableTaskIds.
             val decryptor = buildPayloadDecryptor(context, TAG, deriveOnMiss = false)
+            // The cached configs let a project or tag delete mark its repeat
+            // alarms stale; with an empty state only config deletes would.
             SuperSyncBackgroundProvider(decryptor).fetchQuick(
-                credentials.baseUrl, credentials.accessToken, lastSeq
+                credentials.baseUrl, credentials.accessToken, lastSeq,
+                repeatState = RepeatReminderCache.getState(context),
             )
-        } ?: return false  // Error -> fail-open
+        } ?: return FiredAlarmCheck.Ring  // Error -> fail-open
 
-        if (result.isAlarmStale(taskId, triggerAtMs, reminderType)) return true
-        if (taskId !in result.unreadableTaskIds) return false
-        val derived = fetchWithDerivedKey(context, cacheKey, deadlineMs) ?: return false
-        return derived.isAlarmStale(taskId, triggerAtMs, reminderType)
+        return resolveFiredAlarm(result, taskId, triggerAtMs, reminderType, nowMs) {
+            fetchWithDerivedKey(context, cacheKey, deadlineMs)
+        }
     }
 
     /**
-     * Every desktop launch encrypts with a new salt, so a task completed right
-     * after a desktop restart is unreadable until its key is derived. Derive it
-     * now, but only wait until [deadlineMs]; past that, return null (fail open).
+     * Every desktop launch encrypts with a new salt, so a task completed or
+     * rescheduled right after a desktop restart is unreadable until its key is
+     * derived. Derive it now, but only wait until [deadlineMs]; past that,
+     * return null.
      *
      * shortcut: re-fetches the same page instead of re-parsing the first
      * response — keep the raw body if the second GET ever shows up in load.
@@ -176,14 +221,41 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val (baseUrl, accessToken, lastSeq) = cacheKey
         // No stored password: deriving is impossible, so a second GET would only repeat the first.
         val decryptor = buildPayloadDecryptor(context, TAG) ?: return null
-        val derived = derivingScope.async {
+        val waitMs = (deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val result = awaitWithin(waitMs, detachedScope) {
             derivingFetches.get(cacheKey) {
-                SuperSyncBackgroundProvider(decryptor).fetchQuick(baseUrl, accessToken, lastSeq)
+                SuperSyncBackgroundProvider(decryptor).fetchQuick(
+                    baseUrl, accessToken, lastSeq,
+                    repeatState = RepeatReminderCache.getState(context),
+                )
             }
         }
-        val waitMs = deadlineMs - SystemClock.elapsedRealtime()
-        val result = withTimeoutOrNull(waitMs.coerceAtLeast(0L)) { derived.await() }
-        if (result == null) Log.d(TAG, "No derived-key result by the alarm deadline, failing open")
+        if (result == null) Log.d(TAG, "No derived-key result by the alarm deadline, using the cached-key result")
         return result
     }
 }
+
+/**
+ * Waits at most [budgetMs] for [block], which runs in [scope] so blocking work
+ * that ignores cancellation (system DNS) cannot hold the caller past budget.
+ * Returns null on timeout; the work keeps running in [scope]. Failures from
+ * [block] are rethrown.
+ */
+internal suspend fun <T> awaitWithin(
+    budgetMs: Long,
+    scope: CoroutineScope,
+    block: suspend () -> T,
+): T? {
+    val work = scope.async { block() }
+    return withTimeoutOrNull(budgetMs) { work.await() }
+}
+
+/**
+ * A task's own reminder is pointless while its timer runs (#6823). Deadline and
+ * due-date reminders still ring, as before.
+ */
+internal fun isReminderForTrackedTask(
+    reminderType: String,
+    relatedId: String,
+    trackedTaskId: String?,
+): Boolean = reminderType == "TASK" && trackedTaskId != null && trackedTaskId == relatedId

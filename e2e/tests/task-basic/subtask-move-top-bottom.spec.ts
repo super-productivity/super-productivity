@@ -2,7 +2,7 @@ import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { WorkViewPage } from '../../pages/work-view.page';
 import { TaskPage } from '../../pages/task.page';
-import { flushPendingWrites } from '../../utils/waits';
+import { flushPendingWrites, waitForMenuSettled } from '../../utils/waits';
 
 // Move to top/bottom for subtasks via keyboard and context menu (#9460, #6650),
 // and via context menu for top-level tasks in the project backlog.
@@ -26,12 +26,14 @@ const seedParentWithSubTasks = async (
   return { parent, subTasks };
 };
 
-// Move to top/bottom live in the context menu's "Reorder" submenu.
+// Move to top/bottom live in the context menu's "More" submenu.
 const clickReorderItem = async (page: Page, name: RegExp): Promise<void> => {
   const panels = page.locator('.mat-mdc-menu-panel');
   await expect(panels).toHaveCount(1);
-  await panels.getByRole('menuitem', { name: /reorder/i }).click();
+  await waitForMenuSettled(page);
+  await panels.getByRole('menuitem', { name: /^more$/i }).click();
   await expect(panels).toHaveCount(2);
+  await waitForMenuSettled(page);
   await panels.last().getByRole('menuitem', { name }).click();
 };
 
@@ -62,7 +64,7 @@ test.describe('Subtask move to top/bottom', () => {
   });
 
   for (const isDone of [false, true]) {
-    test(`moves ${isDone ? 'completed' : 'unfinished'} detail-panel subtask to top of siblings via keyboard`, async ({
+    test(`moves ${isDone ? 'completed' : 'unfinished'} detail-panel subtask to top and bottom of siblings via keyboard`, async ({
       page,
       workViewPage,
       taskPage,
@@ -89,10 +91,9 @@ test.describe('Subtask move to top/bottom', () => {
           page.evaluate(() => !!document.activeElement?.closest('task-detail-panel')),
         )
         .toBe(true);
-      await panel
-        .locator('mat-expansion-panel-header')
-        .filter({ hasText: 'Subtasks' })
-        .click();
+      const toggle = panel.locator('.subtasks-toggle');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click();
       if (isDone) {
         await panel.locator('.expand-tasks-btn').click();
       }
@@ -113,6 +114,12 @@ test.describe('Subtask move to top/bottom', () => {
         /Sub B/,
       ]);
       await expect(subC).toBeFocused();
+      await page.keyboard.press('Control+Alt+ArrowDown');
+      await expect(panelSubTasks.locator('task-title')).toHaveText([
+        /Sub A/,
+        /Sub B/,
+        /Sub C/,
+      ]);
     });
   }
 

@@ -52,8 +52,12 @@ const clamp = (s: string, maxLen: number): { value: string; isCut: boolean } =>
 const findHeader = (rows: string[][]): number =>
   rows.findIndex((r) => r.includes('List Name') && r.includes('Title'));
 
+/**
+ * A task with a duration ends at `Due Date`; for all-day tasks over several days
+ * that is even the day after the last one. SP plans the start, so read it first.
+ */
 const parseDue = (row: Row): { dueDay: string | null; dueWithTime: number | null } => {
-  const ms = parseInstant(row('Due Date')) ?? parseInstant(row('Start Date'));
+  const ms = parseInstant(row('Start Date')) ?? parseInstant(row('Due Date'));
   if (ms === null) {
     return { dueDay: null, dueWithTime: null };
   }

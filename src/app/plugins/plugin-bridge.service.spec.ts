@@ -9,7 +9,7 @@ import { PluginShortcutCfg } from '@super-productivity/plugin-api';
 import { selectAllSimpleCounters } from '../features/simple-counter/store/simple-counter.reducer';
 import {
   updateSimpleCounter,
-  upsertSimpleCounter,
+  addSimpleCounter,
 } from '../features/simple-counter/store/simple-counter.actions';
 import {
   SimpleCounter,
@@ -187,7 +187,7 @@ describe('PluginBridgeService - Counter Methods', () => {
       // Assert
       expect(dispatchSpy).toHaveBeenCalledTimes(1);
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
-      expect(dispatchedAction.type).toBe(upsertSimpleCounter.type);
+      expect(dispatchedAction.type).toBe(addSimpleCounter.type);
 
       const counter = dispatchedAction.simpleCounter;
       expect(counter.id).toBe(counterId);
@@ -256,7 +256,7 @@ describe('PluginBridgeService - Counter Methods', () => {
       expect(newValue).toBe(5);
       expect(dispatchSpy).toHaveBeenCalled();
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
-      expect(dispatchedAction.type).toBe(upsertSimpleCounter.type);
+      expect(dispatchedAction.type).toBe(addSimpleCounter.type);
     });
 
     it('should throw error for non-positive increment', async () => {

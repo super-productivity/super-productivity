@@ -11,6 +11,8 @@ import { DoneToggleComponent } from './done-toggle.component';
       [isDone]="isDone()"
       [isWontDo]="isWontDo()"
       [isMultiSelectAware]="isMultiSelectAware()"
+      [isCurrent]="isCurrent()"
+      [isPlayToggle]="isPlayToggle()"
       (toggled)="toggledCount = toggledCount + 1"
     ></done-toggle>
   `,
@@ -19,6 +21,8 @@ class HostComponent {
   readonly isMultiSelectAware = signal(false);
   readonly isDone = signal(false);
   readonly isWontDo = signal(false);
+  readonly isCurrent = signal(false);
+  readonly isPlayToggle = signal(false);
   toggledCount = 0;
 }
 
@@ -96,6 +100,53 @@ describe('DoneToggleComponent', () => {
     expect(stopped).not.toHaveBeenCalled();
   });
 
+  // #10122: on touch the task row draws the toggle as the start/pause control
+  // of time tracking and routes `toggled` to it; swiping right marks the task
+  // done. The row's routing is covered by e2e/tests/mobile/done-toggle-play-touch-10122.spec.ts.
+  describe('play toggle', () => {
+    const setup = (
+      opts: { isPlayToggle: boolean; isCurrent?: boolean } = { isPlayToggle: true },
+    ): { host: HostComponent; el: HTMLElement } => {
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.componentInstance.isPlayToggle.set(opts.isPlayToggle);
+      fixture.componentInstance.isCurrent.set(!!opts.isCurrent);
+      fixture.detectChanges();
+      return {
+        host: fixture.componentInstance,
+        el: fixture.nativeElement.querySelector('done-toggle') as HTMLElement,
+      };
+    };
+
+    it('is a button, not a checkbox', () => {
+      const { el } = setup();
+      expect(el.getAttribute('role')).toBe('button');
+      expect(el.hasAttribute('aria-checked')).toBe(false);
+    });
+
+    it('stays a checkbox that toggles done when off', () => {
+      const { host, el } = setup({ isPlayToggle: false });
+      expect(el.getAttribute('role')).toBe('checkbox');
+      expect(el.getAttribute('aria-checked')).toBe('false');
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(host.toggledCount).toBe(1);
+      expect(el.querySelector('.play-indicator')).toBeNull();
+    });
+
+    it('draws a muted play triangle on a task that is not tracking', () => {
+      const { el } = setup();
+      const triangle = el.querySelector('.play-indicator');
+      expect(triangle).not.toBeNull();
+      expect(triangle?.classList).toContain('play-indicator--idle');
+    });
+
+    it('keeps the accent triangle of the current task', () => {
+      const { el } = setup({ isPlayToggle: true, isCurrent: true });
+      const triangle = el.querySelector('.play-indicator');
+      expect(triangle).not.toBeNull();
+      expect(triangle?.classList).not.toContain('play-indicator--idle');
+    });
+  });
+
   describe('haptic feedback', () => {
     const win = window as { SUPAndroid?: unknown };
     let original: unknown;
@@ -112,13 +163,19 @@ describe('DoneToggleComponent', () => {
     });
 
     const setup = (
-      opts: { isTouch: boolean; isDone?: boolean; isMultiSelectAware?: boolean } = {
+      opts: {
+        isTouch: boolean;
+        isDone?: boolean;
+        isMultiSelectAware?: boolean;
+        isPlayToggle?: boolean;
+      } = {
         isTouch: true,
       },
     ): { host: HostComponent; el: HTMLElement } => {
       const fixture = TestBed.createComponent(HostComponent);
       fixture.componentInstance.isDone.set(!!opts.isDone);
       fixture.componentInstance.isMultiSelectAware.set(!!opts.isMultiSelectAware);
+      fixture.componentInstance.isPlayToggle.set(!!opts.isPlayToggle);
       fixture.detectChanges();
       const de = fixture.debugElement.query(By.directive(DoneToggleComponent));
       spyOn(de.componentInstance as DoneToggleComponent, 'isTouchActive').and.returnValue(
@@ -143,6 +200,13 @@ describe('DoneToggleComponent', () => {
       click(el);
       expect(haptic).not.toHaveBeenCalled();
       expect(host.toggledCount).toBe(1);
+    });
+
+    it('stays silent for a tap that starts or pauses tracking', () => {
+      const { host, el } = setup({ isTouch: true, isPlayToggle: true });
+      click(el);
+      expect(host.toggledCount).toBe(1);
+      expect(haptic).not.toHaveBeenCalled();
     });
 
     it('stays silent for a mouse click', () => {

@@ -11,7 +11,6 @@ import { TaskService } from '../../tasks/task.service';
 import { IssueProviderService } from '../issue-provider.service';
 import { IssueSyncAdapterRegistryService } from './issue-sync-adapter-registry.service';
 import { IssueSyncAdapterResolverService } from './issue-sync-adapter-resolver.service';
-import { CaldavSyncAdapterService } from '../providers/caldav/caldav-sync-adapter.service';
 import { PlainspaceSyncAdapterService } from '../providers/plainspace/plainspace-sync-adapter.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -144,14 +143,6 @@ describe('IssueTwoWaySyncEffects', () => {
     ]);
     snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
 
-    const caldavSpy = jasmine.createSpyObj('CaldavSyncAdapterService', [
-      'getFieldMappings',
-      'getSyncConfig',
-      'fetchIssue',
-      'pushChanges',
-      'extractSyncValues',
-    ]);
-
     const plainspaceSpy = jasmine.createSpyObj('PlainspaceSyncAdapterService', [
       'getFieldMappings',
       'getSyncConfig',
@@ -184,7 +175,6 @@ describe('IssueTwoWaySyncEffects', () => {
         },
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: IssueProviderService, useValue: issueProviderServiceSpy },
-        { provide: CaldavSyncAdapterService, useValue: caldavSpy },
         { provide: PlainspaceSyncAdapterService, useValue: plainspaceSpy },
         { provide: SnackService, useValue: snackServiceSpy },
         {
@@ -2582,9 +2572,11 @@ describe('IssueTwoWaySyncEffects', () => {
             issue['etag_hash'] as number,
         });
         adapterRegistry.register('CALDAV', caldavAdapter);
+        // the migrated CalDAV provider: createOnServer became isAutoCreateIssues
         const provider = createMockIssueProvider({
           defaultProjectId: 'project-1',
-          twoWaySync,
+          pluginId: 'caldav-issue-provider',
+          pluginConfig: { isAutoCreateIssues: !!twoWaySync?.['createOnServer'] },
         } as Partial<IssueProvider>);
         store.overrideSelector(selectEnabledIssueProviders, [provider]);
         store.refreshState();
@@ -3332,7 +3324,8 @@ describe('IssueTwoWaySyncEffects', () => {
         const caldav = createMockIssueProvider({
           issueProviderKey: 'CALDAV',
           defaultProjectId: 'project-1',
-          twoWaySync: { createOnServer: true },
+          pluginId: 'caldav-issue-provider',
+          pluginConfig: { isAutoCreateIssues: true },
         } as Partial<IssueProvider>);
         store.overrideSelector(selectEnabledIssueProviders, [caldav]);
         store.refreshState();

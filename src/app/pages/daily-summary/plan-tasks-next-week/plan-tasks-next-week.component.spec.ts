@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { PlanTasksNextWeekComponent } from './plan-tasks-next-week.component';
 import { selectOpenWeekTasks } from './open-week-tasks.selector';
 import { DateService } from '../../../core/date/date.service';
@@ -19,8 +19,9 @@ describe('PlanTasksNextWeekComponent', () => {
     plannerService = jasmine.createSpyObj('PlannerService', ['getDays$']);
     plannerService.getDays$.and.returnValue(of([]));
     TestBed.configureTestingModule({
-      imports: [PlanTasksNextWeekComponent, TranslateModule.forRoot()],
+      imports: [PlanTasksNextWeekComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [{ selector: selectOpenWeekTasks, value: [task('a'), task('b')] }],
         }),

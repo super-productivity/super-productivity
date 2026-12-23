@@ -62,7 +62,6 @@ describe('createFullStateOpTypeHelpers', () => {
       entityId: 'entity-1',
       localOps: [hostOp],
       remoteOps: [hostOp],
-      suggestedResolution: 'manual',
     };
     const result: ConflictResult<HostOperation> = {
       nonConflicting: [hostOp],

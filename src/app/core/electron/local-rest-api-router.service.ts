@@ -3,8 +3,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { ProjectService } from '../../features/project/project.service';
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
-import { TagService } from '../../features/tag/tag.service';
 import { DataInitStateService } from '../data-init/data-init-state.service';
 import { LOCAL_REST_API_FEATURE_ROUTES } from './local-rest-api-feature-routes';
 import { createErrorResponse, createSuccessResponse } from './local-rest-api-response';
@@ -28,15 +26,14 @@ const getQueryParam = (
  * data has loaded, asks the routes in order, and turns an unanswered request
  * into a 404 and a thrown error into a 500.
  *
- * GET /projects and GET /tags are the exception: they are still served here,
- * which is what the two grandfathered features/ imports above are for.
+ * GET /projects is the exception: it is still served here, which is what the
+ * grandfathered features/ import above is for.
  */
 @Injectable({
   providedIn: 'root',
 })
 export class LocalRestApiRouterService {
   private readonly _projectService = inject(ProjectService);
-  private readonly _tagService = inject(TagService);
   private readonly _featureRoutes = inject(LOCAL_REST_API_FEATURE_ROUTES);
   // The main process only knows the renderer has booted, which happens before
   // the data is loaded — answering then would serve an empty task list as if it
@@ -89,13 +86,9 @@ export class LocalRestApiRouterService {
       );
     }
 
-    // Served here until projects and tags get route providers of their own.
+    // Served here until projects get a route provider of their own.
     if (method === 'GET' && path === '/projects') {
       return this._handleListProjects(requestId, query);
-    }
-
-    if (method === 'GET' && path === '/tags') {
-      return this._handleListTags(requestId, query);
     }
 
     for (const routes of this._featureRoutes) {
@@ -122,21 +115,5 @@ export class LocalRestApiRouterService {
     }
 
     return createSuccessResponse(requestId, 200, projects);
-  }
-
-  private async _handleListTags(
-    requestId: string,
-    query: Record<string, string | string[]>,
-  ): Promise<LocalRestApiResponsePayload> {
-    const queryText = getQueryParam(query, 'query');
-
-    let tags = await firstValueFrom(this._tagService.tags$);
-
-    if (queryText) {
-      const lowerQuery = queryText.toLowerCase();
-      tags = tags.filter((t) => t.title.toLowerCase().includes(lowerQuery));
-    }
-
-    return createSuccessResponse(requestId, 200, tags);
   }
 }

@@ -85,6 +85,19 @@
   overflow: visible; // allow overlay controls to stick out on the left edge
   pointer-events: none; // Disable interactions when closed or closing
 
+  // The detail rows are flat (no card background of their own), so over a
+  // background image the panel needs a surface to stay readable (#12655).
+  // Same milkglass as the side nav.
+  :host-context(.hasBgImage) & {
+    background: var(--c-light-50);
+    backdrop-filter: blur(20px);
+  }
+
+  :host-context(.isDarkTheme.hasBgImage) & {
+    background: var(--c-dark-50);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+
   @include mq(sm, max) {
     // NOTE: prevents overlapping with nav when open. Combined with the half-row
     // cap above rather than replacing it: on its own, 500px is *looser* than

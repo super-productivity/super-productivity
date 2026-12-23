@@ -396,13 +396,15 @@ describe('PollToBacklogEffects', () => {
         defaultProjectId: 'project-2',
         isAutoAddToBacklog: true,
         pollingMode: 'always',
-        pollIntervalMinutes: 2,
+        pluginId: 'caldav-issue-provider',
+        pluginConfig: { pollIntervalMinutes: 2 },
       } as Partial<IssueProvider>);
-      // The real CalDAV service only knows the interval from the provider it is
+      // The CalDAV plugin only knows the interval from the provider it is
       // given; without one it falls back to 10 minutes.
       issueServiceSpy.getPollInterval.and.callFake((_key, p) => {
-        const minutes = (p as { pollIntervalMinutes?: number } | undefined)
-          ?.pollIntervalMinutes;
+        const minutes = (
+          p as { pluginConfig?: { pollIntervalMinutes?: number } } | undefined
+        )?.pluginConfig?.pollIntervalMinutes;
         return minutes ? minutes * 60 * 1000 : 10 * 60 * 1000;
       });
       store.overrideSelector(selectEnabledIssueProviders, [provider]);
@@ -452,6 +454,28 @@ describe('PollToBacklogEffects', () => {
       ).toHaveBeenCalledTimes(1);
 
       sub.unsubscribe();
+      discardPeriodicTasks();
+    }));
+
+    it('should poll a local Jira provider while offline', fakeAsync(() => {
+      const provider = createMockIssueProvider({
+        id: 'jira-1',
+        host: 'http://192.168.1.10',
+        altPublicLinkHost: 'https://jira.example.com',
+        pollingMode: 'always',
+      });
+      store.overrideSelector(selectEnabledIssueProviders, [provider]);
+      store.refreshState();
+      actions$ = new Subject<any>().asObservable();
+      isOnline$.next(false);
+
+      const subscription = effects.pollNewIssuesToBacklogAlways$.subscribe();
+      tick(10001);
+
+      expect(
+        issueServiceSpy.checkAndImportNewIssuesToBacklogForProject,
+      ).toHaveBeenCalledOnceWith(JIRA_TYPE, 'jira-1', true);
+      subscription.unsubscribe();
       discardPeriodicTasks();
     }));
 

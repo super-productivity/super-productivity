@@ -6,6 +6,8 @@ import {
   OnInit,
   inject,
   Input,
+  input,
+  output,
   viewChild,
 } from '@angular/core';
 import { WorkContextType } from '../../features/work-context/work-context.model';
@@ -35,6 +37,7 @@ import {
 import { SectionService } from '../../features/section/section.service';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
+import { MatDivider } from '@angular/material/divider';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { INBOX_PROJECT } from '../../features/project/project.const';
@@ -47,11 +50,12 @@ import { TaskWithSubTasks } from '../../features/tasks/task.model';
 import { firstValueFrom, Observable, of } from 'rxjs';
 import { AsyncPipe } from '@angular/common';
 import { DateService } from '../../core/date/date.service';
-import { openWorkContextSettingsDialog } from '../../features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
+import { openWorkContextSettingsWithErrorHandling } from '../../features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
 import { Log } from '../../core/log';
 import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
 import { selectIsProjectSharedOnPlainspace } from '../../features/issue/store/issue-provider.selectors';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
 
 @Component({
   selector: 'work-context-menu',
@@ -63,6 +67,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
     MatMenu,
     MatMenuContent,
     MatMenuItem,
+    MatDivider,
     TranslatePipe,
     MatIcon,
     AsyncPipe,
@@ -86,9 +91,14 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
   private _store = inject(Store);
   private _dateService = inject(DateService);
   private _plainspaceShareService = inject(PlainspaceShareService);
+  private _appearanceService = inject(WorkContextAppearanceService);
 
   /** For a trigger: `[matMenuTriggerFor]="workContextMenu.menu()"`. */
   readonly menu = viewChild.required(MatMenu);
+
+  /** The title bar's filter/group/sort button, where it has no room for it. */
+  readonly hasFilterItem = input(false);
+  readonly filterItemClick = output<void>();
 
   // TODO: Skipped for migration because:
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
@@ -543,28 +553,22 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
     this._snackService.open(T.GLOBAL_SNACK.UNPLANNED_TODAY_TASKS);
   }
 
-  async openSettings(): Promise<void> {
-    try {
-      const entity = this.isForProject
-        ? await firstValueFrom(this._projectService.getByIdOnce$(this.contextId))
-        : await firstValueFrom(
-            this._tagService.getTagById$(this.contextId).pipe(first()),
-          );
-      if (!entity) {
-        throw new Error(`Unable to find work context ${this.contextId}`);
-      }
+  async openAppearance(): Promise<void> {
+    await this._appearanceService.open({
+      contextId: this.contextId,
+      isProject: this.isForProject,
+    });
+  }
 
-      await openWorkContextSettingsDialog(this._matDialog, {
-        isProject: this.isForProject,
-        entity,
-      });
-    } catch (err) {
-      this._snackService.open({
-        msg: T.GLOBAL_SNACK.OPEN_SETTINGS_ERROR,
-        type: 'ERROR',
-      });
-      Log.err(err);
-    }
+  async openSettings(): Promise<void> {
+    await openWorkContextSettingsWithErrorHandling(this._matDialog, this._snackService, {
+      contextId: this.contextId,
+      isProject: this.isForProject,
+      loadEntity: () =>
+        this.isForProject
+          ? firstValueFrom(this._projectService.getByIdOnce$(this.contextId))
+          : firstValueFrom(this._tagService.getTagById$(this.contextId).pipe(first())),
+    });
   }
 
   private _setShareSupport(support: ShareSupport): void {

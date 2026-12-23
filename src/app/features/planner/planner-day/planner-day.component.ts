@@ -22,8 +22,10 @@ import { millisecondsDiffToRemindOption } from '../../tasks/util/remind-option-t
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
 import { TaskService } from '../../tasks/task.service';
+import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { DateService } from '../../../core/date/date.service';
+import { combineDateAndTime } from '../../../util/combine-date-and-time';
 import { DialogScheduleTaskComponent } from '../dialog-schedule-task/dialog-schedule-task.component';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { MatIcon } from '@angular/material/icon';
@@ -31,7 +33,7 @@ import { PlannerTaskComponent } from '../planner-task/planner-task.component';
 import { PlannerRepeatProjectionComponent } from '../planner-repeat-projection/planner-repeat-projection.component';
 import { PlannerDeadlineTaskComponent } from '../planner-deadline-task/planner-deadline-task.component';
 import { AddTaskInlineComponent } from '../add-task-inline/add-task-inline.component';
-import { NgClass } from '@angular/common';
+import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { PlannerCalendarEventComponent } from '../planner-calendar-event/planner-calendar-event.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { RoundDurationPipe } from '../../../ui/pipes/round-duration.pipe';
@@ -65,6 +67,7 @@ import { PlannerGroupDropService } from '../planner-group-drop.service';
     PlannerDeadlineTaskComponent,
     AddTaskInlineComponent,
     NgClass,
+    NgTemplateOutlet,
     PlannerCalendarEventComponent,
     MsToStringPipe,
     RoundDurationPipe,
@@ -79,6 +82,7 @@ export class PlannerDayComponent {
   private _store = inject(Store);
   private _matDialog = inject(MatDialog);
   private _taskService = inject(TaskService);
+  private _taskSchedulingService = inject(TaskSchedulingService);
   private _dateService = inject(DateService);
   private _layoutService = inject(LayoutService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
@@ -175,6 +179,10 @@ export class PlannerDayComponent {
       this._externalDragService.setCancelNextDrop(false);
       return;
     }
+    // CDK also drops when the system takes the touch over (a call, a gesture).
+    if (ev.event?.type === 'touchcancel') {
+      return;
+    }
 
     const newDay = ev.container.data;
     const task = ev.item.data;
@@ -216,6 +224,8 @@ export class PlannerDayComponent {
             }),
           );
         }
+      } else if (task.dueWithTime && this._isReleasedBelowTasks(ev)) {
+        this._rescheduleTask(task, dateStrToUtcDate(newDay));
       } else {
         this._store.dispatch(
           PlannerActions.transferTask({
@@ -244,6 +254,17 @@ export class PlannerDayComponent {
     );
   }
 
+  // Only a drop among the untimed tasks takes a card's time away. A day without a
+  // timed list has free space below them instead, where the card keeps its time.
+  private _isReleasedBelowTasks(ev: CdkDragDrop<string, string, TaskCopy>): boolean {
+    const addBtn = ev.container.element.nativeElement.querySelector('add-task-inline');
+    return (
+      !this.day.scheduledIItems.length &&
+      !!addBtn &&
+      ev.dropPoint.y > addBtn.getBoundingClientRect().top
+    );
+  }
+
   editTaskReminderOrReScheduleIfPossible(task: TaskCopy, newDay?: string): void {
     if (newDay) {
       const newDate = dateStrToUtcDate(newDay);
@@ -262,12 +283,20 @@ export class PlannerDayComponent {
   }
 
   private _rescheduleTask(task: TaskCopy, newDate: Date): void {
-    const taskPlannedAtDate = new Date(task.dueWithTime as number);
-    newDate.setHours(taskPlannedAtDate.getHours(), taskPlannedAtDate.getMinutes(), 0, 0);
+    const dueWithTime = combineDateAndTime(
+      newDate,
+      new Date(task.dueWithTime as number),
+      this._dateService.getStartOfNextDayDiffMs(),
+    ).getTime();
     const selectedReminderCfgId = millisecondsDiffToRemindOption(
       task.dueWithTime as number,
       task.remindAt,
     );
-    this._taskService.scheduleTask(task, newDate.getTime(), selectedReminderCfgId, false);
+    this._taskSchedulingService.scheduleTask(
+      task,
+      dueWithTime,
+      selectedReminderCfgId,
+      false,
+    );
   }
 }

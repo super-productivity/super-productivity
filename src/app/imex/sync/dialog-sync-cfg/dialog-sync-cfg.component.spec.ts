@@ -8,7 +8,7 @@ import {
 import { FormControl, FormGroup } from '@angular/forms';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyModule } from '@ngx-formly/core';
 import { of } from 'rxjs';
 import { DialogSyncCfgComponent } from './dialog-sync-cfg.component';
@@ -89,12 +89,9 @@ describe('DialogSyncCfgComponent', () => {
     } as any);
 
     TestBed.configureTestingModule({
-      imports: [
-        DialogSyncCfgComponent,
-        TranslateModule.forRoot(),
-        FormlyModule.forRoot(),
-      ],
+      imports: [DialogSyncCfgComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncConfigService, useValue: mockSyncConfigService },
@@ -995,6 +992,7 @@ describe('DialogSyncCfgComponent', () => {
       accessToken: 'at',
       refreshToken: 'rt',
       tokenExpiresAt: 1,
+      accountId: 'acc',
     };
     let setComplete: jasmine.Spy;
 
@@ -1040,8 +1038,20 @@ describe('DialogSyncCfgComponent', () => {
 
       await component.save();
 
-      expect(setComplete).toHaveBeenCalled();
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ accountId: 'acc' }),
+      );
       expect(mockProviderManager.notifyProviderTargetChanged).not.toHaveBeenCalled();
+    });
+
+    it('drops the account with the tokens when the app registration changes', async () => {
+      arrangeOneDrive({ ...storedCfg, clientId: 'other' });
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ refreshToken: '', accountId: undefined }),
+      );
     });
   });
 

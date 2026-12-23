@@ -1,3 +1,4 @@
+import { provideTranslateService } from '@ngx-translate/core';
 import { TestBed } from '@angular/core/testing';
 import { CapacitorNotificationService } from './capacitor-notification.service';
 import { CapacitorPlatformService } from './capacitor-platform.service';
@@ -32,6 +33,7 @@ describe('CapacitorNotificationService', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        provideTranslateService(),
         CapacitorNotificationService,
         { provide: CapacitorPlatformService, useValue: platformServiceSpy },
       ],
@@ -59,6 +61,7 @@ describe('CapacitorNotificationService', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           CapacitorNotificationService,
           { provide: CapacitorPlatformService, useValue: nativeServiceSpy },
         ],

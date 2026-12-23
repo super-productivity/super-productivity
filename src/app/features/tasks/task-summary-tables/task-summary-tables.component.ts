@@ -23,6 +23,8 @@ import {
   ProjectWithTasks,
 } from './map-to-project-with-tasks.util';
 import { DateService } from 'src/app/core/date/date.service';
+import { getDbDateStr } from '../../../util/get-db-date-str';
+import { parseDbDateStr } from '../../../util/parse-db-date-str';
 import { MatIcon } from '@angular/material/icon';
 import { TaskSummaryTableComponent } from '../task-summary-table/task-summary-table.component';
 import { MatButton } from '@angular/material/button';
@@ -33,9 +35,10 @@ import {
   MatMenuTrigger,
 } from '@angular/material/menu';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
-import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
+import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 @Component({
   selector: 'task-summary-tables',
@@ -53,7 +56,7 @@ import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.compon
     AsyncPipe,
     NgTemplateOutlet,
     CollapsibleComponent,
-    MsToStringPipe,
+    MsToClockStringPipe,
     TranslatePipe,
   ],
 })
@@ -95,7 +98,11 @@ export class TaskSummaryTablesComponent {
     // NOTE: the order is like the ones in the menu
     const mappedProjects = allProjects
       .filter((project) => this.projectIds().includes(project.id))
-      .map((project) => this._mapToProjectWithTasks(project));
+      .map((project) =>
+        this._mapToProjectWithTasks(
+          withProjectDisplayTitle(project, this._translateService),
+        ),
+      );
 
     if (this.flatTasks().find((task) => !task.projectId)) {
       const noProjectProject: ProjectWithTasks = this._mapToProjectWithTasks({
@@ -121,13 +128,14 @@ export class TaskSummaryTablesComponent {
   }
 
   showExportModal(projectId?: string | null): void {
+    const day = parseDbDateStr(this.dayStr());
     this._matDialog.open(DialogWorklogExportComponent, {
       restoreFocus: true,
       panelClass: 'big',
       data: {
         projectId,
-        rangeStart: new Date().setHours(0, 0, 0, 0),
-        rangeEnd: new Date().setHours(23, 59, 59),
+        rangeStart: new Date(day).setHours(0, 0, 0, 0),
+        rangeEnd: new Date(day).setHours(23, 59, 59),
       },
     });
   }
@@ -153,9 +161,10 @@ export class TaskSummaryTablesComponent {
   ): ProjectWithTasks {
     let yesterdayStr: string | undefined;
     if (this.isShowYesterday() && this.isForToday()) {
-      const t = new Date();
-      t.setDate(t.getDate() - 1);
-      yesterdayStr = this._dateService.todayStr(t);
+      // Counted back from the summary's day, which can differ from the calendar day.
+      const yesterday = parseDbDateStr(this.dayStr());
+      yesterday.setDate(yesterday.getDate() - 1);
+      yesterdayStr = getDbDateStr(yesterday);
     }
 
     return mapToProjectWithTasks(project, this.flatTasks(), this.dayStr(), yesterdayStr);

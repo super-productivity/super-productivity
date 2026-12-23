@@ -39,13 +39,13 @@ import { FieldMapping, FieldSyncConfig, IssueSyncPushError } from './issue-sync.
 import { computePendingLocalChanges } from './compute-field-pull';
 import { IssueSyncFailure, IssueSyncStateService } from './issue-sync-state.service';
 import { IssueSyncAdapter } from './issue-sync-adapter.interface';
-import { IssueProvider, IssueProviderCaldav, IssueProviderKey } from '../issue.model';
+import { IssueProvider, IssueProviderKey } from '../issue.model';
 import { PLAINSPACE_TYPE } from '../issue.const';
 import { IssueLog } from '../../../core/log';
 import { HttpErrorResponse } from '@angular/common/http';
-import { CaldavSyncAdapterService } from '../providers/caldav/caldav-sync-adapter.service';
 import { PlainspaceSyncAdapterService } from '../providers/plainspace/plainspace-sync-adapter.service';
 import { SnackService } from '../../../core/snack/snack.service';
+import { DateService } from '../../../core/date/date.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import {
   DeletedTaskIssueSidecarService,
@@ -175,6 +175,7 @@ export class IssueTwoWaySyncEffects {
   private readonly _adapterRegistry = inject(IssueSyncAdapterRegistryService);
   private readonly _snackService = inject(SnackService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
+  private readonly _dateService = inject(DateService);
   private readonly _deletedTaskIssueSidecar = inject(DeletedTaskIssueSidecarService);
   private readonly _pendingRemoteIssueDelete = inject(PendingRemoteIssueDeleteService);
   private readonly _deletedTagTitlesSidecar = inject(DeletedTagTitlesSidecarService);
@@ -187,8 +188,6 @@ export class IssueTwoWaySyncEffects {
   private static readonly _MAX_SYNC_ORIGINATED_IDS = 1000;
 
   constructor() {
-    const caldavAdapter = inject(CaldavSyncAdapterService);
-    this._adapterRegistry.register('CALDAV', caldavAdapter);
     const plainspaceAdapter = inject(PlainspaceSyncAdapterService);
     this._adapterRegistry.register('PLAINSPACE', plainspaceAdapter);
   }
@@ -723,6 +722,7 @@ export class IssueTwoWaySyncEffects {
       'combine',
       false,
       this._dateTimeFormatService.dateInputLocale(),
+      this._dateService.todayStr(),
     );
     return { title: r?.taskChanges.title ?? task.title, projectId: r?.projectId };
   }
@@ -823,13 +823,10 @@ export class IssueTwoWaySyncEffects {
       const ps = provider as { spaceId?: string | null; token?: string | null };
       return !!ps.spaceId && !!ps.token;
     }
-    // CalDAV writes to the user's real calendar, so it needs its own opt-in.
-    // Repeat instances stay local: each one would otherwise add a VTODO.
-    if (provider.issueProviderKey === 'CALDAV') {
-      return (
-        !!(provider as IssueProviderCaldav).twoWaySync?.createOnServer &&
-        !task.repeatCfgId
-      );
+    // CalDAV todo lists: repeat instances stay local, each one would otherwise
+    // add a VTODO to the user's calendar. Its opt-in is `isAutoCreateIssues`.
+    if (provider.issueProviderKey === 'CALDAV' && task.repeatCfgId) {
+      return false;
     }
     // Check for plugin providers (both plugin:* and migrated keys like GITHUB)
     const pluginCfg = (provider as { pluginConfig?: Record<string, unknown> })

@@ -23,6 +23,7 @@ import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isTodayWithOffset } from '../../../util/is-today.util';
 import { getTimeConflictTaskIds } from '../util/get-time-conflict-task-ids';
 import { getEndOfTodayTime, isInLaterTodayWindow } from '../util/later-today-window';
+import { getNestTarget } from '../../../util/nested-task';
 import {
   getLogicalTodayStartMs,
   isTaskDeadlineMissedUnplanned,
@@ -80,21 +81,18 @@ export const flattenTasks = (tasksIN: TaskWithSubTasks[]): TaskWithSubTasks[] =>
 const { selectEntities, selectAll } = taskAdapter.getSelectors();
 export const selectTaskFeatureState = createFeatureSelector<TaskState>(TASK_FEATURE_NAME);
 export const selectTaskEntities = createSelector(selectTaskFeatureState, selectEntities);
-export const selectTaskEntitiesInActiveProjects = createSelector(
-  selectTaskEntities,
-  selectArchivedProjectIds,
-  (entities, archivedIds): Record<string, Task | undefined> =>
-    archivedIds.size === 0
-      ? entities
-      : Object.fromEntries(
-          Object.entries(entities).filter(
-            ([, t]) => !t || !t.projectId || !archivedIds.has(t.projectId),
-          ),
-        ),
-);
 export const selectCurrentTaskId = createSelector(
   selectTaskFeatureState,
   (state) => state.currentTaskId,
+);
+/** Middle task the tracked task shows under, or null when it shows flat. */
+export const selectCurrentTaskNestTargetId = createSelector(
+  selectCurrentTaskId,
+  selectTaskEntities,
+  (currentTaskId, entities): string | null => {
+    const task = currentTaskId ? entities[currentTaskId] : undefined;
+    return task ? getNestTarget(task, entities) : null;
+  },
 );
 export const selectIsTaskDataLoaded = createSelector(
   selectTaskFeatureState,
@@ -192,7 +190,11 @@ export interface SchedulingSnapshot {
   readonly deadlineDay: string | null;
   readonly deadlineWithTime: number | null;
   readonly parentId: string | null;
+  // Display-only third level (util/nested-task.ts); the tracked-task rules follow it.
+  readonly nestedUnderId: string | null;
   readonly subTaskIds: string[];
+  // Regular-tag membership (selectActiveWorkContext); TODAY_TAG is virtual.
+  readonly tagIds: string[];
 }
 
 export interface SnapshotStructureEntry {
@@ -212,7 +214,9 @@ const _schedulingSnapEqual = (a: SchedulingSnapshot, b: SchedulingSnapshot): boo
   a.deadlineDay === b.deadlineDay &&
   a.deadlineWithTime === b.deadlineWithTime &&
   a.parentId === b.parentId &&
-  fastArrayCompare(a.subTaskIds, b.subTaskIds);
+  a.nestedUnderId === b.nestedUnderId &&
+  fastArrayCompare(a.subTaskIds, b.subTaskIds) &&
+  fastArrayCompare(a.tagIds, b.tagIds);
 
 // Builds a scheduling snapshot from an ordered task array. A per-id cache keyed
 // on the task entity ref lets an unchanged task reuse its exact previous `snap`
@@ -248,7 +252,9 @@ const createSchedulingSnapshotProjector = (): ((
           deadlineDay: task.deadlineDay ?? null,
           deadlineWithTime: task.deadlineWithTime ?? null,
           parentId: task.parentId ?? null,
+          nestedUnderId: task.nestedUnderId ?? null,
           subTaskIds: task.subTaskIds,
+          tagIds: task.tagIds,
         };
         snap = cached && _schedulingSnapEqual(cached.snap, built) ? cached.snap : built;
         cache.set(task.id, { taskRef: task, snap });
@@ -557,56 +563,58 @@ const selectOverdueTaskIdsForToday = createSelector(
   },
 );
 
-const _overdueTasksForTodayMapper = createStableTaskIdMapper();
-const selectOverdueTasksForToday = createSelector(
+// Chronological sort key for the overdue list: dueWithTime takes priority over
+// dueDay (start of that day); unplanned missed-deadline tasks sort by their
+// deadline the same way. Pre-computed so the comparator stays allocation-free.
+const _overdueSortKey = (snap: SchedulingSnapshot): number => {
+  const isPlanned = !!(snap.dueWithTime || snap.dueDay);
+  const sortWithTime = isPlanned ? snap.dueWithTime : snap.deadlineWithTime;
+  const sortDay = isPlanned ? snap.dueDay : snap.deadlineDay;
+  if (sortWithTime) {
+    return sortWithTime;
+  }
+  if (!sortDay) {
+    return 0;
+  }
+  // Use dateStrToUtcDate to avoid timezone issues.
+  const startOfDueDay = dateStrToUtcDate(sortDay);
+  startOfDueDay.setHours(0, 0, 0, 0);
+  const startOfDueDayMs = startOfDueDay.getTime();
+  // A calendar-invalid dueDay (e.g. 2024-02-30 passes the lexical isDBDateStr
+  // guard in selectOverdueTasks) parses to NaN, which would poison the sort
+  // comparator; pin such tasks to the front instead.
+  return Number.isNaN(startOfDueDayMs) ? 0 : startOfDueDayMs;
+};
+
+// Filter + order read only scheduling fields, so they are decided on the
+// snapshot (skipped on a timeSpent tick) and re-mapped to live entities below.
+// Only top-level tasks, or subtasks whose parent is not overdue (no duplicates).
+const selectOverdueStructure = createSelector(
   selectOverdueTaskIdsForToday,
-  selectTaskEntities,
-  _overdueTasksForTodayMapper,
+  selectTaskSchedulingSnapshotRecord,
+  (ids, snapById): SnapshotStructureEntry[] => {
+    const overdueIdSet = new Set(ids);
+    return ids
+      .map((id) => snapById[id])
+      .filter(
+        (snap) => (!snap.parentId || !overdueIdSet.has(snap.parentId)) && !snap.isDone,
+      )
+      .map((snap) => ({
+        entry: { id: snap.id, subTaskIds: snap.subTaskIds },
+        sortKey: _overdueSortKey(snap),
+      }))
+      .sort((a, b) => a.sortKey - b.sortKey)
+      .map((w) => w.entry);
+  },
 );
 
 // Note: With the virtual TODAY_TAG architecture, overdue tasks (dueDay < today)
 // can never be on today's list (dueDay === today), so we don't filter by TODAY_TAG.taskIds.
-// We only filter out subtasks whose parent is also overdue (to avoid duplicates).
+const _overdueWithSubTasksMapper = createStableWithSubTasksMapper();
 export const selectOverdueTasksWithSubTasks = createSelector(
-  selectOverdueTasksForToday,
-  selectTaskFeatureState,
-  (overdueTasks, taskState): TaskWithSubTasks[] => {
-    const overdueIdSet = new Set(overdueTasks.map((task) => task.id));
-    return overdueTasks
-      .filter(
-        (task) =>
-          // Only show top-level tasks, or subtasks whose parent is not overdue
-          (!task.parentId || !overdueIdSet.has(task.parentId)) && !task.isDone,
-      )
-      .map((task) => {
-        // Pre-compute a chronological sort key so the comparator stays allocation-free
-        // (parsing dueDay inside .sort() costs O(n log n) Date objects).
-        // dueWithTime takes priority over dueDay; dueDay counts as start of that day.
-        // Unplanned missed-deadline tasks sort by their deadline the same way.
-        // Use dateStrToUtcDate to avoid timezone issues.
-        let sortKey = 0;
-        const isPlanned = !!(task.dueWithTime || task.dueDay);
-        const sortWithTime = isPlanned ? task.dueWithTime : task.deadlineWithTime;
-        const sortDay = isPlanned ? task.dueDay : task.deadlineDay;
-        if (sortWithTime) {
-          sortKey = sortWithTime;
-        } else if (sortDay) {
-          const startOfDueDay = dateStrToUtcDate(sortDay);
-          startOfDueDay.setHours(0, 0, 0, 0);
-          const startOfDueDayMs = startOfDueDay.getTime();
-          // A calendar-invalid dueDay (e.g. 2024-02-30 passes the lexical isDBDateStr
-          // guard in selectOverdueTasks) parses to NaN, which would poison the sort
-          // comparator; pin such tasks to the front instead.
-          sortKey = Number.isNaN(startOfDueDayMs) ? 0 : startOfDueDayMs;
-        }
-        return {
-          task: mapSubTasksToTask(task as Task, taskState) as TaskWithSubTasks,
-          sortKey,
-        };
-      })
-      .sort((a, b) => a.sortKey - b.sortKey)
-      .map((t) => t.task);
-  },
+  selectOverdueStructure,
+  selectTaskEntities,
+  _overdueWithSubTasksMapper,
 );
 
 export const selectSelectedTaskId = createSelector(
@@ -657,32 +665,23 @@ export const selectCurrentTaskParentOrCurrent = createSelector(
 // against the current clock (see work-view's laterTodayTasks).
 export const selectLaterTodayStructure = createSelector(
   selectTaskSchedulingSnapshot,
+  selectTaskSchedulingSnapshotRecord,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
   selectCurrentTaskId,
-  (snapshot, todayStr, startOfNextDayDiffMs, currentTaskId): SnapshotStructureEntry[] => {
+  (
+    snapshot,
+    snapById,
+    todayStr,
+    startOfNextDayDiffMs,
+    currentTaskId,
+  ): SnapshotStructureEntry[] => {
     if (!todayStr) {
       return [];
     }
 
     const now = Date.now();
     const todayEndTime = getEndOfTodayTime(todayStr, startOfNextDayDiffMs);
-
-    // The tracked task is current, not upcoming: once you work on an
-    // appointment it belongs in the main list, even if it starts later. The
-    // whole subtree goes with it — a tracked SUBTASK takes its parent out,
-    // since the parent is the entry this panel would render, and a tracked
-    // PARENT takes its subtasks out, or a scheduled one would be left behind
-    // as a top-level entry with no parent context.
-    const trackedParentId =
-      currentTaskId && snapshot.find((s) => s.id === currentTaskId)?.parentId;
-    const isTracked = (snap: SchedulingSnapshot): boolean =>
-      // guard: with nothing tracked both ids are null, which would match every
-      // top-level task on the parentId comparison
-      !!currentTaskId &&
-      (snap.id === currentTaskId ||
-        snap.id === trackedParentId ||
-        snap.parentId === currentTaskId);
 
     // Helper to check if task is "in TODAY" via virtual tag pattern
     // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity)
@@ -692,6 +691,35 @@ export const selectLaterTodayStructure = createSelector(
       }
       return snap.dueDay === todayStr;
     };
+
+    // The tracked task is current, not upcoming: once you work on an
+    // appointment it belongs in the main list, even if it starts later. The
+    // whole subtree goes with it — a tracked SUBTASK takes its parent out,
+    // since the parent is the entry this panel would render, and a tracked
+    // PARENT takes its subtasks out, or a scheduled one would be left behind
+    // as a top-level entry with no parent context. A nest link counts the same
+    // way: a tracked sub-subtask takes its middle task out, and a tracked middle
+    // task its nested children, if the main list shows it (itself or its parent
+    // is in Today). Otherwise they stay here, as when nothing is tracked.
+    const trackedSnap = currentTaskId ? snapById[currentTaskId] : undefined;
+    const trackedParentId = trackedSnap?.parentId;
+    const trackedMiddleId = trackedSnap && getNestTarget(trackedSnap, snapById);
+    const trackedParentSnap = trackedParentId ? snapById[trackedParentId] : undefined;
+    const isTrackedSubTaskListed =
+      !!trackedSnap &&
+      !!trackedParentSnap &&
+      (isInToday(trackedSnap) || isInToday(trackedParentSnap));
+    const isTracked = (snap: SchedulingSnapshot): boolean =>
+      // guard: with nothing tracked both ids are null, which would match every
+      // top-level task on the parentId comparison
+      !!currentTaskId &&
+      (snap.id === currentTaskId ||
+        snap.id === trackedParentId ||
+        snap.parentId === currentTaskId ||
+        snap.id === trackedMiddleId ||
+        (isTrackedSubTaskListed &&
+          !!snap.nestedUnderId &&
+          getNestTarget(snap, snapById) === currentTaskId));
 
     // Helper to check if task is scheduled for later today
     const isScheduledLaterToday = (snap: SchedulingSnapshot): boolean =>
@@ -1035,12 +1063,12 @@ export const selectAllTasksWithDueTimeSorted = createSelector(
 
 // NOTE: selectTimeConflictTaskIds intentionally keeps consuming the PUBLIC
 // selectAllTasksWithDueTimeSorted (LIVE refs) rather than the snapshot decision:
-// getTimeConflictTaskIds → getTimeLeftForTask READS `timeSpent`, so a tracked
-// due-time task's shrinking time-left can genuinely change conflicts each tick.
+// Live task refs let conflict warnings follow remaining duration and the running slot.
 // The live re-map yields a new array (with the tracked task's live ref) only when
 // a due-time member actually changed, so conflicts recompute exactly when needed.
 export const selectTimeConflictTaskIds = createSelector(
   selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
   getTimeConflictTaskIds,
 );
 
@@ -1121,6 +1149,26 @@ export const selectAllRepeatableTaskWithSubTasks = createSelector(
   selectAllTasksWithSubTasks,
   (tasks: TaskWithSubTasks[]) => {
     return tasks.filter((task) => !!task && !!task.repeatCfgId);
+  },
+);
+
+/**
+ * Sorted ids of repeat configs that still have an undone live instance. A
+ * `waitForCompletion` config creates no new copy while one is open.
+ * shortcut: live tasks only; creation also checks archived undone copies, which
+ * are rare (archive holds done tasks) — read the archive if spurious alarms show up.
+ */
+export const selectRepeatCfgIdsWithUndoneInstance = createSelector(
+  selectTaskFeatureState,
+  (state: TaskState): string[] => {
+    const cfgIds = new Set<string>();
+    for (const id of state.ids as string[]) {
+      const task = state.entities[id];
+      if (task?.repeatCfgId && !task.isDone) {
+        cfgIds.add(task.repeatCfgId);
+      }
+    }
+    return [...cfgIds].sort();
   },
 );
 

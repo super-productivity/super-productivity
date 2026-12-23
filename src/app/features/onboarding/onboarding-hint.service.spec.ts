@@ -17,7 +17,11 @@ import { Event, NavigationEnd, Router } from '@angular/router';
 import { WorkContextService } from '../work-context/work-context.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { LOCAL_ACTIONS } from '../../util/local-actions.token';
-import { OnboardingHintService, QUICK_TOUR_DECLINED_MS } from './onboarding-hint.service';
+import {
+  FIRST_TASK_COMPOSER_IDLE_MS,
+  OnboardingHintService,
+  QUICK_TOUR_DECLINED_MS,
+} from './onboarding-hint.service';
 import { QuickTourService } from './quick-tour.service';
 
 const ONBOARDING_KEYS = [
@@ -36,6 +40,7 @@ describe('OnboardingHintService', () => {
   let store: MockStore;
   let isShowAddTaskBar: WritableSignal<boolean>;
   let isMobileSideNavOpen: WritableSignal<boolean>;
+  let hideAddTaskBar: jasmine.Spy;
   let selectedTaskId: WritableSignal<string | null>;
   let isTaskContextMenuOpen: WritableSignal<boolean>;
   let syncEnabled: WritableSignal<boolean>;
@@ -48,6 +53,7 @@ describe('OnboardingHintService', () => {
   let savedLs: Record<string, string | null>;
   let startQuickTour: jasmine.Spy;
   let isQuickTourActive: WritableSignal<boolean>;
+  let routerNavigate: jasmine.Spy;
 
   const setTasks = (tasks: Task[]): void => {
     store.overrideSelector(
@@ -118,6 +124,7 @@ describe('OnboardingHintService', () => {
 
     isShowAddTaskBar = signal(false);
     isMobileSideNavOpen = signal(false);
+    hideAddTaskBar = jasmine.createSpy('hideAddTaskBar');
     selectedTaskId = signal(null);
     isTaskContextMenuOpen = signal(false);
     syncEnabled = signal(false);
@@ -129,6 +136,7 @@ describe('OnboardingHintService', () => {
     activeWorkContextId$ = new BehaviorSubject<string | null>('TODAY');
     startQuickTour = jasmine.createSpy('start');
     isQuickTourActive = signal(false);
+    routerNavigate = jasmine.createSpy('navigate').and.resolveTo(true);
 
     TestBed.configureTestingModule({
       providers: [
@@ -140,6 +148,7 @@ describe('OnboardingHintService', () => {
             isShowAddTaskBar,
             isMobileSideNavOpen,
             isShowMobileBottomNav: signal(false),
+            hideAddTaskBar,
           },
         },
         {
@@ -157,7 +166,10 @@ describe('OnboardingHintService', () => {
         },
         { provide: TaskService, useValue: { selectedTaskId } },
         { provide: TaskFocusService, useValue: { isTaskContextMenuOpen } },
-        { provide: Router, useValue: { events: routerEvents$ } },
+        {
+          provide: Router,
+          useValue: { events: routerEvents$, navigate: routerNavigate },
+        },
         { provide: WorkContextService, useValue: { activeWorkContextId$ } },
         { provide: LOCAL_ACTIONS, useValue: localActions$ },
         {
@@ -185,15 +197,14 @@ describe('OnboardingHintService', () => {
   });
 
   describe('first task', () => {
-    it('points at + for a new user and hides while the composer is open', () => {
+    it('is awaited without a tip: the first screen asks for it', () => {
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
-
-      isShowAddTaskBar.set(true);
+      expect(service.isAwaitingFirstTask()).toBeTrue();
       expect(service.currentStep()).toBeNull();
 
-      isShowAddTaskBar.set(false);
-      expect(service.currentStep()).toBe('create-task');
+      addFirstTask();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
+      expect(service.currentStep()).toBe('today-and-inbox');
     });
 
     it('ignores example tasks, repeat instances and unknown task ids', () => {
@@ -204,7 +215,7 @@ describe('OnboardingHintService', () => {
       dispatchAddTask(example, { isExampleTask: true });
       dispatchAddTask(repeated);
       dispatchAddTask(makeTask('missing'));
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
       expect(localStorage.getItem(LS.ONBOARDING_PRESET_DONE)).toBeNull();
     });
 
@@ -221,11 +232,12 @@ describe('OnboardingHintService', () => {
       const service = createService();
       addFirstTask();
       expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_PRESET_DONE)).toBeNull();
 
       dataLoaded$.next(true);
       TestBed.tick();
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
     });
 
     it('never changes feature settings', () => {
@@ -241,22 +253,23 @@ describe('OnboardingHintService', () => {
     it('skips returning users with more than the default projects', () => {
       projects$.next([{ id: 'INBOX_PROJECT' }, { id: 'p1' }, { id: 'p2' }]);
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
 
     it('skips users with sync enabled', () => {
       syncEnabled.set(true);
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(OnboardingHintService.isOnboardingInProgress()).toBeFalse();
     });
 
     it('ends guidance when sync is enabled mid-onboarding', () => {
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
       syncEnabled.set(true);
       TestBed.tick();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(service.currentStep()).toBeNull();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
@@ -264,7 +277,7 @@ describe('OnboardingHintService', () => {
     it('does not start over after the first task was added in an earlier session', () => {
       localStorage.setItem(LS.ONBOARDING_PRESET_DONE, 'true');
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
 
@@ -272,14 +285,25 @@ describe('OnboardingHintService', () => {
       localStorage.removeItem(LS.EXAMPLE_TASKS_CREATED);
       setTasks([makeTask('old-task')]);
       const service = createService();
-      expect(service.currentStep()).toBeNull();
+      expect(service.isAwaitingFirstTask()).toBeFalse();
       expect(localStorage.getItem(LS.ONBOARDING_HINTS_DONE)).toBe('true');
     });
 
     it('keeps guiding when the only existing tasks are seeded examples', () => {
       setTasks([EXAMPLE_TASK]);
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
+      expect(service.isAwaitingFirstTask()).toBeTrue();
+    });
+
+    it('import link ends guidance and opens Settings → Import/Export', () => {
+      const service = createService();
+      service.openImport();
+
+      expect(service.isAwaitingFirstTask()).toBeFalse();
+      expect(OnboardingHintService.isOnboardingInProgress()).toBeFalse();
+      expect(routerNavigate).toHaveBeenCalledWith(['/config'], {
+        queryParams: { tab: 5, section: 'IMEX_YEAH' },
+      });
     });
 
     it('reports onboarding as finished once a tip is closed', () => {
@@ -436,7 +460,8 @@ describe('OnboardingHintService', () => {
 
     it('ends guidance when the tour is started from Help meanwhile', () => {
       const service = createService();
-      expect(service.currentStep()).toBe('create-task');
+      addFirstTask();
+      expect(service.currentStep()).toBe('today-and-inbox');
       isQuickTourActive.set(true);
       TestBed.tick();
       expect(service.currentStep()).toBeNull();
@@ -525,11 +550,12 @@ describe('OnboardingHintService', () => {
       expect(service.currentStep()).toBe('task-swipe-left');
     });
 
-    it('auto-closes the composer only for the first task', () => {
+    it('closes the composer right after the first task, once', () => {
       const service = createPhoneService();
       addFirstTask();
-      expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeTrue();
-      expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
+      service.autoCloseFirstTaskComposer('task-1');
+      service.autoCloseFirstTaskComposer('task-1');
+      expect(hideAddTaskBar).toHaveBeenCalledOnceWith('task-1');
     });
 
     it('closing a tip ends all guidance, swipes included', () => {
@@ -541,9 +567,59 @@ describe('OnboardingHintService', () => {
     });
   });
 
-  it('never auto-closes the composer on desktop layouts', () => {
-    const service = createService();
-    addFirstTask();
-    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
+  // The composer's backdrop hides the new task and holds back its tip.
+  describe('composer after the first desktop task', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      isShowAddTaskBar.set(true);
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    it('closes once after a pause, without focusing the new row', () => {
+      const service = createService();
+      addFirstTask();
+      service.autoCloseFirstTaskComposer('task-1');
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS - 1);
+      expect(hideAddTaskBar).not.toHaveBeenCalled();
+      jasmine.clock().tick(1);
+      expect(hideAddTaskBar).toHaveBeenCalledOnceWith(null);
+
+      service.autoCloseFirstTaskComposer('task-1');
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+      expect(hideAddTaskBar).toHaveBeenCalledTimes(1);
+    });
+
+    // Letters of the next title would run as shortcuts on the new row.
+    for (const activity of ['keydown', 'input', 'pointerdown']) {
+      it(`stays open when the user goes on with ${activity}`, () => {
+        const service = createService();
+        addFirstTask();
+        service.autoCloseFirstTaskComposer('task-1');
+        jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS - 1);
+        document.body.dispatchEvent(new Event(activity, { bubbles: true }));
+        jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+        expect(hideAddTaskBar).not.toHaveBeenCalled();
+      });
+    }
+
+    it('does nothing when it was closed in the meantime', () => {
+      const service = createService();
+      addFirstTask();
+      service.autoCloseFirstTaskComposer('task-1');
+      isShowAddTaskBar.set(false);
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+      expect(hideAddTaskBar).not.toHaveBeenCalled();
+    });
+
+    it('stays open when no tip follows', () => {
+      const service = createService();
+      addFirstTask([], 'task-1', { projectId: 'work' });
+      service.autoCloseFirstTaskComposer('task-1');
+      jasmine.clock().tick(FIRST_TASK_COMPOSER_IDLE_MS);
+      expect(hideAddTaskBar).not.toHaveBeenCalled();
+    });
   });
 });

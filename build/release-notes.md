@@ -1,39 +1,36 @@
-For all current downloads, package links, and platform-specific notes: [check the wiki](https://github.com/super-productivity/super-productivity/wiki/2.01-Downloads-and-Install).
+For all current downloads, package links, and platform-specific notes: [see the docs](https://super-productivity.com/docs/how-to/downloads-and-install/).
 
-### Tasks and views
+## Super Productivity 20.4.0
 
-- Added Smart Lists, multi-tag filtering, and a redesigned view editor with rule chips, pinned views, and improved mobile layouts.
-- Open a project directly from a task’s project chip, and add deadlines from the add-task bar.
-- Duplicating tasks now preserves links, files, and deadlines. Unplanned tasks with missed deadlines appear in Today’s overdue list.
-- Fixed recurring task start dates, placement, and duplicate schedule entries. Planning no longer double-counts subtasks, and overflowing work skips local weekend days.
-- Improved cross-project search and offered a way to clear filters hiding a searched task.
+### Tasks and time tracking
 
-### Plugins and integrations
+- Pause recurring tasks until a date you choose. Recurring tasks also have their own context menu. (#12394, #12566)
+- Search opens in a panel over your current view. (#12393)
+- Task details now show the parent task directly below the title.
+- Track streaks for habits you want to avoid. (#12078)
+- The app asks before you take over a timer running on another device. (#12323)
+- History now uses a single column. Your daily summary links to the week in History. (#12463, #12458)
 
-- Added the bundled AI Command plugin, off by default, with multi-select and Add to Today actions.
-- Added guided plugin creation with AI prompts, and information about data plugins send off your device.
-- Moved GitLab into a bundled plugin. Expanded the community catalog with Deadlines, Task Colors, Timesheet, standalone Markdown notes, monday.com, and Ridonculous plugins.
-- Added an option to include Gitea pull requests and support for sending task completion to Azure DevOps work items.
-- Added calendar logging for tracked work sessions. Cancelled or moved-away calendar events are no longer imported.
+### Mobile
 
-### Time tracking and worklog
+- On Android, alarm-style reminders keep ringing until you respond. The widget can show overdue tasks or tasks with a specific tag. (#12547, #12443)
+- On iOS, tap the status bar to scroll to the top. The widget and launch screen now support dark mode. (#12345)
+- On phones, Search, Help and Settings stay pinned in the navigation drawer. (#12456)
 
-- Added optional web notifications when focus sessions or breaks end, and looping bells for desktop alarm-style reminders.
-- Recording idle time as a break now resets the break timer.
-- Added Friday weekly wrap-ups. Worklog exports now include archived projects, export the displayed week, and keep weeks spanning two months together.
+### Languages and integrations
 
-### Sync and Android
+- Use Super Productivity in Hebrew with a right-to-left layout. (#11087)
+- Microsoft To Do imports now include upcoming reminders. GitLab issue descriptions appear in task notes. (#12386, #12397)
+- Find Daily Report and Vikunja in the community plugin catalog. (#12331, #10583)
 
-- Simplified SuperSync setup and fixed file-sync recovery and preservation of pending edits.
-- Fixed conflicts involving tag deletion, counter restoration, task section moves, and Today ordering.
-- Added Android task creation from the home-screen widget and share saving without opening the app.
-- Added Android background reminders for WebDAV/Nextcloud, fixed stale or missing reminders, and kept widget task order aligned with Today.
-- Mobile sync now sends pending changes when the app enters the background; Android also checks file-based providers while in the foreground.
+### Self-hosting
 
-### Interface, desktop, and performance
+- Set up SuperSync with one Compose file and automatically generated secrets. SMTP is optional. (#12466, #12467)
+- You can use your own reverse proxy, serve the web app at `/app/` and host Plainspace alongside SuperSync. (#12473, #12470, #12567)
 
-- Added smoother page transitions that respect reduced-motion settings, faster startup, and performance improvements for long task lists and tracking.
-- Improved keyboard menus, touch interactions, and IME input in notes and the focus task picker.
-- Added desktop launch shortcuts for New task, Today, and Inbox, plus a `--start-minimized` option.
-- Fixed desktop task copying and macOS window dragging. Resuming or unlocking no longer raises the app or requests attention.
-- Exported logs now redact home-folder paths. Updated Russian translations and German tag terminology.
+### Fixes and performance
+
+- Fixed sync issues that could undo task completion or overwrite tracked time and note edits. (#12372, #12309)
+- Overnight calendar events now show the correct duration on each day. (#12388)
+- Fixed ISO 8601 formatting for compact task dates and device last-seen timestamps. (#11448, #11543)
+- The app starts faster. (#12334)

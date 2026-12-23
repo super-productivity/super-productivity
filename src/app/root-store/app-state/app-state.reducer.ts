@@ -10,6 +10,7 @@ export interface AppState {
 }
 
 export const appStateInitialState: AppState = {
+  // eslint-disable-next-line local-rules/no-calendar-today -- until the config is loaded
   todayStr: getDbDateStr(),
   startOfNextDayDiffMs: 0,
 };

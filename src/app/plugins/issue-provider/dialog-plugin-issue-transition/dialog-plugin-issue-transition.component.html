@@ -1,0 +1,60 @@
+<h1 mat-dialog-title>
+  @if (data.icon) {
+    <mat-icon
+      class="dialog-header-icon"
+      [svgIcon]="data.icon"
+    ></mat-icon>
+  }
+  <span>{{
+    T.F.ISSUE.DIALOG_TRANSITION.TITLE | translate: { providerName: data.providerName }
+  }}</span>
+</h1>
+
+<mat-dialog-content>
+  <table>
+    <tr>
+      <th>{{ T.F.ISSUE.DIALOG_TRANSITION.TASK_NAME | translate }}</th>
+      <td>{{ data.taskTitle }}</td>
+    </tr>
+    <tr>
+      <th>{{ T.F.ISSUE.DIALOG_TRANSITION.CURRENT_STATUS | translate }}</th>
+      <td>{{ data.status || '–' }}</td>
+    </tr>
+    <tr>
+      <th>{{ T.F.ISSUE.DIALOG_TRANSITION.CURRENT_ASSIGNEE | translate }}</th>
+      <td>{{ data.assignee || '–' }}</td>
+    </tr>
+  </table>
+  <mat-form-field>
+    <mat-label>{{ T.F.ISSUE.DIALOG_TRANSITION.CHOOSE_STATUS | translate }}</mat-label>
+    <mat-select
+      [value]="chosenTransition()"
+      (valueChange)="chosenTransition.set($event)"
+    >
+      @for (transition of data.transitions; track transition.id) {
+        <mat-option [value]="transition">{{ transition.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <div class="wrap-buttons">
+    <button
+      (click)="close()"
+      mat-button
+      type="button"
+    >
+      {{ T.G.CANCEL | translate }}
+    </button>
+    <button
+      (click)="submit()"
+      [disabled]="!chosenTransition()"
+      color="primary"
+      mat-flat-button
+      type="button"
+    >
+      {{ T.F.ISSUE.DIALOG_TRANSITION.SUBMIT | translate }}
+    </button>
+  </div>
+</mat-dialog-actions>

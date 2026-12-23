@@ -18,6 +18,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { isTouchActive } from '../../../util/input-intent';
 import { TaskService } from '../task.service';
+import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 /**
  * Why the inline draft input closed. `escape` is a keyboard cancel (the draft
@@ -42,6 +43,8 @@ export class AddSubtaskInputComponent {
 
   readonly T = T;
   readonly parentId = input.required<string>();
+  /** Set on a middle task's draft: the new subtask of `parentId` shows under it. */
+  readonly nestedUnderId = input<string | null>(null);
   readonly closed = output<AddSubtaskInputCloseReason>();
   readonly titleDraft = signal('');
   readonly inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
@@ -61,6 +64,8 @@ export class AddSubtaskInputComponent {
 
   onKeydown(ev: KeyboardEvent): void {
     ev.stopPropagation();
+    // Leave a key that confirms or cancels an IME candidate to the IME.
+    if (isImeKeyEvent(ev)) return;
 
     if (ev.key === 'Escape') {
       ev.preventDefault();
@@ -70,7 +75,6 @@ export class AddSubtaskInputComponent {
 
     if (
       (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') &&
-      !ev.isComposing &&
       !ev.ctrlKey &&
       !ev.metaKey &&
       !ev.altKey &&
@@ -85,7 +89,6 @@ export class AddSubtaskInputComponent {
     if (
       ev.key === 'Enter' &&
       !ev.repeat &&
-      !ev.isComposing &&
       !ev.ctrlKey &&
       !ev.metaKey &&
       !ev.altKey &&
@@ -141,8 +144,8 @@ export class AddSubtaskInputComponent {
   }
 
   private _commit(): void {
-    // Enter that *confirms* an IME candidate carries isComposing and is already
-    // filtered out in onKeydown, so this only runs for genuinely-entered text.
+    // Enter that *confirms* an IME candidate is already filtered out in onKeydown,
+    // so this only runs for genuinely-entered text.
     if (!this._addSubtaskFromInput()) {
       return;
     }
@@ -180,7 +183,11 @@ export class AddSubtaskInputComponent {
       return false;
     }
 
-    this._taskService.addSubTaskTo(this.parentId(), { title });
+    const nestedUnderId = this.nestedUnderId();
+    this._taskService.addSubTaskTo(this.parentId(), {
+      title,
+      ...(nestedUnderId ? { nestedUnderId } : {}),
+    });
     this.titleDraft.set('');
     // Clear the element directly too: when composition buffering kept the
     // signal empty, it is already '' and re-setting it would not write the

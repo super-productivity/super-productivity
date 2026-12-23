@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ScannedActionsSubject } from '@ngrx/store';
 import { TaskService } from './task.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { WorkContextService } from '../work-context/work-context.service';
@@ -21,17 +22,19 @@ import {
   moveSubTaskToTop,
   moveSubTaskToBottom,
 } from './store/task.actions';
-import { TaskDetailTargetPanel, TaskReminderOptionId } from './task.model';
+import { TaskDetailTargetPanel } from './task.model';
 import { TODAY_TAG } from '../tag/tag.const';
 import { INBOX_PROJECT } from '../project/project.const';
 import { signal } from '@angular/core';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TaskTimeSyncService } from './task-time-sync.service';
 import { selectTaskEntities } from './store/task.selectors';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 
 describe('TaskService', () => {
   let service: TaskService;
   let store: MockStore;
+  let repeatSeriesOfferSpy: jasmine.SpyObj<RepeatSeriesOfferService>;
   let deletedTaskIssueSidecar: DeletedTaskIssueSidecarService;
   let taskTimeSync: TaskTimeSyncService;
   let tickSubject: Subject<{ duration: number; date: string }>;
@@ -65,7 +68,6 @@ describe('TaskService', () => {
       undoneTaskIds$: of([]),
       undoneBacklogTaskIds$: of([]),
       startableTasksForActiveContext$: of([]),
-      startableTasksForActiveContext: signal([]),
       activeWorkContext$: of({
         id: 'test-project',
         type: WorkContextType.PROJECT,
@@ -122,9 +124,14 @@ describe('TaskService', () => {
       isDataImportInProgress$: of(false),
     });
 
+    repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
+      'offerTagChange',
+    ]);
+
     TestBed.configureTestingModule({
       providers: [
         TaskService,
+        ScannedActionsSubject,
         provideMockStore({
           initialState: {
             tasks: {
@@ -152,6 +159,7 @@ describe('TaskService', () => {
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskFocusService, useValue: taskFocusServiceSpy },
         { provide: ImexViewService, useValue: imexViewServiceSpy },
+        { provide: RepeatSeriesOfferService, useValue: repeatSeriesOfferSpy },
       ],
     });
 
@@ -213,6 +221,58 @@ describe('TaskService', () => {
           taskDetailTargetPanel: TaskDetailTargetPanel.Default,
         }),
       );
+    });
+  });
+
+  describe('setSelectedIdToParentAndSwitchContextIfNecessary', () => {
+    // The open project lists task-1 and task-2.
+    const openParent = async (
+      parentId: string,
+      shownParentId?: string,
+    ): Promise<unknown> => {
+      spyOn(service, 'getByIdOnce$').and.returnValue(
+        of(createMockTask(parentId, { projectId: 'project-of-parent' })),
+      );
+      await service.setSelectedIdToParentAndSwitchContextIfNecessary(
+        createMockTask('sub', { parentId }),
+        shownParentId,
+      );
+      return TestBed.inject(Router).navigate;
+    };
+    const expectSelected = (id: string): void => {
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        setSelectedTask({ id, taskDetailTargetPanel: TaskDetailTargetPanel.Default }),
+      );
+    };
+
+    it('selects a parent that is listed here', async () => {
+      expect(await openParent('task-1')).not.toHaveBeenCalled();
+      expectSelected('task-1');
+    });
+
+    it('goes to the project of a parent that is not', async () => {
+      expect(await openParent('elsewhere')).toHaveBeenCalledOnceWith([
+        'project/project-of-parent/tasks',
+      ]);
+      expectSelected('elsewhere');
+    });
+
+    it('selects the middle task in the row of its stored parent', async () => {
+      expect(await openParent('task-1', 'middle')).not.toHaveBeenCalled();
+      expectSelected('middle');
+    });
+
+    // On Today, for example, where the stored parent may not be planned.
+    it('stays where only the middle task is listed', async () => {
+      expect(await openParent('elsewhere', 'task-2')).not.toHaveBeenCalled();
+      expectSelected('task-2');
+    });
+
+    it('goes to the project of the stored parent where neither is listed', async () => {
+      expect(await openParent('elsewhere', 'middle')).toHaveBeenCalledOnceWith([
+        'project/project-of-parent/tasks',
+      ]);
+      expectSelected('middle');
     });
   });
 
@@ -323,6 +383,28 @@ describe('TaskService', () => {
       expect(clearOneSpy).toHaveBeenCalledWith('subtask-1');
     });
 
+    // The payload also feeds "Recently deleted" and the calendar effects, so a
+    // row listing only some subtasks must not shorten it.
+    it('should dispatch all stored subtasks when the row lists only some', () => {
+      const doneSub = createMockTask('done-sub', { parentId: 'parent', isDone: true });
+      const openSub = createMockTask('open-sub', { parentId: 'parent' });
+      const parent = createMockTask('parent', { subTaskIds: ['done-sub', 'open-sub'] });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['done-sub']: doneSub,
+        ['open-sub']: openSub,
+      });
+      store.refreshState();
+
+      service.remove(createMockTaskWithSubTasks(parent, [doneSub]));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.deleteTask({
+          task: { ...parent, subTasks: [doneSub, openSub] },
+        }),
+      );
+    });
+
     // Regression: deleting a sub-task via keyboard shortcut (Backspace) passes the
     // raw Task entity, which has no `subTasks` array — remove() must not throw. #9280
     it('should still dispatch when removing a sub-task without a subTasks array', () => {
@@ -372,6 +454,25 @@ describe('TaskService', () => {
       expect(action?.taskIds).toEqual(['parent']);
       expect(action?.tasks?.map(({ id }) => id)).toEqual(['parent', 'subtask']);
       expect(clearOneSpy.calls.allArgs()).toEqual([['parent'], ['subtask']]);
+    });
+
+    it('records a parent that keeps a subtask outside the delete', () => {
+      const parent = createMockTask('parent', { subTaskIds: ['sub-1', 'sub-2'] });
+      const sub1 = createMockTask('sub-1', { parentId: 'parent' });
+      const sub2 = createMockTask('sub-2', { parentId: 'parent' });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['sub-1']: sub1,
+        ['sub-2']: sub2,
+      });
+      store.refreshState();
+
+      service.removeMultipleTasks(['sub-1']);
+
+      const action = (store.dispatch as jasmine.Spy).calls.mostRecent().args[0] as
+        | ReturnType<typeof TaskSharedActions.deleteTasks>
+        | undefined;
+      expect(action?.parentIdsKeepingSubTasks).toEqual(['parent']);
     });
   });
 
@@ -469,6 +570,41 @@ describe('TaskService', () => {
         }),
       );
     });
+
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerTagChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateTags(task, ['tag-1']);
+
+      expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledOnceWith(task, [
+        'tag-1',
+      ]);
+    });
+  });
+
+  describe('moveToCurrentWorkContext', () => {
+    // a move, not a tag edit of the occurrence
+    it('should retag without offering to the repeat series', () => {
+      const workContextService = TestBed.inject(WorkContextService);
+      const getter = (
+        prop: 'activeWorkContextType' | 'activeWorkContextId',
+      ): jasmine.Spy =>
+        Object.getOwnPropertyDescriptor(workContextService, prop)!.get as jasmine.Spy;
+      getter('activeWorkContextType').and.returnValue(WorkContextType.TAG);
+      getter('activeWorkContextId').and.returnValue('tag-x');
+
+      service.moveToCurrentWorkContext(createMockTask('task-1', { tagIds: ['a'] }));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { tagIds: ['tag-x'] } },
+        }),
+      );
+      expect(repeatSeriesOfferSpy.offerTagChange).not.toHaveBeenCalled();
+    });
   });
 
   describe('removeTagsForAllTask', () => {
@@ -550,6 +686,19 @@ describe('TaskService', () => {
       expect(id).toBeTruthy();
     });
 
+    it('should keep a further subtask from taking over the parent times', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ['parent-1']: createMockTask('parent-1', { subTaskIds: ['existing'] }),
+      });
+      store.refreshState();
+
+      service.addSubTaskTo('parent-1', { title: 'Subtask' });
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: addSubTask.type, isIgnoreParentTimes: true }),
+      );
+    });
+
     it('should not focus the new subtask when it already has a title', () => {
       spyOn(service, 'focusTaskById');
 
@@ -588,41 +737,6 @@ describe('TaskService', () => {
 
       expect(() => service.moveToProject(subtask, 'new-project')).toThrowError(
         'Wrong task model',
-      );
-    });
-  });
-
-  describe('scheduleTask', () => {
-    it('should dispatch scheduleTaskWithTime', () => {
-      const task = createMockTask('task-1');
-      const due = Date.now() + 3600000;
-
-      service.scheduleTask(task, due, TaskReminderOptionId.AtStart);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: TaskSharedActions.scheduleTaskWithTime.type,
-        }),
-      );
-    });
-  });
-
-  describe('reScheduleTask', () => {
-    it('should dispatch reScheduleTaskWithTime', () => {
-      const task = createMockTask('task-1');
-      const due = Date.now() + 3600000;
-
-      service.reScheduleTask({
-        task,
-        due,
-        remindCfg: TaskReminderOptionId.AtStart,
-        isMoveToBacklog: false,
-      });
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: TaskSharedActions.reScheduleTaskWithTime.type,
-        }),
       );
     });
   });

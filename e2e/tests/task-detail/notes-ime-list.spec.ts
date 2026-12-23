@@ -4,6 +4,7 @@ import type { RootState } from '../../../src/app/root-store/root-state';
 import { expect, test } from '../../fixtures/test.fixture';
 import { cssSelectors } from '../../constants/selectors';
 import { flushPendingWrites } from '../../utils/waits';
+import { openNotesEditor } from '../../utils/markdown-editor';
 
 const { DETAIL_PANEL } = cssSelectors;
 
@@ -64,7 +65,7 @@ for (const isFullscreen of [false, true]) {
     await workViewPage.addTask('IME note');
     await taskPage.openTaskDetail(taskPage.getTaskByText('IME note'));
 
-    const notes = page.locator(DETAIL_PANEL).locator('inline-markdown').first();
+    const notes = await openNotesEditor(page.locator(DETAIL_PANEL));
     if (isFullscreen) {
       await notes
         .getByRole('button')
