@@ -1,8 +1,11 @@
 import { BatchOperation, Project, Task } from '@super-productivity/plugin-api';
 import { ParsedTask, parseMarkdownWithHeader } from './markdown-parser';
 import { generateTaskOperations } from './generate-task-operations';
+import { isSameState, LastSync } from './last-sync';
+import { addKeptRows } from './match-rows';
+import { mergeAppChanges } from './merge-app-changes';
 import { runOperations } from './run-operations';
-import { getSyncedTasks } from './synced-tasks';
+import { getSyncedTasks, orderTasks } from './synced-tasks';
 
 /**
  * The operations always include the order, even if it is the same. With a backlog, that
@@ -21,35 +24,32 @@ const isNoChangeWithBacklog = (
  * After a batch the app adds all top-level tasks to the project's regular list, also
  * those in the backlog, which would then show up twice.
  */
-const restoreBacklog = async (projectId: string): Promise<boolean> => {
+const restoreBacklog = async (projectId: string): Promise<void> => {
   const projects = await PluginAPI.getAllProjects();
   const project = projects.find((p) => p.id === projectId);
   const backlogIds = new Set(project?.backlogTaskIds ?? []);
   const taskIds = project?.taskIds ?? [];
   if (!taskIds.some((id) => backlogIds.has(id))) {
-    return false;
+    return;
   }
   await PluginAPI.reorderTasks(
     taskIds.filter((id) => !backlogIds.has(id)),
     projectId,
     'project',
   );
-  return true;
 };
 
-/**
- * - outdated-rows: the file has rows of tasks that are in the backlog, so it needs an export
- * - list-corrected: see `restoreBacklog`; the app reports that like a change by the user
- */
-export type ImportResult = 'done' | 'outdated-rows' | 'list-corrected';
+/** needs-export: the file lacks changes of the app, or has rows of backlog tasks */
+export type ImportResult = 'done' | 'needs-export';
 
 /**
- * Replicate markdown content to Super Productivity tasks
- * Uses the new generateTaskOperations function for proper bidirectional sync.
+ * Replicate markdown content to Super Productivity tasks. Changes made in the app since
+ * `lastSync` are kept; without it, no task is deleted.
  */
 export const mdToSp = async (
   markdownContent: string,
   projectId: string,
+  lastSync: LastSync | null,
 ): Promise<ImportResult> => {
   try {
     // Get current state
@@ -99,17 +99,26 @@ export const mdToSp = async (
     const tasksToMatch = projectTasks.filter(
       (task) => syncedTasks.has(task) || matchableIds.has(task.id),
     );
-    let result: ImportResult = allRows.some((row) => backlogTasks.has(row.id))
-      ? 'outdated-rows'
-      : 'done';
+    const readRows = (content: string): ParsedTask[] => {
+      const { tasks, unparsedRows: unread } = parseMarkdownWithHeader(
+        content,
+        projectTasks,
+      );
+      return addKeptRows(tasks, unread, tasksToMatch);
+    };
+    const { rows, isChanged } = mergeAppChanges({
+      rows: addKeptRows(parsedTasks, unparsedRows, tasksToMatch),
+      tasks: orderTasks(tasksToMatch, project.taskIds),
+      lastRows: lastSync?.content ? readRows(lastSync.content) : [],
+      lastTasks: lastSync?.tasks ?? [],
+      hasRecord: !!lastSync,
+    });
+    const isAppChanged =
+      !lastSync || !isSameState(lastSync, orderTasks([...syncedTasks], project.taskIds));
+    const hasOutdatedRows = allRows.some((row) => backlogTasks.has(row.id));
 
     // Generate operations with validation
-    const operations = generateTaskOperations(
-      parsedTasks,
-      tasksToMatch,
-      projectId,
-      unparsedRows,
-    );
+    const operations = generateTaskOperations(rows, tasksToMatch, projectId);
 
     // Execute batch operations
     if (operations.length > 0 && !isNoChangeWithBacklog(operations, project)) {
@@ -121,12 +130,9 @@ export const mdToSp = async (
       await runOperations(projectId, operations, tasksToMatch);
 
       console.log('[sync-md] Sync operations completed successfully');
-      const isListCorrected = await restoreBacklog(projectId);
-      if (isListCorrected && result === 'done') {
-        result = 'list-corrected';
-      }
+      await restoreBacklog(projectId);
     }
-    return result;
+    return hasOutdatedRows || (isAppChanged && isChanged) ? 'needs-export' : 'done';
   } catch (error) {
     console.error('[sync-md] Error in mdToSp:', error);
 

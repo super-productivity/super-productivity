@@ -1,5 +1,5 @@
 import { Task } from '@super-productivity/plugin-api';
-import { mdToSp } from './md-to-sp';
+import { importContent } from '../__tests__/import-content';
 import { convertTasksToMarkdown } from './sp-to-md';
 
 describe('mdToSp with identified Markdown rows', () => {
@@ -43,7 +43,7 @@ describe('mdToSp with identified Markdown rows', () => {
         task('c', { parentId: 'p' }),
       ]);
 
-    await mdToSp(`${parent}\n    * [x] <!--c--> C`, projectId);
+    await importContent(`${parent}\n    * [x] <!--c--> C`, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -63,7 +63,7 @@ describe('mdToSp with identified Markdown rows', () => {
         task('d', { parentId: 'p' }),
       ]);
 
-    await mdToSp(
+    await importContent(
       [parent, '    * [x] <!--c--> C', '    + [x] <!--d--> D'].join('\n'),
       projectId,
     );
@@ -79,7 +79,7 @@ describe('mdToSp with identified Markdown rows', () => {
       .mocked(PluginAPI.getTasks)
       .mockResolvedValue([task('p', { notes: '  * [x] <!--example--> Note' })]);
 
-    await mdToSp(`${parent}\n    * [x] <!--example--> Note`, projectId);
+    await importContent(`${parent}\n    * [x] <!--example--> Note`, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -96,7 +96,7 @@ describe('mdToSp with identified Markdown rows', () => {
         task('c', { parentId: 'p', notes: 'Child note' }),
       ]);
 
-    await mdToSp(
+    await importContent(
       [parent, '    * [x] <!--c--> C', '      Child note', '  Parent note'].join('\n'),
       projectId,
     );
@@ -114,7 +114,7 @@ describe('mdToSp with identified Markdown rows', () => {
         task('p', { notes: '* [x] <!--example--> Note\nMore note text' }),
       ]);
 
-    await mdToSp(
+    await importContent(
       [parent, '  * [x] <!--example--> Note', '  More note text'].join('\n'),
       projectId,
     );
@@ -135,7 +135,7 @@ describe('mdToSp with identified Markdown rows', () => {
         task('d', { parentId: 'p' }),
       ]);
 
-    await mdToSp(
+    await importContent(
       [parent, '  - [ ] <!--c-->', '    * [x] <!--d--> D'].join('\n'),
       projectId,
     );
@@ -153,7 +153,7 @@ describe('mdToSp with identified Markdown rows', () => {
         .mocked(PluginAPI.getTasks)
         .mockResolvedValue([task('p', { notes: `${note}\nMore note text` }), task('q')]);
 
-      await mdToSp(
+      await importContent(
         [parent, `  ${note}`, '  More note text', '- [ ] <!--q--> Q'].join('\n'),
         projectId,
       );
@@ -169,7 +169,7 @@ describe('mdToSp with identified Markdown rows', () => {
   it('does not let an unindented malformed row shadow a valid row with the same ID', async () => {
     jest.mocked(PluginAPI.getTasks).mockResolvedValue([task('p')]);
 
-    await mdToSp(['* [x] <!--p--> P', parent].join('\n'), projectId);
+    await importContent(['* [x] <!--p--> P', parent].join('\n'), projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -185,7 +185,7 @@ describe('mdToSp with identified Markdown rows', () => {
         task('c', { parentId: 'p' }),
       ]);
 
-    await mdToSp(parent, projectId);
+    await importContent(parent, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -204,7 +204,7 @@ describe('mdToSp with identified Markdown rows', () => {
       '<!--c--> Child',
       '<!--c-->',
     );
-    await mdToSp(markdown, projectId);
+    await importContent(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -230,7 +230,7 @@ describe('mdToSp with identified Markdown rows', () => {
       '<!--c--> Child',
       '<!--c-->',
     );
-    await mdToSp(markdown, projectId);
+    await importContent(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -253,7 +253,7 @@ describe('mdToSp with identified Markdown rows', () => {
       '<!--c--> Child',
       '<!--c-->',
     );
-    await mdToSp(markdown, projectId);
+    await importContent(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -276,7 +276,7 @@ describe('mdToSp with identified Markdown rows', () => {
       '<!--c--> Child',
       '<!--c-->',
     );
-    await mdToSp(markdown, projectId);
+    await importContent(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -295,7 +295,7 @@ describe('mdToSp with identified Markdown rows', () => {
       .split('\n')
       .filter((line) => !line.includes('indented parent note'))
       .join('\n');
-    await mdToSp(markdown, projectId);
+    await importContent(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -316,7 +316,7 @@ describe('mdToSp with identified Markdown rows', () => {
     const markdown = convertTasksToMarkdown(spTasks)
       .replace('<!--c--> Child', '<!--c-->')
       .replace('Original note', 'Updated note');
-    await mdToSp(markdown, projectId);
+    await importContent(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,

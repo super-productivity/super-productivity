@@ -1,6 +1,24 @@
 import { Task } from '@super-productivity/plugin-api';
 import { ParsedTask } from './markdown-parser';
 
+/** An unparsed row keeps its task as it is in the app, only in the row's place. */
+export const addKeptRows = (
+  parsedTasks: ParsedTask[],
+  unparsedRows: ParsedTask[],
+  spTasks: Task[],
+): ParsedTask[] => {
+  const spById = new Map(spTasks.map((task) => [task.id, task]));
+  const keptRows = unparsedRows.flatMap((row) => {
+    const spTask = row.id ? spById.get(row.id) : undefined;
+    return spTask
+      ? [{ ...row, title: spTask.title, completed: spTask.isDone, notes: spTask.notes }]
+      : [];
+  });
+  return keptRows.length
+    ? [...parsedTasks, ...keptRows].sort((a, b) => a.line - b.line)
+    : parsedTasks;
+};
+
 /** Parent row of each subtask row; rows missing here are top-level. */
 export const findParentRows = (rows: ParsedTask[]): Map<ParsedTask, ParsedTask> => {
   // The parser refers to a parent by its ID or, without one, by its line
@@ -35,15 +53,15 @@ export const findParentRows = (rows: ParsedTask[]): Map<ParsedTask, ParsedTask> 
  * title in the same place, then by title among the tasks that are left. Those would
  * be deleted otherwise, so taking one over for a moved row never costs a task.
  */
-export const matchRowsToTasks = (
+export const matchRowsToTasks = <T extends Pick<Task, 'id' | 'title' | 'parentId'>>(
   rows: ParsedTask[],
   parentRows: Map<ParsedTask, ParsedTask>,
-  spTasks: Task[],
-): Map<ParsedTask, Task> => {
-  const matches = new Map<ParsedTask, Task>();
+  spTasks: T[],
+): Map<ParsedTask, T> => {
+  const matches = new Map<ParsedTask, T>();
   const claimedIds = new Set<string>();
   const spById = new Map(spTasks.map((task) => [task.id, task]));
-  const spByTitle = new Map<string, Task[]>();
+  const spByTitle = new Map<string, T[]>();
   spTasks.forEach((task) => {
     const sameTitle = spByTitle.get(task.title);
     if (sameTitle) {
@@ -53,13 +71,13 @@ export const matchRowsToTasks = (
     }
   });
 
-  const claim = (row: ParsedTask, task: Task | undefined): void => {
+  const claim = (row: ParsedTask, task: T | undefined): void => {
     if (task && !claimedIds.has(task.id)) {
       matches.set(row, task);
       claimedIds.add(task.id);
     }
   };
-  const claimByTitle = (row: ParsedTask, isMatch: (task: Task) => boolean): void => {
+  const claimByTitle = (row: ParsedTask, isMatch: (task: T) => boolean): void => {
     if (!matches.has(row)) {
       const candidates = spByTitle.get(row.title) ?? [];
       claim(

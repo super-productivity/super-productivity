@@ -154,13 +154,35 @@ describe('Writing IDs into the file after the first import', () => {
   it('pauses the file watcher while writing', async () => {
     app.file = '- [ ] A';
     const watchingDuringWrite: boolean[] = [];
-    jest.mocked(writeTasksFile).mockImplementation(async () => {
+    const write = jest.mocked(writeTasksFile).getMockImplementation()!;
+    jest.mocked(writeTasksFile).mockImplementation(async (path, content) => {
       watchingDuringWrite.push(isWatching);
+      await write(path, content);
     });
 
     await start();
 
     expect(watchingDuringWrite).toEqual([false]);
+    expect(isWatching).toBe(true);
+  });
+
+  it('keeps the text when a top-level row stands between subtasks', async () => {
+    const file = lines('- [ ] A', '', '   - [ ] B', '    - [ ] C', '   - [ ] D');
+    app.file = file;
+
+    await start();
+
+    expect(app.file.replace(/<!--id\d+--> /g, '')).toBe(file);
+  });
+
+  it('does not write again and again when a write has no effect', async () => {
+    app.file = '- [ ] A';
+    jest.mocked(writeTasksFile).mockResolvedValue(undefined);
+
+    await start();
+
+    expect(jest.mocked(writeTasksFile).mock.calls.length).toBeLessThanOrEqual(2);
+    expect(app.getTasks()).toHaveLength(1);
     expect(isWatching).toBe(true);
   });
 
@@ -316,7 +338,7 @@ describe('Writing IDs into the file after the first import', () => {
       let onProjectUpdate = (): void => {};
       Object.assign(PluginAPI, {
         registerHook: (hook: string, handler: () => void) => {
-          if (hook === PluginHooks.PROJECT_LIST_UPDATE) {
+          if (hook === PluginHooks.DATA_CHANGED) {
             onProjectUpdate = handler;
           }
         },

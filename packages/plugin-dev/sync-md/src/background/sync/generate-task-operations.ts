@@ -116,35 +116,15 @@ const createTask = (row: ParsedTask, parentId: string | null): BatchTaskCreate =
   },
 });
 
-/** An unparsed row keeps its task as it is in the app, only in the row's place. */
-export const addKeptRows = (
-  parsedTasks: ParsedTask[],
-  unparsedRows: ParsedTask[],
-  spTasks: Task[],
-): ParsedTask[] => {
-  const spById = new Map(spTasks.map((task) => [task.id, task]));
-  const keptRows = unparsedRows.flatMap((row) => {
-    const spTask = row.id ? spById.get(row.id) : undefined;
-    return spTask
-      ? [{ ...row, title: spTask.title, completed: spTask.isDone, notes: spTask.notes }]
-      : [];
-  });
-  return keptRows.length
-    ? [...parsedTasks, ...keptRows].sort((a, b) => a.line - b.line)
-    : parsedTasks;
-};
-
 /**
  * Generate batch operations to sync markdown tasks to Super Productivity.
  * Send them with `runOperations`: some need more than one batch.
  */
 export const generateTaskOperations = (
-  parsedTasks: ParsedTask[],
+  mdTasks: ParsedTask[],
   spTasks: Task[],
   projectId: string,
-  unparsedRows: ParsedTask[] = [],
 ): BatchOperation[] => {
-  const mdTasks = addKeptRows(parsedTasks, unparsedRows, spTasks);
   const parentRows = findParentRows(mdTasks);
   const matches = matchRowsToTasks(mdTasks, parentRows, spTasks);
   const getId = (row: ParsedTask): string => matches.get(row)?.id ?? `temp_${row.line}`;

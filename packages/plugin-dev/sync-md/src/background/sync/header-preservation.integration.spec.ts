@@ -1,4 +1,4 @@
-import { mdToSp } from './md-to-sp';
+import { importContent } from '../__tests__/import-content';
 import { spToMd } from './sp-to-md';
 import { LocalUserCfg } from '../local-config';
 import { Task } from '@super-productivity/plugin-api';
@@ -79,7 +79,7 @@ This is my project description.
   - [ ] <!--subtask-1--> Subtask 2.1`;
 
     // Step 1: Parse markdown and sync to SP
-    await mdToSp(markdownWithHeader, mockConfig.projectId);
+    await importContent(markdownWithHeader, mockConfig.projectId);
 
     // Step 2: Mock the file read to return the original content with header
     (readTasksFile as jest.Mock).mockResolvedValue(markdownWithHeader);
@@ -88,12 +88,13 @@ This is my project description.
     (ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
     (writeTasksFile as jest.Mock).mockResolvedValue(undefined);
 
-    // Setup mock tasks that would have been created from mdToSp
+    // Setup mock tasks that would have been created from mdToSp, one of them
+    // done since: an unchanged file is not written
     mockTasks = [
       {
         id: 'task-1',
         title: 'Task 1',
-        isDone: false,
+        isDone: true,
         projectId: 'test-project',
         parentId: null,
         subTaskIds: [],
@@ -137,7 +138,7 @@ This is my project description.
     expect(writtenContent).toContain('- Update documentation');
 
     // And should include the tasks
-    expect(writtenContent).toContain('- [ ] <!--task-1--> Task 1');
+    expect(writtenContent).toContain('- [x] <!--task-1--> Task 1');
     expect(writtenContent).toContain('- [ ] <!--task-2--> Task 2');
     expect(writtenContent).toContain('  - [ ] <!--subtask-1--> Subtask 2.1');
   });

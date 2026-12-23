@@ -3,7 +3,7 @@ import * as path from 'path';
 import { TextDecoder, TextEncoder } from 'util';
 import { BatchUpdateRequest, Task } from '@super-productivity/plugin-api';
 import { readTasksFile, writeTasksFile } from '../helper/file-utils';
-import { mdToSp } from '../sync/md-to-sp';
+import { importContent } from './import-content';
 import { spToMd } from '../sync/sp-to-md';
 
 const REPO_ROOT = path.resolve(__dirname, '../../../../../..');
@@ -61,6 +61,13 @@ export interface AppSimulator {
   moveToBacklog: (id: string) => void;
   /** Remove a task from the project's list, as an outdated list from another device can. */
   unlist: (id: string) => void;
+  /** Add a task as another device or an undo does: without the plugin and its hooks. */
+  addTask: (task: Partial<Task> & { id: string; title: string }) => void;
+  /** Remove a task and its subtasks, as archiving or a deletion elsewhere does. */
+  removeTask: (id: string) => void;
+  /** Make a task a subtask, or a top-level task if there is no parent. */
+  moveTask: (id: string, parentId: string | null) => void;
+  setRootOrder: (ids: string[]) => void;
   importFile: () => Promise<void>;
   exportFile: () => Promise<void>;
 }
@@ -86,6 +93,24 @@ export const createAppSimulator = (): (() => AppSimulator) => {
         [id]: { ...state.projects.entities[id], ...changes },
       };
       state = { ...state, projects: { ...state.projects, entities } };
+    };
+
+    const detach = (id: string): void => {
+      const parentId = state.tasks.entities[id]?.parentId;
+      if (parentId) {
+        const { subTaskIds } = state.tasks.entities[parentId];
+        app.setTask(parentId, { subTaskIds: subTaskIds.filter((subId) => subId !== id) });
+      }
+      app.unlist(id);
+    };
+    const attach = (id: string, parentId: string | null): void => {
+      app.setTask(id, { parentId });
+      if (parentId) {
+        const { subTaskIds } = state.tasks.entities[parentId];
+        app.setTask(parentId, { subTaskIds: [...subTaskIds, id] });
+      } else {
+        updateProject(CONFIG.projectId, { taskIds: [...getProject().taskIds, id] });
+      }
     };
 
     const app: AppSimulator = {
@@ -116,10 +141,39 @@ export const createAppSimulator = (): (() => AppSimulator) => {
         updateProject(CONFIG.projectId, {
           taskIds: getProject().taskIds.filter((taskId) => taskId !== id),
         }),
-      importFile: async () => {
-        await mdToSp(app.file, CONFIG.projectId);
+      addTask: ({ parentId = null, ...task }) => {
+        const newTask = {
+          projectId: CONFIG.projectId,
+          isDone: false,
+          subTaskIds: [],
+          tagIds: [],
+          ...task,
+        } as unknown as Task;
+        const ids = [...state.tasks.ids, task.id];
+        const entities = { ...state.tasks.entities, [task.id]: newTask };
+        state = { ...state, tasks: { ...state.tasks, ids, entities } };
+        attach(task.id, parentId);
       },
-      exportFile: () => spToMd(CONFIG),
+      removeTask: (id) => {
+        detach(id);
+        const removed = new Set([id, ...state.tasks.entities[id].subTaskIds]);
+        const ids = state.tasks.ids.filter((taskId) => !removed.has(taskId));
+        const entities = Object.fromEntries(
+          ids.map((taskId) => [taskId, state.tasks.entities[taskId]]),
+        );
+        state = { ...state, tasks: { ...state.tasks, ids, entities } };
+      },
+      moveTask: (id, parentId) => {
+        detach(id);
+        attach(id, parentId);
+      },
+      setRootOrder: (taskIds) => updateProject(CONFIG.projectId, { taskIds }),
+      importFile: async () => {
+        await importContent(app.file, CONFIG.projectId);
+      },
+      exportFile: async () => {
+        await spToMd(CONFIG);
+      },
     };
 
     jest.mocked(readTasksFile).mockImplementation(async () => app.file);
@@ -150,6 +204,7 @@ export const createAppSimulator = (): (() => AppSimulator) => {
     };
     Object.assign(PluginAPI, {
       getTasks: async () => getTasks(),
+      getArchivedTasks: async () => [],
       getAllProjects: async () => Object.values(state.projects.entities),
       batchUpdateForProject,
       // Mirrors PluginBridgeService.reorderTasks for a project

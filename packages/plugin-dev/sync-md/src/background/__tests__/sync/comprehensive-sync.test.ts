@@ -10,7 +10,7 @@ import {
 import { parseMarkdown, parseMarkdownWithHeader } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 import { convertTasksToMarkdown } from '../../sync/sp-to-md';
-import { mdToSp } from '../../sync/md-to-sp';
+import { importContent } from '../import-content';
 
 // Mock dependencies
 jest.mock('../../sync/generate-task-operations');
@@ -123,7 +123,7 @@ describe('Comprehensive Sync Tests', () => {
         // ... more operations
       ]);
 
-      await mdToSp(markdown, 'test-project');
+      await importContent(markdown, 'test-project');
 
       expect(generateTaskOperations).toHaveBeenCalled();
       expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalled();

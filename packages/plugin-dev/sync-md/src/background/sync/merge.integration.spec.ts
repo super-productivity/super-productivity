@@ -1,0 +1,618 @@
+import { PluginHooks } from '@super-productivity/plugin-api';
+import { AppSimulator, createAppSimulator } from '../__tests__/app-simulator';
+import {
+  ensureDirectoryExists,
+  getFileStats,
+  readTasksFile,
+  writeTasksFile,
+} from '../helper/file-utils';
+import { SYNC_DEBOUNCE_MS, SYNC_DEBOUNCE_MS_MD_TO_SP } from '../config.const';
+import { startFileWatcher } from './file-watcher';
+import { initSyncManager } from './sync-manager';
+
+jest.mock('../helper/file-utils');
+jest.mock('./file-watcher');
+jest.mock('../../shared/logger', () => ({ log: { debug: jest.fn(), error: jest.fn() } }));
+
+// Longer than any wait after a change in the app
+const SYNC_WAIT_MS = 2000;
+
+describe('Changes in the app and in the file', () => {
+  const createApp = createAppSimulator();
+  let app: AppSimulator;
+  let hooks: Map<string, () => void>;
+  let onFileChange: () => void;
+
+  const config = { filePath: '/test/tasks.md', projectId: 'project1' };
+  const lines = (...rows: string[]): string => rows.join('\n');
+  const row = (title: string, parentTitle?: string): string =>
+    `- [ ] <!--${app.find(title, parentTitle)!.id}--> ${title}`;
+  const rowsOf = (text: string): string => text.replace(/<!--.*?--> /g, '');
+
+  const start = async (): Promise<void> => {
+    initSyncManager(config);
+    await jest.advanceTimersByTimeAsync(SYNC_WAIT_MS + 1);
+  };
+  const startWith = async (...rows: string[]): Promise<void> => {
+    app.file = lines(...rows);
+    await start();
+    jest.mocked(writeTasksFile).mockClear();
+  };
+  /** The user saves the file; the plugin waits, as the app isn't focused. */
+  const editFile = (edit: (file: string) => string): void => {
+    app.file = edit(app.file);
+    onFileChange();
+  };
+  const syncFile = async (edit: (file: string) => string): Promise<void> => {
+    editFile(edit);
+    await jest.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS_MD_TO_SP + 1);
+  };
+  /** The app reports each change of its tasks and projects, wherever it comes from. */
+  const reportChange = (): void => hooks.get('dataChanged')?.();
+  const syncApp = async (): Promise<void> => {
+    reportChange();
+    await jest.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS + 1);
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    localStorage.clear();
+    app = createApp();
+    hooks = new Map();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.mocked(writeTasksFile).mockClear();
+    jest.mocked(getFileStats).mockResolvedValue({ mtime: new Date(0) });
+    jest.mocked(startFileWatcher).mockImplementation((_path, onChange) => {
+      onFileChange = onChange;
+    });
+    Object.assign(PluginAPI, {
+      registerHook: (hook: string, handler: () => void) => hooks.set(hook, handler),
+      showSnack: jest.fn(),
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  describe('the app changed without the plugin noticing', () => {
+    it('keeps a task from another device when the file is imported', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+      app.addTask({ id: 'remote', title: 'Remote', notes: 'text' });
+      app.addTask({ id: 'remoteSub', title: 'Remote sub', parentId: app.find('A')!.id });
+
+      await syncFile((file) => file.replace('> B', '> B edited'));
+
+      expect(rowsOf(app.file)).toBe(
+        lines(
+          '- [ ] A',
+          '  - [ ] Remote sub',
+          '- [ ] B edited',
+          '- [ ] Remote',
+          '  text',
+        ),
+      );
+      expect(app.getTasks()).toHaveLength(4);
+      expect(app.find('Remote sub', 'A')!.id).toBe('remoteSub');
+    });
+
+    it('keeps edits, order and structure from another device', async () => {
+      await startWith('- [ ] A', '- [ ] B', '- [ ] C', '  - [ ] Sub', '- [ ] D');
+      const [a, b, c, d, sub] = ['A', 'B', 'C', 'D', 'Sub'].map((t) => app.find(t)!.id);
+      app.setTask(a, { title: 'A2', isDone: true, notes: 'new' });
+      app.moveTask(sub, null);
+      app.moveTask(b, c);
+      app.setRootOrder([d, sub, c, a]);
+
+      await syncFile((file) => file.replace('> D', '> D edited'));
+
+      const expected = lines(
+        '- [ ] D edited',
+        '- [ ] Sub',
+        '- [ ] C',
+        '  - [ ] B',
+        '- [x] A2',
+        '  new',
+      );
+      expect(rowsOf(app.file)).toBe(expected);
+      expect(app.getProject().taskIds).toEqual([d, sub, c, a]);
+    });
+
+    it('does not create a task again that was archived or deleted', async () => {
+      await startWith('- [ ] A', '- [ ] B', '  - [ ] Sub', '- [ ] C');
+      app.removeTask(app.find('B')!.id);
+
+      await syncFile((file) => file.replace('> C', '> C edited'));
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A', '- [ ] C edited'));
+      expect(app.getTasks()).toHaveLength(2);
+    });
+
+    it('keeps rows edited or added below a task that was deleted', async () => {
+      await startWith('- [ ] A', '- [ ] B', '  - [ ] Sub', '- [ ] C');
+      app.removeTask(app.find('B')!.id);
+
+      await syncFile((file) =>
+        file.replace('> Sub', '> Sub edited').replace('- [ ] <!--id4', '  - [ ] New\n$&'),
+      );
+
+      expect(app.getTasks().map((task) => task.title)).toEqual(
+        expect.arrayContaining(['A', 'Sub edited', 'New', 'C']),
+      );
+      expect(app.file).toContain('Sub edited');
+      expect(app.file).toContain('New');
+    });
+
+    it('writes them into the file on their own', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+      app.addTask({ id: 'remote', title: 'Remote' });
+      app.removeTask(app.find('A')!.id);
+
+      await syncApp();
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] B', '- [ ] Remote'));
+    });
+
+    it('writes them into the file on the next start', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+      app.addTask({ id: 'remote', title: 'Remote' });
+      app.removeTask(app.find('A')!.id);
+
+      await start();
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] B', '- [ ] Remote'));
+      expect(app.getTasks()).toHaveLength(2);
+    });
+  });
+
+  describe('both sides changed', () => {
+    it('keeps a different field of the same task from each side', async () => {
+      await startWith('- [ ] A', '  note');
+      app.setTask(app.find('A')!.id, { isDone: true, notes: 'note\nfrom the app' });
+
+      await syncFile((file) => file.replace('> A', '> A edited'));
+
+      expect(rowsOf(app.file)).toBe(lines('- [x] A edited', '  note', '  from the app'));
+      expect(app.getTasks()).toMatchObject([
+        { title: 'A edited', isDone: true, notes: 'note\nfrom the app' },
+      ]);
+    });
+
+    it('keeps new tasks and the order of both sides', async () => {
+      await startWith('- [ ] A', '- [ ] B', '- [ ] C');
+      const [a, b, c] = ['A', 'B', 'C'].map((title) => app.find(title)!.id);
+      app.addTask({ id: 'remote', title: 'Remote' });
+      app.setRootOrder([a, 'remote', b, c]);
+
+      await syncFile(() => lines(row('C'), row('A'), '- [ ] New', row('B')));
+
+      expect(rowsOf(app.file)).toBe(
+        lines('- [ ] C', '- [ ] A', '- [ ] Remote', '- [ ] New', '- [ ] B'),
+      );
+    });
+
+    it('deletes a task whose row was removed, but not if the app changed it', async () => {
+      await startWith('- [ ] A', '- [ ] B', '- [ ] C');
+      app.setTask(app.find('B')!.id, { notes: 'important' });
+
+      await syncFile(() => row('C'));
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] B', '  important', '- [ ] C'));
+      expect(app.getTasks()).toHaveLength(2);
+    });
+
+    it('keeps the notes of two new tasks with the same title', async () => {
+      await startWith('- [ ] A');
+      app.addTask({ id: 'remote', title: 'Call', notes: 'office number' });
+
+      await syncFile((file) => file + '\n- [ ] Call\n  mobile number');
+
+      expect(app.getTasks()).toHaveLength(3);
+      expect(app.file).toContain('office number');
+      expect(app.file).toContain('mobile number');
+      const file = app.file;
+      await syncApp();
+      await start();
+      expect(app.file).toBe(file);
+      expect(app.getTasks()).toHaveLength(3);
+    });
+
+    it('takes a new task with the same title and notes on both sides for one', async () => {
+      await startWith('- [ ] A');
+      app.addTask({ id: 'remote', title: 'Call', notes: 'number' });
+
+      await syncFile((file) => file + '\n- [ ] Call\n  number');
+
+      expect(app.getTasks()).toHaveLength(2);
+    });
+
+    it('nests no deeper than two levels', async () => {
+      await startWith('- [ ] A', '- [ ] B', '- [ ] C');
+      app.moveTask(app.find('B')!.id, app.find('A')!.id);
+
+      await syncFile(() => lines(row('C'), `  ${row('A')}`, row('B')));
+
+      expect(app.getTasks()).toHaveLength(3);
+      expect(app.file.match(/^ {2}- /gm)?.length).toBeGreaterThan(0);
+      expect(app.file).not.toMatch(/^ {4}/m);
+    });
+  });
+
+  describe('a task is moved below a new row', () => {
+    const structured = lines('- [ ] Group', '  - [ ] A', '- [ ] B');
+    const group = (file: string): string => file.replace(/^(.*A)$/m, '- [ ] Group\n  $1');
+
+    it('keeps the new structure', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+
+      await syncFile(group);
+
+      expect(rowsOf(app.file)).toBe(structured);
+      expect(app.find('A', 'Group')).toBeDefined();
+      expect(app.getTasks()).toHaveLength(3);
+    });
+
+    it('keeps the new structure when it was edited while the app was closed', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+
+      app.file = group(app.file);
+      await start();
+      await syncApp();
+
+      expect(rowsOf(app.file)).toBe(structured);
+      expect(app.find('A', 'Group')).toBeDefined();
+      expect(app.getTasks()).toHaveLength(3);
+    });
+  });
+
+  describe('timing', () => {
+    it('does not overwrite a file edit that waits for its import', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+      editFile((file) => `${file}\n- [ ] Typed`);
+      app.setTask(app.find('A')!.id, { title: 'A renamed' });
+
+      hooks.get(PluginHooks.DATA_CHANGED)!();
+      await jest.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS_MD_TO_SP + 1);
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A renamed', '- [ ] B', '- [ ] Typed'));
+      expect(app.getTasks()).toHaveLength(3);
+    });
+
+    it('writes an app change made right after an import a little later', async () => {
+      await startWith('- [ ] A');
+      await syncFile((file) => file.replace('> A', '> A edited'));
+      app.setTask(app.find('A edited')!.id, { isDone: true });
+
+      hooks.get(PluginHooks.DATA_CHANGED)!();
+      await jest.advanceTimersByTimeAsync(SYNC_WAIT_MS + 1);
+
+      expect(rowsOf(app.file)).toBe('- [x] A edited');
+    });
+
+    it('writes an app change made while a sync runs', async () => {
+      await startWith('- [ ] A');
+      const batchUpdate = PluginAPI.batchUpdateForProject;
+      PluginAPI.batchUpdateForProject = jest.fn(async (request) => {
+        const result = await batchUpdate(request);
+        app.addTask({ id: 'remote', title: 'Remote' });
+        reportChange();
+        return result;
+      });
+
+      await syncFile((file) => file.replace('> A', '> A edited'));
+      await jest.advanceTimersByTimeAsync(SYNC_WAIT_MS + 1);
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A edited', '- [ ] Remote'));
+      expect(app.getTasks()).toHaveLength(2);
+    });
+
+    it('imports a file edit made while the app change is written', async () => {
+      await startWith('- [ ] A');
+      const write = jest.mocked(writeTasksFile).getMockImplementation()!;
+      jest.mocked(writeTasksFile).mockImplementationOnce(async (path, content) => {
+        await write(path, content);
+        app.file += '\n- [ ] Typed';
+      });
+      app.setTask(app.find('A')!.id, { title: 'A renamed' });
+
+      await syncApp();
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A renamed', '- [ ] Typed'));
+      expect(app.find('Typed')).toBeDefined();
+    });
+
+    it('leaves the file alone when nothing in it changed', async () => {
+      await startWith('# Mine', '', '- [ ] A', '', '- [ ] B', '', 'end');
+      const file = app.file;
+      const batchCount = app.batchCount;
+
+      await syncApp();
+      hooks.get(PluginHooks.DATA_CHANGED)!();
+      await jest.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS + 1);
+      await start();
+
+      expect(app.file).toBe(file);
+      expect(writeTasksFile).not.toHaveBeenCalled();
+      expect(app.batchCount).toBe(batchCount);
+    });
+  });
+
+  describe('without a record of the last sync', () => {
+    it('keeps the tasks of a project that is connected to an existing file', async () => {
+      app.addTask({ id: 'x', title: 'Only in the app', notes: 'text' });
+      app.addTask({ id: 'y', title: 'In both', notes: 'app note' });
+
+      await startWith('- [ ] In both', '- [ ] Only in the file');
+
+      expect(app.getTasks()).toHaveLength(3);
+      expect(rowsOf(app.file)).toBe(
+        lines(
+          '- [ ] Only in the app',
+          '  text',
+          '- [ ] In both',
+          '  app note',
+          '- [ ] Only in the file',
+        ),
+      );
+      expect(app.find('In both')!.id).toBe('y');
+    });
+
+    it('keeps blank lines in notes that an older version left out of the file', async () => {
+      app.addTask({ id: 'x', title: 'A', notes: 'one\n\ntwo' });
+
+      await startWith('- [ ] <!--x--> A', '  one', '  two');
+
+      expect(app.find('A')!.notes).toBe('one\n\ntwo');
+      expect(app.file).toBe(lines('- [ ] <!--x--> A', '  one', '', '  two'));
+    });
+
+    it('starts over when another file is connected', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+      app.file = '- [ ] Other';
+
+      initSyncManager({ ...config, filePath: '/test/other.md' });
+      await jest.advanceTimersByTimeAsync(SYNC_WAIT_MS + 1);
+
+      expect(app.getTasks()).toHaveLength(3);
+      expect(app.file).toContain('Other');
+      expect(app.file).toContain('> B');
+    });
+  });
+
+  describe('something goes wrong or happens at the same time', () => {
+    /** Run `action` once, just before the next batch reaches the app. */
+    const duringNextImport = (action: () => void | Promise<void>): void => {
+      const original = PluginAPI.batchUpdateForProject;
+      PluginAPI.batchUpdateForProject = async (request) => {
+        PluginAPI.batchUpdateForProject = original;
+        const result = await original(request);
+        await action();
+        return result;
+      };
+    };
+
+    it('takes over a second save of the file made during the import', async () => {
+      await startWith('- [ ] A');
+      const a = row('A');
+      duringNextImport(() => {
+        app.file = lines(a, '- [ ] N2');
+      });
+
+      await syncFile(() => lines(a.replace('[ ]', '[x]'), '- [ ] N'));
+
+      expect(app.find('A')!.isDone).toBe(false);
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A', '- [ ] N2'));
+      expect(app.getTasks()).toHaveLength(2);
+    });
+
+    it('does not create a task again that was deleted before a second save', async () => {
+      await startWith('- [ ] A', '- [ ] B');
+      const file = app.file;
+      app.removeTask(app.find('B')!.id);
+      duringNextImport(() => {
+        app.file = file + '\n- [ ] N\n- [ ] M';
+      });
+
+      await syncFile(() => file + '\n- [ ] N');
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A', '- [ ] N', '- [ ] M'));
+      expect(app.getTasks()).toHaveLength(3);
+    });
+
+    it('does not import the file again and again when it can not be written', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await startWith('- [ ] A');
+      const write = jest.mocked(writeTasksFile).getMockImplementation()!;
+      jest.mocked(writeTasksFile).mockRejectedValue(new Error('read-only'));
+      await syncFile((file) => file.replace('[ ]', '[x]') + '\n- [ ] N');
+
+      app.setTask(app.find('N')!.id, { title: 'N renamed' });
+      app.setTask(app.find('A')!.id, { isDone: false });
+      await syncApp();
+
+      expect(app.getTasks()).toHaveLength(2);
+      expect(app.find('A')!.isDone).toBe(false);
+
+      jest.mocked(writeTasksFile).mockImplementation(write);
+      app.setTask(app.find('A')!.id, { title: 'A renamed' });
+      await syncApp();
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A renamed', '- [ ] N renamed'));
+    });
+
+    it('keeps app changes to a task whose row has no ID yet', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      jest.mocked(writeTasksFile).mockRejectedValueOnce(new Error('locked'));
+      await startWith('- [ ] A', '- [ ] B', '  - [ ] Sub', '- [ ] C', '- [ ] D');
+      expect(app.file).not.toContain('<!--');
+
+      app.setTask(app.find('A')!.id, { title: 'A2', isDone: true, notes: 'note' });
+      app.setTask(app.find('Sub')!.id, { notes: 'sub note' });
+      app.removeTask(app.find('C')!.id);
+      await syncFile((file) => file.replace('- [ ] D', '- [x] D'));
+
+      expect(rowsOf(app.file)).toBe(
+        lines('- [x] A2', '  note', '- [ ] B', '  - [ ] Sub', '    sub note', '- [x] D'),
+      );
+      expect(app.getTasks()).toHaveLength(4);
+    });
+
+    it('does not write the file when its content stays the same', async () => {
+      await startWith('- [ ] A');
+      const file = app.file;
+      app.setTask(app.find('A')!.id, { title: 'Other' });
+      app.file = file.replace(' A', ' Other');
+
+      await syncApp();
+
+      expect(writeTasksFile).not.toHaveBeenCalled();
+    });
+
+    it('writes a move in the app made during the first import', async () => {
+      duringNextImport(() => app.moveTask(app.find('B')!.id, app.find('A')!.id));
+
+      await startWith('- [ ] A', '- [ ] B');
+
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A', '  - [ ] B'));
+    });
+
+    it('writes an app change made during the first import', async () => {
+      duringNextImport(() =>
+        app.setTask(app.find('A')!.id, { isDone: true, notes: 'note' }),
+      );
+
+      await startWith('- [ ] A', '- [ ] B');
+
+      expect(rowsOf(app.file)).toBe(lines('- [x] A', '  note', '- [ ] B'));
+    });
+
+    it('does not overwrite a file that was missing and comes back', async () => {
+      await startWith('- [ ] A');
+      const file = app.file;
+      app.setTask(app.find('A')!.id, { isDone: true });
+      jest.mocked(readTasksFile).mockResolvedValueOnce(null);
+      jest.mocked(ensureDirectoryExists).mockImplementationOnce(async () => {
+        app.file = file + '\n- [ ] New';
+      });
+
+      await syncApp();
+
+      expect(rowsOf(app.file)).toBe(lines('- [x] A', '- [ ] New'));
+      expect(app.find('New')).toBeDefined();
+    });
+
+    it('names the cause when the file can not be written after an edit', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await startWith('- [ ] A');
+      jest.mocked(PluginAPI.showSnack).mockClear();
+      jest.mocked(writeTasksFile).mockRejectedValueOnce(new Error('read-only'));
+
+      await syncFile((file) => file + '\n- [ ] New');
+
+      expect(jest.mocked(PluginAPI.showSnack).mock.calls).toEqual([
+        [
+          {
+            msg: expect.stringContaining('Could not update /test/tasks.md'),
+            type: 'ERROR',
+          },
+        ],
+      ]);
+    });
+
+    it('keeps app changes when the record can not be stored', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('quota');
+      });
+      await startWith('- [ ] A');
+
+      app.setTask(app.find('A')!.id, { title: 'A renamed' });
+      await syncApp();
+      setItem.mockRestore();
+
+      expect(rowsOf(app.file)).toBe('- [ ] A renamed');
+      expect(app.getTasks()).toHaveLength(1);
+      // Store the record again, so that the next tests don't use the one in memory
+      app.setTask(app.find('A renamed')!.id, { title: 'A' });
+      await syncApp();
+      expect(localStorage).toHaveLength(1);
+    });
+
+    it('removes the row of a task that was deleted during the first import', async () => {
+      duringNextImport(() => app.removeTask(app.find('B')!.id));
+
+      await startWith('- [ ] A', '- [ ] B');
+      expect(rowsOf(app.file)).toBe('- [ ] A');
+      await syncFile((file) => file + '\n- [ ] C');
+
+      expect(app.find('B')).toBeUndefined();
+    });
+
+    it('waits for a running sync when the settings are saved', async () => {
+      await startWith('- [ ] A');
+      const original = PluginAPI.batchUpdateForProject;
+      let release = (): void => {};
+      PluginAPI.batchUpdateForProject = async (request) => {
+        PluginAPI.batchUpdateForProject = original;
+        await new Promise<void>((resolve) => (release = resolve));
+        return original(request);
+      };
+      await syncFile((file) => file + '\n- [ ] N');
+
+      initSyncManager({ ...config });
+      await jest.advanceTimersByTimeAsync(SYNC_WAIT_MS);
+      release();
+      await jest.advanceTimersByTimeAsync(SYNC_WAIT_MS);
+
+      expect(app.getTasks()).toHaveLength(2);
+      expect(rowsOf(app.file)).toBe(lines('- [ ] A', '- [ ] N'));
+    });
+  });
+
+  it('fills an app that lost its data from the file instead of emptying the file', async () => {
+    await startWith('- [ ] A', '  note', '- [ ] B');
+    ['A', 'B'].forEach((title) => app.removeTask(app.find(title)!.id));
+
+    await start();
+
+    expect(rowsOf(app.file)).toBe(lines('- [ ] A', '  note', '- [ ] B'));
+    expect(app.getTasks()).toHaveLength(2);
+  });
+
+  it.each([
+    [
+      'another project has tasks',
+      () => app.addTask({ id: 'x', title: 'X', projectId: 'p2' }),
+    ],
+    ['the backlog has tasks', () => app.moveToBacklog(app.find('B')!.id)],
+    [
+      'the tasks are in the archive',
+      () => (PluginAPI.getArchivedTasks = async () => [app.find('A')!]),
+    ],
+  ])('empties the file of an empty project when %s', async (_case, change) => {
+    await startWith('- [ ] A', '- [ ] B');
+    change();
+    const archived = await PluginAPI.getArchivedTasks();
+    PluginAPI.getArchivedTasks = async () => archived;
+    app.removeTask(app.find('A')!.id);
+    if (!app.getProject().backlogTaskIds?.length) app.removeTask(app.find('B')!.id);
+    const count = app.getTasks().length;
+
+    await start();
+
+    expect(app.file).not.toContain('- [');
+    expect(app.getTasks()).toHaveLength(count);
+  });
+
+  it('does not empty the file when the project is deleted', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await startWith('- [ ] A');
+    const file = app.file;
+    PluginAPI.getAllProjects = async () => [];
+    app.removeTask(app.find('A')!.id);
+
+    await syncApp();
+    await start();
+
+    expect(app.file).toBe(file);
+  });
+});

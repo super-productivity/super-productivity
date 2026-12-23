@@ -1,4 +1,5 @@
 import { generateTaskOperations } from './generate-task-operations';
+import { addKeptRows } from './match-rows';
 import { ParsedTask, parseMarkdown, parseMarkdownWithErrors } from './markdown-parser';
 import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
@@ -528,7 +529,11 @@ describe('generateTaskOperations', () => {
     });
     const sync = (markdown: string, spTasks: Task[]): BatchOperation[] => {
       const { tasks, unparsedRows } = parseMarkdownWithErrors(markdown);
-      return generateTaskOperations(tasks, spTasks, 'p', unparsedRows);
+      return generateTaskOperations(
+        addKeptRows(tasks, unparsedRows, spTasks),
+        spTasks,
+        'p',
+      );
     };
     const changes = (operations: BatchOperation[]): BatchOperation[] =>
       operations.filter((op) => op.type !== 'reorder');
@@ -620,11 +625,11 @@ describe('generateTaskOperations', () => {
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].notes).toBe('* [x] <!-- see below --> Foo\nbar');
 
+      const spTasks = [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })];
       const operations = generateTaskOperations(
-        result.tasks,
-        [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })],
+        addKeptRows(result.tasks, result.unparsedRows, spTasks),
+        spTasks,
         'p',
-        result.unparsedRows,
       );
       expect(changes(operations)).toEqual([]);
     });

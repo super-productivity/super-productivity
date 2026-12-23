@@ -71,6 +71,27 @@ the format above: headings between tasks become notes of the task above, and bla
 lines between tasks and tasks without a title are removed. Blank lines inside notes
 stay.
 
+The plugin remembers the file and the tasks as they were at the last sync, to tell which
+side changed. This record stays on the device. Changes on both sides are merged:
+
+- If the same field of a task changed on both sides, the file wins.
+- A task is only deleted if its row was removed from the file and the task has not
+  changed in the app since.
+- The row of a task that was deleted, archived or moved to another project in the app is
+  removed from the file, unless the row was edited since. This also applies to tasks that
+  are missing after restoring an older backup.
+- If the whole app has no tasks when it starts, not even archived ones, the file is
+  imported again instead of being emptied, as the app may have lost its data.
+- A completely empty file is ignored, and filled again at the next change in the app.
+- Without a record (first start, after an update from an older version, or with another
+  file or project), nothing is deleted: the tasks of both sides are kept. If the title,
+  done state or notes of a task differ, the file wins.
+
+Avoid sharing the file itself between devices that also sync the app, for example with
+Dropbox: if the file arrives before the app's own sync, new rows create duplicate tasks,
+and tasks whose rows were removed on the other device are deleted. Connect a separate
+file on each device instead.
+
 Tasks in the project's backlog are not written to the file, and a sync does not delete
 them. The row of a task moved to the backlog is removed by the next sync. A new row
 with the title of a backlog task creates a new task. In a project with a backlog, the

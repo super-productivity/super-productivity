@@ -2,7 +2,7 @@ import { Task } from '@super-productivity/plugin-api';
 import { TaskBuilder } from '../__tests__/test-utils';
 import { readTasksFile, writeTasksFile } from '../helper/file-utils';
 import { parseMarkdownWithHeader } from './markdown-parser';
-import { mdToSp } from './md-to-sp';
+import { importContent } from '../__tests__/import-content';
 import { spToMd } from './sp-to-md';
 
 jest.mock('../helper/file-utils');
@@ -42,7 +42,7 @@ describe('Footer preservation (#4751)', () => {
     async (_, footer) => {
       file = `Title\n\n${TASK_LINE}\n${footer}`;
 
-      await mdToSp(file, CONFIG.projectId);
+      await importContent(file, CONFIG.projectId);
       await spToMd(CONFIG);
 
       expect(task.notes).toBe('');
@@ -106,7 +106,7 @@ describe('Footer preservation (#4751)', () => {
     const original = `Title\r\n\r\n${TASK_LINE}\r\n  note\r\n\r\nFooter\r\n`;
     file = original;
 
-    await mdToSp(file, CONFIG.projectId);
+    await importContent(file, CONFIG.projectId);
     await spToMd(CONFIG);
 
     expect(task.notes).toBe('note');
@@ -136,7 +136,7 @@ describe('Footer preservation (#4751)', () => {
     const original = `${TASK_LINE}\n\n## Template\nfill in:\n- [ ]\n\nbye\n`;
     file = original;
 
-    await mdToSp(file, CONFIG.projectId);
+    await importContent(file, CONFIG.projectId);
     await spToMd(CONFIG);
 
     expect(task.notes).toBe('');

@@ -11,62 +11,46 @@ import {
   parseMarkdownWithHeader,
   trimBlankLines,
 } from './markdown-parser';
-import { getSyncedTasks } from './synced-tasks';
+import { saveLastSync } from './last-sync';
+import { readSyncedTasks } from './synced-tasks';
 
 /**
  * Replicate Super Productivity tasks to markdown file
- * Gets tasks for the specific project and writes them to the configured file
+ * Gets tasks for the specific project and writes them to the configured file.
+ * Writes nothing if the file is no longer `expectedContent` (null: missing), as the
+ * user edited it since.
+ * Returns the content that the user's file had after this, without such an edit.
  */
-export const spToMd = async (config: LocalUserCfg): Promise<void> => {
+export const spToMd = async (
+  config: LocalUserCfg,
+  expectedContent?: string | null,
+): Promise<string> => {
   // Ensure directory exists
   await ensureDirectoryExists(config.filePath);
 
-  // Get tasks and project info
-  const allTasks = await PluginAPI.getTasks();
-  const projects = await PluginAPI.getAllProjects();
-  const project = projects.find((p) => p.id === config.projectId);
-
-  const projectTasks = getSyncedTasks(allTasks, project ?? { id: config.projectId });
-
-  // If project has taskIds, use them to order the tasks
-  let orderedTasks = projectTasks;
-  if (project && project.taskIds && project.taskIds.length > 0) {
-    // Create a map for quick lookup
-    const taskMap = new Map<string, Task>();
-    projectTasks.forEach((task) => {
-      taskMap.set(task.id, task);
-    });
-
-    // Order tasks according to project.taskIds
-    const orderedParentTasks: Task[] = [];
-    project.taskIds.forEach((taskId) => {
-      const task = taskMap.get(taskId);
-      if (task && !task.parentId) {
-        orderedParentTasks.push(task);
-      }
-    });
-
-    // Keep subtasks, and tasks missing from the project's list (possible after changes
-    // on two devices): the next import would delete a task without a row
-    const listedTasks = new Set(orderedParentTasks);
-    const otherTasks = projectTasks.filter((task) => !listedTasks.has(task));
-    orderedTasks = [...orderedParentTasks, ...otherTasks];
-  }
+  const tasks = await readSyncedTasks(config.projectId);
 
   // Convert project tasks to markdown
-  const markdown = convertTasksToMarkdown(orderedTasks);
+  const markdown = convertTasksToMarkdown(tasks);
 
   // Keep the user's text around the task list. A failed read must abort the
   // export: writing without that text would delete it. A missing file reads as null.
   const existingContent = await readTasksFile(config.filePath);
+  if (expectedContent !== undefined && existingContent !== expectedContent) {
+    return expectedContent ?? '';
+  }
   const { header, footer } = parseMarkdownWithHeader(existingContent ?? '');
   const content = [header, markdown, footer].filter(Boolean).join('\n');
   const finalContent = /^[^\n]*\r\n/.test(existingContent ?? '')
     ? content.replace(/\r?\n/g, '\r\n')
     : content;
 
-  // Write to file
-  await writeTasksFile(config.filePath, finalContent);
+  // Writing the same again could make a file sync service report a conflict
+  if (finalContent !== existingContent) {
+    await writeTasksFile(config.filePath, finalContent);
+  }
+  saveLastSync(config, finalContent, tasks);
+  return finalContent;
 };
 
 /**
