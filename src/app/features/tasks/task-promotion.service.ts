@@ -20,12 +20,19 @@ export class TaskPromotionService {
   private readonly _taskService = inject(TaskService);
   private readonly _taskEntities = this._store.selectSignal(selectTaskEntities);
 
-  /** The open tag list's tag, for an untagged nested child listed there only. */
+  /**
+   * The tags an untagged subtask takes over: its parent's, plus the open tag
+   * list's for a nested child listed there only. The op always carries them, so
+   * that sync can read which tags the promotion writes.
+   */
   getPromotionTagIds(task: Task): string[] | undefined {
     const id = this._openTagListId();
-    return id && id !== TODAY_TAG.id
-      ? getNestedPromotionTagIds(task, this._taskEntities(), id)
-      : undefined;
+    const entities = this._taskEntities();
+    return (
+      (id && id !== TODAY_TAG.id
+        ? getNestedPromotionTagIds(task, entities, id)
+        : undefined) ?? entities[task.parentId as string]?.tagIds
+    );
   }
 
   /** Whether a subtask promoted now is planned for today: only on the Today list. */

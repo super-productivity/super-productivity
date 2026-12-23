@@ -344,6 +344,107 @@ describe('conflict-field-patch.util', () => {
       });
     });
 
+    describe('a promoted subtask (convertToMainTask)', () => {
+      const promote = (
+        props: Record<string, unknown> = {},
+        task: Record<string, unknown> = {},
+      ): Operation =>
+        op({
+          id: 'promote',
+          timestamp: 2000,
+          actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+          payload: {
+            actionPayload: {
+              // the whole subtask before the promotion, never read as written fields
+              task: {
+                id: 'task-1',
+                title: 'Old',
+                isDone: false,
+                parentId: 'P',
+                tagIds: [],
+                ...task,
+              },
+              parentTagIds: ['t1', 'TODAY'],
+              isPlanForToday: false,
+              today: '2026-12-23',
+              modified: 2000,
+              ...props,
+            },
+            entityChanges: [],
+          },
+        });
+      const done = edit({ isDone: true }, { id: 'done', timestamp: 1000 });
+      const promotedChanges = (promotion: Operation): Record<string, unknown> =>
+        localWinningFieldGroups(sides([promotion], [done]))[0].changes;
+
+      it('keeps a rename and a done state from the other device', () => {
+        const renamed = edit({ title: 'New' }, { id: 'renamed', timestamp: 3000 });
+        for (const other of [done, renamed]) {
+          expect(isFieldPatchEligible(sides([promote()], [other]))).toBeTrue();
+          expect(isFieldPatchEligible(sides([other], [promote()]))).toBeTrue();
+        }
+        expect(localWinningFieldGroups(sides([promote()], [renamed]))).toEqual([
+          { timestamp: 2000, changes: { parentId: undefined, tagIds: ['t1'] } },
+        ]);
+        expect(
+          localWinningFieldGroups(sides([renamed], [promote()]))[0].changes['title'],
+        ).toBe('New');
+      });
+
+      it('keeps the own tags of a tagged subtask', () => {
+        expect(promotedChanges(promote({}, { tagIds: ['own'] }))).toEqual({
+          parentId: undefined,
+          tagIds: ['own'],
+        });
+      });
+
+      it('plans for today unless the subtask has a time', () => {
+        const plan = { isPlanForToday: true };
+        expect(promotedChanges(promote(plan))['dueDay']).toBe('2026-12-23');
+        expect(
+          'dueDay' in promotedChanges(promote(plan, { dueWithTime: 9 })),
+        ).toBeFalse();
+      });
+
+      it('reads a drop on the done and on the open list', () => {
+        const renamed = edit({ title: 'New' }, { id: 'renamed', timestamp: 1000 });
+        const changesOf = (props: Record<string, unknown>): Record<string, unknown> =>
+          localWinningFieldGroups(sides([promote(props)], [renamed]))[0].changes;
+        expect(changesOf({ isDone: true, doneOn: 1900 })).toEqual({
+          parentId: undefined,
+          tagIds: ['t1'],
+          dueDay: '2026-12-23',
+          isDone: true,
+          doneOn: 1900,
+          dueWithTime: undefined,
+        });
+        expect(changesOf({ isDone: false })).toEqual({
+          parentId: undefined,
+          tagIds: ['t1'],
+          isDone: false,
+          doneOn: undefined,
+        });
+      });
+
+      it('refuses beside a tag write, as the reducer keeps stored tags', () => {
+        const tagged = edit({ tagIds: ['t2'] }, { id: 'tagged', timestamp: 1000 });
+        expect(isFieldPatchEligible(sides([promote()], [tagged]))).toBeFalse();
+        expect(isFieldPatchEligible(sides([tagged], [promote()]))).toBeFalse();
+      });
+
+      it('keeps whole-entity LWW where the payload does not name every written field', () => {
+        for (const promotion of [
+          promote({ parentTagIds: undefined }),
+          promote({}, { tagIds: undefined }),
+          promote({ isPlanForToday: true, today: undefined }),
+          promote({ isDone: true }),
+          promote({}, { id: 'task-2' }),
+        ]) {
+          expect(isFieldPatchEligible(sides([promotion], [done]))).toBeFalse();
+        }
+      });
+    });
+
     describe('a project move (#11685)', () => {
       // Its payload is the full PRE-move task plus the target project.
       const move = (target: string, over: Partial<Operation> = {}): Operation =>
