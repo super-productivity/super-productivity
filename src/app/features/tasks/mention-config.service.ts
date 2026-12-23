@@ -86,8 +86,8 @@ const buildMentionConfig = (
 
 /**
  * The task short-syntax (#tag, @due, +project) autocomplete config for title
- * edits of existing tasks. The add task bar offers its own choices, see
- * AddTaskBarPanelService.
+ * edits of existing tasks and the Schedule's create box. The add task bar
+ * offers its own choices, see AddTaskBarPanelService.
  *
  * Exposed as a root-provided service (not a factory) so the sort/filter
  * pipeline runs once, shared across every editor instance.
