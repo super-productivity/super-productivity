@@ -63,6 +63,21 @@ describe('moveMonthTaskTime', () => {
     ).toEqual({ dueWithTime: target, remindAt: target - lead });
   });
 
+  it('reschedules a snoozed reminder at the new start time', () => {
+    const original = new Date(2030, 4, 21, 14).getTime();
+    const target = new Date(2030, 4, 22, 14).getTime();
+    const snoozed = new Date(2030, 4, 21, 14, 10).getTime();
+    const now = new Date(2030, 4, 21, 14, 5).getTime();
+    expect(
+      moveMonthTaskTime(
+        { dueWithTime: original, remindAt: snoozed },
+        '2030-05-22',
+        0,
+        now,
+      ),
+    ).toEqual({ dueWithTime: target, remindAt: target });
+  });
+
   it('does not move a timed task into an elapsed slot', () => {
     const original = new Date(2030, 4, 23, 14).getTime();
     const now = new Date(2030, 4, 22, 14).getTime();

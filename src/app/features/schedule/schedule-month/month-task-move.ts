@@ -28,12 +28,8 @@ export const moveMonthTaskTime = (
   const dueWithTime = target.getTime() + secondsMs + original.getMilliseconds();
   if (dueWithTime <= now) return null;
 
-  if (
-    typeof task.remindAt === 'number' &&
-    task.remindAt > 0 &&
-    task.remindAt <= task.dueWithTime
-  ) {
-    const remindAt = dueWithTime - (task.dueWithTime - task.remindAt);
+  if (typeof task.remindAt === 'number' && task.remindAt > 0) {
+    const remindAt = dueWithTime - Math.max(0, task.dueWithTime - task.remindAt);
     return { dueWithTime, remindAt };
   }
   return { dueWithTime };
