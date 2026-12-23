@@ -33,7 +33,7 @@ import { isValidSplitTime } from '../../util/is-valid-split-time';
 import { combineDateAndTime } from '../../util/combine-date-and-time';
 import { getRepeatDueWithTime } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { truncate } from '../../util/truncate';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from './util/remind-option-to-milliseconds';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
 import { playDoneSound } from './util/play-done-sound';
 import {
@@ -590,7 +590,7 @@ export class TaskBulkActionService {
             deadlineWithTime,
             deadlineRemindAt:
               pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
-                ? remindOptionToMilliseconds(deadlineWithTime, pick.remindOption)
+                ? getRemindAtForPickedTime(deadlineWithTime, pick.remindOption)
                 : undefined,
           }
         : { deadlineDay: getDbDateStr(pick.date) };
