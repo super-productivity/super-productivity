@@ -302,6 +302,7 @@ describe('DialogEditIssueProviderComponent', () => {
 
       expect(component.model.isAutoAddToBacklog).toBe(true);
       expect(component.model.defaultProjectId).toBeNull();
+      expect(component.model.defaultSchedule).toBe('today');
     });
 
     it('stays off for other built-in providers', () => {

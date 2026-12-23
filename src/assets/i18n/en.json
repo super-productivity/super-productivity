@@ -487,6 +487,10 @@
       "FORM": {
         "AUTO_ADD_TO_BACKLOG": "Auto import to default project (requires a default project)",
         "AUTO_POLL": "Poll imported for changes and notify",
+        "DEFAULT_SCHEDULE": "Default schedule for imported tasks without a due date",
+        "DEFAULT_SCHEDULE_DESCRIPTION": "Choose whether undated imports are planned for Today or left unscheduled.",
+        "DEFAULT_SCHEDULE_TODAY": "Today",
+        "DEFAULT_SCHEDULE_UNSCHEDULED": "Leave unscheduled",
         "POLLING_MODE": "Polling trigger",
         "POLLING_MODE_DESCRIPTION": "When to poll: only while the relevant project or tag is open, or always in the background",
         "POLLING_MODE_WHEN_PROJECT_OPEN": "When context is open",
