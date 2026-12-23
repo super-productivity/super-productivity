@@ -29,7 +29,7 @@ The Schedule sizes each task by its estimate.
 ## Place the tasks on the grid
 
 > [!NOTE]
-> Not released yet: scrolling the grid while a task is held at its edge ships in the first stable release after v20.3.2.
+> Not released yet: scrolling the grid while a task is held at its edge ships in the first stable release after v20.4.0.
 
 1. Open **Today**.
 2. Click the **Schedule** button.
