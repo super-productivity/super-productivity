@@ -75,6 +75,7 @@ describe('loadGraphData', () => {
     const data = await loadGraphData(api, 'tok');
 
     expect(data.lists).toEqual(lists);
+    expect(data.isMaybeMissingLists).toBeUndefined();
   });
 
   it('drops a list that is removed later in the same delta round', async () => {
@@ -220,10 +221,49 @@ describe('loadGraphData', () => {
       const data = await loadGraphData(api, 'tok', { sleep: async () => {} });
 
       expect(data.lists).toEqual(lists);
+      // the plain endpoint can stop early (#12506): the preview warns
+      expect(data.isMaybeMissingLists).toBe(true);
       expect(request.mock.calls.map(([url]) => url)).toEqual([
         LISTS_DELTA,
         LISTS,
         `${LISTS}/A/tasks?${TASKS_QUERY}`,
+      ]);
+    });
+
+    it('stops asking for attachment names once a listing runs out of retries', async () => {
+      const tasksUrl = `${LISTS}/A/tasks`;
+      const request = jest.fn(async (url: string) => {
+        if (url === LISTS_DELTA) {
+          return { value: [{ id: 'A' }] };
+        }
+        if (url === `${tasksUrl}?${TASKS_QUERY}`) {
+          return {
+            value: ['t1', 't2', 't3'].map((id) => ({ id, hasAttachments: true })),
+          };
+        }
+        if (url === `${tasksUrl}/t1/attachments`) {
+          throw bridgeError(404);
+        }
+        if (url === `${tasksUrl}/t2/attachments`) {
+          throw bridgeError(429);
+        }
+        return { value: [{ name: 'late.pdf' }] };
+      });
+      const api = { request } as unknown as Parameters<typeof loadGraphData>[0];
+      const sleep = jest.fn(async () => {});
+
+      const data = await loadGraphData(api, 'tok', { sleep });
+
+      const urls = request.mock.calls.map(([url]) => url);
+      // a refused listing (404) is not throttling: the next task is still asked
+      expect(urls.filter((url) => url === `${tasksUrl}/t2/attachments`)).toHaveLength(4);
+      expect(urls).not.toContain(`${tasksUrl}/t3/attachments`);
+      expect(sleep).toHaveBeenCalledTimes(3);
+      // all three tasks are still imported, reported without file names
+      expect(data.tasksByListId.A.map((task) => [task.id, task.attachments])).toEqual([
+        ['t1', undefined],
+        ['t2', undefined],
+        ['t3', undefined],
       ]);
     });
 

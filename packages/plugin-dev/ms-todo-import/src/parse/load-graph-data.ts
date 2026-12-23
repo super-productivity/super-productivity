@@ -29,6 +29,8 @@ export interface LoadGraphOptions {
 
 /** Throttled (429) or temporarily unavailable (503, 504): worth another try. */
 const RETRYABLE_STATUSES = new Set([429, 503, 504]);
+const isRetryable = (status: number | null): boolean =>
+  status !== null && RETRYABLE_STATUSES.has(status);
 export const MAX_RETRIES = 3;
 /** Doubled per retry: 2 s, 4 s, 8 s. */
 export const RETRY_BASE_DELAY_MS = 2000;
@@ -64,8 +66,7 @@ const requestWithRetry = async <T>(
         headers: { Authorization: `Bearer ${token}` },
       });
     } catch (e) {
-      const status = readHttpStatus(e);
-      if (attempt >= MAX_RETRIES || status === null || !RETRYABLE_STATUSES.has(status)) {
+      if (attempt >= MAX_RETRIES || !isRetryable(readHttpStatus(e))) {
         throw e;
       }
       await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt);
@@ -123,16 +124,23 @@ const loadLists = async (
   api: GraphRequestApi,
   token: string,
   sleep: (ms: number) => Promise<void>,
-): Promise<RawList[]> => {
+): Promise<Pick<RawGraphData, 'lists' | 'isMaybeMissingLists'>> => {
   try {
-    return uniqueLiveLists(
-      await getAllPages<RawDeltaList>(api, token, LISTS_DELTA_URL, sleep),
-    );
+    return {
+      lists: uniqueLiveLists(
+        await getAllPages<RawDeltaList>(api, token, LISTS_DELTA_URL, sleep),
+      ),
+    };
   } catch (e) {
     if (readHttpStatus(e) !== FORBIDDEN) {
       throw e;
     }
-    return getAllPages<RawList>(api, token, LISTS_URL, sleep);
+    // the plain endpoint can stop paging early (#12506): flagged, so the
+    // preview can say that lists may be missing
+    return {
+      lists: await getAllPages<RawList>(api, token, LISTS_URL, sleep),
+      isMaybeMissingLists: true,
+    };
   }
 };
 
@@ -148,8 +156,12 @@ export const loadGraphData = async (
   token: string,
   { isIncludeCompleted = false, sleep = defaultSleep }: LoadGraphOptions = {},
 ): Promise<RawGraphData> => {
-  const lists = await loadLists(api, token, sleep);
+  const { lists, isMaybeMissingLists } = await loadLists(api, token, sleep);
   const tasksByListId: Record<string, RawTask[]> = {};
+  // The names are optional: once one listing runs out of retries, Graph is
+  // throttling, and the rest are reported without names instead of each
+  // waiting through the backoff again.
+  let isAttachmentNamesSkipped = false;
   for (const list of lists) {
     if (!list.id) {
       continue;
@@ -165,15 +177,26 @@ export const loadGraphData = async (
     // say which files stay behind; unreadable ones are reported without names
     for (const task of tasks) {
       if (task.hasAttachments && task.id) {
-        task.attachments = await getAllPages<RawAttachment>(
-          api,
-          token,
-          `${tasksUrl}/${encodeURIComponent(task.id)}/attachments`,
-          sleep,
-        ).catch(() => undefined);
+        task.attachments = isAttachmentNamesSkipped
+          ? undefined
+          : await getAllPages<RawAttachment>(
+              api,
+              token,
+              `${tasksUrl}/${encodeURIComponent(task.id)}/attachments`,
+              sleep,
+            ).catch((e: unknown) => {
+              if (isRetryable(readHttpStatus(e))) {
+                isAttachmentNamesSkipped = true;
+              }
+              return undefined;
+            });
       }
     }
     tasksByListId[list.id] = tasks;
   }
-  return { lists, tasksByListId };
+  return {
+    lists,
+    tasksByListId,
+    ...(isMaybeMissingLists ? { isMaybeMissingLists } : {}),
+  };
 };

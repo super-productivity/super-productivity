@@ -23,6 +23,16 @@ describe('parseGraphData', () => {
       { extId: 'L2', title: 'Groceries', isDefault: false, isFlaggedEmails: false },
       { extId: 'L3', title: 'Flagged email', isDefault: false, isFlaggedEmails: true },
     ]);
+    expect(model.isMaybeMissingLists).toBeUndefined();
+  });
+
+  it('passes on that lists may be missing', () => {
+    const model = parseGraphData({
+      lists: LISTS,
+      tasksByListId: {},
+      isMaybeMissingLists: true,
+    });
+    expect(model.isMaybeMissingLists).toBe(true);
   });
 
   it('maps an open task with notes, categories, star, reminder and attachments', () => {

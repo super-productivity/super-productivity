@@ -11,6 +11,7 @@ import {
 import { runImport, ImportResult } from '../map/run-import';
 import { buildLossyNotes, LossNote } from './build-lossy-notes';
 import { loadTranslations, t } from './i18n';
+import { fillLossNoteList } from './loss-note-list';
 import { MS_CLIENT_ID, MS_OAUTH_CONFIG } from './oauth-config';
 
 declare global {
@@ -48,20 +49,6 @@ const app = (): HTMLElement => document.getElementById('app') as HTMLElement;
 const render = (...children: HTMLElement[]): void => {
   const root = app();
   root.replaceChildren(...children);
-};
-
-/** A loss note, with the lists and tasks it affects folded away below it. */
-const lossNoteItem = (note: LossNote): HTMLElement => {
-  const text = t(note.key, note.params);
-  if (!note.details?.length) {
-    return el('li', { text });
-  }
-  return el('li', {}, [
-    el('details', {}, [
-      el('summary', { text }),
-      el('ul', {}, note.details.map(lossNoteItem)),
-    ]),
-  ]);
 };
 
 const parseStrings = (): ParseStrings => ({
@@ -213,7 +200,7 @@ const renderPreviewStep = (
   };
 
   const refreshLossyList = (): void => {
-    lossyList.replaceChildren(...buildLossyNotes(model, selectedIds()).map(lossNoteItem));
+    fillLossNoteList(lossyList, buildLossyNotes(model, selectedIds()));
   };
 
   const projectRows = model.projects.map((project) => {
@@ -271,6 +258,15 @@ const renderPreviewStep = (
   refreshLossyList();
   render(
     el('h1', { text: t('TITLE.PREVIEW') }),
+    // delta was refused (#12506): say so before the user picks from the lists
+    ...(model.isMaybeMissingLists
+      ? [
+          el('p', {
+            className: 'callout callout--warning',
+            text: t('PREVIEW.MAYBE_MISSING_LISTS', { count: model.projects.length }),
+          }),
+        ]
+      : []),
     el('p', { text: t('PREVIEW.CHOOSE_PROJECTS') }),
     el('div', {}, projectRows),
     el('label', {}, [tagImportantBox, ` ${t('PREVIEW.TAG_IMPORTANT')}`]),
@@ -370,11 +366,10 @@ const renderSummaryStep = (result: ImportResult, lossyNotes: LossNote[]): void =
         }),
       ]
     : [];
+  const lossyList = el('ul');
+  fillLossNoteList(lossyList, lossyNotes);
   const lossy = lossyNotes.length
-    ? [
-        el('h2', { text: t('SUMMARY.NOT_CARRIED_OVER') }),
-        el('ul', {}, lossyNotes.map(lossNoteItem)),
-      ]
+    ? [el('h2', { text: t('SUMMARY.NOT_CARRIED_OVER') }), lossyList]
     : [];
 
   // hand the user straight to what landed instead of leaving them on this page

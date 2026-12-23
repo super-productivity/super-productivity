@@ -44,6 +44,8 @@ export interface RawTask {
 export interface RawGraphData {
   lists: RawList[];
   tasksByListId: Record<string, RawTask[]>;
+  /** delta was refused: the lists come from the plain endpoint, which can stop early */
+  isMaybeMissingLists?: boolean;
 }
 
 // Everything below lands in synced state that every client must replay —
@@ -366,5 +368,10 @@ export const parseGraphData = (
       }
     }
   }
-  return { projects, tasks, ...(isIncludeCompleted ? { isIncludeCompleted } : {}) };
+  return {
+    projects,
+    tasks,
+    ...(isIncludeCompleted ? { isIncludeCompleted } : {}),
+    ...(raw.isMaybeMissingLists ? { isMaybeMissingLists: true } : {}),
+  };
 };

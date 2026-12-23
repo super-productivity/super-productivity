@@ -30,6 +30,7 @@
     "BACK": "Back"
   },
   "PREVIEW": {
+    "MAYBE_MISSING_LISTS": "Some lists may be missing. Microsoft refused the request that reads every list, and the request used instead can stop early on accounts with many lists. Lists found: {{count}} — compare with Microsoft To Do.",
     "CHOOSE_PROJECTS": "Choose the lists to import — each becomes a project:",
     "PROJECT_COUNTS": "{{title}} — tasks: {{taskCount}}, steps: {{subTaskCount}}",
     "PROJECT_COUNTS_DONE": "{{title}} — tasks: {{taskCount}} (completed: {{doneCount}}), steps: {{subTaskCount}}",

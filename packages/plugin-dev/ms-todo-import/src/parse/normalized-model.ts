@@ -61,6 +61,8 @@ export interface MsTodoImportModel {
   projects: MsTodoList[];
   /** completed tasks were loaded and are part of `tasks` */
   isIncludeCompleted?: boolean;
+  /** Microsoft refused the request for every list: some may be missing (#12506) */
+  isMaybeMissingLists?: boolean;
   /**
    * In final creation order: per list, tasks each immediately followed by
    * their steps — a parent always precedes its children.

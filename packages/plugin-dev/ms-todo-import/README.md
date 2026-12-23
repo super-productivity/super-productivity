@@ -11,10 +11,12 @@ live Microsoft To Do integration.
   delegated `Tasks.Read` scope. No `offline_access`: there is no refresh token.
 - The plugin reads `https://graph.microsoft.com/v1.0/me/todo/lists/delta`
   (or `/me/todo/lists` if delta is refused with 403: Microsoft documents delta
-  with `Tasks.ReadWrite`), each list's open tasks (all tasks, when the user
+  with `Tasks.ReadWrite`; that endpoint can stop early, so the preview then
+  says lists may be missing), each list's open tasks (all tasks, when the user
   opts in to completed ones) with `$expand=checklistItems`, and the attachment
-  list (names, not contents) of tasks that have any, following
-  `@odata.nextLink` only while it stays on `graph.microsoft.com`.
+  list (names, not contents) of tasks that have any, until one such listing
+  runs out of retries, following `@odata.nextLink` only while it stays on
+  `graph.microsoft.com`.
 - The token is cleared right after loading. The manifest therefore declares
   `http` and exactly `allowedHosts: ["graph.microsoft.com"]`; the token
   exchange with `login.microsoftonline.com` is done by the host.
