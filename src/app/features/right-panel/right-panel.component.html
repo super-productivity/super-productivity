@@ -16,17 +16,17 @@
       <div
         class="resize-handle"
         (pointerdown)="onResizePointerDown($event)"
-        [attr.aria-label]="'Resize right panel'"
+        [attr.aria-label]="T.G.PANEL_RESIZE | translate"
         role="separator"
       ></div>
       <button
         class="edge-close-handle tour-edge-close-handle"
         role="button"
         tabindex="0"
-        [attr.aria-label]="'Close right panel or drag to resize'"
+        [attr.aria-label]="T.G.PANEL_CLOSE_OR_RESIZE | translate"
         (pointerdown)="onCloseButtonPointerDown($event)"
         (pointerup)="onCloseButtonPointerUp($event)"
-        (keydown.enter)="close()"
+        (keydown.enter)="$event.preventDefault(); close()"
       >
         <mat-icon>chevron_right</mat-icon>
       </button>

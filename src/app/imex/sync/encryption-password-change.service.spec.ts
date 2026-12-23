@@ -9,6 +9,11 @@ import { OperationLogStoreService } from '../../op-log/persistence/operation-log
 import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
 import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { OpType } from '../../op-log/core/operation.types';
+import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
+import {
+  EMPTY_SESSION_KEY_CACHE,
+  seedSessionKeyCacheForOldPassword,
+} from './testing/session-key-cache';
 
 describe('EncryptionPasswordChangeService', () => {
   let service: EncryptionPasswordChangeService;
@@ -115,8 +120,13 @@ describe('EncryptionPasswordChangeService', () => {
     service = TestBed.inject(EncryptionPasswordChangeService);
   });
 
+  // Tests that seed the derived-key cache must not leak keys into other specs.
+  afterEach(() => clearSessionKeyCache());
+
   describe('changePassword', () => {
     it('should successfully change the encryption password', async () => {
+      await seedSessionKeyCacheForOldPassword();
+
       await service.changePassword(TEST_PASSWORD);
 
       // Should create clean slate
@@ -134,7 +144,8 @@ describe('EncryptionPasswordChangeService', () => {
         }),
       );
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
+      // Should drop keys derived from the old password
+      expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
 
       // Should upload with isCleanSlate flag
       expect(mockUploadService.uploadPendingOps).toHaveBeenCalledWith(
@@ -270,6 +281,7 @@ describe('EncryptionPasswordChangeService', () => {
     });
 
     it('should keep new password config if upload fails (for retry)', async () => {
+      await seedSessionKeyCacheForOldPassword();
       const originalConfig = {
         encryptKey: 'old-password',
         isEncryptionEnabled: true,
@@ -306,7 +318,8 @@ describe('EncryptionPasswordChangeService', () => {
       // Should NOT revert - only one call to setPrivateCfg
       expect(mockProviderManager.setProviderConfig).toHaveBeenCalledTimes(1);
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
+      // The retry must derive keys from the new password, not reuse old ones
+      expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
     });
 
     it('should throw error if no operations are uploaded', async () => {
@@ -370,6 +383,7 @@ describe('EncryptionPasswordChangeService', () => {
     });
 
     it('should execute steps in correct order', async () => {
+      await seedSessionKeyCacheForOldPassword();
       const callOrder: string[] = [];
 
       // Setup two-call mock for getUnsynced
@@ -392,11 +406,11 @@ describe('EncryptionPasswordChangeService', () => {
         callOrder.push('setProviderConfig');
       });
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // so we can't track its order, but it runs between setProviderConfig and uploadPendingOps
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
 
       mockUploadService.uploadPendingOps.and.callFake(async () => {
+        // The upload must encrypt with keys derived from the new password
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
         callOrder.push('uploadPendingOps');
         return {
           uploadedCount: 1,
@@ -413,7 +427,6 @@ describe('EncryptionPasswordChangeService', () => {
         'createCleanSlate',
         'getUnsynced(2)', // Verify SYNC_IMPORT was stored
         'setProviderConfig',
-        // clearSessionKeyCache() runs here (not trackable - module-level function)
         // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
         'uploadPendingOps',
       ]);
@@ -504,6 +517,7 @@ describe('EncryptionPasswordChangeService', () => {
     });
 
     it('should not revert config on upload failure', async () => {
+      await seedSessionKeyCacheForOldPassword();
       // When upload fails, we keep the new password config for retry.
       // User must retry with the SAME password to complete the upload.
       // This prevents inconsistent state where SYNC_IMPORT would be
@@ -532,7 +546,8 @@ describe('EncryptionPasswordChangeService', () => {
 
       await expectAsync(service.changePassword(TEST_PASSWORD)).toBeRejected();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
+      // Old-password keys stay dropped even though the upload failed
+      expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
       // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
       // Config should only be set once (no revert)
       expect(mockProviderManager.setProviderConfig).toHaveBeenCalledTimes(1);

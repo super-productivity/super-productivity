@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Máy chủ (ví dụ: https://www.openproject.org/)",
+    "TOKEN": "Token truy cập",
+    "HOW_TO_GET_TOKEN": "Cách lấy token?",
+    "PROJECT_ID": "ID dự án",
+    "PROJECT_ID_DESC": "Tìm thấy trong URL khi xem dự án.",
+    "SCOPE": "Phạm vi",
+    "SCOPE_ALL": "Tất cả",
+    "SCOPE_CREATED": "Tôi tạo",
+    "SCOPE_ASSIGNED": "Giao cho tôi",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Hiện hộp thoại báo cáo OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Yêu cầu bật module theo dõi thời gian",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Hiện hộp thoại khi việc con hoàn thành",
+    "DEFAULT_TIME": "Giá trị thời gian mặc định cho hộp thoại",
+    "DEFAULT_TIME_ALL_TIME": "Điền tất cả thời gian dành cho công việc",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Điền tất cả thời gian đã dùng trừ thời gian đã ghi",
+    "DEFAULT_TIME_TODAY": "Chỉ điền thời gian dùng hôm nay",
+    "DEFAULT_TIME_YESTERDAY": "Chỉ điền thời gian dùng hôm qua",
+    "TRANSITION_ON_START": "Trạng thái bắt đầu",
+    "TRANSITION_ON_DONE": "Trạng thái hoàn thành",
+    "TRANSITION_DO_NOT": "Không chuyển",
+    "TRANSITION_ALWAYS_ASK": "Luôn mở hộp thoại"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Tóm tắt",
+    "TYPE": "Loại",
+    "STATUS": "Trạng thái",
+    "PRIORITY": "Ưu tiên",
+    "AUTHOR": "Tác giả",
+    "ASSIGNEE": "Người được giao",
+    "TIME_SPENT": "Thời gian đã dùng",
+    "DESCRIPTION": "Mô tả",
+    "ATTACHMENTS": "Tệp đính kèm"
+  }
+}

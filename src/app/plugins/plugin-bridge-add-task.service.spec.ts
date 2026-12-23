@@ -45,7 +45,14 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     store: jasmine.SpyObj<Store>;
     taskService: jasmine.SpyObj<TaskService>;
   } => {
-    const storeSpy = jasmine.createSpyObj('Store', ['select', 'dispatch']);
+    const storeSpy = jasmine.createSpyObj('Store', [
+      'select',
+      'selectSignal',
+      'dispatch',
+    ]);
+    storeSpy.selectSignal.and.returnValue(
+      signal({ ['parent-1']: { subTaskIds: ['existing'] } }),
+    );
     const taskServiceSpy = jasmine.createSpyObj('TaskService', [
       'allTasks$',
       'createNewTaskWithDefaults',
@@ -172,6 +179,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     expect(dispatched.task.title).toBe('subtask1');
     expect(dispatched.task.timeEstimate).toBe(15 * 60 * 1000);
     expect(dispatched.parentId).toBe('parent-1');
+    expect(dispatched.isIgnoreParentTimes).toBe(true);
   });
 
   it('leaves a non-time title untouched', async () => {
@@ -223,6 +231,26 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     const [withFlag, withoutFlag] = taskService.add.calls.all();
     expect(withFlag.args[4]).toBeTrue();
     expect(withoutFlag.args[4]).toBeFalse();
+  });
+
+  it('forwards isIgnoreShortSyntax to addSubTask for subtasks (#12165)', async () => {
+    const { service, store } = setup(true);
+
+    await service.addTask({
+      title: 'subtask @today !tomorrow p2',
+      parentId: 'parent-1',
+    });
+    await service.addTask({
+      title: 'subtask @today !tomorrow p2',
+      parentId: 'parent-1',
+      isIgnoreShortSyntax: true,
+    });
+
+    const [defaultCall, ignoredCall] = store.dispatch.calls.all();
+    const defaultAction = defaultCall.args[0] as unknown as ReturnType<typeof addSubTask>;
+    const ignoredAction = ignoredCall.args[0] as unknown as ReturnType<typeof addSubTask>;
+    expect(defaultAction.isIgnoreShortSyntax).toBeFalse();
+    expect(ignoredAction.isIgnoreShortSyntax).toBeTrue();
   });
 
   // PluginCreateTaskData advertises dueDay, and TaskService.addSubTaskTo (used by
@@ -309,6 +337,16 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
 
       await expectAsync(
         service.updateTask('parent-1', { wontDoOn: 5 }),
+      ).toBeRejectedWithError(/FIELD_NOT_IN_PLUGIN_API/);
+
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('rejects nestedUnderId instead of applying it', async () => {
+      const { service, store } = setup(true);
+
+      await expectAsync(
+        service.updateTask('parent-1', { nestedUnderId: 'other' }),
       ).toBeRejectedWithError(/FIELD_NOT_IN_PLUGIN_API/);
 
       expect(store.dispatch).not.toHaveBeenCalled();

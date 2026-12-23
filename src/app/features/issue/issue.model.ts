@@ -1,13 +1,6 @@
 import { JiraIssue, JiraIssueReduced } from './providers/jira/jira-issue.model';
 import { JiraCfg } from './providers/jira/jira.model';
-import { CaldavIssue, CaldavIssueReduced } from './providers/caldav/caldav-issue.model';
-import { CaldavCfg } from './providers/caldav/caldav.model';
-import { OpenProjectCfg } from './providers/open-project/open-project.model';
-import {
-  OpenProjectWorkPackage,
-  OpenProjectWorkPackageReduced,
-} from './providers/open-project/open-project-issue.model';
-// GitLab and Redmine are now plugins — no built-in Cfg/Issue types needed
+// CalDAV, GitLab, OpenProject and Redmine are now plugins — no built-in Cfg/Issue types needed
 // Trello is now a plugin — no built-in Cfg/Issue types needed
 import { EntityState } from '@ngrx/entity';
 import {
@@ -33,12 +26,7 @@ export interface BaseIssueProviderCfg {
 // `isForwardCompatibleProviderKeyError` (op-log/validation/validation-fn.ts) tolerates
 // unknown provider-key values during sync validation. Without that, an older build's
 // typia validator would treat a synced task/provider using the new key as corruption.
-export type BuiltInIssueProviderKey =
-  | 'JIRA'
-  | 'CALDAV'
-  | 'ICAL'
-  | 'OPEN_PROJECT'
-  | 'PLAINSPACE';
+export type BuiltInIssueProviderKey = 'JIRA' | 'ICAL' | 'PLAINSPACE';
 
 // Keys migrated from built-in to plugin — still valid as IssueProviderKey
 export type MigratedIssueProviderKey =
@@ -50,7 +38,9 @@ export type MigratedIssueProviderKey =
   | 'AZURE_DEVOPS'
   | 'REDMINE'
   | 'NEXTCLOUD_DECK'
-  | 'GITLAB';
+  | 'GITLAB'
+  | 'OPEN_PROJECT'
+  | 'CALDAV';
 
 // Plugin issue provider keys use a 'plugin:' prefix to avoid collision
 export type PluginIssueProviderKey = `plugin:${string}`;
@@ -69,9 +59,7 @@ export const isPluginIssueProvider = (
 
 const BUILT_IN_KEYS: ReadonlySet<string> = new Set<BuiltInIssueProviderKey>([
   'JIRA',
-  'CALDAV',
   'ICAL',
-  'OPEN_PROJECT',
   'PLAINSPACE',
 ]);
 
@@ -85,18 +73,15 @@ const MIGRATED_KEYS: ReadonlySet<string> = new Set<MigratedIssueProviderKey>([
   'REDMINE',
   'NEXTCLOUD_DECK',
   'GITLAB',
+  'OPEN_PROJECT',
+  'CALDAV',
 ]);
 
 export const isValidIssueProviderKey = (key: string): key is IssueProviderKey => {
   return BUILT_IN_KEYS.has(key) || MIGRATED_KEYS.has(key) || key.startsWith('plugin:');
 };
 
-export type IssueIntegrationCfg =
-  | JiraCfg
-  | CaldavCfg
-  | CalendarProviderCfg
-  | OpenProjectCfg
-  | PlainspaceCfg;
+export type IssueIntegrationCfg = JiraCfg | CalendarProviderCfg | PlainspaceCfg;
 
 export enum IssueLocalState {
   OPEN = 'OPEN',
@@ -107,24 +92,14 @@ export enum IssueLocalState {
 export interface IssueIntegrationCfgs {
   // should be the same as key IssueProviderKey
   JIRA?: JiraCfg;
-  CALDAV?: CaldavCfg;
   CALENDAR?: CalendarProviderCfg;
-  OPEN_PROJECT?: OpenProjectCfg;
   PLAINSPACE?: PlainspaceCfg;
 }
 
-export type IssueData =
-  | JiraIssue
-  | CaldavIssue
-  | ICalIssue
-  | OpenProjectWorkPackage
-  | PlainspaceIssue
-  | PluginIssue;
+export type IssueData = JiraIssue | ICalIssue | PlainspaceIssue | PluginIssue;
 
 export type IssueDataReduced =
   | JiraIssueReduced
-  | OpenProjectWorkPackageReduced
-  | CaldavIssueReduced
   | ICalIssueReduced
   | PlainspaceIssue
   | PluginSearchResult;
@@ -132,19 +107,15 @@ export type IssueDataReduced =
 export type IssueDataReducedMap = {
   [K in IssueProviderKey]: K extends 'JIRA'
     ? JiraIssueReduced
-    : K extends 'CALDAV'
-      ? CaldavIssueReduced
-      : K extends 'ICAL'
-        ? ICalIssueReduced
-        : K extends 'OPEN_PROJECT'
-          ? OpenProjectWorkPackageReduced
-          : K extends 'PLAINSPACE'
-            ? PlainspaceIssue
-            : K extends MigratedIssueProviderKey
-              ? PluginSearchResult
-              : K extends PluginIssueProviderKey
-                ? PluginSearchResult
-                : never;
+    : K extends 'ICAL'
+      ? ICalIssueReduced
+      : K extends 'PLAINSPACE'
+        ? PlainspaceIssue
+        : K extends MigratedIssueProviderKey
+          ? PluginSearchResult
+          : K extends PluginIssueProviderKey
+            ? PluginSearchResult
+            : never;
 };
 
 // TODO: add issue model to the IssueDataReducedMap
@@ -206,12 +177,16 @@ export interface IssueProviderGitlab extends IssueProviderBase {
   pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderCaldav extends IssueProviderBase, CaldavCfg {
+export interface IssueProviderCaldav extends IssueProviderBase {
   issueProviderKey: 'CALDAV';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderOpenProject extends IssueProviderBase, OpenProjectCfg {
+export interface IssueProviderOpenProject extends IssueProviderBase {
   issueProviderKey: 'OPEN_PROJECT';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
 export interface IssueProviderGitea extends IssueProviderBase {

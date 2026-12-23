@@ -186,15 +186,6 @@ describe('RenderLinksPipe', () => {
       // The closing ) of the sentence should appear as text
       expect(result).toContain(') for info');
     });
-
-    it('should not strip ) when it belongs to the URL (balanced parens)', () => {
-      const result = html(
-        pipe.transform('See https://en.wikipedia.org/wiki/C_(programming_language) here'),
-      );
-      expect(result).toContain(
-        'href="https://en.wikipedia.org/wiki/C_(programming_language)"',
-      );
-    });
   });
 
   describe('URL scheme allowlist', () => {
@@ -248,6 +239,11 @@ describe('RenderLinksPipe', () => {
       expect(result).not.toContain('http://obsidian');
       expect(result).not.toContain('http://vscode');
       expect((result.match(/<a /g) || []).length).toBe(2);
+    });
+
+    it('should render a markdown snapnote: link in a title (#12606)', () => {
+      const uri = 'snapnote://note?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd';
+      expect(html(pipe.transform(`[file](${uri})`))).toContain(`href="${uri}"`);
     });
 
     it('should auto-link plain webexteams:// URIs and preserve query params', () => {

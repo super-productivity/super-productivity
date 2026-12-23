@@ -129,20 +129,39 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   kept when they come after it, and dropped as already contained when they
   sit before it in the same batch (`sync-import-filter.service.ts:227-246`).
 - With meaningful pending work, the gate defers it
-  (`sync-import-conflict-gate.service.ts:207-213`). The deferred `REPAIR` is
+  (`sync-import-conflict-gate.service.ts:250-260`). The deferred `REPAIR` is
   then filtered out of the batch for good and the device validates its own
-  state instead (`operation-log-sync.service.ts:1356-1362`, `:1411-1415`).
+  state instead (`operation-log-sync.service.ts:1318-1326`, `:1371-1376`).
   The comment there gives the reason: "this client already applies every op
   the repair was built from".
-- **Suspected defect.** That reason holds only for a device whose cursor is
-  at the `REPAIR`'s base. Nothing compares the cursor with
-  `repairBaseServerSeq`. A device that is behind the base and has pending
-  edits is moved past the prefix by the server (above), drops the `REPAIR`,
+- **Confirmed defect (#12203); silent loss fixed, merge not built.** That
+  reason holds only for a device whose cursor is at the `REPAIR`'s base.
+  Nothing compares the cursor with `repairBaseServerSeq`. A device that is
+  behind the base and has pending edits is moved past the prefix by the
+  server (above), drops the `REPAIR`,
   and so gets neither the prefix ops nor the snapshot. It would stay
   diverged, permanently once the prefix is pruned. The checkpoint experiment
   does not cover it: its history held only an import and the `REPAIR`.
   Validation repairs already produce causal `REPAIR`s today, so this is a
-  question about released behaviour, not only about checkpoints.
+  question about released behaviour, not only about checkpoints. Reproduced
+  in `deferred-repair-pruned-prefix.issue-12203.integration.spec.ts` and the
+  `supersync-repair-lifecycle.spec.ts` E2E; the gate now defers only when the
+  device's clocks cover the `REPAIR`'s, and otherwise shows the import
+  dialog. That dialog still makes the user keep one side: nothing merges the
+  pending edits onto the `REPAIR`. The same check catches edits the
+  `REPAIR`'s author had not uploaded: its upload counts them as part of the
+  snapshot and never sends them on their own, so deferring lost them too. A
+  counter spent on a rejected op looks the same, so a `REPAIR` rebuilt after
+  a stale rejection can ask where deferring was safe. So can the author's
+  next `REPAIR` after one this device deferred, because a deferred `REPAIR`
+  never reaches the device's clock. A `REPAIR` whose clock is at the
+  20-entry cap always asks, as the entries the server pruned cannot be
+  checked: accounts that have used 20 or more client IDs get the dialog for
+  every causal `REPAIR` that meets pending work, as before #9773. Local
+  compaction deletes the last full-state op 7 days after it was applied (24
+  hours in an emergency); its clock then no longer counts, so on an account
+  where little else has synced since, a `REPAIR` can ask where deferring was
+  safe.
 
 ### Production numbers (from #9962, 2026-09-07 and 2026-09-10, not re-measured)
 
@@ -483,7 +502,8 @@ is its only protection.
 
 1. **Run the two queries now** and save the results in #10397 and #9962. The
    four-week spread check is two days overdue.
-2. **Reproduce the deferred-`REPAIR` case with an E2E:** device A offline
+2. **Done (#12203): reproduced; the silent loss now asks instead.** Was:
+   reproduce the deferred-`REPAIR` case with an E2E: device A offline
    with a pending edit, device B uploads ops, a causal `REPAIR` lands, A
    syncs. Check that A has B's ops. If it fails, it is a data-divergence bug
    on a released path and goes through fix intake on its own. If it passes,

@@ -426,13 +426,7 @@ describe('RejectedOpsHandlerService', () => {
       expect(opLogStoreSpy.markSynced).not.toHaveBeenCalled();
     });
 
-    it('should show alert for STORAGE_QUOTA_EXCEEDED and not mark as rejected', async () => {
-      // Use existing spy or create new one (alert may be spied in other tests)
-      const alertSpy = jasmine.isSpy(window.alert)
-        ? (window.alert as jasmine.Spy)
-        : spyOn(window, 'alert');
-      alertSpy.calls.reset();
-
+    it('should show the storage-full notice for STORAGE_QUOTA_EXCEEDED and not mark as rejected', async () => {
       const op = createOp({ id: 'op-1' });
       opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
 
@@ -440,7 +434,9 @@ describe('RejectedOpsHandlerService', () => {
         { opId: 'op-1', error: 'quota exceeded', errorCode: 'STORAGE_QUOTA_EXCEEDED' },
       ]);
 
-      expect(alertSpy).toHaveBeenCalled();
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.F.SYNC.S.SERVER_STORAGE_FULL }),
+      );
       expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
     });
 

@@ -17,7 +17,8 @@ import {
 import { GlobalConfigService } from '../../config/global-config.service';
 import { unique } from '../../../util/unique';
 import { TaskService } from '../task.service';
-import { EMPTY, from, of } from 'rxjs';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
+import { concat, defer, EMPTY, from, of } from 'rxjs';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { shortSyntaxForNewWords } from '../util/short-syntax-for-new-words';
@@ -29,6 +30,7 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
 import { MatDialog } from '@angular/material/dialog';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
+import { getNewTagsConfirmData } from '../util/get-new-tags-confirm';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -45,6 +47,7 @@ import { TaskTimeSyncService } from '../task-time-sync.service';
 export class ShortSyntaxEffects {
   private _actions$ = inject(LOCAL_ACTIONS);
   private _taskService = inject(TaskService);
+  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private _tagService = inject(TagService);
   private _projectService = inject(ProjectService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -140,6 +143,7 @@ export class ShortSyntaxEffects {
                 isReplaceTagIds ? 'replace' : 'combine',
                 false,
                 this._dateTimeFormatService.dateInputLocale(),
+                this._dateService.todayStr(),
               ),
             )
             .then((r) => {
@@ -231,6 +235,12 @@ export class ShortSyntaxEffects {
               const finalTaskChanges = { ...taskChanges };
               if (tagIds && tagIds.length && !isEqualTags) {
                 finalTaskChanges.tagIds = unique(tagIds);
+                // title edits only: a new occurrence's tags come from its series.
+                // Not via TaskService.updateTags (the offer's home for all other
+                // tag edits): that would split the atomic applyShortSyntax op.
+                if (isReplaceTagIds) {
+                  this._repeatSeriesOffer.offerTagChange(task, finalTaskChanges.tagIds);
+                }
               }
 
               // Add parsed URL attachments to task (merge with existing)
@@ -262,6 +272,7 @@ export class ShortSyntaxEffects {
 
               delete finalTaskChanges.hasDeadlineTime;
               delete finalTaskChanges.dueTimeStr;
+              delete finalTaskChanges.isDueTimeOnly;
 
               // The parser writes an absolute per-day total. Persist any earlier
               // additive timer batch first so replay observes the same order as
@@ -277,6 +288,11 @@ export class ShortSyntaxEffects {
                   targetProjectId,
                   schedulingInfo,
                   ...autoPlanFields,
+                  // An import brings its title along; nobody typed the date in it.
+                  ...(originalAction.type !== TaskSharedActions.updateTask.type &&
+                  originalAction.task.issueId
+                    ? { isIndirectDateChange: true }
+                    : {}),
                 }),
               );
 
@@ -310,47 +326,33 @@ export class ShortSyntaxEffects {
           .open(DialogConfirmComponent, {
             restoreFocus: true,
             autoFocus: true,
-            data: {
-              okTxt:
-                uniqueNewTitles.length > 1
-                  ? T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAGS.OK
-                  : T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAG.OK,
-              message:
-                uniqueNewTitles.length > 1
-                  ? T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAGS.MSG
-                  : T.F.TASK.D_CONFIRM_SHORT_SYNTAX_NEW_TAG.MSG,
-              translateParams: {
-                tagsTxt: `<strong>${uniqueNewTitles.join(', ')}</strong>`,
-              },
-            },
+            data: getNewTagsConfirmData(uniqueNewTitles),
           })
           .afterClosed()
           .pipe(
             // NOTE: it is important to get a fresh task here, since otherwise we might run into #3728
             withLatestFrom(this._taskService.getByIdOnce$(taskId)),
             mergeMap(([isConfirm, task]) => {
-              const actions: Action[] = [];
-              if (isConfirm) {
-                const newTagIds = [...task.tagIds];
-                uniqueNewTitles.forEach((newTagTitle) => {
-                  const { action, id } = this._tagService.getAddTagActionAndId({
-                    title: newTagTitle,
-                  });
-                  actions.push(action);
-                  newTagIds.push(id);
-                });
-                actions.push(
-                  TaskSharedActions.updateTask({
-                    task: {
-                      id: task.id,
-                      changes: {
-                        tagIds: unique(newTagIds),
-                      },
-                    },
-                  }),
-                );
+              if (!isConfirm) {
+                return EMPTY;
               }
-              return of(...actions);
+              const actions: Action[] = [];
+              const newTagIds = [...task.tagIds];
+              uniqueNewTitles.forEach((newTagTitle) => {
+                const { action, id } = this._tagService.getAddTagActionAndId({
+                  title: newTagTitle,
+                });
+                actions.push(action);
+                newTagIds.push(id);
+              });
+              return concat(
+                of(...actions),
+                // once the tags exist; updateTags also offers them to the series
+                defer(() => {
+                  this._taskService.updateTags(task, newTagIds);
+                  return EMPTY;
+                }),
+              );
             }),
           );
       }),

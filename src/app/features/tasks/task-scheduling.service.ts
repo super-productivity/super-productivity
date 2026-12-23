@@ -40,6 +40,9 @@ export class TaskSchedulingService {
       remindCfg ??
         this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
         DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
+      false,
+      // an import takes over the time of its issue
+      !!additional.issueId,
     );
     return id;
   }
@@ -49,6 +52,7 @@ export class TaskSchedulingService {
     due: number,
     remindCfg: TaskReminderOptionId,
     isMoveToBacklog: boolean = false,
+    isIndirectDateChange: boolean = false,
   ): void {
     this._store.dispatch(
       TaskSharedActions.scheduleTaskWithTime({
@@ -56,6 +60,7 @@ export class TaskSchedulingService {
         dueWithTime: due,
         remindAt: remindOptionToMilliseconds(due, remindCfg),
         isMoveToBacklog,
+        ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
       }),
     );
   }

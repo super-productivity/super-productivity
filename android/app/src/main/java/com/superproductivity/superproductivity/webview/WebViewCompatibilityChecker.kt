@@ -111,7 +111,12 @@ object WebViewCompatibilityChecker {
         val resolvedPackageInfo = resolvePackageInfo(context)
         val packageInfo = resolvedPackageInfo?.packageInfo
         val packageMajor =
-            packageInfo?.let { parseMajorVersion(it.versionName) ?: parseMajorVersion(it.longVersionCode) }
+            packageInfo?.let {
+                // Not `it.longVersionCode`: the member (API 28+) wins over an
+                // extension of that name and throws NoSuchMethodError below API 28.
+                parseMajorVersion(it.versionName)
+                    ?: parseMajorVersion(PackageInfoCompat.getLongVersionCode(it))
+            }
 
         val userAgentMajor = resolveFromUserAgent(context)
         val providerPackageIsCurrent = resolvedPackageInfo?.canBlockBasedOnVersion == true
@@ -614,9 +619,6 @@ object WebViewCompatibilityChecker {
                 className.startsWith("org.chromium.base.library_loader.")
         return error is LinkageError && isProviderRuntimeClass
     }
-
-    private val PackageInfo.longVersionCode: Long
-        get() = PackageInfoCompat.getLongVersionCode(this)
 
     private val CHROME_REGEX = Regex("Chrom(?:e|ium)/(\\d+)")
 

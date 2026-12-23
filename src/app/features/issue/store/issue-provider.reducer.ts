@@ -64,6 +64,304 @@ const migrateGitlabProvider = (provider: Record<string, unknown>): IssueProvider
     },
   }) as unknown as IssueProvider;
 
+// The legacy transitionConfig held 'DO_NOT', 'ALWAYS_ASK' or a status object.
+// An unset or invalid option made the built-in show an error and then ask, so
+// it maps to 'ALWAYS_ASK'.
+const toOpenProjectTransitionOption = (isEnabled: unknown, option: unknown): string => {
+  if (!isEnabled || option === 'DO_NOT') {
+    return 'DO_NOT';
+  }
+  if (typeof option === 'object' && option !== null) {
+    const statusId = toIdStr((option as Record<string, unknown>)['id']);
+    if (statusId) {
+      return statusId;
+    }
+  }
+  return 'ALWAYS_ASK';
+};
+
+// '0'..'100' (the plugin's input value); a number or numeric string from the
+// legacy slider, anything else is dropped.
+const toProgressStr = (v: unknown): string | undefined => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100
+    ? String(Math.round(n))
+    : undefined;
+};
+
+// TODO: Remove legacy field preservation after a few releases.
+// projectId first so the tooltip/initials keep showing it. Transitions are
+// stored as status ids (plugin select values).
+const migrateOpenProjectProvider = (provider: Record<string, unknown>): IssueProvider => {
+  const transitionConfig = (provider['transitionConfig'] ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const attachmentsMeta = (
+    provider['metadata'] as { attachments?: { fileNamePrefix?: unknown } } | undefined
+  )?.attachments;
+  const progressOnDone = toProgressStr(provider['progressOnDone']);
+  return {
+    ...provider,
+    pluginId: 'open-project-issue-provider',
+    pluginConfig: {
+      projectId: provider['projectId'] ?? '',
+      host: provider['host'] ?? '',
+      token: provider['token'] ?? '',
+      // the legacy request sent no scope filter when unset, i.e. all work packages
+      scope: provider['scope'] || 'all',
+      isShowTimeTrackingDialog: provider['isShowTimeTrackingDialog'] ?? false,
+      isShowTimeTrackingDialogForEachSubTask:
+        provider['isShowTimeTrackingDialogForEachSubTask'] ?? false,
+      ...(provider['timeTrackingDialogDefaultTime']
+        ? { timeTrackingDialogDefaultTime: provider['timeTrackingDialogDefaultTime'] }
+        : {}),
+      transitionOnStart: toOpenProjectTransitionOption(
+        provider['isTransitionIssuesEnabled'],
+        transitionConfig['IN_PROGRESS'],
+      ),
+      transitionOnDone: toOpenProjectTransitionOption(
+        provider['isTransitionIssuesEnabled'],
+        transitionConfig['DONE'],
+      ),
+      isSetProgressOnTaskDone: provider['isSetProgressOnTaskDone'] ?? false,
+      ...(progressOnDone ? { progressOnDone } : {}),
+      ...(typeof attachmentsMeta?.fileNamePrefix === 'string' &&
+      attachmentsMeta.fileNamePrefix
+        ? { fileNamePrefix: attachmentsMeta.fileNamePrefix }
+        : {}),
+    },
+  } as unknown as IssueProvider;
+};
+
+const SYNC_DIRECTIONS: ReadonlySet<unknown> = new Set([
+  'off',
+  'pullOnly',
+  'pushOnly',
+  'both',
+]);
+// Unset keeps the default; an unknown value neither pulled nor pushed before.
+const toSyncDirection = (direction: unknown, fallback: string): string =>
+  direction == null
+    ? fallback
+    : SYNC_DIRECTIONS.has(direction)
+      ? (direction as string)
+      : 'off';
+const toConfigStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+// TODO: Remove legacy field preservation after a few releases.
+// resourceName first so the tooltip/initials keep showing the calendar.
+// Unset two-way sync directions keep the built-in defaults; its opt-in server
+// writes map to the generic auto-create setting and the plugin's delete option.
+const migrateCaldavProvider = (provider: Record<string, unknown>): IssueProvider => {
+  const twoWaySync = (
+    typeof provider['twoWaySync'] === 'object' && provider['twoWaySync'] !== null
+      ? provider['twoWaySync']
+      : {}
+  ) as Record<string, unknown>;
+  // Whole minutes, at least 1 as before: the plugin's field accepts digits only.
+  const rawPollInterval = provider['pollIntervalMinutes'];
+  const pollMinutes =
+    typeof rawPollInterval === 'number' ||
+    (typeof rawPollInterval === 'string' && rawPollInterval.trim() !== '')
+      ? Number(rawPollInterval)
+      : NaN;
+  const pollIntervalMinutes =
+    Number.isFinite(pollMinutes) && pollMinutes > 0
+      ? Math.max(1, Math.round(pollMinutes))
+      : undefined;
+  return {
+    ...provider,
+    pluginId: 'caldav-issue-provider',
+    pluginConfig: {
+      resourceName: toConfigStr(provider['resourceName']),
+      caldavUrl: toConfigStr(provider['caldavUrl']),
+      username: toConfigStr(provider['username']),
+      password: toConfigStr(provider['password']),
+      categoryFilter: toConfigStr(provider['categoryFilter']),
+      isAddSubTasks: provider['isAddSubTasks'] === true,
+      ...(pollIntervalMinutes !== undefined ? { pollIntervalMinutes } : {}),
+      isDeleteOnServer: twoWaySync['deleteOnServer'] === true,
+      isAutoCreateIssues: twoWaySync['createOnServer'] === true,
+      twoWaySync: {
+        isDone: toSyncDirection(twoWaySync['isDone'], 'pullOnly'),
+        title: toSyncDirection(twoWaySync['title'], 'pullOnly'),
+        notes: toSyncDirection(twoWaySync['notes'], 'off'),
+      },
+    },
+  } as unknown as IssueProvider;
+};
+
+// Plugin shape of a pre-plugin provider of a migrated key, or undefined when it
+// needs none. Pure and idempotent (a provider with a pluginConfig is left
+// alone), so applying it on every write path keeps replay deterministic.
+const migrateLegacyProvider = (
+  provider: Record<string, unknown> | undefined,
+): IssueProvider | undefined => {
+  if (!provider || provider['pluginConfig']) {
+    return undefined;
+  }
+  switch (provider['issueProviderKey']) {
+    case 'GITHUB': {
+      // TODO: Remove legacy field preservation after a few releases (added v17.3).
+      // Spread original provider so legacy fields (repo, token, etc.) survive
+      // for older clients that haven't upgraded yet.
+      return {
+        ...provider,
+        pluginId: 'github-issue-provider',
+        pluginConfig: {
+          repo: provider['repo'] ?? '',
+          token: provider['token'] ?? '',
+          filterUsername: provider['filterUsernameForIssueUpdates'] ?? '',
+          backlogQuery: provider['backlogQuery'] ?? '',
+          twoWaySync: provider['twoWaySync'] ?? {},
+          isAutoCreateIssues: provider['isAutoCreateIssues'] ?? false,
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'CLICKUP': {
+      const teamIds = provider['teamIds'] as string[] | undefined;
+      // TODO: Remove legacy field preservation after a few releases.
+      // Spread original provider so legacy fields (apiKey, teamIds, etc.) survive
+      // for older clients that haven't upgraded yet.
+      return {
+        ...provider,
+        pluginId: 'clickup-issue-provider',
+        pluginConfig: {
+          apiKey: provider['apiKey'] ?? '',
+          teamIds: teamIds?.length ? teamIds.join(',') : '',
+          userId: provider['userId'] != null ? String(provider['userId']) : '',
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'GITEA': {
+      // TODO: Remove legacy field preservation after a few releases.
+      // Spread original provider so legacy fields (host, token, etc.) survive
+      // for older clients that haven't upgraded yet.
+      return {
+        ...provider,
+        pluginId: 'gitea-issue-provider',
+        pluginConfig: {
+          host: provider['host'] ?? '',
+          token: provider['token'] ?? '',
+          repoFullname: provider['repoFullname'] ?? '',
+          scope: provider['scope'] ?? 'created-by-me',
+          filterLabels: provider['filterLabels'] ?? '',
+          excludeLabels: provider['excludeLabels'] ?? '',
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'LINEAR': {
+      // TODO: Remove legacy field preservation after a few releases.
+      // Spread original provider so legacy fields (apiKey, teamId, etc.) survive
+      // for older clients that haven't upgraded yet.
+      return {
+        ...provider,
+        pluginId: 'linear-issue-provider',
+        pluginConfig: {
+          apiKey: provider['apiKey'] ?? '',
+          teamId: provider['teamId'] ?? '',
+          projectId: provider['projectId'] ?? '',
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'TRELLO': {
+      // TODO: Remove legacy field preservation after a few releases.
+      // Spread original provider so legacy fields (apiKey, token, boardId, etc.)
+      // survive for older clients that haven't upgraded yet. boardName is listed
+      // first so the provider tooltip/initials (which show the first non-secret
+      // config string) keep displaying the board name.
+      return {
+        ...provider,
+        pluginId: 'trello-issue-provider',
+        pluginConfig: {
+          boardName: provider['boardName'] ?? '',
+          apiKey: provider['apiKey'] ?? '',
+          token: provider['token'] ?? '',
+          boardId: provider['boardId'] ?? '',
+          filterUsername: provider['filterUsername'] ?? '',
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'AZURE_DEVOPS': {
+      // TODO: Remove legacy field preservation after a few releases.
+      // Spread original provider so legacy fields (host, token, project, etc.)
+      // survive for older clients that haven't upgraded yet. project is listed
+      // first so the provider tooltip/initials (which show the first non-secret
+      // config string) keep displaying the project name.
+      return {
+        ...provider,
+        pluginId: 'azure-devops-issue-provider',
+        pluginConfig: {
+          project: provider['project'] ?? '',
+          host: provider['host'] ?? '',
+          token: provider['token'] ?? '',
+          organization: provider['organization'] ?? '',
+          scope: provider['scope'] ?? 'assigned-to-me',
+          autoImportLimit: provider['autoImportLimit'] ?? 50,
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'REDMINE': {
+      // TODO: Remove legacy field preservation after a few releases.
+      // projectId first so the tooltip/initials keep showing it.
+      return {
+        ...provider,
+        pluginId: 'redmine-issue-provider',
+        pluginConfig: {
+          projectId: provider['projectId'] ?? '',
+          host: provider['host'] ?? '',
+          api_key: provider['api_key'] ?? '',
+          // an unset legacy scope applied no filter; don't narrow it to assigned-to-me
+          scope: provider['scope'] || 'all',
+          isShowTimeTrackingDialog: provider['isShowTimeTrackingDialog'] ?? false,
+          isShowTimeTrackingDialogForEachSubTask:
+            provider['isShowTimeTrackingDialogForEachSubTask'] ?? false,
+          ...(provider['timeTrackingDialogDefaultTime']
+            ? {
+                timeTrackingDialogDefaultTime: provider['timeTrackingDialogDefaultTime'],
+              }
+            : {}),
+        },
+      } as unknown as IssueProvider;
+    }
+    case 'GITLAB': {
+      return migrateGitlabProvider(provider);
+    }
+    case 'NEXTCLOUD_DECK': {
+      return migrateNextcloudDeckProvider(provider);
+    }
+    case 'OPEN_PROJECT': {
+      return migrateOpenProjectProvider(provider);
+    }
+    case 'CALDAV': {
+      return migrateCaldavProvider(provider);
+    }
+  }
+  return undefined;
+};
+
+// Migrates the given providers of the state where needed. Runs on the merged
+// result, not the action payload: an upsert of a legacy payload onto a migrated
+// provider keeps its pluginConfig. Providers can arrive unmigrated after
+// loadAllData: replayed tail ops at boot, or ops synced from released clients.
+const withPluginShape = (
+  state: IssueProviderState,
+  ids: readonly (string | number)[],
+): IssueProviderState => {
+  let entities: IssueProviderState['entities'] | undefined;
+  for (const id of ids) {
+    const migrated = migrateLegacyProvider(
+      state.entities[id] as unknown as Record<string, unknown> | undefined,
+    );
+    if (migrated) {
+      entities = entities ?? { ...state.entities };
+      entities[id] = migrated;
+    }
+  }
+  return entities ? { ...state, entities } : state;
+};
+
 export const issueProviderReducer = createReducer(
   issueProviderInitialState,
 
@@ -74,212 +372,7 @@ export const issueProviderReducer = createReducer(
       return oldState;
     }
     const state = appDataComplete.issueProvider;
-    // Migrate pre-plugin GITHUB providers to plugin shape
-    const migratedEntities: Record<string, IssueProvider> = {};
-    let needsMigration = false;
-    for (const id of state.ids) {
-      const provider = state.entities[id] as unknown as
-        | Record<string, unknown>
-        | undefined;
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'GITHUB' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        // TODO: Remove legacy field preservation after a few releases (added v17.3).
-        // Spread original provider so legacy fields (repo, token, etc.) survive
-        // for older clients that haven't upgraded yet.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'github-issue-provider',
-          pluginConfig: {
-            repo: provider['repo'] ?? '',
-            token: provider['token'] ?? '',
-            filterUsername: provider['filterUsernameForIssueUpdates'] ?? '',
-            backlogQuery: provider['backlogQuery'] ?? '',
-            twoWaySync: provider['twoWaySync'] ?? {},
-            isAutoCreateIssues: provider['isAutoCreateIssues'] ?? false,
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin CLICKUP providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'CLICKUP' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        const teamIds = provider['teamIds'] as string[] | undefined;
-        // TODO: Remove legacy field preservation after a few releases.
-        // Spread original provider so legacy fields (apiKey, teamIds, etc.) survive
-        // for older clients that haven't upgraded yet.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'clickup-issue-provider',
-          pluginConfig: {
-            apiKey: provider['apiKey'] ?? '',
-            teamIds: teamIds?.length ? teamIds.join(',') : '',
-            userId: provider['userId'] != null ? String(provider['userId']) : '',
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin GITEA providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'GITEA' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        // TODO: Remove legacy field preservation after a few releases.
-        // Spread original provider so legacy fields (host, token, etc.) survive
-        // for older clients that haven't upgraded yet.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'gitea-issue-provider',
-          pluginConfig: {
-            host: provider['host'] ?? '',
-            token: provider['token'] ?? '',
-            repoFullname: provider['repoFullname'] ?? '',
-            scope: provider['scope'] ?? 'created-by-me',
-            filterLabels: provider['filterLabels'] ?? '',
-            excludeLabels: provider['excludeLabels'] ?? '',
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin LINEAR providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'LINEAR' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        // TODO: Remove legacy field preservation after a few releases.
-        // Spread original provider so legacy fields (apiKey, teamId, etc.) survive
-        // for older clients that haven't upgraded yet.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'linear-issue-provider',
-          pluginConfig: {
-            apiKey: provider['apiKey'] ?? '',
-            teamId: provider['teamId'] ?? '',
-            projectId: provider['projectId'] ?? '',
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin TRELLO providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'TRELLO' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        // TODO: Remove legacy field preservation after a few releases.
-        // Spread original provider so legacy fields (apiKey, token, boardId, etc.)
-        // survive for older clients that haven't upgraded yet. boardName is listed
-        // first so the provider tooltip/initials (which show the first non-secret
-        // config string) keep displaying the board name.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'trello-issue-provider',
-          pluginConfig: {
-            boardName: provider['boardName'] ?? '',
-            apiKey: provider['apiKey'] ?? '',
-            token: provider['token'] ?? '',
-            boardId: provider['boardId'] ?? '',
-            filterUsername: provider['filterUsername'] ?? '',
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin AZURE_DEVOPS providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'AZURE_DEVOPS' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        // TODO: Remove legacy field preservation after a few releases.
-        // Spread original provider so legacy fields (host, token, project, etc.)
-        // survive for older clients that haven't upgraded yet. project is listed
-        // first so the provider tooltip/initials (which show the first non-secret
-        // config string) keep displaying the project name.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'azure-devops-issue-provider',
-          pluginConfig: {
-            project: provider['project'] ?? '',
-            host: provider['host'] ?? '',
-            token: provider['token'] ?? '',
-            organization: provider['organization'] ?? '',
-            scope: provider['scope'] ?? 'assigned-to-me',
-            autoImportLimit: provider['autoImportLimit'] ?? 50,
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin REDMINE providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'REDMINE' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        // TODO: Remove legacy field preservation after a few releases.
-        // projectId first so the tooltip/initials keep showing it.
-        migratedEntities[id] = {
-          ...provider,
-          pluginId: 'redmine-issue-provider',
-          pluginConfig: {
-            projectId: provider['projectId'] ?? '',
-            host: provider['host'] ?? '',
-            api_key: provider['api_key'] ?? '',
-            // an unset legacy scope applied no filter; don't narrow it to assigned-to-me
-            scope: provider['scope'] || 'all',
-            isShowTimeTrackingDialog: provider['isShowTimeTrackingDialog'] ?? false,
-            isShowTimeTrackingDialogForEachSubTask:
-              provider['isShowTimeTrackingDialogForEachSubTask'] ?? false,
-            ...(provider['timeTrackingDialogDefaultTime']
-              ? {
-                  timeTrackingDialogDefaultTime:
-                    provider['timeTrackingDialogDefaultTime'],
-                }
-              : {}),
-          },
-        } as unknown as IssueProvider;
-      }
-
-      // Migrate pre-plugin GITLAB providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'GITLAB' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        migratedEntities[id] = migrateGitlabProvider(provider);
-      }
-
-      // Migrate pre-plugin NEXTCLOUD_DECK providers to plugin shape
-      if (
-        provider &&
-        provider['issueProviderKey'] === 'NEXTCLOUD_DECK' &&
-        !provider['pluginConfig']
-      ) {
-        needsMigration = true;
-        migratedEntities[id] = migrateNextcloudDeckProvider(provider);
-      }
-    }
-    if (!needsMigration) {
-      return state;
-    }
-    return {
-      ...state,
-      entities: { ...state.entities, ...migratedEntities },
-    };
+    return withPluginShape(state, state.ids);
   }),
   on(TaskSharedActions.deleteProject, (state, { projectId }) =>
     adapter.updateMany(
@@ -299,26 +392,42 @@ export const issueProviderReducer = createReducer(
   // -----------
 
   on(IssueProviderActions.addIssueProvider, (state, action) =>
-    adapter.addOne(action.issueProvider, state),
+    withPluginShape(adapter.addOne(action.issueProvider, state), [
+      action.issueProvider.id,
+    ]),
   ),
   on(IssueProviderActions.upsertIssueProvider, (state, action) =>
-    adapter.upsertOne(action.issueProvider, state),
+    withPluginShape(adapter.upsertOne(action.issueProvider, state), [
+      action.issueProvider.id,
+    ]),
   ),
   on(IssueProviderActions.addIssueProviders, (state, action) =>
-    adapter.addMany(action.issueProviders, state),
+    withPluginShape(
+      adapter.addMany(action.issueProviders, state),
+      action.issueProviders.map((ip) => ip.id),
+    ),
   ),
   on(IssueProviderActions.upsertIssueProviders, (state, action) =>
-    adapter.upsertMany(action.issueProviders, state),
+    withPluginShape(
+      adapter.upsertMany(action.issueProviders, state),
+      action.issueProviders.map((ip) => ip.id),
+    ),
   ),
   on(IssueProviderActions.updateIssueProvider, (state, action) =>
-    adapter.updateOne(action.issueProvider, state),
+    withPluginShape(adapter.updateOne(action.issueProvider, state), [
+      action.issueProvider.id,
+    ]),
   ),
   on(IssueProviderActions.updateIssueProviders, (state, action) =>
-    adapter.updateMany(action.issueProviders, state),
+    withPluginShape(
+      adapter.updateMany(action.issueProviders, state),
+      action.issueProviders.map((u) => u.id),
+    ),
   ),
-  on(IssueProviderActions.loadIssueProviders, (state, action) =>
-    adapter.setAll(action.issueProviders, state),
-  ),
+  on(IssueProviderActions.loadIssueProviders, (state, action) => {
+    const loaded = adapter.setAll(action.issueProviders, state);
+    return withPluginShape(loaded, loaded.ids);
+  }),
 
   on(IssueProviderActions.sortIssueProvidersFirst, (state, action) => ({
     ...state,

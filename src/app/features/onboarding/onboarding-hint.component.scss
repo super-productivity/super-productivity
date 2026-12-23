@@ -126,22 +126,6 @@
   }
 }
 
-.shortcut-hint {
-  color: var(--text-color-muted);
-  font-size: 12px;
-  margin-inline-start: var(--s-half);
-
-  kbd {
-    display: inline-block;
-    padding: 1px var(--s-half);
-    font-size: 11px;
-    font-family: inherit;
-    background: rgba(var(--ink-on-channel), 0.08);
-    border: 1px solid rgba(var(--ink-on-channel), var(--border-alpha));
-    border-radius: 3px;
-  }
-}
-
 .close-btn {
   position: relative;
   flex-shrink: 0;

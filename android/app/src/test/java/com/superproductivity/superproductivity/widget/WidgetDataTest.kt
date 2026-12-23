@@ -13,7 +13,7 @@ import java.util.Locale
 
 /**
  * Locks the native end of the `widget_data` v:1 contract. The writer-side shape is
- * locked by android-widget.selectors.spec.ts — if one changes, the other must too.
+ * locked by widget.selectors.spec.ts — if one changes, the other must too.
  */
 class WidgetDataTest {
 
@@ -29,7 +29,7 @@ class WidgetDataTest {
           "tasks": [
             {"id": "t1", "title": "Task one", "isDone": false, "projectId": "p1"},
             {"id": "t2", "title": "Task two", "isDone": true},
-            {"id": "t3", "title": "Task three", "isDone": false, "projectId": null}
+            {"id": "t3", "title": "Task three", "isDone": false}
           ],
           "projectColors": {"p1": "#ff0000"},
           "projects": [
@@ -62,8 +62,9 @@ class WidgetDataTest {
     @Test
     fun jsonNullProjectIdDoesNotBecomeStringNull() {
         // org.json's optString maps JSON null to the literal string "null"
-        val tasks = WidgetData.parse(blob)
-        assertNull(tasks[2].projectColor)
+        val json =
+            """{"v":1,"tasks":[{"id":"a","title":"A","isDone":false,"projectId":null}],"projectColors":{"null":"#ff0000"}}"""
+        assertNull(WidgetData.parse(json)[0].projectColor)
     }
 
     @Test
@@ -85,11 +86,11 @@ class WidgetDataTest {
     fun selectsTasksForEachProjectIndependently() {
         assertEquals(
             listOf(WidgetTask("t1", "Task one", false, "#ff0000")),
-            WidgetData.parse(blob, selectedProjectId = "p1")
+            WidgetData.parse(blob, selectedSource = WidgetSource.Project("p1"))
         )
         assertEquals(
             listOf(WidgetTask("t3", "Task three", false, null)),
-            WidgetData.parse(blob, selectedProjectId = "p2")
+            WidgetData.parse(blob, selectedSource = WidgetSource.Project("p2"))
         )
     }
 
@@ -106,14 +107,14 @@ class WidgetDataTest {
 
         assertEquals(
             checked,
-            WidgetData.parse(blob, pending, "p1", tapTimes, nowMs = tappedAt + 1)
+            WidgetData.parse(blob, pending, WidgetSource.Project("p1"), tapTimes, nowMs = tappedAt + 1)
         )
         assertEquals(
             checked,
-            WidgetData.parse(blob, pending, "p1", tapTimes, nowMs = tappedAt + 4_999)
+            WidgetData.parse(blob, pending, WidgetSource.Project("p1"), tapTimes, nowMs = tappedAt + 4_999)
         )
         assertTrue(
-            WidgetData.parse(blob, pending, "p1", tapTimes, nowMs = tappedAt + 5_000).isEmpty()
+            WidgetData.parse(blob, pending, WidgetSource.Project("p1"), tapTimes, nowMs = tappedAt + 5_000).isEmpty()
         )
     }
 
@@ -125,11 +126,11 @@ class WidgetDataTest {
 
         assertEquals(
             listOf(WidgetTask("t1", "Tapped", true, null), WidgetTask("t2", "Open", false, null)),
-            WidgetData.parse(projectBlobAfterTapApplied, emptyMap(), "p", tapTimes, nowMs = 2_000L)
+            WidgetData.parse(projectBlobAfterTapApplied, emptyMap(), WidgetSource.Project("p"), tapTimes, nowMs = 2_000L)
         )
         assertEquals(
             listOf(WidgetTask("t2", "Open", false, null)),
-            WidgetData.parse(projectBlobAfterTapApplied, emptyMap(), "p", tapTimes, nowMs = 6_000L)
+            WidgetData.parse(projectBlobAfterTapApplied, emptyMap(), WidgetSource.Project("p"), tapTimes, nowMs = 6_000L)
         )
     }
 
@@ -139,7 +140,7 @@ class WidgetDataTest {
         // A synced doneOn is deliberately not used; it is another device's clock.
         assertEquals(
             listOf(WidgetTask("t2", "Open", false, null)),
-            WidgetData.parse(projectBlobAfterTapApplied, selectedProjectId = "p", nowMs = 2_000L)
+            WidgetData.parse(projectBlobAfterTapApplied, selectedSource = WidgetSource.Project("p"), nowMs = 2_000L)
         )
     }
 
@@ -151,7 +152,7 @@ class WidgetDataTest {
             WidgetData.parse(
                 blob,
                 pendingDoneTargets = mapOf("t1" to true),
-                selectedProjectId = "p1",
+                selectedSource = WidgetSource.Project("p1"),
                 nowMs = 2_000L
             ).isEmpty()
         )
@@ -164,7 +165,7 @@ class WidgetDataTest {
             WidgetData.parse(
                 projectBlobAfterTapApplied,
                 pendingDoneTargets = mapOf("t1" to false),
-                selectedProjectId = "p",
+                selectedSource = WidgetSource.Project("p"),
                 nowMs = 2_000L
             )
         )
@@ -183,7 +184,7 @@ class WidgetDataTest {
         val open = (1..20).joinToString(",") { """{"id":"open-$it","title":"Open","isDone":false}""" }
         val json = """{"v":1,"tasks":[],"projects":[{"id":"p","title":"P","tasks":[$done,$open]}]}"""
 
-        val rows = WidgetData.parse(json, selectedProjectId = "p", nowMs = 2_000L).take(20)
+        val rows = WidgetData.parse(json, selectedSource = WidgetSource.Project("p"), nowMs = 2_000L).take(20)
         assertEquals((1..20).map { "open-$it" }, rows.map { it.id })
     }
 
@@ -200,17 +201,17 @@ class WidgetDataTest {
     fun missingSelectedProjectFallsBackToToday() {
         assertEquals(
             WidgetData.parse(blob),
-            WidgetData.parse(blob, selectedProjectId = "deleted-project")
+            WidgetData.parse(blob, selectedSource = WidgetSource.Project("deleted-project"))
         )
-        assertNull(WidgetData.projectTitle(blob, "deleted-project"))
+        assertNull(WidgetData.listTitle(blob, WidgetSource.Project("deleted-project")))
     }
 
     @Test
     fun snapshotWithoutProjectsFallsBackToToday() {
         // A v:1 blob written before `projects` existed (app updated, not opened yet).
         val legacy = """{"v":1,"tasks":[{"id":"t1","title":"Today","isDone":false}]}"""
-        assertEquals(WidgetData.parse(legacy), WidgetData.parse(legacy, selectedProjectId = "p1"))
-        assertNull(WidgetData.projectTitle(legacy, "p1"))
+        assertEquals(WidgetData.parse(legacy), WidgetData.parse(legacy, selectedSource = WidgetSource.Project("p1")))
+        assertNull(WidgetData.listTitle(legacy, WidgetSource.Project("p1")))
         assertTrue(WidgetData.parseProjects(legacy).isEmpty())
     }
 
@@ -219,17 +220,124 @@ class WidgetDataTest {
         val json =
             """{"v":1,"tasks":[{"id":"t1","title":"Today","isDone":false}],"projects":[{"id":"no-tasks","title":"No tasks"},{"id":"untitled","title":"","tasks":[{"id":"p1","title":"Project task","isDone":false}]}]}"""
 
-        assertEquals(WidgetData.parse(json), WidgetData.parse(json, selectedProjectId = "no-tasks"))
-        assertNull(WidgetData.projectTitle(json, "no-tasks"))
-        assertEquals(WidgetData.parse(json), WidgetData.parse(json, selectedProjectId = "untitled"))
-        assertNull(WidgetData.projectTitle(json, "untitled"))
+        assertEquals(WidgetData.parse(json), WidgetData.parse(json, selectedSource = WidgetSource.Project("no-tasks")))
+        assertNull(WidgetData.listTitle(json, WidgetSource.Project("no-tasks")))
+        assertEquals(WidgetData.parse(json), WidgetData.parse(json, selectedSource = WidgetSource.Project("untitled")))
+        assertNull(WidgetData.listTitle(json, WidgetSource.Project("untitled")))
     }
 
     @Test
-    fun projectTitleNamesTheSelectedProject() {
-        assertEquals("Work", WidgetData.projectTitle(blob, "p1"))
-        assertEquals("Personal", WidgetData.projectTitle(blob, "p2"))
-        assertNull(WidgetData.projectTitle("""{"v":2,"projects":[]}""", "p1"))
+    fun listTitleNamesTheSelectedProject() {
+        assertEquals("Work", WidgetData.listTitle(blob, WidgetSource.Project("p1")))
+        assertEquals("Personal", WidgetData.listTitle(blob, WidgetSource.Project("p2")))
+        assertNull(WidgetData.listTitle("""{"v":2,"projects":[]}""", WidgetSource.Project("p1")))
+    }
+
+    /** Today plus a tag "g1" and the Overdue list, as Angular pushes them. */
+    private val blobWithTagAndOverdue =
+        """{"v":1,"tasks":[{"id":"t1","title":"Today","isDone":false}],
+            "projectColors":{"p1":"#ff0000"},
+            "projects":[{"id":"p1","title":"Work","tasks":[]}],
+            "tags":[{"id":"g1","title":"Errands","tasks":[
+              {"id":"a","title":"Buy milk","isDone":false,"projectId":"p1"},
+              {"id":"b","title":"Done errand","isDone":true}]}],
+            "overdue":[{"id":"o1","title":"Late","isDone":false},
+              {"id":"o2","title":"Done late","isDone":true}]}"""
+
+    @Test
+    fun selectionKeysRoundTripAndKeepBareIdsAsProjects() {
+        // A bare id is what a project selection was stored as before tags existed.
+        assertEquals(WidgetSource.Project("p1"), WidgetSource.decode("p1"))
+        assertEquals(WidgetSource.Tag("g1"), WidgetSource.decode("tag:g1"))
+        assertEquals(WidgetSource.Overdue, WidgetSource.decode("view:overdue"))
+        assertNull(WidgetSource.decode(null))
+        assertNull(WidgetSource.decode(""))
+        assertEquals("p1", WidgetSource.encode(WidgetSource.Project("p1")))
+        assertEquals("tag:g1", WidgetSource.encode(WidgetSource.Tag("g1")))
+        assertEquals("view:overdue", WidgetSource.encode(WidgetSource.Overdue))
+    }
+
+    @Test
+    fun openKeyOpensProjectsAndTagsButOverdueAndTodayOnToday() {
+        assertEquals("p1", WidgetSource.openKey(WidgetSource.Project("p1")))
+        // the prefix getWidgetListRoute in widget.effects.ts expects
+        assertEquals("tag:g1", WidgetSource.openKey(WidgetSource.Tag("g1")))
+        assertNull(WidgetSource.openKey(WidgetSource.Overdue))
+        assertNull(WidgetSource.openKey(null))
+    }
+
+    @Test
+    fun tagWidgetListsTheTagsOpenTasks() {
+        assertEquals(
+            listOf(WidgetTask("a", "Buy milk", false, "#ff0000")),
+            WidgetData.parse(blobWithTagAndOverdue, selectedSource = WidgetSource.Tag("g1"))
+        )
+        assertEquals("Errands", WidgetData.listTitle(blobWithTagAndOverdue, WidgetSource.Tag("g1")))
+        assertTrue(WidgetData.isAvailable(blobWithTagAndOverdue, WidgetSource.Tag("g1")))
+    }
+
+    @Test
+    fun tagIdIsNotLookedUpAsAProjectOrTheOtherWayRound() {
+        assertFalse(WidgetData.isAvailable(blobWithTagAndOverdue, WidgetSource.Project("g1")))
+        assertFalse(WidgetData.isAvailable(blobWithTagAndOverdue, WidgetSource.Tag("p1")))
+        assertNull(WidgetData.listTitle(blobWithTagAndOverdue, WidgetSource.Tag("p1")))
+    }
+
+    @Test
+    fun overdueWidgetListsOpenOverdueTasksAndKeepsATappedOneForItsGrace() {
+        assertEquals(
+            listOf(WidgetTask("o1", "Late", false, null)),
+            WidgetData.parse(blobWithTagAndOverdue, selectedSource = WidgetSource.Overdue)
+        )
+        assertEquals(
+            listOf("o1", "o2"),
+            WidgetData.parse(
+                blobWithTagAndOverdue,
+                selectedSource = WidgetSource.Overdue,
+                doneTapTimes = mapOf("o2" to 1_000L),
+                nowMs = 2_000L
+            ).map { it.id }
+        )
+        assertTrue(WidgetData.isAvailable(blobWithTagAndOverdue, WidgetSource.Overdue))
+        // Its header is a native string, not a snapshot title.
+        assertNull(WidgetData.listTitle(blobWithTagAndOverdue, WidgetSource.Overdue))
+    }
+
+    @Test
+    fun missingTagOrOverdueFallsBackToToday() {
+        // A deleted tag, or a blob pushed before `tags` and `overdue` existed.
+        val legacy = """{"v":1,"tasks":[{"id":"t1","title":"Today","isDone":false}]}"""
+        val today = WidgetData.parse(legacy)
+        assertEquals(today, WidgetData.parse(legacy, selectedSource = WidgetSource.Tag("g1")))
+        assertEquals(today, WidgetData.parse(legacy, selectedSource = WidgetSource.Overdue))
+        assertFalse(WidgetData.isAvailable(legacy, WidgetSource.Tag("g1")))
+        assertFalse(WidgetData.isAvailable(legacy, WidgetSource.Overdue))
+        assertEquals(
+            WidgetData.parse(blobWithTagAndOverdue),
+            WidgetData.parse(blobWithTagAndOverdue, selectedSource = WidgetSource.Tag("deleted"))
+        )
+        assertFalse(WidgetData.isAvailable("""{"v":2,"overdue":[]}""", WidgetSource.Overdue))
+    }
+
+    @Test
+    fun exposesUsableSnapshotTagsToThePicker() {
+        assertEquals(
+            listOf(WidgetProject("g1", "Errands")),
+            WidgetData.parseTags(blobWithTagAndOverdue)
+        )
+        assertTrue(WidgetData.parseTags(blob).isEmpty())
+    }
+
+    @Test
+    fun tagAndOverdueWidgetsListNoQuickAdds() {
+        // Their "+" files into Today, so the capture shows on Today widgets only.
+        val captures = """[{"id":"today","title":"Today"},{"id":"p1-add","title":"P1","projectId":"p1"}]"""
+        assertTrue(
+            WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Tag("g1")).isEmpty()
+        )
+        assertTrue(
+            WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Overdue).isEmpty()
+        )
     }
 
     @Test
@@ -327,7 +435,7 @@ class WidgetDataTest {
 
     @Test
     fun parsesStalenessStamp() {
-        val meta = WidgetData.parseMeta(blob)
+        val meta = WidgetData.parseMeta(blob, NOW)
         assertEquals("2026-07-17", meta.dayStr)
         assertEquals(1784325600000L, meta.validUntil)
     }
@@ -406,13 +514,134 @@ class WidgetDataTest {
         )
     }
 
+    // --- #11944: the widget moves on to the next day without the app running ---
+
+    // The 17th's snapshot plus what the device already knew about the 18th and 19th.
+    // Each validUntil is local midnight in Europe/Berlin, 24h apart (no DST change).
+    private val blobWithNextDays =
+        """
+        {
+          "v": 1,
+          "dayStr": "2026-07-17",
+          "validUntil": 1784325600000,
+          "tasks": [{"id": "t1", "title": "Task one", "isDone": false, "projectId": "p1"}],
+          "projectColors": {"p1": "#ff0000"},
+          "projects": [
+            {
+              "id": "p1",
+              "title": "Work",
+              "tasks": [{"id": "t1", "title": "Task one", "isDone": false, "projectId": "p1"}]
+            }
+          ],
+          "nextDays": [
+            {
+              "dayStr": "2026-07-18",
+              "validUntil": 1784412000000,
+              "tasks": [
+                {"id": "t4", "title": "Planned for the 18th", "isDone": false, "projectId": "p1"},
+                {"id": "rpt_r1_2026-07-18", "title": "Daily review", "isDone": false, "isPending": true}
+              ]
+            },
+            {
+              "dayStr": "2026-07-19",
+              "validUntil": 1784498400000,
+              "tasks": [{"id": "t5", "title": "Planned for the 19th", "isDone": false}]
+            }
+          ]
+        }
+        """.trimIndent()
+
+    private fun todayIdsAt(nowMs: Long): List<String> =
+        WidgetData.parse(blobWithNextDays, nowMs = nowMs).map { it.id }
+
+    @Test
+    fun todayWidgetKeepsTheSnapshotDayUntilItsBoundary() {
+        assertEquals(listOf("t1"), todayIdsAt(1784325599999L))
+    }
+
+    @Test
+    fun todayWidgetListsTheNewDayOnceTheSnapshotDayIsOver() {
+        // The stale widget of #11944: before the fix these were still the 17th's rows.
+        assertEquals(listOf("t4", "rpt_r1_2026-07-18"), todayIdsAt(1784325600000L))
+        assertEquals(listOf("t4", "rpt_r1_2026-07-18"), todayIdsAt(1784411999999L))
+    }
+
+    @Test
+    fun todayWidgetMovesOnDayByDay() {
+        assertEquals(listOf("t5"), todayIdsAt(1784412000000L))
+    }
+
+    @Test
+    fun todayWidgetFallsBackToTheSnapshotDayPastTheLastKnownDay() {
+        assertEquals(listOf("t1"), todayIdsAt(1784498400000L))
+    }
+
+    @Test
+    fun newDayRowsKeepTheirProjectColor() {
+        val rows = WidgetData.parse(blobWithNextDays, nowMs = 1784325600000L)
+        assertEquals("#ff0000", rows[0].projectColor)
+    }
+
+    @Test
+    fun aRecurringTaskNotCreatedYetOpensTheApp() {
+        val rows = WidgetData.parse(blobWithNextDays, nowMs = 1784325600000L)
+        assertEquals(WidgetCheckboxAction.MARK_DONE, WidgetData.checkboxActionFor(rows[0]))
+        assertEquals(WidgetCheckboxAction.OPEN_APP, WidgetData.checkboxActionFor(rows[1]))
+    }
+
+    @Test
+    fun pendingDoneTapsOverlayTheNewDayRows() {
+        val rows = WidgetData.parse(
+            blobWithNextDays,
+            pendingDoneTargets = mapOf("t4" to true),
+            nowMs = 1784325600000L
+        )
+        assertTrue(rows[0].isDone)
+    }
+
+    @Test
+    fun headerSaysTodayForTheNewDay() {
+        val now = 1784325600000L
+        assertEquals(
+            WidgetHeader.Today,
+            WidgetData.headerFor(WidgetData.parseMeta(blobWithNextDays, now), now)
+        )
+    }
+
+    @Test
+    fun headerIsOutdatedWithTheSnapshotDayPastTheLastKnownDay() {
+        val now = 1784498400000L
+        val meta = WidgetData.parseMeta(blobWithNextDays, now)
+        assertEquals("2026-07-17", meta.dayStr)
+        assertTrue(WidgetData.isSnapshotStale(meta, now))
+    }
+
+    @Test
+    fun aNextDayWithoutABoundaryIsSkipped() {
+        // Same rule as the snapshot's own stamp: a missing boundary is unknown,
+        // never "valid forever".
+        val json = """{"v":1,"dayStr":"2026-07-17","validUntil":1000,"tasks":[],
+            "nextDays":[{"dayStr":"2026-07-18","tasks":[{"id":"x","title":"X","isDone":false}]}]}"""
+        assertEquals(emptyList<WidgetTask>(), WidgetData.parse(json, nowMs = 1000L))
+    }
+
+    @Test
+    fun projectWidgetIsNotAffectedByTheDayChange() {
+        val rows = WidgetData.parse(
+            blobWithNextDays,
+            selectedSource = WidgetSource.Project("p1"),
+            nowMs = 1784325600000L
+        )
+        assertEquals(listOf("t1"), rows.map { it.id })
+    }
+
     // --- parseMeta degrades to null, never to a plausible default ---
 
     @Test
     fun blobWithoutStampHasNullFields() {
         // Written before the stamp existed: an install that upgraded but has not
         // re-pushed yet.
-        val meta = WidgetData.parseMeta("""{"v":1,"tasks":[]}""")
+        val meta = WidgetData.parseMeta("""{"v":1,"tasks":[]}""", NOW)
         assertNull(meta.dayStr)
         assertNull(meta.validUntil)
     }
@@ -420,7 +649,7 @@ class WidgetDataTest {
     @Test
     fun keyValStoreDefaultBlobHasNullFields() {
         // "{}" is KeyValStore.get's default when no blob was ever written.
-        val meta = WidgetData.parseMeta("{}")
+        val meta = WidgetData.parseMeta("{}", NOW)
         assertNull(meta.dayStr)
         assertNull(meta.validUntil)
     }
@@ -429,14 +658,14 @@ class WidgetDataTest {
     fun unparseableBlobDegradesInsteadOfThrowing() {
         // parseMeta runs while building the header RemoteViews — a throw there would
         // take down the whole widget render.
-        assertNull(WidgetData.parseMeta("not json").validUntil)
+        assertNull(WidgetData.parseMeta("not json", NOW).validUntil)
     }
 
     @Test
     fun unsupportedVersionYieldsNoStamp() {
         // Assert dayStr too: a v:2 fixture carries no validUntil anyway, so asserting
         // only that would pass with the version guard deleted.
-        val meta = WidgetData.parseMeta("""{"v":2,"dayStr":"2026-07-17","validUntil":1784325600000}""")
+        val meta = WidgetData.parseMeta("""{"v":2,"dayStr":"2026-07-17","validUntil":1784325600000}""", NOW)
         assertNull(meta.dayStr)
         assertNull(meta.validUntil)
     }
@@ -451,7 +680,7 @@ class WidgetDataTest {
         // JSON null; Android's returns the literal string "null". Deleting that guard
         // leaves this green. It stays because Android needs it — not because a test
         // proves it.
-        val meta = WidgetData.parseMeta("""{"v":1,"dayStr":null,"validUntil":null,"tasks":[]}""")
+        val meta = WidgetData.parseMeta("""{"v":1,"dayStr":null,"validUntil":null,"tasks":[]}""", NOW)
         assertNull(meta.dayStr)
         assertNull(meta.validUntil)
         assertEquals(false, WidgetData.isSnapshotStale(meta, Long.MAX_VALUE))
@@ -460,7 +689,7 @@ class WidgetDataTest {
     @Test
     fun nonPositiveValidUntilIsRejected() {
         // 0L is both optLong's default and a real instant; treat it as absent.
-        assertNull(WidgetData.parseMeta("""{"v":1,"validUntil":0,"tasks":[]}""").validUntil)
+        assertNull(WidgetData.parseMeta("""{"v":1,"validUntil":0,"tasks":[]}""", NOW).validUntil)
     }
 
     // --- dayStrToMs feeds the LABEL only, and is strict ---
@@ -550,9 +779,9 @@ class WidgetDataTest {
         )
         assertEquals(
             listOf("p1-add"),
-            WidgetData.withPendingCaptures(emptyList(), captures, "p1").map { it.id }
+            WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Project("p1")).map { it.id }
         )
-        assertTrue(WidgetData.withPendingCaptures(emptyList(), captures, "p3").isEmpty())
+        assertTrue(WidgetData.withPendingCaptures(emptyList(), captures, WidgetSource.Project("p3")).isEmpty())
     }
 
     @Test

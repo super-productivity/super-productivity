@@ -6,6 +6,7 @@ import type {
   PluginHttp,
   PluginIssue,
   PluginSearchResult,
+  PluginWorkSession,
 } from '@super-productivity/plugin-api';
 
 declare const PluginAPI: {
@@ -53,6 +54,8 @@ interface GoogleCalendarConfig {
   showDeclinedEvents?: boolean;
   isAutoTimeBlock?: boolean;
   timeBlockCalendarId?: string;
+  isLogWorkSessions?: boolean;
+  workSessionCalendarId?: string;
   // Legacy field — migrated at runtime
   calendarId?: string;
 }
@@ -187,6 +190,10 @@ const taskIdToGcalEventId = (taskId: string): string =>
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 
+/** One ID per session, so a task tracked several times gets several events. */
+const workSessionToGcalEventId = (taskId: string, start: number): string =>
+  taskIdToGcalEventId(`session-${taskId}-${start}`);
+
 const isHttpStatus = (err: unknown, status: number): boolean =>
   typeof err === 'object' &&
   err !== null &&
@@ -246,13 +253,13 @@ const isDeclined = (event: GoogleCalendarEvent): boolean =>
   event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false;
 
 /**
- * True for events SuperProductivity itself wrote as auto-time-block mirrors of a
- * local task (tagged with `extendedProperties.private.spTaskId` in
- * `timeBlock.upsertEvent`). When a read calendar overlaps the time-block
- * calendar, these mirror events get fetched back and would render in the
- * schedule/agenda right next to the very task that created them — a duplicate
- * (#8171). The local task is the source of truth, so the mirror is excluded from
- * all read paths (schedule/agenda and search-to-add).
+ * True for events SuperProductivity itself wrote: auto-time-block mirrors of a
+ * local task and logged work sessions (both tagged with
+ * `extendedProperties.private.spTaskId` in `timeBlock`). When a read calendar
+ * overlaps the time-block calendar, these mirror events get fetched back and would
+ * render in the schedule/agenda right next to the very task that created them — a
+ * duplicate (#8171). The local task is the source of truth, so they are excluded
+ * from all read paths (schedule/agenda and search-to-add).
  */
 const isSpManagedEvent = (event: GoogleCalendarEvent): boolean =>
   typeof event.extendedProperties?.private?.spTaskId === 'string';
@@ -265,7 +272,7 @@ const fetchEventsForCalendar = async (
   http: PluginHttp,
   calendarId: string,
   cfg: GoogleCalendarConfig,
-  opts?: { query?: string; maxResults?: string },
+  opts?: { query?: string },
 ): Promise<PluginSearchResult[]> => {
   const syncRangeWeeks = parseInt(cfg.syncRangeWeeks || '', 10) || 2;
   const now = new Date();
@@ -293,7 +300,8 @@ const fetchEventsForCalendar = async (
       timeMax,
       singleEvents: 'true',
       orderBy: 'startTime',
-      maxResults: opts?.maxResults ?? '50',
+      // Our own events count toward the limit; they are only filtered out below.
+      maxResults: '250',
     },
   });
 
@@ -356,7 +364,7 @@ export const _resetCalendarColorsCache = (): void => {
 const fetchEvents = async (
   http: PluginHttp,
   cfg: GoogleCalendarConfig,
-  opts?: { query?: string; maxResults?: string; withColors?: boolean },
+  opts?: { query?: string; withColors?: boolean },
 ): Promise<PluginSearchResult[]> => {
   const calendarIds = getReadCalendarIds(cfg);
   const [results, colors] = await Promise.all([
@@ -456,17 +464,35 @@ PluginAPI.registerIssueProvider({
     {
       key: 'isAutoTimeBlock',
       type: 'checkbox' as const,
-      label: 'Auto time blocking',
+      label: 'Add scheduled tasks to Google Calendar',
       description:
-        'When you schedule a task to a specific time, automatically create a matching event in Google Calendar. Rescheduling, completing, or deleting the task updates the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
     },
     {
       key: 'timeBlockCalendarId',
       type: 'select' as const,
-      label: 'Time block calendar',
-      description: 'Which calendar to create time block events in.',
+      label: 'Calendar for scheduled tasks',
+      description: 'Which calendar to create the events in.',
       required: false,
       showIf: 'isAutoTimeBlock',
+      options: [{ label: 'Primary', value: 'primary' }],
+      loadOptions: loadWritableCalendars,
+    },
+    {
+      key: 'isLogWorkSessions',
+      type: 'checkbox' as const,
+      label: 'Add tracked time to calendar',
+      description:
+        'When you stop tracking time on a task or switch tasks, add an event with the actual start and end time. Sessions under a minute are skipped. Only the device that tracked the time adds the event.',
+    },
+    {
+      key: 'workSessionCalendarId',
+      type: 'select' as const,
+      label: 'Tracked time calendar',
+      description:
+        'Which calendar to add tracked time to. Tip: create a separate calendar in Google Calendar for this, so you can hide it there.',
+      required: true,
+      showIf: 'isLogWorkSessions',
       options: [{ label: 'Primary', value: 'primary' }],
       loadOptions: loadWritableCalendars,
     },
@@ -545,10 +571,7 @@ PluginAPI.registerIssueProvider({
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<PluginSearchResult[]> {
-    return fetchEvents(http, migrateConfig(config), {
-      maxResults: '100',
-      withColors: true,
-    });
+    return fetchEvents(http, migrateConfig(config), { withColors: true });
   },
 
   issueDisplay: [
@@ -822,6 +845,41 @@ PluginAPI.registerIssueProvider({
           if (!isHttpStatus(err, 404)) throw err;
         }
       });
+    },
+
+    async logWorkSession(
+      session: PluginWorkSession,
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const calendarId = (config as GoogleCalendarConfig).workSessionCalendarId;
+      // No fallback to the default calendar: every session becomes an event, which
+      // would clutter the user's main calendar without them having chosen it.
+      if (!calendarId) {
+        throw new Error(
+          'No calendar configured for tracked time. Please select a calendar in the Google Calendar settings.',
+        );
+      }
+      const id = workSessionToGcalEventId(session.taskId, session.start);
+      const event = {
+        summary: session.title,
+        start: { dateTime: toUTCISO(session.start) },
+        end: { dateTime: toUTCISO(session.end) },
+      };
+      try {
+        await withRateLimitRetry(() =>
+          http.post(eventUrl(calendarId), {
+            ...event,
+            id,
+            extendedProperties: { private: { spTaskId: session.taskId } },
+          }),
+        );
+      } catch (err: unknown) {
+        if (!isHttpStatus(err, 409)) throw err;
+        // An earlier attempt already added this session. Patch instead of ignoring
+        // it: the host may have replaced a partial copy with the full session.
+        await withRateLimitRetry(() => http.patch(eventUrl(calendarId, id), event));
+      }
     },
   },
 

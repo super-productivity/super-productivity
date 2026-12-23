@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ConfigPageComponent } from './config-page.component';
 import { SyncConfigService } from '../../imex/sync/sync-config.service';
 import { SnackService } from '../../core/snack/snack.service';
@@ -22,6 +22,7 @@ import { ShareService } from '../../core/share/share.service';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
+import { StoragePersistenceService } from '../../imex/storage-persistence/storage-persistence.service';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { T } from '../../t.const';
 import { DialogSyncSetupComponent } from '../../imex/sync/dialog-sync-setup/dialog-sync-setup.component';
@@ -106,6 +107,10 @@ describe('ConfigPageComponent', () => {
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: LocalBackupService, useValue: mockLocalBackupService },
         {
+          provide: StoragePersistenceService,
+          useValue: { isBrowserStorageAtRisk: () => Promise.resolve(false) },
+        },
+        {
           provide: TranslateService,
           useValue: mockTranslateService,
         },
@@ -162,11 +167,11 @@ describe('ConfigPageComponent', () => {
       expect(configService.updateSection).not.toHaveBeenCalled();
     });
 
-    it('writes only time tracking from the Time Tracking tab switch', () => {
+    it('writes only its own switch from a switch repeated beside its settings', () => {
       const configService = TestBed.inject(
         GlobalConfigService,
       ) as jasmine.SpyObj<GlobalConfigService>;
-      component.saveTimeTrackingSwitch({
+      component.saveFeatureSwitch({
         config: { ...NEW_INSTALL_APP_FEATURES, isTimeTrackingEnabled: false },
       });
       expect(configService.updateSection).toHaveBeenCalledOnceWith('appFeatures', {
@@ -394,6 +399,27 @@ describe('ConfigPageComponent', () => {
 
       expect(component.selectedTabIndex).toBe(0);
     });
+
+    it('opens and briefly highlights a linked section, e.g. Import/Export', fakeAsync(() => {
+      // this suite renders an empty template; stand in for the real section
+      const sectionEl = document.createElement('section');
+      sectionEl.className = 'section-IMEX_YEAH';
+      fixture.nativeElement.appendChild(sectionEl);
+      const scrollSpy = spyOn(sectionEl, 'scrollIntoView');
+      TestBed.inject(ActivatedRoute).queryParams = of({ tab: '5', section: 'IMEX_YEAH' });
+      component.ngOnInit();
+
+      expect(component.expandedSection).toBe('IMEX_YEAH');
+      expect(component.highlightedSection()).toBe('IMEX_YEAH');
+
+      tick(200);
+      expect(scrollSpy).toHaveBeenCalled();
+
+      tick(3800);
+      expect(component.highlightedSection()).toBeNull();
+      // still open: only the highlight fades
+      expect(component.expandedSection).toBe('IMEX_YEAH');
+    }));
   });
 
   describe('App Features open by default', () => {

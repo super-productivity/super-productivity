@@ -27,6 +27,8 @@ import {
 } from '@sp/sync-core';
 import { getOpEntityIds, isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import { applyClearedFields } from '../../util/cleared-update-fields';
+import { TODAY_TAG } from '../../features/tag/tag.const';
+import type { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 
 /** Metadata timestamps excluded from real-field overlap checks. */
 export const NOISE_FIELDS: ReadonlySet<string> = new Set<string>([
@@ -94,6 +96,132 @@ export const projectMoveTarget = (
     : undefined;
 };
 
+/**
+ * The task fields an `applyShortSyntax` op writes on task `entityId`, else
+ * undefined. Its payload is the PRE-edit task plus the change, spread over
+ * `taskChanges`, `targetProjectId` and `schedulingInfo`, so it is neither
+ * `{ id, changes }` nor a flat entity. Left opaque, typing `@tomorrow`, `#tag`
+ * or `2h` into a title took whole-entity LWW against any concurrent edit: the
+ * other device's done state or tracked time was lost, or stayed there only.
+ *
+ * It stays opaque where the payload does not name every field written:
+ * - typed time spent merges into the stored days and updates the parent;
+ * - a deadline for today may also plan the task (`autoPlanToday`), depending
+ *   on state.
+ *
+ * Undefined values in `taskChanges` are left out, as JSON drops them on the
+ * wire: both devices have to read the same fields. The clears below follow from
+ * the action itself (`handlePlanForDay`, `handleScheduleWithTime` and the
+ * deadline reducer).
+ */
+export const shortSyntaxWrites = (
+  op: Operation,
+  entityId: string,
+): Record<string, unknown> | undefined => {
+  if (
+    op.actionType !== ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX ||
+    op.opType !== OpType.Update ||
+    isMultiEntityOperation(op)
+  ) {
+    return undefined;
+  }
+  const { task, taskChanges, targetProjectId, schedulingInfo, autoPlanToday } =
+    (extractActionPayload(op.payload) ?? {}) as Partial<
+      ReturnType<typeof TaskSharedActions.applyShortSyntax>
+    >;
+  if (
+    task?.id !== entityId ||
+    !taskChanges ||
+    taskChanges.timeSpentOnDay ||
+    autoPlanToday
+  ) {
+    return undefined;
+  }
+  const writes: Record<string, unknown> = Object.fromEntries(
+    Object.entries(taskChanges).filter(([, value]) => value !== undefined),
+  );
+  // The deadline reducer writes all three together, so a typed deadline clears
+  // the reminder of the old one.
+  if (
+    taskChanges.deadlineDay !== undefined ||
+    taskChanges.deadlineWithTime !== undefined
+  ) {
+    for (const field of [
+      'deadlineDay',
+      'deadlineWithTime',
+      'deadlineRemindAt',
+    ] as const) {
+      writes[field] = taskChanges[field];
+    }
+  }
+  if (targetProjectId) {
+    writes['projectId'] = targetProjectId;
+  }
+  if (schedulingInfo?.dueWithTime) {
+    writes['dueWithTime'] = schedulingInfo.dueWithTime;
+    writes['dueDay'] = undefined;
+    if (typeof schedulingInfo.remindAt === 'number') {
+      writes['remindAt'] = schedulingInfo.remindAt;
+    }
+  } else if (schedulingInfo?.day) {
+    writes['dueDay'] = schedulingInfo.day;
+    writes['dueWithTime'] = undefined;
+  }
+  return Object.keys(writes).length > 0 ? writes : undefined;
+};
+
+/**
+ * The task fields a `convertToMainTask` op writes on task `entityId`, else
+ * undefined. Its payload is the PRE-convert task plus the target state, so it
+ * is neither `{ id, changes }` nor a flat entity. Read as one, it wrote every
+ * field of the old subtask and took whole-entity LWW against any concurrent
+ * edit: the promotion or the other device's edit was lost, or stayed on one
+ * device only.
+ *
+ * The lists and the parent's totals follow from these fields, as
+ * `lwwUpdateMetaReducer` repairs them for a patch. It is not read where the
+ * payload does not name every field written: tags inherited from the stored
+ * parent, a day or a done time taken from the clock.
+ *
+ * The reducer picks the tags from the STORED task, so the tags read here hold
+ * only while the other side writes none (`isFieldPatchEligible` refuses that).
+ */
+export const promotionWrites = (
+  op: Operation,
+  entityId: string,
+): Record<string, unknown> | undefined => {
+  if (
+    op.actionType !== ActionType.TASK_SHARED_CONVERT_TO_MAIN ||
+    op.opType !== OpType.Update ||
+    isMultiEntityOperation(op)
+  ) {
+    return undefined;
+  }
+  const { task, parentTagIds, isPlanForToday, isDone, today, doneOn } =
+    (extractActionPayload(op.payload) ?? {}) as Partial<
+      ReturnType<typeof TaskSharedActions.convertToMainTask>
+    >;
+  if (task?.id !== entityId || !Array.isArray(task.tagIds)) {
+    return undefined;
+  }
+  const isRealTag = (id: string): boolean => id !== TODAY_TAG.id;
+  const ownTagIds = task.tagIds.filter(isRealTag);
+  if (ownTagIds.length === 0 && !Array.isArray(parentTagIds)) {
+    return undefined;
+  }
+  const isPlanned = !!isDone || (!!isPlanForToday && !task.dueWithTime);
+  if ((isPlanned && !today) || (isDone && !doneOn)) {
+    return undefined;
+  }
+  return {
+    parentId: undefined,
+    tagIds: ownTagIds.length > 0 ? ownTagIds : (parentTagIds ?? []).filter(isRealTag),
+    ...(isPlanned ? { dueDay: today } : {}),
+    ...(isDone !== undefined ? { isDone, doneOn: isDone ? doneOn : undefined } : {}),
+    ...(isDone ? { dueWithTime: undefined } : {}),
+  };
+};
+
 const extractOpChanges = (
   op: Operation,
   payloadKey: string,
@@ -138,6 +266,14 @@ const extractOpChanges = (
   const moveTarget = projectMoveTarget(op, entityId);
   if (moveTarget !== undefined) {
     return { projectId: moveTarget };
+  }
+  const shortSyntax = shortSyntaxWrites(op, entityId);
+  if (shortSyntax !== undefined) {
+    return shortSyntax;
+  }
+  const promotion = promotionWrites(op, entityId);
+  if (promotion !== undefined) {
+    return promotion;
   }
 
   const entityPayload = extractEntityFromPayload(op.payload, payloadKey, entityId);
@@ -523,3 +659,176 @@ const isTimeDeltaBesideTimelessOps = (
 
 const isSyncTimeSpentDelta = (op: Operation): boolean =>
   op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT;
+
+/**
+ * How an op writes one task field, for the commute test below: two writes of
+ * one field commute only when both clear it or both add to it.
+ */
+type TaskFieldWrite = 'set' | 'clear' | 'add';
+
+/**
+ * The task fields `planTasksForToday` writes: it sets `dueDay` and clears
+ * `remindAt` and, depending on its time, `dueWithTime`; it reads no other task
+ * field. Its other writes (the Today order, planner days) follow from `dueDay`;
+ * its spec runs the reducer to prove the field set.
+ */
+const PLAN_FOR_TODAY_WRITES: Readonly<Record<string, TaskFieldWrite>> = {
+  dueDay: 'set',
+  remindAt: 'clear',
+  dueWithTime: 'clear',
+};
+
+/**
+ * Opaque single-task actions whose task writes are known (#11883, #12050). The
+ * reminder clears are those a done emits beside its `updateTask`.
+ */
+const OPAQUE_TASK_WRITES: Readonly<
+  Record<string, Readonly<Record<string, TaskFieldWrite>>>
+> = {
+  [ActionType.TASK_SHARED_PLAN_FOR_TODAY]: PLAN_FOR_TODAY_WRITES,
+  [ActionType.TASK_SHARED_DISMISS_REMINDER]: { remindAt: 'clear' },
+  [ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER]: { deadlineRemindAt: 'clear' },
+  [ActionType.TIME_TRACKING_SYNC_TIME_SPENT]: { timeSpent: 'add', timeSpentOnDay: 'add' },
+};
+
+/** The fields a row declares cleared (JSON drops undefined keys). */
+export const clearedFieldsOf = (op: Operation): string[] =>
+  isLwwUpdatePayload(op.payload) && Array.isArray(op.payload.clearedFields)
+    ? op.payload.clearedFields
+    : [];
+
+/**
+ * The top-level fields a row writes or clears: a `'patch'` row's keys, or
+ * undefined for a `'replace'` row, which `setOne` applies to every field.
+ */
+export const rowFields = (op: Operation): string[] | undefined => {
+  const payload = op.payload;
+  if (!isLwwUpdatePayload(payload) || payload.lwwUpdateMode !== 'patch') {
+    return undefined;
+  }
+  return [
+    ...Object.keys(payload.actionPayload).filter((key) => key !== 'id'),
+    ...clearedFieldsOf(op),
+  ];
+};
+
+/**
+ * The fields `op` writes on task `entityId`, or undefined when they are not
+ * known: an op of another task, a `'replace'` or recreation LWW row, an opaque
+ * action outside `OPAQUE_TASK_WRITES`, or any action read as fields but
+ * `updateTask` and a promotion (`promotionWrites`).
+ */
+const knownTaskFieldWrites = (
+  op: Operation,
+  payloadKey: string,
+  entityId: string,
+): Readonly<Record<string, TaskFieldWrite>> | undefined => {
+  const ids = getOpEntityIds(op);
+  if (
+    op.entityType !== 'TASK' ||
+    op.opType !== OpType.Update ||
+    ids.length !== 1 ||
+    ids[0] !== entityId
+  ) {
+    return undefined;
+  }
+  if (isLwwUpdatePayload(op.payload)) {
+    const actionPayload = op.payload.actionPayload;
+    if (
+      op.payload.lwwUpdateMode !== 'patch' ||
+      op.payload.recreatesEntityAfterDelete === true ||
+      typeof actionPayload !== 'object' ||
+      actionPayload === null ||
+      Array.isArray(actionPayload)
+    ) {
+      return undefined;
+    }
+    // Decision 5a: read only which top-level keys a single-task `'patch'` row
+    // writes or clears, never its values, and count every key as `'set'`.
+    const fields = (rowFields(op) ?? []).filter(
+      (field) => typeof field === 'string' && field !== 'id' && !NOISE_FIELDS.has(field),
+    );
+    return fields.length === 0
+      ? undefined
+      : Object.fromEntries(fields.map((field) => [field, 'set']));
+  }
+  const opaque = OPAQUE_TASK_WRITES[op.actionType];
+  if (
+    opaque ||
+    (op.actionType !== ActionType.TASK_SHARED_UPDATE && !promotionWrites(op, entityId))
+  ) {
+    return opaque;
+  }
+  // An edit's clear counts as a set: only the table's clears are known to
+  // commute with the auto-plan's reads of the same field.
+  const fields = nonNoiseKeys(extractOpChanges(op, payloadKey, entityId));
+  return fields.length === 0
+    ? undefined
+    : Object.fromEntries(fields.map((field) => [field, 'set']));
+};
+
+/** The union of one side's field writes, or undefined when any op's is unknown. */
+const sideTaskFieldWrites = (
+  ops: Operation[],
+  payloadKey: string,
+  entityId: string,
+): Map<string, Set<TaskFieldWrite>> | undefined => {
+  const writes = new Map<string, Set<TaskFieldWrite>>();
+  for (const op of ops) {
+    const opWrites = knownTaskFieldWrites(op, payloadKey, entityId);
+    if (!opWrites) return undefined;
+    for (const [field, write] of Object.entries(opWrites)) {
+      writes.set(field, (writes.get(field) ?? new Set()).add(write));
+    }
+  }
+  return writes;
+};
+
+/** True when a field written both ways by the two sides is only cleared or only added. */
+const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolean => {
+  const all = new Set([...a, ...b]);
+  return all.size === 1 && !all.has('set');
+};
+
+/**
+ * True when a single-task `planTasksForToday` crosses edits of other fields of
+ * the same task, e.g. a done (#11883) with the reminder clears it emits, or a
+ * rename (#12050). Either side may mix the auto-plan, `updateTask` edits, a
+ * promoted subtask (the auto-plan takes the parent from its own payload),
+ * single-task non-recreation `'patch'` LWW rows (by written/cleared keys only,
+ * #12280), those reminder clears and `syncTimeSpent` deltas (starting the timer
+ * plans an unscheduled task beside its delta, #12050), as long as every op's task
+ * writes are known and no field is written by both sides, except fields both
+ * only clear or only add to. Both sides then apply as they are, in either
+ * order. Whole-entity LWW instead let the auto-plan's snapshot undo the done,
+ * or dropped the auto-plan on every device but its own: the auto-plan is
+ * opaque, so neither side could be re-sent as fields (#10393 decision 6,
+ * narrowed for these crossings).
+ */
+export const isPlanForTodayBesideDisjointUpdates = (params: {
+  localOps: Operation[];
+  remoteOps: Operation[];
+  payloadKey: string;
+  entityId: string;
+}): boolean => {
+  const { localOps, remoteOps, payloadKey, entityId } = params;
+  if (
+    localOps.length === 0 ||
+    remoteOps.length === 0 ||
+    ![...localOps, ...remoteOps].some(
+      (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+    )
+  ) {
+    return false;
+  }
+  const local = sideTaskFieldWrites(localOps, payloadKey, entityId);
+  const remote = sideTaskFieldWrites(remoteOps, payloadKey, entityId);
+  return (
+    !!local &&
+    !!remote &&
+    [...local].every(
+      ([field, writes]) =>
+        !remote.has(field) || isSameWriteOnly(writes, remote.get(field)!),
+    )
+  );
+};

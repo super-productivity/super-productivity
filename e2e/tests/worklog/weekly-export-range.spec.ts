@@ -11,8 +11,9 @@ for (const scenario of [
     workViewPage,
     testPrefix,
   }) => {
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date(`${scenario.date}T12:00:00`));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await page.evaluate((firstDayOfWeek) => {
       const store = (window as Window & { __e2eTestHelpers: { store: Store<RootState> } })
@@ -31,7 +32,8 @@ for (const scenario of [
     }, scenario.firstDay);
     const title = `${testPrefix}-Weekly summary export`;
     await workViewPage.addTask(`${title} 10m/1h`);
-    await page.locator('.e2e-finish-day').click();
+    // The week (and its export) shows on the weekly review; other days link to History.
+    await page.goto('/#/tag/TODAY/daily-summary?scope=week');
     await page.waitForURL(/daily-summary/);
     await page.locator('worklog-week button').last().click();
     const dialog = page.locator('dialog-worklog-export');

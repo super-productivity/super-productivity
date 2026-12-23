@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "نام منبع CalDav (تقویم)",
+    "CALDAV_URL": "CalDav URL (URL پایه)",
+    "CALDAV_USER": "نام کاربری CalDav شما",
+    "CALDAV_PASSWORD": "رمز ورود CalDav شما",
+    "CATEGORY_FILTER": "دسته ای برای فیلتر کردن مسائل برای (خالی گذاشتن برای هیچ کس)",
+    "IS_ADD_SUB_TASKS": "هنگام افزودن وظیفه، زیر‌وظیفه‌ها نیز وارد شوند",
+    "POLL_INTERVAL_MINUTES": "فاصله بررسی (دقیقه)",
+    "DELETE_ON_SERVER": "با حذف وظیفهٔ پیوندشده، وظیفهٔ CalDAV هم حذف شود",
+    "DELETE_ON_SERVER_DESC": "فقط وظایفی که در Super Productivity حذف شده‌اند. یک وظیفهٔ تکی پس از پایان مهلت واگرد روی سرور حذف می‌شود؛ چند وظیفهٔ انتخاب‌شده بلافاصله پس از تأیید شما."
+  },
+  "DISPLAY": {
+    "SUMMARY": "خلاصه",
+    "START": "شروع",
+    "DUE": "سررسید",
+    "DESCRIPTION": "توضیحات",
+    "STATUS": "وضعیت",
+    "LOCATION": "محل",
+    "LABELS": "برچسب‌ها"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: تقویم \"{{calendarName}}\" یافت نشد",
+    "CALENDAR_READ_ONLY": "CalDav: تقویم \"{{calendarName}}\" فقط خواندنی است"
+  }
+}

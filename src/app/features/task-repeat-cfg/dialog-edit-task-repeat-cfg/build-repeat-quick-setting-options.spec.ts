@@ -22,6 +22,21 @@ describe('buildRepeatQuickSettingOptions', () => {
     translateService = createTranslateServiceMock();
   });
 
+  it('names Gregorian repeat dates in Persian', () => {
+    const options = buildRepeatQuickSettingOptions(
+      new Date(2026, 0, 15),
+      'fa',
+      translateService,
+      'fa',
+    );
+    expect(options.find((o) => o.value === 'MONTHLY_CURRENT_DATE')?.label).toContain(
+      '"dateDayStr":"۱۵"',
+    );
+    expect(options.find((o) => o.value === 'YEARLY_CURRENT_DATE')?.label).toContain(
+      '"dayAndMonthStr":"۱/۱۵"',
+    );
+  });
+
   it('should build the full set of quick-setting options for a valid date', () => {
     const options = buildRepeatQuickSettingOptions(
       new Date(2026, 5, 2),

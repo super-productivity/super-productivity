@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
+import { Action } from '@ngrx/store';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { TaskInternalEffects } from './task-internal.effects';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -18,6 +19,7 @@ import { GlobalConfigState, TasksConfig } from '../../config/global-config.model
 import { WorkContextType } from '../../work-context/work-context.model';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
+import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
 
 describe('TaskInternalEffects', () => {
   let effects: TaskInternalEffects;
@@ -25,6 +27,10 @@ describe('TaskInternalEffects', () => {
   let store: MockStore;
   let mainListTaskIds$: BehaviorSubject<string[]>;
   let dateService: jasmine.SpyObj<DateService>;
+  let workContextServiceMock: {
+    mainListTaskIds$: BehaviorSubject<string[]>;
+    activeWorkContextId: string;
+  };
 
   const createTask = (id: string, partial: Partial<Task> = {}): Task => ({
     ...DEFAULT_TASK,
@@ -38,6 +44,7 @@ describe('TaskInternalEffects', () => {
   const createTaskState = (
     tasks: Task[],
     currentTaskId: string | null = null,
+    lastCurrentTaskId: string | null = null,
   ): TaskState => {
     const entities: { [id: string]: Task } = {};
     const ids: string[] = [];
@@ -51,7 +58,7 @@ describe('TaskInternalEffects', () => {
       currentTaskId,
       selectedTaskId: null,
       taskDetailTargetPanel: null,
-      lastCurrentTaskId: null,
+      lastCurrentTaskId,
       isDataLoaded: true,
     };
   };
@@ -89,8 +96,9 @@ describe('TaskInternalEffects', () => {
     dateService.todayStr.and.returnValue('2026-01-05');
     dateService.getStartOfNextDayDiffMs.and.returnValue(0);
 
-    const workContextServiceMock = {
+    workContextServiceMock = {
       mainListTaskIds$,
+      activeWorkContextId: 'project-1',
     };
 
     TestBed.configureTestingModule({
@@ -922,6 +930,210 @@ describe('TaskInternalEffects', () => {
       });
 
       actions$.next(toggleStart());
+    });
+
+    it('should resume undone lastCurrentTaskId on toggleStart even when another task is in-progress', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress = createTask('inProgress', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([task1, inProgress], null, 'task1');
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'inProgress']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should prefer first undone in-progress task on toggleStart when no lastCurrentTaskId is set', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress1 = createTask('inProgress1', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const inProgress2 = createTask('inProgress2', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([task1, inProgress1, inProgress2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'inProgress1', 'inProgress2']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('inProgress1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should pick in-progress task on toggleStart when lastCurrentTaskId is done', (done) => {
+      const lastTask = createTask('lastTask', { isDone: true });
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress = createTask('inProgress', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([lastTask, task1, inProgress], null, 'lastTask');
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['lastTask', 'task1', 'inProgress']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('inProgress');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should ignore done in-progress tasks and fall back to first undone task on toggleStart', (done) => {
+      const doneInProgress = createTask('doneInProgress', {
+        isDone: true,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const task1 = createTask('task1', { isDone: false });
+      const task2 = createTask('task2', { isDone: false });
+      const taskState = createTaskState([doneInProgress, task1, task2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['doneInProgress', 'task1', 'task2']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should pick first undone subtask of an in-progress parent task on toggleStart', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const parent = createTask('parent', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+        subTaskIds: ['sub1', 'sub2'],
+      });
+      const sub1 = createTask('sub1', { parentId: 'parent', isDone: true });
+      const sub2 = createTask('sub2', { parentId: 'parent', isDone: false });
+      const taskState = createTaskState([task1, parent, sub1, sub2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'parent']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('sub2');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    describe('with appointments later today', () => {
+      const at = (hour: number): number => new Date(2026, 0, 5, hour).getTime();
+
+      const getNextId = (
+        tasks: Task[],
+        mainListIds: string[],
+        action: Action = toggleStart(),
+        currentTaskId: string | null = null,
+      ): string | undefined => {
+        const config = createConfigState({
+          timeTracking: {
+            ...DEFAULT_GLOBAL_CONFIG.timeTracking,
+            isAutoStartNextTask: true,
+          },
+        });
+        store.overrideSelector(
+          selectTaskFeatureState,
+          createTaskState(tasks, currentTaskId),
+        );
+        store.overrideSelector(selectConfigFeatureState, config);
+        mainListTaskIds$.next(mainListIds);
+        store.refreshState();
+        let nextId: string | undefined;
+        effects.autoSetNextTask$.subscribe((a) => {
+          nextId = (a as ReturnType<typeof setCurrentTask>).id ?? undefined;
+        });
+        actions$.next(action);
+        return nextId;
+      };
+
+      beforeEach(() => {
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(at(15)));
+        workContextServiceMock.activeWorkContextId = TODAY_TAG.id;
+      });
+
+      afterEach(() => {
+        jasmine.clock().uninstall();
+      });
+
+      const later = createTask('later', { dueWithTime: at(20) });
+      const task1 = createTask('task1');
+
+      it('should start the first task of the main list instead', () => {
+        expect(getNextId([later, task1], ['later', 'task1'])).toBe('task1');
+      });
+
+      it('should start an appointment whose time has come', () => {
+        const started = createTask('started', { dueWithTime: at(14) });
+        expect(getNextId([started, task1], ['started', 'task1'])).toBe('started');
+      });
+
+      it('should skip a parent that is listed there for its subtask', () => {
+        const parent = createTask('parent', { subTaskIds: ['subA', 'subB'] });
+        const subA = createTask('subA', { parentId: 'parent' });
+        const subB = createTask('subB', { parentId: 'parent', dueWithTime: at(20) });
+        expect(getNextId([parent, subA, subB, task1], ['parent', 'task1'])).toBe('task1');
+      });
+
+      it('should start the appointment when nothing else is left', () => {
+        const done = createTask('done', { isDone: true });
+        expect(getNextId([later, done], ['later', 'done'])).toBe('later');
+      });
+
+      it('should still prefer an appointment tagged as in progress', () => {
+        const inProgress = { ...later, tagIds: [IN_PROGRESS_TAG.id] };
+        expect(getNextId([task1, inProgress], ['task1', 'later'])).toBe('later');
+      });
+
+      it('should keep the list order outside of Today', () => {
+        workContextServiceMock.activeWorkContextId = 'project-1';
+        expect(getNextId([later, task1], ['later', 'task1'])).toBe('later');
+      });
+
+      it('should skip it when the next task starts after completing one', () => {
+        const old = createTask('old', { isDone: true });
+        const action = TaskSharedActions.updateTask({
+          task: { id: 'old', changes: { isDone: true } },
+        });
+        expect(
+          getNextId([old, later, task1], ['old', 'later', 'task1'], action, 'old'),
+        ).toBe('task1');
+      });
     });
 
     it('should unset current task on toggleStart when there is a current task', (done) => {

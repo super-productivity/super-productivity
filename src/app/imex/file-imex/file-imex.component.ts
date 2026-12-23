@@ -42,10 +42,8 @@ import {
 } from '../dialog-confirm-url-import/dialog-confirm-url-import.component';
 import { Log } from '../../core/log';
 import { DialogArchiveCompressionComponent } from '../../features/archive/dialog-archive-compression/dialog-archive-compression.component';
-import {
-  BackupRepairFailedError,
-  DataValidationFailedError,
-} from '../../op-log/core/errors/sync-errors';
+import { DialogBackupsListComponent } from '../local-backup/dialog-backups-list/dialog-backups-list.component';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { alertDialog } from '../../util/native-dialogs';
 import { PluginService } from '../../plugins/plugin.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
@@ -74,7 +72,6 @@ export class FileImexComponent implements OnInit {
 
   readonly fileInputRef = viewChild<ElementRef>('fileInput');
   T: typeof T = T;
-  readonly IS_NATIVE_PLATFORM = IS_NATIVE_PLATFORM;
 
   ngOnInit(): void {
     this._activatedRoute.queryParams.pipe(first()).subscribe((params) => {
@@ -271,12 +268,6 @@ export class FileImexComponent implements OnInit {
           type: 'ERROR',
           msg: T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE,
         });
-      } else if (e instanceof DataValidationFailedError) {
-        this._snackService.open({
-          type: 'ERROR',
-          msg: `Import failed: ${e.message}`,
-          isSkipTranslate: true,
-        });
       } else {
         this._snackService.open({
           type: 'ERROR',
@@ -294,8 +285,9 @@ export class FileImexComponent implements OnInit {
       this._snackService.open({
         type: 'SUCCESS',
         msg: result.path
-          ? `Backup saved to: ${result.path}`
+          ? T.FILE_IMEX.S_BACKUP_SAVED_TO
           : T.FILE_IMEX.S_BACKUP_DOWNLOADED,
+        translateParams: { path: result.path ?? '' },
       });
     }
   }
@@ -308,8 +300,9 @@ export class FileImexComponent implements OnInit {
       this._snackService.open({
         type: 'SUCCESS',
         msg: result.path
-          ? `Backup saved to: ${result.path}`
+          ? T.FILE_IMEX.S_BACKUP_SAVED_TO
           : T.FILE_IMEX.S_BACKUP_DOWNLOADED,
+        translateParams: { path: result.path ?? '' },
       });
     }
   }
@@ -319,6 +312,11 @@ export class FileImexComponent implements OnInit {
       width: '500px',
       maxWidth: '90vw',
     });
+  }
+
+  /** Lives here so every platform (incl. web, which has no automatic backups) can reach the recovery ring. */
+  openBackupsList(): void {
+    this._matDialog.open(DialogBackupsListComponent, { restoreFocus: true });
   }
 
   openTodoistImport(): Promise<void> {

@@ -15,8 +15,8 @@ import { performHapticFeedback } from '../../util/haptic-feedback';
     '(keydown.enter)': 'toggled.emit(); $event.stopPropagation()',
     '(keydown.space)':
       'toggled.emit(); $event.stopPropagation(); $event.preventDefault()',
-    role: 'checkbox',
-    '[attr.aria-checked]': 'isDone()',
+    '[attr.role]': "isPlayToggle() ? 'button' : 'checkbox'",
+    '[attr.aria-checked]': 'isPlayToggle() ? null : isDone()',
     tabindex: '0',
     '[class.is-done]': '(showDoneAnimation() || isDone()) && !showUndoneAnimation()',
     '[class.is-current]': 'isCurrent()',
@@ -39,6 +39,14 @@ export class DoneToggleComponent {
    * the planner row, which opened the detail panel instead.
    */
   readonly isMultiSelectAware = input<boolean>(false);
+  /**
+   * Draws the toggle as a play/pause button instead of a done checkbox. The
+   * task row sets it on touch, where swiping right already marks a task done
+   * and the hover play button is out of reach, and starts or pauses tracking
+   * on `toggled` (#10122). A muted play triangle shows the action; the
+   * current task keeps its accent triangle.
+   */
+  readonly isPlayToggle = input<boolean>(false);
   readonly toggled = output<void>();
 
   readonly isTouchActive = isTouchActive;
@@ -51,7 +59,7 @@ export class DoneToggleComponent {
     }
     // Confirm completing a task by tap, like a native checkbox. Not on undo,
     // and not for keyboard or mouse toggles.
-    if (this.isTouchActive() && !this.isDone()) {
+    if (!this.isPlayToggle() && this.isTouchActive() && !this.isDone()) {
       performHapticFeedback('confirm');
     }
     this.toggled.emit();

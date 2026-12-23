@@ -33,7 +33,7 @@ export const createScheduleDays = (
   blockerBlocksDayMap: BlockedBlockByDayMap,
   workStartEndCfg: ScheduleWorkStartEndCfg | undefined,
   now: number,
-  realNow?: number, // Actual current time for determining "current week"
+  realNow?: number, // Actual current time for identifying today's column and current week
   // Date.getDay() numbers (0 = Sunday) that work overflowing an earlier day
   // skips (#9418). Empty = flow onto every day.
   weekendDays: number[] = [],
@@ -59,6 +59,13 @@ export const createScheduleDays = (
   const currentWeekEnd = new Date(todayMidnight);
   currentWeekEnd.setDate(currentWeekEnd.getDate() + 7);
   const currentWeekEndTime = currentWeekEnd.getTime();
+  const todayIndex = dayDates.findIndex((dayDate) => {
+    const dayStartDate = dateStrToUtcDate(dayDate);
+    dayStartDate.setHours(0, 0, 0, 0);
+    return dayStartDate.getTime() === todayStart;
+  });
+  const nowDayIndex = todayIndex >= 0 ? todayIndex : 0;
+  const nowForDisplayedDay = todayIndex >= 0 ? actualNow : now;
 
   // Check if the first day is within the current week
   // If not, filter out unscheduled tasks before processing any days
@@ -105,13 +112,14 @@ export const createScheduleDays = (
     // pushed into day 0, so today's tasks never vanish on a weekend.
     const isDayOff = weekendDays.includes(dayStartDate.getDay());
 
-    let startTime = i == 0 ? now : dayStartTime;
+    const nowForDay = i === nowDayIndex ? nowForDisplayedDay : now;
+    let startTime = i === nowDayIndex ? nowForDay : dayStartTime;
     if (workStartEndCfg && isWorkStartTimeUsable) {
       const startTimeToday = getDateTimeFromClockString(
         workStartEndCfg.startTime,
         dateStrToUtcDate(dayDate),
       );
-      if (startTimeToday > now) {
+      if (startTimeToday > nowForDay) {
         startTime = startTimeToday;
       }
     }
@@ -130,7 +138,7 @@ export const createScheduleDays = (
 
     const nonScheduledBudgetForDay = getBudgetLeftForDay(
       blockerBlocksForDay,
-      i === 0 ? now : undefined,
+      i === nowDayIndex ? nowForDisplayedDay : undefined,
     );
 
     let viewEntries: SVE[] = [];

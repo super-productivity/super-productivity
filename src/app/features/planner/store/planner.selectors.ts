@@ -43,59 +43,22 @@ export const selectPlannerState = createFeatureSelector<fromPlanner.PlannerState
   fromPlanner.plannerFeatureKey,
 );
 
+/**
+ * Due by the task's own date. `planner.days` is not read: after a sync conflict it
+ * can still list a task under a day it has left (#12072).
+ */
 export const selectAllTasksDueToday = createSelector(
   selectTodayStr,
   selectStartOfNextDayDiffMs,
   selectAllTasksInActiveProjects,
-  selectPlannerState,
-  (
-    todayStr,
-    startOfNextDayDiffMs,
-    activeTasks,
-    plannerState,
-  ): (TaskWithDueTime | TaskWithDueDay)[] => {
-    // activeTasks excludes tasks from archived projects, so filter planner IDs through it.
-    const plannedTodayIds = new Set(plannerState.days[todayStr] || []);
-    const allDue: (TaskWithDueTime | TaskWithDueDay)[] = activeTasks.filter(
-      (t): t is TaskWithDueDay => plannedTodayIds.has(t.id),
-    );
-
-    // Use Set for O(1) lookup
-    const allDueIds = new Set(allDue.map((t) => t.id));
-
-    for (const task of activeTasks) {
-      const id = task.id;
-      if (allDueIds.has(id)) continue;
-
-      // Check if task is due today
+  (todayStr, startOfNextDayDiffMs, activeTasks): (TaskWithDueTime | TaskWithDueDay)[] =>
+    activeTasks.filter((task): task is TaskWithDueTime | TaskWithDueDay =>
       // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity pattern)
-      let isDueToday = false;
-      if (task.dueWithTime) {
-        isDueToday = isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs);
-      } else if (task.dueDay === todayStr) {
-        isDueToday = true;
-      }
-
-      if (isDueToday) {
-        allDue.push(task as TaskWithDueTime | TaskWithDueDay);
-        allDueIds.add(id);
-      }
-    }
-    return allDue;
-  },
+      task.dueWithTime
+        ? isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)
+        : task.dueDay === todayStr,
+    ),
 );
-
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-export const selectTasksForPlannerDay = (day: string) => {
-  return createSelector(
-    selectPlannerState,
-    selectAllTasksInActiveProjects,
-    (plannerState, activeTasks) => {
-      const dayIds = new Set(plannerState.days[day] || []);
-      return activeTasks.filter((t) => dayIds.has(t.id)) as TaskCopy[];
-    },
-  );
-};
 
 export const selectPlannerDays = (
   dayDates: string[],

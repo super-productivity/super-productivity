@@ -13,9 +13,14 @@ import { updateTag } from '../tag/store/tag.actions';
 import { WorkContext, WorkContextType } from '../work-context/work-context.model';
 import { TaskService } from './task.service';
 import { Task, TaskWithSubTasks } from './task.model';
-import { addSubTask, moveSubTask } from './store/task.actions';
+import { moveSubTask } from './store/task.actions';
 import { PlannerActions } from '../planner/store/planner.actions';
-import { isWontDoTask } from './util/is-wont-do-task';
+import {
+  getAddSubTaskCopyActions,
+  getSubTaskCopies,
+  getTaskCopyFields,
+  SubTaskCopy,
+} from './util/copy-task';
 
 @Injectable({
   providedIn: 'root',
@@ -35,79 +40,59 @@ export class TaskDuplicateService {
     }
     const copyTitle = `${task.title}${this._translate.instant(T.GLOBAL.COPY_SUFFIX)}`;
     if (task.parentId) {
-      const copyId = this._duplicateSubTask(
-        { ...task, title: copyTitle, isDone: false },
+      const [copy] = getSubTaskCopies(
+        [{ ...task, title: copyTitle, isDone: false }],
         task.parentId,
+        Date.now(),
       );
+      // It stays among the same siblings, so the link still counts.
+      const { nestedUnderId } = task;
+      const additional = {
+        ...copy.additional,
+        ...(nestedUnderId ? { nestedUnderId } : {}),
+      };
+      const copyId = this._duplicateSubTask({ ...copy, additional }, task.parentId);
       this._placeCopy(task, copyId);
       return copyId;
     }
 
-    const taskData = {
-      isDone: false,
-      projectId: task.projectId || undefined,
-      tagIds: task.tagIds || [],
-      attachments: task.attachments,
-      ...(task.notes && { notes: task.notes }),
-      ...(task.deadlineDay && { deadlineDay: task.deadlineDay }),
-      ...(task.deadlineWithTime && { deadlineWithTime: task.deadlineWithTime }),
-      ...(task.deadlineRemindAt && { deadlineRemindAt: task.deadlineRemindAt }),
-      ...(task.priority !== undefined && { priority: task.priority }),
-    };
-    const timeData = {
-      dueDay: task.dueDay || undefined,
-      ...(task.dueWithTime && { dueWithTime: task.dueWithTime }),
-      ...(task.timeEstimate && { timeEstimate: task.timeEstimate }),
-    };
+    const now = Date.now();
     const taskId = this._taskService.add(
       copyTitle,
       false,
-      { ...taskData, ...timeData },
+      {
+        ...getTaskCopyFields({ ...task, isDone: false }, now),
+        projectId: task.projectId || undefined,
+      },
       false,
       true,
     );
 
-    for (const subTask of task.subTasks) {
-      this._duplicateSubTask(subTask, taskId);
+    for (const copy of getSubTaskCopies(task.subTasks, taskId, now)) {
+      this._duplicateSubTask(copy, taskId);
     }
 
     this._placeCopy(task, taskId);
     return taskId;
   }
 
-  private _duplicateSubTask(subTask: Task, parentId: string): string {
+  private _duplicateSubTask(
+    { original, id, additional }: SubTaskCopy,
+    parentId: string,
+  ): string {
     const subTaskObj = this._taskService.createNewTaskWithDefaults({
-      title: subTask.title,
-      additional: {
-        parentId,
-        isDone: subTask.isDone,
-        ...(isWontDoTask(subTask) && {
-          doneOn: subTask.doneOn,
-          wontDoOn: subTask.wontDoOn,
-        }),
-        projectId: subTask.projectId,
-        ...(subTask.dueDay && { dueDay: subTask.dueDay }),
-        ...(subTask.dueWithTime && { dueWithTime: subTask.dueWithTime }),
-        timeEstimate: subTask.timeEstimate,
-        notes: subTask.notes,
-        attachments: subTask.attachments,
-        ...(subTask.deadlineDay && { deadlineDay: subTask.deadlineDay }),
-        ...(subTask.deadlineWithTime && { deadlineWithTime: subTask.deadlineWithTime }),
-        ...(subTask.deadlineRemindAt && { deadlineRemindAt: subTask.deadlineRemindAt }),
-        ...(subTask.priority !== undefined && { priority: subTask.priority }),
-      },
+      id,
+      title: original.title,
+      additional: { ...additional, projectId: original.projectId },
     });
-    this._store.dispatch(
-      addSubTask({
-        task: subTaskObj,
-        parentId,
-      }),
+    getAddSubTaskCopyActions(subTaskObj, parentId).forEach((action) =>
+      this._store.dispatch(action),
     );
-    if (subTask.dueDay) {
+    if (original.dueDay) {
       this._store.dispatch(
         PlannerActions.planTaskForDay({
           task: subTaskObj,
-          day: subTask.dueDay,
+          day: original.dueDay,
         }),
       );
     }

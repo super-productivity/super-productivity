@@ -1,10 +1,9 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  ElementRef,
   inject,
+  signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
@@ -31,6 +30,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 import { T } from '../../../t.const';
 import { FormsModule } from '@angular/forms';
 import { HelpSectionComponent } from '../../../ui/help-section/help-section.component';
+import { HelpToggleBtnComponent } from '../../../ui/help-section/help-toggle-btn.component';
 import { InputDurationSliderComponent } from '../../../ui/duration/input-duration-slider/input-duration-slider.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -52,6 +52,7 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
     FormsModule,
     MatDialogContent,
     HelpSectionComponent,
+    HelpToggleBtnComponent,
     InputDurationSliderComponent,
     MatButton,
     MatIcon,
@@ -68,12 +69,12 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
     LocaleDatePipe,
   ],
 })
-export class DialogTimeEstimateComponent implements AfterViewInit {
+export class DialogTimeEstimateComponent {
   private _matDialogRef = inject<MatDialogRef<DialogTimeEstimateComponent>>(MatDialogRef);
   private _matDialog = inject(MatDialog);
   private _taskService = inject(TaskService);
   private _cd = inject(ChangeDetectorRef);
-  private _el = inject(ElementRef);
+  readonly isShowHelp = signal(false);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _dateService = inject(DateService);
   private _taskEntities = inject(Store).selectSignal(selectTaskEntities);
@@ -113,12 +114,6 @@ export class DialogTimeEstimateComponent implements AfterViewInit {
         takeUntilDestroyed(),
       )
       .subscribe(() => this._matDialogRef.close());
-  }
-
-  ngAfterViewInit(): void {
-    if (this.data.isFocusEstimateOnMousePrimaryDevice) {
-      this._el.nativeElement.querySelectorAll('input')?.[1]?.focus();
-    }
   }
 
   submit(): void {

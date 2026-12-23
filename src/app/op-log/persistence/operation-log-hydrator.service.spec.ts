@@ -19,7 +19,6 @@ import { OperationLogSnapshotService } from './operation-log-snapshot.service';
 import { OperationLogCompactionService } from './operation-log-compaction.service';
 import { OperationLogRecoveryService } from './operation-log-recovery.service';
 import { TabSeqFrontierService } from './tab-seq-frontier.service';
-import { SyncHydrationService } from './sync-hydration.service';
 import {
   ActionType,
   Operation,
@@ -63,7 +62,6 @@ describe('OperationLogHydratorService', () => {
   let mockSnapshotService: jasmine.SpyObj<OperationLogSnapshotService>;
   let mockCompactionService: jasmine.SpyObj<OperationLogCompactionService>;
   let mockRecoveryService: jasmine.SpyObj<OperationLogRecoveryService>;
-  let mockSyncHydrationService: jasmine.SpyObj<SyncHydrationService>;
   let mockClientIdProvider: jasmine.SpyObj<ClientIdProvider>;
 
   const mockState = {
@@ -182,9 +180,6 @@ describe('OperationLogHydratorService', () => {
       'cleanupCorruptOps',
       'attemptRecovery',
     ]);
-    mockSyncHydrationService = jasmine.createSpyObj('SyncHydrationService', [
-      'hydrateFromRemoteSync',
-    ]);
     mockClientIdProvider = jasmine.createSpyObj('ClientIdProvider', ['loadClientId']);
     mockClientIdProvider.loadClientId.and.resolveTo('test-client');
 
@@ -237,7 +232,6 @@ describe('OperationLogHydratorService', () => {
     mockRecoveryService.recoverPendingRemoteOps.and.resolveTo([]);
     mockRecoveryService.cleanupCorruptOps.and.returnValue(Promise.resolve());
     mockRecoveryService.attemptRecovery.and.returnValue(Promise.resolve());
-    mockSyncHydrationService.hydrateFromRemoteSync.and.returnValue(Promise.resolve());
 
     TestBed.configureTestingModule({
       providers: [
@@ -257,7 +251,6 @@ describe('OperationLogHydratorService', () => {
         { provide: OperationLogSnapshotService, useValue: mockSnapshotService },
         { provide: OperationLogCompactionService, useValue: mockCompactionService },
         { provide: OperationLogRecoveryService, useValue: mockRecoveryService },
-        { provide: SyncHydrationService, useValue: mockSyncHydrationService },
         { provide: CLIENT_ID_PROVIDER, useValue: mockClientIdProvider },
       ],
     });
@@ -2541,6 +2534,36 @@ describe('OperationLogHydratorService', () => {
       await expectAsync(service.hydrateStore()).toBeRejected();
 
       expect(reloadSpy).not.toHaveBeenCalled();
+    });
+
+    // #11994: iOS Lockdown Mode removes the `indexedDB` global. Guards the
+    // hydrator's availability probe, which the builder spec injects by hand.
+    it('should explain Lockdown Mode when the indexedDB global is missing', async () => {
+      // Test setup may install `indexedDB` as a data property, so spyOnProperty
+      // ('get') is not usable; swap the descriptor and restore it.
+      const original = Object.getOwnPropertyDescriptor(window, 'indexedDB');
+      Object.defineProperty(window, 'indexedDB', {
+        value: undefined,
+        configurable: true,
+      });
+      mockRecoveryService.recoverPendingRemoteOps.and.rejectWith(
+        new IndexedDBOpenError(new ReferenceError("Can't find variable: indexedDB")),
+      );
+
+      try {
+        await expectAsync(service.hydrateStore()).toBeRejected();
+      } finally {
+        if (original) {
+          Object.defineProperty(window, 'indexedDB', original);
+        } else {
+          // Not an own property before: drop ours so the inherited one shows again.
+          Reflect.deleteProperty(window, 'indexedDB');
+        }
+      }
+
+      const msg = (window.alert as jasmine.Spy).calls.mostRecent().args[0] as string;
+      expect(msg).toContain('Lockdown Mode');
+      expect(msg).not.toContain('may need to be cleared');
     });
 
     // #9187: DB_VERSION 8-10 and later schema upgrades form downgrade barriers, so a

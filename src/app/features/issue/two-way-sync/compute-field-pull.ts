@@ -23,23 +23,15 @@ export interface FieldPullInput {
   fieldMappings: FieldMapping[];
   syncConfig: FieldSyncConfig;
   ctx: FieldMappingContext;
-  /**
-   * `true` (CalDAV): a `pullOnly` field always takes the remote value when the
-   * marker moved, and a mismatch is healed even when it did not. `false`
-   * (Plainspace): every pullable field is pulled only when its remote value
-   * differs from its baseline, so a local edit survives an unrelated remote
-   * change.
-   */
-  isPullOnlyAuthoritative: boolean;
 }
 
 /**
  * The task changes one poll pulls for one item, or null when there is nothing
- * to apply. A row-level marker (CalDAV's ETag, Plainspace's `updatedAt`) moves
- * for any field, so a field is pulled only when its own remote value differs
- * from its baseline in `issueLastSyncedValues`: a local edit still waiting to
- * be pushed is not overwritten by an unrelated remote change. A field without
- * a baseline is pulled.
+ * to apply. A row-level marker (Plainspace's `updatedAt`) moves for any field,
+ * so a field is pulled only when its own remote value differs from its
+ * baseline in `issueLastSyncedValues`: a local edit still waiting to be pushed
+ * is not overwritten by an unrelated remote change. A field without a baseline
+ * is pulled.
  */
 export const computeFieldPullChanges = ({
   task,
@@ -49,11 +41,12 @@ export const computeFieldPullChanges = ({
   fieldMappings,
   syncConfig,
   ctx,
-  isPullOnlyAuthoritative,
 }: FieldPullInput): Partial<Task> | null => {
-  const taskChanges: Record<PropertyKey, unknown> = wasUpdated ? { ...addTaskData } : {};
+  if (!wasUpdated) {
+    return null;
+  }
+  const taskChanges: Record<PropertyKey, unknown> = { ...addTaskData };
   const lastSyncedValues = task.issueLastSyncedValues ?? {};
-  let hasPullOnlyMismatch = false;
 
   for (const mapping of fieldMappings) {
     const direction = syncConfig[mapping.taskField] ?? mapping.defaultDirection;
@@ -70,27 +63,14 @@ export const computeFieldPullChanges = ({
         issueValues[mapping.issueField],
         lastSyncedValues[mapping.issueField],
       );
-    const shouldPullAfterMarkerChange =
-      (isPullOnlyAuthoritative && direction === 'pullOnly') || isRemoteChanged;
-    if (wasUpdated) {
-      if (shouldPullAfterMarkerChange) {
-        taskChanges[mapping.taskField] = remoteTaskValue;
-      } else {
-        delete taskChanges[mapping.taskField];
-      }
-    } else if (
-      // Older refreshes could advance the marker without applying mapped values.
-      // Heal provider-owned fields, but preserve possible unpushed edits in "both".
-      isPullOnlyAuthoritative &&
-      direction === 'pullOnly' &&
-      remoteTaskValue !== task[mapping.taskField]
-    ) {
+    if (isRemoteChanged) {
       taskChanges[mapping.taskField] = remoteTaskValue;
-      hasPullOnlyMismatch = true;
+    } else {
+      delete taskChanges[mapping.taskField];
     }
   }
 
-  return wasUpdated || hasPullOnlyMismatch ? (taskChanges as Partial<Task>) : null;
+  return taskChanges as Partial<Task>;
 };
 
 /**
@@ -130,7 +110,8 @@ export const hasRemoteFieldChange = (
  * `issueValues` (a fresh remote item) only fields whose remote value still
  * equals the baseline count; a field changed on both sides is the remote's
  * (it is pulled instead). The stored baseline is the queue, so this survives
- * restarts without an outbox.
+ * restarts without an outbox. Fields pushed for direct edits only never count:
+ * a date that differs from its baseline may be one the app moved itself.
  */
 export const computePendingLocalChanges = (
   task: Task,
@@ -148,7 +129,7 @@ export const computePendingLocalChanges = (
   // (e.g. a time, before a day-only plan that maps onto the same field).
   const decidedIssueFields = new Set<string>();
   for (const mapping of fieldMappings) {
-    if (decidedIssueFields.has(mapping.issueField)) {
+    if (mapping.isDirectEditPush || decidedIssueFields.has(mapping.issueField)) {
       continue;
     }
     const direction = syncConfig[mapping.taskField] ?? mapping.defaultDirection;

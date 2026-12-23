@@ -15,8 +15,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { MONITORING_APPLICATION_NAME } from '../scripts/monitoring-db';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { embeddedProbe, HEALTH_ALERT_SCRIPT } from './health-probe.helper';
+
+// Almost every test here spawns the real script several times in a row, at 1-2s per spawn on
+// slow CI runners, so vitest's 5s default flakes (scheduled run 50363154754: 4 spawns, 6.8s).
+vi.setConfig({ testTimeout: 30_000 });
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const DEPLOY_SCRIPT = join(currentDir, '../scripts/deploy.sh');

@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { IPC } from './shared-with-frontend/ipc-events.const';
 import { isExternalUrlSchemeAllowed } from './shared-with-frontend/is-external-url-allowed';
 import { isLocalFileUrl, openLocalPath } from './open-url';
-import { getApiUserAgent, isGitLabApiUrl } from './api-user-agent';
+import { getApiUserAgent, isGitLabApiUrl, isJiraApiUrl } from './api-user-agent';
 import { readFileSync, watch } from 'fs';
 import { error, log } from 'electron-log/main';
 import { IS_MAC, IS_LINUX, IS_GNOME_WAYLAND } from './common.const';
@@ -55,6 +55,7 @@ import { isAppOriginUrl } from './navigation-guard';
 import { assertSecureWebPreferences } from './web-preferences-guard';
 import { isAllowedSessionPermission } from './session-permissions';
 import { applyJiraImageAuth } from './jira-image-auth';
+import { registerBeforeCloseHandlers } from './before-close-holds';
 
 // Long enough to outlast a resize or move gesture, so a drag records one
 // sample rather than one per frame.
@@ -172,9 +173,12 @@ export const createWindow = async ({
     Menu.setApplicationMenu(null);
   }
 
+  // A new window's size: capped here, as only macOS shrinks a window that is
+  // larger than the screen.
+  const { workAreaSize } = screen.getPrimaryDisplay();
   const mainWindowState = windowStateKeeper({
-    defaultWidth: 800,
-    defaultHeight: 800,
+    defaultWidth: Math.min(1200, workAreaSize.width),
+    defaultHeight: Math.min(800, workAreaSize.height),
     // maximize() shows a hidden window, so a start-minimized launch must not
     // restore it here. showOrFocus() re-maximizes on first show.
     maximize: !isStartMinimized,
@@ -294,8 +298,9 @@ export const createWindow = async ({
       )
     ) {
       removeKeyInAnyCase(requestHeaders, 'User-Agent');
-    } else if (isGitLabApiUrl(details.url)) {
-      // Anubis-protected instances challenge browser UAs (#10650)
+    } else if (isGitLabApiUrl(details.url) || isJiraApiUrl(details.url)) {
+      // Anubis-protected GitLab instances (#10650) and Jira's XSRF filter
+      // (#10323) reject browser UAs
       removeKeyInAnyCase(requestHeaders, 'User-Agent');
       requestHeaders['User-Agent'] = apiUserAgent;
     }
@@ -851,8 +856,6 @@ function createMenu(quitApp: () => void): void {
 
 // TODO this is ugly as f+ck
 const appCloseHandler = (app: App): void => {
-  let ids: string[] = [];
-
   const _quitApp = (): void => {
     setIsQuiting(true);
     // Destroy task widget before closing main window to ensure window-all-closed fires
@@ -860,54 +863,33 @@ const appCloseHandler = (app: App): void => {
     mainWin.close();
   };
 
-  ipcMain.on(IPC.REGISTER_BEFORE_CLOSE, (ev, { id }) => {
-    ids.push(id);
-  });
-  ipcMain.on(IPC.UNREGISTER_BEFORE_CLOSE, (ev, { id }) => {
-    ids = ids.filter((idIn) => idIn !== id);
-  });
-  ipcMain.on(IPC.BEFORE_CLOSE_DONE, (ev, { id }) => {
-    ids = ids.filter((idIn) => idIn !== id);
-    log(IPC.BEFORE_CLOSE_DONE, id, ids);
-    if (ids.length === 0) {
-      // Destroy task widget before closing main window
-      destroyTaskWidget();
-      // The quit request can time out while the user answers the finish-day prompt
-      setIsQuitRequested(true);
-      mainWin.close();
-    } else if (mainWin && !mainWin.isDestroyed()) {
-      // Holds that wait for the others (sync before close) act once they are
-      // the last ones pending.
-      mainWin.webContents.send(IPC.NOTIFY_ON_CLOSE, ids);
-    }
-  });
-
-  mainWin.on('close', (event) => {
-    // NOTE: this might not work if we run a second instance of the app
-    log('close event: isQuiting=', getIsQuiting(), 'pendingBeforeCloseIds=', ids);
-    if (!getIsQuiting()) {
+  registerBeforeCloseHandlers(
+    ipcMain,
+    mainWin,
+    (event, ids) => {
+      log('close event: isQuiting=', getIsQuiting(), 'pendingBeforeCloseIds=', ids);
+      if (getIsQuiting()) {
+        return false;
+      }
       if (getIsMinimizeToTray() && !getIsQuitRequested()) {
         const indicator = ensureIndicator();
         if (indicator) {
           event.preventDefault();
           mainWin.hide();
           showTaskWidget();
-          return;
+          return false;
         }
       }
-
-      event.preventDefault();
-
-      // A gone renderer (killed, oom, ...) never answers, so waiting for it
-      // would leave no way to quit.
-      if (ids.length > 0 && !mainWin.webContents.isCrashed()) {
-        log('Actions to wait for ', ids);
-        mainWin.webContents.send(IPC.NOTIFY_ON_CLOSE, ids);
-      } else {
-        _quitApp();
-      }
-    }
-  });
+      return true;
+    },
+    _quitApp,
+    () => {
+      // Destroy task widget before closing main window
+      destroyTaskWidget();
+      // The quit request can time out while the user answers the finish-day prompt
+      setIsQuitRequested(true);
+    },
+  );
 
   mainWin.on('closed', () => {
     // Clear any pending reset timer so it doesn't keep the event loop alive

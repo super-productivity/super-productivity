@@ -1,6 +1,6 @@
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { DesktopPanelButtonsComponent } from './desktop-panel-buttons.component';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
@@ -24,8 +24,9 @@ describe('DesktopPanelButtonsComponent', () => {
 
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), DesktopPanelButtonsComponent],
+      imports: [DesktopPanelButtonsComponent],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: { appFeatures } },
         { provide: LayoutService, useValue: {} },
       ],

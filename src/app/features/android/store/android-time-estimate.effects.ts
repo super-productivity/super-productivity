@@ -75,7 +75,7 @@ export class AndroidTimeEstimateEffects {
           // changes, and once translations have loaded on a cold start.
           this._translateService.onLangChange.pipe(
             map((e) => e.lang),
-            startWith(this._translateService.currentLang),
+            startWith(this._translateService.getCurrentLang() ?? undefined),
           ),
         ]).pipe(
           filter(

@@ -212,9 +212,10 @@ test('@supersync preserves mixed priority encodings through import, both sync di
     );
     const before = (await getLocalOpLogSummary(a.page)).length;
     await row.click({ button: 'right' });
-    await a.page.getByRole('menuitem', { name: /Priority/, exact: false }).click();
-    const high = a.page.getByRole('menuitemradio', { name: /High/ });
-    await expect(high).toHaveAttribute('aria-checked', 'true');
+    const high = a.page
+      .getByRole('group', { name: 'Priority', exact: true })
+      .getByRole('button', { name: 'High', exact: true });
+    await expect(high).toHaveAttribute('aria-pressed', 'true');
     await high.click();
     await a.sync.syncAndWait();
     expect((await getLocalOpLogSummary(a.page)).length).toBe(before);
@@ -240,8 +241,9 @@ test('@supersync preserves mixed priority encodings through import, both sync di
       await a.page.locator('history .week-row .day-toggle').first().click();
       await a.page
         .locator('.task-summary-table tr', { hasText: `Priority ${i}` })
-        .getByRole('button', { name: 'Restore task from archive' })
+        .locator('td.title button')
         .click();
+      await a.page.locator('.e2e-restore-archived-task').click();
       await a.page.getByRole('button', { name: 'Do it!' }).click();
       await waitForTask(a.page, `Priority ${i}`);
     }
