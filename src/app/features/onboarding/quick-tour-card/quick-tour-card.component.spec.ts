@@ -21,6 +21,8 @@ describe('QuickTourCardComponent', () => {
   let fixture: ComponentFixture<QuickTourCardComponent>;
   let appFeatures: WritableSignal<Partial<AppFeaturesConfig>>;
   let sync: WritableSignal<{ isEnabled: boolean }>;
+  let stepNr: WritableSignal<number>;
+  let previous: jasmine.Spy;
 
   const render = (): HTMLElement => {
     fixture = TestBed.createComponent(QuickTourCardComponent);
@@ -36,6 +38,8 @@ describe('QuickTourCardComponent', () => {
   beforeEach(() => {
     appFeatures = signal({ ...ALL_ON });
     sync = signal({ isEnabled: false });
+    stepNr = signal(1);
+    previous = jasmine.createSpy('previous');
     TestBed.configureTestingModule({
       imports: [QuickTourCardComponent],
       providers: [
@@ -44,10 +48,12 @@ describe('QuickTourCardComponent', () => {
         { provide: LayoutService, useValue: { isShowMobileBottomNav: signal(false) } },
         {
           provide: QuickTourService,
-          useValue: jasmine.createSpyObj<QuickTourService>('QuickTourService', [
-            'end',
-            'openSettings',
-          ]),
+          useValue: {
+            end: jasmine.createSpy('end'),
+            openSettings: jasmine.createSpy('openSettings'),
+            previous,
+            stepNr: () => stepNr(),
+          },
         },
       ],
     });
@@ -75,5 +81,21 @@ describe('QuickTourCardComponent', () => {
     const el = render();
     expect(featureLabels(el)).toEqual([T.GCF.APP_FEATURES.BOARDS]);
     expect(el.textContent).not.toContain(T.ONBOARDING.WANT_MORE.SYNC);
+  });
+
+  it('shows Back after the first step and returns to the previous step', () => {
+    stepNr.set(2);
+    const el = render();
+    const buttons = el.querySelectorAll<HTMLButtonElement>('.card-action');
+
+    expect(buttons.length).toBe(3);
+    buttons.item(0).click();
+    expect(previous).toHaveBeenCalled();
+  });
+
+  it('does not show Back on the first step', () => {
+    const el = render();
+
+    expect(el.querySelectorAll('.card-action').length).toBe(2);
   });
 });

@@ -3393,6 +3393,7 @@
     },
     "TOUR": {
       "ADD_SUBTASK": "Break it down: right-click the task and pick {{subtaskIcon}} <b>Add subtask</b>",
+      "BACK": "‹ Back",
       "COUNTER": "{{nr}} of {{total}}",
       "NEXT": "Next ›",
       "ORGANIZE": "Make a <b>project</b> of your own to group tasks, or a <b>tag</b> to label them. Create one with +",
