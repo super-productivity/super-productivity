@@ -21,6 +21,7 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { InlineInputComponent } from '../../../ui/inline-input/inline-input.component';
 import { MatIconButton } from '@angular/material/button';
+import { MatTooltip } from '@angular/material/tooltip';
 import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -37,6 +38,7 @@ import { TranslatePipe } from '@ngx-translate/core';
     MatIcon,
     InlineInputComponent,
     MatIconButton,
+    MatTooltip,
     MatHeaderRow,
     MatRow,
     MsToClockStringPipe,
