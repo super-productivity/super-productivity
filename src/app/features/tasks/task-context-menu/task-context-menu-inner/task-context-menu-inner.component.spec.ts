@@ -20,6 +20,7 @@ import { DateAdapter } from '@angular/material/core';
 import { of, throwError } from 'rxjs';
 import { selectTaskByIdWithSubTaskData } from '../../store/task.selectors';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
+import { PlannerActions } from '../../../planner/store/planner.actions';
 import { DateService } from '../../../../core/date/date.service';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
 import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
@@ -174,7 +175,10 @@ describe('TaskContextMenuInnerComponent', () => {
             closeActiveTaskContextMenu,
           },
         },
-        { provide: LocaleDatePipe, useValue: {} },
+        {
+          provide: LocaleDatePipe,
+          useValue: { transform: (value: Date | string) => String(value) },
+        },
         {
           provide: DateTimeFormatService,
           useValue: {
@@ -685,15 +689,30 @@ describe('TaskContextMenuInnerComponent', () => {
 
       it('unschedules an overdue task, which no shortcut presses', fakeAsync(() => {
         const dispatch = spyOn(store, 'dispatch');
-        openMenu({ dueDay: dayStr(-3) });
+        const snackOpen = jasmine.createSpy('open');
+        Object.assign(TestBed.inject(SnackService), { open: snackOpen });
+        const overdueDay = dayStr(-3);
+        openMenu({ dueDay: overdueDay, title: 'Overdue task' });
 
         const unscheduleBtn = dateBtns().at(-1)!;
         expect(caption(unscheduleBtn)).toBe(T.G.CLEAR);
         unscheduleBtn.click();
         flush();
         expect(dispatch).toHaveBeenCalledWith(
-          TaskSharedActions.unscheduleTask({ id: 'task-1' }),
+          TaskSharedActions.unscheduleTask({ id: 'task-1', isSkipToast: true }),
         );
+        expect(snackOpen).toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            msg: T.F.PLANNER.S.REMOVED_PLAN_DATE,
+            translateParams: jasmine.objectContaining({ taskTitle: 'Overdue task' }),
+            actionStr: T.G.UNDO,
+          }),
+        );
+        snackOpen.calls.mostRecent().args[0].actionFn!();
+        expect(dispatch).toHaveBeenCalledWith(
+          PlannerActions.planTaskForDay({ task: component.task, day: overdueDay }),
+        );
+        closeMenus();
       }));
 
       it('keeps the date when its pressed shortcut is clicked, as Enter on entry does', fakeAsync(() => {
@@ -1133,6 +1152,39 @@ describe('TaskContextMenuInnerComponent', () => {
           false,
         );
       });
+    });
+
+    it('shows an undo banner for a quick date and restores the previous day', () => {
+      const oldTask = {
+        ...component.task,
+        dueDay: '2030-06-14',
+        dueWithTime: undefined,
+      };
+      component.task = oldTask;
+      const dispatch = spyOn(store, 'dispatch');
+      const snackOpen = jasmine.createSpy('open');
+      Object.assign(TestBed.inject(SnackService), { open: snackOpen });
+
+      component.quickAccessBtnClick(2);
+
+      expect(dispatch).toHaveBeenCalledWith(
+        PlannerActions.planTaskForDay({
+          task: oldTask,
+          day: '2030-06-17',
+          isShowSnack: false,
+        }),
+      );
+      expect(snackOpen).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          translateParams: jasmine.objectContaining({ taskTitle: oldTask.title }),
+          actionStr: T.G.UNDO,
+        }),
+      );
+
+      snackOpen.calls.mostRecent().args[0].actionFn!();
+      expect(dispatch).toHaveBeenCalledWith(
+        PlannerActions.planTaskForDay({ task: oldTask, day: '2030-06-14' }),
+      );
     });
   });
 
