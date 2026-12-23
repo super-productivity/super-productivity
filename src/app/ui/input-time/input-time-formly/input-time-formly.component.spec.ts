@@ -93,6 +93,22 @@ describe('InputTimeFormlyComponent', () => {
     expect(formControl.value).toBe('17:30');
   });
 
+  it('steps a native time input by one minute with the mouse wheel', async () => {
+    await setup('09:00');
+    const input = getInput();
+    const event = new WheelEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+
+    input.dispatchEvent(event);
+
+    expect(input.value).toBe('09:01');
+    expect(formControl.value).toBe('09:01');
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
   it('clears the model when the field is emptied', async () => {
     await setup('09:00');
     const input = getInput();

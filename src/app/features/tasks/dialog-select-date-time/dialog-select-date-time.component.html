@@ -28,6 +28,7 @@
       [ngModel]="dateTime()"
       [ngModelOptions]="{ updateOn: 'blur' }"
       (ngModelChange)="onDateTimeChange($event)"
+      (wheel)="onTimeWheel($event)"
       #timepickerInput="ngModel"
       #timepickerInputEl
     />

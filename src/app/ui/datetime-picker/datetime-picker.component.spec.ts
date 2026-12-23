@@ -591,6 +591,23 @@ describe('DateTimePickerComponent time field clock format (#8565)', () => {
     expect(input.value).toMatch(/^\d{2}:00$/);
   });
 
+  it('steps a localized time input by one minute when scrolling up', async () => {
+    await setup('en', DateTimeLocales.sv);
+    const emitted: (string | null)[] = [];
+    fixture.componentInstance.timeChanged.subscribe((value) => emitted.push(value));
+    const input = getTimeInput();
+    const event = new WheelEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+
+    input.dispatchEvent(event);
+
+    expect(emitted).toEqual(['14:31']);
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
   it('clears unreadable text on blur, matching the cleared time', async () => {
     await setup('en', DateTimeLocales.sv);
     const emitted: (string | null)[] = [];
