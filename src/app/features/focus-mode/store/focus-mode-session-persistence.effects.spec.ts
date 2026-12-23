@@ -138,10 +138,32 @@ describe('FocusModeSessionPersistenceEffects', () => {
         mode: FocusModeMode.Pomodoro,
         currentCycle: 2,
         pausedTaskId: null,
+        isShowTaskRemindersOverride: null,
+        isEnableVoiceReminderOverride: null,
       }),
     );
     expect(tracking.resetTrackingStart).toHaveBeenCalledBefore(taskService.setCurrentId);
     expect(taskService.setCurrentId).toHaveBeenCalledWith('task1');
+  });
+
+  it('restores per-session reminder overrides', () => {
+    run(
+      snapshotOf({
+        isShowTaskRemindersOverride: false,
+        isEnableVoiceReminderOverride: true,
+      }),
+    );
+
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      restoreFocusSession({
+        timer: workTimer(),
+        mode: FocusModeMode.Pomodoro,
+        currentCycle: 2,
+        pausedTaskId: null,
+        isShowTaskRemindersOverride: false,
+        isEnableVoiceReminderOverride: true,
+      }),
+    );
   });
 
   it('pins the start of a session that ended while away to its real length', () => {
@@ -231,11 +253,21 @@ describe('FocusModeSessionPersistenceEffects', () => {
 
     it('saves an active session with its tracked task', () => {
       run(null);
-      setState({ ...initialState, timer: workTimer() }, 'task1');
+      setState(
+        {
+          ...initialState,
+          timer: workTimer(),
+          isShowTaskRemindersOverride: false,
+          isEnableVoiceReminderOverride: true,
+        },
+        'task1',
+      );
 
       expect(storage.setSessionSnapshot).toHaveBeenCalledWith(
         jasmine.objectContaining({
           timer: workTimer(),
+          isShowTaskRemindersOverride: false,
+          isEnableVoiceReminderOverride: true,
           trackedTaskId: 'task1',
           savedAt: NOW,
         }),

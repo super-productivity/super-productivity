@@ -125,24 +125,30 @@ describe('FocusModeMainComponent', () => {
       afterClosed: () => of(null),
     } as MatDialogRef<any>);
 
-    focusModeServiceSpy = jasmine.createSpyObj('FocusModeService', [], {
-      timeElapsed: jasmine.createSpy().and.returnValue(60000),
-      isCountTimeDown: jasmine.createSpy().and.returnValue(true),
-      progress: jasmine.createSpy().and.returnValue(0),
-      timeRemaining: jasmine.createSpy().and.returnValue(1500000),
-      isSessionRunning: jasmine.createSpy().and.returnValue(false),
-      isBreakActive: jasmine.createSpy().and.returnValue(false),
-      currentCycle: jasmine.createSpy().and.returnValue(1),
-      sessionDuration: jasmine.createSpy().and.returnValue(0),
-      mode: jasmine.createSpy().and.returnValue(FocusModeMode.Pomodoro),
-      mainState: mainStateSignal,
-      focusModeConfig: jasmine.createSpy().and.returnValue({
-        isSkipPreparation: false,
-      }),
-      pomodoroConfig: jasmine.createSpy().and.returnValue(undefined),
-      isInOvertime: jasmine.createSpy().and.returnValue(false),
-      isSessionPaused: jasmine.createSpy().and.returnValue(false),
-    });
+    focusModeServiceSpy = jasmine.createSpyObj(
+      'FocusModeService',
+      ['shouldShowTaskReminders', 'shouldEnableVoiceReminder'],
+      {
+        timeElapsed: jasmine.createSpy().and.returnValue(60000),
+        isCountTimeDown: jasmine.createSpy().and.returnValue(true),
+        progress: jasmine.createSpy().and.returnValue(0),
+        timeRemaining: jasmine.createSpy().and.returnValue(1500000),
+        isSessionRunning: jasmine.createSpy().and.returnValue(false),
+        isBreakActive: jasmine.createSpy().and.returnValue(false),
+        currentCycle: jasmine.createSpy().and.returnValue(1),
+        sessionDuration: jasmine.createSpy().and.returnValue(0),
+        mode: jasmine.createSpy().and.returnValue(FocusModeMode.Pomodoro),
+        mainState: mainStateSignal,
+        focusModeConfig: jasmine.createSpy().and.returnValue({
+          isSkipPreparation: false,
+        }),
+        pomodoroConfig: jasmine.createSpy().and.returnValue(undefined),
+        isInOvertime: jasmine.createSpy().and.returnValue(false),
+        isSessionPaused: jasmine.createSpy().and.returnValue(false),
+      },
+    );
+    focusModeServiceSpy.shouldShowTaskReminders.and.returnValue(true);
+    focusModeServiceSpy.shouldEnableVoiceReminder.and.returnValue(true);
 
     await TestBed.configureTestingModule({
       imports: [FocusModeMainComponent, NoopAnimationsModule, EffectsModule.forRoot([])],
@@ -201,6 +207,22 @@ describe('FocusModeMainComponent', () => {
 
     it('should initialize isDragOver to false', () => {
       expect(component.isDragOver()).toBe(false);
+    });
+
+    it('should toggle task reminders for the current focus session', () => {
+      component.toggleTaskReminders();
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(
+        actions.setTaskRemindersVisibilityOverride({ isEnabled: false }),
+      );
+    });
+
+    it('should toggle voice reminders for the current focus session', () => {
+      component.toggleVoiceReminder();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.setVoiceReminderVisibilityOverride({ isEnabled: false }),
+      );
     });
 
     it('should constrain long task titles in focus mode layout (issue #8012)', () => {
@@ -912,6 +934,8 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       focusModeConfig: signal({
         isSkipPreparation: false,
       }),
+      shouldShowTaskReminders: signal(true),
+      shouldEnableVoiceReminder: signal(true),
       pomodoroConfig: signal(undefined),
       isInOvertime: signal(false),
     };
@@ -1021,8 +1045,10 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       controls.querySelectorAll(':scope > button, :scope > a'),
     ) as HTMLElement[];
 
-    expect(buttons.length).toBe(6);
+    expect(buttons.length).toBe(8);
     expect(controls.querySelector('.secondary-actions-menu-btn')).toBeNull();
+    expect(controls.querySelector('.task-reminders-toggle-btn')).not.toBeNull();
+    expect(controls.querySelector('.voice-reminder-toggle-btn')).not.toBeNull();
     expect(controls.querySelector('.reset-cycles-btn')).not.toBeNull();
     expect(controls.querySelector('.open-issue-btn')).not.toBeNull();
     expect(controls.querySelector('.show-notes-btn')).not.toBeNull();
@@ -1073,10 +1099,18 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
     const menuItems = Array.from(
       document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel button'),
     );
+    const remindersButton = menuItems.find((button) =>
+      button.textContent?.includes('F.FOCUS_MODE.MUTE_TASK_REMINDERS'),
+    );
+    const voiceReminderButton = menuItems.find((button) =>
+      button.textContent?.includes('F.FOCUS_MODE.MUTE_VOICE_REMINDER'),
+    );
     const notesButton = menuItems.find((button) =>
       button.textContent?.includes('F.FOCUS_MODE.SHOW_HIDE_NOTES_AND_ATTACHMENTS'),
     );
 
+    expect(remindersButton).toBeDefined();
+    expect(voiceReminderButton).toBeDefined();
     expect(notesButton).toBeDefined();
     expect(component.isFocusNotes()).toBe(false);
 
@@ -1302,6 +1336,8 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       mode: signal(FocusModeMode.Pomodoro),
       mainState: mainStateSignal,
       focusModeConfig: focusModeConfigSignal,
+      shouldShowTaskReminders: signal(true),
+      shouldEnableVoiceReminder: signal(true),
       pomodoroConfig: signal(undefined),
       isInOvertime: signal(false),
     };

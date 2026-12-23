@@ -720,6 +720,7 @@ const hooks = {
   ACTION: 'action',
   DATA_CHANGED: 'dataChanged',
   DAY_CHANGE: 'dayChange',
+  FOCUS_MODE_VOICE_REMINDER_CHANGE: 'focusModeVoiceReminderChange',
 };
 ```
 
@@ -737,6 +738,12 @@ actions from a short list.
 `DAY_CHANGE` fires with `{ todayStr }` when the user's logical day changes
 while the app runs: at the rollover, or when the start-of-next-day setting
 moves it.
+
+`FOCUS_MODE_VOICE_REMINDER_CHANGE` receives `{ isEnabled }`, the host's current
+permission for the Voice Reminder plugin to speak during Focus Mode. The latest
+value is delivered when a handler registers. This does not change the plugin's
+own saved `isEnabled` setting; feature-detect the hook when supporting older
+hosts.
 
 `PERSISTED_DATA_CHANGED` fires whenever this plugin's persisted data
 changes — local writes, remote sync deliveries, and bulk imports —

@@ -11,6 +11,8 @@ export interface FocusSessionSnapshot {
   mode: FocusModeMode;
   currentCycle: number;
   pausedTaskId: string | null;
+  isShowTaskRemindersOverride?: boolean | null;
+  isEnableVoiceReminderOverride?: boolean | null;
   trackedTaskId: string | null;
   savedAt: number;
 }
@@ -28,6 +30,12 @@ const isSnapshot = (value: unknown): value is FocusSessionSnapshot => {
     (t.startedAt === null || typeof t.startedAt === 'number') &&
     Object.values(FocusModeMode).includes(s.mode as FocusModeMode) &&
     typeof s.currentCycle === 'number' &&
+    (s.isShowTaskRemindersOverride === undefined ||
+      s.isShowTaskRemindersOverride === null ||
+      typeof s.isShowTaskRemindersOverride === 'boolean') &&
+    (s.isEnableVoiceReminderOverride === undefined ||
+      s.isEnableVoiceReminderOverride === null ||
+      typeof s.isEnableVoiceReminderOverride === 'boolean') &&
     typeof s.savedAt === 'number'
   );
 };

@@ -1,5 +1,10 @@
 import { Injectable } from '@angular/core';
-import { Hooks, PluginHookHandler } from '@super-productivity/plugin-api';
+import {
+  FocusModeVoiceReminderChangePayload,
+  Hooks,
+  PluginHookHandler,
+  PluginHooks,
+} from '@super-productivity/plugin-api';
 import { PluginLog } from '../core/log';
 
 /**
@@ -17,6 +22,7 @@ import { PluginLog } from '../core/log';
 export class PluginHooksService {
   private static readonly HOOK_TIMEOUT_MS = 5000;
   private _handlers = new Map<Hooks, Map<string, Set<PluginHookHandler<any>>>>();
+  private _lastFocusModeVoiceReminderPayload?: FocusModeVoiceReminderChangePayload;
 
   /**
    * Register a hook handler.
@@ -44,6 +50,18 @@ export class PluginHooksService {
     }
     perPlugin.get(pluginId)!.add(handler);
     PluginLog.log(`Plugin ${pluginId} registered for ${hook}`);
+
+    if (
+      hook === PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE &&
+      this._lastFocusModeVoiceReminderPayload
+    ) {
+      void this._invokeWithTimeout(
+        pluginId,
+        hook,
+        handler as PluginHookHandler<Hooks>,
+        this._lastFocusModeVoiceReminderPayload,
+      );
+    }
   }
 
   /**
@@ -53,6 +71,10 @@ export class PluginHooksService {
    * {@link dispatchHookToPlugin} so only the owner's handler runs.
    */
   async dispatchHook(hook: Hooks, payload?: unknown): Promise<void> {
+    if (hook === PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE) {
+      this._lastFocusModeVoiceReminderPayload =
+        payload as FocusModeVoiceReminderChangePayload;
+    }
     const perPlugin = this._handlers.get(hook);
     if (!perPlugin || perPlugin.size === 0) {
       return;

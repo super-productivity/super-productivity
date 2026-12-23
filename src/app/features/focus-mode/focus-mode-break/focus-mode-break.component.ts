@@ -19,6 +19,8 @@ import {
   completeTask,
   pauseFocusSession,
   resetCycles,
+  setTaskRemindersVisibilityOverride,
+  setVoiceReminderVisibilityOverride,
   skipBreak,
   unPauseFocusSession,
 } from '../store/focus-mode.actions';
@@ -53,6 +55,8 @@ import { TaskService } from '../../tasks/task.service';
 })
 export class FocusModeBreakComponent {
   readonly focusModeService = inject(FocusModeService);
+  readonly shouldShowTaskReminders = this.focusModeService.shouldShowTaskReminders;
+  readonly shouldEnableVoiceReminder = this.focusModeService.shouldEnableVoiceReminder;
   private readonly _store = inject(Store);
   private readonly _taskService = inject(TaskService);
   T: typeof T = T;
@@ -101,6 +105,22 @@ export class FocusModeBreakComponent {
 
   skipBreak(): void {
     this._store.dispatch(skipBreak({ pausedTaskId: this._pausedTaskId() }));
+  }
+
+  toggleTaskReminders(): void {
+    this._store.dispatch(
+      setTaskRemindersVisibilityOverride({
+        isEnabled: !this.shouldShowTaskReminders(),
+      }),
+    );
+  }
+
+  toggleVoiceReminder(): void {
+    this._store.dispatch(
+      setVoiceReminderVisibilityOverride({
+        isEnabled: !this.shouldEnableVoiceReminder(),
+      }),
+    );
   }
 
   completeBreak(): void {

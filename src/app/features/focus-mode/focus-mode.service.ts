@@ -10,6 +10,7 @@ import { selectFocusModeConfig } from '../config/store/global-config.reducer';
 import { FocusModeMode, getCountdownDurationForTask } from './focus-mode.model';
 import { FocusModeStrategyFactory } from './focus-mode-strategies';
 import { TaskCopy } from '../tasks/task.model';
+import { selectCurrentTaskId } from '../tasks/store/task.selectors';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 
 /**
@@ -33,6 +34,14 @@ export class FocusModeService {
   private _globalTrackingInterval = inject(GlobalTrackingIntervalService);
   private _strategyFactory = inject(FocusModeStrategyFactory);
   private _timer = this._store.selectSignal(selectors.selectTimer);
+  private _currentTaskId = this._store.selectSignal(selectCurrentTaskId);
+  private _pausedTaskId = this._store.selectSignal(selectors.selectPausedTaskId);
+  private _taskRemindersVisibilityOverride = this._store.selectSignal(
+    selectors.selectTaskRemindersVisibilityOverride,
+  );
+  private _voiceReminderVisibilityOverride = this._store.selectSignal(
+    selectors.selectVoiceReminderVisibilityOverride,
+  );
 
   // State signals
   currentScreen = this._store.selectSignal(selectors.selectCurrentScreen);
@@ -40,6 +49,7 @@ export class FocusModeService {
   mode = this._store.selectSignal(selectors.selectMode);
   isOverlayShown = this._store.selectSignal(selectors.selectIsOverlayShown);
   currentCycle = this._store.selectSignal(selectors.selectCurrentCycle);
+  focusModeTaskId = computed(() => this._pausedTaskId() ?? this._currentTaskId());
 
   // Timer signals
   isRunning = this._store.selectSignal(selectors.selectIsRunning);
@@ -60,6 +70,26 @@ export class FocusModeService {
   // Config signals
   pomodoroConfig = this._globalConfigService.pomodoroConfig;
   focusModeConfig = this._store.selectSignal(selectFocusModeConfig);
+  shouldShowTaskReminders = computed(() => {
+    if (this._timer().purpose === null) {
+      return true;
+    }
+    return (
+      this._taskRemindersVisibilityOverride() ??
+      this.focusModeConfig()?.isShowTaskRemindersInFocusMode ??
+      true
+    );
+  });
+  shouldEnableVoiceReminder = computed(() => {
+    if (this._timer().purpose === null) {
+      return true;
+    }
+    return (
+      this._voiceReminderVisibilityOverride() ??
+      this.focusModeConfig()?.isEnableVoiceReminderInFocusMode ??
+      true
+    );
+  });
 
   // Overtime
   isInOvertime = this._store.selectSignal(selectors.selectIsInOvertime);

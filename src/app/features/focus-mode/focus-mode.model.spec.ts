@@ -203,6 +203,8 @@ describe('FocusModeModel', () => {
         currentCycle: 0,
         lastCompletedDuration: 0,
         pausedTaskId: null,
+        isShowTaskRemindersOverride: null,
+        isEnableVoiceReminderOverride: null,
         _isResumingBreak: false,
         _isOvertimeEnabled: false,
       };

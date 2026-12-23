@@ -33,6 +33,8 @@ export const initialState: FocusModeState = {
   currentCycle: 1,
   lastCompletedDuration: 0,
   pausedTaskId: null,
+  isShowTaskRemindersOverride: null,
+  isEnableVoiceReminderOverride: null,
   _isResumingBreak: false,
   _isOvertimeEnabled: false,
 };
@@ -134,8 +136,20 @@ export const focusModeReducer = createReducer(
       timer,
       currentScreen: FocusScreen.Main,
       mainState: FocusMainUIState.InProgress,
+      isShowTaskRemindersOverride: null,
+      isEnableVoiceReminderOverride: null,
     };
   }),
+
+  on(a.setTaskRemindersVisibilityOverride, (state, { isEnabled }) => ({
+    ...state,
+    isShowTaskRemindersOverride: isEnabled,
+  })),
+
+  on(a.setVoiceReminderVisibilityOverride, (state, { isEnabled }) => ({
+    ...state,
+    isEnableVoiceReminderOverride: isEnabled,
+  })),
 
   on(a.pauseFocusSession, (state, { pausedTaskId }) => {
     // Allow pausing both work sessions and breaks
@@ -400,16 +414,31 @@ export const focusModeReducer = createReducer(
     },
   ),
 
-  on(a.restoreFocusSession, (state, { timer, mode, currentCycle, pausedTaskId }) => ({
-    ...state,
-    timer,
-    mode,
-    currentCycle,
-    pausedTaskId,
-    // Non-intrusive like the native restore: overlay visibility is untouched.
-    currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
-    mainState: FocusMainUIState.InProgress,
-  })),
+  on(
+    a.restoreFocusSession,
+    (
+      state,
+      {
+        timer,
+        mode,
+        currentCycle,
+        pausedTaskId,
+        isShowTaskRemindersOverride,
+        isEnableVoiceReminderOverride,
+      },
+    ) => ({
+      ...state,
+      timer,
+      mode,
+      currentCycle,
+      pausedTaskId,
+      isShowTaskRemindersOverride: isShowTaskRemindersOverride ?? null,
+      isEnableVoiceReminderOverride: isEnableVoiceReminderOverride ?? null,
+      // Non-intrusive like the native restore: overlay visibility is untouched.
+      currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
+      mainState: FocusMainUIState.InProgress,
+    }),
+  ),
 );
 
 // For backward compatibility, export the old State interface name

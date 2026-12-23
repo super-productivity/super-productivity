@@ -93,6 +93,42 @@
 
       <button
         mat-icon-button
+        [attr.aria-pressed]="shouldShowTaskReminders()"
+        [attr.aria-label]="
+          (shouldShowTaskReminders()
+            ? T.F.FOCUS_MODE.MUTE_TASK_REMINDERS
+            : T.F.FOCUS_MODE.SHOW_TASK_REMINDERS) | translate
+        "
+        [matTooltip]="
+          (shouldShowTaskReminders()
+            ? T.F.FOCUS_MODE.MUTE_TASK_REMINDERS
+            : T.F.FOCUS_MODE.SHOW_TASK_REMINDERS) | translate
+        "
+        (click)="toggleTaskReminders()"
+      >
+        <mat-icon>{{ shouldShowTaskReminders() ? 'notifications_active' : 'notifications_off' }}</mat-icon>
+      </button>
+
+      <button
+        mat-icon-button
+        [attr.aria-pressed]="shouldEnableVoiceReminder()"
+        [attr.aria-label]="
+          (shouldEnableVoiceReminder()
+            ? T.F.FOCUS_MODE.MUTE_VOICE_REMINDER
+            : T.F.FOCUS_MODE.ENABLE_VOICE_REMINDER) | translate
+        "
+        [matTooltip]="
+          (shouldEnableVoiceReminder()
+            ? T.F.FOCUS_MODE.MUTE_VOICE_REMINDER
+            : T.F.FOCUS_MODE.ENABLE_VOICE_REMINDER) | translate
+        "
+        (click)="toggleVoiceReminder()"
+      >
+        <mat-icon>{{ shouldEnableVoiceReminder() ? 'volume_up' : 'volume_off' }}</mat-icon>
+      </button>
+
+      <button
+        mat-icon-button
         [attr.aria-label]="T.F.FOCUS_MODE.SKIP_BREAK | translate"
         [matTooltip]="T.F.FOCUS_MODE.SKIP_BREAK | translate"
         (click)="skipBreak()"

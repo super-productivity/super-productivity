@@ -28,6 +28,8 @@ describe('FocusModeSelectors', () => {
     currentCycle: 1,
     lastCompletedDuration: 0,
     pausedTaskId: null,
+    isShowTaskRemindersOverride: null,
+    isEnableVoiceReminderOverride: null,
     _isResumingBreak: false,
     _isOvertimeEnabled: false,
     ...overrides,
@@ -112,6 +114,30 @@ describe('FocusModeSelectors', () => {
       const result = selectors.selectLastSessionDuration.projector(focusModeState);
 
       expect(result).toBe(1800000);
+    });
+  });
+
+  describe('selectTaskRemindersVisibilityOverride', () => {
+    it('should select the session-only reminder override', () => {
+      const focusModeState = createMockFocusModeState({
+        isShowTaskRemindersOverride: false,
+      });
+
+      expect(
+        selectors.selectTaskRemindersVisibilityOverride.projector(focusModeState),
+      ).toBe(false);
+    });
+  });
+
+  describe('selectVoiceReminderVisibilityOverride', () => {
+    it('should select the session-only voice reminder override', () => {
+      const focusModeState = createMockFocusModeState({
+        isEnableVoiceReminderOverride: false,
+      });
+
+      expect(
+        selectors.selectVoiceReminderVisibilityOverride.projector(focusModeState),
+      ).toBe(false);
     });
   });
 

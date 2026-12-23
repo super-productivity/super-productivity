@@ -1,3 +1,4 @@
+import { signal, WritableSignal } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { EffectsModule } from '@ngrx/effects';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -32,6 +33,7 @@ import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
 import { DateService } from '../../../core/date/date.service';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { filter } from 'rxjs/operators';
+import { FocusModeService } from '../../focus-mode/focus-mode.service';
 
 // Matches the internal DELAY_SCHEDULE in the effects file.
 const EFFECT_DELAY_MS = 5000;
@@ -50,6 +52,8 @@ describe('MobileNotificationEffects', () => {
   let platformService: jasmine.SpyObj<CapacitorPlatformService>;
   let isDataLoaded$: BehaviorSubject<boolean>;
   let resume$: Subject<void>;
+  let shouldShowTaskReminders: WritableSignal<boolean>;
+  let focusModeTaskId: WritableSignal<string | null>;
 
   const TRACKED_ID_KEYS = [
     LS.MOBILE_ARMED_REMINDER_IDS,
@@ -67,8 +71,14 @@ describe('MobileNotificationEffects', () => {
     TRACKED_ID_KEYS.forEach((k) => localStorage.removeItem(k));
     isDataLoaded$ = new BehaviorSubject<boolean>(true);
     resume$ = new Subject<void>();
+    shouldShowTaskReminders = signal(true);
+    focusModeTaskId = signal<string | null>(null);
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: FocusModeService,
+          useValue: { shouldShowTaskReminders, focusModeTaskId },
+        },
         {
           provide: DataInitStateService,
           useValue: { isAllDataLoadedInitially$: isDataLoaded$.pipe(filter(Boolean)) },
@@ -453,6 +463,42 @@ describe('MobileNotificationEffects', () => {
       );
       expect(reminderServiceSpy.cancelReminder).toHaveBeenCalledWith(
         generateNotificationId('b'),
+      );
+    }));
+
+    it('cancels native task reminders while Focus Mode suppresses them and re-arms them when shown again', fakeAsync(() => {
+      store.overrideSelector(selectAllTasksWithReminder, [futureReminder('a')]);
+      subscribeScheduleNotifications();
+
+      tick(EFFECT_DELAY_MS + 1);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+
+      shouldShowTaskReminders.set(false);
+      tick(1);
+
+      expect(reminderServiceSpy.cancelReminder).toHaveBeenCalledWith(
+        generateNotificationId('a'),
+      );
+
+      shouldShowTaskReminders.set(true);
+      tick(1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(2);
+    }));
+
+    it('keeps native alarms for the focus task when other task reminders are muted', fakeAsync(() => {
+      shouldShowTaskReminders.set(false);
+      focusModeTaskId.set('focus-task');
+      store.overrideSelector(selectAllTasksWithReminder, [
+        futureReminder('focus-task'),
+        futureReminder('other-task'),
+      ]);
+      subscribeScheduleNotifications();
+
+      tick(EFFECT_DELAY_MS + 1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ reminderId: 'focus-task' }),
       );
     }));
 
@@ -1166,6 +1212,38 @@ describe('MobileNotificationEffects', () => {
           reminderType: 'TASK',
           triggerAtMs: triggerFor(1, '09:00'),
         }),
+      );
+    }));
+
+    it('cancels pre-scheduled recurring task reminders while Focus Mode suppresses them', fakeAsync(() => {
+      const taskId = getRepeatableTaskId('cfgDaily', dayStr(1));
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [mkDailyCfg()]);
+      subscribeRepeatReminders();
+
+      tick(REPEAT_SETTLE_MS + 1);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledWith(
+        jasmine.objectContaining({ reminderId: taskId }),
+      );
+
+      shouldShowTaskReminders.set(false);
+      tick(REPEAT_SETTLE_MS + 1);
+
+      expect(reminderServiceSpy.cancelReminder).toHaveBeenCalledWith(
+        generateNotificationId(taskId),
+      );
+    }));
+
+    it('keeps the active focus task repeat alarm while suppressing other occurrences', fakeAsync(() => {
+      const taskId = getRepeatableTaskId('cfgDaily', dayStr(1));
+      shouldShowTaskReminders.set(false);
+      focusModeTaskId.set(taskId);
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [mkDailyCfg()]);
+      subscribeRepeatReminders();
+
+      tick(REPEAT_SETTLE_MS + 1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ reminderId: taskId }),
       );
     }));
 

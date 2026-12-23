@@ -13,7 +13,7 @@
       "data": ["taskTitles"]
     }
   ],
-  "hooks": ["currentTaskChange"],
+  "hooks": ["currentTaskChange", "focusModeVoiceReminderChange"],
   "iFrame": false,
   "isSkipMenuEntry": true,
   "icon": "icon.svg",

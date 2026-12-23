@@ -9,6 +9,8 @@ import {
   pauseFocusSession,
   unPauseFocusSession,
   cancelFocusSession,
+  setTaskRemindersVisibilityOverride,
+  setVoiceReminderVisibilityOverride,
 } from '../store/focus-mode.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import {
@@ -38,6 +40,8 @@ describe('FocusModeBreakComponent', () => {
     mode: Signal<FocusModeMode>;
     sessionDuration: Signal<number>;
     focusModeConfig: Signal<FocusModeConfig | undefined>;
+    shouldShowTaskReminders: Signal<boolean>;
+    shouldEnableVoiceReminder: Signal<boolean>;
   };
   let environmentInjector: EnvironmentInjector;
   let currentTaskSubject: BehaviorSubject<TaskCopy | null>;
@@ -67,6 +71,8 @@ describe('FocusModeBreakComponent', () => {
       mode: signal(FocusModeMode.Pomodoro),
       sessionDuration: signal(300000),
       focusModeConfig: signal(undefined),
+      shouldShowTaskReminders: signal(true),
+      shouldEnableVoiceReminder: signal(true),
     };
 
     TestBed.configureTestingModule({
@@ -106,6 +112,24 @@ describe('FocusModeBreakComponent', () => {
 
       expect(mockStore.dispatch).toHaveBeenCalledWith(
         skipBreak({ pausedTaskId: mockPausedTaskId }),
+      );
+    });
+  });
+
+  describe('task reminder control', () => {
+    it('sets the session override when toggled', () => {
+      component.toggleTaskReminders();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        setTaskRemindersVisibilityOverride({ isEnabled: false }),
+      );
+    });
+
+    it('sets the session override when voice reminders are toggled', () => {
+      component.toggleVoiceReminder();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        setVoiceReminderVisibilityOverride({ isEnabled: false }),
       );
     });
   });

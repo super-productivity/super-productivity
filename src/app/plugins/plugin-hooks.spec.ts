@@ -180,4 +180,18 @@ describe('PluginHooksService.dispatchHookToPlugin', () => {
     expect(aH2).toHaveBeenCalledTimes(1);
     expect(bH).toHaveBeenCalledTimes(1);
   });
+
+  it('replays the latest Focus Mode voice permission to a late-registered handler', async () => {
+    const payload = { isEnabled: false };
+    await service.dispatchHook(PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE, payload);
+
+    const lateHandler = jasmine.createSpy('lateHandler');
+    service.registerHookHandler(
+      'voice-reminder',
+      PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE,
+      lateHandler,
+    );
+
+    expect(lateHandler).toHaveBeenCalledOnceWith(payload);
+  });
 });

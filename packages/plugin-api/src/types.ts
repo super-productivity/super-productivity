@@ -63,6 +63,11 @@ export enum PluginHooks {
    * so refresh views only and do not write data in response.
    */
   DAY_CHANGE = 'dayChange',
+  /**
+   * Whether the Voice Reminder plugin may speak during the current focus
+   * session. The latest value is delivered when a handler registers.
+   */
+  FOCUS_MODE_VOICE_REMINDER_CHANGE = 'focusModeVoiceReminderChange',
 }
 
 export type Hooks = PluginHooks;
@@ -368,6 +373,10 @@ export interface DayChangePayload {
   todayStr: string;
 }
 
+export interface FocusModeVoiceReminderChangePayload {
+  isEnabled: boolean;
+}
+
 /**
  * The user's logical day, for plugins that bucket tasks by date.
  * `todayStr` is the logical day as YYYY-MM-DD: before the configured start of
@@ -395,6 +404,7 @@ export interface HookPayloadMap {
   [PluginHooks.WORK_CONTEXT_CHANGE]: WorkContextChangePayload;
   [PluginHooks.DATA_CHANGED]: void;
   [PluginHooks.DAY_CHANGE]: DayChangePayload;
+  [PluginHooks.FOCUS_MODE_VOICE_REMINDER_CHANGE]: FocusModeVoiceReminderChangePayload;
 }
 
 // Generic hook handler with typed payload

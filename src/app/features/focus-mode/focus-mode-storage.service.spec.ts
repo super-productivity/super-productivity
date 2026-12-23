@@ -53,6 +53,8 @@ describe('FocusModeStorageService', () => {
       mode: FocusModeMode.Pomodoro,
       currentCycle: 2,
       pausedTaskId: null,
+      isShowTaskRemindersOverride: false,
+      isEnableVoiceReminderOverride: true,
       trackedTaskId: 'task-1',
       savedAt: 2_000,
     };
@@ -63,6 +65,15 @@ describe('FocusModeStorageService', () => {
       expect(service.getSessionSnapshot()).toEqual(snapshot);
     });
 
+    it('accepts older session snapshots without reminder overrides', () => {
+      const legacySnapshot = { ...snapshot };
+      Reflect.deleteProperty(legacySnapshot, 'isShowTaskRemindersOverride');
+      Reflect.deleteProperty(legacySnapshot, 'isEnableVoiceReminderOverride');
+      localStorage.setItem(LS.FOCUS_MODE_SESSION, JSON.stringify(legacySnapshot));
+
+      expect(service.getSessionSnapshot()).toEqual(legacySnapshot);
+    });
+
     it('returns null for corrupt or mis-shaped data', () => {
       localStorage.setItem(LS.FOCUS_MODE_SESSION, '{not json');
       expect(service.getSessionSnapshot()).toBeNull();
@@ -70,6 +81,12 @@ describe('FocusModeStorageService', () => {
       localStorage.setItem(
         LS.FOCUS_MODE_SESSION,
         JSON.stringify({ ...snapshot, timer: { ...snapshot.timer, purpose: null } }),
+      );
+      expect(service.getSessionSnapshot()).toBeNull();
+
+      localStorage.setItem(
+        LS.FOCUS_MODE_SESSION,
+        JSON.stringify({ ...snapshot, isEnableVoiceReminderOverride: 'yes' }),
       );
       expect(service.getSessionSnapshot()).toBeNull();
     });
