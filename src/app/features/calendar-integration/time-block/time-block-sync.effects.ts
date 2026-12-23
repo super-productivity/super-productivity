@@ -13,7 +13,9 @@ import {
   groupBy,
   map,
   mergeMap,
+  pairwise,
   tap,
+  withLatestFrom,
 } from 'rxjs/operators';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { TaskService } from '../../tasks/task.service';
@@ -36,6 +38,7 @@ import { createTimeBlockContext, TimeBlockContext } from './time-block-context';
 import {
   selectAllTasksWithDueTimeSorted,
   selectAllUndoneTasksWithDueDay,
+  selectTaskEntities,
 } from '../../tasks/store/task.selectors';
 import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -204,6 +207,43 @@ export class TimeBlockSyncEffects {
         }),
         filter((taskId): taskId is string => taskId !== null),
         concatMap((taskId) => this._queueDeleteTimeBlock$(taskId)),
+      ),
+    { dispatch: false },
+  );
+
+  /**
+   * When planning a task for a day or dragging a subtask to the Done list clears
+   * its time, delete the timed block.
+   *
+   * Compares the state around the action: the payloads can't tell whether the
+   * reducer dropped a time ("Add to Today" keeps one that is already today).
+   */
+  deleteOnTimeCleared$: Observable<unknown> = createEffect(
+    () =>
+      this._actions$.pipe(
+        ofType(
+          PlannerActions.planTaskForDay,
+          PlannerActions.moveBeforeTask,
+          TaskSharedActions.applyShortSyntax,
+          TaskSharedActions.planTasksForToday,
+          TaskSharedActions.convertToMainTask,
+        ),
+        // The raw store emits once per action, before the action reaches effects.
+        // A selector would skip unchanged states and leave an older pair here.
+        withLatestFrom(this._store.pipe(pairwise())),
+        filter(([action]) => !isAutomaticDayPlanAction(action)),
+        concatMap(([action, [before, after]]) => {
+          const tasksBefore = selectTaskEntities(before);
+          const tasksAfter = selectTaskEntities(after);
+          const clearedTasks = this._getPlannedTaskIds(action)
+            .filter((id) => tasksBefore[id]?.dueWithTime && !tasksAfter[id]?.dueWithTime)
+            .map((id) => tasksBefore[id] as Task);
+          if (!clearedTasks.length) return EMPTY;
+          // `upsertOnTaskChange$` handles the other actions while all-day blocks are on.
+          const isAllDayHandled =
+            action.type !== TaskSharedActions.convertToMainTask.type;
+          return this._queueDeleteOfClearedTasks$(clearedTasks, isAllDayHandled);
+        }),
       ),
     { dispatch: false },
   );
@@ -520,6 +560,35 @@ export class TimeBlockSyncEffects {
   private _queueDeleteTimeBlock$(taskId: string): Observable<unknown> {
     return this._withTimeBlockContext$((ctx) => {
       void this._queueTimeBlockOperation(taskId, { type: 'delete', ctx });
+      return EMPTY;
+    });
+  }
+
+  private _getPlannedTaskIds(
+    action: ReturnType<
+      | typeof PlannerActions.planTaskForDay
+      | typeof PlannerActions.moveBeforeTask
+      | typeof TaskSharedActions.applyShortSyntax
+      | typeof TaskSharedActions.planTasksForToday
+      | typeof TaskSharedActions.convertToMainTask
+    >,
+  ): string[] {
+    if ('taskIds' in action) return action.taskIds;
+    return ['fromTask' in action ? action.fromTask.id : action.task.id];
+  }
+
+  private _queueDeleteOfClearedTasks$(
+    tasks: Task[],
+    isAllDayHandled: boolean,
+  ): Observable<unknown> {
+    return this._withTimeBlockContext$((ctx) => {
+      if (isAllDayHandled && this._isAllDayEnabled(ctx)) return EMPTY;
+      tasks
+        // A task imported from this calendar has no block of its own.
+        .filter((task) => !(task.issueId && task.issueProviderId === ctx.providerId))
+        .forEach(
+          (task) => void this._queueTimeBlockOperation(task.id, { type: 'delete', ctx }),
+        );
       return EMPTY;
     });
   }

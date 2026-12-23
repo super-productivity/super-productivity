@@ -272,8 +272,15 @@ const writeTimeBlockEvent = async (
   const calendarId = getTimeBlockCalendarId(cfg);
   const gcalEventId = taskIdToGcalEventId(taskId);
   const { summary, start, end, insertBody, patchBody } = event;
-  const patch = (): Promise<unknown> =>
-    http.patch(eventUrl(calendarId, gcalEventId), { summary, ...patchBody });
+  const url = eventUrl(calendarId, gcalEventId);
+  const patch = async (): Promise<void> => {
+    const written = await http.patch<GoogleCalendarEvent>(url, { summary, ...patchBody });
+    // Google keeps a deleted event under its id, so a task that gets a time again
+    // would update an invisible event. Any other status is the user's choice.
+    if (written?.status === 'cancelled') {
+      await http.patch(url, { status: 'confirmed' });
+    }
+  };
 
   // Patch first: the event already exists on every sync after the first,
   // so this is a single idempotent write. Inserting first would always get
