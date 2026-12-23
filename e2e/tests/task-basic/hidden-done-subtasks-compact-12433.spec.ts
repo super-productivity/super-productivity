@@ -19,14 +19,12 @@ test.describe('Hidden done subtasks placeholder', () => {
     const subTasks = taskPage.getSubTasks(parent);
     await taskPage.markTaskAsDone(subTasks.filter({ hasText: 'Done sub' }));
 
-    // Toggle until the "hide done" mode shows the placeholder.
+    // One click on the toggle switches to "hide done", which shows the placeholder.
     const placeholder = parent.locator('.expand-tasks-btn');
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (await placeholder.isVisible()) break;
-      await parent.hover();
-      await parent.locator('.toggle-sub-tasks-btn').first().click();
-    }
+    await parent.hover();
+    await parent.locator('.toggle-sub-tasks-btn').first().click();
     await expect(placeholder).toBeVisible();
+    await expect(subTasks.filter({ hasText: 'Open sub' })).toBeVisible();
 
     const placeholderBox = (await placeholder.boundingBox())!;
     const openSubBox = (await subTasks.filter({ hasText: 'Open sub' }).boundingBox())!;

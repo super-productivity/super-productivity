@@ -82,8 +82,16 @@
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
+  // Keeps the one-line layout height on touch too and only enlarges the hit area
+  // (about 48px), the way Material does for its buttons.
   @include touchPrimaryDevice {
-    min-height: 40px;
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -12px 0;
+    }
   }
 
   // No extra opacity: --text-color-muted is already ~0.66 alpha, and multiplying
