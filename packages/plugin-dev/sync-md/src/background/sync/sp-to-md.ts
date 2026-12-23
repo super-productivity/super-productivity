@@ -5,7 +5,13 @@ import {
   readTasksFile,
 } from '../helper/file-utils';
 import { LocalUserCfg } from '../local-config';
-import { parseMarkdownWithHeader } from './markdown-parser';
+import {
+  NOTE_CHECKBOX,
+  NOTE_CHECKBOX_INDENT,
+  parseMarkdownWithHeader,
+  trimBlankLines,
+} from './markdown-parser';
+import { getSyncedTasks } from './synced-tasks';
 
 /**
  * Replicate Super Productivity tasks to markdown file
@@ -20,8 +26,7 @@ export const spToMd = async (config: LocalUserCfg): Promise<void> => {
   const projects = await PluginAPI.getAllProjects();
   const project = projects.find((p) => p.id === config.projectId);
 
-  // Filter tasks for this project
-  const projectTasks = allTasks.filter((task) => task.projectId === config.projectId);
+  const projectTasks = getSyncedTasks(allTasks, project ?? { id: config.projectId });
 
   // If project has taskIds, use them to order the tasks
   let orderedTasks = projectTasks;
@@ -41,9 +46,11 @@ export const spToMd = async (config: LocalUserCfg): Promise<void> => {
       }
     });
 
-    // Replace parent tasks with ordered ones, keep subtasks
-    const subtasks = projectTasks.filter((task) => task.parentId);
-    orderedTasks = [...orderedParentTasks, ...subtasks];
+    // Keep subtasks, and tasks missing from the project's list (possible after changes
+    // on two devices): the next import would delete a task without a row
+    const listedTasks = new Set(orderedParentTasks);
+    const otherTasks = projectTasks.filter((task) => !listedTasks.has(task));
+    orderedTasks = [...orderedParentTasks, ...otherTasks];
   }
 
   // Convert project tasks to markdown
@@ -94,30 +101,15 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
     // Below the subtasks, the notes could be read back as those of the last subtask
     lines.push(...formatNotes(parentTask, 2));
 
-    // Add subtasks in the order specified by subTaskIds
-    if (parentTask.subTaskIds && parentTask.subTaskIds.length > 0) {
-      // Create a map for quick lookup
-      const subtasksMap = new Map<string, Task>();
-      const subtasks = subtasksByParent.get(parentTask.id!) || [];
-      subtasks.forEach((subtask) => {
-        subtasksMap.set(subtask.id!, subtask);
-      });
-
-      // Process subtasks in the order specified by subTaskIds
-      for (const subTaskId of parentTask.subTaskIds) {
-        const subtask = subtasksMap.get(subTaskId);
-        if (subtask) {
-          lines.push(formatTask(subtask, 2)); // 2 spaces indent
-          lines.push(...formatNotes(subtask, 4));
-        }
-      }
-    } else {
-      // Fallback: if no subTaskIds, use the old approach
-      const subtasks = subtasksByParent.get(parentTask.id!) || [];
-      for (const subtask of subtasks) {
-        lines.push(formatTask(subtask, 2)); // 2 spaces indent
-        lines.push(...formatNotes(subtask, 4));
-      }
+    // Subtasks in the parent's order, then those it doesn't list: the next import
+    // would delete a task without a row
+    const subtasks = subtasksByParent.get(parentTask.id) ?? [];
+    const listedSubtasks = (parentTask.subTaskIds ?? []).flatMap(
+      (id) => subtasks.find((subtask) => subtask.id === id) ?? [],
+    );
+    for (const subtask of new Set([...listedSubtasks, ...subtasks])) {
+      lines.push(formatTask(subtask, 2)); // 2 spaces indent
+      lines.push(...formatNotes(subtask, 4));
     }
   }
 
@@ -130,6 +122,7 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
 
   for (const orphan of orphanedSubtasks) {
     lines.push(formatTask(orphan)); // No indentation for orphaned subtasks
+    lines.push(...formatNotes(orphan, 2));
   }
 
   return lines.join('\n').trim();
@@ -137,11 +130,18 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
 
 // Checkboxes in notes are always at the depth of subtask notes, so that those of a
 // parent aren't read back as subtasks.
-const formatNotes = (task: Task, indent: number): string[] =>
-  (task.notes ?? '')
-    .split('\n')
-    .filter((line) => line.trim())
-    .map((line) => ' '.repeat(/^\s*- \[[ xX]\]/.test(line) ? 4 : indent) + line);
+const formatNotes = (task: Task, indent: number): string[] => {
+  const notes = trimBlankLines(task.notes ?? '');
+  return notes
+    ? notes
+        .split(/\r?\n/)
+        .map((line) =>
+          line
+            ? ' '.repeat(NOTE_CHECKBOX.test(line) ? NOTE_CHECKBOX_INDENT : indent) + line
+            : '',
+        )
+    : [];
+};
 
 /**
  * Format a single task as a markdown checkbox

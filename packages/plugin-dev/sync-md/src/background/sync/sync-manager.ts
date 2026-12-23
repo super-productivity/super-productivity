@@ -11,6 +11,7 @@ import {
 import { PluginHooks } from '@super-productivity/plugin-api';
 import { LocalUserCfg } from '../local-config';
 import { logSyncVerification, verifySyncState } from './verify-sync';
+import { getSyncedTasks } from './synced-tasks';
 import { log } from '../../shared/logger';
 
 let syncInProgress = false;
@@ -60,6 +61,7 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
   if (syncInProgress) return;
   syncInProgress = true;
   let importedContent: string | null = null;
+  let hasOutdatedRows = false;
   let isFileChanged = false;
 
   try {
@@ -74,8 +76,13 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
         const projectId = config.projectId;
 
         try {
-          await mdToSp(content, projectId);
+          const result = await mdToSp(content, projectId);
           importedContent = content;
+          hasOutdatedRows = result === 'outdated-rows';
+          if (result === 'list-corrected') {
+            // Not a change by the user, so it must not rewrite the whole file
+            lastMdToSpSyncTimestamp = Date.now();
+          }
         } catch (syncError) {
           console.error('[sync-md] Initial sync failed:', syncError);
 
@@ -94,7 +101,11 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
     logSyncVerification(verificationResult, 'initial sync');
 
     if (importedContent !== null) {
-      isFileChanged = !(await writeMissingIds(config, importedContent));
+      isFileChanged = !(await updateImportedFile(
+        config,
+        importedContent,
+        hasOutdatedRows,
+      ));
     }
   } catch (outerError) {
     console.error('[sync-md] Fatal error in initial sync:', outerError);
@@ -114,30 +125,37 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
 
 /**
  * Without IDs, tasks are found by title only, so a row renamed later would become a
- * new task and lose the time, tags and dates of the old one.
+ * new task and lose the time, tags and dates of the old one. So this adds the missing
+ * IDs. Rows of backlog tasks can only be removed by a full export.
  * Returns false, without writing, if the file was edited since it was imported.
  */
-const writeMissingIds = async (
+const updateImportedFile = async (
   config: LocalUserCfg,
   importedContent: string,
+  hasOutdatedRows: boolean,
 ): Promise<boolean> => {
   const allTasks = await PluginAPI.getTasks();
   const projects = await PluginAPI.getAllProjects();
+  const project = projects.find(({ id }) => id === config.projectId);
   const content = addMissingIds(
     importedContent,
-    allTasks.filter((task) => task.projectId === config.projectId),
-    projects.find((project) => project.id === config.projectId)?.taskIds ?? [],
+    getSyncedTasks(allTasks, project ?? { id: config.projectId }),
+    project?.taskIds ?? [],
   );
   if ((await readTasksFile(config.filePath)) !== importedContent) {
     return false;
   }
-  if (content === importedContent) {
+  if (content === importedContent && !hasOutdatedRows) {
     return true;
   }
 
   stopFileWatcher();
   try {
-    await writeTasksFile(config.filePath, content);
+    if (hasOutdatedRows) {
+      await spToMd(config);
+    } else {
+      await writeTasksFile(config.filePath, content);
+    }
     return true;
   } finally {
     watchFile();

@@ -382,13 +382,12 @@ More text`;
 
       const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.errors).toEqual([
-        'Skipping task with empty title at line 2',
-        'Skipping task with empty title at line 4',
-      ]);
+      expect(result.errors).toEqual(['Skipping task with empty title at line 2']);
       expect(result.tasks).toHaveLength(2);
       expect(result.tasks[0].title).toBe('Parent task');
       expect(result.tasks[1].title).toBe('Valid subtask');
+      // As deep as notes, so it is part of a checklist and must not get lost
+      expect(result.tasks[1].notes).toBe('- [ ]');
     });
   });
 
@@ -516,9 +515,9 @@ More text`;
       expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe('Task with multiline note');
-      // The parser skips empty lines in notes
+      // Skipping the empty line would delete it from the task's notes in the app
       expect(result.tasks[0].notes).toBe(
-        'First line of note\nSecond line after empty line\nThird line',
+        'First line of note\n\nSecond line after empty line\nThird line',
       );
     });
 

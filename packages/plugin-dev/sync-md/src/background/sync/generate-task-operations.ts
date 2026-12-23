@@ -6,7 +6,7 @@ import {
   BatchTaskUpdate,
   Task,
 } from '@super-productivity/plugin-api';
-import { ParsedTask } from './markdown-parser';
+import { ParsedTask, trimBlankLines } from './markdown-parser';
 import { findParentRows, matchRowsToTasks } from './match-rows';
 
 interface ValidationResult {
@@ -92,7 +92,11 @@ const getTaskUpdates = (
   if (spTask.isDone !== row.completed) {
     updates.isDone = row.completed;
   }
-  if (!row.preserveNotes && (spTask.notes || '') !== (row.notes || '')) {
+  // Blank lines around the notes can't be told apart from those between tasks
+  if (
+    !row.preserveNotes &&
+    trimBlankLines(spTask.notes || '') !== trimBlankLines(row.notes || '')
+  ) {
     updates.notes = row.notes || '';
   }
   if ((spTask.parentId || null) !== parentId) {
@@ -175,11 +179,17 @@ export const generateTaskOperations = (
   });
 
   // Second pass: set each task's subtasks in the order of the file
+  const spTaskIds = new Set(spTasks.map((task) => task.id));
   mdTasks.forEach((row) => {
     const rows = subtaskRows.get(row) ?? [];
-    const subTaskIds = rows.map(getId);
     const spTask = matches.get(row);
     const current = spTask?.subTaskIds ?? [];
+    // Backlog subtasks without a row aren't in `spTasks`; the app would make those
+    // missing from the list top-level tasks
+    const subTaskIds = [
+      ...rows.map(getId),
+      ...current.filter((id) => !spTaskIds.has(id)),
+    ];
     // The app lists the new subtasks of a new parent itself, but not moved ones
     const isChanged = spTask
       ? current.length !== subTaskIds.length ||

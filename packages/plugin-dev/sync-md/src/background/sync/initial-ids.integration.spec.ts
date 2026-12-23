@@ -1,5 +1,7 @@
+import { PluginHooks } from '@super-productivity/plugin-api';
 import { AppSimulator, createAppSimulator } from '../__tests__/app-simulator';
 import { getFileStats, writeTasksFile } from '../helper/file-utils';
+import { SYNC_DEBOUNCE_MS } from '../config.const';
 import { startFileWatcher, stopFileWatcher } from './file-watcher';
 import { initSyncManager } from './sync-manager';
 
@@ -249,14 +251,35 @@ describe('Writing IDs into the file after the first import', () => {
     expect(app.file).toBe(file);
   });
 
-  it('does not write IDs that would change which rows are subtasks', async () => {
-    // Only the row with the unknown ID sets the indent size here, until others have one
+  it('writes IDs when subtasks have different indents and one has an unknown ID', async () => {
     app.file = lines('- [ ] A', '   - [ ] A1', '- [ ] B', '    - [ ] <!--old--> B1');
+
+    await start();
+    const tasks = app.getTasks();
+    const file = app.file;
+    await start();
+
+    expect(tasks).toHaveLength(4);
+    expect(file).toContain(`<!--${app.find('B1', 'B')!.id}--> B1`);
+    expect(app.getTasks()).toEqual(tasks);
+    expect(app.file).toBe(file);
+  });
+
+  it('does not write IDs that would change how notes are read', async () => {
+    app.file = lines('- [ ] A', '- [ ] B');
+    await start();
+    app.setTask(app.find('A')!.id, { notes: '- a\n  - b' });
+    await app.exportFile();
+    // An ID in this row would make four spaces the indent of all notes
+    app.file += '\n    - [ ] Sub';
     const file = app.file;
 
     await start();
+    await start();
 
-    expect(app.getTasks()).toHaveLength(4);
+    expect(app.find('Sub', 'B')).toBeDefined();
+    expect(app.find('A')!.notes).toBe('- a\n  - b');
+    expect(app.getTasks()).toHaveLength(3);
     expect(app.file).toBe(file);
   });
 
@@ -285,6 +308,74 @@ describe('Writing IDs into the file after the first import', () => {
     expect(app.find('sub', 'B')).toBeDefined();
     expect(app.find('A')!.notes).toBe('- [ ] milk\n- [ ] eggs');
     expect(app.getTasks()).toHaveLength(3);
+  });
+
+  describe('with a backlog', () => {
+    const startWithHooks = async (): Promise<void> => {
+      const { reorderTasks } = PluginAPI;
+      let onProjectUpdate = (): void => {};
+      Object.assign(PluginAPI, {
+        registerHook: (hook: string, handler: () => void) => {
+          if (hook === PluginHooks.PROJECT_LIST_UPDATE) {
+            onProjectUpdate = handler;
+          }
+        },
+        reorderTasks: async (...args: Parameters<typeof reorderTasks>) => {
+          await reorderTasks(...args);
+          onProjectUpdate();
+        },
+      });
+      await start();
+      await new Promise((resolve) => setTimeout(resolve, SYNC_DEBOUNCE_MS + 100));
+    };
+
+    beforeEach(async () => {
+      app.file = '- [ ] Later';
+      await app.importFile();
+      await app.exportFile();
+      app.moveToBacklog(app.find('Later')!.id);
+    });
+
+    it('changes only the IDs', async () => {
+      app.file = lines('- [ ] A', '', '- [ ] B');
+
+      await startWithHooks();
+
+      expect(app.file.replace(/<!--id\d+--> /g, '')).toBe(
+        lines('- [ ] A', '', '- [ ] B'),
+      );
+      expect(app.file).toContain(app.find('A')!.id);
+      expect(app.getProject().backlogTaskIds).toEqual([app.find('Later')!.id]);
+      expect(app.getProject().taskIds).toHaveLength(2);
+    });
+
+    it('removes the row of a task moved to the backlog and adds the IDs', async () => {
+      app.file += '\n- [ ] New\n  - [ ] Sub';
+
+      await startWithHooks();
+
+      expect(app.file).toBe(
+        lines(
+          `- [ ] <!--${app.find('New')!.id}--> New`,
+          `  - [ ] <!--${app.find('Sub')!.id}--> Sub`,
+        ),
+      );
+      expect(app.getProject().backlogTaskIds).toEqual([app.find('Later')!.id]);
+    });
+
+    it('removes the row of a backlog subtask written by the released version', async () => {
+      app.file = lines('- [ ] A', '- [ ] P', '  - [ ] Sub');
+      await app.importFile();
+      app.moveToBacklog(app.find('P')!.id);
+      await app.exportFile();
+      const file = app.file;
+      app.file += `\n- [ ] <!--${app.find('Sub')!.id}--> Sub`;
+
+      await startWithHooks();
+
+      expect(app.file).toBe(file);
+      expect(app.find('Sub', 'P')).toBeDefined();
+    });
   });
 
   it('does not write the file when the import fails', async () => {

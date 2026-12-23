@@ -25,11 +25,8 @@ export const addMissingIds = (
   rootIds: string[],
 ): string => {
   const taskById = new Map(projectTasks.map((task) => [task.id, task]));
-  const taskParents = new Map(
-    projectTasks.map(({ id, parentId }) => [id, parentId ?? null]),
-  );
   const readRows = (text: string): ParsedTask[] => {
-    const { tasks, unparsedRows } = parseMarkdownWithHeader(text, taskParents);
+    const { tasks, unparsedRows } = parseMarkdownWithHeader(text, projectTasks);
     return addKeptRows(tasks, unparsedRows, projectTasks);
   };
   const rows = readRows(content);

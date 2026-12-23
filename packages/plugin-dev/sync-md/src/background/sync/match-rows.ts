@@ -71,10 +71,9 @@ export const matchRowsToTasks = (
 
   rows.forEach((row) => claim(row, row.id ? spById.get(row.id) : undefined));
 
-  // A row whose ID is unknown to the app is a new task, whatever its title
-  const titleRows = rows.filter(
-    (row) => !matches.has(row) && (!row.id || spById.has(row.id)),
-  );
+  // Also rows with an ID the app doesn't know: an ID left over from another app or
+  // device may stay in the file, and must not create its task again on every import
+  const titleRows = rows.filter((row) => !matches.has(row));
   titleRows
     .filter((row) => !parentRows.has(row))
     .forEach((row) => claimByTitle(row, (task) => !task.parentId));

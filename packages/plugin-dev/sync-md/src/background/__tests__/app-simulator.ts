@@ -14,7 +14,9 @@ const CONFIG = { filePath: '/test/tasks.md', projectId: 'project1' };
 
 interface AppState {
   tasks: { ids: string[]; entities: Record<string, Task> };
-  projects: { entities: Record<string, { id: string; taskIds: string[] }> };
+  projects: {
+    entities: Record<string, { id: string; taskIds: string[]; backlogTaskIds: string[] }>;
+  };
 }
 type Reducer = (state: AppState, action: unknown) => AppState;
 
@@ -55,6 +57,10 @@ export interface AppSimulator {
   getTasks: () => Task[];
   find: (title: string, parentTitle?: string) => Task | undefined;
   setTask: (id: string, changes: Partial<Task>) => void;
+  getProject: () => { taskIds: string[]; backlogTaskIds: string[] };
+  moveToBacklog: (id: string) => void;
+  /** Remove a task from the project's list, as an outdated list from another device can. */
+  unlist: (id: string) => void;
   importFile: () => Promise<void>;
   exportFile: () => Promise<void>;
 }
@@ -68,6 +74,19 @@ export const createAppSimulator = (): (() => AppSimulator) => {
     let nextId = 1;
     const getTasks = (): Task[] =>
       Object.values(state.tasks.entities).map((task) => ({ ...task }));
+
+    const getProject = (): AppState['projects']['entities'][string] =>
+      state.projects.entities[CONFIG.projectId];
+    const updateProject = (
+      id: string,
+      changes: { taskIds?: string[]; backlogTaskIds?: string[] },
+    ): void => {
+      const entities = {
+        ...state.projects.entities,
+        [id]: { ...state.projects.entities[id], ...changes },
+      };
+      state = { ...state, projects: { ...state.projects, entities } };
+    };
 
     const app: AppSimulator = {
       file: '',
@@ -87,7 +106,19 @@ export const createAppSimulator = (): (() => AppSimulator) => {
         };
         state = { ...state, tasks: { ...state.tasks, entities } };
       },
-      importFile: () => mdToSp(app.file, CONFIG.projectId),
+      getProject,
+      moveToBacklog: (id) =>
+        updateProject(CONFIG.projectId, {
+          taskIds: getProject().taskIds.filter((taskId) => taskId !== id),
+          backlogTaskIds: [...(getProject().backlogTaskIds ?? []), id],
+        }),
+      unlist: (id) =>
+        updateProject(CONFIG.projectId, {
+          taskIds: getProject().taskIds.filter((taskId) => taskId !== id),
+        }),
+      importFile: async () => {
+        await mdToSp(app.file, CONFIG.projectId);
+      },
       exportFile: () => spToMd(CONFIG),
     };
 
@@ -121,6 +152,9 @@ export const createAppSimulator = (): (() => AppSimulator) => {
       getTasks: async () => getTasks(),
       getAllProjects: async () => Object.values(state.projects.entities),
       batchUpdateForProject,
+      // Mirrors PluginBridgeService.reorderTasks for a project
+      reorderTasks: async (taskIds: string[], projectId: string): Promise<void> =>
+        updateProject(projectId, { taskIds }),
     });
     return app;
   };
