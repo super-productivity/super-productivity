@@ -166,7 +166,7 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expectOutline(client, p, ['R', '  G', '  H', 'N', ...otherWithM]);
   });
 
-  test('duplicates the family with ordinary subtasks', async ({
+  test('duplicates the family with its nested subtasks', async ({
     page,
     workViewPage: workView,
     testPrefix: p,
@@ -184,8 +184,9 @@ test.describe('Actions on a family with nested subtasks', () => {
       new RegExp(`G-${p}\\s*$`),
       new RegExp(`X-${p}\\s*$`),
     ]);
-    // No row inside another row: the copy is flat, the original stays nested.
-    await expect(copy.locator('xpath=.//task//task')).toHaveCount(0);
+    await expect(copy.locator('xpath=.//task//task//task-title')).toHaveText([
+      new RegExp(`G-${p}\\s*$`),
+    ]);
     const original = page
       .locator('task-title', { hasText: new RegExp(`R-${p}\\s*$`) })
       .locator('xpath=ancestor::task[1]');
@@ -227,6 +228,34 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expect(openList.locator('task')).toHaveCount(1);
     await expect(openList.locator('task')).toContainText(`G-${p}`);
     await expect(openList.locator('task')).toBeVisible();
+  });
+
+  test('opens the middle task from the details of its sub-subtask without leaving Today', async ({
+    page,
+    workViewPage: workView,
+    taskPage,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await addFamily(client, `R-${p}`, [`M-${p}`, `G-${p}`]);
+    await indent(client, `G-${p}`);
+    for (const name of ['M', 'G']) {
+      await scheduleToday(page, rowOf(client, `${name}-${p}`));
+    }
+    await page.goto('/#/tag/TODAY/tasks');
+    await page.waitForURL(/TODAY/);
+    await expectOutline(client, p, ['M', '  G']);
+
+    await taskPage.openTaskDetail(rowOf(client, `G-${p}`));
+    const panel = page.locator('task-detail-panel');
+    await panel
+      .locator('task-detail-item')
+      .filter({ hasText: `M-${p}` })
+      .click();
+    await expect(panel.locator('task-title').first()).toContainText(`M-${p}`);
+    // R isn't listed on Today, but M is.
+    await expect(page).toHaveURL(/TODAY/);
   });
 
   test('nests only under a subtask that is listed', async ({

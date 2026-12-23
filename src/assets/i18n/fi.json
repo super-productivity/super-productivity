@@ -45,6 +45,7 @@
     "NO_TASKS": "Taakkaputkessasi ei ole tällä hetkellä tehtäviä"
   },
   "BN": {
+    "MENU": "Valikko",
     "SHOW_ISSUE_PANEL": "Näytä ongelmapaneeli",
     "SHOW_NOTES": "Näytä projektin muistiinpanot",
     "SHOW_SCHEDULE": "Aikataulu",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Valinnainen: vinkkejä alkuun",
-      "NOTES": "Mikään täällä ei ole pakollista. Poista tämä tehtävä milloin haluat.\n\n- **Tänään ja Saapuneet**: Tänään-näkymä näyttää tälle päivälle suunnitellut tehtävät. Tehtävät, joilla ei ole omaa projektia, pysyvät kohdassa Saapuneet. Tehtävä voi näkyä molemmissa listoissa.\n- **Projektit**: ryhmittele tehtävät aiheen mukaan sivupalkin **Projektit**-kohdan vieressä olevalla **+**-painikkeella.\n- **Synkronointi**: pidä tietosi usealla laitteella kohdassa **Asetukset → Synkronointi ja varmuuskopiot**.\n- **Tuletko Todoististä tai TickTickistä?** Tuo tehtäväsi kohdassa **Asetukset → Synkronointi ja varmuuskopiot → Tuonti/Vienti**.\n- **Esittelyt**: sivupalkin valikon **Ohje → Pikaesittely** käy perusteet läpi omalla tehtävälläsi, ja **Ohje → Ohje** näyttää lyhyen syntaksin ja näppäimistöohjauksen vaihe vaiheelta. Sulje esittely milloin haluat.\n- **Tee siitä omasi**: valitse teema tai tumma tila ja ota ominaisuudet, kuten näkymät, aikataulu, tavat, keskittymismoodi tai integraatiot, käyttöön tai pois käytöstä kohdassa **Asetukset → Yleinen**. Lisäosat tuovat vielä lisää."
+      "NOTES": "Mikään täällä ei ole pakollista. Poista tämä tehtävä milloin haluat.\n\n- **Tänään ja Saapuneet**: Tänään-näkymä näyttää tälle päivälle suunnitellut tehtävät. Tehtävät, joilla ei ole omaa projektia, pysyvät kohdassa Saapuneet. Tehtävä voi näkyä molemmissa listoissa.\n- **Projektit**: ryhmittele tehtävät aiheen mukaan sivupalkin **Projektit**-kohdan vieressä olevalla **+**-painikkeella.\n- **Synkronointi**: pidä tietosi usealla laitteella kohdassa **Asetukset → Synkronointi ja varmuuskopiot**.\n- **Tuletko Todoistista, TickTickistä tai Microsoft To Dosta?** Tuo tehtäväsi kohdassa **Asetukset → Synkronointi ja varmuuskopiot → Tuonti/Vienti**.\n- **Esittelyt**: sivupalkin valikon **Ohje → Pikaesittely** käy perusteet läpi omalla tehtävälläsi, ja **Ohje → Ohje** näyttää lyhyen syntaksin ja näppäimistöohjauksen vaihe vaiheelta. Sulje esittely milloin haluat.\n- **Tee siitä omasi**: valitse teema tai tumma tila ja ota ominaisuudet, kuten näkymät, aikataulu, tavat, keskittymismoodi tai integraatiot, käyttöön tai pois käytöstä kohdassa **Asetukset → Yleinen**. Lisäosat tuovat vielä lisää."
     }
   },
   "F": {
@@ -1746,14 +1747,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Lisää takaisin",
         "ADD_EXISTING_TASK": "Lisää olemassa oleva tehtävä \"{{taskTitle}}\"",
+        "ADDS_TO_BOTTOM": "Lisätään listan loppuun",
+        "ADDS_TO_TOP": "Lisätään listan alkuun",
         "CREATE_NEW_TAGS": "Luo uusia tunnisteita",
         "DEADLINE_BUTTON": "Määräaika",
         "DUE_BUTTON": "Ajoita",
         "ESTIMATE_BUTTON": "Arvio",
         "HIDDEN_BY_VIEW": "Piilotettu tässä näkymässä",
+        "NEW_TAG": "Uusi tunniste ”{{title}}”",
         "NO_SEARCH_MATCHES": "Ei vastaavia tehtäviä tai ongelmia",
         "NOTE_PLACEHOLDER": "Lisää muistiinpano… (Ctrl+Enter lisää tehtävän)",
-        "PLACEHOLDER_CREATE": "Tehtävän otsikko #tunniste @16:00",
+        "OR_TYPE": "tai kirjoita vain",
+        "OTHER_DAY": "Muu päivä",
+        "OTHER_TIME": "Muu aika",
+        "PLACEHOLDER_CREATE": "Soita Annalle #perhe @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Lisää olemassa oleva tehtävä tai ongelma...",
         "REPEAT_BUTTON": "Toisto",
         "SEARCH_INFO": "Hae ongelmia ja olemassa olevia tehtäviä lisättäväksi tähän",
@@ -1770,6 +1777,7 @@
         "TOOLTIP_CLEAR_DATE": "Tyhjennä päivämäärä",
         "TOOLTIP_CLEAR_DEADLINE": "Tyhjennä määräaika",
         "TOOLTIP_CLEAR_ESTIMATE": "Tyhjennä arvio",
+        "TOOLTIP_CLEAR_PRIORITY": "Tyhjennä prioriteetti",
         "TOOLTIP_CLEAR_REPEAT": "Poista toiston asetus",
         "TOOLTIP_CLEAR_TAGS": "Tyhjennä tunnisteet",
         "TOOLTIP_DISABLE_SEARCH": "Poista ongelmahaku käytöstä (Ctrl+2)",
@@ -2484,6 +2492,8 @@
       "WARNING_TITLE": "Varoitus"
     },
     "EXPORT_DATA": "Vie tiedot",
+    "GROUP_BACKUP_RESTORE": "Varmuuskopiointi ja palautus",
+    "GROUP_FROM_OTHER_APP": "Toisesta sovelluksesta",
     "IMPORT_FROM_FILE": "Tuo tiedostosta",
     "IMPORT_FROM_TICKTICK": "Tuo TickTickistä",
     "IMPORT_FROM_TODOIST": "Tuo Todoistista",
@@ -2562,7 +2572,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Näkymät",
-      "BOARDS_HINT": "Tallennetut näkymät sivuvalikossa. Jokainen näyttää tehtävät kaikista projekteista tunnisteen, projektin, eräpäivän tai valmiustilan mukaan yhdessä tai useammassa sarakkeessa, kuten Kanban-taulu.",
+      "BOARDS_HINT": "Tallennetut näkymät sivuvalikossa. Jokainen näyttää tehtävät kaikista projekteista tunnisteen, projektin, eräpäivän tai valmiustilan mukaan yhdessä tai useammassa sarakkeessa, kuten Kanban-taulu tai Eisenhowerin matriisi.",
       "DONATE_PAGE": "Lahjoitussivu",
       "DONATE_PAGE_HINT": "Näyttää valikkokohdan, jossa on tapoja tukea sovelluksen kehitystä.",
       "EXTEND_WITH_PLUGINS": "Löydä lisää ominaisuuksia laajennuksista",
@@ -2572,7 +2582,7 @@
       "FOCUS_MODE_HINT": "Koko näytön näkymä yhteen tehtävään kerrallaan keskittymiseen Pomodoro-, Flowtime- tai lähtölaskenta-ajastimella.",
       "HABITS": "Tavat",
       "HABITS_HINT": "Seuraa toistuvia tapoja, kuten liikuntaa tai lukemista, yksinkertaisilla päivittäisillä merkinnöillä.",
-      "HELP": "Ota käyttöön tai poista käytöstä tiettyjä sovelluksen ominaisuuksia käyttöliittymässä.",
+      "HELP": "Ota käyttöön se, mitä tarvitset, ja jätä loput pois päältä, niin sovellus pysyy yksinkertaisena. Käytöstä poistettu ominaisuus piilotetaan eikä se enää tee mitään; tietosi säilyvät.",
       "ISSUES_PANEL": "Ongelmapaneeli",
       "ISSUES_PANEL_HINT": "Sivupaneeli ongelmien hakemiseen ja tuomiseen yhdistetyistä integraatioista, kuten GitHubista, Jirasta tai GitLabista.",
       "PLANNER": "Suunnittelija",
@@ -3092,6 +3102,7 @@
     "EML_TOO_LARGE": "Sähköpostitiedosto on liian suuri tuotavaksi.",
     "ENTER_FOCUS_MODE": "Siirry keskittymistilaan",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" poistettu käytöstä. Ota uudelleen käyttöön sovellusominaisuuksien asetuksissa.",
+    "FEATURE_OFF_SNACK": "{{featureName}} on pois käytöstä.",
     "GO_TO_TASK_LIST": "Siirry tehtävälistaan",
     "HABITS": "Tavat",
     "HELP": "Ohje",
@@ -3127,6 +3138,7 @@
     "SETTINGS": "Asetukset",
     "SHARE_TASK_LIST_MARKDOWN": "Jaa tehtävälista",
     "SHOW_TRACKED_TASK": "Näytä seurattu tehtävä",
+    "SWITCH_FEATURE_ON": "Ota käyttöön",
     "SIDE_PANEL_MENU": "Sivupaneelin valikko",
     "SYNC_STATE": {
       "ERROR": "Synkronointiongelma — yritä uudelleen napsauttamalla",
@@ -3144,7 +3156,8 @@
     "TOGGLE_TRACK_TIME": "Käynnistä/Pysäytä ajan seuranta",
     "TRIGGER_SYNC": "Synkronoi!",
     "UNPLAN_ALL_TASKS": "Poista kaikki tehtävät suunnitelmasta",
-    "ARCHIVED_PROJECTS": "Arkistoidut projektit"
+    "ARCHIVED_PROJECTS": "Arkistoidut projektit",
+    "APPEARANCE": "Ulkoasu"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Haluatko ladata varmuuskopion vanhoista tiedoistasi (voidaan käyttää Super Productivityn vanhempien versioiden kanssa)?",
@@ -3178,6 +3191,7 @@
       "NO_THANKS": "Ei kiitos",
       "SHOW_ME_MORE": "Näytä lisää ›",
       "TASK_SWIPE_LEFT_TOUCH": "Pyyhkäise tehtävää vasemmalle nähdäksesi lisää toimintoja",
+      "OR_IMPORT": "tai tuo toisesta sovelluksesta",
       "OR_PRESS": "tai paina",
       "SKIP_ARIA": "Sulje vihje"
     },
@@ -3199,7 +3213,7 @@
       "DONE": "Valmis",
       "INTRO": "Super Productivity alkaa rauhallisena. Lisää on tarjolla, kun tarvitset sitä:",
       "OPEN_SETTINGS": "Avaa asetukset ›",
-      "SYNC": "Tietosi pysyvät tällä laitteella. Synkronointi ja varmuuskopiot löytyvät kohdasta Asetukset.",
+      "SYNC": "Tietosi pysyvät tällä laitteella. Synkronointi, varmuuskopiot ja tuonti Todoistista, TickTickistä tai Microsoft To Dosta löytyvät kohdasta Asetukset.",
       "TITLE": "Haluatko lisää?"
     }
   },
@@ -3612,6 +3626,7 @@
     "E_REQUIRED": "Tämä kenttä on pakollinen"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Lisää ensimmäinen tehtäväsi",
     "ADD_MORE": "Lisää enemmän",
     "ADD_SECTION_TITLE": "Lisää osio",
     "SECTION_OPTIONS": "Osion asetukset",
@@ -3620,6 +3635,9 @@
     "EMPTY_HINT_INBOX": "Tehtävät ilman projektia päätyvät yleensä tänne. Siirrä ne projektiin, kun tiedät, mihin ne kuuluvat.",
     "EMPTY_HINT_PROJECT": "Tänne lisäämäsi tehtävät kuuluvat tähän projektiin.",
     "EMPTY_HINT_TAG": "Tehtävät, joilla on tämä tunniste, näkyvät täällä. Tänne lisäämäsi tehtävät saavat tämän tunnisteen automaattisesti.",
+    "EMPTY_PROJECT_TITLE": "Mikä on ensimmäinen askel?",
+    "EMPTY_TODAY_HINT": "Aloita yhdestä asiasta. Voit aina lisätä muita myöhemmin.",
+    "EMPTY_TODAY_TITLE": "Mitä haluaisit saada tänään tehtyä?",
     "EMPTY_HINT_TODAY": "Tänään näyttää, mitä aiot tehdä tänään. Lisää tehtävä tähän tai suunnittele sellainen Saapuneista tai Suunnittelijasta.",
     "ESTIMATE_REMAINING": "Arvioitu kesto:",
     "FINISH_DAY": "Lopeta päivä",
@@ -3627,6 +3645,7 @@
     "LATER_TODAY": "Myöhemmin tänään",
     "MOVE_DONE_TO_ARCHIVE": "Siirrä valmiit arkistoon",
     "NO_DONE_TASKS": "Tällä hetkellä ei ole valmiita tehtäviä",
+    "NO_INBOX_TASKS": "Saapuneet-lista on tyhjä",
     "NO_PLANNED_TASK_ALL_DONE": "kaikki tehtävät valmiit",
     "NO_PLANNED_TASKS": "ei suunniteltuja tehtäviä",
     "NO_TASKS_IN_MAIN_LIST": "Kaikki tehtävät on järjestetty osioihin",

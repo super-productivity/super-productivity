@@ -560,6 +560,22 @@ describe('conflict-disjoint-merge.util', () => {
       expect(touchesCrossEntityTaskFields([move], 'task', 'task-1')).toBe(true);
     });
 
+    it('is true beside a title shortcut unless it types time spent', () => {
+      const typed = (taskChanges: Record<string, unknown>): Operation =>
+        op({
+          actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+          payload: {
+            actionPayload: { task: { id: 'task-1', timeSpent: 5 }, taskChanges },
+            entityChanges: [],
+          },
+        });
+      expect(commutes([syncTimeSpentOp()], [typed({ tagIds: ['t'] })])).toBe(true);
+      expect(commutes([typed({ timeEstimate: 5 })], [syncTimeSpentOp()])).toBe(true);
+      expect(
+        commutes([syncTimeSpentOp()], [typed({ timeSpentOnDay: { ['2026-12-22']: 5 } })]),
+      ).toBe(false);
+    });
+
     it('is true beside a readable edit that writes no time field', () => {
       const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'A' } } } });
       expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), rename])).toBe(true);

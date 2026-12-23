@@ -85,6 +85,8 @@ export const expectOutline = (
 export const openInbox = async ({ page }: Client): Promise<void> => {
   await page.goto(page.url().replace(/#.*$/, '#/project/INBOX_PROJECT/tasks'));
   await page.waitForURL(/INBOX_PROJECT/);
+  // The URL changes first: a task added before the list follows is due today.
+  await expect(page.locator('page-title .page-title-text')).toHaveText('Inbox');
   await page.locator('task-list').first().waitFor({ state: 'visible' });
 };
 
@@ -109,6 +111,9 @@ export const indent = async (client: Client, title: string): Promise<void> => {
   await row.focus();
   await row.press(INDENT);
   await expect(row.locator('xpath=ancestor::task')).toHaveCount(before + 1);
+  // The app focuses the moved row two frames later. Going on before that can
+  // send the next key to it instead of the row the test focuses next.
+  await expect(row).toBeFocused();
 };
 
 /** Renames like the title editor does; `renameTask` can't address a subtask row. */

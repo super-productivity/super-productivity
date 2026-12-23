@@ -2,6 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { TaskFocusService } from './task-focus.service';
 import { TaskService } from './task.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { LayoutService } from '../../core-ui/layout/layout.service';
 import { checkKeyCombo } from '../../util/check-key-combo';
 import { Log } from '../../core/log';
 import { TaskComponent } from './task/task.component';
@@ -17,6 +18,13 @@ import { GROUP_NAV_SELECTOR } from '../../ui/collapsible/collapsible.component';
 import { findAdjacentFocusable } from '../../util/find-adjacent-focusable';
 
 type TaskId = string;
+
+/**
+ * What has the focus when J and K may enter the list: nothing, after a start or
+ * a click on an empty spot (in a team project the list's wrapper), or the side
+ * nav after a change of page.
+ */
+const LIST_ENTRY_SELECTOR = 'body, .task-list-wrapper, magic-side-nav :is(button, a)';
 
 const isNativeContextMenuKey = (ev: KeyboardEvent): boolean =>
   !ev.ctrlKey &&
@@ -53,6 +61,7 @@ export class TaskShortcutService {
   private readonly _taskFocusService = inject(TaskFocusService);
   private readonly _taskService = inject(TaskService);
   private readonly _configService = inject(GlobalConfigService);
+  private readonly _layoutService = inject(LayoutService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _bulkActions = inject(TaskBulkActionService);
   readonly isTimeTrackingEnabled = computed(
@@ -156,9 +165,9 @@ export class TaskShortcutService {
       }
     }
 
-    // All other shortcuts require a focused task
+    // All other shortcuts require a focused task; J and K can find one
     if (!focusedTaskId) {
-      return false;
+      return this._focusTaskOnNavigationKey(ev, keys);
     }
 
     // Ctrl+C / Cmd+C: copy the focused task and its sub tasks as a markdown
@@ -190,6 +199,7 @@ export class TaskShortcutService {
     // "edit title" handler below. A user-bound `togglePlay` is checked
     // earlier (line ~74), so remapping `togglePlay` to Mod+Enter takes
     // precedence over this hardcoded combo.
+    // eslint-disable-next-line local-rules/require-ime-check -- skipped in inputs
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
       this._handleTaskShortcut(focusedTaskId, 'addSubTask');
       ev.preventDefault();
@@ -199,6 +209,7 @@ export class TaskShortcutService {
     // Basic task actions that work through component delegation
     if (
       !isContextMenuOpen &&
+      // eslint-disable-next-line local-rules/require-ime-check -- skipped in inputs
       (checkKeyCombo(ev, keys.taskEditTitle) || ev.key === 'Enter')
     ) {
       this._handleTaskShortcut(focusedTaskId, 'focusTitleForEdit');
@@ -411,6 +422,44 @@ export class TaskShortcutService {
     }
 
     return false;
+  }
+
+  /**
+   * J and K without a focused task return to the one that had the focus last,
+   * else go to the first. The arrow keys keep scrolling the page. While the
+   * detail panel is open they go to its task only, as the panel follows the
+   * focused row.
+   */
+  private _focusTaskOnNavigationKey(ev: KeyboardEvent, keys: KeyboardConfig): boolean {
+    if (
+      !document.activeElement?.matches(LIST_ENTRY_SELECTOR) ||
+      // These two cover the list.
+      this._layoutService.isShowAddTaskBar() ||
+      this._layoutService.isMobileSideNavOpen() ||
+      (!checkKeyCombo(ev, keys.selectNextTask) &&
+        !checkKeyCombo(ev, keys.selectPreviousTask))
+    ) {
+      return false;
+    }
+    // A user or plugin binding on the same combo keeps precedence.
+    const otherKeys = { ...keys, selectNextTask: null, selectPreviousTask: null };
+    if (this._isAnyConfiguredCombo(ev, otherKeys)) {
+      return false;
+    }
+    const selectedTaskId = this._taskService.selectedTaskId();
+    if (selectedTaskId) {
+      this._taskService.focusTaskIfPossible(selectedTaskId);
+    } else {
+      this._taskService.focusLastFocusedTask();
+      if (!getDomFocusedTaskId()) {
+        this._taskService.focusFirstTaskIfVisible();
+      }
+    }
+    if (!getDomFocusedTaskId()) {
+      return false;
+    }
+    ev.preventDefault();
+    return true;
   }
 
   private _handleMultiSelectShortcuts(

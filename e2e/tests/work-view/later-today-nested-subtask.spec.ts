@@ -2,6 +2,7 @@ import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { WorkViewPage } from '../../pages/work-view.page';
 import { TaskPage } from '../../pages/task.page';
+import { rowOf } from '../../utils/nested-subtask-sync';
 import { scheduleToday } from '../../utils/schedule-task-helper';
 
 // Nested subtasks plan §9 item 3: on Today, a family whose root is not in
@@ -38,11 +39,15 @@ const setUpFamily = async (
   await workViewPage.addSubTask(root, `${prefix}-Child`);
   const subTasks = taskPage.getSubTasks(root);
   const middle = subTasks.filter({ hasText: `${prefix}-Middle` }).first();
-  const child = subTasks.filter({ hasText: `${prefix}-Child` }).last();
+  // Nesting leaves the old row behind until it has animated out; rowOf skips it.
+  const child = rowOf({ page: root.page() }, `${prefix}-Child`);
 
   await child.focus();
   await child.press(INDENT);
   await expect(taskPage.getSubTasks(middle)).toHaveCount(1);
+  // The app focuses the moved row two frames later. Going on before that can
+  // send the next key to it instead of the row the test focuses next.
+  await expect(child).toBeFocused();
   return { middle, child };
 };
 
@@ -83,7 +88,8 @@ test('groups an overdue family once and adds both tasks to Today', async ({
   ).toBeVisible();
   await expect(overdue.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
 
-  await overdue.getByRole('button', { name: 'Add to Today' }).click();
+  // The hover button of a row under the pointer is "Add to Today [Shift+T]".
+  await overdue.getByRole('button', { name: 'Add to Today', exact: true }).click();
   await expect(overdue).toBeHidden();
   await expect(
     page.locator('task-list[listModelId="UNDONE"] task task task-title', {

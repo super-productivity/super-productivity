@@ -11,6 +11,7 @@ import {
   InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
+  WebPageResponseSPError,
 } from '../errors';
 import {
   executeNativeRequestWithRetry,
@@ -44,6 +45,13 @@ import {
   type SuperSyncPrivateCfg,
   type SuperSyncWebSocketAccess,
 } from './super-sync.model';
+
+/** `token` equals `account` for a token without a readable account id. */
+interface ServerSeqKeys {
+  account: string;
+  /** The only key that versions up to v20.4 read. */
+  token: string;
+}
 
 const LAST_SERVER_SEQ_KEY_PREFIX = 'super_sync_last_server_seq_';
 
@@ -142,9 +150,12 @@ export interface SuperSyncDeps {
  * @invariant `getEncryptKey` callers MUST NOT log the return value.
  * @invariant `getWebSocketParams` is the only method that exposes the
  *   access token to callers — callers MUST NOT log the return value.
- * @invariant `_cachedServerSeqKey` is reset to `null` whenever
+ * @invariant `_cachedServerSeqKeys` is reset to `null` whenever
  *   `setPrivateCfg` is called, ensuring per-user/per-server seq
  *   isolation.
+ * @invariant Every write that drops the stored token first runs
+ *   `_getServerSeqKeys`, which copies a cursor stored only under that token to
+ *   its account. Afterwards nothing could find it (#12689).
  * @invariant `deleteAllData` logs only the `validated` response shape,
  *   which must remain primitives-only.
  */
@@ -169,7 +180,7 @@ export class SuperSyncProvider
     SuperSyncPrivateCfg
   >;
 
-  private _cachedServerSeqKey: string | null = null;
+  private _cachedServerSeqKeys: ServerSeqKeys | null = null;
   private _causalRepairSnapshotsSupported = false;
 
   constructor(private readonly _deps: SuperSyncDeps) {
@@ -225,7 +236,8 @@ export class SuperSyncProvider
   }
 
   async setPrivateCfg(cfg: SuperSyncPrivateCfg): Promise<void> {
-    this._cachedServerSeqKey = null;
+    await this._getServerSeqKeys();
+    this._cachedServerSeqKeys = null;
     this._causalRepairSnapshotsSupported = false;
     await this.privateCfg.setComplete(cfg);
   }
@@ -235,17 +247,17 @@ export class SuperSyncProvider
    * hits the persistent store. Needed when another browser tab may have
    * rotated the token on the shared store (sign out other devices): this
    * tab's cached cfg would keep serving the revoked token — striking out
-   * the auth-failure tolerance and wiping the fresh token — and its cached
-   * seq key would read the wrong cursor slot for the new token.
+   * the auth-failure tolerance and wiping the fresh token.
    */
   invalidateCredentialCache(): void {
-    this._cachedServerSeqKey = null;
+    this._cachedServerSeqKeys = null;
     this.privateCfg.invalidateInMemoryCache?.();
   }
 
   async clearAuthCredentials(): Promise<void> {
     const cfg = await this.privateCfg.load();
     if (cfg?.accessToken) {
+      await this._getServerSeqKeys();
       await this.privateCfg.setComplete({
         ...cfg,
         accessToken: '',
@@ -340,14 +352,19 @@ export class SuperSyncProvider
   }
 
   async getLastServerSeq(): Promise<number> {
-    const key = await this._getServerSeqKey();
-    const stored = this._deps.storage.getLastServerSeq(key);
+    const { account } = await this._getServerSeqKeys();
+    const stored = this._deps.storage.getLastServerSeq(account);
     return stored ?? 0;
   }
 
   async setLastServerSeq(seq: number): Promise<void> {
-    const key = await this._getServerSeqKey();
-    this._deps.storage.setLastServerSeq(key, seq);
+    const { account, token } = await this._getServerSeqKeys();
+    this._deps.storage.setLastServerSeq(account, seq);
+    // Keeps the position when the user goes back to a version up to v20.4.
+    if (token !== account) {
+      this._deps.storage.setLastServerSeq(token, seq);
+    }
+    this._deps.storage.setLastSyncedAccount(account);
   }
 
   async uploadSnapshot(
@@ -505,10 +522,9 @@ export class SuperSyncProvider
    * version claim — and a fresh token is returned for this client, which
    * replaces the stored one so the calling device stays signed in.
    *
-   * The `lastServerSeq` cursor is keyed on the access token (see
-   * `_getServerSeqKey`), so it is carried over to the new token's key —
-   * same server, same account, same op stream; without this the swap would
-   * force a full re-download from seq 0.
+   * The `lastServerSeq` cursor is keyed on the account (see
+   * `_getServerSeqKeys`), so it stays valid for the new token. The copy under
+   * the token is carried over to the new token's key.
    *
    * The server also closes this device's own WebSocket (the revocation
    * closes every socket of the account — a socket's clientId is
@@ -523,7 +539,7 @@ export class SuperSyncProvider
     // server bumps `tokenVersion` the old token is dead, so nothing after
     // that point should depend on more local steps than strictly needed.
     const lastServerSeq = await this.getLastServerSeq();
-    const oldSeqKey = await this._getServerSeqKey();
+    const oldTokenKey = (await this._getServerSeqKeys()).token;
 
     // An explicit JSON body is required: Fastify rejects a body-less POST
     // carrying `Content-Type: application/json` (FST_ERR_CTP_EMPTY_JSON_BODY).
@@ -541,13 +557,13 @@ export class SuperSyncProvider
     // leaves at worst an orphaned storage entry — never a persisted token
     // without a cursor under its key (which would silently re-download the
     // full op stream from seq 0 on the next sync).
-    const newSeqKey = this._computeServerSeqKey(cfg.baseUrl, token);
-    this._deps.storage.setLastServerSeq(newSeqKey, lastServerSeq);
+    const newTokenKey = this._computeServerSeqKeys(cfg.baseUrl, token).token;
+    this._deps.storage.setLastServerSeq(newTokenKey, lastServerSeq);
     await this.setPrivateCfg({ ...cfg, accessToken: token });
     // Guard: if the keys coincide (unchanged token, hash collision) the
     // removal would delete the cursor just written above.
-    if (oldSeqKey !== newSeqKey) {
-      this._deps.storage.removeLastServerSeq(oldSeqKey);
+    if (oldTokenKey !== newTokenKey) {
+      this._deps.storage.removeLastServerSeq(oldTokenKey);
     }
   }
 
@@ -725,7 +741,8 @@ export class SuperSyncProvider
   /**
    * See `SuperSyncWebSocketAccess.getWebSocketTicket`. Goes through
    * `_fetchApi`, so native platforms use the same request path as every
-   * other SuperSync call. Throws `AuthFailSPError` on 401/403.
+   * other SuperSync call. Throws `AuthFailSPError` when the server refuses the
+   * token.
    */
   async getWebSocketTicket(clientId: string): Promise<string | null> {
     const cfg = await this._cfgOrError();
@@ -769,8 +786,9 @@ export class SuperSyncProvider
       success: validated.success,
     });
 
-    const key = await this._getServerSeqKey();
-    this._deps.storage.removeLastServerSeq(key);
+    const { account, token } = await this._getServerSeqKeys();
+    this._deps.storage.removeLastServerSeq(account);
+    this._deps.storage.removeLastServerSeq(token);
     this._deps.logger.normal(
       `${this._logLabel}: deleteAllData: Cleared local lastServerSeq`,
     );
@@ -824,30 +842,74 @@ export class SuperSyncProvider
   }
 
   /**
-   * Generates a storage key unique to this server URL + access token
-   * so different users on the same server get separate `lastServerSeq`
-   * tracking. The cached value is invalidated in `setPrivateCfg`
-   * (see class invariant).
+   * Generates a storage key unique to this server URL + account, so different
+   * users on the same server get separate `lastServerSeq` tracking while a new
+   * token for the same account keeps its cursor: a restart at seq 0 re-applies
+   * the account's old full import over this device's own synced work (#12689).
+   * The cached value is invalidated in `setPrivateCfg` (see class invariant).
    */
-  private async _getServerSeqKey(): Promise<string> {
-    if (this._cachedServerSeqKey) {
-      return this._cachedServerSeqKey;
+  private async _getServerSeqKeys(): Promise<ServerSeqKeys> {
+    if (this._cachedServerSeqKeys) {
+      return this._cachedServerSeqKeys;
     }
     const cfg = await this.privateCfg.load();
-    this._cachedServerSeqKey = this._computeServerSeqKey(
-      cfg?.baseUrl,
-      cfg?.accessToken ?? '',
-    );
-    return this._cachedServerSeqKey;
+    const keys = this._computeServerSeqKeys(cfg?.baseUrl, cfg?.accessToken ?? '');
+    this._alignServerSeqs(keys);
+    this._cachedServerSeqKeys = keys;
+    return keys;
   }
 
   /**
-   * Pure key derivation, split from `_getServerSeqKey` so a token swap can
+   * Versions up to v20.4 know only the entry under the token. After an update it
+   * is the only one, and after going back and updating again it is ahead. After
+   * a new sign-in only the entry under the account exists. The higher one is
+   * what this device has applied, so both continue there.
+   *
+   * The entry under the account ends when the device syncs with another account:
+   * the local data is no longer this account's, so a new token must start at 0,
+   * where the user is asked which data to keep.
+   */
+  private _alignServerSeqs({ account, token }: ServerSeqKeys): void {
+    if (token === account) {
+      return;
+    }
+    const { storage } = this._deps;
+    if (storage.getLastSyncedAccount() !== account) {
+      storage.removeLastServerSeq(account);
+    }
+    const accountSeq = storage.getLastServerSeq(account);
+    const tokenSeq = storage.getLastServerSeq(token);
+    if (accountSeq === tokenSeq) {
+      return;
+    }
+    const seq = Math.max(accountSeq ?? 0, tokenSeq ?? 0);
+    storage.setLastServerSeq(account, seq);
+    storage.setLastServerSeq(token, seq);
+    storage.setLastSyncedAccount(account);
+  }
+
+  /**
+   * Pure key derivation, split from `_getServerSeqKeys` so a token swap can
    * compute the NEW token's key before persisting the token (crash-safety
    * ordering in `signOutAllOtherDevices`).
    */
-  private _computeServerSeqKey(baseUrl: string | undefined, accessToken: string): string {
-    const identifier = `${baseUrl || this._deps.defaultBaseUrl}|${accessToken}`;
+  private _computeServerSeqKeys(
+    baseUrl: string | undefined,
+    accessToken: string,
+  ): ServerSeqKeys {
+    const token = this._hashServerSeqKey(baseUrl, accessToken);
+    const accountId = this._getAccountId(accessToken);
+    if (accountId === null) {
+      return { account: token, token };
+    }
+    // The browser sign-in saves the URL without the trailing slash that a typed
+    // one may have. Requests treat both alike, so the cursor must too.
+    const url = (baseUrl || this._deps.defaultBaseUrl).replace(/\/$/, '');
+    return { account: this._hashServerSeqKey(url, `user:${accountId}`), token };
+  }
+
+  private _hashServerSeqKey(baseUrl: string | undefined, target: string): string {
+    const identifier = `${baseUrl || this._deps.defaultBaseUrl}|${target}`;
     const hash = identifier
       .split('')
       .reduce((acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0, 0)
@@ -856,11 +918,27 @@ export class SuperSyncProvider
   }
 
   /**
+   * The `userId` claim the server signs into every token, or `null` for a token
+   * that can't be read. Not verified: it only selects a local storage slot.
+   */
+  private _getAccountId(accessToken: string): number | null {
+    try {
+      const payload = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const { userId } = JSON.parse(atob(payload)) as { userId?: unknown };
+      return typeof userId === 'number' ? userId : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Throws `ClientUpdateRequiredSPError` for the minimum-version refusal
    * (matched by `errorCode`, whatever the status), then `AuthFailSPError`
    * for 401/403. The refusal is checked first so it can never count as an
-   * auth failure, which signs the user out after three strikes. Body is NOT
-   * retained on either error (would land in
+   * auth failure, which signs the user out after three strikes. Neither may a
+   * proxy's own 401/403 (#12732): every server version sends its reason as
+   * JSON `error`, so without one the answer isn't the server's. Body is NOT
+   * retained on any of these errors (would land in
    * `AdditionalLogErrorBase.additionalLog` and leak user content from a
    * malformed response).
    */
@@ -873,7 +951,13 @@ export class SuperSyncProvider
     }
     if (status === 401 || status === 403) {
       const { reason } = this._extractServerErrorDetails(body, status);
-      throw new AuthFailSPError(reason || `Authentication failed (HTTP ${status})`);
+      if (!reason) {
+        this._deps.logger.warn(
+          `${this._logLabel}: HTTP ${status} without the server's JSON error, not counted as a rejected sign-in`,
+        );
+        throw new WebPageResponseSPError();
+      }
+      throw new AuthFailSPError(reason);
     }
   }
 
@@ -1023,16 +1107,18 @@ export class SuperSyncProvider
       throw new NetworkUnavailableSPError();
     }
     // Our own thrown errors (`AuthFailSPError`, `ClientUpdateRequiredSPError`,
-    // `MissingCredentialsSPError`, `SuperSyncHttpStatusError` from the non-2xx
-    // branch) carry only scrubbed content and propagate unchanged. Foreign
-    // errors from the native HTTP executor (e.g. iOS TLS-cert errors like
-    // "Hostname mismatch for example.com") can embed the resolved hostname in
-    // `.message`. Replace those with a name-only surface; the logger
-    // above also records only error name/code metadata.
+    // `MissingCredentialsSPError`, `WebPageResponseSPError`,
+    // `SuperSyncHttpStatusError` from the non-2xx branch) carry only scrubbed
+    // content and propagate unchanged. Foreign errors from the native HTTP
+    // executor (e.g. iOS TLS-cert errors like "Hostname mismatch for
+    // example.com") can embed the resolved hostname in `.message`. Replace
+    // those with a name-only surface; the logger above also records only error
+    // name/code metadata.
     if (
       error instanceof AuthFailSPError ||
       error instanceof ClientUpdateRequiredSPError ||
       error instanceof MissingCredentialsSPError ||
+      error instanceof WebPageResponseSPError ||
       error instanceof SuperSyncHttpStatusError
     ) {
       throw error;
@@ -1054,6 +1140,7 @@ export class SuperSyncProvider
       error instanceof AuthFailSPError ||
       error instanceof ClientUpdateRequiredSPError ||
       error instanceof MissingCredentialsSPError ||
+      error instanceof WebPageResponseSPError ||
       error instanceof SuperSyncHttpStatusError
     ) {
       return false;
@@ -1204,7 +1291,11 @@ export class SuperSyncProvider
 
         // CRITICAL: Read response body BEFORE clearing timeout
         // The timeout must cover the entire response cycle including JSON parsing
-        const data = (await response.json()) as T;
+        const data = (await response.json().catch((error: unknown) => {
+          // Not JSON, so not the server's answer (#12732). An abort or a lost
+          // connection while reading the body stays what it is.
+          throw error instanceof SyntaxError ? new WebPageResponseSPError() : error;
+        })) as T;
         clearTimeout(timeoutId);
 
         const duration = Date.now() - startTime;
@@ -1349,6 +1440,10 @@ export class SuperSyncProvider
         );
       }
 
+      // The native executor parses JSON answers, so text is not the server's (#12732).
+      if (typeof response.data === 'string') {
+        throw new WebPageResponseSPError();
+      }
       return response.data as T;
     } catch (error) {
       this._handleNativeRequestError(error, path, startTime);

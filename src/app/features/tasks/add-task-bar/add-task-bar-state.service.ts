@@ -126,6 +126,9 @@ export class AddTaskBarStateService {
 
   updateInputTxt(inputTxt: string): void {
     this.inputTxt.set(inputTxt);
+    // Saved here too: when the bar closes in the same tick, as after a clicked search
+    // result, the effect above can't run and the next task would start with the old text.
+    sessionStorage.setItem(SS.ADD_TASK_BAR_TXT, inputTxt);
   }
 
   clearTags(cleanedInputTxt?: string): void {
@@ -231,9 +234,13 @@ export class AddTaskBarStateService {
   }
 
   resetAfterAdd(): void {
-    // Only clear input text and tags, preserve project, date, and estimate
+    // The project and the day stay, for several tasks in a row. The rest belongs to
+    // one task: a time would put the next one into the same slot (#8046).
     this._taskInputState.update((state) => ({
       ...state,
+      time: null,
+      remindOption: null,
+      estimate: null,
       tagIds: [],
       tagIdsFromTxt: [],
       newTagTitles: [],
@@ -250,6 +257,10 @@ export class AddTaskBarStateService {
     // Clear the note text but keep the panel expanded so consecutive
     // note-tasks stay convenient (mirrors how project/date are preserved).
     this.noteTxt.set('');
+    // The first task closes the bar in the same tick, before the effects above
+    // could run, and the next one would start with this text.
+    sessionStorage.setItem(SS.ADD_TASK_BAR_TXT, '');
+    sessionStorage.setItem(SS.ADD_TASK_BAR_NOTE, '');
     // Keep isAutoDetected as is to preserve project selection
   }
 

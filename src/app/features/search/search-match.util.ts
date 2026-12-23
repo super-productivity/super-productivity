@@ -149,18 +149,40 @@ export const highlightMatches = (
   return segments;
 };
 
+const MARKDOWN_LINE_MARKS = /^[ \t]*(?:#{1,6}|>|[-*+])[ \t]+(?:\[[ xX]\][ \t]+)?/gm;
+
+/**
+ * Drops the marks of Markdown headings, quotes, lists and checkboxes. Marks
+ * within a line stay: they may be text (`2**3`, `a[b](c)`) or hold the match
+ * (a link's URL).
+ */
+export const stripMarkdownLineMarks = (text: string): string =>
+  text.replace(MARKDOWN_LINE_MARKS, '');
+
 const SNIPPET_BEFORE = 30;
 const SNIPPET_AFTER = 70;
 
 /**
  * One line of `text` around the first match of any word, with the matches
  * marked and an ellipsis where it was cut (#7076). `null` if nothing matches.
+ * Has a dot where a line ended, in place of Markdown's line marks, unless only
+ * a mark matches (`[x]`).
  */
 export const getMatchSnippet = (
   text: string,
   terms: readonly string[],
+): HighlightSegment[] | null =>
+  cutAroundMatch(stripMarkdownLineMarks(text), terms) ?? cutAroundMatch(text, terms);
+
+const cutAroundMatch = (
+  text: string,
+  terms: readonly string[],
 ): HighlightSegment[] | null => {
-  const flat = text.replace(/\s+/g, ' ').trim();
+  const flat = text
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' · ');
   const { norm, src } = normalizeWithSourceIndex(flat);
   let first = -1;
   for (const term of terms) {

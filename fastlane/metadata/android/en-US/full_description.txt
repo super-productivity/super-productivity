@@ -2,16 +2,16 @@ Organize your daily tasks at one place while making time tracking a lot less ann
 
 <h3>Features</h3>
 
-<b>Plan, track & summarize</b>. Create time sheets and work summaries in a breeze to easily export them to your companies time tracking system.
+<b>Plan, track & summarize</b>. Create time sheets and work summaries in a breeze to easily export them to your company's time tracking system.
 
-Integrate with <b>Jira</b>, <b>Github</b> and <b>Gitlab</b>. Auto import tasks assigned to you, plan the details locally, automatically create worklogs and get notified right away, when somfething changes.
+Integrate with <b>Jira</b>, <b>Github</b> and <b>Gitlab</b>. Auto import tasks assigned to you, plan the details locally, automatically create worklogs and get notified right away when something changes.
 
 Organize your project's data. Create <b>notes</b>, attach <b>files</b> or create <b>bookmarks</b> for links, files and even commands and have it all out of the way, once you're ready for the weekend.
 
-Helps you to <b>establish healthy habits</b>. A break timer reminds to you, when it's time to step away. You also can collect personal metrics for yourself to see, which of your work routines need adjustments.
+Helps you to <b>establish healthy habits</b>. A break timer reminds you when it's time to step away. You also can collect personal metrics for yourself to see, which of your work routines need adjustments.
 
 Stuck and procrastinating? No problem! Super Productivity's <b>anti procrastination</b> feature helps you to reconsider your options and a <b>pomodoro timer</b> is also always at hand.
 
-Super Productivity <b>does NOT actively collect any data</b> and there are no user accounts or registration. It's <b>free</b> and <b>open-source</b> and always will be. <b>NOTE:</b> There will however be data loaded from app.super-productivity.com on app start and if you use one of the third party providers, you will have to comply with their private policy.
+Super Productivity <b>does NOT actively collect any data</b> and there are no user accounts or registration. It's <b>free</b> and <b>open-source</b> and always will be. <b>NOTE:</b> There will however be data loaded from app.super-productivity.com on app start and if you use one of the third party providers, you will have to comply with their privacy policy.
 
-<a href="https://super-productivity.com/private-policy/">Private Policy</a>
+<a href="https://super-productivity.com/private-policy/">Privacy Policy</a>

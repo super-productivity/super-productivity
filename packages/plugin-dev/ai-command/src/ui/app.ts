@@ -364,7 +364,8 @@ const onKey = (e: KeyboardEvent): void => {
   if (e.key === 'Escape' && document.querySelector(':popover-open')) return;
   if (e.key === 'Escape' && kind === 'loading') return cancel();
   if (e.key === 'Escape' && kind === 'result') return discard();
-  if (e.key !== 'Enter' || e.isComposing) return;
+  // 229: Safari's Enter that confirms a Japanese or Chinese word (isComposing is false).
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
   if ((e.ctrlKey || e.metaKey) && kind === 'result') {
     e.preventDefault();
     return apply();

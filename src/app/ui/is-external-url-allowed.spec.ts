@@ -43,6 +43,8 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://claude.ai/chat/12345678-abcd-1234-abcd-1234567890ab',
       // Claude Desktop: opaque project id, opens project
       'claude://claude.ai/project/abcdefgh-1234-5678-9abc-def012345678',
+      // Microsoft Store: only the rating form of our own listing
+      'ms-windows-store://review/?ProductId=9NHFVG8361TW',
     ];
     allowed.forEach((url) => {
       it(`allows "${url}"`, () => {
@@ -76,6 +78,7 @@ describe('isExternalUrlSchemeAllowed', () => {
         'x-devonthink-item:',
         'parallelcode:',
         'claude:',
+        'ms-windows-store:',
       ]);
     });
   });
@@ -118,6 +121,11 @@ describe('isExternalUrlSchemeAllowed', () => {
       'claude://arbitrary-path',
       'claude://claude.ai/chat/12345670?q=hi',
       'claude://evil/chat/12345670',
+      // Microsoft Store: any other product or Store page
+      'ms-windows-store://review/?ProductId=9NBLGGH5R558',
+      'ms-windows-store://pdp/?ProductId=9NHFVG8361TW',
+      'ms-windows-store://search/?query=foo',
+      'ms-windows-store:',
     ];
     blocked.forEach((url) => {
       it(`blocks "${url}"`, () => {

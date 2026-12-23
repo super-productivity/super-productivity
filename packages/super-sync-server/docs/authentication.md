@@ -144,9 +144,18 @@ mounted under `/api` on such servers only:
 ## JWT Lifecycle, Verification, and Revocation
 
 JWTs are signed but are not stored as sessions. Every JWT carries `userId`,
-`email`, and `tokenVersion` and expires after 365 days. The authentication
-method matters only before issuance; passkey and magic-link sessions have the
-same scope and lifetime.
+`email`, and `tokenVersion`, and stays valid until `tokenVersion` changes. The
+authentication method matters only before issuance; passkey and magic-link
+sessions have the same scope and lifetime.
+
+There is deliberately no end date (#12728). The app keeps one token for good and
+no released version can renew it, so an end date stops sync on every device.
+Tokens issued before this change carry a 365-day `exp`, which the server
+ignores. It still honours a shorter one, so the 7-day tokens issued until
+mid-February 2026 stay expired. The price is that a leaked token works until the
+user picks "Sign out other devices" in the app, recovers the passkey or deletes
+the account. End-to-end encryption keeps the tasks unreadable to its holder, but
+the token can delete the data on the server.
 
 Token verification checks the signature and then confirms that the account
 still exists, is verified, and has the same `tokenVersion`. To avoid a database
@@ -207,7 +216,7 @@ goes in the URL, which reverse proxies log by default:
   replicas: see the README's Multi-Instance section). It never verifies as a JWT.
   An expired or reused ticket closes the socket with the retryable `4001`; a
   revoked account closes it with `4003`.
-- **Released clients** still send the full-access, 365-day JWT as the `token`
+- **Released clients** still send the full-access JWT as the `token`
   query parameter. The server keeps accepting it so their live notifications
   keep working. It can be retired once a client version floor excludes them
   (see `src/sync/ws-ticket.ts`).
@@ -231,7 +240,7 @@ malformed requests cannot bypass the proxy filter through application logs.
 | Concern                      | Current implementation                                                                 |
 | ---------------------------- | -------------------------------------------------------------------------------------- |
 | JWT signing                  | HMAC-SHA256 secret with a minimum length of 32 characters                              |
-| JWT lifetime                 | 365 days for both passkey and magic-link authentication                                |
+| JWT lifetime                 | No end date; valid until `tokenVersion` changes                                        |
 | Whole-account revocation     | `tokenVersion` increment, subject to the cross-replica cache window described above    |
 | Passkey verification         | WebAuthn origin, RP ID, challenge, credential signature, and counter checks            |
 | Email enumeration resistance | Neutral registration/login/recovery responses and dummy passkey options                |

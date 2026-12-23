@@ -36,10 +36,14 @@ export const touchPan = async (
   const send = (type: string, points: { x: number; y: number }[]): Promise<unknown> =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points } as never);
   try {
-    await cdp.send('Emulation.setTouchEmulationEnabled', {
-      enabled: true,
-      maxTouchPoints: 1,
-    });
+    // Ending this session also ends the touch it switched on. A page that has
+    // touch already would lose it, and lay itself out for a mouse.
+    if (!(await page.evaluate(() => navigator.maxTouchPoints))) {
+      await cdp.send('Emulation.setTouchEmulationEnabled', {
+        enabled: true,
+        maxTouchPoints: 1,
+      });
+    }
     await send('touchStart', [{ x: startX, y: startY }]);
     if (holdMs) {
       await page.waitForTimeout(holdMs);
