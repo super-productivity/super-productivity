@@ -25,6 +25,7 @@ import { TagService } from '../tag/tag.service';
 import { MenuTreeService } from '../menu-tree/menu-tree.service';
 import {
   DEFAULT_OPTIONS,
+  DEFAULT_GROUP_SCOPE,
   FILTER_COMMON,
   FILTER_OPTION_TYPE,
   FILTER_PRIORITY,
@@ -1723,12 +1724,24 @@ describe('TaskViewCustomizerService', () => {
       type: FILTER_OPTION_TYPE.project,
       preset: 'something',
     } as FilterOption);
+    service.applyGroupToOverdueTasks.set(false);
+    service.applyGroupToLaterTodayTasks.set(false);
+    service.applyGroupToDoneTasks.set(true);
 
     service.resetAll();
 
     expect(service.selectedSort()).toEqual(DEFAULT_OPTIONS.sort);
     expect(service.selectedGroup()).toEqual(DEFAULT_OPTIONS.group);
     expect(service.selectedFilter()).toEqual(DEFAULT_OPTIONS.filter);
+    expect(service.applyGroupToOverdueTasks()).toBe(
+      DEFAULT_GROUP_SCOPE.applyGroupToOverdueTasks,
+    );
+    expect(service.applyGroupToLaterTodayTasks()).toBe(
+      DEFAULT_GROUP_SCOPE.applyGroupToLaterTodayTasks,
+    );
+    expect(service.applyGroupToDoneTasks()).toBe(
+      DEFAULT_GROUP_SCOPE.applyGroupToDoneTasks,
+    );
   });
 
   describe('saveSort', () => {
@@ -1902,6 +1915,15 @@ describe('TaskViewCustomizerService', () => {
       expect(service.selectedSort()).toEqual(DEFAULT_OPTIONS.sort);
       expect(service.selectedGroup()).toEqual(DEFAULT_OPTIONS.group);
       expect(service.selectedFilter()).toEqual(DEFAULT_OPTIONS.filter);
+      expect(service.applyGroupToOverdueTasks()).toBe(
+        DEFAULT_GROUP_SCOPE.applyGroupToOverdueTasks,
+      );
+      expect(service.applyGroupToLaterTodayTasks()).toBe(
+        DEFAULT_GROUP_SCOPE.applyGroupToLaterTodayTasks,
+      );
+      expect(service.applyGroupToDoneTasks()).toBe(
+        DEFAULT_GROUP_SCOPE.applyGroupToDoneTasks,
+      );
     });
 
     it('should restore state for the active context from localStorage on init', () => {
@@ -1924,6 +1946,40 @@ describe('TaskViewCustomizerService', () => {
       expect(newService.selectedSort()).toEqual(savedSort);
       expect(newService.selectedGroup()).toEqual(savedGroup);
       expect(newService.selectedFilter()).toEqual(restoredSavedFilter);
+      expect(newService.applyGroupToOverdueTasks()).toBe(
+        DEFAULT_GROUP_SCOPE.applyGroupToOverdueTasks,
+      );
+      expect(newService.applyGroupToLaterTodayTasks()).toBe(
+        DEFAULT_GROUP_SCOPE.applyGroupToLaterTodayTasks,
+      );
+      expect(newService.applyGroupToDoneTasks()).toBe(
+        DEFAULT_GROUP_SCOPE.applyGroupToDoneTasks,
+      );
+    });
+
+    it('should restore group scope choices from localStorage', () => {
+      const todayKey = `${WorkContextType.TAG}:TODAY`;
+      localStorage.setItem(
+        LS.TASK_VIEW_CUSTOMIZER_BY_CONTEXT,
+        JSON.stringify({
+          [todayKey]: {
+            sort: savedSort,
+            group: savedGroup,
+            filter: savedFilter,
+            applyGroupToOverdueTasks: false,
+            applyGroupToLaterTodayTasks: true,
+            applyGroupToDoneTasks: true,
+          },
+        }),
+      );
+
+      const newService = buildService(
+        of({ activeId: 'TODAY', activeType: WorkContextType.TAG }),
+      );
+
+      expect(newService.applyGroupToOverdueTasks()).toBeFalse();
+      expect(newService.applyGroupToLaterTodayTasks()).toBeTrue();
+      expect(newService.applyGroupToDoneTasks()).toBeTrue();
     });
 
     it('should load defaults for a context with no saved state', () => {
@@ -1983,12 +2039,22 @@ describe('TaskViewCustomizerService', () => {
 
     it('should persist per-context state when options change', (done) => {
       service.setFilter(savedFilter);
+      service.applyGroupToOverdueTasks.set(false);
+      service.applyGroupToLaterTodayTasks.set(false);
+      service.applyGroupToDoneTasks.set(true);
 
       setTimeout(() => {
         const stored = localStorage.getItem(LS.TASK_VIEW_CUSTOMIZER_BY_CONTEXT);
         expect(stored).toBeTruthy();
         const parsed = JSON.parse(stored!);
         expect(parsed[`${WorkContextType.TAG}:TODAY`].filter).toEqual(savedFilter);
+        expect(
+          parsed[`${WorkContextType.TAG}:TODAY`].applyGroupToOverdueTasks,
+        ).toBeFalse();
+        expect(
+          parsed[`${WorkContextType.TAG}:TODAY`].applyGroupToLaterTodayTasks,
+        ).toBeFalse();
+        expect(parsed[`${WorkContextType.TAG}:TODAY`].applyGroupToDoneTasks).toBeTrue();
         done();
       }, 50);
     });

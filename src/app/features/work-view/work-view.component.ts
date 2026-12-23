@@ -349,10 +349,14 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     { equal: fastArrayCompare },
   );
   overdueGroups = computed(() =>
-    this.customizerService.groupTasksBySelectedGroup(this.overdueTasks()),
+    this.customizerService.applyGroupToOverdueTasks()
+      ? this.customizerService.groupTasksBySelectedGroup(this.overdueTasks())
+      : null,
   );
   laterTodayGroups = computed(() =>
-    this.customizerService.groupTasksBySelectedGroup(this.laterTodayTasks()),
+    this.customizerService.applyGroupToLaterTodayTasks()
+      ? this.customizerService.groupTasksBySelectedGroup(this.laterTodayTasks())
+      : null,
   );
   undoneTasks = input.required<TaskWithSubTasks[]>();
   customizedUndoneTasks = toSignal(
@@ -415,6 +419,11 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   });
   selectedTaskId = this.taskService.selectedTaskId;
   isOnTodayList = toSignal(this.workContextService.isTodayList$, { initialValue: false });
+  doneGroups = computed(() =>
+    this.isOnTodayList() && this.customizerService.applyGroupToDoneTasks()
+      ? this.customizerService.groupTasksBySelectedGroup(this.doneTasks())
+      : null,
+  );
   isDoneHidden = signal(!!localStorage.getItem(LS.DONE_TASKS_HIDDEN));
   // Projected content is built even while its collapsible is closed, so the Done
   // list is created on first expand only; it is kept afterwards so collapsing

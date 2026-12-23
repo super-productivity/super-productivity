@@ -2414,6 +2414,9 @@
     },
     "TASK_VIEW": {
       "CUSTOMIZER": {
+        "APPLY_GROUP_TO_DONE": "Apply to Done Tasks",
+        "APPLY_GROUP_TO_LATER_TODAY": "Apply to Later Today Tasks",
+        "APPLY_GROUP_TO_OVERDUE": "Apply to Overdue Tasks",
         "DEADLINE_NEXT_MONTH": "Deadline Next Month",
         "DEADLINE_NEXT_WEEK": "Deadline Next Week",
         "DEADLINE_THIS_MONTH": "Deadline This Month",
