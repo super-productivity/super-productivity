@@ -787,6 +787,22 @@ describe('AddTaskBarParserService', () => {
         expect(mockStateService.updateSpent).toHaveBeenCalled();
       });
 
+      it('should book typed time on the logical day, not on the calendar day', async () => {
+        spyOn(TestBed.inject(DateService), 'todayStr').and.returnValue('2026-03-14');
+
+        await service.parseAndUpdateText(
+          'Task 10m/1h',
+          mockConfig,
+          mockProjects,
+          mockTags,
+          mockDefaultProject,
+        );
+
+        expect(mockStateService.updateSpent).toHaveBeenCalledWith({
+          ['2026-03-14']: 600000,
+        });
+      });
+
       it('should handle null time spent', async () => {
         await service.parseAndUpdateText(
           'Simple task',
