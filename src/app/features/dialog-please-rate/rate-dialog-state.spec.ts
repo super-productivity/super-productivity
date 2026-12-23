@@ -72,6 +72,11 @@ describe('rate-dialog-state', () => {
       );
     });
 
+    it('never shows our own prompt in the Mac App Store build', () => {
+      expect(shouldShowRateDialog(fresh, 32, NO_ERR, 'mac-store')).toBe(false);
+      expect(shouldShowRateDialog(fresh, 32, NO_ERR, 'mac-dmg')).toBe(true);
+    });
+
     describe('recent-error suppression', () => {
       it('suppresses an otherwise-due prompt during the cooldown window', () => {
         expect(shouldShowRateDialog(fresh, 32, 0)).toBe(false);
@@ -270,7 +275,6 @@ describe('rate-dialog-state', () => {
     it('asks for a rating in the store the app came from', () => {
       expect(getPrimaryCta('android-play').labelKey).toBe('F.D_RATE.BTN_RATE_PLAY_STORE');
       expect(getPrimaryCta('ios').labelKey).toBe('F.D_RATE.BTN_RATE_APP_STORE');
-      expect(getPrimaryCta('mac-store').labelKey).toBe('F.D_RATE.BTN_RATE_APP_STORE');
       expect(getPrimaryCta('win-store').labelKey).toBe(
         'F.D_RATE.BTN_RATE_MICROSOFT_STORE',
       );

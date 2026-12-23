@@ -47,6 +47,7 @@ import { expandFadeAnimation } from '../animations/expand.ani';
 import { fadeAnimation } from '../animations/fade.ani';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 const DEFAULT_TIME = '09:00';
 
@@ -288,6 +289,7 @@ export class DateTimePickerComponent implements AfterViewInit {
   }
 
   onTimeKeyDown(ev: KeyboardEvent): void {
+    if (isImeKeyEvent(ev)) return;
     if (ev.key === 'Enter') {
       // Enter in the open list picks an option; the overlay applies it after
       // this handler, so submitting here would save the previous time.

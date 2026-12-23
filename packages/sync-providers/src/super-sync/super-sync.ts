@@ -11,6 +11,7 @@ import {
   InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
+  WebPageResponseSPError,
 } from '../errors';
 import {
   executeNativeRequestWithRetry,
@@ -363,6 +364,7 @@ export class SuperSyncProvider
     if (token !== account) {
       this._deps.storage.setLastServerSeq(token, seq);
     }
+    this._deps.storage.setLastSyncedAccount(account);
   }
 
   async uploadSnapshot(
@@ -739,7 +741,8 @@ export class SuperSyncProvider
   /**
    * See `SuperSyncWebSocketAccess.getWebSocketTicket`. Goes through
    * `_fetchApi`, so native platforms use the same request path as every
-   * other SuperSync call. Throws `AuthFailSPError` on 401/403.
+   * other SuperSync call. Throws `AuthFailSPError` when the server refuses the
+   * token.
    */
   async getWebSocketTicket(clientId: string): Promise<string | null> {
     const cfg = await this._cfgOrError();
@@ -861,12 +864,19 @@ export class SuperSyncProvider
    * is the only one, and after going back and updating again it is ahead. After
    * a new sign-in only the entry under the account exists. The higher one is
    * what this device has applied, so both continue there.
+   *
+   * The entry under the account ends when the device syncs with another account:
+   * the local data is no longer this account's, so a new token must start at 0,
+   * where the user is asked which data to keep.
    */
   private _alignServerSeqs({ account, token }: ServerSeqKeys): void {
     if (token === account) {
       return;
     }
     const { storage } = this._deps;
+    if (storage.getLastSyncedAccount() !== account) {
+      storage.removeLastServerSeq(account);
+    }
     const accountSeq = storage.getLastServerSeq(account);
     const tokenSeq = storage.getLastServerSeq(token);
     if (accountSeq === tokenSeq) {
@@ -875,6 +885,7 @@ export class SuperSyncProvider
     const seq = Math.max(accountSeq ?? 0, tokenSeq ?? 0);
     storage.setLastServerSeq(account, seq);
     storage.setLastServerSeq(token, seq);
+    storage.setLastSyncedAccount(account);
   }
 
   /**
@@ -924,8 +935,10 @@ export class SuperSyncProvider
    * Throws `ClientUpdateRequiredSPError` for the minimum-version refusal
    * (matched by `errorCode`, whatever the status), then `AuthFailSPError`
    * for 401/403. The refusal is checked first so it can never count as an
-   * auth failure, which signs the user out after three strikes. Body is NOT
-   * retained on either error (would land in
+   * auth failure, which signs the user out after three strikes. Neither may a
+   * proxy's own 401/403 (#12732): every server version sends its reason as
+   * JSON `error`, so without one the answer isn't the server's. Body is NOT
+   * retained on any of these errors (would land in
    * `AdditionalLogErrorBase.additionalLog` and leak user content from a
    * malformed response).
    */
@@ -938,7 +951,13 @@ export class SuperSyncProvider
     }
     if (status === 401 || status === 403) {
       const { reason } = this._extractServerErrorDetails(body, status);
-      throw new AuthFailSPError(reason || `Authentication failed (HTTP ${status})`);
+      if (!reason) {
+        this._deps.logger.warn(
+          `${this._logLabel}: HTTP ${status} without the server's JSON error, not counted as a rejected sign-in`,
+        );
+        throw new WebPageResponseSPError();
+      }
+      throw new AuthFailSPError(reason);
     }
   }
 
@@ -1088,16 +1107,18 @@ export class SuperSyncProvider
       throw new NetworkUnavailableSPError();
     }
     // Our own thrown errors (`AuthFailSPError`, `ClientUpdateRequiredSPError`,
-    // `MissingCredentialsSPError`, `SuperSyncHttpStatusError` from the non-2xx
-    // branch) carry only scrubbed content and propagate unchanged. Foreign
-    // errors from the native HTTP executor (e.g. iOS TLS-cert errors like
-    // "Hostname mismatch for example.com") can embed the resolved hostname in
-    // `.message`. Replace those with a name-only surface; the logger
-    // above also records only error name/code metadata.
+    // `MissingCredentialsSPError`, `WebPageResponseSPError`,
+    // `SuperSyncHttpStatusError` from the non-2xx branch) carry only scrubbed
+    // content and propagate unchanged. Foreign errors from the native HTTP
+    // executor (e.g. iOS TLS-cert errors like "Hostname mismatch for
+    // example.com") can embed the resolved hostname in `.message`. Replace
+    // those with a name-only surface; the logger above also records only error
+    // name/code metadata.
     if (
       error instanceof AuthFailSPError ||
       error instanceof ClientUpdateRequiredSPError ||
       error instanceof MissingCredentialsSPError ||
+      error instanceof WebPageResponseSPError ||
       error instanceof SuperSyncHttpStatusError
     ) {
       throw error;
@@ -1119,6 +1140,7 @@ export class SuperSyncProvider
       error instanceof AuthFailSPError ||
       error instanceof ClientUpdateRequiredSPError ||
       error instanceof MissingCredentialsSPError ||
+      error instanceof WebPageResponseSPError ||
       error instanceof SuperSyncHttpStatusError
     ) {
       return false;
@@ -1269,7 +1291,11 @@ export class SuperSyncProvider
 
         // CRITICAL: Read response body BEFORE clearing timeout
         // The timeout must cover the entire response cycle including JSON parsing
-        const data = (await response.json()) as T;
+        const data = (await response.json().catch((error: unknown) => {
+          // Not JSON, so not the server's answer (#12732). An abort or a lost
+          // connection while reading the body stays what it is.
+          throw error instanceof SyntaxError ? new WebPageResponseSPError() : error;
+        })) as T;
         clearTimeout(timeoutId);
 
         const duration = Date.now() - startTime;
@@ -1414,6 +1440,10 @@ export class SuperSyncProvider
         );
       }
 
+      // The native executor parses JSON answers, so text is not the server's (#12732).
+      if (typeof response.data === 'string') {
+        throw new WebPageResponseSPError();
+      }
       return response.data as T;
     } catch (error) {
       this._handleNativeRequestError(error, path, startTime);

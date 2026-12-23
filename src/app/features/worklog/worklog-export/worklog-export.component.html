@@ -48,7 +48,9 @@
                   [matTooltip]="T.F.WORKLOG.EXPORT.EDIT_COL | translate"
                   matTooltipPosition="above"
                 >
-                  <mat-option><em>remove</em></mat-option>
+                  <mat-option
+                    ><em>{{ T.G.REMOVE | translate }}</em></mat-option
+                  >
                   @for (colOpt of colOpts; track colOpt) {
                     <mat-option [value]="colOpt.id">
                       {{ colOpt.title | translate }}

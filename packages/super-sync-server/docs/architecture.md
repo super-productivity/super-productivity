@@ -22,7 +22,7 @@ For the client and whole-system context, start with the
 - Upload conflicts are detected server-side and returned as rejections. The
   client resolves them by producing or applying subsequent operations.
 - All HTTP sync routes require bearer authentication. The WebSocket endpoint
-  verifies the same full-access, 365-day JWT from the `token` query parameter;
+  verifies the same full-access JWT from the `token` query parameter;
   it sends only lightweight “new operations available” notifications, while
   payloads still move over HTTP.
 

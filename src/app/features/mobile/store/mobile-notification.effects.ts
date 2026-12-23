@@ -54,6 +54,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { LS } from '../../../core/persistence/storage-keys.const';
 import { loadArmedIds, loadArmedTriggers, saveArmed } from '../armed-reminder-store';
 import { Task } from '../../tasks/task.model';
+import { T } from '../../../t.const';
 
 const DELAY_PERMISSIONS = 2000;
 const DELAY_SCHEDULE = 5000;
@@ -705,9 +706,7 @@ export class MobileNotificationEffects {
     // Fallback snackbar so the user gets feedback even when the native APIs throw.
     this._snackService.open({
       type: 'ERROR',
-      msg:
-        message ||
-        'Notification permission not granted. Please enable notifications in your device settings for reminders to work.',
+      msg: message || T.F.REMINDER.PERMISSION_MISSING,
     });
   }
 }

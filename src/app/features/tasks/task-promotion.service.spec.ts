@@ -70,16 +70,16 @@ describe('TaskPromotionService', () => {
 
   it('ignores the active tag while another tag starting with its id is open', () => {
     openList('red', '/tag/red-2/tasks');
-    expect(service.getPromotionTagIds(child)).toBeUndefined();
+    expect(service.getPromotionTagIds(child)).toEqual(['blue']);
   });
 
   it('adds the middle task’s tag only on that tag’s own list', () => {
     openList('red', '/tag/red/tasks');
     expect(service.getPromotionTagIds(child)).toEqual(['blue', 'red']);
     openList('red', '/boards/board-1');
-    expect(service.getPromotionTagIds(child)).toBeUndefined();
+    expect(service.getPromotionTagIds(child)).toEqual(['blue']);
     openList(TODAY_TAG.id, '/tag/TODAY/tasks');
-    expect(service.getPromotionTagIds(child)).toBeUndefined();
+    expect(service.getPromotionTagIds(child)).toEqual(['blue']);
   });
 
   it('promotes on a board after visiting Today without planning or the tag', async () => {

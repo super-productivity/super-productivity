@@ -13,7 +13,7 @@ const WS_PATH = '/api/sync/ws';
  * The app must open the SuperSync WebSocket with a short-lived ticket, never
  * with the account token: browsers can't set headers on a WebSocket, so the
  * credential is in the URL, and reverse proxies log URLs. The account token
- * is valid for a year; a ticket expires in seconds and works once (#10660,
+ * has no end date; a ticket expires in seconds and works once (#10660,
  * #8343). The server still accepts `?token=` from released clients, so only
  * this client-side check catches a regression back to it.
  */

@@ -21,7 +21,6 @@ import {
   turnOffAllSimpleCounterCounters,
   updateSimpleCounter,
   updateSimpleCounterOrder,
-  upsertSimpleCounter,
 } from './store/simple-counter.actions';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import {
@@ -369,9 +368,5 @@ export class SimpleCounterService implements OnDestroy {
       this.clearCountdownRemaining(id);
     }
     this._store$.dispatch(updateSimpleCounter({ simpleCounter: { id, changes } }));
-  }
-
-  upsertSimpleCounter(simpleCounter: SimpleCounter): void {
-    this._store$.dispatch(upsertSimpleCounter({ simpleCounter }));
   }
 }

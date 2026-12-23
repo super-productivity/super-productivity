@@ -52,7 +52,15 @@ export const mapScheduleDaysToScheduleEvents = (
 
         // NOTE since we only use getMinutes we also need to floor the minutes for timeLeftInHours
         const timeLeftInHours = Math.floor(timeLeft / 1000 / 60) / 60;
-        const rowSpan = Math.max(1, Math.round(timeLeftInHours * FH));
+
+        // Round the end, not the length: the next event starts there, and rounding
+        // both on their own can put its first row on top of this event.
+        const msIntoMinute = entry.start % 60000;
+        const minutesUntilEnd = Math.floor((msIntoMinute + timeLeft) / 60000);
+        // eslint-disable-next-line no-mixed-operators
+        const endHours = hoursToday + minutesUntilEnd / 60;
+        const endRow = Math.round(endHours * FH) + 1;
+        const rowSpan = Math.max(1, endRow - startRow);
 
         const eventIndex = eventsFlat.length;
         eventsFlat.push({

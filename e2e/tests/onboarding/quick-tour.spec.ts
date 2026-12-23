@@ -5,6 +5,7 @@ import {
   attachPageErrorCollector,
   installDevErrorDialogHandler,
 } from '../../utils/runtime-errors';
+import { touchPan } from '../../utils/touch-pan';
 import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 // Up to the inline icon, whose ligature name is part of the text content.
@@ -19,8 +20,8 @@ const openFreshApp = async (page: Page): Promise<void> => {
   await page.goto('/');
   // The + works before the data has loaded. A task added then misses Today
   // and the onboarding hints, which only start listening once loaded; the
-  // first tip shows that they are.
-  await expect(page.locator('onboarding-hint')).toContainText('to add your first task');
+  // first screen's button shows that they are.
+  await expect(page.getByRole('button', { name: 'Add your first task' })).toBeVisible();
 };
 
 const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
@@ -92,7 +93,7 @@ test.describe('Quick tour', () => {
     await expect(hint).toContainText('Make a project of your own');
     await expect(hint).toContainText('3 of 5');
 
-    // 3: the nav's + is hover-only; the tour reveals the one it points at.
+    // 3: the tour points at the nav's +.
     const addProjectBtn = page.locator('[data-nav-btn="add-project"]');
     await expect(addProjectBtn).toHaveClass(/onboarding-pulse/);
     await addProjectBtn.click();
@@ -292,8 +293,31 @@ test.describe('Quick tour', () => {
       const hint = page.locator('onboarding-hint');
       await expect(hint).toContainText('Swipe task left');
 
-      // Part 1 on phones often ends with the task done: no task steps follow.
-      await page.locator('task').first().locator('done-toggle').tap();
+      // Part 1 on phones often ends with the task done (swipe right): no task
+      // steps follow. On touch the box at the left starts tracking (#10122),
+      // so the swipe starts right of it.
+      // A raw CDP swipe has none of tap()'s actionability waits: wait until the
+      // chip has stopped sliding and the finger's start point hits the row.
+      const task = page.locator('task').first();
+      await expect(hint.locator('.hint-container')).not.toHaveClass(/is-sliding/);
+      await expect
+        .poll(() =>
+          task.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const dx = r.width * 0.3;
+            const dy = r.height / 2;
+            const hit = document.elementFromPoint(r.x + dx, r.y + dy);
+            return !!hit && el.contains(hit);
+          }),
+        )
+        .toBe(true);
+      const rowBox = await task.boundingBox();
+      if (!rowBox) throw new Error('task row has no bounding box');
+      const offsetX = rowBox.width * 0.3;
+      const halfHeight = rowBox.height / 2;
+      await touchPan(page, task, rowBox.width * 0.5, {
+        start: { x: rowBox.x + offsetX, y: rowBox.y + halfHeight },
+      });
       await expect(hint).toContainText('under ☰');
       // The chip slides after the done task; a tap mid-slide can miss (run 39889225439).
       await expect(hint.locator('.hint-container')).not.toHaveClass(/is-sliding/);
@@ -348,6 +372,44 @@ test.describe('Quick tour', () => {
       await expect(hint).toContainText('Swipe a task left for its menu');
       await expect(hint).toContainText('1 of 4');
       assertNoRuntimeBrowserErrors(runtimeErrors, 'quick tour phone');
+      await page.close();
+    });
+
+    test('re-anchors a resumed step once the bottom nav has slid in', async ({
+      isolatedContext,
+    }) => {
+      const page = await isolatedContext.newPage();
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'SUP_QUICK_TOUR_STATE',
+          JSON.stringify({ step: 'organize', taskId: null }),
+        );
+        // Stretch the entrance so the tip is placed mid-slide, as on slow CI.
+        document.addEventListener('DOMContentLoaded', () => {
+          const style = document.createElement('style');
+          style.textContent =
+            '.mobile-bottom-nav.entrance { animation-duration: 3s !important; }';
+          document.head.appendChild(style);
+        });
+      });
+      await page.goto('/');
+      const hint = page.locator('onboarding-hint');
+      await expect(hint).toContainText('Projects and tags live under ☰');
+
+      // AppComponent drops the entrance class after 1.5s, cutting the stretched
+      // slide short (animationcancel, no animationend); the tip must follow and
+      // sit clear above ☰, its pulse glow and the arrow included.
+      await expect(page.locator('.mobile-bottom-nav')).not.toHaveClass(/entrance/);
+      await expect
+        .poll(
+          async () => {
+            const btn = await page.locator('.tour-navMenuBtn').boundingBox();
+            const chip = await hint.locator('.hint-chip').boundingBox();
+            return btn && chip ? btn.y - (chip.y + chip.height) : -1;
+          },
+          { timeout: 6000 },
+        )
+        .toBeGreaterThanOrEqual(16);
       await page.close();
     });
   });

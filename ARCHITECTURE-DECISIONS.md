@@ -449,9 +449,10 @@ which says when not to bump but not what to do instead.
   safety against the clients actually writing today's data.
 - It cannot be reverted once any op carries the new version, and it hard-blocks
   every lagging post-v18.14.0 client on a frozen cursor.
-- The legacy fleet does not age out on its own: there is **no desktop
-  auto-updater** (the block in `electron/start-app.ts` is commented out) and the
-  update banner's dismissal is persisted. Any policy gated on "wait for the old
+- The legacy fleet does not age out on its own: only the Windows installer build
+  can update itself (`electron/self-update.ts`), only from the first release that
+  has it, and only when the user clicks "Update". Everything else is updated by
+  hand or by a store, and the update banner's dismissal is persisted. Any policy gated on "wait for the old
   fleet to shrink" is a permanent no in disguise.
 - Additive fields are safe by construction here: typia uses `createValidate`
   (excess properties are neither rejected nor stripped) and LWW patch application
@@ -484,7 +485,7 @@ a shipped precedent.
 
 - A change genuinely requires removing or renaming a synced field
 - `CURRENT_SCHEMA_VERSION` is raised (record what earned it)
-- A desktop auto-updater ships — it changes the fleet assumption this rests on
+- Desktop updates install without a click — it changes the fleet assumption this rests on
 
 ---
 
@@ -625,8 +626,11 @@ in selectors and the UI. `parentId` never points to a subtask.
   link; losing one of them costs only the place or the grouping. No reducer, action
   type, schema version or conflict path is new, and a released client stores the field
   and shows an ordinary subtask.
-- A link that no longer makes sense (target deleted, moved or itself nested) is ignored
-  on read. No cleanup op is needed, so none can race.
+- A link that no longer makes sense (target deleted or moved, or a cycle) is ignored on
+  read. No cleanup op is needed, so none can race.
+- Links may chain. A chain shows in the group of the level-2 task it ends at, so a release
+  that shows three levels keeps a deeper task from a later one in its group. This had to
+  be in the first release with nesting, because that release doesn't age out either.
 
 **Accepted costs**:
 
@@ -635,7 +639,9 @@ in selectors and the UI. `parentId` never points to a subtask.
   group one row at a time can empty that parent during a concurrent add or delete,
   leaving a hidden third level or different time totals across devices.
   Tracking the middle task tracks only that task.
-- Repeat templates and duplicates don't keep nesting.
+- Repeat templates don't keep nesting.
+- An ignored link stays stored. It counts again once its target is back among the
+  siblings, also at the end of a chain.
 
 **Implementation**:
 
@@ -645,7 +651,8 @@ in selectors and the UI. `parentId` never points to a subtask.
   the link on a new subtask. "Not nested" is `null` or an absent field.
 - **Display objects** that carry nested children never go into an action.
 
-**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md)
+**Documentation**: [plan and review log](docs/plans/2026-12-18-nested-tasks.md) (it
+still describes the first rule for chains, which showed them flat)
 
 **Key Files**:
 

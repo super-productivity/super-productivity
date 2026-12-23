@@ -314,49 +314,68 @@
                       }}
                     </button>
                   </div>
-                } @else {
-                  <div class="no-tasks-illu-wrapper empty-welcome">
-                    @if (isAllDone) {
-                      <!-- the night after the empty-Today sunrise; inline to follow the theme -->
-                      <svg
-                        class="welcome-illu"
-                        viewBox="0 26 200 68"
-                        width="200"
-                        height="68"
-                        aria-hidden="true"
-                        focusable="false"
-                      >
-                        <path
-                          class="moon"
-                          d="M98.8 32A18 18 0 1 0 117.1 55.6 15 15 0 0 1 98.8 32z"
-                        />
-                        <path
-                          class="stars"
-                          d="M68 40v8m-4-4h8M136 34v6m-3-3h6M146 54v4m-2-2h4"
-                        />
-                        <path
-                          class="horizon"
-                          d="M24 72h152"
-                        />
-                        <path
-                          class="reflection"
-                          d="M58 82h30m24 0h30"
-                        />
-                      </svg>
-                    }
-                    <h2>
-                      @if (isAllDone) {
-                        {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
-                      } @else if (isInbox()) {
-                        {{ T.WW.NO_INBOX_TASKS | translate }}
-                      } @else {
-                        {{ T.WW.NO_PLANNED_TASKS | translate }}
+                  @if (isAwaitingFirstTask()) {
+                    <div class="first-task-options">
+                      @if (addTaskShortcut(); as shortcut) {
+                        <span>
+                          {{ T.ONBOARDING.HINTS.OR_PRESS | translate }}
+                          <kbd>{{ shortcut }}</kbd>
+                        </span>
                       }
-                    </h2>
-                    @if (hint) {
-                      <p>{{ hint | translate }}</p>
-                    }
-                  </div>
+                      <button
+                        type="button"
+                        (click)="onboardingHintService.openImport()"
+                      >
+                        {{ T.ONBOARDING.HINTS.OR_IMPORT | translate }}
+                      </button>
+                    </div>
+                  }
+                } @else {
+                  <!-- "No tasks planned" would contradict the tasks listed below it. -->
+                  @if (isAllDone || !isTodayContinuedBelow()) {
+                    <div class="no-tasks-illu-wrapper empty-welcome">
+                      @if (isAllDone) {
+                        <!-- the night after the empty-Today sunrise; inline to follow the theme -->
+                        <svg
+                          class="welcome-illu"
+                          viewBox="0 26 200 68"
+                          width="200"
+                          height="68"
+                          aria-hidden="true"
+                          focusable="false"
+                        >
+                          <path
+                            class="moon"
+                            d="M98.8 32A18 18 0 1 0 117.1 55.6 15 15 0 0 1 98.8 32z"
+                          />
+                          <path
+                            class="stars"
+                            d="M68 40v8m-4-4h8M136 34v6m-3-3h6M146 54v4m-2-2h4"
+                          />
+                          <path
+                            class="horizon"
+                            d="M24 72h152"
+                          />
+                          <path
+                            class="reflection"
+                            d="M58 82h30m24 0h30"
+                          />
+                        </svg>
+                      }
+                      <h2>
+                        @if (isAllDone) {
+                          {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                        } @else if (isInbox()) {
+                          {{ T.WW.NO_INBOX_TASKS | translate }}
+                        } @else {
+                          {{ T.WW.NO_PLANNED_TASKS | translate }}
+                        }
+                      </h2>
+                      @if (hint) {
+                        <p>{{ hint | translate }}</p>
+                      }
+                    </div>
+                  }
 
                   @if (!overdueTasks().length) {
                     <div class="btn-wrapper">
@@ -387,13 +406,16 @@
           @if (customizedUndoneTasks(); as customized) {
             @if (customized.groups) {
               @for (group of customized.groups; track group.key) {
+                @let isCollapsed =
+                  customizerService.collapsedGroupIds().includes(group.key);
                 <collapsible
                   class="task-section"
-                  [title]="group.key | scheduledDateGroup: todayStr()"
-                  [isIconBefore]="true"
-                  [isExpanded]="
-                    !customizerService.collapsedGroupIds().includes(group.key)
+                  [title]="
+                    (group.title | scheduledDateGroup: todayStr()) +
+                    (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                   "
+                  [isIconBefore]="true"
+                  [isExpanded]="!isCollapsed"
                   (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                   [isGroup]="true"
                 >
@@ -403,7 +425,7 @@
                       @let groupAddLabel =
                         T.F.BOARDS.V.ADD_TASK_TO
                           | translate
-                            : { title: group.key | scheduledDateGroup: todayStr() };
+                            : { title: group.title | scheduledDateGroup: todayStr() };
                       <button
                         mat-icon-button
                         [attr.aria-label]="groupAddLabel"
@@ -617,13 +639,16 @@
                 <div>
                   @if (overdueGroups(); as groups) {
                     @for (group of groups; track group.key) {
+                      @let isCollapsed =
+                        customizerService.collapsedGroupIds().includes(group.key);
                       <collapsible
                         class="task-section"
-                        [title]="group.key | scheduledDateGroup: todayStr()"
-                        [isIconBefore]="true"
-                        [isExpanded]="
-                          !customizerService.collapsedGroupIds().includes(group.key)
+                        [title]="
+                          (group.title | scheduledDateGroup: todayStr()) +
+                          (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                         "
+                        [isIconBefore]="true"
+                        [isExpanded]="!isCollapsed"
                         (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                         [isGroup]="true"
                       >
@@ -671,13 +696,16 @@
               >
                 @if (laterTodayGroups(); as groups) {
                   @for (group of groups; track group.key) {
+                    @let isCollapsed =
+                      customizerService.collapsedGroupIds().includes(group.key);
                     <collapsible
                       class="task-section"
-                      [title]="group.key | scheduledDateGroup: todayStr()"
-                      [isIconBefore]="true"
-                      [isExpanded]="
-                        !customizerService.collapsedGroupIds().includes(group.key)
+                      [title]="
+                        (group.title | scheduledDateGroup: todayStr()) +
+                        (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                       "
+                      [isIconBefore]="true"
+                      [isExpanded]="!isCollapsed"
                       (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                       [isGroup]="true"
                     >
