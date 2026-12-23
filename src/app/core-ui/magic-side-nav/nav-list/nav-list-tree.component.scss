@@ -22,42 +22,16 @@
     min-width: 0;
   }
 
-  // Hide additional buttons by default on desktop
-  // Use opacity instead of display:none to keep element in layout flow
-  // This ensures getBoundingClientRect() returns correct values for mat-menu positioning (#5955)
-  // Not visibility:hidden either: that drops the buttons from the Tab order.
-  .additional-btns {
-    opacity: 0;
-    pointer-events: none;
-
-    @include touchPrimaryDevice() {
-      opacity: 1;
-      pointer-events: auto;
+  // With a mouse, a section shows its + (the last button) at rest. The others
+  // come with the pointer or keyboard focus. Faded, not hidden: the keyboard has
+  // to reach them, and the section menu opens at its button (#5955).
+  @media (hover: hover) {
+    @include mousePrimaryDevice {
+      &:not(:hover, :has(:focus-visible))
+        .additional-btn:not(:last-child, [aria-expanded='true']) {
+        opacity: 0;
+      }
     }
-  }
-
-  // Show additional buttons on hover or keyboard focus (desktop), and while
-  // the section menu is open so it stays anchored to a visible button.
-  // :focus-visible rather than :focus-within, so a mouse click on the header
-  // doesn't leave them showing.
-  @include hoverWithPointer {
-    .additional-btns {
-      opacity: 1;
-      pointer-events: auto;
-    }
-  }
-
-  &:has(:focus-visible) .additional-btns,
-  .additional-btns:has([aria-expanded='true']) {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  // The quick tour points at a + without a hover to reveal it. A button can't
-  // undo its group's opacity, so the whole group shows.
-  .additional-btns:has(.onboarding-pulse) {
-    opacity: 1;
-    pointer-events: auto;
   }
 
   // Folder header drop zone styling
@@ -73,15 +47,6 @@
       padding: var(--s-quarter);
       margin: -2px;
     }
-  }
-}
-
-// Always show buttons on mobile/touch devices
-@media (hover: none) {
-  .additional-btns {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
   }
 }
 

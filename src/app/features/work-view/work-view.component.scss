@@ -303,6 +303,47 @@ finish-day-btn,
   }
 }
 
+// Quiet on purpose: adding a task stays the first screen's one call to action.
+.first-task-options {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: var(--s);
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+
+  kbd {
+    padding: 1px var(--s-half);
+    font-size: 11px;
+    font-family: inherit;
+    background: rgba(var(--ink-on-channel), 0.08);
+    border: 1px solid rgba(var(--ink-on-channel), var(--border-alpha));
+    border-radius: 3px;
+  }
+
+  button {
+    // 24px tap height (WCAG 2.5.8)
+    padding: 5px 0;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--ink-on-channel), 0.35);
+    text-underline-offset: 2px;
+    background: none;
+    border: none;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text-color);
+    }
+
+    &:focus-visible {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      outline-offset: var(--focus-ring-offset);
+    }
+  }
+}
+
 .empty-welcome {
   padding: var(--s7) var(--s2) 0;
   text-wrap: balance;
@@ -384,31 +425,6 @@ finish-day-btn,
 
   @media (max-height: 520px) {
     > .welcome-illu {
-      display: none;
-    }
-  }
-}
-
-// Keep the action clear of the onboarding tip above the phone navigation.
-@media (width < $layout-xs) and (height < $layout-xs) {
-  .work-view-header:empty:has(+ .task-list-wrapper .empty-welcome) {
-    min-height: 0;
-  }
-
-  .empty-welcome {
-    padding-top: 0;
-  }
-}
-
-@media (width < $layout-xs) and (height <= $layout-xxs) {
-  .no-tasks-illu-wrapper.empty-welcome {
-    margin-bottom: var(--s);
-
-    h2 {
-      margin-top: 0;
-    }
-
-    p {
       display: none;
     }
   }

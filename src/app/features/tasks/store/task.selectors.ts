@@ -718,7 +718,7 @@ export const selectLaterTodayStructure = createSelector(
         snap.parentId === currentTaskId ||
         snap.id === trackedMiddleId ||
         (isTrackedSubTaskListed &&
-          snap.nestedUnderId === currentTaskId &&
+          !!snap.nestedUnderId &&
           getNestTarget(snap, snapById) === currentTaskId));
 
     // Helper to check if task is scheduled for later today

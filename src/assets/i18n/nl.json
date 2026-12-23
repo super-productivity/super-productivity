@@ -45,6 +45,7 @@
     "NO_TASKS": "Je backlog is leeg. Voeg hier taken toe om ze later te plannen."
   },
   "BN": {
+    "MENU": "Menu",
     "SHOW_ISSUE_PANEL": "Issueprovider-paneel",
     "SHOW_NOTES": "Projectnotities",
     "SHOW_SCHEDULE": "Agenda",
@@ -97,7 +98,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Optioneel: tips om te beginnen",
-      "NOTES": "Niets hier is verplicht. Verwijder deze taak wanneer je wilt.\n\n- **Vandaag en Postvak IN**: Vandaag toont wat voor vandaag gepland staat. Taken zonder eigen project blijven in Postvak IN. Een taak kan in beide lijsten staan.\n- **Projecten**: groepeer taken per onderwerp met de **+** naast **Projecten** in de zijbalk.\n- **Synchronisatie**: houd je gegevens op meerdere apparaten bij via **Instellingen → Synchronisatie en back-up**.\n- **Kom je van Todoist of TickTick?** Importeer je taken via **Instellingen → Synchronisatie en back-up → Importeren / exporteren**.\n- **Rondleidingen**: **Help → Snelle rondleiding** in het zijbalkmenu loopt met je eigen taak de basis door, en **Help → Uitleg** toont stap voor stap de korte syntaxis en toetsenbordnavigatie. Sluit een rondleiding wanneer je wilt.\n- **Maak het van jou**: kies een thema of donkere modus en zet functies zoals weergaven, agenda, gewoonten, focusmodus of integraties aan of uit via **Instellingen → Algemeen**. Plugins voegen nog meer toe."
+      "NOTES": "Niets hier is verplicht. Verwijder deze taak wanneer je wilt.\n\n- **Vandaag en Postvak IN**: Vandaag toont wat voor vandaag gepland staat. Taken zonder eigen project blijven in Postvak IN. Een taak kan in beide lijsten staan.\n- **Projecten**: groepeer taken per onderwerp met de **+** naast **Projecten** in de zijbalk.\n- **Synchronisatie**: houd je gegevens op meerdere apparaten bij via **Instellingen → Synchronisatie en back-up**.\n- **Kom je van Todoist, TickTick of Microsoft To Do?** Importeer je taken via **Instellingen → Synchronisatie en back-up → Importeren / exporteren**.\n- **Rondleidingen**: **Help → Snelle rondleiding** in het zijbalkmenu loopt met je eigen taak de basis door, en **Help → Uitleg** toont stap voor stap de korte syntaxis en toetsenbordnavigatie. Sluit een rondleiding wanneer je wilt.\n- **Maak het van jou**: kies een thema of donkere modus en zet functies zoals weergaven, agenda, gewoonten, focusmodus of integraties aan of uit via **Instellingen → Algemeen**. Plugins voegen nog meer toe."
     }
   },
   "F": {
@@ -1748,14 +1749,20 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Weer toevoegen",
         "ADD_EXISTING_TASK": "Bestaande taak \"{{taskTitle}}\" toevoegen",
+        "ADDS_TO_BOTTOM": "Komt onderaan de lijst",
+        "ADDS_TO_TOP": "Komt bovenaan de lijst",
         "CREATE_NEW_TAGS": "Nieuwe labels aanmaken",
         "DEADLINE_BUTTON": "Deadline",
         "DUE_BUTTON": "Plannen",
         "ESTIMATE_BUTTON": "Schatting",
         "HIDDEN_BY_VIEW": "Verborgen door deze weergave",
+        "NEW_TAG": "Nieuw label ‘{{title}}’",
         "NO_SEARCH_MATCHES": "Geen overeenkomende taken of issues",
         "NOTE_PLACEHOLDER": "Notitie toevoegen… (Ctrl+Enter om taak toe te voegen)",
-        "PLACEHOLDER_CREATE": "Een taaktitel #label @16:00 t25m",
+        "OR_TYPE": "of typ gewoon",
+        "OTHER_DAY": "Andere dag",
+        "OTHER_TIME": "Andere tijd",
+        "PLACEHOLDER_CREATE": "Bel Anna #familie @15:00 t15m",
         "PLACEHOLDER_SEARCH": "Bestaande taak of issues toevoegen...",
         "REPEAT_BUTTON": "Herhalen",
         "SEARCH_INFO": "Zoek issues en bestaande taken om ze hier toe te voegen",
@@ -1772,6 +1779,7 @@
         "TOOLTIP_CLEAR_DATE": "Datum wissen",
         "TOOLTIP_CLEAR_DEADLINE": "Deadline wissen",
         "TOOLTIP_CLEAR_ESTIMATE": "Schatting wissen",
+        "TOOLTIP_CLEAR_PRIORITY": "Prioriteit wissen",
         "TOOLTIP_CLEAR_REPEAT": "Herhalingsinstelling wissen",
         "TOOLTIP_CLEAR_TAGS": "Labels wissen",
         "TOOLTIP_DISABLE_SEARCH": "Zoeken naar issues uitschakelen (Ctrl+1)",
@@ -2486,6 +2494,8 @@
       "WARNING_TITLE": "Waarschuwing"
     },
     "EXPORT_DATA": "Gegevens exporteren",
+    "GROUP_BACKUP_RESTORE": "Back-up en herstel",
+    "GROUP_FROM_OTHER_APP": "Overstappen van een andere app",
     "IMPORT_FROM_FILE": "Importeren uit bestand",
     "IMPORT_FROM_TICKTICK": "Importeren uit TickTick",
     "IMPORT_FROM_TODOIST": "Importeren uit Todoist",
@@ -2564,7 +2574,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Weergaven",
-      "BOARDS_HINT": "Opgeslagen weergaven in het zijmenu. Deze tonen taken uit alle projecten op label, project, vervaldatum of voltooiingsstatus, in een of meer kolommen, zoals een Kanban-bord.",
+      "BOARDS_HINT": "Opgeslagen weergaven in het zijmenu. Deze tonen taken uit alle projecten op label, project, vervaldatum of voltooiingsstatus, in een of meer kolommen, zoals een Kanban-bord of een Eisenhower-matrix.",
       "DONATE_PAGE": "Donatiepagina",
       "DONATE_PAGE_HINT": "Toont een menu-item met manieren om de ontwikkeling van de app te steunen.",
       "EXTEND_WITH_PLUGINS": "Ontdek meer functies in Plugins",
@@ -2574,7 +2584,7 @@
       "FOCUS_MODE_HINT": "Een schermvullende weergave om aan één taak tegelijk te werken, met een Pomodoro-, Flowtime- of afteltimer.",
       "HABITS": "Gewoonten",
       "HABITS_HINT": "Houd terugkerende gewoonten zoals sporten of lezen bij met eenvoudige dagelijkse check-ins.",
-      "HELP": "Schakel uit wat je niet gebruikt om de app simpel te houden. Een functie uitschakelen verbergt hem en stopt wat hij doet; je gegevens blijven bewaard.",
+      "HELP": "Schakel in wat je nodig hebt en laat de rest uit om de app simpel te houden. Een functie uitschakelen verbergt hem en stopt wat hij doet; je gegevens blijven bewaard.",
       "ISSUES_PANEL": "Issues-paneel",
       "ISSUES_PANEL_HINT": "Een zijpaneel om issues te zoeken en te importeren uit gekoppelde integraties zoals GitHub, Jira of GitLab.",
       "PLANNER": "Planner",
@@ -3094,6 +3104,7 @@
     "EML_TOO_LARGE": "Dat e-mailbestand is te groot om te importeren.",
     "ENTER_FOCUS_MODE": "Focusmodus openen",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" uitgeschakeld. Opnieuw inschakelen in de instellingen voor App-functies.",
+    "FEATURE_OFF_SNACK": "{{featureName}} staat uit.",
     "GO_TO_TASK_LIST": "Naar takenlijst",
     "HABITS": "Gewoonten",
     "HELP": "Help",
@@ -3129,6 +3140,7 @@
     "SETTINGS": "Instellingen",
     "SHARE_TASK_LIST_MARKDOWN": "Takenlijst delen",
     "SHOW_TRACKED_TASK": "Bijgehouden taak tonen",
+    "SWITCH_FEATURE_ON": "Inschakelen",
     "SIDE_PANEL_MENU": "Zijpaneelmenu",
     "SYNC_STATE": {
       "ERROR": "Synchronisatieprobleem — klik om opnieuw te proberen",
@@ -3146,7 +3158,8 @@
     "TOGGLE_TRACK_TIME": "Tijdregistratie starten/stoppen",
     "TRIGGER_SYNC": "Synchroniseren!",
     "UNPLAN_ALL_TASKS": "Planning van alle taken verwijderen",
-    "ARCHIVED_PROJECTS": "Gearchiveerde projecten"
+    "ARCHIVED_PROJECTS": "Gearchiveerde projecten",
+    "APPEARANCE": "Uiterlijk"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Wil je een back-up van je oude gegevens downloaden (te gebruiken met oudere versies van Super Productivity)?",
@@ -3180,6 +3193,7 @@
       "NO_THANKS": "Nee, bedankt",
       "SHOW_ME_MORE": "Meer laten zien ›",
       "TASK_SWIPE_LEFT_TOUCH": "Veeg de taak naar links voor meer acties",
+      "OR_IMPORT": "of importeer uit een andere app",
       "OR_PRESS": "of druk op",
       "SKIP_ARIA": "Hint sluiten"
     },
@@ -3201,7 +3215,7 @@
       "DONE": "Klaar",
       "INTRO": "Voorlopig uitgeschakeld om het rustig te houden:",
       "OPEN_SETTINGS": "Instellingen openen ›",
-      "SYNC": "Je gegevens blijven op dit apparaat. Synchronisatie, back-ups en importeren uit Todoist of TickTick vind je onder Instellingen.",
+      "SYNC": "Je gegevens blijven op dit apparaat. Synchronisatie, back-ups en importeren uit Todoist, TickTick of Microsoft To Do vind je onder Instellingen.",
       "TITLE": "Meer nodig?"
     }
   },
@@ -3614,6 +3628,7 @@
     "E_REQUIRED": "Dit veld is verplicht"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Voeg je eerste taak toe",
     "ADD_MORE": "Meer toevoegen",
     "ADD_SECTION_TITLE": "Sectie toevoegen",
     "SECTION_OPTIONS": "Sectie-opties",
@@ -3622,6 +3637,9 @@
     "EMPTY_HINT_INBOX": "Taken zonder project komen meestal hier terecht. Verplaats ze naar een project zodra je weet waar ze horen.",
     "EMPTY_HINT_PROJECT": "Taken die je hier toevoegt, horen bij dit project.",
     "EMPTY_HINT_TAG": "Taken met dit label verschijnen hier. Taken die je hier toevoegt, krijgen dit label automatisch.",
+    "EMPTY_PROJECT_TITLE": "Wat is de eerste stap?",
+    "EMPTY_TODAY_HINT": "Begin met één ding. Je kunt later altijd meer toevoegen.",
+    "EMPTY_TODAY_TITLE": "Wat wil je vandaag gedaan krijgen?",
     "EMPTY_HINT_TODAY": "Vandaag toont wat je voor vandaag hebt gepland. Voeg hier een taak toe, of plan er een vanuit je Postvak IN of de Planner.",
     "ESTIMATE_REMAINING": "Resterende schatting:",
     "FINISH_DAY": "Dag afsluiten",
@@ -3629,6 +3647,7 @@
     "LATER_TODAY": "Later vandaag",
     "MOVE_DONE_TO_ARCHIVE": "Voltooide taken naar archief verplaatsen",
     "NO_DONE_TASKS": "Er zijn momenteel geen voltooide taken",
+    "NO_INBOX_TASKS": "Je Postvak IN is leeg",
     "NO_PLANNED_TASK_ALL_DONE": "Alle taken voltooid",
     "NO_PLANNED_TASKS": "Geen geplande taken",
     "NO_TASKS_IN_MAIN_LIST": "Alle taken zijn georganiseerd in secties",

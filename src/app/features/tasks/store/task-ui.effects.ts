@@ -43,7 +43,6 @@ import { INBOX_PROJECT } from '../../project/project.const';
 import { Router } from '@angular/router';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
-import { LS } from '../../../core/persistence/storage-keys.const';
 import { skipWhileApplyingRemoteOps } from '../../../util/skip-during-sync.operator';
 import { DateService } from '../../../core/date/date.service';
 import { isBlankTask } from '../util/is-blank-task';
@@ -78,7 +77,8 @@ export class TaskUiEffects {
       this._actions$.pipe(
         ofType(TaskSharedActions.addTask),
         // Skip the created snack for accidentally created tasks with no title
-        filter(({ task }) => !!task.title.trim()),
+        // and for the example tasks of a new install
+        filter(({ task, isExampleTask }) => !!task.title.trim() && !isExampleTask),
         withLatestFrom(this._workContextService.mainListTaskIds$),
         switchMap(([{ task }, activeContextTaskIds]) => {
           if (task.projectId) {
@@ -101,10 +101,7 @@ export class TaskUiEffects {
         tap(({ project, task, activeContextTaskIds }) => {
           const isTaskVisibleOnCurrentPage = activeContextTaskIds.includes(task.id);
 
-          if (
-            isTaskVisibleOnCurrentPage ||
-            !localStorage.getItem(LS.ONBOARDING_HINTS_DONE)
-          ) {
+          if (isTaskVisibleOnCurrentPage) {
             return;
           }
 

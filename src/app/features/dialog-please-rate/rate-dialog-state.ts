@@ -101,7 +101,11 @@ export const shouldShowRateDialog = (
   state: RateDialogState,
   currentAppStarts: number,
   msSinceLastCriticalError: number,
+  channel: DistChannel = detectChannel(),
 ): boolean => {
+  // Apple disallows custom review prompts (App Review Guideline 5.6.1) and
+  // Electron can't open the native one, so the Mac App Store build never asks.
+  if (channel === 'mac-store') return false;
   if (state.permanentOptOut) return false;
   // Recent crash or data damage → delay (not cancel). Caller passes Infinity
   // when none; see getMsSinceLastCriticalError in util/critical-error-signal.
@@ -188,7 +192,6 @@ export const getPrimaryCta = (channel: DistChannel = detectChannel()): PrimaryCt
     case 'android-play':
       return { labelKey: 'F.D_RATE.BTN_RATE_PLAY_STORE', url: PLAY_STORE_URL };
     case 'ios':
-    case 'mac-store':
       return { labelKey: 'F.D_RATE.BTN_RATE_APP_STORE', url: APP_STORE_URL };
     case 'win-store':
       return { labelKey: 'F.D_RATE.BTN_RATE_MICROSOFT_STORE', url: MS_STORE_REVIEW_URL };

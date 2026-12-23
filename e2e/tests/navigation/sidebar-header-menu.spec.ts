@@ -71,7 +71,7 @@ test.describe('Sidebar header menu', () => {
       const icons = sectionTree(page, label).locator(
         '.g-multi-btn-wrapper .additional-btns mat-icon',
       );
-      await expect(icons).toHaveText(['add', 'more_vert']);
+      await expect(icons).toHaveText(['more_vert', 'add']);
     }
   });
 
@@ -141,7 +141,6 @@ test.describe('Sidebar header menu', () => {
       hasText: testPrefix,
     });
     const header = tree.locator('.g-multi-btn-wrapper nav-item button').first();
-    const headerBtns = tree.locator('.g-multi-btn-wrapper .additional-btns');
 
     // Keep the pointer off the sidebar so hover can't reveal the header buttons.
     const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
@@ -153,17 +152,16 @@ test.describe('Sidebar header menu', () => {
     await page.keyboard.press('Tab');
     await expect(header).toBeFocused();
 
-    // add tag → more
-    await page.keyboard.press('Tab');
+    // The more button comes right after the header, before add tag.
     await page.keyboard.press('Tab');
     await expect(moreBtn(tree)).toBeFocused();
-    await expect(headerBtns).toHaveCSS('opacity', '1');
+    await expect(moreBtn(tree)).toHaveCSS('opacity', '1');
 
     // Opening the menu moves focus to its first entry, "Create tag folder";
     // the more button stays visible while the menu is open.
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menuitem', { name: 'Create tag folder' })).toBeFocused();
-    await expect(headerBtns).toHaveCSS('opacity', '1');
+    await expect(moreBtn(tree)).toHaveCSS('opacity', '1');
 
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('menuitem', { name: 'Sort tags A–Z' })).toBeFocused();

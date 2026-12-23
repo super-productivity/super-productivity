@@ -12,6 +12,18 @@
 
   @if (showLabels()) {
     <div class="additional-btns">
+      @if (item().contextMenuItems) {
+        <button
+          #moreBtn
+          class="additional-btn"
+          mat-icon-button
+          [matTooltip]="T.G.MORE_ACTIONS | translate"
+          [attr.aria-label]="T.G.MORE_ACTIONS | translate"
+          [matMenuTriggerFor]="moreMenu"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+      }
       @for (btn of item().additionalButtons; track btn.id) {
         @if (!btn.hidden) {
           <button
@@ -25,18 +37,6 @@
             <mat-icon>{{ btn.icon }}</mat-icon>
           </button>
         }
-      }
-      @if (item().contextMenuItems) {
-        <button
-          #moreBtn
-          class="additional-btn"
-          mat-icon-button
-          [matTooltip]="T.G.MORE_ACTIONS | translate"
-          [attr.aria-label]="T.G.MORE_ACTIONS | translate"
-          [matMenuTriggerFor]="moreMenu"
-        >
-          <mat-icon>more_vert</mat-icon>
-        </button>
       }
     </div>
   }

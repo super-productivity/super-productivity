@@ -79,6 +79,22 @@ const recordDownloadPositions = (page: Page): number[] => {
   return positions;
 };
 
+/** A fresh token for the account, as a new sign-in issues one. */
+const fetchNewToken = async (token: string): Promise<string> => {
+  const response = await fetch(`${SUPERSYNC_BASE_URL}/api/replace-token`, {
+    method: 'POST',
+    headers: new Headers([
+      ['Authorization', `Bearer ${token}`],
+      ['Content-Type', 'application/json'],
+    ]),
+    body: '{}',
+  });
+  if (!response.ok) {
+    throw new Error(`replace-token failed: ${response.status} ${await response.text()}`);
+  }
+  return ((await response.json()) as { token: string }).token;
+};
+
 /** Leaves the position only under the key that released versions (<= v20.4) use. */
 const storePositionLikeReleasedVersion = (page: Page, token: string): Promise<number> =>
   page.evaluate(
@@ -128,7 +144,7 @@ const sortedTitles = async (
   testRunId: string,
 ): Promise<string[]> =>
   (await getStoreTaskTitles(client.page))
-    .map((title) => title.replace(new RegExp(`^[AB]-${testRunId}-`), ''))
+    .map((title) => title.replace(new RegExp(`^[ABC]-${testRunId}-`), ''))
     .sort();
 
 test.describe('@supersync New token for the same account (#12689)', () => {
@@ -223,4 +239,55 @@ test.describe('@supersync New token for the same account (#12689)', () => {
       }
     });
   }
+
+  // The position is only valid while the device holds that account's data.
+  test('device asks again after syncing with another account in between', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240000);
+    const appUrl = baseURL || 'http://localhost:4242';
+    let clientA: SimulatedE2EClient | null = null;
+    let clientB: SimulatedE2EClient | null = null;
+    let clientC: SimulatedE2EClient | null = null;
+
+    try {
+      const userX = await createTestUser(`${testRunId}-x`);
+      const userY = await createTestUser(`${testRunId}-y`);
+      const taskX = `OnX-${testRunId}`;
+      const taskY = `OnY-${testRunId}`;
+
+      // 1. A writes X's full import and C writes Y's. The server leaves out a
+      //    device's own import, so B may write neither.
+      clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
+      await clientA.sync.setupSuperSync(getSuperSyncConfig(userX));
+      await clientA.workView.addTask(taskX);
+      await clientA.sync.syncAndWait();
+      clientC = await createSimulatedClient(browser, appUrl, 'C', testRunId);
+      await clientC.sync.setupSuperSync(getSuperSyncConfig(userY));
+      await clientC.workView.addTask(taskY);
+      await clientC.sync.syncAndWait();
+
+      // 2. B syncs with X, then takes the data that Y already has.
+      clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);
+      await clientB.sync.setupSuperSync(getSuperSyncConfig(userX));
+      await waitForTask(clientB.page, taskX);
+      await clientB.sync.setupSuperSync(getSuperSyncConfig(userY));
+      await clientB.sync.syncAndWait();
+      expect(await sortedTitles(clientB, testRunId)).toEqual([taskY]);
+
+      // 3. B signs in to X again and is asked, instead of silently keeping Y's
+      //    data while signed in to X.
+      await enterNewToken(clientB, await fetchNewToken(userX.token));
+      await expect(clientB.sync.syncImportConflictDialog).toBeVisible();
+      await clientB.sync.chooseSyncImportUseRemote();
+      await clientB.sync.syncAndWait();
+      expect(await sortedTitles(clientB, testRunId)).toEqual([taskX]);
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (clientB) await closeClient(clientB);
+      if (clientC) await closeClient(clientC);
+    }
+  });
 });

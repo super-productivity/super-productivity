@@ -5640,12 +5640,11 @@ describe('FileBasedSyncAdapterService', () => {
       expect(lastSeen.get('Dropbox')).toBeUndefined();
     });
 
-    it('(i) snapshot upload refreshes the OPS .bak (not the ref-validated state .bak) before the primary', async () => {
+    it('(i) snapshot upload refreshes the OPS .bak before the primary and the state .bak after it', async () => {
       // Rotation-safe replace: sync-ops.json.bak feeds UNVALIDATED recovery, so
       // a pre-snapshot (possibly rotated-key) copy must not survive a snapshot
-      // upload. sync-state.json.bak is deliberately NOT refreshed — its adoption
-      // is ref-validated (EQUAL clock vs snapshotRef), so a stale copy is inert,
-      // and it must keep serving the compaction crash window it was made for.
+      // upload. sync-state.json.bak serves the compaction crash window until the
+      // new ops file is committed, but must not stay readable afterwards (#12729).
       routeDownloads({});
 
       await adapter.uploadSnapshot(
@@ -5668,9 +5667,147 @@ describe('FileBasedSyncAdapterService', () => {
       const argAt = (i: number): string =>
         mockProvider.uploadFile.calls.allArgs()[i][1] as string;
       expect(argAt(oBak)).toBe(argAt(oMain));
-      // State .bak untouched.
-      expect(paths).not.toContain(C.STATE_BACKUP_FILE);
-      expect(paths).toContain(C.STATE_FILE);
+      const sBak = paths.indexOf(C.STATE_BACKUP_FILE);
+      expect(sBak).toBeGreaterThan(oMain);
+      expect(argAt(sBak)).toBe(argAt(paths.indexOf(C.STATE_FILE)));
+    });
+
+    describe('snapshot upload removes the superseded immutable snapshot (#12729)', () => {
+      const OLD_SNAPSHOT = 'sync-state__4__0123456789abcdef.json';
+
+      const opsFileNaming = (file: string): FileBasedOpsFile =>
+        makeOpsFile({
+          snapshotRef: { syncVersion: 4, vectorClock: { client1: 4 }, file },
+        });
+
+      const encryptWith = (key: string, data: unknown): Promise<string> =>
+        encryptionHandler.compressAndEncryptData(
+          encryptedCfg,
+          key,
+          data,
+          C.SPLIT_FILE_VERSION,
+        );
+
+      const storePassword = (encryptKey: string | undefined): void => {
+        mockProvider.privateCfg = {
+          load: async () => ({ encryptKey }),
+        } as unknown as typeof mockProvider.privateCfg;
+      };
+
+      /** Runs a snapshot upload and returns the removals, with writes in order. */
+      const replaceRemote = async (
+        newPassword: string | undefined,
+      ): Promise<{ steps: string[]; removed: string[] }> => {
+        const steps: string[] = [];
+        mockProvider.uploadFile.and.callFake(async (path: string) => {
+          steps.push(`write ${path}`);
+          return { rev: `${path}-newrev` };
+        });
+        mockProvider.removeFile.and.callFake(async (path: string) => {
+          steps.push(`remove ${path}`);
+        });
+        const subject = service.createAdapter(
+          mockProvider,
+          { isEncrypt: !!newPassword, isCompress: false },
+          newPassword,
+        );
+        const result = await subject.uploadSnapshot(
+          {},
+          'client1',
+          'recovery',
+          { client1: 5 },
+          1,
+          !!newPassword,
+          'op-id',
+        );
+        expect(result.accepted).toBe(true);
+        return {
+          steps,
+          removed: mockProvider.removeFile.calls.allArgs().map(([path]) => path),
+        };
+      };
+
+      it('when encryption is turned on, after the new ops file is committed', async () => {
+        storePassword(undefined);
+        routeDownloads({ [C.OPS_FILE]: addPrefix(opsFileNaming(OLD_SNAPSHOT), 3) });
+
+        const { steps, removed } = await replaceRemote('new-password');
+
+        expect(removed).toEqual([OLD_SNAPSHOT]);
+        expect(steps.indexOf(`remove ${OLD_SNAPSHOT}`)).toBeGreaterThan(
+          steps.indexOf(`write ${C.OPS_FILE}`),
+        );
+      });
+
+      for (const [action, newPassword] of [
+        ['changed', 'new-password'],
+        ['removed', undefined],
+      ] as const) {
+        it(`when the password is ${action}, reading the name with the stored one`, async () => {
+          storePassword('old-password');
+          routeDownloads({
+            [C.OPS_FILE]: await encryptWith('old-password', opsFileNaming(OLD_SNAPSHOT)),
+          });
+
+          expect((await replaceRemote(newPassword)).removed).toEqual([OLD_SNAPSHOT]);
+        });
+      }
+
+      it('takes the name from the backup when the ops file is damaged', async () => {
+        storePassword(undefined);
+        routeDownloads({
+          [C.OPS_FILE]: 'pf_3__{"version":3,"snaps',
+          [C.OPS_BACKUP_FILE]: addPrefix(opsFileNaming(OLD_SNAPSHOT), 3),
+        });
+
+        expect((await replaceRemote(undefined)).removed).toEqual([OLD_SNAPSHOT]);
+      });
+
+      it('still replaces the remote when neither copy can be read', async () => {
+        storePassword('wrong-password');
+        const unreadable = await encryptWith(
+          'lost-password',
+          opsFileNaming(OLD_SNAPSHOT),
+        );
+        routeDownloads({ [C.OPS_FILE]: unreadable, [C.OPS_BACKUP_FILE]: unreadable });
+
+        const { steps, removed } = await replaceRemote('new-password');
+
+        expect(removed).toEqual([]);
+        expect(steps).toContain(`write ${C.OPS_FILE}`);
+      });
+
+      it('still succeeds when the old snapshot cannot be deleted', async () => {
+        storePassword(undefined);
+        routeDownloads({ [C.OPS_FILE]: addPrefix(opsFileNaming(OLD_SNAPSHOT), 3) });
+        mockProvider.removeFile.and.rejectWith(new Error('server error'));
+
+        const result = await adapter.uploadSnapshot(
+          {},
+          'client1',
+          'recovery',
+          { client1: 5 },
+          1,
+          false,
+          'op-id',
+        );
+
+        expect(result.accepted).toBe(true);
+        expect(mockProvider.removeFile).toHaveBeenCalledOnceWith(OLD_SNAPSHOT);
+      });
+
+      for (const file of [
+        'sync-ops.json',
+        '../sync-state__1__ab.json',
+        'sync-state__1__../../notes.json',
+      ]) {
+        it(`never removes a file that is not a snapshot (${file})`, async () => {
+          storePassword(undefined);
+          routeDownloads({ [C.OPS_FILE]: addPrefix(opsFileNaming(file), 3) });
+
+          expect((await replaceRemote('new-password')).removed).toEqual([]);
+        });
+      }
     });
 
     it('(i) deleteAllData removes the split files (BEFORE the tombstone) and their .baks', async () => {

@@ -327,6 +327,16 @@ describe('AddTaskBarStateService', () => {
 
       expect(service.inputTxt()).toBe(inputText);
     });
+
+    it('should save the draft at once, even if the bar closes before effects run', () => {
+      service.updateInputTxt('charlie');
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('charlie');
+
+      service.updateInputTxt('');
+
+      // no flush: the closing bar destroys the effect first
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('');
+    });
   });
 
   describe('clearTags', () => {
@@ -420,6 +430,20 @@ describe('AddTaskBarStateService', () => {
       expect(service.state().date).toEqual(getDbDateStr(testDate));
       expect(service.state().time).toBe('10:30');
       expect(service.state().estimate).toBe(testEstimate);
+    });
+
+    it('should clear the saved draft even if the bar closes before effects run', () => {
+      service.updateInputTxt('Buy milk');
+      service.noteTxt.set('2 bottles');
+      TestBed.flushEffects();
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('Buy milk');
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_NOTE)).toBe('2 bottles');
+
+      service.resetAfterAdd();
+
+      // no flush: the closing bar destroys the effects first
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_TXT)).toBe('');
+      expect(sessionStorage.getItem(SS.ADD_TASK_BAR_NOTE)).toBe('');
     });
   });
 

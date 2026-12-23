@@ -992,6 +992,7 @@ describe('DialogSyncCfgComponent', () => {
       accessToken: 'at',
       refreshToken: 'rt',
       tokenExpiresAt: 1,
+      accountId: 'acc',
     };
     let setComplete: jasmine.Spy;
 
@@ -1037,8 +1038,20 @@ describe('DialogSyncCfgComponent', () => {
 
       await component.save();
 
-      expect(setComplete).toHaveBeenCalled();
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ accountId: 'acc' }),
+      );
       expect(mockProviderManager.notifyProviderTargetChanged).not.toHaveBeenCalled();
+    });
+
+    it('drops the account with the tokens when the app registration changes', async () => {
+      arrangeOneDrive({ ...storedCfg, clientId: 'other' });
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ refreshToken: '', accountId: undefined }),
+      );
     });
   });
 

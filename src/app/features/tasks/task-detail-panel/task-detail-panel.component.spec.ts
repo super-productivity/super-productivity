@@ -1448,7 +1448,7 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
   });
 
-  it('shows no subtask section where a link chain makes nesting impossible', () => {
+  it('shows no subtask section where a link cycle makes nesting impossible', () => {
     // Such a task shows flat, so it has no target, but can't hold a subtask.
     spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
     const subFixture = TestBed.createComponent(TaskDetailPanelComponent);

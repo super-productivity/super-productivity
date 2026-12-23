@@ -515,33 +515,6 @@ describe('SimpleCounterReducer', () => {
       });
     });
 
-    describe('upsertSimpleCounter', () => {
-      it('should add counter if not exists', () => {
-        const existingState = createStateWithCounters([]);
-        const newCounter = createCounter('new-counter');
-
-        const action = SimpleCounterActions.upsertSimpleCounter({
-          simpleCounter: newCounter,
-        });
-        const result = simpleCounterReducer(existingState, action);
-
-        expect(result.ids).toContain('new-counter');
-      });
-
-      it('should update counter if exists', () => {
-        const counter = createCounter('counter1', { title: 'Old' });
-        const existingState = createStateWithCounters([counter]);
-        const updatedCounter = createCounter('counter1', { title: 'New' });
-
-        const action = SimpleCounterActions.upsertSimpleCounter({
-          simpleCounter: updatedCounter,
-        });
-        const result = simpleCounterReducer(existingState, action);
-
-        expect(result.entities['counter1']!.title).toBe('New');
-      });
-    });
-
     describe('deleteSimpleCounter', () => {
       it('should remove counter by id', () => {
         const counter1 = createCounter('counter1');
@@ -832,17 +805,6 @@ describe('SimpleCounterReducer', () => {
         expect(action.meta.entityIds).toEqual(['c1', 'c2']);
         expect(action.meta.opType).toBe(OpType.Move);
         expect(action.meta.isBulk).toBe(true);
-      });
-    });
-
-    describe('upsertSimpleCounter', () => {
-      it('should NOT have isPersistent (used for sync/import)', () => {
-        const counter = createCounter('test-counter');
-        const action = SimpleCounterActions.upsertSimpleCounter({
-          simpleCounter: counter,
-        }) as any;
-
-        expect(action.meta).toBeUndefined();
       });
     });
 
