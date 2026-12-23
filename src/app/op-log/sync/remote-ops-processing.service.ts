@@ -42,6 +42,18 @@ import { BackupService } from '../backup/backup.service';
 import { RecoveryPointBannerService } from '../../imex/local-backup/recovery-point-banner.service';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
+import {
+  CrossedDayPlan,
+  findCrossedDayPlans,
+  reissueCrossedDayPlans,
+} from './task-day-crossing.util';
+import {
+  createFinalOps,
+  createRowsForSubtasksMovedIntoDeletedTask,
+  findLostRows,
+  findWaitingRows,
+} from './subtask-move-crossing.util';
+import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
 /** The state that ends up applied when a batch carries several full-state ops. */
@@ -85,6 +97,7 @@ export class RemoteOpsProcessingService {
   private backupService = inject(BackupService);
   private recoveryPointBanner = inject(RecoveryPointBannerService);
   private rowlessCatchUp = inject(RowlessCatchUpService);
+  private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private injector = inject(Injector);
 
   /** Flag to show version-incompatibility warnings only once per session */
@@ -471,12 +484,21 @@ export class RemoteOpsProcessingService {
       );
       const { frontier: appliedFrontierByEntity, retainedOpsByEntity } =
         await this.vectorClockService.getEntityFrontierWithOps();
+      const clientId = await this.clientIdProvider.loadClientId();
+      const crossedDayPlans = await findCrossedDayPlans(
+        validOps,
+        this.opLogStore,
+        clientId,
+        this._getTask,
+      );
       const conflictResult = await this.detectConflicts(
         validOps,
         appliedFrontierByEntity,
         retainedOpsByEntity,
       );
       const { nonConflicting, conflicts } = conflictResult;
+      const waitingRows = await findWaitingRows(this.opLogStore);
+      const putBackRows = await this._putBackMovedSubtasks(conflictResult, clientId);
 
       // ─────────────────────────────────────────────────────────────────────────
       // STEP 5: Handle Results - Auto-Resolve Conflicts with LWW
@@ -534,6 +556,12 @@ export class RemoteOpsProcessingService {
         await this.validateAfterSync(true); // Inside sp_op_log lock
       }
 
+      localWinOpsCreated += await this._reissueDayPlans(crossedDayPlans);
+      localWinOpsCreated += await this._replacePutBackRows(
+        [...putBackRows, ...(await findLostRows(waitingRows, this.opLogStore))],
+        validOps,
+      );
+
       // #10377: a pending reorder that crossed a competing order or a delete
       // applied above is reissued now, before it can upload stale.
       localWinOpsCreated += (
@@ -547,6 +575,72 @@ export class RemoteOpsProcessingService {
       isLocalUnsyncedImport: false,
       blockedByIncompatibleOp,
     };
+  }
+
+  private _getTask = (id: string): Promise<unknown> =>
+    this.conflictResolutionService.getCurrentEntityState('TASK', id);
+
+  /** #12623: caller holds the operation-log lock. */
+  private async _reissueDayPlans(crossed: CrossedDayPlan[]): Promise<number> {
+    const ops = await reissueCrossedDayPlans(crossed, this.opLogStore, this._getTask);
+    return this._applyWrittenOps(ops, 'Wrote crossed day plans again');
+  }
+
+  /** #12633: before the delete of their new parent applies; caller holds the operation-log lock. */
+  private async _putBackMovedSubtasks(
+    conflictResult: ConflictResult,
+    clientId: string | null,
+  ): Promise<Operation[]> {
+    const rows = await createRowsForSubtasksMovedIntoDeletedTask(
+      conflictResult,
+      this.opLogStore,
+      clientId,
+      this._getTask,
+    );
+    const written = await this._appendLocalOps(rows);
+    await this._applyWrittenOps(
+      written,
+      'Put subtasks back that were moved into a deleted task',
+    );
+    return written;
+  }
+
+  /** #12633: the final ops hold what is already live here, so there is nothing to apply. */
+  private async _replacePutBackRows(
+    rows: Operation[],
+    remoteOps: Operation[],
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+    const written = await this._appendLocalOps(
+      await createFinalOps(rows, remoteOps, this._getTask),
+    );
+    // Not in the same transaction: the resolver may have rejected a row already.
+    await this.opLogStore.markRejected(rows.map(({ id }) => id));
+    return written.length;
+  }
+
+  private async _appendLocalOps(ops: Operation[]): Promise<Operation[]> {
+    if (ops.length === 0) return [];
+    const { written } = await this.opLogStore.appendMixedSourceBatchSkipDuplicates([
+      { ops, source: 'local' },
+    ]);
+    return written.map((entry) => entry.op);
+  }
+
+  private async _applyWrittenOps(ops: Operation[], logMessage: string): Promise<number> {
+    if (ops.length === 0) return 0;
+    OpLog.normal(`RemoteOpsProcessingService: ${logMessage}`, {
+      taskIds: ops.map((op) => op.entityId),
+      opIds: ops.map((op) => op.id),
+    });
+    try {
+      await this.operationApplier.applyOperations(ops, {
+        skipDeferredLocalActions: true,
+      });
+    } finally {
+      await processDeferredActionsAfterRemoteApply(this.injector, true);
+    }
+    return ops.length;
   }
 
   /**

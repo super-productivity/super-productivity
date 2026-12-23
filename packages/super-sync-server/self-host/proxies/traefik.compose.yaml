@@ -19,7 +19,7 @@
 #
 # Traefik writes no access log unless you turn it on. If you do, add these
 # to its static configuration, because released apps open the WebSocket as
-# /api/sync/ws?token=<JWT>, a token that gives full sync access for 365 days:
+# /api/sync/ws?token=<JWT>, a token that gives full sync access until revoked:
 #
 #   --accesslog.fields.names.RequestPath=drop       # path and query string
 #   --accesslog.fields.headers.defaultmode=drop     # Referer and all other headers

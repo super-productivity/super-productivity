@@ -8,6 +8,7 @@ import {
   increaseSimpleCounterCounterToday,
   decreaseSimpleCounterCounterToday,
   setSimpleCounterCounterToday,
+  simpleCounterCountdownComplete,
   deleteSimpleCounter,
   deleteSimpleCounters,
   updateSimpleCounter,
@@ -431,6 +432,38 @@ describe('SimpleCounterService', () => {
       expect(service.getCountdownRemaining('counter1')).toBeUndefined();
       expect(service.hasStartedCountdown('counter1')).toBe(false);
     }));
+
+    it('should dispatch simpleCounterCountdownComplete once when remaining transitions to 0', () => {
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 1000);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        simpleCounterCountdownComplete({ id: 'counter1' }),
+      );
+
+      // Repeated zero writes (e.g. second mounted button or re-mount) do not re-fire
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not dispatch simpleCounterCountdownComplete when setting 0 without prior positive value', () => {
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should dispatch simpleCounterCountdownComplete again after restart', () => {
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+
+      service.clearCountdownRemaining('counter1');
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('stopwatch sync with absolute values', () => {

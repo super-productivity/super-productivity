@@ -17,12 +17,14 @@ live Microsoft To Do integration.
   exchange with `login.microsoftonline.com` is done by the host.
 - The client ID in `src/ui/oauth-config.ts` belongs to the Super Productivity
   Entra app registration (personal + work accounts, public client flows on,
-  delegated `Tasks.Read`). Its redirect URIs: `http://127.0.0.1` under "Mobile
-  and desktop" (Electron loopback; Microsoft ignores the port) and one
-  `<web origin>/assets/oauth-callback.html` per deployed web origin
-  under "Single-page application" (web). Native apps are not supported:
-  Microsoft rejects the token request from a WebView with an `Origin` header
-  for a custom-scheme redirect, so the settings button is hidden there.
+  delegated `Tasks.Read`). Its redirect URIs: under "Mobile and desktop",
+  `http://127.0.0.1` (Electron loopback; Microsoft ignores the port) and
+  `com.super-productivity.app://plugin-oauth-callback` (Android and iOS); under
+  "Single-page application", one `<web origin>/assets/oauth-callback.html` per
+  deployed web origin.
+- Microsoft rejects a token request with an `Origin` header for the "Mobile and
+  desktop" redirects. Android and iOS don't send one, because Capacitor routes
+  the host's request through native HTTP (`CapacitorHttp.enabled`).
 - Microsoft's API terms want a public privacy statement (with consent
   revocation links) and a Microsoft no-warranty notice reachable in the app.
   Both live in the `#privacy` section of `docs/wiki/2.27-Import-from-Microsoft-To-Do.md`,

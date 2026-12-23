@@ -263,6 +263,21 @@ export class EmptyRemoteBodySPError extends InvalidDataSPError {
   override name = 'EmptyRemoteBodySPError';
 }
 
+/**
+ * A web page came instead of the sync server's answer, e.g. a login, proxy or
+ * maintenance page. Nothing is known about the sign-in (`AuthFailSPError`) or
+ * the remote data: it is neither missing (`RemoteFileNotFoundAPIError`) nor
+ * corrupt (`InvalidDataSPError`, which this must not extend: that allows
+ * recovery from the backup and an overwrite). The sync fails and the next one
+ * retries.
+ */
+export class WebPageResponseSPError extends Error {
+  override name = 'WebPageResponseSPError';
+  constructor() {
+    super('The server answered with a web page instead of the sync data.');
+  }
+}
+
 export class RemoteFileChangedUnexpectedly extends AdditionalLogErrorBase {
   override name = 'RemoteFileChangedUnexpectedly';
 }

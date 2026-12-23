@@ -149,8 +149,9 @@ const createDoneWeeklyMondayTask = async (
     markTaskAsDone: (t: Locator) => Promise<void>;
   },
 ): Promise<void> => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2026-06-15T09:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask(title);
   const task = taskPage.getTaskByText(title).first();

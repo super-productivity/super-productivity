@@ -4916,6 +4916,242 @@ describe('lwwUpdateMetaReducer', () => {
     });
   });
 
+  describe('parent totals on a subtask row (#12609)', () => {
+    const PARENT = 'parent-a';
+    const OTHER_PARENT = 'parent-b';
+    const SUB = 'subtask-1';
+    const SIBLING = 'subtask-2';
+    const DAY = '2026-12-01';
+
+    const createState = (): Partial<RootState> => ({
+      ...createMockState(),
+      [TASK_FEATURE_NAME]: {
+        ...createMockState()[TASK_FEATURE_NAME]!,
+        ids: [PARENT, OTHER_PARENT, SUB, SIBLING],
+        entities: {
+          [PARENT]: createMockTask({
+            id: PARENT,
+            parentId: undefined,
+            subTaskIds: [SUB, SIBLING],
+            timeSpent: 300,
+            timeSpentOnDay: { [DAY]: 300 },
+            // Set before the time was tracked, which leaves an estimate alone.
+            timeEstimate: 2000,
+          }),
+          [OTHER_PARENT]: createMockTask({ id: OTHER_PARENT, parentId: undefined }),
+          [SUB]: createMockTask({
+            id: SUB,
+            parentId: PARENT,
+            timeSpent: 200,
+            timeSpentOnDay: { [DAY]: 200 },
+            timeEstimate: 1000,
+          }),
+          [SIBLING]: createMockTask({
+            id: SIBLING,
+            parentId: PARENT,
+            timeSpent: 100,
+            timeSpentOnDay: { [DAY]: 100 },
+            timeEstimate: 1000,
+          }),
+        },
+      },
+    });
+
+    const applyRow = (
+      changes: Partial<Task>,
+      lwwUpdateMode: 'patch' | 'replace',
+      state = createState(),
+    ): Record<string, Task> => {
+      const base =
+        lwwUpdateMode === 'replace'
+          ? createState()[TASK_FEATURE_NAME]!.entities[SUB]
+          : {};
+      reducer(state, {
+        type: '[TASK] LWW Update',
+        ...base,
+        ...changes,
+        id: SUB,
+        meta: {
+          isPersistent: true,
+          entityType: 'TASK',
+          entityId: SUB,
+          lwwUpdateMode,
+        },
+      } as Action);
+      const updated = mockReducer.calls.mostRecent().args[0] as RootState;
+      return updated[TASK_FEATURE_NAME].entities as Record<string, Task>;
+    };
+
+    it('should add the time of a replacement to its siblings and keep the estimate', () => {
+      const tasks = applyRow(
+        { timeSpent: 700, timeSpentOnDay: { [DAY]: 200, ['2026-12-02']: 500 } },
+        'replace',
+      );
+
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 300, ['2026-12-02']: 500 });
+      expect(tasks[PARENT].timeSpent).toBe(800);
+      expect(tasks[PARENT].timeEstimate).toBe(2000);
+    });
+
+    it('should count only the sibling in the estimate when a patch completes it', () => {
+      const tasks = applyRow({ isDone: true }, 'patch');
+
+      expect(tasks[PARENT].timeEstimate).toBe(900);
+      expect(tasks[PARENT].timeSpent).toBe(300);
+    });
+
+    it('should recalculate the estimate when a patch changes the one of a subtask', () => {
+      const tasks = applyRow({ timeEstimate: 5000 }, 'patch');
+
+      expect(tasks[PARENT].timeEstimate).toBe(5700);
+    });
+
+    it('should not touch the parent when a patch changes neither', () => {
+      const state = createState();
+      const before = state[TASK_FEATURE_NAME]!.entities[PARENT];
+
+      expect(applyRow({ title: 'New' }, 'patch', state)[PARENT]).toBe(before as Task);
+    });
+
+    it('should count a subtask that the row recreates', () => {
+      const state = createState();
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const parent = {
+        ...(taskState.entities[PARENT] as Task),
+        subTaskIds: [SIBLING],
+        timeSpent: 100,
+        timeSpentOnDay: { [DAY]: 100 },
+        timeEstimate: 900,
+      };
+      const withoutSub: Partial<RootState> = {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          ids: [PARENT, SIBLING],
+          entities: { [PARENT]: parent, [SIBLING]: taskState.entities[SIBLING] },
+        },
+      };
+
+      const tasks = applyRow({}, 'replace', withoutSub);
+
+      expect(tasks[PARENT].subTaskIds).toContain(SUB);
+      expect(tasks[PARENT].timeSpent).toBe(300);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 300 });
+      expect(tasks[PARENT].timeEstimate).toBe(1700);
+    });
+
+    const withParentTime = (id: string, timeSpent: number): Partial<RootState> => {
+      const state = createState();
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const parent = {
+        ...(taskState.entities[id] as Task),
+        timeSpent,
+        timeSpentOnDay: { [DAY]: timeSpent },
+      };
+      return {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          entities: { ...taskState.entities, [id]: parent },
+        },
+      };
+    };
+
+    it('should keep the time tracked on the parent itself', () => {
+      const tasks = applyRow(
+        { timeSpent: 700, timeSpentOnDay: { [DAY]: 700 } },
+        'replace',
+        withParentTime(PARENT, 5300),
+      );
+
+      expect(tasks[PARENT].timeSpent).toBe(5300);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 5300 });
+    });
+
+    it("should not count a row twice when the parent's own row arrived first", () => {
+      const tasks = applyRow(
+        { timeSpent: 700, timeSpentOnDay: { [DAY]: 700 } },
+        'replace',
+        withParentTime(PARENT, 800),
+      );
+
+      expect(tasks[PARENT].timeSpent).toBe(800);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 800 });
+    });
+
+    it('should keep the time tracked on the new parent when the row moves the subtask', () => {
+      const tasks = applyRow(
+        { parentId: OTHER_PARENT },
+        'replace',
+        withParentTime(OTHER_PARENT, 5000),
+      );
+
+      expect(tasks[OTHER_PARENT].timeSpent).toBe(5000);
+      expect(tasks[OTHER_PARENT].timeEstimate).toBe(800);
+      expect(tasks[PARENT].timeSpent).toBe(100);
+    });
+
+    it('should repair a total that is below the time of the subtasks', () => {
+      const tasks = applyRow({}, 'replace', withParentTime(PARENT, 50));
+
+      expect(tasks[PARENT].timeSpent).toBe(300);
+    });
+
+    it('should not count a subtask twice when the row brings the last one back', () => {
+      const state = withParentTime(OTHER_PARENT, 4200);
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const entities = { ...taskState.entities };
+      delete entities[SUB];
+
+      const tasks = applyRow({ parentId: OTHER_PARENT }, 'replace', {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          ids: [PARENT, OTHER_PARENT, SIBLING],
+          entities,
+        },
+      });
+
+      expect(tasks[OTHER_PARENT].subTaskIds).toEqual([SUB]);
+      expect(tasks[OTHER_PARENT].timeSpent).toBe(4200);
+    });
+
+    it('should drop a subtask that the row makes a main task', () => {
+      const tasks = applyRow({ parentId: undefined }, 'replace');
+
+      expect(tasks[SUB].parentId).toBeUndefined();
+      expect(tasks[PARENT].timeSpent).toBe(100);
+      expect(tasks[PARENT].timeEstimate).toBe(900);
+    });
+
+    it('should apply the row when its parent no longer exists', () => {
+      const tasks = applyRow({ parentId: 'deleted-parent', title: 'Moved' }, 'replace');
+
+      expect(tasks[SUB].title).toBe('Moved');
+      expect(tasks['deleted-parent']).toBeUndefined();
+      expect(tasks[PARENT].timeSpent).toBe(100);
+    });
+
+    it('should recalculate both parents when the row moves the subtask', () => {
+      const tasks = applyRow({ parentId: OTHER_PARENT }, 'replace');
+
+      expect(tasks[PARENT]).toEqual(
+        jasmine.objectContaining({
+          timeSpent: 100,
+          timeSpentOnDay: { [DAY]: 100 },
+          timeEstimate: 900,
+        }),
+      );
+      expect(tasks[OTHER_PARENT]).toEqual(
+        jasmine.objectContaining({
+          timeSpent: 200,
+          timeSpentOnDay: { [DAY]: 200 },
+          timeEstimate: 800,
+        }),
+      );
+    });
+  });
+
   describe('dueDay/deadlineDay sanitization (#6908)', () => {
     it('should clear invalid dueDay string from LWW task update', () => {
       const state = createMockState();

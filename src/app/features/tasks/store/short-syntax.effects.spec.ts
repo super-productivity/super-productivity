@@ -382,6 +382,42 @@ describe('ShortSyntaxEffects', () => {
       expect(taskTimeSyncServiceSpy.flushOne).toHaveBeenCalledOnceWith('task-1');
     }));
 
+    describe('dates in the title of a new task', () => {
+      // awaited, not fakeAsync: the date parser is loaded on first use
+      const addWithDate = async (issue: Partial<Task>): Promise<any> => {
+        const task = createTask('task-1', { title: 'Call Anna @tomorrow' });
+        // linked by the time it is parsed, as an auto-created issue can be
+        taskServiceMock.getByIdOnce$.and.returnValue(
+          of({ ...task, issueId: 'item-1', issueType: 'GITHUB' }),
+        );
+        const action = firstValueFrom(effects.shortSyntax$);
+        actions$.next(
+          TaskSharedActions.addTask({
+            task: { ...task, ...issue },
+            workContextId: 'project-1',
+            workContextType: WorkContextType.PROJECT,
+            isAddToBacklog: false,
+            isAddToBottom: false,
+          }),
+        );
+        return action;
+      };
+
+      it('are marked as not picked by the user when the task is an import', async () => {
+        const action = await addWithDate({ issueId: 'item-1', issueType: 'GITHUB' });
+
+        expect(action.schedulingInfo.day).toBeDefined();
+        expect(action.isIndirectDateChange).toBe(true);
+      });
+
+      it('are the ones the user typed otherwise', async () => {
+        const action = await addWithDate({});
+
+        expect(action.schedulingInfo.day).toBeDefined();
+        expect('isIndirectDateChange' in action).toBe(false);
+      });
+    });
+
     describe('title edit of a task whose title syncs both ways', () => {
       const editTitle = (title: string): any[] => {
         const task = createTask('task-1', {
