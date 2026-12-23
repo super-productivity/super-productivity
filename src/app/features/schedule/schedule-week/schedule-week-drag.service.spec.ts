@@ -583,6 +583,28 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    it('centres a task from the task panel on the pointer, as it has no grab point', () => {
+      grabAndDropAt(127);
+      dispatchSpy.calls.reset();
+      const panelTask: ScheduleEvent = {
+        ...createTaskEvent({ id: 'panel-task' }),
+        type: SVEType.Task,
+        timeLeftInHours: 1,
+      };
+
+      // an hour is 12 rows, so its top is 6 rows above the pointer: 9:30
+      service.handleExternalDragMove(panelTask, { x: 50, y: 120 });
+      expect(service.dragPreviewStyle()).toContain('grid-row: 115 / span 12');
+      service.handleExternalDrop();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.scheduleTaskWithTime.type,
+          dueWithTime: DUE - THIRTY_MINUTES_MS,
+        }),
+      );
+    });
+
     it('snaps its top to a row, not the point it was grabbed at', () => {
       // rows of 9px, so y = 1080 is 10:00
       grid.style.height = `${24 * FH * 9}px`;
