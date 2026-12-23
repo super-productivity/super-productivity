@@ -58,6 +58,7 @@ interface GitlabConfig {
   gitlabBaseUrl?: string;
   scope?: GitlabScope;
   filter?: string;
+  isAddSubTasks?: boolean;
   isSubmitWorklogOnFinishDay?: boolean;
 }
 
@@ -94,6 +95,73 @@ interface GitlabTimeStats {
   total_time_spent?: number | null;
 }
 
+interface GitlabApiWorkItem {
+  iid: string;
+  title: string;
+  description?: string | null;
+  state?: string;
+  updatedAt?: string;
+  webUrl?: string;
+  namespace?: { fullPath?: string };
+  workItemType?: { name?: string };
+  widgets?: Array<{
+    __typename?: string;
+    children?: {
+      nodes?: GitlabApiWorkItem[];
+      pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+    };
+  }>;
+}
+
+interface GitlabGraphQLResponse {
+  data?: {
+    project?: {
+      workItems?: { nodes?: GitlabApiWorkItem[] };
+    };
+  };
+}
+
+const GITLAB_WORK_ITEM_QUERY = `
+query GitLabWorkItems(
+  $fullPath: ID!,
+  $iids: [String!]!,
+  $after: String,
+  $includeHierarchy: Boolean!
+) {
+  project(fullPath: $fullPath) {
+    workItems(iids: $iids) {
+      nodes {
+        iid
+        title
+        description
+        state
+        updatedAt
+        webUrl
+        namespace { fullPath }
+        workItemType { name }
+        widgets @include(if: $includeHierarchy) {
+          __typename
+          ... on WorkItemWidgetHierarchy {
+            children(first: 100, after: $after) {
+              nodes {
+                iid
+                title
+                description
+                state
+                updatedAt
+                webUrl
+                namespace { fullPath }
+                workItemType { name }
+              }
+              pageInfo { hasNextPage endCursor }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
 const assertProject = (cfg: GitlabConfig): string => {
   if (!cfg.project) {
     throw new Error('GitLab project is not configured.');
@@ -116,17 +184,64 @@ const projectApiUrl = (cfg: GitlabConfig, project: string): string =>
  * `id` is an internal GitLab id that is of little use with the API, while `iid` alone
  * is only unique per project. Existing tasks store this id as `issueId`.
  */
-const parseIssueId = (issueId: string): { project: string; iid: string } => {
-  const [project, iid] = issueId.split('#');
-  if (!project || !iid) {
+const WORK_ITEM_ID_PREFIX = 'work-item:';
+
+const parseIssueId = (
+  issueId: string,
+): { project: string; iid: string; isWorkItem: boolean } => {
+  const separatorIndex = issueId.lastIndexOf('#');
+  const project = issueId.slice(0, separatorIndex);
+  const reference = issueId.slice(separatorIndex + 1);
+  const isWorkItem = reference.startsWith(WORK_ITEM_ID_PREFIX);
+  const iid = isWorkItem ? reference.slice(WORK_ITEM_ID_PREFIX.length) : reference;
+  if (separatorIndex < 0 || !project || !iid) {
     throw new Error('Cannot parse GitLab project and issueId');
   }
-  return { project, iid };
+  return { project, iid, isWorkItem };
 };
 
 const issueApiUrl = (cfg: GitlabConfig, issueId: string): string => {
   const { project, iid } = parseIssueId(issueId);
   return `${projectApiUrl(cfg, project)}/issues/${iid}`;
+};
+
+const getGraphQLWorkItem = async (
+  cfg: GitlabConfig,
+  project: string,
+  iid: string,
+  http: PluginHttp,
+  after: string | null = null,
+  includeHierarchy = false,
+): Promise<GitlabApiWorkItem | undefined> => {
+  const response = await http.post<GitlabGraphQLResponse>(
+    `${getBaseUrl(cfg)}api/graphql`,
+    {
+      query: GITLAB_WORK_ITEM_QUERY,
+      variables: {
+        fullPath: project.replace(/%2F/gi, '/'),
+        iids: [iid],
+        after,
+        includeHierarchy,
+      },
+    },
+  );
+  return response.data?.project?.workItems?.nodes?.[0];
+};
+
+const mapWorkItem = (item: GitlabApiWorkItem, project: string): PluginIssue => {
+  const iid = String(item.iid);
+  return {
+    id: `${item.namespace?.fullPath || project}#${WORK_ITEM_ID_PREFIX}${iid}`,
+    title: `#${iid} ${item.title}`,
+    body: item.description || '',
+    url: item.webUrl || '',
+    ...(item.state
+      ? { state: item.state.toLowerCase() === 'closed' ? 'closed' : 'opened' }
+      : {}),
+    ...(item.updatedAt ? { lastUpdated: toMs(item.updatedAt) } : {}),
+    workItemType: item.workItemType?.name,
+    comments: [],
+  };
 };
 
 // The filter is a raw query fragment (`key=val&key2=val2`), so only the fragment
@@ -262,6 +377,12 @@ registerIssueProvider({
       description: t('CFG.FILTER_DESCRIPTION'),
       advanced: true,
     },
+    {
+      key: 'isAddSubTasks',
+      type: 'checkbox',
+      label: t('CFG.IS_ADD_SUB_TASKS'),
+      advanced: true,
+    },
     // Well-known key read by the host's finish-day worklog dialog (see `timeTracking`)
     {
       key: 'isSubmitWorklogOnFinishDay',
@@ -291,6 +412,19 @@ registerIssueProvider({
     http: PluginHttp,
   ): Promise<PluginIssue> {
     const cfg = asConfig<GitlabConfig>(config);
+    const parsedId = parseIssueId(issueId);
+    if (parsedId.isWorkItem) {
+      const workItem = await getGraphQLWorkItem(
+        cfg,
+        parsedId.project,
+        parsedId.iid,
+        http,
+      );
+      if (!workItem) {
+        throw new Error('GitLab work item not found.');
+      }
+      return mapWorkItem(workItem, parsedId.project);
+    }
     const url = issueApiUrl(cfg, issueId);
     const issue = await http.get<GitlabApiIssue>(url);
     // Always loaded (incl. system notes): user_notes_count excludes system notes.
@@ -316,7 +450,11 @@ registerIssueProvider({
     if (!project) {
       return '';
     }
-    return `${getBaseUrl(cfg)}${project}/-/issues/${id.slice(hashIndex + 1)}`;
+    const reference = id.slice(hashIndex + 1);
+    const isWorkItem = reference.startsWith(WORK_ITEM_ID_PREFIX);
+    const iid = isWorkItem ? reference.slice(WORK_ITEM_ID_PREFIX.length) : reference;
+    const resource = isWorkItem ? 'work_items' : 'issues';
+    return `${getBaseUrl(cfg)}${project}/-/${resource}/${iid}`;
   },
 
   async testConnection(
@@ -335,6 +473,39 @@ registerIssueProvider({
     const url = `${projectApiUrl(cfg, assertProject(cfg))}/issues?state=opened&order_by=updated_at${scopeQuery(cfg)}${customFilterQuery(cfg)}`;
     const issues = await getAllPages<GitlabApiIssue>(url, http);
     return issues.map(mapIssue) as PluginSearchResult[];
+  },
+
+  async getSubTasks(
+    issueId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<PluginSearchResult[]> {
+    const cfg = asConfig<GitlabConfig>(config);
+    if (cfg.isAddSubTasks !== true) {
+      return [];
+    }
+
+    const { project, iid } = parseIssueId(issueId);
+    const results: PluginIssue[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const parent = await getGraphQLWorkItem(cfg, project, iid, http, after, true);
+      const hierarchy = parent?.widgets?.find(
+        (widget) => widget.__typename === 'WorkItemWidgetHierarchy',
+      );
+      if (!hierarchy?.children) {
+        break;
+      }
+      results.push(
+        ...(hierarchy.children.nodes || []).map((child) => mapWorkItem(child, project)),
+      );
+      const pageInfo = hierarchy.children.pageInfo;
+      if (!pageInfo?.hasNextPage || !pageInfo.endCursor) {
+        break;
+      }
+      after = pageInfo.endCursor;
+    }
+    return results as PluginSearchResult[];
   },
 
   fieldMappings: [textMapping('notes', 'body', 'off')],
