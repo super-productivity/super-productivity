@@ -47,6 +47,8 @@ import { MatBottomSheet, MatBottomSheetRef } from '@angular/material/bottom-shee
 import { InputModalityDetector } from '@angular/cdk/a11y';
 import { getBottomPanelSheetConfig } from './bottom-panel-sheet-config';
 import { PanelContentService } from '../panels/panel-content.service';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../t.const';
 // Right panel resize constants
 const RIGHT_PANEL_CONFIG = {
   DEFAULT_WIDTH: 320,
@@ -91,7 +93,13 @@ const clampWidth = (width: number, maxWidth: number | string): number => {
   styleUrls: ['./right-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [fadeAnimation, slideRightPanelAni],
-  imports: [SwipeDirective, MatIconModule, MatRippleModule, RightPanelContentComponent],
+  imports: [
+    SwipeDirective,
+    MatIconModule,
+    MatRippleModule,
+    RightPanelContentComponent,
+    TranslatePipe,
+  ],
   host: {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '[class.isOpen]': 'isOpen()',
@@ -105,6 +113,7 @@ const clampWidth = (width: number, maxWidth: number | string): number => {
   standalone: true,
 })
 export class RightPanelComponent implements AfterViewInit, OnDestroy {
+  readonly T = T;
   private _layoutService = inject(LayoutService);
   private _domSanitizer = inject(DomSanitizer);
   private _languageService = inject(LanguageService);

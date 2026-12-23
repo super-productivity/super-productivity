@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
+import com.superproductivity.superproductivity.service.ReminderNotificationTextsStore
 import com.superproductivity.superproductivity.service.SnoozePreset
 
 class SnoozePickerActivity : AppCompatActivity() {
@@ -13,7 +14,7 @@ class SnoozePickerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val presets = SnoozePreset.entries
         dialog = AlertDialog.Builder(this)
-            .setTitle("Snooze")
+            .setTitle(ReminderNotificationTextsStore.get(this).snooze)
             .setItems(presets.map { it.label }.toTypedArray()) { _, which ->
                 val triggerAt = presets[which].triggerAt(System.currentTimeMillis())
                 ReminderActionReceiver.snooze(this, intent, triggerAt)

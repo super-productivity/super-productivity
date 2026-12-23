@@ -294,6 +294,37 @@ describe('ShortSyntaxEffects', () => {
       expect(emittedAction.taskChanges.title).toBe('Buy milk');
     }));
 
+    it('should resolve due, deadline, and priority on addSubTask without reassigning project (#12165)', async () => {
+      globalConfigServiceMock.cfg.and.returnValue({
+        ...DEFAULT_GLOBAL_CONFIG,
+        shortSyntax: {
+          ...DEFAULT_GLOBAL_CONFIG.shortSyntax,
+          isEnableDeadline: true,
+        },
+      });
+      const task = createTask('sub-1', {
+        title: 'sub1 @today !tomorrow p2 +Project One',
+        parentId: 'parent-1',
+        projectId: 'parent-project',
+      });
+      taskServiceMock.getByIdOnce$.and.returnValue(of(task));
+      const emitted = firstValueFrom(effects.shortSyntax$);
+
+      actions$.next(
+        addSubTask({ task, parentId: 'parent-1', isIgnoreShortSyntax: false }),
+      );
+
+      const action = (await emitted) as ReturnType<
+        typeof TaskSharedActions.applyShortSyntax
+      >;
+      expect(action.type).toBe(TaskSharedActions.applyShortSyntax.type);
+      expect(action.taskChanges.title).toBe('sub1');
+      expect(action.taskChanges.priority).toBe(2);
+      expect(action.schedulingInfo?.day).toBeDefined();
+      expect(action.taskChanges.deadlineDay).toBeDefined();
+      expect(action.targetProjectId).toBeUndefined();
+    });
+
     it('should NOT parse short syntax for addSubTask when isIgnoreShortSyntax is true', fakeAsync(() => {
       const task = createTask('sub-1', {
         title: 'Buy milk 15m',
@@ -350,6 +381,42 @@ describe('ShortSyntaxEffects', () => {
 
       expect(taskTimeSyncServiceSpy.flushOne).toHaveBeenCalledOnceWith('task-1');
     }));
+
+    describe('dates in the title of a new task', () => {
+      // awaited, not fakeAsync: the date parser is loaded on first use
+      const addWithDate = async (issue: Partial<Task>): Promise<any> => {
+        const task = createTask('task-1', { title: 'Call Anna @tomorrow' });
+        // linked by the time it is parsed, as an auto-created issue can be
+        taskServiceMock.getByIdOnce$.and.returnValue(
+          of({ ...task, issueId: 'item-1', issueType: 'GITHUB' }),
+        );
+        const action = firstValueFrom(effects.shortSyntax$);
+        actions$.next(
+          TaskSharedActions.addTask({
+            task: { ...task, ...issue },
+            workContextId: 'project-1',
+            workContextType: WorkContextType.PROJECT,
+            isAddToBacklog: false,
+            isAddToBottom: false,
+          }),
+        );
+        return action;
+      };
+
+      it('are marked as not picked by the user when the task is an import', async () => {
+        const action = await addWithDate({ issueId: 'item-1', issueType: 'GITHUB' });
+
+        expect(action.schedulingInfo.day).toBeDefined();
+        expect(action.isIndirectDateChange).toBe(true);
+      });
+
+      it('are the ones the user typed otherwise', async () => {
+        const action = await addWithDate({});
+
+        expect(action.schedulingInfo.day).toBeDefined();
+        expect('isIndirectDateChange' in action).toBe(false);
+      });
+    });
 
     describe('title edit of a task whose title syncs both ways', () => {
       const editTitle = (title: string): any[] => {

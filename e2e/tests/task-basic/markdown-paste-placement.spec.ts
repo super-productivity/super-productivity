@@ -72,7 +72,8 @@ for (const placement of ['top', 'bottom', 'backlog'] as const) {
       await page.locator('add-task-bar.global .switch-add-to-btn').click();
     }
     if (placement === 'bottom') {
-      await page.locator('add-task-bar.global .switch-add-to-bot-btn').click();
+      await page.locator('[data-test="add-task-bar-more-btn"]').click();
+      await page.locator('[data-test="add-task-bar-choice-ADD_TO"]').click();
     }
     const input = page.locator('add-task-bar.global .main-input');
     await input.evaluate((element) => {

@@ -29,6 +29,8 @@ import { startWith } from 'rxjs/operators';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
+import { getProjectDisplayTitle } from '../../../util/get-project-display-title.util';
 
 /** Custom props for the shared `project-select` formly field. */
 export interface SelectProjectProps extends FormlyFieldProps {
@@ -46,6 +48,7 @@ export interface SelectProjectProps extends FormlyFieldProps {
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [
+    ProjectTitlePipe,
     FormsModule,
     ReactiveFormsModule,
     FormlyModule,
@@ -87,8 +90,9 @@ export class SelectProjectComponent
       if (val.length > 0) {
         const projects = this.projects();
         return val
-          .map((id) => projects.find((p) => p.id === id)?.title)
-          .filter((v) => !!v)
+          .map((id) => projects.find((p) => p.id === id))
+          .filter((p) => !!p)
+          .map((p) => getProjectDisplayTitle(p, this._translateService))
           .join(', ');
       }
       return null;
@@ -102,7 +106,7 @@ export class SelectProjectComponent
       return null;
     }
     const hit = this.projects().find((p) => p.id === val);
-    return hit ? hit.title : null;
+    return hit ? getProjectDisplayTitle(hit, this._translateService) : null;
   });
 
   projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());

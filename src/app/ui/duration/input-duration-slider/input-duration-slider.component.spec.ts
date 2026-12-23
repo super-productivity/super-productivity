@@ -88,6 +88,31 @@ describe('InputDurationSliderComponent', () => {
     sub.unsubscribe();
   });
 
+  describe('first focus (isInitialFocus)', () => {
+    const inputEl = (): HTMLInputElement =>
+      fixture.nativeElement.querySelector('input') as HTMLInputElement;
+
+    it('does not select the value by default', () => {
+      const select = spyOn(inputEl(), 'select');
+
+      inputEl().dispatchEvent(new Event('focus'));
+
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('selects the value once when opted in, so that a later click can place the cursor', () => {
+      fixture.componentRef.setInput('isInitialFocus', true);
+      fixture.detectChanges();
+      const select = spyOn(inputEl(), 'select');
+
+      inputEl().dispatchEvent(new Event('focus'));
+      inputEl().dispatchEvent(new Event('focus'));
+
+      expect(inputEl().hasAttribute('cdkFocusInitial')).toBeTrue();
+      expect(select).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Enter handling (blurOnEnter)', () => {
     // Guards the #7586 regression: blurring on Enter cancels a host form's
     // implicit submit, so it must stay opt-in or the time-estimate dialogs

@@ -52,8 +52,8 @@ const hasPlainNumericDate = (locale: string): boolean =>
  * Locale used when no explicit dateTimeLocale is set. A non-English UI language
  * that differs from the browser's wins, otherwise a German UI on an en-US
  * browser shows 12h AM/PM (#8565). An English UI keeps the browser locale: it
- * is also what LanguageService falls back to for untranslated and auto-switched
- * languages (da-DK, ru-RU), so it says nothing about the preferred formats.
+ * is also what LanguageService falls back to for untranslated languages (da-DK),
+ * so it says nothing about the preferred formats.
  * A UI language whose dates the app cannot read keeps the browser locale too.
  */
 const resolveFallbackLocale = (
@@ -110,6 +110,18 @@ export class DateTimeFormatService {
    */
   readonly textLocale = computed<string>(
     () => this.isoTextLocale() ?? this.currentLocale(),
+  );
+
+  /**
+   * Locale for compact month/day dates ("12/25"). Swedish writes those
+   * day-first, so under the ISO 8601 option (persisted as `sv`) they follow
+   * ISO's month-before-day order via en-US instead (#11348). Keyed off the
+   * configured option, not the resolved locale: a Swedish UI on auto resolves
+   * to `sv` too and keeps its own day-first dates. Yearly repeat-rule labels
+   * still use `currentLocale()` and stay day-first under ISO (#8987).
+   */
+  readonly monthDayLocale = computed<DateTimeLocale>(() =>
+    this.isoTextLocale() === null ? this.currentLocale() : DateTimeLocales.en_us,
   );
 
   /** Test formats to detect locale-specific date formats (e.g., DD/MM vs MM/DD) */

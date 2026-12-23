@@ -6,6 +6,9 @@ A downloaded sync file must start with the header `pf_[C][E]<modelVersion>__`
 export) records three fields chosen to answer one question in a single
 round-trip: **was this a bad RESPONSE (server/proxy) or a bad STORED FILE?**
 
+On WebDAV and Nextcloud, a markup body never gets this far: the provider throws
+`WebPageResponseSPError` (#12691), which is handled like `markup` below.
+
 The fields are shapes only — never the file's bytes. The head of a sync file
 is user data.
 

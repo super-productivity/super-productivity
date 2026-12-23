@@ -1314,6 +1314,11 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
   });
 
   describe('autoSyncSubtaskTemplatesFromNewest$', () => {
+    const subTask1Template = {
+      title: 'SubTask 1',
+      notes: 'Notes 1',
+      timeEstimate: 3600000,
+    };
     const movedTemplate = { title: 'SubTask 2', notes: 'Notes 2', timeEstimate: 7200000 };
 
     const mockNewestCopy = (
@@ -1388,6 +1393,29 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       mockNewestCopy(target, [mockSubTask2], []);
 
       expectSeriesUpdates([{ id: mockRepeatCfg.id, templates: [movedTemplate] }]);
+    });
+
+    it('copies a sub-subtask into the templates as an ordinary subtask', () => {
+      const child: Task = { ...mockSubTask2, nestedUnderId: mockSubTask1.id };
+      actions$ = of(addSubTask({ task: child, parentId: mockTask.id }));
+      mockNewestCopy(mockTask, [mockSubTask1, child], [subTask1Template]);
+
+      expectSeriesUpdates([
+        { id: mockRepeatCfg.id, templates: [subTask1Template, movedTemplate] },
+      ]);
+    });
+
+    it('leaves the series alone when a subtask is only indented', () => {
+      const child: Task = { ...mockSubTask2, nestedUnderId: mockSubTask1.id };
+      actions$ = of(
+        TaskSharedActions.updateTask({
+          task: { id: child.id, changes: { nestedUnderId: mockSubTask1.id } },
+        }),
+      );
+      taskService.getByIdOnce$.withArgs(child.id).and.returnValue(of(child));
+      mockNewestCopy(mockTask, [mockSubTask1, child], [subTask1Template, movedTemplate]);
+
+      expectSeriesUpdates([]);
     });
 
     it('drops a linked subtask removed by the issue provider while its parent survives', () => {

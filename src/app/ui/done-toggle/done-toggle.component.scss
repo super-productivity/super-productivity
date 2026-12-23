@@ -99,6 +99,15 @@ $cross-len: 15;
     transition: opacity var(--transition-duration-m) var(--ani-standard-timing);
   }
 
+  // A task that is not tracking: a muted triangle offering "tap to start",
+  // without the pop-in, which would replay on every row when input turns touch.
+  // The muted alpha keeps it above 3:1 contrast on the light and dark rows.
+  .play-indicator--idle {
+    fill: currentColor;
+    opacity: var(--muted-alpha);
+    animation: none;
+  }
+
   &.is-done {
     .done-shape {
       opacity: 0.5;

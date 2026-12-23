@@ -33,7 +33,6 @@ import {
   updateAllSimpleCounters,
   updateSimpleCounter,
   updateSimpleCounterOrder,
-  upsertSimpleCounter,
 } from './simple-counter.actions';
 import { PersistentActionMeta } from '../../../op-log/core/persistent-action.interface';
 
@@ -326,10 +325,6 @@ const _reducer = createReducer<SimpleCounterState>(
 
   on(updateSimpleCounter, (state, { simpleCounter }) =>
     adapter.updateOne(simpleCounter, state),
-  ),
-
-  on(upsertSimpleCounter, (state, { simpleCounter }) =>
-    adapter.upsertOne(simpleCounter, state),
   ),
 
   on(deleteSimpleCounter, (state, { id }) => adapter.removeOne(id, state)),

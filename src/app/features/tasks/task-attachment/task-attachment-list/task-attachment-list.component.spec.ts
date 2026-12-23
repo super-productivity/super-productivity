@@ -212,7 +212,7 @@ describe('TaskAttachmentListComponent', () => {
 
       expect(document.execCommand).toHaveBeenCalledWith('copy');
       expect(snackService.open).toHaveBeenCalledWith({
-        msg: 'Failed to copy to clipboard. Please copy manually.',
+        msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD,
         type: 'ERROR',
       });
     });
@@ -229,7 +229,7 @@ describe('TaskAttachmentListComponent', () => {
       expect(document.execCommand).toHaveBeenCalledWith('copy');
       expect(Log.err).toHaveBeenCalled();
       expect(snackService.open).toHaveBeenCalledWith({
-        msg: 'Failed to copy to clipboard. Please copy manually.',
+        msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD,
         type: 'ERROR',
       });
     });

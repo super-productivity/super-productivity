@@ -62,7 +62,7 @@
         [class.visible]="!isMobile()"
         (click)="toggleSideNavMode()"
         [attr.aria-label]="
-          isFullMode() ? 'Switch to compact mode' : 'Switch to full mode'
+          (isFullMode() ? T.MH.NAV_COMPACT_MODE : T.MH.NAV_FULL_MODE) | translate
         "
         [attr.aria-expanded]="isFullMode()"
       >
@@ -262,7 +262,7 @@
     class="resize-handle position-left"
     [class.compactMode-handle]="!isFullMode()"
     (mousedown)="onResizeStart($event)"
-    [attr.aria-label]="'Resize sidenav'"
+    [attr.aria-label]="T.G.PANEL_RESIZE | translate"
     role="separator"
   ></div>
 }

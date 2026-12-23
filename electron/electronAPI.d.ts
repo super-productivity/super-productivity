@@ -252,6 +252,15 @@ export interface ElectronAPI {
 
   setOpenAtLogin(isOpenAtLogin: boolean): Promise<boolean>;
 
+  /** Whether this build can install an update itself (Windows installer, one user). */
+  isSelfUpdateSupported(): Promise<boolean>;
+
+  /** Resolves to the version that is ready to install, or null if it failed. */
+  downloadUpdate(): Promise<string | null>;
+
+  /** Quits, installs and reopens. False if there is no downloaded update. */
+  installUpdate(): Promise<boolean>;
+
   updateTaskWidgetSettings(cfg: TaskWidgetConfig): void;
 
   updateTitleBarDarkMode(isDarkMode: boolean): void;

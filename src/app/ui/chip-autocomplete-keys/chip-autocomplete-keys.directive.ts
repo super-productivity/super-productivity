@@ -10,8 +10,7 @@ import {
 import { NgControl } from '@angular/forms';
 import { hasModifierKey } from '@angular/cdk/keycodes';
 import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
-
-const IME_PROCESS_KEY_CODE = 229;
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 @Directive({
   selector: 'input[matAutocomplete][spChipAutocompleteKeys]',
@@ -44,8 +43,7 @@ export class ChipAutocompleteKeysDirective implements OnInit {
     if (
       !autocomplete?.isOpen ||
       !typed ||
-      ev.isComposing ||
-      ev.keyCode === IME_PROCESS_KEY_CODE ||
+      isImeKeyEvent(ev) ||
       hasModifierKey(ev, 'altKey', 'ctrlKey', 'metaKey')
     ) {
       return;
