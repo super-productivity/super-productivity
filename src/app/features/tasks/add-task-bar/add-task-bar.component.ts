@@ -87,6 +87,7 @@ import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
+import { getNewTagsConfirmData } from '../util/get-new-tags-confirm';
 import { unique } from '../../../util/unique';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
 import { DEFAULT_TASK_REPEAT_CFG } from '../../task-repeat-cfg/task-repeat-cfg.model';
@@ -1257,9 +1258,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   private async _confirmNewTags(): Promise<boolean> {
     const dialogRef = this._matDialog.open(DialogConfirmComponent, {
-      data: {
-        message: `${this._translateService.instant(T.F.TASK.ADD_TASK_BAR.CREATE_NEW_TAGS)}: ${this.stateService.state().newTagTitles.join(', ')}?`,
-      },
+      data: getNewTagsConfirmData(this.stateService.state().newTagTitles),
     });
     return await dialogRef.afterClosed().toPromise();
   }
