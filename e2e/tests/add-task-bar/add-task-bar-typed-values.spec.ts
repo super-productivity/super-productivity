@@ -54,4 +54,27 @@ test.describe('Add Task Bar: typed values', () => {
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('Call Anna');
   });
+
+  // The bar's own example names a tag, so a first task often leads to this question.
+  test('Enter creates the new tag that a task names', async ({
+    page,
+    workViewPage,
+    taskPage,
+    tagPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix} Call Anna`;
+    const tagName = `${testPrefix}-family`;
+    const input = await ensureGlobalAddTaskBarOpen(page);
+    await input.fill(`${title} #${tagName}`);
+    await input.press('Enter');
+    const question = page.locator('dialog-confirm');
+    await expect(question).toContainText(`create the new tag ${tagName}?`);
+    await expect(question.getByRole('button', { name: 'Create tag' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    const task = taskPage.getTaskByText(title);
+    await expect(tagPage.getTagOnTask(task, tagName)).toBeVisible();
+  });
 });
