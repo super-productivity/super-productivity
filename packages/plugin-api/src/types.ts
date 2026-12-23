@@ -424,6 +424,10 @@ export interface Task {
   remindAt?: number | null;
   dueDay?: string | null;
   dueWithTime?: number | null;
+  deadlineDay?: string | null;
+  deadlineWithTime?: number | null;
+  /** @readonly Inspection only — not synced to/from issue providers */
+  deadlineRemindAt?: number | null;
   repeatCfgId?: string | null;
 
   // Issue tracking fields (optional)
@@ -1131,10 +1135,7 @@ export interface BatchTaskReorder {
 }
 
 export type BatchOperation =
-  | BatchTaskCreate
-  | BatchTaskUpdate
-  | BatchTaskDelete
-  | BatchTaskReorder;
+  BatchTaskCreate | BatchTaskUpdate | BatchTaskDelete | BatchTaskReorder;
 
 export interface BatchUpdateRequest {
   projectId: string;

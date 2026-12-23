@@ -19,6 +19,10 @@ export interface PluginSearchResult {
   duration?: number;
   /** True if this is an all-day event */
   isAllDay?: boolean;
+  /** Deadline date as YYYY-MM-DD string. For date-only deadlines. */
+  deadlineDay?: string;
+  /** Deadline timestamp (ms). For deadlines with a specific time. */
+  deadlineWithTime?: number;
   /** Event description / body text */
   description?: string;
   /** Color of the event's calendar, used to tell calendars apart in agenda views:
@@ -55,6 +59,10 @@ export interface PluginIssue {
   assignee?: string;
   labels?: string[];
   comments?: PluginIssueComment[];
+  /** Deadline date (YYYY-MM-DD) — available on getById() responses if the provider supports it */
+  deadlineDay?: string;
+  /** Deadline timestamp (ms) — available on getById() responses if the provider supports it */
+  deadlineWithTime?: number;
   /** Story points or weight; becomes the task's `issuePoints` on add and refresh */
   points?: number;
   /** Estimated time in ms. When greater than 0 it becomes the task's `timeEstimate` on
@@ -105,6 +113,8 @@ export interface PluginFieldMapping {
     | 'notes'
     | 'dueDay'
     | 'dueWithTime'
+    | 'deadlineDay'
+    | 'deadlineWithTime'
     | 'timeEstimate'
     | 'tagIds'
     | 'deadlineDay'

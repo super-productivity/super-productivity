@@ -446,6 +446,74 @@ describe('PluginIssueProviderAdapterService', () => {
       expect((result as any).dueWithTime).toBeUndefined();
     });
 
+    it('should set deadlineWithTime when deadlineWithTime is a number', () => {
+      const ts = new Date('2026-06-15T10:00:00Z').getTime();
+      const issueData = {
+        id: 'ISS-11',
+        title: 'Deadline task',
+        deadlineWithTime: ts,
+      } as any;
+
+      const result = service.getAddTaskData(issueData);
+
+      expect((result as any).deadlineWithTime).toBe(ts);
+      expect((result as any).deadlineDay).toBeNull();
+    });
+
+    it('should set deadlineDay when deadlineDay is a string', () => {
+      const issueData = {
+        id: 'ISS-12',
+        title: 'Date deadline',
+        deadlineDay: '2026-06-20',
+      } as any;
+
+      const result = service.getAddTaskData(issueData);
+
+      expect((result as any).deadlineDay).toBe('2026-06-20');
+      expect((result as any).deadlineWithTime).toBeNull();
+    });
+
+    it('should prefer deadlineWithTime and clear deadlineDay when both are present', () => {
+      const ts = new Date('2026-06-15T10:00:00Z').getTime();
+      const issueData = {
+        id: 'ISS-14',
+        title: 'Both deadlines',
+        deadlineDay: '2026-06-20',
+        deadlineWithTime: ts,
+      } as any;
+
+      const result = service.getAddTaskData(issueData);
+
+      expect((result as any).deadlineWithTime).toBe(ts);
+      expect((result as any).deadlineDay).toBeNull();
+    });
+
+    it('should ignore invalid deadline values', () => {
+      const issueData = {
+        id: 'ISS-15',
+        title: 'Invalid deadlines',
+        deadlineDay: 123,
+        deadlineWithTime: '2026-06-15',
+      } as any;
+
+      const result = service.getAddTaskData(issueData);
+
+      expect((result as any).deadlineDay).toBeUndefined();
+      expect((result as any).deadlineWithTime).toBeUndefined();
+    });
+
+    it('should not include deadline when neither deadlineDay nor deadlineWithTime is present', () => {
+      const issueData = {
+        id: 'ISS-13',
+        title: 'No deadline',
+      } as any;
+
+      const result = service.getAddTaskData(issueData);
+
+      expect((result as any).deadlineDay).toBeUndefined();
+      expect((result as any).deadlineWithTime).toBeUndefined();
+    });
+
     it('should apply tag mappings and seed sync values when cfg is available', () => {
       const issueData = {
         id: 'ISS-10',
