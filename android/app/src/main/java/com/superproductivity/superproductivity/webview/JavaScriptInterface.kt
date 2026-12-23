@@ -24,6 +24,7 @@ import com.superproductivity.superproductivity.service.BackgroundSyncCredentialS
 import com.superproductivity.superproductivity.service.FocusModeForegroundService
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
+import com.superproductivity.superproductivity.service.ReminderNotificationTextsStore
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
 import com.superproductivity.superproductivity.service.RepeatReminderCache
 import com.superproductivity.superproductivity.service.SyncReminderScheduler
@@ -469,6 +470,18 @@ class JavaScriptInterface(
                 .toString()
         } else {
             "null"
+        }
+    }
+
+    /**
+     * Texts of reminder notifications in the app's language, as JSON (keys:
+     * ReminderNotificationTexts). Optional on the JS side: older APKs lack it.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setReminderNotificationTexts(json: String) {
+        safeCall("Failed to store reminder notification texts") {
+            ReminderNotificationTextsStore.save(activity, json)
         }
     }
 

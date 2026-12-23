@@ -62,8 +62,7 @@ jobs:
   # image. The released-client job is left out until it is stable on master: it was
   # red in 6 of 32 master runs from test defects (measured 2026-11), and a gate that
   # is often red for other reasons gets bypassed. No secrets are passed; the only
-  # ones the workflow reads are the optional Unsplash build keys. A push that also
-  # matches that workflow's own paths runs the full suite there as well.
+  # ones the workflow reads are the optional Unsplash build keys.
   sync-e2e:
     name: Gate (SuperSync E2E)
     if: github.event_name == 'push'

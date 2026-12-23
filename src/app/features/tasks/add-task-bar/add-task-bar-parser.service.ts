@@ -1,4 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, OnDestroy } from '@angular/core';
+import { firstValueFrom, Subject } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
@@ -27,6 +29,7 @@ import {
   DateInputLocale,
   DEFAULT_DATE_INPUT_LOCALE,
 } from '../../../core/date-time-format/date-input-locale';
+import { Log } from '../../../core/log';
 
 interface PreviousParseResult {
   cleanText: string | null;
@@ -46,6 +49,9 @@ interface PreviousParseResult {
   isRepeatFromSyntax: boolean;
   priority: TaskPriority | null;
 }
+
+const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const isSameRepeat = (
   a: AddTaskBarRepeat | null,
@@ -68,7 +74,7 @@ const isSameRepeat = (
 };
 
 @Injectable()
-export class AddTaskBarParserService {
+export class AddTaskBarParserService implements OnDestroy {
   private readonly _stateService = inject(AddTaskBarStateService);
   private readonly _dateService = inject(DateService);
   private _previousParseResult: PreviousParseResult | null = null;
@@ -77,8 +83,34 @@ export class AddTaskBarParserService {
   // "clear"/"pick" can delete a token without a second grammar guessing at its
   // extent. Pinned to the text it was computed for; a mismatch means the parse
   // for the current input has not landed yet and callers fall back.
-  private _lastParsedRanges: { forText: string; ranges: ShortSyntaxRange[] } | null =
-    null;
+  private _lastParsedRanges: {
+    forText: string;
+    ranges: ShortSyntaxRange[];
+    /** Carried over to an edited text, so the state holds the parse of another one. */
+    isCarriedOver?: boolean;
+  } | null = null;
+  private readonly _parseLanded$ = new Subject<void>();
+
+  ngOnDestroy(): void {
+    this._parseLanded$.complete();
+  }
+
+  /**
+   * Whether the last parse that landed was for exactly `text`, so the state
+   * holds that parse's result: the cleaned title and the parsed fields.
+   */
+  isParsed(text: string): boolean {
+    return (
+      this._lastParsedRanges?.forText === text && !this._lastParsedRanges.isCarriedOver
+    );
+  }
+
+  /** Resolves true once the next parse lands, false if the bar goes away first. */
+  nextParseLanded(): Promise<boolean> {
+    return firstValueFrom(this._parseLanded$.pipe(map(() => true)), {
+      defaultValue: false,
+    });
+  }
 
   private _arraysEqual<T>(a: T[], b: T[]): boolean {
     return a.length === b.length && a.every((val, i) => val === b[i]);
@@ -127,19 +159,28 @@ export class AddTaskBarParserService {
       return;
     }
 
-    // tagIdsFromTxt holds only the tags the text names (picked tags live in
-    // tagIds). Parsing from none means a text that names no tag clears them,
-    // even when a whole #word was deleted at once (#12207)
-    const parseResult = await shortSyntax(
-      { title: text, tagIds: [] },
-      config,
-      allTags,
-      allProjects,
-      undefined,
-      'replace',
-      true,
-      dateLocale,
-    );
+    let parseResult: Awaited<ReturnType<typeof shortSyntax>>;
+    try {
+      // tagIdsFromTxt holds only the tags the text names (picked tags live in
+      // tagIds). Parsing from none means a text that names no tag clears them,
+      // even when a whole #word was deleted at once (#12207)
+      parseResult = await shortSyntax(
+        { title: text, tagIds: [] },
+        config,
+        allTags,
+        allProjects,
+        undefined,
+        'replace',
+        true,
+        dateLocale,
+        this._dateService.todayStr(),
+      );
+    } catch (e) {
+      // e.g. the date-parser chunk failed to load. A submit waits for this
+      // parse, so land it as "no syntax" instead of leaving Enter dead.
+      Log.err('Add task bar: short syntax parse failed', e);
+      parseResult = undefined;
+    }
 
     if (parseRunId !== this._parseRunId) {
       return;
@@ -448,6 +489,7 @@ export class AddTaskBarParserService {
 
     // Store current result as previous for next comparison
     this._previousParseResult = currentResult;
+    this._parseLanded$.next();
   }
 
   resetPreviousResult(): void {
@@ -459,8 +501,7 @@ export class AddTaskBarParserService {
    * Applies a value the user picked in one of the add-bar's controls, and takes
    * the syntax that said otherwise out of the input.
    *
-   * All four picks below go through the same three steps, which only work
-   * together:
+   * All picks below go through the same three steps, which only work together:
    *
    * 1. Strip the syntax the pick overrides, so the text cannot keep advertising
    *    a value the task will not get.
@@ -515,6 +556,14 @@ export class AddTaskBarParserService {
     this._stateService.updateDeadlineRemindOption(remindOption);
   }
 
+  applyUserProjectPick(projectId: string): void {
+    const cleanedInput = this._stripSyntaxForUserPick('project');
+    // No ownership flag either: record what a parse of the stripped text reports
+    this._recordUserPick({ projectId: null });
+    this._stateService.updateProjectId(projectId);
+    this._stateService.updateInputTxt(cleanedInput);
+  }
+
   applyUserEstimatePick(estimate: number): void {
     const cleanedInput = this._stripSyntaxForUserPick('estimate');
     // The estimate has no ownership flag — the parse simply reports what the
@@ -533,8 +582,27 @@ export class AddTaskBarParserService {
     this._stateService.updatePriority(priority, cleanedInput);
   }
 
+  /** Deletes a part of the input, keeping track of the syntax in the rest. */
+  removeFromInput(start: number, end: number): void {
+    const text = this._stateService.inputTxt();
+    const cleanedInput = text.slice(0, start) + text.slice(end);
+    if (this._lastParsedRanges?.forText === text) {
+      const offset = end - start;
+      this._lastParsedRanges = {
+        forText: cleanedInput,
+        isCarriedOver: true,
+        ranges: this._lastParsedRanges.ranges
+          .filter((r) => r.end <= start || r.start >= end)
+          .map((r) =>
+            r.start < end ? r : { ...r, start: r.start - offset, end: r.end - offset },
+          ),
+      };
+    }
+    this._stateService.updateInputTxt(cleanedInput);
+  }
+
   private _stripSyntaxForUserPick(
-    type: 'date' | 'deadline' | 'estimate' | 'repeat' | 'priority',
+    type: 'project' | 'date' | 'deadline' | 'estimate' | 'repeat' | 'priority',
   ): string {
     const currentInput = this._stateService.inputTxt();
     const cleanedInput = this.removeShortSyntaxFromInput(currentInput, type);
@@ -605,7 +673,7 @@ export class AddTaskBarParserService {
 
   removeShortSyntaxFromInput(
     currentInput: string,
-    type: 'tags' | 'date' | 'estimate' | 'deadline' | 'repeat' | 'priority',
+    type: 'project' | 'tags' | 'date' | 'estimate' | 'deadline' | 'repeat' | 'priority',
     specificTag?: string,
   ): string {
     if (!currentInput) return currentInput;
@@ -613,11 +681,20 @@ export class AddTaskBarParserService {
     let cleanedInput = currentInput;
 
     switch (type) {
+      case 'project':
+        // Remove project syntax (e.g., +Work). No fallback: only the parser knows
+        // where a title of several words ends.
+        cleanedInput = this._removeParsedRanges(cleanedInput, 'project') ?? cleanedInput;
+        break;
+
       case 'tags':
         if (specificTag) {
           // Remove specific tag (e.g., #tagname). Stays token-based: the ranges
           // record which characters were tags, not which tag they named.
-          const tagRegex = new RegExp(`\\s*#${specificTag}\\b`, 'gi');
+          const tagRegex = new RegExp(
+            `(^|\\s+)#${escapeRegExp(specificTag)}(?=[\\s#@+!]|$)`,
+            'gi',
+          );
           cleanedInput = cleanedInput.replace(tagRegex, '');
         } else {
           // Remove all tags (e.g., #tag1 #tag2)

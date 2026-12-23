@@ -40,6 +40,8 @@ interface TokenResponse {
   access_token: string;
   refresh_token: string;
   expires_in: number;
+  /** Only in the answer to an auth code, not to a refresh. */
+  account_id?: string;
 }
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 'OPTIONS';
@@ -385,10 +387,40 @@ export class DropboxApi {
       await this._credentialStore.updatePartial({
         accessToken: data.access_token,
         refreshToken: data.refresh_token || privateCfg?.refreshToken,
+        // The tokens may replace those of a sign-in made during the refresh.
+        accountId: privateCfg?.accountId,
       });
+      await this._storeAccountId(data.access_token);
     } catch (e) {
       this._deps.logger.critical('Failed to refresh Dropbox access token', errorMeta(e));
       throw e;
+    }
+  }
+
+  /**
+   * Adds the account to a sign-in from before it was stored (#12731), and
+   * corrects one left behind by an older app version, which replaces the tokens
+   * but not the account. Best effort: the next token refresh tries again.
+   */
+  private async _storeAccountId(accessToken: string): Promise<void> {
+    try {
+      const response = await this._request({
+        method: 'POST',
+        url: 'https://api.dropboxapi.com/2/users/get_current_account',
+        headers: { 'Content-Type': 'application/json' },
+        data: 'null',
+        accessToken,
+        isSkipTokenRefresh: true,
+      });
+      const { account_id: accountId } = (await response.json()) as {
+        account_id?: string;
+      };
+      const currentCfg = await this._credentialStore.load();
+      if (accountId && currentCfg?.accessToken === accessToken) {
+        await this._credentialStore.updatePartial({ accountId });
+      }
+    } catch (e) {
+      this._deps.logger.warn('Dropbox: could not get the account ID', errorMeta(e));
     }
   }
 
@@ -416,6 +448,7 @@ export class DropboxApi {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    accountId: string | undefined;
   } | null> {
     try {
       const bodyParams: Record<string, string> = {
@@ -503,6 +536,8 @@ export class DropboxApi {
         refreshToken: data.refresh_token,
         // eslint-disable-next-line no-mixed-operators
         expiresAt: +data.expires_in * 1000 + Date.now(),
+        // Set even if missing, so it can't stay behind from the previous sign-in.
+        accountId: data.account_id,
       };
     } catch (e) {
       // Raw `e` may contain the auth code or verifier from a rejection — only

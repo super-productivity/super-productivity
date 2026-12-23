@@ -1,3 +1,5 @@
+import { isImeKeyEvent } from './is-ime-key-event';
+
 /**
  * Makes Home/End move the caret to the start/end of the current (visual) line
  * inside a textarea or text input; Shift extends the selection.
@@ -15,7 +17,7 @@ export const handleHomeEndInTextField = (ev: KeyboardEvent): boolean => {
     ev.metaKey ||
     ev.ctrlKey ||
     ev.altKey ||
-    ev.isComposing
+    isImeKeyEvent(ev)
   ) {
     return false;
   }

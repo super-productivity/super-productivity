@@ -19,7 +19,11 @@ import {
   OperationLogEntry,
   VectorClock,
 } from '../core/operation.types';
-import { FileSnapshotDownloadResult } from '../core/types/sync-results.types';
+import {
+  DownloadResult,
+  FileSnapshotDownloadResult,
+} from '../core/types/sync-results.types';
+import { OperationSyncCapable } from '../sync-providers/provider.interface';
 import { VectorClockService } from './vector-clock.service';
 import {
   LocalDataConflictError,
@@ -360,6 +364,37 @@ export class SyncLocalStateService {
         : 'OperationLogSyncService: User cancelled fresh client sync. Snapshot not applied.',
     );
     return confirmed;
+  }
+
+  /**
+   * Asks which side to keep when a device returns to a SuperSync account it
+   * used before another provider (#12690). The synced mark on an op doesn't say
+   * which provider got it, so the work done elsewhere would never be uploaded,
+   * and the account's changes would be dropped or replace that work.
+   * File-based providers compare snapshot clocks instead.
+   *
+   * A stored cursor is what tells a return from joining an account for the first
+   * time. `forceFromSeq0` without `isReDeliveryRetry` means a provider switch.
+   */
+  async assertNoReturnToKnownAccount(
+    syncProvider: Pick<OperationSyncCapable, 'getLastServerSeq'>,
+    result: Pick<DownloadResult, 'latestServerSeq'>,
+    options?: { forceFromSeq0?: boolean; isReDeliveryRetry?: boolean },
+  ): Promise<void> {
+    if (
+      !options?.forceFromSeq0 ||
+      options.isReDeliveryRetry ||
+      !result.latestServerSeq ||
+      (await syncProvider.getLastServerSeq()) === 0
+    ) {
+      return;
+    }
+    OpLog.warn(
+      'SyncLocalStateService: Returning to a SuperSync account after using another ' +
+        'provider. Throwing LocalDataConflictError for conflict resolution dialog.',
+    );
+    const unsyncedCount = (await this.opLogStore.getUnsynced()).length;
+    throw new LocalDataConflictError(unsyncedCount, null, undefined, null);
   }
 
   confirmFreshClientSync(opCount: number): boolean {

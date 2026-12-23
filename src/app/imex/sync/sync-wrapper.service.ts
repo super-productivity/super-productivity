@@ -19,6 +19,7 @@ import {
   HttpNotOkAPIError,
   EmptyRemoteBodySPError,
   InvalidFilePrefixError,
+  isBadServerResponseError,
   JsonParseError,
   LegacySyncFormatDetectedError,
   IncompleteRemoteOperationsError,
@@ -63,6 +64,7 @@ import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password/dialog-enter-encryption-password.component';
 import { SyncLog } from '../../core/log';
 import { SuperSyncEncryptionPromptService } from './super-sync-encryption-prompt.service';
+import { getEffectiveSyncCfg } from './get-effective-sync-cfg.util';
 import { SyncProviderAuthService } from './sync-provider-auth.service';
 import { SyncUploadRejectionNoticeService } from './sync-upload-rejection-notice.service';
 import { promiseTimeout } from '../../util/promise-timeout';
@@ -127,7 +129,7 @@ export class SyncWrapperService {
   syncState$ = this._providerManager.syncStatus$;
 
   syncCfg$: Observable<SyncConfig> = this._globalConfigService.cfg$.pipe(
-    map((cfg) => cfg?.sync),
+    map((cfg) => getEffectiveSyncCfg(cfg?.sync)),
   );
   syncProviderId$: Observable<SyncProviderId | null> = this.syncCfg$.pipe(
     map((cfg) => toSyncProviderId(cfg.syncProvider)),
@@ -148,8 +150,7 @@ export class SyncWrapperService {
    * Sync interval in milliseconds.
    * - When WebSocket is connected: 5 minutes (health check only)
    * - When WebSocket is disconnected: 1 minute for SuperSync
-   * - Other providers: user-configured value
-   * - Return 0 when manual sync only is enabled to disable automatic triggers
+   * - Other providers: user-configured value, or 0 (no automatic triggers) for manual sync only
    */
   syncInterval$: Observable<number> = combineLatest([
     this.syncCfg$,
@@ -986,6 +987,18 @@ export class SyncWrapperService {
           actionStr: T.F.SYNC.S.BTN_FORCE_OVERWRITE,
         });
         return 'HANDLED_ERROR';
+      } else if (isBadServerResponseError(error)) {
+        // A bad RESPONSE (login, proxy or error page), not a bad stored file: no
+        // overwrite offer, and background syncs show only the error status.
+        this._providerManager.setSyncStatus('ERROR');
+        if (isUserTriggered) {
+          this._snackService.open({
+            msg: T.F.SYNC.S.ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA,
+            type: 'ERROR',
+            config: { duration: 12000 },
+          });
+        }
+        return 'HANDLED_ERROR';
       } else if (
         // InvalidFilePrefixError: the remote file's head is not `pf_[C][E]<v>__`,
         // so it is rejected before the decrypt/decompress/JSON stages — but the
@@ -1004,20 +1017,6 @@ export class SyncWrapperService {
         error instanceof JsonParseError ||
         error instanceof InvalidFilePrefixError
       ) {
-        // A markup head is a bad RESPONSE (WebDAV multistatus, proxy or
-        // captive-portal page), not a bad stored file: the remote file is
-        // likely intact, so offering force-overwrite would invite clobbering
-        // healthy remote data over a transient network/login problem. Surface
-        // the real cause without the overwrite action instead.
-        if (error instanceof InvalidFilePrefixError && error.headShape === 'markup') {
-          this._providerManager.setSyncStatus('ERROR');
-          this._snackService.open({
-            msg: T.F.SYNC.S.ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA,
-            type: 'ERROR',
-            config: { duration: 12000 },
-          });
-          return 'HANDLED_ERROR';
-        }
         // Remote JSON is unparseable (e.g. truncated write, encoding issue).
         // Force overwrite is safe: local data is intact, remote cannot be parsed.
         // Issues: #5574, #4616, #9627.
@@ -1353,8 +1352,7 @@ export class SyncWrapperService {
         // this flow's own writes pass the fence; only a FURTHER config change
         // (e.g. provider switch mid-force-upload) aborts it. The delegate
         // fences the coordinator's provider I/O; its local writes are not
-        // threaded — shortcut: flag+guard exclusion covers them, epoch
-        // threading through SyncImportConflictCoordinator is the upgrade path.
+        // threaded: flag+guard exclusion covers them.
         const fenceEpoch = this._providerManager.syncEpoch;
         const rawProvider = this._providerManager.getActiveProvider();
         const syncCapableProvider = await this._wrappedProvider.getOperationSyncCapable(
@@ -1371,6 +1369,7 @@ export class SyncWrapperService {
 
         const forceUploadResult =
           await this._opLogSyncService.forceUploadLocalState(syncCapableProvider);
+        this._providerManager.setLastSyncedProviderId(rawProvider!.id);
         this._providerManager.setSyncStatus(
           forceUploadResult.hasUnresolvedOps ? 'UNKNOWN_OR_CHANGED' : 'IN_SYNC',
         );
@@ -1597,8 +1596,6 @@ export class SyncWrapperService {
           this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
           return 'HANDLED_ERROR';
         }
-        this._providerManager.setSyncStatus('IN_SYNC');
-        return SyncStatus.InSync;
       } else if (resolution === 'USE_REMOTE') {
         // Read the validation latch after the forced download (#7330).
         SyncLog.log(
@@ -1613,14 +1610,16 @@ export class SyncWrapperService {
           this._providerManager.setSyncStatus('ERROR');
           return 'HANDLED_ERROR';
         }
-        this._providerManager.setSyncStatus('IN_SYNC');
-        return SyncStatus.InSync;
       } else {
         this._snackService.open({
           msg: T.F.SYNC.S.LOCAL_DATA_REPLACE_CANCELLED,
         });
         return 'HANDLED_ERROR';
       }
+      // Both sides are equal now, so the next sync is no provider switch (#12690).
+      this._providerManager.setLastSyncedProviderId(rawProvider!.id);
+      this._providerManager.setSyncStatus('IN_SYNC');
+      return SyncStatus.InSync;
     } catch (resolutionError) {
       if (resolutionError instanceof FileSyncTargetChangedError) {
         // Target switched during USE_LOCAL force upload; the guarded write was

@@ -41,6 +41,12 @@ export interface DropboxPrivateCfg {
   isEncryptionEnabled?: boolean;
   accessToken: string;
   refreshToken: string;
+  /**
+   * Whose sign-in the tokens belong to, so a new sign-in to the same account is
+   * not taken for another sync target (#12731). Must always be written together
+   * with them. Absent on sign-ins from before it was stored, until a token refresh.
+   */
+  accountId?: string;
 }
 
 export interface DropboxDeps {

@@ -22,9 +22,11 @@ import { T } from '../../t.const';
 describe('ImmediateUploadService', () => {
   let service: ImmediateUploadService;
   let mockProviderManager: jasmine.SpyObj<SyncProviderManager>;
+  let syncEpoch: number;
   let mockSyncService: jasmine.SpyObj<OperationLogSyncService>;
   let mockDataInitStateService: { isAllDataLoadedInitially$: BehaviorSubject<boolean> };
-  let mockSyncWrapperService: { isEncryptionOperationInProgress: boolean };
+  let isSyncInProgress$: BehaviorSubject<boolean>;
+  let isEncryptionOperationInProgress$: BehaviorSubject<boolean>;
   let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockProvider: any;
   let originalOnLineDescriptor: PropertyDescriptor | undefined;
@@ -82,14 +84,15 @@ describe('ImmediateUploadService', () => {
       isReady: jasmine.createSpy('isReady').and.returnValue(Promise.resolve(true)),
     };
 
-    mockProviderManager = jasmine.createSpyObj(
-      'SyncProviderManager',
-      ['getActiveProvider', 'setSyncStatus'],
-      {
-        isSyncInProgress: false,
-      },
-    );
+    mockProviderManager = jasmine.createSpyObj('SyncProviderManager', [
+      'getActiveProvider',
+      'getLastSyncedProviderId',
+      'setSyncStatus',
+    ]);
     mockProviderManager.getActiveProvider.and.returnValue(mockProvider);
+    mockProviderManager.getLastSyncedProviderId.and.returnValue(null);
+    syncEpoch = 0;
+    Object.defineProperty(mockProviderManager, 'syncEpoch', { get: () => syncEpoch });
 
     // ImmediateUploadService now calls syncService.uploadPendingOps() which includes:
     // - Server migration detection
@@ -105,10 +108,9 @@ describe('ImmediateUploadService', () => {
       isAllDataLoadedInitially$: new BehaviorSubject<boolean>(false),
     };
 
-    // Mock SyncWrapperService - default to no encryption operation in progress
-    mockSyncWrapperService = {
-      isEncryptionOperationInProgress: false,
-    };
+    // Inputs of the real SyncBusyService - default to idle
+    isSyncInProgress$ = new BehaviorSubject(false);
+    isEncryptionOperationInProgress$ = new BehaviorSubject(false);
     mockSnackService = jasmine.createSpyObj('SnackService', [
       'open',
       'hasPendingPersistentAction',
@@ -121,7 +123,17 @@ describe('ImmediateUploadService', () => {
         { provide: SyncProviderManager, useValue: mockProviderManager },
         { provide: OperationLogSyncService, useValue: mockSyncService },
         { provide: DataInitStateService, useValue: mockDataInitStateService },
-        { provide: SyncWrapperService, useValue: mockSyncWrapperService },
+        {
+          provide: SyncWrapperService,
+          useValue: {
+            isSyncInProgress$,
+            isSyncInProgressSync: () => isSyncInProgress$.getValue(),
+            isEncryptionOperationInProgress$,
+            get isEncryptionOperationInProgress(): boolean {
+              return isEncryptionOperationInProgress$.getValue();
+            },
+          },
+        },
         { provide: SnackService, useValue: mockSnackService },
         {
           // Pass-through: the real service would wrap the provider in the
@@ -148,6 +160,41 @@ describe('ImmediateUploadService', () => {
     } else {
       delete (navigator as { onLine?: boolean }).onLine;
     }
+  });
+
+  describe('after a provider switch (#12690)', () => {
+    const triggerWithLastSynced = (id: SyncProviderId): void => {
+      mockProviderManager.getLastSyncedProviderId.and.returnValue(id);
+      mockSyncService.uploadPendingOps.and.resolveTo(completedResult());
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+    };
+
+    it('should wait for the full sync, which may have to ask first', fakeAsync(() => {
+      triggerWithLastSynced(SyncProviderId.WebDAV);
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+    }));
+
+    it('should keep an edit made during the full sync that ends the switch', fakeAsync(() => {
+      isSyncInProgress$.next(true);
+      triggerWithLastSynced(SyncProviderId.WebDAV);
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+
+      mockProviderManager.getLastSyncedProviderId.and.returnValue(
+        SyncProviderId.SuperSync,
+      );
+      isSyncInProgress$.next(false);
+      tick(2000);
+      flush();
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
+    }));
+
+    it('should upload once SuperSync was the last synced provider', fakeAsync(() => {
+      triggerWithLastSynced(SyncProviderId.SuperSync);
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalled();
+    }));
   });
 
   describe('checkmark (IN_SYNC) behavior', () => {
@@ -419,27 +466,115 @@ describe('ImmediateUploadService', () => {
   });
 
   // #8309: the immediate-upload side channel must not interleave with another
-  // sync cycle (main sync, force flow, or WS download). It claims the in-tab
-  // SyncCycleGuard synchronously at the start of _performUpload and skips if a
-  // cycle is already active.
-  describe('sync-cycle guard (#8309)', () => {
-    it('skips the upload when another sync cycle is active', fakeAsync(() => {
-      const guard = TestBed.inject(SyncCycleGuardService);
-      // Simulate another cycle holding the guard (e.g. a WS download).
-      expect(guard.tryBegin()).toBe(true);
+  // sync cycle (main sync, force flow, or WS download).
+  // #12694: a trigger that arrives meanwhile is kept, not dropped.
+  describe('while other sync work is running (#8309, #12694)', () => {
+    beforeEach(() => {
+      mockSyncService.uploadPendingOps.and.resolveTo(
+        completedResult({ uploadedCount: 1 }),
+      );
+      service.initialize();
+    });
 
-      mockSyncService.uploadPendingOps.and.returnValue(
+    const busySources: [string, (isBusy: boolean) => void][] = [
+      [
+        'sync cycle',
+        (isBusy) => {
+          const guard = TestBed.inject(SyncCycleGuardService);
+          if (isBusy) {
+            guard.tryBegin();
+          } else {
+            guard.end();
+          }
+        },
+      ],
+      ['full sync', (isBusy) => isSyncInProgress$.next(isBusy)],
+      ['encryption operation', (isBusy) => isEncryptionOperationInProgress$.next(isBusy)],
+    ];
+
+    busySources.forEach(([name, setBusy]) => {
+      it(`uploads once after a running ${name} has ended`, fakeAsync(() => {
+        setBusy(true);
+        service.trigger();
+        tick(2000);
+        service.trigger();
+        tick(60000);
+        expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+
+        setBusy(false);
+        tick(2000);
+        flush();
+        expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
+      }));
+    });
+
+    it('uploads once more for triggers that arrive during its own upload', fakeAsync(() => {
+      let finishFirst!: () => void;
+      mockSyncService.uploadPendingOps.and.returnValues(
+        new Promise((resolve) => {
+          finishFirst = () => resolve(completedResult({ uploadedCount: 1 }));
+        }),
         Promise.resolve(completedResult({ uploadedCount: 1 })),
       );
+      service.trigger();
+      tick(2000);
+      service.trigger();
+      tick(2000);
+      service.trigger();
+      tick(6000);
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
 
-      service.initialize();
+      finishFirst();
+      tick(60000);
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(2);
+    }));
+
+    it('drops the waiting trigger when the sync target changes meanwhile', fakeAsync(() => {
+      isSyncInProgress$.next(true);
+      service.trigger();
+      tick(2000);
+
+      syncEpoch++;
+      isSyncInProgress$.next(false);
+      tick(10000);
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+
       service.trigger();
       tick(2000);
       flush();
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
+    }));
 
+    it('does not repeat a failing upload on its own', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.callFake(
+        () =>
+          new Promise((_resolve, reject) =>
+            setTimeout(() => reject(new Error('Network error')), 5000),
+          ),
+      );
+      service.trigger();
+      tick(2000);
+      service.trigger();
+      tick(60000);
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(2);
+    }));
+
+    it('leaves the cycle free right after the running work, then keeps waiting if it is taken', fakeAsync(() => {
+      const guard = TestBed.inject(SyncCycleGuardService);
+      guard.tryBegin();
+      service.trigger();
+      tick(2000);
+
+      guard.end();
+      tick(0);
+      expect(guard.tryBegin()).toBe(true);
+      tick(10000);
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
 
       guard.end();
+      tick(2000);
+      flush();
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
     }));
 
     it('releases the guard after the upload so a later cycle can run', fakeAsync(() => {
@@ -569,36 +704,6 @@ describe('ImmediateUploadService', () => {
   });
 
   describe('guards', () => {
-    it('should skip upload when sync is in progress', fakeAsync(() => {
-      // Need to re-create the mock with isSyncInProgress = true
-      Object.defineProperty(mockProviderManager, 'isSyncInProgress', { value: true });
-      mockSyncService.uploadPendingOps.and.returnValue(
-        Promise.resolve(completedResult({ uploadedCount: 1 })),
-      );
-
-      service.initialize();
-      service.trigger();
-      tick(2000);
-      flush();
-
-      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
-    }));
-
-    it('should skip upload when encryption operation is in progress', fakeAsync(() => {
-      // Set encryption operation in progress (e.g., password change)
-      mockSyncWrapperService.isEncryptionOperationInProgress = true;
-      mockSyncService.uploadPendingOps.and.returnValue(
-        Promise.resolve(completedResult({ uploadedCount: 1 })),
-      );
-
-      service.initialize();
-      service.trigger();
-      tick(2000);
-      flush();
-
-      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
-    }));
-
     it('should silently abandon the cycle when the sync epoch changes mid-upload (#9074)', fakeAsync(() => {
       // A provider switch / encryption op mid-flight surfaces as
       // SyncEpochChangedError from a fenced write — the stale cycle must skip

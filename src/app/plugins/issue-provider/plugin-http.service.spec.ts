@@ -551,4 +551,23 @@ describe('PluginHttpService - blockRedirects falls back to HttpClient on native'
     await expectAsync(promise).toBeResolved();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('rejects non-2xx with an Error whose message has the status, as on web', async () => {
+    const http = service.createHttpHelper(() => ({}), { blockRedirects: true });
+    const promise = http.get('https://api.example.com/data');
+    await new Promise((r) => setTimeout(r, 0));
+    httpMock
+      .expectOne('https://api.example.com/data')
+      .flush({ message: 'nope' }, { status: 429, statusText: 'Too Many Requests' });
+
+    const error = await promise.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toEqual(
+      jasmine.objectContaining({
+        message: '[PluginHttp] Request failed with status 429',
+        status: 429,
+        error: { message: 'nope' },
+      }),
+    );
+  });
 });

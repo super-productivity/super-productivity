@@ -61,7 +61,10 @@ import { MatIcon } from '@angular/material/icon';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
-import { getSyncDirectionMapping } from '../../../plugins/issue-provider/plugin-sync-direction.util';
+import {
+  getSyncDirectionMapping,
+  isPushableMapping,
+} from '../../../plugins/issue-provider/plugin-sync-direction.util';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { PluginService } from '../../../plugins/plugin.service';
 import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
@@ -622,7 +625,7 @@ export class DialogEditIssueProviderComponent {
         (migrated['twoWaySync'] as Record<string, PluginSyncDirection> | undefined) ?? {};
       const pullOnlyFields = new Set(
         (provider?.definition.fieldMappings ?? [])
-          .filter((m) => m.isPullOnly)
+          .filter((m) => !isPushableMapping(m))
           .map((m) => m.taskField as string),
       );
       const normalizedCurrentTwoWaySync = Object.fromEntries(
@@ -656,7 +659,7 @@ export class DialogEditIssueProviderComponent {
     for (const m of fieldMappings) {
       twoWaySync[m.taskField] = this._normalizeSyncDirectionForCapabilities(
         m.defaultDirection as PluginSyncDirection,
-        isPushSupported && !m.isPullOnly,
+        isPushSupported && isPushableMapping(m),
       );
     }
     return { twoWaySync };
@@ -786,6 +789,7 @@ export class DialogEditIssueProviderComponent {
       issueField: string;
       defaultDirection: string;
       isPullOnly?: boolean;
+      isDirectEditPush?: boolean;
     }[],
   ): unknown {
     const provider = this._pluginRegistry.getProvider(pluginKey);
@@ -823,7 +827,10 @@ export class DialogEditIssueProviderComponent {
       type: 'select' as const,
       props: {
         label: TASK_FIELD_LABELS[m.taskField] ?? m.taskField,
-        options: m.isPullOnly ? pullDirectionOptions : syncDirectionOptions,
+        options: isPushableMapping(m) ? syncDirectionOptions : pullDirectionOptions,
+        ...(m.isDirectEditPush && isPushSupported
+          ? { description: T.F.ISSUE.TWO_WAY_SYNC.DIRECT_EDIT_PUSH_DESCRIPTION }
+          : {}),
       },
     }));
     if (provider?.definition.createIssue) {

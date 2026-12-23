@@ -1,15 +1,33 @@
 /**
- * Fields describing HOW content is encrypted, not WHICH remote is addressed.
+ * Fields that never say WHICH remote is addressed: how content is encrypted, and
+ * the WebDAV/Nextcloud password. The password only signs in to the remote that
+ * URL, user and folder already name, and those still count. Treating a new one as
+ * a move cost users one side of their unsynced changes (#12692).
  *
  * Every other field counts as identity-affecting, so an unrecognised or newly
  * added one errs toward invalidating rather than silently reusing one target's
  * cursor against another. Only add a field here once it provably cannot change
- * which remote is addressed.
+ * which remote is addressed. OAuth tokens can, see `SIGN_IN_CFG_FIELDS`.
  */
-const CONTENT_ONLY_CFG_FIELDS: ReadonlySet<string> = new Set([
+const NON_IDENTITY_CFG_FIELDS: ReadonlySet<string> = new Set([
   'encryptKey',
   'isEncryptionEnabled',
+  'password',
 ]);
+
+/**
+ * Dropbox and OneDrive: every sign-in replaces these, also one to the same
+ * account, which used to cost users one side of their unsynced changes (#12731).
+ * They count only while either config lacks the `accountId` that says whose
+ * sign-in it is, because then they are the only trace of an account switch.
+ */
+const SIGN_IN_CFG_FIELDS: ReadonlySet<string> = new Set([
+  'accessToken',
+  'refreshToken',
+  'expiresAt',
+  'tokenExpiresAt',
+]);
+const ACCOUNT_ID_CFG_FIELD = 'accountId';
 
 /**
  * `PROVIDER_FIELD_DEFAULTS` (sync-config.service) is re-merged on every save, so
@@ -30,17 +48,25 @@ const isUnset = (value: unknown): boolean => value === undefined || value === ''
  * Sorted because key order need not survive a persist/load round-trip; flat
  * because every provider privateCfg is `string | boolean | number` throughout.
  */
-const toTargetIdentity = (cfg: Record<string, unknown>): string =>
+const toTargetIdentity = (
+  cfg: Record<string, unknown>,
+  isAccountKnown: boolean,
+): string =>
   Object.entries(cfg)
-    .filter(([k, v]) => !CONTENT_ONLY_CFG_FIELDS.has(k) && !isUnset(v))
+    .filter(
+      ([k, v]) =>
+        !NON_IDENTITY_CFG_FIELDS.has(k) &&
+        !(isAccountKnown ? SIGN_IN_CFG_FIELDS.has(k) : k === ACCOUNT_ID_CFG_FIELD) &&
+        !isUnset(v),
+    )
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
     .join('&');
 
 /**
  * Whether two configs address a DIFFERENT remote (account switch behind the same
- * provider id, folder/URL change) rather than a content-only edit. Keeps
- * per-target state alive across routine saves — see
+ * provider id, folder/URL change) rather than a content-only or password edit or a
+ * new sign-in to the same account. Keeps per-target state alive across routine saves — see
  * `FileBasedSyncAdapterService.invalidateAllTargets` for why firing on a
  * content-only save loses data. No previous config (first-time setup) counts as
  * a change; there is no state to keep.
@@ -51,7 +77,15 @@ const toTargetIdentity = (cfg: Record<string, unknown>): string =>
  * mutates it in place and passes it back would be told "no change" — a silent
  * false negative. Callers must pass a new object (all do today).
  */
-export const isSyncTargetChanged = (prevCfg: unknown, nextCfg: object): boolean =>
-  !prevCfg ||
-  toTargetIdentity(prevCfg as Record<string, unknown>) !==
-    toTargetIdentity(nextCfg as Record<string, unknown>);
+export const isSyncTargetChanged = (prevCfg: unknown, nextCfg: object): boolean => {
+  if (!prevCfg) {
+    return true;
+  }
+  const prev = prevCfg as Record<string, unknown>;
+  const next = nextCfg as Record<string, unknown>;
+  const isAccountKnown =
+    !isUnset(prev[ACCOUNT_ID_CFG_FIELD]) && !isUnset(next[ACCOUNT_ID_CFG_FIELD]);
+  return (
+    toTargetIdentity(prev, isAccountKnown) !== toTargetIdentity(next, isAccountKnown)
+  );
+};

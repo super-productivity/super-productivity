@@ -661,7 +661,10 @@ export class IssueService {
       // Default plan for today unless a precise time is provided by provider.
       // Skip when going to backlog — a backlog task that's also "due today"
       // shows up in the Today tab, defeating the point of the backlog.
-      ...(isAddToBacklog ? {} : { dueDay: this._dateService.todayStr() }),
+      // The key is set to undefined, not omitted: with the Today view open,
+      // TaskService.createNewTaskWithDefaults dates every task that lacks the
+      // key, so a background import would land in Today (#12588).
+      dueDay: isAddToBacklog ? undefined : this._dateService.todayStr(),
       ...additionalFromProviderIssueService,
       ...taskDefaults,
       ...additional,
