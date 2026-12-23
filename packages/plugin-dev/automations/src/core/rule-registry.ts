@@ -253,8 +253,8 @@ export class RuleRegistry {
 
   private enqueueMutation(mutation: () => Promise<void>): Promise<void> {
     return this.enqueue(async () => {
-      // The host does not report rules that arrive in its startup sync, so saving
-      // the list in memory could overwrite them.
+      // Saving writes the whole list, so start from the stored one: the list in
+      // memory is outdated until the host has reported a synced change.
       await this.loadRules();
       this.ensureInitializedForMutation();
       await mutation();
