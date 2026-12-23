@@ -173,8 +173,13 @@ export class RemoteTrackingPillComponent {
   readonly view = this._presenceService.remoteSessionView;
 
   readonly canContinueHere = computed(() => {
-    const taskId = this.view()?.session.payload.taskId;
-    return !!(taskId && this._taskEntities()?.[taskId]);
+    const view = this.view();
+    const taskId = view?.session.payload.taskId;
+    return !!(
+      view?.session.payload.reason !== 'idle' &&
+      taskId &&
+      this._taskEntities()?.[taskId]
+    );
   });
 
   readonly taskTitle = computed(() => {
@@ -191,8 +196,13 @@ export class RemoteTrackingPillComponent {
   });
 
   continueHere(): void {
-    const taskId = this.view()?.session.payload.taskId;
-    if (!taskId || !this._taskEntities()?.[taskId]) {
+    const view = this.view();
+    const taskId = view?.session.payload.taskId;
+    if (
+      view?.session.payload.reason === 'idle' ||
+      !taskId ||
+      !this._taskEntities()?.[taskId]
+    ) {
       return;
     }
     this._taskService.setCurrentId(taskId);

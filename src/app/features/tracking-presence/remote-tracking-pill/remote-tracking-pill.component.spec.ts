@@ -11,7 +11,7 @@ import { RemoteTrackingPillComponent } from './remote-tracking-pill.component';
 
 const makeView = (
   taskId: string | null,
-  opts: { showStop?: boolean; isStale?: boolean } = {},
+  opts: { showStop?: boolean; isStale?: boolean; reason?: 'idle' } = {},
 ): RemoteSessionView =>
   ({
     session: {
@@ -19,6 +19,7 @@ const makeView = (
         deviceLabel: 'Pixel 8',
         taskId,
         sinceTs: 1_700_000_000_000,
+        ...(opts.reason ? { reason: opts.reason } : {}),
       },
     },
     isStale: opts.isStale ?? false,
@@ -82,6 +83,17 @@ describe('RemoteTrackingPillComponent', () => {
     const continueBtn: HTMLButtonElement | null =
       fixture.nativeElement.querySelector('.continue-btn');
     expect(continueBtn).toBeNull();
+
+    fixture.componentInstance.continueHere();
+    expect(taskService.setCurrentId).not.toHaveBeenCalled();
+  });
+
+  it('hides Continue here while the remote session is paused by idle detection', () => {
+    const fixture = create(makeView('t1', { reason: 'idle' }), {
+      t1: { id: 't1', title: 'Write docs', isDone: false },
+    });
+
+    expect(fixture.nativeElement.querySelector('.continue-btn')).toBeNull();
 
     fixture.componentInstance.continueHere();
     expect(taskService.setCurrentId).not.toHaveBeenCalled();
