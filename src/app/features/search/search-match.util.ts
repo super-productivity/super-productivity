@@ -12,8 +12,7 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** Marks that are a distinct letter rather than an accent on the base. */
 const keepsMark = (base: string, mark: string): boolean =>
-  KANA_VOICING_MARK.test(mark) ||
-  (mark === '\u0306' && CYRILLIC_LETTER.test(base));
+  KANA_VOICING_MARK.test(mark) || (mark === '\u0306' && CYRILLIC_LETTER.test(base));
 
 /**
  * Lowercase, without accents: `Réunion` → `reunion` (#11649). Recomposed
@@ -151,8 +150,7 @@ export const highlightMatches = (
       const from = src[i];
       const lastSrc = src[i + term.length - 1];
       // lastSrc is the start of the cluster that ends the match.
-      const step = (at: number): number =>
-        text.codePointAt(at)! > 0xffff ? 2 : 1;
+      const step = (at: number): number => (text.codePointAt(at)! > 0xffff ? 2 : 1);
       let to = lastSrc + step(lastSrc);
       // Take along the accents that normalizing dropped (`e` + U+0301).
       while (

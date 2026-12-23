@@ -156,9 +156,10 @@ add-task bar sits, so the app's two typing surfaces share one spot.
 One pure function, `search-match.util.ts`, with unit tests.
 
 - **Normalize** both sides: lowercase, NFD, strip combining marks (`\p{M}`)
-  that sit on a Latin letter, then NFC. `reunion` finds `réunion` (#11649),
-  while marks that spell another letter stay (`かぎ` is not `かき`, #12444). The
-  haystack is normalized once per data change, not per keystroke.
+  except the kana voicing marks and the Cyrillic breve, then NFC. `reunion`
+  finds `réunion` (#11649), while marks that spell another letter stay (`かぎ`
+  is not `かき`, #12444). The haystack is normalized once per data change, not
+  per keystroke.
 - **Words in any order.** The query is split on whitespace; every word must
   match somewhere in the title, notes or link URLs. `tax receipt` finds
   "Receipt for 2026 taxes".
