@@ -41,7 +41,7 @@ On a phone, the grid opens over the list, so pick the time in the task's details
 ## Add a task at a free time
 
 > [!NOTE]
-> Not released yet: drawing a task's length by dragging ships in the first stable release after v20.3.2.
+> Not released yet: drawing a task's length by dragging ships in the first stable release after v20.4.0.
 
 1. On the time grid, press on the free time where the task should start.
 2. Drag down or up over the time the task should take.
