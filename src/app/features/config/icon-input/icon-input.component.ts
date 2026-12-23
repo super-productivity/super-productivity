@@ -1,14 +1,10 @@
 import {
-  AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  Injector,
   OnInit,
-  afterNextRender,
   inject,
   signal,
-  viewChild,
 } from '@angular/core';
 import { FieldType } from '@ngx-formly/material';
 import { MaterialIconsLoaderService } from '../../../ui/material-icons-loader.service';
@@ -48,10 +44,7 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
   isEmoji = signal(false);
   isInputFocused = false;
   private readonly _destroyRef = inject(DestroyRef);
-  private readonly _injector = inject(Injector);
   private _iconLoader = inject(MaterialIconsLoaderService);
-  private readonly _autocompleteTrigger = viewChild(MatAutocompleteTrigger);
-  private _openPanelRef?: AfterRenderRef;
   // Invalidates in-flight icon loads when the panel closes, Escape is pressed, or the field is destroyed
   private _loadToken = 0;
   // Guards against duplicate processing when Windows emoji picker triggers multiple events
@@ -66,7 +59,7 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
 
   ngOnInit(): void {
     this._destroyRef.onDestroy(() => {
-      this._invalidatePendingLoads();
+      this._loadToken++;
     });
     this.formControl.valueChanges
       .pipe(startWith(this.formControl.value), takeUntilDestroyed(this._destroyRef))
@@ -79,53 +72,41 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
     return i;
   }
 
+  // MatAutocompleteTrigger attaches its overlay on click, typing and ArrowDown and
+  // shows the panel once there are options, so it is enough to provide them here
   async onInputClick(): Promise<void> {
-    const loadToken = this._loadToken;
-    // Show initial icons when the field is clicked and no filter applied yet
-    if (this.filteredIcons().length === 0) {
-      const currentValue = this.formControl.value || '';
-
-      try {
-        if (currentValue) {
-          // If there's a current value, filter by it
-          // A click is a new user action, so ignore the last programmatic value guard
-          this._lastSetValue = null;
-          await this.onInputValueChange(currentValue);
-        } else {
-          // Show first 50 icons when empty
-          const icons = await this._iconLoader.loadIcons();
-          if (loadToken !== this._loadToken) {
-            return;
-          }
-          this.filteredIcons.set(icons.slice(0, 50));
-        }
-      } catch (error) {
-        if (loadToken !== this._loadToken) {
-          return;
-        }
-        Log.err('Failed to load material icons:', error);
-        this.filteredIcons.set([]);
-        return;
-      }
-      if (loadToken !== this._loadToken) {
-        return;
-      }
+    if (this.filteredIcons().length > 0) {
+      return;
     }
-    // Open after the new options are rendered, also when suggestions were loaded before
-    this._openPanelAfterRender();
+    const currentValue = this.formControl.value || '';
+    if (currentValue) {
+      // A click is a new user action, so ignore the last programmatic value guard
+      this._lastSetValue = null;
+      await this.onInputValueChange(currentValue);
+      return;
+    }
+
+    const loadToken = this._loadToken;
+    try {
+      const icons = await this._iconLoader.loadIcons();
+      // Options set after blur would open the panel on an unfocused field
+      if (loadToken === this._loadToken && this.isInputFocused) {
+        // Show first 50 icons when empty
+        this.filteredIcons.set(icons.slice(0, 50));
+      }
+    } catch (error) {
+      Log.err('Failed to load material icons:', error);
+    }
   }
 
   onInputKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
-      this._invalidatePendingLoads();
-      return;
-    }
-    if (
+      this._loadToken++;
+    } else if (
       event.key === 'ArrowDown' &&
       !event.altKey &&
       !event.ctrlKey &&
-      !event.metaKey &&
-      !this._autocompleteTrigger()?.panelOpen
+      !event.metaKey
     ) {
       void this.onInputClick();
     }
@@ -140,28 +121,11 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
     this.isInputFocused = false;
   }
 
-  private _openPanelAfterRender(): void {
-    this._openPanelRef?.destroy();
-    this._openPanelRef = afterNextRender(
-      () => {
-        this._openPanelRef = undefined;
-        this._autocompleteTrigger()?.openPanel();
-      },
-      { injector: this._injector },
-    );
-  }
-
   onPanelClosed(): void {
-    // Drop pending opens and results so closing the panel is not undone by a late load
-    this._invalidatePendingLoads();
+    // Drop pending results so closing the panel is not undone by a late load
+    this._loadToken++;
     // Clear the options so a later plain focus cannot reopen the panel on its own
     this.filteredIcons.set([]);
-  }
-
-  private _invalidatePendingLoads(): void {
-    this._loadToken++;
-    this._openPanelRef?.destroy();
-    this._openPanelRef = undefined;
   }
 
   async onInputValueChange(val: string): Promise<void> {
@@ -186,9 +150,9 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
         (icoStr) => icoStr && icoStr.toLowerCase().includes(val.toLowerCase()),
       );
       arr.length = Math.min(150, arr.length);
-      this.filteredIcons.set(arr);
+      // Only skip the options after blur; the value below must still be saved
       if (this.isInputFocused) {
-        this._openPanelAfterRender();
+        this.filteredIcons.set(arr);
       }
 
       const hasEmoji = containsEmoji(val);

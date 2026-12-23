@@ -26,6 +26,12 @@ describe('IconInputComponent', () => {
   const getInput = (): HTMLInputElement =>
     fixture.nativeElement.querySelector('input') as HTMLInputElement;
 
+  // A real click focuses the input first, a synthetic one does not
+  const clickInput = (): void => {
+    getInput().focus();
+    getInput().click();
+  };
+
   const settle = async (): Promise<void> => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -108,7 +114,7 @@ describe('IconInputComponent', () => {
   });
 
   it('opens suggestions on click', async () => {
-    getInput().click();
+    clickInput();
     await settle();
 
     expect(trigger.panelOpen).toBeTrue();
@@ -117,11 +123,9 @@ describe('IconInputComponent', () => {
   });
 
   it('keeps suggestions open on repeated clicks', async () => {
-    const input = getInput();
-
-    input.click();
+    clickInput();
     await settle();
-    input.click();
+    clickInput();
     await settle();
 
     expect(trigger.panelOpen).toBeTrue();
@@ -129,14 +133,12 @@ describe('IconInputComponent', () => {
   });
 
   it('reopens suggestions on click after Escape closed the panel', async () => {
-    const input = getInput();
-
-    input.click();
+    clickInput();
     await settle();
     await pressKey('Escape', ESCAPE);
     expect(trigger.panelOpen).toBeFalse();
 
-    input.click();
+    clickInput();
     await settle();
 
     expect(trigger.panelOpen).toBeTrue();
@@ -146,7 +148,7 @@ describe('IconInputComponent', () => {
   it('does not reopen on focus after the panel was closed', async () => {
     const input = getInput();
 
-    input.click();
+    clickInput();
     await settle();
     await pressKey('Escape', ESCAPE);
     input.blur();
@@ -180,7 +182,7 @@ describe('IconInputComponent', () => {
     await pressKey('ArrowDown', DOWN_ARROW);
     await pressKey('Enter', ENTER);
 
-    getInput().click();
+    clickInput();
     await settle();
 
     expect(trigger.panelOpen).toBeTrue();
@@ -189,8 +191,7 @@ describe('IconInputComponent', () => {
 
   it('ignores a pending typed icon load after Escape', async () => {
     const input = getInput();
-    input.focus();
-    input.click();
+    clickInput();
     await settle();
     expect(trigger.panelOpen).toBeTrue();
 
@@ -214,9 +215,7 @@ describe('IconInputComponent', () => {
   it('ignores a pending click icon load after Escape', async () => {
     const pending = createDeferred<string[]>();
     loadIconsSpy.and.returnValue(pending.promise);
-    const input = getInput();
-    input.focus();
-    input.click();
+    clickInput();
     fixture.detectChanges();
 
     await pressKey('Escape', ESCAPE);
@@ -230,10 +229,50 @@ describe('IconInputComponent', () => {
     expect(countOptionElements()).toBe(0);
   });
 
+  it('does not open suggestions when a click icon load finishes after blur', async () => {
+    const pending = createDeferred<string[]>();
+    loadIconsSpy.and.returnValue(pending.promise);
+    clickInput();
+    fixture.detectChanges();
+
+    getInput().blur();
+    pending.resolve(ICONS);
+    await settle();
+
+    expect(trigger.panelOpen).toBeFalse();
+    expect(component.filteredIcons()).toEqual([]);
+  });
+
+  it('does not open on the next focus when a typed icon load finishes after blur', async () => {
+    const pending = createDeferred<string[]>();
+    loadIconsSpy.and.returnValue(pending.promise);
+    await type('arrow');
+
+    getInput().blur();
+    pending.resolve(ICONS);
+    await settle();
+    expect(component.filteredIcons()).toEqual([]);
+
+    getInput().focus();
+    await settle();
+
+    expect(trigger.panelOpen).toBeFalse();
+  });
+
+  it('still saves a typed emoji when the icon load finishes after blur', async () => {
+    const pending = createDeferred<string[]>();
+    loadIconsSpy.and.returnValue(pending.promise);
+    await type('😀');
+
+    getInput().blur();
+    pending.resolve(ICONS);
+    await settle();
+
+    expect(component.formControl.value).toBe('😀');
+  });
+
   it('reopens suggestions with ArrowDown after Escape', async () => {
-    const input = getInput();
-    input.focus();
-    input.click();
+    clickInput();
     await settle();
     await pressKey('Escape', ESCAPE);
     expect(trigger.panelOpen).toBeFalse();
@@ -246,7 +285,7 @@ describe('IconInputComponent', () => {
   });
 
   it('closes the panel on Escape when it is open', async () => {
-    getInput().click();
+    clickInput();
     await settle();
 
     await pressKey('Escape', ESCAPE);
@@ -259,6 +298,8 @@ describe('IconInputComponent', () => {
     const listener = (event: KeyboardEvent): void => documentKeydownSpy(event);
     document.addEventListener('keydown', listener);
     try {
+      getInput().focus();
+      await settle();
       await pressKey('Escape', ESCAPE);
 
       expect(trigger.panelOpen).toBeFalse();
@@ -271,7 +312,7 @@ describe('IconInputComponent', () => {
   it('keeps Escape inside the open panel', async () => {
     const documentKeydownSpy = jasmine.createSpy('documentKeydown');
     const listener = (event: KeyboardEvent): void => documentKeydownSpy(event);
-    getInput().click();
+    clickInput();
     await settle();
     document.addEventListener('keydown', listener);
     try {
