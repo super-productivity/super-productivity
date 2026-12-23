@@ -43,18 +43,18 @@ describe('PluginI18nService', () => {
     spyOn(languageService, 'detect').and.returnValue(LanguageCode.de);
   });
 
-  it('keeps plugins in English when a fresh install detects Japanese', () => {
+  it('uses Japanese when a fresh install detects Japanese', () => {
     localization.set({ lng: undefined });
     (languageService.detect as jasmine.Spy).and.returnValue(LanguageCode.ja);
-    languageService.tryAutoswitch();
+    languageService.setLng(undefined);
     service.loadPluginTranslationsFromContent('test-plugin', {
       en: JSON.stringify({ GREETING: 'Hello' }),
       ja: JSON.stringify({ GREETING: 'こんにちは' }),
     });
     TestBed.tick();
 
-    expect(service.getCurrentLanguage()).toBe('en');
-    expect(service.translate('test-plugin', 'GREETING')).toBe('Hello');
+    expect(service.getCurrentLanguage()).toBe('ja');
+    expect(service.translate('test-plugin', 'GREETING')).toBe('こんにちは');
   });
 
   it('uses the detected UI language under System default', () => {

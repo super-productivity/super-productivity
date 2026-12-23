@@ -1,77 +1,84 @@
 :host {
-  --split-line-height: 2px;
-
   z-index: 100;
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
-  //cursor: row-resize;
+}
 
-  .handle {
+.handle {
+  position: absolute;
+  width: 100%;
+  height: 1px;
+  z-index: 5;
+  background: var(--separator-color);
+}
+
+// A labelled tab on the line. On phones it sits right above the round add
+// button, so it must not look like a second one.
+button {
+  --split-tab-radius: var(--radius-lg);
+
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  transform-origin: bottom center;
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  height: 28px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--separator-color);
+  border-bottom: 0;
+  border-radius: var(--split-tab-radius) var(--split-tab-radius) 0 0;
+  background: var(--bg-lighter);
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  white-space: nowrap;
+  cursor: grab;
+  // The drag belongs to the tab, also where the page could scroll.
+  touch-action: none;
+
+  // Easier to hit with a finger than its 28px.
+  &::before {
+    content: '';
     position: absolute;
-    width: 100%;
-    height: var(--split-line-height);
-    top: calc(-0.5 * var(--split-line-height));
-    display: block;
-    z-index: 5;
-
-    &:after {
-      content: '';
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      //box-shadow: 0 -3px 5px 0 var(--c-dark-40);
-      pointer-events: none;
-    }
+    inset: calc(-1 * var(--s));
   }
 
-  .handle.isHideShadow button {
-    box-shadow: none !important;
+  &:hover {
+    color: var(--text-color);
   }
 
-  button {
-    position: absolute;
-    z-index: 2;
-    transform: translate(-50%, -50%);
-    left: 50%;
-    cursor: grab;
-    transform-origin: left center;
-
-    //$this-size: 56px;
-    //transform: translate(-50%, -100%);
-    //height: $this-size/2;
-    //width: $this-size;
-    //border-bottom: 0;
-    //border-radius: $this-size $this-size 0 0;
-    //top: $splitLineHeight/2;
-
-    &:active {
-      cursor: grabbing;
-    }
-
-    &.isAnimate {
-      animation: var(--transition-duration-m) splitWiggleAni var(--ani-standard-timing);
-    }
+  &:active {
+    cursor: grabbing;
   }
 
-  .counter {
-    position: absolute;
-    top: -25px;
-    left: -27px;
-    width: 30px;
-    text-align: center;
+  // Opened all the way there is no room above the line.
+  &.isBelowLine {
+    top: 100%;
+    bottom: auto;
+    border-top: 0;
+    border-bottom: 1px solid var(--separator-color);
+    border-radius: 0 0 var(--split-tab-radius) var(--split-tab-radius);
+  }
+
+  &.isAnimate {
+    animation: var(--transition-duration-m) splitWiggleAni var(--ani-standard-timing);
+  }
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
   }
 }
 
 @keyframes splitWiggleAni {
-  0% {
-    transform: scale(1) translate(-50%, -50%);
-  }
   50% {
-    transform: scale(1.2) translate(-50%, -50%);
-  }
-  100% {
-    transform: scale(1) translate(-50%, -50%);
+    transform: translateX(-50%) scale(1.2);
   }
 }

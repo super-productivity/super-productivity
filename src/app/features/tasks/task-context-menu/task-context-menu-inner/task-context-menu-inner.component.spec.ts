@@ -1,6 +1,7 @@
 import { TaskContextMenuInnerComponent } from './task-context-menu-inner.component';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
+import { TaskPromotionService } from '../../task-promotion.service';
 import { TaskService } from '../../task.service';
 import { TaskArchiveOrchestratorService } from '../../task-archive-orchestrator.service';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
@@ -39,6 +40,8 @@ import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { PluginTaskContextMenuRegistryService } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
+import { NestedTaskService } from '../../nested-task.service';
+import { provideEmptyNestedTaskService } from '../../nested-task.test-helper';
 
 const projectInTreeOrder = (id: string, title: string): Project =>
   ({
@@ -110,7 +113,12 @@ describe('TaskContextMenuInnerComponent', () => {
       providers: [
         provideTranslateService(),
         provideMockStore(),
+        provideEmptyNestedTaskService(),
         { provide: TaskService, useValue: taskService },
+        {
+          provide: TaskPromotionService,
+          useValue: jasmine.createSpyObj('TaskPromotionService', ['convertToMainTask']),
+        },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         { provide: TaskDuplicateService, useValue: taskDuplicateService },
         { provide: AddSubtaskInputService, useValue: addSubtaskInputService },
@@ -169,7 +177,11 @@ describe('TaskContextMenuInnerComponent', () => {
         { provide: LocaleDatePipe, useValue: {} },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: () => 'en-US', textLocale: () => 'en-US' },
+          useValue: {
+            currentLocale: () => 'en-US',
+            textLocale: () => 'en-US',
+            monthDayLocale: () => 'en-US',
+          },
         },
         {
           provide: DateAdapter,
@@ -564,6 +576,28 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(keys).not.toContain(T.F.TASK.CMP.TOGGLE_TAGS);
       expect(keys).toContain(T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT);
       expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
+      closeMenus();
+    }));
+
+    it('offers no subtask where a link cycle makes nesting impossible', fakeAsync(() => {
+      spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
+      openMenu({ parentId: 'parent-1' });
+
+      expect(itemKeys(overlayItems())).not.toContain(T.F.TASK.CMP.ADD_SUB_TASK);
+      closeMenus();
+    }));
+
+    it('offers nesting by what is listed above the row it was opened from', fakeAsync(() => {
+      const canIndent = spyOn(
+        TestBed.inject(NestedTaskService),
+        'canIndent',
+      ).and.returnValue(true);
+      openMenu({ parentId: 'parent-1' });
+
+      expect(canIndent).toHaveBeenCalledOnceWith('task-1', fixture.nativeElement);
+      expect(overlayItems().map((el) => el.textContent)).toContain(
+        jasmine.stringContaining(T.F.TASK.CMP.INDENT),
+      );
       closeMenus();
     }));
 
@@ -1049,14 +1083,16 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.quickDates[1].dayStr).toMatch(/^Mon .*17/);
     });
 
-    it('names the weekday in the UI language under ISO 8601', () => {
-      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987).
+    it('names the weekday in the UI language, month first, under ISO 8601', () => {
+      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987), whose
+      // compact dates are day-first; ISO users get month-first ones (#11348).
       Object.assign(TestBed.inject(DateTimeFormatService), {
         currentLocale: () => 'sv',
         textLocale: () => 'en-US',
+        monthDayLocale: () => 'en-US',
       });
       component.ngOnInit();
-      expect(component.quickDates[1].dayStr).toMatch(/^Mon /);
+      expect(component.quickDates[1].dayStr).toBe('Mon 6/17');
     });
 
     it('presses only Tomorrow when next week starts tomorrow', () => {
@@ -1226,6 +1262,21 @@ describe('TaskContextMenuInnerComponent', () => {
     }));
   });
 
+  // A page is transformed while it animates in, and then holds the menu's
+  // `position: fixed` trigger: the menu opened off by the side nav's width.
+  it('opens next to the pointer inside a transformed ancestor', () => {
+    const hostEl = fixture.nativeElement as HTMLElement;
+    hostEl.style.cssText =
+      'position: fixed; left: 60px; top: 30px; transform: translateY(8px)';
+    fixture.detectChanges();
+
+    component.open(new MouseEvent('contextmenu', { clientX: 100, clientY: 200 }));
+    fixture.detectChanges();
+
+    const { x, y } = hostEl.querySelector(':scope > div')!.getBoundingClientRect();
+    expect({ x, y }).toEqual({ x: 110, y: 152 });
+  });
+
   describe('getElementById for task ID lookup', () => {
     it('registers its close callback when opened and clears it when closed', () => {
       const closeMenu = jasmine.createSpy('closeMenu');
@@ -1302,6 +1353,25 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
     }));
 
+    it('keeps the focus on a re-rendered row while the old one animates out', fakeAsync(() => {
+      component.task = { ...DEFAULT_TASK, id: 'T1', projectId: 'P1' };
+      const [oldRow, newRow] = [0, 1].map(() => {
+        const row = document.createElement('div');
+        row.id = 't-T1';
+        row.tabIndex = 0;
+        document.body.appendChild(row);
+        return row;
+      });
+      newRow.focus();
+
+      component.focusRelatedTaskOrNext();
+      tick();
+
+      expect(document.activeElement).toBe(newRow);
+      oldRow.remove();
+      newRow.remove();
+    }));
+
     it('should restore external focus only after the root menu closes', fakeAsync(() => {
       component.task = {
         id: 'T1',
@@ -1354,7 +1424,9 @@ describe('TaskContextMenuInnerComponent', () => {
   });
 
   describe('addSubTask()', () => {
-    it('requests the inline subtask input for the parent task', () => {
+    // The item shows on a subtask since nesting: its own draft adds a
+    // sub-subtask under it, no longer a sibling.
+    it('requests the inline input of the task itself', () => {
       component.task = {
         id: 'SUB_ID',
         title: 'Subtask',
@@ -1365,7 +1437,7 @@ describe('TaskContextMenuInnerComponent', () => {
 
       component.addSubTask();
 
-      expect(addSubtaskInputService.requestOpen).toHaveBeenCalledWith('PARENT_ID');
+      expect(addSubtaskInputService.requestOpen).toHaveBeenCalledWith('SUB_ID');
     });
   });
 

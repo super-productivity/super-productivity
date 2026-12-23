@@ -509,12 +509,15 @@ export const taskReducer = createReducer<TaskState>(
     );
   }),
 
-  on(addSubTask, (state, { task, parentId }) => {
+  on(addSubTask, (state, { task, parentId, isIgnoreParentTimes }) => {
     const parentTask = state.entities[parentId];
     if (!parentTask) {
       devError(`Parent task ${parentId} not found when trying to add sub task`);
       return state;
     }
+
+    const isInheritParentTimes =
+      parentTask.subTaskIds.length === 0 && !isIgnoreParentTimes;
 
     // add item1
     const stateCopy = taskAdapter.addOne(
@@ -522,15 +525,14 @@ export const taskReducer = createReducer<TaskState>(
         ...task,
         // update timeSpent if first sub task and non present
         // Guard timeSpentOnDay: legacy/imported tasks may have undefined here
-        ...(parentTask.subTaskIds.length === 0 &&
-        Object.keys(task.timeSpentOnDay || {}).length === 0
+        ...(isInheritParentTimes && Object.keys(task.timeSpentOnDay || {}).length === 0
           ? {
               timeSpentOnDay: parentTask.timeSpentOnDay,
               timeSpent: calcTotalTimeSpent(parentTask.timeSpentOnDay),
             }
           : {}),
         // update timeEstimate if first sub task and non present
-        ...(parentTask.subTaskIds.length === 0 && !task.timeEstimate
+        ...(isInheritParentTimes && !task.timeEstimate
           ? { timeEstimate: parentTask.timeEstimate }
           : {}),
         parentId,

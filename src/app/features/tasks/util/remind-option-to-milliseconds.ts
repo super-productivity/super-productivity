@@ -78,3 +78,20 @@ export const millisecondsDiffToRemindOption = (
     return TaskReminderOptionId.AtStart;
   }
 };
+
+// The time picker has no seconds, and saving takes a moment: picking the minute
+// that is running still means "now" and must remind.
+const PICKED_NOW_TOLERANCE_MS = 2 * 60 * 1000;
+
+/**
+ * `remindAt` for a time the user just picked or typed. Reminders fire as soon as
+ * `remindAt` is in the past, so a time that has already passed gets none (#12434).
+ * An upcoming time keeps its reminder even if the lead has already started.
+ */
+export const getRemindAtForPickedTime = (
+  due: number,
+  remindOptId: TaskReminderOptionId,
+): number | undefined =>
+  due < Date.now() - PICKED_NOW_TOLERANCE_MS
+    ? undefined
+    : remindOptionToMilliseconds(due, remindOptId);

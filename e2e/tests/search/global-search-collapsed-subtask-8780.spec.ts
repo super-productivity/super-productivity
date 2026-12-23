@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * REPRODUCTION of #8780 — the case the reporter's debug trace actually shows.
@@ -26,9 +27,11 @@ const groupByProjectAndCollapseAll = async (page: Page): Promise<void> => {
   await page.locator('.task-filter-btn').click();
   const groupByItem = page.locator('.mat-mdc-menu-item', { hasText: 'Group By' });
   await expect(groupByItem).toBeVisible();
+  await waitForMenuSettled(page);
   await groupByItem.click();
   const projectOption = page.locator('.mat-mdc-menu-item', { hasText: 'Project' }).last();
   await expect(projectOption).toBeVisible();
+  await waitForMenuSettled(page);
   await projectOption.click();
   await page.keyboard.press('Escape');
 

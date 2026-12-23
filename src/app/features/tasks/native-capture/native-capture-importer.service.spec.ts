@@ -25,10 +25,18 @@ describe('NativeCaptureImporter', () => {
   let store: MockStore;
   let pending: Entry[];
   let source: jasmine.SpyObj<NativeCaptureSource<Entry>>;
+  let hydration: {
+    isInSyncWindow$: BehaviorSubject<boolean>;
+    isInSyncWindow: () => boolean;
+  };
   const receipts = (): string[] => JSON.parse(localStorage.getItem(KEY) || '[]');
 
   beforeEach(() => {
     pending = [];
+    hydration = {
+      isInSyncWindow$: new BehaviorSubject(false),
+      isInSyncWindow: () => false,
+    };
     source = {
       receiptsKey: KEY,
       getPending: jasmine.createSpy('getPending').and.callFake(async () => pending),
@@ -51,10 +59,7 @@ describe('NativeCaptureImporter', () => {
         },
         {
           provide: HydrationStateService,
-          useValue: {
-            isInSyncWindow$: new BehaviorSubject(false),
-            isInSyncWindow: () => false,
-          },
+          useValue: hydration,
         },
         { provide: OperationWriteFlushService, useValue: flush },
         {
@@ -102,6 +107,31 @@ describe('NativeCaptureImporter', () => {
     expect(await importer.importPending(source)).toEqual({ created: 0, invalid: 0 });
     expect(source.createTask).toHaveBeenCalledTimes(1);
     expect(receipts()).toEqual([]);
+  });
+
+  it('waits for a sync window the observable has not seen yet without starving the event loop', async () => {
+    // Android resume: openSyncWindow() set the signal, but toObservable() still
+    // replays `false` until the next change detection, which needs a macrotask.
+    let isOpen = true;
+    let checks = 0;
+    hydration.isInSyncWindow = () => {
+      checks++;
+      // Bail-out for the old microtask spin, so the test fails instead of hanging.
+      if (checks > 1000) {
+        isOpen = false;
+      }
+      return isOpen;
+    };
+    pending = [{ id: 'a', ok: true }];
+
+    const importing = importer.importPending(source);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(source.createTask).not.toHaveBeenCalled();
+
+    isOpen = false;
+    expect(await importing).toEqual({ created: 1, invalid: 0 });
+    expect(source.createTask).toHaveBeenCalledOnceWith(pending[0]);
+    expect(checks).toBeLessThan(10);
   });
 
   describe('getCaptureImportErrorReason', () => {

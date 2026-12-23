@@ -22,7 +22,7 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { DEADLINE_REMINDER_OPTIONS } from './deadline-reminder-options.const';
 import { FormsModule } from '@angular/forms';
 import { millisecondsDiffToRemindOption } from '../util/remind-option-to-milliseconds';
-import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from '../util/remind-option-to-milliseconds';
 import {
   getLogicalDayOfTimestamp,
   getRepeatDueWithTime,
@@ -94,7 +94,6 @@ export class DialogDeadlineComponent implements AfterViewInit {
   selectedDate: Date | null = null;
   selectedTime: string | null = null;
   selectedReminderCfgId: TaskReminderOptionId = TaskReminderOptionId.DoNotRemind;
-  minDate = this._dateService.getLogicalTodayDate();
 
   hasExistingDeadline = false;
 
@@ -209,7 +208,7 @@ export class DialogDeadlineComponent implements AfterViewInit {
         );
         const deadlineRemindAt =
           this.selectedReminderCfgId !== TaskReminderOptionId.DoNotRemind
-            ? remindOptionToMilliseconds(deadlineTimestamp, this.selectedReminderCfgId)
+            ? getRemindAtForPickedTime(deadlineTimestamp, this.selectedReminderCfgId)
             : undefined;
 
         this._store.dispatch(

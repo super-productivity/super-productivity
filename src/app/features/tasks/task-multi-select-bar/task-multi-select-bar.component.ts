@@ -44,6 +44,7 @@ import { getCommonProjectId } from '../task-bulk-action.util';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { isTouchActive } from '../../../util/input-intent';
 import { MenuTouchFixDirective } from '../task-context-menu/menu-touch-fix.directive';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 const EMPTY_KB = {} as KeyboardConfig;
 
@@ -59,6 +60,7 @@ const EMPTY_KB = {} as KeyboardConfig;
   styleUrl: './task-multi-select-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProjectTitlePipe,
     MatMenu,
     MatMenuContent,
     MatMenuItem,

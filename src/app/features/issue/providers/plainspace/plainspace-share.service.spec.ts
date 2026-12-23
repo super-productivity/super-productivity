@@ -10,6 +10,7 @@ import { PlainspaceAccountService } from '../../../plainspace/plainspace-account
 import { PlainspaceConnectDialogComponent } from '../../../plainspace/connect-dialog/plainspace-connect-dialog.component';
 import { PlainspaceSpacePickerDialogComponent } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
 import { LS } from '../../../../core/persistence/storage-keys.const';
+import { PlainspaceDefaultHostService } from '../../../plainspace/plainspace-default-host.service';
 
 describe('PlainspaceShareService', () => {
   let service: PlainspaceShareService;
@@ -18,6 +19,7 @@ describe('PlainspaceShareService', () => {
   let api: jasmine.SpyObj<PlainspaceApiService>;
   let snack: jasmine.SpyObj<SnackService>;
   let store: jasmine.SpyObj<Store>;
+  let defaultHost: jasmine.SpyObj<PlainspaceDefaultHostService>;
   let onlineSpy: jasmine.Spy;
 
   // afterClosed() results, keyed by which dialog opened.
@@ -52,6 +54,10 @@ describe('PlainspaceShareService', () => {
     snack = jasmine.createSpyObj('SnackService', ['open']);
     store = jasmine.createSpyObj('Store', ['dispatch', 'select']);
     store.select.and.returnValue(of(undefined));
+    defaultHost = jasmine.createSpyObj('PlainspaceDefaultHostService', [
+      'getDefaultHost',
+    ]);
+    defaultHost.getDefaultHost.and.resolveTo('https://plainspace.org');
 
     TestBed.configureTestingModule({
       providers: [
@@ -61,6 +67,7 @@ describe('PlainspaceShareService', () => {
         { provide: PlainspaceApiService, useValue: api },
         { provide: SnackService, useValue: snack },
         { provide: Store, useValue: store },
+        { provide: PlainspaceDefaultHostService, useValue: defaultHost },
       ],
     });
     service = TestBed.inject(PlainspaceShareService);
@@ -94,6 +101,22 @@ describe('PlainspaceShareService', () => {
     expect(result).toBeNull();
     // Cancelling the picker is not an error — no LOGIN_REQUIRED/OFFLINE snack.
     expect(snack.open).not.toHaveBeenCalled();
+  });
+
+  it('signs in to the Plainspace server the own sync server advertises', async () => {
+    account.logout();
+    connectResult = false;
+    defaultHost.getDefaultHost.and.resolveTo('https://team.example.com');
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    const connectCall = matDialog.open.calls
+      .allArgs()
+      .find(([comp]) => comp === PlainspaceConnectDialogComponent);
+    expect(connectCall?.[1]?.data).toEqual({
+      host: 'https://team.example.com',
+      spaceName: 'Proj',
+    });
   });
 
   it('opens the connect dialog when there is no account, and reports cancel', async () => {

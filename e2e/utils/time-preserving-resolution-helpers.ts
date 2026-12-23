@@ -105,7 +105,10 @@ const changeTask = async (
   );
 };
 
-const scheduling = (client: ResolutionClient, taskTitle: string): Promise<unknown> =>
+export const scheduling = (
+  client: Pick<ResolutionClient, 'page'>,
+  taskTitle: string,
+): Promise<unknown> =>
   client.page.evaluate(
     ({ title }) => {
       type Root = {

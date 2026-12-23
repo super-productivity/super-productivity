@@ -5,6 +5,7 @@ import {
   highlightMatches,
   normalizeSearchText,
   parseSearchQuery,
+  stripMarkdownLineMarks,
 } from './search-match.util';
 
 const tier = (query: string, title: string, body = ''): number =>
@@ -123,10 +124,46 @@ describe('search-match.util', () => {
       );
     });
 
-    it('puts line breaks on one line', () => {
-      expect(marked(getMatchSnippet('Line one\n\nline two report', ['report']))).toBe(
-        'Line one line two [report]',
+    it('puts lines on one line, with a dot between them', () => {
+      expect(marked(getMatchSnippet('Line one\n\nline  two report', ['report']))).toBe(
+        'Line one · line two [report]',
       );
+    });
+
+    it('leaves out the marks of headings and lists', () => {
+      const notes = '## Homepage\n- [ ] check the report\n- [x] pick photos';
+      expect(marked(getMatchSnippet(notes, ['report']))).toBe(
+        'Homepage · check the [report] · pick photos',
+      );
+    });
+
+    it('shows the text as written when only a mark matches', () => {
+      expect(marked(getMatchSnippet('- [ ] book room\n- [x] pay', ['[x]']))).toBe(
+        '- [ ] book room · - [[x]] pay',
+      );
+    });
+
+    it('keeps the URL of a link, where a word may have matched', () => {
+      const notes = '- See the [brief](https://x.org/SP-123).';
+      expect(marked(getMatchSnippet(notes, ['brief', 'sp-123']))).toBe(
+        'See the [[brief]](https://x.org/[SP-123]).',
+      );
+    });
+  });
+
+  describe('stripMarkdownLineMarks', () => {
+    it('removes the marks of headings, quotes, lists and checkboxes', () => {
+      expect(
+        stripMarkdownLineMarks(
+          '## Plan\n> quoted\n- [ ] open item\n  * [x] done\n+ more',
+        ),
+      ).toBe('Plan\nquoted\nopen item\ndone\nmore');
+    });
+
+    it('keeps everything else', () => {
+      const text =
+        '24. December\n#tag -5 °C\n2**3 and 3**2\n**bold** `a[b](c)` <name>\n---\n[x] a - b';
+      expect(stripMarkdownLineMarks(text)).toBe(text);
     });
   });
 });

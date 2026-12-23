@@ -41,6 +41,11 @@ export const getDefaultStorageQuotaBytes = (): number =>
 // delete (server_seq is unique per user) — see deleteOldSyncedOpsBatch.
 const OLD_OPS_CLEANUP_DELETE_BATCH_SIZE = 5_000;
 const OLD_OPS_CLEANUP_MAX_DELETED_PER_RUN = 25_000;
+/**
+ * Only the counter step after a server restore (docs/backup-and-recovery.md) leaves
+ * an unused serverSeq range this long; the sweep looks up its end instead of walking it.
+ */
+const SPARSE_SEQ_RANGE = 1_000_000;
 // Operator-DoS guardrail: the window width caps the index entries one DELETE
 // statement can touch — exactly the bound that keeps a statement inside the
 // 60s statement_timeout. Cap so misconfiguration can't unwind it.
@@ -644,7 +649,8 @@ export class StorageQuotaService {
         // than discovered. An empty window proves nothing about the rest of the
         // prefix (already pruned, or emptied concurrently by quota recovery),
         // so the walk always runs to the boundary; a window over an already
-        // pruned range costs a few index pages.
+        // pruned range costs a few index pages. Only the jump a server restore
+        // leaves is skipped — see findNextSweepStart.
         //
         // One user's DB error must not cost the rest of the fleet a day of
         // retention, so the drain is scoped: log, count, move to the next user.
@@ -654,7 +660,8 @@ export class StorageQuotaService {
         // older than the (by then later) cutoff.
         let userDeleted = 0;
         try {
-          for (let lo = 1; lo < protectedFromSeq; lo += deleteBatchSize) {
+          let lo = 1;
+          while (lo < protectedFromSeq) {
             const hi = Math.min(lo + deleteBatchSize, protectedFromSeq);
             const deletedCount = await this.deleteOldSyncedOpsBatch(
               candidate.userId,
@@ -662,7 +669,11 @@ export class StorageQuotaService {
               hi,
               cutoffTime,
             );
-            if (deletedCount === 0) continue;
+            if (deletedCount === 0) {
+              lo = await this.findNextSweepStart(candidate.userId, hi, protectedFromSeq);
+              continue;
+            }
+            lo = hi;
 
             // Mark on the *first* deleting window (not after the loop) so that
             // if a later window throws, the counter still self-heals. Without
@@ -819,6 +830,28 @@ export class StorageQuotaService {
       },
     });
     return result.count;
+  }
+
+  /**
+   * Where the sweep continues after an empty window: at `windowEnd`, or at the next
+   * retained op if a server restore moved the counter ahead by millions.
+   *
+   * Not used for ordinary distances: finding the next op scans every dead entry on the
+   * way, which is what stated windows avoid (see deleteOldSyncedOpsBatch).
+   */
+  private async findNextSweepStart(
+    userId: number,
+    windowEnd: number,
+    boundary: number,
+  ): Promise<number> {
+    if (boundary - windowEnd <= SPARSE_SEQ_RANGE) return windowEnd;
+
+    const nextOp = await prisma.operation.findFirst({
+      where: { userId, serverSeq: { gte: windowEnd } },
+      orderBy: { serverSeq: 'asc' },
+      select: { serverSeq: true },
+    });
+    return nextOp ? Math.min(nextOp.serverSeq, boundary) : boundary;
   }
 
   /**

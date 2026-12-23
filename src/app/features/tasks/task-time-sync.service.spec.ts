@@ -97,7 +97,7 @@ describe('TaskTimeSyncService', () => {
     // Adds the first subtask while the parent is current, then applies the one
     // flushed delta on a receiver that has the creation but not the pending time.
     const addFirstSubTask = (
-      scenario: 'local' | 'bulk' | 'explicit',
+      scenario: 'local' | 'bulk' | 'explicit' | 'ignoresParent',
     ): {
       flushed: { taskId: string } | undefined;
       after: TaskState;
@@ -109,7 +109,11 @@ describe('TaskTimeSyncService', () => {
           ? { timeSpent: 600000, timeSpentOnDay: { [day]: 600000 } }
           : {}),
       });
-      const addChild = addSubTask({ task: child, parentId: parent.id });
+      const addChild = addSubTask({
+        task: child,
+        parentId: parent.id,
+        ...(scenario === 'ignoresParent' ? { isIgnoreParentTimes: true } : {}),
+      });
       const operations: Operation[] = [
         {
           id: 'add',
@@ -142,7 +146,9 @@ describe('TaskTimeSyncService', () => {
       commit(after, creation);
 
       expect(changes).toBe(1);
-      expect(dispatchSpy.calls.count()).toBe(scenario === 'explicit' ? 0 : 1);
+      expect(dispatchSpy.calls.count()).toBe(
+        scenario === 'explicit' || scenario === 'ignoresParent' ? 0 : 1,
+      );
       const flushed = dispatchSpy.calls.mostRecent()?.args[0];
       const receiverBefore = bulkOperationsMetaReducer(taskReducer)(
         {
@@ -176,6 +182,16 @@ describe('TaskTimeSyncService', () => {
       expect(after.entities['child']!.timeSpent).toBe(8000);
       expect(receiver.entities['child']!.timeSpent).toBe(8000);
       expect(receiver.entities['parent']!.timeSpent).toBe(8000);
+    });
+
+    it('drops pending parent time when the first subtask ignores the parent times (#12604)', () => {
+      const { flushed, after, receiver } = addFirstSubTask('ignoresParent');
+
+      expect(flushed).toBeUndefined();
+      for (const { entities } of [after, receiver]) {
+        expect(entities['child']!.timeSpent).toBe(0);
+        expect(entities['parent']!.timeSpent).toBe(0);
+      }
     });
 
     it('drops pending parent time when the first subtask has its own time', () => {
