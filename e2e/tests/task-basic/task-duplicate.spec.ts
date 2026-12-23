@@ -27,6 +27,7 @@ for (const trigger of ['menu', 'shortcut'] as const) {
     const originalId = await original.getAttribute('data-task-id');
     if (trigger === 'menu') {
       await original.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'More' }).click();
       await page.getByRole('menuitem', { name: /Duplicate/ }).click();
     } else {
       await original.focus();

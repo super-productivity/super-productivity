@@ -144,6 +144,17 @@ describe('TaskDuplicateService', () => {
     expect(taskService.add).not.toHaveBeenCalled();
   });
 
+  it('keeps a standalone copy of a nested subtask under the same subtask', () => {
+    taskService.createNewTaskWithDefaults.and.returnValue({ ...subTask, id: 'copy' });
+    service.duplicate(
+      { ...subTask, parentId: 'parent', nestedUnderId: 'sibling', subTasks: [] },
+      true,
+    );
+    expect(
+      taskService.createNewTaskWithDefaults.calls.mostRecent().args[0].additional,
+    ).toEqual(jasmine.objectContaining({ parentId: 'parent', nestedUnderId: 'sibling' }));
+  });
+
   it('creates a foreign bulk copy without placing it in the active project', () => {
     taskService.add.and.returnValue('copy');
     const copy = service.duplicate(
