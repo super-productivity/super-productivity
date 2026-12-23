@@ -3,16 +3,17 @@ import { IPC } from '../shared-with-frontend/ipc-events.const';
 import { isExternalUrlSchemeAllowed } from '../shared-with-frontend/is-external-url-allowed';
 import { isOpenTaskUrl } from '../shared-with-frontend/open-task-url';
 import { processProtocolUrl } from '../protocol-handler';
-import { isLocalFileUrl, openLocalPath } from '../open-url';
+import { isLocalFileUrl, openLocalPath, openPathOrAllowedUrl } from '../open-url';
 import { getWin } from '../main-window';
 
 export const initSystemIpc = (): void => {
   ipcMain.on(IPC.OPEN_PATH, (ev, path: string) => {
-    // openLocalPath enforces the guards this sink needs: reject UNC / remote
-    // file:// paths (NTLM-hash leak) and never launch an executable/script.
+    // Enforces the guards this sink needs: reject UNC / remote file:// paths
+    // (NTLM-hash leak) and schemes that are not allowlisted, and never launch an
+    // executable/script.
     // FILE-type task-attachment paths are synced and thus attacker-controllable.
     // See GHSA-hr87-735w-hfq3.
-    openLocalPath(path);
+    openPathOrAllowedUrl(path);
   });
   ipcMain.on(IPC.OPEN_EXTERNAL, (ev, url: string) => {
     // Defense in depth: never hand an unsafe scheme to the OS handler, even if

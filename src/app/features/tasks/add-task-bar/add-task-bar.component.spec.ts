@@ -553,6 +553,7 @@ describe('AddTaskBarComponent', () => {
           task,
           day: '2024-05-20',
           isAddToTop: false,
+          isIndirectDateChange: true,
         }),
       );
       expect(mockTaskService.moveToCurrentWorkContext).not.toHaveBeenCalled();

@@ -1252,6 +1252,8 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         task,
         day: planForDay,
         isAddToTop: !this.isAddToBottom(),
+        // the day this bar belongs to, like a move there
+        isIndirectDateChange: true,
       }),
     );
   }

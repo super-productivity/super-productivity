@@ -71,6 +71,7 @@ import { AndroidFocusModeEffects } from '../features/android/store/android-focus
 import { AndroidForegroundTrackingEffects } from '../features/android/store/android-foreground-tracking.effects';
 import { AndroidSyncBridgeEffects } from '../features/android/store/android-sync-bridge.effects';
 import { AndroidTimeEstimateEffects } from '../features/android/store/android-time-estimate.effects';
+import { AndroidReminderTextsEffects } from '../features/android/store/android-reminder-texts.effects';
 import {
   IS_WIDGET_PLATFORM,
   WidgetEffects,
@@ -195,6 +196,7 @@ import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects
             AndroidForegroundTrackingEffects,
             AndroidSyncBridgeEffects,
             AndroidTimeEstimateEffects,
+            AndroidReminderTextsEffects,
           ]
         : []),
     ]),

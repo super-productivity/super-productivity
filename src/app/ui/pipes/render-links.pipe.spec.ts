@@ -249,6 +249,11 @@ describe('RenderLinksPipe', () => {
       ).not.toContain('<a ');
     });
 
+    it('should render a markdown snapnote: link in a title (#12606)', () => {
+      const uri = 'snapnote://note?uuid=94e74b4d-0275-470a-8ef5-cd375c18a3cd';
+      expect(html(pipe.transform(`[file](${uri})`))).toContain(`href="${uri}"`);
+    });
+
     it('should auto-link plain webexteams:// URIs and preserve query params', () => {
       const uri =
         'webexteams://im?space=ff135070-68f8-11f1-9229-c7e6cca7a7cd&message=f4f13440-6b50-11f1-8868-03e71232fa87';

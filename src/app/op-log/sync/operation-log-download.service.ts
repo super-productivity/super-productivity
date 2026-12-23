@@ -702,7 +702,10 @@ export class OperationLogDownloadService implements OnDestroy {
         if (!isCatchUpReported) {
           // After decryption, so a device without its password sees only that
           // prompt. Ends when sync goes idle (SyncCatchUpDialogService).
-          this.catchUpProgress.begin(response.latestSeq - sinceSeq);
+          // A server restore can leave millions of unused numbers between the
+          // cursor and the first change (#12710).
+          const seqBeforeFirstNew = Math.max(sinceSeq, response.ops[0].serverSeq - 1);
+          this.catchUpProgress.begin(response.latestSeq - seqBeforeFirstNew);
           isCatchUpReported = true;
         }
 

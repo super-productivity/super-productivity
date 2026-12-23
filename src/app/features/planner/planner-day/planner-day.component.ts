@@ -297,6 +297,8 @@ export class PlannerDayComponent {
       dueWithTime,
       selectedReminderCfgId,
       false,
+      // a Planner move, like transferTask for an untimed task
+      true,
     );
   }
 }
