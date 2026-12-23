@@ -17,16 +17,19 @@ export class PluginBridgeTaskUpdateService {
 
   /**
    * A reminder follows `dueWithTime`: it keeps its offset when the time moves and
-   * goes with it (see `withRemindAtForDueChange`). A `remindAt` the plugin sets
-   * wins. A task without a reminder gets none, as importers set the times of
-   * whole lists.
+   * goes with it (see `withRemindAtForDueChange`). A `remindAt` the plugin sets or
+   * clears wins. A task without a reminder gets none, as importers set the times
+   * of whole lists.
    */
   update(taskId: string, updates: Partial<Task>, isIgnoreShortSyntax: boolean): void {
     const task = this._store.selectSignal(selectTaskEntities)()[taskId];
     const { changes, isClearRemindAt } =
       task && !Object.hasOwn(updates, 'remindAt')
         ? withRemindAtForDueChange(task, updates, TaskReminderOptionId.DoNotRemind)
-        : { changes: updates, isClearRemindAt: false };
+        : {
+            changes: updates,
+            isClearRemindAt: !!task?.remindAt && !updates.remindAt,
+          };
 
     this._taskService.update(taskId, changes, isIgnoreShortSyntax);
     if (isClearRemindAt) {
