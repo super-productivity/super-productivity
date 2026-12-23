@@ -245,6 +245,8 @@ export class ScheduleWeekDragService {
 
   private _handlePointerMove(rawPointer: PointerPosition): void {
     this._edgeAutoScroll.follow(rawPointer, this._refreshPreviewAfterScroll);
+    // Kept as it is: the visible bottom it is held at moves as the grid scrolls.
+    this._lastPointerPosition = rawPointer;
     const pointer = this._clampToVisibleGrid(rawPointer);
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
@@ -584,7 +586,6 @@ export class ScheduleWeekDragService {
   private _updatePointerCaches(pointer: PointerPosition): HTMLElement | null {
     // Cache drop targets during drag moves so we can reuse them on release
     // without expensive re-querying, especially when pointer hasn't moved.
-    this._lastPointerPosition = pointer;
     const elementsAtPoint = document.elementsFromPoint(pointer.x, pointer.y);
     const interactiveElements = elementsAtPoint.filter(
       (el): el is HTMLElement => el instanceof HTMLElement && !this._isPreviewElement(el),
