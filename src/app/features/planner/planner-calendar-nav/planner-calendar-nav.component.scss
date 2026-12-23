@@ -9,6 +9,10 @@
 }
 
 .month-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s);
   font-size: 15px;
   font-weight: 500;
   padding: var(--s-half) var(--s);

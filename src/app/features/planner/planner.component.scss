@@ -3,6 +3,11 @@
   flex-direction: column;
   height: 100%;
 
+  .planner-date-jump {
+    align-self: flex-end;
+    margin-inline: var(--s);
+  }
+
   planner-plan-view {
     flex: 1;
     min-height: 0;

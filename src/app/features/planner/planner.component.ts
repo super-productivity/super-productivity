@@ -9,6 +9,7 @@ import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { PlannerPlanViewComponent } from './planner-plan-view/planner-plan-view.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { PlannerCalendarNavComponent } from './planner-calendar-nav/planner-calendar-nav.component';
+import { PlannerDateJumpComponent } from './planner-date-jump/planner-date-jump.component';
 import { PlannerService } from './planner.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { selectPlannerDayMap } from './store/planner.selectors';
@@ -26,6 +27,7 @@ import { distinctUntilChanged, map } from 'rxjs/operators';
     PlannerPlanViewComponent,
     CdkScrollable,
     PlannerCalendarNavComponent,
+    PlannerDateJumpComponent,
   ],
 })
 export class PlannerComponent {

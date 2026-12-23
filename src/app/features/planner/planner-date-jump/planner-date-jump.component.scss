@@ -1,0 +1,35 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+}
+
+.date-jump {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.date-jump.compact .date-value {
+  width: 5.75em;
+  padding: var(--s-quarter);
+  overflow: hidden;
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date-value {
+  width: 8.5em;
+  padding: var(--s-half);
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  text-align: end;
+  cursor: pointer;
+}
+
+.date-value:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}

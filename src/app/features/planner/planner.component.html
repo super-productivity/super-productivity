@@ -4,6 +4,12 @@
     [daysWithTasks]="daysWithTasks()"
     (dayTapped)="planView.scrollToDay($event)"
   />
+} @else {
+  <planner-date-jump
+    class="planner-date-jump"
+    [visibleDayDate]="planView.visibleDayDate()"
+    (dateSelected)="planView.scrollToDay($event)"
+  />
 }
 <planner-plan-view
   #planView
