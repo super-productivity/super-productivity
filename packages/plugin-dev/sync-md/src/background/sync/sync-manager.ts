@@ -269,7 +269,7 @@ const handleSpChange = (config: LocalUserCfg): void => {
     } catch (error) {
       console.error('[sync-md] SP to MD sync failed:', error);
       PluginAPI.showSnack({
-        msg: `Sync.md: Could not update ${config.filePath}. Check permissions.`,
+        msg: `Sync.md: Could not update ${config.filePath}. Check console.`,
         type: 'ERROR',
       });
     } finally {

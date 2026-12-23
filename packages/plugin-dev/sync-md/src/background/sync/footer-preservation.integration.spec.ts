@@ -83,6 +83,25 @@ describe('Footer preservation (#4751)', () => {
     expect(file).toBe('Title\n\n\nFooter\n');
   });
 
+  it('keeps a footer with an empty checkbox when all tasks are removed', async () => {
+    file = `${TASK_LINE}\n\n## Template\n- [ ]\n\nbye\n`;
+    PluginAPI.getTasks = jest.fn(async () => []);
+
+    await spToMd(CONFIG);
+    await spToMd(CONFIG);
+
+    expect(file).toBe('\n## Template\n- [ ]\n\nbye\n');
+  });
+
+  it('keeps an empty checkbox and the text below it in the header', async () => {
+    const original = `Intro\n- [ ]\nmore\n${TASK_LINE}`;
+    file = original;
+
+    await spToMd(CONFIG);
+
+    expect(file).toBe(original);
+  });
+
   it('reads and writes files with Windows line endings', async () => {
     const original = `Title\r\n\r\n${TASK_LINE}\r\n  note\r\n\r\nFooter\r\n`;
     file = original;

@@ -239,8 +239,9 @@ export const parseMarkdownWithErrors = (
     const isUnparsedRow = !!unparsedId && unparsedDepth <= 1 && !isNoteCandidate;
 
     if ((taskMatch && !isNoteCandidate) || isUnparsedRow) {
-      // Mark the first task line if not already marked
-      if (firstTaskLineIndex === -1) {
+      // Mark the first task line if not already marked. An empty checkbox is never
+      // imported, so above the first task it is part of the user's header.
+      if (firstTaskLineIndex === -1 && (!isBlankTitle || unparsedId)) {
         firstTaskLineIndex = i;
         // Extract header content (everything before the first task)
         if (i > 0) {

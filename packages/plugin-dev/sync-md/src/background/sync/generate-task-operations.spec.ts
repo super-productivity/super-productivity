@@ -3,6 +3,29 @@ import { ParsedTask, parseMarkdown, parseMarkdownWithErrors } from './markdown-p
 import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
 describe('generateTaskOperations', () => {
+  it('links subtasks to a parent that has no ID in the file yet (#4751)', () => {
+    const spTasks = [
+      { id: 'one', title: 'One', isDone: false, subTaskIds: ['old'] },
+      { id: 'old', title: 'Old', isDone: false, parentId: 'one' },
+    ] as Task[];
+
+    const operations = generateTaskOperations(
+      parseMarkdown('- [ ] One\n  - [ ] Old\n  - [ ] New'),
+      spTasks,
+      'test-project',
+    );
+
+    expect(operations).toEqual([
+      {
+        type: 'create',
+        tempId: 'temp_2',
+        data: { title: 'New', isDone: false, notes: undefined, parentId: 'one' },
+      },
+      { type: 'update', taskId: 'one', updates: { subTaskIds: ['old', 'temp_2'] } },
+      { type: 'reorder', taskIds: ['one'] },
+    ]);
+  });
+
   describe('when parent task gains new subtasks', () => {
     it('should update parent task with subTaskIds, not set parentId to null', () => {
       // Existing state: just a parent task
