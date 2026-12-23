@@ -355,6 +355,7 @@ const buildICalEvent = (event: {
   dtend?: string;
   dtendParam?: string;
   status?: string;
+  transp?: 'OPAQUE' | 'TRANSPARENT';
 }): string => {
   const now = toIcalUtcDateTime(new Date());
   const lines: string[] = [
@@ -383,6 +384,9 @@ const buildICalEvent = (event: {
   }
   if (event.status) {
     lines.push(`STATUS:${event.status}`);
+  }
+  if (event.transp) {
+    lines.push(`TRANSP:${event.transp}`);
   }
   lines.push(`LAST-MODIFIED:${now}`);
   lines.push('END:VEVENT');
@@ -1831,6 +1835,8 @@ PluginAPI.registerIssueProvider({
         dtstartParam: 'VALUE=DATE',
         dtend: toIcalDate(endDate),
         dtendParam: 'VALUE=DATE',
+        // Without this the event marks the whole day as busy (RFC 5545 default).
+        transp: 'TRANSPARENT',
       });
 
       await withTransientRetry(() =>

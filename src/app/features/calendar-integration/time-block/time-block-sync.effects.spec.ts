@@ -12,6 +12,7 @@ import { TaskService } from '../../tasks/task.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { SnackService } from '../../../core/snack/snack.service';
+import { markAutomaticDayPlanAction } from './automatic-day-plan-actions';
 import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
@@ -46,6 +47,8 @@ describe('TimeBlockSyncEffects', () => {
   let upsertAllDayEventSpy: jasmine.Spy;
   let timeBlockDef: Record<string, jasmine.Spy>;
   let bulkDeleteSidecarDayOnlyIds: string[];
+  /** Whether issue providers other than `provider` are calendars. */
+  let isCalendarPlugin: boolean;
   let getByIdOnce$Spy: jasmine.Spy;
   let store: MockStore;
   let provider: TestProvider;
@@ -77,6 +80,7 @@ describe('TimeBlockSyncEffects', () => {
       deleteEvent: deleteEventSpy,
     };
     bulkDeleteSidecarDayOnlyIds = [];
+    isCalendarPlugin = true;
     getByIdOnce$Spy = jasmine
       .createSpy('getByIdOnce$')
       .and.callFake((id: string) => of(createTask(id)));
@@ -111,11 +115,14 @@ describe('TimeBlockSyncEffects', () => {
           provide: PluginIssueProviderRegistryService,
           useValue: {
             getConfigFields: () => configFields,
-            getProvider: () => ({
+            getProvider: (key: string) => ({
               pluginId: 'google-calendar-provider',
               definition: {
                 getHeaders: () => ({}),
-                timeBlock: timeBlockDef,
+                timeBlock:
+                  key === provider.issueProviderKey || isCalendarPlugin
+                    ? timeBlockDef
+                    : undefined,
               },
               allowPrivateNetwork: false,
             }),
@@ -851,15 +858,16 @@ describe('TimeBlockSyncEffects', () => {
         flush();
       }));
 
-      it('skips the day-change self-heal (planTasksForToday with isSkipRemoveReminder)', fakeAsync(() => {
+      it('skips the day-change self-heal (marked planTasksForToday)', fakeAsync(() => {
         getByIdOnce$Spy.and.callFake((id: string) => of(createDayTask(id, dayStr(0))));
 
         actions$.next(
-          TaskSharedActions.planTasksForToday({
-            taskIds: ['task-1', 'task-2'],
-            today: dayStr(0),
-            isSkipRemoveReminder: true,
-          }),
+          markAutomaticDayPlanAction(
+            TaskSharedActions.planTasksForToday({
+              taskIds: ['task-1', 'task-2'],
+              today: dayStr(0),
+            }),
+          ),
         );
         tick(COALESCE_MS);
 
@@ -868,7 +876,101 @@ describe('TimeBlockSyncEffects', () => {
         expect(deleteEventSpy).not.toHaveBeenCalled();
         flush();
       }));
+
+      const pollUpdate = (changes: Partial<Task>): void =>
+        actions$.next(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { ...changes, issueWasUpdated: true } },
+          }),
+        );
+
+      it('skips an issue poll that renames or moves a day task', fakeAsync(() => {
+        isCalendarPlugin = false;
+        const task = createDayTask('task-1', dayStr(1), {
+          issueId: '12',
+          issueProviderId: 'github-1',
+          issueType: 'GITHUB',
+        });
+        getByIdOnce$Spy.and.returnValue(of(task));
+
+        pollUpdate({ title: 'New' });
+        tick(COALESCE_MS);
+        pollUpdate({ title: 'New', dueDay: dayStr(1) });
+        tick(COALESCE_MS);
+
+        expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
+        expect(deleteEventSpy).not.toHaveBeenCalled();
+        flush();
+      }));
+
+      it('still updates a timed block on a poll', fakeAsync(() => {
+        pollUpdate({ title: 'New' });
+        tick(COALESCE_MS);
+
+        expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+        flush();
+      }));
+
+      it('keeps the write of a user edit that a poll follows', fakeAsync(() => {
+        const task = createDayTask('task-1', dayStr(1));
+        getByIdOnce$Spy.and.returnValue(of(task));
+
+        planForDay(task, dayStr(1));
+        pollUpdate({ title: 'New' });
+        tick(COALESCE_MS);
+
+        expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
+        flush();
+      }));
     });
+
+    for (const [name, issueType] of [
+      ['an iCal feed', 'ICAL'],
+      ['another calendar plugin', 'plugin:other-calendar'],
+    ] as const) {
+      it(`does not mirror a day task imported from ${name}, not even on backfill`, fakeAsync(() => {
+        const task = createDayTask('task-1', dayStr(1), {
+          issueId: 'event-1',
+          issueProviderId: 'other-calendar',
+          issueType,
+        });
+        getByIdOnce$Spy.and.returnValue(of(task));
+        store.overrideSelector(selectAllUndoneTasksWithDueDay, [task as TaskWithDueDay]);
+        const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+
+        planForDay(task, dayStr(1));
+        tick(COALESCE_MS);
+        actions$.next(
+          IssueProviderActions.updateIssueProvider({
+            issueProvider: {
+              id: provider.id,
+              changes: { pluginConfig: provider.pluginConfig },
+            },
+          }),
+        );
+        flush();
+
+        expect(getByIdOnce$Spy).toHaveBeenCalledTimes(2);
+        expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
+        backfillSub.unsubscribe();
+      }));
+    }
+
+    it('writes a planned task from an issue tracker', fakeAsync(() => {
+      isCalendarPlugin = false;
+      const task = createDayTask('task-1', dayStr(1), {
+        issueId: '12',
+        issueProviderId: 'tracker-1',
+        issueType: 'plugin:tracker',
+      });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      planForDay(task, dayStr(1));
+      tick(COALESCE_MS);
+
+      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
+      flush();
+    }));
 
     it('ignores the option when the plugin does not implement all-day blocks', fakeAsync(() => {
       delete timeBlockDef['upsertAllDayEvent'];

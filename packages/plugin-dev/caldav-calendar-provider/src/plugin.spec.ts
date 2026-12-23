@@ -1676,6 +1676,7 @@ END:VCALENDAR`);
       expect(ics).toContain('SUMMARY:My Task');
       expect(ics).toContain('DTSTART;VALUE=DATE:20260514');
       expect(ics).toContain('DTEND;VALUE=DATE:20260515');
+      expect(ics).toContain('TRANSP:TRANSPARENT');
       expect(ics).not.toMatch(/DTSTART:\d{8}T/);
     });
 
