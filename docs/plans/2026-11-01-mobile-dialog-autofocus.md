@@ -1,5 +1,7 @@
 # Mobile dialog autofocus
 
+**Status:** Implemented on `master` in #11381 (`3466b42aaf`, verified 2026-12-15 against `63f778da81`).
+
 ## Problem
 
 On phones, many dialogs open with their first text field focused. The
