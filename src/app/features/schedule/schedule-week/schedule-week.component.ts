@@ -636,6 +636,9 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       // Update preview immediately to reflect the mode change.
       this._service.refreshPreviewForCurrentPointer();
     }
+    if (event.key === 'Alt') {
+      this._setFineSnapMode(event);
+    }
     if (event.key === 'Control' || event.ctrlKey) {
       this.isCtrlPressed.set(true);
     }
@@ -653,9 +656,24 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       // Update preview immediately to reflect the mode change.
       this._service.refreshPreviewForCurrentPointer();
     }
+    if (event.key === 'Alt') {
+      this._setFineSnapMode(event);
+    }
     if (event.key === 'Control' || !event.ctrlKey) {
       this.isCtrlPressed.set(false);
     }
+  }
+
+  // Alt held during a move snaps the block to 5-minute steps (a resize reads it
+  // in ScheduleEventComponent).
+  private _setFineSnapMode(event: KeyboardEvent): void {
+    if (!this.isDragging()) {
+      return;
+    }
+    // Keep the browser from moving focus to its menu when Alt is released.
+    event.preventDefault();
+    this._service.setFineSnapMode(event.altKey);
+    this._service.refreshPreviewForCurrentPointer();
   }
 
   // The wheel scrolls the grid under the held pointer: the block follows it.

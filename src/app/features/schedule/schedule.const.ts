@@ -64,4 +64,7 @@ export const FH = 12;
  */
 export const SCHEDULE_SNAP_MINUTES = 15;
 
+/** Holding Alt while moving or resizing a block snaps it to the 5-minute rows instead. */
+export const SCHEDULE_FINE_SNAP_MINUTES = 60 / FH;
+
 export const T_ID_PREFIX = 't-' as const;
