@@ -92,7 +92,7 @@ test.describe('Quick tour', () => {
     await expect(hint).toContainText('Make a project of your own');
     await expect(hint).toContainText('3 of 5');
 
-    // 3: the nav's + is hover-only; the tour reveals the one it points at.
+    // 3: the tour points at the nav's +.
     const addProjectBtn = page.locator('[data-nav-btn="add-project"]');
     await expect(addProjectBtn).toHaveClass(/onboarding-pulse/);
     await addProjectBtn.click();
