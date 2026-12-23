@@ -1,6 +1,7 @@
 import { Task } from '@super-productivity/plugin-api';
 import { TaskBuilder } from '../__tests__/test-utils';
 import { readTasksFile, writeTasksFile } from '../helper/file-utils';
+import { parseMarkdownWithHeader } from './markdown-parser';
 import { mdToSp } from './md-to-sp';
 import { spToMd } from './sp-to-md';
 
@@ -48,4 +49,57 @@ describe('Footer preservation (#4751)', () => {
       expect(file).toBe(`Title\n\n${TASK_LINE}\n${footer}`);
     },
   );
+
+  it('keeps the footer when the last task is an unparsed row or a subtask', async () => {
+    for (const row of ['- [-] <!--task-2--> Broken', '  - [ ] <!--task-2--> Sub']) {
+      const { footer, tasks } = parseMarkdownWithHeader(
+        `${TASK_LINE}\n${row}\n    note\n\nFooter\n  indented\n`,
+      );
+      expect(footer).toBe('\nFooter\n  indented\n');
+      expect(tasks[0].notes).toBeUndefined();
+    }
+  });
+
+  it('keeps indented text below the last task as its notes', () => {
+    const { footer, tasks } = parseMarkdownWithHeader(`${TASK_LINE}\n  <!-- note -->\n`);
+    expect(footer).toBeUndefined();
+    expect(tasks[0].notes).toBe('<!-- note -->');
+  });
+
+  it('keeps every character of under-indented notes between tasks', () => {
+    const { tasks } = parseMarkdownWithHeader(
+      `${TASK_LINE}\nKeep this\n and this\n- [ ] Task 2`,
+    );
+    expect(tasks[0].notes).toBe('Keep this\nand this');
+  });
+
+  it('keeps the footer when all tasks are removed', async () => {
+    file = `Title\n\n${TASK_LINE}\n\nFooter\n`;
+    PluginAPI.getTasks = jest.fn(async () => []);
+
+    await spToMd(CONFIG);
+    await spToMd(CONFIG);
+
+    expect(file).toBe('Title\n\n\nFooter\n');
+  });
+
+  it('reads and writes files with Windows line endings', async () => {
+    const original = `Title\r\n\r\n${TASK_LINE}\r\n  note\r\n\r\nFooter\r\n`;
+    file = original;
+
+    await mdToSp(file, CONFIG.projectId);
+    await spToMd(CONFIG);
+
+    expect(task.notes).toBe('note');
+    expect(file).toBe(original);
+  });
+
+  it('does not write the file when reading it fails', async () => {
+    (readTasksFile as jest.Mock).mockRejectedValue(new Error('EACCES'));
+    (writeTasksFile as jest.Mock).mockClear();
+
+    await expect(spToMd(CONFIG)).rejects.toThrow('EACCES');
+
+    expect(writeTasksFile).not.toHaveBeenCalled();
+  });
 });

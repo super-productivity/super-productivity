@@ -62,6 +62,12 @@ npm run package
 
 Tasks are linked using HTML comments containing unique IDs.
 
+Text before the first task (header) and unindented text after the last task
+(footer) stays in the file and is not imported. Indent text below a task to make
+it a note of that task. A checkbox row in the footer still counts as a task. If all
+tasks are removed, the footer can't be told apart from the header, so tasks added
+later appear below it.
+
 ## Testing
 
 ```bash
