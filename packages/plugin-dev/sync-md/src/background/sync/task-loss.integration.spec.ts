@@ -7,7 +7,7 @@ describe('Importing and exporting keeps all tasks and notes', () => {
   let app: AppSimulator;
 
   const lines = (...rows: string[]): string => rows.join('\n');
-  const withoutIds = (file: string): string => file.replace(/<!--.*?--> /g, '');
+  const withoutIds = (file: string): string => file.replace(/<!--id\d+--> /g, '');
 
   const importNew = async (file: string): Promise<void> => {
     app.file = file;

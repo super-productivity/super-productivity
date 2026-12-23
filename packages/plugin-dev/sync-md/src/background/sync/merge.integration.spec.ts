@@ -27,7 +27,7 @@ describe('Changes in the app and in the file', () => {
   const lines = (...rows: string[]): string => rows.join('\n');
   const row = (title: string, parentTitle?: string): string =>
     `- [ ] <!--${app.find(title, parentTitle)!.id}--> ${title}`;
-  const rowsOf = (text: string): string => text.replace(/<!--.*?--> /g, '');
+  const rowsOf = (text: string): string => text.replace(/<!--\w+--> /g, '');
 
   const start = async (): Promise<void> => {
     initSyncManager(config);

@@ -10,7 +10,7 @@ describe('Backlog tasks and special notes', () => {
   let app: AppSimulator;
 
   const lines = (...rows: string[]): string => rows.join('\n');
-  const withoutIds = (): string => app.file.replace(/<!--.*?--> /g, '');
+  const withoutIds = (): string => app.file.replace(/<!--id\d+--> /g, '');
 
   const importNew = async (...rows: string[]): Promise<void> => {
     app.file = lines(...rows);

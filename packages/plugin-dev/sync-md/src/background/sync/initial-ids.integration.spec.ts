@@ -89,7 +89,7 @@ describe('Writing IDs into the file after the first import', () => {
       expect(app.file.replace(/<!--id\d+--> ?/g, '')).toBe(
         rows.join(newline).replace('<!--unknown--> ', ''),
       );
-      const ids = [...app.file.matchAll(/<!--(.*?)-->/g)].map((match) => match[1]);
+      const ids = [...app.file.matchAll(/<!--(id\d+)-->/g)].map((match) => match[1]);
       expect(ids.sort()).toEqual(
         app
           .getTasks()
@@ -142,7 +142,7 @@ describe('Writing IDs into the file after the first import', () => {
     await start();
     jest.mocked(writeTasksFile).mockClear();
     // Other formatting than the export's own
-    app.file = app.file.replace('\n', '\n\n');
+    app.file = app.file.replace('\n  - [ ]', '\n\n  - [ ]');
     const file = app.file;
 
     await start();
@@ -456,7 +456,7 @@ describe('Writing IDs into the file after the first import', () => {
     await app.importFile();
     await app.exportFile();
 
-    expect(app.file.replace(/<!--.*?--> /g, '')).toBe(
+    expect(app.file.replace(/<!--id\d+--> /g, '')).toBe(
       lines(
         'My note',
         '',
