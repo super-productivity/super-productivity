@@ -1,7 +1,8 @@
 import { startFileWatcher, stopFileWatcher } from './file-watcher';
 import { spToMd } from './sp-to-md';
 import { mdToSp } from './md-to-sp';
-import { getFileStats, readTasksFile } from '../helper/file-utils';
+import { addMissingIds } from './add-missing-ids';
+import { getFileStats, readTasksFile, writeTasksFile } from '../helper/file-utils';
 import {
   SP_HOOK_COOLDOWN_MS,
   SYNC_DEBOUNCE_MS,
@@ -93,14 +94,7 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
     logSyncVerification(verificationResult, 'initial sync');
 
     if (importedContent !== null) {
-      // An export would overwrite what the user typed since the file was read
-      isFileChanged = (await readTasksFile(config.filePath)) !== importedContent;
-      const isIdMissing = verificationResult.differences.some(
-        ({ type }) => type === 'missing-in-md',
-      );
-      if (isIdMissing && !isFileChanged) {
-        await writeMissingIds(config);
-      }
+      isFileChanged = !(await writeMissingIds(config, importedContent));
     }
   } catch (outerError) {
     console.error('[sync-md] Fatal error in initial sync:', outerError);
@@ -121,11 +115,30 @@ const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
 /**
  * Without IDs, tasks are found by title only, so a row renamed later would become a
  * new task and lose the time, tags and dates of the old one.
+ * Returns false, without writing, if the file was edited since it was imported.
  */
-const writeMissingIds = async (config: LocalUserCfg): Promise<void> => {
+const writeMissingIds = async (
+  config: LocalUserCfg,
+  importedContent: string,
+): Promise<boolean> => {
+  const allTasks = await PluginAPI.getTasks();
+  const projects = await PluginAPI.getAllProjects();
+  const content = addMissingIds(
+    importedContent,
+    allTasks.filter((task) => task.projectId === config.projectId),
+    projects.find((project) => project.id === config.projectId)?.taskIds ?? [],
+  );
+  if ((await readTasksFile(config.filePath)) !== importedContent) {
+    return false;
+  }
+  if (content === importedContent) {
+    return true;
+  }
+
   stopFileWatcher();
   try {
-    await spToMd(config);
+    await writeTasksFile(config.filePath, content);
+    return true;
   } finally {
     startFileWatcher(config.filePath, () => {
       handleFileChange(config);

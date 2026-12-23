@@ -69,8 +69,8 @@ Text before the first task (header) and unindented text after the last task
 it a note of that task.
 
 Notes of a parent task are written directly below it, before its subtasks. Text
-below a subtask belongs to the subtask if it is indented deeper than the
-subtask's own row, otherwise to the parent.
+below a subtask belongs to its parent if it is indented, but no deeper than the
+subtask's own row. All other text up to the next task belongs to the subtask.
 
 A checkbox row with a title always counts as a task, also in the footer: the text
 between it and the task above then becomes notes of that task. Add new tasks above

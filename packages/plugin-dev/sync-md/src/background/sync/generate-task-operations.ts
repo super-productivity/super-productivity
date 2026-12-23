@@ -113,7 +113,7 @@ const createTask = (row: ParsedTask, parentId: string | null): BatchTaskCreate =
 });
 
 /** An unparsed row keeps its task as it is in the app, only in the row's place. */
-const addKeptRows = (
+export const addKeptRows = (
   parsedTasks: ParsedTask[],
   unparsedRows: ParsedTask[],
   spTasks: Task[],

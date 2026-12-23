@@ -61,6 +61,67 @@ describe('Writing IDs into the file after the first import', () => {
     );
   });
 
+  it('changes nothing but the IDs', async () => {
+    const rows = [
+      '# Mine',
+      '- [ ] A',
+      '',
+      '  note',
+      '  - [ ] A1',
+      '',
+      '## Home',
+      '- [ ]   B  ',
+      '- [ ] ',
+      '- [X] <!--unknown--> C',
+      '    - [ ] C1',
+      '* [ ] D',
+      '',
+      'id: 1',
+      '',
+    ];
+    for (const newline of ['\n', '\r\n']) {
+      app = createApp();
+      app.file = rows.join(newline);
+      await start();
+
+      expect(app.file.replace(/<!--id\d+--> ?/g, '')).toBe(
+        rows.join(newline).replace('<!--unknown--> ', ''),
+      );
+      const ids = [...app.file.matchAll(/<!--(.*?)-->/g)].map((match) => match[1]);
+      expect(ids.sort()).toEqual(
+        app
+          .getTasks()
+          .map((task) => task.id)
+          .sort(),
+      );
+    }
+  });
+
+  it('gives rows with the same title the ID of their own task', async () => {
+    app.file = lines('- [ ] A', '  one', '- [ ] A', '  two', '  - [ ] A', '    three');
+    await start();
+    const before = app.getTasks();
+
+    await app.importFile();
+
+    expect(app.getTasks()).toEqual(before);
+  });
+
+  it('keeps a row it can not read and writes nothing on later starts', async () => {
+    app.file = lines('- [ ] A', '- [ ] B');
+    await start();
+    app.file = app.file.replace(/- \[ \](.*B)/, '- [-]$1') + '\n- [ ] New';
+    await start();
+    expect(app.file).toMatch(/^- \[-\] <!--.*--> B$/m);
+    expect(app.file).toMatch(/^- \[ \] <!--.*--> New$/m);
+
+    jest.mocked(writeTasksFile).mockClear();
+    await start();
+
+    expect(writeTasksFile).not.toHaveBeenCalled();
+    expect(app.getTasks()).toHaveLength(3);
+  });
+
   it('keeps the task of a row renamed after the first import', async () => {
     app.file = lines('- [ ] A', '  - [ ] Sub');
     await start();
@@ -145,5 +206,46 @@ describe('Writing IDs into the file after the first import', () => {
         `- [ ] <!--${app.find('Typed meanwhile')!.id}--> Typed meanwhile`,
       ),
     );
+  });
+
+  it('keeps a Joplin note complete through edits on both sides', async () => {
+    const footer = ['', 'id: 0123abcd', 'parent_id: 4567ef', 'type_: 1'];
+    app.file = lines(
+      'My note',
+      '',
+      '- [ ] A',
+      '  - [ ] Review',
+      '    check a',
+      '- [ ] B',
+      '  notes of B',
+      '  - [ ] Review',
+      ...footer,
+    );
+    await start();
+    const b = app.find('B')!;
+
+    app.file = app.file.replace('    check a', '    check a\n  - [ ] Added in file');
+    await app.importFile();
+    app.setTask(b.id, { title: 'B renamed' });
+    await app.exportFile();
+    await app.importFile();
+    await app.exportFile();
+
+    expect(app.file.replace(/<!--.*?--> /g, '')).toBe(
+      lines(
+        'My note',
+        '',
+        '- [ ] A',
+        '  - [ ] Review',
+        '    check a',
+        '  - [ ] Added in file',
+        '- [ ] B renamed',
+        '  notes of B',
+        '  - [ ] Review',
+        ...footer,
+      ),
+    );
+    expect(app.getTasks()).toHaveLength(5);
+    expect(app.find('B renamed')!.notes).toBe('notes of B');
   });
 });
