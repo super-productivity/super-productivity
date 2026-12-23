@@ -29,7 +29,7 @@ The Schedule sizes each task by its estimate.
 ## Place the tasks on the grid
 
 > [!NOTE]
-> Not released yet: placing, moving and resizing tasks in 15-minute steps ships in the first stable release after v20.3.2.
+> Not released yet: placing, moving and resizing tasks in 15-minute steps ships in the first stable release after v20.4.0.
 
 1. Open **Today**.
 2. Click the **Schedule** button.
