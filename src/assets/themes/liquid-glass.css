@@ -1480,7 +1480,8 @@ planner-task {
   background: rgba(var(--ink-on-channel), 0.07);
 }
 
-.mat-button-toggle-group:not(.track) > .mat-button-toggle {
+.mat-button-toggle-group:not(.track) > .mat-button-toggle,
+.mat-button-toggle-group:not(.track) .mat-button-toggle-button {
   border-radius: var(--lg-radius-control);
 }
 
@@ -1672,15 +1673,40 @@ body.isMac.isElectron main-header {
  * Focus ring
  * --------------------------------------------------------- */
 
-*:focus-visible {
+*:focus-visible,
+body .mdc-button.mdc-button:focus-visible,
+body .mat-mdc-fab-base.mat-mdc-fab-base:focus-visible,
+body .mat-mdc-tab.mat-mdc-tab:focus-visible,
+body .mat-button-toggle-button.mat-button-toggle-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* A long text gets the focus so that the arrow keys scroll it. It is as wide as its
- * dialog, so the ring goes inside. */
+/* These have no fill to keep clear of, or fill the box around them, which would cut
+ * off a ring on the outside. A long text gets the focus so that the arrow keys
+ * scroll it. */
+.mat-mdc-icon-button:focus-visible,
+body .mat-mdc-tab.mat-mdc-tab:focus-visible,
+body .mat-button-toggle-button.mat-button-toggle-button:focus-visible,
 mat-dialog-content:focus-visible {
   outline-offset: -2px;
+}
+
+.collapsible-header:focus-visible {
+  --focus-ring-offset: -2px;
+  border-radius: var(--lg-radius-row);
+}
+
+/* In a form field, the box around it shows the focus. */
+.mat-mdc-select:not(.mat-mdc-form-field *):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--lg-radius-sm);
+}
+
+/* The app marks the days of a calendar with a ring in the accent colour. */
+.mat-calendar-body-cell:focus {
+  --c-accent: var(--focus-ring);
 }
 
 /* ---------------------------------------------------------
