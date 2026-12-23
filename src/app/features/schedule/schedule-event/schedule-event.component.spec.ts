@@ -596,6 +596,18 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         const store = resizeTrackedTask({ dueWithTime: -2 * 3600000 });
         expectSavedEstimate(store, 75 + 30);
       });
+
+      it('should measure the tracked task from its time spent once its booked end is now', () => {
+        const store = resizeTrackedTask({ dueWithTime: -3600000 });
+        expectSavedEstimate(store, 75 + 30);
+      });
+
+      it('should add the drag to the estimate of a parent whose subtasks ran over', () => {
+        // a parent's time left is its estimate, whatever its time spent
+        const event = makeOverrunTaskEvent(SVEType.Task, { subTaskIds: ['sub-1'] });
+        const store = resizeBy(() => 50, event);
+        expectSavedEstimate(store, 60 + 25);
+      });
     });
   });
 
