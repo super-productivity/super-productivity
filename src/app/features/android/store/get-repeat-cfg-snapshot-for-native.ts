@@ -41,11 +41,15 @@ const SCHEDULE_KEYS = [
  * The worker knows no `resumeOnDay`, so `isPaused` is sent as of `todayStr`:
  * a series paused until a day is armed again from the first snapshot on or
  * after that day (#4865).
+ *
+ * `isSyncOff` lets native keep arming from this list while the app is closed.
+ * With a sync provider it cannot read, the list could go stale instead.
  */
 export const getRepeatCfgSnapshotForNative = (
   cfgs: readonly TaskRepeatCfg[],
   archivedProjectIds: ReadonlySet<string>,
   todayStr: string,
+  isSyncOff: boolean,
 ): string =>
   JSON.stringify({
     cfgs: cfgs.map((storedCfg) => {
@@ -57,4 +61,5 @@ export const getRepeatCfgSnapshotForNative = (
       return picked;
     }),
     archivedProjectIds: [...archivedProjectIds].sort(),
+    isSyncOff,
   });
