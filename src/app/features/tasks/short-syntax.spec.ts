@@ -1,6 +1,6 @@
 import { TaskCopy } from './task.model';
 import {
-  shortSyntax,
+  shortSyntax as shortSyntaxForDay,
   parseTimeSpentChanges,
   ShortSyntaxRange,
   ShortSyntaxTokenType,
@@ -22,6 +22,30 @@ import {
   DEFAULT_DATE_INPUT_LOCALE,
   DateInputLocale,
 } from '../../core/date-time-format/date-input-locale';
+
+// Most cases don't type time spent, so they don't care which day it is booked on.
+type ShortSyntaxArgs = Parameters<typeof shortSyntaxForDay>;
+const shortSyntax = (
+  task: ShortSyntaxArgs[0],
+  config: ShortSyntaxArgs[1],
+  allTags?: ShortSyntaxArgs[2],
+  allProjects?: ShortSyntaxArgs[3],
+  now?: ShortSyntaxArgs[4],
+  mode?: ShortSyntaxArgs[5],
+  isParseRepeat?: ShortSyntaxArgs[6],
+  dateLocale?: ShortSyntaxArgs[7],
+): ReturnType<typeof shortSyntaxForDay> =>
+  shortSyntaxForDay(
+    task,
+    config,
+    allTags,
+    allProjects,
+    now,
+    mode,
+    isParseRepeat,
+    dateLocale,
+    getDbDateStr(),
+  );
 
 const TASK: TaskCopy = {
   id: 'id',
@@ -185,6 +209,21 @@ describe('shortSyntax', () => {
   });
 
   describe('should work for time short syntax', () => {
+    it('should book time spent on the given day, not on the calendar day', async () => {
+      const r = await shortSyntaxForDay(
+        { ...TASK, title: 'Fun title 10m/1h' },
+        CONFIG,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        '2026-03-14',
+      );
+      expect(r?.taskChanges.timeSpentOnDay).toEqual({ ['2026-03-14']: 600000 });
+    });
+
     it('', async () => {
       const t = {
         ...TASK,
@@ -2810,53 +2849,56 @@ describe('shortSyntax', () => {
 });
 
 describe('parseTimeSpentChanges', () => {
+  // Not the calendar day, so a parser that asks the clock fails.
+  const DAY = '2026-03-14';
+
   it('should parse time estimate from title', () => {
-    const result = parseTimeSpentChanges({ title: 'Subtask 30m' });
+    const result = parseTimeSpentChanges({ title: 'Subtask 30m' }, DAY);
     expect(result.timeEstimate).toBe(30 * 60 * 1000);
     expect(result.title).toBe('Subtask');
   });
 
   it('should parse time spent and estimate from title', () => {
-    const result = parseTimeSpentChanges({ title: 'Subtask 10m/1h' });
+    const result = parseTimeSpentChanges({ title: 'Subtask 10m/1h' }, DAY);
     expect(result.timeEstimate).toBe(60 * 60 * 1000);
-    expect(result.timeSpentOnDay?.[getDbDateStr()]).toBe(10 * 60 * 1000);
+    expect(result.timeSpentOnDay?.[DAY]).toBe(10 * 60 * 1000);
     expect(result.title).toBe('Subtask');
   });
 
   it('should set total time spent matching the parsed day entry (#12206)', () => {
-    const result = parseTimeSpentChanges({ title: 'Subtask 10m/1h' });
+    const result = parseTimeSpentChanges({ title: 'Subtask 10m/1h' }, DAY);
     expect(result.timeSpent).toBe(600000);
   });
 
   it('should not set total time spent when only an estimate is parsed', () => {
-    const result = parseTimeSpentChanges({ title: 'Subtask 30m' });
+    const result = parseTimeSpentChanges({ title: 'Subtask 30m' }, DAY);
     expect('timeSpent' in result).toBe(false);
   });
 
   it('should return empty object for title without time syntax', () => {
-    const result = parseTimeSpentChanges({ title: 'Just a regular subtask' });
+    const result = parseTimeSpentChanges({ title: 'Just a regular subtask' }, DAY);
     expect(result).toEqual({});
   });
 
   it('should return empty object when title is undefined', () => {
-    const result = parseTimeSpentChanges({});
+    const result = parseTimeSpentChanges({}, DAY);
     expect(result).toEqual({});
   });
 
   it('should return empty object for empty string title', () => {
-    const result = parseTimeSpentChanges({ title: '' });
+    const result = parseTimeSpentChanges({ title: '' }, DAY);
     expect(result).toEqual({});
   });
 
   it('should handle time-only title', () => {
-    const result = parseTimeSpentChanges({ title: '2h' });
+    const result = parseTimeSpentChanges({ title: '2h' }, DAY);
     expect(result.timeEstimate).toBe(2 * 60 * 60 * 1000);
     expect(result.title).toBe('');
   });
 
   it('should work without timeSpentOnDay on the input', () => {
-    const result = parseTimeSpentChanges({ title: 'Task 15m/' });
-    expect(result.timeSpentOnDay?.[getDbDateStr()]).toBe(15 * 60 * 1000);
+    const result = parseTimeSpentChanges({ title: 'Task 15m/' }, DAY);
+    expect(result.timeSpentOnDay?.[DAY]).toBe(15 * 60 * 1000);
     expect(result.title).toBe('Task');
   });
 });

@@ -47,7 +47,7 @@ import { PluginHooksService } from './plugin-hooks';
 import { TaskService } from '../features/tasks/task.service';
 import { TaskMoveToProjectService } from '../features/tasks/task-move-to-project.service';
 import { getDomFocusedTaskId } from '../features/tasks/get-dom-focused-task-id';
-import { addSubTask } from '../features/tasks/store/task.actions';
+import { createAddSubTaskAction } from '../features/tasks/util/create-add-sub-task-action';
 import { selectTaskFeatureState } from '../features/tasks/store/task.selectors';
 import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
@@ -102,8 +102,8 @@ import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
 // Relational fields corrupt parent<->child links when applied as plain values (mirrors
-// `REJECTED_TASK_FIELDS` in the local REST API); `wontDoOn` isn't in the plugin API yet.
-const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn'] as const;
+// `REJECTED_TASK_FIELDS` in the local REST API); the others aren't in the plugin API yet.
+const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn', 'nestedUnderId'];
 
 const toPluginTaskCopy = (
   task: (TaskCopy & { subTasks?: unknown }) | null | undefined,
@@ -129,7 +129,7 @@ import { EMPTY_SIMPLE_COUNTER } from '../features/simple-counter/simple-counter.
 import {
   toggleSimpleCounterCounter,
   updateSimpleCounter,
-  upsertSimpleCounter,
+  addSimpleCounter,
 } from '../features/simple-counter/store/simple-counter.actions';
 import { DateService } from '../core/date/date.service';
 import { DataInitService } from '../core/data-init/data-init.service';
@@ -888,7 +888,7 @@ export class PluginBridgeService implements OnDestroy {
     if (rejectedField) {
       throw new Error(
         this._translateService.instant(
-          rejectedField === 'wontDoOn'
+          rejectedField === 'wontDoOn' || rejectedField === 'nestedUnderId'
             ? T.PLUGINS.FIELD_NOT_IN_PLUGIN_API
             : T.PLUGINS.FIELD_NOT_UPDATABLE,
           { field: rejectedField },
@@ -965,18 +965,17 @@ export class PluginBridgeService implements OnDestroy {
       dueDay: taskData.dueDay ?? undefined,
     };
 
-    let createdTask: Task;
     if (taskData.parentId) {
-      // For subtasks, we use the addSubTask action to properly update the parent.
-      // ShortSyntaxEffects now also parses addSubTask, but we opt this path out via
-      // `isIgnoreShortSyntax` and parse only time here (mirroring MarkdownPasteService):
-      // subtasks created via the plugin API intentionally inherit tags/project from
-      // the parent and must not have them reassigned from the title (see addSubTask
-      // reducer).
+      // Dispatch addSubTask and let ShortSyntaxEffects resolve short syntax
+      // (due dates, deadlines, priority, etc.) identically to manual subtask
+      // creation, unless the caller explicitly sets isIgnoreShortSyntax.
+      // Time props are still parsed synchronously here so timeEstimate is
+      // available immediately on creation.
       const subTaskTitleProps = parsePluginSubTaskTitle(
         taskData.title,
         this._globalConfigService.cfg()?.shortSyntax,
         !!taskData.isIgnoreShortSyntax,
+        this._dateService.todayStr(),
       );
       const newTask = this._taskService.createNewTaskWithDefaults({
         title: subTaskTitleProps.title,
@@ -989,19 +988,18 @@ export class PluginBridgeService implements OnDestroy {
 
       // Dispatch the addSubTask action which properly updates parent's subTaskIds
       this._store.dispatch(
-        addSubTask({
+        createAddSubTaskAction(this._store, {
           task: newTask,
           parentId: taskData.parentId,
-          isIgnoreShortSyntax: true,
+          isIgnoreShortSyntax: !!taskData.isIgnoreShortSyntax,
         }),
       );
-      createdTask = newTask;
 
       PluginLog.log('PluginBridge: Subtask added successfully', {
-        taskId: createdTask.id,
+        taskId: newTask.id,
       });
 
-      return createdTask.id;
+      return newTask.id;
     } else {
       // For main tasks, use the regular add method
       const taskId = this._taskService.add(
@@ -2133,7 +2131,6 @@ export class PluginBridgeService implements OnDestroy {
   async setCounter(id: string, value: number): Promise<void> {
     pluginAssert.string(id);
     pluginAssert.number(value);
-    // Allow uppercase, lowercase, numbers, hyphens, underscores
     if (!/^[A-Za-z0-9_-]+$/.test(id)) {
       throw new Error('Invalid counter key: must be alphanumeric with hyphens');
     }
@@ -2142,11 +2139,14 @@ export class PluginBridgeService implements OnDestroy {
     }
     const today = this._dateService.todayStr();
 
-    // Check if counter already exists
-    const existingCounter = await this.getSimpleCounter(id);
+    // Read without `await`: of two calls in a row, only the first may create.
+    let existingCounter: SimpleCounter | undefined;
+    this._store
+      .select(selectAllSimpleCounters)
+      .pipe(take(1))
+      .subscribe((all) => (existingCounter = all.find((c) => c.id === id)));
 
     if (existingCounter) {
-      // Update existing counter's countOnDay only
       this._store.dispatch(
         updateSimpleCounter({
           simpleCounter: {
@@ -2161,9 +2161,8 @@ export class PluginBridgeService implements OnDestroy {
         }),
       );
     } else {
-      // Create new counter with all mandatory fields
       this._store.dispatch(
-        upsertSimpleCounter({
+        addSimpleCounter({
           simpleCounter: {
             ...EMPTY_SIMPLE_COUNTER,
             id,

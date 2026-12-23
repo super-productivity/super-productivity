@@ -55,7 +55,7 @@ Removing a task from Today clears its date and leaves the task in its project.
 | Planner  | The coming days, each with its planned tasks       | Which day do I do it?       | On          |
 | Schedule | A time grid by day, week, or month                 | At what time does it fit?   | Off         |
 
-A task planned for an earlier day and not done moves to **From previous days** at the top of Today.[^overdue]
+A task planned for an earlier day and not done moves to **From previous days**, below the main list in Today.[^overdue]
 [Today, Planner and Schedule compared](https://super-productivity.com/docs/explanation/planner-view/#today-planner-and-schedule-compared) describes the three views side by side.
 
 ## A task has a planned date and can have a deadline
@@ -141,11 +141,14 @@ A task added from Today is planned for today and lands in the default project.
 A task added in the Inbox itself has no date until you plan it, so the Inbox is where unsorted tasks wait.
 A project pays off once a group of tasks deserves its own list, and archiving pays off once a list gets long.
 
-Three worked setups show the steps:
+Five pages show the steps:
 
 - Everyday lists: [Set up personal to-do lists](../how-to/set-up-personal-to-do-lists.md) covers a shopping list, chores, and a study plan.
 - Two parts of life: [Separate work and private tasks](../how-to/separate-work-and-private-tasks.md) covers folders, tags, and one Today.
 - A day by the hour: [Time-block your day](../how-to/time-block-your-day.md) covers estimates and the Schedule.
+- Blocked work: [Park tasks you are waiting on](../how-to/park-tasks-you-are-waiting-on.md) covers a waiting tag and a check-again date.
+- Steps with steps of their own: [Nest subtasks](../how-to/nest-subtasks.md) covers a third level below a subtask.
+- A newer version: [Update the desktop app](../how-to/update-the-desktop-app.md) covers the notice and an update by hand.
 
 Inside the app, **Help → Quick tour** walks through the same basics on your own task list.
 
@@ -178,9 +181,9 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^backlog-default]: `src/app/features/project/project.const.ts:L11-L18` — a new project has no backlog.
 
-[^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L20` — the backlog button and its counter.
+[^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L18` — the backlog button and its counter.
 
-[^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L67-L118` — a click toggles the backlog, a drag resizes it.
+[^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L68-L121` — a click toggles the backlog, a drag resizes it.
 
 [^archive-button]: `src/app/features/work-view/work-view.component.html:L474-L492` — the archive button, which Today hides while **Finish day** is on.
 

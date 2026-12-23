@@ -1,6 +1,6 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime, exhaustMap, filter, take } from 'rxjs/operators';
+import { Observable, Subject, Subscription } from 'rxjs';
+import { debounceTime, filter, switchMap, take, tap } from 'rxjs/operators';
 import { isOnline } from '../../util/is-online';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import { OperationLogSyncService } from './operation-log-sync.service';
@@ -8,7 +8,7 @@ import { isFileBasedProvider, isOperationSyncCapable } from './operation-sync.ut
 import { OpLog } from '../../core/log';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { StorageQuotaNoticeService } from './storage-quota-notice.service';
-import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
+import { SyncBusyService } from '../../imex/sync/sync-busy.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
 import { SyncCycleGuardService } from './sync-cycle-guard.service';
 import {
@@ -51,7 +51,7 @@ const IMMEDIATE_UPLOAD_DEBOUNCE_MS = 2000;
  * Guards:
  * - Only uploads when online
  * - Only uploads for SuperSync (not file-based providers)
- * - Skips when full sync is in progress
+ * - Waits while other sync work is running (#12694)
  * - Skips for fresh clients (no history)
  */
 @Injectable({
@@ -61,7 +61,7 @@ export class ImmediateUploadService implements OnDestroy {
   private _providerManager = inject(SyncProviderManager);
   private _syncService = inject(OperationLogSyncService);
   private _dataInitStateService = inject(DataInitStateService);
-  private _syncWrapper = inject(SyncWrapperService);
+  private _syncBusy = inject(SyncBusyService);
   private _sessionValidation = inject(SyncSessionValidationService);
   private _syncCycleGuard = inject(SyncCycleGuardService);
   private _snackService = inject(SnackService);
@@ -97,7 +97,11 @@ export class ImmediateUploadService implements OnDestroy {
       .pipe(
         debounceTime(IMMEDIATE_UPLOAD_DEBOUNCE_MS),
         filter(() => this._canUpload()),
-        exhaustMap(() => this._performUpload()),
+        // switchMap keeps a single waiter. It never cuts an upload short: a started
+        // upload runs to its end, and until then the next trigger finds sync busy.
+        switchMap(() =>
+          this._syncBusy.isBusy ? this._retriggerWhenIdle() : this._performUpload(),
+        ),
       )
       .subscribe();
 
@@ -127,6 +131,27 @@ export class ImmediateUploadService implements OnDestroy {
   }
 
   /**
+   * Whatever is running may have read the pending ops before this trigger's op was
+   * written, so the trigger must outlive it (#12694). It goes through the debounce
+   * again instead of uploading at once: a sync that somebody is waiting to start
+   * right after the current work (e.g. after setup) skips if the cycle is taken.
+   *
+   * Dropped if the sync target changed meanwhile: the new target's own first sync
+   * decides what goes there. This compares syncEpoch, not configEpoch, because the
+   * latter also moves for saves and token rotations that no sync has to follow.
+   */
+  private _retriggerWhenIdle(): Observable<boolean> {
+    OpLog.verbose('ImmediateUploadService: Sync is busy, upload waits for it to end');
+    const syncEpoch = this._providerManager.syncEpoch;
+    return this._syncBusy.isBusy$.pipe(
+      filter((isBusy) => !isBusy),
+      take(1),
+      filter(() => this._providerManager.syncEpoch === syncEpoch),
+      tap(() => this._uploadTrigger$.next()),
+    );
+  }
+
+  /**
    * Synchronous guard checks before attempting upload.
    * Immediate upload is ONLY for SuperSync - file-based providers use periodic sync.
    */
@@ -139,16 +164,6 @@ export class ImmediateUploadService implements OnDestroy {
 
     // Must be online
     if (!isOnline()) {
-      return false;
-    }
-
-    // Don't overlap with full sync
-    if (this._providerManager.isSyncInProgress) {
-      return false;
-    }
-
-    // Don't overlap with encryption operations (password change, enable/disable)
-    if (this._syncWrapper.isEncryptionOperationInProgress) {
       return false;
     }
 
@@ -196,11 +211,22 @@ export class ImmediateUploadService implements OnDestroy {
    * the immediate-upload path.
    */
   private async _performUpload(): Promise<void> {
-    // #8309: opportunistically claim the sync cycle. Skip if any cycle (the
-    // main sync, a force flow, or the WS-download side channel) is already
-    // active — the running cycle or the next trigger covers this upload, and a
-    // background upload must not mutate state / flip the session-validation
-    // latch while another cycle (or its conflict dialog) is open.
+    // After a provider switch, leave it to the full sync: the user may have to
+    // choose which side to keep first (#12690). Checked here, not in _canUpload(),
+    // so that an edit made during that sync still waits for its end (#12694).
+    const lastSyncedProviderId = this._providerManager.getLastSyncedProviderId();
+    if (
+      lastSyncedProviderId !== null &&
+      lastSyncedProviderId !== this._providerManager.getActiveProvider()?.id
+    ) {
+      return;
+    }
+
+    // #8309: claim the sync cycle. A background upload must not mutate state /
+    // flip the session-validation latch while another cycle (the main sync, a
+    // force flow, or the WS-download side channel) or its conflict dialog is
+    // open. The pipeline checked isBusy in the same synchronous step, so a
+    // refusal is not expected here; the claim is what guarantees exclusion.
     if (!this._syncCycleGuard.tryBegin()) {
       OpLog.verbose(
         'ImmediateUploadService: Skipping immediate upload — another sync cycle is active',

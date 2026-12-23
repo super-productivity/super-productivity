@@ -18,7 +18,18 @@ describe('shortSyntaxForNewWords', () => {
     keptTitle: string | undefined,
     title: string,
   ): ReturnType<typeof shortSyntaxForNewWords> =>
-    shortSyntaxForNewWords(keptTitle, task(title), cfg, tags, [], undefined, 'replace');
+    shortSyntaxForNewWords(
+      keptTitle,
+      task(title),
+      cfg,
+      tags,
+      [],
+      undefined,
+      'replace',
+      undefined,
+      undefined,
+      '2026-03-14',
+    );
 
   it('leaves tags, dates and estimates of the kept title as text', async () => {
     expect(

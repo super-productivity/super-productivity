@@ -13,7 +13,7 @@ History shows the previous 11 calendar months and the current month through toda
 For example, in October the grid starts on November 1 of the previous year.
 
 > [!NOTE]
-> Not released yet: Habit history ships in the first stable release after v20.3.2.
+> Not released yet: Habit history ships in the first stable release after v20.4.0.
 
 ## Find a day
 

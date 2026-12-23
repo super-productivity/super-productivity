@@ -75,6 +75,48 @@ export const updateTags = (state: RootState, updates: Update<Tag>[]): RootState 
   [TAG_FEATURE_NAME]: tagAdapter.updateMany(updates, state[TAG_FEATURE_NAME]),
 });
 
+/** Keeps the task order of every tag in step with a change of `task.tagIds`. */
+export const handleTagUpdates = (
+  state: RootState,
+  taskId: string,
+  oldTagIds: string[],
+  newTagIds: string[],
+): RootState => {
+  // PERF: Use Sets for O(1) lookups instead of O(n) Array.includes()
+  const oldTagIdSet = new Set(oldTagIds);
+  const newTagIdSet = new Set(newTagIds);
+  // Filter TODAY_TAG from both sides - it's a virtual tag where membership is
+  // determined by task.dueDay, not by being in tagIds
+  const tagsToRemoveFrom = oldTagIds
+    .filter((oldId) => !newTagIdSet.has(oldId))
+    .filter((oldId) => oldId !== TODAY_TAG.id)
+    .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
+  const tagsToAddTo = newTagIds
+    .filter((newId) => !oldTagIdSet.has(newId))
+    .filter((newId) => newId !== TODAY_TAG.id)
+    .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
+
+  const removeUpdates = tagsToRemoveFrom.map(
+    (tagId): Update<Tag> => ({
+      id: tagId,
+      changes: {
+        taskIds: getTag(state, tagId).taskIds.filter((id) => id !== taskId),
+      },
+    }),
+  );
+
+  const addUpdates = tagsToAddTo.map(
+    (tagId): Update<Tag> => ({
+      id: tagId,
+      changes: {
+        taskIds: unique([taskId, ...getTag(state, tagId).taskIds]),
+      },
+    }),
+  );
+
+  return updateTags(state, [...removeUpdates, ...addUpdates]);
+};
+
 /**
  * Collects parent task IDs plus children found through either side of the
  * parent/subtask relationship. The reverse lookup mirrors deleteTaskHelper's

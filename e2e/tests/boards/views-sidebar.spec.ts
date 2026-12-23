@@ -1,6 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 import {
   createView,
   fillViewEditor,
@@ -57,6 +57,7 @@ test.describe('Views in the side menu', () => {
 
     // Deleting the open view moves to another one.
     await sideNavViewRow(page, viewId).locator('a.nav-link').click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page
       .locator('dialog-confirm')

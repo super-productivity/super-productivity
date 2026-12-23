@@ -27,6 +27,10 @@ import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.c
 import { TaskViewCustomizerService } from '../../features/task-view-customizer/task-view-customizer.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 import { SearchPanelService } from '../../features/search/search-panel.service';
+import { SnackService } from '../../core/snack/snack.service';
+import { TranslateService } from '@ngx-translate/core';
+import { KeyboardConfig } from '@sp/keyboard-config';
+import { AppFeaturesConfig } from '../../features/config/global-config.model';
 
 // NOTE: Relying on Angular CDK overlay CSS class names keeps shortcut suppression simple.
 // If CDK changes these class names we only need to adjust the helpers below.
@@ -56,6 +60,15 @@ export const isHelpKeyCombo = (
   return isAltGraph || (!ev.ctrlKey && !ev.metaKey && !ev.altKey);
 };
 
+/** A key that does nothing while its feature is switched off in Settings › App Features. */
+interface FeatureShortcut {
+  key: keyof KeyboardConfig;
+  feature: keyof AppFeaturesConfig;
+  /** The label of the feature's switch. */
+  label: string;
+  open: () => void;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -76,6 +89,35 @@ export class ShortcutService {
   private _overlayContainer = inject(OverlayContainer);
   private _isNoteTaskHandoffPending = false;
   private _taskViewCustomizerService = inject(TaskViewCustomizerService);
+  private _snackService = inject(SnackService);
+  private _translateService = inject(TranslateService);
+
+  private readonly _featureShortcuts: readonly FeatureShortcut[] = [
+    {
+      key: 'goToFocusMode',
+      feature: 'isFocusModeEnabled',
+      label: T.GCF.APP_FEATURES.FOCUS_MODE,
+      open: () => this._store.dispatch(showFocusOverlay()),
+    },
+    {
+      key: 'goToScheduledView',
+      feature: 'isSchedulerEnabled',
+      label: T.GCF.APP_FEATURES.SCHEDULE,
+      open: () => this._router.navigate(['/schedule']),
+    },
+    {
+      key: 'goToPlanner',
+      feature: 'isPlannerEnabled',
+      label: T.GCF.APP_FEATURES.PLANNER,
+      open: () => this._router.navigate(['/planner']),
+    },
+    {
+      key: 'showSearchBar',
+      feature: 'isSearchEnabled',
+      label: T.GCF.APP_FEATURES.SEARCH,
+      open: () => this._searchPanelService.open(),
+    },
+  ];
 
   isCtrlPressed$: Observable<boolean> = fromEvent(document, 'keydown').pipe(
     switchMap((ev: Event) => {
@@ -231,6 +273,8 @@ export class ShortcutService {
       return;
     }
 
+    let switchedOffFeature: FeatureShortcut | undefined;
+
     if (
       checkKeyCombo(ev, keys.toggleBacklog) &&
       this._workContextService.activeWorkContextType === WorkContextType.PROJECT
@@ -353,6 +397,11 @@ export class ShortcutService {
       document.activeElement.getAttribute('routerlink') === '/procrastination'
     ) {
       throw new Error('Intentional Error Fun (dont worry)');
+    } else {
+      switchedOffFeature = this._featureShortcuts.find(
+        ({ key, feature }) =>
+          !this._configService.appFeatures()[feature] && checkKeyCombo(ev, keys[key]),
+      );
     }
 
     // special hidden dev tools combo to use them for production
@@ -383,6 +432,27 @@ export class ShortcutService {
         return;
       }
     }
+
+    // Nothing else uses the key: say why it does nothing.
+    if (switchedOffFeature) {
+      this._offerToSwitchOn(switchedOffFeature);
+    }
+  }
+
+  private _offerToSwitchOn({ feature, label, open }: FeatureShortcut): void {
+    this._snackService.open({
+      msg: T.MH.FEATURE_OFF_SNACK,
+      translateParams: { featureName: this._translateService.instant(label) },
+      actionStr: T.MH.SWITCH_FEATURE_ON,
+      actionFn: () => {
+        this._configService.updateSection(
+          'appFeatures',
+          { [feature]: true } as Partial<AppFeaturesConfig>,
+          true,
+        );
+        open();
+      },
+    });
   }
 
   private _focusSideNav(): void {

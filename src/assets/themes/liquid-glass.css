@@ -1,27 +1,19 @@
 /**
- * Liquid Glass Theme — macOS Tahoe / iOS 26
+ * Liquid Glass: the look of macOS 26 and iOS 26.
  *
- * Two clear tiers (this is what macOS Tahoe actually does):
+ * Apple keeps the material for what floats above the content, never uses it for
+ * the content itself, and never lays glass on glass. Hence three layers:
  *
- *  TIER A — Window / Sidebar / Content / Cards
- *    Substantially opaque (~0.78 light, ~0.72 dark).
- *    Opaque enough to avoid a live blur on the routed-content container.
- *    Heavy ambient drop shadow.
- *    Big rounded corners (16–18px).
- *    The wallpaper FRAMES these surfaces — it does not
- *    bleed through them. (See: macOS Settings, Finder.)
+ *  1. The page: a quiet wallpaper, tinted with the user's primary colour.
+ *  2. Content (tasks, cards, notes, fields): nearly opaque and unfiltered, so
+ *     text reads well and long lists scroll fast.
+ *  3. Glass (side nav, menus, dialogs, messages, bars that float): translucent
+ *     and blurred, with a light edge.
  *
- *  TIER B — Popovers / Dialogs / Menus / Control Center modules
- *    Heavily translucent (~0.30).
- *    Heavy blur + saturate boost (the "Liquid Glass" material).
- *    Bright top rim highlight — the showpiece glow.
- *    Larger corners (20–22px).
- *    Wallpaper visibly bleeds through and tints the surface.
+ * Corners are concentric: what is set in from a pane's edge is less round than
+ * the pane by that inset.
  *
- *  Wallpaper is tinted with the user's primary color so the
- *  edges around windows pick up the app's identity.
- *
- *  Works in light and dark mode (requiredMode: 'system').
+ * Works in light and dark mode (requiredMode: 'system').
  */
 
 /* ---------------------------------------------------------
@@ -29,43 +21,42 @@
  * --------------------------------------------------------- */
 
 :root {
+  /* The system blue. Used for the focus ring only, everything else takes the
+   * user's own colours. */
   --lg-accent: #007aff;
-  --lg-accent-hover: #1a8aff;
-  --lg-accent-active: #0062cc;
 
-  /* Route theme-private radius names through the design-system scale.
-   * --radius-md = 8px, --radius-xl = 16px. 20px is novel (larger
-   * than xl), kept inline — macOS Tahoe panels use a continuous
-   * squircle that reads visibly larger than a 16px round corner;
-   * CSS border-radius approximates it best in the 18–22px range. */
   --lg-radius-sm: var(--radius-md);
   --lg-radius-md: var(--radius-xl);
   --lg-radius-lg: 20px;
+  /* Rows and menu items: set 8px into a pane with 20px corners. */
+  --lg-radius-row: 12px;
+  --lg-radius-control: 999px;
+  /* The app's own token for cards, notes, detail rows and text fields. */
+  --card-border-radius: var(--radius-lg);
 
-  /* Tier A blur — subtle vibrancy with mild saturation so the
-   * wallpaper color picks up through cards and tasks. */
-  --lg-blur-vibrancy: 18px;
-  --lg-saturate-vibrancy: 140%;
-  /* Sidebar sits between window glass and overlay chrome. It should
-   * feel translucent, but not as liquid or loud as dialogs/menus. */
+  /* The side nav is always there, so its glass is calmer than that of menus and
+   * dialogs. */
   --lg-blur-sidebar: 30px;
   --lg-saturate-sidebar: 150%;
   --lg-blur-mobile-nav: 34px;
   --lg-saturate-mobile-nav: 150%;
-  /* Tier B blur — full Liquid Glass material for overlays/chrome. */
-  --lg-blur-chrome: 24px;
-  --lg-blur-overlay: 50px;
+  --lg-blur-overlay: 32px;
   --lg-saturate: 180%;
 
-  /* Apple's spring eases. lg-ease-spring overshoots (1.5) for
-   * a slight bounce on press/hover — adapted from the
-   * nitnelav CodePen liquid-glass button. */
+  /* How far below the header scrolled rows fade out. */
+  --lg-scroll-edge: 14px;
+
+  --lg-button-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --lg-button-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(0, 0, 0, 0.12);
+
+  /* Apple's spring eases. --lg-ease-spring overshoots for a slight bounce when a
+   * button is released. */
   --lg-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --lg-ease-snap: cubic-bezier(0.4, 0, 0.2, 1);
   --lg-ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.5);
 }
 
-/* Tasks are glass cards, not flat rows. The app default draws tasks as
+/* Tasks are cards, not flat rows. The app default draws tasks as
  * hairline-separated rows (no box, no radius, no gap); opt back into the
  * boxed layout via the same tokens classic.css flips. */
 body,
@@ -73,7 +64,6 @@ body.isDarkTheme {
   --task-border: 1px solid var(--task-border-color);
   --task-separator: none;
   --task-row-edge: var(--task-border);
-  --task-selected-edge: none;
   --task-border-radius: var(--lg-radius-md);
   --task-list-row-gap: var(--s-half);
 }
@@ -97,7 +87,7 @@ body {
   --lg-solid-utility-bg: var(--surface-2);
   --ink-strong: rgb(0, 0, 0);
   --ink: rgb(28, 28, 30);
-  --ink-muted: rgba(60, 60, 67, 0.74);
+  --ink-muted: rgba(60, 60, 67, 0.8);
   --ink-on-channel: 0, 0, 0;
   --separator: rgba(60, 60, 67, 0.2);
   --divider: rgba(60, 60, 67, 0.12);
@@ -135,18 +125,12 @@ body {
   --bg-slightly-lighter: rgba(255, 255, 255, 0.7);
   --bg-lighter: rgba(255, 255, 255, 0.78);
   --bg-lightest: rgba(255, 255, 255, 0.88);
-  --bg-super-light: rgba(255, 255, 255, 0.95);
 
-  /* Tier A — substantial fills. Surface alpha is high (0.78–0.95)
-   * so text reads cleanly whether the body wallpaper is the soft
-   * primary-radial gradient or a user-selected photo. The slight
-   * remaining translucency lets the wallpaper "frame" surfaces
-   * without bleeding through them. */
+  /* Content is nearly opaque, so text reads well on the wallpaper as well as on
+   * a photo the user has chosen. */
   --card-bg: rgba(255, 255, 255, 0.88);
-  /* Translucent white glass — lets the wallpaper's primary-tinted
-   * radials show through and pick up app identity, without going
-   * flat gray. Lower alpha than --card-bg so the sidebar still
-   * reads as a calmer/softer surface next to the brighter cards. */
+  /* Lets more of the wallpaper's tint through than a card does, so the side nav
+   * stays calmer than the content next to it. */
   --sidenav-bg: rgba(255, 255, 255, 0.62);
   --sidenav-bg-mobile: rgba(255, 255, 255, 0.78);
   /* Selection = milky glass pill tinted with the user's primary
@@ -163,22 +147,20 @@ body {
   --sidenav-hover-bg: rgba(0, 0, 0, 0.05);
 
   --right-panel-bg: rgba(255, 255, 255, 0.92);
-  --right-panel-bg-mobile: rgba(255, 255, 255, 0.92);
   --bottom-panel-bg: rgba(255, 255, 255, 0.95);
   --banner-bg: rgba(255, 255, 255, 0.92);
 
-  /* Slightly stronger contrast since cards are more transparent */
   --text-color: rgba(28, 28, 30, 1);
   --text-color-less-intense: rgba(28, 28, 30, 0.78);
-  --text-color-muted: rgba(60, 60, 67, 0.74);
+  --text-color-muted: rgba(60, 60, 67, 0.8);
   --text-color-more-intense: rgba(0, 0, 0, 1);
   --text-color-most-intense: rgba(0, 0, 0, 1);
 
   --task-c-bg: rgba(255, 255, 255, 0.85);
-  --task-c-selected-bg: rgba(255, 255, 255, 0.92);
-  --selected-task-bg-color: rgba(255, 255, 255, 0.92);
-  --sub-task-c-bg: rgba(255, 255, 255, 0.62);
-  --sub-task-c-bg-done: rgba(255, 255, 255, 0.42);
+  /* The task open in the side panel: a calm grey, so it is told apart from
+   * the running task and from a multi-selection, which carry the user's
+   * colour. */
+  --task-c-selected-bg: rgb(222, 227, 236);
   --task-c-bg-done: rgba(255, 255, 255, 0.62);
   /* Current task is `position: sticky`, so it floats over other tasks
    * scrolling underneath it. Translucent fills bleed that scroll
@@ -190,16 +172,15 @@ body {
     var(--lg-solid-utility-bg)
   );
   --task-c-drag-drop-bg: rgba(0, 122, 255, 0.14);
-  --sub-task-c-bg-in-selected: rgba(255, 255, 255, 0.78);
+  /* What lies below a row's own colour. The hover buttons cover the end of a
+   * long title with it, so it has to look like the row as it is on screen. */
+  --task-hover-underlay: color-mix(in srgb, var(--palette-primary-500) 12%, #f0f3f9);
+  --lg-card-solid: rgb(253, 253, 254);
   --task-detail-bg: rgba(255, 255, 255, 0.88);
   --task-detail-bg-hover: rgba(255, 255, 255, 0.95);
 
-  /* Notes: glass-like translucent fill (was warm-yellow). The
-   * high-alpha surface stays readable over the wallpaper while
-   * a faint warm hint preserves note "personality" without
-   * the sticky-note look. */
+  /* A faint warm hint tells a note from a task, without the sticky-note look. */
   --standard-note-bg: rgba(255, 250, 235, 0.78);
-  --standard-note-bg-hovered: rgba(255, 250, 235, 0.92);
   --standard-note-fg: rgba(28, 28, 30, 0.94);
 
   --extra-border-color: rgba(60, 60, 67, 0.18);
@@ -207,51 +188,46 @@ body {
   --divider-color: rgba(60, 60, 67, 0.12);
   --chip-outline-color: rgba(60, 60, 67, 0.22);
 
-  /* Edge model colors */
-  --lg-rim-top: rgba(255, 255, 255, 0.7);
-  --lg-rim-bottom: rgba(0, 0, 0, 0.08);
   --lg-hairline: rgba(0, 0, 0, 0.08);
-  --lg-shine: rgba(255, 255, 255, 0.55);
 
-  /* Dual inset rim — bright at top-left AND bottom-right.
-   * The CodePen technique. Used on tasks, notes, planner items,
-   * schedule events, cards. Smaller offsets than buttons because
-   * these are wide surfaces; 1.5px would look exaggerated. */
+  /* Light caught by two opposite corners: cards, the running task. */
   --lg-rim-dual:
     inset 1px 1px 1px 0 rgba(255, 255, 255, 0.32),
     inset -1px -1px 1px 0 rgba(255, 255, 255, 0.18);
 
-  /* Quieter row rim for repeated surfaces like task lists. Full
-   * dual-corner highlights on every row read busy; selected/current
-   * rows and larger cards keep the stronger --lg-rim-dual treatment. */
+  /* The same on every row of a list would be busy, so rows get this one. */
   --lg-rim-quiet:
     inset 0 0.5px 0 rgba(255, 255, 255, 0.24), inset 0 -0.5px 0 rgba(0, 0, 0, 0.04);
 
-  /* Tier B fill — heavily translucent, the wallpaper shows through */
-  --lg-overlay-bg: rgba(255, 255, 255, 0.36);
+  /* The side panel, the columns of a board, and what is chosen in a row of tabs
+   * or buttons. */
+  --lg-inspector-bg: rgba(255, 255, 255, 0.45);
+  --lg-well-bg: rgba(255, 255, 255, 0.4);
+  --lg-segment-bg: #ffffff;
+  --lg-segment-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.12);
+  --lg-pane-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 0 0.5px var(--lg-hairline),
+    0 2px 8px rgba(60, 60, 67, 0.08), 0 8px 24px rgba(60, 60, 67, 0.1);
+
+  /* Floating glass. Bright, so that text reads on it whatever is behind. */
+  --lg-overlay-bg: rgba(250, 251, 253, 0.8);
+  --lg-overlay-edge:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lg-overlay-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06),
+    0 12px 40px rgba(0, 0, 0, 0.16);
+  --lg-dialog-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.12),
+    0 28px 80px rgba(0, 0, 0, 0.24);
+  --lg-tooltip-bg: rgba(252, 252, 254, 0.97);
+  --lg-tooltip-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 4px 14px rgba(0, 0, 0, 0.14);
   --lg-mobile-nav-bg: rgba(255, 255, 255, 0.5);
-  --lg-overlay-rim: rgba(255, 255, 255, 0.7);
-  --lg-backdrop-bg: rgba(0, 0, 0, 0.16);
+  --lg-backdrop-bg: rgba(0, 0, 0, 0.2);
+  --lg-backdrop-light-bg: rgba(0, 0, 0, 0.1);
 
-  /* Don't overwrite --palette-accent-500 / --c-accent — the user picks
-   * their accent color in the theme picker, and forcing Apple system
-   * blue here would clobber that choice (and tint links + accent
-   * surfaces blue regardless of what the user wanted). --lg-accent is
-   * still used directly for the focus ring (Apple convention: focus
-   * rings stay system blue) and for --c-info (info-blue convention). */
-  --c-info: var(--lg-accent);
   --c-success: #34c759;
-  --c-warning: #ff9f0a;
-  --c-error: #ff3b30;
 
-  /* Repeated rows stay quiet; selected/current rows and larger cards
-   * use the stronger dual inset rim so elevation still has hierarchy. */
   --task-shadow: var(--lg-rim-quiet), 0 1px 2px rgba(60, 60, 67, 0.05);
-  /* Sub-tasks sit on the parent task's surface, not the wallpaper,
-   * so they don't need a rim / hairline of their own — the parent
-   * already carries the perimeter. The slight --sub-task-c-bg alpha
-   * drop differentiates them on its own. */
-  --task-shadow-sub-task: none;
   --task-current-shadow:
     var(--lg-rim-dual), 0 2px 6px rgba(60, 60, 67, 0.1),
     0 8px 22px color-mix(in srgb, var(--palette-primary-500) 11%, transparent),
@@ -266,8 +242,6 @@ body {
     var(--lg-rim-dual), 0 1px 3px rgba(60, 60, 67, 0.06),
     0 6px 16px rgba(60, 60, 67, 0.08);
 
-  --close-btn-bg: rgba(0, 0, 0, 0.06);
-  --close-btn-border: transparent;
   --select-hover-bg: rgba(0, 122, 255, 0.1);
   --options-border-color: rgba(60, 60, 67, 0.12);
   --attachment-bg: rgba(255, 255, 255, 0.85);
@@ -276,8 +250,7 @@ body {
   --progress-bg: rgba(60, 60, 67, 0.12);
   --schedule-event-bg: rgba(255, 255, 255, 0.9);
 
-  --hover-controls-border: 1px solid;
-  --hover-controls-border-opacity: 0.25;
+  --hover-controls-border: none;
 
   --state-hover-alpha: 0.05;
   --state-focus-alpha: 0.08;
@@ -338,10 +311,8 @@ body.isDarkTheme {
   --bg-slightly-lighter: rgba(50, 52, 60, 0.55);
   --bg-lighter: rgba(60, 62, 72, 0.55);
   --bg-lightest: rgba(70, 72, 84, 0.6);
-  --bg-super-light: rgba(90, 92, 104, 0.65);
 
-  /* See light-mode rationale — Tahoe's dark sidebar sits a step
-   * darker than the content surfaces around it. */
+  /* As in macOS, the dark side nav is a step darker than the content. */
   --card-bg: rgba(44, 46, 54, 0.88);
   --sidenav-bg: rgba(24, 26, 33, 0.7);
   --sidenav-bg-mobile: rgba(20, 22, 29, 0.92);
@@ -357,7 +328,6 @@ body.isDarkTheme {
   --sidenav-hover-bg: rgba(255, 255, 255, 0.07);
 
   --right-panel-bg: rgba(36, 38, 46, 0.92);
-  --right-panel-bg-mobile: rgba(28, 30, 37, 0.94);
   --bottom-panel-bg: rgba(36, 38, 46, 0.95);
   --banner-bg: rgba(48, 50, 58, 0.92);
 
@@ -373,11 +343,10 @@ body.isDarkTheme {
    * should come from the wallpaper showing through, not from the
    * surface pigment itself. */
   --task-c-bg: rgba(46, 48, 56, 0.92);
-  --task-c-selected-bg: rgba(78, 82, 94, 0.96);
-  --selected-task-bg-color: rgba(78, 82, 94, 0.96);
-  --sub-task-c-bg: rgba(38, 40, 47, 0.9);
-  --sub-task-c-bg-done: rgba(32, 34, 40, 0.86);
+  --task-c-selected-bg: rgb(66, 69, 80);
   --task-c-bg-done: rgba(34, 36, 42, 0.88);
+  --task-hover-underlay: color-mix(in srgb, var(--palette-primary-500) 12%, #10131e);
+  --lg-card-solid: rgb(44, 46, 54);
   /* See light-mode rationale — sticky current task needs an opaque
    * fill so scrolling tasks underneath don't bleed through. */
   --task-c-current-bg: color-mix(
@@ -386,13 +355,13 @@ body.isDarkTheme {
     var(--lg-solid-utility-bg)
   );
   --task-c-drag-drop-bg: rgba(10, 132, 255, 0.16);
-  --sub-task-c-bg-in-selected: rgba(60, 62, 72, 0.94);
   --task-detail-bg: rgb(48, 50, 58);
   --task-detail-bg-hover: rgb(62, 65, 76);
+  /* A title or a time while it is edited. The app's pure grey looks brown next to
+   * these surfaces. */
+  --dark24: var(--surface-4);
 
-  /* Glass-like translucent fill, faint warm hint preserved */
   --standard-note-bg: rgba(56, 50, 38, 0.78);
-  --standard-note-bg-hovered: rgba(70, 62, 46, 0.92);
   --standard-note-fg: rgba(245, 240, 220, 0.96);
 
   --extra-border-color: rgba(255, 255, 255, 0.1);
@@ -400,19 +369,9 @@ body.isDarkTheme {
   --divider-color: rgba(255, 255, 255, 0.08);
   --chip-outline-color: rgba(255, 255, 255, 0.18);
 
-  --lg-rim-top: rgba(255, 255, 255, 0.42);
-  --lg-rim-bottom: rgba(0, 0, 0, 0.36);
-  /* Soft dark hairline — was bright white-on-dark which read as
-   * a second border alongside the rim's bottom-dark stop. Nudged up
-   * for boundary definition now that the wallpaper is lighter. */
   --lg-hairline: rgba(255, 255, 255, 0.08);
-  --lg-shine: rgba(255, 255, 255, 0.18);
 
-  /* Dark dual rim — kept low so the white corner halos don't
-   * glare against deep surfaces. The sidenav's edge reads quiet
-   * because it's a sharp top band on a tall surface; on small
-   * surfaces like tasks, blurred corner halos eat a much larger
-   * share of the visible edge, so we halve again here. */
+  /* Kept low, or the white corners glare on a dark card. */
   --lg-rim-dual:
     inset 1px 1px 1px 0 rgba(255, 255, 255, 0.1),
     inset -1px -1px 1px 0 rgba(255, 255, 255, 0.04);
@@ -420,16 +379,32 @@ body.isDarkTheme {
   --lg-rim-quiet:
     inset 0 0.5px 0 rgba(255, 255, 255, 0.08), inset 0 -0.5px 0 rgba(0, 0, 0, 0.24);
 
-  --lg-overlay-bg: rgba(50, 52, 62, 0.42);
-  --lg-mobile-nav-bg: rgba(48, 50, 60, 0.56);
-  --lg-overlay-rim: rgba(255, 255, 255, 0.32);
-  --lg-backdrop-bg: rgba(0, 0, 0, 0.38);
+  --lg-inspector-bg: rgba(24, 26, 33, 0.55);
+  --lg-well-bg: rgba(255, 255, 255, 0.03);
+  --lg-segment-bg: rgba(255, 255, 255, 0.16);
+  --lg-segment-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --lg-pane-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 0 0 0.5px rgba(0, 0, 0, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.22), 0 10px 28px rgba(0, 0, 0, 0.28);
 
-  /* See light-mode rationale — accent stays from the user's picker. */
-  --c-info: var(--lg-accent);
+  --lg-overlay-bg: rgba(46, 48, 56, 0.8);
+  --lg-overlay-edge:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --lg-overlay-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.24),
+    0 16px 48px rgba(0, 0, 0, 0.44);
+  --lg-dialog-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.3),
+    0 28px 80px rgba(0, 0, 0, 0.5);
+  --lg-tooltip-bg: rgba(58, 60, 69, 0.97);
+  --lg-tooltip-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.36);
+  --lg-mobile-nav-bg: rgba(48, 50, 60, 0.56);
+  --lg-backdrop-bg: rgba(0, 0, 0, 0.45);
+  --lg-backdrop-light-bg: rgba(0, 0, 0, 0.3);
+
   --c-success: #30d158;
-  --c-warning: #ff9f0a;
-  --c-error: #ff453a;
+  /* A step lighter, as `--brand` is: on these cards the 500 tone has a contrast of 2.8. */
+  --c-warn: var(--palette-warn-300);
 
   /* Outer 0.5px hairline added on dark — drop shadows can't lift a
    * dark surface off a near-black wallpaper, so cards rely on a
@@ -439,9 +414,6 @@ body.isDarkTheme {
   --task-shadow:
     var(--lg-rim-quiet), 0 1px 2px rgba(0, 0, 0, 0.28),
     0 0 0 0.5px rgba(255, 255, 255, 0.05);
-  /* See light-mode rationale: sub-tasks inherit the parent's
-   * perimeter and don't need their own edge treatment. */
-  --task-shadow-sub-task: none;
   --task-current-shadow:
     var(--lg-rim-dual), 0 2px 6px rgba(0, 0, 0, 0.5),
     0 10px 26px color-mix(in srgb, var(--palette-primary-500) 20%, transparent),
@@ -456,8 +428,6 @@ body.isDarkTheme {
     var(--lg-rim-dual), 0 1px 3px rgba(0, 0, 0, 0.28), 0 6px 18px rgba(0, 0, 0, 0.32),
     0 0 0 0.5px rgba(255, 255, 255, 0.05);
 
-  --close-btn-bg: rgba(255, 255, 255, 0.1);
-  --close-btn-border: transparent;
   --select-hover-bg: rgba(10, 132, 255, 0.18);
   --options-border-color: rgba(255, 255, 255, 0.12);
   --attachment-bg: rgba(48, 50, 58, 0.85);
@@ -467,9 +437,6 @@ body.isDarkTheme {
   --grid-color: rgba(255, 255, 255, 0.09);
   --progress-bg: rgba(255, 255, 255, 0.12);
   --schedule-event-bg: rgb(44, 46, 54);
-
-  --hover-controls-border: none;
-  --hover-controls-border-opacity: 0;
 
   /* White-on-dark overlays read perceptually weaker than the
    * black-on-light equivalents, so dark mode roughly 1.5–1.6×s
@@ -498,35 +465,77 @@ body::before {
 
 /* Schedule weekday / week-column headers — bind to a solid surface
  * so the axis label band reads as a firm divider, not as glass.
- * Scope `.week-header` to schedule-week: worklog uses the same class
- * for plain "Week N" headings and should remain unboxed. */
+ * Scope `.week-header` to schedule-week: the history uses the same class
+ * for plain "Week N" headings, which stay unboxed. */
 schedule-week .week-header:not(.isInPanel),
-schedule-week schedule-tray.is-horizontal-scroll .filler,
+schedule-week .filler,
 .weekday-header {
   background: var(--lg-solid-utility-bg) !important;
 }
 
-worklog .week-header {
-  background: transparent !important;
-}
-
-/* The add-task bar is an input command surface, not decorative glass.
- * Keep it solid so typed text and suggestions don't float over busy
- * wallpaper/content. */
-add-task-bar .add-task-container,
-.mat-mdc-autocomplete-panel.add-task-bar-panel {
-  background-color: var(--lg-solid-utility-bg) !important;
-}
-
-/* Task time-badge / repeat-date-badge sits as a small pill on top
- * of the schedule / alarm icon. Defaults bind it to --card-bg
- * (light) / --bg-lighter (dark), both translucent in this theme —
- * so the icon underneath was bleeding through. Pin to a solid
- * utility surface so the badge reads as a raised label rather
- * than a recessed hole. */
-.time-badge,
-.repeat-date-badge {
+/* These labels sit on a dashed line and hide it with the page's background,
+ * which is see-through here. */
+schedule-week :is(.work-start, .work-end) > div {
+  border-radius: var(--radius-xs);
   background: var(--lg-solid-utility-bg) !important;
+}
+
+/* The time next to a planned task needs no bubble: it is wider than one. */
+planner-day .scheduled-item .time {
+  background: none !important;
+}
+
+/* In the planner, a deadline and what a recurring task will add have their box inside
+ * the row, whose own edges would run along it as a second line. */
+planner-deadline-task,
+planner-repeat-projection {
+  border-block: none !important;
+}
+
+planner-day-overdue planner-deadline-task {
+  margin-bottom: var(--task-list-row-gap);
+}
+
+/* Calendar events below the tasks for later today: boxes like the tasks, so they are
+ * as wide. */
+work-view .later-today-cal-events.later-today-cal-events {
+  padding: 0;
+}
+
+/* These are dimmed on top of a colour that is muted already. Without a fill below
+ * them, that is too pale for small print. */
+planner-calendar-event:not(.isBeingSubmitted),
+planner-deadline-task > div,
+planner-repeat-projection > div,
+.mat-mdc-dialog-actions .bulk-actions-header {
+  opacity: 1 !important;
+}
+
+/* The icon above a time badge is trimmed to make room for it, so the badge
+ * needs neither a box nor an outline. Its outline ran along the card's edge. */
+task .time-badge,
+board-panel-cards .time-badge {
+  border-color: transparent !important;
+  background: none !important;
+}
+
+/* The app dims the icons of a row. A deadline that comes close and a date that has
+ * passed are what one looks for, and dimmed they are hard to read on these cards.
+ * With the lighter `--c-warn` of dark mode, the date can keep more of the red. */
+:is(task, board-panel-cards)
+  :is(.deadline-btn:is(.mat-warn, .mat-accent), [data-scheduled-date-color='overdue']) {
+  --task-icon-default-opacity: 1;
+  --role-label-weight: 75%;
+  opacity: 1;
+}
+
+/* The date of a deadline that comes close, mixed as the app mixes a late one. */
+task .deadline-btn.mat-accent .time-badge {
+  color: color-mix(
+    in srgb,
+    var(--c-accent) var(--role-label-weight),
+    var(--role-label-anchor)
+  );
 }
 
 /* Respect the "disable colored background tint" setting —
@@ -562,37 +571,83 @@ body.isDisableBackgroundTint.isDarkTheme {
     linear-gradient(180deg, #17181c 0px, #0e0f12 900px);
 }
 
-/* Tier A deliberately avoids filtering `.main-content`: filter and
- * backdrop-filter establish a containing block that can clip routed fixed
- * overlays. The high-alpha surface fills provide the calmer window material;
- * live blur is reserved for navigation and CDK overlay surfaces below. */
+/* Never filter `.main-content`: `filter` and `backdrop-filter` make it the
+ * containing block of the fixed overlays inside of it, and clip them. */
 
 /* ---------------------------------------------------------
- * Side nav as floating glass.
+ * Side nav: one floating pane of glass.
  *
- * Apple's Tahoe sidebar is translucent, but calmer than menus
- * and dialogs. We float it inward from the screen edges to give
- * the all-corners-rounded, elevated context-menu look the user
- * wanted.
+ * As in macOS 26, the pane holds everything that belongs to it: the
+ * collapse button, the rows and, in the macOS app, the window buttons.
  * --------------------------------------------------------- */
+
+@media (min-width: 600px) {
+  magic-side-nav {
+    /* Gap between the pane and the edges of the window. */
+    --lg-nav-gap: 6px;
+    /* The strip above the rows. It stays put while they scroll. */
+    --lg-nav-bar-height: 42px;
+    /* The pane's corners. Also read by the resize line below. */
+    --sidenav-panel-radius: 16px;
+    margin-block: var(--lg-nav-gap);
+    margin-inline: var(--lg-nav-gap) 0;
+    isolation: isolate;
+  }
+}
 
 /* Filter on the inner .nav-sidenav, not the host. Host
  * backdrop-filter becomes the containing block for fixed-pos
  * descendants; on mobile the host is width:0, which collapses
  * the drawer + backdrop and slides them off-screen on open. */
-magic-side-nav .nav-sidenav,
-side-nav,
-better-drawer-container .side {
+magic-side-nav .nav-sidenav {
+  border-radius: var(--sidenav-panel-radius, var(--lg-radius-lg));
+  box-shadow: var(--lg-pane-shadow);
   backdrop-filter: blur(var(--lg-blur-sidebar)) saturate(var(--lg-saturate-sidebar));
   -webkit-backdrop-filter: blur(var(--lg-blur-sidebar))
     saturate(var(--lg-saturate-sidebar));
 }
 
-/* Hide the scrollbar entirely on the sidenav.
- * The default styled scrollbar shows arrow buttons that
- * Chromium won't reliably hide via CSS, and a visible
- * scrollbar inside the floating glass panel reads as noisy.
- * macOS sidebars typically auto-hide when not scrolling. */
+/* The rows scroll below the strip, instead of taking the collapse button
+ * along with them. */
+magic-side-nav .nav-sidenav:not(.mobile) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: none;
+  padding-top: var(--lg-nav-bar-height);
+}
+
+magic-side-nav .nav-sidenav:not(.mobile) .nav-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 0 0 var(--s) !important;
+}
+
+/* Rows dissolve under the strip once the list is scrolled. */
+@property --lg-nav-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes lg-nav-fade {
+  to {
+    --lg-nav-fade: 24px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  magic-side-nav .nav-sidenav:not(.mobile) .nav-list {
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 var(--lg-nav-fade));
+    mask-image: linear-gradient(180deg, transparent, #000 var(--lg-nav-fade));
+    animation: lg-nav-fade linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 24px;
+  }
+}
+
+/* macOS shows no scrollbar here, and the styled one is loud on glass. */
 magic-side-nav,
 magic-side-nav * {
   scrollbar-width: none !important;
@@ -605,127 +660,157 @@ magic-side-nav *::-webkit-scrollbar {
   height: 0 !important;
 }
 
-/* The host (magic-side-nav) provides the float inset margin
- * but stays free of overflow:hidden so the resize-handle
- * (positioned at right: -2px) renders at full 4px width.
- * The visible bar is the inner .nav-sidenav, which gets the
- * rounded corners + shadow + overflow clipping directly. */
-magic-side-nav {
-  margin: 8px 0 8px 8px;
-  position: relative;
-  isolation: isolate;
-  /* Corner radius of the panel, published for the resize indicator so
-   * its fade ends exactly where the panel's edge straightens out
-   * (`.resize-handle::after` in magic-side-nav.component.scss). */
-  --sidenav-panel-radius: var(--lg-radius-lg);
+/* No box around the collapse button: the strip it sits in is its frame. */
+magic-side-nav .nav-sidenav .mode-toggle {
+  top: 6px !important;
+  right: auto;
+  inset-inline-end: 6px;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-color: transparent;
+  border-radius: calc(var(--sidenav-panel-radius) - 6px);
 }
 
-/* On macOS Electron the traffic lights sit at ~y=14–28 in the
- * frameless title-bar area (`titleBarStyle: hiddenInset`). Push
- * the panel down so its top edge clears the controls with a
- * comfortable gap above.
- *
- * This offset is also the height of the band above the panel, which is what
- * `--title-bar-drag-height` publishes to the component's
- * `.title-bar-drag-strip`: the strip covers exactly that empty band and stops
- * where the panel starts, the panel itself being `no-drag` (see #6435).
- *
- * It replaces the base rule's `margin-top: 8px` rather than adding to it — the
- * value below is the whole gap above the panel, not the gap plus 8px. Fold an
- * extra 8px in and the panel sits that much lower than it does today.
- *
- * Padding, not margin: the band has to be inside the host box, or the strip
- * starts where the panel does — i.e. on top of the `no-drag` panel, where its
- * rectangle is subtracted from the drag region instead of contributing to it,
- * and the window cannot be moved by its own top edge at all. The host is a
- * stretched flex item, so its border box still fills the column and the panel
- * stays where it was. Only the vertical offset moves in: a `padding-left`
- * instead of `margin-left` would eat into the panel's own width (the host
- * `width` is a fixed value bound by the component). */
+/* Rows are pills set in from the pane's edges, equally wide on every level:
+ * a nested row indents its content, not its pill. The component indents the
+ * element around the row, so that padding moves inside. */
+magic-side-nav .nav-list {
+  --lg-nav-indent: 0px;
+}
+
+magic-side-nav .nav-list .item {
+  --lg-nav-indent: var(--tree-indent, 0px);
+}
+
+magic-side-nav .nav-list .view-row.is-indented,
+magic-side-nav .nav-sidenav:not(.compactMode) .archived-projects-link {
+  --lg-nav-indent: 16px;
+}
+
+magic-side-nav .nav-list .item,
+magic-side-nav .nav-list .view-row,
+magic-side-nav .nav-list .archived-projects-link {
+  padding-inline: 0 !important;
+}
+
+/* Twice the class: Material's right-to-left padding is a step more specific. */
+magic-side-nav .nav-list .nav-link.nav-link {
+  margin-inline: var(--s);
+  padding-inline: calc(var(--s) + var(--lg-nav-indent)) var(--s);
+  border-radius: var(--lg-radius-row);
+  /* The padding moves in step with the pane's width. */
+  transition:
+    background-color var(--transition-duration-s) var(--lg-ease),
+    color var(--transition-duration-s) var(--lg-ease),
+    padding var(--transition-duration-l) var(--ani-enter-timing);
+}
+
+/* The "more" button belongs to the row, so it sits inside the pill. */
+magic-side-nav .nav-list nav-item > .additional-btn.mat-mdc-icon-button {
+  position: absolute;
+  top: calc(50% - 14px);
+  inset-inline-end: 12px;
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  border-radius: var(--lg-radius-sm);
+}
+
+magic-side-nav .nav-list nav-item:hover:has(> .additional-btn) > .nav-link {
+  padding-inline-end: 40px;
+}
+
+@media (hover: hover) {
+  magic-side-nav .nav-list nav-item:hover > .nav-link:not(.active) {
+    background-color: var(--sidenav-hover-bg);
+  }
+}
+
+magic-side-nav .nav-list .additional-btns {
+  align-items: center;
+  margin-inline-end: var(--s);
+}
+
+magic-side-nav .nav-list .additional-btns .additional-btn.mat-mdc-icon-button {
+  margin-inline: 0;
+  border-radius: var(--lg-radius-sm) !important;
+}
+
+magic-side-nav
+  .nav-list
+  .additional-btn.mat-mdc-icon-button
+  .mat-mdc-button-persistent-ripple {
+  border-radius: inherit !important;
+}
+
+/* The rail is as wide as one icon. */
+magic-side-nav .nav-sidenav.compactMode .nav-list .nav-link {
+  padding-inline: var(--s) !important;
+}
+
+/* In the macOS app the pane reaches up to the window buttons and holds them, as
+ * in Finder. The strip next to the collapse button is where the window can be
+ * grabbed: the component lays its `.title-bar-drag-strip` over
+ * `--title-bar-drag-height` (#6435). It has to end before the button, since a
+ * drag region swallows clicks. */
 body.isMac.isElectron magic-side-nav {
+  /* The window's own 1px border is the rest of the gap. */
+  --lg-nav-gap: 5px;
+  --title-bar-drag-height: calc(var(--lg-nav-gap) + var(--lg-nav-bar-height));
+}
+
+body.isMac.isElectron magic-side-nav .title-bar-drag-strip {
+  inset-inline-end: 40px !important;
+}
+
+body.isMac.isElectron magic-side-nav .resize-handle {
+  top: var(--lg-nav-gap);
+}
+
+/* The rail is narrower than the three window buttons, so it starts below them,
+ * and the whole band above it moves the window. Padding rather than margin: the
+ * drag strip starts at the top of the host's box. */
+body.isMac.isElectron:not(.isFullScreen) magic-side-nav:has(> .nav-sidenav.compactMode) {
   --title-bar-drag-height: calc(var(--mac-title-bar-padding) + 12px);
-  margin-top: 0;
+  margin-block: 0 8px;
+  margin-inline: 8px 0;
   padding-top: var(--title-bar-drag-height);
 }
 
-magic-side-nav .nav-sidenav {
-  border-radius: var(--lg-radius-lg);
-  overflow: hidden;
-  /* Background comes from --sidenav-bg (cool-gray in light, deep
-   * neutral in dark) — Tahoe's sidebar is a neutral material, no
-   * directional accent gradient. */
-  /* Uniform perimeter rim — Apple's Tahoe sidebar reads as
-   * a softly edged panel, not a top-highlighted dialog. The
-   * dialog/menu "showpiece" bright-top + dark-bottom rim is
-   * Tier B; on the large Tier A sidebar that asymmetry made
-   * the top edge feel pronounced. Keep just the uniform
-   * outer hairline plus a very soft inner light rim on all
-   * four sides, then the ambient drop shadow. */
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    0 2px 8px rgba(0, 0, 0, 0.06),
-    0 8px 20px rgba(0, 0, 0, 0.08),
-    0 0 0 0.5px var(--lg-hairline);
+body.isMac.isElectron:not(.isFullScreen)
+  magic-side-nav:has(> .nav-sidenav.compactMode)
+  .title-bar-drag-strip {
+  inset-inline-end: 0 !important;
 }
 
-body.isDarkTheme magic-side-nav .nav-sidenav {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-    0 2px 8px rgba(0, 0, 0, 0.22),
-    0 10px 28px rgba(0, 0, 0, 0.28),
-    0 0 0 0.5px var(--lg-hairline);
+body.isMac.isElectron:not(.isFullScreen)
+  magic-side-nav:has(> .nav-sidenav.compactMode)
+  .resize-handle {
+  top: var(--title-bar-drag-height);
 }
 
-/* Drop the right-edge hairline now that the sidebar is a
- * floating panel, not a flush-left rail. */
-side-nav,
-better-drawer-container .side {
-  border-right: none !important;
+body.isMac.isElectron.isFullScreen magic-side-nav .title-bar-drag-strip {
+  display: none !important;
 }
 
-/* Rounder collapse toggle. !important needed because the
- * component CSS (border-radius: 6px) gets Angular's
- * view-encapsulation attribute selector, which beats a
- * plain class selector. */
-magic-side-nav .mode-toggle {
-  border-radius: 10px !important;
+/* Collapsing and expanding moves the pane's top edge along with its width. */
+magic-side-nav.animate:not(.resizing) {
+  transition-property: width, margin, padding;
 }
 
-/* On macOS Electron we've moved the panel itself below the
- * title bar via the host padding, so the inner mac-title-bar
- * padding the component adds to the toggle's `top` would push
- * it down twice. Match the existing `right: 8px` so the button
- * sits equidistant from the top and right corners of the panel,
- * and trim the nav-list padding so items don't fall too far. */
-body.isMac.isElectron magic-side-nav .mode-toggle {
-  top: 8px !important;
-}
-
-body.isMac.isElectron magic-side-nav .nav-list {
-  padding-top: 48px !important;
-}
-
-/* Resize affordance: the panel's own straight edge lighting up rather than a
+/* Resize affordance: the pane's own straight edge lighting up rather than a
  * bar drawn across the divider.
  *
- * The component's default paints the whole 4px handle on hover. On this panel
+ * The component's default paints the whole 4px handle on hover. On this pane
  * that reads as a heavy line cut off by the rounded corners, so the tint is
- * dropped here and the hairline below takes over — `!important` because the
- * component's rule carries Angular's view-encapsulation attribute, which
- * outranks a plain class selector from a theme file.
+ * dropped here and the hairline below takes over.
  *
- * The hairline runs along the panel's edge the whole way down, and over a
- * corner that edge curves inwards, so the line would hang in the page
- * background just outside the panel. Hence a window between the two tangent
+ * Over a corner the pane's edge curves inwards, so the line would hang in the
+ * page background just outside of it. Hence a window between the two tangent
  * points: nothing at all over the corners, and inside the straight stretch a
- * ramp that only reaches full strength one radius in from each end — solid
- * along the middle of the panel, dissolving towards the corners instead of
- * being cut off by them.
- *
- * The radius comes from the token published next to the panel's own
- * `border-radius` above, so the two cannot drift apart. Scoped to this theme:
- * it is the only one that rounds the panel, and on a square edge the fade
- * would dissolve towards corners that are not there. */
+ * ramp that only reaches full strength one radius in from each end. */
 magic-side-nav .resize-handle {
   background-color: transparent !important;
 }
@@ -774,287 +859,298 @@ magic-side-nav.resizing .resize-handle::after {
   opacity: 0.6;
 }
 
-/* Selection colors come from --sidenav-item-active-bg /
- * --sidenav-active-text alone — the nav component consumes both
- * uniformly for anchor rows, button rows (projects/tags) and the
- * mobile bottom nav. Earlier per-element color overrides here only
- * out-specificized the component's anchor rules, not its
- * `button[mat-menu-item]` rules, so the two row kinds rendered
- * different active states. */
+/* ---------------------------------------------------------
+ * Side panel: the same glass as the side nav, but edge to edge next to
+ * the content, as macOS does it for inspectors.
+ * --------------------------------------------------------- */
+
+body:not(.hasBgImage) right-panel .side.side {
+  background: var(--lg-inspector-bg);
+}
+
+/* The hours scroll below the date. The app hides them with the page's
+ * background, which is see-through here. */
+schedule-week .week-header.isInPanel {
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+right-panel .resize-handle:is(:hover, :focus, :active) {
+  background-color: rgba(var(--ink-on-channel), 0.18) !important;
+}
+
+/* Rounded corners would bend the coloured line below the title. */
+task-detail-panel .task-title-wrapper.task-title-wrapper {
+  border-radius: 0;
+}
 
 /* ---------------------------------------------------------
- * Mobile bottom nav — calm floating glass, iOS-style.
+ * Over a background image
  *
- * Floats inset from screen edges with rounded corners,
- * medium translucency, and a bright rim. It is persistent
- * navigation, so keep it quieter than dialogs/menus. */
+ * The app's own panes let half of the picture through, which is too much
+ * behind small text: a picture can be as dark as the text or as bright.
+ * --------------------------------------------------------- */
 
-.mobile-bottom-nav {
-  left: 8px !important;
-  right: 8px !important;
-  bottom: var(--bottom-nav-extra-offset) !important;
-  border-top: none !important;
+body.hasBgImage magic-side-nav .nav-sidenav,
+body.hasBgImage right-panel .side,
+body.hasBgImage > .action-nav-right--teleported {
+  background: color-mix(in srgb, var(--sidenav-bg) 55%, var(--surface-1)) !important;
+}
+
+body.hasBgImage mobile-bottom-nav .mobile-bottom-nav {
+  background: color-mix(
+    in srgb,
+    var(--lg-mobile-nav-bg) 65%,
+    var(--surface-1)
+  ) !important;
+}
+
+body.hasBgImage magic-side-nav .nav-sidenav.mobile {
+  background: var(--sidenav-bg-mobile) !important;
+}
+
+/* On a pane that takes on the picture's tone, white would hide the brand's tint. */
+body.hasBgImage:not(.isDarkTheme) magic-side-nav {
+  --sidenav-item-active-bg: color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+body.hasBgImage .mat-mdc-outlined-button {
+  background-color: var(--card-bg) !important;
+}
+
+/* The running task in the header and the handle of the backlog. */
+body.hasBgImage :is(tracked-task-pill, split) {
+  --bg-lighter: var(--card-bg);
+}
+
+/* What lies right on the picture gets a pane: the title and the buttons of the page,
+ * its times, the titles of groups and calendar events. */
+body.hasBgImage main-header :is(.page-title, .page-title-actions, .action-nav-right),
+body.hasBgImage work-view .status-bar.status-bar,
+body.hasBgImage work-view .collapsible-title::before {
+  border-radius: 999px;
+  background: var(--card-bg);
+}
+
+body.hasBgImage planner-calendar-event {
+  background: var(--card-bg);
+}
+
+body.hasBgImage main-header {
+  --header-title-padding-inline-start: 12px;
+  --header-title-padding-inline-end: var(--s2);
+  --header-title-actions-inset: calc(-1 * var(--s-half));
+  /* The name keeps its room next to the wider padding. */
+  --header-title-text-min: calc(6ch + 20px);
+}
+
+body.hasBgImage work-view .status-bar.status-bar {
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--s-half) var(--s2);
+}
+
+/* Pages with a lot to read lie on one pane. */
+body.hasBgImage :is(daily-summary, metric-page) .page-wrapper,
+body.hasBgImage history .history-column.history-column,
+body.hasBgImage work-view .no-tasks-illu-wrapper.no-tasks-illu-wrapper {
   border-radius: var(--lg-radius-lg);
-  /* Neutral nav material — no accent gradient, see sidenav. */
-  background: var(--lg-mobile-nav-bg) !important;
+  background: var(--card-bg);
+}
+
+body.hasBgImage :is(daily-summary, metric-page) .page-wrapper {
+  margin: var(--s) var(--s2) var(--s4);
+  padding-bottom: var(--s4);
+}
+
+body.hasBgImage history .history-column.history-column {
+  max-width: 640px;
+  margin-top: var(--s);
+  padding: 1px var(--s2) var(--s4);
+}
+
+body.hasBgImage work-view .no-tasks-illu-wrapper.no-tasks-illu-wrapper {
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--s3);
+}
+
+/* Around the arrow and the title, but not as wide as the row: it is no task. */
+body.hasBgImage work-view .collapsible-header {
+  isolation: isolate;
+}
+
+body.hasBgImage work-view .collapsible-header .collapsible-title {
+  position: relative;
+  flex: 0 1 auto;
+  margin-inline-end: auto;
+}
+
+body.hasBgImage work-view .collapsible-title::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -5px -12px;
+  inset-inline-start: -30px;
+}
+
+/* ---------------------------------------------------------
+ * Phones: the bottom bar is a floating capsule, as in iOS 26, and the
+ * drawer is rounded where it meets the page.
+ * --------------------------------------------------------- */
+
+/* The bar floats above the reserved system area instead of filling it. Its
+ * upper edge stays where the app expects it. */
+mobile-bottom-nav .mobile-bottom-nav.mobile-bottom-nav {
+  --lg-bar-inset: 4px;
+  left: 8px;
+  right: 8px;
+  bottom: calc(var(--bottom-nav-extra-offset) + var(--bottom-nav-safe-area));
+  height: var(--bottom-nav-height);
+  padding: var(--lg-bar-inset);
+  border-top: none;
+  border-radius: 999px;
+  background: var(--lg-mobile-nav-bg);
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
   backdrop-filter: blur(var(--lg-blur-mobile-nav)) saturate(var(--lg-saturate-mobile-nav));
   -webkit-backdrop-filter: blur(var(--lg-blur-mobile-nav))
     saturate(var(--lg-saturate-mobile-nav));
-  /* Uniform perimeter rim — see sidenav rationale above. The
-   * bottom nav is also Tier A persistent navigation, so it
-   * gets the same soft-on-all-sides edge instead of the
-   * dialog-style bright-top highlight. */
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    0 4px 16px rgba(0, 0, 0, 0.08),
-    0 12px 32px rgba(0, 0, 0, 0.12),
-    0 0 0 0.5px var(--lg-hairline) !important;
 }
 
-body.isDarkTheme .mobile-bottom-nav {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 4px 16px rgba(0, 0, 0, 0.32),
-    0 14px 36px rgba(0, 0, 0, 0.42),
-    0 0 0 0.5px var(--lg-hairline) !important;
+mobile-bottom-nav .mobile-bottom-nav .nav-button {
+  height: calc(var(--bottom-nav-height) - 2 * var(--lg-bar-inset)) !important;
 }
 
-/* Bottom-nav active item inherits the shared
- * --sidenav-item-active-bg pill via the component — no override
- * needed, which keeps side nav and bottom nav selection identical. */
+magic-side-nav .nav-sidenav.mobile {
+  border-radius: 0 var(--lg-radius-lg) var(--lg-radius-lg) 0;
+}
+
+magic-side-nav .nav-sidenav.mobile.position-right {
+  border-radius: var(--lg-radius-lg) 0 0 var(--lg-radius-lg);
+}
 
 /* ---------------------------------------------------------
- * Bottom-sheet panel — Tier B glass, top-rounded.
+ * Floating glass: dialogs, sheets, menus, select panels, messages.
  *
- * Material bottom sheet is rendered via CDK overlay outside
- * .main-content, so it gets its own dedicated blur. Keeping
- * top-only corners (it's anchored to the screen bottom) and
- * matching dialog/menu translucency. */
-
-.bottom-panel-sheet .mat-bottom-sheet-container {
-  background: var(--lg-overlay-bg) !important;
-  backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
-  -webkit-backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
-  box-shadow:
-    inset 0 1.5px 0 var(--lg-overlay-rim),
-    0 -2px 12px rgba(0, 0, 0, 0.08),
-    0 -8px 28px rgba(0, 0, 0, 0.1) !important;
-}
-
-body.isDarkTheme .bottom-panel-sheet .mat-bottom-sheet-container {
-  box-shadow:
-    inset 0 1.5px 0 var(--lg-overlay-rim),
-    0 -2px 12px rgba(0, 0, 0, 0.32),
-    0 -10px 32px rgba(0, 0, 0, 0.42) !important;
-}
-
-/* ---------------------------------------------------------
- * Modal backdrops — combine a restrained scrim with blur so
- * dialogs remain isolated even when live transparency is unavailable. */
-
-.nav-backdrop-mobile,
-.cdk-overlay-backdrop,
-.cdk-overlay-dark-backdrop,
-.mat-bottom-sheet-backdrop,
-.mat-mdc-dialog-backdrop {
-  background-color: var(--lg-backdrop-bg) !important;
-  backdrop-filter: blur(10px) saturate(120%);
-  -webkit-backdrop-filter: blur(10px) saturate(120%);
-}
-
-/* Global add-task bar backdrop — command palette feel. Keep only
- * a small focus blur so the solid input remains the clear focal point. */
-add-task-bar.global + .backdrop {
-  background-color: rgba(0, 0, 0, 0.03) !important;
-  backdrop-filter: blur(3px) saturate(105%);
-  -webkit-backdrop-filter: blur(3px) saturate(105%);
-}
-
-body.isDarkTheme add-task-bar.global + .backdrop {
-  background-color: rgba(0, 0, 0, 0.12) !important;
-}
-
-/* ---------------------------------------------------------
- * Tier B — Popovers / Dialogs / Menus / Snackbar.
- *
- * Full Liquid Glass material — heavy blur, saturate boost,
- * highly translucent fill. The wallpaper visibly bleeds
- * through and tints the surface (the iOS Control Center look).
+ * One material for all of them, set through Material's own tokens. It is
+ * opaque enough to read on by itself, so the page behind a dialog is dimmed
+ * but not blurred: blurring the whole window is the most expensive filter
+ * there is, and it leaves the glass nothing to show.
  * --------------------------------------------------------- */
+
+body,
+body.isDarkTheme {
+  --surface-floating: var(--lg-overlay-bg);
+  /* Opens above a dialog, and glass on glass gets muddled. */
+  --mat-datepicker-calendar-container-background-color: var(--lg-solid-utility-bg);
+  --mat-snack-bar-container-color: var(--lg-overlay-bg);
+  --mat-snack-bar-supporting-text-color: var(--text-color);
+  --mat-tooltip-container-color: var(--lg-tooltip-bg);
+  --mat-tooltip-supporting-text-color: var(--text-color);
+
+  --mat-dialog-container-elevation-shadow: var(--lg-dialog-shadow);
+  --mat-menu-container-elevation-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
+  --mat-select-container-elevation-shadow:
+    var(--lg-overlay-edge), var(--lg-overlay-shadow);
+  --mat-autocomplete-container-elevation-shadow:
+    var(--lg-overlay-edge), var(--lg-overlay-shadow);
+  --mat-datepicker-calendar-container-elevation-shadow:
+    var(--lg-overlay-edge), var(--lg-overlay-shadow);
+
+  --mat-dialog-container-shape: 24px;
+  --mat-menu-container-shape: var(--lg-radius-lg);
+  --mat-autocomplete-container-shape: var(--lg-radius-lg);
+  --mat-datepicker-calendar-container-shape: var(--lg-radius-lg);
+  --mat-datepicker-calendar-header-text-color: var(--text-color-muted);
+  --mat-snack-bar-container-shape: var(--lg-radius-md);
+  --mat-tooltip-container-shape: var(--lg-radius-sm);
+}
+
+/* The one panel without a shape token. */
+body .cdk-overlay-pane div.mat-mdc-select-panel {
+  border-radius: var(--lg-radius-lg);
+}
 
 .mat-mdc-dialog-surface,
 .mat-mdc-menu-panel,
 .mat-mdc-select-panel,
 .mat-mdc-autocomplete-panel,
+.mat-mdc-snack-bar-container,
+.bottom-panel-sheet .mat-bottom-sheet-container {
+  backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
+}
+
+/* A message fades in on this element, and what lies in a faded one can't blur
+ * the page. The surface in it has the same size. */
 .mat-mdc-snack-bar-container {
-  backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate)) !important;
-  -webkit-backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate)) !important;
-  background-color: var(--lg-overlay-bg) !important;
+  border-radius: var(--mat-snack-bar-container-shape);
 }
 
-/* Tier B small chrome — full glass at smaller blur. Only the
- * mini-FAB, which floats over scrollable content where the blur has
- * something to show. Chips deliberately get NO backdrop-filter: they
- * sit on high-alpha panel surfaces where a blur is visually a no-op
- * but still forces a compositing layer per chip. */
-.mat-mdc-mini-fab {
-  backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-saturate));
-  -webkit-backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-saturate));
-}
-
-/* ---------------------------------------------------------
- * Edge model — gradient rim + bottom dark rim + hairline.
- *
- * The 1px-ring trick:
- *   - a linear gradient is painted across the full element
- *   - mask-composite: exclude clips it to a 1px ring so only
- *     the rim shows
- *   - top of gradient is bright, fades through transparent,
- *     then a faint dark on the bottom edge
- *   - reads as light arriving from above
- * --------------------------------------------------------- */
-
-mat-card,
-.mat-mdc-card,
-note,
-banner,
-.banner,
-schedule-event,
-planner-task,
-task .box {
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--lg-radius-md);
-}
-
-/* Larger/elevated glass surfaces get their dual inset rim via
- * --card-shadow / --banner-shadow / selected-current task tokens
- * (see :root and body.isDarkTheme above). Normal task rows use
- * --lg-rim-quiet through --task-shadow to keep dense lists calm.
- * The diagonal gradient ::after is not used anymore — it created
- * a dark bottom-right stripe that conflicted with hairlines. */
-
-/* Notes and schedule events don't go through our shadow
- * tokens (note uses --whiteframe-shadow-3dp, schedule-event
- * uses --whiteframe-shadow-6dp). Apply the quieter row shadow
- * directly so dense content stays calm. */
-note,
-schedule-event {
-  box-shadow: var(--task-shadow) !important;
-}
-
-/* Sub-task edge model. _task-base.scss (.sub-tasks ::ng-deep .box) keeps
- * the 4-side --task-border on sub-tasks via --sub-task-border-color, which
- * reads as a card-within-a-card frame on translucent surfaces. We want a
- * single top-edge separator between siblings instead — same role
- * as a list divider. --ink-on-channel keeps it mode-correct
- * (black hairline in light, white in dark) at 0.06 alpha. Focus on a
- * sub-task is a background tint + keyboard outline in the base styles,
- * so nothing here needs restoring. */
-.sub-tasks .box {
-  border-color: transparent !important;
-  border-top-color: rgba(var(--ink-on-channel), 0.06) !important;
-}
-
-/* Current task fill — applied in both modes. _task-base.scss only
- * sets a background for the current task in dark mode (light mode
- * gets only a dashed accent border), but with `position: sticky`
- * the task floats over scrolling content underneath it; on a
- * translucent fill that bleed-through is unreadable. The opaque
- * --task-c-current-bg blend keeps the active state legible while
- * still picking up the user's primary tint. */
-task.isCurrent.isCurrent .box {
-  background: var(--task-c-current-bg) !important;
-}
-
-/* Drag state — opaque utility surface. The default --bg-lighter /
- * --bg-lightest tokens that the task component and CDK overlay
- * use are translucent in this theme, so a dragged card reads as
- * see-through against the wallpaper. Covers the floating preview
- * clone, the source task, and the planner/schedule equivalents. */
-.cdk-drag-preview,
-task.isDragReady:not(.cdk-drag-placeholder),
-planner-task.isDragReady:not(.cdk-drag-placeholder) {
-  background: var(--lg-solid-utility-bg) !important;
-}
-
-/* Smooth material state changes with Apple's ease so selected/current
- * fills glide between glass recipes instead of using the stock curve. */
-task .box,
-planner-task {
-  transition-property: transform, box-shadow, background, background-color !important;
-  transition-duration: var(--transition-duration-s) !important;
-  transition-timing-function: var(--lg-ease) !important;
-}
-
-/* ---------------------------------------------------------
- * Overlay rim — the glowy border on dialogs / menus / popovers.
- *
- * Dialog gets the gradient ::before rim (gives a richer look).
- * Menu / select / autocomplete use inset box-shadows instead —
- * adding `position: relative` to those panels breaks Material's
- * CDK overlay positioning, so we use a CSS technique that
- * doesn't require a positioning context.
- * --------------------------------------------------------- */
-
-.mat-mdc-dialog-surface {
-  border-radius: var(--lg-radius-lg) !important;
-  position: relative;
-  isolation: isolate;
-}
-
-.mat-mdc-dialog-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  padding: 1.5px;
-  border-radius: inherit;
-  pointer-events: none;
+/* Dialog content may paint up to the edge, so the light edge lies on top of
+ * it. Material's own `::before` draws a border there for forced colours. */
+.mat-mdc-dialog-container .mat-mdc-dialog-surface::before {
   z-index: 1;
-  background: linear-gradient(
-    155deg,
-    var(--lg-overlay-rim) 0%,
-    transparent 30%,
-    transparent 70%,
-    var(--lg-rim-bottom) 100%
-  );
-  -webkit-mask:
-    linear-gradient(#000, #000) content-box,
-    linear-gradient(#000, #000);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000, #000) content-box,
-    linear-gradient(#000, #000);
-  mask-composite: exclude;
+  border-width: 0;
+  box-shadow: var(--lg-overlay-edge);
 }
 
-.mat-mdc-menu-panel,
-.mat-mdc-select-panel,
-.mat-mdc-autocomplete-panel {
-  border-radius: var(--lg-radius-lg) !important;
-  /* Inset top highlight + outer ambient shadow.
-   * Inset shadows respect border-radius, so the rim curves
-   * around the corners. No pseudo-element / positioning
-   * context required, so CDK overlay positioning stays intact. */
-  box-shadow:
-    inset 0 1.5px 0 var(--lg-overlay-rim),
-    inset 0 -1px 0 var(--lg-rim-bottom),
-    0 8px 24px rgba(0, 0, 0, 0.18),
-    0 16px 48px rgba(0, 0, 0, 0.22),
-    0 0 0 0.5px var(--lg-hairline) !important;
+@media (forced-colors: active) {
+  .mat-mdc-dialog-container .mat-mdc-dialog-surface::before {
+    border-width: 1px;
+  }
 }
 
-/* Menu items highlight as rounded pills inset from the panel edge, as in
- * macOS menus. A full-width highlight runs into the panel's rounded
- * corners on the first and last item and gets its corners cut off. The
- * pill radius is concentric with the panel's.
+/* A lone field fills its dialog up to the edge. Set in by half of the dialog's
+ * radius, their corners run in parallel. */
+dialog-prompt mat-dialog-content.isNoMsg {
+  padding: 12px 12px 4px !important;
+}
+
+/* The full-screen editor is a page of its own, not a pane above one. */
+.cdk-overlay-pane:has(dialog-fullscreen-markdown) {
+  --mat-dialog-container-color: var(--lg-solid-utility-bg);
+  --mat-dialog-container-shape: 0px;
+  --bg-lightest: transparent;
+}
+
+.project-complete-fullscreen-dialog .mat-mdc-dialog-surface {
+  background: var(--surface-1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.bottom-panel-sheet .mat-bottom-sheet-container {
+  background: var(--lg-overlay-bg) !important;
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow) !important;
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-snackbar-surface {
+  overflow: hidden;
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
+}
+
+.mat-mdc-tooltip-surface {
+  box-shadow: var(--lg-tooltip-shadow);
+}
+
+.cdk-overlay-dark-backdrop,
+.nav-backdrop-mobile {
+  background: var(--lg-backdrop-bg) !important;
+}
+
+/* Rows in these panels highlight as pills set in from the edge, as in macOS
+ * menus. A full-width highlight runs into the rounded corners on the first and
+ * last row and gets cut off there. The pill is concentric with the panel.
  *
  * The global `.mat-mdc-menu-content { padding: 0 !important }` is beaten
  * by specificity, not order. Material sizes items `width: 100%` with
  * `box-sizing: border-box`, so a margin alone would overflow the panel
  * sideways; the width gives the inset back. Scoped to panels so the side
  * nav's `button[mat-menu-item]` rows keep their own shape. */
-.mat-mdc-menu-panel {
+.mat-mdc-menu-panel,
+.mat-mdc-select-panel,
+.mat-mdc-autocomplete-panel {
   --lg-menu-inset: 6px;
 }
 
@@ -1068,15 +1164,262 @@ planner-task {
   border-radius: calc(var(--lg-radius-lg) - var(--lg-menu-inset));
 }
 
+.mat-mdc-menu-panel .mat-divider {
+  margin-inline: calc(var(--lg-menu-inset) + var(--s));
+}
+
+/* The row of dates, of priorities and of tags on top of a task's menu. */
+.mat-mdc-menu-panel .mat-mdc-menu-content .quick-access {
+  padding-inline: var(--lg-menu-inset);
+}
+
+.mat-mdc-menu-panel .mat-mdc-menu-content .tag-line {
+  padding-inline-start: var(--lg-menu-inset);
+}
+
+.mat-mdc-menu-panel .mat-mdc-menu-content .quick-option {
+  border-radius: calc(var(--lg-radius-lg) - var(--lg-menu-inset));
+}
+
+/* The lines between these rows would touch the pills. */
+.mat-mdc-menu-panel .mat-mdc-menu-content .quick-divider {
+  --mat-menu-divider-top-spacing: 3px;
+  --mat-menu-divider-bottom-spacing: 3px;
+}
+
+div.mat-mdc-select-panel,
+div.mat-mdc-autocomplete-panel {
+  padding: var(--lg-menu-inset);
+}
+
+.mat-mdc-select-panel .mat-mdc-option,
+.mat-mdc-autocomplete-panel .mat-mdc-option {
+  border-radius: calc(var(--lg-radius-lg) - var(--lg-menu-inset));
+}
+
+/* What is small and lies right above other text is solid. The app fills it with
+ * colours that are see-through here. */
+task-attachment-list .row-actions {
+  --surface-floating: var(--lg-solid-utility-bg);
+}
+
+inline-input,
+onboarding-hint,
+.color-panel {
+  --card-bg: var(--lg-solid-utility-bg);
+}
+
+/* Counts and times on top of an icon, and the column of times that the days slide
+ * under when the week is scrolled sideways. */
+simple-counter-button,
+focus-button,
+schedule-week,
+schedule-month .deadline-badge {
+  --bg-lighter: var(--lg-solid-utility-bg);
+}
+
+create-task-placeholder,
+focus-mode-task-selector,
+mention-list,
+.shepherd-element {
+  --bg-lightest: var(--lg-solid-utility-bg);
+}
+
+/* The app's orange and green have a contrast of 2.2 and 2.8 on white, too little for
+ * small print. These are the tones that Apple uses for "Increase contrast". */
+body:not(.isDarkTheme)
+  :is(schedule-week, schedule-month, config-page, .mat-mdc-dialog-container) {
+  --color-warning: #c55300;
+  --color-success: #008932;
+  --color-danger: #e9152d;
+}
+
+body.isDarkTheme :is(config-page, .mat-mdc-dialog-container) {
+  --color-danger: #ff6165;
+}
+
+datetime-picker .press-enter-msg.press-enter-msg {
+  background: var(--lg-tooltip-bg);
+  box-shadow: var(--lg-tooltip-shadow);
+}
+
+/* Suggestions below a title that is being edited. */
+mention-list .mention-menu.mention-menu {
+  padding: 6px;
+  border-color: transparent;
+  border-radius: var(--lg-radius-md);
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
+}
+
+mention-list .mention-item.mention-item {
+  padding-inline: var(--s2);
+  border-radius: calc(var(--lg-radius-md) - 6px);
+}
+
+/* Hides the timer behind it with the page's colour, which is none here. */
+focus-mode-countdown {
+  background: var(--lg-wallpaper) fixed !important;
+}
+
+.cdk-overlay-pane .color-panel.color-panel {
+  border-radius: var(--lg-radius-lg);
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
+}
+
+/* A dialog in all but name. */
+focus-mode-task-selector .task-selector-overlay.task-selector-overlay {
+  border-radius: 24px;
+  box-shadow: var(--lg-overlay-edge), var(--lg-dialog-shadow);
+}
+
+/* The tours and the tips for new users. The small ones keep their arrow clear of
+ * the corner. */
+.shepherd-element {
+  border-radius: var(--lg-radius-lg);
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
+}
+
+.shepherd-element .shepherd-header.shepherd-header {
+  background: none !important;
+}
+
+onboarding-hint .hint-chip.hint-chip {
+  border-radius: var(--card-border-radius);
+}
+
+quick-tour-card .card.card {
+  border-radius: var(--lg-radius-lg);
+}
+
+/* The floating add-task bar is where text is typed, so it is solid. The list
+ * behind it shows the tasks as they are added, so that stays readable. */
+add-task-bar .add-task-container,
+.mat-mdc-autocomplete-panel.add-task-bar-panel {
+  background-color: var(--lg-solid-utility-bg) !important;
+}
+
+add-task-bar.global .add-task-container.isGlobalBarVariant {
+  border-radius: var(--lg-radius-lg);
+  box-shadow: var(--lg-overlay-edge), var(--lg-dialog-shadow);
+}
+
+add-task-bar.global + .backdrop {
+  background-color: var(--lg-backdrop-light-bg);
+}
+
+/* The bar for several selected tasks floats like a message does. */
+task-multi-select-bar .bar.bar {
+  border-color: transparent;
+  border-radius: var(--lg-radius-md);
+  background: var(--lg-overlay-bg);
+  box-shadow: var(--lg-overlay-edge), var(--lg-overlay-shadow);
+  backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-overlay)) saturate(var(--lg-saturate));
+}
+
+task-multi-select-bar .actions-btn {
+  --mat-button-filled-container-color: rgba(var(--ink-on-channel), 0.08);
+}
+
+search-panel .row.row,
+search-panel .done-toggle.done-toggle {
+  margin-inline: 6px;
+  padding-inline: 10px;
+  border-radius: var(--lg-radius-row);
+}
+
 /* ---------------------------------------------------------
- * Buttons
+ * Tasks and notes
+ * --------------------------------------------------------- */
+
+/* Notes lie on the side panel, so they are lifted no more than a task is. */
+note {
+  --card-shadow: 0 0 0 0.5px var(--lg-hairline), var(--task-shadow);
+}
+
+/* Material's own cards, such as the rows on the page of all recurring tasks. */
+.mat-mdc-card {
+  --mat-card-elevated-container-shape: var(--task-border-radius);
+  --mat-card-outlined-container-shape: var(--task-border-radius);
+}
+
+/* The tables of the daily summary, instead of Material's hard lower edge. */
+task-summary-table .table-wrapper {
+  box-shadow:
+    0 0 0 0.5px var(--lg-hairline),
+    var(--task-shadow);
+}
+
+/* Sub-tasks lie on their parent's card. They have no surface of their own, just
+ * a hairline between two of them: a second card in the card reads as clutter. */
+task .sub-tasks {
+  --task-c-bg: transparent;
+  --task-c-bg-done: transparent;
+  --sub-task-c-bg: transparent;
+  --sub-task-c-bg-done: transparent;
+  --task-hover-underlay: var(--lg-card-solid);
+}
+
+task.isSelected:not(.isCurrent) > swipe-block .sub-tasks {
+  --task-hover-underlay: var(--task-c-selected-bg);
+}
+
+.sub-tasks .box {
+  border-color: transparent !important;
+  border-top-color: rgba(var(--ink-on-channel), 0.07) !important;
+}
+
+.sub-tasks task:first-of-type > swipe-block > .inner-wrapper > .inner-wrapper > .box {
+  border-top-color: transparent !important;
+}
+
+/* The section's own line would touch the rounded corners of its first card. */
+collapsible.task-section > .collapsible-header {
+  border-bottom-color: transparent !important;
+}
+
+/* The running task sticks to the top while the others scroll below it, so it has
+ * to be opaque in both modes. The app only fills it in dark mode. */
+task.isCurrent.isCurrent .box {
+  background: var(--task-c-current-bg) !important;
+}
+
+/* Its progress. The app draws the line across the whole row, close below the tags.
+ * Here it would stick out of the round corners, so it starts and ends clear of them. */
+task progress-bar.bg-accent {
+  max-width: calc(100% - 2 * var(--s2));
+}
+
+task progress-bar.bg-accent::after {
+  top: -1px;
+  inset-inline: var(--s2) auto;
+}
+
+/* What is dragged lies above other text, and the app fills it with colours that
+ * are translucent here. */
+.cdk-drag-preview,
+task.isDragReady:not(.cdk-drag-placeholder),
+planner-task.isDragReady:not(.cdk-drag-placeholder) {
+  background: var(--lg-solid-utility-bg) !important;
+}
+
+/* States glide with Apple's ease. */
+task .box,
+planner-task {
+  transition-property: transform, box-shadow, background, background-color !important;
+  transition-duration: var(--transition-duration-s) !important;
+  transition-timing-function: var(--lg-ease) !important;
+}
+
+/* ---------------------------------------------------------
+ * Buttons: capsules, as macOS 26 draws its large controls.
  * --------------------------------------------------------- */
 
 .mat-mdc-button,
 .mat-mdc-outlined-button,
 .mat-mdc-raised-button,
 .mat-mdc-unelevated-button {
-  border-radius: var(--lg-radius-sm) !important;
+  border-radius: var(--lg-radius-control) !important;
   /* Springy ease on press/hover */
   transition:
     background-color var(--transition-duration-s) var(--lg-ease),
@@ -1086,15 +1429,10 @@ planner-task {
 
 .mat-mdc-button:hover,
 .mat-mdc-outlined-button:hover {
-  background-color: rgba(0, 0, 0, 0.05);
+  background-color: var(--state-hover);
 }
 
-body.isDarkTheme .mat-mdc-button:hover,
-body.isDarkTheme .mat-mdc-outlined-button:hover {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-/* WWDC: glass "instantly flexes" on press */
+/* Glass gives way a little when it is pressed. */
 .mat-mdc-button:active,
 .mat-mdc-outlined-button:active,
 .mat-mdc-raised-button:active,
@@ -1102,53 +1440,167 @@ body.isDarkTheme .mat-mdc-outlined-button:hover {
   transform: scale(0.985);
 }
 
-/* Primary buttons + mini-FAB use a "dual rim" inset highlight
- * (top-left + bottom-right both bright) — adapted from the
- * nitnelav CodePen. Gives a pillowy, wet-glass feel that the
- * standard top-only shine can't.
- *
- * Color comes from the user's picker (--palette-primary-500), not
- * --lg-accent — Apple's system-blue stays reserved for focus rings
- * and links (the macOS convention) while interactive surfaces follow
- * the app's chosen identity. The drop-shadow glow is tinted from
- * the same source via color-mix so it matches whatever primary the
- * user picked. */
-.mat-mdc-raised-button.mat-primary,
-.mat-mdc-unelevated-button.mat-primary {
+/* Filled buttons take the user's colour, not the system blue, which is kept
+ * for the focus ring. Light catches their upper edge. */
+.mat-mdc-raised-button.mat-primary:not(.mat-mdc-button-disabled),
+.mat-mdc-unelevated-button.mat-primary:not(.mat-mdc-button-disabled) {
   background-color: var(--palette-primary-500) !important;
   color: var(--palette-primary-contrast-500) !important;
-  box-shadow:
-    inset 1.5px 1.5px 1px 0 rgba(255, 255, 255, 0.35),
-    inset -1.5px -1.5px 2px 0 rgba(255, 255, 255, 0.2),
-    0 2px 6px color-mix(in srgb, var(--palette-primary-500) 25%, transparent),
-    0 8px 22px color-mix(in srgb, var(--palette-primary-500) 30%, transparent) !important;
+  box-shadow: var(--lg-button-edge), var(--lg-button-shadow) !important;
 }
 
-.mat-mdc-raised-button.mat-primary:hover,
-.mat-mdc-unelevated-button.mat-primary:hover {
+.mat-mdc-raised-button.mat-primary:not(.mat-mdc-button-disabled):hover,
+.mat-mdc-unelevated-button.mat-primary:not(.mat-mdc-button-disabled):hover {
   background-color: var(--palette-primary-400) !important;
-  box-shadow:
-    inset 1.5px 1.5px 1px 0 rgba(255, 255, 255, 0.4),
-    inset -1.5px -1.5px 2px 0 rgba(255, 255, 255, 0.25),
-    0 3px 8px color-mix(in srgb, var(--palette-primary-500) 30%, transparent),
-    0 12px 28px color-mix(in srgb, var(--palette-primary-500) 36%, transparent) !important;
 }
 
+/* The play button sits 16px above the end of the header's scroll box, which
+ * cuts off any shadow that reaches further down. */
 .mat-mdc-mini-fab {
-  box-shadow:
-    inset 1.5px 1.5px 1px 0 rgba(255, 255, 255, 0.35),
-    inset -1.5px -1.5px 2px 0 rgba(255, 255, 255, 0.2),
-    0 2px 6px rgba(0, 0, 0, 0.14),
-    0 8px 22px rgba(0, 0, 0, 0.2) !important;
+  box-shadow: var(--lg-button-edge), var(--lg-button-shadow) !important;
+}
+
+.mat-mdc-mini-fab.mat-mdc-button-disabled {
+  box-shadow: none !important;
+}
+
+/* ---------------------------------------------------------
+ * Segmented controls and tabs: the chosen one is a pill, as it is in the
+ * side nav.
+ * --------------------------------------------------------- */
+
+/* `.track` is the switch above the task list, which has no box on purpose. */
+.mat-button-toggle-group.mat-button-toggle-group-appearance-standard:not(.track) {
+  --mat-button-toggle-shape: var(--lg-radius-control);
+  --mat-button-toggle-divider-color: transparent;
+  --mat-button-toggle-background-color: transparent;
+  --mat-button-toggle-selected-state-background-color: var(--lg-segment-bg);
+  padding: 2px;
+  border: none;
+  background: rgba(var(--ink-on-channel), 0.07);
+}
+
+.mat-button-toggle-group:not(.track) > .mat-button-toggle,
+.mat-button-toggle-group:not(.track) .mat-button-toggle-button {
+  border-radius: var(--lg-radius-control);
+}
+
+.mat-button-toggle-group:not(.track) > .mat-button-toggle-checked {
+  box-shadow: var(--lg-segment-shadow) !important;
+}
+
+/* The switch on top of the focus mode is a component of its own, and its
+ * segments are taller on phones, so it is no full capsule. */
+segmented-button-group .segmented-button-group.segmented-button-group {
+  gap: 0;
+  padding: 3px;
+  border-radius: var(--lg-radius-lg);
+  background: rgba(var(--ink-on-channel), 0.07);
+}
+
+segmented-button-group .segment.segment {
+  border-color: transparent !important;
+  border-radius: calc(var(--lg-radius-lg) - 3px);
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+segmented-button-group .segment.segment:not(.is-active):hover {
+  background: var(--state-hover);
+}
+
+segmented-button-group .segment.segment.is-active {
+  background: var(--lg-segment-bg);
+  box-shadow: var(--lg-segment-shadow) !important;
+}
+
+.mat-mdc-tab-header.mat-mdc-tab-header,
+.mat-mdc-tab-header .mat-mdc-tab-list {
+  --mat-tab-divider-color: transparent;
+  border-bottom-color: transparent !important;
+}
+
+.mat-mdc-tab-header .mat-mdc-tab-labels {
+  gap: var(--s-quarter);
+  /* Room for the pill's shadow in the header's scroll box. */
+  padding-block: 3px;
+}
+
+.mat-mdc-tab-header .mat-mdc-tab.mdc-tab {
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--s-half) !important;
+}
+
+.mat-mdc-tab-header .mat-mdc-tab.mdc-tab,
+.mat-mdc-tab-header .mat-mdc-tab .mat-mdc-tab-ripple,
+.mat-mdc-tab-header .mat-mdc-tab .mdc-tab__ripple::before {
+  border-radius: var(--lg-radius-row) !important;
+}
+
+.mat-mdc-tab-header .mat-mdc-tab.mdc-tab--active,
+main-header button.isActive,
+schedule .time-view-btn.active {
+  background-color: var(--lg-segment-bg) !important;
+  box-shadow: var(--lg-segment-shadow) !important;
+}
+
+/* The pill marks them already, and the project's colour can be as dark as it. */
+main-header button.isActive,
+schedule .time-view-btn.active {
+  color: var(--text-color-most-intense) !important;
+}
+
+/* Forced colours drop the pill, so the line stays there. */
+@media (forced-colors: none) {
+  .mat-mdc-tab-header .mdc-tab-indicator {
+    display: none;
+  }
+}
+
+/* Up in the corner of the side panel, the pill needs some air around it. */
+issue-panel .mat-mdc-tab-header .mat-mdc-tab-labels {
+  padding: 6px;
+}
+
+/* ---------------------------------------------------------
+ * Settings and boards
+ * --------------------------------------------------------- */
+
+config-page .page-settings .config-section.config-section {
+  border-radius: var(--lg-radius-md);
+}
+
+body heatmap .heatmap-container {
+  background: var(--card-bg) !important;
+}
+
+/* Columns are wells in the page, a step rounder than the cards in them. */
+body board-panel:not(.isListLayout) {
+  border-radius: var(--lg-radius-lg);
+  background: var(--lg-well-bg);
 }
 
 /* ---------------------------------------------------------
  * Form fields
  * --------------------------------------------------------- */
 
+/* The ring shows which field is focused. A label in the project's colour can't
+ * be read when that colour is as dark, or as light, as the field. */
+.mat-mdc-form-field {
+  --mat-form-field-filled-label-text-color: var(--text-color-muted);
+  --mat-form-field-filled-hover-label-text-color: var(--text-color-muted);
+  --mat-form-field-filled-focus-label-text-color: var(--text-color-muted);
+  --mat-form-field-outlined-label-text-color: var(--text-color-muted);
+  --mat-form-field-outlined-hover-label-text-color: var(--text-color-muted);
+  --mat-form-field-outlined-focus-label-text-color: var(--text-color-muted);
+  --mat-form-field-focus-select-arrow-color: var(--text-color-muted);
+  --mat-select-focused-arrow-color: var(--text-color-muted);
+}
+
 .mat-mdc-form-field .mdc-text-field--outlined {
   background-color: var(--bg-lightest);
-  border-radius: var(--lg-radius-sm);
+  border-radius: var(--input-border-radius);
 }
 
 .mat-mdc-form-field
@@ -1163,41 +1615,56 @@ body.isDarkTheme .mat-mdc-outlined-button:hover {
   border-color: var(--extra-border-color);
 }
 
-/* ---------------------------------------------------------
- * Links
- * --------------------------------------------------------- */
-
-a,
-body a[href],
-body.isDarkTheme a[href] {
-  color: var(--c-accent);
-  text-decoration: none;
-  transition: opacity var(--transition-duration-xs) var(--lg-ease);
-}
-
-a:hover,
-body a[href]:hover,
-body.isDarkTheme a[href]:hover {
-  opacity: 0.8;
+/* The browser draws the arrows of a number field, white even in dark mode. */
+body.isDarkTheme input[type='number'] {
+  color-scheme: dark;
 }
 
 /* ---------------------------------------------------------
  * Header
  *
- * Drop the scroll separator line — with glass surfaces a
- * 1px bottom border reads as a hard divider; the elevation
- * shadow on cards is enough visual separation. */
+ * No line below it. Once the task list is scrolled, the rows dissolve under
+ * the header instead of being cut off at its edge.
+ * --------------------------------------------------------- */
 
 .header-wrapper {
   border-color: transparent !important;
 }
 
-/* The component adds `padding-top: calc(--mac-title-bar-padding
- * - 8px)` on the main-header host for Mac+Electron, giving the
- * header a thicker top inset than on other platforms. With
- * `titleBarStyle: hiddenInset` AppKit positions the traffic
- * lights for us, so this theme drops the extra inset to keep the
- * header flush — matching the look on Linux/Windows. */
+/* Paints the wallpaper over the rows, which a background image rules out. */
+body:not(.hasBgImage) .header-wrapper::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--lg-scroll-edge);
+  background: var(--lg-wallpaper);
+  background-attachment: fixed;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent);
+  mask-image: linear-gradient(180deg, #000, transparent);
+  opacity: 0;
+  transition: opacity var(--transition-duration-s) var(--lg-ease);
+  pointer-events: none;
+}
+
+body:not(.hasBgImage) .header-wrapper:not(.isNotScrolled)::after {
+  opacity: 1;
+}
+
+/* The button to add a task takes the project's colour, which can be as dark as the page.
+ * `--brand` is a lighter tone of it. */
+body.isDarkTheme main-header .mat-mdc-icon-button.mat-primary {
+  --mat-icon-button-icon-color: var(--brand);
+}
+
+/* The running task sticks to the top of the list, clear of that edge. */
+task.isCurrent.isCurrent {
+  top: var(--lg-scroll-edge);
+}
+
+/* The app moves the header down a little on macOS. Without that it is level with
+ * the strip on top of the side nav. */
 body.isMac.isElectron main-header {
   padding-top: 0 !important;
 }
@@ -1206,9 +1673,40 @@ body.isMac.isElectron main-header {
  * Focus ring
  * --------------------------------------------------------- */
 
-*:focus-visible {
+*:focus-visible,
+body .mdc-button.mdc-button:focus-visible,
+body .mat-mdc-fab-base.mat-mdc-fab-base:focus-visible,
+body .mat-mdc-tab.mat-mdc-tab:focus-visible,
+body .mat-button-toggle-button.mat-button-toggle-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* These have no fill to keep clear of, or fill the box around them, which would cut
+ * off a ring on the outside. A long text gets the focus so that the arrow keys
+ * scroll it. */
+.mat-mdc-icon-button:focus-visible,
+body .mat-mdc-tab.mat-mdc-tab:focus-visible,
+body .mat-button-toggle-button.mat-button-toggle-button:focus-visible,
+mat-dialog-content:focus-visible {
+  outline-offset: -2px;
+}
+
+.collapsible-header:focus-visible {
+  --focus-ring-offset: -2px;
+  border-radius: var(--lg-radius-row);
+}
+
+/* In a form field, the box around it shows the focus. */
+.mat-mdc-select:not(.mat-mdc-form-field *):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--lg-radius-sm);
+}
+
+/* The app marks the days of a calendar with a ring in the accent colour. */
+.mat-calendar-body-cell:focus {
+  --c-accent: var(--focus-ring);
 }
 
 /* ---------------------------------------------------------
@@ -1231,20 +1729,10 @@ body.isDarkTheme.isNoTouchOnly ::-webkit-scrollbar-thumb {
 }
 
 /* ---------------------------------------------------------
- * Accessibility & performance fallbacks
- *
- * prefers-reduced-transparency: macOS / iOS "Reduce
- *   Transparency" accessibility setting. Drop all
- *   translucency to solid surfaces.
- *
- * @supports not (backdrop-filter): older browsers — key surfaces
- *   become solid so translucency never depends on live blur.
+ * Settings of the operating system
  * --------------------------------------------------------- */
 
-/* prefers-reduced-motion: keep color/opacity fades (not motion),
- * drop the springy press-scale and its transform transition — the
- * overshooting --lg-ease-spring is exactly what this setting opts
- * out of. */
+/* Colours may still fade, but nothing springs. */
 @media (prefers-reduced-motion: reduce) {
   .mat-mdc-button,
   .mat-mdc-outlined-button,
@@ -1263,62 +1751,57 @@ body.isDarkTheme.isNoTouchOnly ::-webkit-scrollbar-thumb {
   }
 }
 
+/* macOS and iOS: "Reduce transparency". Every surface is solid. */
 @media (prefers-reduced-transparency: reduce) {
   body {
-    background: linear-gradient(180deg, #eef2f8 0px, #e6ecf4 900px) !important;
+    --lg-wallpaper: linear-gradient(180deg, #eef2f8 0px, #e6ecf4 900px);
     --card-bg: #ffffff;
     --sidenav-bg: #f5f7fa;
     --sidenav-bg-mobile: #f5f7fa;
     --task-c-bg: #ffffff;
-    --task-c-selected-bg: #f0f3f7;
-    --selected-task-bg-color: #f0f3f7;
-    --sub-task-c-bg: #f5f7fa;
-    --sub-task-c-bg-done: #eef1f5;
     --task-c-bg-done: #eef1f5;
     --banner-bg: #ffffff;
     --task-detail-bg: #ffffff;
     --task-detail-bg-hover: #f0f3f7;
     --right-panel-bg: #ffffff;
-    --right-panel-bg-mobile: #ffffff;
     --bottom-panel-bg: #ffffff;
     --schedule-event-bg: #ffffff;
+    --lg-inspector-bg: #f5f7fa;
+    --lg-well-bg: #f5f7fa;
     --lg-overlay-bg: #ffffff;
     --lg-mobile-nav-bg: #ffffff;
     --lg-backdrop-bg: var(--scrim);
   }
+
   body.isDarkTheme {
-    background: linear-gradient(180deg, #141927 0px, #0d1019 900px) !important;
+    --lg-wallpaper: linear-gradient(180deg, #141927 0px, #0d1019 900px);
     --card-bg: var(--surface-2);
     --sidenav-bg: #181b23;
     --sidenav-bg-mobile: #181b23;
     --task-c-bg: var(--surface-2);
-    --task-c-selected-bg: var(--surface-3);
-    --selected-task-bg-color: var(--surface-3);
-    --sub-task-c-bg: #272a33;
-    --sub-task-c-bg-done: #1c1f26;
     --task-c-bg-done: #1c1f26;
     --banner-bg: var(--surface-2);
     --task-detail-bg: var(--surface-2);
     --task-detail-bg-hover: var(--surface-3);
     --right-panel-bg: var(--surface-2);
-    --right-panel-bg-mobile: var(--surface-2);
     --bottom-panel-bg: var(--surface-2);
     --schedule-event-bg: var(--surface-2);
+    --lg-inspector-bg: #181b23;
+    --lg-well-bg: #181b23;
     --lg-overlay-bg: var(--surface-3);
     --lg-mobile-nav-bg: var(--surface-2);
     --lg-backdrop-bg: var(--scrim);
   }
+
   body.hasBgImage .bg-overlay {
     display: block !important;
     background: var(--scrim) !important;
   }
-  .nav-backdrop-mobile,
-  .cdk-overlay-backdrop,
-  .cdk-overlay-dark-backdrop,
-  .mat-bottom-sheet-backdrop,
-  .mat-mdc-dialog-backdrop {
-    background-color: var(--scrim) !important;
+
+  schedule-week .week-header.isInPanel {
+    background: var(--lg-inspector-bg) !important;
   }
+
   *,
   *::before,
   *::after {
@@ -1327,19 +1810,51 @@ body.isDarkTheme.isNoTouchOnly ::-webkit-scrollbar-thumb {
   }
 }
 
+/* macOS and iOS: "Increase contrast", which turns the setting above on as well.
+ * What is told apart by a shade of glass gets an outline. */
+@media (prefers-contrast: more) {
+  body,
+  body.isDarkTheme {
+    --lg-outline: rgba(var(--ink-on-channel), 0.6);
+    --ink-muted: var(--ink);
+    --text-color-muted: var(--text-color);
+    --text-color-less-intense: var(--text-color);
+    --extra-border-color: var(--lg-outline);
+    --separator-color: var(--lg-outline);
+    --divider-color: var(--lg-outline);
+    --chip-outline-color: var(--lg-outline);
+    --lg-hairline: var(--lg-outline);
+    --lg-segment-shadow: 0 0 0 1px var(--lg-outline);
+    --lg-pane-shadow: 0 0 0 1px var(--lg-outline);
+    --lg-overlay-edge: inset 0 0 0 1px var(--lg-outline);
+  }
+
+  magic-side-nav .nav-link.active {
+    box-shadow: inset 0 0 0 1px var(--lg-outline);
+  }
+}
+
+/* Without blur, glass has to be solid. */
 @supports not (backdrop-filter: blur(1px)) {
   body {
     --card-bg: #ffffff;
     --task-c-bg: #ffffff;
     --sidenav-bg: #f5f7fa;
+    --sidenav-bg-mobile: #f5f7fa;
     --lg-overlay-bg: #ffffff;
     --lg-mobile-nav-bg: #ffffff;
   }
+
   body.isDarkTheme {
     --card-bg: #2b2e37;
     --task-c-bg: #333640;
     --sidenav-bg: #181b23;
+    --sidenav-bg-mobile: #181b23;
     --lg-overlay-bg: var(--surface-3);
     --lg-mobile-nav-bg: var(--surface-2);
+  }
+
+  schedule-week .week-header.isInPanel {
+    background: var(--lg-solid-utility-bg) !important;
   }
 }

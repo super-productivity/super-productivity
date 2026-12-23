@@ -259,8 +259,8 @@ export class MagicNavConfigService {
         : []),
 
       // Help Menu (rendered as mat-menu)
-      // Donation links are disabled on native iOS and every macOS desktop build
-      // to keep App Store review behavior deterministic (Guideline 3.1.1).
+      // Donation links are disabled where a store forbids them: on native iOS, in
+      // every macOS desktop build and in the Google Play build of Android.
       ...(this.isDonatePageEnabled() && !IS_DONATION_UI_RESTRICTED
         ? [
             {
@@ -279,6 +279,13 @@ export class MagicNavConfigService {
         label: T.MH.HELP,
         icon: 'help_center',
         children: [
+          {
+            type: 'action',
+            id: 'help-quick-tour',
+            label: T.MH.HM.QUICK_TOUR,
+            icon: 'explore',
+            action: () => this._startQuickTour(),
+          },
           {
             type: 'href',
             id: 'help-online',
@@ -300,8 +307,8 @@ export class MagicNavConfigService {
             icon: 'feedback',
             href: 'https://github.com/super-productivity/super-productivity/discussions',
           },
-          // Donation links are disabled on native iOS and every macOS desktop
-          // build to keep App Store review behavior deterministic.
+          // CONTRIBUTING.md links to GitHub Sponsors, so this link follows the
+          // same store rules as the donate page above.
           ...(!IS_DONATION_UI_RESTRICTED
             ? [
                 {
@@ -326,13 +333,6 @@ export class MagicNavConfigService {
             label: T.MH.HM.BUILD_PLUGIN,
             icon: 'extension',
             action: () => openBuildPluginDialog(this._matDialog),
-          },
-          {
-            type: 'action',
-            id: 'help-quick-tour',
-            label: T.MH.HM.QUICK_TOUR,
-            icon: 'explore',
-            action: () => this._startQuickTour(),
           },
           {
             type: 'action',

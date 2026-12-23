@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -77,9 +78,18 @@ export class HeatmapComponent {
   readonly showLegend = input<boolean>(true);
   readonly showMissedGoalMarkers = input(false);
   readonly scrollToEnd = input<boolean>(false);
+  /** `dateStr` of the day to bring into view, where the data has it. */
+  readonly scrollToDay = input<string>();
 
   private readonly _scrollableContent =
     viewChild<ElementRef<HTMLElement>>('scrollableContent');
+  private readonly _weekEls = viewChildren<ElementRef<HTMLElement>>('weekEl');
+  // An index, so that new data for the same weeks doesn't scroll again.
+  private readonly _scrollToWeekIndex = computed(() => {
+    const dateStr = this.scrollToDay();
+    const weeks = (dateStr && this.data()?.weeks) || [];
+    return weeks.findIndex((week) => week.days.some((day) => day?.dateStr === dateStr));
+  });
 
   // A running stopwatch changes the values every second. Keep the user's scroll
   // position and keyboard focus until the displayed range changes.
@@ -99,6 +109,19 @@ export class HeatmapComponent {
         setTimeout(() => {
           scrollEl.scrollTo({ left: scrollEl.scrollWidth, behavior: 'instant' });
         });
+      }
+    });
+
+    afterRenderEffect(() => {
+      const scrollEl = this._scrollableContent()?.nativeElement;
+      const weekEl = this._weekEls()[this._scrollToWeekIndex()]?.nativeElement;
+      if (scrollEl && weekEl) {
+        // Not `scrollIntoView()`, which would scroll the page, too.
+        const view = scrollEl.getBoundingClientRect();
+        const week = weekEl.getBoundingClientRect();
+        const left =
+          Math.max(0, week.right - view.right) + Math.min(0, week.left - view.left);
+        scrollEl.scrollBy({ left, behavior: 'instant' });
       }
     });
   }
@@ -139,12 +162,20 @@ export class HeatmapComponent {
   });
 
   private readonly _cells = viewChildren<ElementRef<HTMLElement>>('cell');
-  private readonly _lastIndex = computed(() => {
+  private readonly _initialIndex = computed(() => {
     const weeks = this.data()?.weeks ?? [];
+    const weekIndex = this._scrollToWeekIndex();
+    if (weekIndex >= 0) {
+      const dayIndex = weeks[weekIndex].days.findIndex(
+        (day) => day?.dateStr === this.scrollToDay(),
+      );
+      const weekStartIndex = weekIndex * 7;
+      return weekStartIndex + dayIndex;
+    }
     const lastWeekStart = (weeks.length - 1) * 7;
     return lastWeekStart + (weeks.at(-1)?.days.map(Boolean).lastIndexOf(true) ?? -1);
   });
-  readonly activeIndex = linkedSignal(this._lastIndex);
+  readonly activeIndex = linkedSignal(this._initialIndex);
   readonly inspected = signal<HeatmapDay | null>(null);
 
   readonly hovered = signal<{ day: HeatmapDay; top: number; position: number } | null>(

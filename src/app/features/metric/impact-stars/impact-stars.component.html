@@ -15,7 +15,7 @@
       [class.is-active]="isActive(idx)"
       role="radio"
       [attr.aria-checked]="value() === idx"
-      [attr.aria-label]="idx + ' ' + starLabel(idx)"
+      [attr.aria-label]="starLabel(idx)"
       [disabled]="disabled"
       (click)="handleClick(idx)"
       (mouseenter)="preview(idx)"

@@ -28,7 +28,10 @@
           (mouseleave)="hovered.set(null)"
         >
           @for (week of heatmapData.weeks; track $index; let column = $index) {
-            <div class="week">
+            <div
+              #weekEl
+              class="week"
+            >
               @for (day of week.days; track $index) {
                 @let index = column * 7 + $index;
                 @let title = getDayTitle(day);

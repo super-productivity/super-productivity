@@ -34,6 +34,8 @@ import {
   isAdditiveTimeOp,
   isDisjointMergeEligible,
   projectMoveTarget,
+  promotionWrites,
+  shortSyntaxWrites,
   isOpaqueChangeOp,
   isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
@@ -82,7 +84,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  *
  * A single-task `moveToOtherProject` counts as changes-shaped: it is read as
  * the one field it writes, `{ projectId: target }` (`projectMoveTarget`), never
- * as its pre-move task (#11685).
+ * as its pre-move task (#11685). `applyShortSyntax` and `convertToMainTask` count
+ * too: they are read as the fields they write (`shortSyntaxWrites`,
+ * `promotionWrites`).
  */
 const isChangesShapedOp = (
   op: Operation,
@@ -90,6 +94,8 @@ const isChangesShapedOp = (
   entityId: string,
 ): boolean => {
   if (projectMoveTarget(op, entityId) !== undefined) return true;
+  if (shortSyntaxWrites(op, entityId) !== undefined) return true;
+  if (promotionWrites(op, entityId) !== undefined) return true;
   const entity = extractActionPayload(op.payload)?.[payloadKey];
   return isRecord(entity) && entity['id'] === entityId && isRecord(entity['changes']);
 };
@@ -113,6 +119,23 @@ const isEntityRow = (op: Operation, entityId: string): boolean =>
   isLwwUpdatePayload(op.payload);
 
 /**
+ * True when `side` promotes the subtask and `otherSide` writes its tags. The
+ * reducer takes a promotion's tags from the stored task, so applying it as
+ * itself beside such an edit could leave each device with other tags.
+ */
+const isPromotionBesideTagWrite = (
+  side: Operation[],
+  otherSide: Operation[],
+  { payloadKey, entityId }: FieldPatchSides,
+): boolean =>
+  side.some((op) => op.actionType === ActionType.TASK_SHARED_CONVERT_TO_MAIN) &&
+  otherSide.some((op) =>
+    isEntityRow(op, entityId)
+      ? (rowFields(op)?.includes('tagIds') ?? true)
+      : 'tagIds' in mergeChangedFields([op], payloadKey, entityId),
+  );
+
+/**
  * True iff the conflict resolves per field. Unlike `isDisjointMergeEligible`,
  * both sides may write the same field.
  *
@@ -127,6 +150,7 @@ const isEntityRow = (op: Operation, entityId: string): boolean =>
  *   with its original identity (`keptLocalTimeDeltas`). A remote delta,
  *   `removeTimeSpent` (clamps, so it does not commute), or a delta beside an
  *   absolute write of the time fields refuses.
+ * - A promotion beside a tag write refuses (`isPromotionBesideTagWrite`).
  * - Re-sent fields that clear a reminder field refuse (`REMINDER_FIELDS`),
  *   unless the conflict is disjoint, which patched clears before.
  */
@@ -163,6 +187,12 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
         remote.absolute.has(field) ||
         rows.some((row) => rowFields(row)?.includes(field) ?? true),
     )
+  ) {
+    return false;
+  }
+  if (
+    isPromotionBesideTagWrite(localOps, remoteOps, sides) ||
+    isPromotionBesideTagWrite(remoteOps, localOps, sides)
   ) {
     return false;
   }
@@ -562,9 +592,12 @@ export const supersededPatchFields = (
  * the upload, #11184). Their fields are this device's edits, so they count as
  * readable here; a `'replace'` snapshot keeps the whole-entity path.
  *
- * A local auto-plan is opaque, so it would drop the group. When no remote op
- * writes its fields (`isPlanForTodayBesideDisjointUpdates`), its `dueDay` is
- * re-sent from state instead (#12280); its reminder clears are not.
+ * A local plan for today is opaque, so it is read apart from the other edits.
+ * When it plans this task alone and no remote op writes its fields
+ * (`isPlanForTodayBesideDisjointUpdates`), its `dueDay` is re-sent from state
+ * (#12280); its reminder clears are not. Otherwise, e.g. when another device
+ * tracking the same task also auto-planned it, only the plan is dropped: the
+ * edits beside it still re-send (#12609).
  */
 export const survivingLocalFields = (
   conflict: EntityConflict,
@@ -575,17 +608,14 @@ export const survivingLocalFields = (
   const plans = localOps.filter(
     (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
   );
-  if (
+  const isPlanSurviving =
     plans.length > 0 &&
-    !isPlanForTodayBesideDisjointUpdates({
+    isPlanForTodayBesideDisjointUpdates({
       localOps: plans,
       remoteOps,
       payloadKey,
       entityId,
-    })
-  ) {
-    return undefined;
-  }
+    });
   const readable = localOps.filter((op) => !isAdditiveTimeOp(op) && !plans.includes(op));
   const edits = readable.filter((op) => !isEntityRow(op, entityId));
   const written = writtenByLocalSide(readable, payloadKey, entityId);
@@ -601,7 +631,7 @@ export const survivingLocalFields = (
     (field) => !NOISE_FIELDS.has(field) && deepEqual(entityState[field], written[field]),
   );
   if (
-    plans.length > 0 &&
+    isPlanSurviving &&
     entityState['dueDay'] !== undefined &&
     !surviving.includes('dueDay')
   ) {

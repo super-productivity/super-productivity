@@ -1,3 +1,4 @@
+import { countDisplayRows } from '../../util/nested-task';
 import { nanoid } from 'nanoid';
 import typia from 'typia';
 import { distinctUntilChanged, first, map, take, withLatestFrom } from 'rxjs/operators';
@@ -22,7 +23,6 @@ import {
 } from './task.model';
 import { select, Store } from '@ngrx/store';
 import {
-  addSubTask,
   moveSubTask,
   moveSubTaskDown,
   moveSubTaskToBottom,
@@ -36,7 +36,9 @@ import {
   unsetCurrentTask,
   updateTaskUi,
 } from './store/task.actions';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
+import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import {
   selectAllTasks,
@@ -93,6 +95,7 @@ import {
 import { selectTimeTrackingState } from '../time-tracking/store/time-tracking.selectors';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { TODAY_TAG } from '../tag/tag.const';
+import { getParentIdsKeepingSubTasks } from './util/get-parent-ids-keeping-sub-tasks';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { isDBDateStr } from '../../util/get-db-date-str';
 import { INBOX_PROJECT } from '../project/project.const';
@@ -329,8 +332,12 @@ export class TaskService {
     this._store.dispatch(setSelectedTask({ id, taskDetailTargetPanel }));
   }
 
-  async setSelectedIdToParentAndSwitchContextIfNecessary(task: TaskCopy): Promise<void> {
-    if (!task.parentId) {
+  /** @param shownParentId the middle task for a nested subtask, else the stored parent */
+  async setSelectedIdToParentAndSwitchContextIfNecessary(
+    task: TaskCopy,
+    shownParentId: string | undefined = task.parentId,
+  ): Promise<void> {
+    if (!task.parentId || !shownParentId) {
       throw new Error('No task with parent task given');
     }
     const parentTask = await this.getByIdOnce$(task.parentId).toPromise();
@@ -342,8 +349,11 @@ export class TaskService {
       throw new Error('No active work context');
     }
 
-    // Check if parent task is actually visible in the current context
-    const isParentVisibleInCurrentContext = activeContext.taskIds.includes(task.parentId);
+    // Check if parent task is actually visible in the current context. A middle
+    // task is listed on its own (e.g. on Today) or in its stored parent's row.
+    const isParentVisibleInCurrentContext =
+      activeContext.taskIds.includes(shownParentId) ||
+      activeContext.taskIds.includes(task.parentId);
 
     if (!isParentVisibleInCurrentContext) {
       // Navigate to the context where the parent task belongs
@@ -358,7 +368,7 @@ export class TaskService {
 
     this._store.dispatch(
       setSelectedTask({
-        id: task.parentId,
+        id: shownParentId,
         taskDetailTargetPanel: TaskDetailTargetPanel.Default,
       }),
     );
@@ -450,11 +460,18 @@ export class TaskService {
   }
 
   remove(task: TaskWithSubTasks): void {
-    this._taskTimeSync.clearOne(task.id);
-    // Clear via subTaskIds (always present) not subTasks: the keyboard-delete path
-    // passes a raw Task entity whose subTasks array is undefined (see #9280).
-    task.subTaskIds.forEach((id) => this._taskTimeSync.clearOne(id));
-    this._store.dispatch(TaskSharedActions.deleteTask({ task }));
+    // Go by subTaskIds, not subTasks: the keyboard-delete path passes the row's task,
+    // whose subTasks can be shortened (a view's done row) or undefined (see #9280).
+    [task.id, ...task.subTaskIds].forEach((id) => this._taskTimeSync.clearOne(id));
+    const entities = this._taskEntities();
+    const parent = task.parentId ? entities[task.parentId] : undefined;
+    const hadSiblings = !!parent && parent.subTaskIds.length > 1;
+    this._store.dispatch(
+      TaskSharedActions.deleteTask({
+        task: withStoredSubTasks(task, entities),
+        hadSiblings,
+      }),
+    );
   }
 
   removeMultipleTasks(taskIds: string[]): void {
@@ -480,7 +497,13 @@ export class TaskService {
     this._timeBlockDeleteSidecar.set(
       tasks.filter((t) => !!t.dueWithTime).map((t) => t.id),
     );
-    this._store.dispatch(TaskSharedActions.deleteTasks({ taskIds, tasks }));
+    this._store.dispatch(
+      TaskSharedActions.deleteTasks({
+        taskIds,
+        tasks,
+        parentIdsKeepingSubTasks: getParentIdsKeepingSubTasks(taskIds, entities),
+      }),
+    );
   }
 
   update(id: string, changedFields: Partial<Task>, isIgnoreShortSyntax = false): void {
@@ -613,12 +636,9 @@ export class TaskService {
     const isSubTaskAsMain = parentId && allMainTaskIds.includes(id);
 
     if (parentId && !isSubTaskAsMain) {
-      const parentTask = await this.getByIdOnce$(parentId).toPromise();
-      if (parentTask.subTaskIds[0] === id) {
-        return await this.moveUp(parentId, undefined, false);
-      } else {
-        this._store.dispatch(moveSubTaskUp({ id, parentId }));
-      }
+      // At the edge of its family the row never gets here: `moveInDisplay()`
+      // of NestedTaskService moves the parent instead.
+      this._store.dispatch(moveSubTaskUp({ id, parentId }));
     } else {
       const workContextId = this._workContextService.activeWorkContextId as string;
       const workContextType = this._workContextService
@@ -666,12 +686,7 @@ export class TaskService {
     const isSubTaskAsMain = parentId && allMainTaskIds.includes(id);
 
     if (parentId && !isSubTaskAsMain) {
-      const parentTask = await this.getByIdOnce$(parentId).toPromise();
-      if (parentTask.subTaskIds[parentTask.subTaskIds.length - 1] === id) {
-        return await this.moveDown(parentId, undefined, false);
-      } else {
-        this._store.dispatch(moveSubTaskDown({ id, parentId }));
-      }
+      this._store.dispatch(moveSubTaskDown({ id, parentId }));
     } else {
       const workContextId = this._workContextService.activeWorkContextId as string;
       const workContextType = this._workContextService
@@ -794,12 +809,7 @@ export class TaskService {
     });
     TaskLog.log('addSubTaskTo', { taskId: task.id, parentId });
 
-    this._store.dispatch(
-      addSubTask({
-        task,
-        parentId,
-      }),
-    );
+    this._store.dispatch(createAddSubTaskAction(this._store, { task, parentId }));
 
     if (!task.title?.trim().length) {
       this.focusTaskById(task.id, true);
@@ -1082,10 +1092,8 @@ export class TaskService {
     if (!task) {
       return;
     }
-    const subTasks = task.subTaskIds
-      .map((id) => entities[id])
-      .filter((t): t is Task => !!t);
-    const doneCount = subTasks.filter((t) => t.isDone).length;
+    // A middle task collapses its nested children (display-only third level).
+    const rows = countDisplayRows(task, entities);
     // Persist the resolved absolute value via updateTaskUi (replay-safe) rather
     // than a relative toggle command, so the collapse state survives a restart.
     // Replaying a relative command would recompute from live state and diverge
@@ -1093,8 +1101,8 @@ export class TaskService {
     this.updateUi(taskId, {
       _hideSubTasksMode: getNextHideSubTasksMode(
         task._hideSubTasksMode,
-        doneCount,
-        subTasks.length,
+        rows.hiddenAsDone,
+        rows.total,
         isShowLess,
         isEndless,
       ),
@@ -1103,20 +1111,6 @@ export class TaskService {
 
   hideSubTasks(id: string): void {
     this.updateUi(id, { _hideSubTasksMode: HideSubTasksMode.HideAll });
-  }
-
-  async convertToMainTask(task: Task): Promise<void> {
-    const parent = await this.getByIdOnce$(task.parentId as string).toPromise();
-    const now = Date.now();
-    this._store.dispatch(
-      TaskSharedActions.convertToMainTask({
-        task,
-        parentTagIds: parent.tagIds,
-        isPlanForToday: this._workContextService.activeWorkContextId === TODAY_TAG.id,
-        today: this._dateService.todayStr(),
-        modified: now,
-      }),
-    );
   }
 
   // GLOBAL TASK MODEL STUFF
