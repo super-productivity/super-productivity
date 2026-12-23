@@ -30,12 +30,6 @@ export const updateSimpleCounter = createAction(
   }),
 );
 
-// Upsert is typically used for sync/import, so no persistence metadata
-export const upsertSimpleCounter = createAction(
-  '[SimpleCounter] Upsert SimpleCounter',
-  props<{ simpleCounter: SimpleCounter }>(),
-);
-
 export const deleteSimpleCounter = createAction(
   '[SimpleCounter] Delete SimpleCounter',
   (counterProps: {

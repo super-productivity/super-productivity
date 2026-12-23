@@ -157,7 +157,7 @@
             (menuClosed)="projectRow.focusEl()"
           ></span>
           @if (project(); as project) {
-            <span>{{ project.title }}</span>
+            <span>{{ project | projectTitle }}</span>
           } @else {
             <span
               class="placeholder"
@@ -553,7 +553,7 @@
         (click)="moveToProject(project.id)"
       >
         <select-option-row
-          [title]="project.title"
+          [title]="project | projectTitle"
           [icon]="project.icon"
           [defaultIcon]="DEFAULT_PROJECT_ICON"
           [color]="project.theme?.primary"

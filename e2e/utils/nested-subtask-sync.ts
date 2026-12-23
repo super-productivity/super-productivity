@@ -111,6 +111,9 @@ export const indent = async (client: Client, title: string): Promise<void> => {
   await row.focus();
   await row.press(INDENT);
   await expect(row.locator('xpath=ancestor::task')).toHaveCount(before + 1);
+  // The app focuses the moved row two frames later. Going on before that can
+  // send the next key to it instead of the row the test focuses next.
+  await expect(row).toBeFocused();
 };
 
 /** Renames like the title editor does; `renameTask` can't address a subtask row. */

@@ -536,6 +536,8 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
         TaskSharedActions.unscheduleTask({
           id: task.id,
           isSkipToast: true,
+          // counterpart of "Add to Today"
+          isIndirectDateChange: true,
         }),
       );
     });

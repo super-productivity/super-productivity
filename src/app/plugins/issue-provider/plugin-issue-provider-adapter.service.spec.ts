@@ -2465,6 +2465,12 @@ describe('PluginIssueProviderAdapterService', () => {
       expect('dueWithTime' in changes).toBe(false);
     });
 
+    it('keeps a date that exists only in the app', async () => {
+      const changes = await refresh(undefined, undefined);
+      expect('dueDay' in changes).toBe(false);
+      expect('dueWithTime' in changes).toBe(false);
+    });
+
     it("follows the first mapping's direction for the whole pair", async () => {
       const off = await refresh('2026-12-11', '2026-12-10', {
         dueWithTime: 'off',

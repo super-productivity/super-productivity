@@ -140,6 +140,7 @@ import {
   TASK_PRIORITY_LEVELS,
 } from '../task-priority.const';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 @Component({
   selector: 'task-detail-panel',
@@ -148,6 +149,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [expandFadeAnimation, expandFadeInOnlyAnimation, fadeAnimation],
   imports: [
+    ProjectTitlePipe,
     PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,

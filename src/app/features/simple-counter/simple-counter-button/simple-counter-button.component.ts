@@ -137,9 +137,10 @@ export class SimpleCounterButtonComponent implements OnDestroy, OnInit {
             this._bannerService.open({
               id: BannerId.SimpleCounterCountdownComplete,
               isHideDismissBtn: true,
-              msg: `<i>${this.simpleCounter()?.title || 'Simple Counter Countdown'}</i> is finished!`,
+              msg: T.F.SIMPLE_COUNTER.COUNTDOWN_FINISHED,
+              translateParams: { title: this.simpleCounter()?.title ?? '' },
               action: {
-                label: 'Count up and restart!',
+                label: T.F.SIMPLE_COUNTER.COUNT_UP_AND_RESTART,
                 fn: () => {
                   this.countUpAndNextRepeatCountdownSession();
                 },

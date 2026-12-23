@@ -97,6 +97,7 @@ describe('ScheduleWeekDragService', () => {
         id: 'task-1',
         isLeaveInToday: true,
         today: '2026-03-20',
+        isIndirectDateChange: true,
       }),
     );
   });

@@ -21,8 +21,11 @@
   // Enable horizontal scroll when viewport is too small for 7 days
   &[data-horizontal-scroll] {
     .week-header {
-      // Force width to match grid width for horizontal scrolling
-      width: fit-content;
+      // As wide as the grid below. Spelled out, because `fit-content` ends at the
+      // window's edge here and leaves the days one scrolls to without a background.
+      width: calc(
+        var(--schedule-time-width) + var(--nr-of-days) * var(--schedule-day-width)
+      );
       min-width: 100%;
 
       // Match grid-container column widths exactly

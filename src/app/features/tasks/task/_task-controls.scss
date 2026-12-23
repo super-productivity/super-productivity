@@ -466,7 +466,7 @@ done-toggle {
   }
 
   .time-badge {
-    color: var(--c-warn);
+    @include lateDate();
   }
 }
 
@@ -488,6 +488,10 @@ done-toggle {
 
   &.mat-warn mat-icon {
     color: var(--c-warn) !important;
+  }
+
+  &.mat-warn .time-badge {
+    @include lateDate();
   }
 
   &.mat-accent mat-icon {

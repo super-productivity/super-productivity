@@ -2,6 +2,7 @@ import { INBOX_PROJECT } from '../../project/project.const';
 import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
 import { ShortSyntaxRepeat } from '../short-syntax';
+import { T } from '../../../t.const';
 
 // The recurrence the bar will apply on submit. A preset or an interval creates
 // the config directly; DIALOG is the menu's "Custom…" entry,
@@ -29,6 +30,88 @@ export interface AddTaskBarState {
   deadlineRemindOption?: TaskReminderOptionId | null;
   priority?: TaskPriority | null;
 }
+
+/** A value of the new task that the bar can set. */
+export type AddTaskBarField =
+  | 'project'
+  | 'due'
+  | 'tags'
+  | 'estimate'
+  | 'priority'
+  | 'deadline'
+  | 'repeat';
+
+/** The fields in the order of their buttons. */
+export const ADD_TASK_BAR_FIELDS: Record<
+  AddTaskBarField,
+  { labelKey: string; icon: string; shortcut?: string; clearLabelKey?: string }
+> = {
+  project: {
+    labelKey: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PROJECT,
+    icon: 'folder',
+    shortcut: 'Ctrl+4',
+  },
+  due: {
+    labelKey: T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
+    icon: 'event',
+    shortcut: 'Ctrl+5',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DATE,
+  },
+  tags: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.TAGS_BUTTON,
+    icon: 'label',
+    shortcut: 'Ctrl+6',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_TAGS,
+  },
+  estimate: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.ESTIMATE_BUTTON,
+    icon: 'hourglass_empty',
+    shortcut: 'Ctrl+7',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_ESTIMATE,
+  },
+  priority: {
+    labelKey: T.F.TASK.CMP.PRIORITY,
+    icon: 'priority_high',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_PRIORITY,
+  },
+  deadline: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.DEADLINE_BUTTON,
+    icon: 'flag',
+    shortcut: 'Ctrl+9',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DEADLINE,
+  },
+  repeat: {
+    labelKey: T.F.TASK.ADD_TASK_BAR.REPEAT_BUTTON,
+    icon: 'repeat',
+    shortcut: 'Ctrl+8',
+    clearLabelKey: T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_REPEAT,
+  },
+};
+
+/** One button in the panel of choices. */
+export interface AddTaskBarChoice {
+  /** Unique within the panel. */
+  id: string;
+  label: string;
+  /** The new task already has this value. */
+  isSet?: boolean;
+  /** Sets the value, or takes a set one off again. */
+  pick?: () => void;
+  /** The panel stays open after the pick, e.g. to add a time to a day. */
+  isKeepOpen?: boolean;
+  /** Text that completes a value while it is typed, without its symbol. */
+  typedAs?: string;
+  /** Opens this field's dialog instead of setting a value. */
+  dialog?: 'due' | 'deadline';
+  icon?: string;
+  isEmoji?: boolean;
+  color?: string;
+  priority?: TaskPriority;
+  /** The folder of a project or tag. */
+  folder?: string;
+  shortcut?: string;
+}
+
 const M = 60 * 1000;
 const H = 60 * M;
 export const ESTIMATE_OPTIONS = [

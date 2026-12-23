@@ -298,8 +298,10 @@ test.describe('Nested subtask editing', () => {
       await workViewPage.addSubTask(parent, `${p}-${name}`);
     }
     const sub = (name: string): Locator => rowOf(page, `${p}-${name}`);
-    await pressOn(sub('G1'), INDENT);
-    await pressOn(sub('G2'), INDENT);
+    // Each waits until the row is nested: the titles below read the same without it,
+    // and a second press during the first move can get lost.
+    await indent({ page }, `${p}-G1`);
+    await indent({ page }, `${p}-G2`);
     await expect(titlesIn(page, p)).toHaveText([
       end('Parent'),
       end('M'),

@@ -773,14 +773,17 @@ export class WorkContextService {
     if (!this.activeWorkContextId || !this.activeWorkContextType) {
       throw new Error('Invalid active work context');
     }
-    const currentBreakTime = (await this.getBreakTime$().pipe(first()).toPromise()) || 0;
-    const currentBreakNr = (await this.getBreakNr$().pipe(first()).toPromise()) || 0;
+    const ctx = { id: this.activeWorkContextId, type: this.activeWorkContextType };
+    // Not from activeWorkContextTTData$: it repeats old totals while an archive is
+    // read again, and these totals are saved and synced.
+    const { b = 0, bt = 0 } =
+      (await this._timeTrackingService.getWorkStartEndForWorkContext(ctx))[date] ?? {};
 
     this._store$.dispatch(
       updateWorkContextData({
-        ctx: { id: this.activeWorkContextId, type: this.activeWorkContextType },
+        ctx,
         date,
-        updates: { b: currentBreakNr + 1, bt: currentBreakTime + valToAdd },
+        updates: { b: b + 1, bt: bt + valToAdd },
       }),
     );
   }

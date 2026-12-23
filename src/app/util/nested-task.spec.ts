@@ -81,16 +81,36 @@ describe('nested-task', () => {
       expect(getNestTarget(e['A'], e)).toBeNull();
     });
 
-    it('leaves a chain flat where it would exceed three levels', () => {
-      // A -> B -> C: B has a candidate link, so A shows flat; B shows under C.
+    it('shows a chain in the group of the task it ends at', () => {
+      // A -> B -> C -> D: a later version nests deeper, or devices nest at once.
       const e = tree(
-        { id: 'R', subTaskIds: ['C', 'B', 'A'] },
-        { id: 'C', parentId: 'R' },
+        { id: 'R', subTaskIds: ['D', 'C', 'B', 'A'] },
+        { id: 'D', parentId: 'R' },
+        { id: 'C', parentId: 'R', nestedUnderId: 'D' },
         { id: 'B', parentId: 'R', nestedUnderId: 'C' },
         { id: 'A', parentId: 'R', nestedUnderId: 'B' },
       );
+      expect(['A', 'B', 'C', 'D'].map((id) => getNestTarget(e[id], e))).toEqual([
+        'D',
+        'D',
+        'D',
+        null,
+      ]);
+    });
+
+    it('ends a chain at a link that does not count', () => {
+      // C's link names a subtask of another parent, so the chain ends at C.
+      const e = tree(
+        { id: 'R', subTaskIds: ['C', 'B', 'A'] },
+        { id: 'R2', subTaskIds: ['X'] },
+        { id: 'X', parentId: 'R2' },
+        { id: 'C', parentId: 'R', nestedUnderId: 'X' },
+        { id: 'B', parentId: 'R', nestedUnderId: 'C' },
+        { id: 'A', parentId: 'R', nestedUnderId: 'B' },
+      );
+      expect(getNestTarget(e['A'], e)).toBe('C');
       expect(getNestTarget(e['B'], e)).toBe('C');
-      expect(getNestTarget(e['A'], e)).toBeNull();
+      expect(getNestTarget(e['C'], e)).toBeNull();
     });
 
     it('leaves both tasks of a cycle flat', () => {
@@ -113,6 +133,18 @@ describe('nested-task', () => {
       expect(getNestTarget(e['A'], e)).toBeNull();
       expect(getNestTarget(e['B'], e)).toBeNull();
       expect(getNestTarget(e['C'], e)).toBeNull();
+    });
+
+    it('leaves a task that leads into a cycle flat', () => {
+      const e = tree(
+        { id: 'R', subTaskIds: ['A', 'B', 'C', 'D'] },
+        { id: 'A', parentId: 'R', nestedUnderId: 'B' },
+        { id: 'B', parentId: 'R', nestedUnderId: 'A' },
+        { id: 'C', parentId: 'R', nestedUnderId: 'A' },
+        { id: 'D', parentId: 'R', nestedUnderId: 'C' },
+      );
+      expect(getNestTarget(e['C'], e)).toBeNull();
+      expect(getNestTarget(e['D'], e)).toBeNull();
     });
 
     it('honors a link whose target only has an inert link of its own value', () => {
@@ -206,6 +238,19 @@ describe('nested-task', () => {
       const index = createNestIndexBuilder<T>()(base());
       expect(index.childrenById['M'].map((t) => t.id)).toEqual(['G1', 'G2']);
       expect(index.targetById).toEqual({ G1: 'M', G2: 'M' });
+    });
+
+    it('lists a deeper task in the group, in stored order', () => {
+      // D sits under G1 for a version that shows a fourth level.
+      const e = {
+        ...base(),
+        R: { id: 'R', subTaskIds: ['M', 'X', 'G1', 'D', 'G2'] },
+        D: { id: 'D', parentId: 'R', nestedUnderId: 'G1' },
+      };
+      const index = createNestIndexBuilder<T>()(e);
+      expect(Object.keys(index.childrenById)).toEqual(['M']);
+      expect(index.childrenById['M'].map((t) => t.id)).toEqual(['G1', 'D', 'G2']);
+      expect(index.targetById).toEqual({ G1: 'M', D: 'M', G2: 'M' });
     });
 
     it('shares the stored order across groups and refreshes it after a reorder', () => {

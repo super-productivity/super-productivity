@@ -627,6 +627,70 @@
   }
 }
 
+// On the time grid a very short event is drawn exactly as tall as its time. With
+// a minimum height it spilled over the next event, and neighbours of the same
+// color read as one block. Month chips and the drag preview keep their size.
+:host.very-short-event:not(.month-schedule-event):not(.custom-drag-preview) {
+  // 100cqh is the box inside the 1px borders; text may use those too.
+  --fit-height: calc(100cqh + 2px);
+
+  container-type: size;
+  min-height: 0;
+  margin-bottom: 1px;
+
+  .title {
+    margin: -1px 0;
+    padding-block: 0;
+    max-height: none;
+    font-size: min(14px, var(--fit-height));
+    line-height: var(--fit-height);
+
+    @include mq(xs, max) {
+      font-size: min(var(--font-size-sm), var(--fit-height));
+    }
+  }
+
+  .title-text {
+    max-height: none;
+  }
+
+  // Too low for the time badge under its icon; the time axis shows the start.
+  @container (max-height: 22px) {
+    .ico-wrapper {
+      margin: -1px 0 -1px 6px;
+    }
+
+    .ico {
+      --fit-ico-size: min(15px, var(--fit-height));
+
+      min-width: var(--fit-ico-size);
+      height: var(--fit-ico-size);
+      font-size: var(--fit-ico-size);
+      line-height: var(--fit-ico-size);
+    }
+
+    .time-badge {
+      display: none;
+    }
+
+    // It would cover the title of the event above; the edge has the same color.
+    &.is-beyond-budget::after {
+      display: none;
+    }
+  }
+
+  // Inside the block and only its lower part: the next event covers anything
+  // below, and the rest has to stay free for clicking and dragging.
+  .resize-handle {
+    bottom: 0;
+    height: min(40%, 12px);
+  }
+
+  .resize-grip {
+    bottom: -6px;
+  }
+}
+
 .cal-menu-trigger {
   position: absolute;
   width: 0;

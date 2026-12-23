@@ -5,8 +5,6 @@ import {
   deleteTaskRepeatCfgs,
   updateTaskRepeatCfg,
   updateTaskRepeatCfgs,
-  upsertTaskRepeatCfg,
-  deleteTaskRepeatCfgInstance,
 } from './store/task-repeat-cfg.actions';
 import { firstValueFrom, Observable } from 'rxjs';
 import {
@@ -134,12 +132,24 @@ export class TaskRepeatCfgService {
     this._store$.dispatch(updateTaskRepeatCfgs({ ids, changes }));
   }
 
-  upsertTaskRepeatCfg(taskRepeatCfg: TaskRepeatCfg): void {
-    this._store$.dispatch(upsertTaskRepeatCfg({ taskRepeatCfg }));
-  }
-
-  deleteTaskRepeatCfgInstance(repeatCfgId: string, dateStr: string): void {
-    this._store$.dispatch(deleteTaskRepeatCfgInstance({ repeatCfgId, dateStr }));
+  /**
+   * Skips the occurrence on `dateStr` (#11699). Written as a field update of
+   * `deletedInstanceDates`, not the `deleteTaskRepeatCfgInstance` action: conflict
+   * resolution cannot read that op's change, so a rule edit or cursor update
+   * made on another device at the same time replaced the whole series and
+   * dropped either the skip or the edit. Two devices skipping different dates
+   * at the same time still write the same field: the later list wins.
+   */
+  async deleteTaskRepeatCfgInstance(repeatCfgId: string, dateStr: string): Promise<void> {
+    // The series as it is now, not a copy the caller holds: the skip is written
+    // as the whole date list, so a stale copy would drop dates skipped since.
+    const taskRepeatCfg = await firstValueFrom(
+      this.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
+    );
+    if (!taskRepeatCfg || taskRepeatCfg.deletedInstanceDates?.includes(dateStr)) {
+      return;
+    }
+    this._store$.dispatch(this._getSkipDateAction(taskRepeatCfg, dateStr));
   }
 
   /**
@@ -165,26 +175,32 @@ export class TaskRepeatCfgService {
       return;
     }
     const task = this._getTaskFromRepeatCfg(taskRepeatCfg, dateStr, false);
-    const skippedDates = taskRepeatCfg.deletedInstanceDates ?? [];
     [
       // Skip first: an interrupted detach then loses the occurrence instead of
       // leaving the task next to the occurrence the series still creates.
-      // A field update, not deleteTaskRepeatCfgInstance: conflict resolution
-      // cannot read that op's change, so a rule edit or cursor update made on
-      // another device at the same time replaces the whole series and drops
-      // the skip, which puts a series instance next to the new task.
-      updateTaskRepeatCfg({
-        taskRepeatCfg: {
-          id: repeatCfgId,
-          changes: { deletedInstanceDates: [...new Set([...skippedDates, dateStr])] },
-        },
-      }),
+      // A field update (see deleteTaskRepeatCfgInstance): a dropped skip would
+      // put a series instance next to the new task.
+      this._getSkipDateAction(taskRepeatCfg, dateStr),
       this._getAddTaskAction(taskRepeatCfg, task),
       ...this._getScheduleActions(taskRepeatCfg, task, dateStrToUtcDate(dateStr)),
       // Random subtask ids: the deterministic ones dedupe a second creation
       // run of a series instance, which a detached task never has.
       ...this._getSubTaskActions(taskRepeatCfg, task, () => undefined),
     ].forEach((action) => this._store$.dispatch(action));
+  }
+
+  /** The series' `deletedInstanceDates` with `dateStr` added, as a field update. */
+  private _getSkipDateAction(
+    taskRepeatCfg: TaskRepeatCfg,
+    dateStr: string,
+  ): ReturnType<typeof updateTaskRepeatCfg> {
+    const skippedDates = taskRepeatCfg.deletedInstanceDates ?? [];
+    return updateTaskRepeatCfg({
+      taskRepeatCfg: {
+        id: taskRepeatCfg.id,
+        changes: { deletedInstanceDates: [...new Set([...skippedDates, dateStr])] },
+      },
+    });
   }
 
   async createRepeatableTask(
@@ -286,7 +302,7 @@ export class TaskRepeatCfgService {
   // NOTE: this is public for testing purposes only
   async _getActionsForTaskRepeatCfg(
     taskRepeatCfg: TaskRepeatCfg,
-    targetDayDate: number = Date.now(),
+    targetDayDate: number,
   ): // NOTE: updateTaskRepeatCfg missing as there is no way to declare it as action type
   Promise<
     (

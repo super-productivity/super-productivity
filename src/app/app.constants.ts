@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { IS_ANDROID_WEB_VIEW } from './util/is-android-web-view';
+import { IS_ANDROID_WEB_VIEW, IS_F_DROID_APP } from './util/is-android-web-view';
 import { IS_IOS_NATIVE } from './util/is-native-platform';
 
 // Other Electron apps can embed the web app without our preload bridge.
@@ -29,22 +29,31 @@ interface DonationUiPlatformContext {
   isIosNative: boolean;
   isElectron: boolean;
   isMacOS: boolean;
+  isAndroidWebView: boolean;
+  isFDroid: boolean;
 }
 
 export const isDonationUiRestricted = ({
   isIosNative,
   isElectron,
   isMacOS,
-}: DonationUiPlatformContext): boolean => isIosNative || (isElectron && isMacOS);
+  isAndroidWebView,
+  isFDroid,
+}: DonationUiPlatformContext): boolean =>
+  isIosNative || (isElectron && isMacOS) || (isAndroidWebView && !isFDroid);
 
-// Apple's App Store guidelines forbid donation/contribution links that route
-// around In-App Purchase (Guideline 3.1.1). Apply the restriction to every
-// macOS Electron build so App Store, direct-download and local review behavior
-// cannot diverge based on the unreliable process.mas signal.
+// The app stores forbid donation/contribution links that route around their own
+// payment system: Apple's App Store guidelines (3.1.1) and Google Play's Payments
+// policy. Apply the restriction to every macOS Electron build so App Store,
+// direct-download and local review behavior cannot diverge based on the unreliable
+// process.mas signal. On Android only F-Droid keeps the links: the APK on GitHub
+// releases is the Google Play build.
 export const IS_DONATION_UI_RESTRICTED = isDonationUiRestricted({
   isIosNative: IS_IOS_NATIVE,
   isElectron: IS_ELECTRON,
   isMacOS: IS_ELECTRON && window.ea.isMacOS(),
+  isAndroidWebView: IS_ANDROID_WEB_VIEW,
+  isFDroid: IS_F_DROID_APP,
 });
 
 export const IS_DONATION_UI_RESTRICTED_TOKEN = new InjectionToken<boolean>(

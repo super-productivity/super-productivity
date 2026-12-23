@@ -39,6 +39,7 @@ import {
   LockAcquisitionTimeoutError,
   MissingRefreshTokenAPIError,
   InvalidFilePrefixError,
+  WebPageResponseSPError,
   JsonParseError,
   SyncDataCorruptedError,
   ClientUpdateRequiredSPError,
@@ -581,10 +582,21 @@ describe('SyncWrapperService', () => {
 
     it('should return 0 for manual sync only', async () => {
       configSubject.next(
-        createMockSyncConfig(SyncProviderId.SuperSync, { isManualSyncOnly: true }),
+        createMockSyncConfig(SyncProviderId.WebDAV, { isManualSyncOnly: true }),
       );
 
       expect(await firstValueFrom(service.syncInterval$)).toBe(0);
+      expect((await firstValueFrom(service.syncCfg$)).isManualSyncOnly).toBe(true);
+    });
+
+    it('should ignore a manual sync only value left over from a file provider for SuperSync (#12693)', async () => {
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isManualSyncOnly: true }),
+      );
+
+      expect(await firstValueFrom(service.syncInterval$)).toBe(60000);
+      // Read by the sync on quit and the push when the app goes to the background.
+      expect((await firstValueFrom(service.syncCfg$)).isManualSyncOnly).toBe(false);
     });
 
     it('should use configured interval for non-SuperSync providers', async () => {
@@ -2307,7 +2319,7 @@ describe('SyncWrapperService', () => {
         ),
       );
 
-      const result = await service.sync();
+      const result = await service.sync(true);
 
       expect(result).toBe('HANDLED_ERROR');
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
@@ -2319,6 +2331,37 @@ describe('SyncWrapperService', () => {
       );
       const callArgs = mockSnackService.open.calls.mostRecent().args[0];
       expect(callArgs['actionFn']).toBeUndefined();
+    });
+
+    it('should NOT offer force-overwrite when the server answered with a web page (#12691)', async () => {
+      mockSyncService.downloadRemoteOps.and.returnValue(
+        Promise.reject(new WebPageResponseSPError()),
+      );
+
+      const result = await service.sync(true);
+
+      expect(result).toBe('HANDLED_ERROR');
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      const callArgs = mockSnackService.open.calls.mostRecent().args[0];
+      expect(callArgs).toEqual(
+        jasmine.objectContaining({
+          msg: T.F.SYNC.S.ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA,
+          type: 'ERROR',
+        }),
+      );
+      expect(callArgs['actionFn']).toBeUndefined();
+    });
+
+    it('should only set the error status when a background sync gets a web page (#12691)', async () => {
+      mockSyncService.downloadRemoteOps.and.returnValue(
+        Promise.reject(new WebPageResponseSPError()),
+      );
+
+      const result = await service.sync();
+
+      expect(result).toBe('HANDLED_ERROR');
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
     it('should handle SyncDataCorruptedError with version-mismatch message (no force-overwrite)', async () => {
@@ -2593,6 +2636,37 @@ describe('SyncWrapperService', () => {
         );
         expect(result).toBe(SyncStatus.InSync);
       });
+
+      for (const [choice, isMarked] of [
+        ['USE_LOCAL', true],
+        ['USE_REMOTE', true],
+        [undefined, false],
+      ] as const) {
+        it(`${isMarked ? 'ends' : 'keeps'} the provider switch on ${choice ?? 'cancel'} (#12690)`, async () => {
+          mockProviderManager.getLastSyncedProviderId.and.returnValue(
+            SyncProviderId.WebDAV,
+          );
+          mockProviderManager.getActiveProvider.and.returnValue({
+            id: SyncProviderId.SuperSync,
+          } as any);
+          mockSyncService.downloadRemoteOps.and.rejectWith(
+            new LocalDataConflictError(0, null, undefined, null),
+          );
+          mockMatDialog.open.and.returnValue({ afterClosed: () => of(choice) } as any);
+          mockSyncService.forceUploadLocalState = jasmine
+            .createSpy('forceUploadLocalState')
+            .and.resolveTo({ hasUnresolvedOps: false });
+          mockSyncService.forceDownloadRemoteState = jasmine
+            .createSpy('forceDownloadRemoteState')
+            .and.resolveTo();
+
+          await service.sync();
+
+          expect(mockProviderManager.setLastSyncedProviderId.calls.allArgs()).toEqual(
+            isMarked ? [[SyncProviderId.SuperSync]] : [],
+          );
+        });
+      }
 
       it('should return HANDLED_ERROR when user cancels conflict dialog', async () => {
         const conflictError = new LocalDataConflictError(

@@ -35,16 +35,25 @@ const getCandidateTarget = <T extends NestLinkTask>(
 
 /**
  * The id of the sibling `task` shows under, or null when it shows flat.
- * Deliberately not recursive: a link counts only when its target has no
- * candidate link of its own, which caps the depth at three and leaves every
- * chain or cycle flat instead of picking a winner.
+ * Links can chain: a later version may nest deeper, or two devices nest at once.
+ * A chain shows in the group of the task it ends at, so the depth stays three
+ * and a deeper task keeps its group. A task that leads into a cycle shows flat.
  */
 export const getNestTarget = <T extends NestLinkTask>(
   task: T,
   entities: NestEntities<T>,
 ): string | null => {
-  const target = getCandidateTarget(task, entities);
-  return target && !getCandidateTarget(target, entities) ? target.id : null;
+  const passedIds = new Set<string>();
+  let target = getCandidateTarget(task, entities);
+  while (target && !passedIds.has(target.id)) {
+    const next = getCandidateTarget(target, entities);
+    if (!next) {
+      return target.id;
+    }
+    passedIds.add(target.id);
+    target = next;
+  }
+  return null;
 };
 
 type TaggedNestTask = NestLinkTask & { readonly tagIds: readonly string[] };
@@ -70,8 +79,9 @@ export const getNestedPromotionTagIds = (
 };
 
 /**
- * Whether a link to `taskId` counts. Stricter than "shows flat": a task in a chain
- * or cycle shows flat too, but has a candidate link of its own.
+ * Whether a link to `taskId` nests a task right under it. Stricter than "shows
+ * flat": a task that leads into a cycle shows flat too, but has a candidate link
+ * of its own.
  */
 export const canHoldNested = <T extends NestLinkTask>(
   taskId: string,

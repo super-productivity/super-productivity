@@ -11,6 +11,7 @@ export interface SyncProviderAuthHelper {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    accountId?: string;
   }>;
 }
 

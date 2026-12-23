@@ -34,6 +34,7 @@
           mat-icon-button
           (click)="shareHeatmap()"
           [disabled]="isSharing()"
+          [attr.aria-label]="T.F.METRIC.CMP.SHARE_HEATMAP | translate"
           [matTooltip]="T.F.METRIC.CMP.SHARE_HEATMAP | translate"
         >
           @if (isSharing()) {

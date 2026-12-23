@@ -949,7 +949,11 @@ describe('TaskListComponent', () => {
         .allArgs()
         .map((args) => args[0] as { type: string });
       expect(dispatched).toEqual([
-        TaskSharedActions.unscheduleTask({ id: 'task1', isSkipToast: false }),
+        TaskSharedActions.unscheduleTask({
+          id: 'task1',
+          isSkipToast: false,
+          isIndirectDateChange: true,
+        }),
         TaskSharedActions.convertToSubTask({
           taskId: 'task1',
           targetParentId: 'parentB',
@@ -964,7 +968,11 @@ describe('TaskListComponent', () => {
       });
 
       expect(store.dispatch).toHaveBeenCalledWith(
-        TaskSharedActions.unscheduleTask({ id: 'task1', isSkipToast: true }),
+        TaskSharedActions.unscheduleTask({
+          id: 'task1',
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
     });
 
@@ -1881,6 +1889,13 @@ describe('TaskListComponent', () => {
 
         expect(dispatched()).toEqual([move('X', 'R', 'R', 'G1')]);
         expect(nest.setNestTarget).toHaveBeenCalledOnceWith('X', 'M');
+      });
+
+      it('keeps the link on a reorder inside the group, where a chain can lead', async () => {
+        await dropTask(row('G2'), listOfM, listOfM, 0);
+
+        expect(dispatched()).toEqual([move('G2', 'R', 'R', null)]);
+        expect(nest.setNestTarget).not.toHaveBeenCalled();
       });
 
       it('moves a nested child out of its group and unlinks it', async () => {
