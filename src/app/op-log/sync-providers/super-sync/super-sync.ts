@@ -77,8 +77,15 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     },
     setLastServerSeq: (key, value) => localStorage.setItem(key, String(value)),
     removeLastServerSeq: (key) => localStorage.removeItem(key),
-    getLastSyncedAccount: () => localStorage.getItem(LAST_SYNCED_ACCOUNT_KEY),
-    setLastSyncedAccount: (key) => localStorage.setItem(LAST_SYNCED_ACCOUNT_KEY, key),
+    getLastSyncedAccount: () => {
+      // Without a token id if stored by an unreleased build after v20.4.
+      const [account, tokenId = ''] = (
+        localStorage.getItem(LAST_SYNCED_ACCOUNT_KEY) ?? ''
+      ).split('|');
+      return account ? { account, tokenId } : null;
+    },
+    setLastSyncedAccount: ({ account, tokenId }) =>
+      localStorage.setItem(LAST_SYNCED_ACCOUNT_KEY, `${account}|${tokenId}`),
   };
 
   const responseValidators: SuperSyncDeps['responseValidators'] = {

@@ -367,14 +367,15 @@ export class SyncLocalStateService {
   }
 
   /**
-   * Asks which side to keep when a device returns to a SuperSync account it
-   * used before another provider (#12690). The synced mark on an op doesn't say
-   * which provider got it, so the work done elsewhere would never be uploaded,
+   * Asks which side to keep when a device returns to a SuperSync account it used
+   * before another provider (#12690) or another account (#12709). The synced mark
+   * on an op doesn't say who got it, so the work done elsewhere would never be uploaded,
    * and the account's changes would be dropped or replace that work.
    * File-based providers compare snapshot clocks instead.
    *
    * A stored cursor is what tells a return from joining an account for the first
-   * time. `forceFromSeq0` without `isReDeliveryRetry` means a provider switch.
+   * time. `forceFromSeq0` without `isReDeliveryRetry` means a switch
+   * (`SyncProviderManager.isSyncTargetSwitch`).
    */
   async assertNoReturnToKnownAccount(
     syncProvider: Pick<OperationSyncCapable, 'getLastServerSeq'>,
@@ -390,8 +391,8 @@ export class SyncLocalStateService {
       return;
     }
     OpLog.warn(
-      'SyncLocalStateService: Returning to a SuperSync account after using another ' +
-        'provider. Throwing LocalDataConflictError for conflict resolution dialog.',
+      'SyncLocalStateService: Returning to a SuperSync account after syncing ' +
+        'elsewhere. Throwing LocalDataConflictError for conflict resolution dialog.',
     );
     const unsyncedCount = (await this.opLogStore.getUnsynced()).length;
     throw new LocalDataConflictError(unsyncedCount, null, undefined, null);

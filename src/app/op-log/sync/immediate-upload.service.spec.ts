@@ -86,11 +86,11 @@ describe('ImmediateUploadService', () => {
 
     mockProviderManager = jasmine.createSpyObj('SyncProviderManager', [
       'getActiveProvider',
-      'getLastSyncedProviderId',
+      'isSyncTargetSwitch',
       'setSyncStatus',
     ]);
     mockProviderManager.getActiveProvider.and.returnValue(mockProvider);
-    mockProviderManager.getLastSyncedProviderId.and.returnValue(null);
+    mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
     syncEpoch = 0;
     Object.defineProperty(mockProviderManager, 'syncEpoch', { get: () => syncEpoch });
 
@@ -162,9 +162,9 @@ describe('ImmediateUploadService', () => {
     }
   });
 
-  describe('after a provider switch (#12690)', () => {
-    const triggerWithLastSynced = (id: SyncProviderId): void => {
-      mockProviderManager.getLastSyncedProviderId.and.returnValue(id);
+  describe('after a sync target switch (#12690, #12709)', () => {
+    const triggerWithSwitch = (isSwitch: boolean): void => {
+      mockProviderManager.isSyncTargetSwitch.and.resolveTo(isSwitch);
       mockSyncService.uploadPendingOps.and.resolveTo(completedResult());
       service.initialize();
       service.trigger();
@@ -173,26 +173,24 @@ describe('ImmediateUploadService', () => {
     };
 
     it('should wait for the full sync, which may have to ask first', fakeAsync(() => {
-      triggerWithLastSynced(SyncProviderId.WebDAV);
+      triggerWithSwitch(true);
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
 
     it('should keep an edit made during the full sync that ends the switch', fakeAsync(() => {
       isSyncInProgress$.next(true);
-      triggerWithLastSynced(SyncProviderId.WebDAV);
+      triggerWithSwitch(true);
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
 
-      mockProviderManager.getLastSyncedProviderId.and.returnValue(
-        SyncProviderId.SuperSync,
-      );
+      mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
       isSyncInProgress$.next(false);
       tick(2000);
       flush();
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
     }));
 
-    it('should upload once SuperSync was the last synced provider', fakeAsync(() => {
-      triggerWithLastSynced(SyncProviderId.SuperSync);
+    it('should upload once the target is the last synced one', fakeAsync(() => {
+      triggerWithSwitch(false);
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalled();
     }));
   });
