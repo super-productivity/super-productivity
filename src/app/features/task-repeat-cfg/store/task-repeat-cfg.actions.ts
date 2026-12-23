@@ -90,6 +90,9 @@ export const deleteTaskRepeatCfgs = createAction(
   }),
 );
 
+// Replay only, do not dispatch or remove (#11699): "Skip for date" now writes
+// updateTaskRepeatCfg (see TaskRepeatCfgService.deleteTaskRepeatCfgInstance), but
+// stored op logs hold this op and released clients still send it.
 export const deleteTaskRepeatCfgInstance = createAction(
   '[TaskRepeatCfg] Delete Single Instance',
   (cfgProps: { repeatCfgId: string; dateStr: string }) => ({

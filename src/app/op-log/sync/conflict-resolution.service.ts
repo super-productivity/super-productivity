@@ -39,6 +39,7 @@ import {
 import { keptCommutingReorders, rebaseKeptReorders } from './reorder-conflict.util';
 import {
   collectMultiEntityRemoteOpWinners,
+  orderReplacementDeletes,
   selectTaskReplacementCompensations,
 } from './lww-compensation-selection.util';
 import { ConflictResolutionPlannerService } from './conflict-resolution-planner.service';
@@ -249,10 +250,9 @@ export class ConflictResolutionService {
     ]);
     let localWinsRemoteOps = uniqueOpsById(lwwPartitions.localWinsRemoteOps);
     let remoteOpsToReject = [...new Set(lwwPartitions.remoteOpsToReject)];
-    const newLocalWinOps = uniqueOpsById([
-      ...lwwPartitions.newLocalWinOps,
-      ...additionalLocalIntentOps,
-    ]);
+    const newLocalWinOps = orderReplacementDeletes(
+      uniqueOpsById([...lwwPartitions.newLocalWinOps, ...additionalLocalIntentOps]),
+    );
     const { remoteWinnerAffectedEntityKeys } = lwwPartitions;
     // Keep deltas pending beside patched and time-preserving winners (#10378).
     const keptDeltas = keptLocalTimeDeltas([

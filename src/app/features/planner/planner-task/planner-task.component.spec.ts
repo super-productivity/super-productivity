@@ -214,7 +214,12 @@ describe('PlannerTaskComponent', () => {
         component.onKeydown(event);
 
         expect(storeMock.dispatch).toHaveBeenCalledWith(
-          PlannerActions.planTaskForDay({ task, day: expectedDay, isShowSnack: true }),
+          PlannerActions.planTaskForDay({
+            task,
+            day: expectedDay,
+            isShowSnack: true,
+            isIndirectDateChange: true,
+          }),
         );
         expect(event.defaultPrevented).toBeTrue();
       });
@@ -237,6 +242,7 @@ describe('PlannerTaskComponent', () => {
         new Date(2026, 0, 1, 23, 15).getTime(),
         'm30',
         false,
+        true,
       );
     });
 
@@ -258,6 +264,7 @@ describe('PlannerTaskComponent', () => {
           expectedDate,
           TaskReminderOptionId.DoNotRemind,
           false,
+          true,
         );
       });
     }
@@ -286,6 +293,7 @@ describe('PlannerTaskComponent', () => {
         expected.getTime(),
         TaskReminderOptionId.DoNotRemind,
         false,
+        true,
       );
     });
 
@@ -468,6 +476,7 @@ describe('PlannerTaskComponent', () => {
         new Date(2026, 8, 13, 14, 45).getTime(),
         'm30',
         false,
+        false,
       );
     });
 
@@ -492,6 +501,7 @@ describe('PlannerTaskComponent', () => {
         new Date(2026, 8, 13, 14, 45).getTime(),
         TaskReminderOptionId.m30,
         false,
+        false,
       );
     });
 
@@ -510,6 +520,7 @@ describe('PlannerTaskComponent', () => {
         task,
         new Date(2026, 8, 13, 14, 45).getTime(),
         TaskReminderOptionId.DoNotRemind,
+        false,
         false,
       );
     });

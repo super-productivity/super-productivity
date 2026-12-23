@@ -14,7 +14,9 @@
 }
 
 @mixin isDoneForFirstLine($direct-parent-only-sel: false) {
-  :host.isDone .inner-wrapper > .first-line & {
+  // On the line itself, not `:host.isDone`: that also matches the lines of open
+  // subtasks nested inside a finished task.
+  .first-line.isDone & {
     @content;
   }
 }
@@ -43,5 +45,20 @@
   &:hover,
   &:focus {
     transform: scale(1.2);
+  }
+}
+
+// The date of an overdue schedule or a missed deadline. In the dark theme the
+// warn color alone is too dark for a date this small on its badge (contrast
+// 2.6), so it gets the mix that the label of a warn button has.
+@mixin lateDate {
+  color: var(--c-warn);
+
+  @include darkTheme() {
+    color: color-mix(
+      in srgb,
+      var(--c-warn) var(--role-label-weight),
+      var(--role-label-anchor)
+    );
   }
 }

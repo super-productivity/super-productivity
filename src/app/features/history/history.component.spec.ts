@@ -1,11 +1,6 @@
-import { ChangeDetectorRef } from '@angular/core';
-import {
-  ComponentFixture,
-  fakeAsync,
-  flushMicrotasks,
-  TestBed,
-} from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ChangeDetectorRef, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
@@ -28,16 +23,16 @@ import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { mapArchiveToWorklog } from '../worklog/util/map-archive-to-worklog';
 import { DateService } from '../../core/date/date.service';
-import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
+import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/dialog-worklog-export.component';
 import { selectLocalizationConfig } from '../config/store/global-config.reducer';
 import { LocalizationConfig } from '../config/global-config.model';
 import { DateTimeLocales } from '../../core/locale.constants';
+import { parseDbDateStr } from '../../util/parse-db-date-str';
 
 describe('HistoryComponent', () => {
   let fixture: ComponentFixture<HistoryComponent>;
   let matDialogSpy: jasmine.SpyObj<MatDialog>;
-  let routerSpy: jasmine.SpyObj<Router>;
   let taskArchiveServiceSpy: jasmine.SpyObj<TaskArchiveService>;
   let dateServiceSpy: jasmine.SpyObj<DateService>;
   let store: Store;
@@ -56,7 +51,7 @@ describe('HistoryComponent', () => {
   ): Task =>
     ({
       attachments: [],
-      created: new Date(dateStr).getTime(),
+      created: parseDbDateStr(dateStr).getTime(),
       id: title,
       isDone,
       projectId: 'project',
@@ -80,7 +75,6 @@ describe('HistoryComponent', () => {
       worklogData$,
     });
     matDialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
-    routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
     taskArchiveServiceSpy = jasmine.createSpyObj<TaskArchiveService>(
       'TaskArchiveService',
       ['load'],
@@ -114,10 +108,13 @@ describe('HistoryComponent', () => {
         provideNoopAnimations(),
         { provide: ActivatedRoute, useValue: activatedRouteSpy },
         { provide: MatDialog, useValue: matDialogSpy },
-        { provide: Router, useValue: routerSpy },
         { provide: TaskArchiveService, useValue: taskArchiveServiceSpy },
         { provide: TaskService, useValue: {} },
         { provide: DateService, useValue: dateServiceSpy },
+        {
+          provide: GlobalTrackingIntervalService,
+          useValue: { todayDateStr: signal('2026-01-05') },
+        },
         { provide: WorkContextService, useValue: {} },
         { provide: SimpleCounterService, useValue: { enabledSimpleCounters$: of([]) } },
         { provide: WorklogService, useValue: worklogServiceSpy },
@@ -153,6 +150,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -171,7 +169,7 @@ describe('HistoryComponent', () => {
     ]);
   });
 
-  it('arranges day data in chronological order from top to bottom', () => {
+  it('lists the days of a week newest first, each labelled with its date', () => {
     const tasks = [
       createTaskForDate('2025-01-01'),
       createTaskForDate('2025-01-02'),
@@ -191,6 +189,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -201,10 +200,10 @@ describe('HistoryComponent', () => {
     fixture.detectChanges();
 
     const dayLabels = fixture.debugElement
-      .queryAll(By.css('.week-row td:first-child'))
+      .queryAll(By.css('.week-row .day-date'))
       .map((de) => de.nativeElement.textContent.trim());
 
-    expect(dayLabels).toEqual(['Wed 1.', 'Thu 2.', 'Fri 3.']);
+    expect(dayLabels).toEqual(['Fri, Jan 3', 'Thu, Jan 2', 'Wed, Jan 1']);
   });
 
   it('shows work start and end in the 12/24-hour format of the dateTimeLocale setting (#5803)', () => {
@@ -232,6 +231,7 @@ describe('HistoryComponent', () => {
         },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.componentInstance.toggleMonth('2025', '1');
@@ -239,10 +239,10 @@ describe('HistoryComponent', () => {
     fixture.detectChanges();
 
     const workRange = fixture.debugElement
-      .query(By.css('td.work-range'))
+      .query(By.css('.day-toggle .work-range'))
       .nativeElement.textContent.replace(/\s+/g, ' ')
       .trim();
-    expect(workRange).toBe('1:05 PM-5:30 PM');
+    expect(workRange).toBe('1:05 PM – 5:30 PM');
   });
 
   it('exports the complete worklog date range', () => {
@@ -260,6 +260,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -277,58 +278,173 @@ describe('HistoryComponent', () => {
     );
   });
 
+  const showTasks = (tasks: Task[]): void => {
+    worklogData$.next(
+      mapArchiveToWorklog(
+        {
+          ids: tasks.map((task) => task.id),
+          entities: tasks.reduce(
+            (entities, task) => ({ ...entities, [task.id]: task }),
+            {},
+          ),
+        },
+        [],
+        { workStart: {}, workEnd: {} },
+        1,
+        'en-US',
+        '9999-12-31',
+      ),
+    );
+    fixture.detectChanges();
+  };
+
   it('explains how time gets recorded instead of empty totals', () => {
     const el: HTMLElement = fixture.nativeElement;
 
     expect(el.textContent).toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
-    expect(el.querySelector('h1.total-time')).toBeNull();
-    expect(el.querySelector('.year-time-spent')).toBeNull();
-    expect(el.querySelector('.month-time-spent')).toBeNull();
-    expect(el.querySelector<HTMLButtonElement>('.export-all')?.disabled).toBeTrue();
+    expect(el.querySelector('.total-time')).toBeNull();
+    expect(el.querySelector('.level-meta')).toBeNull();
   });
 
-  it('treats done tasks without tracked time as no tracked time', () => {
-    const task = {
-      ...createTaskForDate('2026-01-05'),
-      isDone: true,
-      timeSpent: 0,
-      timeSpentOnDay: {},
-    } as Task;
-    worklogData$.next(
-      mapArchiveToWorklog(
-        { ids: [task.id], entities: { [task.id]: task } },
-        [],
-        { workStart: {}, workEnd: {} },
-        1,
-        'en-US',
-      ),
-    );
-    fixture.detectChanges();
+  it('keeps listing days without tracked time but hides empty totals and exports', () => {
+    showTasks([
+      {
+        ...createTaskForDate('2026-01-05'),
+        isDone: true,
+        timeSpent: 0,
+        timeSpentOnDay: {},
+      } as Task,
+    ]);
     const el: HTMLElement = fixture.nativeElement;
 
     expect(el.textContent).toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
-    expect(el.querySelector('h1.total-time')).toBeNull();
-    expect(el.querySelector('.year-time-spent')).toBeNull();
-    expect(el.querySelector('.month-time-spent')).toBeNull();
-    expect(el.querySelector<HTMLButtonElement>('.export-all')?.disabled).toBeTrue();
+    expect(el.querySelector('.year-title')?.textContent?.trim()).toBe('2026');
+    expect(el.querySelector('.week-header')).not.toBeNull();
+    expect(el.querySelector('.total-time')).toBeNull();
+    expect(el.querySelector('.year > .level-header .level-meta')).toBeNull();
+    expect(el.querySelector('.month-title .level-meta')).toBeNull();
+    // the week keeps its date range, just without a time
+    expect(
+      el
+        .querySelector('.week-header .level-meta')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe('Jan 5 – 11');
+    // exports hold only tracked time, so they would open an empty table
+    expect(el.querySelector('[aria-label^="F.WORKLOG.CMP.EXPORT_DATA"]')).toBeNull();
+    // no lone "-" where the day's time would be
+    expect(el.querySelector('.day-worked')?.textContent?.trim()).toBe('');
   });
 
-  it('shows the total time once time is tracked', () => {
-    const task = createTaskForDate('2026-01-05');
-    worklogData$.next(
-      mapArchiveToWorklog(
-        { ids: [task.id], entities: { [task.id]: task } },
-        [],
-        { workStart: {}, workEnd: {} },
-        1,
-        'en-US',
-      ),
-    );
-    fixture.detectChanges();
+  it('shows days worked and time on year and month rows once time is tracked', () => {
+    showTasks([createTaskForDate('2026-01-05')]);
     const el: HTMLElement = fixture.nativeElement;
 
-    expect(el.querySelector('h1.total-time')).not.toBeNull();
+    const yearMeta = el.querySelector('.year > .level-header .level-meta');
+    expect(yearMeta?.textContent).toContain('F.WORKLOG.CMP.DAYS_WORKED_ONE');
+    expect(yearMeta?.textContent).toContain('1m');
+    const monthMeta = el.querySelector('.month-title .level-meta');
+    expect(monthMeta?.textContent).toContain('F.WORKLOG.CMP.DAYS_WORKED_ONE');
+    expect(monthMeta?.textContent).toContain('1m');
     expect(el.textContent).not.toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
+  });
+
+  it('uses the plural days-worked label for more than one day', () => {
+    showTasks([createTaskForDate('2026-01-02'), createTaskForDate('2026-01-05')]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.year > .level-header .level-meta')?.textContent).toContain(
+      'F.WORKLOG.CMP.DAYS_WORKED_NR',
+    );
+  });
+
+  it('shows the all-time total only when there are several years', () => {
+    showTasks([createTaskForDate('2026-01-05')]);
+    expect(fixture.nativeElement.querySelector('.total-time')).toBeNull();
+
+    showTasks([createTaskForDate('2025-03-02'), createTaskForDate('2026-01-05')]);
+    expect(fixture.nativeElement.querySelector('.total-time')?.textContent).toContain(
+      '2m',
+    );
+  });
+
+  it('exports a whole year from its year row', () => {
+    showTasks([createTaskForDate('2025-03-02')]);
+
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.year > .level-header button')?.click();
+
+    expect(matDialogSpy.open).toHaveBeenCalledWith(
+      DialogWorklogExportComponent,
+      jasmine.objectContaining({
+        data: {
+          rangeStart: new Date(2025, 0, 1),
+          rangeEnd: new Date(2025, 11, 31, 23, 59, 59),
+        },
+      }),
+    );
+  });
+
+  it('lists the weeks of a month newest first, each with its date range', () => {
+    showTasks([createTaskForDate('2026-01-02'), createTaskForDate('2026-01-05')]);
+
+    const ranges = fixture.debugElement
+      .queryAll(By.css('.week-header .level-meta'))
+      .map((de) =>
+        de.nativeElement.textContent
+          .replace(/[\u2009\u202f\u00a0]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
+    // a week crossing New Year names both years
+    expect(ranges).toEqual(['Jan 5 – 11 · 1m', 'Dec 29, 2025 – Jan 4, 2026 · 1m']);
+  });
+
+  it('marks today and counts the tasks of each day', () => {
+    showTasks([
+      createTaskForDate('2026-01-02'),
+      createTaskForDate('2026-01-05', 60000, false, 'a'),
+      createTaskForDate('2026-01-05', 60000, false, 'b'),
+    ]);
+
+    const rows = fixture.debugElement.queryAll(By.css('.week-row')).map((de) => ({
+      date: de
+        .query(By.css('.day-date'))
+        .nativeElement.textContent.replace(/\s+/g, ' ')
+        .trim(),
+      tasks: de.query(By.css('.day-tasks')).nativeElement.textContent.trim(),
+    }));
+    expect(rows).toEqual([
+      { date: 'Mon, Jan 5 G.TODAY', tasks: 'F.WORKLOG.CMP.TASKS_NR' },
+      { date: 'Fri, Jan 2', tasks: 'F.WORKLOG.CMP.TASKS_ONE' },
+    ]);
+  });
+
+  it('names the period on each icon-only export button', () => {
+    showTasks([createTaskForDate('2026-01-05')]);
+
+    const labels = fixture.debugElement
+      .queryAll(By.css('[aria-label^="F.WORKLOG.CMP.EXPORT_DATA"]'))
+      .map((de) => de.nativeElement.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'F.WORKLOG.CMP.EXPORT_DATA: 2026',
+      'F.WORKLOG.CMP.EXPORT_DATA: January 2026',
+      'F.WORKLOG.CMP.EXPORT_DATA: F.WORKLOG.CMP.WEEK_NR',
+    ]);
+  });
+
+  it('shows the time of a day and of its tasks in hours and minutes', () => {
+    showTasks([createTaskForDate('2026-01-05', 5_400_000)]);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.day-toggle')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.day-worked')?.textContent?.trim()).toBe('1h 30m');
+    expect(
+      el
+        .querySelector('.task-summary-table td.worked .value-wrapper')
+        ?.textContent?.trim(),
+    ).toBe('1h 30m');
   });
 
   it('does not open an export for an empty worklog', () => {
@@ -336,112 +452,6 @@ describe('HistoryComponent', () => {
 
     expect(matDialogSpy.open).not.toHaveBeenCalled();
   });
-
-  it('explicitly restores the archived hierarchy to Today once', fakeAsync(() => {
-    const subTask1 = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'subtask1'),
-      parentId: 'parent',
-      dueDay: '2025-12-30',
-      dueWithTime: new Date('2025-12-30T10:00:00Z').getTime(),
-      remindAt: new Date('2025-12-30T09:55:00Z').getTime(),
-    };
-    const subTask2 = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'subtask2'),
-      parentId: 'parent',
-    };
-    const parent = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'parent'),
-      dueWithTime: new Date('2025-12-30T12:00:00Z').getTime(),
-      remindAt: new Date('2025-12-30T12:00:00Z').getTime(),
-      subTaskIds: [subTask1.id, subTask2.id],
-    };
-    matDialogSpy.open.and.returnValue({
-      afterClosed: () => of(true),
-    } as ReturnType<MatDialog['open']>);
-    taskArchiveServiceSpy.load.and.resolveTo({
-      ids: [parent.id, subTask1.id, subTask2.id],
-      entities: {
-        [parent.id]: parent,
-        [subTask1.id]: subTask1,
-        [subTask2.id]: subTask2,
-      },
-    });
-
-    fixture.componentInstance.restoreTask(parent);
-    flushMicrotasks();
-
-    expect(store.dispatch).toHaveBeenCalledTimes(1);
-    const action = (store.dispatch as jasmine.Spy).calls.mostRecent()
-      .args[0] as ReturnType<typeof TaskSharedActions.restoreTask>;
-    expect(action.task).toEqual({
-      ...parent,
-      dueDay: '2026-01-05',
-      dueWithTime: undefined,
-      remindAt: undefined,
-    });
-    expect(action.subTasks).toEqual([
-      {
-        ...subTask1,
-        dueDay: undefined,
-        dueWithTime: undefined,
-        remindAt: undefined,
-      },
-      {
-        ...subTask2,
-        dueDay: undefined,
-        dueWithTime: undefined,
-        remindAt: undefined,
-      },
-    ]);
-    expect(action.restoreToToday).toEqual({
-      today: '2026-01-05',
-      startOfNextDayDiffMs: 0,
-    });
-    expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/active/tasks']);
-  }));
-
-  it('captures the logical Today after the archive load finishes', fakeAsync(() => {
-    const subTask = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'subtask'),
-      parentId: 'parent',
-    };
-    const parent = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'parent'),
-      subTaskIds: [subTask.id],
-    };
-    let resolveArchiveLoad!: (
-      archive: Awaited<ReturnType<TaskArchiveService['load']>>,
-    ) => void;
-    taskArchiveServiceSpy.load.and.returnValue(
-      new Promise((resolve) => {
-        resolveArchiveLoad = resolve;
-      }),
-    );
-    matDialogSpy.open.and.returnValue({
-      afterClosed: () => of(true),
-    } as ReturnType<MatDialog['open']>);
-
-    fixture.componentInstance.restoreTask(parent);
-    flushMicrotasks();
-
-    dateServiceSpy.todayStr.and.returnValue('2026-01-06');
-    dateServiceSpy.getStartOfNextDayDiffMs.and.returnValue(60 * 60 * 1000);
-    resolveArchiveLoad({
-      ids: [parent.id, subTask.id],
-      entities: {
-        [parent.id]: parent,
-        [subTask.id]: subTask,
-      },
-    });
-    flushMicrotasks();
-
-    const action = (store.dispatch as jasmine.Spy).calls.mostRecent()
-      .args[0] as ReturnType<typeof TaskSharedActions.restoreTask>;
-    expect(action.restoreToToday).toEqual({
-      today: '2026-01-06',
-      startOfNextDayDiffMs: 60 * 60 * 1000,
-    });
-  }));
 
   describe('week crossing a month boundary (#9950)', () => {
     // Mon 2026-08-31 – Sun 2026-09-06 is listed under August and September
@@ -460,6 +470,7 @@ describe('HistoryComponent', () => {
           { workStart: {}, workEnd: {} },
           1,
           'en-US',
+          '9999-12-31',
         ),
       );
     };
@@ -467,29 +478,31 @@ describe('HistoryComponent', () => {
       fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
       fixture.detectChanges();
       return fixture.debugElement
-        .queryAll(By.css('.week-row td:first-child'))
+        .queryAll(By.css('.week-row .day-date'))
         .map((de) => de.nativeElement.textContent.replace(/\s+/g, ' ').trim());
     };
+    const otherMonthDayLabels = (): string[] =>
+      fixture.debugElement
+        .queryAll(By.css('.week-row.isOtherMonth .day-date'))
+        .map((de) => de.nativeElement.textContent.replace(/\s+/g, ' ').trim());
 
     it('lists the whole week under both months, marking days of the other month', () => {
       setCrossMonthWorklog();
       fixture.componentInstance.toggleMonth('2026', '9');
 
-      expect(renderedDayLabels()).toEqual(['Mon 31. August', 'Tue 1.']);
-      expect(
-        fixture.debugElement
-          .queryAll(By.css('.week-row.isOtherMonth td:first-child'))
-          .map((de) => de.nativeElement.textContent.replace(/\s+/g, ' ').trim()),
-      ).toEqual(['Mon 31. August']);
+      expect(renderedDayLabels()).toEqual(['Tue, Sep 1', 'Mon, Aug 31']);
+      expect(otherMonthDayLabels()).toEqual(['Mon, Aug 31']);
 
       fixture.componentInstance.toggleMonth('2026', '8');
 
       expect(renderedDayLabels()).toEqual([
-        'Mon 31. August',
-        'Tue 1.',
-        'Mon 31.',
-        'Tue 1. September',
+        'Tue, Sep 1',
+        'Mon, Aug 31',
+        'Tue, Sep 1',
+        'Mon, Aug 31',
       ]);
+      // September lists August 31 as the other month's day, August lists September 1
+      expect(otherMonthDayLabels()).toEqual(['Mon, Aug 31', 'Tue, Sep 1']);
     });
 
     it('keeps element ids unique when a day is expanded under both months', () => {
@@ -511,7 +524,7 @@ describe('HistoryComponent', () => {
       fixture = TestBed.createComponent(HistoryComponent);
       setCrossMonthWorklog();
 
-      expect(renderedDayLabels()).toEqual(['Mon 31. August', 'Tue 1.']);
+      expect(renderedDayLabels()).toEqual(['Tue, Sep 1', 'Mon, Aug 31']);
     });
   });
 });

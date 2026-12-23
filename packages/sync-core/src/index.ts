@@ -60,12 +60,18 @@ export {
   clearSessionKeyCache,
   DecryptFailedError,
   getSessionKeyCacheStats,
+  setSessionKeyStore,
   getArgon2Params,
   isCryptoSubtleAvailable,
   setArgon2ParamsForTesting,
   setLegacyKdfWarningHandler,
 } from './encryption';
-export type { DerivedKey, DecryptSettledItem } from './encryption';
+export type {
+  DerivedKey,
+  DecryptSettledItem,
+  SessionKeyStore,
+  StoredSessionKeys,
+} from './encryption';
 
 // Agent task capture: open captures the SuperSync server sealed to the
 // user's key. Wire format in encryption/capture-open.ts.

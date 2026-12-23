@@ -1,4 +1,5 @@
 import {
+  acceptedTimelessSnapshotCoveringLoser,
   taskSnapshotGroupCommutes,
   supersededTaskSnapshotIds,
   isTaskResolutionSnapshot,
@@ -243,6 +244,43 @@ export class SupersededOperationResolverService {
       : 'fallback';
   }
 
+  private _findMatchingRetainedEntries(
+    item: SupersededOperation,
+    context: SectionCausalReplayContext,
+  ): OperationLogEntry[] {
+    const existingClock = item.existingClock;
+    if (!existingClock) {
+      return [];
+    }
+    const matchingRetainedEntriesById = new Map<string, OperationLogEntry>();
+    for (const entityId of getOpEntityIds(item.op)) {
+      const indexKey = getEntityClockIndexKey(
+        item.op.entityType,
+        entityId,
+        existingClock,
+      );
+      for (const entry of context.retainedByEntityClock.get(indexKey) ?? []) {
+        if (entry.op.id !== item.op.id) {
+          matchingRetainedEntriesById.set(entry.op.id, entry);
+        }
+      }
+    }
+    return Array.from(matchingRetainedEntriesById.values());
+  }
+
+  private _findCoveringTimelessSnapshot(
+    item: SupersededOperation,
+    context: SectionCausalReplayContext,
+    tail: OperationLogEntry[],
+    taskId: string,
+    minSeq: number,
+  ): OperationLogEntry | undefined {
+    const matches = this._findMatchingRetainedEntries(item, context);
+    return matches.length === 1
+      ? acceptedTimelessSnapshotCoveringLoser(item.op, matches[0], tail, taskId, minSeq)
+      : undefined;
+  }
+
   /**
    * The causal proof for a rejection: the one retained row whose clock is the
    * `existingClock` the server compared against, when it is an applied, synced
@@ -268,21 +306,7 @@ export class SupersededOperationResolverService {
       return undefined;
     }
 
-    const itemEntityIds = getOpEntityIds(item.op);
-    const matchingRetainedEntriesById = new Map<string, OperationLogEntry>();
-    for (const entityId of itemEntityIds) {
-      const indexKey = getEntityClockIndexKey(
-        item.op.entityType,
-        entityId,
-        existingClock,
-      );
-      for (const entry of context.retainedByEntityClock.get(indexKey) ?? []) {
-        if (entry.op.id !== item.op.id) {
-          matchingRetainedEntriesById.set(entry.op.id, entry);
-        }
-      }
-    }
-    const matchingRetainedEntries = Array.from(matchingRetainedEntriesById.values());
+    const matchingRetainedEntries = this._findMatchingRetainedEntries(item, context);
     const row = matchingRetainedEntries[0];
     // A later patch may have been accepted while this delta was rejected.
     // Its merged clock can cover the delta without carrying any of its time.
@@ -398,8 +422,23 @@ export class SupersededOperationResolverService {
         const allTaskEntries = pendingEntries.filter(({ op }) =>
           getOpEntityIds(op).includes(taskId),
         );
-        const retired = supersededTaskSnapshotIds(allTaskEntries, items, clientId, (id) =>
-          this._findAppliedConflictRow(items.find((item) => item.opId === id)!, context),
+        const retired = supersededTaskSnapshotIds(
+          allTaskEntries,
+          items,
+          clientId,
+          (id) => {
+            const item = items.find((candidate) => candidate.opId === id)!;
+            return (
+              this._findAppliedConflictRow(item, context) ??
+              this._findCoveringTimelessSnapshot(
+                item,
+                context,
+                tail,
+                taskId,
+                allTaskEntries[0].seq,
+              )
+            );
+          },
         );
         const taskEntries = allTaskEntries.filter(({ op }) => !retired.has(op.id));
         if (taskEntries.length === 0) {
@@ -425,9 +464,22 @@ export class SupersededOperationResolverService {
           snapshotGroup || retired.size > 0
             ? await this.opLogStore.loadStateCache()
             : null;
-        const completeHistory =
-          (tail.at(-1)?.seq ?? pendingEntries[0].seq) >= (cache?.lastAppliedOpSeq ?? 0) &&
+        const isHistoryComplete = (lastAppliedOpSeq: number): boolean =>
+          (tail.at(-1)?.seq ?? pendingEntries[0].seq) >= lastAppliedOpSeq &&
           tail.every(({ seq }, index) => seq === pendingEntries[0].seq + index + 1);
+        const completeHistory = isHistoryComplete(cache?.lastAppliedOpSeq ?? 0);
+        // Only the covering-snapshot fallback of a delta-only group needs the
+        // cache, so the common delta rebase skips the full state read.
+        const coveringHistoryComplete =
+          onlyDeltas &&
+          items.some(
+            (item) =>
+              !retired.has(item.opId) &&
+              !this._findAppliedConflictRow(item, context, true),
+          ) &&
+          isHistoryComplete(
+            (cache ?? (await this.opLogStore.loadStateCache()))?.lastAppliedOpSeq ?? 0,
+          );
         const snapshotGroupCommutes =
           snapshotGroup &&
           completeHistory &&
@@ -542,7 +594,17 @@ export class SupersededOperationResolverService {
           items
             .filter((item) => !retired.has(item.opId))
             .every((item) => {
-              const row = this._findAppliedConflictRow(item, context, onlyDeltas);
+              const row =
+                this._findAppliedConflictRow(item, context, onlyDeltas) ??
+                (coveringHistoryComplete
+                  ? this._findCoveringTimelessSnapshot(
+                      item,
+                      context,
+                      tail,
+                      taskId,
+                      taskEntries[0].seq,
+                    )
+                  : undefined);
               if (!row) return false;
               const crossing = pendingOps.filter(
                 (op) =>

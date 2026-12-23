@@ -32,11 +32,17 @@ async function buildPlugin() {
   });
 
   // Editor bundle — runs inside the iframe, hosts TipTap.
-  console.log('Building editor.js (iframe)...');
-  await build({
+  // The iframe is loaded via blob URL, so relative <script src="editor.js">
+  // does not resolve. Inline the bundle into index.html instead. Built in
+  // memory (write: false) so no standalone editor.js lands in dist/: the
+  // release asset copy (packages/build-packages.js) ships all of dist/, and a
+  // second copy would add ~450 KB to every build.
+  console.log('Building editor bundle (iframe, inlined)...');
+  const editorResult = await build({
     entryPoints: [path.join(SRC_DIR, 'ui', 'editor.ts')],
     bundle: true,
     outfile: path.join(DIST_DIR, 'editor.js'),
+    write: false,
     platform: 'browser',
     target: 'es2020',
     format: 'iife',
@@ -44,10 +50,7 @@ async function buildPlugin() {
     minify: true,
     sourcemap: false,
   });
-
-  // The iframe is loaded via blob URL, so relative <script src="editor.js">
-  // does not resolve. Inline the bundle into index.html instead.
-  const editorJs = fs.readFileSync(path.join(DIST_DIR, 'editor.js'), 'utf8');
+  const editorJs = editorResult.outputFiles[0].text;
   const rawHtml = fs.readFileSync(path.join(SRC_DIR, 'ui', 'index.html'), 'utf8');
   // Function-form replacement so `$&`, ``$`` ``, etc. in the bundle aren't
   // interpreted as replace() back-references. Also escape any literal

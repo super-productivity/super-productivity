@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { InputDurationDirective } from '../duration/input-duration.directive';
 import { FormsModule } from '@angular/forms';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 @Component({
   selector: 'inline-input',
@@ -92,6 +93,7 @@ export class InlineInputComponent implements AfterViewInit, OnChanges {
   }
 
   keypressHandler(ev: KeyboardEvent): void {
+    if (isImeKeyEvent(ev)) return;
     if (ev.key === 'Escape') {
       this.newValue = undefined;
       (this.activeInputEl as HTMLElement).blur();

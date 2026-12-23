@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 test('navigates across project group headers with configured task shortcuts', async ({
   page,
@@ -21,7 +22,10 @@ test('navigates across project group headers with configured task shortcuts', as
   await expect(projectTask).toHaveCount(1);
   await expect(projectTask).toBeVisible();
   await page.locator('.task-filter-btn').click();
+  await waitForMenuSettled(page);
   await page.locator('.mat-mdc-menu-item', { hasText: 'Group By' }).click();
+  await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
+  await waitForMenuSettled(page);
   await page.locator('.mat-mdc-menu-item', { hasText: 'Project' }).last().click();
   await page.keyboard.press('Escape');
 

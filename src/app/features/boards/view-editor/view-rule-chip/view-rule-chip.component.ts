@@ -14,7 +14,6 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { MatDivider } from '@angular/material/divider';
 import { MatFormField } from '@angular/material/form-field';
-import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import {
@@ -23,7 +22,7 @@ import {
   MatMenuItem,
   MatMenuTrigger,
 } from '@angular/material/menu';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BoardMatchMode, BoardPanelCfg } from '../../boards.model';
 import { T } from '../../../../t.const';
 import { TagService } from '../../../tag/tag.service';
@@ -49,6 +48,9 @@ import {
   withProjectToggled,
   withRuleValue,
 } from '../view-editor.util';
+import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
+import { getProjectDisplayTitle } from '../../../../util/get-project-display-title.util';
+import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
 
 type ChipKind = 'select' | 'tags' | 'project' | 'flag';
 
@@ -72,9 +74,9 @@ const byTitle = <R>(rows: R[], text: string, title: (row: R) => string): R[] => 
   selector: 'view-rule-chip',
   standalone: true,
   imports: [
+    ProjectTitlePipe,
     NgTemplateOutlet,
     MatIcon,
-    MatIconButton,
     MatMenu,
     MatMenuContent,
     MatMenuItem,
@@ -109,6 +111,7 @@ export class ViewRuleChipComponent {
   private readonly _projectService = inject(ProjectService);
   private readonly _menuTreeService = inject(MenuTreeService);
   private readonly _injector = inject(Injector);
+  private readonly _translateService = inject(TranslateService);
   private readonly _trigger = viewChild(MatMenuTrigger);
   private readonly _menu = viewChild(MatMenu);
   private readonly _filterInput = viewChild('filterInput', { read: ElementRef });
@@ -188,10 +191,8 @@ export class ViewRuleChipComponent {
     if (this.kind() !== 'project') return [];
     const selected = new Set(this.panel().projectIds ?? []);
     const folders = this._menuTreeService.projectFolderMap();
-    const projects = byTitle(
-      this._projectService.listInTreeOrder(),
-      this.filter(),
-      (p) => p.title,
+    const projects = byTitle(this._projectService.listInTreeOrder(), this.filter(), (p) =>
+      getProjectDisplayTitle(p, this._translateService),
     );
     return projects.map((project) => ({
       project,
@@ -229,7 +230,7 @@ export class ViewRuleChipComponent {
    * the tag the filter names. Escape and Tab still close the menu.
    */
   onFilterKeydown(ev: KeyboardEvent): void {
-    if (ev.isComposing || ev.keyCode === 229) {
+    if (isImeKeyEvent(ev)) {
       ev.stopPropagation();
       return;
     }

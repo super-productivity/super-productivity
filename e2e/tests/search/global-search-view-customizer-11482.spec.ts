@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * #11482: the reporter saw search results fail to reveal in sorted/grouped
@@ -11,9 +12,11 @@ const sortByName = async (page: Page): Promise<void> => {
   await page.locator('.task-filter-btn').click();
   const sortItem = page.locator('.mat-mdc-menu-item', { hasText: 'Sort' }).first();
   await expect(sortItem).toBeVisible();
+  await waitForMenuSettled(page);
   await sortItem.click();
   const nameOption = page.locator('.mat-mdc-menu-item', { hasText: 'Name' }).last();
   await expect(nameOption).toBeVisible();
+  await waitForMenuSettled(page);
   await nameOption.click();
   await page.keyboard.press('Escape');
 };

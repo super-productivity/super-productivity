@@ -12,9 +12,9 @@ import { selectTaskEntities } from './store/task.selectors';
 import { Log } from '../../core/log';
 
 /**
- * The one user-facing "restore from archive" flow, shared by History and the
- * archived-task details dialog: confirm, collect the archived sub tasks and
- * write a single `restoreTask` op that plans the task for today.
+ * The one user-facing "restore from archive" flow, offered by the archived-task
+ * details dialog: confirm, collect the archived sub tasks and write a single
+ * `restoreTask` op that plans the task for today.
  */
 @Injectable({
   providedIn: 'root',
@@ -32,9 +32,8 @@ export class RestoreArchivedTaskService {
 
   /**
    * The archived task a restore of `task` brings back: the task itself, or its
-   * parent for a sub task, which cannot be active without its parent (History
-   * offers no restore on sub task rows for the same reason). `null` when there
-   * is nothing to restore: not in the archive, or already active.
+   * parent for a sub task, which cannot be active without its parent. `null`
+   * when there is nothing to restore: not in the archive, or already active.
    */
   findRestorableTask(task: Task, archive: TaskArchive): Task | null {
     const rootId = task.parentId || task.id;
