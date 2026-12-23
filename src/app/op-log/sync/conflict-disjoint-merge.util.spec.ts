@@ -42,6 +42,23 @@ const convertToSubTaskOp = (over: Partial<Operation> = {}): Operation =>
 
 const DAY = '2026-09-12';
 
+/** Production-shaped convertToMainTask op: the whole subtask before it. */
+const promoteOp = (props: Record<string, unknown> = {}): Operation =>
+  op({
+    id: 'promote',
+    actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+    payload: {
+      actionPayload: {
+        task: { id: 'task-1', title: 'Old', parentId: 'P', tagIds: [], timeSpent: 5 },
+        parentTagIds: [],
+        isPlanForToday: false,
+        today: DAY,
+        ...props,
+      },
+      entityChanges: [],
+    },
+  });
+
 /**
  * Production-shaped syncTimeSpent op as a DIRECT write captures it: the
  * entityChanges carry the delta's arguments, none of which is a task field.
@@ -576,6 +593,11 @@ describe('conflict-disjoint-merge.util', () => {
       ).toBe(false);
     });
 
+    it('is true beside a promoted subtask', () => {
+      expect(commutes([syncTimeSpentOp()], [promoteOp()])).toBe(true);
+      expect(commutes([promoteOp()], [syncTimeSpentOp()])).toBe(true);
+    });
+
     it('is true beside a readable edit that writes no time field', () => {
       const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'A' } } } });
       expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), rename])).toBe(true);
@@ -669,6 +691,13 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([planOp()], [done])).toBe(true);
       expect(commutes([done], [planOp()])).toBe(true);
       expect(commutes([done, update({ title: 'A' })], [planOp()])).toBe(true);
+    });
+
+    it('is true beside a promoted subtask unless that plans it too', () => {
+      expect(commutes([planOp()], [promoteOp()])).toBe(true);
+      expect(commutes([promoteOp()], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [promoteOp({ isPlanForToday: true })])).toBe(false);
+      expect(commutes([planOp()], [promoteOp({ parentTagIds: undefined })])).toBe(false);
     });
 
     it('is true beside the reminder clears a done emits (#12050)', () => {
