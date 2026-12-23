@@ -3192,6 +3192,8 @@
     },
     "TASKS": {
       "DEFAULT_PROJECT": "Default project to use for tasks if none is specified",
+      "DEFAULT_REPEAT_TASK_ORDER": "Default order number for repeating tasks",
+      "DEFAULT_REPEAT_TASK_ORDER_DESCRIPTION": "Only applies to new repeat series. Values above 0 add copies after normal tasks; lower values place simultaneously due repeats higher in the list.",
       "IS_AUTO_ADD_WORKED_ON_TO_TODAY": "Automatically add worked-on tasks to today",
       "IS_AUTO_MARK_PARENT_AS_DONE": "Automatically mark parent task as completed when all subtasks are completed",
       "IS_CONFIRM_BEFORE_DELETE": "Confirm before deleting tasks",

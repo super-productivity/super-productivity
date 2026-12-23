@@ -41,8 +41,8 @@ export interface TaskRepeatCfgCopy {
   title: string | null;
   tagIds: string[];
   /**
-   * @deprecated No longer configurable via UI. Kept for backwards compatibility.
-   * order<=0 → task inserted at top; order>0 → task inserted at bottom.
+   * Global task settings provide the default for new configs; existing values
+   * are preserved. order<=0 inserts at the top; order>0 inserts at the bottom.
    */
   order: number;
   defaultEstimate?: number;

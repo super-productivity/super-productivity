@@ -52,6 +52,17 @@ export const TASKS_SETTINGS_FORM_CFG: ConfigFormSection<TasksConfig> = {
       },
     },
     {
+      key: 'defaultRepeatTaskOrder',
+      type: 'input',
+      defaultValue: 0,
+      templateOptions: {
+        type: 'number',
+        required: true,
+        label: T.GCF.TASKS.DEFAULT_REPEAT_TASK_ORDER,
+        description: T.GCF.TASKS.DEFAULT_REPEAT_TASK_ORDER_DESCRIPTION,
+      },
+    },
+    {
       key: 'priorityIconPreset',
       // Shows each preset's icons next to its name; see main.ts for registration.
       type: 'priority-icon-preset-select',

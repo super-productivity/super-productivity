@@ -113,6 +113,9 @@ describe('GlobalConfigReducer', () => {
         DEFAULT_GLOBAL_CONFIG.tasks.isMarkdownFormattingInNotesEnabled,
       );
       expect(result.tasks.notesTemplate).toBe(DEFAULT_GLOBAL_CONFIG.tasks.notesTemplate);
+      expect(result.tasks.defaultRepeatTaskOrder).toBe(
+        DEFAULT_GLOBAL_CONFIG.tasks.defaultRepeatTaskOrder,
+      );
     });
 
     it('should fill missing idle config fields with defaults', () => {
