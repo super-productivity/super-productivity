@@ -539,7 +539,7 @@ describe('PluginHooksEffects', () => {
 
         // Now open the gate. The current state becomes the pairwise baseline;
         // still no fire because pairwise needs a second emission.
-        gateSubject.next(true);
+        dataLoaded$.next(true);
 
         setTimeout(() => {
           expect(pluginServiceMock.dispatchHookToPlugin).not.toHaveBeenCalled();
@@ -549,12 +549,28 @@ describe('PluginHooksEffects', () => {
       }, 0);
     });
 
+    // Plugins load without waiting for the startup sync, so they already hold
+    // the data it replaces (#8729).
+    it('fires for a change from the startup sync, before the sync gate opens', () => {
+      store.overrideSelector(selectPluginUserDataFeatureState, [entry('a', 'gz:1')]);
+      const sub = effects.firePersistedDataChanged$.subscribe();
+      dataLoaded$.next(true);
+
+      setPluginData([entry('a', 'gz:2')]);
+
+      expect(pluginServiceMock.dispatchHookToPlugin).toHaveBeenCalledOnceWith(
+        'a',
+        PluginHooks.PERSISTED_DATA_CHANGED,
+      );
+      sub.unsubscribe();
+    });
+
     it('fires once per changed pluginId on local writes after the gate opens', (done) => {
       actions$ = of();
       store.overrideSelector(selectPluginUserDataFeatureState, [entry('a', 'gz:1')]);
 
       const sub = effects.firePersistedDataChanged$.subscribe();
-      gateSubject.next(true);
+      dataLoaded$.next(true);
 
       // Baseline established; a second emission with changed data fires.
       setPluginData([entry('a', 'gz:2')]);
@@ -581,7 +597,7 @@ describe('PluginHooksEffects', () => {
       ]);
 
       const sub = effects.firePersistedDataChanged$.subscribe();
-      gateSubject.next(true);
+      dataLoaded$.next(true);
 
       setPluginData([
         entry('keep', 'gz:s'), // unchanged → no fire
@@ -609,7 +625,7 @@ describe('PluginHooksEffects', () => {
       ]);
 
       const sub = effects.firePersistedDataChanged$.subscribe();
-      gateSubject.next(true);
+      dataLoaded$.next(true);
 
       setPluginData([entry('a', 'gz:2'), entry('b', 'gz:1')]);
 
@@ -636,7 +652,7 @@ describe('PluginHooksEffects', () => {
       ]);
 
       const sub = effects.firePersistedDataChanged$.subscribe();
-      gateSubject.next(true);
+      dataLoaded$.next(true);
 
       setPluginData([entry('a', 'gz:1')]);
 
@@ -662,7 +678,7 @@ describe('PluginHooksEffects', () => {
       ]);
 
       const sub = effects.firePersistedDataChanged$.subscribe();
-      gateSubject.next(true);
+      dataLoaded$.next(true);
 
       setPluginData([
         entry('foo:doc-1', 'gz:2'), // updated

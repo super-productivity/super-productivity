@@ -116,11 +116,17 @@ const handleAddTask = (
     [TASK_FEATURE_NAME]: taskAdapter.addOne(newTask, updatedState[TASK_FEATURE_NAME]),
   };
 
+  // Another device's create of a task with the same id leaves the existing task as
+  // it is, so do not list it in a second project if it was moved here (#8729).
+  const existingTask = state[TASK_FEATURE_NAME].entities[task.id];
+  const isInOtherProject = !!existingTask && existingTask.projectId !== task.projectId;
+
   // Update project if task has projectId - but only for main tasks (not subtasks)
   if (
     task.projectId &&
     state[PROJECT_FEATURE_NAME].entities[task.projectId] &&
-    !task.parentId
+    !task.parentId &&
+    !isInOtherProject
   ) {
     const project = getProject(state, task.projectId);
     const targetList: ProjectTaskList =
