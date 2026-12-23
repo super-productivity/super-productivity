@@ -28,7 +28,7 @@ The order is a judgment: how surely it stops someone, how many independent sourc
 | 2   | [The Microsoft To Do import is incomplete](#2-the-move-from-microsoft-to-do) | 50 of 106 lists arrived ([#12506]); reminders on repeating tasks are dropped ([#12089])                                                  | Merge [#12719], release the import in the phone apps, let repeating tasks keep their reminder    | Two parts under way, the third has no issue                                                   |
 | 3   | [Existing features aren't found](#3-features-people-dont-find)               | One person left over time logging that exists; two requests for a list of all tasks with 17 and 15 reactions                             | A few text and menu changes                                                                      | First step merged on December 22 ([#12757])                                                   |
 | 4   | [Phone reminders aren't trusted](#4-phone-reminders)                         | Top reason for poor Play reviews in 2026 (8 of 23), all from before v20; 14 outside reports by 13 people since September 1, 6 still open | Show the "may be delayed" hint wherever a reminder is set; try two real phones before a release  | Getting better, but nobody owns it end to end                                                 |
-| 5   | [Outdated texts mislead newcomers](#5-outdated-texts)                        | Install page, F-Droid text, sync comparison, security policy                                                                             | Correct them                                                                                     | Open, text only                                                                               |
+| 5   | [Outdated texts mislead newcomers](#5-outdated-texts)                        | The App Store calls the iPhone app an "app for macOS"; old F-Droid header picture                                                        | Correct them                                                                                     | Four corrected together with this note, four open                                             |
 | 6   | [Phones mix in English](#6-english-on-phones)                                | 42% of the written Play reviews in 2026 aren't in English; 5 reviewers since November 2025 complain about mixed languages                | Translate the widgets and the notification buttons                                               | The app's own texts were completed on December 23 ([#12761]), the widgets weren't             |
 | 7   | [General searches don't lead here](#7-general-searches)                      | Found in 3 of 28 general searches, but in 22 of 28 with words like "open source" (snippet)                                               | Write to the lists that still recommend Microsoft To Do                                          | Open                                                                                          |
 | 8   | [Doubts whether data is safe](#8-trust-in-the-data)                          | 3 of the 8 people who left, outside GitHub, named broken updates, lost data or slowness (snippet); [#9762] unanswered since August       | Test Android's cloud backup with a large account; write down when "Beta" ends                    | Open                                                                                          |
@@ -64,7 +64,7 @@ What still goes wrong:
 - **Phones.** The import inside the apps is merged, but not released. One person looked for it for three hours ([#11941]).
 - **Reminders on repeating tasks.** The importer drops them, and I found no issue or PR for that. It needs two optional fields, `startTime` and `remindAt`, in `PluginTaskRepeatCfgSchedule` ([`types.ts`](../../packages/plugin-api/src/types.ts)). The app's own repeat settings have both, but this is a public API, so it needs the [long-term cost check](../feature-review-guide.md#long-term-cost-of-a-change). In [#12089] someone entered the lost reminders by hand and lost them again, because the schedule dialog only changed the current copy. They wrote that they were ready to move on. That second part is fixed ([#12274]).
 
-**Do:** merge and release. Then import one real account with more than 100 lists on a phone and compare the counts before pointing anyone to it. Say in the [import guide](../wiki/2.27-Import-from-Microsoft-To-Do.md) that lists can't be shared. Before it points to [Plainspace](../wiki/2.07-Manage-Task-Integrations.md#collaborate-on-a-project-with-plainspace), two things should be settled: its login codes have to reach Outlook addresses, and an App Store reviewer reported duplicated tasks on November 23.
+**Do:** merge and release. Then import one real account with more than 100 lists on a phone and compare the counts before writing to the press about it. Say in the [import guide](../wiki/2.27-Import-from-Microsoft-To-Do.md) that lists can't be shared. Before it points to [Plainspace](../wiki/2.07-Manage-Task-Integrations.md#collaborate-on-a-project-with-plainspace), two things should be settled: its login codes have to reach Outlook addresses, and an App Store reviewer reported duplicated tasks on November 23.
 
 ## 3. Features people don't find
 
@@ -113,17 +113,23 @@ One gap comes from reading the code and wasn't tried on a phone. On new installs
 
 ## 5. Outdated texts
 
-| Where                                                                                                | What it says                                                                                 | What is true                                                                                                 |
-| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [Install page](<../wiki/2.01-Downloads and Install.md>), line 161                                    | "Due to certification issues, the Microsoft Store is recommended."                           | Windows releases have had to be signed since March. Windows makes up 49% of GitHub downloads since September |
-| [F-Droid text](../../fastlane/metadata/android/en-US/full_description.txt), line 15, also in Russian | Data is loaded from app.super-productivity.com when the app starts                           | New installs start offline                                                                                   |
-| [F-Droid header picture](../../fastlane/metadata/android/en-US/images/featureGraphic.png)            | Shows the old design and a task called "Check if autorepair can be extended for broken data" | The app looks different today, and this is a poor first impression for something that holds people's data    |
-| [Sync comparison](../wiki/3.08-Sync-Integration-Comparison.md), line 22                              | Recommends WebDAV and local file until SuperSync is stable                                   | The app labels them "not recommended / no support" and "experimental & deprecated"                           |
-| [Security policy](../../SECURITY.md)                                                                 | "no security expert", "no guarantees"                                                        | Honest, but silent about what exists: end-to-end encryption, signed Windows files, code scanning             |
-| [Automatic reply to new issues](../../.github/scripts/triage.js)                                     | "a bit overwhelmed", answering has been "kind of draining"                                   | 72% of outside bug reports in Q4 were closed within 30 days                                                  |
-| [README](../../README.md)                                                                            | Nothing about the importers for Microsoft To Do, Todoist and TickTick                        | They exist, and a switcher looks for them first                                                              |
+Four texts were corrected together with this note:
 
-F-Droid normally takes its text and pictures from that folder. The live page wasn't checked.
+- **[Install page](<../wiki/2.01-Downloads and Install.md#windows>):** it recommended the Microsoft Store "due to certification issues". Windows releases have had to be signed since March, and Windows makes up 49% of GitHub downloads since September.
+- **[Sync comparison](../wiki/3.08-Sync-Integration-Comparison.md):** it recommended WebDAV and local file until SuperSync is stable. The app labels them "not recommended / no support" and "experimental & deprecated".
+- **[F-Droid text](../../fastlane/metadata/android/en-US/full_description.txt), also in Russian:** it said the app loads data from app.super-productivity.com at every start. New installs start offline, and old ones are switched over ([#8832]).
+- **[README](../../README.md):** it didn't mention the importers for Todoist, TickTick and Microsoft To Do.
+
+Still open:
+
+| Where                                                                                     | What it says                                                                                 | What is true                                                                                                   |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| App Store text for iPhone and iPad                                                        | "one local-first app for macOS"                                                              | Apple shows this text to people looking for an iPhone app. It can only be changed by hand in App Store Connect |
+| [F-Droid header picture](../../fastlane/metadata/android/en-US/images/featureGraphic.png) | Shows the old design and a task called "Check if autorepair can be extended for broken data" | The app looks different today, and this is a poor first impression for something that holds people's data      |
+| [Security policy](../../SECURITY.md)                                                      | "no security expert", "no guarantees"                                                        | Honest, but silent about what exists: end-to-end encryption, signed Windows files, code scanning               |
+| [Automatic reply to new issues](../../.github/scripts/triage.js)                          | "a bit overwhelmed", answering has been "kind of draining"                                   | 72% of outside bug reports in Q4 were closed within 30 days                                                    |
+
+F-Droid has no text of its own for the app, so changes in that folder show up there with the next version. Google Play has its own text, without the sentence about loading data.
 
 ## 6. English on phones
 
@@ -132,7 +138,7 @@ Five Play reviewers since November 2025 complain about a mix of languages. One o
 - **The app itself:** in v20.4.0 most languages were about 95% complete, Hebrew 68%. On `master` all 28 are at least 99% complete since December 23 ([#12761]), so the next stable release fixes most of it.
 - **What stays English:** the Android widget, quick add and share messages (51 texts in [`strings.xml`](../../android/app/src/main/res/values/strings.xml) without a translated version), the buttons on the tracking and focus notifications (written into the code), and the iPhone widget.
 
-**Do:** translate these texts, about 70 in all. Reminder notifications already get theirs from the app's language files ([`android-reminder-texts.effects.ts`](../../src/app/features/android/store/android-reminder-texts.effects.ts)), so there is a pattern to follow.
+**Do:** translate these texts, about 70 in all. Reminder notifications already get theirs from the app's language files ([`android-reminder-texts.effects.ts`](../../src/app/features/android/store/android-reminder-texts.effects.ts)), so there is a pattern to follow. For Swedish, [#11923] already contains 48 of the Android texts, but it is still open.
 
 ## 7. General searches
 
@@ -229,6 +235,7 @@ Without telemetry, these five are enough:
 [#7890]: https://github.com/super-productivity/super-productivity/issues/7890
 [#7931]: https://github.com/super-productivity/super-productivity/issues/7931
 [#7956]: https://github.com/super-productivity/super-productivity/issues/7956
+[#8832]: https://github.com/super-productivity/super-productivity/issues/8832
 [#9762]: https://github.com/super-productivity/super-productivity/issues/9762
 [#10013]: https://github.com/super-productivity/super-productivity/issues/10013
 [#10424]: https://github.com/super-productivity/super-productivity/issues/10424
@@ -237,6 +244,7 @@ Without telemetry, these five are enough:
 [#10830]: https://github.com/super-productivity/super-productivity/issues/10830
 [#11801]: https://github.com/super-productivity/super-productivity/issues/11801
 [#11886]: https://github.com/super-productivity/super-productivity/issues/11886
+[#11923]: https://github.com/super-productivity/super-productivity/pull/11923
 [#11941]: https://github.com/super-productivity/super-productivity/issues/11941
 [#12089]: https://github.com/super-productivity/super-productivity/issues/12089
 [#12141]: https://github.com/super-productivity/super-productivity/issues/12141
