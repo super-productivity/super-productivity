@@ -3,6 +3,7 @@ import { Update } from '@ngrx/entity';
 import { SimpleCounter } from '../simple-counter.model';
 import { PersistentActionMeta } from '../../../op-log/core/persistent-action.interface';
 import { OpType } from '../../../op-log/core/operation.types';
+import { clearedFieldsProps } from '../../../util/cleared-update-fields';
 
 export const addSimpleCounter = createAction(
   '[SimpleCounter] Add SimpleCounter',
@@ -21,6 +22,10 @@ export const updateSimpleCounter = createAction(
   '[SimpleCounter] Update SimpleCounter',
   (counterProps: { simpleCounter: Update<SimpleCounter> }) => ({
     ...counterProps,
+    // `changes: { someField: undefined }` loses the key at JSON.stringify on
+    // every sync path; list cleared keys out-of-band so replay restores them
+    // (issue #9776 — turning streak tracking off, #12445).
+    ...clearedFieldsProps(counterProps.simpleCounter.changes),
     meta: {
       isPersistent: true,
       entityType: 'SIMPLE_COUNTER',
