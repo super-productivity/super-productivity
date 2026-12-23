@@ -283,7 +283,8 @@ describe('TimeBlockSyncEffects', () => {
     tick(COALESCE_MS);
 
     expect(upsertEventSpy).not.toHaveBeenCalled();
-    expect(deleteEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+    expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
     flush();
   }));
 
@@ -305,7 +306,32 @@ describe('TimeBlockSyncEffects', () => {
     tick(COALESCE_MS);
 
     expect(upsertEventSpy).not.toHaveBeenCalled();
-    expect(deleteEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+    expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
+    flush();
+  }));
+
+  it('deletes a pre-existing time block when a calendar poll updates an iCal task (#12524)', fakeAsync(() => {
+    const task = createTask('task-1', {
+      issueId: 'ical-uid-1',
+      issueProviderId: 'ical-1',
+      issueType: ICAL_TYPE,
+    });
+    getByIdOnce$Spy.and.returnValue(of(task));
+
+    actions$.next(
+      TaskSharedActions.updateTask({
+        task: {
+          id: task.id,
+          changes: { title: 'Moved to 14:00', issueWasUpdated: true },
+        },
+      }),
+    );
+    tick(COALESCE_MS);
+
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+    expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
     flush();
   }));
 
@@ -329,7 +355,7 @@ describe('TimeBlockSyncEffects', () => {
     }
 
     expect(upsertEventSpy).not.toHaveBeenCalled();
-    expect(deleteEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).toHaveBeenCalledTimes(2);
     flush();
   }));
 
@@ -1215,6 +1241,27 @@ describe('TimeBlockSyncEffects', () => {
 
       expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
       expect(deleteEventSpy).not.toHaveBeenCalled();
+      deleteSub.unsubscribe();
+      flush();
+    }));
+
+    it('deletes a pre-existing block when unscheduling an iCal task left on a day (#12524)', fakeAsync(() => {
+      const deleteSub = effects.deleteOnUnschedule$.subscribe();
+      const task = createDayTask('task-1', dayStr(0), {
+        issueId: 'ical-uid-1',
+        issueProviderId: 'ical-1',
+        issueType: ICAL_TYPE,
+      });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(
+        TaskSharedActions.unscheduleTask({ id: task.id, isLeaveInToday: true }),
+      );
+      flushMicrotasks();
+
+      expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
+      expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+      expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
       deleteSub.unsubscribe();
       flush();
     }));
