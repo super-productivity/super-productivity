@@ -14,6 +14,7 @@
     [matTooltip]="workContext()!.title"
     [matTooltipDisabled]="showLabels()"
     matTooltipPosition="right"
+    matTooltipTouchGestures="off"
     (click)="clicked.emit()"
   >
     <mat-icon
@@ -68,6 +69,7 @@
     [matTooltip]="label() ?? ''"
     [matTooltipDisabled]="showLabels()"
     matTooltipPosition="right"
+    matTooltipTouchGestures="off"
     (click)="clicked.emit()"
   >
     <mat-icon class="nav-icon expand-icon drag-handle folder-icon">
@@ -119,6 +121,7 @@
       [matTooltip]="label() ?? '' | translate"
       [matTooltipDisabled]="showLabels()"
       matTooltipPosition="right"
+      matTooltipTouchGestures="off"
       (click)="clicked.emit()"
     >
       @if (customPluginId(); as pluginId) {
@@ -212,6 +215,7 @@
       [matTooltip]="label() ?? '' | translate"
       [matTooltipDisabled]="showLabels()"
       matTooltipPosition="right"
+      matTooltipTouchGestures="off"
       (click)="clicked.emit()"
     >
       @if (customPluginId(); as pluginId) {
@@ -259,6 +263,7 @@
         [matTooltip]="label() ?? '' | translate"
         [matTooltipDisabled]="showLabels()"
         matTooltipPosition="right"
+        matTooltipTouchGestures="off"
         (click)="clicked.emit()"
       >
         @if (customPluginId(); as pluginId) {
@@ -309,6 +314,7 @@
         [matTooltip]="label() ?? '' | translate"
         [matTooltipDisabled]="showLabels()"
         matTooltipPosition="right"
+        matTooltipTouchGestures="off"
         (click)="clicked.emit()"
       >
         @if (customPluginId(); as pluginId) {

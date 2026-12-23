@@ -99,6 +99,8 @@ describe('NavItemComponent group header', () => {
       .injector.get(MatTooltip);
     expect(tooltip.message).toBe('Projects');
     expect(tooltip.disabled).toBeTrue();
+    // matTooltip would otherwise set touch-action: none on the row and block scrolling
+    expect(tooltip.touchGestures).toBe('off');
 
     fixture.componentInstance.showLabels.set(false);
     fixture.detectChanges();
