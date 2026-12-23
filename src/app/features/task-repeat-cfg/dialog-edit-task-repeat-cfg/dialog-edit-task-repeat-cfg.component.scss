@@ -78,6 +78,20 @@ mat-dialog-actions {
   }
 }
 
+.weekday-time-config {
+  margin-bottom: var(--s2);
+}
+
+.weekday-time-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0 var(--s2);
+
+  mat-form-field {
+    min-width: 0;
+  }
+}
+
 // Visibility toggle for the weekday group, which must stay mounted (#8025):
 // hiding via CSS keeps formly from destroying/recreating the child views, which
 // would otherwise break the checkbox/FormControl wiring after a cycle round-trip.

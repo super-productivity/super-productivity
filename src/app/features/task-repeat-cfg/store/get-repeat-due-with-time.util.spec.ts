@@ -2,6 +2,9 @@ import {
   getLogicalDayForClockTime,
   getLogicalDayOfTimestamp,
   getRepeatDueWithTime,
+  getRepeatDueWithTimeForCfg,
+  getRepeatStartTimeForDay,
+  hasDifferentRepeatTimesByWeekday,
 } from './get-repeat-due-with-time.util';
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -74,6 +77,73 @@ describe('getRepeatDueWithTime', () => {
 
   it('throws for an invalid clock string like getDateTimeFromClockString', () => {
     expect(() => getRepeatDueWithTime('nope', logicalDay, 5 * H)).toThrowError();
+  });
+});
+
+describe('weekday repeat times', () => {
+  const logicalMonday = new Date(2026, 5, 15, 12);
+  const cfg = {
+    repeatCycle: 'WEEKLY' as const,
+    startTime: '09:00',
+    monday: true,
+    wednesday: true,
+    weekdayStartTimes: { monday: '11:30', wednesday: '14:00' },
+  };
+  const expectLocal = (ts: number, [y, mo, d, h, mi]: number[]): void => {
+    const date = new Date(ts);
+    expect([
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes(),
+    ]).toEqual([y, mo, d, h, mi]);
+  };
+
+  it('uses the override for that logical weekday and falls back otherwise', () => {
+    expect(getRepeatStartTimeForDay(cfg, logicalMonday)).toBe('11:30');
+    expect(getRepeatStartTimeForDay(cfg, new Date(2026, 5, 16, 12))).toBe('09:00');
+    expect(getRepeatStartTimeForDay(cfg, new Date(2026, 5, 17, 12))).toBe('14:00');
+    expect(
+      getRepeatStartTimeForDay(
+        { ...cfg, weekdayStartTimes: { monday: 'invalid' } },
+        logicalMonday,
+      ),
+    ).toBe('09:00');
+  });
+
+  it('places an overridden time through the standard logical-day calculation', () => {
+    expectLocal(
+      getRepeatDueWithTimeForCfg(cfg, logicalMonday, 5 * H)!,
+      [2026, 5, 15, 11, 30],
+    );
+  });
+
+  it('uses the shared time for older configs without overrides', () => {
+    expectLocal(
+      getRepeatDueWithTimeForCfg(
+        { repeatCycle: 'WEEKLY', startTime: '02:00' },
+        logicalMonday,
+        5 * H,
+      )!,
+      [2026, 5, 16, 2, 0],
+    );
+  });
+
+  it('ignores weekday overrides for daily repeats', () => {
+    const dailyCfg = { ...cfg, repeatCycle: 'DAILY' as const };
+    expect(getRepeatStartTimeForDay(dailyCfg, logicalMonday)).toBe('09:00');
+    expect(hasDifferentRepeatTimesByWeekday(dailyCfg)).toBe(false);
+  });
+
+  it('detects only different times among selected weekdays', () => {
+    expect(hasDifferentRepeatTimesByWeekday(cfg)).toBe(true);
+    expect(
+      hasDifferentRepeatTimesByWeekday({
+        ...cfg,
+        weekdayStartTimes: { monday: '09:00', wednesday: '09:00' },
+      }),
+    ).toBe(false);
   });
 });
 

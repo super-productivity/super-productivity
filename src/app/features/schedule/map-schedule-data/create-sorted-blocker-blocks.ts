@@ -20,6 +20,8 @@ import {
   getLogicalDayForClockTime,
   getLogicalDayOfTimestamp,
   getRepeatDueWithTime,
+  getRepeatDueWithTimeForCfg,
+  getRepeatStartTimeForDay,
 } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 const PROJECTION_DAYS: number = 30;
 
@@ -74,12 +76,15 @@ export const createSortedBlockerBlocks = (
 
 const getRepeatInstanceDay = (
   dueWithTime: number,
-  startTime: string | undefined,
+  repeatCfg: TaskRepeatCfg | undefined,
   startOfNextDayDiffMs: number,
 ): string => {
   if (startOfNextDayDiffMs === 0) return getDbDateStr(dueWithTime);
 
   const actualDay = getLogicalDayOfTimestamp(dueWithTime, startOfNextDayDiffMs);
+  const startTime = repeatCfg
+    ? getRepeatStartTimeForDay(repeatCfg, parseDbDateStr(actualDay))
+    : undefined;
   if (!isValidSplitTime(startTime)) return actualDay;
 
   // A skipped clock time can move past the day boundary. Use the configured
@@ -117,15 +122,15 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   // (#7853). The today-skip below (i starts at 1) only ever covered today;
   // future-dated instances slipped through whenever the cfg's
   // lastTaskCreationDay lagged behind the instance's day.
-  const repeatStartTimes = startOfNextDayDiffMs
-    ? new Map(scheduledTaskRepeatCfgs.map((cfg) => [cfg.id, cfg.startTime]))
+  const repeatCfgById = startOfNextDayDiffMs
+    ? new Map(scheduledTaskRepeatCfgs.map((cfg) => [cfg.id, cfg]))
     : undefined;
   const concreteInstanceDays = new Set<string>();
   scheduledTasks.forEach((task) => {
     if (task.repeatCfgId) {
       const day = getRepeatInstanceDay(
         task.dueWithTime,
-        repeatStartTimes?.get(task.repeatCfgId),
+        repeatCfgById?.get(task.repeatCfgId),
         startOfNextDayDiffMs,
       );
       concreteInstanceDays.add(`${task.repeatCfgId}|${day}`);
@@ -160,15 +165,15 @@ const createBlockerBlocksForScheduledRepeatProjections = (
       if (concreteInstanceDays.has(`${repeatCfg.id}|${currentDayStr}`)) {
         return;
       }
-      if (!repeatCfg.startTime || !isValidSplitTime(repeatCfg.startTime)) {
-        devError('Timeline: Invalid or missing startTime for repeat projection');
-        return;
-      }
-      const start = getRepeatDueWithTime(
-        repeatCfg.startTime,
+      const start = getRepeatDueWithTimeForCfg(
+        repeatCfg,
         currentDayTimestamp,
         startOfNextDayDiffMs,
       );
+      if (start === undefined) {
+        devError('Timeline: Invalid or missing startTime for repeat projection');
+        return;
+      }
       const end = start + (repeatCfg.defaultEstimate || 0);
       blockedBlocks.push({
         start,

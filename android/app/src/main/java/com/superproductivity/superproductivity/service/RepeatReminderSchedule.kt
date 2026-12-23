@@ -97,8 +97,9 @@ internal fun upcomingRepeatReminders(
         val dayStr = getDbDateStr(day)
         for (cfg in dueOnDay(active, day, zone)) {
             if (cfg.waitForCompletion) continue
-            if (!isValidSplitTime(cfg.startTime) || !hasRemindOption(cfg.remindAt)) continue
-            val dueMs = getRepeatDueWithTime(cfg.startTime!!, dayMs, startOfNextDayDiffMs, zone)
+            val startTime = cfg.startTimeForWeekday(day.dayOfWeekSunday0())
+            if (!isValidSplitTime(startTime) || !hasRemindOption(cfg.remindAt)) continue
+            val dueMs = getRepeatDueWithTime(startTime!!, dayMs, startOfNextDayDiffMs, zone)
             val triggerAtMs = remindOptionToMilliseconds(dueMs, cfg.remindAt) ?: continue
             if (triggerAtMs <= now) continue
             val rank = countByCfgId[cfg.id] ?: 0

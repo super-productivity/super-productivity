@@ -21,6 +21,38 @@
         [model]="repeatCfg()"
       ></formly-form>
 
+      @if (canConfigureWeekdayTimes()) {
+        <div class="weekday-time-config">
+          <button
+            mat-button
+            type="button"
+            (click)="toggleWeekdayTimeOverrides()"
+          >
+            {{
+              (isWeekdayTimeOverridesEnabled()
+                ? T.F.TASK_REPEAT.F.SAME_TIME_EACH_DAY
+                : T.F.TASK_REPEAT.F.SET_DIFFERENT_TIMES
+              ) | translate
+            }}
+          </button>
+          @if (isWeekdayTimeOverridesEnabled()) {
+            <div class="weekday-time-fields">
+              @for (weekday of selectedRepeatWeekdays(); track weekday) {
+                <mat-form-field>
+                  <mat-label>{{ weekdayLabelKey(weekday) | translate }}</mat-label>
+                  <input
+                    matInput
+                    type="time"
+                    [value]="weekdayStartTime(weekday)"
+                    (change)="onWeekdayTimeChange(weekday, $event)"
+                  />
+                </mat-form-field>
+              }
+            </div>
+          }
+        </div>
+      }
+
       @if (isWeekdaySelectionInvalid()) {
         <div
           id="weekday-error"

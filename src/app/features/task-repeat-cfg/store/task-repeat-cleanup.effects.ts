@@ -18,8 +18,7 @@ import { DateService } from '../../../core/date/date.service';
 import { Log } from '../../../core/log';
 import { DeletedTaskIssueSidecarService } from '../../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TODAY_TAG } from '../../tag/tag.const';
-import { isValidSplitTime } from '../../../util/is-valid-split-time';
-import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
+import { getRepeatDueWithTimeForCfg } from './get-repeat-due-with-time.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getRepeatDeadlineDay } from './get-repeat-deadline-day.util';
 import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
@@ -62,14 +61,14 @@ const _hasTemplateSchedule = (
   dueStr: string,
   startOfNextDayDiffMs: number,
 ): boolean => {
-  if (isValidSplitTime(cfg.startTime)) {
+  const expectedDueWithTime = getRepeatDueWithTimeForCfg(
+    cfg,
+    dateStrToUtcDate(dueStr),
+    startOfNextDayDiffMs,
+  );
+  if (expectedDueWithTime !== undefined) {
     // Must match the creation formula in TaskRepeatCfgService, or instances
     // stop being recognized as untouched and are never reaped.
-    const expectedDueWithTime = getRepeatDueWithTime(
-      cfg.startTime,
-      dateStrToUtcDate(dueStr),
-      startOfNextDayDiffMs,
-    );
     // remindAt is deliberately NOT compared for a TIMED instance: there it is
     // app-managed, not a user edit. Dismissing a fired reminder clears it
     // (dismissReminderOnly — also dispatched when the reminder's task is

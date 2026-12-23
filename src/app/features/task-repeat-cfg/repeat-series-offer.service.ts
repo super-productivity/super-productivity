@@ -4,7 +4,11 @@ import { SnackService } from '../../core/snack/snack.service';
 import { selectTagFeatureState } from '../tag/store/tag.reducer';
 import { TaskMultiSelectService } from '../tasks/task-multi-select.service';
 import { Task, TaskReminderOptionId } from '../tasks/task.model';
-import { TaskRepeatCfg, TaskRepeatCfgState } from './task-repeat-cfg.model';
+import {
+  TASK_REPEAT_WEEKDAY_MAP,
+  TaskRepeatCfg,
+  TaskRepeatCfgState,
+} from './task-repeat-cfg.model';
 import { selectTaskRepeatCfgFeatureState } from './store/task-repeat-cfg.selectors';
 import { updateTaskRepeatCfg } from './store/task-repeat-cfg.actions';
 import {
@@ -22,6 +26,12 @@ import { T } from '../../t.const';
 import { TranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { clockStringFromDate } from '../../ui/duration/clock-string-from-date';
+import { DateService } from '../../core/date/date.service';
+import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
+import {
+  getLogicalDayOfTimestamp,
+  getRepeatStartTimeForDay,
+} from './store/get-repeat-due-with-time.util';
 
 type OccurrenceRef = Pick<Task, 'id' | 'repeatCfgId' | 'parentId' | 'tagIds'>;
 
@@ -110,14 +120,20 @@ export class RepeatSeriesOfferService {
       return;
     }
     const startTime = clockStringFromDate(plannedAt);
-    const remindAt = this._getSeriesRemindAt(cfg, remindOption);
-    const isSameTime = toMinutes(cfg.startTime) === toMinutes(startTime);
+    const startOfNextDayDiffMs = this._injector
+      .get(DateService)
+      .getStartOfNextDayDiffMs();
+    const logicalDay = getLogicalDayOfTimestamp(plannedAt, startOfNextDayDiffMs);
+    const logicalDate = dateStrToUtcDate(logicalDay);
+    const weekday = TASK_REPEAT_WEEKDAY_MAP[logicalDate.getDay()];
+    const startTimeForDay = getRepeatStartTimeForDay(cfg, logicalDate);
+    const remindAt = this._getSeriesRemindAt(cfg, remindOption, startTimeForDay);
+    const isSameTime = toMinutes(startTimeForDay) === toMinutes(startTime);
     if (isSameTime && cfg.remindAt === remindAt) {
       return;
     }
     // Named only when it is news; the time alone would hide a new reminder.
     const reminder = remindAt !== cfg.remindAt ? this._describeReminder(remindAt) : null;
-    // Always write both: a series time without remindAt schedules nothing.
     this._offer({
       msg: getTimeOfferMsg(isSameTime, reminder),
       translateParams: {
@@ -126,20 +142,40 @@ export class RepeatSeriesOfferService {
         ...(reminder ? { reminder } : {}),
       },
       cfgId: cfg.id,
-      getChanges: () => ({ startTime, remindAt }),
+      getChanges: (fresh) => {
+        const freshStartTimeForDay = getRepeatStartTimeForDay(fresh, logicalDate);
+        const freshRemindAt = this._getSeriesRemindAt(
+          fresh,
+          remindOption,
+          freshStartTimeForDay,
+        );
+        const isFreshSameTime = toMinutes(freshStartTimeForDay) === toMinutes(startTime);
+        const timeChanges: Partial<TaskRepeatCfg> = isFreshSameTime
+          ? {}
+          : fresh.repeatCycle === 'WEEKLY' && fresh.weekdayStartTimes
+            ? {
+                weekdayStartTimes: {
+                  ...fresh.weekdayStartTimes,
+                  [weekday]: startTime,
+                },
+              }
+            : { startTime };
+        return { ...timeChanges, remindAt: freshRemindAt };
+      },
     });
   }
 
   private _getSeriesRemindAt(
     cfg: TaskRepeatCfg,
     remindOption: TaskReminderOptionId,
+    startTime: string | undefined,
   ): TaskReminderOptionId {
     // "No reminder" is also what the dialog preselects once an occurrence's
     // reminder was dismissed; it must not switch off the series reminder (#12089).
     // Turning that off stays in the repeat dialog.
     if (
       remindOption === TaskReminderOptionId.DoNotRemind &&
-      cfg.startTime &&
+      startTime &&
       cfg.remindAt &&
       cfg.remindAt !== TaskReminderOptionId.DoNotRemind
     ) {

@@ -2,7 +2,16 @@ import { EntityState } from '@ngrx/entity';
 import { Task, TaskReminderOptionId } from '../tasks/task.model';
 import { getDbDateStr } from '../../util/get-db-date-str';
 
-export const TASK_REPEAT_WEEKDAY_MAP: (keyof TaskRepeatCfg)[] = [
+export type TaskRepeatWeekday =
+  | 'sunday'
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday';
+
+export const TASK_REPEAT_WEEKDAY_MAP: TaskRepeatWeekday[] = [
   'sunday',
   'monday',
   'tuesday',
@@ -49,6 +58,8 @@ export interface TaskRepeatCfgCopy {
   /** Default for new occurrences; absent on older configs means no priority. */
   priority?: Task['priority'];
   startTime?: string;
+  // Optional per-weekday start-time overrides; absent keys use `startTime`.
+  weekdayStartTimes?: Partial<Record<TaskRepeatWeekday, string>>;
   remindAt?: TaskReminderOptionId;
   // Days from an occurrence's day to its deadline day; unset = no deadline.
   deadlineOffsetDays?: number;
@@ -128,6 +139,7 @@ export const DEFAULT_TASK_REPEAT_CFG: Omit<TaskRepeatCfgCopy, 'id'> = {
   projectId: null,
 
   startTime: undefined,
+  weekdayStartTimes: undefined,
   startDate: undefined,
   repeatEvery: 1,
   remindAt: undefined,

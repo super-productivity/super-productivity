@@ -1,9 +1,8 @@
 import { Log } from '../../core/log';
 import { getDbDateStr } from '../../util/get-db-date-str';
-import { isValidSplitTime } from '../../util/is-valid-split-time';
 import { remindOptionToMilliseconds } from '../tasks/util/remind-option-to-milliseconds';
 import { getRepeatableTaskId } from './get-repeatable-task-id.util';
-import { getRepeatDueWithTime } from './store/get-repeat-due-with-time.util';
+import { getRepeatDueWithTimeForCfg } from './store/get-repeat-due-with-time.util';
 import { selectTaskRepeatCfgsForExactDay } from './store/task-repeat-cfg.selectors';
 import { TaskRepeatCfg } from './task-repeat-cfg.model';
 
@@ -95,11 +94,14 @@ export const getUpcomingRepeatReminders = (
 
     for (const cfg of dueCfgs) {
       const cfgId = cfg.id as string;
-      if (!isValidSplitTime(cfg.startTime) || !cfg.remindAt) {
+      if (!cfg.remindAt) {
         continue;
       }
 
-      const dueMs = getRepeatDueWithTime(cfg.startTime, dayMs, startOfNextDayDiffMs);
+      const dueMs = getRepeatDueWithTimeForCfg(cfg, dayMs, startOfNextDayDiffMs);
+      if (dueMs === undefined) {
+        continue;
+      }
       const triggerAtMs = remindOptionToMilliseconds(dueMs, cfg.remindAt);
       if (typeof triggerAtMs !== 'number' || triggerAtMs <= now) {
         continue;

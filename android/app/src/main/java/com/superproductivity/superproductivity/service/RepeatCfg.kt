@@ -20,6 +20,7 @@ data class RepeatCfg(
     val lastTaskCreation: Long? = null,
     val lastTaskCreationDay: String? = null,
     val startTime: String? = null,
+    val weekdayStartTimes: Map<String, String>? = null,
     val remindAt: String? = null,
     val isPaused: Boolean = false,
     val repeatCycle: String = "",
@@ -52,6 +53,13 @@ data class RepeatCfg(
         else -> false
     }
 
+    fun startTimeForWeekday(day: Int): String? {
+        if (repeatCycle != "WEEKLY") return startTime
+        val weekday = WEEKDAY_KEYS.getOrNull(day)
+        val override = weekday?.let { weekdayStartTimes?.get(it) }
+        return override?.takeIf(::isValidSplitTime) ?: startTime
+    }
+
     /** Enough of a schedule to ask the occurrence rules anything. */
     fun isArmable(): Boolean =
         isComplete &&
@@ -82,6 +90,12 @@ data class RepeatCfg(
         }
         if (changes.has("startTime") || "startTime" in cleared) {
             next = next.copy(startTime = if (clearedOrNull("startTime")) null else changes.optString("startTime", "").ifEmpty { null })
+        }
+        if (changes.has("weekdayStartTimes") || "weekdayStartTimes" in cleared) {
+            next = next.copy(
+                weekdayStartTimes = if (clearedOrNull("weekdayStartTimes")) null
+                else readWeekdayTimes(changes.optJSONObject("weekdayStartTimes")),
+            )
         }
         if (changes.has("remindAt") || "remindAt" in cleared) {
             next = next.copy(remindAt = if (clearedOrNull("remindAt")) null else changes.optString("remindAt", "").ifEmpty { null })
@@ -150,6 +164,7 @@ data class RepeatCfg(
         put("lastTaskCreation", lastTaskCreation ?: JSONObject.NULL)
         put("lastTaskCreationDay", lastTaskCreationDay ?: JSONObject.NULL)
         put("startTime", startTime ?: JSONObject.NULL)
+        put("weekdayStartTimes", weekdayStartTimes?.let(::JSONObject) ?: JSONObject.NULL)
         put("remindAt", remindAt ?: JSONObject.NULL)
         put("isPaused", isPaused)
         put("repeatCycle", repeatCycle)
@@ -236,6 +251,7 @@ data class RepeatCfgSyncState(
 }
 
 private val REPEAT_CYCLES = setOf("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
+private val WEEKDAY_KEYS = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
 private val DATE_STR = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 private const val MAX_DELETED_DATES = 400
 
@@ -299,4 +315,12 @@ private fun readDeletedDates(arr: JSONArray?): List<String> {
         if (DATE_STR.matches(value) && value !in out) out.add(value)
     }
     return out
+}
+
+private fun readWeekdayTimes(obj: JSONObject?): Map<String, String> {
+    if (obj == null) return emptyMap()
+    return WEEKDAY_KEYS.mapNotNull { weekday ->
+        val time = obj.optString(weekday, "")
+        time.takeIf(::isValidSplitTime)?.let { weekday to it }
+    }.toMap()
 }

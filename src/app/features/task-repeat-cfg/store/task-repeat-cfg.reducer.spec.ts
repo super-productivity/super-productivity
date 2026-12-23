@@ -210,13 +210,18 @@ describe('TaskRepeatCfgReducer', () => {
       const existingCfg = createTaskRepeatCfg('cfg1', {
         startTime: '10:00',
         remindAt: TaskReminderOptionId.AtStart,
+        weekdayStartTimes: { monday: '09:00' },
       });
       const existingState = createStateWithCfgs([existingCfg]);
 
       const action = TaskRepeatCfgActions.updateTaskRepeatCfg({
         taskRepeatCfg: {
           id: 'cfg1',
-          changes: { startTime: undefined, remindAt: undefined },
+          changes: {
+            startTime: undefined,
+            remindAt: undefined,
+            weekdayStartTimes: undefined,
+          },
         },
       });
 
@@ -242,6 +247,7 @@ describe('TaskRepeatCfgReducer', () => {
 
       expect(replayed.entities['cfg1']!.startTime).toBeUndefined();
       expect(replayed.entities['cfg1']!.remindAt).toBeUndefined();
+      expect(replayed.entities['cfg1']!.weekdayStartTimes).toBeUndefined();
       // A defined value in the same update must still apply.
       expect(replayed.entities['cfg1']!.title).toBe('Repeat Config cfg1');
     });

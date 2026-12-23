@@ -19,6 +19,42 @@ const cfg = (over: Partial<TaskRepeatCfg>): TaskRepeatCfg => ({
 });
 
 describe('getUpcomingRepeatReminders', () => {
+  it('uses the time override for each selected weekday', () => {
+    const result = getUpcomingRepeatReminders(
+      [
+        cfg({
+          id: 'meetings',
+          repeatCycle: 'WEEKLY',
+          startDate: '2026-06-01',
+          sunday: false,
+          monday: false,
+          tuesday: true,
+          wednesday: false,
+          thursday: true,
+          friday: false,
+          saturday: false,
+          weekdayStartTimes: { tuesday: '10:00', thursday: '12:00' },
+        }),
+      ],
+      NOW,
+      0,
+      LIMITS,
+    );
+
+    expect(result.slice(0, 2)).toEqual([
+      {
+        taskId: 'rpt_meetings_2026-06-16',
+        triggerAtMs: new Date(2026, 5, 16, 10, 0, 0).getTime(),
+        title: 'Standup',
+      },
+      {
+        taskId: 'rpt_meetings_2026-06-18',
+        triggerAtMs: new Date(2026, 5, 18, 12, 0, 0).getTime(),
+        title: 'Standup',
+      },
+    ]);
+  });
+
   describe('waitForCompletion (#10781)', () => {
     const waitCfg = cfg({ id: 'wait', waitForCompletion: true });
 

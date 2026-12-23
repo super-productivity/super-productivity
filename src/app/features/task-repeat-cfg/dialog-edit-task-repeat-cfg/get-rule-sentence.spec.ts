@@ -22,6 +22,7 @@ const STRINGS: Record<string, string> = {
   [T.F.TASK_REPEAT.F.ORD_SECOND_NTH]: 'second',
   [T.F.TASK_REPEAT.F.ORD_LAST_NTH]: 'last',
   [T.F.TASK_REPEAT.ADD_INFO_PANEL.WITH_TIME]: '{{repeatStr}}, {{timeStr}}',
+  [T.F.TASK_REPEAT.F.VARYING_TIMES]: 'different times',
   [T.F.TASK_REPEAT.ADD_INFO_PANEL.UNTIL]: '{{repeatStr}}, until {{untilStr}}',
 };
 
@@ -143,6 +144,19 @@ describe('getRuleSentence', () => {
         repeatUntilDay: '2026-12-31',
       }),
     ).toBe('Every week on Friday, 13:00, until 12/31/2026');
+  });
+
+  it('describes weekly schedules with different weekday times', () => {
+    expect(
+      sentence({
+        repeatCycle: 'WEEKLY',
+        ...NO_DAYS,
+        monday: true,
+        wednesday: true,
+        startTime: '09:00',
+        weekdayStartTimes: { monday: '09:00', wednesday: '14:00' },
+      }),
+    ).toBe('Every week on Monday and Wednesday, different times');
   });
 
   it('leaves days, years, after completion and weekly without days to the shared text', () => {

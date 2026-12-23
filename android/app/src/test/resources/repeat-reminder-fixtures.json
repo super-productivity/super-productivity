@@ -264,6 +264,177 @@
       ]
     },
     {
+      "name": "weekly reminders use the time for each configured weekday",
+      "timeZone": "UTC",
+      "now": 1781535600000,
+      "startOfNextDayDiffMs": 0,
+      "soonestFirst": false,
+      "snapshot": {
+        "cfgs": [
+          {
+            "id": "week-times",
+            "title": "Standup",
+            "projectId": null,
+            "lastTaskCreationDay": "2026-06-14",
+            "startTime": "09:00",
+            "weekdayStartTimes": {
+              "tuesday": "10:00",
+              "thursday": "12:00"
+            },
+            "remindAt": "AtStart",
+            "isPaused": false,
+            "repeatCycle": "WEEKLY",
+            "startDate": "2026-06-01",
+            "repeatEvery": 1,
+            "sunday": false,
+            "monday": false,
+            "tuesday": true,
+            "wednesday": false,
+            "thursday": true,
+            "friday": false,
+            "saturday": false,
+            "monthlyLastDay": false,
+            "repeatFromCompletionDate": false,
+            "waitForCompletion": false,
+            "deletedInstanceDates": []
+          }
+        ],
+        "archivedProjectIds": []
+      },
+      "expect": [
+        {
+          "taskId": "rpt_week-times_2026-06-16",
+          "triggerAtMs": 1781604000000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_week-times_2026-06-18",
+          "triggerAtMs": 1781784000000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_week-times_2026-06-23",
+          "triggerAtMs": 1782208800000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_week-times_2026-06-25",
+          "triggerAtMs": 1782388800000,
+          "title": "Standup"
+        }
+      ]
+    },
+    {
+      "name": "daily reminders ignore weekday times",
+      "timeZone": "UTC",
+      "now": 1781535600000,
+      "startOfNextDayDiffMs": 0,
+      "soonestFirst": false,
+      "snapshot": {
+        "cfgs": [
+          {
+            "id": "cfg",
+            "title": "Standup",
+            "projectId": null,
+            "lastTaskCreationDay": "2026-06-14",
+            "startTime": "09:00",
+            "weekdayStartTimes": {
+              "tuesday": "10:00"
+            },
+            "remindAt": "AtStart",
+            "isPaused": false,
+            "repeatCycle": "DAILY",
+            "startDate": "2026-01-01",
+            "repeatEvery": 1,
+            "sunday": false,
+            "monday": false,
+            "tuesday": false,
+            "wednesday": false,
+            "thursday": false,
+            "friday": false,
+            "saturday": false,
+            "monthlyLastDay": false,
+            "repeatFromCompletionDate": false,
+            "waitForCompletion": false,
+            "deletedInstanceDates": []
+          }
+        ],
+        "archivedProjectIds": []
+      },
+      "expect": [
+        {
+          "taskId": "rpt_cfg_2026-06-16",
+          "triggerAtMs": 1781600400000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-17",
+          "triggerAtMs": 1781686800000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-18",
+          "triggerAtMs": 1781773200000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-19",
+          "triggerAtMs": 1781859600000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-20",
+          "triggerAtMs": 1781946000000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-21",
+          "triggerAtMs": 1782032400000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-22",
+          "triggerAtMs": 1782118800000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-23",
+          "triggerAtMs": 1782205200000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-24",
+          "triggerAtMs": 1782291600000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-25",
+          "triggerAtMs": 1782378000000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-26",
+          "triggerAtMs": 1782464400000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-27",
+          "triggerAtMs": 1782550800000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-28",
+          "triggerAtMs": 1782637200000,
+          "title": "Standup"
+        },
+        {
+          "taskId": "rpt_cfg_2026-06-29",
+          "triggerAtMs": 1782723600000,
+          "title": "Standup"
+        }
+      ]
+    },
+    {
       "name": "weekly every two weeks",
       "timeZone": "UTC",
       "now": 1781535600000,
@@ -945,9 +1116,7 @@
             "monthlyLastDay": false,
             "repeatFromCompletionDate": false,
             "waitForCompletion": false,
-            "deletedInstanceDates": [
-              "2026-06-16"
-            ]
+            "deletedInstanceDates": ["2026-06-16"]
           }
         ],
         "archivedProjectIds": []
@@ -1210,9 +1379,7 @@
             "deletedInstanceDates": []
           }
         ],
-        "archivedProjectIds": [
-          "p-arch"
-        ]
+        "archivedProjectIds": ["p-arch"]
       },
       "expect": [
         {

@@ -22,6 +22,7 @@ const SCHEDULE_AFFECTING_BY_FIELD: Record<keyof TaskRepeatCfgCopy, boolean> = {
   defaultEstimate: false,
   priority: false,
   startTime: false,
+  weekdayStartTimes: false,
   remindAt: false,
   deadlineOffsetDays: false,
   isPaused: true,
