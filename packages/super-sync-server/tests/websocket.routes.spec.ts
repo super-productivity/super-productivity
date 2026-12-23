@@ -172,6 +172,31 @@ describe('WebSocket Route Validation', () => {
       }
     });
 
+    it('does not let ticket requests spend the upgrade route per-IP budget', async () => {
+      const app = Fastify();
+      try {
+        await app.register(rateLimit, { max: 500, timeWindow: '15 minutes' });
+        await app.register(websocket);
+        await app.register(wsRoutes, { prefix: '/api/sync' });
+        // A current client makes one ticket request per upgrade attempt.
+        for (let i = 0; i < WS_IP_CONNECTION_RATE_LIMIT_MAX; i++) {
+          const ticket = await app.inject({
+            method: 'POST',
+            url: `/api/sync/ws-ticket?clientId=nat-${i}`,
+            remoteAddress: '192.0.2.9',
+          });
+          expect(ticket.statusCode).toBe(401);
+        }
+        const upgrade = await app.inject({
+          url: '/api/sync/ws?clientId=nat-0',
+          remoteAddress: '192.0.2.9',
+        });
+        expect(upgrade.statusCode).toBe(404);
+      } finally {
+        await app.close();
+      }
+    });
+
     it('keeps the per-client limit without immediately blocking a shared NAT', async () => {
       const app = Fastify();
       try {

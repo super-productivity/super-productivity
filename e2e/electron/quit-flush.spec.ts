@@ -44,7 +44,7 @@ const setUpLocalFileSync = async (
     await signIn.locator('.e2e-other-sync-options').click();
   }
   await settings.locator('formly-field-mat-select mat-select').first().click();
-  await page.locator('mat-option').filter({ hasText: 'LocalFile' }).click();
+  await page.locator('mat-option').filter({ hasText: 'Local file' }).click();
   await settings.getByRole('button', { name: 'Sync folder path' }).click();
   await settings.locator('mat-dialog-actions button[mat-flat-button]').click();
   // File-based setup offers encryption before the first upload.

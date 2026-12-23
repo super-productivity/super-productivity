@@ -618,6 +618,7 @@ export class ReminderModule {
           deadlineRemindAt: newRemindAt,
           // The deadline itself is unchanged, so "Deadline set" would mislead.
           isSkipSnack: true,
+          isIndirectDateChange: true,
         }),
       );
     } else {
@@ -627,6 +628,7 @@ export class ReminderModule {
           remindAt: newRemindAt,
           dueWithTime: task.dueWithTime ?? newRemindAt,
           isMoveToBacklog: false,
+          isIndirectDateChange: true,
         }),
       );
     }

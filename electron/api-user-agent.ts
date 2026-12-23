@@ -13,3 +13,12 @@ export const isGitLabApiUrl = (url: string): boolean =>
  */
 export const getApiUserAgent = (appVersion: string): string =>
   `SuperProductivity/${appVersion}`;
+
+/**
+ * Whether a request targets a Jira REST API (cloud or self-hosted, any sub-path).
+ * With Origin/Referer stripped, Atlassian's XSRF filter rejects every POST that
+ * carries a browser UA with 403; `X-Atlassian-Token: no-check` is checked only
+ * after that, so it cannot help (#10323).
+ */
+export const isJiraApiUrl = (url: string): boolean =>
+  new URL(url).pathname.includes('/rest/api/');

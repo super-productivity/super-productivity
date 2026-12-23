@@ -752,4 +752,77 @@ describe('NavigateToTaskService', () => {
       expect(taskService.showSubTasks).not.toHaveBeenCalled();
     });
   });
+
+  describe('nested subtask (display-only third level)', () => {
+    // R stores [M, G]; G shows under M (`nestedUnderId`).
+    const setUpNested = (
+      changes: { r?: Partial<Task>; m?: Partial<Task>; g?: Partial<Task> },
+      currentTaskId: string | null = null,
+    ): Task => {
+      const r = createTask({
+        id: 'R',
+        projectId: 'p1',
+        subTaskIds: ['M', 'G'],
+        ...changes.r,
+      });
+      const m = createTask({ id: 'M', parentId: 'R', projectId: 'p1', ...changes.m });
+      const g = createTask({
+        id: 'G',
+        parentId: 'R',
+        projectId: 'p1',
+        nestedUnderId: 'M',
+        ...changes.g,
+      });
+      setStoreState([r, m, g], [createProject('p1', ['R'])], currentTaskId);
+      taskArchiveOrchestrator.getByIdFromEverywhere.and.resolveTo(g);
+      return g;
+    };
+
+    it('expands the parent, then the middle task', async () => {
+      const g = setUpNested({
+        r: { _hideSubTasksMode: HideSubTasksMode.HideAll },
+        m: { _hideSubTasksMode: HideSubTasksMode.HideAll },
+      });
+
+      await service.navigate(g.id);
+
+      expect(taskService.showSubTasks.calls.allArgs()).toEqual([['R'], ['M']]);
+    });
+
+    it('expands only the middle task when it hides the done target', async () => {
+      const g = setUpNested({
+        m: { _hideSubTasksMode: HideSubTasksMode.HideDone },
+        g: { isDone: true },
+      });
+
+      await service.navigate(g.id);
+
+      expect(taskService.showSubTasks).toHaveBeenCalledOnceWith('M');
+    });
+
+    it('leaves a HideDone parent alone when the done middle task has an open child', async () => {
+      const g = setUpNested({
+        r: { _hideSubTasksMode: HideSubTasksMode.HideDone },
+        m: { isDone: true },
+      });
+
+      await service.navigate(g.id);
+
+      expect(taskService.showSubTasks).not.toHaveBeenCalled();
+    });
+
+    it('leaves both alone for the tracked target, shown flat in a collapsed parent', async () => {
+      const g = setUpNested(
+        {
+          r: { _hideSubTasksMode: HideSubTasksMode.HideAll },
+          m: { _hideSubTasksMode: HideSubTasksMode.HideAll },
+        },
+        'G',
+      );
+
+      await service.navigate(g.id);
+
+      expect(taskService.showSubTasks).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -44,7 +44,10 @@ import {
 } from '../../tasks/store/task.actions';
 import { EMPTY, forkJoin, from, Observable, of as rxOf } from 'rxjs';
 import { getEffectiveLastTaskCreationDay } from './get-effective-last-task-creation-day.util';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
+import {
+  getRemindAtForPickedTime,
+  remindOptionToMilliseconds,
+} from '../../tasks/util/remind-option-to-milliseconds';
 import { devError } from '../../../util/dev-error';
 import {
   getFirstRepeatOccurrence,
@@ -131,7 +134,7 @@ export class TaskRepeatCfgEffects {
             return TaskSharedActions.scheduleTaskWithTime({
               task,
               dueWithTime: dateTime,
-              remindAt: remindOptionToMilliseconds(
+              remindAt: getRemindAtForPickedTime(
                 dateTime,
                 remindAt as TaskReminderOptionId,
               ),

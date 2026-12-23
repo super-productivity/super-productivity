@@ -322,6 +322,13 @@ recommended" and then chose the option labelled "Reject; record residue
 | --- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D11 | Adopt option (6) after the spike? | No. Decision 6 stays. The losses the spike fixed (task edits crossing an auto-plan, habit counts) stay recorded residue under rule 15: a fix needs a user report. Reading `planTasksForToday`'s and `setCounterToday`'s own payloads would need D3 reopened and its own original-seed compare |
 
+Issue #12609 (2026-12-19), found by the fuzz harness and reproduced in the app
+by an E2E, narrows D11 in one case: when the local plan for today is lost
+(a remote winner also plans or schedules the task, or the plan covers several
+tasks), the readable edits beside it now re-send
+([field-level resolution](lww-field-level-resolution.md)). The plan itself still
+follows decision 6; the other losses stay residue.
+
 ## Missing evidence
 
 - Version spread per app version on SuperSync (#10397), to size the mixed-fleet

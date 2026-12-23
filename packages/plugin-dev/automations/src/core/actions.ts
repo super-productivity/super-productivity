@@ -20,6 +20,7 @@ export const ActionCreateTask: IAutomationAction = {
   execute: async (ctx, event, value) => {
     if (!value) return;
     await ctx.plugin.addTask({
+      ...(ctx.newTaskId ? { id: ctx.newTaskId } : {}),
       title: value,
       projectId: event.task?.projectId,
     });

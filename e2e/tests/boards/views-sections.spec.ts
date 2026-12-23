@@ -33,8 +33,7 @@ test.describe('View sections', () => {
       workViewPage,
       testPrefix,
     }) => {
-      await page.goto('/#/project/INBOX_PROJECT/tasks');
-      await workViewPage.waitForTaskList();
+      await workViewPage.gotoInbox();
       const title = `${testPrefix}-Move`;
       await workViewPage.addTask(title);
       await createView(page, {
@@ -70,8 +69,7 @@ test.describe('View sections', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const first = `${testPrefix}-First`;
     const second = `${testPrefix}-Second`;
     await workViewPage.addTask(first);
@@ -123,8 +121,7 @@ test.describe('View sections', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     await workViewPage.addTask(`${testPrefix}-Task`);
 
     // "All" has no rules, so a row moved into "High" stays in "All" too.
@@ -181,8 +178,7 @@ test.describe('View sections', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     await workViewPage.addTask(`${testPrefix}-Existing`);
     await createView(page, {
       title: `${testPrefix}-Add here`,
@@ -253,8 +249,7 @@ test.describe('View sections', () => {
     await expect(rows.filter({ hasText: viewTitle })).toHaveCount(1);
 
     // It went to the Inbox (no project rule), not the project open before.
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     await expect(page.locator('task').filter({ hasText: viewTitle })).toHaveCount(1);
 
     // Off the view, the bar adds as before.
@@ -292,8 +287,7 @@ test.describe('View sections', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const first = `${testPrefix}-First`;
     const second = `${testPrefix}-Second`;
     await workViewPage.addTask(first);

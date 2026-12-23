@@ -13,6 +13,7 @@ import {
   LegacySyncFormatDetectedError,
   RemoteFileNotFoundAPIError,
   SplitSyncFormatDetectedError,
+  WebPageResponseSPError,
 } from '../../core/errors/sync-errors';
 
 type Provider = FileSyncProvider<SyncProviderId>;
@@ -45,8 +46,18 @@ export const EMPTY_FOLDER_SYNC_FORMAT: 'v2' | 'v3' = 'v2';
 export const discoverFileSyncFormat = async (
   provider: Provider,
 ): Promise<'v2' | 'v3' | 'empty'> => {
-  if (await fileExists(provider, FILE_BASED_SYNC_CONSTANTS.OPS_FILE)) return 'v3';
+  let pageError: WebPageResponseSPError | undefined;
+  try {
+    if (await fileExists(provider, FILE_BASED_SYNC_CONSTANTS.OPS_FILE)) return 'v3';
+  } catch (e) {
+    // A server may answer a missing file with a web page (#12691). An existing
+    // sync-data.json then decides: the v2 reader detects a v3 tombstone in it.
+    if (!(e instanceof WebPageResponseSPError)) throw e;
+    pageError = e;
+  }
   if (await fileExists(provider, FILE_BASED_SYNC_CONSTANTS.SYNC_FILE)) return 'v2';
+  // Without that file, sync-ops.json may still exist: never call the folder empty.
+  if (pageError) throw pageError;
   return 'empty';
 };
 

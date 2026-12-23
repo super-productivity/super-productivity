@@ -33,9 +33,9 @@ import {
   updateAllSimpleCounters,
   updateSimpleCounter,
   updateSimpleCounterOrder,
-  upsertSimpleCounter,
 } from './simple-counter.actions';
 import { PersistentActionMeta } from '../../../op-log/core/persistent-action.interface';
+import { applyClearedFields } from '../../../util/cleared-update-fields';
 
 export const SIMPLE_COUNTER_FEATURE_NAME = 'simpleCounter';
 
@@ -324,12 +324,16 @@ const _reducer = createReducer<SimpleCounterState>(
     adapter.addOne(simpleCounter, state),
   ),
 
-  on(updateSimpleCounter, (state, { simpleCounter }) =>
-    adapter.updateOne(simpleCounter, state),
-  ),
-
-  on(upsertSimpleCounter, (state, { simpleCounter }) =>
-    adapter.upsertOne(simpleCounter, state),
+  on(updateSimpleCounter, (state, { simpleCounter, clearedFields }) =>
+    // Restore keys that JSON serialization dropped from a replayed op's
+    // changes (`{ someField: undefined }`) — see issue #9776 / #12445.
+    adapter.updateOne(
+      {
+        ...simpleCounter,
+        changes: applyClearedFields(simpleCounter.changes, clearedFields),
+      },
+      state,
+    ),
   ),
 
   on(deleteSimpleCounter, (state, { id }) => adapter.removeOne(id, state)),

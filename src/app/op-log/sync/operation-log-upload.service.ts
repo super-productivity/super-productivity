@@ -40,7 +40,7 @@ import {
   UploadOptions,
 } from '../core/types/sync-results.types';
 import { isRetryableUploadError } from '@sp/sync-providers/http';
-import { getSyncErrorCode } from './sync-error-utils';
+import { getSyncErrorCode, isStorageQuotaError } from './sync-error-utils';
 import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import {
   ClientUpdateRequiredSPError,
@@ -313,17 +313,38 @@ export class OperationLogUploadService {
       // rollback, which would mark it synced without ever uploading it.
       let lastUploadedFullStateOpSeq: number | undefined;
       let droppedFullStateOnExists = false;
+      // BACKUP_IMPORT is an explicit restore and intentionally wipes remote
+      // history. SYNC_IMPORT only does so when explicitly requested. REPAIR
+      // must never wipe first: the server validates its base sequence so a
+      // concurrent remote edit is rejected instead of destroyed.
+      const isCleanSlateFullStateOp = (entry: OperationLogEntry): boolean | undefined =>
+        entry.op.opType === OpType.BackupImport
+          ? true
+          : entry.op.opType === OpType.SyncImport
+            ? entry.op.syncImportReason === 'FORCE_UPLOAD' || options?.isCleanSlate
+            : false;
+      // A clean-slate op replaces everything on the server with a state that
+      // already contains each full-state op appended before it. Sending those
+      // first let a refusal that is not about them (a full account) block the
+      // very upload that frees it, so they are skipped and marked synced with it.
+      const latestCleanSlateSeq = Math.max(
+        -1,
+        ...fullStateOps.filter(isCleanSlateFullStateOp).map((entry) => entry.seq),
+      );
+      const supersededFullStateSeqs = fullStateOps
+        .filter((entry) => entry.seq < latestCleanSlateSeq)
+        .map((entry) => entry.seq);
+      if (supersededFullStateSeqs.length > 0) {
+        OpLog.normal(
+          `OperationLogUploadService: ${supersededFullStateSeqs.length} pending full-state ` +
+            'op(s) superseded by a clean-slate op; uploading only the latter.',
+        );
+      }
       for (const entry of fullStateOps) {
-        // BACKUP_IMPORT is an explicit restore and intentionally wipes remote
-        // history. SYNC_IMPORT only does so when explicitly requested. REPAIR
-        // must never wipe first: the server validates its base sequence so a
-        // concurrent remote edit is rejected instead of destroyed.
-        const isCleanSlateForOp =
-          entry.op.opType === OpType.BackupImport
-            ? true
-            : entry.op.opType === OpType.SyncImport
-              ? entry.op.syncImportReason === 'FORCE_UPLOAD' || options?.isCleanSlate
-              : false;
+        if (entry.seq < latestCleanSlateSeq) {
+          continue;
+        }
+        const isCleanSlateForOp = isCleanSlateFullStateOp(entry);
         const result = await this._uploadFullStateOpAsSnapshot(
           syncProvider,
           entry,
@@ -331,7 +352,11 @@ export class OperationLogUploadService {
           isCleanSlateForOp,
         );
         if (result.accepted) {
-          await acknowledge([entry.seq]);
+          await acknowledge(
+            entry.seq === latestCleanSlateSeq
+              ? [...supersededFullStateSeqs, entry.seq]
+              : [entry.seq],
+          );
           uploadedCount++;
           if (result.serverSeq !== undefined) {
             await syncProvider.setLastServerSeq(result.serverSeq);
@@ -953,6 +978,13 @@ export class OperationLogUploadService {
       // so re-throw: the op stays pending and the error reaches the user.
       const isRetryable = isRetryableUploadError(err instanceof Error ? err : message);
       if (syncProvider.providerMode === 'fileSnapshotOps' && !isRetryable) {
+        throw err;
+      }
+
+      // A full account is not a verdict on this op either. As a rejection it
+      // let the sync end IN_SYNC with nothing uploaded; re-thrown, as on the
+      // regular-op path, the sync reports the error and the op stays pending.
+      if (isStorageQuotaError(err)) {
         throw err;
       }
 
