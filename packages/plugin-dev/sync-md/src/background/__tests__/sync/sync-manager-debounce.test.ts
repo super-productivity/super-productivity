@@ -333,6 +333,24 @@ describe('Sync Manager Debounce Behavior', () => {
   });
 
   describe('SP to MD sync behavior', () => {
+    it('should tell the user when the export fails', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      (spToMd as jest.Mock).mockRejectedValue(new Error('EACCES'));
+      initSyncManager(mockConfig);
+      await jest.advanceTimersByTimeAsync(0);
+      (PluginAPI.showSnack as jest.Mock).mockClear();
+      (fileWatcher.startFileWatcher as jest.Mock).mockClear();
+
+      mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE)!();
+      await jest.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+
+      expect(PluginAPI.showSnack).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'ERROR' }),
+      );
+      expect(fileWatcher.startFileWatcher).toHaveBeenCalledTimes(1);
+      consoleError.mockRestore();
+    });
+
     it('should use short debounce for SP to MD sync', async () => {
       initSyncManager(mockConfig);
       await jest.runAllTimersAsync();

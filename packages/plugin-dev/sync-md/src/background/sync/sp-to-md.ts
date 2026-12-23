@@ -49,24 +49,14 @@ export const spToMd = async (config: LocalUserCfg): Promise<void> => {
   // Convert project tasks to markdown
   const markdown = convertTasksToMarkdown(orderedTasks);
 
-  // Get existing header from file
-  let header = '';
-  try {
-    const existingContent = await readTasksFile(config.filePath);
-    if (existingContent) {
-      const parsed = parseMarkdownWithHeader(existingContent);
-      header = parsed.header || '';
-    }
-  } catch (error) {
-    // File doesn't exist yet, no header to preserve
-  }
-
-  // Combine header and tasks
-  let finalContent = markdown;
-  if (header) {
-    // Add newline between header and tasks if both exist
-    finalContent = header + (markdown ? '\n' + markdown : '');
-  }
+  // Keep the user's text around the task list. A failed read must abort the
+  // export: writing without that text would delete it. A missing file reads as null.
+  const existingContent = await readTasksFile(config.filePath);
+  const { header, footer } = parseMarkdownWithHeader(existingContent ?? '');
+  const content = [header, markdown, footer].filter(Boolean).join('\n');
+  const finalContent = /^[^\n]*\r\n/.test(existingContent ?? '')
+    ? content.replace(/\r?\n/g, '\r\n')
+    : content;
 
   // Write to file
   await writeTasksFile(config.filePath, finalContent);
@@ -176,7 +166,8 @@ export const convertTasksToMarkdown = (tasks: Task[]): string => {
 export const formatTask = (task: Task, indent: number = 0): string => {
   const indentStr = ' '.repeat(indent);
   const checkbox = task.isDone ? '[x]' : '[ ]';
-  const title = task.title;
+  // A second title line would be read back as text outside the task
+  const title = task.title.replace(/[\r\n]+/g, ' ');
   const id = task.id ? `<!--${task.id}--> ` : '';
 
   return `${indentStr}- ${checkbox} ${id}${title}`;

@@ -166,6 +166,10 @@ export const generateTaskOperations = (
     if (!t.parentId && t.id) validParentIds.add(t.id);
   });
 
+  // Rows without an ID that matched an existing task by title: temp ID -> task ID.
+  // Their subtasks must refer to that task, as the temp ID is never created.
+  const matchedTempIds = new Map<string, string>();
+
   // Helper function to get validated parent ID
   const getValidatedParentId = (mdTask: ParsedTask): string | null => {
     if (!mdTask.parentId) return null;
@@ -178,7 +182,7 @@ export const generateTaskOperations = (
       return null;
     }
 
-    return mdTask.parentId;
+    return matchedTempIds.get(mdTask.parentId) ?? mdTask.parentId;
   };
 
   // First pass: process MD tasks
@@ -254,6 +258,7 @@ export const generateTaskOperations = (
       const spTask = spByTitle.get(mdTask.title);
       if (spTask && !processedSpIds.has(spTask.id!)) {
         processedSpIds.add(spTask.id!);
+        matchedTempIds.set(`temp_${mdTask.line}`, spTask.id!);
         console.log(`[sync-md] Matched task by title: "${mdTask.title}" -> ${spTask.id}`);
 
         // Update existing task

@@ -20,9 +20,44 @@ export interface TaskParseResult {
   unparsedRows: ParsedTask[];
   errors: string[];
   header?: string;
+  footer?: string;
 }
 
 const TASK_LINE = /^(\s*)- \[([ xX])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/;
+// A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
+const UNPARSED_ROW = /^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--\s*([^\s>]+)\s*-->/;
+
+/**
+ * Index of the first line below the task list, including the blank lines before it.
+ * The app always indents the notes it writes, so unindented text after the last
+ * task row is the user's own and must not become task notes.
+ */
+const findFooterStart = (lines: string[]): number => {
+  let lastTaskRow = lines.length - 1;
+  while (
+    lastTaskRow >= 0 &&
+    // An empty checkbox is never imported, so it doesn't extend the task list
+    !lines[lastTaskRow].match(TASK_LINE)?.[4].trim() &&
+    !UNPARSED_ROW.test(lines[lastTaskRow])
+  ) {
+    lastTaskRow--;
+  }
+  if (lastTaskRow < 0) {
+    return lines.length;
+  }
+  let start = lines.findIndex((line, i) => i > lastTaskRow && /^\S/.test(line));
+  if (start < 0) {
+    return lines.length;
+  }
+  while (!lines[start - 1].trim()) {
+    start--;
+  }
+  return start;
+};
+
+/** Remove up to `size` leading whitespace characters, never any text. */
+const removeIndent = (line: string, size: number): string =>
+  line.slice(Math.min(size, line.search(/\S|$/)));
 
 /**
  * Detect the base indentation size used in the markdown
@@ -67,8 +102,8 @@ export const parseMarkdown = (content: string): ParsedTask[] => {
 };
 
 /**
- * Parse markdown content and return header content
- * Returns everything before the first task
+ * Parse markdown content and return the text around the task list
+ * (header: before the first task, footer: unindented text after the last one)
  */
 export const parseMarkdownWithHeader = (
   content: string,
@@ -85,7 +120,11 @@ export const parseMarkdownWithErrors = (
   content: string,
   knownTaskParents?: ReadonlyMap<string, string | null>,
 ): TaskParseResult => {
-  const lines = content.split('\n');
+  const allLines = content.split(/\r?\n/);
+  const footerStart = findFooterStart(allLines);
+  const lines = allLines.slice(0, footerStart);
+  const footer =
+    footerStart < allLines.length ? allLines.slice(footerStart).join('\n') : undefined;
   const tasks: ParsedTask[] = [];
   const unparsedRows: ParsedTask[] = [];
   const errors: string[] = [];
@@ -171,10 +210,7 @@ export const parseMarkdownWithErrors = (
 
     // Match task line: - [ ], - [x] or - [X] (GFM) with optional ID comment at the beginning
     const taskMatch = line.match(TASK_LINE);
-    // A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
-    const unparsedMatch = taskMatch
-      ? null
-      : line.match(/^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--\s*([^\s>]+)\s*-->/);
+    const unparsedMatch = taskMatch ? null : line.match(UNPARSED_ROW);
     const isBlankTitle = taskMatch && !taskMatch[4].trim();
     const unparsedWhitespace = isBlankTitle ? taskMatch[1] : unparsedMatch?.[1];
     const unparsedIndent = unparsedWhitespace?.length ?? 0;
@@ -203,8 +239,9 @@ export const parseMarkdownWithErrors = (
     const isUnparsedRow = !!unparsedId && unparsedDepth <= 1 && !isNoteCandidate;
 
     if ((taskMatch && !isNoteCandidate) || isUnparsedRow) {
-      // Mark the first task line if not already marked
-      if (firstTaskLineIndex === -1) {
+      // Mark the first task line if not already marked. An empty checkbox is never
+      // imported, so above the first task it is part of the user's header.
+      if (firstTaskLineIndex === -1 && (!isBlankTitle || unparsedId)) {
         firstTaskLineIndex = i;
         // Extract header content (everything before the first task)
         if (i > 0) {
@@ -308,8 +345,7 @@ export const parseMarkdownWithErrors = (
           const baseIndent = currentTask.isSubtask
             ? currentTask.indent + indentSize
             : indentSize * 2;
-          const noteLine =
-            line.length > baseIndent ? line.substring(baseIndent) : line.trim();
+          const noteLine = removeIndent(line, baseIndent);
           if (!tasks[currentTaskIndex].notes) {
             tasks[currentTaskIndex].notes = '';
           }
@@ -343,8 +379,7 @@ export const parseMarkdownWithErrors = (
       const baseIndent = currentTask.isSubtask
         ? currentTask.indent + indentSize
         : indentSize;
-      const noteLine =
-        line.length > baseIndent ? line.substring(baseIndent) : line.trim();
+      const noteLine = removeIndent(line, baseIndent);
 
       if (!tasks[currentTaskIndex].notes) {
         tasks[currentTaskIndex].notes = '';
@@ -356,10 +391,10 @@ export const parseMarkdownWithErrors = (
 
   // If no tasks were found, the entire content is considered header
   if (firstTaskLineIndex === -1 && lines.length > 0) {
-    header = content;
+    header = lines.join('\n');
   }
 
-  return { tasks, unparsedRows, errors, header };
+  return { tasks, unparsedRows, errors, header, footer };
 };
 
 /**
