@@ -797,6 +797,7 @@ END:VCALENDAR
   const read = (data: string) =>
     mod.mapTodo({ url: `${ORIGIN}${CAL}export.ics`, etag: '"e"', data });
 
+  // Documents current behavior for completed occurrences; update when #12230 is resolved.
   it('keeps the Thunderbird master open when one occurrence is complete', () => {
     const [, master, override] = thunderbird.split('BEGIN:VTODO');
     expect(master).toContain('UID:tb-daily\r\n');
