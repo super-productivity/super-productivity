@@ -115,21 +115,22 @@ test('holding Alt moves and resizes a task in 5-minute steps', async ({
   await page.keyboard.up('Alt');
   await expect(event).toHaveCSS('grid-row-start', String(rowOfMinute(at(10, 25))));
 
-  // Resize: 22 minutes down puts the end at 11:47, which Alt snaps to 11:45.
+  // Resize: 15 minutes down puts the end at 11:40, which Alt keeps; without it
+  // the end would snap to 11:45.
   await event.hover();
   const handle = event.locator('.resize-handle');
   const { x: handleX, y: handleY } = centerOf((await handle.boundingBox())!);
   await page.mouse.move(handleX, handleY);
   await page.mouse.down();
   await page.keyboard.down('Alt');
-  const resizeBy = perMinute * 22;
+  const resizeBy = perMinute * 15;
   await page.mouse.move(handleX, handleY + resizeBy, { steps: 10 });
   const badge = event.locator('.time-tab');
-  await expect(badge).toContainText('11:45');
-  await expect(badge).toContainText('(1h 20m)');
+  await expect(badge).toContainText('11:40');
+  await expect(badge).toContainText('(1h 15m)');
   await page.mouse.up();
   await page.keyboard.up('Alt');
 
   await expect(event).toHaveCSS('grid-row-start', String(rowOfMinute(at(10, 25))));
-  await expect(event).toHaveCSS('grid-row-end', 'span 16');
+  await expect(event).toHaveCSS('grid-row-end', 'span 15');
 });
