@@ -209,14 +209,21 @@ export class TimeBlockSyncEffects {
   );
 
   /**
-   * When a single task is deleted, delete its time-block event.
+   * When a single task is deleted, delete its time-block event and those of the
+   * subtasks deleted with it.
    */
   deleteOnTaskDelete$: Observable<unknown> = createEffect(
     () =>
       this._actions$.pipe(
         ofType(TaskSharedActions.deleteTask),
-        filter(({ task }) => !!task.dueWithTime || !!task.dueDay),
-        concatMap(({ task }) => this._queueDeleteTimeBlock$(task.id, !task.dueWithTime)),
+        mergeMap(({ task }) => {
+          // Deleting a subtask by keyboard passes its raw entity without subTasks (#9280)
+          const tasks = [task, ...(task.subTasks ?? [])];
+          return this._queueDeleteTimeBlocks$(
+            tasks.filter((t) => t.dueWithTime).map((t) => t.id),
+            tasks.filter((t) => !t.dueWithTime && t.dueDay).map((t) => t.id),
+          );
+        }),
       ),
     { dispatch: false },
   );
@@ -510,15 +517,14 @@ export class TimeBlockSyncEffects {
     );
   }
 
-  /** `isDayOnly`: the task had a day but no time, so it only has an all-day block. */
-  private _queueDeleteTimeBlock$(taskId: string, isDayOnly = false): Observable<unknown> {
+  private _queueDeleteTimeBlock$(taskId: string): Observable<unknown> {
     return this._withTimeBlockContext$((ctx) => {
-      if (isDayOnly && !this._isAllDayEnabled(ctx)) return EMPTY;
       void this._queueTimeBlockOperation(taskId, { type: 'delete', ctx });
       return EMPTY;
     });
   }
 
+  /** `dayOnlyTaskIds`: tasks with a day but no time, so they only have an all-day block. */
   private _queueDeleteTimeBlocks$(
     taskIds: string[],
     dayOnlyTaskIds: string[] = [],
