@@ -183,6 +183,52 @@ describe('DialogScheduleTaskComponent', () => {
     expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
   });
 
+  it('shows a task-specific undo banner after scheduling a day', async () => {
+    const task = component.data.task!;
+    const selectedDate = new Date(2030, 5, 20);
+    component.selectedDate = selectedDate;
+    const dispatch = spyOn(store, 'dispatch');
+
+    await component.submit();
+
+    expect(dispatch).toHaveBeenCalledWith(
+      PlannerActions.planTaskForDay({
+        task,
+        day: getDbDateStr(selectedDate),
+        isShowSnack: false,
+      }),
+    );
+    expect(snackServiceSpy.open).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        msg: T.F.PLANNER.S.TASK_SCHEDULED_FOR,
+        translateParams: jasmine.objectContaining({ taskTitle: task.title }),
+        actionStr: T.G.UNDO,
+      }),
+    );
+
+    const snack = snackServiceSpy.open.calls.mostRecent().args[0] as SnackParams;
+    snack.actionFn!();
+    expect(dispatch).toHaveBeenCalledWith(
+      TaskSharedActions.unscheduleTask({ id: task.id, isSkipToast: true }),
+    );
+  });
+
+  it('restores the previous day when undoing a reschedule', async () => {
+    const task = { ...component.data.task!, dueDay: '2030-06-18' } as TaskCopy;
+    component.data = { ...component.data, task };
+    component.task = task;
+    component.selectedDate = new Date(2030, 5, 20);
+    const dispatch = spyOn(store, 'dispatch');
+
+    await component.submit();
+
+    const snack = snackServiceSpy.open.calls.mostRecent().args[0] as SnackParams;
+    snack.actionFn!();
+    expect(dispatch).toHaveBeenCalledWith(
+      PlannerActions.planTaskForDay({ task, day: '2030-06-18' }),
+    );
+  });
+
   it('lets past days be picked (#12434)', () => {
     const past = new Date();
     past.setMonth(past.getMonth() - 1, 1);
@@ -497,7 +543,7 @@ describe('DialogScheduleTaskComponent', () => {
         PlannerActions.planTaskForDay({
           task: mockTask,
           day: getDbDateStr(today),
-          isShowSnack: true,
+          isShowSnack: false,
         }),
       );
       expect(dialogRefSpy.close).toHaveBeenCalledWith(true);

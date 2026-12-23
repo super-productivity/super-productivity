@@ -121,6 +121,7 @@ import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/pl
 import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace-api.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 import { ProjectTitlePipe } from '../../../../ui/pipes/project-title.pipe';
+import { truncate } from '../../../../util/truncate';
 
 // At most three short names fit before the "all tags" arrow at the menu's
 // width; with longer names fewer show (see `.tag-chips`). The touch menu runs
@@ -809,24 +810,33 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this._taskService.update(this.task.id, getWontDoChanges(Date.now()));
   }
 
-  addToMyDay(): void {
+  addToMyDay(isShowSnack = true): void {
     this._store.dispatch(
       TaskSharedActions.planTasksForToday({
         taskIds: [this.task.id],
         today: this._dateService.todayStr(),
         startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
         parentTaskMap: { [this.task.id]: this.task.parentId },
-        isShowSnack: true,
+        isShowSnack,
       }),
     );
   }
 
   unschedule(): void {
+    const task = this.task;
     this._store.dispatch(
       TaskSharedActions.unscheduleTask({
-        id: this.task.id,
+        id: task.id,
+        isSkipToast: true,
       }),
     );
+    this._snackService.open({
+      type: 'SUCCESS',
+      msg: T.F.PLANNER.S.REMOVED_PLAN_DATE,
+      translateParams: { taskTitle: truncate(task.title) },
+      actionStr: T.G.UNDO,
+      actionFn: () => this._restorePlanDate(task),
+    });
   }
 
   convertToMainTask(): void {
@@ -970,6 +980,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
 
     const newDayDate = new Date(selectedDate);
     const newDay = getDbDateStr(newDayDate);
+    const task = this.task;
 
     // If task is already scheduled for today with time and we're planning for today,
     // just add to my day (which clears the reminder) instead of rescheduling
@@ -978,7 +989,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       this._dateService.isToday(this.task.dueWithTime) &&
       newDay === this._dateService.todayStr()
     ) {
-      this.addToMyDay();
+      this.addToMyDay(false);
+      this._showScheduleUndo(task, newDay);
       return;
     }
 
@@ -997,7 +1009,6 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       });
       return;
     } else if (this.task.dueWithTime) {
-      const task = this.task;
       const newDate = combineDateAndTime(
         newDayDate,
         new Date(this.task.dueWithTime),
@@ -1010,27 +1021,62 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
           DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
         false,
       );
+      this._showScheduleUndo(task, newDay, newDate.getTime());
     } else {
       if (newDay === this._dateService.todayStr()) {
-        this.addToMyDay();
+        this.addToMyDay(false);
       } else {
         this._store.dispatch(
           PlannerActions.planTaskForDay({
-            task: this.task,
+            task,
             day: newDay,
-            isShowSnack: true,
+            isShowSnack: false,
           }),
         );
       }
+      this._showScheduleUndo(task, newDay);
+    }
+  }
+
+  private _showScheduleUndo(task: Task, day: string, dueWithTime?: number): void {
+    const formattedDate =
+      dueWithTime === undefined && day === this._dateService.todayStr()
+        ? this._translateService.instant(T.G.TODAY_TAG_TITLE)
+        : (this._datePipe.transform(
+            dueWithTime ?? day,
+            dueWithTime === undefined ? 'shortDate' : 'short',
+          ) as string);
+    this._snackService.open({
+      type: 'SUCCESS',
+      msg: T.F.PLANNER.S.TASK_SCHEDULED_FOR,
+      ico: 'today',
+      translateParams: { taskTitle: truncate(task.title), date: formattedDate },
+      actionStr: T.G.UNDO,
+      actionFn: () => this._restorePlanDate(task),
+    });
+  }
+
+  private _restorePlanDate(task: Task): void {
+    if (task.dueWithTime) {
+      this._store.dispatch(
+        TaskSharedActions.reScheduleTaskWithTime({
+          task,
+          dueWithTime: task.dueWithTime,
+          remindAt: task.remindAt,
+          isMoveToBacklog: false,
+        }),
+      );
+    } else if (task.dueDay) {
+      this._store.dispatch(PlannerActions.planTaskForDay({ task, day: task.dueDay }));
+    } else {
+      this._store.dispatch(
+        TaskSharedActions.unscheduleTask({ id: task.id, isSkipToast: true }),
+      );
     }
   }
 
   unscheduleTask(): void {
-    this._store.dispatch(
-      TaskSharedActions.unscheduleTask({
-        id: this.task.id,
-      }),
-    );
+    this.unschedule();
   }
 
   protected readonly ICAL_TYPE = ICAL_TYPE;

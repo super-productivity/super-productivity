@@ -466,9 +466,9 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
 
   private _restorePlanDate(
     task: Task,
-    dueDay?: string | null,
-    dueWithTime?: number | null,
-    remindAt?: number | null,
+    dueDay: string | null | undefined = task.dueDay,
+    dueWithTime: number | null | undefined = task.dueWithTime,
+    remindAt: number | null | undefined = task.remindAt,
   ): void {
     if (dueWithTime) {
       this._store.dispatch(
@@ -486,7 +486,29 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
           day: dueDay,
         }),
       );
+    } else {
+      this._store.dispatch(
+        TaskSharedActions.unscheduleTask({ id: task.id, isSkipToast: true }),
+      );
     }
+  }
+
+  private _showScheduleUndo(task: Task, day: string, dueWithTime?: number): void {
+    const formattedDate =
+      dueWithTime === undefined && day === this._dateService.todayStr()
+        ? this._translateService.instant(T.G.TODAY_TAG_TITLE)
+        : (this._datePipe.transform(
+            dueWithTime ?? day,
+            dueWithTime === undefined ? 'shortDate' : 'short',
+          ) as string);
+    this._snackService.open({
+      type: 'SUCCESS',
+      msg: T.F.PLANNER.S.TASK_SCHEDULED_FOR,
+      ico: 'today',
+      translateParams: { taskTitle: truncate(task.title), date: formattedDate },
+      actionStr: T.G.UNDO,
+      actionFn: () => this._restorePlanDate(task),
+    });
   }
 
   async submit(): Promise<void> {
@@ -511,6 +533,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
 
     const newDayDate = new Date(this.selectedDate);
     const newDay = getDbDateStr(newDayDate);
+    const taskBefore = this._liveTask() ?? this.data.task;
 
     this._handleReminderRemoval();
 
@@ -518,9 +541,11 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
     // day-only planning rather than crashing in _scheduleWithTime (#7802).
     const normalizedTime = this._normalizedTime();
     const hasValidTime = !!normalizedTime && isValidSplitTime(normalizedTime);
+    let isScheduled = false;
 
     if (hasValidTime) {
       this._scheduleWithTime();
+      isScheduled = !!taskBefore && !!this.plannedTimestamp();
     } else if (
       this.data.task &&
       this.data.task.dueDay === newDay &&
@@ -539,6 +564,21 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       });
     } else {
       await this._planForDay(newDay);
+      isScheduled = !!taskBefore;
+    }
+
+    if (isScheduled && taskBefore) {
+      const plannedTimestamp = hasValidTime ? this.plannedTimestamp() : null;
+      this._showScheduleUndo(taskBefore, newDay, plannedTimestamp ?? undefined);
+      // The repeat offer must be the last snackbar request: SnackService
+      // debounces rendering, so a later schedule-undo snack would replace it.
+      if (plannedTimestamp) {
+        this._repeatSeriesOffer.offerTimeChange(
+          this._liveTask() ?? taskBefore,
+          plannedTimestamp,
+          this.selectedReminderCfgId,
+        );
+      }
     }
 
     this.close(true);
@@ -576,12 +616,6 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       this.selectedReminderCfgId,
       false,
     );
-    // after scheduling, so this offer replaces the "scheduled" snack
-    this._repeatSeriesOffer.offerTimeChange(
-      this._liveTask() ?? task,
-      plannedTimestamp,
-      this.selectedReminderCfgId,
-    );
     // TODO if we want this, we should add it as an effect
     // const isTodayI = isToday(newDate);
     // if (isTodayI) {
@@ -599,7 +633,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       PlannerActions.planTaskForDay({
         task: this.data.task,
         day: newDay,
-        isShowSnack: true,
+        isShowSnack: false,
       }),
     );
   }

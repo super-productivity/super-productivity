@@ -899,7 +899,8 @@
       "S": {
         "REMOVED_PLAN_DATE": "Removed plan date for task \"{{taskTitle}}\"",
         "TASK_ALREADY_PLANNED": "Task is already planned for {{date}}",
-        "TASK_PLANNED_FOR": "Task planned for <strong>{{date}}</strong>{{extra}}"
+        "TASK_PLANNED_FOR": "Task planned for <strong>{{date}}</strong>{{extra}}",
+        "TASK_SCHEDULED_FOR": "Scheduled task \"{{taskTitle}}\" for {{date}}"
       }
     },
     "POMODORO": {
