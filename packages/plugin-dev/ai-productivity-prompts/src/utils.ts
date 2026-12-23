@@ -63,13 +63,51 @@ export const copyToClipboard = async (text: string): Promise<boolean> => {
   }
 };
 
-/**
- * Creates a ChatGPT URL with encoded prompt
- */
-export const createChatGPTUrl = (prompt: string): string => {
-  const cleanPrompt = prompt.replace(/\./g, ' ').replace(/-/g, ' ');
-  const encodedPrompt = encodeURI(cleanPrompt);
-  return `https://chat.openai.com/?q=${encodedPrompt}`;
+export const AI_PROVIDERS = [
+  {
+    id: 'chatgpt',
+    label: 'ChatGPT',
+    url: 'https://chatgpt.com/',
+    queryParam: 'q',
+  },
+  {
+    id: 'claude',
+    label: 'Claude',
+    url: 'https://claude.ai/new',
+    queryParam: 'q',
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini',
+    url: 'https://gemini.google.com/app',
+  },
+  {
+    id: 'perplexity',
+    label: 'Perplexity',
+    url: 'https://www.perplexity.ai/search',
+    queryParam: 'q',
+  },
+  {
+    id: 'mistral',
+    label: 'Mistral (Le Chat)',
+    url: 'https://chat.mistral.ai/chat',
+    queryParam: 'q',
+  },
+] as const;
+
+export type AIProviderId = (typeof AI_PROVIDERS)[number]['id'];
+
+export const createAIProviderUrl = (providerId: AIProviderId, prompt: string): string => {
+  const provider = AI_PROVIDERS.find((candidate) => candidate.id === providerId);
+  if (!provider) {
+    throw new Error(`Unknown AI provider: ${providerId}`);
+  }
+
+  const url = new URL(provider.url);
+  if ('queryParam' in provider) {
+    url.searchParams.set(provider.queryParam, prompt);
+  }
+  return url.toString();
 };
 
 /**

@@ -8,6 +8,7 @@
     "dev:watch": "node scripts/watch-and-build.js",
     "build": "vite build && node scripts/inline-assets.js",
     "preview": "vite preview",
+    "test": "node --test tests/ai-provider-url.test.mjs",
     "typecheck": "tsc --noEmit",
     "deploy": "npm run build",
     "clean": "rm -rf dist node_modules *.zip",
