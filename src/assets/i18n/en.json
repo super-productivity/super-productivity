@@ -559,6 +559,7 @@
         "BOTH": "Both (bidirectional)",
         "DEADLINE_DAY": "Deadline Day",
         "DEADLINE_WITH_TIME": "Deadline Date/Time",
+        "DIRECT_EDIT_PUSH_DESCRIPTION": "Pushing sends only dates you set or remove yourself. It leaves out repeating todos, the schedule of repeating tasks, Planner and board moves, and \"Add to Today\".",
         "DUE_DAY": "Due Day",
         "DUE_WITH_TIME": "Due Date/Time",
         "NOTES": "Notes / Description sync direction",

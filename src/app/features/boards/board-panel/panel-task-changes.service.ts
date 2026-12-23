@@ -74,7 +74,11 @@ export class PanelTaskChangesService {
     }
     if (changes.isUnschedule) {
       this._store.dispatch(
-        TaskSharedActions.unscheduleTask({ id: task.id, isSkipToast: true }),
+        TaskSharedActions.unscheduleTask({
+          id: task.id,
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
     }
   }
@@ -111,6 +115,7 @@ export class PanelTaskChangesService {
         .scheduleFor(
           { date: dateStrToUtcDate(day), time: null, remindOption: null },
           tasks,
+          true,
         );
     }
     for (const [task, changes] of deadlineChanges) {
@@ -120,9 +125,14 @@ export class PanelTaskChangesService {
               taskId: task.id,
               deadlineDay: changes.deadlineDay,
               isSkipSnack: true,
+              isIndirectDateChange: true,
               ...getDeadlineAutoPlanFields(this._dateService, changes.deadlineDay),
             })
-          : TaskSharedActions.removeDeadline({ taskId: task.id, isSkipSnack: true }),
+          : TaskSharedActions.removeDeadline({
+              taskId: task.id,
+              isSkipSnack: true,
+              isIndirectDateChange: true,
+            }),
       );
     }
   }

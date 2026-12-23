@@ -348,6 +348,7 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
           ...(task.deadlineDay ? { deadlineDay: task.deadlineDay } : {}),
           ...(task.deadlineWithTime ? { deadlineWithTime: task.deadlineWithTime } : {}),
           deadlineRemindAt: newRemindAt,
+          isIndirectDateChange: true,
         }),
       );
     } else {
@@ -357,6 +358,7 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
           dueWithTime: task.dueWithTime || newRemindAt,
           remindAt: newRemindAt,
           isMoveToBacklog: false,
+          isIndirectDateChange: true,
         }),
       );
     }
