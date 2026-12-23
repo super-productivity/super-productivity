@@ -176,6 +176,14 @@ describe('isExternalUrlSchemeAllowed', () => {
       ].forEach((p) => expect(isPathSafeToOpen(p)).toBe(true));
     });
 
+    it('allows remote and in-app image sources, which the renderer gates with it', () => {
+      [
+        'https://example.com/a.png',
+        'data:image/png;base64,AA',
+        'indexeddb://clipboard-images/a',
+      ].forEach((p) => expect(isPathSafeToOpen(p)).toBe(true));
+    });
+
     it('blocks UNC paths AND remote file:// URLs (NTLM leak via shell.openPath)', () => {
       [
         '\\\\host\\share',

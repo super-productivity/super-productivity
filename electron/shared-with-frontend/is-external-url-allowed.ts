@@ -168,12 +168,34 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
   return true;
 };
 
+// The optional quote keeps paths from Explorer's "Copy as path" working as before.
+const DRIVE_PATH_RE = /^"?[a-z]:/i;
+const COLON_BEFORE_FIRST_SLASH_RE = /^[^/\\]*:/;
+/**
+ * True for a value the OS may read as a URL (`ms-msdt:…`) instead of a path.
+ * `shell.openPath` does not check for a scheme, so the OS (ShellExecuteEx on
+ * Windows, xdg-open on Linux) can start the registered protocol handler,
+ * bypassing ALLOWED_EXTERNAL_URL_SCHEMES. See GHSA-hr87-735w-hfq3.
+ *
+ * Any colon before the first slash counts, not only a well-formed scheme:
+ * leading quotes and embedded control characters may be dropped by the OS.
+ * Only a relative filename with a colon (`ab:c.txt`) is a false positive;
+ * `./ab:c.txt` and `/dir/ab:c.txt` are not affected.
+ */
+export const isUrlShaped = (value: string): boolean => {
+  const trimmed = value.trim();
+  return !DRIVE_PATH_RE.test(trimmed) && COLON_BEFORE_FIRST_SLASH_RE.test(trimmed);
+};
+
 /**
  * Returns true if a value is safe to hand to `shell.openPath` (which opens a
  * filesystem path, not a URL). Rejects UNC paths AND `file:`-scheme values with
  * a remote authority — `shell.openPath('file://host/share')` resolves to
  * `\\host\share` on Windows, the same NTLM-leak `isUncPath` blocks for the raw
  * form. Plain local paths (`/home/x`, `C:\x`, `./rel`) are allowed.
+ * Other schemes also pass, because the renderer uses this for image sources
+ * (`https:`, `data:`, `indexeddb:`); an openPath sink must check
+ * {@link isUrlShaped} as well.
  * See GHSA-hr87-735w-hfq3.
  */
 export const isPathSafeToOpen = (path: unknown): boolean => {
