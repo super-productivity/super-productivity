@@ -263,6 +263,87 @@ describe('conflict-field-patch.util', () => {
       expect(isFieldPatchEligible(sides([opaque], remote))).toBeFalse();
     });
 
+    describe('a title shortcut (applyShortSyntax)', () => {
+      const typed = (props: Record<string, unknown>): Operation =>
+        op({
+          id: 'typed',
+          timestamp: 2000,
+          actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+          payload: {
+            actionPayload: {
+              // the whole pre-edit task, never read as written fields
+              task: { id: 'task-1', title: 'Old @tomorrow', isDone: false, timeSpent: 0 },
+              ...props,
+            },
+            entityChanges: [],
+          },
+        });
+      const done = edit({ isDone: true }, { id: 'done', timestamp: 1000 });
+
+      it('keeps a done state from the other device beside a typed day', () => {
+        const local = [
+          typed({ taskChanges: { title: 'Old' }, schedulingInfo: { day: '2026-12-23' } }),
+        ];
+        expect(isFieldPatchEligible(sides(local, [done]))).toBeTrue();
+        expect(localWinningFieldGroups(sides(local, [done]))).toEqual([
+          {
+            timestamp: 2000,
+            changes: { title: 'Old', dueDay: '2026-12-23', dueWithTime: undefined },
+          },
+        ]);
+        const [group] = localWinningFieldGroups(sides([done], local));
+        expect(group.changes['isDone']).toBe(true);
+        expect('title' in group.changes).toBeFalse();
+      });
+
+      it('reads a typed time, project, tag and estimate as the fields they write', () => {
+        const local = [
+          typed({
+            taskChanges: { tagIds: ['t1'], timeEstimate: 5, notes: undefined },
+            targetProjectId: 'P-new',
+            schedulingInfo: { dueWithTime: 9000, remindAt: 8000 },
+          }),
+        ];
+        expect(localWinningFieldGroups(sides(local, [done]))).toEqual([
+          {
+            timestamp: 2000,
+            changes: {
+              tagIds: ['t1'],
+              timeEstimate: 5,
+              projectId: 'P-new',
+              dueWithTime: 9000,
+              dueDay: undefined,
+              remindAt: 8000,
+            },
+          },
+        ]);
+      });
+
+      it('carries the reminder a typed deadline clears', () => {
+        const local = [
+          typed({ taskChanges: { deadlineDay: '2026-12-25', deadlineWithTime: null } }),
+        ];
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect(group.changes).toEqual({
+          deadlineDay: '2026-12-25',
+          deadlineWithTime: null,
+          deadlineRemindAt: undefined,
+        });
+        expect('deadlineRemindAt' in group.changes).toBeTrue();
+      });
+
+      it('stays opaque where the payload does not name every written field', () => {
+        for (const props of [
+          { taskChanges: { timeSpentOnDay: { ['2026-12-22']: 5 } } },
+          { taskChanges: { deadlineDay: '2026-12-22' }, autoPlanToday: '2026-12-22' },
+          { taskChanges: {} },
+          { task: { id: 'task-2' }, taskChanges: { title: 'x' } },
+        ]) {
+          expect(isFieldPatchEligible(sides([typed(props)], [done]))).toBeFalse();
+        }
+      });
+    });
+
     describe('a project move (#11685)', () => {
       // Its payload is the full PRE-move task plus the target project.
       const move = (target: string, over: Partial<Operation> = {}): Operation =>

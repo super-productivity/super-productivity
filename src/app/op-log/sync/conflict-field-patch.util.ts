@@ -34,6 +34,7 @@ import {
   isAdditiveTimeOp,
   isDisjointMergeEligible,
   projectMoveTarget,
+  shortSyntaxWrites,
   isOpaqueChangeOp,
   isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
@@ -82,7 +83,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  *
  * A single-task `moveToOtherProject` counts as changes-shaped: it is read as
  * the one field it writes, `{ projectId: target }` (`projectMoveTarget`), never
- * as its pre-move task (#11685).
+ * as its pre-move task (#11685). `applyShortSyntax` counts too: it is read as
+ * the fields it writes (`shortSyntaxWrites`).
  */
 const isChangesShapedOp = (
   op: Operation,
@@ -90,6 +92,7 @@ const isChangesShapedOp = (
   entityId: string,
 ): boolean => {
   if (projectMoveTarget(op, entityId) !== undefined) return true;
+  if (shortSyntaxWrites(op, entityId) !== undefined) return true;
   const entity = extractActionPayload(op.payload)?.[payloadKey];
   return isRecord(entity) && entity['id'] === entityId && isRecord(entity['changes']);
 };

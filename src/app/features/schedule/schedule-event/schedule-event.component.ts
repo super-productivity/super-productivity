@@ -576,7 +576,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (!t) return;
 
     this._matDialog.open(DialogTimeEstimateComponent, {
-      data: { task: t, isFocusEstimateOnMousePrimaryDevice: true },
+      data: { task: t },
     });
   }
 

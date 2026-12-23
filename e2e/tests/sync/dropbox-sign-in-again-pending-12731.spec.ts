@@ -42,8 +42,15 @@ const createClient = async (
 
 const enterAuthCode = async (page: Page, account: string): Promise<void> => {
   const dialog = page.locator('dialog-get-and-enter-auth-code');
-  await dialog.locator('input').fill(account);
-  await dialog.locator('button[mat-flat-button]').click();
+  const saveBtn = dialog.locator('button[mat-flat-button]');
+  // A fill right after the dialog opens can land before ngModel is connected. The
+  // code then never reaches the model and Save stays disabled, so fill again.
+  await expect(async () => {
+    await dialog.locator('input').fill('');
+    await dialog.locator('input').fill(account);
+    await expect(saveBtn).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  await saveBtn.click();
   await expect(dialog).toBeHidden();
 };
 

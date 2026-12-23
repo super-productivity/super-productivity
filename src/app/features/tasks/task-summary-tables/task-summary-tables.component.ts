@@ -23,6 +23,7 @@ import {
   ProjectWithTasks,
 } from './map-to-project-with-tasks.util';
 import { DateService } from 'src/app/core/date/date.service';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
 import { MatIcon } from '@angular/material/icon';
 import { TaskSummaryTableComponent } from '../task-summary-table/task-summary-table.component';
@@ -160,9 +161,10 @@ export class TaskSummaryTablesComponent {
   ): ProjectWithTasks {
     let yesterdayStr: string | undefined;
     if (this.isShowYesterday() && this.isForToday()) {
-      const t = new Date();
-      t.setDate(t.getDate() - 1);
-      yesterdayStr = this._dateService.todayStr(t);
+      // Counted back from the summary's day, which can differ from the calendar day.
+      const yesterday = parseDbDateStr(this.dayStr());
+      yesterday.setDate(yesterday.getDate() - 1);
+      yesterdayStr = getDbDateStr(yesterday);
     }
 
     return mapToProjectWithTasks(project, this.flatTasks(), this.dayStr(), yesterdayStr);

@@ -27,6 +27,7 @@ import {
 } from '@sp/sync-core';
 import { getOpEntityIds, isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import { applyClearedFields } from '../../util/cleared-update-fields';
+import type { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 
 /** Metadata timestamps excluded from real-field overlap checks. */
 export const NOISE_FIELDS: ReadonlySet<string> = new Set<string>([
@@ -94,6 +95,80 @@ export const projectMoveTarget = (
     : undefined;
 };
 
+/**
+ * The task fields an `applyShortSyntax` op writes on task `entityId`, else
+ * undefined. Its payload is the PRE-edit task plus the change, spread over
+ * `taskChanges`, `targetProjectId` and `schedulingInfo`, so it is neither
+ * `{ id, changes }` nor a flat entity. Left opaque, typing `@tomorrow`, `#tag`
+ * or `2h` into a title took whole-entity LWW against any concurrent edit: the
+ * other device's done state or tracked time was lost, or stayed there only.
+ *
+ * It stays opaque where the payload does not name every field written:
+ * - typed time spent merges into the stored days and updates the parent;
+ * - a deadline for today may also plan the task (`autoPlanToday`), depending
+ *   on state.
+ *
+ * Undefined values in `taskChanges` are left out, as JSON drops them on the
+ * wire: both devices have to read the same fields. The clears below follow from
+ * the action itself (`handlePlanForDay`, `handleScheduleWithTime` and the
+ * deadline reducer).
+ */
+export const shortSyntaxWrites = (
+  op: Operation,
+  entityId: string,
+): Record<string, unknown> | undefined => {
+  if (
+    op.actionType !== ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX ||
+    op.opType !== OpType.Update ||
+    isMultiEntityOperation(op)
+  ) {
+    return undefined;
+  }
+  const { task, taskChanges, targetProjectId, schedulingInfo, autoPlanToday } =
+    (extractActionPayload(op.payload) ?? {}) as Partial<
+      ReturnType<typeof TaskSharedActions.applyShortSyntax>
+    >;
+  if (
+    task?.id !== entityId ||
+    !taskChanges ||
+    taskChanges.timeSpentOnDay ||
+    autoPlanToday
+  ) {
+    return undefined;
+  }
+  const writes: Record<string, unknown> = Object.fromEntries(
+    Object.entries(taskChanges).filter(([, value]) => value !== undefined),
+  );
+  // The deadline reducer writes all three together, so a typed deadline clears
+  // the reminder of the old one.
+  if (
+    taskChanges.deadlineDay !== undefined ||
+    taskChanges.deadlineWithTime !== undefined
+  ) {
+    for (const field of [
+      'deadlineDay',
+      'deadlineWithTime',
+      'deadlineRemindAt',
+    ] as const) {
+      writes[field] = taskChanges[field];
+    }
+  }
+  if (targetProjectId) {
+    writes['projectId'] = targetProjectId;
+  }
+  if (schedulingInfo?.dueWithTime) {
+    writes['dueWithTime'] = schedulingInfo.dueWithTime;
+    writes['dueDay'] = undefined;
+    if (typeof schedulingInfo.remindAt === 'number') {
+      writes['remindAt'] = schedulingInfo.remindAt;
+    }
+  } else if (schedulingInfo?.day) {
+    writes['dueDay'] = schedulingInfo.day;
+    writes['dueWithTime'] = undefined;
+  }
+  return Object.keys(writes).length > 0 ? writes : undefined;
+};
+
 const extractOpChanges = (
   op: Operation,
   payloadKey: string,
@@ -138,6 +213,10 @@ const extractOpChanges = (
   const moveTarget = projectMoveTarget(op, entityId);
   if (moveTarget !== undefined) {
     return { projectId: moveTarget };
+  }
+  const shortSyntax = shortSyntaxWrites(op, entityId);
+  if (shortSyntax !== undefined) {
+    return shortSyntax;
   }
 
   const entityPayload = extractEntityFromPayload(op.payload, payloadKey, entityId);

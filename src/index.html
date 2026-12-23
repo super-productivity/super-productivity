@@ -139,11 +139,12 @@
             !!window.matchMedia &&
             window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-        // LS.LAST_BOOT_MS (boot-splash.ts): the last start was quick, so this
-        // one likely is too; a tip would not stay up long enough to be read.
+        // LS.LAST_BOOT_MS (boot-splash.ts): only the logo on the very first
+        // start (no value yet), and when the last start was quick: this one
+        // likely is too, and a tip would not stay up long enough to be read.
         var lastBootMs = parseInt(get('SUP_LAST_BOOT_MS'), 10);
-        if (!isNaN(lastBootMs) && lastBootMs < 2000) {
-          root.setAttribute('data-sp-quick-boot', '');
+        if (isNaN(lastBootMs) || lastBootMs < 2000) {
+          root.setAttribute('data-sp-no-tip', '');
         }
 
         // Mirrors MagicSideNavComponent: 190–400px, default 260, collapsed 56.
@@ -335,8 +336,8 @@
 
       /* Quiet but readable. The short delay only skips near-instant starts,
          where a tip would flash; slow starts get almost the whole load to read it.
-         Not shown at all when the last start was quick (data-sp-quick-boot):
-         the splash would be gone before it could be read. */
+         Not shown at all on the very first start and when the last start was
+         quick (data-sp-no-tip, set above). */
       .productivity-tip {
         position: absolute;
         left: calc(50% + var(--sp-shift));
@@ -366,7 +367,7 @@
         margin: 0 !important;
       }
 
-      [data-sp-quick-boot] .productivity-tip {
+      [data-sp-no-tip] .productivity-tip {
         display: none;
       }
 
@@ -534,7 +535,7 @@
         ],
         [
           'We are what we repeatedly do',
-          'Excellence, then, is not an act, but a habit. ― Aristotle',
+          'Excellence, then, is not an act but a habit. ― Will Durant',
         ],
         [
           "You don't learn to walk by following rules",
@@ -592,7 +593,7 @@
         ],
         [
           'Decide to decide what not to do',
-          'There is only is so much time in your day (and your life). Decide what you really want to do.',
+          'There is only so much time in your day (and your life). Decide what you really want to do.',
         ],
       ];
       var randomIndex = Math.floor(Math.random() * productivityTips.length);

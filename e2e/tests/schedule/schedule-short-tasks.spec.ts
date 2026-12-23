@@ -71,6 +71,16 @@ const eventOf = (dayPanel: Locator, title: string): Locator =>
 const boxOf = async (el: Locator): Promise<{ y: number; height: number }> =>
   (await el.boundingBox())!;
 
+// Playwright retries a click on a task that a neighbour's resize edge covers, and
+// scrolls it to another spot each time, down to the lower end of the window. A drag
+// with the raw mouse needs room below it.
+const centeredBoxOf = async (
+  el: Locator,
+): Promise<{ x: number; y: number; height: number }> => {
+  await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  return (await el.boundingBox())!;
+};
+
 const rowHeightOf = async (dayPanel: Locator): Promise<number> => {
   const { height } = await boxOf(dayPanel.locator(`${CURRENT_PAGE} .grid-container`));
   return height / (24 * 12);
@@ -117,7 +127,7 @@ test.describe('Schedule: short tasks that follow each other', () => {
     // Its lower edge resizes it.
     const rowHeight = await rowHeightOf(dayPanel);
     await shortEvent.hover();
-    const box = (await shortEvent.boundingBox())!;
+    const box = await centeredBoxOf(shortEvent);
     const lowerEdge = { x: box.x + 40, y: box.y + box.height - 1.5 };
     const twoRows = 2 * rowHeight;
     await page.mouse.move(lowerEdge.x, lowerEdge.y);
@@ -131,7 +141,7 @@ test.describe('Schedule: short tasks that follow each other', () => {
     // The rest of it moves it.
     const moved = eventOf(dayPanel, 'Pay invoice');
     await expect(moved).toBeVisible();
-    const start = (await moved.boundingBox())!;
+    const start = await centeredBoxOf(moved);
     const grab = { x: start.x + 40, y: start.y + 2 };
     const twoHours = 24 * rowHeight;
     await page.mouse.move(grab.x, grab.y);
