@@ -888,6 +888,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     }, 100);
 
     let taskId: string | undefined;
+    let isNewTask = false;
 
     const planForDay = this.planForDay();
     let didPlanForDay = false;
@@ -947,11 +948,13 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
       taskId = suggestion.taskId;
     } else if (suggestion.issueType && suggestion.issueData) {
-      taskId = await this._addTaskBarIssueSearchService.addTaskFromExistingTaskOrIssue(
-        suggestion,
-        this.isAddToBacklog(),
-        true,
-      );
+      const added =
+        await this._addTaskBarIssueSearchService.addTaskFromExistingTaskOrIssue(
+          suggestion,
+          this.isAddToBacklog(),
+        );
+      taskId = added?.taskId;
+      isNewTask = !!added?.isNewTask;
     }
 
     if (taskId && planForDay && !didPlanForDay) {
@@ -963,7 +966,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       this.afterTaskAdd.emit({
         taskId,
         isAddToBottom: false,
-        isNewTask: !suggestion.taskId,
+        isNewTask,
       });
     }
 

@@ -559,6 +559,44 @@ describe('AddTaskBarComponent', () => {
       expect(mockTaskService.moveToCurrentWorkContext).not.toHaveBeenCalled();
     });
 
+    for (const isNewTask of [true, false]) {
+      it(`plans the ${isNewTask ? 'new' : 'existing'} task of a picked issue for the planner day (#12810)`, async () => {
+        fixture.componentRef.setInput('planForDay', '2024-05-20');
+        fixture.detectChanges();
+        const task = {
+          id: 'task-1',
+          title: 'Fix login',
+        } as Partial<TaskCopy> as TaskCopy;
+        mockTaskService.getByIdOnce$.and.returnValue(of(task));
+        mockAddTaskBarIssueSearchService.addTaskFromExistingTaskOrIssue.and.resolveTo({
+          taskId: 'task-1',
+          isNewTask,
+        });
+        const emitSpy = spyOn(component.afterTaskAdd, 'emit');
+
+        await component.onTaskSuggestionSelected({
+          title: 'Fix login',
+          issueType: 'GITHUB',
+          issueProviderId: 'provider-1',
+          issueData: { id: '43' },
+        } as AddTaskSuggestion);
+
+        expect(mockStore.dispatch).toHaveBeenCalledWith(
+          PlannerActions.planTaskForDay({
+            task,
+            day: '2024-05-20',
+            isAddToTop: true,
+            isIndirectDateChange: true,
+          }),
+        );
+        expect(emitSpy).toHaveBeenCalledOnceWith({
+          taskId: 'task-1',
+          isAddToBottom: false,
+          isNewTask,
+        });
+      });
+    }
+
     it('moves a backlog task picked in a project to its regular list (#10838)', async () => {
       const suggestion = {
         title: 'Existing task',
