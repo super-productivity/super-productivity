@@ -2,9 +2,10 @@
   @if (isCurrent()) {
     <button
       (click)="parent.pauseTask()"
+      (contextmenu)="parent.openTimeEditorFromTrackingButton($event)"
       title="{{ T.F.TASK.CMP.TRACK_TIME_STOP | translate }} {{
         kb.togglePlay ? '[' + kb.togglePlay + ']' : ''
-      }}"
+      }} ({{ T.F.TASK.CMP.EDIT_TRACKED_TIME | translate }})"
       class="ico-btn"
       color="accent"
       mat-icon-button
@@ -14,9 +15,10 @@
   } @else {
     <button
       (click)="parent.startTask()"
+      (contextmenu)="parent.openTimeEditorFromTrackingButton($event)"
       title="{{ T.F.TASK.CMP.TRACK_TIME | translate }} {{
         kb.togglePlay ? '[' + kb.togglePlay + ']' : ''
-      }}"
+      }} ({{ T.F.TASK.CMP.EDIT_TRACKED_TIME | translate }})"
       class="ico-btn start-task-btn"
       color=""
       mat-icon-button
