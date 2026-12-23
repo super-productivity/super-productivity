@@ -4,6 +4,7 @@ import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
 import { INITIAL_ADD_TASK_BAR_STATE } from './add-task-bar.const';
 import { SS } from '../../../core/persistence/storage-keys.const';
+import { TaskReminderOptionId } from '../task.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 
 describe('AddTaskBarStateService', () => {
@@ -411,6 +412,7 @@ describe('AddTaskBarStateService', () => {
       // Set up initial state
       service.updateProjectId(mockProject.id);
       service.updateDate(getDbDateStr(testDate), '10:30');
+      service.updateRemindOption(TaskReminderOptionId.h1);
       service.updateEstimate(testEstimate);
       service.updateTagIds(mockTags.map((t) => t.id));
       service.updateNewTagTitles(['new-tag']);
@@ -424,12 +426,14 @@ describe('AddTaskBarStateService', () => {
       expect(service.state().newTagTitles).toEqual([]);
       expect(service.state().cleanText).toBe(null);
       expect(service.inputTxt()).toBe('');
+      // Two tasks at the same time collide in the Schedule (#8046)
+      expect(service.state().time).toBe(null);
+      expect(service.state().remindOption).toBe(null);
+      expect(service.state().estimate).toBe(null);
 
       // These should be preserved
       expect(service.state().projectId).toEqual(mockProject.id);
       expect(service.state().date).toEqual(getDbDateStr(testDate));
-      expect(service.state().time).toBe('10:30');
-      expect(service.state().estimate).toBe(testEstimate);
     });
 
     it('should clear the saved draft even if the bar closes before effects run', () => {
@@ -672,7 +676,7 @@ describe('AddTaskBarStateService', () => {
       expect(service.state().tagIds).toEqual([]);
     });
 
-    it('should preserve project, date, and estimate when clearing attachments', () => {
+    it('should preserve project and date when clearing attachments', () => {
       const mockAttachments = [
         {
           id: 'att-1',
@@ -684,8 +688,7 @@ describe('AddTaskBarStateService', () => {
       ];
 
       service.updateProjectId('project-1');
-      service.updateDate('2024-01-15', '14:00');
-      service.updateEstimate(3600000);
+      service.updateDate('2024-01-15');
       service.updateAttachments(mockAttachments);
 
       service.resetAfterAdd();
@@ -693,7 +696,6 @@ describe('AddTaskBarStateService', () => {
       expect(service.state().attachments).toEqual([]);
       expect(service.state().projectId).toBe('project-1');
       expect(service.state().date).toBe('2024-01-15');
-      expect(service.state().estimate).toBe(3600000);
     });
 
     it('should preserve an explicitly cleared date', () => {
