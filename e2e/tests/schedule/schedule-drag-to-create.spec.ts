@@ -420,3 +420,46 @@ test.describe('a drag held at the bottom of the schedule', () => {
       .toBeGreaterThan(lastVisibleMinute + 60);
   });
 });
+
+test('keeps a block held below the window in its day of the week, to the end of the day', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await page.goto('/#/schedule');
+  const week = page.locator('schedule-week:not([inert] *)');
+  const grid = week.locator('.grid-container');
+  // A later day: below the window, the block went to the first day shown.
+  const col = week.locator('.col:not(.end-of-day)').nth(2);
+  await expect(col).toBeVisible();
+  const colBox = (await col.boundingBox())!;
+  const halfColWidth = colBox.width / 2;
+  const x = colBox.x + halfColWidth;
+  await page.mouse.click(x, await yForMinute(grid, at(10)));
+  const input = week.locator('create-task-placeholder').getByRole('combobox');
+  await input.fill('Held task');
+  await input.press('Enter');
+  const event = week.locator('schedule-event.draggable').filter({ hasText: 'Held task' });
+  const colStart = await col.evaluate((el) => getComputedStyle(el).gridColumnStart);
+  await expect(event).toHaveCSS('grid-column-start', colStart);
+
+  await event.hover({ position: { x: 20, y: 5 } });
+  await page.mouse.down();
+  const lastVisibleMinute = await minuteAtY(grid, await visibleBottomY(grid));
+  await page.mouse.move(x, page.viewportSize()!.height + 40, { steps: 10 });
+  const preview = week.locator('schedule-event.custom-drag-preview');
+  await expect
+    .poll(() => endMinuteOf(grid, preview))
+    .toBeGreaterThan(lastVisibleMinute + 60);
+  await expect(preview).toHaveCSS('grid-column-start', colStart);
+
+  // Held on until the end of the day shows, it keeps a time there.
+  await expect.poll(() => endMinuteOf(grid, preview)).toBeGreaterThanOrEqual(at(24));
+  await afterNextRender(page);
+  await expect(preview).toHaveCSS('grid-column-start', colStart);
+  await expect(page.getByText('Unschedule Time')).toHaveCount(0);
+  await page.mouse.up();
+
+  await expect(event).toHaveCSS('grid-column-start', colStart);
+  await expect.poll(() => endMinuteOf(grid, event)).toBeGreaterThan(at(23));
+});

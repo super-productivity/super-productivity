@@ -526,12 +526,14 @@ describe('ScheduleWeekDragService', () => {
     });
 
     it('snaps its top to a row, not the point it was grabbed at', () => {
-      // rows of 9px, so y = 1080 is 10:00
+      // rows of 9px, and scrolled so that y = 80 is 10:00: below the window,
+      // the pointer would hold the block at the grid's visible bottom
+      grid.style.top = '-1000px';
       grid.style.height = `${24 * FH * 9}px`;
-      block.style.top = '1080px';
+      block.style.top = '80px';
       block.style.height = '54px';
       // grabbed 4px below its top, then moved down by 1px
-      grabAndDropAt(1085, 1084);
+      grabAndDropAt(85, 84);
 
       expect(dispatchSpy).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -539,6 +541,123 @@ describe('ScheduleWeekDragService', () => {
           dueWithTime: DUE,
         }),
       );
+    });
+  });
+
+  describe('a block held below the visible grid', () => {
+    const DAY = '2026-01-05';
+    const OTHER_DAY = '2026-01-06';
+    // 288 rows of 1px: 12px per hour
+    const DAY_HEIGHT_PX = 24 * FH;
+    let grid: HTMLElement;
+
+    // moves a timed task to each pointer in turn and lets the edge scroll move
+    // the grid under the last one; returns the release there
+    const dragThrough = (
+      elementsAt: (y: number) => HTMLElement[],
+      pointers: { x: number; y: number }[],
+    ): (() => void) => {
+      const source = {
+        data: createTaskEvent({
+          id: 'timed',
+          dueWithTime: new Date(2026, 0, 5, 9, 0).getTime(),
+        }),
+        element: { nativeElement: document.createElement('div') },
+        reset: jasmine.createSpy('reset'),
+      };
+      spyOn(document, 'elementsFromPoint').and.callFake((_x, y) => elementsAt(y));
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove'),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      for (const pointer of pointers) {
+        service.handleDragMoved({
+          source,
+          pointerPosition: pointer,
+          // grabbed at the block's top, which is at (0, 0)
+          distance: pointer,
+        } as unknown as CdkDragMove<ScheduleEvent>);
+      }
+      service.refreshPreviewForCurrentPointer();
+      const last = pointers[pointers.length - 1];
+      return () =>
+        service.handleDragReleased({
+          source,
+          event: new MouseEvent('mouseup', { clientX: last.x, clientY: last.y }),
+        } as unknown as CdkDragRelease<ScheduleEvent>);
+    };
+
+    const createCol = (day: string): HTMLElement => {
+      const col = document.createElement('div');
+      col.classList.add('col');
+      col.setAttribute('data-day', day);
+      return col;
+    };
+
+    const setGridHeight = (heightPx: number): void => {
+      const rowHeightPx = heightPx / (24 * FH);
+      grid.style.cssText = `position: fixed; top: 0; left: 0; width: 200px; display: grid; grid-template-rows: repeat(${24 * FH}, ${rowHeightPx}px)`;
+    };
+
+    const getScheduledTime = (): Date => {
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      const action = dispatchSpy.calls.mostRecent().args[0] as {
+        type: string;
+        dueWithTime: number;
+      };
+      expect(action.type).toBe(TaskSharedActions.reScheduleTaskWithTime.type);
+      return new Date(action.dueWithTime);
+    };
+
+    beforeEach(() => {
+      setupTestBed();
+      grid = document.createElement('div');
+      document.body.appendChild(grid);
+      service.setGridContainer(() => grid);
+      service.setDaysToShowAccessor(() => [DAY, OTHER_DAY]);
+    });
+
+    afterEach(() => {
+      service.destroy();
+      grid.remove();
+    });
+
+    it('keeps it in its own column below the window, not on the first day shown', () => {
+      // a day taller than the window, in two columns: the second one is held
+      setGridHeight(window.innerHeight + DAY_HEIGHT_PX);
+      const otherCol = createCol(OTHER_DAY);
+
+      dragThrough(
+        (y) => (y < window.innerHeight ? [otherCol] : []),
+        [
+          { x: 150, y: window.innerHeight - 100 },
+          { x: 150, y: window.innerHeight + 40 },
+        ],
+      )();
+
+      expect(getScheduledTime().getDate()).toBe(6);
+    });
+
+    it('keeps a time once the end of the day shows above the pointer', () => {
+      // the whole day shows, with room below it
+      setGridHeight(DAY_HEIGHT_PX);
+      const col = createCol(DAY);
+
+      const release = dragThrough(
+        (y) => (y < DAY_HEIGHT_PX ? [col] : [document.body]),
+        [
+          { x: 50, y: 100 },
+          { x: 50, y: DAY_HEIGHT_PX + 40 },
+        ],
+      );
+
+      expect(service.dragPreviewContext()?.kind).toBe('time');
+
+      release();
+
+      const time = getScheduledTime();
+      expect(time.getDate()).toBe(5);
+      expect(time.getHours()).toBe(23);
     });
   });
 
@@ -703,7 +822,8 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
-        pointerPosition: { x: 125, y: 5000 },
+        // beside the grid: below it, the pointer holds the block at its bottom
+        pointerPosition: { x: 500, y: 120 },
         distance: { x: 0, y: 0 },
       } as unknown as any);
 

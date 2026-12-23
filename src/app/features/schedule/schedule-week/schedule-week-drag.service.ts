@@ -30,7 +30,10 @@ import { first } from 'rxjs/operators';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
-import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
+import {
+  getVisibleScrollAreaBottom,
+  ScheduleEdgeAutoScrollService,
+} from './schedule-edge-auto-scroll.service';
 
 interface PointerPosition {
   x: number;
@@ -241,8 +244,9 @@ export class ScheduleWeekDragService {
     });
   }
 
-  private _handlePointerMove(pointer: PointerPosition): void {
-    this._edgeAutoScroll.follow(pointer, this._refreshPreviewAfterScroll);
+  private _handlePointerMove(rawPointer: PointerPosition): void {
+    this._edgeAutoScroll.follow(rawPointer, this._refreshPreviewAfterScroll);
+    const pointer = this._clampToVisibleGrid(rawPointer);
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
       return;
@@ -279,7 +283,8 @@ export class ScheduleWeekDragService {
       this._prevDragOverEl = null;
     }
 
-    const dropPoint = this._lastPointerPosition ?? this._extractDropPoint(ev.event);
+    const lastPointer = this._lastPointerPosition ?? this._extractDropPoint(ev.event);
+    const dropPoint = lastPointer && this._clampToVisibleGrid(lastPointer);
     const cloneEl = this._dragCloneEl;
     if (cloneEl) {
       cloneEl.remove();
@@ -429,14 +434,15 @@ export class ScheduleWeekDragService {
     if (!this._isDragging()) {
       return;
     }
-    const pointer = this._lastPointerPosition;
-    if (!pointer) {
+    const lastPointer = this._lastPointerPosition;
+    if (!lastPointer) {
       return;
     }
     const gridContainer = this._gridContainer();
     if (!gridContainer) {
       return;
     }
+    const pointer = this._clampToVisibleGrid(lastPointer);
     const gridRect = gridContainer.getBoundingClientRect();
     const targetDay = this._getDayUnderPointer(pointer.x, pointer.y);
     const targetEl =
@@ -461,6 +467,24 @@ export class ScheduleWeekDragService {
     } else {
       this._handleTimeDragMove(pointer, gridRect, targetDay, isWithinGrid);
     }
+  }
+
+  // Below the part of the grid that shows (below the window, over a phone's
+  // bottom navigation, past the end of the day) the edge scroll runs, and the
+  // block stays at the grid's visible bottom, in its column and with a time.
+  private _clampToVisibleGrid(pointer: PointerPosition): PointerPosition {
+    const gridContainer = this._gridContainer();
+    if (!gridContainer) {
+      return pointer;
+    }
+    // The day ends with the grid's last row: a block reaching past midnight
+    // adds rows below it, which no column covers.
+    const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
+    const gridTop = gridContainer.getBoundingClientRect().top;
+    const dayHeight = rowHeight * 24 * FH;
+    const dayBottom = Number.isFinite(dayHeight) ? gridTop + dayHeight : Infinity;
+    const bottom = Math.min(dayBottom, getVisibleScrollAreaBottom(gridContainer)) - 1;
+    return pointer.y > bottom ? { x: pointer.x, y: bottom } : pointer;
   }
 
   // Over the sticky header there is no time to preview, and a tray chip outside

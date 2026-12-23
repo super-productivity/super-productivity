@@ -182,7 +182,7 @@ export class ScheduleEdgeAutoScrollService implements OnDestroy {
     const headerBottom = this._header?.getBoundingClientRect().bottom ?? rect.top;
     return {
       top: Math.max(rect.top, headerBottom),
-      bottom: Math.min(rect.bottom, window.innerHeight),
+      bottom: getScrollAreaBottom(this._scroller!),
       left: rect.left,
       right: rect.right,
     };
@@ -195,6 +195,22 @@ const getSpeedAtDepth = (depthPx: number): number => {
   const share = Math.min(1, depthPx / EDGE_ZONE_PX);
   return MAX_SPEED_PX_PER_S * share * share;
 };
+
+/**
+ * Viewport y of the bottom of the part of the area a schedule grid scrolls in
+ * that shows: above the window's bottom edge and the area's horizontal
+ * scrollbar.
+ */
+export const getVisibleScrollAreaBottom = (grid: HTMLElement): number => {
+  const scroller = getScrollParent(grid);
+  return scroller ? getScrollAreaBottom(scroller) : window.innerHeight;
+};
+
+const getScrollAreaBottom = (scroller: HTMLElement): number =>
+  Math.min(
+    scroller.getBoundingClientRect().top + scroller.clientTop + scroller.clientHeight,
+    window.innerHeight,
+  );
 
 const getScrollParent = (element: HTMLElement): HTMLElement | null => {
   for (let node = element.parentElement; node; node = node.parentElement) {
