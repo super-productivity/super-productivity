@@ -84,6 +84,47 @@ describe('DoneToggleComponent', () => {
     });
   });
 
+  describe('with animations disabled', () => {
+    let wasDisabled: boolean;
+
+    beforeEach(() => {
+      wasDisabled = document.body.classList.contains('isDisableAnimations');
+      document.body.classList.add('isDisableAnimations');
+    });
+
+    afterEach(() => {
+      document.body.classList.toggle('isDisableAnimations', wasDisabled);
+    });
+
+    it('shows the completed checkmark and hides it again on undo', () => {
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.detectChanges();
+      const glyph = fixture.nativeElement.querySelector('.done-check') as SVGElement;
+      expect(parseFloat(getComputedStyle(glyph).strokeDashoffset)).toBeGreaterThan(0);
+
+      fixture.componentInstance.isDone.set(true);
+      fixture.detectChanges();
+      expect(getComputedStyle(glyph).animationName).toBe('none');
+      expect(parseFloat(getComputedStyle(glyph).strokeDashoffset)).toBe(0);
+
+      fixture.componentInstance.isDone.set(false);
+      fixture.detectChanges();
+      expect(parseFloat(getComputedStyle(glyph).strokeDashoffset)).toBeGreaterThan(0);
+    });
+
+    it('shows the completed cross without animations', () => {
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.componentInstance.isDone.set(true);
+      fixture.componentInstance.isWontDo.set(true);
+      fixture.detectChanges();
+      const glyph = fixture.nativeElement.querySelector(
+        '.done-check--cross',
+      ) as SVGElement;
+      expect(getComputedStyle(glyph).animationName).toBe('none');
+      expect(parseFloat(getComputedStyle(glyph).strokeDashoffset)).toBe(0);
+    });
+  });
+
   it('lets a modifier click bubble untouched when the host is multi-select aware', () => {
     const fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.isMultiSelectAware.set(true);
