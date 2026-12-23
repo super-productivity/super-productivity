@@ -519,7 +519,7 @@ export class IssueService {
     if (!issueDataReduced || !issueDataReduced.id || !issueProviderId) {
       throw new Error('No issueData');
     }
-    const key = JSON.stringify([issueProviderId, String(issueDataReduced.id)]);
+    const key = this._getImportKey(issueProviderId, issueDataReduced.id);
     // Archive lookup is async: two clicks can both observe "not imported".
     const pending = this._pendingIssueImports.get(key);
     if (pending) {
@@ -679,8 +679,7 @@ export class IssueService {
 
     // parentTaskId is the SP task under which _addSubTasks should attach children.
     // When the task is added as a sub-task, this is the root SP parent (not the
-    // newly-added sub-task itself) so that CalDAV grandchildren are flattened to
-    // the same nesting level instead of creating unsupported grandchildren.
+    // newly-added sub-task itself), as the stored tree has only two levels.
     let subTaskParentId: string | undefined;
 
     if (related_to) {
@@ -729,12 +728,13 @@ export class IssueService {
 
     // Handle subtasks if provider supports it
     if (this._hasSubTasks(issueProviderKey) && subTaskParentId) {
-      await this._addSubTasks(
+      await this._addSubTasks({
         issueDataReduced,
-        subTaskParentId,
+        taskId,
+        parentTaskId: subTaskParentId,
         issueProviderId,
         issueProviderKey,
-      );
+      });
     }
 
     return taskId;
@@ -748,12 +748,19 @@ export class IssueService {
     return !!this._getService(key)?.getSubTasks;
   }
 
-  private async _addSubTasks(
-    issueDataReduced: IssueDataReduced,
-    parentTaskId: string,
-    issueProviderId: string,
-    issueProviderKey: IssueProviderKey,
-  ): Promise<void> {
+  private async _addSubTasks({
+    issueDataReduced,
+    taskId,
+    parentTaskId,
+    issueProviderId,
+    issueProviderKey,
+  }: {
+    issueDataReduced: IssueDataReduced;
+    taskId: string;
+    parentTaskId: string;
+    issueProviderId: string;
+    issueProviderKey: IssueProviderKey;
+  }): Promise<void> {
     const provider = this._getService(issueProviderKey);
     if (!provider?.getSubTasks) {
       return;
@@ -773,11 +780,21 @@ export class IssueService {
         this._issueProviderService.getCfgOnce$(issueProviderId, issueProviderKey),
       );
 
-      for (const subtask of subtasks) {
-        const subTaskData = this._getAddTaskData(issueProviderKey, subtask, providerCfg);
-        const { title: subTaskTitle, ...subTaskAdditional } = subTaskData;
+      // Subtasks that others can show under; the top-level task is not one.
+      const subTaskIdByIssueId = new Map<string, string>();
+      if (taskId !== parentTaskId) {
+        subTaskIdByIssueId.set(String(issueDataReduced.id), taskId);
+      }
 
-        this._taskService.addSubTaskTo(parentTaskId, {
+      await this._forEachNotImported(subtasks, issueProviderId, (subtask) => {
+        const {
+          title: subTaskTitle,
+          related_to,
+          ...subTaskAdditional
+        } = this._getAddTaskData(issueProviderKey, subtask, providerCfg);
+        const nestedUnderId = subTaskIdByIssueId.get(String(related_to));
+
+        const subTaskId = this._taskService.addSubTaskTo(parentTaskId, {
           title: subTaskTitle,
           issueType: issueProviderKey,
           issueProviderId: issueProviderId,
@@ -785,10 +802,53 @@ export class IssueService {
           issueWasUpdated: false,
           issueLastUpdated: Date.now(),
           ...subTaskAdditional,
+          ...(nestedUnderId ? { nestedUnderId } : {}),
         });
-      }
+        subTaskIdByIssueId.set(String(subtask.id), subTaskId);
+      });
     } catch (e) {
       IssueLog.warn('Failed to add subtasks for ' + issueProviderKey, e);
+    }
+  }
+
+  private _getImportKey(issueProviderId: string, issueId: string | number): string {
+    return JSON.stringify([issueProviderId, String(issueId)]);
+  }
+
+  /**
+   * Calls `add` for each issue without a task, active or archived. The issues
+   * are marked as pending first: a poll imports in parallel, so the same issue
+   * can also arrive on its own or below another parent during the lookup.
+   */
+  private async _forEachNotImported(
+    issues: IssueDataReduced[],
+    issueProviderId: string,
+    add: (issue: IssueDataReduced) => void,
+  ): Promise<void> {
+    const claimed = new Map<string, IssueDataReduced>();
+    for (const issue of issues) {
+      const key = this._getImportKey(issueProviderId, issue.id);
+      if (!this._pendingIssueImports.has(key)) {
+        claimed.set(key, issue);
+        this._pendingIssueImports.set(key, {
+          promise: Promise.resolve(undefined),
+          hasForegroundRequest: true,
+        });
+      }
+    }
+    try {
+      const existingIds = new Set(
+        (
+          await this._taskArchiveOrchestrator.getAllIssueIdsForProviderEverywhere(
+            issueProviderId,
+          )
+        ).map(String),
+      );
+      [...claimed.values()]
+        .filter((issue) => !existingIds.has(String(issue.id)))
+        .forEach(add);
+    } finally {
+      claimed.forEach((_, key) => this._pendingIssueImports.delete(key));
     }
   }
 
@@ -823,10 +883,13 @@ export class IssueService {
       subTaskData.dueDay = undefined;
     }
 
-    // SP supports only one nesting level. If the resolved parent is itself a
+    // The stored tree has only two levels. If the resolved parent is itself a
     // sub-task (has a parentId), attach to its root parent so the new task
-    // becomes a sibling of the parent rather than a grandchild.
+    // becomes a sibling of the parent, and only shows under it.
     const effectiveParentId = parentTask.task.parentId || parentTask.task.id;
+    if (parentTask.task.parentId) {
+      subTaskData.nestedUnderId = parentTask.task.id;
+    }
     const taskId = this._taskService.addSubTaskTo(effectiveParentId, subTaskData);
     return { taskId, parentTaskId: effectiveParentId };
   }

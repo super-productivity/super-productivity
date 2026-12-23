@@ -785,6 +785,7 @@ describe('IssueService', () => {
       (caldavServiceMock as any).getSubTasks = jasmine
         .createSpy('getSubTasks')
         .and.resolveTo([]);
+      taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([]);
       taskServiceSpy.add.and.returnValue('new-task-id');
       issueProviderServiceSpy.getCfgOnce$.and.returnValue(
         of({ defaultProjectId: 'proj-1', defaultTagIds: [] } as any),
@@ -838,8 +839,8 @@ describe('IssueService', () => {
       expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
     });
 
-    it('attaches the child of a sub-task, and its own children, to the root task', async () => {
-      // parent-uid is itself a sub-task: only one nesting level exists (#7307)
+    it('stores the child of a sub-task, and its own children, below the root task', async () => {
+      // parent-uid is itself a sub-task: the third level is only a link (#7307)
       taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.callFake(
         async (id: string) =>
           id === 'parent-uid'
@@ -854,6 +855,10 @@ describe('IssueService', () => {
       (caldavServiceMock as any).getSubTasks = jasmine
         .createSpy('getSubTasks')
         .and.resolveTo([{ id: 'grandchild-uid', title: 'Grandchild' }]);
+      (caldavServiceMock as any).getAddTaskData = (data: any) => ({
+        title: data.title,
+        related_to: data.id === 'child-uid' ? 'parent-uid' : 'child-uid',
+      });
 
       await service.addTaskFromIssue({
         issueDataReduced: caldavIssue as any,
@@ -862,34 +867,121 @@ describe('IssueService', () => {
       });
 
       const calls = taskServiceSpy.addSubTaskTo.calls.allArgs();
-      expect(calls.map(([parentId, task]) => [parentId, task?.issueId])).toEqual([
-        ['root-task-id', 'child-uid'],
-        ['root-task-id', 'grandchild-uid'],
+      expect(
+        calls.map(([parentId, task]) => [parentId, task?.issueId, task?.nestedUnderId]),
+      ).toEqual([
+        ['root-task-id', 'child-uid', 'parent-task-id'],
+        ['root-task-id', 'grandchild-uid', 'sub-id'],
       ]);
       expect(taskServiceSpy.add).not.toHaveBeenCalled();
     });
 
-    it('should call addSubTaskTo once per child even when provider returns duplicates', async () => {
-      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
-      taskServiceSpy.add.and.returnValue('parent-task-id');
-      taskServiceSpy.addSubTaskTo.and.returnValue('sub-id');
+    describe('several children at once', () => {
+      const issue = (id: string, related_to?: string): any => ({
+        id,
+        title: id,
+        related_to,
+      });
+      const addIssue = (issueDataReduced: any): Promise<string | undefined> =>
+        service.addTaskFromIssue({
+          issueDataReduced,
+          issueProviderId: 'caldav-provider-1',
+          issueProviderKey: 'JIRA',
+        });
+      const addedSubTaskIssueIds = (): (string | undefined)[] =>
+        taskServiceSpy.addSubTaskTo.calls.allArgs().map(([, task]) => task?.issueId);
+      const setSubTasks = (byParent: Record<string, any[]>): void => {
+        (caldavServiceMock as any).getSubTasks = async (id: string) => byParent[id] ?? [];
+      };
 
-      // Provider returns the same child twice (malformed data).
-      // _addSubTasks iterates the list verbatim, so addSubTaskTo fires once per entry.
-      // The duplicate-prevention guard is at the addTaskFromIssue level (checkForTaskWithIssueEverywhere),
-      // not inside _addSubTasks — this test documents the current expected call count.
-      const duplicate = { id: 'child-uid', title: 'Child Task' };
-      (caldavServiceMock as any).getSubTasks = jasmine
-        .createSpy('getSubTasks')
-        .and.resolveTo([duplicate, duplicate]);
-
-      await service.addTaskFromIssue({
-        issueDataReduced: { id: 'parent-uid', title: 'Parent Task' } as any,
-        issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'JIRA',
+      beforeEach(() => {
+        (caldavServiceMock as any).getAddTaskData = (data: any) => ({
+          title: data.title,
+          related_to: data.related_to,
+          issueId: data.id,
+        });
+        taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([]);
+        taskServiceSpy.add.and.returnValue('parent-task-id');
+        taskServiceSpy.addSubTaskTo.and.returnValue('sub-id');
       });
 
-      expect(taskServiceSpy.addSubTaskTo).toHaveBeenCalledTimes(2);
+      it('shows a deeper descendant under its own parent, children of the task flat', async () => {
+        setSubTasks({
+          parent: [issue('child', 'parent'), issue('deep', 'child'), issue('loose')],
+        });
+        taskServiceSpy.addSubTaskTo.and.callFake((_, task) => `task-${task?.issueId}`);
+        await addIssue(issue('parent'));
+        expect(
+          taskServiceSpy.addSubTaskTo.calls
+            .allArgs()
+            .map(([parentId, task]) => [parentId, task?.issueId, task?.nestedUnderId]),
+        ).toEqual([
+          ['parent-task-id', 'child', undefined],
+          ['parent-task-id', 'deep', 'task-child'],
+          ['parent-task-id', 'loose', undefined],
+        ]);
+      });
+
+      it('adds a child once when the provider returns it twice', async () => {
+        setSubTasks({ parent: [issue('child'), issue('child')] });
+        await addIssue(issue('parent'));
+        expect(addedSubTaskIssueIds()).toEqual(['child']);
+      });
+
+      it('skips a child that already has a task, active or archived', async () => {
+        setSubTasks({ parent: [issue('existing'), issue('new')] });
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([
+          'existing',
+        ]);
+        await addIssue(issue('parent'));
+        expect(addedSubTaskIssueIds()).toEqual(['new']);
+      });
+
+      // Its parent is a task of its own, maybe archived, so there is no subtask
+      // to show it under. It stays visible instead of being left out.
+      it('adds a child of a skipped todo without a nesting link', async () => {
+        setSubTasks({
+          parent: [issue('existing', 'parent'), issue('deep', 'existing')],
+        });
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([
+          'existing',
+        ]);
+        await addIssue(issue('parent'));
+        expect(
+          taskServiceSpy.addSubTaskTo.calls
+            .allArgs()
+            .map(([parentId, task]) => [parentId, task?.issueId, task?.nestedUnderId]),
+        ).toEqual([['parent-task-id', 'deep', undefined]]);
+      });
+
+      it('leaves a child to its own import when that is still running', async () => {
+        setSubTasks({ parent: [issue('child'), issue('other')] });
+        await Promise.all([addIssue(issue('parent')), addIssue(issue('child'))]);
+        expect(taskServiceSpy.add.calls.allArgs().map(([title]) => title)).toEqual([
+          'parent',
+          'child',
+        ]);
+        expect(addedSubTaskIssueIds()).toEqual(['other']);
+      });
+
+      it('adds a descendant shared by two parents imported together once', async () => {
+        setSubTasks({ root: [issue('leaf')], middle: [issue('leaf')] });
+        await Promise.all([addIssue(issue('root')), addIssue(issue('middle'))]);
+        expect(addedSubTaskIssueIds()).toEqual(['leaf']);
+      });
+
+      it('can add a child again after a failed attempt', async () => {
+        setSubTasks({ parent: [issue('child')] });
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.rejectWith(
+          new Error('archive not readable'),
+        );
+        await addIssue(issue('parent'));
+        expect(addedSubTaskIssueIds()).toEqual([]);
+
+        await addIssue(issue('child'));
+        expect(taskServiceSpy.add.calls.mostRecent().args[0]).toBe('child');
+      });
     });
 
     it('asks a plugin provider for subtasks only when the plugin has them', async () => {
