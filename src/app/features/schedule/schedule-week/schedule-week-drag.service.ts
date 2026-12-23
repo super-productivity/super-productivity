@@ -246,6 +246,8 @@ export class ScheduleWeekDragService {
 
   private _handlePointerMove(rawPointer: PointerPosition): void {
     this._edgeAutoScroll.follow(rawPointer, this._refreshPreviewAfterScroll);
+    // Kept as it is: the visible bottom it is held at moves as the grid scrolls.
+    this._lastPointerPosition = rawPointer;
     const pointer = this._clampToVisibleGrid(rawPointer);
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
@@ -585,7 +587,6 @@ export class ScheduleWeekDragService {
   private _updatePointerCaches(pointer: PointerPosition): HTMLElement | null {
     // Cache drop targets during drag moves so we can reuse them on release
     // without expensive re-querying, especially when pointer hasn't moved.
-    this._lastPointerPosition = pointer;
     const elementsAtPoint = document.elementsFromPoint(pointer.x, pointer.y);
     const interactiveElements = elementsAtPoint.filter(
       (el): el is HTMLElement => el instanceof HTMLElement && !this._isPreviewElement(el),
@@ -753,7 +754,8 @@ export class ScheduleWeekDragService {
     // else is centred on it rather than hanging from its top edge.
     const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
     const pointerRows = relativeY / rowHeight;
-    const row = Math.max(1, Math.round(pointerRows - rowOffset) + 1);
+    // A block starts in the day's last row at the latest, not at midnight.
+    const row = Math.min(totalRows, Math.max(1, Math.round(pointerRows - rowOffset) + 1));
 
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
@@ -868,7 +870,8 @@ export class ScheduleWeekDragService {
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
     const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
     const pointerRows = relativeY / rowHeight;
-    const row = Math.max(1, Math.round(pointerRows - rowOffset) + 1);
+    // A block starts in the day's last row at the latest, not at midnight.
+    const row = Math.min(totalRows, Math.max(1, Math.round(pointerRows - rowOffset) + 1));
 
     const offsetRows = row - 1;
     const offsetY = offsetRows * rowHeight;

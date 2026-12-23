@@ -453,9 +453,19 @@ test('keeps a block held below the window in its day of the week, to the end of 
     .toBeGreaterThan(lastVisibleMinute + 60);
   await expect(preview).toHaveCSS('grid-column-start', colStart);
 
-  // Held on until the end of the day shows, it keeps a time there.
-  await expect.poll(() => endMinuteOf(grid, preview)).toBeGreaterThanOrEqual(at(24));
+  // Held on until the grid has scrolled to the end of the day, it keeps a time.
+  const isScrolledToEnd = (): Promise<boolean> =>
+    grid.evaluate((el) => {
+      let scroller = el.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) {
+        scroller = scroller.parentElement;
+      }
+      const maxScrollTop = scroller!.scrollHeight - scroller!.clientHeight;
+      return scroller!.scrollTop >= maxScrollTop - 1;
+    });
+  await expect.poll(isScrolledToEnd).toBe(true);
   await afterNextRender(page);
+  await expect.poll(isScrolledToEnd).toBe(true);
   await expect(preview).toHaveCSS('grid-column-start', colStart);
   await expect(page.getByText('Unschedule Time')).toHaveCount(0);
   await page.mouse.up();

@@ -556,12 +556,16 @@ describe('ScheduleWeekDragService', () => {
     const dragThrough = (
       elementsAt: (y: number) => HTMLElement[],
       pointers: { x: number; y: number }[],
+      timeLeftInHours = 0.5,
     ): (() => void) => {
       const source = {
-        data: createTaskEvent({
-          id: 'timed',
-          dueWithTime: new Date(2026, 0, 5, 9, 0).getTime(),
-        }),
+        data: {
+          ...createTaskEvent({
+            id: 'timed',
+            dueWithTime: new Date(2026, 0, 5, 9, 0).getTime(),
+          }),
+          timeLeftInHours,
+        },
         element: { nativeElement: document.createElement('div') },
         reset: jasmine.createSpy('reset'),
       };
@@ -658,6 +662,46 @@ describe('ScheduleWeekDragService', () => {
       const time = getScheduledTime();
       expect(time.getDate()).toBe(5);
       expect(time.getHours()).toBe(23);
+    });
+
+    it('starts a five-minute block in the last row of the day, not at midnight', () => {
+      // 9px rows, scrolled to the end of the day at the bottom of the window
+      const heightPx = 9 * DAY_HEIGHT_PX;
+      setGridHeight(heightPx);
+      grid.style.top = `${window.innerHeight - heightPx}px`;
+      const col = createCol(DAY);
+
+      dragThrough(
+        () => [col],
+        [
+          { x: 50, y: window.innerHeight - 100 },
+          { x: 50, y: window.innerHeight + 40 },
+        ],
+        5 / 60,
+      )();
+
+      const time = getScheduledTime();
+      expect(time.getDate()).toBe(5);
+      expect([time.getHours(), time.getMinutes()]).toEqual([23, 55]);
+    });
+
+    it('follows the visible bottom back down when the grid scrolls up', () => {
+      setGridHeight(DAY_HEIGHT_PX);
+      const col = createCol(DAY);
+      dragThrough(
+        (y) => (y < grid.getBoundingClientRect().bottom ? [col] : [document.body]),
+        [
+          { x: 50, y: 100 },
+          { x: 50, y: window.innerHeight + 40 },
+        ],
+      );
+      const endOfDayPreview = service.dragPreviewContext();
+
+      // the wheel scrolls the grid down by an hour under the held pointer
+      grid.style.top = `${FH}px`;
+      service.refreshPreviewForCurrentPointer();
+
+      expect(service.dragPreviewContext()).toEqual(endOfDayPreview);
     });
   });
 
