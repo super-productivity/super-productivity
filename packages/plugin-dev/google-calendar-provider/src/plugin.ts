@@ -52,6 +52,7 @@ interface GoogleCalendarConfig {
   syncRangeWeeks?: string;
   showDeclinedEvents?: boolean;
   isAutoTimeBlock?: boolean;
+  isAutoTimeBlockAllDay?: boolean;
   timeBlockCalendarId?: string;
   // Legacy field — migrated at runtime
   calendarId?: string;
@@ -238,6 +239,60 @@ const withRateLimitRetry = async <T>(fn: () => Promise<T>): Promise<T> => {
     } catch (err) {
       if (!isRateLimitError(err) || attempt >= RATE_LIMIT_MAX_ATTEMPTS) throw err;
       await sleep(500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 250));
+    }
+  }
+};
+
+const getTimeBlockSummary = (eventData: { title: string; isDone: boolean }): string =>
+  eventData.isDone ? `[DONE] ${eventData.title}` : eventData.title;
+
+/**
+ * Create or update the one event that mirrors a task, timed or all-day. Both kinds
+ * share the task's event id, so changing between them replaces the event.
+ */
+const writeTimeBlockEvent = async (
+  http: PluginHttp,
+  cfg: GoogleCalendarConfig,
+  taskId: string,
+  event: {
+    summary: string;
+    start: Record<string, string>;
+    end: Record<string, string>;
+    insertBody?: Record<string, unknown>;
+    patchBody: Record<string, unknown>;
+  },
+): Promise<void> => {
+  const calendarId = getTimeBlockCalendarId(cfg);
+  const gcalEventId = taskIdToGcalEventId(taskId);
+  const { summary, start, end, insertBody, patchBody } = event;
+  const patch = (): Promise<unknown> =>
+    http.patch(eventUrl(calendarId, gcalEventId), { summary, ...patchBody });
+
+  // Patch first: the event already exists on every sync after the first,
+  // so this is a single idempotent write. Inserting first would always get
+  // a 409 "duplicate" and then patch anyway — two writes per sync. Each
+  // call is retried independently so a throttled write isn't amplified.
+  try {
+    await withRateLimitRetry(patch);
+  } catch (err: unknown) {
+    if (!isHttpStatus(err, 404)) throw err;
+    // Event doesn't exist yet — create it. A concurrent upsert for the
+    // same task can win the race (409 duplicate); the event then exists,
+    // so fall back to patching it.
+    try {
+      await withRateLimitRetry(() =>
+        http.post(eventUrl(calendarId), {
+          id: gcalEventId,
+          summary,
+          start,
+          end,
+          ...insertBody,
+          extendedProperties: { private: { spTaskId: taskId } },
+        }),
+      );
+    } catch (insertErr: unknown) {
+      if (!isHttpStatus(insertErr, 409)) throw insertErr;
+      await withRateLimitRetry(patch);
     }
   }
 };
@@ -469,6 +524,14 @@ PluginAPI.registerIssueProvider({
       showIf: 'isAutoTimeBlock',
       options: [{ label: 'Primary', value: 'primary' }],
       loadOptions: loadWritableCalendars,
+    },
+    {
+      key: 'isAutoTimeBlockAllDay',
+      type: 'checkbox' as const,
+      label: 'Also add tasks planned for a day',
+      description:
+        'Tasks planned for a day without a time get an all-day event in the same calendar. These events do not mark you as busy.',
+      showIf: 'isAutoTimeBlock',
     },
   ],
 
@@ -768,43 +831,65 @@ PluginAPI.registerIssueProvider({
       http: PluginHttp,
     ): Promise<void> {
       const cfg = migrateConfig(config);
-      const calendarId = getTimeBlockCalendarId(cfg);
-      const gcalEventId = taskIdToGcalEventId(taskId);
-      const summary = eventData.isDone ? `[DONE] ${eventData.title}` : eventData.title;
-      const body = {
-        id: gcalEventId,
-        summary,
-        start: { dateTime: toUTCISO(eventData.dueWithTime) },
-        end: { dateTime: toUTCISO(eventData.dueWithTime + eventData.durationMs) },
-        extendedProperties: { private: { spTaskId: taskId } },
-      };
+      const start = { dateTime: toUTCISO(eventData.dueWithTime) };
+      const end = { dateTime: toUTCISO(eventData.dueWithTime + eventData.durationMs) };
+      // With all-day blocks on, this event may have been one before (or been
+      // deleted and planned again), so undo what upsertAllDayEvent set. Without
+      // them, leave a status or free/busy choice made in Google Calendar alone.
+      const resetAllDay = cfg.isAutoTimeBlockAllDay
+        ? { transparency: 'opaque', status: 'confirmed' }
+        : {};
+      await writeTimeBlockEvent(http, cfg, taskId, {
+        summary: getTimeBlockSummary(eventData),
+        start,
+        end,
+        patchBody: {
+          ...resetAllDay,
+          // PATCH merges, and Google rejects a start with both date and dateTime.
+          start: { ...start, date: null },
+          end: { ...end, date: null },
+        },
+      });
+    },
 
-      const patchBody = {
-        summary: body.summary,
-        start: body.start,
-        end: body.end,
+    async upsertAllDayEvent(
+      taskId: string,
+      eventData: {
+        title: string;
+        dueDay: string;
+        isDone: boolean;
+      },
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const startDate = new Date(eventData.dueDay + 'T00:00:00');
+      const start = { date: eventData.dueDay };
+      // Google's end date is exclusive.
+      const end = {
+        date: formatYMD(
+          new Date(
+            startDate.getFullYear(),
+            startDate.getMonth(),
+            startDate.getDate() + 1,
+          ),
+        ),
       };
-      const patch = (): Promise<unknown> =>
-        http.patch(eventUrl(calendarId, gcalEventId), patchBody);
-
-      // Patch first: the event already exists on every sync after the first,
-      // so this is a single idempotent write. Inserting first would always get
-      // a 409 "duplicate" and then patch anyway — two writes per sync. Each
-      // call is retried independently so a throttled write isn't amplified.
-      try {
-        await withRateLimitRetry(patch);
-      } catch (err: unknown) {
-        if (!isHttpStatus(err, 404)) throw err;
-        // Event doesn't exist yet — create it. A concurrent upsert for the
-        // same task can win the race (409 duplicate); the event then exists,
-        // so fall back to patching it.
-        try {
-          await withRateLimitRetry(() => http.post(eventUrl(calendarId), body));
-        } catch (insertErr: unknown) {
-          if (!isHttpStatus(insertErr, 409)) throw insertErr;
-          await withRateLimitRetry(patch);
-        }
-      }
+      // Free, so one planned task doesn't mark the whole day as busy.
+      const transparency = 'transparent';
+      await writeTimeBlockEvent(http, migrateConfig(config), taskId, {
+        summary: getTimeBlockSummary(eventData),
+        start,
+        end,
+        insertBody: { transparency },
+        patchBody: {
+          transparency,
+          // Google keeps a deleted event under its id, so planning the task again
+          // has to restore it.
+          status: 'confirmed',
+          start: { ...start, dateTime: null },
+          end: { ...end, dateTime: null },
+        },
+      });
     },
 
     async deleteEvent(
@@ -819,7 +904,8 @@ PluginAPI.registerIssueProvider({
         try {
           await http.delete(eventUrl(calendarId, gcalEventId));
         } catch (err: unknown) {
-          if (!isHttpStatus(err, 404)) throw err;
+          // 410: the event was already deleted.
+          if (!isHttpStatus(err, 404) && !isHttpStatus(err, 410)) throw err;
         }
       });
     },
