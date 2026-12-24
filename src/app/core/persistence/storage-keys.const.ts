@@ -43,6 +43,10 @@ export enum LS {
   // safe" startup banner, so the nudge is shown at most once ever.
   SYNC_SAFETY_NUDGE_DISMISSED = 'SUP_SYNC_SAFETY_NUDGE_DISMISSED',
 
+  // Set once the "your browser may clear this app's data" warning was shown, so
+  // each browser shows it once. Settings › Sync & Backup keeps saying it.
+  STORAGE_WARNING_SHOWN = 'SUP_STORAGE_WARNING_SHOWN',
+
   // Release tag the user already acted on in the desktop "update available"
   // banner, so each new version is announced at most once. Device-local on
   // purpose: other devices run other builds.
@@ -73,6 +77,7 @@ export enum LS {
   SUPER_SYNC_HEALED_REJECTED_FULL_STATE_OP_ID = 'SUP_SUPER_SYNC_HEALED_REJECTED_FULL_STATE_OP_ID',
 
   SELECTED_TIME_VIEW = 'SELECTED_TIME_VIEW',
+  SCHEDULE_IS_CALENDAR_WEEK = 'SUP_SCHEDULE_IS_CALENDAR_WEEK',
   SCHEDULE_WEEK_ROW_HEIGHT = 'SUP_SCHEDULE_WEEK_ROW_HEIGHT',
 
   CAL_EVENTS_CACHE = 'SUP_CAL_EVENTS_CACHE',
@@ -115,12 +120,17 @@ export enum LS {
 
   SELECTED_BOARD = 'SELECTED_BOARD',
   DONE_TASKS_HIDDEN = 'DONE_TASKS_HIDDEN',
+  // Id of the seeded example task, or 'true' (older installs, or tasks
+  // that already existed). Device-local.
   EXAMPLE_TASKS_CREATED = 'SUP_EXAMPLE_TASKS_CREATED',
   LATER_TODAY_TASKS_HIDDEN = 'LATER_TODAY_TASKS_HIDDEN',
   OVERDUE_TASKS_HIDDEN = 'OVERDUE_TASKS_HIDDEN',
   REPEAT_CFGS_HIDDEN = 'REPEAT_CFGS_HIDDEN',
   // Plainspace account/identity — local-only, never synced (device identity).
   PLAINSPACE_ACCOUNT = 'SUP_PLAINSPACE_ACCOUNT',
+  // Last Plainspace address the user's own SuperSync server advertised, used
+  // while that server is unreachable. Device-local, never synced.
+  PLAINSPACE_ADVERTISED_HOST = 'SUP_PLAINSPACE_ADVERTISED_HOST',
   // Recently deleted trash — device-local, never synced.
   RECENTLY_DELETED_EMPTIED_AT = 'SUP_RECENTLY_DELETED_EMPTIED_AT',
 

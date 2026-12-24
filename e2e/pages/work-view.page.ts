@@ -89,5 +89,14 @@ export class WorkViewPage extends BasePage {
     // state (focus returns to the originating task).
     await this.page.keyboard.press('Escape');
     await draftInput.waitFor({ state: 'detached', timeout: 3000 });
+
+    // The refocus after Escape is deferred (setTimeout), so it can land after
+    // the caller has already focused another row and steal its next shortcut.
+    // Wait for it here. Compare ids: the app focuses the last rendered
+    // instance of the task, which may be a detail-panel copy of `task`.
+    const taskElId = await task.getAttribute('id');
+    await expect
+      .poll(() => this.page.evaluate(() => document.activeElement?.id))
+      .toBe(taskElId);
   }
 }

@@ -1171,6 +1171,40 @@ describe('createBlockerBlocks()', () => {
         new Date(2026, 5, 22, 2).getTime(),
       ]);
     });
+
+    it('projects what runs past midnight into a future view (#10087)', () => {
+      const realNow = new Date(2026, 5, 10, 12).getTime();
+      const viewStart = new Date(2026, 5, 20).getTime();
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        id: 'R_NIGHT',
+        startTime: '23:50',
+        defaultEstimate: hours(2),
+        repeatCycle: 'DAILY',
+      };
+
+      const r = createSortedBlockerBlocks(
+        [],
+        [cfg],
+        [],
+        undefined,
+        undefined,
+        viewStart,
+        1,
+        realNow,
+      );
+
+      expect(r.map(({ start, end }) => ({ start, end }))).toEqual([
+        {
+          start: new Date(2026, 5, 19, 23, 50).getTime(),
+          end: new Date(2026, 5, 20, 1, 50).getTime(),
+        },
+        {
+          start: new Date(2026, 5, 20, 23, 50).getTime(),
+          end: new Date(2026, 5, 21, 1, 50).getTime(),
+        },
+      ]);
+    });
   });
 
   describe('icalEventMap', () => {

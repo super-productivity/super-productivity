@@ -1,0 +1,78 @@
+@if (panel.view()) {
+  <!-- The text keeps the focus, and phones their keyboard, when a choice is pressed -->
+  <div
+    #panelEl
+    class="panel"
+    role="group"
+    [attr.aria-label]="labelKey() | translate"
+    (mousedown)="$event.preventDefault()"
+    (keydown)="onKeydown($event)"
+  >
+    @for (group of groups(); track group.isGrid; let isLast = $last) {
+      <div [class]="group.isGrid ? 'grid' : 'list'">
+        @for (choice of group.choices; track choice.id) {
+          <button
+            #choiceEl
+            type="button"
+            class="choice"
+            [class.isSet]="choice.isSet"
+            [class.isMarked]="choice === panel.markedChoice()"
+            [class.isDimmed]="panel.isDimmed(choice)"
+            [class.isDialog]="choice.dialog"
+            [attr.data-test]="'add-task-bar-choice-' + choice.id"
+            [attr.aria-pressed]="choice.isSet"
+            [attr.aria-haspopup]="choice.dialog ? 'dialog' : null"
+            (click)="picked.emit(choice)"
+          >
+            @if (choice.priority; as priority) {
+              <task-priority-indicator
+                [priority]="priority"
+                aria-hidden="true"
+              ></task-priority-indicator>
+            } @else if (choice.icon) {
+              <mat-icon
+                [class.isEmoji]="choice.isEmoji"
+                [fontIcon]="choice.icon"
+                [style.color]="choice.color"
+              ></mat-icon>
+            }
+            <span class="label">{{ choice.label }}</span>
+            @if (choice.folder) {
+              <span class="folder">{{ choice.folder }}</span>
+            }
+            @if (choice.shortcut) {
+              <span class="shortcut">{{ choice.shortcut }}</span>
+            }
+          </button>
+        }
+
+        @if (isLast && (panel.clearChoice() || panel.example())) {
+          <div class="foot">
+            @if (panel.clearChoice(); as clearChoice) {
+              <button
+                type="button"
+                class="choice clear"
+                (click)="picked.emit(clearChoice)"
+              >
+                {{ clearChoice.label }}
+              </button>
+            }
+            @if (panel.example(); as example) {
+              <span class="hint">
+                {{ T.F.TASK.ADD_TASK_BAR.OR_TYPE | translate }}
+                <code>{{ example }}</code>
+              </span>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+}
+
+<!-- The focus stays in the text, so screen readers need the marked choice read out -->
+<span
+  class="cdk-visually-hidden"
+  aria-live="polite"
+  >{{ panel.markedChoice()?.label }}</span
+>

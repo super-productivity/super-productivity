@@ -74,12 +74,13 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-const webPostJson = async (url: string, body: object): Promise<ConnectResponse> => {
+/** POST `body` as JSON, or GET when there is none. */
+const webRequestJson = async (url: string, body?: object): Promise<ConnectResponse> => {
   const res = await APP_WEB_FETCH()(url, {
-    method: 'POST',
+    method: body ? 'POST' : 'GET',
     // eslint-disable-next-line @typescript-eslint/naming-convention
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
   });
   return {
     status: res.status,
@@ -94,13 +95,16 @@ export const connectNativeHttp = {
     CapacitorHttp.request(toCapacitorHttpOptions(opts, IS_IOS_NATIVE)),
 };
 
-const nativePostJson = async (url: string, body: object): Promise<ConnectResponse> => {
+const nativeRequestJson = async (
+  url: string,
+  body?: object,
+): Promise<ConnectResponse> => {
   const res = await connectNativeHttp.request({
     url,
-    method: 'POST',
+    method: body ? 'POST' : 'GET',
     // eslint-disable-next-line @typescript-eslint/naming-convention
-    headers: { 'Content-Type': 'application/json' },
-    data: JSON.stringify(body),
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    data: body ? JSON.stringify(body) : undefined,
     connectTimeout: NATIVE_CONNECT_TIMEOUT_MS,
     readTimeout: NATIVE_READ_TIMEOUT_MS,
   });
@@ -116,10 +120,10 @@ const nativePostJson = async (url: string, body: object): Promise<ConnectRespons
 
 // The server's CORS list only has the web app, so the native apps' WebView
 // origin (https://localhost) must not use fetch (#11740), like the provider.
-const postJson = (url: string, body: object): Promise<ConnectResponse> =>
+const requestJson = (url: string, body?: object): Promise<ConnectResponse> =>
   Capacitor.isNativePlatform() || IS_ANDROID_WEB_VIEW
-    ? nativePostJson(url, body)
-    : webPostJson(url, body);
+    ? nativeRequestJson(url, body)
+    : webRequestJson(url, body);
 
 const isOk = (status: number): boolean => status >= 200 && status < 300;
 
@@ -151,7 +155,7 @@ export const createConnectRequest = async (
   baseUrl: string,
   device: { deviceName: string; platform: ConnectPlatform },
 ): Promise<ConnectRequest> => {
-  const res = await postJson(`${baseUrl}/api/connect/requests`, device);
+  const res = await requestJson(`${baseUrl}/api/connect/requests`, device);
   // 404: the server predates browser sign-in. 5xx: it was updated without its
   // database migration. Manual setup works on both.
   if (res.status === 404 || res.status >= 500) {
@@ -185,7 +189,7 @@ export const pollConnectRequest = async (
   baseUrl: string,
   request: ConnectRequest,
 ): Promise<ConnectPollAnswer> => {
-  const res = await postJson(
+  const res = await requestJson(
     `${baseUrl}/api/connect/requests/${request.requestId}/poll`,
     {
       pollSecret: request.pollSecret,
@@ -242,4 +246,74 @@ export const waitForApproval = async (
         : pollIntervalMs;
   }
   return { kind: 'expired' };
+};
+
+// Same shape the server accepts for PLAINSPACE_URL: the app builds
+// `{host}/api/...` and `{host}/{slug}` from it.
+const HTTPS_ORIGIN = /^https:\/\/[^/?#\s@]+$/i;
+
+/**
+ * The sign-in dialog sends the user's email to this host, so only a public
+ * https origin counts: no userinfo trick (`https://plainspace.org@evil`), IP
+ * literal, `localhost` or single-label intranet name. Returns the normalised
+ * origin, or null.
+ */
+export const toPublicHttpsOrigin = (value: unknown): string | null => {
+  if (typeof value !== 'string' || !HTTPS_ORIGIN.test(value)) {
+    return null;
+  }
+  let host: string;
+  let origin: string;
+  try {
+    ({ hostname: host, origin } = new URL(value));
+  } catch {
+    return null;
+  }
+  const isIpLiteral = host.startsWith('[') || /^[\d.]+$/.test(host);
+  const isLocal = host === 'localhost' || host.endsWith('.localhost');
+  return !host.includes('.') || isIpLiteral || isLocal ? null : origin;
+};
+
+/**
+ * What a SuperSync server says about a Plainspace next to it. `none` is a real
+ * answer (none runs there, or an older server); `unreachable` means we don't
+ * know, so the caller should not treat it as "use plainspace.org".
+ */
+export type AdvertisedPlainspace =
+  | { kind: 'advertised'; url: string }
+  | { kind: 'none' }
+  | { kind: 'unreachable' };
+
+/**
+ * Asks the SuperSync server which Plainspace runs next to it (self-host
+ * stack). Never throws.
+ */
+export const fetchAdvertisedPlainspaceUrl = async (
+  baseUrl: string,
+): Promise<AdvertisedPlainspace> => {
+  // Over plain http anyone on the network path could swap the answer.
+  if (!baseUrl.startsWith('https://')) {
+    return { kind: 'none' };
+  }
+  try {
+    const res = await requestJson(`${baseUrl}/api/server-info`);
+    // Only SuperSync's own JSON counts as an answer: Fastify's JSON 404 from an
+    // older server without the endpoint, or the server-info reply, which
+    // always carries the key. Text 404s (Traefik with a stopped container),
+    // 5xx, rate limits and captive portals say nothing about Plainspace.
+    const body = res.body as Record<string, unknown> | null;
+    const isJson = typeof body === 'object' && body !== null;
+    if (res.status === 404 && isJson) {
+      return { kind: 'none' };
+    }
+    if (!isOk(res.status) || !isJson || !('plainspaceUrl' in body)) {
+      return { kind: 'unreachable' };
+    }
+    const url = toPublicHttpsOrigin(body.plainspaceUrl);
+    return url ? { kind: 'advertised', url } : { kind: 'none' };
+  } catch (e) {
+    // Expected for unreachable or offline servers; only the kind is logged.
+    SyncLog.warn('SuperSync server info unavailable', (e as Error)?.name);
+    return { kind: 'unreachable' };
+  }
 };

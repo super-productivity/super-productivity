@@ -168,6 +168,12 @@ const importProject = async (
     } else if (followUp.dueDay) {
       updates.dueDay = followUp.dueDay;
     }
+    if (followUp.doneOn) {
+      updates.doneOn = followUp.doneOn;
+    }
+    if (followUp.created) {
+      updates.created = followUp.created;
+    }
     if (followUp.tagTitles?.length) {
       const tagIds = followUp.tagTitles
         .map((t) => tagIdByTitle.get(t.toLowerCase()))

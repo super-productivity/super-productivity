@@ -1,13 +1,15 @@
 # SuperSync background sync on mobile: overall shape and a preload step
 
-> **Status: Parked; nothing built. The preload design in § 8 is not safe as
-> written (§ 8.6) and is not recommended.** Reviewed twice on 2026-11-30
-> (§ 17). The next work is the reminder path, not this note (§ 16).
+> **Status: Parked; preload not built and not recommended (§ 8.6).** Reviewed
+> twice on 2026-11-30 (§ 17). The reminder-path work recommended in § 16 has
+> progressed: compressed SuperSync ops handling in `SuperSyncBackgroundProvider`
+> (#12141) was fixed in `d65f06ff33`, along with background reminder follow-ups
+> (#12362, #12365).
 >
 > **Owner / tracking:** Unassigned; #11365 (mobile background sync). Step 1
 > would be a sync PR (AGENTS.md sync rules 15–16).
 >
-> **Last verified against the code:** 2026-11-30 (`f496672cc7`).
+> **Last verified against the code:** 2026-12-15 (`63f778da81`).
 >
 > **Removal condition:** delete once step 0 is measured and step 1 is shipped
 > or declined in an issue; move anything that still matters into

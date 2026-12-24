@@ -9,7 +9,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { playSound } from '../../../util/play-sound';
 import { playDoneSound } from '../../tasks/util/play-done-sound';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatSlider, MatSliderThumb } from '@angular/material/slider';
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
@@ -30,6 +30,7 @@ const sectionKey = 'sound';
     FormsModule,
     ReactiveFormsModule,
     MatFormField,
+    MatHint,
     MatLabel,
     MatSlider,
     MatInput,
@@ -58,6 +59,7 @@ export class ConfigSoundFormComponent {
     doneSound: new FormControl<string | null>(null),
     breakReminderSound: new FormControl<string | null>(null),
     trackTimeSound: new FormControl<string | null>(null),
+    habitGoalSound: new FormControl<string | null>(null),
     isIncreaseDoneSoundPitch: new FormControl<boolean>(false),
   });
 
@@ -77,6 +79,7 @@ export class ConfigSoundFormComponent {
             doneSound: data.doneSound ?? null,
             breakReminderSound: data.breakReminderSound ?? null,
             trackTimeSound: data.trackTimeSound ?? null,
+            habitGoalSound: data.habitGoalSound ?? null,
             isIncreaseDoneSoundPitch: data.isIncreaseDoneSoundPitch ?? false,
           });
         }
@@ -104,6 +107,12 @@ export class ConfigSoundFormComponent {
           onlySelf: true,
         });
       this.soundForm
+        .get('habitGoalSound')!
+        .patchValue(this.config.habitGoalSound || null, {
+          emitEvent: false,
+          onlySelf: true,
+        });
+      this.soundForm
         .get('isIncreaseDoneSoundPitch')!
         .patchValue(this.config.isIncreaseDoneSoundPitch, {
           emitEvent: false,
@@ -125,6 +134,8 @@ export class ConfigSoundFormComponent {
       playSound(cfg.breakReminderSound, cfg.volume);
     } else if (cfg.trackTimeSound !== this.config?.trackTimeSound && cfg.trackTimeSound) {
       playSound(cfg.trackTimeSound, cfg.volume);
+    } else if (cfg.habitGoalSound !== this.config?.habitGoalSound && cfg.habitGoalSound) {
+      playSound(cfg.habitGoalSound, cfg.volume);
     } else {
       playDoneSound(cfg);
     }

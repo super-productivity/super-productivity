@@ -13,6 +13,7 @@
       [minDate]="minDate"
       [showQuickAccess]="data.showQuickAccess !== false"
       [isLogicalDay]="true"
+      [isOpenOnTodayIfPast]="data.minDate === undefined"
       [timeLabel]="T.F.TASK.D_SELECT_DATE_AND_TIME.TIME | translate"
       (dateSelected)="dateSelected($event)"
       (timeChanged)="selectedTime = $event"

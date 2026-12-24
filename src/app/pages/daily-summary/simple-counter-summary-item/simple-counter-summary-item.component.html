@@ -5,7 +5,9 @@
 <div class="value-wrapper">
   @if (simpleCounter().type === 'StopWatch') {
     <mat-icon>timer</mat-icon>
-    <div class="summary-val">{{ simpleCounter().countOnDay[dayStr()] | msToString }}</div>
+    <div class="summary-val">
+      {{ simpleCounter().countOnDay[dayStr()] | msToClockString }}
+    </div>
   } @else {
     <mat-icon>adjust</mat-icon>
     <div class="summary-val">{{ simpleCounter().countOnDay[dayStr()] || 0 }}</div>
