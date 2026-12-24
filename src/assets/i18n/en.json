@@ -2880,6 +2880,7 @@
       "L_FOCUS_MODE_SOUND_VOLUME": "Ambient sound volume (% of main volume)",
       "L_MANUAL_BREAK_START": "Enable Pomodoro overtime (keep timer running until manually ended)",
       "L_PAUSE_TRACKING_DURING_BREAK": "Pause task tracking during breaks",
+      "L_PREPARATION_DURATION": "Preparation screen duration (seconds)",
       "L_SHOW_PREPARATION_SCREEN": "Show preparation screen before each session (rocket countdown)",
       "TITLE": "Focus Mode"
     },

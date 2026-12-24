@@ -12,6 +12,7 @@ import { TaskAttachmentService } from '../../tasks/task-attachment/task-attachme
 import { IssueService } from '../../issue/issue.service';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
 import { FocusModeService } from '../focus-mode.service';
+import { FocusModeCountdownComponent } from '../focus-mode-countdown/focus-mode-countdown.component';
 import { FocusMainUIState, FocusModeMode } from '../focus-mode.model';
 import { TaskCopy } from '../../tasks/task.model';
 import { SimpleCounter } from '../../simple-counter/simple-counter.model';
@@ -1710,5 +1711,40 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
         }),
       );
     }));
+  });
+
+  describe('preparationDuration', () => {
+    it('should fall back to 5 when preparationDuration is absent', () => {
+      focusModeConfigSignal.set({
+        isSkipPreparation: false,
+        isShowPreparation: true,
+      });
+      expect(component.preparationDuration()).toBe(5);
+    });
+
+    it('should expose the clamped configured preparationDuration and pass it to the countdown', () => {
+      focusModeConfigSignal.set({
+        isSkipPreparation: false,
+        isShowPreparation: true,
+        preparationDuration: 12,
+      });
+      mainStateSignal.set(FocusMainUIState.Countdown);
+      fixture.detectChanges();
+
+      expect(component.preparationDuration()).toBe(12);
+      const countdownDebug = fixture.debugElement.query(
+        By.directive(FocusModeCountdownComponent),
+      );
+      expect(countdownDebug).not.toBeNull();
+      expect(countdownDebug.componentInstance.duration()).toBe(12);
+      expect(countdownDebug.componentInstance.countdownValue()).toBe(12);
+
+      focusModeConfigSignal.set({
+        isSkipPreparation: false,
+        isShowPreparation: true,
+        preparationDuration: 99,
+      });
+      expect(component.preparationDuration()).toBe(60);
+    });
   });
 });
