@@ -166,6 +166,9 @@ const toPlainText = (markdown) =>
         .replace(/(^|\s)_(?=\S)([^_\n]+?)_(?=\s|$)/g, '$1$2')
         // links: "[text](url)" -> "text"
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        // references: "Fix it (#1, #2)" -> "Fix it". A store shows them as bare
+        // numbers, and they take up a tenth of the limited text.
+        .replace(/ ?\(#\d+(?:, ?#\d+)*\)/g, '')
         // list bullets: "- item" / "* item" -> "• item"
         .replace(/^\s*[-*]\s+/, '• '),
     )
