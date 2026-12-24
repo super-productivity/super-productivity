@@ -678,11 +678,11 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   takes the older edits that lost only to that delete, because the other devices
   kept them. Limits, as after a single newer edit (#11892): an edit that doesn't
   name its fields (a schedule, a move) stays out of the copy, and the deleting
-  device's own unsent edits don't reach the others. On a file provider the
-  re-sent delete could even this out: a device that still had the newer edit in
-  its log answered with its whole entity. A delete that carries only ids (a
-  board, section, project or repeat config) brings nothing back and is still
-  sent.
+  device's own unsent edits don't reach the others. The re-sent delete could even
+  this out: a device answered it with its whole entity if it had another unsent
+  edit, or, on a file provider, still had the newer edit in its log. A delete
+  that carries only ids (a board, section, project or repeat config) brings
+  nothing back and is still sent.
 - **A winner that also tracks time:** a remote `syncTimeSpent` refuses the
   patch only where it reaches the conflict. Beside a readable local side it is
   disjoint, so detection drops it (`isCommutingTimeDeltaCrossing`) and the
