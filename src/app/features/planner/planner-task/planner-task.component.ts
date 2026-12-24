@@ -50,6 +50,8 @@ import { combineDateAndTime } from '../../../util/combine-date-and-time';
 import { millisecondsDiffToRemindOption } from '../../tasks/util/remind-option-to-milliseconds';
 import { isWontDoTask } from '../../tasks/util/is-wont-do-task';
 import { PlannerActions } from '../store/planner.actions';
+import { selectPlannerState } from '../store/planner.selectors';
+import { getPlannerDayIndex } from '../util/get-planner-day-index';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import {
   getTaskDeleteConfirmData,
@@ -709,8 +711,19 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
               : moveTaskToBottomInTodayList(props);
       this._store.dispatch(action);
     } else {
+      const taskId = this.task().id;
+      const otherRows = rows.filter((row) => row !== host);
+      const storedIds = this._store.selectSignal(selectPlannerState)().days[day] ?? [];
       this._store.dispatch(
-        PlannerActions.moveInList({ targetDay: day, fromIndex, toIndex }),
+        PlannerActions.moveInList({
+          targetDay: day,
+          fromIndex: storedIds.indexOf(taskId),
+          toIndex: getPlannerDayIndex(
+            storedIds,
+            taskId,
+            otherRows[toIndex - 1]?.getAttribute('data-task-id') ?? null,
+          ),
+        }),
       );
     }
     this._restoreFocus(this.task().id, null, fallbackEl);
