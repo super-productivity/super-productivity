@@ -27,6 +27,8 @@ import {
   REPLACEMENT_INTENTS,
   SETUP_INTENTS,
   MOVE_SETUP,
+  NEST_INTENTS,
+  NEST_SETUP,
   viewOf,
 } from './sync-fuzz-actions';
 import {
@@ -777,6 +779,14 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
   if (movesTasks) {
     await harness.as(deviceOf('A'), async () => {
       for (const intent of MOVE_SETUP) await executeAndNote(intent);
+    });
+  }
+  const nests = options.steps
+    ? options.steps.some((s) => !!s.a && NEST_INTENTS.has(s.a[0]))
+    : (options.weights ?? []).some(([kind]) => NEST_INTENTS.has(kind));
+  if (nests) {
+    await harness.as(deviceOf('A'), async () => {
+      for (const intent of NEST_SETUP) await executeAndNote(intent);
     });
   }
   for (const name of DEVICES) await sync(deviceOf(name));

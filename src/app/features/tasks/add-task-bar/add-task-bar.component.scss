@@ -52,8 +52,12 @@
   min-width: 240px;
 
   &.global {
+    // The bar gets no taller than what these two leave
+    --_space-above: var(--s);
+    --_space-below: var(--s);
+
     position: fixed;
-    top: var(--s);
+    top: var(--_space-above);
     left: var(--s);
     right: var(--s);
     overflow: visible;
@@ -65,11 +69,11 @@
       right: var(--s-half);
     }
 
+    // Over the header rather than below it, so that a task added to the top of
+    // the list can be seen
     @include mq(xs) {
-      margin-top: 20px;
       max-width: 720px;
       width: 90%;
-      top: var(--s6);
       left: 50%;
       right: auto;
       transform: translateX(-50%);
@@ -77,12 +81,28 @@
   }
 }
 
-// The narrow layout pins the bar near the window top, where macOS draws the
-// `hiddenInset` traffic lights over it (#11118). The wide layout's offset
-// already clears them.
+// The header is a drag area, whose clicks would move the window
+:host-context(.isElectron).global {
+  -webkit-app-region: no-drag;
+}
+
+// The window's own buttons are drawn over the bar where it is wide enough to
+// reach them: the `hiddenInset` traffic lights of macOS (#11118), and the Window
+// Controls Overlay elsewhere.
 :host-context(.isMac.isElectron).global {
-  @include mq(xs, max) {
-    top: calc(var(--s) + var(--mac-title-bar-padding));
+  @include mq(sm, max) {
+    --_space-above: calc(var(--s) + var(--mac-title-bar-padding));
+  }
+}
+
+:host-context(.isNoMac.isObsidianStyleHeader.isElectron).global {
+  @include mq(md, max) {
+    --_space-above: calc(var(--s) + env(titlebar-area-height, var(--wco-height)));
+
+    // With touch as well. The bottom edge from below would stretch the bar over the
+    // whole window there.
+    top: var(--_space-above);
+    bottom: auto;
   }
 }
 
@@ -95,7 +115,7 @@
 // alike (InputIntentService keeps it in sync with the active input) and matches
 // the autocomplete panel rule further down.
 :host-context(.isTouchPrimary).global {
-  top: auto;
+  --_space-above: calc(var(--safe-area-top) + var(--s));
   // Clear whichever bottom obstruction is taller — the keyboard or the system
   // navigation bar (#9462) — never their sum: where `--keyboard-height` is set
   // it measures the obscured slice of the viewport, and the IME spans to the
@@ -108,7 +128,10 @@
   // #9277), so max() just picks out whichever term is live on the platform at
   // hand. `--s2` rather than `--s`, which leaves the buttons flush against the
   // obstruction and awkward to tap.
-  bottom: calc(max(var(--keyboard-height), var(--safe-area-bottom)) + var(--s2));
+  --_space-below: calc(max(var(--keyboard-height), var(--safe-area-bottom)) + var(--s2));
+
+  top: auto;
+  bottom: var(--_space-below);
   transition: bottom var(--transition-duration-m) ease-out;
 }
 
@@ -127,7 +150,7 @@
 // the indicator while the bar is open *without* a keyboard therefore needs a
 // rule gated on `body.isKeyboardVisible`, not a wider max().
 :host-context(.isTouchPrimary.isIOS).global {
-  bottom: calc(var(--keyboard-overlay-offset) + var(--s2));
+  --_space-below: calc(var(--keyboard-overlay-offset) + var(--s2));
 }
 
 .add-task-container {
@@ -145,7 +168,11 @@
   border-radius: var(--card-border-radius);
 
   &.isGlobalBarVariant {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--_space-above) - var(--_space-below));
     box-shadow: var(--whiteframe-shadow-6dp);
+    border-radius: var(--radius-lg);
   }
 }
 
@@ -176,6 +203,19 @@
     padding: 10px var(--s) 10px var(--s2);
   }
 
+  // Like a heading above the smaller row and panel. Not on phones, where the
+  // width is short.
+  .isGlobalBarVariant & {
+    @include mq(xs) {
+      --_title-font-size: var(--font-size-xl);
+
+      .main-input-wrap {
+        padding-block: calc(var(--s) * 1.5) var(--s);
+        padding-inline-start: calc(var(--s) * 2.5);
+      }
+    }
+  }
+
   // Typography shared by the textarea and its highlight overlay — the overlay
   // mirrors the text to position highlight backgrounds under the real text, so
   // any metric drift between the two misplaces the highlights.
@@ -189,7 +229,7 @@
   // property to this block rather than to one layer.
   %main-input-typography {
     font-family: var(--font-primary-stack);
-    font-size: 16px;
+    font-size: var(--_title-font-size, 16px);
     font-weight: 400;
     font-style: normal;
     font-variant: normal;
@@ -301,71 +341,65 @@
 
   // Buttons sit in-flow next to the input (not absolutely positioned), so the
   // input flexes to whatever width is left and text can never run under them.
+  // Pinned to the top so they stay put while the input wraps.
   .right-button-controls {
     display: flex;
+    align-self: flex-start;
     align-items: center;
     flex-shrink: 0;
-  }
-
-  // Holds the add button. Always in the layout so the input width never jumps;
-  // the button itself is a raised, rounded primary block inset from the bar's
-  // edges. Pinned to the top so it stays put while the input wraps.
-  .separator-box {
-    align-self: flex-start;
-    display: flex;
+    gap: var(--s-half);
     padding: var(--s-half);
-    transition: opacity var(--transition-fast);
 
-    // Reserve the button's space while the field is empty without letting it
-    // show or take clicks. `visibility:hidden` is not enough here: mat-icon's
-    // anti-FOUC rule re-asserts `visibility:visible` on the glyph, so the `+`
-    // stayed visible. Fading the whole subtree with opacity (which a child
-    // cannot override) hides it while keeping the reserved layout space.
-    &.is-invisible {
-      opacity: 0;
-      pointer-events: none;
-
-      .add-task-submit-btn {
-        transform: scale(0.8);
-      }
+    .isGlobalBarVariant & {
+      padding: var(--s);
     }
 
-    .add-task-submit-btn {
+    button {
+      --mat-icon-button-container-shape: var(--radius-md);
+
       width: 36px;
       height: 36px;
       padding: 0;
-      // The primary action while composing — colours and shape go through the
-      // button tokens rather than a .mat-*/.mdc-* override.
-      --mat-icon-button-container-shape: var(--radius-md);
-      --mat-icon-button-icon-color: var(--c-contrast);
-      --mat-icon-button-state-layer-color: var(--c-contrast);
-      --mat-icon-button-ripple-color: color-mix(
-        in srgb,
-        var(--c-contrast) 20%,
-        transparent
-      );
       border-radius: var(--radius-md);
-      background-color: var(--c-primary);
-      color: var(--c-contrast);
-      opacity: 1;
-      box-shadow: var(--whiteframe-shadow-2dp);
-      transition:
-        box-shadow var(--transition-fast),
-        transform var(--transition-fast);
 
-      &:hover,
-      &:focus-visible {
-        box-shadow: var(--whiteframe-shadow-4dp);
-        transform: translateY(-1px);
-      }
-
-      &:active {
-        box-shadow: var(--whiteframe-shadow-1dp);
-        transform: translateY(0);
+      @include touchPrimaryDevice {
+        width: 40px;
+        height: 40px;
       }
     }
   }
 
+  // The primary action while composing: a raised block. Colours go through the
+  // button tokens rather than a .mat-*/.mdc-* override.
+  .add-task-submit-btn {
+    --mat-icon-button-icon-color: var(--c-contrast);
+    --mat-icon-button-state-layer-color: var(--c-contrast);
+    --mat-icon-button-ripple-color: color-mix(
+      in srgb,
+      var(--c-contrast) 20%,
+      transparent
+    );
+
+    background-color: var(--c-primary);
+    color: var(--c-contrast);
+    box-shadow: var(--whiteframe-shadow-2dp);
+    transition:
+      box-shadow var(--transition-fast),
+      transform var(--transition-fast);
+
+    &:hover,
+    &:focus-visible {
+      box-shadow: var(--whiteframe-shadow-4dp);
+      transform: translateY(-1px);
+    }
+
+    &:active {
+      box-shadow: var(--whiteframe-shadow-1dp);
+      transform: translateY(0);
+    }
+  }
+
+  .search-toggle-btn,
   .switch-add-to-btn {
     --mat-icon-button-icon-color: var(--text-color-muted);
 
@@ -378,79 +412,39 @@
   }
 }
 
-// Wraps the two toggles (projected into the create-mode action bar or the search
-// info row) so a divider sits to their right, separating them from the
-// chips / search text that follow. Nesting the button rules here also lifts their
-// specificity above Material's .mat-mdc-icon-button so the size override wins.
-// These rules MUST live in the parent stylesheet: the buttons are projected via
-// <ng-content>, so under emulated encapsulation they keep the parent component's
-// scoping attribute and only the parent's styles match them.
-.inline-action-controls {
+// The title always stays in view. Where the space is short, the choices give way
+// first (see add-task-bar-panel). If that is not enough, all of this scrolls.
+.isGlobalBarVariant > .below-title {
   display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  border-right: 1px solid var(--divider-color);
-  padding-right: var(--s-quarter);
-  margin-right: var(--s-quarter);
+  flex-direction: column;
+  overflow: hidden auto;
 
-  // Match the neighbouring action chips (.action-btn, 36px) instead of the
-  // default 40px icon button, so the whole row lines up at one height.
-  .switch-add-to-bot-btn,
-  .search-toggle-btn,
-  .note-toggle-btn {
-    flex-shrink: 0;
-    align-self: center;
-    --mdc-icon-button-state-layer-size: 36px;
-    --mat-icon-button-icon-size: calc(var(--s2) + var(--s-half));
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    --mat-icon-button-icon-color: var(--text-color-muted);
-    transition:
-      color var(--transition-fast),
-      background-color var(--transition-fast);
-
-    mat-icon {
-      width: var(--mat-icon-button-icon-size);
-      height: var(--mat-icon-button-icon-size);
-      font-size: var(--mat-icon-button-icon-size);
-    }
-
-    &:hover,
-    &:focus-visible {
-      --mat-icon-button-icon-color: var(--text-color-most-intense);
-
-      background-color: var(--state-hover);
-    }
-  }
-
-  .search-toggle-btn.active,
-  .note-toggle-btn.active {
-    --mat-icon-button-icon-color: var(--brand);
-
-    background-color: var(--state-selected);
-  }
-
-  // A collapsed note still holds its text — keep the icon undimmed and tinted so
-  // it's clear a note is attached (distinct from the .active pill shown while the
-  // note field is expanded).
-  .note-toggle-btn.has-value:not(.active) {
-    --mat-icon-button-icon-color: var(--brand);
+  > :not(add-task-bar-panel) {
+    flex: none;
   }
 }
 
-// Search-mode counterpart of the action bar: the toggles are prepended and the
-// info text follows, on one row below the input (mirrors the create-mode bar).
+// Takes the place of the row of actions while searching.
 .search-action-bar {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: var(--s-half);
+  height: 40px;
+  padding: 0 var(--s2);
   border-top: 1px solid var(--divider-color);
-  overflow-x: auto;
-  overflow-y: hidden;
+  color: var(--text-color-muted);
 
-  @include mq(xs) {
-    gap: var(--s-quarter);
+  mat-icon {
+    flex: none;
+  }
+}
+
+.add-issue-info-text {
+  @include truncateText();
+
+  &.bold {
+    color: var(--text-color-most-intense);
+    font-weight: bold;
   }
 }
 
@@ -503,24 +497,6 @@
   }
 }
 
-.add-issue-info-text {
-  // Fills the rest of the search row after the prepended toggles; min-width: 0
-  // lets the ellipsis kick in instead of overflowing the flex row.
-  flex: 1;
-  min-width: 0;
-  height: 38px;
-  padding: 0 var(--s);
-  line-height: 38px;
-  color: var(--text-color-muted);
-  @include truncateText();
-
-  &.bold {
-    opacity: 1;
-    color: var(--text-color-most-intense);
-    font-weight: bold;
-  }
-}
-
 .spinner {
   animation: var(--transition-duration-m) fadeIn;
   position: absolute;
@@ -552,7 +528,8 @@
 ::ng-deep .add-task-bar-panel {
   position: absolute;
   padding: 0 !important;
-  top: 40px;
+  // Below the row that says what the marked option does
+  top: 50px;
   min-width: 300px;
 
   .mat-mdc-option {

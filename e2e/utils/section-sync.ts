@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { waitForAppReady } from './waits';
+import { waitForAppReady, waitForMenuSettled } from './waits';
 
 /**
  * Store readers and section actions, dispatched as the UI dispatches them, for
@@ -236,6 +236,7 @@ export const deleteSectionInUi = async (page: Page, title: string): Promise<void
   const header = section.locator('.collapsible-header');
   await header.hover();
   await header.locator('button:has(mat-icon:has-text("more_vert"))').click();
+  await waitForMenuSettled(page);
   await page
     .getByRole('menuitem')
     .filter({ has: page.locator('mat-icon', { hasText: /^delete$/ }) })

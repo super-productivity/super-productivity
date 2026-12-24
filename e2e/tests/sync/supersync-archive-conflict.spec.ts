@@ -537,8 +537,9 @@ test.describe('@supersync Archive Conflict Resolution', () => {
         await clientA.page.locator('history .week-row .day-toggle').first().click();
         await clientA.page
           .locator('.task-summary-table tr', { hasText: names.T2 })
-          .getByRole('button', { name: 'Restore task from archive' })
+          .locator('td.title button')
           .click();
+        await clientA.page.locator('.e2e-restore-archived-task').click();
         await clientA.page.getByRole('button', { name: 'Do it!' }).click();
         await waitForTask(clientA.page, names.T2);
 

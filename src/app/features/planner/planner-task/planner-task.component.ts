@@ -36,7 +36,7 @@ import { TaskMultiSelectService } from '../../tasks/task-multi-select.service';
 import { TASK_CARD_LIST } from '../../tasks/task-card-list.token';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { checkKeyCombo } from '../../../util/check-key-combo';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { DialogScheduleTaskComponent } from '../dialog-schedule-task/dialog-schedule-task.component';
 import { DialogDeadlineComponent } from '../../tasks/dialog-deadline/dialog-deadline.component';
 import { DialogTimeEstimateComponent } from '../../tasks/dialog-time-estimate/dialog-time-estimate.component';
@@ -152,7 +152,6 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
   isDragReady = signal(false);
-  private _doneAnimationTimeout?: number;
   private _dragReadyTimeout?: number;
   private _touchListenerCleanups: (() => void)[] = [];
 
@@ -361,7 +360,6 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
         this._elementRef.nativeElement,
       );
     }
-    window.clearTimeout(this._doneAnimationTimeout);
     window.clearTimeout(this._dragReadyTimeout);
     this._touchListenerCleanups.forEach((fn) => fn());
     if (
@@ -406,6 +404,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
+    // eslint-disable-next-line local-rules/require-ime-check -- only for the focused card
     if (event.key === 'Enter') {
       this._taskService.setSelectedId(this.task().id);
       event.preventDefault();
@@ -520,7 +519,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     } else if (checkKeyCombo(keyboardEvent, keys.taskScheduleDeadline)) {
       this._openTaskDialog(DialogDeadlineComponent);
     } else if (checkKeyCombo(keyboardEvent, keys.taskOpenEstimationDialog)) {
-      this._openTaskDialog(DialogTimeEstimateComponent);
+      this._openTaskDialog(DialogTimeEstimateComponent, {});
     } else if (
       checkKeyCombo(keyboardEvent, keys.taskOpenContextMenu) ||
       this._isNativeContextMenuKey(keyboardEvent)
@@ -577,10 +576,11 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
     baseDate.setDate(baseDate.getDate() + dayDelta);
-    this._runMutationWithFocus(() => this._scheduleForDay(baseDate));
+    // like dragging the card: a Planner move, which issue sync doesn't push
+    this._runMutationWithFocus(() => this._scheduleForDay(baseDate, true));
   }
 
-  private _scheduleForDay(date: Date): void {
+  private _scheduleForDay(date: Date, isIndirectDateChange: boolean = false): void {
     const task = this.task();
     if (task.dueWithTime) {
       const timestamp = combineDateAndTime(
@@ -589,11 +589,22 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
         this._dateService.getStartOfNextDayDiffMs(),
       ).getTime();
       const remindCfg = millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt);
-      this._taskSchedulingService.scheduleTask(task, timestamp, remindCfg, false);
+      this._taskSchedulingService.scheduleTask(
+        task,
+        timestamp,
+        remindCfg,
+        false,
+        isIndirectDateChange,
+      );
       return;
     }
     this._store.dispatch(
-      PlannerActions.planTaskForDay({ task, day: getDbDateStr(date), isShowSnack: true }),
+      PlannerActions.planTaskForDay({
+        task,
+        day: getDbDateStr(date),
+        isShowSnack: true,
+        ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
+      }),
     );
   }
 
@@ -803,7 +814,11 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     );
   }
 
-  private _openTaskDialog(component: Parameters<MatDialog['open']>[0]): void {
+  private _openTaskDialog(
+    component: Parameters<MatDialog['open']>[0],
+    // the schedule and deadline dialogs focus inside instead
+    config: MatDialogConfig = { autoFocus: false },
+  ): void {
     const rows = this._plannerRows();
     const index = rows.indexOf(this._elementRef.nativeElement);
     const fallbackId =
@@ -812,7 +827,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       null;
     const fallbackEl = this._localAddButton();
     this._matDialog
-      .open(component, { autoFocus: false, data: { task: this.task() } })
+      .open(component, { ...config, data: { task: this.task() } })
       .afterClosed()
       .subscribe(() => {
         this._restoreFocus(this.task().id, fallbackId, fallbackEl);
@@ -839,12 +854,9 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   toggleTaskDone(): void {
-    window.clearTimeout(this._doneAnimationTimeout);
     const t = this.task();
-    this._doneAnimationTimeout = this._taskService.toggleDoneWithAnimation(
-      t.id,
-      t.isDone,
-      (v) => this.showDoneAnimation.set(v),
+    this._taskService.toggleDoneWithAnimation(t.id, t.isDone, (v) =>
+      this.showDoneAnimation.set(v),
     );
   }
 

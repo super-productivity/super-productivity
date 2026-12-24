@@ -207,7 +207,7 @@ test.describe('@video keyboard reel', () => {
           monochrome: true,
         },
         title: 'Made for keyboards.',
-        subtitle: 'superproductivity.com',
+        subtitle: 'super-productivity.com',
         stats: [
           { template: '{n}+ shortcuts', to: 40 },
           'Web · iOS · Android · macOS · Linux · Windows',

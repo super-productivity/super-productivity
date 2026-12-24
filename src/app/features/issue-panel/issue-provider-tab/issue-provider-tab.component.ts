@@ -60,10 +60,12 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Log } from '../../../core/log';
 import { IssueProviderJira } from '../../issue/issue.model';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 @Component({
   selector: 'issue-provider-tab',
   imports: [
+    ProjectTitlePipe,
     IssuePreviewItemComponent,
     MatIcon,
     MatFormField,

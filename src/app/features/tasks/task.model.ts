@@ -169,6 +169,15 @@ export interface TaskCopy
    */
   wontDoOn?: number;
   parentId?: string;
+  /**
+   * Display-only third level: the id of a sibling subtask (same `parentId`)
+   * this subtask shows under. The stored tree stays two levels, so released
+   * clients show the task as a plain subtask. A link whose target is missing or
+   * not a sibling is inert and shows flat; one to a nested sibling shows in that
+   * sibling's group. Links are never repaired, only cleared by writing `null`
+   * (see `util/nested-task.ts`).
+   */
+  nestedUnderId?: string | null;
   remindAt?: number;
   repeatCfgId?: string;
   _hideSubTasksMode?: HideSubTasksMode;

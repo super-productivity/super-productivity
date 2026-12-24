@@ -14,6 +14,7 @@ import {
 } from '../../../core/keyboard-layout/keyboard-layout.service';
 import { DateService } from 'src/app/core/date/date.service';
 import { LanguageService } from '../../../core/language/language.service';
+import { LanguageCode } from '../../../core/locale.constants';
 import { SnackService } from '../../../core/snack/snack.service';
 import { updateGlobalConfigSection } from './global-config.actions';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -21,12 +22,16 @@ import { AppStateActions } from '../../../root-store/app-state/app-state.actions
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { allDataWasLoaded } from '../../../root-store/meta/all-data-was-loaded.actions';
 import { DEFAULT_GLOBAL_CONFIG } from '../default-global-config.const';
+import { AppFeaturesConfig } from '../global-config.model';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { selectAllTasks } from '../../tasks/store/task.selectors';
 import { IS_ELECTRON_TOKEN } from '../../../app.constants';
 import { IS_MAC_TOKEN } from '../../../util/is-mac';
-import { selectConfigFeatureState } from './global-config.reducer';
+import {
+  selectConfigFeatureState,
+  selectLocalizationConfig,
+} from './global-config.reducer';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { Operation, OpType } from '../../../op-log/core/operation.types';
 
@@ -84,6 +89,50 @@ describe('GlobalConfigEffects', () => {
     if (store) {
       store.resetSelectors();
     }
+  });
+
+  describe('applyLanguageFromState$', () => {
+    beforeEach(() => setup());
+
+    // `undefined`: nothing chosen yet, `null`: "System default" chosen
+    [undefined, null, LanguageCode.de].forEach((lng) => {
+      it(`should pass the stored language "${lng}" to the LanguageService`, () => {
+        store.overrideSelector(selectLocalizationConfig, { lng });
+
+        effects.applyLanguageFromState$.subscribe();
+
+        expect(TestBed.inject(LanguageService).setLng).toHaveBeenCalledOnceWith(lng);
+      });
+    });
+  });
+
+  describe('snackUpdate$', () => {
+    beforeEach(() => {
+      setup();
+      effects.snackUpdate$.subscribe();
+    });
+
+    it('should confirm a changed setting', () => {
+      actions$.next(
+        updateGlobalConfigSection({
+          sectionKey: 'misc',
+          sectionCfg: { startOfNextDay: 4 },
+        }),
+      );
+
+      expect(TestBed.inject(SnackService).open).toHaveBeenCalledTimes(1);
+    });
+
+    it('should stay quiet for an App Features switch, which shows its own state', () => {
+      actions$.next(
+        updateGlobalConfigSection({
+          sectionKey: 'appFeatures',
+          sectionCfg: { isBoardsEnabled: true } as Partial<AppFeaturesConfig>,
+        }),
+      );
+
+      expect(TestBed.inject(SnackService).open).not.toHaveBeenCalled();
+    });
   });
 
   describe('setStartOfNextDayDiffOnChange', () => {

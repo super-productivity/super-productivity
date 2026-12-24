@@ -22,13 +22,14 @@ import { Log } from '../../../core/log';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { RepeatCfgContextMenuComponent } from '../repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
   selector: 'repeat-cfg-preview',
   templateUrl: './repeat-cfg-preview.component.html',
   styleUrl: './repeat-cfg-preview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MatTooltip, TagListComponent],
+  imports: [MatIcon, MatTooltip, TagListComponent, RepeatCfgContextMenuComponent],
 })
 export class RepeatCfgPreviewComponent {
   private _matDialog = inject(MatDialog);
@@ -58,7 +59,7 @@ export class RepeatCfgPreviewComponent {
       return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
         date: formatMonthDay(
           dateStrToUtcDate(cfg.resumeOnDay),
-          this._dateTimeFormatService.currentLocale(),
+          this._dateTimeFormatService.monthDayLocale(),
         ),
       });
     }
@@ -67,7 +68,7 @@ export class RepeatCfgPreviewComponent {
       if (!nextDate) {
         return '';
       }
-      const locale = this._dateTimeFormatService.currentLocale();
+      const locale = this._dateTimeFormatService.monthDayLocale();
       const formatted = formatMonthDay(nextDate, locale);
       const nextLabel = this._translateService.instant(T.SCHEDULE.NEXT);
       return `${nextLabel} ${formatted}`;

@@ -1,7 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import { combineLatest, firstValueFrom, Observable, Subject } from 'rxjs';
-import { TimeTrackingState, TTDateMap, TTWorkContextData } from './time-tracking.model';
-import { map, shareReplay, startWith, switchMap } from 'rxjs/operators';
+import { combineLatest, defer, firstValueFrom, Observable, timer } from 'rxjs';
+import {
+  ArchiveModel,
+  TimeTrackingState,
+  TTDateMap,
+  TTWorkContextData,
+} from './time-tracking.model';
+import { filter, map, shareReplay, startWith, switchMap } from 'rxjs/operators';
 import { mergeTimeTrackingStates } from './merge-time-tracking-states';
 import { Store } from '@ngrx/store';
 import { selectTimeTrackingState } from './store/time-tracking.selectors';
@@ -13,6 +18,17 @@ import { TimeTrackingActions } from './store/time-tracking.actions';
 import { initialTimeTrackingState } from './store/time-tracking.reducer';
 import { LockService } from '../../op-log/sync/lock.service';
 import { LOCK_NAMES } from '../../op-log/core/operation-log.const';
+import {
+  ArchiveWriteNotifierService,
+  ArchiveStoreName,
+} from '../../op-log/persistence/archive-write-notifier.service';
+import { STORE_NAMES } from '../../op-log/persistence/db-keys.const';
+
+/**
+ * A read loads the whole archive, and finishing a day or a sync writes it several
+ * times in a row. Waiting this long after the last write turns them into one read.
+ */
+const ARCHIVE_REREAD_DELAY = 200;
 
 @Injectable({
   providedIn: 'root',
@@ -22,37 +38,33 @@ export class TimeTrackingService {
   private _archiveDbAdapter = inject(ArchiveDbAdapter);
   private _lockService = inject(LockService);
 
-  private _archiveYoungUpdateTrigger$ = new Subject();
-  private _archiveOldUpdateTrigger$ = new Subject();
+  private _archiveWritten$ = inject(ArchiveWriteNotifierService).written$;
 
   current$: Observable<TimeTrackingState> = this._store.select(selectTimeTrackingState);
-  archiveYoung$: Observable<TimeTrackingState> = this._archiveYoungUpdateTrigger$.pipe(
-    startWith(null),
-    switchMap(async () => {
-      const archive = await this._archiveDbAdapter.loadArchiveYoung();
-      return archive?.timeTracking || initialTimeTrackingState;
-    }),
-    shareReplay(1),
+  private _archiveYoung$ = this._archiveTimeTracking$(STORE_NAMES.ARCHIVE_YOUNG, () =>
+    this._archiveDbAdapter.loadArchiveYoung(),
+  );
+  private _archiveOld$ = this._archiveTimeTracking$(STORE_NAMES.ARCHIVE_OLD, () =>
+    this._archiveDbAdapter.loadArchiveOld(),
   );
 
-  archiveOld$: Observable<TimeTrackingState> = this._archiveOldUpdateTrigger$.pipe(
-    startWith(null),
-    switchMap(async () => {
-      const archive = await this._archiveDbAdapter.loadArchiveOld();
-      return archive?.timeTracking || initialTimeTrackingState;
-    }),
-    shareReplay(1),
-  );
-
+  /**
+   * Emits nothing between an archive write and the re-read after it: a day that just
+   * moved to the archive would be in neither part.
+   */
   state$: Observable<TimeTrackingState> = combineLatest([
     this.current$,
-    this.archiveYoung$,
-    this.archiveOld$,
+    this._archiveYoung$,
+    this._archiveOld$,
   ]).pipe(
-    map(([current, archive, oldArchive]) =>
-      mergeTimeTrackingStates({ current, archiveYoung: archive, archiveOld: oldArchive }),
+    map(
+      ([current, archiveYoung, archiveOld]) =>
+        archiveYoung &&
+        archiveOld &&
+        mergeTimeTrackingStates({ current, archiveYoung, archiveOld }),
     ),
     shareReplay(1),
+    filter((state): state is TimeTrackingState => !!state),
   );
 
   getWorkStartEndForWorkContext$(ctx: {
@@ -94,13 +106,11 @@ export class TimeTrackingService {
       if (archiveYoung && projectId in archiveYoung.timeTracking.project) {
         delete archiveYoung.timeTracking.project[projectId];
         await this._archiveDbAdapter.saveArchiveYoung(archiveYoung);
-        this._archiveYoungUpdateTrigger$.next(undefined);
       }
 
       if (archiveOld && projectId in archiveOld.timeTracking.project) {
         delete archiveOld.timeTracking.project[projectId];
         await this._archiveDbAdapter.saveArchiveOld(archiveOld);
-        this._archiveOldUpdateTrigger$.next(undefined);
       }
     });
   }
@@ -131,13 +141,11 @@ export class TimeTrackingService {
       if (archiveYoung && tagId in archiveYoung.timeTracking.tag) {
         delete archiveYoung.timeTracking.tag[tagId];
         await this._archiveDbAdapter.saveArchiveYoung(archiveYoung);
-        this._archiveYoungUpdateTrigger$.next(undefined);
       }
 
       if (archiveOld && tagId in archiveOld.timeTracking.tag) {
         delete archiveOld.timeTracking.tag[tagId];
         await this._archiveDbAdapter.saveArchiveOld(archiveOld);
-        this._archiveOldUpdateTrigger$.next(undefined);
       }
     });
   }
@@ -154,13 +162,11 @@ export class TimeTrackingService {
       if (archiveYoung && tagId in archiveYoung.timeTracking.tag) {
         delete archiveYoung.timeTracking.tag[tagId];
         await this._archiveDbAdapter.saveArchiveYoung(archiveYoung);
-        this._archiveYoungUpdateTrigger$.next(undefined);
       }
 
       if (archiveOld && tagId in archiveOld.timeTracking.tag) {
         delete archiveOld.timeTracking.tag[tagId];
         await this._archiveDbAdapter.saveArchiveOld(archiveOld);
-        this._archiveOldUpdateTrigger$.next(undefined);
       }
     });
   }
@@ -181,5 +187,27 @@ export class TimeTrackingService {
   }> {
     const d = await this.getWorkStartEndForWorkContext(ctx);
     return toLegacyWorkStartEndMaps(d);
+  }
+
+  /** `null` while the archive has to be read again. */
+  private _archiveTimeTracking$(
+    storeName: ArchiveStoreName,
+    load: () => Promise<ArchiveModel | undefined>,
+  ): Observable<TimeTrackingState | null> {
+    const read$ = defer(load).pipe(
+      map((archive) => archive?.timeTracking || initialTimeTrackingState),
+    );
+    return this._archiveWritten$.pipe(
+      filter((written) => written === storeName),
+      map(() => ARCHIVE_REREAD_DELAY),
+      startWith(0),
+      switchMap((delay) =>
+        timer(delay).pipe(
+          switchMap(() => read$),
+          startWith(null),
+        ),
+      ),
+      shareReplay(1),
+    );
   }
 }

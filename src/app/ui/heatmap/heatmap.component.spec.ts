@@ -9,6 +9,7 @@ import { Subject } from 'rxjs';
 
 import { HeatmapComponent, HeatmapData } from './heatmap.component';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { getDbDateStr } from '../../util/get-db-date-str';
 
 @Component({
   standalone: true,
@@ -40,6 +41,41 @@ class TestHostComponent {
       },
     ],
   };
+}
+
+const createYear = (year: number, taskCount = 0): HeatmapData => {
+  const weeks: HeatmapData['weeks'] = [];
+  for (let day = 1; day <= 365; day++) {
+    const date = new Date(year, 0, day);
+    if (day % 7 === 1) {
+      weeks.push({ days: [] });
+    }
+    weeks[weeks.length - 1].days.push({
+      date,
+      dateStr: getDbDateStr(date),
+      taskCount,
+      timeSpent: 0,
+      level: 0,
+    });
+  }
+  return { monthLabels: [], weeks };
+};
+
+/** Shows about 17 of the 53 weeks. */
+@Component({
+  imports: [HeatmapComponent],
+  template: `
+    <div style="width: 300px">
+      <heatmap
+        [data]="data()"
+        [scrollToDay]="day()"
+      />
+    </div>
+  `,
+})
+class YearHostComponent {
+  readonly data = signal(createYear(2026));
+  readonly day = signal('2026-12-22');
 }
 
 // Stand-ins for the locale-aware names `CustomDateAdapter` returns, distinct from
@@ -190,5 +226,56 @@ describe('HeatmapComponent', () => {
 
     expect(days[0].title).toBe('01.01.26: 0 Aufgaben, -');
     expect(days[1].title).toBe('02.01.26: 1 Aufgabe, 1m');
+  });
+
+  describe('scrollToDay', () => {
+    let yearFixture: ComponentFixture<YearHostComponent>;
+
+    const render = (day?: string): HTMLElement => {
+      yearFixture = TestBed.createComponent(YearHostComponent);
+      if (day) {
+        yearFixture.componentInstance.day.set(day);
+      }
+      yearFixture.detectChanges();
+      return yearFixture.nativeElement.querySelector('.scrollable-content');
+    };
+    const weekRight = (scrollEl: HTMLElement, index: number): number =>
+      scrollEl.querySelectorAll('.week')[index].getBoundingClientRect().right -
+      scrollEl.getBoundingClientRect().left;
+
+    afterEach(() => yearFixture.destroy());
+
+    it('ends the visible part with the week of that day', () => {
+      const scrollEl = render();
+      const week = 50; // Dec 17 to 23
+      expect(weekRight(scrollEl, week)).toBeCloseTo(scrollEl.clientWidth, 0);
+    });
+
+    it('stays at January while that week is in view', () => {
+      expect(render('2026-02-10').scrollLeft).toBe(0);
+    });
+
+    it('keeps the position when only the numbers change', () => {
+      const scrollEl = render();
+      scrollEl.scrollTo({ left: 0, behavior: 'instant' });
+
+      yearFixture.componentInstance.data.set(createYear(2026, 3));
+      yearFixture.detectChanges();
+
+      expect(scrollEl.scrollLeft).toBe(0);
+    });
+
+    it('returns to the day after a look at another year', () => {
+      const scrollEl = render();
+      const start = scrollEl.scrollLeft;
+      yearFixture.componentInstance.data.set(createYear(2025));
+      yearFixture.detectChanges();
+      expect(scrollEl.scrollLeft).toBe(start);
+      scrollEl.scrollTo({ left: 0, behavior: 'instant' });
+
+      yearFixture.componentInstance.data.set(createYear(2026));
+      yearFixture.detectChanges();
+      expect(scrollEl.scrollLeft).toBe(start);
+    });
   });
 });

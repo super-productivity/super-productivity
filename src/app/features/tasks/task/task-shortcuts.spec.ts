@@ -1,4 +1,5 @@
 import {
+  ComponentRef,
   createComponent,
   EnvironmentInjector,
   Injector,
@@ -32,12 +33,14 @@ import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TaskComponent } from './task.component';
+import { NestedTaskService } from '../nested-task.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { TranslateService } from '@ngx-translate/core';
 import { LocaleDatePipe } from '../../../ui/pipes/locale-date.pipe';
 import { PlannerService } from '../../planner/planner.service';
 import { AddSubtaskInputService } from '../add-subtask-input/add-subtask-input.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
+import { getSubTasksTotalTimeSpent } from '../pipes/sub-task-total-time-spent.pipe';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 
 describe('TaskComponent shortcut handling', () => {
@@ -49,6 +52,8 @@ describe('TaskComponent shortcut handling', () => {
   let addSubtaskInputServiceSpy: jasmine.SpyObj<AddSubtaskInputService>;
   let storeSpy: jasmine.SpyObj<Store>;
   let activeWorkContext$: BehaviorSubject<{ isEnableBacklog: boolean }>;
+  const nestedChildrenById = signal<Record<string, TaskWithSubTasks[]>>({});
+  const nestedTargetById = signal<Record<string, string>>({});
 
   const createSubTask = (title: string): TaskWithSubTasks =>
     ({
@@ -80,6 +85,8 @@ describe('TaskComponent shortcut handling', () => {
     activeWorkContext$ = new BehaviorSubject<{ isEnableBacklog: boolean }>({
       isEnableBacklog: true,
     });
+    nestedChildrenById.set({});
+    nestedTargetById.set({});
     taskServiceSpy = jasmine.createSpyObj<TaskService>(
       'TaskService',
       [
@@ -127,7 +134,7 @@ describe('TaskComponent shortcut handling', () => {
     );
     addSubtaskInputServiceSpy = jasmine.createSpyObj<AddSubtaskInputService>(
       'AddSubtaskInputService',
-      ['requestOpen', 'consume'],
+      ['requestOpen'],
       {
         openRequest: signal(null),
       },
@@ -184,6 +191,14 @@ describe('TaskComponent shortcut handling', () => {
           ]),
         },
         { provide: Store, useValue: storeSpy },
+        {
+          provide: NestedTaskService,
+          useValue: {
+            childrenById: nestedChildrenById,
+            targetById: nestedTargetById,
+            moveInDisplay: () => null,
+          },
+        },
         {
           provide: SnackService,
           useValue: jasmine.createSpyObj('SnackService', ['open']),
@@ -593,6 +608,56 @@ describe('TaskComponent shortcut handling', () => {
 
     expect(addSubtaskInputServiceSpy.requestOpen).toHaveBeenCalledWith('parent-1');
     expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
+  });
+
+  describe('adding next to a row that sits in another row', () => {
+    const createRow = (
+      id: string,
+      parentRow?: TaskComponent,
+    ): ComponentRef<TaskComponent> => {
+      const ref = createComponent(TaskComponent, {
+        environmentInjector: TestBed.inject(EnvironmentInjector),
+        elementInjector: Injector.create({
+          providers: parentRow ? [{ provide: TaskComponent, useValue: parentRow }] : [],
+        }),
+      });
+      ref.setInput('task', { ...createSubTask(id), id });
+      return ref;
+    };
+
+    // The middle task may have a second row, in the detail panel.
+    it('opens the draft in that very row for a nested subtask', () => {
+      nestedTargetById.set({ G: 'M' });
+      const middle = createRow('M');
+      const nested = createRow('G', middle.instance);
+
+      nested.instance.addSubTask();
+
+      expect(middle.instance.isAddSubtaskInputVisible()).toBe(true);
+      expect(addSubtaskInputServiceSpy.requestOpen).not.toHaveBeenCalled();
+      nested.destroy();
+      middle.destroy();
+    });
+
+    it('asks for the draft of the stored parent where that row is not its middle task', () => {
+      nestedTargetById.set({ G: 'M' });
+      const root = createRow('parent-1');
+      // A collapsed family shows its tracked nested subtask right in the main task.
+      const tracked = createRow('G', root.instance);
+      const plain = createRow('X', root.instance);
+
+      for (const row of [tracked, plain]) {
+        addSubtaskInputServiceSpy.requestOpen.calls.reset();
+        expect(row.instance.openNestedGroupDraft()).toBe(false);
+        row.instance.addSubTask();
+        expect(addSubtaskInputServiceSpy.requestOpen).toHaveBeenCalledOnceWith(
+          'parent-1',
+        );
+        row.destroy();
+      }
+      expect(root.instance.isAddSubtaskInputVisible()).toBe(false);
+      root.destroy();
+    });
   });
 
   describe('Scheduling shortcuts', () => {
@@ -1077,6 +1142,7 @@ describe('TaskComponent shortcut handling', () => {
   describe('inside a view (VIEW_TASK_LIST)', () => {
     const createInView = (
       host: Partial<ViewTaskListHost>,
+      task: TaskWithSubTasks = createTopLevelTask('In a view'),
     ): { component: TaskComponent; destroy: () => void } => {
       const ref = createComponent(TaskComponent, {
         environmentInjector: TestBed.inject(EnvironmentInjector),
@@ -1084,7 +1150,7 @@ describe('TaskComponent shortcut handling', () => {
           providers: [{ provide: VIEW_TASK_LIST, useValue: host }],
         }),
       });
-      ref.setInput('task', createTopLevelTask('In a view'));
+      ref.setInput('task', task);
       return { component: ref.instance, destroy: () => ref.destroy() };
     };
 
@@ -1124,11 +1190,50 @@ describe('TaskComponent shortcut handling', () => {
       destroy();
     }));
 
+    it('moves a subtask at the edge of its list through the view', fakeAsync(() => {
+      const moveInDisplay = spyOn(TestBed.inject(NestedTaskService), 'moveInDisplay');
+      const host = { isRow: () => false };
+      const { component: inView, destroy } = createInView(host, createSubTask('Sub'));
+      spyOn(inView, 'isInSubTaskList').and.returnValue(true);
+      const focusSelf = spyOn(inView, 'focusSelf');
+
+      moveInDisplay.and.returnValue('MOVED');
+      inView.moveTaskUp();
+      tick(20);
+      expect(moveInDisplay.calls.mostRecent().args[2].view).toBe(
+        host as unknown as ViewTaskListHost,
+      );
+      expect(focusSelf).toHaveBeenCalledTimes(2);
+
+      focusSelf.calls.reset();
+      moveInDisplay.and.returnValue('LEFT_SECTION');
+      inView.moveTaskDown();
+      tick(20);
+      expect(focusSelf).not.toHaveBeenCalled();
+      expect(taskServiceSpy.moveDown).not.toHaveBeenCalled();
+      destroy();
+    }));
+
     it('never treats the view as the Today list and has no backlog key', () => {
       const { component: inView, destroy } = createInView({ isRow: () => true });
       expect(inView.isTodayListActive()).toBeFalse();
       expect(inView.isInView).toBeTrue();
       destroy();
+    });
+
+    it('folds only nested children without a row of their own in the view', () => {
+      const middle = createSubTask('Middle');
+      const ownRow = { ...middle, id: 'own-row' };
+      const folded = { ...middle, id: 'folded' };
+      nestedChildrenById.set({ [middle.id]: [ownRow, folded] });
+      const inR = createInView({ isRow: (id) => id === 'own-row' }, middle);
+      expect(inR.component.childTasks()).toEqual([folded]);
+      inR.destroy();
+
+      // The middle task is a row itself: both stay flat, as in a view without nesting.
+      const asRow = createInView({ isRow: (id) => id === middle.id }, middle);
+      expect(asRow.component.childTasks()).toEqual([]);
+      asRow.destroy();
     });
 
     it("hides the column's required tags, and nothing extra outside a view", () => {
@@ -1137,6 +1242,138 @@ describe('TaskComponent shortcut handling', () => {
       expect(inView.viewTagsToHide()).toEqual(['required']);
       destroy();
       expect(component.viewTagsToHide()).toBeUndefined();
+    });
+  });
+
+  describe('middle task (display-only nested children)', () => {
+    const MIN = 60 * 1000;
+    const nestedChild: TaskWithSubTasks = {
+      ...DEFAULT_TASK,
+      projectId: 'p1',
+      id: 'nested-1',
+      parentId: 'parent-1',
+      nestedUnderId: 'sub-1',
+      timeEstimate: 30 * MIN,
+      timeSpent: 0,
+      subTasks: [],
+      subTaskIds: [],
+    };
+
+    const setMiddleTask = (changes: Partial<TaskWithSubTasks> = {}): TaskWithSubTasks => {
+      const middle = { ...createSubTask('Middle'), ...changes };
+      nestedChildrenById.set({ [middle.id]: [nestedChild] });
+      fixture.componentRef.setInput('task', middle);
+      return middle;
+    };
+
+    it('renders its nested children and counts as a parent', () => {
+      const middle = setMiddleTask();
+
+      expect(component.childTasks()).toEqual([nestedChild]);
+      expect(component.hasChildTasks()).toBeTrue();
+      // The canonical input stays unchanged for actions.
+      expect(component.task()).toBe(middle);
+      expect(component.task().subTasks).toEqual([]);
+    });
+
+    it('shows its own time left plus its nested children', () => {
+      setMiddleTask({ timeEstimate: 60 * MIN, timeSpent: 10 * MIN });
+
+      // (60 - 10) + (30 - 0) minutes
+      expect(component.subTaskTimeLeft()).toBe(80 * MIN);
+    });
+
+    it('shows its own time spent plus its nested children', () => {
+      const middle = { ...createSubTask('Middle'), timeSpent: 10 * MIN };
+      nestedChildrenById.set({
+        [middle.id]: [
+          { ...nestedChild, id: 'g1', timeSpent: 20 * MIN },
+          { ...nestedChild, id: 'g2', timeSpent: 15 * MIN },
+        ],
+      });
+      fixture.componentRef.setInput('task', middle);
+
+      // The row pipes sumTasks() through subTaskTotalTimeSpent: 10 + 20 + 15 min.
+      expect(getSubTasksTotalTimeSpent(component.sumTasks())).toBe(45 * MIN);
+    });
+
+    it('duplicates the canonical middle task, not the displayed children', () => {
+      const middle = setMiddleTask();
+
+      component.duplicateTask();
+
+      expect(taskDuplicateServiceSpy.duplicate).toHaveBeenCalledOnceWith(middle);
+      expect(taskDuplicateServiceSpy.duplicate.calls.mostRecent().args[0]).toBe(middle);
+    });
+
+    // A middle task's estimate is its own plus its children's sum, so it isn't edited inline.
+    it('does not open the estimate dialog on a middle task', () => {
+      setMiddleTask();
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+
+      component.estimateTime();
+
+      expect(matDialog.open).not.toHaveBeenCalled();
+    });
+
+    // A board's done row leaves out an open subtask that is a row of its own.
+    it('does not open the estimate dialog on a parent whose subtasks are listed elsewhere', () => {
+      fixture.componentRef.setInput('task', {
+        ...createSubTask('Parent'),
+        parentId: undefined,
+        subTaskIds: ['open-1'],
+        subTasks: [],
+      });
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+
+      component.estimateTime();
+
+      expect(matDialog.open).not.toHaveBeenCalled();
+    });
+
+    it('opens the estimate dialog with the canonical nested child', () => {
+      nestedChildrenById.set({});
+      fixture.componentRef.setInput('task', nestedChild);
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      matDialog.open.and.returnValue({ afterClosed: () => of() } as never);
+
+      component.estimateTime();
+
+      const config = matDialog.open.calls.mostRecent().args[1] as {
+        data: { task: unknown };
+      };
+      expect(config.data.task).toBe(nestedChild);
+    });
+
+    // Deleting a middle task leaves its nested children as plain subtasks (plan §14).
+    it('deletes the canonical middle task, not the displayed children', () => {
+      const middle = setMiddleTask();
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      matDialog.open.and.returnValue({ afterClosed: () => of(true) } as never);
+
+      component.deleteTask(true);
+
+      expect(taskServiceSpy.remove).toHaveBeenCalledOnceWith(middle);
+      expect(taskServiceSpy.remove.calls.mostRecent().args[0]).toBe(middle);
+    });
+
+    it('collapses its nested children on ArrowLeft', () => {
+      const middle = setMiddleTask();
+
+      component.handleArrowLeft();
+
+      expect(taskServiceSpy.toggleSubTaskMode).toHaveBeenCalledWith(
+        middle.id,
+        true,
+        false,
+      );
+    });
+
+    it('ignores the index for a top-level task', () => {
+      nestedChildrenById.set({ ['top-1']: [nestedChild] });
+      fixture.componentRef.setInput('task', createTopLevelTask('Top'));
+
+      expect(component.hasChildTasks()).toBeFalse();
     });
   });
 });

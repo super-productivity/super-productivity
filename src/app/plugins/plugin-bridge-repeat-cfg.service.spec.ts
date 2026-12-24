@@ -316,6 +316,22 @@ describe('PluginBridgeRepeatCfgService', () => {
         expect(storedCfg('daily')?.resumeOnDay).toBeUndefined();
       });
 
+      // A conflict resolves per field: a newer pause written as the resume
+      // day alone would lose to an older resume's `isPaused: false`.
+      it('writes the pause with its resume day in one op', async () => {
+        setResumeOnDay('2026-10-01');
+
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          isPaused: true,
+        });
+
+        const changes = repeatCfgServiceMock.updateTaskRepeatCfg.calls.mostRecent()
+          .args[1] as Partial<TaskRepeatCfg>;
+        expect(changes.isPaused).toBe(true);
+        expect('resumeOnDay' in changes).toBe(true);
+        expect(changes.resumeOnDay).toBeUndefined();
+      });
+
       it('leaves the resume day alone when isPaused is not written', async () => {
         await service.createBoundMethods().updateTaskRepeatCfg('daily', {
           skipOverdue: true,

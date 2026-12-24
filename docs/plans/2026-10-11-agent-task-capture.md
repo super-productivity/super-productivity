@@ -1,6 +1,6 @@
 # Agent task capture
 
-Oct 11, 2026 · status: M1+M2 shipped in #10759 (scheduling: #10829, #10899); M3–M4 open · rev. 3; rev. 2 after an adversarial
+Oct 11, 2026 · status: M1+M2 shipped in #10759 (scheduling: #10829, #10899; project targeting: #11280; deadlines & estimates: #11593); M3 shipped in [#10759](https://github.com/super-productivity/super-productivity/pull/10759), extended in [#10785](https://github.com/super-productivity/super-productivity/pull/10785) (ChatGPT OAuth and token setup for more clients); M4 open (directory prep & privacy-policy text landed in `1df35f78b3`, see `2026-10-26-assistant-connector-directories.md`, verified 2026-12-15 against `63f778da81`; legal review of the privacy section and a redeploy remain) · rev. 3; rev. 2 after an adversarial
 review and a Codex review
 
 Let any AI agent add a task to Super Productivity: Claude (web, desktop,

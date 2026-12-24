@@ -81,7 +81,7 @@ describe('search-items.util', () => {
       expect(item.normTitle).toBe('reunion plan');
       expect(item.normBody).toContain('call bob');
       expect(item.normBody).toContain('https://example.com/ticket?id=sp-123');
-      // The snippet shows the notes as written.
+      // The snippet is cut from the notes, not from the text for matching.
       expect(item.body).toBe('Call Bob');
     });
 
@@ -110,6 +110,32 @@ describe('search-items.util', () => {
       expect(childItem?.tagId).toBe('tag-parent');
       expect(childItem?.parentTitle).toBe('Parent');
       expect(childItem?.scopeTagIds).toEqual(['tag-parent']);
+    });
+
+    it('shows the middle task as parent of a nested subtask; tags stay on the parent', () => {
+      const r = createTask({
+        id: 'R',
+        title: 'Root',
+        tagIds: ['tag-parent'],
+        subTaskIds: ['M', 'G'],
+      });
+      const m = createTask({ id: 'M', title: 'Middle', parentId: 'R', tagIds: [] });
+      const g = createTask({ id: 'G', parentId: 'R', nestedUnderId: 'M', tagIds: [] });
+      const items = mapTasks([r, m, g], {
+        tags: [createTag({ id: 'tag-parent', title: 'Parent Tag' })],
+      });
+      const gItem = items.find((i) => i.id === 'G');
+      expect(gItem?.parentTitle).toBe('Middle');
+      expect(gItem?.parentId).toBe('R');
+      expect(gItem?.scopeTagIds).toEqual(['tag-parent']);
+    });
+
+    it('ignores nesting for archived tasks', () => {
+      const r = createTask({ id: 'R', title: 'Root', subTaskIds: ['M', 'G'] });
+      const m = createTask({ id: 'M', title: 'Middle', parentId: 'R' });
+      const g = createTask({ id: 'G', parentId: 'R', nestedUnderId: 'M' });
+      const items = mapTasks([r, m, g], { isArchive: true });
+      expect(items.find((i) => i.id === 'G')?.parentTitle).toBe('Root');
     });
 
     it("prefers a subtask's own tag over its parent's (#7756)", () => {
@@ -251,6 +277,15 @@ describe('search-items.util', () => {
       expect(item.isNote).toBeTrue();
       expect(item.normBody).toContain('second line');
       expect(item.contextPath).toBe('Folder 1 › My Project');
+    });
+
+    it('leaves the marks of a heading or list out of the title', () => {
+      const getTitle = (content: string): string =>
+        mapNotesToSearchItems([{ id: 'n1', content } as Note], [], NO_FOLDERS)[0].title;
+      expect(getTitle('## Launch plan\n- [ ] book room')).toBe('Launch plan');
+      expect(getTitle('- [ ] book room')).toBe('book room');
+      expect(getTitle('24. Dezember planen')).toBe('24. Dezember planen');
+      expect(getTitle('# ')).toBe('Note');
     });
 
     it('puts a note without a project in Today', () => {

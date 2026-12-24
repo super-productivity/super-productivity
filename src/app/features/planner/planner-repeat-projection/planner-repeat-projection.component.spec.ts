@@ -8,6 +8,7 @@ import {
   TaskRepeatCfg,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 
@@ -38,9 +39,10 @@ describe('PlannerRepeatProjectionComponent', () => {
         { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],
     })
-      // The chip list needs the whole store; the hover text does not.
+      // The chip list and the context menu need the whole store; the hover
+      // text does not.
       .overrideComponent(PlannerRepeatProjectionComponent, {
-        remove: { imports: [TagListComponent] },
+        remove: { imports: [TagListComponent, RepeatCfgContextMenuComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       })
       .compileComponents();

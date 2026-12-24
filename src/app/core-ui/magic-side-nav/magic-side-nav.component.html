@@ -62,7 +62,7 @@
         [class.visible]="!isMobile()"
         (click)="toggleSideNavMode()"
         [attr.aria-label]="
-          isFullMode() ? 'Switch to compact mode' : 'Switch to full mode'
+          (isFullMode() ? T.MH.NAV_COMPACT_MODE : T.MH.NAV_FULL_MODE) | translate
         "
         [attr.aria-expanded]="isFullMode()"
       >
@@ -85,7 +85,7 @@
         class="nav-list"
         role="list"
       >
-        @for (item of config().items; track item.id) {
+        @for (item of listItems(); track item.id) {
           @switch (item.type) {
             @case ('separator') {
               <hr
@@ -207,6 +207,41 @@
           }
         }
       </ul>
+
+      @if (footerItems().length) {
+        <div class="nav-footer">
+          <hr class="nav-separator" />
+          <ul role="list">
+            @for (item of footerItems(); track item.id) {
+              @switch (item.type) {
+                @case ('menu') {
+                  <nav-mat-menu
+                    [item]="item"
+                    (itemClick)="onItemClick($event)"
+                  ></nav-mat-menu>
+                }
+                @case ('route') {
+                  <li
+                    class="nav-item"
+                    role="listitem"
+                  >
+                    <nav-item
+                      [container]="'route'"
+                      [navRoute]="item.route"
+                      [icon]="item.icon"
+                      [svgIcon]="item.svgIcon"
+                      [label]="item.label"
+                      [tourClass]="item.tourClass"
+                      [featureConfigKey]="item.featureConfigKey"
+                      (clicked)="onItemClick(item)"
+                    ></nav-item>
+                  </li>
+                }
+              }
+            }
+          </ul>
+        </div>
+      }
     }
   </nav>
 }
@@ -227,7 +262,7 @@
     class="resize-handle position-left"
     [class.compactMode-handle]="!isFullMode()"
     (mousedown)="onResizeStart($event)"
-    [attr.aria-label]="'Resize sidenav'"
+    [attr.aria-label]="T.G.PANEL_RESIZE | translate"
     role="separator"
   ></div>
 }

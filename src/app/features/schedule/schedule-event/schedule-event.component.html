@@ -85,6 +85,12 @@
     #taskContextMenu
     [task]="task()"
   ></task-context-menu>
+} @else if (repeatCfg(); as cfg) {
+  <repeat-cfg-context-menu
+    [repeatCfg]="cfg"
+    [triggerEl]="hostEl"
+    [targetDate]="repeatTargetDate()"
+  ></repeat-cfg-context-menu>
 }
 
 @if (se().type === SVEType.CalendarEvent) {

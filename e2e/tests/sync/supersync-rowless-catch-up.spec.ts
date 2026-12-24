@@ -35,11 +35,12 @@ const SEED_SESSIONS = 2;
 // the cursor from before the catch-up, 0 on a new device.
 const rewindCursorToStart = (page: Page): Promise<void> =>
   page.evaluate(() => {
-    const key = Object.keys(localStorage).find((candidate) =>
+    // Stored under the account and the token; the higher one wins.
+    const keys = Object.keys(localStorage).filter((candidate) =>
       candidate.startsWith('super_sync_last_server_seq_'),
     );
-    if (!key) throw new Error('No SuperSync cursor to rewind');
-    localStorage.setItem(key, '0');
+    if (!keys.length) throw new Error('No SuperSync cursor to rewind');
+    keys.forEach((key) => localStorage.setItem(key, '0'));
   });
 
 test.describe('@supersync @encryption rowless catch-up', () => {

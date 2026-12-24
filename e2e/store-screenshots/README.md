@@ -23,6 +23,9 @@ npm run screenshots:build            # rebuild dist/ layout from existing master
 # One group while iterating
 npx playwright test --config e2e/playwright.store-screenshots.config.ts \
   --project=desktopMaster --grep "desktop all"
+
+# The wiki's First Steps page (see Files)
+npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=wikiFirstSteps
 ```
 
 ## Environment overrides
@@ -41,6 +44,8 @@ npx playwright test --config e2e/playwright.store-screenshots.config.ts \
 
 Master captures land in `dist/screenshots/_master/<viewport>/<locale>/<theme>/<scenario>/<name>.png`.
 Per-store assets land in `dist/screenshots/<store>/<locale>/NN-name.png` (and the F-Droid `fastlane/...` layout).
+The committed F-Droid phone set in `fastlane/metadata/android/en-US/images/phoneScreenshots/` is the captioned one from
+`npm run screenshots:capture:play-e2`, with the features that a new install starts with first (today, planner, time tracking).
 Web and Microsoft Store share the generic desktop output at `dist/screenshots/desktop/<locale>/`.
 
 ## Scenario lineup
@@ -85,6 +90,7 @@ Specs are platform-grouped: `scenarios/desktop/all.spec.ts` and `scenarios/mobil
 | `scenarios/landing/hero.spec.ts`            | Website homepage hero (not a store asset): light + dark in `_master/landingHero/en/<theme>/landing-hero/`, named like the site's `public/images/screenshots/` files — copy them over     |
 | `scenarios/landing/chapters.spec.ts`        | Homepage chapters (Boards, History, Focus), light + dark, same demo day as the hero (`stageDay` in `landing-helpers.ts`); crop boxes are in the site's DESIGN.md                         |
 | `scenarios/landing/chapters-phone.spec.ts`  | Phone Boards shot for the homepage's phone close-up, light + dark                                                                                                                        |
+| `scenarios/wiki/first-steps.spec.ts`        | Pictures of a new install for `docs/wiki/1.01-First-Steps.md`, in the page's order: named like the files in `docs/wiki/assets/`, copy them over                                          |
 | `build-store-assets.ts`                     | Renames + copies masters into shared/per-store layouts; filters/frames Flathub; JPEG re-encode for `maxBytes`-capped stores (Snap); emits `_preview.html` contact sheet                  |
 | `../playwright.store-screenshots.config.ts` | Separate Playwright config; one project per viewport                                                                                                                                     |
 

@@ -112,7 +112,8 @@ export interface PluginFieldMapping {
   issueField: string;
   defaultDirection: PluginSyncDirection;
   /** The field can only be pulled: the sync settings offer `off` and `pullOnly`.
-   *  Required for `deadlineDay` and `deadlineWithTime`, which are never pushed.
+   *  Required for `deadlineDay` and `deadlineWithTime`, which are never pushed
+   *  unless `isDirectEditPush` is set too.
    *  On add, `toTaskValue` also runs for a missing issue value and a `null` result
    *  clears the task field (e.g. no default schedule for an undated issue).
    *  On refresh, a changed issue value is applied even when it maps to the
@@ -121,6 +122,11 @@ export interface PluginFieldMapping {
    *  Pull-only mappings reading the same `issueField` share the first one's
    *  direction and show one setting. */
   isPullOnly?: boolean;
+  /** Together with `isPullOnly`, for dates: the sync settings also offer the push
+   *  directions, and only a value the user sets or clears in the app is sent. A
+   *  value that merely differs from the issue never is. A cleared value reaches
+   *  `updateIssue` as `null`. Older hosts ignore this and only pull. */
+  isDirectEditPush?: boolean;
   /** Task fields to clear when this field is set (e.g. dueWithTime and dueDay are mutually exclusive) */
   mutuallyExclusive?: string[];
   toIssueValue(
@@ -225,7 +231,11 @@ export interface IssueProviderPluginDefinition {
     http: PluginHttp,
     ctx?: { existingIssueIds: string[] },
   ): Promise<PluginSearchResult[]>;
-  /** Optional: child issues added as subtasks when their parent issue is added. */
+  /** Optional: child issues added as subtasks when their parent issue is added.
+   *  Deeper descendants can be included, after their parent and with `parentId`:
+   *  the app shows up to three levels and puts anything below on the third.
+   *  The host skips issues that already have a task. Hosts up to v20.4.0 add
+   *  everything returned, on one level. */
   getSubTasks?(
     issueId: string,
     config: Record<string, unknown>,
@@ -241,6 +251,9 @@ export interface IssueProviderPluginDefinition {
   issueDisplay: PluginIssueField[];
   commentsConfig?: PluginCommentsConfig;
   fieldMappings?: PluginFieldMapping[];
+  /** To leave changes out on purpose, throw an error with `isExpectedSyncSkip: true`:
+   *  the user gets no message. If other changes were written, list the issue fields
+   *  left out in its `skippedFields`; without it, nothing counts as written. */
   updateIssue?(
     id: string,
     changes: Record<string, unknown>,
@@ -276,6 +289,22 @@ export interface IssueProviderPluginDefinition {
         title: string;
         dueWithTime: number;
         durationMs: number;
+        isDone: boolean;
+      },
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void>;
+    /** Optional: create or update an all-day event for a task planned for a day
+     *  (`dueDay`, `YYYY-MM-DD`) without a time. Use the same per-task event as
+     *  `upsertEvent`, so moving a task between a time and a day replaces it and
+     *  `deleteEvent` removes either. The host calls it only while the well-known
+     *  config key `isAutoTimeBlockAllDay` (checkbox) is on as well as
+     *  `isAutoTimeBlock` — the plugin should expose it as a config field. */
+    upsertAllDayEvent?(
+      taskId: string,
+      eventData: {
+        title: string;
+        dueDay: string;
         isDone: boolean;
       },
       config: Record<string, unknown>,

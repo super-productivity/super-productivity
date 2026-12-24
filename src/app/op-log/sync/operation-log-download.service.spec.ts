@@ -239,6 +239,55 @@ describe('OperationLogDownloadService', () => {
         expect(progress.begin).toHaveBeenCalledOnceWith(6000);
       });
 
+      [
+        {
+          name: 'does not count unused numbers before the first change (#12710)',
+          sinceSeq: 5,
+          firstSeq: 98_000_001,
+          latestSeq: 98_000_001,
+          expected: 1,
+        },
+        {
+          // File providers return their whole buffer on every sync.
+          name: 'does not count changes the device has already seen',
+          sinceSeq: 9_998,
+          firstSeq: 1,
+          latestSeq: 10_000,
+          expected: 2,
+        },
+      ].forEach(({ name, sinceSeq, firstSeq, latestSeq, expected }) => {
+        it(name, async () => {
+          const progress = TestBed.inject(SyncCatchUpProgressService);
+          spyOn(progress, 'begin');
+          mockApiProvider.getLastServerSeq.and.resolveTo(sinceSeq);
+          mockApiProvider.downloadOps.and.resolveTo({
+            ops: [
+              {
+                serverSeq: firstSeq,
+                receivedAt: Date.now(),
+                op: {
+                  id: 'op-first',
+                  clientId: 'c1',
+                  actionType: '[Task] Add' as ActionType,
+                  opType: OpType.Create,
+                  entityType: 'TASK',
+                  payload: {},
+                  vectorClock: { c1: 1 },
+                  timestamp: Date.now(),
+                  schemaVersion: 1,
+                },
+              },
+            ],
+            hasMore: false,
+            latestSeq,
+          });
+
+          await service.downloadRemoteOps(mockApiProvider);
+
+          expect(progress.begin).toHaveBeenCalledOnceWith(expected);
+        });
+      });
+
       describe('backlog larger than one download pass (#8763)', () => {
         const pageOfOps = (
           sinceSeq: number,

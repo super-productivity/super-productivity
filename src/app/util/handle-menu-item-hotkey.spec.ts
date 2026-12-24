@@ -100,6 +100,15 @@ describe('handleMenuItemHotkey', () => {
     expect(ev.defaultPrevented).toBeTrue();
   });
 
+  it('runs an arrow shortcut listed as a glyph', () => {
+    const toBottomItem = item('Move to bottom', 'Ctrl+Alt+↓');
+    const toBottomClick = spyOn(toBottomItem, 'click');
+    const ev = press(tagsItem, 'ArrowDown', 'ArrowDown', { ctrlKey: true, altKey: true });
+
+    expect(handleMenuItemHotkey(ev)).toBeTrue();
+    expect(toBottomClick).toHaveBeenCalled();
+  });
+
   it('leaves unlisted keys to the menu', () => {
     expect(handleMenuItemHotkey(press(tagsItem, 'x', 'KeyX'))).toBeFalse();
   });

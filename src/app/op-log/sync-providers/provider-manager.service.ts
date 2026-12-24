@@ -212,7 +212,7 @@ export class SyncProviderManager {
    *
    * `isTargetChanged` is scoped to ONE provider's config and says nothing about
    * which provider is ACTIVE — the two axes have separate detectors. A provider
-   * SWITCH is handled by `SyncWrapperService`'s `getLastSyncedProviderId()` check
+   * SWITCH is handled by `SyncWrapperService`'s `isSyncTargetSwitch()` check
    * → `forceFromSeq0`, so switching to an already-configured provider correctly
    * emits `isTargetChanged: false`: its provider-id-keyed state still describes
    * its own unchanged remote.
@@ -452,6 +452,19 @@ export class SyncProviderManager {
 
   setLastSyncedProviderId(id: SyncProviderId): void {
     localStorage.setItem(this._LAST_SYNCED_PROVIDER_KEY, id);
+  }
+
+  /**
+   * Whether the device synced elsewhere since it last synced with this target:
+   * with another provider (#12690) or another account of this one (#12709).
+   * Until the full sync has settled which side to keep, nothing else may sync.
+   */
+  async isSyncTargetSwitch(provider: SyncProviderBase<SyncProviderId>): Promise<boolean> {
+    const lastSyncedProviderId = this.getLastSyncedProviderId();
+    if (lastSyncedProviderId !== null && lastSyncedProviderId !== provider.id) {
+      return true;
+    }
+    return (await provider.isReturnToEarlierAccount?.()) ?? false;
   }
 
   /**

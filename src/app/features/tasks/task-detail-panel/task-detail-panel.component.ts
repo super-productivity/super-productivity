@@ -15,7 +15,15 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { HideSubTasksMode, TaskDetailTargetPanel, TaskWithSubTasks } from '../task.model';
+import {
+  HideSubTasksMode,
+  Task,
+  TaskDetailTargetPanel,
+  TaskPriority,
+  TaskWithSubTasks,
+} from '../task.model';
+import { NestedTaskService } from '../nested-task.service';
+import { TaskFocusService } from '../task-focus.service';
 import { IssueService } from '../../issue/issue.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
 import { of } from 'rxjs';
@@ -26,12 +34,12 @@ import {
   map,
   shareReplay,
   skip,
+  startWith,
   switchMap,
 } from 'rxjs/operators';
 import { T } from '../../../t.const';
 import { TaskService } from '../task.service';
 import {
-  expandAnimation,
   expandFadeAnimation,
   expandFadeInOnlyAnimation,
 } from '../../../ui/animations/expand.ani';
@@ -43,7 +51,7 @@ import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.serv
 import { DialogEditTaskAttachmentComponent } from '../task-attachment/dialog-edit-attachment/dialog-edit-task-attachment.component';
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
 import { IssueData, IssueProviderJira } from '../../issue/issue.model';
-import { ICAL_TYPE, JIRA_TYPE } from '../../issue/issue.const';
+import { GITHUB_TYPE, ICAL_TYPE, JIRA_TYPE } from '../../issue/issue.const';
 import { HISTORY_STATE, IS_ELECTRON } from '../../../app.constants';
 import {
   findTaskFocusTarget,
@@ -68,7 +76,6 @@ import { IssueLog } from '../../../core/log';
 import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
 import { MatIcon } from '@angular/material/icon';
 import { TaskListComponent } from '../task-list/task-list.component';
-import { MatButton } from '@angular/material/button';
 import { ProgressBarComponent } from '../../../ui/progress-bar/progress-bar.component';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueHeaderComponent } from '../../issue/issue-header/issue-header.component';
@@ -77,7 +84,6 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { IssueContentComponent } from '../../issue/issue-content/issue-content.component';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueSyncStateComponent } from '../../issue/issue-sync-state/issue-sync-state.component';
-import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state.service';
 import { InlineMarkdownComponent } from '../../../ui/inline-markdown/inline-markdown.component';
 import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-list/task-attachment-list.component';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
@@ -115,19 +121,35 @@ import { isWontDoTask } from '../util/is-wont-do-task';
 import { PluginTaskDetailBlockRegistryService } from '../../../plugins/plugin-task-detail-block-registry.service';
 import { PluginIndexComponent } from '../../../plugins/ui/plugin-index/plugin-index.component';
 import { hasModifierKey } from '@angular/cdk/keycodes';
+import {
+  MatMenu,
+  MatMenuContent,
+  MatMenuItem,
+  MatMenuTrigger,
+} from '@angular/material/menu';
+import { ProjectService } from '../../project/project.service';
+import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
+import { isSingleEmoji } from '../../../util/extract-first-emoji';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { TaskMoveToProjectService } from '../task-move-to-project.service';
+import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
+import { TaskPriorityIndicatorComponent } from '../task-priority-indicator/task-priority-indicator.component';
+import {
+  getTaskPriority,
+  TASK_PRIORITY_LABEL_KEY,
+  TASK_PRIORITY_LEVELS,
+} from '../task-priority.const';
+import { getDbDateStr } from '../../../util/get-db-date-str';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 @Component({
   selector: 'task-detail-panel',
   templateUrl: './task-detail-panel.component.html',
   styleUrls: ['./task-detail-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  animations: [
-    expandAnimation,
-    expandFadeAnimation,
-    expandFadeInOnlyAnimation,
-    fadeAnimation,
-  ],
+  animations: [expandFadeAnimation, expandFadeInOnlyAnimation, fadeAnimation],
   imports: [
+    ProjectTitlePipe,
     PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,
@@ -135,7 +157,6 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     MatIconButton,
     MatTooltip,
     TaskListComponent,
-    MatButton,
     ProgressBarComponent,
     IssueHeaderComponent,
     MatProgressBar,
@@ -151,6 +172,12 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     IssueIconPipe,
     AddSubtaskInputComponent,
     TaskContextMenuComponent,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
+    SelectOptionRowComponent,
+    TaskPriorityIndicatorComponent,
   ],
 })
 export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -177,13 +204,17 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private _matDialog = inject(MatDialog);
   private _store = inject(Store);
-  private readonly _issueSyncState = inject(IssueSyncStateService);
   private _translateService = inject(TranslateService);
   private _destroyRef = inject(DestroyRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _router = inject(Router);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   private _dateService = inject(DateService);
+  private _projectService = inject(ProjectService);
+  private _taskMoveToProjectService = inject(TaskMoveToProjectService);
+  private _nestedTaskService = inject(NestedTaskService);
+  private _taskFocusService = inject(TaskFocusService);
+  readonly projectFolderMap = inject(MenuTreeService).projectFolderMap;
 
   // Exposed so the template can pass the reactive locale to the now-pure
   // `localeDate` pipe, preserving re-render on a locale change.
@@ -202,20 +233,23 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   addSubtaskInput = viewChild(AddSubtaskInputComponent);
   addSubTaskBtn = viewChild<ElementRef<HTMLButtonElement>>('addSubTaskBtn');
   taskContextMenu = viewChild(TaskContextMenuComponent);
+  projectMenuTrigger = viewChild<MatMenuTrigger>('projectMenuTrigger');
+  priorityMenuTrigger = viewChild<MatMenuTrigger>('priorityMenuTrigger');
 
   // The detail panel hosts its own inline subtask draft input rather than
   // delegating to the <task> row that renders the parent: in the Planner (and
   // other non-list views) that row does not exist, so the delegated request was
-  // silently dropped (#8617). isSubTasksExpanded controls the sub-task section
-  // so the input is visible even when triggered while the section is collapsed.
+  // silently dropped (#8617).
   readonly isAddSubtaskInputVisible = signal(false);
-  readonly isSubTasksExpanded = signal(false);
 
   // Constants
   IS_TOUCH_PRIMARY = IS_TOUCH_PRIMARY;
   ShowSubTasksMode = HideSubTasksMode;
   T = T;
   ICAL_TYPE = ICAL_TYPE;
+  DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
+  PRIORITY_LEVELS = TASK_PRIORITY_LEVELS;
+  PRIORITY_LABEL_KEY = TASK_PRIORITY_LABEL_KEY;
   pasteImageHintKey = IS_MAC
     ? T.F.TASK.ADDITIONAL_INFO.PASTE_IMAGE_HINT_MAC
     : T.F.TASK.ADDITIONAL_INFO.PASTE_IMAGE_HINT;
@@ -225,7 +259,6 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     selectedItemIndex: signal(0),
     isFocusNotes: signal(false),
     isDragOver: signal(false),
-    isExpandedAttachmentPanel: signal(!this.layoutService.isXs()),
   };
 
   // Observable conversions
@@ -257,14 +290,32 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       // handler from adding a second subtask when focus is on an in-panel row.
       ev.preventDefault();
       ev.stopPropagation();
-      this.addSubTask();
+      if (!target.closest('task')) {
+        this.addSubTask();
+      } else if (
+        // On a listed row it adds next to that one: in its nested group, or here.
+        !this._taskFocusService.lastFocusedTaskComponent()?.openNestedGroupDraft()
+      ) {
+        this.openSubtaskInput();
+      }
+    } else if (checkKeyCombo(ev, keys.taskAddSubTaskUnder) && !target.closest('task')) {
+      // A focused row takes the shortcut itself, to add under that row.
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (this._nestedTaskService.checkCanAddUnder(this.task().id)) {
+        this.openSubtaskInput();
+      }
     }
   }
 
+  // A sub-subtask shows its middle task as parent, matching where its row sits.
+  readonly displayParentId = computed(
+    () => this._nestedTaskService.targetById()[this.task().id] ?? this.task().parentId,
+  );
+
   // Parent task data
   parentTaskData = toSignal(
-    this._task$.pipe(
-      map((task) => task.parentId),
+    toObservable(this.displayParentId).pipe(
       distinctUntilChanged(),
       switchMap((parentId) =>
         parentId ? this.taskService.getByIdWithSubTaskData$(parentId) : of(null),
@@ -311,7 +362,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       issueType: task.issueType,
       issueProviderId: task.issueProviderId,
     })),
-    distinctUntilChanged((prev, curr) => prev.issueId === curr.issueId),
+    distinctUntilChanged(
+      (prev, curr) =>
+        prev.issueId === curr.issueId &&
+        prev.issueType === curr.issueType &&
+        prev.issueProviderId === curr.issueProviderId,
+    ),
     switchMap(({ issueId, issueType, issueProviderId }) => {
       if (!issueId || !issueType || !issueProviderId) {
         return of(null);
@@ -322,6 +378,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       }
 
       return this._issueService.getById$(issueType, issueId, issueProviderId).pipe(
+        startWith(null),
         takeUntilDestroyed(this._destroyRef),
         catchError((err) => {
           Log.warn(`Failed to load issue data for ${issueType}#${issueId}`, err);
@@ -334,11 +391,6 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
 
   issueData = toSignal(this._issueData$, {
     initialValue: null as IssueData | null,
-  });
-
-  isIssueDataLoadedForCurrentType = computed(() => {
-    const data = this.issueData();
-    return data !== null;
   });
 
   // Issue attachments
@@ -369,27 +421,40 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return this.task().attachments || [];
   });
 
-  // Panel expansion computed signals
-  // Open on a sync notice too: a task Plainspace no longer lists has no issue
-  // data to load, and the notice is the reason to look.
-  isExpandedIssuePanel = computed(() => {
-    const taskId = this.task().id;
-    const hasSyncNotice =
-      this._issueSyncState.missingTaskIds().has(taskId) ||
-      this._issueSyncState.failures().has(taskId);
-    return !this.layoutService.isXs() && (!!this.issueData() || hasSyncNotice);
+  readonly issueKey = computed(() => {
+    const { issueType, issueId } = this.task();
+    if (issueType === GITHUB_TYPE && issueId) return '#' + issueId;
+    const issue = this.issueData();
+    return issueType === JIRA_TYPE &&
+      issue &&
+      'key' in issue &&
+      typeof issue.key === 'string'
+      ? issue.key
+      : '';
   });
 
-  isExpandedNotesPanel = computed(() => {
-    if (this._taskDetailTargetPanel() === TaskDetailTargetPanel.Notes) {
-      return true;
-    }
-
-    const task = this.task();
-    return this.layoutService.isXs()
-      ? this.isMarkdownChecklist()
-      : !!task.notes || (!task.issueId && !task.attachments?.length);
+  readonly displayTitle = computed(() => {
+    const { title } = this.task();
+    const key = this.issueKey();
+    return key && title.startsWith(key + ' ') ? title.slice(key.length + 1) : undefined;
   });
+
+  readonly subtasksExpanded = signal(false);
+
+  // A middle task (a subtask other subtasks show under) lists its display-only
+  // nested children here. Never dispatched: actions keep using `task()`.
+  readonly isNestedParent = computed(
+    () =>
+      !!this.task().parentId && !!this._nestedTaskService.childrenById()[this.task().id],
+  );
+  readonly childTasks = computed<readonly Task[]>(() =>
+    this.isNestedParent()
+      ? this._nestedTaskService.childrenById()[this.task().id]
+      : this.task().subTasks || [],
+  );
+  readonly isSubtaskListCollapsed = computed(
+    () => !!this.childTasks().length && !this.subtasksExpanded(),
+  );
 
   // Task-based computed signals
   isMarkdownChecklist = computed(() => {
@@ -432,11 +497,14 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   });
 
   // Template helper computed signals
+  // Every level but the third can take children: a level-2 task's draft adds
+  // a sub-subtask under it.
   isShowSubTasksPanel = computed(() => {
     const task = this.task();
-    return task && !task.parentId;
+    return task && (!task.parentId || this._nestedTaskService.canAddUnder(task.id));
   });
 
+  // A middle task keeps its own estimate editable here: it stays trackable.
   showTimeEstimate = computed(() => !this.task().subTasks?.length);
 
   hasTimeData = computed(() => !!(this.task().timeSpent || this.task().timeEstimate));
@@ -449,20 +517,36 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return this.issueAttachments().length + this.localAttachments().length;
   });
 
+  // Recurrence has its own row, so an unplanned repeating task shows the
+  // plain planned icon here.
   showScheduleIcon = computed(() => {
     const task = this.task();
-    if (task.dueDay) return 'today';
-    if (task.dueWithTime && !task.remindAt) return 'schedule';
-    if (task.repeatCfgId) return 'repeat';
-    return 'alarm';
+    if (task.dueWithTime) return task.remindAt ? 'alarm' : 'schedule';
+    return 'today';
   });
 
-  scheduleLabelKey = computed(() => {
-    const task = this.task();
-    return task.dueWithTime || task.dueDay
-      ? this.T.F.TASK.ADDITIONAL_INFO.DUE
-      : this.T.F.TASK.ADDITIONAL_INFO.SCHEDULE_TASK;
+  priority = computed(() => getTaskPriority(this.task().priority));
+
+  project = computed(() => {
+    const projectId = this.task().projectId;
+    return projectId
+      ? (this._projectService.list().find((p) => p.id === projectId) ?? null)
+      : null;
   });
+
+  // The icon the side nav and the "Move to project" menu show for it.
+  projectIcon = computed(() => this.project()?.icon || DEFAULT_PROJECT_ICON);
+  isProjectEmojiIcon = computed(() => isSingleEmoji(this.projectIcon()));
+
+  // Same list as the context menu's "Move to project": every other project.
+  moveToProjectList = computed(() => {
+    const projectId = this.task().projectId;
+    return this._projectService.listInTreeOrder().filter((p) => p.id !== projectId);
+  });
+
+  // Recurrence only applies to top-level, non-issue tasks (the schedule
+  // dialog's repeat field uses the same rule).
+  canRepeat = computed(() => !this.task().parentId && !this.task().issueId);
 
   // Same rule as the board cards: timed deadlines read the minute clock until
   // they pass, day deadlines the logical day, so the row turns warn-coloured
@@ -560,11 +644,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       takeUntilDestroyed(this._destroyRef),
     )
     .subscribe(() => {
-      // Don't carry a half-open subtask draft or the expanded sub-task section
-      // over to the next task (the panel component is reused across tasks,
-      // unlike per-row <task> components).
+      // Don't carry a half-open subtask draft over to the next task (the panel
+      // component is reused across tasks, unlike per-row <task> components).
       this.isAddSubtaskInputVisible.set(false);
-      this.isSubTasksExpanded.set(false);
+      this.subtasksExpanded.set(false);
       // Only auto-focus panel content when focus is already inside the panel,
       // to avoid stealing focus from the main task list during navigation (#6578)
       if (document.activeElement?.closest('task-detail-panel')) {
@@ -732,6 +815,41 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     });
   }
 
+  openProjectMenu(): void {
+    if (this.moveToProjectList().length) {
+      this.projectMenuTrigger()?.openMenu();
+    }
+  }
+
+  async moveToProject(projectId: string): Promise<void> {
+    await this._taskMoveToProjectService.moveToProject(this.task(), projectId);
+  }
+
+  openPriorityMenu(): void {
+    this.priorityMenuTrigger()?.openMenu();
+  }
+
+  setPriority(priority: TaskPriority | null): void {
+    if (priority !== this.priority()) {
+      this.taskService.update(this.task().id, { priority });
+    }
+  }
+
+  async editRepeatCfg(): Promise<void> {
+    // Lazy, like task.component and the schedule dialog: a static import would
+    // close a module cycle with the repeat dialog.
+    const { DialogEditTaskRepeatCfgComponent } =
+      // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
+      await import('../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component');
+    const task = this.task();
+    this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
+      data: {
+        task,
+        targetDate: task.dueDay || getDbDateStr(task.dueWithTime || task.created),
+      },
+    });
+  }
+
   openTagRow(): void {
     this.isTagRowShown.set(true);
     // The input renders with the row, after this change detection pass.
@@ -769,51 +887,40 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     if (this.isAddSubtaskInputVisible()) {
       this.addSubtaskInput()?.onSubmitClick();
     }
-    this.addSubTask();
+    this.openSubtaskInput();
+  }
+
+  toggleSubtasks(): void {
+    this.subtasksExpanded.update((expanded) => !expanded);
   }
 
   addSubTask(): void {
-    const task = this.task();
-    // The sub-task section (and thus the inline input) only renders for a
-    // top-level task. On a subtask's own panel "add subtask" means "add a
-    // sibling under my parent" — there is no section to host the input, so
-    // create it directly (matches the pre-inline-draft behaviour).
-    if (task.parentId) {
-      this.taskService.addSubTaskTo(task.parentId);
+    const { id, parentId } = this.task();
+    // The shortcut keeps its meaning: on a subtask's own panel it adds a
+    // sibling under the parent (on a nested task, one in the same group),
+    // created directly as before the inline draft. The section's own button
+    // opens the draft instead.
+    if (parentId) {
+      const nestedUnderId = this._nestedTaskService.targetById()[id];
+      if (nestedUnderId) {
+        this._nestedTaskService.expandGroup(nestedUnderId);
+      }
+      this.taskService.addSubTaskTo(parentId, nestedUnderId ? { nestedUnderId } : {});
       return;
     }
+    this.openSubtaskInput();
+  }
 
+  /** Opens the section's draft: a subtask, or on a level-2 task a sub-subtask. */
+  openSubtaskInput(): void {
+    const task = this.task();
+    this.subtasksExpanded.set(true);
     if (task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this.taskService.showSubTasks(task.id);
     }
-    const wasExpanded = this.isSubTasksExpanded();
-    this.isSubTasksExpanded.set(true);
     this.isAddSubtaskInputVisible.set(true);
-    // When already expanded the input is immediately focusable. When we just
-    // expanded it, the panel body is visibility:hidden until the expand
-    // animation finishes — onSubTasksAfterExpand() handles focus in that case.
-    if (wasExpanded) {
-      window.setTimeout(() => this.addSubtaskInput()?.focus());
-    }
-  }
-
-  onSubTasksExpandedChange(isExpanded: boolean): void {
-    this.isSubTasksExpanded.set(isExpanded);
-    // Collapsing the section only hides its content (it stays mounted), so an
-    // open draft would linger invisible: unreachable, un-dismissable, and still
-    // holding the section's focus guard. Drop it with the section instead.
-    if (!isExpanded) {
-      this.isAddSubtaskInputVisible.set(false);
-    }
-  }
-
-  onSubTasksAfterExpand(): void {
-    // Defer focus: with animations disabled Material fires afterExpand
-    // synchronously inside the same change-detection pass, before the
-    // addSubtaskInput viewChild is committed (it would be undefined here).
-    if (this.isAddSubtaskInputVisible()) {
-      window.setTimeout(() => this.addSubtaskInput()?.focus());
-    }
+    // Defer focus: the input renders with this change detection pass.
+    window.setTimeout(() => this.addSubtaskInput()?.focus());
   }
 
   onAddSubtaskInputClosed(reason: AddSubtaskInputCloseReason): void {
@@ -859,6 +966,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
         this.taskService.focusTaskIfPossible(this.task().id);
       });
     }
+  }
+
+  async openParent(): Promise<void> {
+    await this.taskService.setSelectedIdToParentAndSwitchContextIfNecessary(
+      this.task(),
+      this.displayParentId(),
+    );
   }
 
   editCompleted(): void {

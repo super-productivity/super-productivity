@@ -311,7 +311,7 @@
           mat-menu-item
         >
           <select-option-row
-            [title]="project.title"
+            [title]="project | projectTitle"
             [icon]="project.icon"
             [defaultIcon]="DEFAULT_PROJECT_ICON"
             [color]="$safeNavigationMigration(project.theme?.primary)"

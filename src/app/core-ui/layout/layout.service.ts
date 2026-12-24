@@ -23,6 +23,7 @@ import {
 import { map } from 'rxjs/operators';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { isInputElement } from '../../util/dom-element';
 
 const XS_BREAKPOINT = 600;
 const XXXS_BREAKPOINT = 398;
@@ -157,10 +158,15 @@ export class LayoutService {
     this._pendingFocusTaskId = taskId;
   }
 
-  hideAddTaskBar(newTaskId?: string): void {
+  /** @param newTaskId Task to focus; `null` focuses none. */
+  hideAddTaskBar(newTaskId?: string | null): void {
     this._store$.dispatch(hideAddTaskBar());
     const focusTaskId = newTaskId ?? this._pendingFocusTaskId ?? undefined;
     this._pendingFocusTaskId = null;
+    if (newTaskId === null) {
+      this._previouslyFocusedTask = null;
+      return;
+    }
 
     // Focus the last-created (or previously-focused) task with preventScroll
     // so keyboard navigation works without causing a scroll jump.
@@ -190,6 +196,12 @@ export class LayoutService {
   }
 
   focusTaskInViewIfPossible(taskId: string): HTMLElement | null {
+    // A newer jump wins: an older one still retrying must not take the focus back.
+    if (this._pendingTaskRevealTimeout) {
+      window.clearTimeout(this._pendingTaskRevealTimeout);
+      this._pendingTaskRevealTimeout = undefined;
+    }
+
     const el = findTaskFocusTarget(taskId);
     if (!el || !this._isTaskElementReady(el)) {
       return null;
@@ -203,14 +215,8 @@ export class LayoutService {
   focusTaskInViewWhenReady(
     taskId: string,
     onSuccess?: (el: HTMLElement) => void,
-    onFailure?: () => void,
     retriesLeft: number = LayoutService._TASK_FOCUS_MAX_RETRIES,
   ): void {
-    if (this._pendingTaskRevealTimeout) {
-      window.clearTimeout(this._pendingTaskRevealTimeout);
-      this._pendingTaskRevealTimeout = undefined;
-    }
-
     const el = this.focusTaskInViewIfPossible(taskId);
     if (el) {
       onSuccess?.(el);
@@ -218,13 +224,23 @@ export class LayoutService {
     }
 
     if (retriesLeft <= 0) {
-      onFailure?.();
       return;
     }
 
+    const focusedBefore = document.activeElement;
     this._pendingTaskRevealTimeout = window.setTimeout(() => {
       this._pendingTaskRevealTimeout = undefined;
-      this.focusTaskInViewWhenReady(taskId, onSuccess, onFailure, retriesLeft - 1);
+      // Someone who moved on to a text field since, e.g. by opening the search
+      // again, keeps it. The field the jump started in may still be closing.
+      const focused = document.activeElement;
+      if (
+        focused !== focusedBefore &&
+        focused instanceof HTMLElement &&
+        isInputElement(focused)
+      ) {
+        return;
+      }
+      this.focusTaskInViewWhenReady(taskId, onSuccess, retriesLeft - 1);
     }, LayoutService._TASK_FOCUS_RETRY_DELAY);
   }
 

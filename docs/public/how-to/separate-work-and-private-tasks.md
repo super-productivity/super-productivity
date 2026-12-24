@@ -42,8 +42,12 @@ The tag's view in the side menu lists its tasks from every project.
 
 ## See only one side in Today
 
+> [!NOTE]
+> Not released yet: the ⋮ menu entry on phones ships in the first stable release after v20.4.0.
+
 1. Open **Today**.
 2. Click **Open filter/group/sort menu** in the header, or press `C`.
+   On a phone, it is the first entry of the ⋮ menu in the header.
 3. Choose one of these:
    - **Group By → Project** shows work and private tasks under their project names.
    - **Filter By → Project**, then type part of a project name, shows only the projects whose name contains it.

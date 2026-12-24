@@ -9,6 +9,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -46,13 +47,26 @@ object ShareUploader {
         RETRY,
     }
 
-    /** What a response status means for the entry. */
-    internal fun outcomeFor(status: Int): Outcome = when {
-        status in 200..299 -> Outcome.DONE
+    /** More than the server's whole answer to a stored share. */
+    private const val MAX_ANSWER_BYTES = 1024L
+
+    /**
+     * What a response means for the entry. A stored share leaves this phone, so
+     * only the server's own answer counts as one: a proxy or login page can come
+     * with a success status too (#12732), and is worth another try.
+     */
+    internal fun outcomeFor(status: Int, body: String): Outcome = when {
+        status in 200..299 -> if (isQueuedAnswer(body)) Outcome.DONE else Outcome.RETRY
         status == 408 || status == 429 || status >= 500 -> Outcome.RETRY
         // 409 (switched off, other key, full), 401, 404 (no capture on this
         // server) and the rest are answers, not failures: keep it local.
         else -> Outcome.RELEASED
+    }
+
+    private fun isQueuedAnswer(body: String): Boolean = try {
+        JSONObject(body).optString("status") == "queued"
+    } catch (e: JSONException) {
+        false
     }
 
     /** The v1 payload as stored in the entry, without the inbox's own fields. */
@@ -110,7 +124,7 @@ object ShareUploader {
         val outcome = try {
             httpClient.newCall(request).execute().use { response ->
                 Log.d(TAG, "Share $id upload answered ${response.code}")
-                outcomeFor(response.code)
+                outcomeFor(response.code, response.peekBody(MAX_ANSWER_BYTES).string())
             }
         } catch (e: IOException) {
             Log.d(TAG, "Share $id upload failed: ${e.javaClass.simpleName}")

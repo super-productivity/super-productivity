@@ -23,6 +23,7 @@ import {
 import { map } from 'rxjs/operators';
 import { DEFAULT_METRIC_FOR_DAY } from './metric.const';
 import { DateService } from 'src/app/core/date/date.service';
+import { TranslateService } from '@ngx-translate/core';
 
 const MIN_FOCUS_SESSION_DURATION = 1000;
 
@@ -31,6 +32,7 @@ const MIN_FOCUS_SESSION_DURATION = 1000;
 })
 export class MetricService {
   private _store$ = inject<Store<MetricState>>(Store);
+  private readonly _translateService = inject(TranslateService);
   private _dateService = inject(DateService);
 
   hasData = toSignal(this._store$.pipe(select(selectMetricHasData)), {
@@ -116,11 +118,26 @@ export class MetricService {
   }
 
   getFocusSessionMetrics$(howMany: number = 60): Observable<LineChartData> {
-    return this._store$.select(selectFocusSessionLineChartData, { howMany });
+    return this._store$
+      .select(selectFocusSessionLineChartData, { howMany })
+      .pipe(map((data) => this._translateLabels(data)));
   }
 
   getEvaluationMetrics$(): Observable<LineChartData> {
-    return this._store$.select(selectEvaluationLineChartData);
+    return this._store$
+      .select(selectEvaluationLineChartData)
+      .pipe(map((data) => this._translateLabels(data)));
+  }
+
+  /** The selectors name these datasets by translation key. */
+  private _translateLabels(data: LineChartData): LineChartData {
+    return {
+      ...data,
+      datasets: data.datasets.map((dataset) => ({
+        ...dataset,
+        label: dataset.label && this._translateService.instant(dataset.label),
+      })),
+    };
   }
 
   getAllMetrics$(): Observable<Metric[]> {

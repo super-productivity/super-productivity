@@ -9,20 +9,17 @@ import { AllTasksMetricsService } from './all-tasks-metrics.service';
 import { WorkContextService } from '../work-context/work-context.service';
 import { WorkContextType } from '../work-context/work-context.model';
 import { LazyChartComponent } from './lazy-chart/lazy-chart.component';
-import { DecimalPipe } from '@angular/common';
-import { MsToStringPipe } from '../../ui/duration/ms-to-string.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ActivityHeatmapComponent } from './activity-heatmap/activity-heatmap.component';
 import { ShareButtonComponent } from '../../core/share/share-button/share-button.component';
 import { ShareFormatter } from '../../core/share/share-formatter';
 import { SharePayload } from '../../core/share/share.model';
 import { TODAY_TAG } from '../tag/tag.const';
-import { LocaleDatePipe } from '../../ui/pipes/locale-date.pipe';
-import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { Router } from '@angular/router';
 import { MatButton } from '@angular/material/button';
 import { GlobalConfigService } from '../config/global-config.service';
 import { AppFeaturesConfig } from '../config/global-config.model';
+import { MetricSummaryComponent } from './metric-summary/metric-summary.component';
 
 @Component({
   selector: 'metric',
@@ -33,13 +30,11 @@ import { AppFeaturesConfig } from '../config/global-config.model';
   providers: [ProjectMetricsService, AllTasksMetricsService],
   imports: [
     LazyChartComponent,
-    DecimalPipe,
-    MsToStringPipe,
     TranslatePipe,
     ActivityHeatmapComponent,
     ShareButtonComponent,
-    LocaleDatePipe,
     MatButton,
+    MetricSummaryComponent,
   ],
 })
 export class MetricComponent {
@@ -47,8 +42,6 @@ export class MetricComponent {
   metricService = inject(MetricService);
   projectMetricsService = inject(ProjectMetricsService);
   allTasksMetricsService = inject(AllTasksMetricsService);
-  // Passed to the pure `localeDate` pipe so dates re-render on a locale change.
-  readonly locale = inject(DateTimeFormatService).currentLocale;
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _router = inject(Router);
 
@@ -153,15 +146,12 @@ export class MetricComponent {
           end: sm.end,
         },
         projectName: workContext?.title,
+        // only the numbers the page summary shows
         detailedMetrics: {
-          timeEstimate: sm.timeEstimate,
           totalTasks: sm.nrOfAllTasks,
           daysWorked: sm.daysWorked,
-          avgTasksPerDay: sm.avgTasksPerDay,
-          avgBreakNr: sm.avgBreakNr,
           avgTimeSpentOnDay: sm.avgTimeSpentOnDay,
           avgTimeSpentOnTask: sm.avgTimeSpentOnTask,
-          avgTimeSpentOnTaskIncludingSubTasks: sm.avgTimeSpentOnTaskIncludingSubTasks,
           avgBreakTime: sm.avgBreakTime,
         },
       },

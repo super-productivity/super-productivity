@@ -75,7 +75,11 @@ describe('PlanTasksTomorrowComponent', () => {
     await fixture.componentInstance.planAllTodayTomorrow();
 
     expect(store.dispatch).toHaveBeenCalledWith(
-      PlannerActions.planTaskForDay({ day: '2026-01-07', task: parentTask }),
+      PlannerActions.planTaskForDay({
+        day: '2026-01-07',
+        task: parentTask,
+        isIndirectDateChange: true,
+      }),
     );
   });
 
@@ -97,13 +101,25 @@ describe('PlanTasksTomorrowComponent', () => {
     await fixture.componentInstance.planAllTodayTomorrow();
 
     expect(store.dispatch).toHaveBeenCalledWith(
-      PlannerActions.planTaskForDay({ day: '2026-01-07', task: parentTask }),
+      PlannerActions.planTaskForDay({
+        day: '2026-01-07',
+        task: parentTask,
+        isIndirectDateChange: true,
+      }),
     );
     expect(store.dispatch).toHaveBeenCalledWith(
-      PlannerActions.planTaskForDay({ day: '2026-01-07', task: subTaskDueToday }),
+      PlannerActions.planTaskForDay({
+        day: '2026-01-07',
+        task: subTaskDueToday,
+        isIndirectDateChange: true,
+      }),
     );
     expect(store.dispatch).not.toHaveBeenCalledWith(
-      PlannerActions.planTaskForDay({ day: '2026-01-07', task: subTaskDueOtherDay }),
+      PlannerActions.planTaskForDay({
+        day: '2026-01-07',
+        task: subTaskDueOtherDay,
+        isIndirectDateChange: true,
+      }),
     );
   });
 
@@ -130,10 +146,18 @@ describe('PlanTasksTomorrowComponent', () => {
       await fixture.componentInstance.planAllTodayTomorrow();
 
       expect(store.dispatch).toHaveBeenCalledWith(
-        PlannerActions.planTaskForDay({ day: '2026-01-07', task: parentTask }),
+        PlannerActions.planTaskForDay({
+          day: '2026-01-07',
+          task: parentTask,
+          isIndirectDateChange: true,
+        }),
       );
       expect(store.dispatch).toHaveBeenCalledWith(
-        PlannerActions.planTaskForDay({ day: '2026-01-07', task: subTask }),
+        PlannerActions.planTaskForDay({
+          day: '2026-01-07',
+          task: subTask,
+          isIndirectDateChange: true,
+        }),
       );
     } finally {
       jasmine.clock().uninstall();

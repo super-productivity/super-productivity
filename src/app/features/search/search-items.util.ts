@@ -9,8 +9,9 @@ import {
   RecentlyDeletedEntry,
 } from '../tasks/recently-deleted/recently-deleted.util';
 import { Log } from '../../core/log';
-import { normalizeSearchText } from './search-match.util';
+import { normalizeSearchText, stripMarkdownLineMarks } from './search-match.util';
 import { SearchItem } from './search.model';
+import { getNestTarget } from '../../util/nested-task';
 
 /**
  * Maps app data to `SearchItem`s. Pure: the panel combines the streams, these
@@ -70,6 +71,19 @@ export const mapTasksToSearchItems = (
   const taskMap = new Map(tasks.map((t) => [t.id, t]));
   const projectMap = new Map(projects.map((p) => [p.id, p]));
   const tagMap = new Map(tags.map((t) => [t.id, t]));
+  // A sub-subtask names its middle task as parent, as task lists do. Tags and
+  // navigation keep the stored parent. Archived links aren't honored.
+  let entities: Record<string, Task> | undefined;
+  const getDisplayParentTitle = (task: Task, parent?: Task): string | null => {
+    if (!isArchiveTask && task.nestedUnderId) {
+      entities ??= Object.fromEntries(taskMap);
+      const middleId = getNestTarget(task, entities);
+      if (middleId) {
+        return taskMap.get(middleId)?.title ?? null;
+      }
+    }
+    return parent?.title ?? null;
+  };
 
   return tasks.map((task) => {
     const parent = task.parentId ? taskMap.get(task.parentId) : undefined;
@@ -97,7 +111,7 @@ export const mapTasksToSearchItems = (
       body: task.notes || '',
       projectId: task.projectId || null,
       parentId: task.parentId || null,
-      parentTitle: parent?.title ?? null,
+      parentTitle: getDisplayParentTitle(task, parent),
       tagId,
       scopeTagIds: [...(task.tagIds || []), ...(parent?.tagIds || [])],
       isArchiveTask,
@@ -160,7 +174,7 @@ export const mapNotesToSearchItems = (
 
   return notes.map((note) => {
     const content = note.content || '';
-    const title = content.split('\n')[0] || 'Note';
+    const title = stripMarkdownLineMarks(content.split('\n')[0]).trim() || 'Note';
     const project = note.projectId ? projectMap.get(note.projectId) : undefined;
     const ctx: Tag | Project = note.projectId ? project || FALLBACK_CTX : TODAY_TAG;
     return {

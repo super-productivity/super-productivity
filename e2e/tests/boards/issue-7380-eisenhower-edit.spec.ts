@@ -37,8 +37,10 @@ test.describe('Boards — Eisenhower Matrix edit dialog (#7380)', () => {
     await expect(firstColumnTitle).toBeVisible({ timeout: 10000 });
     await firstColumnTitle.click();
 
+    // The editor's code loads on demand on the first open: give it the
+    // default timeout, like the other editor openers (view-helpers.ts).
     const dialog = page.locator('dialog-board-edit');
-    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 
     // The first quadrant requires two tags: its rule shows both, matching all.

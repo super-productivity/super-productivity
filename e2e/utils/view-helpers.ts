@@ -19,6 +19,7 @@ export const openViewEditor = async (page: Page): Promise<Locator> => {
     .locator('page-title .page-title-actions')
     .getByRole('button', { name: 'More actions' })
     .click();
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   const dialog = page.locator('dialog-board-edit');
   await expect(dialog).toBeVisible();
@@ -181,10 +182,12 @@ export const addViewRule = async (
 ): Promise<void> => {
   await expandViewSection(section);
   await section.getByRole('button', { name: 'Add rule', exact: true }).click();
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: spec.rule, exact: true }).click();
   if (spec.projects || spec.tags) {
     // Adding a project or tag rule opens its menu.
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(1);
+    await waitForMenuSettled(page);
     await tickMenuItems(page, spec.projects ?? spec.tags ?? []);
   } else if (spec.value) {
     await setViewRule(page, section, spec.rule, spec.value);
@@ -219,6 +222,7 @@ export const setViewSort = async (
 ): Promise<void> => {
   await expandViewSection(section);
   await section.getByRole('button', { name: /^Sort by: / }).click();
+  await waitForMenuSettled(page);
   await page.getByRole('menuitemradio', { name: sort, exact: true }).click();
   if (sort !== 'Manual') {
     await expect(

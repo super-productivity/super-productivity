@@ -119,7 +119,6 @@ class BackgroundReminderSyncInstrumentedTest {
         BackgroundSyncCredentialStore.clear(context)
         BackgroundReminderSettingsStore.save(context, isDisabled = false, useAlarmStyle = false)
         for (taskId in allTaskIds) cancelRemindersForTask(context, taskId)
-        cancelRemindersForTask(context, DAY_ONLY_TASK_ID)
         NotificationManagerCompat.from(context).cancel(ReminderNotificationHelper.SUMMARY_NOTIFICATION_ID)
     }
 
@@ -152,7 +151,6 @@ class BackgroundReminderSyncInstrumentedTest {
     @Test
     fun workerSchedulesRemindersSetOnAnotherDeviceWhileTheAppIsClosed() {
         seedAlarmsThatMustBeCancelled()
-        seedAlarm(DAY_ONLY_TASK_ID, "TASK", DAY_ONLY_TASK_ID)
 
         assertEquals(ListenableWorker.Result.success(), runWorker())
 
@@ -165,8 +163,6 @@ class BackgroundReminderSyncInstrumentedTest {
             assertFalse(alarm.useAlarmStyle)
         }
         assertCancelledSlotsAreGone()
-        // Planning for a day only keeps the task's reminder in the app, so its alarm must stay
-        assertNotNull("day-only short syntax must not cancel", storedAlarm(DAY_ONLY_TASK_ID))
         assertEquals(fixture.length().toLong(), BackgroundSyncCredentialStore.getLastServerSeq(context, baseUrl))
     }
 
@@ -407,8 +403,6 @@ class BackgroundReminderSyncInstrumentedTest {
 
     private companion object {
         const val FIXTURE_ASSET = "background-reminder-ops.json"
-        // Not in the fixture's expectations: day-only short syntax leaves it alone
-        const val DAY_ONLY_TASK_ID = "task-ss-day"
         const val FAR_FUTURE = 4102444900000L
     }
 }

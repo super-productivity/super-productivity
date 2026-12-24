@@ -1,0 +1,61 @@
+<mat-menu #menu="matMenu">
+  <ng-template matMenuContent>
+    @if (canSkipDay()) {
+      <button
+        mat-menu-item
+        (click)="skipDay()"
+      >
+        <mat-icon>event_busy</mat-icon>
+        {{ T.F.TASK_REPEAT.F.SKIP_FOR_DATE | translate: { date: monthDay() } }}
+      </button>
+      @if (canSeparateDay()) {
+        <button
+          mat-menu-item
+          (click)="separateDay()"
+          [matTooltip]="T.F.TASK_REPEAT.F.DETACH_FOR_DATE_TOOLTIP | translate"
+        >
+          <mat-icon>call_split</mat-icon>
+          {{ T.F.TASK_REPEAT.F.DETACH_FOR_DATE | translate: { date: monthDay() } }}
+        </button>
+      }
+      <mat-divider></mat-divider>
+    }
+    <button
+      mat-menu-item
+      (click)="edit()"
+    >
+      <mat-icon>edit</mat-icon>
+      {{ T.G.EDIT | translate }}
+    </button>
+    @if (isPausedToday()) {
+      <button
+        mat-menu-item
+        (click)="setPaused(false)"
+      >
+        <mat-icon>play_arrow</mat-icon>
+        {{ T.F.TASK_REPEAT.RESUME | translate }}
+      </button>
+    } @else {
+      <button
+        mat-menu-item
+        (click)="setPaused(true)"
+      >
+        <mat-icon>pause</mat-icon>
+        {{ T.F.TASK_REPEAT.PAUSE | translate }}
+      </button>
+    }
+    <button
+      mat-menu-item
+      (click)="remove()"
+    >
+      <mat-icon class="color-warn-i">delete_forever</mat-icon>
+      {{ T.G.DELETE | translate }}
+    </button>
+  </ng-template>
+</mat-menu>
+
+<context-menu
+  [rightClickTriggerEl]="triggerEl()"
+  [menu]="menu"
+  [isTouchLongPress]="true"
+></context-menu>

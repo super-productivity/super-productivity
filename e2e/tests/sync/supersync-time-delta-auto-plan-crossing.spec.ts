@@ -7,7 +7,10 @@ import {
   closeClient,
   waitForTask,
   expectExactTaskTime,
+  getTaskElement,
   getTaskTimeSpentFromState,
+  getTaskTitleFromState,
+  renameTask,
   startTimeTracking,
   stopTimeTracking,
   type SimulatedE2EClient,
@@ -108,18 +111,23 @@ const syncWithUploadHeld = async (
   }
 };
 
-type TaskStep = 'read' | 'unschedule' | 'start' | 'stop';
+type TaskStep =
+  | 'read'
+  | 'unschedule'
+  | 'start'
+  | 'stop'
+  | { changes: { title?: string; isDone?: boolean; timeEstimate?: number } };
 
 /**
- * Dispatches one real action through the store and returns the task's id and
- * `dueDay` afterwards. 'start'/'stop' run the app's own tracking: the timer
+ * Dispatches one real action through the store and returns the task's id,
+ * `dueDay` and estimate afterwards. 'start'/'stop' run the app's own tracking: the timer
  * ticks, the auto-plan effect and the delta flush all happen as for a user.
  */
 const onTask = async (
   client: SimulatedE2EClient,
   taskName: string,
   step: TaskStep,
-): Promise<{ id: string; dueDay: string | null }> =>
+): Promise<{ id: string; dueDay: string | null; timeEstimate: number }> =>
   client.page.evaluate(
     async ({ name, taskStep }) => {
       type Subscription = { unsubscribe: () => void };
@@ -169,11 +177,23 @@ const onTask = async (
         store.dispatch({ type: '[Task] SetCurrentTask', id: task.id });
       } else if (taskStep === 'stop') {
         store.dispatch({ type: '[Task] UnsetCurrentTask' });
+      } else if (typeof taskStep === 'object') {
+        store.dispatch({
+          type: '[Task Shared] updateTask',
+          task: { id: task.id, changes: taskStep.changes },
+          meta: {
+            isPersistent: true,
+            entityType: 'TASK',
+            entityId: task.id,
+            opType: 'UPD',
+          },
+        });
       }
       const current = await readTask();
       return {
         id: String(current.id),
         dueDay: (current.dueDay as string | undefined) ?? null,
+        timeEstimate: Number(current.timeEstimate),
       };
     },
     { name: taskName, taskStep: step },
@@ -314,6 +334,219 @@ test.describe('@supersync time tracked concurrently on an unscheduled task (#103
         await clientD.sync.setupSuperSync(syncConfig);
         await clientD.sync.syncAndWait();
         await waitForTask(clientD.page, taskName);
+        await expectConverged();
+      } finally {
+        for (const client of clients) {
+          await closeClient(client);
+        }
+      }
+    });
+  }
+});
+
+/**
+ * #12609. One of the two trackers also renames the task. Both auto-plans write
+ * the due day, so the devices conflict. When the renamer's side lost, its
+ * rename stayed on that device: every other device kept the old title for good.
+ */
+test.describe('@supersync rename beside time tracked concurrently on an unscheduled task (#12609)', () => {
+  for (const [isRenamerNewer, isRenamerFirst] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ]) {
+    const order = `renamer tracks ${isRenamerNewer ? 'last' : 'first'} and syncs ${isRenamerFirst ? 'first' : 'last'}`;
+    test(`the new title and both times reach every device when the ${order}`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }) => {
+      test.setTimeout(300000);
+
+      const taskName = `RenameBesideTrackers-${Date.now()}`;
+      const renamed = `${taskName}-renamed`;
+      const clients: SimulatedE2EClient[] = [];
+
+      try {
+        const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
+        const renamer = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+        clients.push(renamer);
+        await renamer.sync.setupSuperSync(syncConfig);
+        await renamer.workView.addTask(taskName);
+        await waitForTask(renamer.page, taskName);
+        await onTask(renamer, taskName, 'unschedule');
+        await expect
+          .poll(async () => (await onTask(renamer, taskName, 'read')).dueDay)
+          .toBeNull();
+        await renamer.sync.syncAndWait();
+
+        const tracker = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+        clients.push(tracker);
+        await tracker.sync.setupSuperSync(syncConfig);
+        await tracker.sync.syncAndWait();
+        await expect
+          .poll(async () => (await onTask(tracker, taskName, 'read')).dueDay)
+          .toBeNull();
+        for (const client of clients) {
+          await blockBackgroundSync(client);
+        }
+
+        // The unscheduled task is listed in the Inbox project.
+        await renamer.page.goto('/#/project/INBOX_PROJECT/tasks');
+        await waitForTask(renamer.page, taskName);
+        let expectedTime = isRenamerNewer ? await track(tracker, taskName) : 0;
+        await renameTask(renamer, taskName, renamed);
+        expectedTime += await track(renamer, taskName);
+        if (!isRenamerNewer) expectedTime += await track(tracker, taskName);
+
+        for (const client of isRenamerFirst ? [renamer, tracker] : [tracker, renamer]) {
+          await sync(client);
+        }
+        for (let round = 0; round < 2; round++) {
+          for (const client of clients) {
+            await sync(client);
+          }
+        }
+
+        const expectConverged = async (): Promise<void> => {
+          for (const client of clients) {
+            await expectExactTaskTime(client, taskName, expectedTime);
+            expect(await getTaskTitleFromState(client, taskName)).toBe(renamed);
+            expect((await onTask(client, taskName, 'read')).dueDay).not.toBeNull();
+          }
+        };
+        await expectConverged();
+
+        for (const client of clients) {
+          await client.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+          await waitForAppReady(client.page, { ensureRoute: false });
+          await waitForTask(client.page, taskName);
+          await blockBackgroundSync(client);
+          await sync(client);
+        }
+        const fresh = await createSimulatedClient(browser, baseURL!, 'C', testRunId);
+        clients.push(fresh);
+        await fresh.sync.setupSuperSync(syncConfig);
+        await fresh.sync.syncAndWait();
+        await waitForTask(fresh.page, taskName);
+        await expectConverged();
+      } finally {
+        for (const client of clients) {
+          await closeClient(client);
+        }
+      }
+    });
+  }
+});
+
+/**
+ * Last case of #12609: the task is a subtask. The auto-plans conflict, and the
+ * winning side may upload the subtask as an LWW row with both times or its done
+ * state. Receivers wrote the subtask but not its parent's stored totals, so the
+ * parent showed the full time only on the device that had won.
+ */
+test.describe('@supersync parent totals of a subtask tracked on two devices (#12609)', () => {
+  const ESTIMATE = 20 * 60 * 1000;
+  const orders = [
+    { other: 'tracks it last', isRenamerFirst: true },
+    { other: 'tracks it last', isRenamerFirst: false },
+    { other: 'tracks it first', isRenamerFirst: true },
+    { other: 'tracks it first', isRenamerFirst: false },
+    { other: 'completes it last', isRenamerFirst: true },
+    { other: 'completes it last', isRenamerFirst: false },
+  ];
+  for (const { other, isRenamerFirst } of orders) {
+    test(`every device has the same parent totals when one tracks and renames a subtask, the other ${other} and syncs ${isRenamerFirst ? 'last' : 'first'}`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }) => {
+      test.setTimeout(300000);
+
+      const parentName = `ParentTotals-${Date.now()}`;
+      const subTaskName = `TrackedSub-${Date.now()}`;
+      const siblingName = `SiblingSub-${Date.now()}`;
+      const clients: SimulatedE2EClient[] = [];
+
+      try {
+        const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
+        const renamer = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+        clients.push(renamer);
+        await renamer.sync.setupSuperSync(syncConfig);
+        await renamer.workView.addTask(parentName);
+        await waitForTask(renamer.page, parentName);
+        await onTask(renamer, parentName, 'unschedule');
+        await expect
+          .poll(async () => (await onTask(renamer, parentName, 'read')).dueDay)
+          .toBeNull();
+        // The unscheduled parent is listed in the Inbox project.
+        await renamer.page.goto('/#/project/INBOX_PROJECT/tasks');
+        await waitForTask(renamer.page, parentName);
+        for (const name of [subTaskName, siblingName]) {
+          await renamer.workView.addSubTask(
+            getTaskElement(renamer, parentName).first(),
+            name,
+          );
+          await waitForTask(renamer.page, name);
+          await onTask(renamer, name, { changes: { timeEstimate: ESTIMATE } });
+          expect((await onTask(renamer, name, 'read')).dueDay).toBeNull();
+        }
+        await renamer.sync.syncAndWait();
+
+        const second = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+        clients.push(second);
+        await second.sync.setupSuperSync(syncConfig);
+        await second.sync.syncAndWait();
+        await expectExactTaskTime(second, subTaskName, 0);
+        for (const client of clients) {
+          await blockBackgroundSync(client);
+        }
+
+        const isCompleted = other === 'completes it last';
+        let expectedTime =
+          other === 'tracks it first' ? await track(second, subTaskName) : 0;
+        expectedTime += await track(renamer, subTaskName);
+        await onTask(renamer, subTaskName, {
+          changes: { title: `${subTaskName}-renamed` },
+        });
+        if (other === 'tracks it last') expectedTime += await track(second, subTaskName);
+        if (isCompleted) {
+          await onTask(second, subTaskName, { changes: { isDone: true } });
+        }
+
+        for (const client of isRenamerFirst ? [renamer, second] : [second, renamer]) {
+          await sync(client);
+        }
+        for (let round = 0; round < 2; round++) {
+          for (const client of clients) {
+            await sync(client);
+          }
+        }
+
+        const expectConverged = async (): Promise<void> => {
+          for (const client of clients) {
+            await expectExactTaskTime(client, subTaskName, expectedTime);
+            await expectExactTaskTime(client, parentName, expectedTime);
+            if (isCompleted) {
+              // A completed subtask has no time left, so only its sibling counts.
+              const { timeEstimate } = await onTask(client, parentName, 'read');
+              expect(timeEstimate).toBe(ESTIMATE);
+            }
+          }
+        };
+        await expectConverged();
+
+        // Replaying the op log, here and on a fresh device, reaches the same totals.
+        for (const client of clients) {
+          await client.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+          await waitForAppReady(client.page, { ensureRoute: false });
+          await blockBackgroundSync(client);
+        }
+        const fresh = await createSimulatedClient(browser, baseURL!, 'C', testRunId);
+        clients.push(fresh);
+        await fresh.sync.setupSuperSync(syncConfig);
+        await fresh.sync.syncAndWait();
         await expectConverged();
       } finally {
         for (const client of clients) {

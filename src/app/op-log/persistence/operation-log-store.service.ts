@@ -825,10 +825,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       STORE_NAMES.OPS,
       STORE_NAMES.STATE_CACHE,
       STORE_NAMES.VECTOR_CLOCK,
+      STORE_NAMES.META,
     ];
-    if (opts.snapshotIncludedOps.some((op) => isFullStateOpType(op.opType))) {
-      storeNames.push(STORE_NAMES.META);
-    }
     if (opts.archiveYoung !== undefined) {
       storeNames.push(STORE_NAMES.ARCHIVE_YOUNG);
     }
@@ -889,6 +887,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
             rejectOpIds: opts.rejectOpIds,
             keepOpIds: opts.keepOpIds,
             rejectedAt: opts.compactedAt,
+            snapshotBaselineOps: opts.snapshotIncludedOps,
           });
           for (const entry of keptEntries) {
             await tx.add(STORE_NAMES.OPS, entry);

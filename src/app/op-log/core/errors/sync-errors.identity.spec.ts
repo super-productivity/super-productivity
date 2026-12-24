@@ -15,6 +15,7 @@ import {
   TooManyRequestsAPIError as PackageTooManyRequestsAPIError,
   UploadRevToMatchMismatchAPIError as PackageUploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError as PackageWebDavNativeRequestError,
+  WebPageResponseSPError as PackageWebPageResponseSPError,
 } from '@sp/sync-providers/errors';
 import { WebCryptoNotAvailableError as PackageWebCryptoNotAvailableError } from '@sp/sync-core';
 import {
@@ -34,6 +35,7 @@ import {
   TooManyRequestsAPIError,
   UploadRevToMatchMismatchAPIError,
   WebDavNativeRequestError,
+  WebPageResponseSPError,
   WebCryptoNotAvailableError,
 } from './sync-errors';
 
@@ -59,6 +61,7 @@ describe('sync-errors identity (single class definition across import paths)', (
       RemoteFileNotFoundAPIError,
       PackageRemoteFileNotFoundAPIError,
     ],
+    ['WebPageResponseSPError', WebPageResponseSPError, PackageWebPageResponseSPError],
     ['NoRevAPIError', NoRevAPIError, PackageNoRevAPIError],
     [
       'FileHashCreationAPIError',

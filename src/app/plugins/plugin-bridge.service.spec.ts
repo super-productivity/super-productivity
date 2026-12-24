@@ -2,14 +2,17 @@
 // Active tests for setCounter fix (issue #5812)
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { selectTaskByIdWithSubTaskData } from '../features/tasks/store/task.selectors';
+import {
+  selectTaskByIdWithSubTaskData,
+  selectTaskEntities,
+} from '../features/tasks/store/task.selectors';
 import { of } from 'rxjs';
 import { PluginBridgeService } from './plugin-bridge.service';
 import { PluginShortcutCfg } from '@super-productivity/plugin-api';
 import { selectAllSimpleCounters } from '../features/simple-counter/store/simple-counter.reducer';
 import {
   updateSimpleCounter,
-  upsertSimpleCounter,
+  addSimpleCounter,
 } from '../features/simple-counter/store/simple-counter.actions';
 import {
   SimpleCounter,
@@ -187,7 +190,7 @@ describe('PluginBridgeService - Counter Methods', () => {
       // Assert
       expect(dispatchSpy).toHaveBeenCalledTimes(1);
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
-      expect(dispatchedAction.type).toBe(upsertSimpleCounter.type);
+      expect(dispatchedAction.type).toBe(addSimpleCounter.type);
 
       const counter = dispatchedAction.simpleCounter;
       expect(counter.id).toBe(counterId);
@@ -256,7 +259,7 @@ describe('PluginBridgeService - Counter Methods', () => {
       expect(newValue).toBe(5);
       expect(dispatchSpy).toHaveBeenCalled();
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
-      expect(dispatchedAction.type).toBe(upsertSimpleCounter.type);
+      expect(dispatchedAction.type).toBe(addSimpleCounter.type);
     });
 
     it('should throw error for non-positive increment', async () => {
@@ -1282,7 +1285,7 @@ describe('PluginBridgeService - deleteProject', () => {
 
 // #10489: a plugin move must take the same path as a UI move, so a recurring
 // task's repeat config and other instances follow it to the new project.
-describe('PluginBridgeService - updateTask() with a new projectId', () => {
+describe('PluginBridgeService - updateTask()', () => {
   let service: PluginBridgeService;
   let taskService: jasmine.SpyObj<TaskService>;
   let taskArchiveOrchestrator: jasmine.SpyObj<TaskArchiveOrchestratorService>;
@@ -1374,5 +1377,25 @@ describe('PluginBridgeService - updateTask() with a new projectId', () => {
     });
     expect(taskService.moveToProject).toHaveBeenCalledWith(task, 'p2');
     expect(taskService.moveToProject).toHaveBeenCalledWith(otherInstance, 'p2');
+  });
+
+  it('moves the reminder along with the time (#12806)', async () => {
+    const dueWithTime = 1_778_590_800_000;
+    const fiveHours = 5 * 60 * 60 * 1000;
+    const tenMinutes = 10 * 60 * 1000;
+    store.overrideSelector(selectTaskEntities, {
+      t1: { ...task, dueWithTime, remindAt: dueWithTime - tenMinutes },
+    });
+
+    await service.updateTask('t1', { dueWithTime: dueWithTime + fiveHours });
+
+    expect(taskService.update).toHaveBeenCalledOnceWith(
+      't1',
+      {
+        dueWithTime: dueWithTime + fiveHours,
+        remindAt: dueWithTime + fiveHours - tenMinutes,
+      },
+      false,
+    );
   });
 });

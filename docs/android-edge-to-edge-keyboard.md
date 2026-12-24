@@ -107,10 +107,16 @@ variable only:
 
 ```scss
 // add-task-bar.component.scss
-:host-context(.isTouchOnly).global {
-  bottom: calc(var(--keyboard-height) + var(--s2));
+:host-context(.isTouchPrimary).global {
+  --_space-above: calc(var(--safe-area-top) + var(--s));
+  --_space-below: calc(max(var(--keyboard-height), var(--safe-area-bottom)) + var(--s2));
+
+  bottom: var(--_space-below);
 }
 ```
+
+Its `max-height` is `100dvh` less both, so it ends below the status bar however much
+is set in it: its list of choices gets shorter first, then all but the title scrolls.
 
 `--keyboard-height` defaults to `0px`. On Android/web it is set by
 `GlobalThemeService._initVisualViewportKeyboardTracking()`

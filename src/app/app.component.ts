@@ -514,9 +514,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     const { taskId } = ev;
     this.layoutService.setPendingFocusTaskId(taskId);
     this.layoutService.scrollToNewTask(taskId);
-    if (this.onboardingHintService.shouldAutoCloseFirstTaskComposer(taskId)) {
-      this.layoutService.hideAddTaskBar(taskId);
-    }
+    this.onboardingHintService.autoCloseFirstTaskComposer(taskId);
   }
 
   // Opacity + blur follow the resolved background source (per-context image or

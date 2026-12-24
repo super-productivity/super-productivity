@@ -984,6 +984,11 @@ export class OperationLogSyncService {
           };
     }
 
+    await this.syncLocalStateService.assertNoReturnToKnownAccount(
+      syncProvider,
+      result,
+      options,
+    );
     if (result.newOps.length === 0) {
       // FIX I.2: Pre-op-log client with meaningful data on empty server. It can't
       // upload (isWhollyFreshClient blocks it), server migration won't trigger
@@ -1027,9 +1032,7 @@ export class OperationLogSyncService {
       OpLog.normal(
         'OperationLogSyncService: No new remote operations to process after download.',
       );
-      // IMPORTANT: Persist lastServerSeq even when no ops - keeps client in sync with server.
-      // This is safe because we're not storing any ops, so there's no risk of localStorage
-      // getting ahead of IndexedDB.
+      // Safe without ops: localStorage cannot get ahead of IndexedDB.
       if (result.latestServerSeq !== undefined) {
         await syncProvider.setLastServerSeq(result.latestServerSeq);
       }
@@ -1247,11 +1250,8 @@ export class OperationLogSyncService {
     }
 
     // IMPORTANT: Persist lastServerSeq AFTER ops are stored in IndexedDB.
-    // This ensures localStorage and IndexedDB stay in sync. If we crash before this point,
-    // lastServerSeq won't be updated, and the client will re-download the ops on next sync.
-    // This is the correct behavior - better to re-download than to skip ops.
-    // A version/migration block keeps the cursor behind the blocked op so it is
-    // re-downloaded and retried after an app update instead of skipped forever.
+    // If we crash before this point, the client re-downloads the ops on the next sync.
+    // A version/migration block also keeps it behind, to retry after an app update.
     if (processResult.deferredRepairHealFailed) {
       // The substitute local heal after deferring an incoming REPAIR failed:
       // state is still invalid and the deferred snapshot is the one known fix.

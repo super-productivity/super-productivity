@@ -1,10 +1,19 @@
 import { DEFAULT_TASK } from '../../features/tasks/task.model';
-import { ActionType, EntityConflict, Operation, OpType } from '../core/operation.types';
+import {
+  ActionType,
+  EntityConflict,
+  Operation,
+  OperationLogEntry,
+  OpType,
+} from '../core/operation.types';
 import { timeDeltasSurvivingLww } from './conflict-field-patch.util';
 import { selectTaskReplacementCompensations } from './lww-compensation-selection.util';
 import {
+  acceptedTimelessSnapshotCoveringLoser,
   isTimePreservingTaskSnapshot,
   preserveTaskSnapshotTimes,
+  reclassifyDominatedTaskPatches,
+  supersededTaskSnapshotIds,
   timePreservingTaskIds,
 } from './time-preserving-task-snapshot.util';
 
@@ -145,5 +154,228 @@ describe('source task snapshots preserve additive time', () => {
         { ...source, conflict: { ...conflict, remoteOps: [remote] } },
       ]),
     ).toEqual([{ remoteOp: remote, localWinOpId: source.localWinOp.id }]);
+  });
+});
+
+describe('acceptedTimelessSnapshotCoveringLoser & own-snapshot retirement (#12280)', () => {
+  const [sourceRes] = preserveTaskSnapshotTimes([resolution], []);
+  const timelessSnap = (
+    id: string,
+    vectorClock: Record<string, number>,
+    over: Partial<Operation> = {},
+  ): Operation => ({
+    ...sourceRes.localWinOp,
+    id,
+    clientId: 'A',
+    vectorClock,
+    ...over,
+  });
+  const entryOf = (
+    seq: number,
+    opVal: Operation,
+    over: Partial<OperationLogEntry> = {},
+  ): OperationLogEntry => ({
+    seq,
+    op: opVal,
+    source: 'local',
+    appliedAt: seq,
+    ...over,
+  });
+
+  const delta = op({ id: 'delta', clientId: 'A', vectorClock: { A: 12 } });
+  const loserOp = op({
+    id: 'remote-loser',
+    clientId: 'C',
+    actionType: ActionType.TASK_SHARED_UPDATE,
+    payload: { task: { id: 'task', changes: { notes: 'C12' } } },
+    vectorClock: { A: 9, C: 1 },
+  });
+  const loser = entryOf(15, loserOp, {
+    source: 'remote',
+    syncedAt: 15,
+    rejectedAt: 15,
+  });
+  const covering = entryOf(16, timelessSnap('own-snap', { A: 15, C: 1 }), {
+    syncedAt: 16,
+  });
+
+  it('returns the accepted own timeless snapshot covering a rejected remote loser', () => {
+    expect(
+      acceptedTimelessSnapshotCoveringLoser(delta, loser, [loser, covering], 'task', 12),
+    ).toBe(covering);
+  });
+
+  it('also matches an earlier rejected own timeless snapshot covered by a later accepted one', () => {
+    const earlierSnap = timelessSnap('snap-1', { A: 14, B: 1 });
+    const secondLoser = entryOf(
+      17,
+      { ...loserOp, id: 'loser-2', vectorClock: { A: 9, C: 2 } },
+      { source: 'remote', syncedAt: 17, rejectedAt: 17 },
+    );
+    const laterSnap = entryOf(18, timelessSnap('snap-2', { A: 16, B: 1, C: 2 }), {
+      syncedAt: 18,
+    });
+    expect(
+      acceptedTimelessSnapshotCoveringLoser(
+        earlierSnap,
+        secondLoser,
+        [secondLoser, laterSnap],
+        'task',
+        12,
+      ),
+    ).toBe(laterSnap);
+
+    const retired = supersededTaskSnapshotIds(
+      [entryOf(12, delta), entryOf(16, earlierSnap)],
+      [
+        { opId: delta.id, op: delta },
+        { opId: earlierSnap.id, op: earlierSnap },
+      ],
+      'A',
+      (id) => (id === earlierSnap.id ? laterSnap : undefined),
+    );
+    expect([...retired]).toEqual([earlierSnap.id]);
+  });
+
+  for (const [label, fn] of [
+    [
+      'unaccepted snapshot',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          loser,
+          [loser, { ...covering, syncedAt: undefined }],
+          'task',
+          12,
+        ),
+    ],
+    [
+      'rejected snapshot',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          loser,
+          [loser, { ...covering, rejectedAt: 16 }],
+          'task',
+          12,
+        ),
+    ],
+    [
+      'replace snapshot',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          loser,
+          [
+            loser,
+            entryOf(16, { ...snapshot, vectorClock: { A: 15, C: 1 } }, { syncedAt: 16 }),
+          ],
+          'task',
+          12,
+        ),
+    ],
+    [
+      'non-remote loser',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          { ...loser, source: 'local' },
+          [loser, covering],
+          'task',
+          12,
+        ),
+    ],
+    [
+      'unrejected loser',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          { ...loser, rejectedAt: undefined },
+          [loser, covering],
+          'task',
+          12,
+        ),
+    ],
+    [
+      'loser at or before minSeq',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          loser,
+          [loser, covering],
+          'task',
+          15,
+        ),
+    ],
+    [
+      'snapshot not dominating delta',
+      () =>
+        acceptedTimelessSnapshotCoveringLoser(
+          delta,
+          loser,
+          [
+            loser,
+            entryOf(16, timelessSnap('own-snap', { A: 10, C: 2 }), { syncedAt: 16 }),
+          ],
+          'task',
+          12,
+        ),
+    ],
+  ] as const) {
+    it(`returns undefined for ${label}`, () => {
+      expect(fn()).toBeUndefined();
+    });
+  }
+});
+
+describe('reclassifyDominatedTaskPatches (#12280)', () => {
+  const patchOp = (id: string, vectorClock: Record<string, number>): Operation =>
+    op({
+      id,
+      clientId: 'B',
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        entityChanges: [],
+        actionPayload: { id: 'task', notes: 'B4' },
+        lwwUpdateMode: 'patch',
+      },
+      vectorClock,
+    });
+  const remoteSnap = op({
+    ...snapshot,
+    id: 'remote-snap',
+    clientId: 'A',
+    vectorClock: { A: 10, B: 3 },
+  });
+  const localPending = new Map<string, Operation[]>([['TASK:task', [plan, op()]]]);
+
+  it('promotes a waived patch dominated by a conflicting snapshot in server order', () => {
+    const dominated = patchOp('dominated-patch', { A: 5, B: 3 });
+    const newer = patchOp('newer-patch', { A: 11, B: 3 });
+    const snapConflict: EntityConflict = {
+      entityType: 'TASK',
+      entityId: 'task',
+      localOps: [plan, op()],
+      remoteOps: [remoteSnap],
+    };
+
+    const result = reclassifyDominatedTaskPatches(
+      [dominated, remoteSnap, newer],
+      [dominated, newer],
+      [snapConflict],
+      localPending,
+    );
+
+    expect(result.nonConflicting).toEqual([newer]);
+    expect(result.conflicts.map((c) => c.remoteOps[0].id)).toEqual([
+      'dominated-patch',
+      'remote-snap',
+    ]);
+  });
+
+  it('leaves patches in nonConflicting when no conflicting snapshot dominates them', () => {
+    const patch = patchOp('patch-only', { A: 5, B: 3 });
+    const result = reclassifyDominatedTaskPatches([patch], [patch], [], localPending);
+    expect(result).toEqual({ nonConflicting: [patch], conflicts: [] });
   });
 });

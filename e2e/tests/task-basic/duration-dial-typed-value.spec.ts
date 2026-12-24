@@ -1,7 +1,17 @@
+import type { Page } from '@playwright/test';
 import type { Store } from '@ngrx/store';
 import type { RootState } from '../../../src/app/root-store/root-state';
 import { expect, test } from '../../fixtures/test.fixture';
 import { flushPendingWrites } from '../../utils/waits';
+
+const readTaskTime = (page: Page, field: 'timeSpent' | 'timeEstimate'): Promise<number> =>
+  page.evaluate((name) => {
+    const store = (window as Window & { __e2eTestHelpers: { store: Store<RootState> } })
+      .__e2eTestHelpers.store;
+    let state: RootState | undefined;
+    store.subscribe((s) => (state = s)).unsubscribe();
+    return Object.values(state!.tasks.entities)[0]![name];
+  }, field);
 
 for (const field of ['spent', 'estimate']) {
   test(`typing the previous ${field} value after moving the dial saves the typed value`, async ({
@@ -29,19 +39,32 @@ for (const field of ['spent', 'estimate']) {
     await dialog.locator('button[type=submit]').click();
     await expect(dialog).toBeHidden();
     const readValue = (): Promise<number> =>
-      page.evaluate((name) => {
-        const store = (
-          window as Window & { __e2eTestHelpers: { store: Store<RootState> } }
-        ).__e2eTestHelpers.store;
-        let state: RootState | undefined;
-        store.subscribe((s) => (state = s)).unsubscribe();
-        const task = Object.values(state!.tasks.entities)[0]!;
-        return name === 'spent' ? task.timeSpent : task.timeEstimate;
-      }, field);
+      readTaskTime(page, field === 'spent' ? 'timeSpent' : 'timeEstimate');
     await expect.soft.poll(readValue, { timeout: 1000 }).toBe(3600000);
     await flushPendingWrites(page);
     await page.reload();
     await workViewPage.waitForTaskList();
     await expect.poll(readValue, { timeout: 1000 }).toBe(3600000);
+  });
+}
+
+for (const view of ['task list', 'Planner']) {
+  test(`T in the ${view} opens on the estimate, so that 30m and Enter save it`, async ({
+    page,
+    workViewPage,
+    plannerPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Estimate by keyboard');
+    if (view === 'Planner') await plannerPage.navigateToPlanner();
+    await page.locator(view === 'Planner' ? 'planner-task' : 'task').focus();
+    await page.keyboard.press('t');
+    const dialog = page.locator('dialog-time-estimate');
+    await expect(dialog.getByRole('textbox', { name: 'Estimate' })).toBeFocused();
+
+    await page.keyboard.type('30m');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => readTaskTime(page, 'timeEstimate')).toBe(1800000);
   });
 }

@@ -441,3 +441,26 @@ export const disablePluginWithVerification = async (
     return false;
   }
 };
+
+/**
+ * Calls one PluginAPI method inside the iframe of the bundled API Test Plugin,
+ * which has to be enabled. Leaves the page on the plugin's view.
+ */
+export const callPluginApi = async (
+  page: Page,
+  method: string,
+  ...args: (string | number)[]
+): Promise<unknown> => {
+  await page.goto('/#/plugins/api-test-plugin/index');
+  const body = page.frameLocator('plugin-index iframe').locator('body');
+  await body.waitFor({ state: 'visible', timeout: 15000 });
+  return body.evaluate(
+    (_el, call) =>
+      (
+        window as unknown as {
+          PluginAPI: Record<string, (...a: unknown[]) => Promise<unknown>>;
+        }
+      ).PluginAPI[call.method](...call.args),
+    { method, args },
+  );
+};

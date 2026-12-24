@@ -8,14 +8,25 @@ class ShareUploaderTest {
     @Test
     fun retriesOnlyTransientFailures() {
         for (status in listOf(200, 201)) {
-            assertEquals(ShareUploader.Outcome.DONE, ShareUploader.outcomeFor(status))
+            assertEquals(
+                ShareUploader.Outcome.DONE,
+                ShareUploader.outcomeFor(status, """{"status":"queued"}"""),
+            )
         }
         for (status in listOf(408, 429, 500, 502, 503)) {
-            assertEquals(ShareUploader.Outcome.RETRY, ShareUploader.outcomeFor(status))
+            assertEquals(ShareUploader.Outcome.RETRY, ShareUploader.outcomeFor(status, ""))
         }
         // Answers, not failures: capture off, other key, full, logged out, no capture.
         for (status in listOf(400, 401, 403, 404, 409, 413)) {
-            assertEquals(ShareUploader.Outcome.RELEASED, ShareUploader.outcomeFor(status))
+            assertEquals(ShareUploader.Outcome.RELEASED, ShareUploader.outcomeFor(status, ""))
+        }
+    }
+
+    /** #12732: a proxy's page must not delete the share from this phone. */
+    @Test
+    fun retriesASuccessThatIsNotTheServersAnswer() {
+        for (body in listOf("<html><body>Please sign in</body></html>", "", "{}", "null")) {
+            assertEquals(ShareUploader.Outcome.RETRY, ShareUploader.outcomeFor(200, body))
         }
     }
 

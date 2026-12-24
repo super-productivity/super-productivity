@@ -42,7 +42,7 @@ const addImageAttachment = async (page: Page, title: string): Promise<void> => {
   await expect(dialog).toHaveCount(0);
   await task.focus();
   await page.keyboard.press('i');
-  await expect(page.locator('task-detail-panel .attachment img')).toBeVisible();
+  await expect(page.locator('task-detail-panel task-attachment-list img')).toBeVisible();
 };
 
 test('enlarged attachment image closes after zooming in and out with animations disabled', async ({
@@ -54,7 +54,7 @@ test('enlarged attachment image closes after zooming in and out with animations 
   await workViewPage.addTask('image-attachment-task');
   await addImageAttachment(page, 'image-attachment-task');
 
-  await page.locator('task-detail-panel .attachment img').click();
+  await page.locator('task-detail-panel task-attachment-list img').click();
   const wrapper = page.locator('.enlarged-image-wrapper');
   await expect(wrapper).toHaveClass(/ani-enter/);
   const enlarged = page.locator('#enlarged-img');

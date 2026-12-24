@@ -826,6 +826,7 @@ describe('TaskBulkActionService', () => {
         jasmine.any(Number),
         TaskReminderOptionId.DoNotRemind,
         false,
+        false,
       );
       expect(snackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -887,6 +888,7 @@ describe('TaskBulkActionService', () => {
         new Date(2026, 8, 11, 2, 0).getTime(),
         TaskReminderOptionId.DoNotRemind,
         false,
+        false,
       );
     });
 
@@ -904,17 +906,66 @@ describe('TaskBulkActionService', () => {
         jasmine.any(Number),
         TaskReminderOptionId.w1,
         false,
+        false,
       );
       expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
         jasmine.objectContaining({ id: 'repeating' }),
         jasmine.any(Number),
         TaskReminderOptionId.h1,
         false,
+        false,
+      );
+    });
+
+    it('marks the dates of a board move as not picked by the user', async () => {
+      const tasks = [t('a'), t('b', { dueWithTime: 1_000 })];
+      select(tasks);
+      await service.scheduleFor(
+        { date: new Date(2026, 8, 10), time: null, remindOption: null },
+        tasks,
+        true,
+      );
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: PlannerActions.planTaskForDay.type,
+          isIndirectDateChange: true,
+        }),
+      );
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'b' }),
+        jasmine.any(Number),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+        true,
       );
     });
   });
 
   describe('openDeadlineDialog', () => {
+    beforeEach(() => {
+      // a time that already passed gets no reminder, so pin "now" before it
+      spyOn(Date, 'now').and.returnValue(new Date(2026, 8, 9, 10).getTime());
+    });
+
+    it('sets a past deadline time without a reminder (#12434)', async () => {
+      select([t('a')]);
+      dialogResult = {
+        date: new Date(2026, 8, 1),
+        time: '14:00',
+        remindOption: TaskReminderOptionId.AtStart,
+      };
+
+      await service.openDeadlineDialog();
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.setDeadline({
+          taskId: 'a',
+          deadlineWithTime: new Date(2026, 8, 1, 14).getTime(),
+          deadlineRemindAt: undefined,
+        }),
+      );
+    });
+
     it('sets and displays the next calendar morning for a deadline before the day start', async () => {
       startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
       select([t('a'), t('b')]);

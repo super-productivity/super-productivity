@@ -179,7 +179,7 @@
            Capacitor's appUrlOpen. Android routes per declared host, so a host
            missing here never reaches the app; tools/verify-android-url-hosts
            .test.js checks this list against both parsers. Docs:
-           docs/wiki/3.01-API.md §4 -->
+           https://super-productivity.com/docs/reference/api/ §4 -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />

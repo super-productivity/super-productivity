@@ -10,7 +10,7 @@ import {
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { select, Store } from '@ngrx/store';
 import { filter, map, mergeMap, withLatestFrom } from 'rxjs/operators';
-import { selectTaskFeatureState } from './task.selectors';
+import { mapSubTasksToTask, selectTaskFeatureState } from './task.selectors';
 import {
   selectConfigFeatureState,
   selectTasksConfig,
@@ -27,7 +27,8 @@ import {
 import { DateService } from '../../../core/date/date.service';
 import { filterOutTodayTag } from '../../../root-store/meta/task-shared-meta-reducers/task-shared-helpers';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
-import { IN_PROGRESS_TAG } from '../../tag/tag.const';
+import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
+import { getEndOfTodayTime, isLaterTodayEntryUpcoming } from '../util/later-today-window';
 
 @Injectable()
 export class TaskInternalEffects {
@@ -263,7 +264,7 @@ export class TaskInternalEffects {
           case toggleStart.type: {
             nextId = state.currentTaskId
               ? null
-              : this._findNextTask(state, todaysTaskIds);
+              : this._findNextTaskNowFirst(state, todaysTaskIds);
             break;
           }
 
@@ -276,7 +277,7 @@ export class TaskInternalEffects {
             nextId =
               isDone && isCurrent
                 ? isAutoStartNextTask
-                  ? this._findNextTask(state, todaysTaskIds, oldId as string)
+                  ? this._findNextTaskNowFirst(state, todaysTaskIds, oldId as string)
                   : null
                 : 'NO_UPDATE';
             break;
@@ -315,6 +316,42 @@ export class TaskInternalEffects {
       }),
     ),
   );
+
+  /**
+   * Today shows upcoming appointments in "Later Today", below the main list,
+   * but they keep their place in `taskIds`. Only fall back to one of them when
+   * nothing else is left to track. One tagged "In Progress" stays a candidate.
+   */
+  private _findNextTaskNowFirst(
+    state: TaskState,
+    todaysTaskIds: string[],
+    oldCurrentId?: string,
+  ): string | null {
+    if (this._workContextSession.activeWorkContextId !== TODAY_TAG.id) {
+      return this._findNextTask(state, todaysTaskIds, oldCurrentId);
+    }
+    const now = Date.now();
+    const endOfTodayTime = getEndOfTodayTime(
+      this._dateService.todayStr(),
+      this._dateService.getStartOfNextDayDiffMs(),
+    );
+    const isInProgress = (task: Task): boolean =>
+      !task.isDone && task.tagIds.includes(IN_PROGRESS_TAG.id);
+    const nowTaskIds = todaysTaskIds.filter((id) => {
+      const task = mapSubTasksToTask(state.entities[id] ?? null, state);
+      return (
+        !task ||
+        id === oldCurrentId ||
+        isInProgress(task) ||
+        task.subTasks.some(isInProgress) ||
+        !isLaterTodayEntryUpcoming(task, now, endOfTodayTime)
+      );
+    });
+    return (
+      this._findNextTask(state, nowTaskIds, oldCurrentId) ??
+      this._findNextTask(state, todaysTaskIds, oldCurrentId)
+    );
+  }
 
   private _findNextTask(
     state: TaskState,

@@ -1,4 +1,6 @@
 import {
+  getWebOAuthCallbackPath,
+  NATIVE_OAUTH_REDIRECT_URI,
   validateOAuthRedirectUri,
   RedirectUriPlatform,
   WEB_OAUTH_CALLBACK_PATH,
@@ -85,6 +87,12 @@ describe('validateOAuthRedirectUri', () => {
       isNative: true,
       origin: 'irrelevant',
     };
+
+    it("should accept the app's own callback", () => {
+      expect(() =>
+        validateOAuthRedirectUri(NATIVE_OAUTH_REDIRECT_URI, nativePlatform),
+      ).not.toThrow();
+    });
 
     it('should reject custom scheme override', () => {
       expect(() =>
@@ -250,5 +258,49 @@ describe('validateOAuthRedirectUri', () => {
         ),
       ).not.toThrow();
     });
+  });
+});
+
+describe('getWebOAuthCallbackPath', () => {
+  it('is the root callback path for an app served at /', () => {
+    expect(getWebOAuthCallbackPath('https://app.example.com/')).toBe(
+      WEB_OAUTH_CALLBACK_PATH,
+    );
+    expect(getWebOAuthCallbackPath('https://app.example.com/index.html')).toBe(
+      WEB_OAUTH_CALLBACK_PATH,
+    );
+  });
+
+  it('follows the base href of the app bundled into a SuperSync server', () => {
+    expect(getWebOAuthCallbackPath('https://sync.example.com/app/')).toBe(
+      '/app/assets/oauth-callback.html',
+    );
+  });
+});
+
+describe('validateOAuthRedirectUri under a base href', () => {
+  const bundled: RedirectUriPlatform = {
+    isElectron: false,
+    isNative: false,
+    origin: 'https://sync.example.com',
+    callbackPath: '/app/assets/oauth-callback.html',
+  };
+
+  it('accepts the callback below the base href', () => {
+    expect(() =>
+      validateOAuthRedirectUri(
+        'https://sync.example.com/app/assets/oauth-callback.html',
+        bundled,
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects the root callback, which the server does not serve', () => {
+    expect(() =>
+      validateOAuthRedirectUri(
+        'https://sync.example.com/assets/oauth-callback.html',
+        bundled,
+      ),
+    ).toThrowError(/must be https:\/\/sync\.example\.com\/app\/assets/);
   });
 });

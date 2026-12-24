@@ -89,6 +89,11 @@ the Electron build, and slow devices.
 
 ### 2. Fix what step 1 finds, or stop
 
+**Status (verified 2026-12-15 against `63f778da81`):** shipped across follow-up
+PRs — leaner last tour card & one-idea Inbox tip (#11427), Import offer in the
+first tip (#12051), clearer desktop first screen/first task (#12488), and empty
+Today/project welcome (#12489).
+
 Only if step 1 lists real problems: fix each as its own small PR with an E2E or
 a unit test against the hint service. If Import is hard to find, the leanest fix
 is one line in the tour's "want more" step. If step 1 finds nothing worth

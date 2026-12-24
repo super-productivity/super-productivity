@@ -137,6 +137,7 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
     mockTextLocale = 'en-US';
     mockDateTimeFormatService = jasmine.createSpyObj('DateTimeFormatService', [], {
       currentLocale: () => mockCurrentLocale,
+      monthDayLocale: () => mockCurrentLocale,
       // Mirrors the real service: spelled-out names follow this locale (equals
       // currentLocale() unless the ISO option remaps it to the UI language).
       textLocale: () => mockTextLocale,

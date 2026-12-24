@@ -241,8 +241,9 @@ test('@supersync preserves mixed priority encodings through import, both sync di
       await a.page.locator('history .week-row .day-toggle').first().click();
       await a.page
         .locator('.task-summary-table tr', { hasText: `Priority ${i}` })
-        .getByRole('button', { name: 'Restore task from archive' })
+        .locator('td.title button')
         .click();
+      await a.page.locator('.e2e-restore-archived-task').click();
       await a.page.getByRole('button', { name: 'Do it!' }).click();
       await waitForTask(a.page, `Priority ${i}`);
     }

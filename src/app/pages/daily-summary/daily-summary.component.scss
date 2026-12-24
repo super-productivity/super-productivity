@@ -139,6 +139,11 @@ $summary-point-inner-margin: var(--s);
   font-weight: bold;
 }
 
+.week-link {
+  text-align: center;
+  margin-top: var(--s4);
+}
+
 .tabs {
   @include mq(xs) {
     margin: 0;

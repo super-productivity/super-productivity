@@ -1,9 +1,11 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -34,8 +36,11 @@ import { GlobalConfigService } from '../../features/config/global-config.service
 import { LongPressDirective } from '../../ui/longpress/longpress.directive';
 import { performHapticFeedback } from '../../util/haptic-feedback';
 import {
+  BottomNavSlotKey,
   BottomNavSlotOption,
+  findBottomNavSlot,
   getAvailableBottomNavSlotOptions,
+  getBottomNavSlotPickerOptions,
   isBottomNavSlotActive,
   readStoredBottomNavSlot,
   resolveBottomNavSlot,
@@ -67,6 +72,7 @@ export class MobileBottomNavComponent {
   private readonly _workContextService = inject(WorkContextService);
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _router = inject(Router);
+  private readonly _injector = inject(Injector);
 
   /** Slides the bar up as the app first shows it (the launch screen leaves its place empty). */
   isEntrance = input(false);
@@ -104,26 +110,51 @@ export class MobileBottomNavComponent {
     () => this._globalConfigService.appFeatures().isSchedulerEnabled,
   );
 
-  // Second slot: configurable destination, Planner by default (#7637).
-  private readonly _storedSlotId = signal(readStoredBottomNavSlot());
+  // Second slot: configurable destination, Planner by default (#7637). The
+  // panels button can be swapped for a destination the same way.
+  private readonly _storedSlotIds = {
+    primary: signal(readStoredBottomNavSlot('primary')),
+    panels: signal(readStoredBottomNavSlot('panels')),
+  };
   private readonly _views = toSignal(this._store.select(selectAllBoards));
   private readonly _slotSources = computed(() => ({
     pluginEntries: this._pluginBridge.menuEntries(),
     views: this._views() ?? [],
   }));
-  readonly slotOptions = computed(() =>
-    getAvailableBottomNavSlotOptions(
-      this._globalConfigService.appFeatures(),
-      this._slotSources(),
-    ),
-  );
   readonly slot = computed(() =>
     resolveBottomNavSlot(
-      this._storedSlotId(),
+      this._storedSlotIds.primary(),
       this._globalConfigService.appFeatures(),
       this._slotSources(),
     ),
   );
+  /** The panels button's destination; `null` while it shows the panels. */
+  readonly panelsSlot = computed(() =>
+    findBottomNavSlot(
+      this._storedSlotIds.panels(),
+      this._globalConfigService.appFeatures(),
+      this._slotSources(),
+    ),
+  );
+  /** Per slot: the destinations its picker offers and the checked one. */
+  readonly slotPickers = computed(() => {
+    const all = getAvailableBottomNavSlotOptions(
+      this._globalConfigService.appFeatures(),
+      this._slotSources(),
+    );
+    const primary = this.slot();
+    const panels = this.panelsSlot();
+    return {
+      primary: {
+        options: getBottomNavSlotPickerOptions(all, primary, panels),
+        current: primary,
+      },
+      panels: {
+        options: getBottomNavSlotPickerOptions(all, panels, primary),
+        current: panels,
+      },
+    };
+  });
   private readonly _url = toSignal(
     this._router.events.pipe(
       filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd),
@@ -132,11 +163,19 @@ export class MobileBottomNavComponent {
     { initialValue: this._router.url },
   );
   readonly isSlotActive = computed(() => isBottomNavSlotActive(this.slot(), this._url()));
+  readonly isPanelsSlotActive = computed(() =>
+    isBottomNavSlotActive(this.panelsSlot(), this._url()),
+  );
   private readonly _slotMenuTrigger = viewChild('slotMenuTrigger', {
+    read: MatMenuTrigger,
+  });
+  private readonly _panelsSlotMenuTrigger = viewChild('panelsSlotMenuTrigger', {
     read: MatMenuTrigger,
   });
   // `read` is required: on a mat-button the bare ref is the MatButton instance.
   private readonly _slotButton = viewChild('slotButton', { read: ElementRef });
+  // Wraps whichever button the panels slot shows: a destination or a panel.
+  private readonly _panelsSlotHost = viewChild('panelsSlotHost', { read: ElementRef });
   // A long-press must not also navigate when the press ends in a click.
   private _isSlotMenuGesture = false;
 
@@ -159,6 +198,34 @@ export class MobileBottomNavComponent {
       (this.isProjectNotesEnabled() ? 1 : 0),
   );
 
+  /**
+   * The panels button's default as the first entry of its picker: Panels, or
+   * the one panel shown directly. `null` without panels, when the button is
+   * hidden unless swapped.
+   */
+  readonly panelsDefault = computed(
+    (): { icon: string; label: string; pluginId?: string } | null => {
+      const count = this.sidePanelItemCount();
+      const plugin = this.sidePanelButtons()[0];
+      if (count === 0) {
+        return null;
+      }
+      if (count > 1) {
+        return { icon: 'bottom_panel_open', label: T.BN.PANELS };
+      }
+      if (plugin) {
+        const { pluginId, label } = plugin;
+        return { icon: plugin.icon || 'extension', label, pluginId };
+      }
+      if (this.isScheduleDayPanelEnabled()) {
+        return { icon: 'schedule', label: T.BN.SHOW_SCHEDULE };
+      }
+      return this.isIssuesPanelEnabled()
+        ? { icon: 'webhook', label: T.BN.ISSUES }
+        : { icon: 'comment', label: T.MH.NOTES };
+    },
+  );
+
   // Navigation methods
   showAddTaskBar(): void {
     this._layoutService.showAddTaskBar();
@@ -172,9 +239,9 @@ export class MobileBottomNavComponent {
     this._isSlotMenuGesture = false;
   }
 
-  onSlotLongPress(): void {
+  onSlotLongPress(key: BottomNavSlotKey): void {
     performHapticFeedback('longPress');
-    this.openSlotMenu();
+    this.openSlotMenu(key);
   }
 
   onSlotTouchEnd(ev: TouchEvent): void {
@@ -185,9 +252,11 @@ export class MobileBottomNavComponent {
     }
   }
 
-  openSlotMenu(): void {
+  openSlotMenu(key: BottomNavSlotKey): void {
     this._isSlotMenuGesture = true;
-    this._slotMenuTrigger()?.openMenu();
+    const trigger =
+      key === 'primary' ? this._slotMenuTrigger() : this._panelsSlotMenuTrigger();
+    trigger?.openMenu();
   }
 
   onSlotClick(slot: BottomNavSlotOption): void {
@@ -198,17 +267,38 @@ export class MobileBottomNavComponent {
     this._activateSlot(slot);
   }
 
-  onSlotMenuClosed(): void {
+  onSlotMenuClosed(key: BottomNavSlotKey): void {
     this._isSlotMenuGesture = false;
     // The trigger is a hidden anchor, so focus goes back to the slot itself.
-    this._slotButton()?.nativeElement.focus();
+    if (key === 'primary') {
+      this._slotButton()?.nativeElement.focus();
+      return;
+    }
+    const focusPanelsButton = (): void =>
+      this._panelsSlotHost()?.nativeElement.querySelector('button')?.focus();
+    focusPanelsButton();
+    // A pick can swap the focused button for another one, which drops focus
+    // to <body>; refocus once that renders, unless the destination took focus.
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) {
+          focusPanelsButton();
+        }
+      },
+      { injector: this._injector },
+    );
   }
 
-  /** Rebinds the slot and opens the picked destination right away (#11604). */
-  selectSlot(option: BottomNavSlotOption): void {
-    this._storedSlotId.set(option.id);
-    writeStoredBottomNavSlot(option.id);
-    this._activateSlot(option);
+  /**
+   * Rebinds a slot and opens the picked destination right away (#11604).
+   * `null` gives the panels button back its panels.
+   */
+  selectSlot(key: BottomNavSlotKey, option: BottomNavSlotOption | null): void {
+    this._storedSlotIds[key].set(option?.id ?? null);
+    writeStoredBottomNavSlot(key, option?.id ?? null);
+    if (option) {
+      this._activateSlot(option);
+    }
   }
 
   private _activateSlot(slot: BottomNavSlotOption): void {

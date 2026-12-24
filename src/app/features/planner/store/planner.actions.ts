@@ -73,6 +73,8 @@ export const PlannerActions = createActionGroup({
       day: string;
       isAddToTop?: boolean;
       isShowSnack?: boolean;
+      /** Not a date the user picked (a board move): issue sync doesn't push it. */
+      isIndirectDateChange?: boolean;
     }) => ({
       ...plannerProps,
       meta: {

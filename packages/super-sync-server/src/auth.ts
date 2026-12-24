@@ -1,6 +1,6 @@
 import { prisma } from './db';
 import * as jwt from 'jsonwebtoken';
-const { JsonWebTokenError, TokenExpiredError } = jwt;
+const { JsonWebTokenError } = jwt;
 import { Logger } from './logger';
 import { randomBytes } from 'crypto';
 import { matchCodeForCredentialId } from './match-code';
@@ -14,10 +14,12 @@ import { revokeAllCaptureGrants } from './capture/capture-grant.store';
 // Auth constants
 const MIN_JWT_SECRET_LENGTH = 32;
 
-// All JWT tokens live for 365 days regardless of authentication method.
-// The auth method (passkey, magic link) only matters during login —
-// once a JWT is issued, it represents a verified session.
-export const JWT_EXPIRY = '365d';
+// Account tokens have no end date, regardless of authentication method: a device
+// keeps its token for good and no released app can renew it, so an end date
+// stops its sync (#12728). Raising the account's `tokenVersion` revokes them.
+// Tokens signed before that carry a 365-day `exp`, which is ignored. Shorter
+// ones (last issued in mid-February 2026) are long dead and must stay so.
+const IGNORED_EXPIRY_LIFETIME_S = 365 * 24 * 60 * 60;
 
 export const VERIFICATION_TOKEN_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const MAX_VERIFICATION_RESEND_COUNT = 20;
@@ -195,8 +197,7 @@ export const signAccountToken = (
   userId: number,
   email: string,
   tokenVersion: number,
-): string =>
-  jwt.sign({ userId, email, tokenVersion }, JWT_SECRET, { expiresIn: JWT_EXPIRY });
+): string => jwt.sign({ userId, email, tokenVersion }, JWT_SECRET);
 
 /**
  * Revoke all existing tokens for a user by incrementing their token version.
@@ -241,9 +242,7 @@ export const replaceToken = async (
   // AUTH_CACHE_INVALIDATION: keep adjacent to tokenVersion writes.
   authCache.invalidate(userId);
 
-  const token = jwt.sign({ userId, email, tokenVersion: newTokenVersion }, JWT_SECRET, {
-    expiresIn: JWT_EXPIRY,
-  });
+  const token = signAccountToken(userId, email, newTokenVersion);
 
   Logger.info(`Token replaced for user ${userId} (new version: ${newTokenVersion})`);
 
@@ -254,71 +253,94 @@ export type TokenVerificationResult =
   | { valid: true; userId: number; email: string; tokenVersion: number }
   | { valid: false; reason: string };
 
+export type AccountTokenVersionResult =
+  | { valid: true }
+  | { valid: false; reason: string };
+
+/**
+ * The account half of token verification: the user exists, is verified, and
+ * `tokenVersion` is still current (no revocation since it was issued). Shared
+ * by `verifyToken` and the WebSocket ticket (`ws-ticket.ts`), so a ticket
+ * minted just before a token replacement is refused like the token itself.
+ * Database errors propagate.
+ */
+export const verifyAccountTokenVersion = async (
+  userId: number,
+  tokenVersion: number,
+): Promise<AccountTokenVersionResult> => {
+  const cachedUser = authCache.get(userId);
+  if (cachedUser && cachedUser.isVerified && cachedUser.tokenVersion === tokenVersion) {
+    return { valid: true };
+  }
+  const cacheVersionBeforeRead = authCache.getInvalidationVersion(userId);
+
+  // Verify user exists, is verified, and token version matches
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, tokenVersion: true, isVerified: true },
+  });
+
+  if (!user) {
+    Logger.warn(`Token verification failed: User ${userId} not found in DB`);
+    return { valid: false, reason: 'Account unavailable' };
+  }
+
+  if (!user.isVerified) {
+    Logger.warn(`Token verification failed: User ${userId} is not verified`);
+    authCache.setIfCurrent(userId, user.tokenVersion ?? 0, false, cacheVersionBeforeRead);
+    return { valid: false, reason: 'Account unavailable' };
+  }
+
+  // Check token version - if it doesn't match, the token has been revoked
+  // (e.g., user used "Revoke & Replace Token"). Tokens without version are treated as version 0.
+  const currentVersion = user.tokenVersion ?? 0;
+  if (tokenVersion !== currentVersion) {
+    Logger.warn(
+      `Token verification failed: Token version mismatch for user ${userId} ` +
+        `(token: ${tokenVersion}, current: ${currentVersion})`,
+    );
+    return {
+      valid: false,
+      reason: 'Token was revoked. Please log in again to get a new token.',
+    };
+  }
+
+  authCache.setIfCurrent(userId, currentVersion, true, cacheVersionBeforeRead);
+  return { valid: true };
+};
+
+interface AccountTokenPayload {
+  userId: number;
+  email: string;
+  tokenVersion?: number;
+  iat?: number;
+  exp?: number;
+}
+
+const isPastShortExpiry = ({ iat = 0, exp }: AccountTokenPayload): boolean =>
+  exp !== undefined && exp - iat < IGNORED_EXPIRY_LIFETIME_S && exp * 1000 <= Date.now();
+
 export const verifyToken = async (token: string): Promise<TokenVerificationResult> => {
   try {
-    const payload = await new Promise<{
-      userId: number;
-      email: string;
-      tokenVersion?: number;
-    }>((resolve, reject) => {
-      jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    const payload = await new Promise<AccountTokenPayload>((resolve, reject) => {
+      jwt.verify(token, JWT_SECRET, { ignoreExpiration: true }, (err, decoded) => {
         if (err) return reject(err);
-        resolve(decoded as { userId: number; email: string; tokenVersion?: number });
+        resolve(decoded as AccountTokenPayload);
       });
     });
 
-    const tokenVersion = payload.tokenVersion ?? 0;
-    const cachedUser = authCache.get(payload.userId);
-    if (cachedUser && cachedUser.isVerified && cachedUser.tokenVersion === tokenVersion) {
-      return { valid: true, userId: payload.userId, email: payload.email, tokenVersion };
-    }
-    const cacheVersionBeforeRead = authCache.getInvalidationVersion(payload.userId);
-
-    // Verify user exists, is verified, and token version matches
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, tokenVersion: true, isVerified: true },
-    });
-
-    if (!user) {
-      Logger.warn(`Token verification failed: User ${payload.userId} not found in DB`);
-      return { valid: false, reason: 'Account unavailable' };
-    }
-
-    if (!user.isVerified) {
-      Logger.warn(`Token verification failed: User ${payload.userId} is not verified`);
-      authCache.setIfCurrent(
-        payload.userId,
-        user.tokenVersion ?? 0,
-        false,
-        cacheVersionBeforeRead,
-      );
-      return { valid: false, reason: 'Account unavailable' };
-    }
-
-    // Check token version - if it doesn't match, the token has been revoked
-    // (e.g., user used "Revoke & Replace Token"). Tokens without version are treated as version 0.
-    const currentVersion = user.tokenVersion ?? 0;
-    if (tokenVersion !== currentVersion) {
-      Logger.warn(
-        `Token verification failed: Token version mismatch for user ${payload.userId} ` +
-          `(token: ${tokenVersion}, current: ${currentVersion})`,
-      );
-      return {
-        valid: false,
-        reason: 'Token was revoked. Please log in again to get a new token.',
-      };
-    }
-
-    authCache.setIfCurrent(payload.userId, currentVersion, true, cacheVersionBeforeRead);
-    return { valid: true, userId: payload.userId, email: payload.email, tokenVersion };
-  } catch (err) {
-    if (err instanceof TokenExpiredError) {
+    if (isPastShortExpiry(payload)) {
       return {
         valid: false,
         reason: 'Token expired. Please log in again to get a new token.',
       };
     }
+
+    const tokenVersion = payload.tokenVersion ?? 0;
+    const account = await verifyAccountTokenVersion(payload.userId, tokenVersion);
+    if (!account.valid) return account;
+    return { valid: true, userId: payload.userId, email: payload.email, tokenVersion };
+  } catch (err) {
     // Only treat actual JWT errors as "Invalid token" (NotBeforeError extends JsonWebTokenError).
     // Database errors must propagate as 500s, not masquerade as auth failures.
     if (err instanceof JsonWebTokenError) {
@@ -453,7 +475,6 @@ export const verifyLoginMagicLink = async (
   const jwtToken = jwt.sign(
     { userId: user.id, email: user.email, tokenVersion },
     JWT_SECRET,
-    { expiresIn: JWT_EXPIRY },
   );
 
   Logger.info(`User logged in via magic link (ID: ${user.id})`);

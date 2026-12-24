@@ -40,7 +40,7 @@ test('Enter on the deadline remove button removes it without opening the dialog'
   // On a loaded runner they can fire inside press(), between its focus and its
   // keydown, and the Enter then goes to that item instead of the button.
   await expect(page.locator('task-detail-panel task-detail-item').first()).toBeFocused();
-  const removeBtn = page.locator('task-detail-panel .quick-chip');
+  const removeBtn = page.locator('task-detail-panel button.remove-btn');
   await removeBtn.press('Enter');
 
   // The dialog would open synchronously on keydown, so once the button is gone
