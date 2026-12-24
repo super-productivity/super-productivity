@@ -111,6 +111,8 @@ export interface TaskRepeatCfgCopy {
   deletedInstanceDates?: string[];
   // When true, missed/overdue instances are silently skipped instead of being created
   skipOverdue?: boolean;
+  // With skipOverdue, also remove the last untouched copy after its planned day.
+  removeOverdueCopies?: boolean;
 }
 
 export type TaskRepeatCfg = Readonly<TaskRepeatCfgCopy>;
