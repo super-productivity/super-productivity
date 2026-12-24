@@ -248,12 +248,13 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   // Use shared signals from services to avoid creating 600+ subscriptions on initial render
   isCurrent = computed(() => this._taskService.currentTaskId() === this.task().id);
   isWontDo = computed(() => isWontDoTask(this.task()));
-  // On touch the done box starts and pauses tracking, as the hover play button
-  // does with a mouse (same conditions); swiping right marks a task done (#10122),
-  // and the task menu then offers "Mark as completed" (keep its condition in step).
-  isTouchPlayToggle = computed(() => {
+  // On touch the done box of the task being tracked pauses it, as the hover
+  // button does with a mouse (#10122). Every other done box completes its task.
+  // The task menu then offers "Mark as completed" (keep its condition in step).
+  isTouchPauseToggle = computed(() => {
     const t = this.task();
     return (
+      this.isCurrent() &&
       isTouchActive() &&
       this._taskService.isTimeTrackingEnabled() &&
       !t.isDone &&
