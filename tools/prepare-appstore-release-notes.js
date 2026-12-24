@@ -136,9 +136,15 @@ const dropEmptyHeadings = (lines) => {
 // rejection. Then drop any section heading the removals left empty (e.g. a
 // release whose only "Fixes" were Android-specific must not emit a dangling
 // "Fixes" header). `onDrop` reports each removed line for CI logs.
-const stripOtherPlatformLines = (markdown, onDrop = () => {}) => {
+// `platformPatterns` lets other channels (e.g. Flathub) reuse the filter with
+// their own platform list.
+const stripOtherPlatformLines = (
+  markdown,
+  onDrop = () => {},
+  platformPatterns = OTHER_PLATFORM_PATTERNS,
+) => {
   const kept = markdown.split('\n').filter((line) => {
-    const namesOtherPlatform = OTHER_PLATFORM_PATTERNS.some((re) => re.test(line));
+    const namesOtherPlatform = platformPatterns.some((re) => re.test(line));
     if (namesOtherPlatform) {
       onDrop(line.trim());
     }
