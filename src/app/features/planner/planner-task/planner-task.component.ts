@@ -501,9 +501,7 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     ) {
       this._taskService.setCurrentId(this.isCurrent() ? null : this.task().id);
     } else if (checkKeyCombo(keyboardEvent, keys.taskScheduleToday)) {
-      this._runMutationWithFocus(() =>
-        this._taskService.scheduleForTodayById(this.task().id),
-      );
+      this._scheduleForToday();
     } else if (checkKeyCombo(keyboardEvent, keys.taskScheduleTomorrow)) {
       this._scheduleForOffset('tomorrow');
     } else if (checkKeyCombo(keyboardEvent, keys.taskScheduleNextWeek)) {
@@ -539,6 +537,18 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
     event.preventDefault();
+  }
+
+  // Leaves the same tasks alone as `TaskComponent.scheduleForToday()`.
+  private _scheduleForToday(): void {
+    const { id, isDone, dueDay, dueWithTime } = this.task();
+    const isDueToday = dueWithTime
+      ? this._dateService.isToday(dueWithTime)
+      : dueDay === this._dateService.todayStr();
+    // Planning a task for the day it is due would only take its reminder away.
+    if (!isDone && !isDueToday) {
+      this._runMutationWithFocus(() => this._taskService.scheduleForTodayById(id));
+    }
   }
 
   private _scheduleForOffset(offset: 'tomorrow' | 'nextWeek' | 'nextMonth'): void {
