@@ -93,15 +93,15 @@
   },
   {
     "name": "Dashboard",
-    "shortDescription": "Time tracked, completed, overdue and late tasks, broken down by day, project and tag over any date range, plus a heatmap of your activity and habits. Share or print any view. English, Spanish and Simplified Chinese.",
+    "shortDescription": "Time tracked, completed, overdue and late tasks, broken down by day, project and tag over any date range, plus a heatmap of your activity and habits. Share or print any view. English, French, Spanish and Simplified Chinese.",
     "url": "https://github.com/ahanel13/sp-dashboard",
     "author": "ahanel13",
     "authorUrl": "https://github.com/ahanel13",
     "id": "sp-dashboard",
     "release": {
-      "version": "1.10.0",
-      "downloadUrl": "https://github.com/ahanel13/sp-dashboard/releases/download/v1.10.0/sp-dashboard.zip",
-      "sha256": "360f5a7aed51fe154e7886c350018bfe0c6403493dde7385c0cf6e088cf9f281"
+      "version": "1.10.1",
+      "downloadUrl": "https://github.com/ahanel13/sp-dashboard/releases/download/v1.10.1/sp-dashboard.zip",
+      "sha256": "005dda0cf884b548f4cc299781c4a15fd22a5cb5c513e2b27768917b6204172b"
     }
   },
   {
