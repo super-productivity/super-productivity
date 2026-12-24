@@ -61,7 +61,7 @@ describe('Sync Manager - Edge Cases', () => {
     (fileUtils.readTasksFile as jest.Mock).mockResolvedValue('- [ ] Test task');
     (fileUtils.ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
     (spToMd as jest.Mock).mockResolvedValue(undefined);
-    (mdToSp as jest.Mock).mockResolvedValue(undefined);
+    (mdToSp as jest.Mock).mockResolvedValue('done');
     (verifySyncState as jest.Mock).mockResolvedValue({ isInSync: true, differences: [] });
     (logSyncVerification as jest.Mock).mockReturnValue(undefined);
     (fileWatcher.startFileWatcher as jest.Mock).mockImplementation(() => {});
@@ -85,8 +85,10 @@ describe('Sync Manager - Edge Cases', () => {
   });
 
   describe('Basic Functionality', () => {
-    it('should initialize sync manager components', () => {
+    it('should initialize sync manager components', async () => {
       initSyncManager(mockConfig);
+      // The watcher starts after the initial sync, which writes the file itself
+      await jest.advanceTimersByTimeAsync(0);
 
       // Should set up file watcher
       expect(fileWatcher.startFileWatcher).toHaveBeenCalledWith(

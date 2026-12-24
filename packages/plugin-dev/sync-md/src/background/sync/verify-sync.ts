@@ -1,6 +1,7 @@
 import { Task } from '@super-productivity/plugin-api';
 import { readTasksFile } from '../helper/file-utils';
-import { parseMarkdown } from './markdown-parser';
+import { parseMarkdownWithHeader } from './markdown-parser';
+import { getSyncedTasks } from './synced-tasks';
 import { LocalUserCfg } from '../local-config';
 
 export interface SyncVerificationResult {
@@ -29,7 +30,7 @@ export const verifySyncState = async (
     const allTasks = await PluginAPI.getTasks();
     const projects = await PluginAPI.getAllProjects();
     const project = projects.find((p) => p.id === config.projectId);
-    const spTasks = allTasks.filter((task) => task.projectId === config.projectId);
+    const spTasks = getSyncedTasks(allTasks, project ?? { id: config.projectId });
 
     // Get tasks from markdown
     const mdContent = await readTasksFile(config.filePath);
@@ -43,7 +44,7 @@ export const verifySyncState = async (
       return { isInSync: differences.length === 0, differences };
     }
 
-    const mdTasks = parseMarkdown(mdContent);
+    const mdTasks = parseMarkdownWithHeader(mdContent, spTasks).tasks;
 
     // Create maps for quick lookup
     const spTaskMap = new Map<string, Task>();

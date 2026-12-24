@@ -106,9 +106,8 @@ describe('parseMarkdown', () => {
 
     const tasks = parseMarkdown(markdown);
 
-    // With 4 spaces being the most common indent (2 occurrences),
-    // the 2-space task is treated as depth 0 (not a subtask)
-    expect(tasks).toHaveLength(4);
+    // The indent of rows with an ID counts, not that of the checklist in the notes
+    expect(tasks).toHaveLength(2);
     expect(tasks[0]).toMatchObject({
       id: 'parent1',
       title: 'Parent task',
@@ -117,20 +116,10 @@ describe('parseMarkdown', () => {
     expect(tasks[1]).toMatchObject({
       id: 'child1',
       title: 'Subtask',
-      isSubtask: false, // 2 spaces / 4 = 0.5, floor = 0
-      parentId: null,
-    });
-    // The 4-space tasks are subtasks of child1
-    expect(tasks[2]).toMatchObject({
-      title: 'This becomes a note',
-      parentId: 'child1',
       isSubtask: true,
-    });
-    expect(tasks[3]).toMatchObject({
-      title: 'This also becomes a note',
-      parentId: 'child1',
-      isSubtask: true,
-      notes: 'Even deeper nesting',
+      parentId: 'parent1',
+      notes:
+        '- [ ] This becomes a note\n- [x] This also becomes a note\n  - Even deeper nesting',
     });
   });
 
@@ -393,13 +382,12 @@ More text`;
 
       const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.errors).toEqual([
-        'Skipping task with empty title at line 2',
-        'Skipping task with empty title at line 4',
-      ]);
+      expect(result.errors).toEqual(['Skipping task with empty title at line 2']);
       expect(result.tasks).toHaveLength(2);
       expect(result.tasks[0].title).toBe('Parent task');
       expect(result.tasks[1].title).toBe('Valid subtask');
+      // As deep as notes, so it is part of a checklist and must not get lost
+      expect(result.tasks[1].notes).toBe('- [ ]');
     });
   });
 
@@ -527,9 +515,9 @@ More text`;
       expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe('Task with multiline note');
-      // The parser skips empty lines in notes
+      // Skipping the empty line would delete it from the task's notes in the app
       expect(result.tasks[0].notes).toBe(
-        'First line of note\nSecond line after empty line\nThird line',
+        'First line of note\n\nSecond line after empty line\nThird line',
       );
     });
 
@@ -563,7 +551,7 @@ More text`;
       expect(result.tasks[0].title).toBe('Unchecked with space');
       expect(result.tasks[0].completed).toBe(false);
       // Non-matching lines become notes on the previous task
-      expect(result.tasks[0].notes).toBe('[] Unchecked without space');
+      expect(result.tasks[0].notes).toBe('- [] Unchecked without space');
       expect(result.tasks[1].title).toBe('Checked lowercase');
       expect(result.tasks[1].completed).toBe(true);
       expect(result.tasks[1].notes).toBeUndefined();

@@ -154,7 +154,8 @@ describe('Integration Tests - Full Sync Workflows', () => {
       expect(createOps[0].data.parentId).toBeUndefined();
 
       expect(createOps[1].data.title).toBe('New Subtask');
-      expect(createOps[1].data.parentId).toBe('new-task');
+      // The app creates the parent under a new ID, so its row's ID would be a dead link
+      expect(createOps[1].data.parentId).toBe(createOps[0].tempId);
     });
 
     it('should generate correct operations for updated tasks', () => {
@@ -257,14 +258,14 @@ describe('Integration Tests - Full Sync Workflows', () => {
         projectId,
       );
 
-      // Should have: 2 creates, 2 updates, 1 delete, 1 reorder
+      // Should have: 2 creates, 3 updates, 1 delete, 1 reorder
       const createOps = operations.filter((op) => op.type === 'create');
       const updateOps = operations.filter((op) => op.type === 'update');
       const deleteOps = operations.filter((op) => op.type === 'delete');
       const reorderOps = operations.filter((op) => op.type === 'reorder');
 
       expect(createOps).toHaveLength(2); // New subtask + new parent
-      expect(updateOps).toHaveLength(2); // Updated existing tasks
+      expect(updateOps).toHaveLength(3); // Updated existing tasks + new parent's subtasks
       expect(deleteOps).toHaveLength(1); // Deleted task
       expect(reorderOps).toHaveLength(1); // Reorder parent tasks
 
@@ -277,7 +278,10 @@ describe('Integration Tests - Full Sync Workflows', () => {
       expect(existingUpdate?.updates.isDone).toBe(true);
 
       const movedUpdate = updateOps.find((op) => op.taskId === 'existing-2');
-      expect(movedUpdate?.updates.parentId).toBe('new-parent');
+      const newParent = createOps.find((op) => op.data.title === 'New Parent Task')!;
+      expect(movedUpdate?.updates.parentId).toBe(newParent.tempId);
+      const newParentUpdate = updateOps.find((op) => op.taskId === newParent.tempId);
+      expect(newParentUpdate?.updates.subTaskIds).toEqual(['existing-2']);
 
       // Verify delete
       expect(deleteOps[0].taskId).toBe('deleted-task');
@@ -379,19 +383,22 @@ describe('Integration Tests - Full Sync Workflows', () => {
 
       const parsedTasks = parseMarkdown(markdown);
 
-      // With 4-space indent being most common, the 2-space task is not a subtask
-      // We get: parent (depth 0), child (depth 0), and 4-space tasks as subtasks
-      expect(parsedTasks).toHaveLength(5); // Parent, child, and 3 subtasks of child
-
-      // The 4-space tasks become subtasks of child
-      const deepNote1 = parsedTasks.find((t) => t.title === 'Deep note 1');
-      expect(deepNote1?.parentId).toBe('child');
-      expect(deepNote1?.isSubtask).toBe(true);
-
-      // The 6+ space content becomes notes
-      const evenDeeperTask = parsedTasks.find((t) => t.title === 'Even deeper note');
-      expect(evenDeeperTask?.notes).toContain('Very deep note');
-      expect(evenDeeperTask?.notes).toContain('Extremely deep note');
+      // Only two levels are tasks: everything below the child is its notes
+      expect(parsedTasks).toHaveLength(2);
+      expect(parsedTasks[1]).toMatchObject({
+        title: 'Child',
+        parentId: 'parent',
+        isSubtask: true,
+      });
+      for (const title of [
+        'Deep note 1',
+        'Deep note 2',
+        'Even deeper note',
+        'Very deep note',
+        'Extremely deep note',
+      ]) {
+        expect(parsedTasks[1].notes).toContain(title);
+      }
     });
 
     it('should handle markdown with mixed content types', () => {

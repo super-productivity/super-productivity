@@ -1,8 +1,9 @@
 import { initSyncManager } from '../../sync/sync-manager';
 import { LocalUserCfg } from '../../local-config';
+import { saveLastSync } from '../../sync/last-sync';
 import * as fileWatcher from '../../sync/file-watcher';
-import { SP_HOOK_COOLDOWN_MS, SYNC_DEBOUNCE_MS } from '../../config.const';
-import { PluginHooks } from '@super-productivity/plugin-api';
+import { SYNC_DEBOUNCE_MS } from '../../config.const';
+import { PluginHooks, Task } from '@super-productivity/plugin-api';
 
 // Mock dependencies
 jest.mock('../../sync/file-watcher');
@@ -57,9 +58,16 @@ describe('Sync Oscillation Prevention (#6021)', () => {
   let mockWindowFocusCallback: (isFocused: boolean) => void;
   const mockSpHooks: Map<string, () => void> = new Map();
 
+  /** The hooks only lead to an export if the app's tasks really changed. */
+  const changeTasksInApp = (): void => {
+    const task = { id: 'changed', title: 'Changed', projectId: 'test-project' };
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue([task as Task]);
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    localStorage.clear();
     mockSpHooks.clear();
 
     // Default mocks: file exists with content
@@ -67,8 +75,12 @@ describe('Sync Oscillation Prevention (#6021)', () => {
     (readTasksFile as jest.Mock).mockResolvedValue(
       '- [ ] <!--parent-1--> Parent Task\n  - [ ] <!--sub-1--> Existing Subtask',
     );
-    (spToMd as jest.Mock).mockResolvedValue(undefined);
-    (mdToSp as jest.Mock).mockResolvedValue(undefined);
+    jest.mocked(spToMd).mockImplementation(async (config) => {
+      const content = (await readTasksFile(config.filePath))!;
+      saveLastSync(config, content, await PluginAPI.getTasks());
+      return content;
+    });
+    (mdToSp as jest.Mock).mockResolvedValue('done');
     (verifySyncState as jest.Mock).mockResolvedValue({
       isInSync: true,
       differences: [],
@@ -182,8 +194,8 @@ describe('Sync Oscillation Prevention (#6021)', () => {
     });
   });
 
-  describe('SP hook cooldown after MD→SP sync', () => {
-    it('should suppress SP hooks fired immediately after MD→SP sync', async () => {
+  describe('SP hooks after MD→SP sync', () => {
+    it('should not write the file for SP hooks fired by the MD→SP sync itself', async () => {
       await initWithFocus();
       jest.clearAllMocks();
 
@@ -194,8 +206,8 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       // Clear to track only the SP hook's spToMd call
       (spToMd as jest.Mock).mockClear();
 
-      // Immediately trigger SP hook (simulates ANY_TASK_UPDATE from batch update)
-      const spHook = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      // Immediately trigger SP hook (simulates DATA_CHANGED from batch update)
+      const spHook = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       expect(spHook).toBeDefined();
       spHook!();
 
@@ -203,11 +215,11 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       jest.advanceTimersByTime(SYNC_DEBOUNCE_MS + 100);
       await jest.runAllTimersAsync();
 
-      // SP→MD sync should NOT have been called (suppressed by cooldown)
+      // SP→MD sync should NOT have been called (nothing changed since)
       expect(spToMd).not.toHaveBeenCalled();
     });
 
-    it('should allow SP hooks after cooldown expires', async () => {
+    it('should write a change made in SP right after the MD→SP sync', async () => {
       await initWithFocus();
       jest.clearAllMocks();
 
@@ -216,17 +228,14 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       await jest.runAllTimersAsync();
       (spToMd as jest.Mock).mockClear();
 
-      // Advance past the cooldown period (2000ms)
-      jest.advanceTimersByTime(SP_HOOK_COOLDOWN_MS + 100);
-
-      // Now trigger SP hook - should NOT be suppressed
-      const spHook = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      changeTasksInApp();
+      const spHook = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       spHook!();
 
       jest.advanceTimersByTime(SYNC_DEBOUNCE_MS + 100);
       await jest.runAllTimersAsync();
 
-      // SP→MD sync SHOULD be called now (cooldown expired)
+      // SP→MD sync SHOULD be called now (the tasks changed)
       expect(spToMd).toHaveBeenCalledTimes(1);
     });
   });
@@ -235,20 +244,16 @@ describe('Sync Oscillation Prevention (#6021)', () => {
     it('should prevent SP→MD sync when MD→SP sync runs concurrently', async () => {
       await initWithFocus();
 
-      // Advance past cooldown so SP hooks work
-      jest.advanceTimersByTime(SP_HOOK_COOLDOWN_MS + 100);
-
       // Track calls from this point forward
       const spToMdCallsBefore = (spToMd as jest.Mock).mock.calls.length;
       const mdToSpCallsBefore = (mdToSp as jest.Mock).mock.calls.length;
 
       // Trigger SP hook (sets up 500ms debounce)
-      const spHook = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      const spHook = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       spHook!();
 
       // Immediately trigger file change (before SP debounce fires)
-      // MD→SP sync sets the cooldown timestamp, so even if the SP debounce
-      // timer fires, the callback's cooldown re-check prevents spToMd
+      // MD→SP sync cancels the SP debounce timer, as it also covers changes in SP
       mockFileChangeCallback();
       await jest.runAllTimersAsync();
 
@@ -258,7 +263,7 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       // mdToSp should have been called once (from file change)
       expect(mdToSpNewCalls).toBe(1);
 
-      // spToMd should NOT have been called (cooldown prevents execution)
+      // spToMd should NOT have been called (its timer was cancelled)
       expect(spToMdNewCalls).toBe(0);
     });
   });
@@ -296,8 +301,8 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       // spToMd should be called once (verification write-back to assign IDs)
       expect(spToMd).toHaveBeenCalledTimes(1);
 
-      // Step 4: SP hook fires from batch update — should be suppressed
-      const spHook = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      // Step 4: SP hook fires from batch update — nothing is left to write
+      const spHook = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       (spToMd as jest.Mock).mockClear();
       (mdToSp as jest.Mock).mockClear();
 
@@ -310,7 +315,7 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       expect(mdToSp).not.toHaveBeenCalled();
     });
 
-    it('should recover and allow future syncs after the cooldown', async () => {
+    it('should recover and allow future syncs', async () => {
       await initWithFocus();
       jest.clearAllMocks();
 
@@ -319,11 +324,9 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       await jest.runAllTimersAsync();
       jest.clearAllMocks();
 
-      // Wait for cooldown to expire
-      jest.advanceTimersByTime(SP_HOOK_COOLDOWN_MS + 100);
-
       // Future SP hook should work normally
-      const spHook = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      changeTasksInApp();
+      const spHook = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       spHook!();
       jest.advanceTimersByTime(SYNC_DEBOUNCE_MS + 100);
       await jest.runAllTimersAsync();
@@ -344,14 +347,14 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       jest.clearAllMocks();
       await initWithFocus();
 
-      // SP hooks should work immediately (no stale cooldown)
-      jest.advanceTimersByTime(100); // Small advance, within cooldown of old timestamp
-      const spHook = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      // SP hooks should work immediately
+      changeTasksInApp();
+      const spHook = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       spHook!();
       jest.advanceTimersByTime(SYNC_DEBOUNCE_MS + 100);
       await jest.runAllTimersAsync();
 
-      // Should work because initSyncManager reset the cooldown
+      // Should work because initSyncManager reset the state
       expect(spToMd).toHaveBeenCalled();
     });
   });

@@ -1,8 +1,32 @@
 import { generateTaskOperations } from './generate-task-operations';
+import { addKeptRows } from './match-rows';
 import { ParsedTask, parseMarkdown, parseMarkdownWithErrors } from './markdown-parser';
 import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
 describe('generateTaskOperations', () => {
+  it('links subtasks to a parent that has no ID in the file yet (#4751)', () => {
+    const spTasks = [
+      { id: 'one', title: 'One', isDone: false, subTaskIds: ['old'] },
+      { id: 'old', title: 'Old', isDone: false, parentId: 'one' },
+    ] as Task[];
+
+    const operations = generateTaskOperations(
+      parseMarkdown('- [ ] One\n  - [ ] Old\n  - [ ] New'),
+      spTasks,
+      'test-project',
+    );
+
+    expect(operations).toEqual([
+      {
+        type: 'create',
+        tempId: 'temp_2',
+        data: { title: 'New', isDone: false, notes: undefined, parentId: 'one' },
+      },
+      { type: 'update', taskId: 'one', updates: { subTaskIds: ['old', 'temp_2'] } },
+      { type: 'reorder', taskIds: ['one'] },
+    ]);
+  });
+
   describe('when parent task gains new subtasks', () => {
     it('should update parent task with subTaskIds, not set parentId to null', () => {
       // Existing state: just a parent task
@@ -505,7 +529,11 @@ describe('generateTaskOperations', () => {
     });
     const sync = (markdown: string, spTasks: Task[]): BatchOperation[] => {
       const { tasks, unparsedRows } = parseMarkdownWithErrors(markdown);
-      return generateTaskOperations(tasks, spTasks, 'p', unparsedRows);
+      return generateTaskOperations(
+        addKeptRows(tasks, unparsedRows, spTasks),
+        spTasks,
+        'p',
+      );
     };
     const changes = (operations: BatchOperation[]): BatchOperation[] =>
       operations.filter((op) => op.type !== 'reorder');
@@ -597,11 +625,11 @@ describe('generateTaskOperations', () => {
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].notes).toBe('* [x] <!-- see below --> Foo\nbar');
 
+      const spTasks = [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })];
       const operations = generateTaskOperations(
-        result.tasks,
-        [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })],
+        addKeptRows(result.tasks, result.unparsedRows, spTasks),
+        spTasks,
         'p',
-        result.unparsedRows,
       );
       expect(changes(operations)).toEqual([]);
     });

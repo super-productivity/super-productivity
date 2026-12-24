@@ -1,30 +1,37 @@
 import { startFileWatcher, stopFileWatcher } from './file-watcher';
 import { spToMd } from './sp-to-md';
-import { mdToSp } from './md-to-sp';
-import { getFileStats, readTasksFile } from '../helper/file-utils';
-import {
-  SP_HOOK_COOLDOWN_MS,
-  SYNC_DEBOUNCE_MS,
-  SYNC_DEBOUNCE_MS_MD_TO_SP,
-} from '../config.const';
+import { ImportResult, mdToSp } from './md-to-sp';
+import { addMissingIds } from './add-missing-ids';
+import { getFileStats, readTasksFile, writeTasksFile } from '../helper/file-utils';
+import { SYNC_DEBOUNCE_MS, SYNC_DEBOUNCE_MS_MD_TO_SP } from '../config.const';
 import { PluginHooks } from '@super-productivity/plugin-api';
 import { LocalUserCfg } from '../local-config';
+import {
+  isSameState,
+  loadLastSync,
+  saveImport,
+  saveLastSync,
+  toTaskStates,
+} from './last-sync';
 import { logSyncVerification, verifySyncState } from './verify-sync';
+import { readSyncedTasks } from './synced-tasks';
 import { log } from '../../shared/logger';
 
+/** Returns the content that is now in sync with the app, or null if nothing was synced. */
+type Sync = () => Promise<string | null>;
+
 let syncInProgress = false;
+let lastRun: Promise<void> = Promise.resolve();
 let mdToSpDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let spToMdDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let isWindowFocused = document.hasFocus();
 let pendingMdToSpSync: LocalUserCfg | null = null;
+let activeConfig: LocalUserCfg | null = null;
+// The app's tasks when a sync failed: the app reports changes every second during time
+// tracking, which must not repeat the failure and its message each time
+let failedAppState: string | null = null;
 
-// Initialize to a value that ensures the cooldown is expired at startup
-let lastMdToSpSyncTimestamp = -SP_HOOK_COOLDOWN_MS;
-
-export const initSyncManager = (config: LocalUserCfg): void => {
-  // Reset all internal state for a clean start
-  syncInProgress = false;
-  lastMdToSpSyncTimestamp = -SP_HOOK_COOLDOWN_MS;
+const clearTimers = (): void => {
   if (mdToSpDebounceTimer) {
     clearTimeout(mdToSpDebounceTimer);
     mdToSpDebounceTimer = null;
@@ -34,6 +41,13 @@ export const initSyncManager = (config: LocalUserCfg): void => {
     spToMdDebounceTimer = null;
   }
   pendingMdToSpSync = null;
+};
+
+export const initSyncManager = (config: LocalUserCfg): void => {
+  // Reset all internal state for a clean start
+  activeConfig = config;
+  failedAppState = null;
+  clearTimers();
 
   // Stop any existing file watcher
   stopFileWatcher();
@@ -41,63 +55,139 @@ export const initSyncManager = (config: LocalUserCfg): void => {
   // Set up window focus tracking
   setupWindowFocusTracking();
 
-  // Perform initial sync
+  // Perform initial sync; it starts the file watcher when it is done
   performInitialSync(config)
     .then(() => log.debug('SyncMD initial sync completed'))
     .catch((error) => log.error('SyncMD initial sync failed', error));
-
-  // Set up file watcher for ongoing sync
-  startFileWatcher(config.filePath, () => {
-    handleFileChange(config);
-  });
 
   // Set up hooks for SP changes
   setupSpHooks(config);
 };
 
-const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
-  if (syncInProgress) return;
-  syncInProgress = true;
+/** Run one sync at a time, also when the settings change while one is running. */
+const runSync = (config: LocalUserCfg, sync: Sync): Promise<void> => {
+  const previousRun = lastRun;
+  lastRun = (async () => {
+    await previousRun;
+    // The settings changed while this sync was waiting
+    if (config !== activeConfig) return;
 
-  try {
-    const fileStats = await getFileStats(config.filePath);
+    const syncedContent = await runUnwatched(config, sync);
+    if (syncedContent === null || config !== activeConfig) return;
 
-    // Determine sync direction
-    if (!fileStats) {
-      await spToMd(config);
-    } else {
-      const content = await readTasksFile(config.filePath);
-      if (content) {
-        const projectId = config.projectId;
-
-        try {
-          await mdToSp(content, projectId);
-        } catch (syncError) {
-          console.error('[sync-md] Initial sync failed:', syncError);
-
-          PluginAPI.showSnack({
-            msg: 'Sync.md: Initial sync failed. Plugin is still active.',
-            type: 'WARNING',
-          });
-
-          // Don't throw - allow plugin to continue running
-        }
-      }
-    }
-
-    // Verify sync state after initial sync
-    const verificationResult = await verifySyncState(config);
-    logSyncVerification(verificationResult, 'initial sync');
-  } catch (outerError) {
-    console.error('[sync-md] Fatal error in initial sync:', outerError);
-
-    PluginAPI.showSnack({
-      msg: 'Sync.md: Plugin started but sync failed. Check console.',
-      type: 'ERROR',
+    // Edits during the sync went unnoticed. Look for them only once: a folder that
+    // changes or refuses each write must not cause a loop.
+    const content = await readTasksFile(config.filePath).catch((error) => {
+      console.error('[sync-md] Failed to look for new edits:', error);
+      return null;
     });
+    if (content && content !== syncedContent) {
+      await runUnwatched(config, () => importFile(config));
+    }
+  })();
+  return lastRun;
+};
+
+/** Without the file watcher, which would take the plugin's own writes for edits. */
+const runUnwatched = async (config: LocalUserCfg, sync: Sync): Promise<string | null> => {
+  syncInProgress = true;
+  // This sync covers what they wait for
+  clearTimers();
+  stopFileWatcher();
+  try {
+    const syncedContent = await sync();
+    failedAppState = null;
+    return syncedContent;
+  } catch (error) {
+    console.error('[sync-md] Sync failed:', error);
+    failedAppState = await readSyncedTasks(config.projectId)
+      .then((tasks) => JSON.stringify(toTaskStates(tasks)))
+      .catch(() => null);
+    return null;
   } finally {
+    watchFile();
     syncInProgress = false;
   }
+};
+
+const performInitialSync = (config: LocalUserCfg): Promise<void> =>
+  runSync(config, async () => {
+    try {
+      return await syncOnStart(config);
+    } catch (error) {
+      PluginAPI.showSnack({
+        msg: 'Sync.md: Initial sync failed. Plugin is still active. Check console.',
+        type: 'ERROR',
+      });
+      throw error;
+    }
+  });
+
+/** Without any task, not even an archived one, the app has probably lost its data. */
+const isAppEmpty = async (): Promise<boolean> =>
+  !(await PluginAPI.getTasks()).length && !(await PluginAPI.getArchivedTasks()).length;
+
+const syncOnStart = async (config: LocalUserCfg): Promise<string | null> => {
+  if (!(await getFileStats(config.filePath))) {
+    return spToMd(config, null);
+  }
+  const content = await readTasksFile(config.filePath);
+  if (!content) {
+    return null;
+  }
+  const tasks = await readSyncedTasks(config.projectId);
+  // The file can then be the only copy, so it is imported as on the first start
+  const isDataLost = !tasks.length && (await isAppEmpty());
+  const lastSync = isDataLost ? null : loadLastSync(config);
+  if (lastSync?.content === content) {
+    const isAppChanged = !isSameState(lastSync, tasks);
+    return isAppChanged ? spToMd(config, content) : content;
+  }
+
+  const result = await mdToSp(content, config.projectId, lastSync);
+  logSyncVerification(await verifySyncState(config), 'initial sync');
+  if (result === 'done') {
+    return addIdsToFile(config, content);
+  }
+  saveImport(config, content, await readSyncedTasks(config.projectId));
+  return spToMd(config, content);
+};
+
+/**
+ * Without IDs, tasks are found by title only, so a row renamed later would become a
+ * new task and lose the time, tags and dates of the old one. So this adds the missing
+ * IDs and leaves the rest of the imported file as it is.
+ */
+const addIdsToFile = async (
+  config: LocalUserCfg,
+  importedContent: string,
+): Promise<string | null> => {
+  const tasks = await readSyncedTasks(config.projectId);
+  saveImport(config, importedContent, tasks);
+  const content = addMissingIds(importedContent, tasks);
+  if (content === null) {
+    return spToMd(config, importedContent);
+  }
+  if (content !== importedContent) {
+    if ((await readTasksFile(config.filePath)) !== importedContent) {
+      return importedContent;
+    }
+    await writeTasksFile(config.filePath, content);
+  }
+  saveLastSync(config, content, tasks);
+  return content;
+};
+
+/**
+ * Always watches the file from the current settings: a sync started before the
+ * settings changed must not switch back to the old file.
+ */
+const watchFile = (): void => {
+  const config = activeConfig;
+  if (!config) return;
+  startFileWatcher(config.filePath, () => {
+    handleFileChange(config);
+  });
 };
 
 const handleFileChange = (config: LocalUserCfg): void => {
@@ -129,153 +219,120 @@ const handleFileChange = (config: LocalUserCfg): void => {
 
 const handleMdToSpSync = async (config: LocalUserCfg): Promise<void> => {
   if (syncInProgress) {
+    // The running sync looks for edits at its end
     console.log('[sync-md] MD to SP sync skipped - sync already in progress');
     return;
   }
+  await runSync(config, () => importFile(config));
+};
 
-  console.log('[sync-md] Starting MD to SP sync');
-  syncInProgress = true;
-  pendingMdToSpSync = null;
-  mdToSpDebounceTimer = null;
-
-  // Cancel any pending SP→MD debounce to prevent it from firing during/after this sync
-  if (spToMdDebounceTimer) {
-    clearTimeout(spToMdDebounceTimer);
-    spToMdDebounceTimer = null;
-    console.log('[sync-md] Cancelled pending SP→MD debounce timer');
-  }
-
-  // Stop file watcher during the entire MD→SP sync to prevent re-triggering
-  // when SP→MD writes the file back (for verification/ID assignment)
-  stopFileWatcher();
-
-  // Mark the time early so SP hooks triggered by the batch update are suppressed,
-  // even if the sync fails partway through
-  lastMdToSpSyncTimestamp = Date.now();
-
+const readFile = async (config: LocalUserCfg): Promise<string | null> => {
   try {
-    const content = await readTasksFile(config.filePath);
-    if (content) {
-      const projectId = config.projectId;
-      console.log(`[sync-md] Executing mdToSp for project: ${projectId}`);
-
-      try {
-        await mdToSp(content, projectId);
-
-        // Show success notification (optional, can be removed if too noisy)
-        PluginAPI.showSnack({
-          msg: 'Sync.md: Synced successfully',
-          type: 'SUCCESS',
-        });
-
-        // Verify sync state after file change sync
-        const verificationResult = await verifySyncState(config);
-        logSyncVerification(verificationResult, 'MD to SP sync (file change)');
-
-        // If there are still differences, trigger SP→MD sync to assign IDs
-        if (!verificationResult.isInSync) {
-          console.log(
-            '[sync-md] MD to SP sync incomplete, triggering SP to MD sync to resolve remaining differences',
-          );
-
-          await spToMd(config);
-
-          const finalVerification = await verifySyncState(config);
-          logSyncVerification(finalVerification, 'SP to MD sync (resolving differences)');
-        }
-      } catch (syncError) {
-        console.error('[sync-md] Sync failed:', syncError);
-
-        // Error already shown by mdToSp, but add guidance
-        PluginAPI.showSnack({
-          msg: 'Sync.md: Check markdown file for orphaned subtasks or formatting issues',
-          type: 'WARNING',
-        });
-
-        // Don't re-throw - keep plugin running
-      }
-    }
-  } catch (fileError) {
-    console.error('[sync-md] Failed to read markdown file:', fileError);
-
+    return await readTasksFile(config.filePath);
+  } catch (error) {
     PluginAPI.showSnack({
       msg: `Sync.md: Cannot read file ${config.filePath}. Check permissions.`,
       type: 'ERROR',
     });
-  } finally {
-    // Refresh the cooldown so SP hooks from the batch update are still
-    // suppressed even if the sync itself took longer than SP_HOOK_COOLDOWN_MS
-    lastMdToSpSyncTimestamp = Date.now();
+    throw error;
+  }
+};
 
-    // Re-enable file watcher after all sync operations are complete
-    startFileWatcher(config.filePath, () => {
-      handleFileChange(config);
+/** Bring the edits of the file into the app, and the app's own changes into the file. */
+const importFile = async (config: LocalUserCfg): Promise<string | null> => {
+  const content = await readFile(config);
+  if (!content) {
+    return null;
+  }
+
+  let result: ImportResult;
+  try {
+    result = await mdToSp(content, config.projectId, loadLastSync(config));
+  } catch (error) {
+    // Error already shown by mdToSp, but add guidance
+    PluginAPI.showSnack({
+      msg: 'Sync.md: Check markdown file for orphaned subtasks or formatting issues',
+      type: 'WARNING',
     });
-    syncInProgress = false;
+    throw error;
+  }
+
+  // Read before the check, which then notices changes made since
+  const tasks = await readSyncedTasks(config.projectId);
+  const verificationResult = await verifySyncState(config);
+  logSyncVerification(verificationResult, 'MD to SP sync (file change)');
+  let syncedContent = content;
+  if (result === 'done' && verificationResult.isInSync) {
+    saveLastSync(config, content, tasks);
+  } else {
+    saveImport(config, content, tasks);
+    // Also assigns the missing IDs
+    syncedContent = await exportTasks(config, content);
+  }
+  // Show success notification (optional, can be removed if too noisy)
+  PluginAPI.showSnack({ msg: 'Sync.md: Synced successfully', type: 'SUCCESS' });
+  return syncedContent;
+};
+
+const exportTasks = async (
+  config: LocalUserCfg,
+  expectedContent: string | null,
+): Promise<string> => {
+  try {
+    const content = await spToMd(config, expectedContent);
+    logSyncVerification(await verifySyncState(config), 'SP to MD sync');
+    return content;
+  } catch (error) {
+    PluginAPI.showSnack({
+      msg: `Sync.md: Could not update ${config.filePath}. Check console.`,
+      type: 'ERROR',
+    });
+    throw error;
   }
 };
 
 const setupSpHooks = (config: LocalUserCfg): void => {
-  // Listen for task changes
-  PluginAPI.registerHook(PluginHooks.ANY_TASK_UPDATE, () => {
-    handleSpChange(config);
-  });
-  PluginAPI.registerHook(PluginHooks.PROJECT_LIST_UPDATE, () => {
-    handleSpChange(config);
-  });
+  // Also reports changes from other devices, undo and archiving
+  PluginAPI.registerHook(PluginHooks.DATA_CHANGED, () => handleSpChange(config));
 };
 
 const handleSpChange = (config: LocalUserCfg): void => {
-  // Suppress SP hooks that fire as a side-effect of a recent MD→SP sync.
-  // Without this, the batch update from MD→SP triggers ANY_TASK_UPDATE,
-  // which would start an SP→MD sync, write the file, and the file watcher
-  // would detect the change, creating a sync oscillation loop.
-  if (Date.now() - lastMdToSpSyncTimestamp < SP_HOOK_COOLDOWN_MS) {
-    console.log('[sync-md] SP change suppressed - within cooldown after MD→SP sync');
-    return;
-  }
-
+  // The app keeps the hooks registered with earlier settings
+  if (config !== activeConfig) return;
   if (spToMdDebounceTimer) {
     clearTimeout(spToMdDebounceTimer);
   }
-
-  console.log(
-    `[sync-md] SP change detected, debouncing for ${SYNC_DEBOUNCE_MS}ms (0.5 seconds)`,
-  );
-
   // For SP changes, we always use the short debounce since the user is actively using SP
-  spToMdDebounceTimer = setTimeout(async () => {
-    if (syncInProgress) return;
-    // Re-check cooldown at timer fire time — the timer may have been set before
-    // an MD→SP sync started, and the cooldown prevents the resulting SP hook
-    // from triggering a redundant SP→MD sync
-    if (Date.now() - lastMdToSpSyncTimestamp < SP_HOOK_COOLDOWN_MS) {
-      console.log('[sync-md] SP→MD debounce fired but within cooldown — skipping');
-      return;
-    }
-    syncInProgress = true;
-
-    console.log('[sync-md] Starting SP to MD sync (disabling file watcher)');
-
-    // Temporarily disable file watcher to prevent triggering another MD→SP sync
-    stopFileWatcher();
-
-    try {
-      await spToMd(config);
-
-      // Verify sync state after SP change sync
-      const verificationResult = await verifySyncState(config);
-      logSyncVerification(verificationResult, 'SP to MD sync (SP change)');
-    } finally {
-      // Re-enable file watcher
-      console.log('[sync-md] SP to MD sync complete, re-enabling file watcher');
-      startFileWatcher(config.filePath, () => {
-        handleFileChange(config);
-      });
-
-      syncInProgress = false;
-    }
+  spToMdDebounceTimer = setTimeout(() => {
+    spToMdDebounceTimer = null;
+    syncSpChange(config).catch((error) =>
+      console.error('[sync-md] Failed to read the tasks:', error),
+    );
   }, SYNC_DEBOUNCE_MS);
+};
+
+const syncSpChange = async (config: LocalUserCfg): Promise<void> => {
+  // An import also triggers the hooks, but leaves nothing to write
+  const lastSync = loadLastSync(config);
+  const tasks = await readSyncedTasks(config.projectId);
+  if (
+    (lastSync && isSameState(lastSync, tasks)) ||
+    failedAppState === JSON.stringify(toTaskStates(tasks))
+  ) {
+    return;
+  }
+  if (syncInProgress) {
+    handleSpChange(config);
+    return;
+  }
+
+  await runSync(config, async () => {
+    const content = await readFile(config);
+    // An edit still waiting for its import must not be overwritten
+    return content && content !== loadLastSync(config)?.content
+      ? importFile(config)
+      : exportTasks(config, content);
+  });
 };
 
 const setupWindowFocusTracking = (): void => {
