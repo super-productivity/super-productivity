@@ -1,6 +1,7 @@
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -30,7 +31,7 @@ import {
   OAUTH_SYNC_PROVIDERS,
   SyncProviderId,
 } from '../../../op-log/sync-providers/provider.const';
-import { SyncConfigService } from '../sync-config.service';
+import { PROP_MAP_TO_FORM, SyncConfigService } from '../sync-config.service';
 import { SyncWrapperService } from '../sync-wrapper.service';
 import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
@@ -55,8 +56,6 @@ import { testWebdavConnection } from '../../../op-log/sync-providers/file-based/
 import { CertTrustService } from '../../../features/issue/cert-trust.service';
 import { discoverNextcloudUserId } from '../../../op-log/sync-providers/file-based/webdav/discover-nextcloud-user-id';
 import type { OneDrivePrivateCfg } from '../../../op-log/sync-providers/file-based/onedrive/onedrive.model';
-import type { LocalFileSyncPrivateCfg } from '@sp/sync-providers/local-file';
-import type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 
 // `testWebdavConnection` reports a 404 (auth ok, wrong DAV path) via this
@@ -68,6 +67,15 @@ type SyncFormModel = SyncConfig & {
   _isInitialSetup?: boolean;
   _activeProviderId?: SyncProviderId | null;
 };
+
+/** Settings shared by the file providers; SuperSync's form doesn't show them. */
+const SHARED_KEYS = [
+  'syncInterval',
+  'isManualSyncOnly',
+  'isCompressionEnabled',
+  'isUseSplitSyncFiles',
+] as const satisfies readonly (keyof SyncConfig)[];
+type SharedSettings = Pick<SyncConfig, (typeof SHARED_KEYS)[number]>;
 
 @Component({
   selector: 'dialog-sync-cfg',
@@ -95,6 +103,7 @@ export class DialogSyncCfgComponent implements AfterViewInit {
   private _syncLocalStateService = inject(SyncLocalStateService);
 
   private _destroyRef = inject(DestroyRef);
+  private _cdr = inject(ChangeDetectorRef);
   private _certTrustService = inject(CertTrustService);
 
   T = T;
@@ -441,6 +450,12 @@ export class DialogSyncCfgComponent implements AfterViewInit {
   private _providerConfigLoad: Promise<void> = Promise.resolve();
   private _providerConfigLoadId = 0;
   private _selectedProviderWasConfigured = false;
+  /** Provider whose stored settings the form currently shows. */
+  private _loadedProviderId: SyncProviderId | null = null;
+  // What the form held when a provider was switched away from, unsaved edits
+  // included. Formly wipes some fields on hide, so its model can't restore them.
+  private _sectionDrafts = new Map<SyncProviderId, unknown>();
+  private _sharedDraft: Partial<SharedSettings> = {};
 
   constructor() {
     // A pending LocalFile folder pick must never outlive this settings
@@ -449,6 +464,8 @@ export class DialogSyncCfgComponent implements AfterViewInit {
     // here with the slot still set and discards it. Runs after a save too,
     // where it is a no-op.
     this._destroyRef.onDestroy(() => this._discardPendingLocalFileDir());
+    // A load that is still running must not render into the destroyed view.
+    this._destroyRef.onDestroy(() => this._providerConfigLoadId++);
     // Hosts trusted for testing an unsaved config (#11097) end with the dialog.
     this._destroyRef.onDestroy(
       () => void this._certTrustService.setPendingConfig(this, null),
@@ -458,13 +475,15 @@ export class DialogSyncCfgComponent implements AfterViewInit {
       .subscribe((v) => {
         this._initialProviderId = toSyncProviderId(v.syncProvider);
         this._selectedProviderWasConfigured = v.isEnabled;
+        // While sync is off, `v` can hold defaults instead of stored settings.
+        this._loadedProviderId = v.isEnabled ? this._initialProviderId : null;
         if (v.isEnabled) {
           this.isWasEnabled.set(true);
         }
         // First-time setup ⇔ sync was previously disabled. Encryption-warning
         // hideExpressions in sync-form.const.ts read this flag to suppress
         // the post-save SuperSync encryption prompt during initial setup.
-        this.updateTmpCfg({
+        Object.assign(this._tmpUpdatedCfg, {
           ...v,
           isEnabled: true,
           _isInitialSetup: !v.isEnabled,
@@ -505,15 +524,12 @@ export class DialogSyncCfgComponent implements AfterViewInit {
   private async _loadProviderConfig(providerId: SyncProviderId): Promise<void> {
     const loadId = ++this._providerConfigLoadId;
     this._selectedProviderWasConfigured = false;
+    this._keepDraftBeforeSwitch(providerId);
 
     // Clear provider-owned encryption synchronously. Save waits for this load,
     // but the immediate reset also prevents the previous provider's key from
     // remaining in the Formly model while the new private config is loading.
-    Object.assign(this._tmpUpdatedCfg, {
-      syncProvider: providerId,
-      encryptKey: '',
-      isEncryptionEnabled: false,
-    });
+    Object.assign(this._tmpUpdatedCfg, { encryptKey: '', isEncryptionEnabled: false });
 
     const provider = await this._providerManager.getProviderById(providerId);
     const privateCfg = provider ? await provider.privateCfg.load() : null;
@@ -531,51 +547,101 @@ export class DialogSyncCfgComponent implements AfterViewInit {
       isEncryptionEnabled?: boolean;
     } | null;
     const encryptKey = encryptionCfg?.encryptKey ?? '';
-    let providerSpecificUpdate: Partial<SyncConfig> = {
+    // A new reference, rendered right away: Formly ignores in-place changes
+    // (`extras.immutable`), and save() reads the values back from the form.
+    this._tmpUpdatedCfg = {
+      ...this._tmpUpdatedCfg,
+      ...this._getSharedSettings(providerId, globalCfg),
+      ...this._getProviderSection(providerId, privateCfg),
+      syncProvider: providerId,
       encryptKey,
       isEncryptionEnabled:
         providerId === SyncProviderId.SuperSync
           ? (encryptionCfg?.isEncryptionEnabled ?? false)
           : (encryptionCfg?.isEncryptionEnabled ?? !!encryptKey),
     };
+    this._loadedProviderId = providerId;
+    this._renderKeepingFocus();
+  }
 
-    if (providerId === SyncProviderId.SuperSync && privateCfg) {
-      providerSpecificUpdate = {
-        ...providerSpecificUpdate,
-        superSync: privateCfg as SuperSyncPrivateCfg,
-      };
-    } else if (providerId === SyncProviderId.WebDAV && privateCfg) {
-      providerSpecificUpdate = {
-        ...providerSpecificUpdate,
-        webDav: privateCfg as WebdavPrivateCfg,
-      };
-    } else if (providerId === SyncProviderId.LocalFile && privateCfg) {
-      providerSpecificUpdate = {
-        ...providerSpecificUpdate,
-        localFileSync: privateCfg as LocalFileSyncPrivateCfg,
-      };
-    } else if (providerId === SyncProviderId.Nextcloud && privateCfg) {
-      providerSpecificUpdate = {
-        ...providerSpecificUpdate,
-        nextcloud: privateCfg as NextcloudPrivateCfg,
-      };
-    } else if (providerId === SyncProviderId.OneDrive && privateCfg) {
-      providerSpecificUpdate = {
-        ...providerSpecificUpdate,
-        oneDrive: privateCfg as OneDrivePrivateCfg,
-      };
+  /**
+   * Called for both the Formly model change and the provider control change,
+   * whichever comes first: only then are the previous values still untouched.
+   */
+  private _keepDraftBeforeSwitch(nextProviderId: SyncProviderId | null): void {
+    const cfg = this._tmpUpdatedCfg;
+    const prevProviderId = toSyncProviderId(cfg.syncProvider);
+    if (prevProviderId === nextProviderId) {
+      return;
     }
+    // Without a finished load the section holds defaults, not a draft.
+    if (prevProviderId && prevProviderId === this._loadedProviderId) {
+      const prop = PROP_MAP_TO_FORM[prevProviderId];
+      if (prop) {
+        this._sectionDrafts.set(prevProviderId, cfg[prop]);
+      }
+      if (prevProviderId !== SyncProviderId.SuperSync) {
+        this._sharedDraft = Object.fromEntries(SHARED_KEYS.map((key) => [key, cfg[key]]));
+      }
+    }
+    this._loadedProviderId = null;
+    Object.assign(cfg, { syncProvider: nextProviderId });
+  }
 
-    Object.assign(this._tmpUpdatedCfg, providerSpecificUpdate, {
-      syncProvider: providerId,
-      // Preserve global settings (?? not || so explicit `false` is honoured)
-      isEnabled: this._tmpUpdatedCfg.isEnabled,
-      syncInterval: globalCfg.syncInterval ?? this._tmpUpdatedCfg.syncInterval,
-      isManualSyncOnly:
-        globalCfg.isManualSyncOnly ?? this._tmpUpdatedCfg.isManualSyncOnly,
-      isCompressionEnabled:
-        globalCfg.isCompressionEnabled ?? this._tmpUpdatedCfg.isCompressionEnabled,
-    });
+  private _getProviderSection(
+    providerId: SyncProviderId,
+    privateCfg: unknown,
+  ): Partial<SyncConfig> {
+    const prop = PROP_MAP_TO_FORM[providerId];
+    const section = this._sectionDrafts.get(providerId) ?? privateCfg;
+    if (!prop || !section) {
+      return {};
+    }
+    // Keep what was typed while the settings were still loading.
+    const group = this.form.get(prop) as FormGroup<
+      Record<string, AbstractControl>
+    > | null;
+    const typed = Object.entries(group?.controls ?? {})
+      .filter(([, control]) => control.dirty)
+      .map(([key, control]) => [key, control.value]);
+    return { [prop]: { ...section, ...Object.fromEntries(typed) } };
+  }
+
+  private _getSharedSettings(
+    providerId: SyncProviderId,
+    stored: SyncConfig,
+  ): SharedSettings {
+    // SuperSync hides these, so an unsaved edit must not be saved with it.
+    const draft: Partial<SharedSettings> =
+      providerId === SyncProviderId.SuperSync ? {} : this._sharedDraft;
+    return Object.fromEntries(
+      SHARED_KEYS.map((key) => {
+        // Edited while the settings were still loading.
+        const control = this.form.get(key);
+        const typed = control?.dirty ? control.value : undefined;
+        // ?? not || so explicit `false` is honoured
+        return [key, typed ?? draft[key] ?? stored[key]];
+      }),
+    ) as SharedSettings;
+  }
+
+  /** The new model makes Formly recreate its inputs, which drops the focus. */
+  private _renderKeepingFocus(): void {
+    const before = document.activeElement;
+    const selection =
+      before instanceof HTMLInputElement
+        ? ([before.selectionStart, before.selectionEnd] as const)
+        : null;
+    this._cdr.detectChanges();
+    if (!before?.id || before.isConnected) {
+      return;
+    }
+    const after = document.getElementById(before.id);
+    after?.focus();
+    // null for input types without a text caret, e.g. checkboxes
+    if (after instanceof HTMLInputElement && selection && selection[0] !== null) {
+      after.setSelectionRange(...selection);
+    }
   }
 
   private async _waitForCurrentProviderConfig(): Promise<void> {
@@ -870,8 +936,9 @@ export class DialogSyncCfgComponent implements AfterViewInit {
   }
 
   updateTmpCfg(cfg: SyncFormModel): void {
-    // Use Object.assign to preserve the object reference for Formly
-    // This ensures Formly detects changes to the model
+    this._keepDraftBeforeSwitch(toSyncProviderId(cfg.syncProvider));
+    // Keep the object reference: these values come from Formly, and a new
+    // reference would make it rebuild the form on every keystroke.
     Object.assign(this._tmpUpdatedCfg, cfg);
   }
 
