@@ -765,10 +765,19 @@ All configuration is done via environment variables.
 | `ALLOWED_EMAILS`                        | - (anyone may register)                              | With SMTP: comma-separated exact addresses and/or `*@domain` rules. **Set it for a private install**; empty means open public registration.                                                                                  |
 | `UNDELIVERABLE_EMAIL_DOMAINS`           | -                                                    | With SMTP: comma-separated mail domains that reject this server's emails, e.g. `outlook.com`. New accounts there are refused with an explanation. Unset it once delivery works again.                                        |
 | `SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES` | `104857600` (100 MB)                                 | Quota for accounts created from now on. Existing accounts keep the value stored on their row.                                                                                                                                |
+| `SUPERSYNC_PUBLIC_DIR`                  | the package's `public/` directory                    | Writable directory served at `/` instead of the package's `public/` (relative paths resolve against cwd, created if missing). Must contain a copy of the shipped `public/` contents, refreshed on every start or upgrade.    |
 | `CAPTURE_OAUTH_CLIENTS`                 | Claude and Claude Code                               | JSON array of `{ "clientId": "https://…", "name": "…", "redirectUris": ["https://…"] }`; replaces the pinned OAuth client allowlist. No dynamic registration or URL fetching.                                                |
 | `CAPTURE_CONNECTOR_ENABLED`             | `false`                                              | Agent task capture: the `/mcp` endpoint and `/api/capture`. Single instance only (in-process retry window and per-grant limit).                                                                                              |
 | `CAPTURE_REVIEW_EMAIL`                  | -                                                    | With `CAPTURE_REVIEW_CODE`: the one verified account the reviewer code connects to. Set both or neither. See [Capture OAuth](#capture-oauth).                                                                                |
 | `CAPTURE_REVIEW_CODE`                   | -                                                    | Reusable consent-page code for connector directory reviewers: 20–32 letters, digits or dashes. Only for `CAPTURE_REVIEW_EMAIL`, only while that account has capture switched on. Unset it after review.                      |
+
+`SUPERSYNC_PUBLIC_DIR` replaces the whole directory served at `/`, not only the place
+generated pages are written. It must hold a copy of the shipped `public/` contents
+(styles, scripts, and `app/` when bundled), refreshed on every start or upgrade — the way
+the Helm chart's `copy-public` init container does it. Generated legal pages are written
+there too. The natural `<DATA_DIR>/public` layout works; startup refuses if the directory
+is `DATA_DIR` itself or a parent of it, because `DATA_DIR` can contain `jwt-secret` and is
+served unauthenticated at `/`.
 
 ### Legal pages
 
