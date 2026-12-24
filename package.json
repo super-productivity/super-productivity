@@ -396,5 +396,16 @@
   "volta": {
     "node": "22.23.3",
     "npm": "11.18.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/client@5.22.0": true,
+    "@prisma/engines@5.22.0": true,
+    "prisma@5.22.0": true,
+    "lmdb@3.5.9": true,
+    "core-js": false,
+    "electron-winstaller": false,
+    "msgpackr-extract": false,
+    "@parcel/watcher": false
   }
 }
