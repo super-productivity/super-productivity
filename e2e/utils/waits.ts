@@ -185,8 +185,8 @@ export const waitForAppReady = async (
  * Uses Angular stability + networkidle as indicators that async operations have settled.
  *
  * Note: IndexedDB writes happen asynchronously outside of Angular's zone and network
- * requests, so we add an explicit delay after stability checks to ensure persistence
- * completes before operations like page reload.
+ * requests, so the app is asked whether its writes are done before operations like
+ * page reload.
  */
 export const waitForStatePersistence = async (page: Page): Promise<void> => {
   // Check if page is still open
@@ -197,13 +197,14 @@ export const waitForStatePersistence = async (page: Page): Promise<void> => {
   await waitForAngularStability(page, 3000).catch(() => {});
   // Wait for any pending network requests to complete
   await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
-  // Additional delay for IndexedDB writes to complete (they happen outside Angular zone)
-  // The operation log effects use concatMap which serializes writes, but the actual
-  // IndexedDB transaction may still be pending when Angular reports stability.
-  // Reduced from 500ms to 200ms as a minimal safety buffer - Angular stability check
-  // already ensures most async work is complete.
   if (!page.isClosed()) {
+    // A field that saves with a delay has not changed anything yet.
     await page.waitForTimeout(200);
+    // On a busy machine the writes themselves have taken up to 0.6 s. Don't wait for
+    // ever: they need a lock that a sync keeps for as long as a test holds it open.
+    await Promise.race([flushPendingWrites(page), page.waitForTimeout(2000)]).catch(
+      () => {},
+    );
   }
 };
 

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import {
+  MatDialog,
   MatDialogActions,
   MatDialogContent,
   MatDialogRef,
@@ -14,10 +15,11 @@ import { SuperSyncEncryptionToggleService } from '../supersync-encryption-toggle
 import { SnackService } from '../../../core/snack/snack.service';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { SyncProviderManager } from '../../../op-log/sync-providers/provider-manager.service';
-import { SyncWrapperService } from '../sync-wrapper.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
 import { isFileBasedProvider } from '../../../op-log/sync/operation-sync.util';
 import { FileBasedEncryptionService } from '../file-based-encryption.service';
+import { DialogEnterEncryptionPasswordComponent } from '../dialog-enter-encryption-password/dialog-enter-encryption-password.component';
+import { DialogHandleDecryptErrorComponent } from '../dialog-handle-decrypt-error/dialog-handle-decrypt-error.component';
 import { FormsModule } from '@angular/forms';
 import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -72,8 +74,8 @@ export class DialogEnableEncryptionComponent {
   private _fileBasedEncryptionService = inject(FileBasedEncryptionService);
   private _snackService = inject(SnackService);
   private _providerManager = inject(SyncProviderManager);
-  private _syncWrapperService = inject(SyncWrapperService);
   private _globalConfigService = inject(GlobalConfigService);
+  private _matDialog = inject(MatDialog);
   private _data = inject<EnableEncryptionDialogData | null>(MAT_DIALOG_DATA, {
     optional: true,
   });
@@ -165,15 +167,16 @@ export class DialogEnableEncryptionComponent {
     }
 
     this.isLoading.set(true);
+    // Like Cancel, Escape is off meanwhile: it would not stop the replacement.
+    const isCloseDisabled = this._matDialogRef.disableClose;
+    this._matDialogRef.disableClose = true;
 
     try {
+      // Both sync first, then block sync for the re-upload itself.
       if (this.providerType === 'file-based') {
-        // Syncs first, then blocks sync for the re-upload itself.
         await this._fileBasedEncryptionService.enableEncryption(this.password);
       } else {
-        await this._syncWrapperService.runWithSyncBlocked(() =>
-          this._encryptionToggleService.enableEncryption(this.password),
-        );
+        await this._encryptionToggleService.enableEncryption(this.password);
       }
       this.password = '';
       this.confirmPassword = '';
@@ -183,14 +186,30 @@ export class DialogEnableEncryptionComponent {
       });
       this._matDialogRef.close({ success: true });
     } catch (error) {
+      this.isLoading.set(false);
+      this._matDialogRef.disableClose = isCloseDisabled;
+      // Another device has encrypted the data already: the sync has just opened the
+      // prompt for that password. A new one is no longer needed, so the error below,
+      // which says to try again, would be wrong.
+      if (this._isAskingForPassword()) {
+        this._matDialogRef.close({ success: false });
+        return;
+      }
       const message = error instanceof Error ? error.message : 'Unknown error';
       this._snackService.open({
         type: 'ERROR',
         msg: T.F.SYNC.S.ENABLE_ENCRYPTION_FAILED,
         translateParams: { message },
       });
-      this.isLoading.set(false);
     }
+  }
+
+  private _isAskingForPassword(): boolean {
+    return this._matDialog.openDialogs.some(
+      ({ componentInstance }) =>
+        componentInstance instanceof DialogEnterEncryptionPasswordComponent ||
+        componentInstance instanceof DialogHandleDecryptErrorComponent,
+    );
   }
 
   disableSuperSync(): void {

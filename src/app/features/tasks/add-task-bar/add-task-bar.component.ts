@@ -15,6 +15,7 @@ import {
   OnDestroy,
   OnInit,
   output,
+  OutputEmitterRef,
   signal,
   viewChild,
 } from '@angular/core';
@@ -84,6 +85,7 @@ import { ShortSyntaxSegment, splitTextByRanges } from '../short-syntax-ranges';
 import { AddTaskBarActionsComponent } from './add-task-bar-actions/add-task-bar-actions.component';
 import { MarkdownPasteService } from '../markdown-paste.service';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { getDbDateStrWithOffset } from '../../../util/get-db-date-str';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { getRemindAtForPickedTime } from '../util/remind-option-to-milliseconds';
@@ -454,6 +456,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private _autocompleteTimeout?: number;
   private _processingAutocompleteSelection = false;
   private _activeSubmission?: { inputText: string };
+  private _closeAfterSubmit?: OutputEmitterRef<void>;
   private _defaultTagIds: string[] = [];
 
   // `inputTxt$` waits for the next render. Enter can come before it, and the
@@ -478,6 +481,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   ngOnDestroy(): void {
     window.clearTimeout(this._focusTimeout);
     window.clearTimeout(this._autocompleteTimeout);
+    this._closeAfterSubmit = undefined;
   }
 
   // Setup methods
@@ -638,7 +642,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       // holds an earlier draft's result: Enter can beat inputTxt$ to the
       // parser, and the first date waits for the date-parser chunk.
       while (!this._parserService.isParsed(inputText)) {
-        // Editing the draft or closing the bar meanwhile drops this submit.
+        // Editing the draft meanwhile drops this submit.
         if (
           !(await this._parserService.nextParseLanded()) ||
           this._activeSubmission !== submission ||
@@ -851,7 +855,22 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       // A dropped submit must not unlock the one that took over from it.
       if (this._activeSubmission === submission) {
         this._activeSubmission = undefined;
+        this._closeAfterSubmit?.emit();
+        this._closeAfterSubmit = undefined;
       }
+    }
+  }
+
+  /**
+   * Closing the bar right after Enter must not lose the task: a submit that still
+   * waits for its parse goes first. Asked again, the bar closes without it and
+   * keeps the draft, so a parser that takes long to load can't hold it open.
+   */
+  private _close(emitter: OutputEmitterRef<void>): void {
+    if (this._activeSubmission && !this._closeAfterSubmit) {
+      this._closeAfterSubmit = emitter;
+    } else {
+      emitter.emit();
     }
   }
 
@@ -888,6 +907,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     }, 100);
 
     let taskId: string | undefined;
+    let isNewTask = false;
 
     const planForDay = this.planForDay();
     let didPlanForDay = false;
@@ -947,11 +967,13 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
       taskId = suggestion.taskId;
     } else if (suggestion.issueType && suggestion.issueData) {
-      taskId = await this._addTaskBarIssueSearchService.addTaskFromExistingTaskOrIssue(
-        suggestion,
-        this.isAddToBacklog(),
-        true,
-      );
+      const added =
+        await this._addTaskBarIssueSearchService.addTaskFromExistingTaskOrIssue(
+          suggestion,
+          this.isAddToBacklog(),
+        );
+      taskId = added?.taskId;
+      isNewTask = !!added?.isNewTask;
     }
 
     if (taskId && planForDay && !didPlanForDay) {
@@ -963,7 +985,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       this.afterTaskAdd.emit({
         taskId,
         isAddToBottom: false,
-        isNewTask: !suggestion.taskId,
+        isNewTask,
       });
     }
 
@@ -1074,7 +1096,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       }
     } else if (!this._closeOpenedPanel()) {
       // Outside, or on a search result, whose list is gone by now
-      this.done.emit();
+      this._close(this.done);
     } else if (this.isGlobalBarVariant()) {
       // The backdrop took the focus, and nothing else can want it
       this.focusInput();
@@ -1122,7 +1144,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         return;
       }
       event.preventDefault();
-      this.closed.emit();
+      this._close(this.closed);
       return;
     }
 
@@ -1244,6 +1266,16 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     const task = await this._taskService.getByIdOnce$(taskId).toPromise();
     if (!task) {
       Log.error('Unable to load task for planning', taskId);
+      return;
+    }
+    // Planning a task for the day would take the time it already has there.
+    if (
+      task.dueWithTime &&
+      getDbDateStrWithOffset(
+        task.dueWithTime,
+        this._dateService.getStartOfNextDayDiffMs(),
+      ) === planForDay
+    ) {
       return;
     }
 

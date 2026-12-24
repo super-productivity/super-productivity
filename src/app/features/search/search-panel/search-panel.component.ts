@@ -186,6 +186,11 @@ export class SearchPanelComponent {
     ),
   );
   private _projects = toSignal(this._projects$, { initialValue: [] });
+  /** Work in an archived project is found, too, and names it. */
+  private readonly _projectsAndArchived$ = combineLatest([
+    this._projects$,
+    this._projectService.archived$,
+  ]).pipe(map(([projects, archived]) => [...projects, ...archived]));
   private _tags = toSignal(this._tagService.tags$, { initialValue: [] });
   private readonly _contextRoute = getContextRoute(this._router.url);
 
@@ -216,13 +221,16 @@ export class SearchPanelComponent {
     combineLatest([
       this._taskService.allTasks$,
       this._noteService.notes$,
-      this._projects$,
+      this._projectsAndArchived$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
     ]).pipe(
       map(([tasks, notes, projects, tags, projectFolderMap, tagFolderMap]) => [
-        ...mapProjectsToSearchItems(projects, projectFolderMap),
+        ...mapProjectsToSearchItems(
+          projects.filter((project) => !project.isArchived),
+          projectFolderMap,
+        ),
         ...mapTagsToSearchItems(tags, tagFolderMap),
         ...mapTasksToSearchItems(
           false,
@@ -243,7 +251,7 @@ export class SearchPanelComponent {
   private _archiveItems = toSignal(
     combineLatest([
       this._loadArchivedTasks(),
-      this._projects$,
+      this._projectsAndArchived$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,

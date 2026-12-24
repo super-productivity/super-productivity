@@ -313,7 +313,9 @@ const EXECUTABLE_FILE_EXTENSIONS = new Set<string>([
  * {@link EXECUTABLE_FILE_EXTENSIONS}). Windows strips trailing dots/spaces from
  * filenames (so `evil.bat.` / `evil.bat ` execute as `evil.bat`) and supports
  * NTFS alternate data streams (`evil.bat::$DATA`), so both are normalized away
- * before the check. Double extensions (`invoice.pdf.bat`) resolve to `.bat`.
+ * before the check, as is a closing quote (`"C:\x\evil.bat"` from Explorer's
+ * "Copy as path"; `"` can't occur in a Windows filename).
+ * Double extensions (`invoice.pdf.bat`) resolve to `.bat`.
  */
 export const hasExecutableFileExtension = (path: unknown): boolean => {
   if (typeof path !== 'string') {
@@ -327,8 +329,8 @@ export const hasExecutableFileExtension = (path: unknown): boolean => {
   // through as the harmless-looking `.txt`. Require the `//` so a POSIX file that
   // merely starts with the literal `file:` isn't mistaken for a URL either.
   const withoutQuery = /^file:\/\//i.test(trimmed) ? trimmed.split(/[?#]/)[0] : trimmed;
-  // Strip trailing Windows dots/spaces (a real filesystem normalization).
-  const candidate = withoutQuery.replace(/[ .]+$/, '');
+  // Strip trailing Windows dots/spaces (a real filesystem normalization) and quotes.
+  const candidate = withoutQuery.replace(/[ ."]+$/, '');
   const lastSep = Math.max(candidate.lastIndexOf('/'), candidate.lastIndexOf('\\'));
   const base = candidate.slice(lastSep + 1);
   const dot = base.lastIndexOf('.');

@@ -559,6 +559,68 @@ describe('AddTaskBarComponent', () => {
       expect(mockTaskService.moveToCurrentWorkContext).not.toHaveBeenCalled();
     });
 
+    for (const isNewTask of [true, false]) {
+      it(`plans the ${isNewTask ? 'new' : 'existing'} task of a picked issue for the planner day (#12810)`, async () => {
+        fixture.componentRef.setInput('planForDay', '2024-05-20');
+        fixture.detectChanges();
+        const task = {
+          id: 'task-1',
+          title: 'Fix login',
+        } as Partial<TaskCopy> as TaskCopy;
+        mockTaskService.getByIdOnce$.and.returnValue(of(task));
+        mockAddTaskBarIssueSearchService.addTaskFromExistingTaskOrIssue.and.resolveTo({
+          taskId: 'task-1',
+          isNewTask,
+        });
+        const emitSpy = spyOn(component.afterTaskAdd, 'emit');
+
+        await component.onTaskSuggestionSelected({
+          title: 'Fix login',
+          issueType: 'GITHUB',
+          issueProviderId: 'provider-1',
+          issueData: { id: '43' },
+        } as AddTaskSuggestion);
+
+        expect(mockStore.dispatch).toHaveBeenCalledWith(
+          PlannerActions.planTaskForDay({
+            task,
+            day: '2024-05-20',
+            isAddToTop: true,
+            isIndirectDateChange: true,
+          }),
+        );
+        expect(emitSpy).toHaveBeenCalledOnceWith({
+          taskId: 'task-1',
+          isAddToBottom: false,
+          isNewTask,
+        });
+      });
+    }
+
+    it('keeps the time a picked task already has on the planner day', async () => {
+      const START_OF_DAY = 4 * 60 * 60 * 1000;
+      mockDateService.getStartOfNextDayDiffMs.and.returnValue(START_OF_DAY);
+      fixture.componentRef.setInput('planForDay', '2024-05-20');
+      fixture.detectChanges();
+      const pick = async (dueWithTime: number): Promise<void> => {
+        mockTaskService.getByIdOnce$.and.returnValue(
+          of({ id: 'task-1', dueWithTime } as Partial<TaskCopy> as TaskCopy),
+        );
+        await component.onTaskSuggestionSelected({
+          title: 'Fix login',
+          taskId: 'task-1',
+        } as AddTaskSuggestion);
+      };
+
+      await pick(new Date(2024, 4, 20, 15).getTime());
+      // the night still belongs to the day before it
+      await pick(new Date(2024, 4, 21, 2).getTime());
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+
+      await pick(new Date(2024, 4, 21, 15).getTime());
+      expect(mockStore.dispatch).toHaveBeenCalledTimes(1);
+    });
+
     it('moves a backlog task picked in a project to its regular list (#10838)', async () => {
       const suggestion = {
         title: 'Existing task',
@@ -750,13 +812,39 @@ describe('AddTaskBarComponent', () => {
         expect(addedTitles()).toEqual(['Draft edited']);
       });
 
-      it('drops the submit when the bar is closed', async () => {
+      it('drops the submit when the bar is destroyed', async () => {
         component.stateService.updateInputTxt('Draft');
         const submit = component.addTask();
         fixture.destroy();
         await submit;
 
         expect(mockTaskService.add).not.toHaveBeenCalled();
+      });
+
+      it('adds the task before the bar closes', async () => {
+        const closed = jasmine.createSpy('closed');
+        component.closed.subscribe(closed);
+        component.stateService.updateInputTxt('Draft');
+        const submit = component.addTask();
+        component.onInputKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(closed).not.toHaveBeenCalled();
+        await submit;
+
+        expect(mockTaskService.add).toHaveBeenCalledBefore(closed);
+        expect(addedTitles()).toEqual(['Draft']);
+        expect(closed).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes without the task when asked again, and keeps the draft', async () => {
+        component.closed.subscribe(() => fixture.destroy());
+        component.stateService.updateInputTxt('Draft');
+        const submit = component.addTask();
+        component.onInputKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+        component.onInputKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await submit;
+
+        expect(mockTaskService.add).not.toHaveBeenCalled();
+        expect(component.stateService.inputTxt()).toBe('Draft');
       });
 
       it("lets the edited draft's submit take over and wait for its own parse", async () => {

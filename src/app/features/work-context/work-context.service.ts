@@ -373,9 +373,6 @@ export class WorkContextService {
     }),
   );
 
-  undoneTaskIds$: Observable<string[]> = this._store$.select(
-    selectUndoneTaskIdsForActiveContext,
-  );
   undoneBacklogTaskIds$: Observable<string[] | undefined> = this._store$.select(
     selectUndoneBacklogTaskIdsForActiveContext,
   );
@@ -513,6 +510,18 @@ export class WorkContextService {
     ),
     // the tick above re-emits every minute; only pass on real changes
     distinctUntilChanged(fastArrayCompare),
+  );
+
+  // What a keyboard move can pass. An appointment in the "Later Today" panel has
+  // no row in the main list, so passing it would look like nothing happened.
+  undoneTaskIds$: Observable<string[]> = combineLatest([
+    this._store$.select(selectUndoneTaskIdsForActiveContext),
+    this.undoneTasks$,
+  ]).pipe(
+    map(([ids, shownTasks]) => {
+      const shownIds = new Set(shownTasks.map((task) => task.id));
+      return ids.filter((id) => shownIds.has(id));
+    }),
   );
 
   isHasTasksToWorkOn$: Observable<boolean> = this.undoneTasks$.pipe(
@@ -874,9 +883,6 @@ export class WorkContextService {
   ): TaskWithSubTasks[] {
     if (!tasks) {
       return [];
-    }
-    if (this.activeWorkContextId !== TODAY_TAG.id) {
-      return tasks;
     }
 
     const now = Date.now();

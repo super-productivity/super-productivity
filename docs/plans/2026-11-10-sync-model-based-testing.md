@@ -1,13 +1,15 @@
 # Sync model-based testing: what to add to the fuzz harness, and whether to gate on it
 
-> **Status: In progress.** M1–M5 were decided on 2026-11-10 (see
-> [Decisions](#decisions)). Phase 1, the task-move slice, is implemented on the
-> branch that carries this note; phases 2–5 are open.
+> **Status: In progress** (verified 2026-12-15 against `63f778da81`). M1–M5
+> were decided on 2026-11-10 (see [Decisions](#decisions)). Phase 1, the
+> task-move slice, merged in #11683 (`108534af29`), followed by fuzz triage and
+> pin updates (#11701, #12037); phases 2–5 remain open.
 >
 > **Owner:** @johannesjo. **Tracking:** sync tracker
 > [#10393](https://github.com/super-productivity/super-productivity/issues/10393).
 >
-> **Last verified against the code:** 2026-11-10 (master `954256d`, app v20.0.0).
+> **Last verified against the code:** 2026-12-15 (master `63f778da81`; baseline
+> measurements below are from `954256d`, app v20.0.0).
 >
 > **Completion or removal condition:** delete this note when M1–M4 below are
 > decided and either the first slice has merged (move what remains true into

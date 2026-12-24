@@ -30,6 +30,7 @@ import {
 } from './task-widget/task-widget';
 import { ensureIndicator } from './indicator';
 import { getStartMinimizedMode } from './start-minimized';
+import { onceReadyToShow } from './once-ready-to-show';
 import { getIsMinimizeToTray, getIsQuiting, setIsQuiting } from './shared-state';
 import { createMenuTemplate } from './menu';
 import { loadSimpleStoreAll } from './simple-store';
@@ -534,7 +535,7 @@ export const createWindow = async ({
   }
 
   // show gracefully
-  mainWin.once('ready-to-show', () => {
+  const showFirstTime = (): void => {
     if (isStartMinimized) {
       const mode = getStartMinimizedMode({ hasTray: !!ensureIndicator(), isMac: IS_MAC });
       log('Start minimized: main window', mode === 'hide' ? 'stays hidden' : 'minimized');
@@ -579,7 +580,13 @@ export const createWindow = async ({
         mainWin.webContents.focus();
       }
     }, 60);
-  });
+  };
+  onceReadyToShow(
+    mainWin,
+    showFirstTime,
+    // Electron stores the platform it has picked in this switch
+    app.commandLine.getSwitchValue('ozone-platform') === 'wayland',
+  );
 
   initWinEventListeners(app);
 
