@@ -114,12 +114,14 @@ type RepeatCfgModel = (
 const FALL_BEHIND_HINTS: Record<FallBehindChoice, string> = {
   KEEP: T.F.TASK_REPEAT.F.FALL_BEHIND_KEEP_HINT,
   LATEST: T.F.TASK_REPEAT.F.FALL_BEHIND_LATEST_HINT,
+  REMOVE: T.F.TASK_REPEAT.F.FALL_BEHIND_REMOVE_HINT,
   WAIT: T.F.TASK_REPEAT.F.FALL_BEHIND_WAIT_HINT,
 };
 
 const FALL_BEHIND_SUMMARY: Record<FallBehindChoice, string> = {
   KEEP: T.F.TASK_REPEAT.D_EDIT.RULE_KEEPS_EVERY_COPY,
   LATEST: T.F.TASK_REPEAT.D_EDIT.RULE_ONLY_LATEST,
+  REMOVE: T.F.TASK_REPEAT.D_EDIT.RULE_REMOVE_OVERDUE,
   WAIT: T.F.TASK_REPEAT.D_EDIT.RULE_WAITS,
 };
 
@@ -608,12 +610,14 @@ export class DialogEditTaskRepeatCfgComponent {
     const isStale =
       emitted.waitForCompletion !== current.waitForCompletion ||
       emitted.skipOverdue !== current.skipOverdue ||
+      emitted.removeOverdueCopies !== current.removeOverdueCopies ||
       (!isBehaviourForm && emitted.fallBehind !== current.fallBehind);
     const model: RepeatCfgModel = isStale
       ? {
           ...emitted,
           waitForCompletion: current.waitForCompletion,
           skipOverdue: current.skipOverdue,
+          removeOverdueCopies: current.removeOverdueCopies,
           fallBehind: isBehaviourForm ? emitted.fallBehind : current.fallBehind,
         }
       : emitted;
@@ -624,7 +628,17 @@ export class DialogEditTaskRepeatCfgComponent {
     );
     if (synced.fallBehind && synced.fallBehind !== this._fallBehindSnapshot) {
       this._isFallBehindTouched = true;
-      synced = { ...synced, ...fromFallBehindChoice(synced.fallBehind) };
+      const fields = fromFallBehindChoice(synced.fallBehind);
+      // Keep legacy configs free of a redundant false field.
+      if (!fields.removeOverdueCopies && current.removeOverdueCopies === undefined) {
+        synced = {
+          ...synced,
+          waitForCompletion: fields.waitForCompletion,
+          skipOverdue: fields.skipOverdue,
+        };
+      } else {
+        synced = { ...synced, ...fields };
+      }
     } else if (
       !this._isFallBehindTouched &&
       !this.isEdit() &&

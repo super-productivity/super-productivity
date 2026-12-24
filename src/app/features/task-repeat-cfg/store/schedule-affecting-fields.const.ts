@@ -50,6 +50,7 @@ const SCHEDULE_AFFECTING_BY_FIELD: Record<keyof TaskRepeatCfgCopy, boolean> = {
   subTaskTemplates: false,
   deletedInstanceDates: false,
   skipOverdue: false,
+  removeOverdueCopies: false,
 };
 
 export const SCHEDULE_AFFECTING_FIELDS = (

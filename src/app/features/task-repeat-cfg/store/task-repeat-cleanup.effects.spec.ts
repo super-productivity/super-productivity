@@ -413,6 +413,44 @@ describe('TaskRepeatCleanupEffects', () => {
         ...overrides,
       }) as TaskRepeatCfg;
 
+    it('expires only untouched past copies without waiting for a successor', fakeAsync(() => {
+      const cases = [
+        { id: 'missed' },
+        { id: 'edited', notes: 'Keep this' },
+        { id: 'tracked', timeSpent: 1000 },
+        { id: 'completed', isDone: true },
+        { id: 'today', dueDay: getDbDateStr(todayMs) },
+        { id: 'latest' },
+        { id: 'paused' },
+      ];
+      repeatCfgs$.next(
+        cases.map(({ id }) =>
+          skipOverdueCfg(id, '', {
+            title: 'Water plants',
+            removeOverdueCopies: id !== 'latest',
+            isPaused: id === 'paused',
+          }),
+        ),
+      );
+      repeatableTasks$.next(
+        cases.map((item) =>
+          wrapWithSubTasks({
+            ...DEFAULT_TASK,
+            title: 'Water plants',
+            projectId: 'p1',
+            repeatCfgId: item.id,
+            created: yesterdayMs,
+            dueDay: getDbDateStr(yesterdayMs),
+            ...item,
+          }),
+        ),
+      );
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+      expect(getDispatchedDeleteIds()).toEqual(['missed']);
+      sub.unsubscribe();
+    }));
+
     it("deletes yesterday's EMPTY overdue instance once today's instance exists", fakeAsync(() => {
       repeatCfgs$.next([skipOverdueCfg('cfg-so', '', { title: 'Water plants' })]);
       const yesterdayInstance: Task = {

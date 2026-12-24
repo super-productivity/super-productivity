@@ -26,7 +26,10 @@ import { TaskTimeSyncService } from '../../tasks/task-time-sync.service';
 import { getTaskPriority } from '../../tasks/task-priority.const';
 import { selectConfigFeatureState } from '../../config/store/global-config.reducer';
 import { TimeTrackingConfig } from '../../config/global-config.model';
-import { getRepeatableTaskIdDay } from '../get-repeatable-task-id.util';
+import {
+  getRepeatableTaskIdDay,
+  getRepeatInstanceDay,
+} from '../get-repeatable-task-id.util';
 
 const _sameStringSet = (a: readonly string[], b: readonly string[]): boolean => {
   if (a.length !== b.length) {
@@ -179,12 +182,11 @@ export class TaskRepeatCleanupEffects {
    * After initial sync + date change, detect and remove stale duplicate
    * repeatable task instances created by the sync duplication bug.
    *
-   * Only acts when multiple active instances exist for the same repeatCfgId.
+   * Normally acts only when multiple instances exist for the same repeatCfgId.
    * Keeps the newest instance and removes older ones that have no progress
    * (not done, no time spent, no subtask progress).
    *
-   * A single overdue instance is never touched — this avoids false positives
-   * where a user simply didn't finish yesterday's recurring task.
+   * Only removeOverdueCopies opts into checking even a lone overdue copy.
    *
    * Scope of grouping depends on the repeat config:
    * - Default configs: only SAME-DAY duplicates are collapsed (the sync bug).
@@ -259,22 +261,28 @@ export class TaskRepeatCleanupEffects {
 
               const deleteTasks: TaskWithSubTasks[] = [];
               for (const [, tasks] of tasksByKey) {
-                // Only act when the key has more than one instance — a single
-                // (possibly overdue) instance is always kept.
-                if (tasks.length <= 1) {
-                  continue;
-                }
-
                 const cfg = cfgById.get(tasks[0].repeatCfgId as string);
                 const isSkipOverdueGroup = !!cfg?.skipOverdue;
+                const removeOverdue = !!(cfg?.skipOverdue && cfg.removeOverdueCopies);
+                if (removeOverdue) {
+                  if (
+                    cfg?.isPaused ||
+                    cfg?.waitForCompletion ||
+                    cfg?.repeatFromCompletionDate
+                  ) {
+                    continue;
+                  }
+                } else if (tasks.length <= 1) {
+                  continue;
+                }
 
                 // Sort by raw creation timestamp descending — true newest first.
                 // (Same-day strings are tied, so sorting by ms picks an
                 // unambiguous survivor.)
                 tasks.sort((a, b) => b.created - a.created);
 
-                // Keep the newest, consider deleting older ones
-                for (let i = 1; i < tasks.length; i++) {
+                // Opt-in expiry checks even the newest copy against the same guards.
+                for (let i = removeOverdue ? 0 : 1; i < tasks.length; i++) {
                   const task = tasks[i];
                   if (task.isDone) {
                     continue;
@@ -306,6 +314,17 @@ export class TaskRepeatCleanupEffects {
                     const dueStr = task.dueWithTime
                       ? getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)
                       : (task.dueDay ?? null);
+                    if (
+                      removeOverdue &&
+                      (task.issueId ||
+                        task.subTasks.some(
+                          (st) => st.issueId || st.dueDay || st.dueWithTime || st.priority,
+                        ) ||
+                        !cfg ||
+                        getRepeatInstanceDay(task, cfg.id) !== dueStr)
+                    ) {
+                      continue;
+                    }
                     if (!dueStr || dueStr >= todayStr) {
                       continue;
                     }
