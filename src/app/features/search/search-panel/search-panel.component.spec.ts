@@ -2,6 +2,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { signal, WritableSignal } from '@angular/core';
 import { Router } from '@angular/router';
 import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
 import { DialogViewArchivedTaskComponent } from '../../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
@@ -16,6 +17,12 @@ import { TagService } from '../../tag/tag.service';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
+import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
+import { selectRepeatCfgIdsWithUndoneInstance } from '../../tasks/store/task.selectors';
+import { selectActiveTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { DEFAULT_TASK_REPEAT_CFG } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { DialogEditTaskRepeatCfgComponent } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { Task } from '../../tasks/task.model';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
@@ -112,6 +119,20 @@ describe('SearchPanelComponent', () => {
       imports: [SearchPanelComponent],
       providers: [
         provideTranslateService(),
+        provideMockStore({
+          selectors: [
+            { selector: selectActiveTaskRepeatCfgs, value: [] },
+            { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
+            { selector: selectTodayStr, value: '2026-12-10' },
+          ],
+        }),
+        {
+          provide: DateTimeFormatService,
+          useValue: {
+            currentLocale: (): string => 'en-US',
+            textLocale: (): string => 'en-US',
+          },
+        },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: matDialog },
         { provide: Router, useValue: router },
@@ -216,6 +237,33 @@ describe('SearchPanelComponent', () => {
     fixture.detectChanges();
     tick();
     expect(itemRows()[0].breadcrumb).toBe('Work › My Project');
+  }));
+
+  it('finds a recurring task between two copies and opens its settings', fakeAsync(() => {
+    const repeatCfg = {
+      ...DEFAULT_TASK_REPEAT_CFG,
+      id: 'cfg',
+      title: 'Tax return',
+      tagIds: ['tag-1'],
+    };
+    const store = TestBed.inject(MockStore);
+    store.overrideSelector(selectActiveTaskRepeatCfgs, [repeatCfg]);
+    allTasks$.next([
+      createTask({ id: 'done', title: 'Tax return', isDone: true, repeatCfgId: 'cfg' }),
+    ]);
+    create();
+    type('tax');
+    expect(ids()).toEqual(['cfg']);
+    expect(doneToggle()).toEqual(jasmine.objectContaining({ count: 1 }));
+
+    component.onKeydown(key('Enter'));
+    tick();
+    expect(dialogRef.close).toHaveBeenCalledWith(true);
+    expect(matDialog.open).toHaveBeenCalledWith(
+      DialogEditTaskRepeatCfgComponent,
+      jasmine.objectContaining({ data: { repeatCfg } }),
+    );
+    expect(navigateToTask.navigate).not.toHaveBeenCalled();
   }));
 
   it('names the archived project of a found task and note, but does not list it', fakeAsync(() => {
