@@ -664,6 +664,22 @@ describe('ScheduleWeekDragService', () => {
       expect(time.getHours()).toBe(23);
     });
 
+    it('measures rows by the day, not by the rows a block adds past midnight', () => {
+      setGridHeight(DAY_HEIGHT_PX);
+      // a block reaching past midnight makes the grid 60px taller
+      const pastMidnight = document.createElement('div');
+      const firstRowPastMidnight = DAY_HEIGHT_PX + 1;
+      pastMidnight.style.cssText = `grid-row: ${firstRowPastMidnight}; height: 60px`;
+      grid.append(pastMidnight);
+      const col = createCol(DAY);
+
+      // 12px per hour: 12:00
+      dragThrough(() => [col], [{ x: 50, y: 144 }])();
+
+      const time = getScheduledTime();
+      expect([time.getHours(), time.getMinutes()]).toEqual([12, 0]);
+    });
+
     it('starts a five-minute block in the last row of the day, not at midnight', () => {
       // 9px rows, scrolled to the end of the day at the bottom of the window
       const heightPx = 9 * DAY_HEIGHT_PX;

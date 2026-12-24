@@ -481,10 +481,7 @@ export class ScheduleWeekDragService {
     }
     // The day ends with the grid's last row: a block reaching past midnight
     // adds rows below it, which no column covers.
-    const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
-    const gridTop = gridContainer.getBoundingClientRect().top;
-    const dayHeight = rowHeight * 24 * FH;
-    const dayBottom = Number.isFinite(dayHeight) ? gridTop + dayHeight : Infinity;
+    const dayBottom = getDayRect(gridContainer).bottom;
     const bottom = Math.min(dayBottom, getVisibleScrollAreaBottom(gridContainer)) - 1;
     return pointer.y > bottom ? { x: pointer.x, y: bottom } : pointer;
   }
@@ -745,9 +742,11 @@ export class ScheduleWeekDragService {
     pointerY: number,
     gridRect: DOMRect,
   ): number | null {
-    const relativeY = pointerY - gridRect.top;
+    const gridContainer = this._gridContainer();
+    const dayRect = gridContainer ? getDayRect(gridContainer) : gridRect;
+    const relativeY = pointerY - dayRect.top;
     const totalRows = 24 * FH;
-    const rowHeight = gridRect.height / totalRows;
+    const rowHeight = dayRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
 
     // A block keeps the point it was grabbed at under the cursor; anything
@@ -771,8 +770,8 @@ export class ScheduleWeekDragService {
     // not where the cursor is. This ensures the time badge and drop time match the visual.
     const offsetRows = row - 1;
     const offsetY = offsetRows * rowHeight;
-    const adjustedY = gridRect.top + offsetY;
-    return calculateTimeFromYPosition(adjustedY, gridRect, targetDay);
+    const adjustedY = dayRect.top + offsetY;
+    return calculateTimeFromYPosition(adjustedY, dayRect, targetDay);
   }
 
   // Calculate preview height based on task duration so users can see
@@ -860,7 +859,7 @@ export class ScheduleWeekDragService {
     if (!gridContainer) {
       return null;
     }
-    const gridRect = gridContainer.getBoundingClientRect();
+    const gridRect = getDayRect(gridContainer);
 
     // Apply the same offset adjustment as in _createDragPreview to ensure
     // the drop time matches where the preview was visually positioned.
@@ -1123,4 +1122,19 @@ const getDragPreviewHours = (event: ScheduleEvent): number => {
   }
 
   return getDraggedEventHours(event);
+};
+
+/**
+ * The part of a schedule grid that shows the day. A block reaching past
+ * midnight adds rows below it, and measuring the whole grid would stretch
+ * every row by them: the block would then move back up, the grid shrink,
+ * and the two take turns on every scroll.
+ */
+const getDayRect = (gridContainer: HTMLElement): DOMRect => {
+  const rect = gridContainer.getBoundingClientRect();
+  const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
+  const dayHeight = rowHeight * 24 * FH;
+  return Number.isFinite(dayHeight)
+    ? new DOMRect(rect.x, rect.y, rect.width, dayHeight)
+    : rect;
 };
