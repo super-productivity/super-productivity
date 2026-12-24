@@ -45,7 +45,9 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
 
   const PROVIDER_ID = 'ip-cal-1';
 
-  const buildProvider = (): IssueProviderCalendar =>
+  const buildProvider = (
+    overrides: Partial<IssueProviderCalendar> = {},
+  ): IssueProviderCalendar =>
     ({
       id: PROVIDER_ID,
       issueProviderKey: 'ICAL',
@@ -58,6 +60,7 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
       isDisabledForWebApp: false,
       filterIncludeRegex: null,
       filterExcludeRegex: null,
+      ...overrides,
     }) as unknown as IssueProviderCalendar;
 
   const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -216,6 +219,31 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
         issueDataReduced: jasmine.objectContaining({ id: 'cal-evt-1' }),
         isForceDefaultProject: true,
         // Automatic auto-import must not inherit the active context's tag (#8673).
+        isAutoImport: true,
+      }),
+    );
+  }));
+
+  it('routes auto-import through the configured calendar provider', fakeAsync(() => {
+    const eventStart = new Date('2026-05-20T12:00:00Z').getTime();
+    const event = buildEvent('priority-event', { start: eventStart });
+    const provider = buildProvider({ defaultTaskPriority: 3 });
+    TestBed.inject(MockStore).overrideSelector(selectCalendarProviders, [provider]);
+    TestBed.inject(MockStore).refreshState();
+    requestEvents$Spy.and.returnValue(of([event]));
+    spyOn(TestBed.inject(DateService), 'isToday').and.callFake(
+      (start: number) => start === eventStart,
+    );
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    flush();
+
+    expect(addTaskFromIssueSpy).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        issueProviderKey: 'ICAL',
+        issueProviderId: provider.id,
+        issueDataReduced: event,
         isAutoImport: true,
       }),
     );

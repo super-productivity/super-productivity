@@ -389,6 +389,21 @@ describe('IssueService', () => {
   });
 
   describe('addTaskFromIssue - ICAL task already exists', () => {
+    it('keeps the priority of an already imported task', async () => {
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo({
+        task: createMockTask({ priority: 1 }),
+        subTasks: null,
+        isFromArchive: false,
+      });
+      await service.addTaskFromIssue({
+        issueDataReduced: createMockCalendarEvent(),
+        issueProviderId: 'calendar-provider-1',
+        issueProviderKey: 'ICAL',
+      });
+      expect(taskServiceSpy.add).not.toHaveBeenCalled();
+      expect(taskServiceSpy.update).not.toHaveBeenCalled();
+    });
+
     it('should NOT move existing ICAL task to current context when task already exists', async () => {
       const existingTask = createMockTask();
       const calendarEvent = createMockCalendarEvent();
@@ -672,6 +687,110 @@ describe('IssueService', () => {
       const taskData = addCall.args[2] as Partial<Task>;
       expect(taskData.tagIds).toEqual(['default-tag', 'remote-tag']);
       expect(taskData.issueLastSyncedValues).toEqual({ labels: ['bug'] });
+    });
+
+    it('applies each provider default priority to new tasks', async () => {
+      setupForNewTask();
+      issueProviderServiceSpy.getCfgOnce$.and.callFake((id: string) =>
+        of({
+          defaultProjectId: 'proj-1',
+          defaultTaskPriority: id === 'high-provider' ? 3 : 1,
+        } as any),
+      );
+
+      for (const [id, priority] of [
+        ['high-provider', 3],
+        ['low-provider', 1],
+      ] as const) {
+        await service.addTaskFromIssue({
+          issueDataReduced: { id, title: 'Test Jira Issue' } as any,
+          issueProviderId: id,
+          issueProviderKey: 'JIRA',
+        });
+        expect(
+          (taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>).priority,
+        ).toBe(priority);
+      }
+    });
+
+    it('applies the shared default independently to each calendar', async () => {
+      setupForNewTask();
+      (service.ISSUE_SERVICE_MAP['ICAL'] as any).getAddTaskData = () => ({
+        title: 'Calendar Event',
+      });
+      issueProviderServiceSpy.getCfgOnce$.and.callFake((id: string) =>
+        of({
+          defaultProjectId: 'proj-1',
+          defaultTaskPriority: id === 'work-calendar' ? 3 : 1,
+        } as any),
+      );
+
+      for (const [id, priority] of [
+        ['work-calendar', 3],
+        ['personal-calendar', 1],
+      ] as const) {
+        await service.addTaskFromIssue({
+          issueDataReduced: createMockCalendarEvent({ id }),
+          issueProviderId: id,
+          issueProviderKey: 'ICAL',
+        });
+        expect(
+          (taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>).priority,
+        ).toBe(priority);
+      }
+    });
+
+    it('applies the calendar default when auto-import creates a task', async () => {
+      setupForNewTask();
+      (service.ISSUE_SERVICE_MAP['ICAL'] as any).getAddTaskData = () => ({
+        title: 'Calendar Event',
+      });
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(
+        of({ defaultProjectId: 'proj-1', defaultTaskPriority: 3 } as any),
+      );
+
+      await service.addTaskFromIssue({
+        issueDataReduced: createMockCalendarEvent({ id: 'auto-import-event' }),
+        issueProviderId: 'calendar-provider-1',
+        issueProviderKey: 'ICAL',
+        isForceDefaultProject: true,
+        isAutoImport: true,
+      });
+
+      expect(
+        (taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>).priority,
+      ).toBe(3);
+    });
+
+    it('leaves priority unset without a configured default', async () => {
+      setupForNewTask();
+      await service.addTaskFromIssue({
+        issueDataReduced: jiraIssue as any,
+        issueProviderId: 'jira-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+      expect(
+        (taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>).priority,
+      ).toBeUndefined();
+    });
+
+    it('keeps a priority supplied by the provider over its configured default', async () => {
+      setupForNewTask();
+      (service.ISSUE_SERVICE_MAP['JIRA'] as any).getAddTaskData = () => ({
+        title: 'Test Jira Issue',
+        priority: 1,
+      });
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(
+        of({ defaultProjectId: 'proj-1', defaultTaskPriority: 3 } as any),
+      );
+      await service.addTaskFromIssue({
+        issueDataReduced: jiraIssue as any,
+        issueProviderId: 'jira-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+      expect(
+        (taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>).priority,
+      ).toBe(1);
     });
 
     it('should set defaultNote when provider adapter does not set notes', async () => {

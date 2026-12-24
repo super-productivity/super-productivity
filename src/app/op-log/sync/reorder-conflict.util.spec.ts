@@ -268,6 +268,7 @@ const PROVIDER_BASE_FIELDS: Required<IssueProviderPluginType> = {
   pollingMode: 'always',
   defaultTagIds: ['tag1'],
   defaultNote: 'changed',
+  defaultTaskPriority: 3,
   pluginId: 'changed-plugin',
   pluginConfig: { changed: true },
 };
