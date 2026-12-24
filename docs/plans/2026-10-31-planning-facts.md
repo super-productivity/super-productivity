@@ -1,10 +1,14 @@
 # Planning facts: evaluation
 
-> **Status: Proposed** (evaluation only, nothing built)
+> **Status: Recommended fix shipped** (verified 2026-12-15 against
+> `63f778da81`). The #10894 parent double-counting fix shipped in #10923 and
+> #11374; estimate accuracy and postponed-task counters remain dropped as
+> recommended. Optional follow-ups (today clock awareness, outside-work-hours
+> timed items, unestimated-task count) remain unbuilt.
 >
-> **Owner / tracking:** Unassigned. Related open issues: #10894, #9515, #9418, #4405, #8433, #6523.
+> **Owner / tracking:** Unassigned. Related open issues: #9515, #9418, #4405, #8433, #6523.
 >
-> **Last verified against the code:** 2026-10-31 (`5a6d557`)
+> **Last verified against the code:** 2026-12-15 (`63f778da81`)
 >
 > **Removal condition:** delete once the recommended fix ships or is declined in an issue.
 

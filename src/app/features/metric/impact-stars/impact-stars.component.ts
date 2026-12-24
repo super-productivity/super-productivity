@@ -37,7 +37,6 @@ export class ImpactStarsComponent implements ControlValueAccessor {
 
   /** ARIA labels */
   @Input() ariaLabel = 'Impact rating';
-  @Input() zeroLabel = 'No impact';
   @Input() lowLabel = 'Low impact';
   @Input() highLabel = 'High impact';
 
@@ -105,10 +104,10 @@ export class ImpactStarsComponent implements ControlValueAccessor {
     return this.value() >= idx;
   }
   starLabel(idx: number): string {
-    // e.g., "1 star (low impact)" … "4 stars (high impact)"
-    if (idx === 1) return `star (${this.lowLabel})`;
-    if (idx === this.maxStars) return `stars (${this.highLabel})`;
-    return 'stars';
+    // e.g., "1 (Low impact)" … "4 (High impact)"
+    if (idx === 1) return `${idx} (${this.lowLabel})`;
+    if (idx === this.maxStars) return `${idx} (${this.highLabel})`;
+    return `${idx}`;
   }
   track = (_: number, v: number): number => v;
 

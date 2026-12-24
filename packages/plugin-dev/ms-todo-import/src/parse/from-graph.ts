@@ -12,6 +12,13 @@ interface RawChecklistItem {
   id?: string;
   displayName?: string;
   isChecked?: boolean;
+  createdDateTime?: string;
+  checkedDateTime?: string;
+}
+
+/** Microsoft Graph `taskFileAttachment` (fields used). */
+export interface RawAttachment {
+  name?: string;
 }
 
 /** Microsoft Graph `todoTask` (fields used). */
@@ -20,19 +27,25 @@ export interface RawTask {
   title?: string;
   status?: string;
   importance?: string;
+  createdDateTime?: string;
   body?: { content?: string; contentType?: string } | null;
   dueDateTime?: { dateTime?: string; timeZone?: string } | null;
+  completedDateTime?: { dateTime?: string; timeZone?: string } | null;
   recurrence?: RawRecurrence | null;
   categories?: string[];
   checklistItems?: RawChecklistItem[];
   isReminderOn?: boolean;
   reminderDateTime?: { dateTime?: string; timeZone?: string } | null;
   hasAttachments?: boolean;
+  /** loaded separately, only for tasks with attachments */
+  attachments?: RawAttachment[];
 }
 
 export interface RawGraphData {
   lists: RawList[];
   tasksByListId: Record<string, RawTask[]>;
+  /** delta was refused: the lists come from the plain endpoint, which can stop early */
+  isMaybeMissingLists?: boolean;
 }
 
 // Everything below lands in synced state that every client must replay —
@@ -141,6 +154,49 @@ export const parseReminder = (
   return ts;
 };
 
+/**
+ * When a completed task was completed, as a timestamp. Graph returns UTC
+ * unless asked otherwise; any other zone is not converted (see reminders).
+ * A midnight value is a bare day, as with due days: it is that local day,
+ * not UTC midnight, which west of UTC falls on the evening before.
+ */
+export const parseDoneOn = (raw: RawTask): number | null => {
+  const done = raw.completedDateTime;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(
+    asStr(done?.dateTime),
+  );
+  if (
+    asStr(done?.timeZone).toUpperCase() !== 'UTC' ||
+    !match ||
+    !isValidDayStr(`${match[1]}-${match[2]}-${match[3]}`)
+  ) {
+    return null;
+  }
+  const [, y, mo, d, h, mi, s = '00'] = match;
+  if (h === '00' && mi === '00' && s === '00') {
+    return new Date(+y, +mo - 1, +d).getTime();
+  }
+  const ts = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`);
+  return Number.isNaN(ts) ? null : ts;
+};
+
+/**
+ * A Graph DateTimeOffset (`2020-08-18T19:18:42.4565657Z`) as a timestamp.
+ * Parsed by hand: `Date.parse` only reliably reads three fraction digits.
+ */
+export const parseOffsetDateTime = (value: unknown): number | null => {
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?(Z|[+-]\d{2}:\d{2})$/.exec(
+      asStr(value),
+    );
+  if (!match || !isValidDayStr(match[1])) {
+    return null;
+  }
+  const [, day, h, m, s = '00', ms = '0', zone] = match;
+  const ts = Date.parse(`${day}T${h}:${m}:${s}.${ms.padEnd(3, '0')}${zone}`);
+  return Number.isNaN(ts) ? null : ts;
+};
+
 /** To Do notes are usually plain text; HTML bodies are reduced to their text. */
 const bodyToText = (body: RawTask['body']): string => {
   const content = asStr(body?.content);
@@ -151,6 +207,12 @@ const bodyToText = (body: RawTask['body']): string => {
   const doc = new DOMParser().parseFromString(withBreaks, 'text/html');
   return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
 };
+
+/** `{ [key]: ts }`, or nothing when there is no timestamp */
+const optionalTs = <K extends string>(
+  key: K,
+  ts: number | null,
+): Partial<Record<K, number>> => (ts ? ({ [key]: ts } as Record<K, number>) : {});
 
 const parseList = (raw: RawList, strings: ParseStrings): MsTodoList => {
   const title = clamp(
@@ -188,11 +250,18 @@ const parseRepeat = (
 };
 
 const parseTask = (
-  raw: RawTask,
+  rawTask: RawTask,
   listId: string,
   strings: ParseStrings,
   now: number,
 ): MsTodoTask => {
+  const isCompleted = rawTask.status === 'completed';
+  // a completed task neither reminds nor repeats: To Do already created the
+  // next open copy of a repeating task when this one was completed
+  const raw: RawTask = isCompleted
+    ? { ...rawTask, recurrence: null, isReminderOn: false }
+    : rawTask;
+  const doneOn = isCompleted ? parseDoneOn(raw) : null;
   const title = clamp(asStr(raw.title).trim() || strings.untitledTask, MAX_TITLE_LEN);
   const dueDay = parseDueDay(raw.dueDateTime);
   const description = bodyToText(raw.body);
@@ -213,7 +282,9 @@ const parseTask = (
     parentExtId: null,
     title: title.value,
     notes: notes.value,
-    isDone: false,
+    isDone: isCompleted,
+    ...(doneOn ? { doneOn } : {}),
+    ...optionalTs('createdOn', parseOffsetDateTime(raw.createdDateTime)),
     categories: categories.map((c) => c.value),
     isImportant: raw.importance === 'high',
     dueDay,
@@ -222,6 +293,13 @@ const parseTask = (
     hasReminder: !!raw.isReminderOn,
     remindAt: parseReminder(raw, dueDay, now),
     hasAttachments: !!raw.hasAttachments,
+    ...(raw.attachments
+      ? {
+          attachmentNames: raw.attachments
+            .map((a) => clamp(asStr(a.name).trim(), MAX_TITLE_LEN).value)
+            .filter(Boolean),
+        }
+      : {}),
     ...(truncated ? { truncatedFieldCount: truncated } : {}),
   };
 };
@@ -242,6 +320,11 @@ const parseStep = (
     title: title.value,
     notes: '',
     isDone: !!raw.isChecked,
+    ...optionalTs(
+      'doneOn',
+      raw.isChecked ? parseOffsetDateTime(raw.checkedDateTime) : null,
+    ),
+    ...optionalTs('createdOn', parseOffsetDateTime(raw.createdDateTime)),
     categories: [],
     isImportant: false,
     dueDay: null,
@@ -257,7 +340,8 @@ const parseStep = (
 /**
  * Graph payload → normalized model. Pure; safe to unit-test with fixtures.
  *
- * - completed tasks are skipped (the request filters them too),
+ * - completed tasks are skipped (the request filters them too), unless
+ *   `isIncludeCompleted`: then they are kept as done tasks,
  * - steps become sub-tasks right after their task; checked steps stay done,
  * - lists without open tasks are kept, so the preview can show them as empty,
  * - reminders count as future relative to `now`.
@@ -266,12 +350,13 @@ export const parseGraphData = (
   raw: RawGraphData,
   strings: ParseStrings = DEFAULT_PARSE_STRINGS,
   now: number = Date.now(),
+  isIncludeCompleted = false,
 ): MsTodoImportModel => {
   const projects = raw.lists.filter((l) => asStr(l.id)).map((l) => parseList(l, strings));
   const tasks: MsTodoTask[] = [];
   for (const project of projects) {
     for (const rawTask of raw.tasksByListId[project.extId] ?? []) {
-      if (!asStr(rawTask.id) || rawTask.status === 'completed') {
+      if (!asStr(rawTask.id) || (rawTask.status === 'completed' && !isIncludeCompleted)) {
         continue;
       }
       const task = parseTask(rawTask, project.extId, strings, now);
@@ -283,5 +368,10 @@ export const parseGraphData = (
       }
     }
   }
-  return { projects, tasks };
+  return {
+    projects,
+    tasks,
+    ...(isIncludeCompleted ? { isIncludeCompleted } : {}),
+    ...(raw.isMaybeMissingLists ? { isMaybeMissingLists: true } : {}),
+  };
 };

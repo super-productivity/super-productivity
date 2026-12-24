@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Subject, Subscription } from 'rxjs';
-import { IS_NATIVE_PLATFORM } from '../../util/is-native-platform';
+import { IS_IOS_NATIVE, IS_NATIVE_PLATFORM } from '../../util/is-native-platform';
 import { IS_ELECTRON } from '../../app.constants';
 import { SyncLog } from '../../core/log';
 import { PluginOAuthService } from '../../plugins/oauth/plugin-oauth.service';
@@ -162,6 +162,13 @@ export class OAuthCallbackHandlerService implements OnDestroy {
   }
 
   private _handlePluginOAuthCallback(url: string): void {
+    if (IS_IOS_NATIVE) {
+      // iOS shows the sign-in page in a sheet over the app and leaves it open;
+      // Android closes its custom tab when the redirect brings the app back.
+      import('@capacitor/browser')
+        .then(({ Browser }) => Browser.close())
+        .catch((e) => SyncLog.warn('Closing the browser failed', { name: e?.name }));
+    }
     try {
       const urlObj = new URL(url);
       const code = urlObj.searchParams.get('code');

@@ -6,6 +6,7 @@ import type {
   PluginHttp,
   PluginIssue,
   PluginSearchResult,
+  PluginWorkSession,
 } from '@super-productivity/plugin-api';
 
 declare const PluginAPI: {
@@ -52,7 +53,10 @@ interface GoogleCalendarConfig {
   syncRangeWeeks?: string;
   showDeclinedEvents?: boolean;
   isAutoTimeBlock?: boolean;
+  isAutoTimeBlockAllDay?: boolean;
   timeBlockCalendarId?: string;
+  isLogWorkSessions?: boolean;
+  workSessionCalendarId?: string;
   // Legacy field — migrated at runtime
   calendarId?: string;
 }
@@ -187,6 +191,10 @@ const taskIdToGcalEventId = (taskId: string): string =>
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 
+/** One ID per session, so a task tracked several times gets several events. */
+const workSessionToGcalEventId = (taskId: string, start: number): string =>
+  taskIdToGcalEventId(`session-${taskId}-${start}`);
+
 const isHttpStatus = (err: unknown, status: number): boolean =>
   typeof err === 'object' &&
   err !== null &&
@@ -242,17 +250,71 @@ const withRateLimitRetry = async <T>(fn: () => Promise<T>): Promise<T> => {
   }
 };
 
+const getTimeBlockSummary = (eventData: { title: string; isDone: boolean }): string =>
+  eventData.isDone ? `[DONE] ${eventData.title}` : eventData.title;
+
+/**
+ * Create or update the one event that mirrors a task, timed or all-day. Both kinds
+ * share the task's event id, so changing between them replaces the event.
+ */
+const writeTimeBlockEvent = async (
+  http: PluginHttp,
+  cfg: GoogleCalendarConfig,
+  taskId: string,
+  event: {
+    summary: string;
+    start: Record<string, string>;
+    end: Record<string, string>;
+    insertBody?: Record<string, unknown>;
+    patchBody: Record<string, unknown>;
+  },
+): Promise<void> => {
+  const calendarId = getTimeBlockCalendarId(cfg);
+  const gcalEventId = taskIdToGcalEventId(taskId);
+  const { summary, start, end, insertBody, patchBody } = event;
+  const patch = (): Promise<unknown> =>
+    http.patch(eventUrl(calendarId, gcalEventId), { summary, ...patchBody });
+
+  // Patch first: the event already exists on every sync after the first,
+  // so this is a single idempotent write. Inserting first would always get
+  // a 409 "duplicate" and then patch anyway — two writes per sync. Each
+  // call is retried independently so a throttled write isn't amplified.
+  try {
+    await withRateLimitRetry(patch);
+  } catch (err: unknown) {
+    if (!isHttpStatus(err, 404)) throw err;
+    // Event doesn't exist yet — create it. A concurrent upsert for the
+    // same task can win the race (409 duplicate); the event then exists,
+    // so fall back to patching it.
+    try {
+      await withRateLimitRetry(() =>
+        http.post(eventUrl(calendarId), {
+          id: gcalEventId,
+          summary,
+          start,
+          end,
+          ...insertBody,
+          extendedProperties: { private: { spTaskId: taskId } },
+        }),
+      );
+    } catch (insertErr: unknown) {
+      if (!isHttpStatus(insertErr, 409)) throw insertErr;
+      await withRateLimitRetry(patch);
+    }
+  }
+};
+
 const isDeclined = (event: GoogleCalendarEvent): boolean =>
   event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false;
 
 /**
- * True for events SuperProductivity itself wrote as auto-time-block mirrors of a
- * local task (tagged with `extendedProperties.private.spTaskId` in
- * `timeBlock.upsertEvent`). When a read calendar overlaps the time-block
- * calendar, these mirror events get fetched back and would render in the
- * schedule/agenda right next to the very task that created them — a duplicate
- * (#8171). The local task is the source of truth, so the mirror is excluded from
- * all read paths (schedule/agenda and search-to-add).
+ * True for events SuperProductivity itself wrote: auto-time-block mirrors of a
+ * local task and logged work sessions (both tagged with
+ * `extendedProperties.private.spTaskId` in `timeBlock`). When a read calendar
+ * overlaps the time-block calendar, these mirror events get fetched back and would
+ * render in the schedule/agenda right next to the very task that created them — a
+ * duplicate (#8171). The local task is the source of truth, so they are excluded
+ * from all read paths (schedule/agenda and search-to-add).
  */
 const isSpManagedEvent = (event: GoogleCalendarEvent): boolean =>
   typeof event.extendedProperties?.private?.spTaskId === 'string';
@@ -265,7 +327,7 @@ const fetchEventsForCalendar = async (
   http: PluginHttp,
   calendarId: string,
   cfg: GoogleCalendarConfig,
-  opts?: { query?: string; maxResults?: string },
+  opts?: { query?: string },
 ): Promise<PluginSearchResult[]> => {
   const syncRangeWeeks = parseInt(cfg.syncRangeWeeks || '', 10) || 2;
   const now = new Date();
@@ -293,7 +355,8 @@ const fetchEventsForCalendar = async (
       timeMax,
       singleEvents: 'true',
       orderBy: 'startTime',
-      maxResults: opts?.maxResults ?? '50',
+      // Our own events count toward the limit; they are only filtered out below.
+      maxResults: '250',
     },
   });
 
@@ -356,7 +419,7 @@ export const _resetCalendarColorsCache = (): void => {
 const fetchEvents = async (
   http: PluginHttp,
   cfg: GoogleCalendarConfig,
-  opts?: { query?: string; maxResults?: string; withColors?: boolean },
+  opts?: { query?: string; withColors?: boolean },
 ): Promise<PluginSearchResult[]> => {
   const calendarIds = getReadCalendarIds(cfg);
   const [results, colors] = await Promise.all([
@@ -470,6 +533,32 @@ PluginAPI.registerIssueProvider({
       options: [{ label: 'Primary', value: 'primary' }],
       loadOptions: loadWritableCalendars,
     },
+    {
+      key: 'isAutoTimeBlockAllDay',
+      type: 'checkbox' as const,
+      label: 'Also add tasks planned for a day',
+      description:
+        'Tasks planned for a day without a time get an all-day event in the same calendar. These events do not mark you as busy.',
+      showIf: 'isAutoTimeBlock',
+    },
+    {
+      key: 'isLogWorkSessions',
+      type: 'checkbox' as const,
+      label: 'Add tracked time to calendar',
+      description:
+        'When you stop tracking time on a task or switch tasks, add an event with the actual start and end time. Sessions under a minute are skipped. Only the device that tracked the time adds the event.',
+    },
+    {
+      key: 'workSessionCalendarId',
+      type: 'select' as const,
+      label: 'Tracked time calendar',
+      description:
+        'Which calendar to add tracked time to. Tip: create a separate calendar in Google Calendar for this, so you can hide it there.',
+      required: true,
+      showIf: 'isLogWorkSessions',
+      options: [{ label: 'Primary', value: 'primary' }],
+      loadOptions: loadWritableCalendars,
+    },
   ],
 
   async getHeaders(config: Record<string, unknown>): Promise<Record<string, string>> {
@@ -545,10 +634,7 @@ PluginAPI.registerIssueProvider({
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<PluginSearchResult[]> {
-    return fetchEvents(http, migrateConfig(config), {
-      maxResults: '100',
-      withColors: true,
-    });
+    return fetchEvents(http, migrateConfig(config), { withColors: true });
   },
 
   issueDisplay: [
@@ -768,43 +854,65 @@ PluginAPI.registerIssueProvider({
       http: PluginHttp,
     ): Promise<void> {
       const cfg = migrateConfig(config);
-      const calendarId = getTimeBlockCalendarId(cfg);
-      const gcalEventId = taskIdToGcalEventId(taskId);
-      const summary = eventData.isDone ? `[DONE] ${eventData.title}` : eventData.title;
-      const body = {
-        id: gcalEventId,
-        summary,
-        start: { dateTime: toUTCISO(eventData.dueWithTime) },
-        end: { dateTime: toUTCISO(eventData.dueWithTime + eventData.durationMs) },
-        extendedProperties: { private: { spTaskId: taskId } },
-      };
+      const start = { dateTime: toUTCISO(eventData.dueWithTime) };
+      const end = { dateTime: toUTCISO(eventData.dueWithTime + eventData.durationMs) };
+      // With all-day blocks on, this event may have been one before (or been
+      // deleted and planned again), so undo what upsertAllDayEvent set. Without
+      // them, leave a status or free/busy choice made in Google Calendar alone.
+      const resetAllDay = cfg.isAutoTimeBlockAllDay
+        ? { transparency: 'opaque', status: 'confirmed' }
+        : {};
+      await writeTimeBlockEvent(http, cfg, taskId, {
+        summary: getTimeBlockSummary(eventData),
+        start,
+        end,
+        patchBody: {
+          ...resetAllDay,
+          // PATCH merges, and Google rejects a start with both date and dateTime.
+          start: { ...start, date: null },
+          end: { ...end, date: null },
+        },
+      });
+    },
 
-      const patchBody = {
-        summary: body.summary,
-        start: body.start,
-        end: body.end,
+    async upsertAllDayEvent(
+      taskId: string,
+      eventData: {
+        title: string;
+        dueDay: string;
+        isDone: boolean;
+      },
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const startDate = new Date(eventData.dueDay + 'T00:00:00');
+      const start = { date: eventData.dueDay };
+      // Google's end date is exclusive.
+      const end = {
+        date: formatYMD(
+          new Date(
+            startDate.getFullYear(),
+            startDate.getMonth(),
+            startDate.getDate() + 1,
+          ),
+        ),
       };
-      const patch = (): Promise<unknown> =>
-        http.patch(eventUrl(calendarId, gcalEventId), patchBody);
-
-      // Patch first: the event already exists on every sync after the first,
-      // so this is a single idempotent write. Inserting first would always get
-      // a 409 "duplicate" and then patch anyway — two writes per sync. Each
-      // call is retried independently so a throttled write isn't amplified.
-      try {
-        await withRateLimitRetry(patch);
-      } catch (err: unknown) {
-        if (!isHttpStatus(err, 404)) throw err;
-        // Event doesn't exist yet — create it. A concurrent upsert for the
-        // same task can win the race (409 duplicate); the event then exists,
-        // so fall back to patching it.
-        try {
-          await withRateLimitRetry(() => http.post(eventUrl(calendarId), body));
-        } catch (insertErr: unknown) {
-          if (!isHttpStatus(insertErr, 409)) throw insertErr;
-          await withRateLimitRetry(patch);
-        }
-      }
+      // Free, so one planned task doesn't mark the whole day as busy.
+      const transparency = 'transparent';
+      await writeTimeBlockEvent(http, migrateConfig(config), taskId, {
+        summary: getTimeBlockSummary(eventData),
+        start,
+        end,
+        insertBody: { transparency },
+        patchBody: {
+          transparency,
+          // Google keeps a deleted event under its id, so planning the task again
+          // has to restore it.
+          status: 'confirmed',
+          start: { ...start, dateTime: null },
+          end: { ...end, dateTime: null },
+        },
+      });
     },
 
     async deleteEvent(
@@ -819,9 +927,45 @@ PluginAPI.registerIssueProvider({
         try {
           await http.delete(eventUrl(calendarId, gcalEventId));
         } catch (err: unknown) {
-          if (!isHttpStatus(err, 404)) throw err;
+          // 410: the event was already deleted.
+          if (!isHttpStatus(err, 404) && !isHttpStatus(err, 410)) throw err;
         }
       });
+    },
+
+    async logWorkSession(
+      session: PluginWorkSession,
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const calendarId = (config as GoogleCalendarConfig).workSessionCalendarId;
+      // No fallback to the default calendar: every session becomes an event, which
+      // would clutter the user's main calendar without them having chosen it.
+      if (!calendarId) {
+        throw new Error(
+          'No calendar configured for tracked time. Please select a calendar in the Google Calendar settings.',
+        );
+      }
+      const id = workSessionToGcalEventId(session.taskId, session.start);
+      const event = {
+        summary: session.title,
+        start: { dateTime: toUTCISO(session.start) },
+        end: { dateTime: toUTCISO(session.end) },
+      };
+      try {
+        await withRateLimitRetry(() =>
+          http.post(eventUrl(calendarId), {
+            ...event,
+            id,
+            extendedProperties: { private: { spTaskId: session.taskId } },
+          }),
+        );
+      } catch (err: unknown) {
+        if (!isHttpStatus(err, 409)) throw err;
+        // An earlier attempt already added this session. Patch instead of ignoring
+        // it: the host may have replaced a partial copy with the full session.
+        await withRateLimitRetry(() => http.patch(eventUrl(calendarId, id), event));
+      }
     },
   },
 

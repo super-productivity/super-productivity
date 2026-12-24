@@ -132,3 +132,18 @@ export const stageDay = async (page: Page): Promise<void> => {
   await page.clock.runFor(SESSION_MS);
   await page.waitForTimeout(500);
 };
+
+/** In-app navigation: a reload would drop the in-memory tracked time. */
+export const openHistory = async (page: Page): Promise<void> => {
+  await page.evaluate(() => (location.hash = '#/tag/TODAY/history'));
+  const week = page.locator('history .week').first();
+  await week.waitFor();
+  // Yesterday has the fullest day of the demo week.
+  await week
+    .locator('.day-toggle')
+    .filter({ hasText: /^\s*Tue\b/ })
+    .click();
+  await page.waitForTimeout(600);
+  await week.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(300);
+};

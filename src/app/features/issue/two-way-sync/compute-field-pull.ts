@@ -110,7 +110,8 @@ export const hasRemoteFieldChange = (
  * `issueValues` (a fresh remote item) only fields whose remote value still
  * equals the baseline count; a field changed on both sides is the remote's
  * (it is pulled instead). The stored baseline is the queue, so this survives
- * restarts without an outbox.
+ * restarts without an outbox. Fields pushed for direct edits only never count:
+ * a date that differs from its baseline may be one the app moved itself.
  */
 export const computePendingLocalChanges = (
   task: Task,
@@ -128,7 +129,7 @@ export const computePendingLocalChanges = (
   // (e.g. a time, before a day-only plan that maps onto the same field).
   const decidedIssueFields = new Set<string>();
   for (const mapping of fieldMappings) {
-    if (decidedIssueFields.has(mapping.issueField)) {
+    if (mapping.isDirectEditPush || decidedIssueFields.has(mapping.issueField)) {
       continue;
     }
     const direction = syncConfig[mapping.taskField] ?? mapping.defaultDirection;

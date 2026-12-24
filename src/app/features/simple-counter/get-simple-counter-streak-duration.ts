@@ -50,6 +50,12 @@ export const getSimpleCounterStreakDuration = (
   simpleCounter: SimpleCounterCopy,
   startOfNextDayDiffMs: number = 0,
 ): number => {
+  // `isTrackStreaks: false` syncs, but the streak settings can outlive the
+  // toggle when an undefined clear is dropped on the wire (#12445).
+  if (simpleCounter.isTrackStreaks === false) {
+    return 0;
+  }
+
   const countOnDay = simpleCounter.countOnDay || {};
   const today = new Date(Date.now() - startOfNextDayDiffMs);
 

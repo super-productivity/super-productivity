@@ -1051,6 +1051,26 @@ describe('BoardPanelComponent - drop()', () => {
     expect(dispatchedTagIds()).toEqual([]);
   });
 
+  it('leaves the card where it was when the system takes the touch over', async () => {
+    const task = mkTask({ id: 'a' });
+    await setup([task, mkTask({ id: 'b' })]);
+    const panelCfg = { ...DEFAULT_PANEL_CFG, id: 'p' };
+    fixture.componentRef.setInput('panelCfg', panelCfg);
+    fixture.detectChanges();
+    const ev = mkDropEvent({
+      panelCfg,
+      task,
+      previousContainerId: 'same',
+      containerId: 'same',
+      currentIndex: 1,
+    });
+
+    await component.drop({ ...ev, event: new Event('touchcancel') });
+    expect(dispatchSpy).not.toHaveBeenCalled();
+    await component.drop({ ...ev, event: new Event('touchend') });
+    expect(dispatchSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('reorders selected rows in this panel using one order action', async () => {
     await setup(['a', 'b', 'c', 'd'].map((id) => mkTask({ id })));
     fixture.componentRef.setInput('panelCfg', { ...DEFAULT_PANEL_CFG, id: 'p' });
@@ -2058,6 +2078,26 @@ describe('BoardPanelComponent - drop()', () => {
       expect(scheduleForSpy).toHaveBeenCalledOnceWith(
         { date: dateStrToUtcDate('2026-09-13'), time: null, remindOption: null },
         tasks,
+        true,
+      );
+    });
+
+    it('marks the date an "unscheduled" panel clears as not picked by the user', async () => {
+      await setup([mkTask({ id: 'a', dueDay: '2026-09-15' })]);
+      fixture.componentRef.setInput('panelCfg', {
+        ...DEFAULT_PANEL_CFG,
+        id: 'p',
+        scheduledState: 3,
+      });
+      fixture.detectChanges();
+
+      expect(await component.moveTasks(['a'])).toBeTrue();
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.unscheduleTask({
+          id: 'a',
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
     });
 
@@ -2121,7 +2161,7 @@ describe('BoardPanelComponent - drop()', () => {
         time: null,
         remindOption: null,
       };
-      expect(scheduleForSpy.calls.allArgs()).toEqual([[today, [tasks[1]]]]);
+      expect(scheduleForSpy.calls.allArgs()).toEqual([[today, [tasks[1]], true]]);
     });
 
     it('prefills the panel day and tags as chips, and tells when a change hides the task', async () => {
@@ -2184,6 +2224,7 @@ describe('BoardPanelComponent - drop()', () => {
           taskId: 'a',
           deadlineDay: '2026-09-13',
           isSkipSnack: true,
+          isIndirectDateChange: true,
         }),
       );
       // New tasks get the priority on creation.
@@ -2218,7 +2259,11 @@ describe('BoardPanelComponent - drop()', () => {
         }),
       );
       expect(dispatchSpy).toHaveBeenCalledWith(
-        TaskSharedActions.removeDeadline({ taskId: 'a', isSkipSnack: true }),
+        TaskSharedActions.removeDeadline({
+          taskId: 'a',
+          isSkipSnack: true,
+          isIndirectDateChange: true,
+        }),
       );
     });
 

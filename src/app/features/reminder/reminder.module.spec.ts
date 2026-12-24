@@ -472,6 +472,8 @@ describe('ReminderModule iOS notification actions', () => {
         remindAt: 3_601_000,
         dueWithTime: 123,
         isMoveToBacklog: false,
+        // issue sync must not push the snoozed time as the planned date
+        isIndirectDateChange: true,
       }),
     );
   });
@@ -520,6 +522,7 @@ describe('ReminderModule iOS notification actions', () => {
         deadlineRemindAt: 9_000,
         // A snooze leaves the deadline as is, so no "Deadline set" snack.
         isSkipSnack: true,
+        isIndirectDateChange: true,
       }),
     );
   });

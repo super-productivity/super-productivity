@@ -1,5 +1,6 @@
-import { type Dialog, type Locator } from '@playwright/test';
+import { type Dialog, type Locator, type Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/supersync.fixture';
+import { allowDevErrorsInCurrentTest } from '../../utils/runtime-errors';
 import {
   closeClient,
   createSimulatedClient,
@@ -100,6 +101,39 @@ const forceOverwriteFromSettings = async (
   await client.page.keyboard.press('Escape');
 };
 
+/**
+ * Uploads (on the next sync) a task referencing a tag that does not exist. A
+ * client that receives it repairs its state and uploads that as a REPAIR
+ * snapshot, which, unlike Free up space, is stored on top of the history.
+ */
+const addGhostTagReference = async (page: Page, title: string): Promise<void> => {
+  const taskId = await page
+    .locator('task', { hasText: title })
+    .first()
+    .getAttribute('data-task-id');
+  expect(taskId).toBeTruthy();
+  // The dangling tag reference is the corruption under test; the validator
+  // reports it through devError().
+  allowDevErrorsInCurrentTest(/tagId from task not existing/);
+  await page.evaluate((id) => {
+    const helpers = (
+      window as unknown as {
+        __e2eTestHelpers: {
+          store: { dispatch: (action: unknown) => void };
+          flushPendingWrites: () => Promise<void>;
+        };
+      }
+    ).__e2eTestHelpers;
+    helpers.store.dispatch({
+      type: '[Task Shared] updateTask',
+      task: { id, changes: { tagIds: ['ghost-tag-quota'] } },
+      isIgnoreShortSyntax: true,
+      meta: { isPersistent: true, entityType: 'TASK', entityId: id, opType: 'UPD' },
+    });
+    return helpers.flushPendingWrites();
+  }, taskId!);
+};
+
 test.describe('@supersync Storage quota recovery', () => {
   test('Free up space from the storage-full notice frees the account', async ({
     browser,
@@ -190,6 +224,96 @@ test.describe('@supersync Storage quota recovery', () => {
       await clientA.sync.syncAndWait();
       await clientB.sync.syncAndWait();
       await waitForTask(clientB.page, afterName);
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (clientB) await closeClient(clientB);
+    }
+  });
+
+  // Reported 2026-12-18 on v20.3.2: a device repaired its state while the
+  // account was full. The server refused the REPAIR, the sync still ended
+  // "in sync", and Free up space failed because the stuck REPAIR was sent
+  // ahead of the replacement and refused again.
+  test('Free up space works while a REPAIR is stuck on the full account', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240000);
+    let clientA: SimulatedE2EClient | null = null;
+    let clientB: SimulatedE2EClient | null = null;
+
+    try {
+      const user = await createTestUser(testRunId);
+      const syncConfig = getSuperSyncConfig(user);
+
+      clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+      await clientA.sync.setupSuperSync(syncConfig);
+
+      // Baseline: the account holds exactly one snapshot of this device.
+      const shortName = `Keep-${testRunId}`;
+      await clientA.workView.addTask(shortName);
+      await waitForTask(clientA.page, shortName);
+      await clientA.sync.syncAndWait();
+      await forceOverwriteFromSettings(clientA, user.token);
+      await clientA.sync.syncAndWait();
+      const snapshotOnlyBytes = (await getServerStatus(user.token)).storageUsedBytes;
+
+      // History that outgrows the live data.
+      let currentName = shortName;
+      for (let i = 0; i < 20; i++) {
+        const longName = `Hist-${i}-${testRunId}-${'x'.repeat(600)}`;
+        await renameTask(clientA, currentName, longName);
+        currentName = longName;
+      }
+      await renameTask(clientA, currentName, shortName);
+      await clientA.sync.syncAndWait();
+
+      // B uploads the op that makes A repair its state on its next sync.
+      clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      await clientB.sync.setupSuperSync(syncConfig);
+      await clientB.sync.syncAndWait();
+      await waitForTask(clientB.page, shortName);
+      await addGhostTagReference(clientB.page, shortName);
+      await clientB.sync.syncAndWait();
+
+      // Fill the account: over the limit now, while one snapshot still fits.
+      const full = await getServerStatus(user.token);
+      expect(full.storageUsedBytes).toBeGreaterThan(snapshotOnlyBytes + 8192);
+      const quotaBytes = Math.floor((snapshotOnlyBytes + full.storageUsedBytes) / 2);
+      await setTestUserStorageQuota(user.userId, quotaBytes);
+
+      // A repairs what it downloads; the real quota gate refuses the REPAIR.
+      await clientA.sync.triggerSync().catch(() => undefined);
+      const storageFullNotice = clientA.page.locator('snack-custom', {
+        hasText: 'Sync storage is full',
+      });
+      await expect(storageFullNotice).toBeVisible({ timeout: 30000 });
+      expect((await getServerStatus(user.token)).latestSeq).toBe(full.latestSeq);
+      // Nothing from this device reaches the server, so it is not in sync.
+      await expect(clientA.sync.syncErrorIcon).toBeVisible({ timeout: 30000 });
+
+      // The replacement goes through although the REPAIR queued before it
+      // still does not fit.
+      await forceOverwriteWith(
+        clientA,
+        user.token,
+        storageFullNotice.getByRole('button', { name: 'Free up space' }),
+      );
+      await clientA.sync.syncAndWait();
+      expect((await getServerStatus(user.token)).storageUsedBytes).toBeLessThanOrEqual(
+        quotaBytes,
+      );
+      await expect(clientA.sync.syncErrorIcon).not.toBeVisible();
+
+      // Ordinary uploads are accepted again and reach the other device.
+      const afterName = `After-${testRunId}`;
+      await clientA.workView.addTask(afterName);
+      await waitForTask(clientA.page, afterName);
+      await clientA.sync.syncAndWait();
+      await clientB.sync.syncAndWait();
+      await waitForTask(clientB.page, afterName);
+      await waitForTask(clientB.page, shortName);
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);

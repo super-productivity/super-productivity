@@ -8,6 +8,7 @@ import {
   successfulPolls,
   waitForPollAfter,
 } from '../../utils/plainspace-fake';
+import { waitForMenuSettled } from '../../utils/waits';
 
 // Phase 2 of the multi-user collaboration plan
 // (docs/plans/2026-10-21-multi-user-collaboration.md): hand a task to someone
@@ -33,10 +34,19 @@ const setUp = async (page: Page, projectPage: ProjectPage): Promise<FakePlainspa
 const openContextMenu = async (page: Page, title: string): Promise<void> => {
   await taskRow(page, title).locator('task-title').first().click({ button: 'right' });
   await expect(page.locator('.mat-mdc-menu-panel').first()).toBeVisible();
+  await waitForMenuSettled(page);
 };
 
 const menuItem = (page: Page, name: string): ReturnType<Page['locator']> =>
   page.getByRole('menuitem', { name });
+
+/** Picks an entry of the open context menu's "Assign to…" submenu. */
+const assignTo = async (page: Page, name: string): Promise<void> => {
+  await menuItem(page, 'Assign to…').click();
+  await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
+  await waitForMenuSettled(page);
+  await menuItem(page, name).click();
+};
 
 const snack = (page: Page, text: string): ReturnType<Page['locator']> =>
   page.locator('mat-snack-bar-container', { hasText: text });
@@ -153,8 +163,7 @@ test.describe('Plainspace handoff (#8648)', () => {
     await planForToday(page);
 
     await openContextMenu(page, 'Buy tent');
-    await menuItem(page, 'Assign to…').click();
-    await menuItem(page, 'Bob').click();
+    await assignTo(page, 'Bob');
 
     await expect(snack(page, 'Assigned to Bob in Plainspace.')).toBeVisible();
     expect(server.patches).toEqual([
@@ -175,8 +184,7 @@ test.describe('Plainspace handoff (#8648)', () => {
     await planForToday(page);
 
     await openContextMenu(page, 'Buy tent');
-    await menuItem(page, 'Assign to…').click();
-    await menuItem(page, 'Make available to claim').click();
+    await assignTo(page, 'Make available to claim');
 
     await expect(
       snack(page, 'Task is now available to claim in Plainspace.'),
@@ -204,8 +212,7 @@ test.describe('Plainspace handoff (#8648)', () => {
     // Handed off before that poll: the rename is pushed first, then the
     // assignee alone, so the Space has the title the task was handed off with.
     await openContextMenu(page, 'Buy a bigger tent');
-    await menuItem(page, 'Assign to…').click();
-    await menuItem(page, 'Bob').click();
+    await assignTo(page, 'Bob');
 
     await expect(snack(page, 'Assigned to Bob in Plainspace.')).toBeVisible();
     expect(server.patches).toEqual([
@@ -229,8 +236,7 @@ test.describe('Plainspace handoff (#8648)', () => {
     server.isPatchServerError = true;
 
     await openContextMenu(page, 'Buy a bigger tent');
-    await menuItem(page, 'Assign to…').click();
-    await menuItem(page, 'Make available to claim').click();
+    await assignTo(page, 'Make available to claim');
 
     await expect(
       snack(page, 'Not handed off: your latest changes to this task'),

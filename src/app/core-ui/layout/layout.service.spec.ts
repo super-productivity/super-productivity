@@ -151,6 +151,28 @@ describe('LayoutService', () => {
       }, 100);
     });
 
+    it('leaves the focus alone when hide is called with null', fakeAsync(() => {
+      const newTaskElement = document.createElement('div');
+      newTaskElement.id = 't-new-task';
+      newTaskElement.tabIndex = 0;
+      mockRenderedTaskElement(newTaskElement);
+      document.body.appendChild(newTaskElement);
+      spyOn(newTaskElement, 'focus');
+      spyOn(mockTaskElement, 'focus');
+
+      try {
+        service.setPendingFocusTaskId('new-task');
+        service.hideAddTaskBar(null);
+        tick(100);
+
+        expect(mockStore.dispatch).toHaveBeenCalledWith(hideAddTaskBar());
+        expect(newTaskElement.focus).not.toHaveBeenCalled();
+        expect(mockTaskElement.focus).not.toHaveBeenCalled();
+      } finally {
+        newTaskElement.remove();
+      }
+    }));
+
     it('should restore focus to task with preventScroll when hiding add task bar without new task id', (done) => {
       // Spy on focus method
       spyOn(mockTaskElement, 'focus');
@@ -478,19 +500,32 @@ describe('LayoutService', () => {
       }, 400);
     });
 
-    it('should invoke onFailure (and not onSuccess) once the retries are exhausted', fakeAsync(() => {
+    it('should drop an older pending reveal when another task is focused directly', fakeAsync(() => {
       const onSuccess = jasmine.createSpy('onSuccess');
-      const onFailure = jasmine.createSpy('onFailure');
+      service.focusTaskInViewWhenReady('late', onSuccess);
+
+      service.focusTaskInViewIfPossible('other');
+      const lateRow = document.createElement('div');
+      lateRow.id = 't-late';
+      lateRow.style.height = '20px';
+      document.body.appendChild(lateRow);
+      tick(5000);
+      lateRow.remove();
+
+      expect(onSuccess).not.toHaveBeenCalled();
+    }));
+
+    it('should stop without calling onSuccess once the retries are exhausted', fakeAsync(() => {
+      const onSuccess = jasmine.createSpy('onSuccess');
 
       // No element with id `t-never-rendered` exists, so the task never becomes
       // focusable. Use a small retry budget so the loop exhausts quickly.
-      service.focusTaskInViewWhenReady('never-rendered', onSuccess, onFailure, 2);
+      service.focusTaskInViewWhenReady('never-rendered', onSuccess, 2);
 
-      // 2 retries * 250ms delay; tick generously to drain every scheduled retry.
-      tick(1000);
+      // 2 retries * 250ms delay; fakeAsync fails the spec if a timer is left over.
+      tick(500);
 
       expect(onSuccess).not.toHaveBeenCalled();
-      expect(onFailure).toHaveBeenCalledTimes(1);
     }));
   });
 

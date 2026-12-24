@@ -5,7 +5,7 @@ import { TaskService } from './task.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { GlobalConfigService } from '../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from './util/remind-option-to-milliseconds';
 
 /**
  * Scheduling a task with a due time and reminder. Thin wrappers around the
@@ -40,6 +40,9 @@ export class TaskSchedulingService {
       remindCfg ??
         this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
         DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
+      false,
+      // an import takes over the time of its issue
+      !!additional.issueId,
     );
     return id;
   }
@@ -49,13 +52,15 @@ export class TaskSchedulingService {
     due: number,
     remindCfg: TaskReminderOptionId,
     isMoveToBacklog: boolean = false,
+    isIndirectDateChange: boolean = false,
   ): void {
     this._store.dispatch(
       TaskSharedActions.scheduleTaskWithTime({
         task,
         dueWithTime: due,
-        remindAt: remindOptionToMilliseconds(due, remindCfg),
+        remindAt: getRemindAtForPickedTime(due, remindCfg),
         isMoveToBacklog,
+        ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
       }),
     );
   }
@@ -75,7 +80,7 @@ export class TaskSchedulingService {
       TaskSharedActions.reScheduleTaskWithTime({
         task,
         dueWithTime: due,
-        remindAt: remindOptionToMilliseconds(due, remindCfg),
+        remindAt: getRemindAtForPickedTime(due, remindCfg),
         isMoveToBacklog,
       }),
     );

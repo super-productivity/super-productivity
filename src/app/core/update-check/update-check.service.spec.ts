@@ -11,6 +11,7 @@ import { BannerService } from '../banner/banner.service';
 import { BannerId, Banner } from '../banner/banner.model';
 import { SnackService } from '../snack/snack.service';
 import { LS } from '../persistence/storage-keys.const';
+import { T } from '../../t.const';
 import { environment } from '../../../environments/environment';
 
 const RELEASES_API_URL =
@@ -194,6 +195,74 @@ describe('UpdateCheckService', () => {
       bannerService.open.calls.reset();
       await checkAndRespond({ tag_name: 'v99.0.0' });
       expect(bannerService.open).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('self-update', () => {
+    let ea: jasmine.SpyObj<{
+      isSelfUpdateSupported: () => Promise<boolean>;
+      downloadUpdate: () => Promise<string | null>;
+      installUpdate: () => Promise<boolean>;
+      openExternalUrl: (url: string) => void;
+    }>;
+    const lastBanner = (): Banner => bannerService.open.calls.mostRecent().args[0];
+    const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+    beforeEach(async () => {
+      ea = jasmine.createSpyObj('ea', [
+        'isSelfUpdateSupported',
+        'downloadUpdate',
+        'installUpdate',
+        'openExternalUrl',
+      ]);
+      ea.isSelfUpdateSupported.and.resolveTo(true);
+      ea.downloadUpdate.and.resolveTo('99.0.0');
+      ea.installUpdate.and.resolveTo(true);
+      (window as unknown as { ea: unknown }).ea = ea;
+      await checkAndRespond({ tag_name: 'v99.0.0' });
+    });
+
+    it('should offer the update next to the download page', () => {
+      expect(lastBanner().action?.label).toBe(T.APP.B_UPDATE_AVAILABLE.UPDATE);
+      expect(lastBanner().action2?.label).toBe(T.APP.B_UPDATE_AVAILABLE.DOWNLOAD);
+      expect(ea.downloadUpdate).not.toHaveBeenCalled();
+    });
+
+    it('should install only after a click on restart', async () => {
+      lastBanner().action?.fn();
+      expect(lastBanner().msg).toBe(T.APP.B_UPDATE_AVAILABLE.DOWNLOADING);
+      await flush();
+      expect(lastBanner().msg).toBe(T.APP.B_UPDATE_AVAILABLE.READY);
+      expect(ea.installUpdate).not.toHaveBeenCalled();
+      lastBanner().action?.fn();
+      expect(ea.installUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('should offer the update again after "Later"', async () => {
+      lastBanner().action?.fn();
+      await flush();
+      lastBanner().action2?.fn();
+      expect(bannerService.dismiss).toHaveBeenCalled();
+      expect(localStorage.getItem(LS.UPDATE_CHECK_DISMISSED_VERSION)).toBeNull();
+    });
+
+    it('should offer the download page when the download or the install fails', async () => {
+      ea.downloadUpdate.and.resolveTo(null);
+      lastBanner().action?.fn();
+      await flush();
+      expect(lastBanner().msg).toBe(T.APP.B_UPDATE_AVAILABLE.FAILED);
+      lastBanner().action?.fn();
+      expect(ea.openExternalUrl).toHaveBeenCalledWith(
+        'https://super-productivity.com/download/',
+      );
+    });
+
+    it('should not start a second download from a check during the first', async () => {
+      ea.downloadUpdate.and.returnValue(new Promise(() => undefined));
+      lastBanner().action?.fn();
+      await checkAndRespond({ tag_name: 'v99.0.0' }, { isUserTriggered: true });
+      expect(lastBanner().msg).toBe(T.APP.B_UPDATE_AVAILABLE.DOWNLOADING);
+      expect(lastBanner().action).toBeUndefined();
     });
   });
 });

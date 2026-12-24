@@ -5,7 +5,8 @@
  *   encryption/web-crypto.ts    — crypto.subtle + @noble glue, base64, constants
  *   encryption/argon2.ts        — Argon2id params, deriveKeyFromPassword, DerivedKey
  *   encryption/legacy.ts        — backward-compat PBKDF2 decryption + warning handler
- *   encryption/session-cache.ts — session-level key caches
+ *   encryption/session-cache.ts — key caches, kept across restarts if the host
+ *                                 registers a store
  *   encryption/transport-shape.ts — dependency-free ciphertext-shape classifier
  *                                   (exported directly via the package barrel)
  *   encryption.ts (this file)   — public API: encrypt/decrypt/encryptBatch/decryptBatch
@@ -32,15 +33,16 @@
  *   - **IV** is freshly random per call (12 bytes from CSPRNG). AES-GCM
  *     confidentiality and integrity depend on IV uniqueness under a given key,
  *     which this guarantees.
- *   - **Salt** is derived once per (process session, password) and reused
- *     across every `encrypt()` / `encryptWithDerivedKey()` / `encryptBatch()`
- *     call in that session. This is intentional: it lets us amortize the
- *     ~500ms-2s Argon2id derivation across many calls via the session cache.
- *     A session-stable salt is safe because the derived key never changes for
- *     the same (salt, password) pair, and AES-GCM security under a fixed key
- *     reduces to IV uniqueness. Two encryptions of the same plaintext within
- *     a session therefore share the salt prefix and differ only in IV +
- *     ciphertext — do not assert otherwise in tests.
+ *   - **Salt** is made once per (device, password) and reused across every
+ *     `encrypt()` / `encryptBatch()` call, also after a restart if the host
+ *     registered a SessionKeyStore (else once per process session). This is
+ *     intentional: every reader pays one ~500ms-2s Argon2id derivation per
+ *     salt, so a new salt per start slows down all other devices (#12730).
+ *     A stable salt is safe because AES-GCM security under a fixed key
+ *     reduces to IV uniqueness; random 96-bit IVs are good for about 2^32
+ *     encryptions per key, far more than one device writes. Two encryptions of
+ *     the same plaintext therefore share the salt prefix and differ only in
+ *     IV + ciphertext — do not assert otherwise in tests.
  *
  * ## Legacy-decrypt diagnostics
  *
@@ -61,14 +63,9 @@ import {
   detectFormat,
   encodeBase64,
   getRandomBytes,
-  hashPasswordForCache,
 } from './encryption/web-crypto';
-import { type DerivedKey, deriveKeyFromPassword } from './encryption/argon2';
-import {
-  getDecryptCache,
-  getOrDeriveEncryptKey,
-  setDecryptCache,
-} from './encryption/session-cache';
+import type { DerivedKey } from './encryption/argon2';
+import { getOrDeriveDecryptKey, getOrDeriveEncryptKey } from './encryption/session-cache';
 import { decryptLegacy } from './encryption/legacy';
 import { type Argon2FailureStage, toDecryptFailure } from './encryption/decrypt-failure';
 import { toSyncLogError } from './sync-logger';
@@ -83,7 +80,9 @@ export type { DerivedKey } from './encryption/argon2';
 export {
   clearSessionKeyCache,
   getSessionKeyCacheStats,
+  setSessionKeyStore,
 } from './encryption/session-cache';
+export type { SessionKeyStore, StoredSessionKeys } from './encryption/session-cache';
 export { isCryptoSubtleAvailable } from './encryption/web-crypto';
 export { setLegacyKdfWarningHandler } from './encryption/legacy';
 export { DecryptFailedError } from './encryption/decrypt-failure';
@@ -137,22 +136,6 @@ export const encrypt = async (data: string, password: string): Promise<string> =
   return encryptWithDerivedKey(data, key);
 };
 
-/** Returns the (cached) Argon2id key for an Argon2id-format ciphertext buffer. */
-const getOrDeriveDecryptKey = async (
-  buffer: ArrayBuffer,
-  password: string,
-): Promise<DerivedKey> => {
-  const salt = new Uint8Array(buffer, 0, SALT_LENGTH);
-  const cacheKey = `${hashPasswordForCache(password)}:${encodeBase64(salt)}`;
-
-  let key = getDecryptCache(cacheKey);
-  if (!key) {
-    key = await deriveKeyFromPassword(password, salt);
-    setDecryptCache(cacheKey, key);
-  }
-  return key;
-};
-
 export const decrypt = async (data: string, password: string): Promise<string> => {
   const buffer = decodeBase64(data);
   const format = detectFormat(buffer);
@@ -166,7 +149,10 @@ export const decrypt = async (data: string, password: string): Promise<string> =
 
   let stage: Argon2FailureStage = 'kdf';
   try {
-    const key = await getOrDeriveDecryptKey(buffer, password);
+    const key = await getOrDeriveDecryptKey(
+      password,
+      new Uint8Array(buffer, 0, SALT_LENGTH),
+    );
     stage = 'aes';
     return await decryptWithDerivedKey(buffer, key);
   } catch (primaryError) {
@@ -225,8 +211,6 @@ export const decryptBatch = async (
     return [];
   }
 
-  const passwordHash = hashPasswordForCache(password);
-
   interface ArgonItem {
     index: number;
     format: 'argon2';
@@ -276,13 +260,7 @@ export const decryptBatch = async (
   // unique salts than the cache can hold.
   const batchKeys = new Map<string, DerivedKey>();
   for (const [saltBase64, salt] of uniqueSalts) {
-    const cacheKey = `${passwordHash}:${saltBase64}`;
-    let key = getDecryptCache(cacheKey);
-    if (!key) {
-      key = await deriveKeyFromPassword(password, salt);
-      setDecryptCache(cacheKey, key);
-    }
-    batchKeys.set(saltBase64, key);
+    batchKeys.set(saltBase64, await getOrDeriveDecryptKey(password, salt));
   }
 
   // Phase 3: decrypt all items in parallel using batch-local keys, reusing
@@ -381,22 +359,14 @@ export const decryptBatchSettled = async (
 
   // Serial derivation into a batch-local map — same OOM and cache-eviction
   // reasoning as decryptBatch Phase 2.
-  const passwordHash = hashPasswordForCache(password);
   const batchKeys = new Map<string, DerivedKey>();
   const saltErrorNames = new Map<string, string>();
   for (const [saltBase64, salt] of uniqueSalts) {
-    const cacheKey = `${passwordHash}:${saltBase64}`;
-    let key = getDecryptCache(cacheKey);
-    if (!key) {
-      try {
-        key = await deriveKeyFromPassword(password, salt);
-        setDecryptCache(cacheKey, key);
-      } catch (e) {
-        saltErrorNames.set(saltBase64, toSyncLogError(e).name);
-        continue;
-      }
+    try {
+      batchKeys.set(saltBase64, await getOrDeriveDecryptKey(password, salt));
+    } catch (e) {
+      saltErrorNames.set(saltBase64, toSyncLogError(e).name);
     }
-    batchKeys.set(saltBase64, key);
   }
 
   await Promise.all([

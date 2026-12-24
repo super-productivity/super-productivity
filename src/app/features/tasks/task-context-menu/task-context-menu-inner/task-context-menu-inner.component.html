@@ -237,9 +237,19 @@
   }
   <mat-divider class="quick-divider"></mat-divider>
 
-  @if (!isTouchActive() && !isAdvancedControls()) {
+  <!-- On touch the row's done box starts tracking instead (task.component
+  isTouchPlayToggle), so a leaf task needs this item to be completed by tap. -->
+  @if (
+    (!isTouchActive() && !isAdvancedControls()) ||
+    (isAdvancedControls() &&
+      isTouchActive() &&
+      isTimeTrackingEnabled() &&
+      !task.isDone &&
+      !task.subTaskIds.length)
+  ) {
     <button
       (click)="toggleTaskDone()"
+      class="e2e-toggle-done-btn"
       mat-menu-item
     >
       <span class="menuItemLeft">
@@ -309,7 +319,8 @@
   }
 
   <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
-  @if (isAdvancedControls() && !task.parentId && !task.isDone && !isInDetailPanel) {
+  <!-- On a subtask, A adds a sibling, so it shows the key that adds under it. -->
+  @if (isAdvancedControls() && canAddSubTask && !task.isDone && !isInDetailPanel) {
     <button
       (click)="addSubTask()"
       mat-menu-item
@@ -318,11 +329,13 @@
         <mat-icon>playlist_add</mat-icon>
         {{ T.F.TASK.CMP.ADD_SUB_TASK | translate }}
       </span>
-      <span class="key-i">{{ kb.taskAddSubTask }}</span>
+      <span class="key-i">{{
+        task.parentId ? kb.taskAddSubTaskUnder : kb.taskAddSubTask
+      }}</span>
     </button>
   }
 
-  @if (!task.subTaskIds.length && !isInDetailPanel) {
+  @if (!hasChildTasks && !isInDetailPanel) {
     <button
       #estimateMenuTrigger="matMenuTrigger"
       [matMenuTriggerFor]="estimateMenu"
@@ -360,6 +373,30 @@
 
   <mat-divider></mat-divider>
 
+  @if (canIndent) {
+    <button
+      (click)="indentTask()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon>format_indent_increase</mat-icon>
+        {{ T.F.TASK.CMP.INDENT | translate }}
+      </span>
+      <span class="key-i">{{ kb.taskIndent }}</span>
+    </button>
+  }
+  @if (isNested) {
+    <button
+      (click)="outdentTask()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon>format_indent_decrease</mat-icon>
+        {{ T.F.TASK.CMP.OUTDENT | translate }}
+      </span>
+      <span class="key-i">{{ kb.taskOutdent }}</span>
+    </button>
+  }
   @if (task.parentId) {
     <button
       (click)="convertToMainTask()"
@@ -683,7 +720,7 @@
           menuTouchFix
         >
           <select-option-row
-            [title]="project.title"
+            [title]="project | projectTitle"
             [icon]="project.icon"
             [defaultIcon]="DEFAULT_PROJECT_ICON"
             [color]="$safeNavigationMigration(project.theme?.primary)"
