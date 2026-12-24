@@ -187,8 +187,40 @@ const truncateToMaxChars = (text, maxChars = MAX_CHARS) => {
     .trimEnd()}…`;
 };
 
+// After toPlainText, a heading is a non-bullet line that starts a block (first
+// line or after a blank line). Only applied to the last line left by a cut.
+const isPlainHeading = (lines, i) =>
+  !lines[i].startsWith('• ') && (i === 0 || lines[i - 1].trim() === '');
+
+// Keeps whole lines while they fit, then drops a heading the cut left bare; a
+// lone over-long first line is hard-cut. Counts UTF-16 units (.length) because
+// that is what Partner Center counts; for App Store Connect it can only cut a
+// little earlier than needed.
+const fitWholeLines = (text, maxChars) => {
+  if (text.length <= maxChars) {
+    return text;
+  }
+  const kept = [];
+  for (const line of text.split('\n')) {
+    if ([...kept, line].join('\n').length > maxChars) {
+      break;
+    }
+    kept.push(line);
+  }
+  while (
+    kept.length &&
+    (kept.at(-1).trim() === '' || isPlainHeading(kept, kept.length - 1))
+  ) {
+    kept.pop();
+  }
+  return kept.join('\n').trim() || truncateToMaxChars(text, maxChars);
+};
+
 const buildAppStoreReleaseNotes = (markdown, onDrop) =>
-  truncateToMaxChars(toPlainText(stripOtherPlatformLines(stripEmoji(markdown), onDrop)));
+  fitWholeLines(
+    toPlainText(stripOtherPlatformLines(stripEmoji(markdown), onDrop)),
+    MAX_CHARS,
+  );
 
 const main = () => {
   const locale = process.argv[3] || 'en-US';
@@ -229,6 +261,7 @@ module.exports = {
   MAX_CHARS,
   OTHER_PLATFORM_PATTERNS,
   buildAppStoreReleaseNotes,
+  fitWholeLines,
   stripEmoji,
   stripOtherPlatformLines,
   toPlainText,
