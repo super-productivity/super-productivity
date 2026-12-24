@@ -107,10 +107,14 @@ export async function pageRoutes(fastify: FastifyInstance) {
         </html>
       `);
       } catch (err) {
+        // Keep the detail in the server log only. Returning err.message to an
+        // unauthenticated caller leaks internals (e.g. a Prisma validation
+        // error names model/field/query shape; a connection error names the DB
+        // host). The 5xx JSON handler already sanitises — this HTML page must too.
         Logger.error(`Verification error: ${errorMessage(err)}`);
-        // Escape the error message to prevent XSS
-        const safeError = escapeHtml(errorMessage(err));
-        return reply.status(400).send(`Verification failed: ${safeError}`);
+        return reply
+          .status(400)
+          .send('Verification failed. The link may be invalid or expired.');
       }
     },
   );

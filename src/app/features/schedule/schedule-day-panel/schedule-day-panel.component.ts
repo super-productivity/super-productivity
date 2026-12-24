@@ -150,7 +150,7 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   private _lastKnownTopY: number | null = null;
 
   todayDateStr = toSignal(this._globalTrackingIntervalService.todayDateStr$, {
-    initialValue: this._dateService.todayStr(Date.now()),
+    initialValue: this._dateService.todayStr(),
   });
 
   // null = follow (logical) today. A picked day that today has caught up with

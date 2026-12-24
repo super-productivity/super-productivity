@@ -38,6 +38,12 @@ describe('NestedTaskService', () => {
   };
   const rowIn = (container: HTMLElement, id: string): HTMLElement =>
     container.querySelector<HTMLElement>('#t-' + id)!;
+  const useEntities = (changed: Record<string, Task>): void => {
+    const all = { ...entities, ...changed };
+    store.overrideSelector(selectTaskEntities, all);
+    store.overrideSelector(selectNestIndex, createNestIndexBuilder<Task>()(all));
+    store.refreshState();
+  };
 
   beforeEach(() => {
     list = document.createElement('task-list');
@@ -137,16 +143,11 @@ describe('NestedTaskService', () => {
     );
   });
 
-  it('refuses a subtask under a flattened chain, where its link would not show', () => {
-    // Nested on two devices at once: G under M, M under X. G shows flat.
-    const chain = {
-      ...entities,
-      M: task({ id: 'M', parentId: 'R', nestedUnderId: 'X' }),
-    };
-    store.overrideSelector(selectTaskEntities, chain);
-    store.overrideSelector(selectNestIndex, createNestIndexBuilder<Task>()(chain));
-    store.refreshState();
+  it('refuses a subtask under a task in a chain, which shows in a group itself', () => {
+    // Nested on two devices at once: G under M, M under X. Both show under X.
+    useEntities({ M: task({ id: 'M', parentId: 'R', nestedUnderId: 'X' }) });
 
+    expect(service.childrenById()['X'].map((t) => t.id)).toEqual(['M', 'G']);
     expect(service.checkCanAddUnder('G')).toBe(false);
     expect(service.checkCanAddUnder('X')).toBe(true);
   });
@@ -203,6 +204,21 @@ describe('NestedTaskService', () => {
         }),
       ],
     ]);
+  });
+
+  it('replaces an old link that leads to the group of the drop through a chain', () => {
+    // D was nested under G, then became a main task. The drop made it a subtask again.
+    useEntities({
+      R: task({ id: 'R', subTaskIds: ['M', 'X', 'G', 'D'] }),
+      D: task({ id: 'D', parentId: 'R', nestedUnderId: 'G' }),
+    });
+
+    service.setNestTarget('D', 'M');
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      TaskSharedActions.updateTask({
+        task: { id: 'D', changes: { nestedUnderId: 'M' } },
+      }),
+    );
   });
 
   it('clears the inert link of a task dropped flat, so it cannot count again', () => {

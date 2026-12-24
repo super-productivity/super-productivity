@@ -116,6 +116,15 @@ class ShareUploaderInstrumentedTest {
     }
 
     @Test
+    fun aProxyPageWithASuccessStatusKeepsTheShare() {
+        val id = addUploadingShare()
+        server.enqueue(MockResponse().setBody("<html><body>Please sign in</body></html>"))
+
+        assertEquals(ShareUploader.Outcome.RETRY, ShareUploader.attempt(context, id))
+        assertTrue(inbox.beginUpload(id) is CaptureInbox.UploadStart.Ready)
+    }
+
+    @Test
     fun aDroppedConnectionIsRetried() {
         val id = addUploadingShare()
         // OkHttp may retry a failed connection once by itself.

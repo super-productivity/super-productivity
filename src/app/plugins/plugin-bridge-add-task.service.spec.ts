@@ -120,7 +120,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
         },
         {
           provide: TaskArchiveService,
-          useValue: jasmine.createSpyObj('TaskArchiveService', ['getAll']),
+          useValue: jasmine.createSpyObj('TaskArchiveService', ['getAll', 'hasTask']),
         },
         {
           provide: TranslateService,
@@ -251,6 +251,48 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     const ignoredAction = ignoredCall.args[0] as unknown as ReturnType<typeof addSubTask>;
     expect(defaultAction.isIgnoreShortSyntax).toBeFalse();
     expect(ignoredAction.isIgnoreShortSyntax).toBeTrue();
+  });
+
+  it('leaves the id to the app when none is given', async () => {
+    const { service, taskService } = setup(true);
+
+    await service.addTask({ title: 'main' });
+
+    // An `id: undefined` key would overwrite the generated id.
+    expect('id' in (taskService.add.calls.mostRecent().args[2] ?? {})).toBeFalse();
+  });
+
+  // Devices creating the same task may show different projects (#8729).
+  it('does not take the project of a task with a given id from the open view', async () => {
+    const { service, taskService } = setup(true);
+
+    await service.addTask({ id: 'fixed-1', title: 'main' });
+    await service.addTask({ title: 'main' });
+
+    const [withId, withoutId] = taskService.add.calls.all();
+    expect(withId.args[2]?.projectId).toBe('INBOX_PROJECT');
+    expect(withoutId.args[2]?.projectId).toBeUndefined();
+  });
+
+  it('creates nothing when an archived task has the given id', async () => {
+    const { service, store, taskService } = setup(true);
+    (
+      TestBed.inject(TaskArchiveService) as jasmine.SpyObj<TaskArchiveService>
+    ).hasTask.and.resolveTo(true);
+
+    expect(await service.addTask({ id: 'archived', title: 'again' })).toBe('archived');
+
+    expect(taskService.add).not.toHaveBeenCalled();
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('creates nothing when a task with the given id exists', async () => {
+    const { service, store, taskService } = setup(true);
+
+    expect(await service.addTask({ id: 'parent-1', title: 'again' })).toBe('parent-1');
+
+    expect(taskService.add).not.toHaveBeenCalled();
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 
   // PluginCreateTaskData advertises dueDay, and TaskService.addSubTaskTo (used by
@@ -391,6 +433,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
       keyof PluginCreateTaskData,
       'forwarded' | 'title' | 'structural' | 'parentInherited'
     > = {
+      id: 'forwarded',
       title: 'title',
       notes: 'forwarded',
       timeEstimate: 'forwarded',
@@ -406,6 +449,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     };
 
     const ALL_FIELDS: PluginCreateTaskData = {
+      id: 'fixed-id',
       title: 'every field',
       notes: 'some notes',
       timeEstimate: 1234,

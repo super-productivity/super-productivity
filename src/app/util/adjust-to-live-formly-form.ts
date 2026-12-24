@@ -1,5 +1,6 @@
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { stringToMs } from '../ui/duration/string-to-ms.pipe';
+import { isImeKeyEvent } from './is-ime-key-event';
 
 export const adjustToLiveFormlyForm = (
   items: FormlyFieldConfig[],
@@ -45,6 +46,7 @@ export const adjustToLiveFormlyForm = (
         templateOptions: {
           ...item.templateOptions,
           keydown: (field: FormlyFieldConfig, event: KeyboardEvent) => {
+            if (isImeKeyEvent(event)) return;
             const target = event.target as HTMLInputElement | HTMLTextAreaElement | null;
             if (event.key === 'Enter' && target?.tagName !== 'TEXTAREA') {
               event.preventDefault();

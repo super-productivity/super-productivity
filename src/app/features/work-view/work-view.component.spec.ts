@@ -8,12 +8,14 @@ import {
 import {
   Component,
   ElementRef,
-  inject,
+  Input,
   NO_ERRORS_SCHEMA,
+  OnInit,
   signal,
   WritableSignal,
 } from '@angular/core';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
+import { MatMenu } from '@angular/material/menu';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -67,14 +69,20 @@ import { ScheduledDateGroupPipe } from '../../ui/pipes/scheduled-date-group.pipe
 import { provideEmptyNestedTaskService } from '../tasks/nested-task.test-helper';
 import { NestedTaskService } from '../tasks/nested-task.service';
 
-/** `listmodelid` of every task-list created while rendering the real template. */
-const createdTaskListIds: (string | null)[] = [];
+/** `listModelId` of every task-list with rows created while rendering the real template. */
+const createdTaskListIds: string[] = [];
 
 @Component({ selector: 'task-list', template: '' })
-class TaskListStubComponent {
-  constructor() {
-    // recorded on creation: projected content is created even when never rendered
-    createdTaskListIds.push(inject(ElementRef).nativeElement.getAttribute('listmodelid'));
+class TaskListStubComponent implements OnInit {
+  @Input({ required: true }) listModelId!: string;
+  @Input({ required: true }) tasks!: TaskWithSubTasks[];
+
+  ngOnInit(): void {
+    // On creation: projected content is created even when never rendered. The
+    // drop target in the header of a collapsed section has no rows to build.
+    if (this.tasks.length) {
+      createdTaskListIds.push(this.listModelId);
+    }
   }
 }
 
@@ -245,7 +253,8 @@ const configureWorkViewTestBed = (
         provide: GlobalConfigService,
         useValue: {
           appFeatures: signal({ isFinishDayEnabled: false }),
-          cfg: () => ({}),
+          cfg: () => ({ keyboard: { addNewTask: 'Shift+A' } }),
+          localization: () => undefined,
         },
       },
       {
@@ -267,6 +276,7 @@ const configureWorkViewTestBed = (
             MsToStringPipe,
             ScheduledDateGroupPipe,
             CollapsibleComponent,
+            MatMenu,
             TaskListStubComponent,
             AddSubtaskInputComponent,
           ],
@@ -1661,74 +1671,212 @@ describe('WorkViewComponent', () => {
     });
   });
 
-  describe('isDoneListBuilt', () => {
-    const setup = async (isDoneHidden: boolean): Promise<WorkViewComponent> => {
-      // set both ways: the persistence effect of a previous spec's fixture can
-      // still write the key while it is torn down
-      if (isDoneHidden) {
-        localStorage.setItem(LS.DONE_TASKS_HIDDEN, 'true');
-      } else {
-        localStorage.removeItem(LS.DONE_TASKS_HIDDEN);
-      }
-      configureWorkViewTestBed();
-      store = TestBed.inject(MockStore);
-      overrideDefaultSelectors(store);
+  // Projected content is created even while its collapsible is closed, so without
+  // a gate a collapsed panel still builds (and keeps checking) a row per task.
+  describe('task lists of collapsed panels', () => {
+    let fixture: ComponentFixture<WorkViewComponent>;
 
-      await TestBed.compileComponents();
-      const fixture = TestBed.createComponent(WorkViewComponent);
-      fixture.componentRef.setInput('undoneTasks', []);
-      fixture.componentRef.setInput('doneTasks', []);
-      fixture.componentRef.setInput('backlogTasks', []);
-      fixture.detectChanges();
-      return fixture.componentInstance;
-    };
+    // Set both ways: the persistence effect of a previous spec's fixture can
+    // still write a key while it is torn down.
+    const setHiddenPanels = (...hidden: LS[]): void =>
+      [
+        LS.DONE_TASKS_HIDDEN,
+        LS.OVERDUE_TASKS_HIDDEN,
+        LS.LATER_TODAY_TASKS_HIDDEN,
+      ].forEach((key) =>
+        hidden.includes(key)
+          ? localStorage.setItem(key, 'true')
+          : localStorage.removeItem(key),
+      );
 
-    afterEach(() => {
-      localStorage.removeItem(LS.DONE_TASKS_HIDDEN);
-    });
-
-    it('builds the done list right away when it starts expanded', async () => {
-      const cmp = await setup(false);
-      expect(cmp.isDoneListBuilt()).toBe(true);
-    });
-
-    it('waits for the first expand when the done list starts collapsed', async () => {
-      const cmp = await setup(true);
-      expect(cmp.isDoneListBuilt()).toBe(false);
-
-      cmp.isDoneHidden.set(false);
-      expect(cmp.isDoneListBuilt()).toBe(true);
-    });
-
-    it('keeps the done list built after collapsing it again', async () => {
-      const cmp = await setup(true);
-      cmp.isDoneHidden.set(false);
-      // the template reads it on render; only a list that was built stays built
-      expect(cmp.isDoneListBuilt()).toBe(true);
-      cmp.isDoneHidden.set(true);
-      expect(cmp.isDoneListBuilt()).toBe(true);
-    });
-
-    it('creates no done task-list in the template until the first expand', async () => {
-      localStorage.setItem(LS.DONE_TASKS_HIDDEN, 'true');
+    const render = async (
+      overrides: Parameters<typeof configureWorkViewTestBed>[0],
+      undoneTasks = [buildTask('u1')],
+    ): Promise<void> => {
       createdTaskListIds.length = 0;
-      configureWorkViewTestBed({ isTemplateRendered: true });
+      configureWorkViewTestBed({
+        ...overrides,
+        isTemplateRendered: true,
+        customizerService: {
+          customizeUndoneTasks: () => of({ list: undoneTasks }),
+          ...overrides?.customizerService,
+        },
+      });
       store = TestBed.inject(MockStore);
       overrideDefaultSelectors(store);
-
+      store.overrideSelector(selectOverdueTasksWithSubTasks, [buildTask('o1')]);
+      store.overrideSelector(selectLaterTodayTasksWithSubTasks, [
+        { ...buildTask('l1'), dueWithTime: getEndOfTodayTime(getDbDateStr(), 0) },
+      ]);
       await TestBed.compileComponents();
-      const fixture = TestBed.createComponent(WorkViewComponent);
-      fixture.componentRef.setInput('undoneTasks', []);
+      fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', undoneTasks);
       fixture.componentRef.setInput('doneTasks', [buildTask('d1')]);
       fixture.componentRef.setInput('backlogTasks', []);
       fixture.detectChanges();
-      // the undone list proves the template rendered, so the check below isn't vacuous
-      expect(createdTaskListIds).toContain('UNDONE');
-      expect(createdTaskListIds).not.toContain('DONE');
+    };
 
-      fixture.componentInstance.isDoneHidden.set(false);
+    const header = (title: string): HTMLElement =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+          '.collapsible-header',
+        ),
+      ).find((el) => el.textContent?.includes(title)) as HTMLElement;
+
+    const clickHeader = (title: string): void => {
+      header(title).click();
       fixture.detectChanges();
-      expect(createdTaskListIds).toContain('DONE');
+    };
+
+    afterEach(() => {
+      fixture.destroy();
+      setHiddenPanels();
+    });
+
+    [
+      { listId: 'DONE', key: LS.DONE_TASKS_HIDDEN, title: T.WW.DONE_TASKS },
+      { listId: 'OVERDUE', key: LS.OVERDUE_TASKS_HIDDEN, title: T.G.OVERDUE },
+      {
+        listId: 'LATER_TODAY',
+        key: LS.LATER_TODAY_TASKS_HIDDEN,
+        title: T.WW.LATER_TODAY,
+      },
+    ].forEach(({ listId, key, title }) => {
+      it(`builds the ${listId} list on the first expand and keeps it`, async () => {
+        setHiddenPanels(key);
+        await render({
+          isTodayList: true,
+          customizerService: { groupTasksBySelectedGroup: () => null },
+        });
+        // the lists of the open panels prove that the template rendered
+        const openLists = ['UNDONE', 'DONE', 'OVERDUE', 'LATER_TODAY'].filter(
+          (id) => id !== listId,
+        );
+        expect(createdTaskListIds).toEqual(jasmine.arrayWithExactContents(openLists));
+
+        clickHeader(title);
+        expect(createdTaskListIds.filter((id) => id === listId).length).toBe(1);
+
+        clickHeader(title);
+        clickHeader(title);
+        expect(createdTaskListIds.filter((id) => id === listId).length).toBe(1);
+      });
+    });
+
+    it('builds the list of a collapsed section on the first expand', async () => {
+      setHiddenPanels();
+      const section = {
+        id: 's1',
+        title: 'My section',
+        contextId: 'ctx',
+        contextType: 'PROJECT',
+        taskIds: ['u1'],
+        isExpanded: false,
+      } as unknown as Section;
+      await render(
+        {
+          sectionService: {
+            getSectionsByContextId$: () => of([section] as readonly Section[]),
+            updateSection: () => {},
+          },
+        },
+        [buildTask('u1'), buildTask('u2')],
+      );
+      expect(createdTaskListIds).toContain('UNDONE');
+      expect(createdTaskListIds).not.toContain('s1');
+
+      clickHeader('My section');
+      expect(createdTaskListIds).toContain('s1');
+    });
+
+    it('builds the list of a collapsed group on the first expand', async () => {
+      setHiddenPanels();
+      const groups = ['open', 'closed'].map((key) => ({
+        key,
+        title: key,
+        tasks: [buildTask(key)],
+      }));
+      const collapsedGroupIds = signal(['closed']);
+      await render({
+        customizerService: {
+          customizeUndoneTasks: () => of({ list: [], groups }),
+          isCustomized: signal(true),
+          collapsedGroupIds,
+        },
+      });
+      expect(createdTaskListIds.filter((id) => id === 'UNDONE').length).toBe(1);
+
+      collapsedGroupIds.set([]);
+      fixture.detectChanges();
+      expect(createdTaskListIds.filter((id) => id === 'UNDONE').length).toBe(2);
+    });
+
+    [
+      { listId: 'OVERDUE', key: LS.OVERDUE_TASKS_HIDDEN, title: T.G.OVERDUE },
+      {
+        listId: 'LATER_TODAY',
+        key: LS.LATER_TODAY_TASKS_HIDDEN,
+        title: T.WW.LATER_TODAY,
+      },
+    ].forEach(({ listId, key, title }) => {
+      const renderGrouped = async (
+        collapsedGroupIds: WritableSignal<string[]>,
+      ): Promise<jasmine.Spy> => {
+        setHiddenPanels(key);
+        const toggleGroupExpansion = jasmine
+          .createSpy('toggleGroupExpansion')
+          .and.callFake((id: string) =>
+            collapsedGroupIds.update((ids) => ids.filter((v) => v !== id)),
+          );
+        await render({
+          isTodayList: true,
+          customizerService: {
+            groupTasksBySelectedGroup: (tasks: TaskWithSubTasks[]) => [
+              { key: 'g1', title: 'g1', tasks },
+            ],
+            collapsedGroupIds,
+            toggleGroupExpansion,
+          },
+        });
+        return toggleGroupExpansion;
+      };
+
+      it(`does not build an open ${listId} group while its panel is collapsed`, async () => {
+        await renderGrouped(signal([]));
+        expect(createdTaskListIds).toContain('UNDONE');
+        expect(createdTaskListIds).not.toContain(listId);
+
+        clickHeader(title);
+        expect(createdTaskListIds).toContain(listId);
+      });
+
+      it(`does not build a collapsed ${listId} group while its panel is open`, async () => {
+        const collapsedGroupIds = signal(['g1']);
+        await renderGrouped(collapsedGroupIds);
+        clickHeader(title);
+        expect(createdTaskListIds).not.toContain(listId);
+
+        collapsedGroupIds.set([]);
+        fixture.detectChanges();
+        expect(createdTaskListIds).toContain(listId);
+      });
+
+      it(`still reaches a ${listId} group of a collapsed panel with "expand all"`, async () => {
+        const toggleGroupExpansion = await renderGrouped(signal(['g1']));
+
+        header(title).dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }),
+        );
+        fixture.detectChanges();
+
+        expect(toggleGroupExpansion).toHaveBeenCalledWith('g1');
+        expect(createdTaskListIds).toContain(listId);
+      });
+    });
+
+    it('offers "move done to archive" once, inside the Done panel', async () => {
+      setHiddenPanels();
+      await render({});
       fixture.componentRef.setInput('hasNestedDoneTasks', true);
       fixture.detectChanges();
       const root = fixture.nativeElement as HTMLElement;
@@ -1740,11 +1888,12 @@ describe('WorkViewComponent', () => {
   describe('emptyStateHint', () => {
     it('invites a first task only during onboarding and keeps the completed state', async () => {
       const isAwaitingFirstTask = signal(true);
+      const openImport = jasmine.createSpy('openImport');
       configureWorkViewTestBed({
         isTodayList: true,
         hasTasksToWorkOn: false,
         isTemplateRendered: true,
-        onboardingHintService: { isAwaitingFirstTask },
+        onboardingHintService: { isAwaitingFirstTask, openImport },
       });
       store = TestBed.inject(MockStore);
       overrideDefaultSelectors(store);
@@ -1758,10 +1907,14 @@ describe('WorkViewComponent', () => {
       expect(view.textContent).toContain(T.WW.EMPTY_TODAY_TITLE);
       expect(view.textContent).toContain(T.WW.EMPTY_TODAY_HINT);
       expect(view.textContent).toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.querySelector('.first-task-options kbd')?.textContent).toBe('Shift+A');
+      view.querySelector<HTMLButtonElement>('.first-task-options button')?.click();
+      expect(openImport).toHaveBeenCalledTimes(1);
 
       isAwaitingFirstTask.set(false);
       fixture.detectChanges();
       expect(view.textContent).not.toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.querySelector('.first-task-options')).toBeNull();
       expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
 
       // The parent stays open even though hasTasksToWorkOn() excludes it.
@@ -1825,6 +1978,56 @@ describe('WorkViewComponent', () => {
       );
       expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
       expect(view.textContent).toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    describe('Today with tasks further down', () => {
+      const renderToday = async (
+        tasks: { overdue?: TaskWithSubTasks[]; laterToday?: TaskWithSubTasks[] },
+        doneTasks: TaskWithSubTasks[] = [],
+      ): Promise<HTMLElement> => {
+        configureWorkViewTestBed({
+          isTodayList: true,
+          hasTasksToWorkOn: false,
+          isTemplateRendered: true,
+          customizerService: { groupTasksBySelectedGroup: () => null },
+        });
+        store = TestBed.inject(MockStore);
+        overrideDefaultSelectors(store);
+        store.overrideSelector(selectOverdueTasksWithSubTasks, tasks.overdue ?? []);
+        store.overrideSelector(
+          selectLaterTodayTasksWithSubTasks,
+          (tasks.laterToday ?? []).map((task) => ({
+            ...task,
+            dueWithTime: getEndOfTodayTime(getDbDateStr(), 0),
+          })),
+        );
+        await TestBed.compileComponents();
+        const fixture = TestBed.createComponent(WorkViewComponent);
+        fixture.componentRef.setInput('undoneTasks', []);
+        fixture.componentRef.setInput('doneTasks', doneTasks);
+        fixture.componentRef.setInput('backlogTasks', []);
+        fixture.detectChanges();
+        return fixture.nativeElement as HTMLElement;
+      };
+
+      it('does not say "No tasks planned" above tasks from previous days', async () => {
+        const view = await renderToday({ overdue: [buildTask('o1')] });
+        expect(view.querySelector('.overdue-tasks')).not.toBeNull();
+        expect(view.textContent).not.toContain(T.WW.NO_PLANNED_TASKS);
+        expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+      });
+
+      it('does not say "No tasks planned" above tasks for later today', async () => {
+        const view = await renderToday({ laterToday: [buildTask('l1')] });
+        expect(view.textContent).not.toContain(T.WW.NO_PLANNED_TASKS);
+        expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+        expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
+      });
+
+      it('still praises a finished list', async () => {
+        const view = await renderToday({ overdue: [buildTask('o1')] }, [buildTask('d1')]);
+        expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      });
     });
 
     it('keeps the plain empty state for the Inbox', async () => {

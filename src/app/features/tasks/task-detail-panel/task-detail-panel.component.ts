@@ -23,6 +23,7 @@ import {
   TaskWithSubTasks,
 } from '../task.model';
 import { NestedTaskService } from '../nested-task.service';
+import { TaskFocusService } from '../task-focus.service';
 import { IssueService } from '../../issue/issue.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
 import { of } from 'rxjs';
@@ -139,6 +140,7 @@ import {
   TASK_PRIORITY_LEVELS,
 } from '../task-priority.const';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 @Component({
   selector: 'task-detail-panel',
@@ -147,6 +149,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [expandFadeAnimation, expandFadeInOnlyAnimation, fadeAnimation],
   imports: [
+    ProjectTitlePipe,
     PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,
@@ -210,6 +213,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _projectService = inject(ProjectService);
   private _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private _nestedTaskService = inject(NestedTaskService);
+  private _taskFocusService = inject(TaskFocusService);
   readonly projectFolderMap = inject(MenuTreeService).projectFolderMap;
 
   // Exposed so the template can pass the reactive locale to the now-pure
@@ -286,7 +290,14 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       // handler from adding a second subtask when focus is on an in-panel row.
       ev.preventDefault();
       ev.stopPropagation();
-      this.addSubTask(target.closest('task')?.id.replace('t-', ''));
+      if (!target.closest('task')) {
+        this.addSubTask();
+      } else if (
+        // On a listed row it adds next to that one: in its nested group, or here.
+        !this._taskFocusService.lastFocusedTaskComponent()?.openNestedGroupDraft()
+      ) {
+        this.openSubtaskInput();
+      }
     } else if (checkKeyCombo(ev, keys.taskAddSubTaskUnder) && !target.closest('task')) {
       // A focused row takes the shortcut itself, to add under that row.
       ev.preventDefault();
@@ -883,21 +894,18 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     this.subtasksExpanded.update((expanded) => !expanded);
   }
 
-  addSubTask(focusedRowId?: string): void {
+  addSubTask(): void {
     const { id, parentId } = this.task();
-    const nestedUnderId = this._nestedTaskService.targetById()[focusedRowId || id];
     // The shortcut keeps its meaning: on a subtask's own panel it adds a
-    // sibling under the parent (on a nested task or row, one in the same
-    // group), created directly as before the inline draft. The section's own
-    // button opens the draft instead.
-    if (parentId || nestedUnderId) {
+    // sibling under the parent (on a nested task, one in the same group),
+    // created directly as before the inline draft. The section's own button
+    // opens the draft instead.
+    if (parentId) {
+      const nestedUnderId = this._nestedTaskService.targetById()[id];
       if (nestedUnderId) {
         this._nestedTaskService.expandGroup(nestedUnderId);
       }
-      this.taskService.addSubTaskTo(
-        parentId || id,
-        nestedUnderId ? { nestedUnderId } : {},
-      );
+      this.taskService.addSubTaskTo(parentId, nestedUnderId ? { nestedUnderId } : {});
       return;
     }
     this.openSubtaskInput();
@@ -961,14 +969,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   }
 
   async openParent(): Promise<void> {
-    // Read before switching: selecting the stored parent replaces this panel's task.
-    const middleId = this._nestedTaskService.targetById()[this.task().id];
-    await this.taskService.setSelectedIdToParentAndSwitchContextIfNecessary(this.task());
-    // The middle task lives in the stored parent's context, so the switch above
-    // already brought its row into view.
-    if (middleId) {
-      this.taskService.setSelectedId(middleId);
-    }
+    await this.taskService.setSelectedIdToParentAndSwitchContextIfNecessary(
+      this.task(),
+      this.displayParentId(),
+    );
   }
 
   editCompleted(): void {

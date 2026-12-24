@@ -138,6 +138,13 @@ final class WidgetDataTests: XCTestCase {
             ),
             "Today"
         )
+        XCTAssertEqual(
+            WidgetStrings.localized(
+                "WIDGET.IOS.ADD_TASK",
+                bundle: testBundle
+            ),
+            "Add task"
+        )
         XCTAssertEqual(WidgetStrings.more(3, bundle: testBundle), "+3 more")
         XCTAssertEqual(
             WidgetStrings.markDone("Review", bundle: testBundle),

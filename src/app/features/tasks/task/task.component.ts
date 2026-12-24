@@ -143,6 +143,7 @@ import {
 } from '../util/get-scheduled-date-color';
 import { isWontDoTask } from '../util/is-wont-do-task';
 import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state.service';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 // Outside a view: tag-list hides the open context's tag, as before.
 const NO_VIEW_TAGS_TO_HIDE = signal<string[] | undefined>(undefined).asReadonly();
@@ -175,6 +176,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     '(click)': 'onHostClick($event)',
   },
   imports: [
+    ProjectTitlePipe,
     MatIcon,
     MatMenuTrigger,
     MatIconButton,
@@ -227,6 +229,11 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private readonly _issueSyncState = inject(IssueSyncStateService);
+  /** The row this one sits in: for a nested subtask, that of its middle task. */
+  private readonly _parentRow: TaskComponent | null = inject(TaskComponent, {
+    optional: true,
+    skipSelf: true,
+  });
 
   readonly workContextService = inject(WorkContextService);
   readonly layoutService = inject(LayoutService);
@@ -241,6 +248,19 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   // Use shared signals from services to avoid creating 600+ subscriptions on initial render
   isCurrent = computed(() => this._taskService.currentTaskId() === this.task().id);
   isWontDo = computed(() => isWontDoTask(this.task()));
+  // On touch the done box of the task being tracked pauses it, as the hover
+  // button does with a mouse (#10122). Every other done box completes its task.
+  // The task menu then offers "Mark as completed" (keep its condition in step).
+  isTouchPauseToggle = computed(() => {
+    const t = this.task();
+    return (
+      this.isCurrent() &&
+      isTouchActive() &&
+      this._taskService.isTimeTrackingEnabled() &&
+      !t.isDone &&
+      !t.subTasks?.length
+    );
+  });
   isSelected = computed(() => this._taskService.selectedTaskId() === this.task().id);
   // Part of the transient multi-selection (modifier click, Shift+Arrow, X,
   // Ctrl/Cmd+A, touch tap in selection mode).
@@ -463,7 +483,6 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   isDragOver: boolean = false;
   isDragReady = signal(false);
   private _dragReadyTimeout: number | undefined;
-  private _doneAnimationTimeout: number | undefined;
   private _touchListenerCleanups: (() => void)[] = [];
   ShowSubTasksMode: typeof HideSubTasksMode = HideSubTasksMode;
   isFirstLineHover: boolean = false;
@@ -744,7 +763,6 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     );
     window.clearTimeout(this._doubleClickTimeout);
     window.clearTimeout(this._dragReadyTimeout);
-    window.clearTimeout(this._doneAnimationTimeout);
     this._touchListenerCleanups.forEach((fn) => fn());
     this._moveToProjectListSub?.unsubscribe();
   }
@@ -1227,6 +1245,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   addSubTask(): void {
+    if (this.openNestedGroupDraft()) {
+      return;
+    }
     const task = this.task();
     // On a subtask this adds a sibling; in a nested group, one in the same group.
     // The middle task's row opens that input. If it isn't on screen (a collapsed
@@ -1238,6 +1259,19 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       this._taskService.showSubTasks(task.id);
     }
     this._addSubtaskInputService.requestOpen(parentId);
+  }
+
+  /**
+   * Opens the draft of the nested group this row sits in; false if it sits in none.
+   * Asks that very row: the middle task may have another one in the detail panel.
+   */
+  openNestedGroupDraft(): boolean {
+    const middleId = this._nestedTaskService.targetById()[this.task().id];
+    if (!middleId || this._parentRow?.task().id !== middleId) {
+      return false;
+    }
+    this._parentRow._openSubtaskInput();
+    return true;
   }
 
   /**
@@ -1327,12 +1361,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   toggleTaskDone(): void {
     if (!this._multiSelect.isTouchSelectionMode()) this._multiSelect.clear();
-    window.clearTimeout(this._doneAnimationTimeout);
     this.focusNext(true, true);
-    this._doneAnimationTimeout = this._taskService.toggleDoneWithAnimation(
-      this.task().id,
-      this.task().isDone,
-      (v) => this.showDoneAnimation.set(v),
+    this._taskService.toggleDoneWithAnimation(this.task().id, this.task().isDone, (v) =>
+      this.showDoneAnimation.set(v),
     );
   }
 

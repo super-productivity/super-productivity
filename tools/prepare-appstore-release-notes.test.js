@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   EMOJI_PATTERN,
+  MAX_CHARS,
   buildAppStoreReleaseNotes,
   stripEmoji,
   stripOtherPlatformLines,
@@ -228,6 +229,16 @@ test('leaves emoji-free notes byte-for-byte unchanged', () => {
 test('toPlainText converts markdown bullets/links/emphasis to plain text', () => {
   const result = toPlainText('### Fixes\n\n- **scope:** fixed a [thing](https://x.y)');
   assert.equal(result, 'Fixes\n\n• scope: fixed a thing');
+});
+
+test('ends notes that are too long on a whole line', () => {
+  const bullet = '- A change that matters to Apple users and is about sixty chars.';
+  const markdown = ['### Changes', '', ...Array(100).fill(bullet)].join('\n');
+
+  const text = buildAppStoreReleaseNotes(markdown);
+
+  assert.ok(text.length <= MAX_CHARS, `got ${text.length} chars`);
+  assert.ok(text.endsWith('chars.'), 'ends on a whole line');
 });
 
 test('truncateToMaxChars never splits a surrogate pair', () => {

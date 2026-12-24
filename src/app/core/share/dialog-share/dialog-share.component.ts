@@ -80,7 +80,7 @@ export class DialogShareComponent {
 
   async copyText(): Promise<void> {
     const text = this._shareService.formatTextForClipboard(this.data.payload);
-    const result: ShareResult = await this._shareService.copyToClipboard(text, 'Text');
+    const result: ShareResult = await this._shareService.copyToClipboard(text);
 
     if (result.success) {
       this._dialogRef.close(result);

@@ -72,6 +72,11 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
   // with a submit button) can no longer be saved by pressing Enter.
   readonly blurOnEnter = input(false);
 
+  // The dialog around it opens with the cursor in the field and its value
+  // selected, so that typing replaces it. On touch, where dialogs open without
+  // a focused field (see `getDefaultDialogAutoFocus`), the first tap selects it.
+  readonly isInitialFocus = input(false);
+
   // Output remains the same
   readonly modelChange = output<number>();
 
@@ -83,6 +88,8 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
   // we keep this in sync with the model externally and add raw deltas to it
   // during drag.
   private _flexAccumulatedMin = 0;
+
+  private _wasFocused = false;
 
   startHandler?: (ev: MouseEvent | TouchEvent) => void;
   endHandler?: () => void;
@@ -358,6 +365,15 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
   // unchanged [ngModel] never rewrites the field, so show the held value on blur.
   onInputBlur(): void {
     this._durationInput()?.writeValue(this._model());
+  }
+
+  onFocus(inputEl: HTMLInputElement): void {
+    // Only the first time: a later click places the cursor, and coming back to
+    // the window keeps it where it was.
+    if (this.isInitialFocus() && !this._wasFocused) {
+      inputEl.select();
+    }
+    this._wasFocused = true;
   }
 
   onEnterKey(ev: KeyboardEvent, inputEl: HTMLInputElement): void {

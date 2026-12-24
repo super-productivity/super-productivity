@@ -104,15 +104,23 @@ To find one, open the ⋮ menu in the header of Today, a project, or a tag and c
 
 ## A task opens in two ways
 
+> [!NOTE]
+> Not released yet: tapping the triangle to pause tracking ships in the first stable release after v20.4.0.
+
 A task has a details panel and a menu, and each opens with a different gesture.[^task-open]
 
-| To                                       | With mouse and keyboard                       | On a touch screen |
-| ---------------------------------------- | --------------------------------------------- | ----------------- |
-| Rename the task                          | Click the title                               | Open the details  |
-| Open the details: notes, subtasks, dates | Hover and click **Show/hide task panel**, `I` | Tap the task      |
-| Open the menu: plan, tag, move, delete   | Right-click the task, `Q`                     | Swipe left        |
-| Mark the task done                       | Click the circle, `D`                         | Swipe right       |
+| To                                       | With mouse and keyboard                       | On a touch screen         |
+| ---------------------------------------- | --------------------------------------------- | ------------------------- |
+| Rename the task                          | Click the title                               | Open the details          |
+| Open the details: notes, subtasks, dates | Hover and click **Show/hide task panel**, `I` | Tap the task              |
+| Open the menu: plan, tag, move, delete   | Right-click the task, `Q`                     | Swipe left                |
+| Mark the task done                       | Click the circle, `D`                         | Tap circle or swipe right |
+| Start tracking time                      | Hover and click play, `Y`                     | Swipe left for the menu   |
+| Pause tracking time                      | Hover and click pause, `Y`                    | Tap the triangle          |
 
+The circle of the task you are tracking shows a triangle.
+On a touch screen, tapping it pauses tracking and leaves the task open; a second tap marks the task done.[^touch-pause]
+To mark it done without pausing first, swipe right or pick **Mark as completed** in its menu.[^touch-done-menu]
 The menu holds quick actions on the task.
 The details panel holds what belongs to the task: notes, subtasks, attachments, the planned date, the deadline, and the tracked time.
 With a mouse, clicking the title edits it and clicking the rest of the row focuses the task, so that the single-key shortcuts apply to it.
@@ -148,6 +156,7 @@ Five pages show the steps:
 - A day by the hour: [Time-block your day](../how-to/time-block-your-day.md) covers estimates and the Schedule.
 - Blocked work: [Park tasks you are waiting on](../how-to/park-tasks-you-are-waiting-on.md) covers a waiting tag and a check-again date.
 - Steps with steps of their own: [Nest subtasks](../how-to/nest-subtasks.md) covers a third level below a subtask.
+- A newer version: [Update the desktop app](../how-to/update-the-desktop-app.md) covers the notice and an update by hand.
 
 Inside the app, **Help → Quick tour** walks through the same basics on your own task list.
 
@@ -180,9 +189,9 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^backlog-default]: `src/app/features/project/project.const.ts:L11-L18` — a new project has no backlog.
 
-[^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L20` — the backlog button and its counter.
+[^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L18` — the backlog button and its counter.
 
-[^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L67-L118` — a click toggles the backlog, a drag resizes it.
+[^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L68-L121` — a click toggles the backlog, a drag resizes it.
 
 [^archive-button]: `src/app/features/work-view/work-view.component.html:L474-L492` — the archive button, which Today hides while **Finish day** is on.
 
@@ -190,6 +199,10 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^history-menu]: `src/app/core-ui/work-context-menu/work-context-menu.component.html:L18-L25` — the **History** entry of the header menu.
 
-[^task-open]: `src/app/features/tasks/task/task.component.ts:L1367-L1379` — what a click or tap on a task row does.
+[^task-open]: `src/app/features/tasks/task/task.component.ts:L1493-L1506` — what a click or tap on a task row does.
+
+[^touch-pause]: `src/app/features/tasks/task/task.component.ts:L251-L263` — the task whose circle pauses tracking on touch.
+
+[^touch-done-menu]: `src/app/features/tasks/task-context-menu/task-context-menu-inner/task-context-menu-inner.component.html:L240-L250` — the menu item that marks the tracked task done on touch.
 
 [^sync-default]: `src/app/features/config/default-global-config.const.ts:L244-L253` — sync is disabled by default.

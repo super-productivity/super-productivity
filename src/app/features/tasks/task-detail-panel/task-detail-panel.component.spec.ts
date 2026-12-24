@@ -29,6 +29,8 @@ import { ProjectService } from '../../project/project.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
 import { provideEmptyNestedTaskService } from '../nested-task.test-helper';
 import { NestedTaskService } from '../nested-task.service';
+import { TaskFocusService } from '../task-focus.service';
+import { TaskComponent } from '../task/task.component';
 
 // The project row's services pull in the whole store; no spec here moves a task.
 const PROJECT_ROW_PROVIDERS = [
@@ -793,26 +795,19 @@ describe('TaskDetailPanelComponent', () => {
       expect(fixture.nativeElement.textContent).not.toContain('Root');
     });
 
-    it('opens the middle task after switching to the stored parent context', async () => {
-      componentRef.setInput('task', { ...MOCK_TASK, id: 'G', parentId: 'R' });
+    it('opens the middle task, and the stored parent for a plain subtask', async () => {
+      for (const [id, shownParentId] of [
+        ['G', 'M'],
+        ['S', 'R'],
+      ]) {
+        componentRef.setInput('task', { ...MOCK_TASK, id, parentId: 'R' });
 
-      await component.openParent();
+        await component.openParent();
 
-      expect(
-        mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
-      ).toHaveBeenCalledBefore(mockTaskService.setSelectedId);
-      expect(mockTaskService.setSelectedId).toHaveBeenCalledWith('M');
-    });
-
-    it('opens only the stored parent for a plain subtask', async () => {
-      componentRef.setInput('task', { ...MOCK_TASK, id: 'S', parentId: 'R' });
-
-      await component.openParent();
-
-      expect(
-        mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
-      ).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'S' }));
-      expect(mockTaskService.setSelectedId).not.toHaveBeenCalled();
+        expect(
+          mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
+        ).toHaveBeenCalledWith(jasmine.objectContaining({ id }), shownParentId);
+      }
     });
   });
 
@@ -1453,7 +1448,7 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
   });
 
-  it('shows no subtask section where a link chain makes nesting impossible', () => {
+  it('shows no subtask section where a link cycle makes nesting impossible', () => {
     // Such a task shows flat, so it has no target, but can't hold a subtask.
     spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
     const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
@@ -1553,20 +1548,20 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(stopSpy).toHaveBeenCalled();
   });
 
-  it('adds to the group of a focused nested row, not to the task of the panel', () => {
-    const nestedTaskService = TestBed.inject(NestedTaskService);
-    const { targetById } = nestedTaskService;
-    (targetById as WritableSignal<Record<string, string>>).set({ G: 'M' });
-    // M may be collapsed to G, its tracked row: the new one would be hidden.
-    const expandSpy = spyOn(nestedTaskService, 'expandGroup');
-    const row = document.createElement('task');
-    row.id = 't-G';
+  it('leaves the add-subtask shortcut on a nested row to the group it sits in', () => {
+    let isInGroup = true;
+    TestBed.inject(TaskFocusService).lastFocusedTaskComponent.set({
+      openNestedGroupDraft: () => isInGroup,
+    } as TaskComponent);
 
-    component.onKeydown(keydown('a', row));
-
-    expect(addSubTaskToSpy).toHaveBeenCalledOnceWith('P', { nestedUnderId: 'M' });
-    expect(expandSpy).toHaveBeenCalledOnceWith('M');
+    component.onKeydown(keydown('a', document.createElement('task')));
     expect(component.isAddSubtaskInputVisible()).toBe(false);
+
+    // Any other row is next to the ones the section adds.
+    isInGroup = false;
+    component.onKeydown(keydown('a', document.createElement('task')));
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+    expect(addSubTaskToSpy).not.toHaveBeenCalled();
   });
 
   describe('the shortcut that adds under the task', () => {

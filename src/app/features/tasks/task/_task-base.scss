@@ -234,7 +234,9 @@
   @include mq(xs, max) {
     //margin-bottom: 5px;
     //flex-shrink: 0;
-    flex-basis: 50%;
+    // What a long title keeps before the controls drop below it. At 50% they
+    // stayed beside it, and it wrapped to six short lines.
+    flex-basis: 65%;
   }
 
   @include isDoneForFirstLine {

@@ -1,7 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { ensureGlobalAddTaskBarOpen } from '../../utils/element-helpers';
 
-const TAG_CHIP = 'add-task-bar.global .tags-display .tag-item .tag-title';
+const TAG_CHIP = 'add-task-bar.global .tag-item';
 
 // #12207: deleting a whole #tag word from the add-task bar at once (select it,
 // then delete) left its tag on the chip and on the new task. Deleting it one

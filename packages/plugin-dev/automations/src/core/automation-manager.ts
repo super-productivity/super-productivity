@@ -14,6 +14,17 @@ import * as Actions from './actions';
 import { DataCache } from './data-cache';
 import { ShortcutBinder } from './shortcut-binder';
 
+/**
+ * A timed rule runs on every open device. Naming the run after the rule and its
+ * local minute gives the created task the same ID everywhere, so syncing leaves
+ * one task instead of one per device.
+ */
+const getTimedRunId = (ruleId: string, now: Date): string => {
+  const pad = (n: number): string => n.toString().padStart(2, '0');
+  const day = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
+  return `auto_${ruleId}_${day}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+};
+
 export class AutomationManager {
   private static readonly RATE_LIMIT_MAX = 5;
   private static readonly RATE_LIMIT_WINDOW_MS = 1000;
@@ -81,6 +92,11 @@ export class AutomationManager {
     } catch (e) {
       this.plugin.log.error(`[Automation] Failed to sync shortcuts: ${e}`);
     }
+  }
+
+  async reloadRules() {
+    await this.ruleRegistry.reload();
+    await this.syncShortcuts();
   }
 
   async saveRule(value: unknown) {
@@ -156,6 +172,7 @@ export class AutomationManager {
             // Execute actions
             await this.actionExecutor.executeAll(rule.actions, {
               type: 'timeBased',
+              runId: getTimedRunId(rule.id, now),
             });
           }
         } catch (e) {

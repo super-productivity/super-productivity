@@ -12,6 +12,8 @@ import { WorkContextType } from '../../../features/work-context/work-context.mod
 import { Action, ActionReducer } from '@ngrx/store';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { IN_PROGRESS_TAG } from '../../../features/tag/tag.const';
+import { ActionType, Operation, OpType } from '../../../op-log/core/operation.types';
+import { promotionWrites } from '../../../op-log/sync/conflict-disjoint-merge.util';
 import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import {
   createBaseState,
@@ -521,6 +523,27 @@ describe('taskSharedCrudMetaReducer', () => {
       );
     });
 
+    it('should not list an existing task in a second project', () => {
+      const testState = createStateWithExistingTasks([], [], ['task1']);
+      const movedState: RootState = {
+        ...testState,
+        [TASK_FEATURE_NAME]: {
+          ...testState[TASK_FEATURE_NAME],
+          ids: ['task1'],
+          entities: { task1: createMockTask({ projectId: 'other-project' }) },
+        },
+      };
+      const action = createAddTaskAction();
+
+      metaReducer(movedState, action);
+      expectStateUpdate(
+        expectProjectUpdate('project1', { taskIds: [] }),
+        action,
+        mockReducer,
+        movedState,
+      );
+    });
+
     it('should not duplicate task ID in project or tag taskIds when task already exists', () => {
       const testState = createStateWithExistingTasks(['task1'], [], ['task1']);
       const action = createAddTaskAction();
@@ -601,6 +624,49 @@ describe('taskSharedCrudMetaReducer', () => {
         mockReducer,
         testState,
       );
+    });
+
+    it('writes exactly the fields conflict resolution reads from the op', () => {
+      const cases: [Partial<Task>, Record<string, unknown>][] = [
+        [{}, {}],
+        [{ tagIds: ['tag2'] }, {}],
+        [{}, { isPlanForToday: true }],
+        [{ dueWithTime: 5 }, { isPlanForToday: true }],
+        [{ dueWithTime: 5 }, { isDone: true, doneOn: 1500 }],
+        [{ isDone: true, doneOn: 5 }, { isDone: false }],
+      ];
+      for (const [taskOverrides, actionOverrides] of cases) {
+        const { action, testState } = createConvertAction(taskOverrides, {
+          today: '2026-12-23',
+          modified: 1000,
+          ...actionOverrides,
+        });
+        const before = action.task;
+        const tasks = testState[TASK_FEATURE_NAME];
+        metaReducer(
+          {
+            ...testState,
+            [TASK_FEATURE_NAME]: {
+              ...tasks,
+              entities: { ...tasks.entities, [before.id]: before },
+            },
+          } as RootState,
+          action,
+        );
+        const after = mockReducer.calls.mostRecent().args[0][TASK_FEATURE_NAME].entities[
+          before.id
+        ] as Task;
+        const op = {
+          actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+          opType: OpType.Update,
+          entityType: 'TASK',
+          entityId: before.id,
+          payload: { actionPayload: { ...action }, entityChanges: [] },
+        } as unknown as Operation;
+        const writes = promotionWrites(op, before.id);
+        expect(writes).toBeDefined();
+        expect(after).toEqual({ ...before, ...writes, modified: 1000 } as Task);
+      }
     });
 
     it('should keep own tags instead of inheriting the parent tags (#9651)', () => {
@@ -3540,6 +3606,78 @@ describe('taskSharedCrudMetaReducer', () => {
         mockReducer,
         testState,
       );
+    });
+
+    describe('time and estimate of the parent', () => {
+      const day = '2026-01-05';
+      const withTime = (id: string, minutes: number, rest: Partial<Task> = {}): Task =>
+        createMockTask({
+          id,
+          timeSpent: minutes,
+          timeSpentOnDay: minutes ? { [day]: minutes } : {},
+          ...rest,
+        });
+      const restoreInto = (parent: Task, siblings: Task[], restored: Task): Task => {
+        const testState = createBaseState();
+        testState[TASK_FEATURE_NAME] = {
+          ...testState[TASK_FEATURE_NAME],
+          ids: [parent, ...siblings].map(({ id }) => id),
+          entities: Object.fromEntries([parent, ...siblings].map((t) => [t.id, t])),
+        };
+        metaReducer(
+          testState,
+          createRestoreAction({
+            taskOverrides: restored,
+            parentContext: {
+              parentTaskId: parent.id,
+              subTaskIds: [...parent.subTaskIds, restored.id],
+            },
+            deletedTaskEntities: { [restored.id]: restored },
+          }),
+        );
+        return mockReducer.calls.mostRecent().args[0][TASK_FEATURE_NAME].entities[
+          parent.id
+        ];
+      };
+      const restored = withTime('restored', 10, { parentId: 'parent', timeEstimate: 30 });
+
+      it('should add the restored subtask to the totals of a parent with other subtasks', () => {
+        const parent = restoreInto(
+          withTime('parent', 75, { subTaskIds: ['other'], timeEstimate: 5 }),
+          [withTime('other', 75, { parentId: 'parent', timeEstimate: 80 })],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(85);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 85 });
+        expect(parent.timeEstimate).toBe(25);
+      });
+
+      it('should keep time tracked on the parent while it had no subtasks', () => {
+        // 10 copied from the deleted subtask, 5 tracked on the parent since.
+        const parent = restoreInto(
+          withTime('parent', 15, { subTaskIds: [], timeEstimate: 30 }),
+          [],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(15);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 15 });
+        expect(parent.timeEstimate).toBe(20);
+      });
+
+      it('should add the time to a parent that was emptied without keeping it', () => {
+        // Another device deleted or moved the other subtask before the undo arrived.
+        const parent = restoreInto(
+          withTime('parent', 0, { subTaskIds: [], timeEstimate: 0 }),
+          [],
+          restored,
+        );
+
+        expect(parent.timeSpent).toBe(10);
+        expect(parent.timeSpentOnDay).toEqual({ [day]: 10 });
+        expect(parent.timeEstimate).toBe(20);
+      });
     });
 
     it('should restore subtask and parent relationship', () => {

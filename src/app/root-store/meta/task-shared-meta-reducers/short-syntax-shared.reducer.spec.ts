@@ -16,6 +16,7 @@ import {
 } from './test-utils';
 import { TASK_FEATURE_NAME } from '../../../features/tasks/store/task.reducer';
 import { PROJECT_FEATURE_NAME } from '../../../features/project/store/project.reducer';
+import { TAG_FEATURE_NAME } from '../../../features/tag/store/tag.reducer';
 import { plannerFeatureKey } from '../../../features/planner/store/planner.reducer';
 
 describe('shortSyntaxSharedMetaReducer', () => {
@@ -55,6 +56,40 @@ describe('shortSyntaxSharedMetaReducer', () => {
 
       metaReducer(baseState, action);
       expect(mockReducer).toHaveBeenCalledWith(baseState, action);
+    });
+  });
+
+  describe('applyShortSyntax action - tags', () => {
+    it('adds the task to the order of a new tag', () => {
+      const testState = createStateWithExistingTasks(['task1'], [], ['other'], []);
+      const action = TaskSharedActions.applyShortSyntax({
+        task: createMockTask({ id: 'task1' }),
+        taskChanges: { tagIds: ['tag1'] },
+      });
+
+      metaReducer(testState, action);
+      expectStateUpdate(
+        expectTagUpdate('tag1', { taskIds: ['task1', 'other'] }),
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
+    it('takes the task out of the order of a removed tag', () => {
+      const testState = createStateWithExistingTasks([], [], ['task1', 'other'], []);
+      const action = TaskSharedActions.applyShortSyntax({
+        task: createMockTask({ id: 'task1' }),
+        taskChanges: { tagIds: [] },
+      });
+
+      metaReducer(testState, action);
+      expectStateUpdate(
+        expectTagUpdate('tag1', { taskIds: ['other'] }),
+        action,
+        mockReducer,
+        testState,
+      );
     });
   });
 
@@ -128,6 +163,92 @@ describe('shortSyntaxSharedMetaReducer', () => {
       expect(calledState[PROJECT_FEATURE_NAME].entities.project1.taskIds).toEqual([
         'task1',
       ]);
+    });
+  });
+
+  describe('applyShortSyntax action - position of the task (#12809)', () => {
+    const FUTURE_DAY = '2099-12-31';
+    type ShortSyntaxProps = Parameters<typeof TaskSharedActions.applyShortSyntax>[0];
+
+    /** `other` is in every list the task can be moved to. */
+    const stateWithOther = (): RootState => {
+      const state = createStateWithExistingTasks(['task1'], [], ['other'], ['other']);
+      return {
+        ...state,
+        [PROJECT_FEATURE_NAME]: {
+          ...state[PROJECT_FEATURE_NAME],
+          ids: ['project1', 'project2'],
+          entities: {
+            ...state[PROJECT_FEATURE_NAME].entities,
+            project2: createMockProject({ id: 'project2', taskIds: ['other'] }),
+          },
+        },
+        [plannerFeatureKey]: {
+          ...state[plannerFeatureKey],
+          days: { [FUTURE_DAY]: ['other'] },
+        },
+      };
+    };
+
+    const applyToNewState = (props: Partial<ShortSyntaxProps>): RootState => {
+      metaReducer(
+        stateWithOther(),
+        TaskSharedActions.applyShortSyntax({
+          task: createMockTask({ id: 'task1', tagIds: [] }),
+          taskChanges: {},
+          ...props,
+        }),
+      );
+      return mockReducer.calls.mostRecent().args[0] as RootState;
+    };
+
+    const lists: {
+      name: string;
+      props: () => Partial<ShortSyntaxProps>;
+      ids: (state: RootState) => string[] | undefined;
+      idsAfterTitleEdit: string[];
+    }[] = [
+      {
+        name: 'a project',
+        props: () => ({ targetProjectId: 'project2' }),
+        ids: (state) => state[PROJECT_FEATURE_NAME].entities['project2']?.taskIds,
+        idsAfterTitleEdit: ['other', 'task1'],
+      },
+      {
+        name: 'a tag',
+        props: () => ({ taskChanges: { tagIds: ['tag1'] } }),
+        ids: (state) => state[TAG_FEATURE_NAME].entities['tag1']?.taskIds,
+        idsAfterTitleEdit: ['task1', 'other'],
+      },
+      {
+        name: 'a future day',
+        props: () => ({ schedulingInfo: { day: FUTURE_DAY } }),
+        ids: (state) => state[plannerFeatureKey].days[FUTURE_DAY],
+        idsAfterTitleEdit: ['task1', 'other'],
+      },
+      {
+        name: 'a time today',
+        props: () => ({ schedulingInfo: { dueWithTime: Date.now() } }),
+        ids: (state) => state[TAG_FEATURE_NAME].entities['TODAY']?.taskIds,
+        idsAfterTitleEdit: ['task1', 'other'],
+      },
+    ];
+
+    lists.forEach(({ name, props, ids, idsAfterTitleEdit }) => {
+      it(`follows where a new task with ${name} was added`, () => {
+        expect(ids(applyToNewState({ ...props(), isAddToBottom: false }))).toEqual([
+          'task1',
+          'other',
+        ]);
+        expect(ids(applyToNewState({ ...props(), isAddToBottom: true }))).toEqual([
+          'other',
+          'task1',
+        ]);
+      });
+
+      it(`stays as it was for a title edit with ${name}`, () => {
+        expect(ids(applyToNewState(props()))).toEqual(idsAfterTitleEdit);
+      });
     });
   });
 

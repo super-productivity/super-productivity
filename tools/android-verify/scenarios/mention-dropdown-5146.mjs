@@ -1,14 +1,15 @@
-// #5146: with the IME up, the add-task bar's short-syntax dropdown must render
-// inside the area that is really visible. MentionListComponent.checkBounds
-// measures against `window.visualViewport`, which a desktop Playwright run can
-// never split from the layout viewport — only a real IME on a real screen does.
-// The unit spec (`describe('drop direction')` in mention-list.component.spec.ts)
-// stubs that split; this checks what Android actually reports.
+// #5146: with the IME up, what a typed `@` can become must show inside the area
+// that is really visible, together with the title. The global add-task bar sits
+// above the IME and grows upwards, and its panel of choices takes the height that
+// is left from `dvh` and the `--keyboard-*` variables. The E2E spec of the same
+// name (mention-dropdown-offscreen-5146.spec.ts) uses a small window instead; this
+// checks what Android actually reports.
 //
-// `@` (due-date suggestions) always has entries, so no data setup is needed.
+// `@` (days and times) always has choices, so no data setup is needed.
 
 const INPUT = 'add-task-bar.global .main-input';
-const LIST = 'mention-list ul';
+const PANEL_HOST = 'add-task-bar.global add-task-bar-panel';
+const PANEL = `${PANEL_HOST} .panel`;
 /** Rounding slack in CSS px. */
 const SLACK = 1;
 
@@ -37,23 +38,29 @@ export default async ({ page, adb, ime, probe, StageError }) => {
 
   const tap = await ime.tapAndOpen(INPUT);
   // Typed in one burst, Gboard is still composing the previous word when `@`
-  // arrives, and MentionDirective ignores composing keydowns. A pause after the
-  // space lets the composition end, so `@` lands as a plain keydown.
+  // arrives (README finding 10). A pause after the space lets the composition end.
   await adb.text('test task ');
   await new Promise((r) => setTimeout(r, 800));
   await adb.text('@');
 
   try {
     await page
-      .locator(`${LIST}:not([hidden]) li`)
+      .locator(`${PANEL} .choice`)
       .first()
       .waitFor({ state: 'visible', timeout: 10_000 });
   } catch {
-    throw new StageError('dropdown-not-shown', 'mention list never showed entries');
+    throw new StageError('choices-not-shown', 'the panel never showed choices');
   }
-  // checkBounds positions the list in a requestAnimationFrame; let it land.
+  // The bar's edge glides to its new height; let it land.
   await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    (host) =>
+      Promise.allSettled(
+        document
+          .querySelector(host)
+          .getAnimations()
+          .map(({ finished }) => finished),
+      ),
+    PANEL_HOST,
   );
 
   const viewport = await probe(tap.baseline);
@@ -61,7 +68,7 @@ export default async ({ page, adb, ime, probe, StageError }) => {
     document.body.classList.contains('isTouchPrimary'),
   );
   const geometry = await page.evaluate(
-    ({ list, input }) => {
+    ({ panel, input }) => {
       const toRect = (r) => ({
         top: r.top,
         bottom: r.bottom,
@@ -69,41 +76,39 @@ export default async ({ page, adb, ime, probe, StageError }) => {
         right: r.right,
         height: r.height,
       });
-      const ul = document.querySelector(list);
-      const bar = document.querySelector('add-task-bar.global');
-      const field = document.querySelector(input);
+      const panelEl = document.querySelector(panel);
+      const bar = panelEl.closest('add-task-bar');
       return {
-        listRect: toRect(ul.getBoundingClientRect()),
-        barRect: bar ? toRect(bar.getBoundingClientRect()) : null,
-        inputRect: field ? toRect(field.getBoundingClientRect()) : null,
-        dropUp: ul.classList.contains('mention-dropdown'),
-        listMaxHeight: ul.style.maxHeight || null,
-        itemRects: [...ul.querySelectorAll('li')].map((li) =>
-          toRect(li.getBoundingClientRect()),
+        panelRect: toRect(panelEl.getBoundingClientRect()),
+        barRect: toRect(bar.getBoundingClientRect()),
+        inputRect: toRect(document.querySelector(input).getBoundingClientRect()),
+        panelMaxHeight: getComputedStyle(panelEl).maxHeight,
+        choiceRects: [...panelEl.querySelectorAll('.choice')].map((el) =>
+          toRect(el.getBoundingClientRect()),
         ),
       };
     },
-    { list: LIST, input: INPUT },
+    { panel: PANEL, input: INPUT },
   );
 
   const visibleTop = viewport.visualViewportOffsetTop ?? 0;
   const visibleBottom =
     visibleTop + (viewport.visualViewportHeight ?? viewport.innerHeight);
-  // An item counts as visible when it lies within both the visible area and
-  // the (scrollable, possibly capped) list box.
-  const itemsVisible = geometry.itemRects.filter(
+  // A choice counts as visible when it lies within both the visible area and the
+  // (scrollable, possibly capped) panel.
+  const choicesVisible = geometry.choiceRects.filter(
     (r) =>
-      r.top >= Math.max(visibleTop, geometry.listRect.top) - SLACK &&
-      r.bottom <= Math.min(visibleBottom, geometry.listRect.bottom) + SLACK,
+      r.top >= Math.max(visibleTop, geometry.panelRect.top) - SLACK &&
+      r.bottom <= Math.min(visibleBottom, geometry.panelRect.bottom) + SLACK,
   ).length;
 
   const checks = {
     stillTouchPrimary,
     imeCoversPage: viewport.path !== 'NO_IME',
-    hasItems: geometry.itemRects.length > 0,
-    listTopVisible: geometry.listRect.top >= visibleTop - SLACK,
-    listBottomVisible: geometry.listRect.bottom <= visibleBottom + SLACK,
-    someItemVisible: itemsVisible > 0,
+    hasChoices: geometry.choiceRects.length > 0,
+    titleVisible: geometry.inputRect.top >= visibleTop - SLACK,
+    panelBottomVisible: geometry.panelRect.bottom <= visibleBottom + SLACK,
+    someChoiceVisible: choicesVisible > 0,
   };
 
   return {
@@ -115,11 +120,10 @@ export default async ({ page, adb, ime, probe, StageError }) => {
       visualViewportOffsetTop: viewport.visualViewportOffsetTop,
       visibleTop,
       visibleBottom,
-      listRect: geometry.listRect,
-      dropUp: geometry.dropUp,
-      listMaxHeight: geometry.listMaxHeight,
-      itemCount: geometry.itemRects.length,
-      itemsVisible,
+      panelRect: geometry.panelRect,
+      panelMaxHeight: geometry.panelMaxHeight,
+      choiceCount: geometry.choiceRects.length,
+      choicesVisible,
       barRect: geometry.barRect,
       inputRect: geometry.inputRect,
       checks,

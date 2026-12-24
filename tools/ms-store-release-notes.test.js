@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildMsStoreReleaseNotes, fitWholeLines } = require('./ms-store-release-notes');
+const { buildMsStoreReleaseNotes } = require('./ms-store-release-notes');
+const { fitWholeLines } = require('./prepare-appstore-release-notes');
 
 test('converts a release body to plain text without footer and contributors', () => {
   const markdown = [
