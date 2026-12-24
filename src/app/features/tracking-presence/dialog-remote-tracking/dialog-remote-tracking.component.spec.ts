@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { provideMockStore } from '@ngrx/store/testing';
 import { provideTranslateService } from '@ngx-translate/core';
@@ -9,9 +9,20 @@ import { TrackingPresenceService } from '../tracking-presence.service';
 import { RemoteSessionView } from '../tracking-presence.model';
 import { DialogRemoteTrackingComponent } from './dialog-remote-tracking.component';
 
-const view = (taskId: string | null, showStop = true): RemoteSessionView =>
+const view = (
+  taskId: string | null,
+  showStop = true,
+  reason?: 'idle',
+): RemoteSessionView =>
   ({
-    session: { payload: { deviceLabel: 'Pixel 8', taskId, sinceTs: 0 } },
+    session: {
+      payload: {
+        deviceLabel: 'Pixel 8',
+        taskId,
+        sinceTs: 0,
+        ...(reason ? { reason } : {}),
+      },
+    },
     showStop,
   }) as unknown as RemoteSessionView;
 
@@ -23,10 +34,10 @@ describe('DialogRemoteTrackingComponent', () => {
   let presenceStop: jasmine.Spy;
   let dialogRef: jasmine.SpyObj<MatDialogRef<DialogRemoteTrackingComponent>>;
 
-  const create = (
+  const createFixture = (
     v: RemoteSessionView,
     entities: Record<string, unknown> = {},
-  ): DialogRemoteTrackingComponent => {
+  ): ComponentFixture<DialogRemoteTrackingComponent> => {
     taskService = jasmine.createSpyObj<TaskService>('TaskService', [
       'setCurrentId',
       'toggleStartTask',
@@ -51,8 +62,13 @@ describe('DialogRemoteTrackingComponent', () => {
     });
     const fixture = TestBed.createComponent(DialogRemoteTrackingComponent);
     fixture.detectChanges();
-    return fixture.componentInstance;
+    return fixture;
   };
+
+  const create = (
+    v: RemoteSessionView,
+    entities: Record<string, unknown> = {},
+  ): DialogRemoteTrackingComponent => createFixture(v, entities).componentInstance;
 
   it('continues the remotely tracked task here', () => {
     const cmp = create(view('t1'), { t1: { id: 't1', title: 'Write', isDone: false } });
@@ -61,6 +77,18 @@ describe('DialogRemoteTrackingComponent', () => {
     expect(taskService.setCurrentId).toHaveBeenCalledOnceWith('t1');
     expect(taskService.toggleStartTask).not.toHaveBeenCalled();
     expect(dialogRef.close).toHaveBeenCalled();
+  });
+
+  it('hides Continue here and prevents takeover while idle detection is paused', () => {
+    const fixture = createFixture(view('t1', true, 'idle'), {
+      t1: { id: 't1', title: 'Write', isDone: false },
+    });
+
+    expect(fixture.nativeElement.querySelector('button[color="primary"]')).toBeNull();
+
+    fixture.componentInstance.continueHere();
+    expect(taskService.setCurrentId).not.toHaveBeenCalled();
+    expect(taskService.toggleStartTask).not.toHaveBeenCalled();
   });
 
   it('continues the task the other device switched to while the dialog was open', () => {
