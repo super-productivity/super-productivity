@@ -98,6 +98,11 @@ describe('HistoryComponent', () => {
         provideMockStore({
           selectors: [
             { selector: selectTaskEntities, value: {} },
+            // Pinned: the fallback is the host browser language (#12869).
+            {
+              selector: selectLocalizationConfig,
+              value: { dateTimeLocale: DateTimeLocales.en_us } as LocalizationConfig,
+            },
             {
               selector: selectAllProjectColorsAndTitles,
               value: [],
