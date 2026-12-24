@@ -21,6 +21,7 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
 import { selectRepeatCfgIdsWithUndoneInstance } from '../../tasks/store/task.selectors';
 import { selectActiveTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DEFAULT_TASK_REPEAT_CFG } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { DialogEditTaskRepeatCfgComponent } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { Task } from '../../tasks/task.model';
@@ -245,7 +246,11 @@ describe('SearchPanelComponent', () => {
       id: 'cfg',
       title: 'Tax return',
       tagIds: ['tag-1'],
+      repeatCycle: 'DAILY' as const,
+      startDate: getDbDateStr(),
     };
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
     const store = TestBed.inject(MockStore);
     store.overrideSelector(selectActiveTaskRepeatCfgs, [repeatCfg]);
     allTasks$.next([
@@ -261,7 +266,9 @@ describe('SearchPanelComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(true);
     expect(matDialog.open).toHaveBeenCalledWith(
       DialogEditTaskRepeatCfgComponent,
-      jasmine.objectContaining({ data: { repeatCfg } }),
+      jasmine.objectContaining({
+        data: { repeatCfg, targetDate: getDbDateStr(tomorrow) },
+      }),
     );
     expect(navigateToTask.navigate).not.toHaveBeenCalled();
   }));

@@ -10,10 +10,7 @@ import {
   RecentlyDeletedEntry,
 } from '../tasks/recently-deleted/recently-deleted.util';
 import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
-import { isRepeatCfgPaused } from '../task-repeat-cfg/is-repeat-cfg-paused.util';
-import { getNextCreatedOccurrence } from '../task-repeat-cfg/store/get-next-created-occurrence.util';
-import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
-import { getDbDateStr } from '../../util/get-db-date-str';
+import { getNextCopyDay } from '../task-repeat-cfg/get-repeat-cfg-rows.util';
 import { Log } from '../../core/log';
 import { normalizeSearchText, stripMarkdownLineMarks } from './search-match.util';
 import { SearchItem } from './search.model';
@@ -171,13 +168,9 @@ export const mapDeletedEntriesToSearchItems = (
   });
 };
 
-const getNextCopyDay = (cfg: TaskRepeatCfg, todayStr: string): string | null => {
-  if (isRepeatCfgPaused(cfg, todayStr)) {
-    return null;
-  }
+const getNextCopyDayOrNull = (cfg: TaskRepeatCfg, todayStr: string): string | null => {
   try {
-    const next = getNextCreatedOccurrence(cfg, dateStrToUtcDate(todayStr));
-    return next ? getDbDateStr(next) : null;
+    return getNextCopyDay(cfg, todayStr, false);
   } catch (e) {
     // One broken series must not empty the whole search.
     Log.warn('Failed to compute next repeat occurrence', e);
@@ -222,7 +215,7 @@ export const mapRepeatCfgsToSearchItems = (
   );
   return items.map((item, i) => ({
     ...item,
-    dueDay: getNextCopyDay(shown[i], todayStr),
+    dueDay: getNextCopyDayOrNull(shown[i], todayStr),
     repeatCfg: shown[i],
     repeatRule: getRepeatRule(shown[i]),
   }));

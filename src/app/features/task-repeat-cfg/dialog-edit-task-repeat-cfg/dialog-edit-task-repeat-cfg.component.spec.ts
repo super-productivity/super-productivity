@@ -105,7 +105,10 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       'deleteTaskRepeatCfg',
       'deleteTaskRepeatCfgWithDialog',
       'detachTaskRepeatCfgInstance',
+      'completeTaskRepeatCfgInstance',
+      'isInstanceCompletable',
     ]);
+    mockTaskRepeatCfgService.isInstanceCompletable.and.returnValue(true);
     mockDateService = jasmine.createSpyObj('DateService', [
       'todayStr',
       'getLogicalTodayDate',
@@ -557,6 +560,51 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       expect(component.detachInstanceButtonText()).toBe(
         'F.TASK_REPEAT.F.DETACH_FOR_DATE|6/10',
       );
+    });
+  });
+
+  describe('completeInstance (#8452)', () => {
+    const FUTURE_DAY = '2026-06-10';
+
+    it('finishes that day of the saved series and closes the dialog', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: mockRepeatCfg,
+        targetDate: FUTURE_DAY,
+      });
+      fixture.detectChanges();
+      expect(fixture.componentInstance.canCompleteInstance()).toBe(true);
+
+      fixture.componentInstance.completeInstance();
+
+      expect(
+        mockTaskRepeatCfgService.completeTaskRepeatCfgInstance,
+      ).toHaveBeenCalledOnceWith(mockRepeatCfg.id, FUTURE_DAY);
+      expect(mockDialogRef.close).toHaveBeenCalled();
+    });
+
+    it('is not offered for a day that cannot be finished early', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: mockRepeatCfg,
+        targetDate: FUTURE_DAY,
+      });
+      mockTaskRepeatCfgService.isInstanceCompletable.and.returnValue(false);
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.canCompleteInstance()).toBe(false);
+      fixture.componentInstance.completeInstance();
+      expect(
+        mockTaskRepeatCfgService.completeTaskRepeatCfgInstance,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('is not offered when opened from a task, which already is the occurrence', async () => {
+      const fixture = await setupTestBed(
+        { task: { ...mockTask, repeatCfgId: mockRepeatCfg.id }, targetDate: FUTURE_DAY },
+        of(mockRepeatCfg),
+      );
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.canCompleteInstance()).toBe(false);
     });
   });
 
