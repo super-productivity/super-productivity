@@ -4,6 +4,7 @@ import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.serv
 import { ArchiveModel } from './archive.model';
 import { LockService } from '../../op-log/sync/lock.service';
 import { LOCK_NAMES } from '../../op-log/core/operation-log.const';
+import { DEFAULT_TASK, Task } from '../tasks/task.model';
 
 const emptyArchive = (): ArchiveModel => ({
   task: { ids: [], entities: {} },
@@ -102,5 +103,49 @@ describe('ArchiveCompressionService', () => {
       expect(callOrder.indexOf('load-old')).toBeGreaterThan(0);
       expect(callOrder.indexOf('save')).toBeLessThan(callOrder.indexOf('lock-end'));
     });
+  });
+
+  // Issue 12784: the parent's time already is the sum of its subtasks.
+  it('does not count subtask time twice when removing subtasks', async () => {
+    const HOUR = 60 * 60 * 1000;
+    const DAY_1 = '2026-01-05';
+    const DAY_2 = '2026-01-06';
+    const createTask = (id: string, extra: Partial<Task>): Task => ({
+      ...DEFAULT_TASK,
+      id,
+      projectId: 'P1',
+      ...extra,
+    });
+    const parentTimeSpentOnDay = { [DAY_1]: 2 * HOUR, [DAY_2]: 2 * HOUR };
+    archiveDbAdapterMock.loadArchiveYoung.and.resolveTo({
+      ...emptyArchive(),
+      task: {
+        ids: ['parent', 'subA', 'subB'],
+        entities: {
+          parent: createTask('parent', {
+            subTaskIds: ['subA', 'subB'],
+            timeSpent: 4 * HOUR,
+            timeSpentOnDay: parentTimeSpentOnDay,
+          }),
+          subA: createTask('subA', {
+            parentId: 'parent',
+            timeSpent: HOUR,
+            timeSpentOnDay: { [DAY_1]: HOUR },
+          }),
+          subB: createTask('subB', {
+            parentId: 'parent',
+            timeSpent: 3 * HOUR,
+            timeSpentOnDay: { [DAY_1]: HOUR, [DAY_2]: 2 * HOUR },
+          }),
+        },
+      },
+    } as ArchiveModel);
+
+    await service.compressArchive(Date.now());
+
+    const [young] = archiveDbAdapterMock.saveArchivesAtomic.calls.mostRecent().args;
+    expect(young.task.ids).toEqual(['parent']);
+    expect(young.task.entities['parent']!.timeSpent).toBe(4 * HOUR);
+    expect(young.task.entities['parent']!.timeSpentOnDay).toEqual(parentTimeSpentOnDay);
   });
 });

@@ -264,7 +264,10 @@ describe('conflict-field-patch.util', () => {
     });
 
     describe('a title shortcut (applyShortSyntax)', () => {
-      const typed = (props: Record<string, unknown>): Operation =>
+      const typed = (
+        props: Record<string, unknown>,
+        taskProps: Record<string, unknown> = {},
+      ): Operation =>
         op({
           id: 'typed',
           timestamp: 2000,
@@ -272,7 +275,13 @@ describe('conflict-field-patch.util', () => {
           payload: {
             actionPayload: {
               // the whole pre-edit task, never read as written fields
-              task: { id: 'task-1', title: 'Old @tomorrow', isDone: false, timeSpent: 0 },
+              task: {
+                id: 'task-1',
+                title: 'Old @tomorrow',
+                isDone: false,
+                timeSpent: 0,
+                ...taskProps,
+              },
               ...props,
             },
             entityChanges: [],
@@ -294,6 +303,33 @@ describe('conflict-field-patch.util', () => {
         const [group] = localWinningFieldGroups(sides([done], local));
         expect(group.changes['isDone']).toBe(true);
         expect('title' in group.changes).toBeFalse();
+      });
+
+      it('carries the reminder a typed day clears', () => {
+        const local = [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { day: '2026-12-23' } },
+            { dueWithTime: 9000, remindAt: 8000 },
+          ),
+        ];
+        expect(isFieldPatchEligible(sides(local, [done]))).toBeTrue();
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect('remindAt' in group.changes).toBeTrue();
+        expect(group.changes['remindAt']).toBeUndefined();
+      });
+
+      it('keeps a typed estimate beside a newer time for a task without a reminder', () => {
+        const local = [
+          typed({
+            taskChanges: { title: 'Old', timeEstimate: 5 },
+            schedulingInfo: { day: '2026-12-23' },
+          }),
+        ];
+        const newerTime = edit({ dueWithTime: 9000 }, { timestamp: 3000 });
+        expect(isFieldPatchEligible(sides(local, [newerTime]))).toBeTrue();
+        const [group] = localWinningFieldGroups(sides(local, [newerTime]));
+        expect(group.changes['timeEstimate']).toBe(5);
+        expect('dueWithTime' in group.changes).toBeFalse();
       });
 
       it('reads a typed time, project, tag and estimate as the fields they write', () => {

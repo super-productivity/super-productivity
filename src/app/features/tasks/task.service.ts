@@ -195,6 +195,8 @@ export class TaskService {
 
   private _lastFocusedTaskEl: WeakRef<HTMLElement> | null = null;
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
+  /** Ticked, not yet dispatched. Kept here as leaving a view destroys its rows. */
+  private _pendingDoneIds = new Set<string>();
 
   private _unsyncedContexts: Map<
     string,
@@ -1062,7 +1064,9 @@ export class TaskService {
     taskId: string,
     isDone: boolean,
     setAnimation: (animate: boolean) => void,
-  ): number | undefined {
+  ): void {
+    // A second toggle while the checkmark still animates unticks the task.
+    if (this._pendingDoneIds.delete(taskId) && !isDone) return setAnimation(false);
     if (
       isDone ||
       this._globalConfigService.misc()?.isDisableAnimations ||
@@ -1070,10 +1074,15 @@ export class TaskService {
     ) {
       setAnimation(false);
       this.update(taskId, { isDone: !isDone });
-      return undefined;
+      return;
     }
     setAnimation(true);
-    return window.setTimeout(() => this.setDone(taskId), 200);
+    this._pendingDoneIds.add(taskId);
+    window.setTimeout(() => {
+      const isPending = this._pendingDoneIds.delete(taskId);
+      const isOpen = this._taskEntities()[taskId]?.isDone === false;
+      if (isPending && isOpen) this.setDone(taskId);
+    }, 200);
   }
 
   showSubTasks(id: string): void {

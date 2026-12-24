@@ -166,6 +166,11 @@ export const shortSyntaxWrites = (
   } else if (schedulingInfo?.day) {
     writes['dueDay'] = schedulingInfo.day;
     writes['dueWithTime'] = undefined;
+    // Only if there was one to clear: a winning clear rules out the field-level
+    // merge (`REMINDER_FIELDS` in conflict-field-patch.util.ts).
+    if (task.remindAt) {
+      writes['remindAt'] = undefined;
+    }
   }
   return Object.keys(writes).length > 0 ? writes : undefined;
 };
