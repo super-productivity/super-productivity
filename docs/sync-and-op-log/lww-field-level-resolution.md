@@ -671,6 +671,18 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   remote edits they beat (`orderReplacementDeletes`). Limit: a pending delete
   without a conflict keeps its row, so a re-sent earlier delete still goes after
   it.
+- **A delete between two remote edits (#10861):** a delete is judged once per
+  remote op, so it beats the older edit and loses to the newer one, which brings
+  the entity back. Its win is left out (`withoutLostDeletes`): sent again, the
+  delete would remove the entity on the other devices. The re-created copy also
+  takes the older edits that lost only to that delete, because the other devices
+  kept them. Limits, as after a single newer edit (#11892): an edit that doesn't
+  name its fields (a schedule, a move) stays out of the copy, and the deleting
+  device's own unsent edits don't reach the others. On a file provider the
+  re-sent delete could even this out: a device that still had the newer edit in
+  its log answered with its whole entity. A delete that carries only ids (a
+  board, section, project or repeat config) brings nothing back and is still
+  sent.
 - **A winner that also tracks time:** a remote `syncTimeSpent` refuses the
   patch only where it reaches the conflict. Beside a readable local side it is
   disjoint, so detection drops it (`isCommutingTimeDeltaCrossing`) and the

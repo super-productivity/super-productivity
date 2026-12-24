@@ -442,6 +442,8 @@ Both `move-crossing-repair` rows pass in the harness since `deleteTask` removes
 the task from every project list instead of the payload's project only (found
 in review of the #11685 fix, whose `projectId` rows reach the same gap; spec
 `task-move-row-then-delete.integration.spec.ts`). Not reproduced in the app.
+The `unlisted-task` row passes too, since a delete that lost to a newer edit is
+no longer sent (#10861).
 
 The table shows harness outcomes on the fake SuperSync server. By M4 they become
 issues after the slice merges, each needing a real-app reproduction and its
