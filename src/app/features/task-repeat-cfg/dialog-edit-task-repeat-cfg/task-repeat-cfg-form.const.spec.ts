@@ -158,7 +158,7 @@ describe('TaskRepeatCfgFormConfig', () => {
       );
       expect(
         (fallBehind?.templateOptions?.options as { value: string }[]).map((o) => o.value),
-      ).toEqual(['KEEP', 'LATEST', 'WAIT']);
+      ).toEqual(['KEEP', 'LATEST', 'REMOVE', 'WAIT']);
       // after completion always waits
       expect(hide(fallBehind, { quickSetting: 'CUSTOM' })).toBe(false);
       expect(hide(fallBehind, { quickSetting: AFTER_COMPLETION_PRESET })).toBe(true);

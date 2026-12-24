@@ -21,20 +21,23 @@ describe('fall-behind choice', () => {
   it('writes each choice as exactly one behaviour', () => {
     expect(fromFallBehindChoice('KEEP')).toEqual({
       waitForCompletion: false,
+      removeOverdueCopies: false,
       skipOverdue: false,
     });
     expect(fromFallBehindChoice('LATEST')).toEqual({
       waitForCompletion: false,
+      removeOverdueCopies: false,
       skipOverdue: true,
     });
     expect(fromFallBehindChoice('WAIT')).toEqual({
       waitForCompletion: true,
+      removeOverdueCopies: false,
       skipOverdue: false,
     });
   });
 
   it('round-trips every choice', () => {
-    (['KEEP', 'LATEST', 'WAIT'] as const).forEach((choice) => {
+    (['KEEP', 'LATEST', 'REMOVE', 'WAIT'] as const).forEach((choice) => {
       expect(toFallBehindChoice(fromFallBehindChoice(choice))).toBe(choice);
     });
   });

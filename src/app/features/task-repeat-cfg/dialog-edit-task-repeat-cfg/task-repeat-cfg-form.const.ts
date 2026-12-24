@@ -263,6 +263,7 @@ export const TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG: FormlyFieldConfig[] = [
       options: [
         { value: 'KEEP', label: T.F.TASK_REPEAT.F.FALL_BEHIND_KEEP },
         { value: 'LATEST', label: T.F.TASK_REPEAT.F.FALL_BEHIND_LATEST },
+        { value: 'REMOVE', label: T.F.TASK_REPEAT.F.FALL_BEHIND_REMOVE },
         { value: 'WAIT', label: T.F.TASK_REPEAT.F.FALL_BEHIND_WAIT },
       ],
     },
