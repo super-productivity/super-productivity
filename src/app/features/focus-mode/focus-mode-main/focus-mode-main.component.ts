@@ -345,8 +345,9 @@ export class FocusModeMainComponent {
 
       // Pomodoro's editable duration is the one typed for this run, else its
       // configured work-period — read straight from either so the slider shows
-      // what will run, not the (initially zero) session duration.
-      if (mode === FocusModeMode.Pomodoro && this._isPreparation()) {
+      // what will run, not the (initially zero) session duration. The countdown
+      // keeps that source: the idle timer duration can be stale by then.
+      if (mode === FocusModeMode.Pomodoro && !this._isInProgress()) {
         const pomodoroDuration =
           this.focusModeService.sessionWorkDuration() ??
           this.focusModeService.pomodoroConfig()?.duration;

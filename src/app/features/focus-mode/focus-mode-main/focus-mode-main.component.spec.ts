@@ -1690,6 +1690,51 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
     });
   });
 
+  describe('countdown duration (issue #9645)', () => {
+    const startThroughCountdown = (): void => {
+      currentTaskSubject.next(null);
+      focusModeConfigSignal.set({ ...focusModeConfigSignal(), isShowPreparation: true });
+      component.onTaskSelected(selectedTask.id);
+      fixture.detectChanges();
+      component.startSession();
+      mainStateSignal.set(FocusMainUIState.Countdown);
+      fixture.detectChanges();
+      (mockStore.dispatch as jasmine.Spy).calls.reset();
+      component.onCountdownComplete();
+    };
+    const focusModeSignals = (): {
+      sessionDuration: WritableSignal<number>;
+      pomodoroConfig: WritableSignal<{ duration: number } | undefined>;
+      sessionWorkDuration: WritableSignal<number | null>;
+    } =>
+      TestBed.inject(FocusModeService) as unknown as ReturnType<typeof focusModeSignals>;
+
+    it('runs the configured duration when a stale idle timer still holds a cleared one', () => {
+      const s = focusModeSignals();
+      s.pomodoroConfig.set({ duration: 1500000 });
+      s.sessionDuration.set(2400000);
+
+      startThroughCountdown();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.startFocusSession({ duration: 1500000, taskId: selectedTask.id }),
+      );
+    });
+
+    it('runs the typed duration after a config save reset the idle timer', () => {
+      const s = focusModeSignals();
+      s.pomodoroConfig.set({ duration: 1500000 });
+      s.sessionWorkDuration.set(2400000);
+      s.sessionDuration.set(1500000);
+
+      startThroughCountdown();
+
+      expect(mockStore.dispatch).toHaveBeenCalledWith(
+        actions.startFocusSession({ duration: 2400000, taskId: selectedTask.id }),
+      );
+    });
+  });
+
   describe('isPlayButtonDisabled', () => {
     // Tracking and focus session lifecycles are now always synced —
     // starting a session without a task would orphan tracking.
