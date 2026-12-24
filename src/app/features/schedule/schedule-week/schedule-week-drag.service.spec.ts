@@ -221,7 +221,9 @@ describe('ScheduleWeekDragService', () => {
         },
       }) as ScheduleEvent;
 
-    // drags to the pointer and returns the release, ended by `eventType`
+    // drags to the pointer and returns the release, ended by `eventType`. The
+    // drag starts 4h further down in the column, so the move has to replace
+    // the start's preview.
     const dragTo = (
       event: ScheduleEvent,
       elementsAtPoint: HTMLElement[],
@@ -232,15 +234,20 @@ describe('ScheduleWeekDragService', () => {
         element: { nativeElement: document.createElement('div') },
         reset: jasmine.createSpy('reset'),
       };
-      spyOn(document, 'elementsFromPoint').and.returnValue(elementsAtPoint);
+      const fourHoursPx = 4 * FH;
+      const start = { x: pointer.x, y: pointer.y + fourHoursPx };
+      spyOn(document, 'elementsFromPoint').and.callFake((_x: number, y: number) =>
+        y === start.y ? [col] : elementsAtPoint,
+      );
       service.handleDragStarted({
         source,
-        event: new MouseEvent('mousemove', { clientX: pointer.x, clientY: pointer.y }),
+        event: new MouseEvent('mousemove', { clientX: start.x, clientY: start.y }),
       } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
-        distance: { x: 0, y: 0 },
+        // pressed where the drag starts
+        distance: { x: pointer.x - start.x, y: pointer.y - start.y },
       } as unknown as CdkDragMove<ScheduleEvent>);
       return (eventType = 'mouseup') =>
         service.handleDragReleased({
@@ -472,6 +479,41 @@ describe('ScheduleWeekDragService', () => {
       } as unknown as CdkDragRelease<ScheduleEvent>);
     };
 
+    it('shows the preview where a drag starts, before the pointer moves on', () => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+      };
+
+      // pressed at y = 121, the CDK starts the drag 5px further down
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      // until a move event says where it was grabbed, the block stays on its rows
+      expect(block.style.opacity).toBe('0');
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 121 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({ kind: 'time', timestamp: DUE });
+
+      // the first move event replaces it, with the block held at its grab point
+      service.handleDragMoved({
+        source,
+        pointerPosition: { x: 50, y: 127 },
+        distance: { x: 0, y: 6 },
+      } as unknown as CdkDragMove<ScheduleEvent>);
+
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 127 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({
+        kind: 'time',
+        timestamp: DUE + THIRTY_MINUTES_MS,
+      });
+    });
+
     it('keeps its time when barely moved, wherever it was grabbed', () => {
       grabAndDropAt(121);
 
@@ -666,7 +708,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
-        event: new MouseEvent('mousemove', { clientX: 125, clientY: 5000 }),
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
