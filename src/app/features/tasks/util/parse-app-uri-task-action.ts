@@ -1,8 +1,12 @@
+import { isValidDBDateStr } from '../../../util/get-db-date-str';
+
 export interface AppUriAddTaskAction {
   type: 'add';
   title: string;
   notes?: string;
   projectId?: string;
+  /** Raw param value; check with `isValidAppUriDueDay` before using it. */
+  dueDay?: string;
 }
 
 export interface AppUriCompleteTaskAction {
@@ -23,6 +27,12 @@ export const TASK_ACTION_HOSTS = ['create-task', 'complete-task'] as const;
 const isTaskActionHost = (host: string): boolean =>
   (TASK_ACTION_HOSTS as readonly string[]).includes(host);
 
+/** `dueDay` value for "no planned day", even when the Today view is open. */
+export const APP_URI_DUE_DAY_NONE = 'none';
+
+export const isValidAppUriDueDay = (dueDay: string): boolean =>
+  dueDay === APP_URI_DUE_DAY_NONE || isValidDBDateStr(dueDay);
+
 /**
  * Parses the `com.super-productivity.app://create-task?title=...` and
  * `.../complete-task?title=...` custom URL scheme actions (used by iOS
@@ -38,6 +48,7 @@ const isTaskActionHost = (host: string): boolean =>
  * whitespace-only title is intentionally NOT rejected here: it is forwarded so
  * `AppUriTaskActionsService` surfaces the empty-title error snack, matching the
  * desktop protocol path. Only a missing `title` param (`null`) yields no action.
+ * `dueDay` is likewise forwarded as is, so an empty or invalid one shows an error.
  * All trimming and empty/length validation lives in the service, so both
  * platforms behave identically.
  */
@@ -63,6 +74,7 @@ export const parseAppUriTaskAction = (url: string): AppUriTaskAction | null => {
   }
 
   if (action === 'create-task') {
+    const dueDay = urlObj.searchParams.get('dueDay');
     return {
       type: 'add',
       title,
@@ -72,6 +84,7 @@ export const parseAppUriTaskAction = (url: string): AppUriTaskAction | null => {
       ...(urlObj.searchParams.get('projectId')
         ? { projectId: urlObj.searchParams.get('projectId')! }
         : {}),
+      ...(dueDay !== null ? { dueDay } : {}),
     };
   }
 
