@@ -56,6 +56,10 @@ test('minutesLabel', () => {
   assert.equal(minutesLabel(45), '45 min');
   assert.equal(minutesLabel(120), '2 h');
   assert.equal(minutesLabel(90), '1 h 30 min');
+  // Fractional minutes (ms / 60000) that round up to a full hour.
+  assert.equal(minutesLabel(59.7), '1 h');
+  assert.equal(minutesLabel(119.6), '2 h');
+  assert.equal(minutesLabel(150.4), '2 h 30 min');
 });
 
 test('freeMinutesToday subtracts tracked time once and timed tasks ahead', () => {
