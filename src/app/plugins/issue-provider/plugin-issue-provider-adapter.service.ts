@@ -8,12 +8,17 @@ import {
   IssueProviderPluginType,
   SearchResultItem,
 } from '../../features/issue/issue.model';
-import { PluginIssue } from './plugin-issue-provider.model';
+import {
+  IssueProviderPluginDefinition,
+  PluginFieldMapping,
+  PluginHttp,
+  PluginIssue,
+  RegisteredPluginIssueProvider,
+} from './plugin-issue-provider.model';
 import { IssueServiceInterface } from '../../features/issue/issue-service-interface';
 import { IssueTask, Task } from '../../features/tasks/task.model';
 import { PluginIssueProviderRegistryService } from './plugin-issue-provider-registry.service';
 import { PluginHttpService } from './plugin-http.service';
-import { PluginHttp, RegisteredPluginIssueProvider } from './plugin-issue-provider.model';
 import { selectIssueProviderById } from '../../features/issue/store/issue-provider.selectors';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import { SnackService } from '../../core/snack/snack.service';
@@ -23,6 +28,7 @@ import { sortTagLabels } from './plugin-tag-utils';
 import { extractPluginSyncValues } from './plugin-sync-values';
 import { getSyncDirectionMapping } from './plugin-sync-direction.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
+import { unique } from '../../util/unique';
 import { T } from '../../t.const';
 import { getErrorTxt } from '../../util/get-error-text';
 import { throwHandledError } from '../../util/throw-handled-error';
@@ -217,7 +223,9 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
 
     const issue = issueData as PluginIssue;
-    const syncValues = extractPluginSyncValues(provider.definition, issue);
+    const twoWaySync =
+      (pluginCfg.pluginConfig?.['twoWaySync'] as Record<string, string>) ?? {};
+    const syncValues = extractPluginSyncValues(provider.definition, issue, twoWaySync);
     const tagIds = this._extractInitialTagIds(provider, syncValues, pluginCfg, issue);
 
     return {
@@ -501,9 +509,11 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
         : issue.lastUpdated > (task.issueLastUpdated || 0));
     if (isUpdated) {
       // Compute sync values once and pass through to avoid redundant calls
-      const issueLastSyncedValues = extractPluginSyncValues(
+      const issueLastSyncedValues = this._extractBaselineSyncValues(
         resolved.provider.definition,
         issue,
+        cfg,
+        task.issueLastSyncedValues,
       );
 
       // _buildBaseIssueTask emits content fields — title, isDone, and a due
@@ -563,7 +573,63 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
         issueTitle: issue.title,
       };
     }
-    return null;
+
+    // Even when `lastUpdated` did not move upstream, a pullable tagIds mapping
+    // that has no baseline yet (e.g. the user switched Tags from Off to Pull
+    // after linking tasks) needs its initial tags backfilled and baseline seeded
+    // (#12205).
+    const fieldMappings = resolved.provider.definition.fieldMappings;
+    if (!fieldMappings?.length) {
+      return null;
+    }
+    const twoWaySync = (cfg.pluginConfig?.['twoWaySync'] as Record<string, string>) ?? {};
+    const lastSyncedValues = task.issueLastSyncedValues ?? {};
+    const unseededTagMappings = fieldMappings.filter((mapping) => {
+      if (mapping.taskField !== 'tagIds') {
+        return false;
+      }
+      const directionMapping = getSyncDirectionMapping(mapping, fieldMappings);
+      const dir =
+        twoWaySync[directionMapping.taskField] ?? directionMapping.defaultDirection;
+      return (
+        (dir === 'pullOnly' || dir === 'both') &&
+        !Object.prototype.hasOwnProperty.call(lastSyncedValues, mapping.issueField)
+      );
+    });
+    if (!unseededTagMappings.length) {
+      return null;
+    }
+    const freshSyncValues = extractPluginSyncValues(
+      resolved.provider.definition,
+      issue,
+      twoWaySync,
+    );
+    const seedableTagMappings = unseededTagMappings.filter((mapping) =>
+      Object.prototype.hasOwnProperty.call(freshSyncValues, mapping.issueField),
+    );
+    if (!seedableTagMappings.length) {
+      return null;
+    }
+    const seededSyncValues: Record<string, unknown> = { ...lastSyncedValues };
+    let backfilledTagIds: string[] | undefined;
+    for (const mapping of seedableTagMappings) {
+      const freshValue = freshSyncValues[mapping.issueField];
+      seededSyncValues[mapping.issueField] = freshValue;
+      const merged = this._backfillInitialTagIds(mapping, freshValue, task, cfg, issue);
+      if (merged) {
+        backfilledTagIds = backfilledTagIds
+          ? unique([...backfilledTagIds, ...merged])
+          : merged;
+      }
+    }
+    return {
+      taskChanges: {
+        ...(backfilledTagIds ? { tagIds: backfilledTagIds } : {}),
+        issueLastSyncedValues: seededSyncValues,
+      },
+      issue,
+      issueTitle: issue.title,
+    };
   }
 
   private _resolve(cfg: IssueProviderPluginType):
@@ -830,6 +896,61 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     return tagIds;
   }
 
+  private _extractBaselineSyncValues(
+    definition: IssueProviderPluginDefinition,
+    issue: PluginIssue,
+    cfg: IssueProviderPluginType,
+    previousSyncValues?: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const twoWaySync = (cfg.pluginConfig?.['twoWaySync'] as Record<string, string>) ?? {};
+    const result = extractPluginSyncValues(definition, issue, twoWaySync);
+    const fieldMappings = definition.fieldMappings;
+    if (!fieldMappings?.length || !previousSyncValues) {
+      return result;
+    }
+    for (const mapping of fieldMappings) {
+      if (mapping.taskField !== 'tagIds') {
+        continue;
+      }
+      const directionMapping = getSyncDirectionMapping(mapping, fieldMappings);
+      const dir =
+        twoWaySync[directionMapping.taskField] ?? directionMapping.defaultDirection;
+      if (
+        dir === 'pushOnly' &&
+        Object.prototype.hasOwnProperty.call(previousSyncValues, mapping.issueField)
+      ) {
+        result[mapping.issueField] = previousSyncValues[mapping.issueField];
+      }
+    }
+    return result;
+  }
+
+  private _backfillInitialTagIds(
+    mapping: PluginFieldMapping,
+    freshValue: unknown,
+    task: Task,
+    cfg: IssueProviderPluginType,
+    issue: PluginIssue,
+  ): string[] | undefined {
+    const ctx = {
+      issueId: task.issueId!,
+      issueNumber: this._getIssueNumber(issue),
+    };
+    const labels = sortTagLabels(
+      freshValue != null ? mapping.toTaskValue(freshValue, ctx) : [],
+    );
+    if (labels.length === 0) {
+      return undefined;
+    }
+    const isAutoCreateTags = !!(cfg.pluginConfig as Record<string, unknown>)?.[
+      'isAutoCreateTags'
+    ];
+    const mappedTagIds = this._mapLabelsToTagIds(labels, isAutoCreateTags);
+    const existingTagIds = task.tagIds ?? [];
+    const merged = unique([...existingTagIds, ...mappedTagIds]);
+    return merged.length !== existingTagIds.length ? merged : undefined;
+  }
+
   private _extractInitialTagIds(
     provider: RegisteredPluginIssueProvider,
     syncValues: Record<string, unknown>,
@@ -851,7 +972,9 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     ];
 
     for (const mapping of fieldMappings) {
-      const dir = twoWaySync[mapping.taskField] ?? mapping.defaultDirection;
+      const directionMapping = getSyncDirectionMapping(mapping, fieldMappings);
+      const dir =
+        twoWaySync[directionMapping.taskField] ?? directionMapping.defaultDirection;
       if (mapping.taskField !== 'tagIds' || (dir !== 'pullOnly' && dir !== 'both')) {
         continue;
       }
@@ -900,6 +1023,23 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
       const lastValue = lastSyncedValues[mapping.issueField];
 
       if (mapping.taskField === 'tagIds') {
+        const hasBaseline = Object.prototype.hasOwnProperty.call(
+          lastSyncedValues,
+          mapping.issueField,
+        );
+        if (!hasBaseline) {
+          const backfilledTagIds = this._backfillInitialTagIds(
+            mapping,
+            freshValue,
+            task,
+            cfg,
+            issue,
+          );
+          if (backfilledTagIds) {
+            changes.tagIds = backfilledTagIds;
+          }
+          continue;
+        }
         const toLabels = (v: unknown): string[] => {
           const taskValue = v != null ? mapping.toTaskValue(v, ctx) : [];
           return sortTagLabels(taskValue);

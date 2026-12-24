@@ -512,6 +512,51 @@ describe('IssueTwoWaySyncEffects', () => {
       adapterRegistry.unregister('TEST_PROVIDER');
     }));
 
+    it('should advance issueLastUpdated when an unseeded tagIds field is off (#12205)', fakeAsync(() => {
+      const offTagMapping: FieldMapping = {
+        ...tagIdsFieldMapping,
+        defaultDirection: 'off',
+      };
+      const adapter = createMockAdapter({
+        getFieldMappings: jasmine
+          .createSpy('getFieldMappings')
+          .and.returnValue([isDoneFieldMapping, offTagMapping]),
+        getSyncConfig: jasmine
+          .createSpy('getSyncConfig')
+          .and.returnValue({ isDone: 'both', tagIds: 'off' }),
+        extractSyncValues: jasmine
+          .createSpy('extractSyncValues')
+          .and.returnValue({ status: 'NEEDS-ACTION', labels: ['bug'] }),
+        getIssueLastUpdated: () => 3000,
+      });
+      adapterRegistry.register('TEST_PROVIDER', adapter);
+      const task = createMockTask({
+        issueType: 'TEST_PROVIDER' as any,
+        issueId: 'issue-1',
+        issueProviderId: 'provider-1',
+        issueLastUpdated: 1000,
+        issueLastSyncedValues: { status: 'NEEDS-ACTION' },
+        isDone: true,
+      });
+      taskServiceSpy.getByIdOnce$.and.returnValue(of(task));
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(of(createMockIssueProvider()));
+
+      effects.pushFieldsOnTaskUpdate$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: true } },
+        }),
+      );
+      tick();
+
+      expect(taskServiceSpy.updateUi).toHaveBeenCalledWith('task-1', {
+        issueLastSyncedValues: { status: 'COMPLETED' },
+        issueLastUpdated: 3000,
+      });
+
+      adapterRegistry.unregister('TEST_PROVIDER');
+    }));
+
     it('should push for a task that has no baseline at all', fakeAsync(() => {
       const adapter = baselessPushSetup(1000);
 
@@ -4365,6 +4410,23 @@ describe('IssueTwoWaySyncEffects', () => {
           'task-new',
           jasmine.objectContaining({ title: '#42 Fix #hash handling' }),
         );
+      }));
+
+      it('should pass provider cfg to extractSyncValues when linking an auto-created issue (#12205)', fakeAsync(() => {
+        const adapter = adapterRegistry.get('TEST_PROVIDER')!;
+        const task = createMockTask({
+          id: 'task-new',
+          title: 'Write report',
+          projectId: 'project-1',
+          parentId: undefined,
+          issueId: undefined,
+        });
+        taskServiceSpy.getByIdOnce$.and.returnValue(of(task));
+
+        addTask(task, true);
+        tick();
+
+        expect(adapter.extractSyncValues).toHaveBeenCalledWith({}, cfg);
       }));
     });
   });
