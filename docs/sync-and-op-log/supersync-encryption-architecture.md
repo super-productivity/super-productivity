@@ -363,6 +363,20 @@ This prevents a confusing double-prompt when a second client joins: without the 
 
 **Safety nets:** If the probe gives wrong results (e.g. race condition), the existing `_handleMissingPasswordDialog()` and `_promptSuperSyncEncryptionIfNeeded()` in `sync-wrapper.service.ts` will catch mismatches during the subsequent sync.
 
+## Enabling Encryption and Changing the Password
+
+Both replace all data on the server with this device's state. They therefore sync
+first (`SyncBeforeReplacingRemoteService`) and change nothing if that sync does not
+complete. This also covers a device that does not know that the account is encrypted:
+its sync opens the enter-password dialog.
+
+Changing the password skips that sync where it could not bring in what the server
+has: when an earlier change on this device was not uploaded yet, or when the user has
+confirmed the loss of ops that this device cannot decrypt (see below). In the first
+case, what other devices synced since that earlier attempt is lost. "Start over from
+this device" in the enter-password dialog replaces the server on purpose and never
+syncs first.
+
 ## Wrong Password Handling
 
 ```
