@@ -111,23 +111,21 @@
 
   <!-- Grid Cols -->
   @for (day of daysToShow(); track $index) {
+    @let splitAt =
+      $index === todayColIndex() && currentTimeRow() !== null
+        ? currentTimeRow()!
+        : endOfDayColRowStart();
+    <!-- The top segment keeps at least the first row: an empty one is an invalid grid-row -->
+    @let splitRow = splitAt > 1 ? splitAt : 2;
     <div
       class="col"
       [attr.data-day]="day"
-      style="grid-column: {{ $index + 2 }}; grid-row: 1 / span {{
-        ($index === todayColIndex() && currentTimeRow() !== null
-          ? currentTimeRow()!
-          : endOfDayColRowStart()) - 1
-      }}"
+      style="grid-column: {{ $index + 2 }}; grid-row: 1 / span {{ splitRow - 1 }}"
     ></div>
     <div
       class="col end-of-day"
       [attr.data-day]="day"
-      style="grid-column: {{ $index + 2 }}; grid-row: {{
-        $index === todayColIndex() && currentTimeRow() !== null
-          ? currentTimeRow()!
-          : endOfDayColRowStart()
-      }} / -1"
+      style="grid-column: {{ $index + 2 }}; grid-row: {{ splitRow }} / -1"
     ></div>
   }
 

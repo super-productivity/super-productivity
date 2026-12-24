@@ -173,6 +173,26 @@ describe('ScheduleWeekComponent', () => {
 
     expect(new Set(events.map(trackEventKey)).size).toBe(events.length);
   });
+
+  it("keeps today's current-time line and column segments in the grid just after midnight", () => {
+    fixture.componentRef.setInput('daysToShow', ['2026-06-15']);
+    fixture.componentRef.setInput('todayDateStr', '2026-06-15');
+    // Between 00:00 and 00:02 the rounded current time is row 0.
+    fixture.componentRef.setInput('currentTimeRow', 0);
+
+    fixture.detectChanges();
+
+    // An invalid grid-row is dropped, and the line would be drawn below 24:00.
+    const el: HTMLElement = fixture.nativeElement;
+    const line = el.querySelector<HTMLElement>('.current-time')!;
+    expect(line.style.gridRowStart).toBe('1');
+    const top = el.querySelector<HTMLElement>('.col:not(.end-of-day)')!;
+    expect(top.style.gridRowStart).toBe('1');
+    expect(top.style.gridRowEnd).toBe('span 1');
+    const endOfDay = el.querySelector<HTMLElement>('.col.end-of-day')!;
+    expect(endOfDay.style.gridRowStart).toBe('2');
+    expect(endOfDay.style.gridRowEnd).toBe('-1');
+  });
 });
 
 @Component({
