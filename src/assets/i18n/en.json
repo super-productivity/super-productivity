@@ -3162,6 +3162,8 @@
       "BREAK_REMINDER_SOUND": "Take a break reminder sound",
       "DING": "Ding",
       "DONE_SOUND": "Task completed sound",
+      "HABIT_GOAL_SOUND": "Habit goal reached sound",
+      "HABIT_GOAL_SOUND_HINT": "Plays when a timed habit reaches its goal or its countdown ends, with a notification while the app is in the background",
       "IS_INCREASE_DONE_PITCH": "Increase pitch for every task completed",
       "SMALL_DING": "Small Ding",
       "SOUND_1": "Sound 1",

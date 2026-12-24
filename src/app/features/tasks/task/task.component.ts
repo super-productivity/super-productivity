@@ -250,6 +250,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   isWontDo = computed(() => isWontDoTask(this.task()));
   // On touch the done box of the task being tracked pauses it, as the hover
   // button does with a mouse (#10122). Every other done box completes its task.
+  // The task menu then offers "Mark as completed" (keep its condition in step).
   isTouchPauseToggle = computed(() => {
     const t = this.task();
     return (

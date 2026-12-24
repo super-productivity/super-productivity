@@ -1,6 +1,7 @@
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * #10122: on touch, tapping the box at the left of a task row marks the task
@@ -114,6 +115,31 @@ test.describe('Done box on touch #10122', () => {
     await switchToMouse(page);
     await expect(box).toHaveRole('checkbox');
     await box.click();
+    await expectDone(page, title);
+  });
+
+  // Screen readers take one-finger swipes for themselves, and the triangle only
+  // pauses, so the menu of the running task offers completing it by tap.
+  test('the menu of the running task offers marking it done', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-Menu done`;
+    await workViewPage.addTask(title);
+    const task = taskPage.getTaskByText(title);
+    await switchToTouch(page);
+    await startTrackingFromMenu(page, task);
+
+    // On touch, tapping the title opens the detail panel and its task menu.
+    await task.locator('.title-and-tags-wrapper').first().tap();
+    const moreBtn = page.locator('task-detail-panel .task-detail-more-btn');
+    await moreBtn.tap();
+    await waitForMenuSettled(page);
+    await page.locator('.mat-mdc-menu-content .e2e-toggle-done-btn').tap();
+
     await expectDone(page, title);
   });
 

@@ -279,6 +279,7 @@ export interface ElectronAPI {
     isFocusModeEnabled?: boolean,
     currentFocusSessionTime?: number,
     focusModeMode?: string,
+    focusTimerProgress?: number,
   );
 
   updateTodayTasks(

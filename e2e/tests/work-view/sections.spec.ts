@@ -743,7 +743,17 @@ test.describe('Sections', () => {
     await clickAddSection(page);
     await submitPromptDialog(page, 'Persistent');
 
-    await expect(sectionByTitle(page, 'Persistent')).toBeVisible();
+    const section = sectionByTitle(page, 'Persistent');
+    await section
+      .getByRole('button', { name: 'Add task to Persistent', exact: true })
+      .click();
+    const input = section.locator('add-task-bar .main-input');
+    await input.fill('Inside');
+    await input.press('Enter');
+    await expect(section.locator('task .task-title')).toHaveText(['Inside']);
+    await input.press('Escape');
+    await section.locator('.collapsible-header').click();
+    await expect(section.locator('.collapsible-panel')).toBeHidden();
 
     // Reload — the project view re-hydrates from IndexedDB.
     await page.reload();
@@ -753,7 +763,13 @@ test.describe('Sections', () => {
     // section list is what's rendered.
     await projectPage.navigateToProjectByName('Test Project');
 
-    await expect(sectionByTitle(page, 'Persistent')).toBeVisible({ timeout: 10000 });
+    // Still collapsed: its rows are only built by the first expand after a load.
+    await expect(section.locator('.collapsible-title')).toHaveText('Persistent (1)', {
+      timeout: 10000,
+    });
+    await expect(section.locator('.collapsible-panel')).toBeHidden();
+    await section.locator('.collapsible-header').click();
+    await expect(section.locator('task .task-title')).toHaveText(['Inside']);
   });
   test('header "+" adds a task straight into the section', async ({
     page,
