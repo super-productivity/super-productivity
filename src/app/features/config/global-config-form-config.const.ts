@@ -68,3 +68,14 @@ export const GLOBAL_TASKS_FORM_CONFIG: ConfigFormConfig = [
   TASKS_SETTINGS_FORM_CFG,
   SHORT_SYNTAX_FORM_CFG,
 ].filter(filterGlobalConfigForm);
+
+const GLOBAL_CONFIG_FORM_SECTIONS = [
+  ...GLOBAL_GENERAL_FORM_CONFIG,
+  ...GLOBAL_TIME_TRACKING_FORM_CONFIG,
+  ...GLOBAL_PRODUCTIVITY_FORM_CONFIG,
+  ...GLOBAL_TASKS_FORM_CONFIG,
+  ...GLOBAL_IMEX_FORM_CONFIG,
+];
+
+export const getGlobalConfigSectionTitleKey = (sectionKey: string): string | undefined =>
+  GLOBAL_CONFIG_FORM_SECTIONS.find((section) => section.key === sectionKey)?.title;
