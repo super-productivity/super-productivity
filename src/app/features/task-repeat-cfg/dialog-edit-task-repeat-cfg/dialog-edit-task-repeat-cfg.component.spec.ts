@@ -90,7 +90,10 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       | Observable<TaskRepeatCfg | undefined>
       | Subject<TaskRepeatCfg>,
     renderTemplate = false,
-    { startOfNextDayDiffMs = 0 }: { startOfNextDayDiffMs?: number } = {},
+    {
+      startOfNextDayDiffMs = 0,
+      defaultRepeatTaskOrder = 0,
+    }: { startOfNextDayDiffMs?: number; defaultRepeatTaskOrder?: number } = {},
   ): Promise<ComponentFixture<DialogEditTaskRepeatCfgComponent>> => {
     mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
@@ -131,7 +134,10 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       tagsNoMyDayAndNoList$: of([]),
     });
     mockGlobalConfigService = jasmine.createSpyObj('GlobalConfigService', [], {
-      cfg: () => ({ reminder: { defaultTaskRemindOption: null } }),
+      cfg: () => ({
+        reminder: { defaultTaskRemindOption: null },
+        tasks: { defaultRepeatTaskOrder },
+      }),
     });
     mockCurrentLocale = 'en-US';
     mockTextLocale = 'en-US';
@@ -603,6 +609,18 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       fixture.componentInstance.save();
 
       expect(mockDialogRef.close).toHaveBeenCalledOnceWith('created-repeat-cfg');
+    });
+
+    it('uses the configured default order for a new repeat config', async () => {
+      const fixture = await setupTestBed({ task: mockTask }, undefined, false, {
+        defaultRepeatTaskOrder: 5,
+      });
+
+      fixture.componentInstance.save();
+
+      const repeatCfg = mockTaskRepeatCfgService.addTaskRepeatCfgToTask.calls.mostRecent()
+        .args[2] as TaskRepeatCfg;
+      expect(repeatCfg.order).toBe(5);
     });
 
     // a repeat cfg persists the option id, which clients before v19.2.0 cannot

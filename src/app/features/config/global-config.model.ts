@@ -87,6 +87,8 @@ export type TasksConfig = Readonly<{
   isTrayShowCurrent: boolean;
   isMarkdownFormattingInNotesEnabled: boolean;
   defaultProjectId?: string | null | false; // allow 'false' because of #569
+  /** Default for new repeat configs; absent on older saved settings means 0. */
+  defaultRepeatTaskOrder?: number;
   notesTemplate: string;
   /**
    * A `TaskPriorityIconPreset`, typed as an opaque string so a preset added by a

@@ -735,6 +735,10 @@ export class DialogEditTaskRepeatCfgComponent {
         tagIds: unique(this._data.task.tagIds),
         defaultEstimate: this._data.task.timeEstimate,
         priority: getTaskPriority(this._data.task.priority),
+        order:
+          this._globalConfigService.cfg()?.tasks.defaultRepeatTaskOrder ??
+          DEFAULT_GLOBAL_CONFIG.tasks.defaultRepeatTaskOrder ??
+          0,
         // Keep the task's due→deadline gap for every occurrence (#10983).
         deadlineOffsetDays: getDeadlineOffsetDays(startDate, deadlineDay),
       });
