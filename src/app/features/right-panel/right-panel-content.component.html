@@ -15,8 +15,22 @@
   }
   <!-- Task content comes last so we can avoid an extra effect to unset selected task -->
 } @else if (panelContent() === 'SCHEDULE_DAY_PANEL') {
-  @defer (prefetch on idle) {
-    <schedule-day-panel [@slideInFromRight]></schedule-day-panel>
+  <!-- Beside the Schedule page a second schedule would add nothing: the panel
+       offers the tasks to drag onto it instead. -->
+  @if (isSchedulePage()) {
+    <!-- Not `on idle`: going back from a task's details would show an empty
+         panel until the browser is idle. -->
+    @defer (on immediate; prefetch on idle) {
+      <schedule-task-panel
+        [@scheduleTaskPanelEnter]="scheduleTaskListEnter()"
+        [(filterText)]="scheduleTaskListFilter"
+        [(scrollTop)]="scheduleTaskListScrollTop"
+      ></schedule-task-panel>
+    }
+  } @else {
+    @defer (prefetch on idle) {
+      <schedule-day-panel [@slideInFromRight]></schedule-day-panel>
+    }
   }
 } @else {
   @if (selectedTaskWithDelayForNone(); as task) {
@@ -29,6 +43,12 @@
         [@taskDetailPanelTaskChange]="task.id"
         [@.disabled]="isDisableTaskPanelAni()"
         [task]="task"
+        [backLabel]="
+          isTaskOpenedFromScheduleTaskList()
+            ? (T.F.SCHEDULE.TASK_PANEL_BACK | translate)
+            : null
+        "
+        (back)="backToScheduleTaskList()"
       ></task-detail-panel>
     }
   }
