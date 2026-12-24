@@ -996,13 +996,18 @@ describe('DialogSyncCfgComponent', () => {
     };
     let setComplete: jasmine.Spy;
 
-    const arrangeOneDrive = (formOneDriveCfg: Record<string, unknown>): void => {
+    const arrangeOneDrive = (
+      formOneDriveCfg: Record<string, unknown>,
+      existingCfg: typeof storedCfg | null = storedCfg,
+    ): void => {
       setComplete = jasmine.createSpy('setComplete').and.resolveTo(undefined);
       mockProviderManager.getProviderById.and.resolveTo({
         id: SyncProviderId.OneDrive,
         isReady: jasmine.createSpy('isReady').and.resolveTo(true),
         privateCfg: {
-          load: jasmine.createSpy('load').and.resolveTo({ ...storedCfg }),
+          load: jasmine
+            .createSpy('load')
+            .and.resolveTo(existingCfg && { ...existingCfg }),
           setComplete,
         },
       } as any);
@@ -1042,6 +1047,26 @@ describe('DialogSyncCfgComponent', () => {
         jasmine.objectContaining({ accountId: 'acc' }),
       );
       expect(mockProviderManager.notifyProviderTargetChanged).not.toHaveBeenCalled();
+    });
+
+    it('uses the common tenant when a new setup leaves Tenant ID empty', async () => {
+      arrangeOneDrive({ clientId: 'cid', tenantId: '' }, null);
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ clientId: 'cid', tenantId: 'common' }),
+      );
+    });
+
+    it('keeps the tokens when an emptied Tenant ID still means common', async () => {
+      arrangeOneDrive({ ...storedCfg, tenantId: '' });
+
+      await component.save();
+
+      expect(setComplete).toHaveBeenCalledWith(
+        jasmine.objectContaining({ tenantId: 'common', refreshToken: 'rt' }),
+      );
     });
 
     it('drops the account with the tokens when the app registration changes', async () => {

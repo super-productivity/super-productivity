@@ -5,6 +5,7 @@ import { WorkViewPage } from '../../pages/work-view.page';
 import {
   closeContextsSafely,
   createSyncFolder,
+  fillChangePasswordDialog,
   generateSyncFolderName,
   setupSyncClient,
   waitForSyncComplete,
@@ -60,9 +61,8 @@ const changePassword = async (page: Page, sync: SyncPage): Promise<void> => {
   await sync.syncBtn.click({ button: 'right', noWaitAfter: true });
   await page.locator('.e2e-change-password-btn button').click();
   const dialog = page.locator('dialog-change-encryption-password');
-  await dialog.locator('input[name="newPassword"]').fill(SECOND_PASSWORD);
-  await dialog.locator('input[name="confirmPassword"]').fill(SECOND_PASSWORD);
-  await dialog.locator('mat-dialog-actions button[mat-flat-button]').click();
+  const confirmBtn = await fillChangePasswordDialog(dialog, SECOND_PASSWORD);
+  await confirmBtn.click();
   await dialog.waitFor({ state: 'hidden', timeout: 60000 });
 };
 

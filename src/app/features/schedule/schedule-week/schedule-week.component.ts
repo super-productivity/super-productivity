@@ -64,6 +64,14 @@ const ROW_HEIGHT_STEP_PX = 1;
 const MOBILE_ROW_HEIGHT_FACTOR = DEFAULT_MOBILE_ROW_HEIGHT_PX / DEFAULT_ROW_HEIGHT_PX;
 // A press that moves less than this is a click, not a drag that sizes the block.
 const CREATE_DRAG_THRESHOLD_PX = 4;
+// Two of these can have the same id on one day, such as the end of last night's
+// repeat and the start of tonight's. Only where they start tells them apart.
+const TYPES_WITH_SHARED_IDS: ReadonlySet<SVEType> = new Set([
+  SVEType.CalendarEvent,
+  SVEType.ScheduledRepeatProjection,
+  SVEType.RepeatProjectionSplitContinued,
+  SVEType.RepeatProjectionSplitContinuedLast,
+]);
 
 interface CreateDragState {
   readonly pointerId: number;
@@ -126,7 +134,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   openDay = output<string>();
   daysToShow = input<string[]>([]);
   workStartEnd = input<{ workStartRow: number; workEndRow: number } | null>(null);
-  currentTimeRow = input<number | null>(null);
+  // CSS grid rows start at 1, but the rounded current time is 0 just after midnight.
+  currentTimeRow = input<number | null, number | null>(null, {
+    transform: (row) => (row === null ? null : Math.max(1, row)),
+  });
   todayDateStr = input<string | undefined>(undefined);
   todayColIndex = computed(() => {
     const today = this.todayDateStr();
@@ -277,11 +288,11 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     }),
   );
 
-  // Split projections (RepeatProjectionSplit, SplitTaskContinued, …) share the
-  // task/repeat-cfg id across segments. Combine day + start hour so each visual
-  // segment has a unique @for track key and Angular can reconcile them.
+  // Blocks without a fixed time start later with every minute. They keep their
+  // element then: a new one would end a drag, a resize or an open menu.
   trackEventKey(ev: ScheduleEvent): string {
-    return `${ev.id}_${ev.plannedForDay ?? ''}_${ev.startHours}`;
+    const key = `${ev.id}_${ev.plannedForDay ?? ''}`;
+    return TYPES_WITH_SHARED_IDS.has(ev.type) ? `${key}_${ev.startHours}` : key;
   }
 
   canDragEvent(ev: ScheduleEvent): boolean {

@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { countLocalFullStateOps } from './audit-error-paths-helpers';
 
 /**
  * Mirrors OperationLogCompactionService's delete predicate as if the 7-day
@@ -80,3 +81,40 @@ export const pruneSyncedOpsLikeCompaction = (
       db.close();
     }
   });
+
+/** Back-dates the synced ops past the retention window, then compacts for real. */
+export const compactSyncedOps = async (page: Page): Promise<void> => {
+  await page.evaluate(async () => {
+    const AGE = 8 * 24 * 60 * 60 * 1000;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('SUP_OPS');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('ops', 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        const request = tx.objectStore('ops').openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          const entry = cursor.value as { syncedAt?: number; appliedAt: number };
+          if (entry.syncedAt !== undefined) {
+            entry.syncedAt -= AGE;
+            entry.appliedAt -= AGE;
+            cursor.update(entry);
+          }
+          cursor.continue();
+        };
+      });
+      await (
+        window as unknown as { __e2eTestHelpers: { compact: () => Promise<boolean> } }
+      ).__e2eTestHelpers.compact();
+    } finally {
+      db.close();
+    }
+  });
+  expect(await countLocalFullStateOps(page)).toBe(0);
+};

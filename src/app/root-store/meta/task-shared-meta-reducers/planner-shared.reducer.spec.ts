@@ -126,6 +126,21 @@ describe('plannerSharedMetaReducer', () => {
       expect(resultState.tasks.entities['task1'].dueDay).toBe(newDay);
     });
 
+    it('clears the reminder with the time (#12807)', () => {
+      const testState = createStateWithExistingTasks([], [], [], ['task1']);
+      const task = createMockTask({ id: 'task1', dueWithTime: 5000, remindAt: 4000 });
+      (testState as any).tasks.entities['task1'] = task;
+
+      metaReducer(
+        testState,
+        createTransferTaskAction(task, getDbDateStr(), 0, '2099-12-31', getDbDateStr()),
+      );
+      const updated = mockReducer.calls.mostRecent().args[0].tasks.entities['task1'];
+
+      expect(updated.dueWithTime).toBeUndefined();
+      expect(updated.remindAt).toBeUndefined();
+    });
+
     it('should handle transfer from today when planner.days[today] does not exist', () => {
       const todayStr = getDbDateStr();
       const testState = createStateWithExistingTasks([], [], [], ['task1']);

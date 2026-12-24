@@ -3,7 +3,8 @@
 WidgetKit extension port of the Android task-list widget (PR
 [#8950](https://github.com/super-productivity/super-productivity/pull/8950)).
 Shows today's tasks with an interactive done-checkbox; taps are queued and
-applied by the app on next resume.
+applied by the app on next resume. The header's add button opens the app's add
+task bar (`com.super-productivity.app://add-task`).
 
 ## Architecture (mirrors Android, same `v: 1` contract)
 

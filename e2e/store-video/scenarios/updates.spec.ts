@@ -289,7 +289,7 @@ test.describe('@video updates reel', () => {
     await showEndCard(page, {
       title: 'Less busywork. More deep work.',
       subtitle: 'Try Super Productivity 19.1',
-      stats: ['superproductivity.com'],
+      stats: ['super-productivity.com'],
       logo: { src: '/assets/icons/sp.svg', monochrome: true },
     });
     void themeCaption!.hide();
