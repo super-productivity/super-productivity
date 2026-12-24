@@ -33,3 +33,26 @@ export const findSpringForwardSunday = (
   }
   return null;
 };
+
+/**
+ * Spec-only helper: the ambient timezone's fall-back sunday and the hour that
+ * runs twice on it. Returns null where there is no such transition.
+ */
+export const findFallBackSunday = (
+  year: number,
+): { sunday: Date; repeatedHour: number } | null => {
+  const hourMs = 60 * 60 * 1000;
+  for (let day = 1; day <= 366; day++) {
+    const sunday = new Date(year, 0, day);
+    if (sunday.getDay() !== 0) {
+      continue;
+    }
+    for (let hour = 0; hour < 6; hour++) {
+      const start = new Date(year, 0, day, hour).getTime();
+      if (new Date(year, 0, day, hour + 1).getTime() - start === 2 * hourMs) {
+        return { sunday, repeatedHour: hour };
+      }
+    }
+  }
+  return null;
+};
