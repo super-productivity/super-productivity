@@ -861,9 +861,10 @@ export class OperationLogDownloadService implements OnDestroy {
               'Full state upload will be required.',
           );
         } else if (lastServerSeq > 0 && syncProvider.assertStorageAnswers) {
-          // This device has synced here, but compaction removed those ops. A server
-          // that is down can look empty too (#12876), and starting over from 0 would
-          // have the next sync ask the user which data to keep.
+          // This device has synced here, but its log does not show it, e.g. after a
+          // backup restore. A server that is down can look empty too (#12876), and
+          // starting over from 0 would replace the remote without asking, or have the
+          // next sync ask the user which data to keep.
           await syncProvider.assertStorageAnswers();
           const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
           if (freshCheck.latestSeq !== 0) {

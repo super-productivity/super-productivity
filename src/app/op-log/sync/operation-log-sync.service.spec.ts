@@ -4526,11 +4526,11 @@ describe('OperationLogSyncService', () => {
         });
 
         it('keeps the snapshot-clock baseline when synced rows are gone but the provider cursor is set', async () => {
-          // Established client whose synced rows disappeared: a snapshot-only
-          // first sync commits zero synced rows, and compaction can prune them
-          // all later. The persisted per-provider cursor still proves the
-          // completed sync, so the measured-change threshold must keep working
-          // instead of forcing the count-free first-sync warning.
+          // Established client that hasSyncedOps() misses: a snapshot-only first
+          // sync that an older version made left no synced row. The persisted
+          // per-provider cursor still proves the completed sync, so the
+          // measured-change threshold must keep working instead of forcing the
+          // count-free first-sync warning.
           const unsyncedEntries: OperationLogEntry[] = [
             {
               seq: 1,
