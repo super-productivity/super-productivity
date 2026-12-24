@@ -445,8 +445,12 @@ test('keeps a block held below the window in its day of the week, to the end of 
 
   await event.hover({ position: { x: 20, y: 5 } });
   await page.mouse.down();
+  // The hover can scroll the week sideways to reach the block.
+  const heldColBox = (await col.boundingBox())!;
+  const halfHeldColWidth = heldColBox.width / 2;
+  const heldX = heldColBox.x + halfHeldColWidth;
   const lastVisibleMinute = await minuteAtY(grid, await visibleBottomY(grid));
-  await page.mouse.move(x, page.viewportSize()!.height + 40, { steps: 10 });
+  await page.mouse.move(heldX, page.viewportSize()!.height + 40, { steps: 10 });
   const preview = week.locator('schedule-event.custom-drag-preview');
   await expect
     .poll(() => endMinuteOf(grid, preview))
