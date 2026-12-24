@@ -121,6 +121,29 @@ export class DialogSelectDateTimeComponent {
     );
   }
 
+  onTimeWheel(ev: WheelEvent): void {
+    if (
+      ev.deltaY === 0 ||
+      ev.shiftKey ||
+      ev.ctrlKey ||
+      ev.metaKey ||
+      !this.timepickerInput ||
+      this.timepickerInput.control.disabled
+    )
+      return;
+
+    const time = this.timepickerInput.control.value;
+    if (!(time instanceof Date) || isNaN(time.getTime())) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    const adjustedTime = new Date(time);
+    adjustedTime.setMinutes(adjustedTime.getMinutes() + (ev.deltaY < 0 ? 1 : -1));
+    this.timepickerInput.control.setValue(adjustedTime);
+    this.timepickerInput.control.markAsDirty();
+    this.onDateTimeChange(adjustedTime);
+  }
+
   onSaveClick(): void {
     this._commitPendingInputValue();
 

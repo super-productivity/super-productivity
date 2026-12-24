@@ -13,6 +13,7 @@ import { MatInput } from '@angular/material/input';
 import { MatTimepicker, MatTimepickerInput } from '@angular/material/timepicker';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { InputTimeDirective } from '../input-time.directive';
+import { TimeStepDirective } from '../../time-step/time-step.directive';
 import { TimepickerClockStrDirective } from '../../timepicker-clock-str/timepicker-clock-str.directive';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 
@@ -27,6 +28,7 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     InputTimeDirective,
+    TimeStepDirective,
     MatInput,
     MatTimepicker,
     MatTimepickerInput,

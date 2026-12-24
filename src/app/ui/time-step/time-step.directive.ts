@@ -35,4 +35,20 @@ export class TimeStepDirective {
     el.value = result;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+
+  @HostListener('wheel', ['$event'])
+  onWheel(ev: WheelEvent): void {
+    if (ev.deltaY === 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey) return;
+
+    const el = this._el.nativeElement;
+    if (el.disabled || el.readOnly || !el.value) return;
+
+    const result = stepTimeString(el.value, ev.deltaY < 0 ? 1 : -1);
+    if (result === null) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    el.value = result;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
 }

@@ -42,6 +42,11 @@ describe('DialogSelectDateTimeComponent', () => {
     component.timepickerInput = {
       control: {
         value: selectedTime,
+        disabled: false,
+        setValue(value: Date) {
+          this.value = value;
+        },
+        markAsDirty: jasmine.createSpy('markAsDirty'),
         markAsTouched: jasmine.createSpy('markAsTouched'),
       },
     } as unknown as NgModel;
@@ -86,5 +91,22 @@ describe('DialogSelectDateTimeComponent', () => {
     setInputModelValues(selectedDate, selectedTime);
 
     expectSaveAfterInputBlur('timepickerInputEl', selectedTime, expectedDateTime);
+  });
+
+  it('steps the time by one minute when scrolling over its field', () => {
+    const selectedDate = new Date(2026, 0, 2, 8, 15);
+    const selectedTime = new Date(2026, 0, 1, 10, 45);
+    setInputModelValues(selectedDate, selectedTime);
+    const event = new WheelEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+
+    component.onTimeWheel(event);
+
+    expect(component.dateTime()).toEqual(new Date(2026, 0, 2, 10, 46));
+    expect(component.timepickerInput.control.markAsDirty).toHaveBeenCalled();
+    expect(event.defaultPrevented).toBeTrue();
   });
 });

@@ -80,6 +80,22 @@ export class TimepickerClockStrDirective {
     this._hasTypedSinceFocus = true;
   }
 
+  @HostListener('wheel', ['$event'])
+  onWheel(ev: WheelEvent): void {
+    if (ev.deltaY === 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey) return;
+
+    const el = this._el.nativeElement;
+    const currentTime = this._timepickerInput.value();
+    if (el.disabled || el.readOnly || !currentTime || isNaN(currentTime.getTime()))
+      return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    const adjustedTime = new Date(currentTime);
+    adjustedTime.setMinutes(adjustedTime.getMinutes() + (ev.deltaY < 0 ? 1 : -1));
+    this._timepickerInput.value.set(adjustedTime);
+  }
+
   /**
    * MatTimepicker only reformats valid values on blur, so unreadable text
    * ("25") would stay visible after the time was already cleared.

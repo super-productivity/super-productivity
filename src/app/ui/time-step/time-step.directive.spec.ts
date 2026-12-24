@@ -35,6 +35,16 @@ const dispatchKey = (
   el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...modifiers }));
 };
 
+const dispatchWheel = (el: HTMLInputElement, deltaY: number): WheelEvent => {
+  const event = new WheelEvent('wheel', {
+    deltaY,
+    bubbles: true,
+    cancelable: true,
+  });
+  el.dispatchEvent(event);
+  return event;
+};
+
 describe('TimeStepDirective', () => {
   let fixture: ComponentFixture<TestHostComponent>;
   let inputEl: DebugElement;
@@ -138,6 +148,33 @@ describe('TimeStepDirective', () => {
       }),
     );
     expect(nativeInput.value).toBe('09:05');
+  });
+
+  it('steps up one minute when scrolling up and prevents page scrolling', () => {
+    nativeInput.value = '09:00';
+
+    const event = dispatchWheel(nativeInput, -100);
+
+    expect(nativeInput.value).toBe('09:01');
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('steps down one minute and wraps at midnight', () => {
+    nativeInput.value = '00:00';
+
+    dispatchWheel(nativeInput, 100);
+
+    expect(nativeInput.value).toBe('23:59');
+  });
+
+  it('leaves scrolling alone when the time input is disabled', () => {
+    nativeInput.value = '09:00';
+    nativeInput.disabled = true;
+
+    const event = dispatchWheel(nativeInput, -100);
+
+    expect(nativeInput.value).toBe('09:00');
+    expect(event.defaultPrevented).toBeFalse();
   });
 });
 

@@ -5,6 +5,7 @@ import {
   ErrorHandler,
   inject,
 } from '@angular/core';
+import { Store } from '@ngrx/store';
 import { MatIconButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
@@ -16,6 +17,7 @@ import { MetricService } from '../../../features/metric/metric.service';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { DateService } from '../../../core/date/date.service';
+import { adjustRemainingTime } from '../../../features/focus-mode/store/focus-mode.actions';
 import { FocusModeMode } from '../../../features/focus-mode/focus-mode.model';
 import { ProgressCircleComponent } from '../../../ui/progress-circle/progress-circle.component';
 import { MatDialog } from '@angular/material/dialog';
@@ -38,6 +40,7 @@ import { first } from 'rxjs/operators';
   ],
 })
 export class FocusButtonComponent {
+  private readonly _store = inject(Store);
   private readonly _metricService = inject(MetricService);
   private readonly _configService = inject(GlobalConfigService);
   private readonly _dateService = inject(DateService);
@@ -79,6 +82,10 @@ export class FocusButtonComponent {
     return mode === FocusModeMode.Countdown || mode === FocusModeMode.Pomodoro;
   });
 
+  readonly canAdjustTimeWithWheel = computed(
+    () => this.circleVisible() && !this.isBreakActive() && this.isCountdownMode(),
+  );
+
   readonly circleProgress = computed<number | null>(() => {
     if (!this.circleVisible()) {
       return null;
@@ -117,6 +124,23 @@ export class FocusButtonComponent {
 
   enableFocusMode(): void {
     this.focusModeService.openOverlay();
+  }
+
+  onRunningTimeWheel(ev: WheelEvent): void {
+    if (
+      !this.canAdjustTimeWithWheel() ||
+      ev.deltaY === 0 ||
+      ev.shiftKey ||
+      ev.ctrlKey ||
+      ev.metaKey
+    )
+      return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    this._store.dispatch(
+      adjustRemainingTime({ amountMs: ev.deltaY < 0 ? 60_000 : -60_000 }),
+    );
   }
 
   openFocusSessionDialog(): void {

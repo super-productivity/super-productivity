@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { signal, Signal, WritableSignal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { of } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
+import { Store } from '@ngrx/store';
 
 import { FocusButtonComponent } from './focus-button.component';
 import { FocusModeService } from '../../../features/focus-mode/focus-mode.service';
@@ -10,6 +11,7 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 import { DateService } from '../../../core/date/date.service';
 import { MatDialog } from '@angular/material/dialog';
 import { FocusModeMode } from '../../../features/focus-mode/focus-mode.model';
+import { adjustRemainingTime } from '../../../features/focus-mode/store/focus-mode.actions';
 
 interface MockFocusModeService {
   isSessionRunning: WritableSignal<boolean>;
@@ -18,8 +20,8 @@ interface MockFocusModeService {
   progress: WritableSignal<number | null>;
   mode: WritableSignal<FocusModeMode>;
   currentCycle: WritableSignal<number>;
-  timeRemaining: Signal<number | null>;
-  timeElapsed: Signal<number | null>;
+  timeRemaining: WritableSignal<number | null>;
+  timeElapsed: WritableSignal<number | null>;
   openOverlay: jasmine.Spy;
 }
 
@@ -27,6 +29,7 @@ describe('FocusButtonComponent', () => {
   let component: FocusButtonComponent;
   let fixture: ComponentFixture<FocusButtonComponent>;
   let mockFocusMode: MockFocusModeService;
+  let mockStore: jasmine.SpyObj<Store>;
 
   beforeEach(() => {
     mockFocusMode = {
@@ -40,6 +43,7 @@ describe('FocusButtonComponent', () => {
       timeElapsed: signal<number | null>(0),
       openOverlay: jasmine.createSpy('openOverlay'),
     };
+    mockStore = jasmine.createSpyObj<Store>('Store', ['dispatch']);
 
     const mockMetric = jasmine.createSpyObj('MetricService', [
       'getFocusSummaryForDay',
@@ -62,6 +66,7 @@ describe('FocusButtonComponent', () => {
       providers: [
         provideTranslateService(),
         { provide: FocusModeService, useValue: mockFocusMode },
+        { provide: Store, useValue: mockStore },
         { provide: MetricService, useValue: mockMetric },
         { provide: GlobalConfigService, useValue: mockGlobalConfig },
         { provide: DateService, useValue: mockDate },
@@ -78,6 +83,104 @@ describe('FocusButtonComponent', () => {
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
 
     expect(button.getAttribute('aria-label')).toBe('MH.ENTER_FOCUS_MODE');
+  });
+
+  describe('time adjustment with the mouse wheel', () => {
+    const dispatchWheel = (deltaY: number): WheelEvent => {
+      const event = new WheelEvent('wheel', {
+        deltaY,
+        bubbles: true,
+        cancelable: true,
+      });
+      const focusButton = fixture.nativeElement.querySelector(
+        'button',
+      ) as HTMLButtonElement;
+      focusButton.dispatchEvent(event);
+      return event;
+    };
+
+    beforeEach(() => {
+      mockFocusMode.isSessionRunning.set(true);
+      mockFocusMode.timeRemaining.set(10 * 60_000);
+      fixture.detectChanges();
+    });
+
+    it('adds one minute when scrolling up over the focus button', () => {
+      const event = new WheelEvent('wheel', {
+        deltaY: -100,
+        bubbles: true,
+        cancelable: true,
+      });
+      const stopPropagation = spyOn(event, 'stopPropagation').and.callThrough();
+      const focusButton = fixture.nativeElement.querySelector(
+        'button',
+      ) as HTMLButtonElement;
+      focusButton.dispatchEvent(event);
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(
+        adjustRemainingTime({ amountMs: 60_000 }),
+      );
+      expect(event.defaultPrevented).toBeTrue();
+      expect(stopPropagation).toHaveBeenCalled();
+    });
+
+    it('removes one minute when scrolling down over the focus button', () => {
+      dispatchWheel(100);
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(
+        adjustRemainingTime({ amountMs: -60_000 }),
+      );
+    });
+
+    it('does not adjust or consume wheel input during Flowtime', () => {
+      mockFocusMode.mode.set(FocusModeMode.Flowtime);
+      mockFocusMode.timeElapsed.set(10 * 60_000);
+      fixture.detectChanges();
+      const event = dispatchWheel(-100);
+
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('does not adjust or consume wheel input during a break', () => {
+      mockFocusMode.isBreakActive.set(true);
+      fixture.detectChanges();
+      const event = dispatchWheel(-100);
+
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('allows adjusting a paused fixed-duration work session', () => {
+      mockFocusMode.isSessionRunning.set(false);
+      mockFocusMode.isSessionPaused.set(true);
+      fixture.detectChanges();
+
+      dispatchWheel(-100);
+
+      expect(mockStore.dispatch).toHaveBeenCalledOnceWith(
+        adjustRemainingTime({ amountMs: 60_000 }),
+      );
+    });
+
+    it('ignores a wheel event without vertical movement', () => {
+      const event = dispatchWheel(0);
+
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('does not consume modified wheel input', () => {
+      const event = new WheelEvent('wheel', {
+        deltaY: -100,
+        ctrlKey: true,
+        cancelable: true,
+      });
+      fixture.nativeElement.querySelector('button').dispatchEvent(event);
+
+      expect(mockStore.dispatch).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBeFalse();
+    });
   });
 
   describe('cycleLabel', () => {
