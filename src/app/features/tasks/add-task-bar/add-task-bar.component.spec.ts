@@ -812,13 +812,39 @@ describe('AddTaskBarComponent', () => {
         expect(addedTitles()).toEqual(['Draft edited']);
       });
 
-      it('drops the submit when the bar is closed', async () => {
+      it('drops the submit when the bar is destroyed', async () => {
         component.stateService.updateInputTxt('Draft');
         const submit = component.addTask();
         fixture.destroy();
         await submit;
 
         expect(mockTaskService.add).not.toHaveBeenCalled();
+      });
+
+      it('adds the task before the bar closes', async () => {
+        const closed = jasmine.createSpy('closed');
+        component.closed.subscribe(closed);
+        component.stateService.updateInputTxt('Draft');
+        const submit = component.addTask();
+        component.onInputKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(closed).not.toHaveBeenCalled();
+        await submit;
+
+        expect(mockTaskService.add).toHaveBeenCalledBefore(closed);
+        expect(addedTitles()).toEqual(['Draft']);
+        expect(closed).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes without the task when asked again, and keeps the draft', async () => {
+        component.closed.subscribe(() => fixture.destroy());
+        component.stateService.updateInputTxt('Draft');
+        const submit = component.addTask();
+        component.onInputKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+        component.onInputKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await submit;
+
+        expect(mockTaskService.add).not.toHaveBeenCalled();
+        expect(component.stateService.inputTxt()).toBe('Draft');
       });
 
       it("lets the edited draft's submit take over and wait for its own parse", async () => {
