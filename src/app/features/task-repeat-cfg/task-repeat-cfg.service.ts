@@ -24,8 +24,7 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { addSubTask } from '../tasks/store/task.actions';
 import { WorkContextService } from '../work-context/work-context.service';
 import { WorkContextType } from '../work-context/work-context.model';
-import { isValidSplitTime } from '../../util/is-valid-split-time';
-import { getRepeatDueWithTime } from './store/get-repeat-due-with-time.util';
+import { getRepeatDueWithTimeForCfg } from './store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../tasks/util/remind-option-to-milliseconds';
 import { getNewestPossibleDueDate } from './store/get-newest-possible-due-date.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
@@ -550,15 +549,18 @@ export class TaskRepeatCfgService {
     task: Task,
     occurrenceDay: Date,
   ): ReturnType<typeof TaskSharedActions.scheduleTaskWithTime>[] {
-    if (!isValidSplitTime(taskRepeatCfg.startTime) || !taskRepeatCfg.remindAt) {
+    if (!taskRepeatCfg.remindAt) {
       return [];
     }
     // NOTE: schedule tasks against the computed repeat day to avoid mismatched due dates.
-    const dateTime = getRepeatDueWithTime(
-      taskRepeatCfg.startTime as string,
+    const dateTime = getRepeatDueWithTimeForCfg(
+      taskRepeatCfg,
       occurrenceDay,
       this._dateService.getStartOfNextDayDiffMs(),
     );
+    if (dateTime === undefined) {
+      return [];
+    }
     return [
       TaskSharedActions.scheduleTaskWithTime({
         task,

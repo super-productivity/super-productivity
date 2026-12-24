@@ -219,7 +219,7 @@ object SyncFileReminderReader {
 
     private val repeatCfgKeys = setOf(
         "id", "title", "projectId", "tagIds", "lastTaskCreation", "lastTaskCreationDay",
-        "startTime", "remindAt", "isPaused", "repeatCycle", "startDate", "repeatUntilDay",
+        "startTime", "weekdayStartTimes", "remindAt", "isPaused", "repeatCycle", "startDate", "repeatUntilDay",
         "repeatEvery", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
         "saturday", "monthlyWeekOfMonth", "monthlyWeekday", "monthlyLastDay",
         "repeatFromCompletionDate", "waitForCompletion", "deletedInstanceDates",
@@ -251,6 +251,20 @@ object SyncFileReminderReader {
                     }
                     reader.endArray()
                     obj.put(name, arr)
+                }
+                JsonToken.BEGIN_OBJECT -> {
+                    val nested = JSONObject()
+                    reader.beginObject()
+                    while (reader.hasNext()) {
+                        val key = reader.nextName()
+                        if (reader.peek() == JsonToken.STRING) {
+                            nested.put(key, reader.nextString())
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    reader.endObject()
+                    obj.put(name, nested)
                 }
                 else -> reader.skipValue()
             }

@@ -23,8 +23,10 @@ import { TaskRepeatCfgService } from '../task-repeat-cfg.service';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   RepeatQuickSetting,
+  TASK_REPEAT_WEEKDAY_MAP,
   TaskRepeatCfg,
   TaskRepeatCfgCopy,
+  TaskRepeatWeekday,
 } from '../task-repeat-cfg.model';
 import { FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
 import { UntypedFormGroup } from '@angular/forms';
@@ -73,7 +75,10 @@ import { RepeatTaskHeatmapComponent } from '../repeat-task-heatmap/repeat-task-h
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import { DialogScheduleTaskComponent } from '../../planner/dialog-schedule-task/dialog-schedule-task.component';
 import { TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD } from '../../planner/dialog-schedule-task/task-reminder-options.const';
-import { getRepeatDueWithTime } from '../store/get-repeat-due-with-time.util';
+import {
+  getRepeatDueWithTimeForCfg,
+  getRepeatStartTimeForDay,
+} from '../store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { DateService } from '../../../core/date/date.service';
@@ -139,13 +144,14 @@ const RELEVANT_KEYS_FOR_UPDATE_ALL_TASKS: (keyof TaskRepeatCfgCopy)[] = [
   'priority',
   'remindAt',
   'startTime',
+  'weekdayStartTimes',
   'notes',
   'tagIds',
 ];
 
 // A CUSTOM weekly recurrence with no weekday checked never produces an
 // occurrence, so it must be blocked at save time (#8025).
-const WEEKDAY_KEYS: (keyof TaskRepeatCfgCopy)[] = [
+const WEEKDAY_KEYS: TaskRepeatWeekday[] = [
   'monday',
   'tuesday',
   'wednesday',
@@ -155,12 +161,23 @@ const WEEKDAY_KEYS: (keyof TaskRepeatCfgCopy)[] = [
   'sunday',
 ];
 
+const WEEKDAY_LABEL_KEYS: Record<TaskRepeatWeekday, string> = {
+  sunday: T.F.TASK_REPEAT.F.SUNDAY,
+  monday: T.F.TASK_REPEAT.F.MONDAY,
+  tuesday: T.F.TASK_REPEAT.F.TUESDAY,
+  wednesday: T.F.TASK_REPEAT.F.WEDNESDAY,
+  thursday: T.F.TASK_REPEAT.F.THURSDAY,
+  friday: T.F.TASK_REPEAT.F.FRIDAY,
+  saturday: T.F.TASK_REPEAT.F.SATURDAY,
+};
+
 // Unsaved edits to these would move the next occurrence. quickSetting is only
 // expanded into the pattern fields on save, repeatFromCompletionDate moves the
 // anchor and repeatUntilDay can leave no next occurrence, so they count here
 // although the reschedule effect ignores them.
 const NEXT_OCCURRENCE_FIELDS: (keyof TaskRepeatCfgCopy)[] = [
   ...SCHEDULE_AFFECTING_FIELDS,
+  'weekdayStartTimes',
   'quickSetting',
   'repeatFromCompletionDate',
   'repeatUntilDay',
@@ -215,7 +232,8 @@ export class DialogEditTaskRepeatCfgComponent {
   private _document = inject(DOCUMENT);
 
   plannedStartDateStr = computed(() => {
-    const d = this.repeatCfg().startDate;
+    const cfg = this.repeatCfg();
+    const d = cfg.startDate;
     // The field's label already names it.
     if (!d) return '';
     const date = dateStrToUtcDate(d);
@@ -232,7 +250,7 @@ export class DialogEditTaskRepeatCfgComponent {
         day: 'numeric',
       },
     );
-    const time = this.repeatCfg().startTime;
+    const time = getRepeatStartTimeForDay(cfg, date);
     if (time && isValidSplitTime(time)) {
       const [hours, minutes] = time.split(':').map(Number);
       const safeTimeDate = new Date(2000, 0, 1, hours, minutes, 0, 0);
@@ -247,6 +265,12 @@ export class DialogEditTaskRepeatCfgComponent {
 
   openScheduleDialog(): void {
     const currentCfg = this.repeatCfg();
+    const currentStartDate = currentCfg.startDate
+      ? dateStrToUtcDate(currentCfg.startDate)
+      : undefined;
+    const currentStartTime = currentStartDate
+      ? getRepeatStartTimeForDay(currentCfg, currentStartDate)
+      : currentCfg.startTime;
     const dummyTask: TaskCopy = {
       title: currentCfg.title || '',
       dueDay: currentCfg.startDate || undefined,
@@ -270,16 +294,18 @@ export class DialogEditTaskRepeatCfgComponent {
     const remindAt =
       currentCfg.remindAt !== undefined ? currentCfg.remindAt : defaultRemindOption;
 
-    const hasValidTime = !!currentCfg.startTime && isValidSplitTime(currentCfg.startTime);
+    const hasValidTime = isValidSplitTime(currentStartTime);
 
-    if (currentCfg.startDate && hasValidTime) {
-      const dt = getRepeatDueWithTime(
-        currentCfg.startTime!,
-        dateStrToUtcDate(currentCfg.startDate),
+    if (currentStartDate && hasValidTime) {
+      const dt = getRepeatDueWithTimeForCfg(
+        currentCfg,
+        currentStartDate,
         this._dateService.getStartOfNextDayDiffMs(),
       );
-      dummyTask.dueWithTime = dt;
-      if (remindAt && remindAt !== TaskReminderOptionId.DoNotRemind) {
+      if (dt !== undefined) {
+        dummyTask.dueWithTime = dt;
+      }
+      if (dt !== undefined && remindAt && remindAt !== TaskReminderOptionId.DoNotRemind) {
         dummyTask.remindAt = remindOptionToMilliseconds(dt, remindAt);
       }
     }
@@ -293,7 +319,7 @@ export class DialogEditTaskRepeatCfgComponent {
           showQuickAccess: true,
           isSubmitOnQuickAccess: false,
           targetDay: currentCfg.startDate || undefined,
-          targetTime: hasValidTime ? currentCfg.startTime : undefined,
+          targetTime: hasValidTime ? currentStartTime : undefined,
           minDate: this.isEdit() ? null : this._getReferenceDate(),
           reminderOptions: TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD,
         },
@@ -303,12 +329,29 @@ export class DialogEditTaskRepeatCfgComponent {
         if (result) {
           const newDateStr = getDbDateStr(result.date);
           const hasTime = !!result.time && isValidSplitTime(result.time);
-          this.repeatCfg.update((cfg) => ({
-            ...cfg,
-            startDate: newDateStr,
-            startTime: result.time || undefined,
-            remindAt: hasTime ? result.remindOption || undefined : undefined,
-          }));
+          this.repeatCfg.update((cfg) => {
+            let weekdayStartTimes = cfg.weekdayStartTimes;
+            let startTime = result.time || undefined;
+            if (cfg.weekdayStartTimes !== undefined) {
+              weekdayStartTimes = { ...cfg.weekdayStartTimes };
+              const weekday = TASK_REPEAT_WEEKDAY_MAP[result.date.getDay()];
+              if (result.time && isValidSplitTime(result.time)) {
+                weekdayStartTimes[weekday] = result.time;
+              }
+              startTime = cfg.startTime;
+            }
+            return {
+              ...cfg,
+              startDate: newDateStr,
+              startTime,
+              weekdayStartTimes,
+              remindAt: hasTime
+                ? result.remindOption || undefined
+                : cfg.weekdayStartTimes !== undefined
+                  ? cfg.remindAt
+                  : undefined,
+            };
+          });
         }
       });
   }
@@ -345,6 +388,24 @@ export class DialogEditTaskRepeatCfgComponent {
   private _isFallBehindTouched = false;
   isAfterCompletion = computed(
     () => this.repeatCfg().quickSetting === AFTER_COMPLETION_PRESET,
+  );
+  selectedRepeatWeekdays = computed(() => {
+    const cfg = this.repeatCfg();
+    return cfg.repeatCycle === 'WEEKLY'
+      ? WEEKDAY_KEYS.filter((weekday) => cfg[weekday])
+      : [];
+  });
+  canConfigureWeekdayTimes = computed(() => {
+    const cfg = this.repeatCfg();
+    return (
+      !this.isAfterCompletion() &&
+      cfg.repeatCycle === 'WEEKLY' &&
+      (this.selectedRepeatWeekdays().length > 1 || cfg.weekdayStartTimes !== undefined) &&
+      isValidSplitTime(cfg.startTime)
+    );
+  });
+  isWeekdayTimeOverridesEnabled = computed(
+    () => this.repeatCfg().weekdayStartTimes !== undefined,
   );
   isLoading = signal<boolean>(false);
   isEdit = computed(() => {
@@ -650,6 +711,44 @@ export class DialogEditTaskRepeatCfgComponent {
       this._fixedWaitForCompletion = !!synced.waitForCompletion;
     }
     this.repeatCfg.set(synced);
+  }
+
+  weekdayLabelKey(weekday: TaskRepeatWeekday): string {
+    return WEEKDAY_LABEL_KEYS[weekday];
+  }
+
+  weekdayStartTime(weekday: TaskRepeatWeekday): string {
+    const cfg = this.repeatCfg();
+    return cfg.weekdayStartTimes?.[weekday] ?? cfg.startTime ?? '';
+  }
+
+  toggleWeekdayTimeOverrides(): void {
+    const currentCfg = this.repeatCfg();
+    if (currentCfg.weekdayStartTimes !== undefined) {
+      this.repeatCfg.update((cfg) => ({ ...cfg, weekdayStartTimes: undefined }));
+      return;
+    }
+    if (!isValidSplitTime(currentCfg.startTime)) {
+      return;
+    }
+    const weekdayStartTimes: Partial<Record<TaskRepeatWeekday, string>> = {};
+    this.selectedRepeatWeekdays().forEach((weekday) => {
+      weekdayStartTimes[weekday] = currentCfg.startTime;
+    });
+    this.repeatCfg.update((cfg) => ({ ...cfg, weekdayStartTimes }));
+  }
+
+  onWeekdayTimeChange(weekday: TaskRepeatWeekday, event: Event): void {
+    const time = (event.target as HTMLInputElement).value;
+    this.repeatCfg.update((cfg) => {
+      const weekdayStartTimes = { ...(cfg.weekdayStartTimes ?? {}) };
+      if (isValidSplitTime(time)) {
+        weekdayStartTimes[weekday] = time;
+      } else {
+        delete weekdayStartTimes[weekday];
+      }
+      return { ...cfg, weekdayStartTimes };
+    });
   }
 
   /**

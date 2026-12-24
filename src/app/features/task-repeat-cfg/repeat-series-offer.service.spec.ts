@@ -11,6 +11,7 @@ import { Task, TaskReminderOptionId } from '../tasks/task.model';
 import { T } from '../../t.const';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { TranslateService } from '@ngx-translate/core';
+import { DateService } from '../../core/date/date.service';
 
 const cfg = (partial: Partial<TaskRepeatCfg> = {}): TaskRepeatCfg => ({
   ...DEFAULT_TASK_REPEAT_CFG,
@@ -68,6 +69,7 @@ describe('RepeatSeriesOfferService', () => {
         provideMockStore({ initialState: stateWith(null) }),
         { provide: SnackService, useValue: snackService },
         { provide: DateTimeFormatService, useValue: dateTimeFormat },
+        { provide: DateService, useValue: { getStartOfNextDayDiffMs: () => 0 } },
         {
           provide: TranslateService,
           useValue: { instant: (key: string) => `translated:${key}` },
@@ -260,6 +262,50 @@ describe('RepeatSeriesOfferService', () => {
           isAskToUpdateAllTaskInstances: false,
         }),
       );
+    });
+
+    it('updates only the current weekday when the series has time overrides', () => {
+      setup(
+        cfg({
+          repeatCycle: 'WEEKLY',
+          startTime: '09:00',
+          monday: true,
+          wednesday: true,
+          weekdayStartTimes: { monday: '09:00', wednesday: '14:00' },
+          remindAt: TaskReminderOptionId.AtStart,
+        }),
+      );
+      service.offerTimeChange(task(), at(9, 30), TaskReminderOptionId.m10);
+      (lastSnack().actionFn as () => void)();
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: 'cfg1',
+            changes: {
+              weekdayStartTimes: { monday: '9:30', wednesday: '14:00' },
+              remindAt: TaskReminderOptionId.m10,
+            },
+          },
+          isAskToUpdateAllTaskInstances: false,
+        }),
+      );
+    });
+
+    it('compares the time against the selected weekday override', () => {
+      setup(
+        cfg({
+          repeatCycle: 'WEEKLY',
+          startTime: '09:00',
+          monday: true,
+          wednesday: true,
+          weekdayStartTimes: { monday: '09:05', wednesday: '14:00' },
+          remindAt: TaskReminderOptionId.AtStart,
+        }),
+      );
+      service.offerTimeChange(task(), at(9, 5), TaskReminderOptionId.AtStart);
+
+      expect(snackService.open).not.toHaveBeenCalled();
     });
 
     it('stores a long lead as the longest lead a series supports, and says so', () => {

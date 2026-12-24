@@ -11,6 +11,10 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { getEffectiveRepeatStartDate } from '../../task-repeat-cfg/store/get-effective-repeat-start-date.util';
 import { TranslateService } from '@ngx-translate/core';
 import { hasNthWeekdayAnchor } from '../../task-repeat-cfg/store/get-nth-weekday-of-month.util';
+import {
+  getRepeatStartTimeForWeekday,
+  hasDifferentRepeatTimesByWeekday,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 
 export const getTaskRepeatInfoText = (
   repeatCfg: TaskRepeatCfg,
@@ -88,18 +92,25 @@ const getOpenEndedRepeatInfoText = (
   // (the `sv` sentinel would otherwise leak Swedish, e.g. "mån"); numeric day/
   // month below stay on `locale` so ISO day-first ordering is kept. #8987 f/u.
   const weekdayLocale = dateTimeFormatService?.textLocale() ?? locale;
-  const timeStr =
-    repeatCfg.startTime && isValidSplitTime(repeatCfg.startTime)
+  const hasDifferentTimes = hasDifferentRepeatTimesByWeekday(repeatCfg);
+  const firstWeekday = TASK_REPEAT_WEEKDAY_MAP.find((day) => repeatCfg[day]);
+  const startTime = firstWeekday
+    ? getRepeatStartTimeForWeekday(repeatCfg, firstWeekday)
+    : repeatCfg.startTime;
+  const timeStr = hasDifferentTimes
+    ? translateService.instant(T.F.TASK_REPEAT.F.VARYING_TIMES)
+    : startTime && isValidSplitTime(startTime)
       ? dateTimeFormatService
         ? dateTimeFormatService.formatTime(
-            getDateTimeFromClockString(repeatCfg.startTime, new Date()),
+            getDateTimeFromClockString(startTime, new Date()),
           )
-        : new Date(
-            getDateTimeFromClockString(repeatCfg.startTime, new Date()),
-          ).toLocaleTimeString(locale, {
-            hour: 'numeric',
-            minute: 'numeric',
-          })
+        : new Date(getDateTimeFromClockString(startTime, new Date())).toLocaleTimeString(
+            locale,
+            {
+              hour: 'numeric',
+              minute: 'numeric',
+            },
+          )
       : '';
 
   if (repeatCfg.repeatFromCompletionDate) {

@@ -132,6 +132,17 @@ class SyncFileReminderReaderTest {
     }
 
     @Test
+    fun `reads weekday start times from repeat configs`() {
+        val cfg = """{"cfg1":{"id":"cfg1","title":"Standup","repeatCycle":"WEEKLY","startTime":"09:00","remindAt":"AtStart","repeatEvery":1,"monday":true,"weekdayStartTimes":{"monday":"11:30","wednesday":"14:00"}}}"""
+        val withCfg = read("pf_2__" + file("{}", repeatCfgs = cfg)) as SyncFileReadResult.Reminders
+
+        assertEquals(
+            mapOf("monday" to "11:30", "wednesday" to "14:00"),
+            withCfg.repeatCfgs?.single()?.weekdayStartTimes,
+        )
+    }
+
+    @Test
     fun `unknown shapes are unreadable rather than empty`() {
         assertEquals(SyncFileReadResult.Unreadable("prefix"), read("{}"))
         assertEquals(SyncFileReadResult.Unreadable("split-format"), read("""pf_2__{"version":3,"format":"split"}"""))

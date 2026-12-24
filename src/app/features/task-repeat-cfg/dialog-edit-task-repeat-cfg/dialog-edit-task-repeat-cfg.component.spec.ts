@@ -1134,6 +1134,64 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
     });
   });
 
+  describe('weekday time overrides (#4319)', () => {
+    const weeklyCfg: TaskRepeatCfg = {
+      ...DEFAULT_TASK_REPEAT_CFG,
+      id: 'repeat-cfg-weekday-times',
+      quickSetting: 'CUSTOM',
+      repeatCycle: 'WEEKLY',
+      startTime: '09:00',
+      monday: true,
+      tuesday: false,
+      wednesday: true,
+      thursday: false,
+      friday: false,
+      saturday: false,
+      sunday: false,
+    };
+
+    it('enables, edits, and clears the per-weekday times', async () => {
+      const fixture = await setupTestBed({ repeatCfg: weeklyCfg });
+      const component = fixture.componentInstance;
+
+      expect(component.canConfigureWeekdayTimes()).toBe(true);
+      component.toggleWeekdayTimeOverrides();
+      expect(component.repeatCfg().weekdayStartTimes).toEqual({
+        monday: '09:00',
+        wednesday: '09:00',
+      });
+
+      component.onWeekdayTimeChange('wednesday', {
+        target: { value: '14:30' },
+      } as unknown as Event);
+      expect(component.weekdayStartTime('wednesday')).toBe('14:30');
+
+      component.toggleWeekdayTimeOverrides();
+      expect(component.repeatCfg().weekdayStartTimes).toBeUndefined();
+    });
+
+    it('does not offer per-weekday times for one day or a daily repeat', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: { ...weeklyCfg, wednesday: false },
+      });
+      const component = fixture.componentInstance;
+      expect(component.canConfigureWeekdayTimes()).toBe(false);
+
+      component.repeatCfg.update((cfg) => ({
+        ...cfg,
+        weekdayStartTimes: { monday: '10:00' },
+      }));
+      expect(component.canConfigureWeekdayTimes()).toBe(true);
+
+      component.repeatCfg.update((cfg) => ({
+        ...cfg,
+        repeatCycle: 'DAILY',
+        wednesday: true,
+      }));
+      expect(component.canConfigureWeekdayTimes()).toBe(false);
+    });
+  });
+
   describe('skipOverdue default seeding (#8644)', () => {
     const savedCfg = (): TaskRepeatCfg =>
       mockTaskRepeatCfgService.addTaskRepeatCfgToTask.calls.mostRecent()

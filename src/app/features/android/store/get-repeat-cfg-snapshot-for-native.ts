@@ -11,6 +11,7 @@ const SCHEDULE_KEYS = [
   'lastTaskCreation',
   'lastTaskCreationDay',
   'startTime',
+  'weekdayStartTimes',
   'remindAt',
   'isPaused',
   'repeatCycle',

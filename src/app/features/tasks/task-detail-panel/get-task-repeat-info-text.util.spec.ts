@@ -382,6 +382,30 @@ describe('getTaskRepeatInfoText()', () => {
     expect(params['timeStr']).toBeTruthy();
   });
 
+  it('describes weekly repeats with different times', () => {
+    const [key, params] = getTaskRepeatInfoText(
+      {
+        ...DEFAULT_TASK_REPEAT_CFG,
+        id: 'IDDD',
+        repeatCycle: 'WEEKLY',
+        repeatEvery: 1,
+        monday: true,
+        tuesday: false,
+        wednesday: true,
+        thursday: false,
+        friday: false,
+        startTime: '09:00',
+        weekdayStartTimes: { monday: '09:00', wednesday: '14:00' },
+      },
+      'en-US',
+      undefined,
+      mockTranslateService,
+    );
+
+    expect(key).toBe(T.F.TASK_REPEAT.ADD_INFO_PANEL.CUSTOM_WEEKLY_AND_TIME);
+    expect(params['timeStr']).toBe(T.F.TASK_REPEAT.F.VARYING_TIMES);
+  });
+
   // #8987 follow-up: under the ISO 8601 option the numeric locale is the `sv`
   // sentinel; spelled-out weekday names must follow the UI language (from
   // DateTimeFormatService.textLocale), while numeric day/month keep `locale`.

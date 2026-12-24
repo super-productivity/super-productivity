@@ -26,7 +26,10 @@ import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confir
 import { T } from '../../../t.const';
 import { Update } from '@ngrx/entity';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
-import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
+import {
+  getRepeatDueWithTimeForCfg,
+  getRepeatStartTimeForDay,
+} from './get-repeat-due-with-time.util';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { unique } from '../../../util/unique';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -122,11 +125,17 @@ export class TaskRepeatCfgEffects {
               : (task.dueDay && dateStrToUtcDate(task.dueDay).getTime()) ||
                 (task.dueWithTime && task.dueWithTime - startOfNextDayDiffMs) ||
                 this._dateService.getLogicalTodayDate().getTime();
-            const dateTime = getRepeatDueWithTime(
-              startTime as string,
+            const dateTime = getRepeatDueWithTimeForCfg(
+              {
+                ...taskRepeatCfg,
+                startTime: taskRepeatCfg.startTime ?? startTime,
+              },
               targetDayTimestamp,
               startOfNextDayDiffMs,
             );
+            if (dateTime === undefined) {
+              return null;
+            }
 
             // Only skip auto-removal from today if the task is scheduled for today
             const scheduledForToday = this._dateService.isToday(dateTime);
@@ -293,6 +302,9 @@ export class TaskRepeatCfgEffects {
         const changesForUpdate: Partial<TaskRepeatCfgCopy> = isTimedTask
           ? { ...taskRepeatCfg, startTime: undefined, remindAt: undefined }
           : taskRepeatCfg;
+        if (isTimedTask) {
+          delete changesForUpdate.weekdayStartTimes;
+        }
         this._updateRegularTaskInstance(
           task,
           changesForUpdate as Partial<TaskRepeatCfgCopy>,
@@ -441,10 +453,13 @@ export class TaskRepeatCfgEffects {
                   a.created > b.created ? a : b,
                 );
 
+                const targetTimeDay =
+                  firstOccurrence ?? this._dateService.getLogicalTodayDate();
+                const targetStartTime = getRepeatStartTimeForDay(fullCfg, targetTimeDay);
                 const isTimedTask = !!(
-                  fullCfg.startTime &&
+                  targetStartTime &&
                   fullCfg.remindAt &&
-                  isValidSplitTime(fullCfg.startTime)
+                  isValidSplitTime(targetStartTime)
                 );
 
                 // For a timed task, the inclusive occurrence can land on today
@@ -455,12 +470,12 @@ export class TaskRepeatCfgEffects {
                 // upcoming today is kept on today.
                 let targetOccurrence = firstOccurrence;
                 if (isTimedTask && targetOccurrence) {
-                  const slot = getRepeatDueWithTime(
-                    fullCfg.startTime as string,
+                  const slot = getRepeatDueWithTimeForCfg(
+                    fullCfg,
                     targetOccurrence,
                     this._dateService.getStartOfNextDayDiffMs(),
                   );
-                  if (slot < Date.now()) {
+                  if (slot !== undefined && slot < Date.now()) {
                     const nextOccurrence = getNextRepeatOccurrence(
                       fullCfg,
                       this._dateService.getLogicalTodayDate(),
@@ -491,11 +506,14 @@ export class TaskRepeatCfgEffects {
                   const targetDayTimestamp = targetOccurrence
                     ? targetOccurrence.getTime()
                     : this._dateService.getLogicalTodayDate().getTime();
-                  const dateTime = getRepeatDueWithTime(
-                    fullCfg.startTime as string,
+                  const dateTime = getRepeatDueWithTimeForCfg(
+                    fullCfg,
                     targetDayTimestamp,
                     this._dateService.getStartOfNextDayDiffMs(),
                   );
+                  if (dateTime === undefined) {
+                    return EMPTY;
+                  }
                   const scheduledForToday = this._dateService.isToday(dateTime);
 
                   return rxOf(
@@ -890,19 +908,25 @@ export class TaskRepeatCfgEffects {
     //   this._taskService.moveToProject(withSubTasks, changes.projectId);
     // }
     if (
-      (changes.startTime || changes.remindAt) &&
+      (changes.startTime || 'weekdayStartTimes' in changes || changes.remindAt) &&
       completeCfg.remindAt &&
-      completeCfg.startTime &&
-      isValidSplitTime(completeCfg.startTime) &&
       this._dateService.isToday(task.created)
     ) {
       // the instance was created today, so place it on the logical day, not on
       // the calendar date (which is already tomorrow before the day boundary)
-      const dateTime = getRepeatDueWithTime(
-        completeCfg.startTime as string,
-        this._dateService.getLogicalTodayDate(),
+      const logicalToday = this._dateService.getLogicalTodayDate();
+      const startTime = getRepeatStartTimeForDay(completeCfg, logicalToday);
+      if (!isValidSplitTime(startTime)) {
+        return;
+      }
+      const dateTime = getRepeatDueWithTimeForCfg(
+        completeCfg,
+        logicalToday,
         this._dateService.getStartOfNextDayDiffMs(),
       );
+      if (dateTime === undefined) {
+        return;
+      }
       if (task.remindAt) {
         this._taskSchedulingService.reScheduleTask({
           task,

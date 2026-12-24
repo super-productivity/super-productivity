@@ -20,8 +20,7 @@ import {
 } from '../../schedule/schedule.model';
 import { Task, TaskCopy, TaskWithDueDay, TaskWithDueTime } from '../../tasks/task.model';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
-import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
-import { isValidSplitTime } from '../../../util/is-valid-split-time';
+import { getRepeatDueWithTimeForCfg } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { devError } from '../../../util/dev-error';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { sumSubTaskTimeLeft } from '../../tasks/util/sum-sub-task-time-left';
@@ -359,12 +358,12 @@ const getAllRepeatableTasksForDay = (
   );
 
   allRepeatableTasksForDay.forEach((repeatCfg) => {
-    if (repeatCfg.startTime && isValidSplitTime(repeatCfg.startTime)) {
-      const start = getRepeatDueWithTime(
-        repeatCfg.startTime,
-        currentDayTimestamp,
-        startOfNextDayDiffMs,
-      );
+    const start = getRepeatDueWithTimeForCfg(
+      repeatCfg,
+      currentDayTimestamp,
+      startOfNextDayDiffMs,
+    );
+    if (start !== undefined) {
       const end = start + (repeatCfg.defaultEstimate || 0);
       repeatProjectionsForDay.push({
         id: repeatCfg.id,

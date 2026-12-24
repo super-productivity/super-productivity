@@ -7,6 +7,10 @@ import { getEffectiveRepeatStartDate } from '../store/get-effective-repeat-start
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
+import {
+  getRepeatStartTimeForWeekday,
+  hasDifferentRepeatTimesByWeekday,
+} from '../store/get-repeat-due-with-time.util';
 
 const MONDAY_TO_FRIDAY = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
 // In the order of the day chips above the summary.
@@ -114,10 +118,18 @@ export const getRuleSentence = (
     return null;
   }
   let sentence = translate.instant(rule[0], rule[1]);
-  if (cfg.startTime && isValidSplitTime(cfg.startTime)) {
-    const timeStr = dateTimeFormatService.formatTime(
-      getDateTimeFromClockString(cfg.startTime, new Date()),
-    );
+  const firstWeekday = TASK_REPEAT_WEEKDAY_MAP.find((day) => cfg[day]);
+  const startTime = firstWeekday
+    ? getRepeatStartTimeForWeekday(cfg, firstWeekday)
+    : cfg.startTime;
+  const timeStr = hasDifferentRepeatTimesByWeekday(cfg)
+    ? translate.instant(T.F.TASK_REPEAT.F.VARYING_TIMES)
+    : startTime && isValidSplitTime(startTime)
+      ? dateTimeFormatService.formatTime(
+          getDateTimeFromClockString(startTime, new Date()),
+        )
+      : undefined;
+  if (timeStr) {
     sentence = translate.instant(T.F.TASK_REPEAT.ADD_INFO_PANEL.WITH_TIME, {
       repeatStr: sentence,
       timeStr,

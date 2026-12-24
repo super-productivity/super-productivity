@@ -95,6 +95,37 @@ const cases = [
     expectCount: 2,
   },
   {
+    name: 'weekly reminders use the time for each configured weekday',
+    timeZone: 'UTC',
+    now: NOW,
+    startOfNextDayDiffMs: 0,
+    soonestFirst: false,
+    archivedProjectIds: [],
+    cfgs: [
+      base({
+        id: 'week-times',
+        repeatCycle: 'WEEKLY',
+        startDate: '2026-06-01',
+        tuesday: true,
+        thursday: true,
+        weekdayStartTimes: { tuesday: '10:00', thursday: '12:00' },
+      }),
+    ],
+    expectCount: 4,
+    firstTrigger: '2026-06-16T10:00:00.000Z',
+  },
+  {
+    name: 'daily reminders ignore weekday times',
+    timeZone: 'UTC',
+    now: NOW,
+    startOfNextDayDiffMs: 0,
+    soonestFirst: false,
+    archivedProjectIds: [],
+    cfgs: [base({ weekdayStartTimes: { tuesday: '10:00' } })],
+    expectCount: 14,
+    firstTrigger: '2026-06-16T09:00:00.000Z',
+  },
+  {
     name: 'weekly every two weeks',
     timeZone: 'UTC',
     now: NOW,
@@ -511,10 +542,14 @@ async function bundle() {
 
 function runWorker(bundlePath, timeZone, group) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', bundlePath], {
-      env: { ...process.env, TZ: timeZone },
-      stdio: ['pipe', 'pipe', 'inherit'],
-    });
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(import.meta.url), '--worker', bundlePath],
+      {
+        env: { ...process.env, TZ: timeZone },
+        stdio: ['pipe', 'pipe', 'inherit'],
+      },
+    );
     let out = '';
     child.stdout.on('data', (chunk) => {
       out += chunk;
@@ -564,7 +599,9 @@ async function workerMain(bundlePath) {
       new Set(entry.archivedProjectIds),
     );
     if (got.length !== entry.expectCount) {
-      throw new Error(`${entry.name}: expected ${entry.expectCount} reminders, got ${got.length}`);
+      throw new Error(
+        `${entry.name}: expected ${entry.expectCount} reminders, got ${got.length}`,
+      );
     }
     if (entry.firstId && got[0]?.taskId !== entry.firstId) {
       throw new Error(`${entry.name}: first id ${got[0]?.taskId} !== ${entry.firstId}`);
@@ -649,7 +686,9 @@ if (workerFlag !== -1) {
   if (process.argv.includes('--check')) {
     const current = fs.readFileSync(fixturePath, 'utf8');
     if (current !== text) {
-      console.error('repeat-reminder-fixtures.json does not match the app functions; regenerate it');
+      console.error(
+        'repeat-reminder-fixtures.json does not match the app functions; regenerate it',
+      );
       process.exit(1);
     }
     console.log(`repeat reminder fixtures match (${fixture.cases.length} cases)`);
