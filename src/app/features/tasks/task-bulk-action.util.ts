@@ -36,6 +36,23 @@ export const orderForMarkDone = (tasks: Task[], currentTaskId: string | null): T
   return [...tasks].sort((a, b) => rank(a) - rank(b));
 };
 
+/**
+ * "Won't do" order: a selected parent goes before its selected subtasks. Once
+ * the parent is already done, finishing the last subtask cannot trigger the
+ * "mark parent done when all subtasks are done" effect, which would complete
+ * the parent for real (plugin hook, linked issue transition) before it is
+ * marked as won't do. The tracked task still goes last, unless it is a
+ * parent of selected subtasks.
+ */
+export const orderForWontDo = (tasks: Task[], currentTaskId: string | null): Task[] => {
+  const parentIdsWithSelectedSubtask = new Set(
+    tasks.filter((t) => t.parentId).map((t) => t.parentId),
+  );
+  const rank = (t: Task): number =>
+    parentIdsWithSelectedSubtask.has(t.id) ? 0 : t.id === currentTaskId ? 2 : 1;
+  return [...tasks].sort((a, b) => rank(a) - rank(b));
+};
+
 /** Any undone task in the selection → mark all done; else mark all undone. */
 export const resolveDoneIntent = (tasks: Task[]): 'done' | 'undone' =>
   tasks.some((t) => !t.isDone) ? 'done' : 'undone';

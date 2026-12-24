@@ -2172,6 +2172,10 @@
           "UNSCHEDULED": {
             "ONE": "Unscheduled {{count}} task",
             "OTHER": "Unscheduled {{count}} tasks"
+          },
+          "WONT_DO": {
+            "ONE": "Marked {{count}} task as won't do",
+            "OTHER": "Marked {{count}} tasks as won't do"
           }
         },
         "SELECTED_COUNT": "{{count}} selected",
