@@ -63,6 +63,16 @@ export const stripLocalOnlySyncScheduleSettings = <T extends Record<string, unkn
   return stripped;
 };
 
+export const stripLocalOnlyAlarmStyleReminderSetting = <
+  T extends Record<string, unknown>,
+>(
+  reminderConfig: T,
+): Omit<T, 'useAlarmStyleReminders'> => {
+  const stripped = { ...reminderConfig };
+  delete stripped['useAlarmStyleReminders'];
+  return stripped;
+};
+
 const _stripLocalOnlySyncSettings = (
   syncConfig: Record<string, unknown>,
 ): Record<string, unknown> => ({
@@ -97,16 +107,63 @@ const _updateSyncConfigInAppData = <T>(
   } as T;
 };
 
+const _stripLocalOnlyAlarmStyleReminderFromAppData = <T>(data: T): T => {
+  if (!data || typeof data !== 'object') {
+    return data;
+  }
+
+  const typedData = data as Record<string, unknown>;
+  const globalConfig = typedData['globalConfig'];
+  if (!globalConfig || typeof globalConfig !== 'object') {
+    return data;
+  }
+
+  const config = globalConfig as Record<string, unknown>;
+  const reminderConfig = config['reminder'];
+  if (!reminderConfig || typeof reminderConfig !== 'object') {
+    return data;
+  }
+
+  const reminder = stripLocalOnlyAlarmStyleReminderSetting(
+    reminderConfig as Record<string, unknown>,
+  );
+  if (Object.keys(reminder).length === Object.keys(reminderConfig).length) {
+    return data;
+  }
+
+  return {
+    ...typedData,
+    globalConfig: {
+      ...config,
+      reminder,
+    },
+  } as T;
+};
+
 export const stripLocalOnlySyncSettingsFromGlobalConfig = (
   globalConfig: Record<string, unknown>,
 ): Record<string, unknown> => {
   const syncConfig = globalConfig['sync'];
-  if (!syncConfig || typeof syncConfig !== 'object') {
-    return globalConfig;
+  const globalConfigWithSync =
+    syncConfig && typeof syncConfig === 'object'
+      ? {
+          ...globalConfig,
+          sync: _stripLocalOnlySyncSettings(syncConfig as Record<string, unknown>),
+        }
+      : globalConfig;
+  const reminderConfig = globalConfigWithSync['reminder'];
+  if (!reminderConfig || typeof reminderConfig !== 'object') {
+    return globalConfigWithSync;
+  }
+  const reminder = stripLocalOnlyAlarmStyleReminderSetting(
+    reminderConfig as Record<string, unknown>,
+  );
+  if (Object.keys(reminder).length === Object.keys(reminderConfig).length) {
+    return globalConfigWithSync;
   }
   return {
-    ...globalConfig,
-    sync: _stripLocalOnlySyncSettings(syncConfig as Record<string, unknown>),
+    ...globalConfigWithSync,
+    reminder,
   };
 };
 
@@ -121,5 +178,9 @@ export const applyLocalOnlySyncSettingsToAppData = <T>(
 };
 
 export const stripLocalOnlySyncSettingsFromAppData = (data: unknown): unknown => {
-  return _updateSyncConfigInAppData(data, _stripLocalOnlySyncSettings);
+  const syncSettingsStripped = _updateSyncConfigInAppData(
+    data,
+    _stripLocalOnlySyncSettings,
+  );
+  return _stripLocalOnlyAlarmStyleReminderFromAppData(syncSettingsStripped);
 };

@@ -32,6 +32,7 @@ import { ConfigSectionComponent } from '../../features/config/config-section/con
 import { CollapsibleComponent } from '../../ui/collapsible/collapsible.component';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { FocusModeLocalSettingsService } from '../../features/config/focus-mode-local-settings.service';
+import { ReminderLocalSettingsService } from '../../core/persistence/reminder-local-settings.service';
 
 describe('ConfigPageComponent', () => {
   let component: ConfigPageComponent;
@@ -190,6 +191,38 @@ describe('ConfigPageComponent', () => {
       expect(configService.updateSection).toHaveBeenCalledOnceWith('idle', {
         minIdleTime: 600000,
       } as Partial<IdleConfig>);
+    });
+  });
+
+  describe('saving reminder alarm-style setting', () => {
+    it('saves the alarm-style choice locally without dispatching a synced config update', () => {
+      const configService = TestBed.inject(
+        GlobalConfigService,
+      ) as jasmine.SpyObj<GlobalConfigService>;
+      const localSettings = TestBed.inject(ReminderLocalSettingsService);
+
+      component.saveGlobalCfg({
+        sectionKey: 'reminder',
+        config: { useAlarmStyleReminders: true },
+      });
+
+      expect(localSettings.settings().useAlarmStyleReminders).toBe(true);
+      expect(configService.updateSection).not.toHaveBeenCalled();
+    });
+
+    it('still dispatches changed reminder behavior settings', () => {
+      const configService = TestBed.inject(
+        GlobalConfigService,
+      ) as jasmine.SpyObj<GlobalConfigService>;
+
+      component.saveGlobalCfg({
+        sectionKey: 'reminder',
+        config: { disableReminders: true, useAlarmStyleReminders: true },
+      });
+
+      expect(configService.updateSection).toHaveBeenCalledOnceWith('reminder', {
+        disableReminders: true,
+      });
     });
   });
 

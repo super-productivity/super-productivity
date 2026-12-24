@@ -34,6 +34,7 @@ import { TaskWithReminderData, Task } from '../tasks/task.model';
 import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { GlobalConfigService } from '../config/global-config.service';
+import { ReminderLocalSettingsService } from '../../core/persistence/reminder-local-settings.service';
 import { CapacitorReminderService } from '../../core/platform/capacitor-reminder.service';
 import {
   NOTIFICATION_ACTION,
@@ -81,6 +82,7 @@ export class ReminderModule {
   private readonly _syncTriggerService = inject(SyncTriggerService);
   private readonly _store = inject(Store);
   private readonly _globalConfigService = inject(GlobalConfigService);
+  private readonly _reminderLocalSettingsService = inject(ReminderLocalSettingsService);
   private readonly _capacitorReminderService = inject(CapacitorReminderService);
   private readonly _syncWrapperService = inject(SyncWrapperService);
   private readonly _dateService = inject(DateService);
@@ -166,7 +168,9 @@ export class ReminderModule {
         });
 
         const cfg = this._globalConfigService.cfg();
-        const isAlarm = this._isElectron && !!cfg?.reminder?.useAlarmStyleReminders;
+        const isAlarm =
+          this._isElectron &&
+          this._reminderLocalSettingsService.settings().useAlarmStyleReminders;
 
         if (this._isElectron && (cfg?.reminder?.isFocusWindow || isAlarm)) {
           this._uiHelperService.focusAppAfterNotification({ isReminder: true });

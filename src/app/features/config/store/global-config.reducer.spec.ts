@@ -78,6 +78,27 @@ describe('GlobalConfigReducer', () => {
       expect('isEnableUserProfiles' in result.appFeatures).toBe(false);
     });
 
+    it('should discard the legacy synced alarm-style reminder value', () => {
+      const incomingConfig = {
+        ...initialGlobalConfigState,
+        reminder: {
+          ...initialGlobalConfigState.reminder,
+          useAlarmStyleReminders: true,
+        },
+      };
+
+      const result = globalConfigReducer(
+        initialGlobalConfigState,
+        loadAllData({
+          appDataComplete: {
+            globalConfig: incomingConfig,
+          } as unknown as AppDataComplete,
+        }),
+      );
+
+      expect('useAlarmStyleReminders' in result.reminder).toBe(false);
+    });
+
     it('should fill missing tasks config fields with defaults', () => {
       // Simulate loading config with missing tasks fields (e.g., from older app version)
       const partialTasksConfig = {
@@ -947,6 +968,20 @@ describe('GlobalConfigReducer', () => {
   });
 
   describe('updateGlobalConfigSection action', () => {
+    it('should ignore the legacy alarm-style reminder value from old clients', () => {
+      const result = globalConfigReducer(
+        initialGlobalConfigState,
+        updateGlobalConfigSection({
+          sectionKey: 'reminder',
+          sectionCfg: {
+            useAlarmStyleReminders: true,
+          } as unknown as Partial<GlobalSectionConfig>,
+        }),
+      );
+
+      expect('useAlarmStyleReminders' in result.reminder).toBe(false);
+    });
+
     it('should ignore the removed user-profiles setting from an old client', () => {
       const result = globalConfigReducer(
         initialGlobalConfigState,

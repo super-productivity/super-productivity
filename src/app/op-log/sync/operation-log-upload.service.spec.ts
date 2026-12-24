@@ -861,6 +861,58 @@ describe('OperationLogUploadService', () => {
         expect(result.uploadedCount).toBe(1);
       });
 
+      it('should strip local alarm-style reminder setting from regular config ops', async () => {
+        const entry = createMockEntry(1, 'op-1', 'client-1');
+        entry.op.actionType = ActionType.GLOBAL_CONFIG_UPDATE_SECTION;
+        entry.op.entityType = 'GLOBAL_CONFIG';
+        entry.op.payload = {
+          actionPayload: {
+            sectionKey: 'reminder',
+            sectionCfg: {
+              useAlarmStyleReminders: true,
+              disableReminders: true,
+            },
+          },
+          entityChanges: [],
+        };
+        mockOpLogStore.getUnsynced.and.returnValue(Promise.resolve([entry]));
+        mockApiProvider.uploadOps.and.returnValue(
+          Promise.resolve({
+            results: [{ opId: 'op-1', accepted: true }],
+            latestSeq: 1,
+            newOps: [],
+          }),
+        );
+
+        await service.uploadPendingOps(mockApiProvider);
+
+        const uploadedOps = mockApiProvider.uploadOps.calls.mostRecent().args[0];
+        const payload = uploadedOps[0].payload as {
+          actionPayload: { sectionCfg: Record<string, unknown> };
+        };
+        expect(payload.actionPayload.sectionCfg).toEqual({ disableReminders: true });
+      });
+
+      it('should not upload a regular reminder config op containing only the local alarm setting', async () => {
+        const entry = createMockEntry(1, 'op-1', 'client-1');
+        entry.op.actionType = ActionType.GLOBAL_CONFIG_UPDATE_SECTION;
+        entry.op.entityType = 'GLOBAL_CONFIG';
+        entry.op.payload = {
+          actionPayload: {
+            sectionKey: 'reminder',
+            sectionCfg: { useAlarmStyleReminders: true },
+          },
+          entityChanges: [],
+        };
+        mockOpLogStore.getUnsynced.and.returnValue(Promise.resolve([entry]));
+
+        const result = await service.uploadPendingOps(mockApiProvider);
+
+        expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
+        expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1]);
+        expect(result.uploadedCount).toBe(1);
+      });
+
       it('should strip local-only sync settings from GLOBAL_CONFIG LWW replacements (#8956)', async () => {
         const entry = createMockEntry(1, 'op-1', 'client-1');
         entry.op.actionType = '[GLOBAL_CONFIG] LWW Update' as ActionType;
@@ -870,6 +922,10 @@ describe('OperationLogUploadService', () => {
         entry.op.payload = {
           actionPayload: {
             misc: { isDisableAnimations: true },
+            reminder: {
+              useAlarmStyleReminders: true,
+              disableReminders: true,
+            },
             sync: {
               syncProvider: 'webDav',
               syncInterval: 300000,
@@ -905,6 +961,10 @@ describe('OperationLogUploadService', () => {
           isEncryptionEnabled: true,
           isCompressionEnabled: true,
         });
+        expect(
+          (uploadedOps[0].payload as { actionPayload: Record<string, unknown> })
+            .actionPayload['reminder'],
+        ).toEqual({ disableReminders: true });
       });
 
       it('should update last server seq after upload', async () => {
@@ -2402,6 +2462,10 @@ describe('OperationLogUploadService', () => {
               isManualSyncOnly: true,
               isCompressionEnabled: true,
             },
+            reminder: {
+              useAlarmStyleReminders: true,
+              disableReminders: true,
+            },
           },
         };
         mockOpLogStore.getUnsynced.and.returnValue(Promise.resolve([entry]));
@@ -2412,6 +2476,7 @@ describe('OperationLogUploadService', () => {
           .args[0] as Record<string, unknown>;
         const globalConfig = uploadedState['globalConfig'] as Record<string, unknown>;
         const sync = globalConfig['sync'] as Record<string, unknown>;
+        const reminder = globalConfig['reminder'] as Record<string, unknown>;
 
         expect(sync['syncProvider']).toBeNull();
         expect(sync['syncInterval']).toBeUndefined();
@@ -2419,6 +2484,7 @@ describe('OperationLogUploadService', () => {
         expect(sync['isEnabled']).toBe(true);
         expect(sync['isEncryptionEnabled']).toBe(true);
         expect(sync['isCompressionEnabled']).toBe(true);
+        expect(reminder).toEqual({ disableReminders: true });
       });
 
       /**
