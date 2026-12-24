@@ -875,9 +875,6 @@ export class WorkContextService {
     if (!tasks) {
       return [];
     }
-    if (this.activeWorkContextId !== TODAY_TAG.id) {
-      return tasks;
-    }
 
     const now = Date.now();
     const endOfTodayTime = getEndOfTodayTime(

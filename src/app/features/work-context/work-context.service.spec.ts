@@ -480,26 +480,6 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
       expect(filteredTasks.length).toBe(1);
     });
 
-    it('should not filter out future tasks when active context is not Today', () => {
-      service.activeWorkContextId = 'not-today';
-      service.activeWorkContextType = WorkContextType.TAG;
-
-      const futureDateStr = '2023-06-15';
-
-      const mockTasks: TaskWithSubTasks[] = [
-        createMockTask({
-          id: 'FUTURE_TASK',
-          title: 'Future task',
-          dueDay: futureDateStr,
-        }),
-      ];
-
-      const filteredTasks = filterTasks(mockTasks);
-
-      expect(filteredTasks.length).toBe(1);
-      expect(filteredTasks[0].id).toBe('FUTURE_TASK');
-    });
-
     it('should handle edge case of task scheduled exactly at current time', () => {
       const now = Date.now();
 
@@ -813,11 +793,15 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     const globalTrackingIntervalServiceMock = jasmine.createSpyObj(
       'GlobalTrackingIntervalService',
       [],
-      { todayDateStr$: of('2026-04-06') },
+      { todayDateStr$: of('2026-04-06'), minuteTick$: of(0) },
     );
 
-    const dateServiceMock = jasmine.createSpyObj('DateService', ['todayStr']);
+    const dateServiceMock = jasmine.createSpyObj('DateService', [
+      'todayStr',
+      'getStartOfNextDayDiffMs',
+    ]);
     dateServiceMock.todayStr.and.returnValue('2026-04-06');
+    dateServiceMock.getStartOfNextDayDiffMs.and.returnValue(0);
 
     timeTrackingServiceMock = jasmine.createSpyObj('TimeTrackingService', [
       'getWorkStartEndForWorkContext$',
@@ -933,6 +917,50 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     expect(moved[0]).toBe(added[2]);
     expect(moved[1]).toBe(a);
     expect(moved[2]).toBe(b);
+  });
+
+  it('hides what "Later Today" shows as soon as Today is opened from a list with the same tasks', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 3, 6, 12));
+    const tasks: Task[] = [
+      { ...DEFAULT_TASK, id: 'A', projectId: 'P', title: 'A', dueDay: '2026-04-06' },
+      {
+        ...DEFAULT_TASK,
+        id: 'AT_3PM',
+        projectId: 'P',
+        title: 'AT_3PM',
+        dueWithTime: new Date(2026, 3, 6, 15).getTime(),
+      },
+    ];
+    const open = (id: string, type: WorkContextType): void => {
+      store.overrideSelector(selectActiveWorkContext, {
+        ...CTX1,
+        id,
+        type,
+        taskIds: ['A', 'AT_3PM'],
+      } as WorkContext);
+      store.setState({
+        workContext: { activeId: id, activeType: type },
+        tag: { entities: {}, ids: [] },
+        project: { entities: {}, ids: [] },
+        [TASK_FEATURE_NAME]: {
+          ids: tasks.map((t) => t.id),
+          entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+        },
+      });
+    };
+    open('P', WorkContextType.PROJECT);
+    let ids: string[] = [];
+    const sub = service.undoneTasks$.subscribe((list) => (ids = list.map((t) => t.id)));
+    expect(ids).toEqual(['A', 'AT_3PM']);
+
+    open(TODAY_TAG.id, WorkContextType.TAG);
+    expect(ids).toEqual(['A']);
+
+    open('P', WorkContextType.PROJECT);
+    expect(ids).toEqual(['A', 'AT_3PM']);
+    sub.unsubscribe();
+    jasmine.clock().uninstall();
   });
 });
 
