@@ -45,7 +45,6 @@
     "@fastify/websocket": "^11.2.0",
     "@prisma/client": "5.22.0",
     "@simplewebauthn/server": "^13.3.3",
-    "@simplewebauthn/types": "^12.0.0",
     "@sp/shared-schema": "*",
     "@sp/sync-core": "*",
     "bcryptjs": "^3.0.3",
