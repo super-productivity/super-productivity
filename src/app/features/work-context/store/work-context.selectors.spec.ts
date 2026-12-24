@@ -63,6 +63,13 @@ describe('workContext selectors', () => {
           isDone: false,
           subTaskIds: [],
         },
+        todayWithMissedDeadline: {
+          id: 'todayWithMissedDeadline',
+          dueDay: todayStr,
+          deadlineDay: yesterdayStr,
+          isDone: false,
+          subTaskIds: [],
+        },
       };
 
       const result = computeOrderedTaskIdsForToday(

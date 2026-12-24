@@ -480,10 +480,21 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // while the panel stays open on an untouched task; same rule as the task row. #9393
   isOverdue = computed(() => {
     const t = this.task();
+    const todayStr = this._globalTrackingIntervalService.todayDateStr();
+    if (this._globalConfigService.tasks()?.isOverdueByDeadlineOnly) {
+      const nowMs = t.deadlineWithTime
+        ? readClockUntilDue(
+            this._globalTrackingIntervalService.clockTimestamp,
+            this._globalTrackingIntervalService.clockMinute,
+            t.deadlineWithTime,
+          )
+        : undefined;
+      return isDeadlineOverdueFn(t, todayStr, nowMs);
+    }
     return (
       getScheduledDateColor(
         t,
-        this._globalTrackingIntervalService.todayDateStr(),
+        todayStr,
         this._dateService.getStartOfNextDayDiffMs(),
         t.dueWithTime
           ? readClockUntilDue(

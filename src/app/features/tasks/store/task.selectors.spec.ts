@@ -469,7 +469,7 @@ describe('Task Selectors', () => {
       expect(result[0].id).toBe('task6');
     });
 
-    it('only treats an earlier planned task as overdue when its deadline was missed in deadline-only mode', () => {
+    it('uses a missed deadline alone to determine overdue status in deadline-only mode', () => {
       const result = fromSelectors.selectOverdueTaskIds.projector(
         [
           {
@@ -496,13 +496,25 @@ describe('Task Selectors', () => {
             subTaskIds: [],
             tagIds: [],
           },
+          {
+            id: 'plannedTodayWithMissedDeadline',
+            isDone: false,
+            dueDay: today,
+            dueWithTime: null,
+            deadlineDay: yesterday,
+            deadlineWithTime: null,
+            parentId: null,
+            nestedUnderId: null,
+            subTaskIds: [],
+            tagIds: [],
+          },
         ],
         today,
         0,
         true,
       );
 
-      expect(result).toEqual(['missedDeadline']);
+      expect(result).toEqual(['missedDeadline', 'plannedTodayWithMissedDeadline']);
     });
 
     it('keeps missed-deadline tasks and excludes unmissed past plans from Today overdue when enabled', () => {
@@ -516,6 +528,11 @@ describe('Task Selectors', () => {
         id: 'missedDeadlineUnplanned',
         deadlineDay: yesterday,
       };
+      const missedDeadlinePlannedForTomorrow: Task = {
+        ...mockTasks.task4,
+        id: 'missedDeadlinePlannedForTomorrow',
+        deadlineDay: yesterday,
+      };
       const stateWithDeadlineOnlyOverdue = {
         ...mockState,
         [CONFIG_FEATURE_NAME]: {
@@ -527,11 +544,13 @@ describe('Task Selectors', () => {
             ...mockTaskState.ids,
             missedDeadlinePlanned.id,
             missedDeadlineUnplanned.id,
+            missedDeadlinePlannedForTomorrow.id,
           ],
           entities: {
             ...mockTaskState.entities,
             [missedDeadlinePlanned.id]: missedDeadlinePlanned,
             [missedDeadlineUnplanned.id]: missedDeadlineUnplanned,
+            [missedDeadlinePlannedForTomorrow.id]: missedDeadlinePlannedForTomorrow,
           },
         },
       };
@@ -542,6 +561,7 @@ describe('Task Selectors', () => {
 
       expect(result.map((task) => task.id).sort()).toEqual([
         'missedDeadlinePlanned',
+        'missedDeadlinePlannedForTomorrow',
         'missedDeadlineUnplanned',
       ]);
     });

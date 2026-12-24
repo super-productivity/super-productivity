@@ -431,8 +431,8 @@ export const selectAllTasksWithSubTasks = createSelector(
 );
 
 // selectOverdueTasks (rebased): the decision reads scheduling fields from the
-// snapshot; public re-maps ids to live Task refs. When deadline-only overdue is
-// enabled, a past plan is overdue only if its deadline was also missed.
+// snapshot; public re-maps ids to live Task refs. In deadline-only mode, only a
+// missed deadline makes a task overdue, regardless of its planned date.
 export const selectOverdueTaskIds = createSelector(
   selectTaskSchedulingSnapshot,
   selectTodayStr,
@@ -447,10 +447,10 @@ export const selectOverdueTaskIds = createSelector(
     const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
     const ids: string[] = [];
     for (const snap of snapshot) {
-      if (
-        isTaskOverdueByThreshold(snap, todayStr, todayStartMs) &&
-        (!isOverdueByDeadlineOnly || isTaskDeadlineMissed(snap, todayStr, todayStartMs))
-      ) {
+      const isOverdue = isOverdueByDeadlineOnly
+        ? isTaskDeadlineMissed(snap, todayStr, todayStartMs)
+        : isTaskOverdueByThreshold(snap, todayStr, todayStartMs);
+      if (isOverdue) {
         ids.push(snap.id);
       }
     }
@@ -537,8 +537,8 @@ export const selectOverdueTasksOnToday = createSelector(
 );
 
 // Today's overdue panel: plan-date overdue tasks plus unplanned tasks whose
-// deadline passed (#9589). In deadline-only mode, earlier plans without a missed
-// deadline move to Today instead. Derived only; no task dates are written.
+// deadline passed (#9589). In deadline-only mode, missed deadlines are the only
+// overdue criterion; earlier plans without one move to Today. Derived only.
 const selectOverdueTaskIdsForToday = createSelector(
   selectTaskSchedulingSnapshot,
   selectTodayStr,
@@ -555,10 +555,10 @@ const selectOverdueTaskIdsForToday = createSelector(
     // built lazily: only needed for missed-deadline subtasks, which are rare
     let byId: Map<string, SchedulingSnapshot> | undefined;
     for (const snap of snapshot) {
-      if (
-        isTaskOverdueByThreshold(snap, todayStr, todayStartMs) &&
-        (!isOverdueByDeadlineOnly || isTaskDeadlineMissed(snap, todayStr, todayStartMs))
-      ) {
+      const isOverdue = isOverdueByDeadlineOnly
+        ? !snap.isDone && isTaskDeadlineMissed(snap, todayStr, todayStartMs)
+        : isTaskOverdueByThreshold(snap, todayStr, todayStartMs);
+      if (isOverdue) {
         ids.push(snap.id);
         continue;
       }

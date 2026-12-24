@@ -318,6 +318,16 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   isOverdue = computed(() => {
     const t = this.task();
     const todayStr = this.globalTrackingIntervalService.todayDateStr();
+    if (this._configService.tasks()?.isOverdueByDeadlineOnly) {
+      const nowMs = t.deadlineWithTime
+        ? readClockUntilDue(
+            this.globalTrackingIntervalService.clockTimestamp,
+            this.globalTrackingIntervalService.clockMinute,
+            t.deadlineWithTime,
+          )
+        : undefined;
+      return isDeadlineOverdueFn(t, todayStr, nowMs);
+    }
     return (
       !t.isDone &&
       ((t.dueWithTime &&
@@ -346,6 +356,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const task = this.task();
     if (task.isDone || this.isCurrent() || (!task.dueDay && !task.dueWithTime)) {
       return '';
+    }
+    if (this._configService.tasks()?.isOverdueByDeadlineOnly) {
+      return this.isOverdue() ? 'overdue' : '';
     }
     return getScheduledDateColor(
       task,

@@ -27,6 +27,7 @@ import type { ScheduledDateColor } from '../../tasks/util/get-scheduled-date-col
 import { isDeadlineOverdue } from '../../tasks/util/is-deadline-overdue';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateService } from '../../../core/date/date.service';
+import { GlobalConfigService } from '../../config/global-config.service';
 import { T } from '../../../t.const';
 import { BOARD_PANEL } from './board-panel.token';
 
@@ -64,6 +65,7 @@ export class BoardPanelCardsComponent {
   protected readonly T = T;
   protected readonly dragDelayForTouch = dragDelayForTouch;
   private readonly _trackingInterval = inject(GlobalTrackingIntervalService);
+  private readonly _globalConfigService = inject(GlobalConfigService);
   readonly todayDateStr = this._trackingInterval.todayDateStr;
   private readonly _dateService = inject(DateService);
   private readonly _cards = viewChildren(PlannerTaskComponent, { read: ElementRef });
@@ -80,6 +82,9 @@ export class BoardPanelCardsComponent {
       (!task.dueDay && !task.dueWithTime)
     ) {
       return '';
+    }
+    if (this._globalConfigService.tasks()?.isOverdueByDeadlineOnly) {
+      return this.deadlineColor(task);
     }
     return getScheduledDateColor(
       task,

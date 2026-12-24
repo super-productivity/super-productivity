@@ -79,13 +79,20 @@ export const computeOrderedTaskIdsForToday = (
       const isPlannedToday = task.dueWithTime
         ? isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)
         : task.dueDay === todayStr;
+      const isDeadlineMissed =
+        isOverdueByDeadlineOnly && isTaskDeadlineMissed(task, todayStr, todayStartMs);
       const isUnfinishedPastPlanWithoutMissedDeadline =
         isOverdueByDeadlineOnly &&
         !task.isDone &&
         isTaskOverdueByThreshold(task, todayStr, todayStartMs) &&
-        !isTaskDeadlineMissed(task, todayStr, todayStartMs);
+        !isDeadlineMissed;
+      const isPlannedTodayWithoutMissedDeadline =
+        isPlannedToday && (!isOverdueByDeadlineOnly || task.isDone || !isDeadlineMissed);
       // Check dueWithTime first (takes priority - mutual exclusivity)
-      if (isPlannedToday || isUnfinishedPastPlanWithoutMissedDeadline) {
+      if (
+        isPlannedTodayWithoutMissedDeadline ||
+        isUnfinishedPastPlanWithoutMissedDeadline
+      ) {
         tasksForToday.push(taskId);
       }
     }
