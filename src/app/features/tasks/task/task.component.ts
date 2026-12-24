@@ -1225,6 +1225,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     this._matDialog
       .open(DialogTimeEstimateComponent, {
         data: { task: this.task() },
+        delayFocusTrap: false,
       })
       .afterClosed()
       .subscribe(() => this.focusSelf());
