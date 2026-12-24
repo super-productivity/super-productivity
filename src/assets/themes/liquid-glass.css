@@ -251,6 +251,8 @@ body {
   --schedule-event-bg: rgba(255, 255, 255, 0.9);
 
   --hover-controls-border: none;
+  /* --bg is transparent here, so the controls would not cover the title. */
+  --task-hover-underlay: rgb(255, 255, 255);
 
   --state-hover-alpha: 0.05;
   --state-focus-alpha: 0.08;
@@ -437,6 +439,8 @@ body.isDarkTheme {
   --grid-color: rgba(255, 255, 255, 0.09);
   --progress-bg: rgba(255, 255, 255, 0.12);
   --schedule-event-bg: rgb(44, 46, 54);
+
+  --task-hover-underlay: rgb(44, 46, 54);
 
   /* White-on-dark overlays read perceptually weaker than the
    * black-on-light equivalents, so dark mode roughly 1.5–1.6×s
