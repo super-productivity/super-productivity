@@ -480,10 +480,7 @@ export class ScheduleWeekDragService {
     }
     // The day ends with the grid's last row: a block reaching past midnight
     // adds rows below it, which no column covers.
-    const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
-    const gridTop = gridContainer.getBoundingClientRect().top;
-    const dayHeight = rowHeight * 24 * FH;
-    const dayBottom = Number.isFinite(dayHeight) ? gridTop + dayHeight : Infinity;
+    const dayBottom = getDayRect(gridContainer).bottom;
     const bottom = Math.min(dayBottom, getVisibleScrollAreaBottom(gridContainer)) - 1;
     return pointer.y > bottom ? { x: pointer.x, y: bottom } : pointer;
   }
@@ -756,10 +753,11 @@ export class ScheduleWeekDragService {
     pointerY: number,
     gridRect: DOMRect,
   ): number {
+    const gridContainer = this._gridContainer();
     const { row, rowSpan, timestamp } = this._getDragPosition(
       targetDay,
       pointerY,
-      gridRect,
+      gridContainer ? getDayRect(gridContainer) : gridRect,
     );
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
@@ -850,9 +848,9 @@ export class ScheduleWeekDragService {
     dropPoint: PointerPosition,
     targetDay: string,
   ): number | null {
-    const gridRect = this._gridContainer()?.getBoundingClientRect();
-    return gridRect
-      ? this._getDragPosition(targetDay, dropPoint.y, gridRect).timestamp
+    const gridContainer = this._gridContainer();
+    return gridContainer
+      ? this._getDragPosition(targetDay, dropPoint.y, getDayRect(gridContainer)).timestamp
       : null;
   }
 
@@ -1088,4 +1086,19 @@ const getDragPreviewHours = (event: ScheduleEvent): number => {
   }
 
   return getDraggedEventHours(event);
+};
+
+/**
+ * The part of a schedule grid that shows the day. A block reaching past
+ * midnight adds rows below it, and measuring the whole grid would stretch
+ * every row by them: the block would then move back up, the grid shrink,
+ * and the two take turns on every scroll.
+ */
+const getDayRect = (gridContainer: HTMLElement): DOMRect => {
+  const rect = gridContainer.getBoundingClientRect();
+  const rowHeight = Number.parseFloat(getComputedStyle(gridContainer).gridTemplateRows);
+  const dayHeight = rowHeight * 24 * FH;
+  return Number.isFinite(dayHeight)
+    ? new DOMRect(rect.x, rect.y, rect.width, dayHeight)
+    : rect;
 };
