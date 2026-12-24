@@ -1,28 +1,59 @@
-import { describe, it, expect } from 'vitest';
-import { EmailField } from '../src/email-field';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Fastify, { FastifyInstance } from 'fastify';
 
-/**
- * Regression for the unauthenticated memory-amplification on the email auth
- * routes: the passkey-login challenge Map keys on the submitted email and
- * retains it for 5 minutes even for an unknown user, so an uncapped email let
- * a caller retain arbitrary heap. EmailField bounds every email route; before
- * the cap, `z.string().email()` accepts an arbitrarily long address.
- */
-describe('EmailField length cap', () => {
-  it('accepts a normal address', () => {
-    expect(EmailField.safeParse('user@example.com').success).toBe(true);
+// Stands in for whatever a route calls with the address, e.g. to store a challenge.
+const handler = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/auth', () => ({
+  registerWithMagicLink: handler,
+  requestLoginMagicLink: handler,
+}));
+vi.mock('../src/passkey', () => ({
+  generateRegistrationOptions: handler,
+  verifyRegistration: handler,
+  generateAuthenticationOptions: handler,
+  verifyAuthentication: handler,
+  requestPasskeyRecovery: handler,
+}));
+
+const DOMAIN = '@example.com';
+const addressOfLength = (length: number): string =>
+  'a'.repeat(length - DOMAIN.length) + DOMAIN;
+
+describe('email length limit of the unauthenticated routes', () => {
+  let app: FastifyInstance;
+
+  beforeEach(() => {
+    handler.mockReset().mockRejectedValue(new Error('Not part of this test'));
+    app = Fastify();
   });
 
-  it('rejects an address longer than the RFC 5321 limit (254)', () => {
-    const tooLong = 'a'.repeat(300) + '@example.com';
-    expect(EmailField.safeParse(tooLong).success).toBe(false);
+  afterEach(async () => {
+    await app.close();
   });
 
-  it('rejects a multi-megabyte address (the amplification input) quickly', () => {
-    const massive = 'a'.repeat(1024 * 1024) + '@example.com';
-    const start = Date.now();
-    expect(EmailField.safeParse(massive).success).toBe(false);
-    // Bounded input is cheap to reject (no catastrophic backtracking).
-    expect(Date.now() - start).toBeLessThan(1000);
+  it.each([
+    { url: '/register/magic-link', privateInstall: false },
+    { url: '/register/passkey/options', privateInstall: false },
+    { url: '/register/passkey/verify', privateInstall: false },
+    { url: '/login/magic-link', privateInstall: false },
+    { url: '/login/passkey/options', privateInstall: false },
+    { url: '/login/passkey/verify', privateInstall: false },
+    { url: '/recover/passkey', privateInstall: false },
+    // These two also take an account name on a private install
+    { url: '/login/passkey/options', privateInstall: true },
+    { url: '/login/passkey/verify', privateInstall: true },
+  ])('$url (private install: $privateInstall)', async ({ url, privateInstall }) => {
+    const { apiRoutes } = await import('../src/api');
+    await app.register(apiRoutes, { requireTermsConsent: false, privateInstall });
+    const post = (email: string): Promise<{ statusCode: number }> =>
+      app.inject({ method: 'POST', url, payload: { email, credential: {} } });
+
+    expect((await post(addressOfLength(255))).statusCode).toBe(400);
+    expect(handler).not.toHaveBeenCalled();
+
+    await post(addressOfLength(254));
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0]).toBe(addressOfLength(254));
   });
 });
