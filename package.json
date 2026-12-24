@@ -202,6 +202,7 @@
     "shared-schema:test": "cd packages/shared-schema && npm test",
     "plugin-api:build:watch": "cd packages/plugin-api && npm run build:watch",
     "vite-plugin:build": "cd packages/vite-plugin && npm run build",
+    "plugin:ai-productivity-prompts:test": "npm --prefix packages/plugin-dev/ai-productivity-prompts test",
     "plugins:build": "npm run plugin-api:build && npm run vite-plugin:build && cd packages/plugin-dev && npm run build:all",
     "plugins:build:silent": "npm run vite-plugin:build && cd packages/plugin-dev && npm run build:all:silent",
     "plugin-starter:check": "node tools/check-plugin-starter.js",
