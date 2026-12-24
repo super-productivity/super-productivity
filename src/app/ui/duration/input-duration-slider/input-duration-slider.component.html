@@ -25,6 +25,7 @@
       #durationInput
       (ngModelChange)="onInputChange($event)"
       (keydown.enter)="onEnterKey($event, durationInput)"
+      (blur)="onInputBlur()"
       [id]="uid"
       [ngModel]="_model()"
       [placeholder]="T.G.EXAMPLE_VAL | translate"

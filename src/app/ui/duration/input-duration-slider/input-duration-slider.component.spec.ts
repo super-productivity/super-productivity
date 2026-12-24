@@ -1,3 +1,4 @@
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideTranslateService } from '@ngx-translate/core';
@@ -115,6 +116,36 @@ describe('InputDurationSliderComponent', () => {
       expect(preventDefault).toHaveBeenCalled();
       expect(blur).toHaveBeenCalled();
     });
+  });
+
+  it('shows the host value again on blur when the host refused a typed one', async () => {
+    // Focus mode ignores a partial "0" so "0.5h" stays typable. Hosted rather
+    // than standalone: as the root view the slider re-renders on its own.
+    @Component({
+      template: `<input-duration-slider
+        [model]="value()"
+        (modelChange)="$event > 0 && value.set($event)"
+      ></input-duration-slider>`,
+      imports: [InputDurationSliderComponent],
+    })
+    class RefusingHostComponent {
+      readonly value = signal(25 * MINUTE);
+    }
+    const host = TestBed.createComponent(RefusingHostComponent);
+    host.detectChanges();
+    await host.whenStable();
+    const inputEl = host.nativeElement.querySelector('input.value') as HTMLInputElement;
+
+    inputEl.value = '0';
+    inputEl.dispatchEvent(new Event('input'));
+    host.detectChanges();
+    await host.whenStable();
+    expect(inputEl.value).toBe('0');
+
+    inputEl.dispatchEvent(new Event('blur'));
+    host.detectChanges();
+    await host.whenStable();
+    expect(inputEl.value).toBe('25m');
   });
 
   describe('flexible increment (hybrid drag)', () => {

@@ -89,6 +89,7 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
   moveHandler?: (ev: MouseEvent | TouchEvent) => void;
 
   readonly circleEl = viewChild<ElementRef>('circleEl');
+  private readonly _durationInput = viewChild(InputDurationDirective);
 
   constructor() {
     this.el = this._el.nativeElement;
@@ -351,6 +352,12 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
     this._model.set($event);
     this.modelChange.emit($event);
     this.setRotationFromValue();
+  }
+
+  // A host may refuse a typed value (focus mode ignores a partial "0"); the
+  // unchanged [ngModel] never rewrites the field, so show the held value on blur.
+  onInputBlur(): void {
+    this._durationInput()?.writeValue(this._model());
   }
 
   onEnterKey(ev: KeyboardEvent, inputEl: HTMLInputElement): void {
