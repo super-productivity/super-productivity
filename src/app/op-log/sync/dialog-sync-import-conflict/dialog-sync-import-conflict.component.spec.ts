@@ -370,6 +370,16 @@ describe('DialogSyncImportConflictComponent', () => {
       ).toBeFalse();
     });
 
+    it('also asks a device that synced before, but not with this account (#12900)', () => {
+      activeProviderId = SyncProviderId.SuperSync;
+      const choice = renderFixture({
+        isNeverSynced: false,
+        isNewToAccount: true,
+      }).debugElement.query(By.directive(SyncFirstChoiceComponent));
+
+      expect(choice.componentInstance.hasSyncedElsewhere()).toBe(true);
+    });
+
     it('closes with the choice and skips the confirms, which it already warned for', () => {
       const cmp = setup({ isNeverSynced: true }).componentInstance;
 

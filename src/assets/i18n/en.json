@@ -1301,6 +1301,7 @@
         "USE_ACCOUNT": "Use my account's tasks",
         "USE_ACCOUNT_HINT": "This device's tasks are saved as a backup first, in Settings \u2192 Sync & Backup.",
         "WARN_REMOVE_DEVICE_TASKS": "<strong>This removes {{count}} tasks from this device</strong> and keeps your account's tasks. That's a lot: did you mean to keep this device's tasks? They are saved as a backup first.",
+        "WARN_REMOVE_SYNCED_TASKS": "<strong>This removes all tasks on this device ({{count}})</strong> and keeps your account's tasks. Tasks you synced somewhere else may not be in this account. They are saved as a backup first.",
         "WARN_REPLACE_ACCOUNT": "<strong>This removes all tasks from your account and from every other device</strong> and keeps only this device's tasks. Each other device saves its own tasks as a backup before it replaces them."
       },
       "D_FRESH_CLIENT_CONFIRM": {

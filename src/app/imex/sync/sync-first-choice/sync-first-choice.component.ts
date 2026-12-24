@@ -42,13 +42,17 @@ type FirstSyncChoice = Exclude<DialogConflictResolutionResult, false>;
  * its count comes from its last snapshot, which misses later tasks, so a small
  * count doesn't prove a small loss. Keeping the account's tasks warns when this
  * device has many tasks, and, if the account was counted, at least twice as many.
+ * If the device synced elsewhere, its tasks are real work that the account may
+ * not have, so losing any of them warns (#12900).
  */
 export const isBigLoss = (
   choice: FirstSyncChoice,
   deviceTaskCount: number,
   accountTaskCount?: number,
+  hasSyncedElsewhere = false,
 ): boolean =>
   choice === 'USE_LOCAL' ||
+  (hasSyncedElsewhere && deviceTaskCount > 0) ||
   (deviceTaskCount >= BIG_LOSS_MIN_TASKS &&
     (accountTaskCount === undefined ||
       deviceTaskCount >= accountTaskCount * MUCH_BIGGER_FACTOR));
@@ -79,6 +83,8 @@ export class SyncFirstChoiceComponent {
 
   /** Tasks in the account's last snapshot, when known. */
   readonly accountTaskCount = input<number | undefined>();
+  /** This device synced before, but not with this account. */
+  readonly hasSyncedElsewhere = input(false);
   readonly chosen = output<FirstSyncChoice | undefined>();
   readonly T = T;
 
@@ -86,7 +92,11 @@ export class SyncFirstChoiceComponent {
   readonly taskCount = toSignal(from(this._countTasks()), { initialValue: null });
   readonly isUseAccountRecommended = computed(() => {
     const count = this.taskCount();
-    return count !== null && !isBigLoss('USE_REMOTE', count, this.accountTaskCount());
+    return (
+      count !== null &&
+      !this.hasSyncedElsewhere() &&
+      !isBigLoss('USE_REMOTE', count, this.accountTaskCount())
+    );
   });
   // Preselect the safe choice only when nothing big is at stake.
   readonly choice = linkedSignal<FirstSyncChoice | null>(() =>
@@ -98,14 +108,17 @@ export class SyncFirstChoiceComponent {
     return (
       choice !== null &&
       count !== null &&
-      isBigLoss(choice, count, this.accountTaskCount())
+      isBigLoss(choice, count, this.accountTaskCount(), this.hasSyncedElsewhere())
     );
   });
-  readonly warningKey = computed(() =>
-    this.choice() === 'USE_LOCAL'
-      ? T.F.SYNC.D_FIRST_SYNC.WARN_REPLACE_ACCOUNT
-      : T.F.SYNC.D_FIRST_SYNC.WARN_REMOVE_DEVICE_TASKS,
-  );
+  readonly warningKey = computed(() => {
+    if (this.choice() === 'USE_LOCAL') {
+      return T.F.SYNC.D_FIRST_SYNC.WARN_REPLACE_ACCOUNT;
+    }
+    return this.hasSyncedElsewhere()
+      ? T.F.SYNC.D_FIRST_SYNC.WARN_REMOVE_SYNCED_TASKS
+      : T.F.SYNC.D_FIRST_SYNC.WARN_REMOVE_DEVICE_TASKS;
+  });
   readonly submitKey = computed(() => {
     if (!this.isBigLoss()) {
       return T.F.SYNC.D_FIRST_SYNC.CONTINUE;

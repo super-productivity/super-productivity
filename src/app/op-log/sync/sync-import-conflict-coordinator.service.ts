@@ -38,12 +38,21 @@ export class SyncImportConflictCoordinatorService {
   private downloadService = inject(OperationLogDownloadService);
 
   async handleSyncImportConflict(
+    syncProvider: OperationSyncCapable,
     dialogData: SyncImportConflictData,
     logPrefix: string,
     actions: SyncImportConflictActions,
   ): Promise<SyncImportConflictResolution> {
-    const resolution =
-      await this.syncImportConflictDialogService.showConflictDialog(dialogData);
+    // Synced before, but holds no position in this SuperSync account: its synced
+    // data came from elsewhere, so the account may have none of it (#12900).
+    const isNewToAccount =
+      dialogData.scenario === 'INCOMING_IMPORT' &&
+      !dialogData.isNeverSynced &&
+      syncProvider.providerMode === 'superSyncOps' &&
+      (await syncProvider.getLastServerSeq()) === 0;
+    const resolution = await this.syncImportConflictDialogService.showConflictDialog(
+      isNewToAccount ? { ...dialogData, isNewToAccount } : dialogData,
+    );
 
     switch (resolution) {
       case 'USE_LOCAL':
