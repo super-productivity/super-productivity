@@ -2,7 +2,12 @@ interface MappingLike {
   taskField: string;
   issueField: string;
   isPullOnly?: boolean;
+  isDirectEditPush?: boolean;
 }
+
+/** Whether the user can turn on pushing for this field. */
+export const isPushableMapping = (mapping: MappingLike): boolean =>
+  !mapping.isPullOnly || !!mapping.isDirectEditPush;
 
 /**
  * The mapping whose sync direction applies to `mapping`. Pull-only mappings

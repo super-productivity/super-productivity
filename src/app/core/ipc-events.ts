@@ -69,6 +69,10 @@ export const ipcNotifyOnClose$: Observable<string[]> = IS_ELECTRON
   ? ipcEvent$(IPC.NOTIFY_ON_CLOSE).pipe(map(([ids]) => parseBeforeCloseIdsPayload(ids)))
   : EMPTY;
 
+export const ipcSelfUpdateProgress$: Observable<number> = IS_ELECTRON
+  ? ipcEvent$(IPC.SELF_UPDATE_PROGRESS).pipe(map(([percent]) => percent as number))
+  : EMPTY;
+
 export const ipcResume$: Observable<unknown> = IS_ELECTRON
   ? ipcEvent$(IPC.RESUME).pipe()
   : EMPTY;

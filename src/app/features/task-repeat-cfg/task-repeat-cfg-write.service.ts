@@ -324,12 +324,18 @@ export class TaskRepeatCfgWriteService {
     // every schedule key present in the update (#7373).
     const logicalYesterday = new Date(this._dateService.getLogicalTodayDate());
     logicalYesterday.setDate(logicalYesterday.getDate() - 1);
-    const changes = {
+    const changes: Partial<TaskRepeatCfgCopy> = {
       ...getTaskRepeatCfgChanges(cfg, final),
       // Resuming must not add the dates missed while paused (same op), as in
       // the dialog
       ...getResumeCursorChanges(cfg, final, getDbDateStr(logicalYesterday)),
     };
+    // The pause and its resume day travel in one op, as in the dialog, so a
+    // conflict field-patch can never apply one without the other.
+    if ('isPaused' in changes || 'resumeOnDay' in changes) {
+      changes.isPaused = final.isPaused;
+      changes.resumeOnDay = final.resumeOnDay;
+    }
     if (Object.keys(changes).length > 0) {
       // `false`, as the dialog passes for these fields: it only asks to
       // update all instances (in a confirmation dialog) when title, notes,

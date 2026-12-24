@@ -38,11 +38,13 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
    * Test: Both clients migrated from legacy - Keep local resolution
    *
    * Scenario:
-   * 1. Client A has legacy data (Task A1, Task A2), migrates, syncs to WebDAV
+   * 1. Client A has legacy data (Task A1, Task A2) with WebDAV sync already set up,
+   *    migrates, syncs
    * 2. Client B has different legacy data (Task B1, Task B2), migrates
    * 3. Client B sets up WebDAV sync to same folder -> conflict dialog appears
    * 4. Client B chooses "Keep local" -> B's data replaces remote
    * 5. Client A syncs -> receives B's data
+   * 6. Client B adds a task -> Client A receives it (#12862)
    */
   test('both clients migrated from legacy - Keep local resolution', async ({
     browser,
@@ -70,12 +72,36 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
     } | null = null;
 
     try {
-      // === Client A: Legacy migration + sync setup ===
+      // === Client A: Legacy migration, sync set up in the old version ===
+      // With a stored menu tree too, nothing but the migration and the import that
+      // fills the folder gets into its log.
       console.log('[Test] Creating Client A with legacy data...');
+      const { globalConfig } = legacyDataClientA.data;
       clientA = await createLegacyMigratedClient(
         browser,
         url,
-        legacyDataClientA.data,
+        {
+          ...legacyDataClientA.data,
+          globalConfig: {
+            ...globalConfig,
+            sync: {
+              ...globalConfig.sync,
+              isEnabled: true,
+              syncProvider: 'WebDAV',
+              isUseSplitSyncFiles: WEBDAV_CONFIG.isUseSplitSyncFiles,
+            },
+          },
+          menuTree: {
+            projectTree: [{ k: 'p', id: 'PROJECT_A' }],
+            tagTree: [{ k: 't', id: 'tag-a' }],
+          },
+          ['__sp_cred_WebDAV']: {
+            baseUrl: WEBDAV_CONFIG.baseUrl,
+            userName: WEBDAV_CONFIG.username,
+            password: WEBDAV_CONFIG.password,
+            syncFolderPath: WEBDAV_CONFIG.syncFolderPath,
+          },
+        },
         'A',
       );
       const syncPageA = new SyncPage(clientA.page);
@@ -94,9 +120,7 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await expect(clientA.page.locator('task', { hasText: 'Task A2' })).toBeVisible();
       console.log('[Test] Client A verified: has migrated tasks');
 
-      // Setup sync and upload
-      await syncPageA.setupWebdavSync(WEBDAV_CONFIG);
-      await waitForStatePersistence(clientA.page);
+      // Upload
       await syncPageA.triggerSync();
       expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
       console.log('[Test] Client A: Data uploaded to WebDAV');
@@ -196,6 +220,17 @@ test.describe('@webdav @migration WebDAV Legacy Migration Sync', () => {
       await expect(clientA.page.locator('task', { hasText: 'Task B1' })).toBeVisible();
       await expect(clientA.page.locator('task', { hasText: 'Task B2' })).toBeVisible();
       await expect(clientA.page.locator('task', { hasText: 'Task B3' })).toBeVisible();
+
+      // === B's next change reaches A like any other ===
+      // A must not filter it with its own import, which B replaced, nor take itself
+      // for a migrated device that has never synced, once that import is gone.
+      await workViewB.addTask('Task B4 - After Keep local');
+      await waitForStatePersistence(clientB.page);
+      await syncPageB.triggerSync();
+      expect(await waitForSyncComplete(clientB.page, syncPageB)).toBe('success');
+      await syncPageA.triggerSync();
+      expect(await waitForSyncComplete(clientA.page, syncPageA)).toBe('success');
+      await expect(clientA.page.locator('task', { hasText: 'Task B4' })).toBeVisible();
 
       console.log(
         '[Test] PASSED: Legacy migration sync with conflict resolution completed',

@@ -63,6 +63,24 @@ const todo = (uid: string, lines: string[] = [], etag = `"${uid}-1"`): Todo => (
   body: vtodo([`UID:${uid}`, 'DTSTAMP:20260101T000000Z', ...lines]),
 });
 
+const BERLIN_VTIMEZONE = [
+  'BEGIN:VTIMEZONE',
+  'TZID:Europe/Berlin',
+  'BEGIN:STANDARD',
+  'DTSTART:19701025T030000',
+  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+  'TZOFFSETFROM:+0200',
+  'TZOFFSETTO:+0100',
+  'END:STANDARD',
+  'BEGIN:DAYLIGHT',
+  'DTSTART:19700329T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+  'TZOFFSETFROM:+0100',
+  'TZOFFSETTO:+0200',
+  'END:DAYLIGHT',
+  'END:VTIMEZONE',
+];
+
 const esc = (v: string): string =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -239,7 +257,25 @@ describe('registration', () => {
       'pullOnly',
       'off',
     ]);
-    expect(definition.fieldMappings!.slice(3).every((m) => m.isPullOnly)).toBe(true);
+    // Dates: off by default, and then only for the user's own date edits.
+    const dateMappings = definition.fieldMappings!.slice(3);
+    expect(
+      dateMappings.every(
+        (m) => m.isPullOnly && m.isDirectEditPush && m.defaultDirection === 'pullOnly',
+      ),
+    ).toBe(true);
+    const toIssue = (field: string, value: unknown): unknown =>
+      dateMappings
+        .find((m) => m.taskField === field)!
+        .toIssueValue(value, { issueId: 'a' });
+    expect(toIssue('dueDay', '2026-09-25')).toBe('2026-09-25');
+    // iCalendar times have no milliseconds: the baseline must equal the re-read.
+    expect(toIssue('dueWithTime', Date.UTC(2026, 8, 25, 12, 0, 0, 123))).toBe(
+      Date.UTC(2026, 8, 25, 12, 0, 0),
+    );
+    // An empty field says nothing about the date the other field of the pair holds.
+    expect(toIssue('dueWithTime', null)).toBeUndefined();
+    expect(toIssue('deadlineDay', undefined)).toBeUndefined();
   });
 
   it('accepts a server URL whatever the case of its scheme', () => {
@@ -591,6 +627,30 @@ describe('backlog and subtasks', () => {
     expect(server.reports).toHaveLength(1);
   });
 
+  it('brings all open descendants with a todo, nearest level first', async () => {
+    server.todos.push(
+      todo('level4', ['RELATED-TO:level3']),
+      todo('level3', ['RELATED-TO:child']),
+      todo('done', ['RELATED-TO:child', 'STATUS:COMPLETED']),
+      todo('below-done', ['RELATED-TO:done']),
+    );
+    const c = cfg({ isAddSubTasks: true });
+    const ids = async (id: string): Promise<string[]> =>
+      (await definition.getSubTasks!(id, c, http)).map((r) => r.id);
+    expect(await ids('parent')).toEqual(['child', 'level3', 'level4']);
+    expect(await ids('level3')).toEqual(['level4']);
+  });
+
+  it('ends on todos that name each other as parent', async () => {
+    server.todos.push(todo('a', ['RELATED-TO:b']), todo('b', ['RELATED-TO:a']));
+    const subTasks = await definition.getSubTasks!(
+      'a',
+      cfg({ isAddSubTasks: true }),
+      http,
+    );
+    expect(subTasks.map((r) => r.id)).toEqual(['b']);
+  });
+
   it('imports the open child of a parent completed by STATUS alone', async () => {
     server.todos.push(
       todo('done', ['STATUS:COMPLETED']),
@@ -649,6 +709,165 @@ describe('two-way sync writes', () => {
     expect(server.puts).toHaveLength(1);
     expect(server.puts[0].body).toContain('SUMMARY:New');
     expect(server.puts[0].body).not.toContain('STATUS:COMPLETED');
+  });
+
+  describe('dates (#10099, #7882)', () => {
+    /** The DTSTART and DUE lines of the only PUT. */
+    const writtenDates = (): string[] => {
+      expect(server.puts).toHaveLength(1);
+      return server.puts[0].body
+        .slice(server.puts[0].body.indexOf('BEGIN:VTODO'))
+        .split('\r\n')
+        .filter((line) => /^(DTSTART|DUE)[;:]/.test(line))
+        .sort();
+    };
+    const update = (changes: Record<string, unknown>): Promise<unknown> =>
+      definition.updateIssue!('a', changes, cfg(), http);
+
+    it('writes an all-day value as a date and a time in UTC', async () => {
+      server.todos.push(todo('a'));
+      await update({ due: '2026-09-25' });
+      expect(writtenDates()).toEqual(['DUE;VALUE=DATE:20260925']);
+
+      server.puts.length = 0;
+      server.todos = [todo('a')];
+      await update({ dtstart: Date.UTC(2026, 8, 25, 12, 0, 0) });
+      expect(writtenDates()).toEqual(['DTSTART:20260925T120000Z']);
+    });
+
+    it('reads back exactly what it wrote', async () => {
+      for (const value of ['2026-09-25', Date.UTC(2026, 8, 25, 12, 30, 0)]) {
+        server.puts.length = 0;
+        server.todos = [todo('a')];
+        await update({ dtstart: value, due: value });
+        server.todos = [{ ...todo('a'), body: server.puts[0].body }];
+        const issue = await definition.getById('a', cfg(), http);
+        expect(definition.extractSyncValues!(issue)).toMatchObject({
+          dtstart: value,
+          due: value,
+        });
+      }
+    });
+
+    it('drops the time zone of the value it replaces', async () => {
+      server.todos.push({
+        ...todo('a'),
+        body: vtodo(['UID:a', 'DTSTART;TZID=Europe/Berlin:20260925T140000']).replace(
+          'BEGIN:VTODO',
+          [...BERLIN_VTIMEZONE, 'BEGIN:VTODO'].join('\r\n'),
+        ),
+      });
+      await update({ dtstart: '2026-09-26' });
+      expect(server.puts[0].body).toContain('\r\nDTSTART;VALUE=DATE:20260926\r\n');
+      expect(server.puts[0].body).not.toContain('DTSTART;TZID');
+    });
+
+    it('leaves a date that is the same instant in another zone alone', async () => {
+      const withZone = (): Todo => ({
+        ...todo('a'),
+        body: vtodo([
+          'UID:a',
+          'SUMMARY:Old',
+          'DUE;TZID=Europe/Berlin:20260925T140000',
+        ]).replace('BEGIN:VTODO', [...BERLIN_VTIMEZONE, 'BEGIN:VTODO'].join('\r\n')),
+      });
+      const sameInstant = Date.UTC(2026, 8, 25, 12, 0, 0);
+      server.todos.push(withZone());
+      await update({ due: sameInstant });
+      expect(server.puts).toEqual([]);
+
+      await update({ due: sameInstant, summary: 'New' });
+      expect(writtenDates()).toEqual(['DUE;TZID=Europe/Berlin:20260925T140000']);
+    });
+
+    it('removes a cleared date and nothing else', async () => {
+      server.todos.push(
+        todo('a', ['DTSTART;VALUE=DATE:20260920', 'DUE;VALUE=DATE:20260925']),
+      );
+      await update({ due: null });
+      expect(writtenDates()).toEqual(['DTSTART;VALUE=DATE:20260920']);
+    });
+
+    it('clears nothing for a value that is not a date', async () => {
+      server.todos.push(todo('a', ['DUE;VALUE=DATE:20260925']));
+      await update({ due: undefined, dtstart: undefined });
+      await update({ due: 'soon' });
+      expect(server.puts).toEqual([]);
+    });
+
+    it.each(['RRULE:FREQ=WEEKLY', 'RDATE;VALUE=DATE:20261002'])(
+      'never changes a date of a recurring VTODO, but writes its other fields (%s)',
+      async (recurrence) => {
+        server.todos.push(
+          todo('a', ['SUMMARY:Old', 'DTSTART;VALUE=DATE:20260925', recurrence]),
+        );
+        await expect(
+          update({ dtstart: '2026-09-26', due: '2026-09-27', summary: 'New' }),
+        ).rejects.toMatchObject({
+          isExpectedSyncSkip: true,
+          skippedFields: ['dtstart', 'due'],
+        });
+        expect(server.puts[0].body).toContain('SUMMARY:New');
+        expect(writtenDates()).toEqual(['DTSTART;VALUE=DATE:20260925']);
+      },
+    );
+
+    it('names completion as the skipped field of a recurring VTODO', async () => {
+      server.todos.push(todo('a', ['RRULE:FREQ=DAILY']));
+      await expect(update({ completed: true })).rejects.toMatchObject({
+        skippedFields: ['completed'],
+      });
+    });
+
+    // Strict servers refuse a todo whose dates differ in kind or that is due
+    // before it starts, which would block its other fields too.
+    it.each([
+      ['a deadline of another kind', { due: Date.UTC(2026, 8, 25, 12) }],
+      ['a deadline before the start', { due: '2026-09-19' }],
+    ])('holds back %s', async (_name, changes) => {
+      server.todos.push(todo('a', ['SUMMARY:Old', 'DTSTART;VALUE=DATE:20260920']));
+      await expect(update({ ...changes, summary: 'New' })).rejects.toMatchObject({
+        isExpectedSyncSkip: true,
+        skippedFields: ['due'],
+      });
+      expect(server.puts[0].body).toContain('SUMMARY:New');
+      expect(writtenDates()).toEqual(['DTSTART;VALUE=DATE:20260920']);
+    });
+
+    it('writes a held-back date together with the change that makes it fit', async () => {
+      server.todos.push(todo('a', ['DTSTART;VALUE=DATE:20260920']));
+      const due = Date.UTC(2026, 8, 25, 12);
+      await update({ due, dtstart: Date.UTC(2026, 8, 20, 8) });
+      expect(writtenDates()).toEqual([
+        'DTSTART:20260920T080000Z',
+        'DUE:20260925T120000Z',
+      ]);
+    });
+
+    it('writes the one date of a pair that fits what the server has', async () => {
+      server.todos.push(todo('a', ['DTSTART;VALUE=DATE:20260920']));
+      await expect(
+        update({ dtstart: Date.UTC(2026, 8, 21, 8), due: '2026-09-25' }),
+      ).rejects.toMatchObject({ skippedFields: ['dtstart'] });
+      expect(writtenDates()).toEqual([
+        'DTSTART;VALUE=DATE:20260920',
+        'DUE;VALUE=DATE:20260925',
+      ]);
+    });
+
+    it('accepts a deadline on the start itself', async () => {
+      server.todos.push(todo('a', ['DTSTART;VALUE=DATE:20260920']));
+      await update({ due: '2026-09-20' });
+      expect(writtenDates()).toHaveLength(2);
+    });
+
+    it('leaves the dates of a VTODO with a DURATION alone', async () => {
+      server.todos.push(todo('a', ['DTSTART:20260920T080000Z', 'DURATION:PT1H']));
+      await expect(update({ dtstart: null })).rejects.toMatchObject({
+        skippedFields: ['dtstart'],
+      });
+      expect(server.puts).toEqual([]);
+    });
   });
 
   it('refuses writes to a read-only calendar', async () => {

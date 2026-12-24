@@ -130,10 +130,12 @@ describe('mapToScheduleDays() in tray mode', () => {
     tasks: TaskCopy[],
     scheduledTasks: TaskWithDueTime[],
     isTray: boolean,
+    now = at(14),
+    dayDates = [MON, TUE],
   ): ScheduleDay[] =>
     mapToScheduleDays(
-      at(14),
-      [MON, TUE],
+      now,
+      dayDates,
       tasks,
       scheduledTasks,
       [],
@@ -165,6 +167,15 @@ describe('mapToScheduleDays() in tray mode', () => {
     expect(r[0].tray?.freeMs).toBe(H);
     // tomorrow 9:00–17:00 is 8h, minus 1h planned
     expect(r[1].tray?.freeMs).toBe(7 * H);
+  });
+
+  it('counts only the time left today when today is not the first column', () => {
+    const SUN = '2026-01-04';
+    const sundayMidnight = new Date(2026, 0, 4).getTime();
+    const r = map([fakeTask('A')], [timed], true, sundayMidnight, [SUN, MON, TUE]);
+
+    // same as when today comes first: 3h left, minus 1h timed, minus 1h planned
+    expect(r[1].tray?.freeMs).toBe(H);
   });
 
   it('leaves auto-placement as it is', () => {

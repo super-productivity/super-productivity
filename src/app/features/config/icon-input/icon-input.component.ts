@@ -21,6 +21,8 @@ import { isSingleEmoji } from '../../../util/extract-first-emoji';
 import { startWith } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Log } from '../../../core/log';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../../t.const';
 
 @Component({
   selector: 'icon-input',
@@ -28,6 +30,7 @@ import { Log } from '../../../core/log';
   styleUrls: ['./icon-input.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     MatIcon,
     MatInput,
     FormsModule,
@@ -40,6 +43,7 @@ import { Log } from '../../../core/log';
   ],
 })
 export class IconInputComponent extends FieldType<FormlyFieldConfig> implements OnInit {
+  readonly T = T;
   filteredIcons = signal<string[]>([]);
   isEmoji = signal(false);
   private readonly _destroyRef = inject(DestroyRef);

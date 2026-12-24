@@ -151,7 +151,17 @@ export const removeTimeSpent = createAction(
 
 export const addSubTask = createAction(
   '[Task] Add SubTask',
-  (taskProps: { task: Task; parentId: string; isIgnoreShortSyntax?: boolean }) => ({
+  (taskProps: {
+    task: Task;
+    parentId: string;
+    isIgnoreShortSyntax?: boolean;
+    /**
+     * The parent had subtasks when this one was added, so it never takes over
+     * the parent's time and estimate, even if a concurrent delete of the last
+     * other subtask replays first. Absent on ops of older clients.
+     */
+    isIgnoreParentTimes?: boolean;
+  }) => ({
     ...taskProps,
     meta: {
       isPersistent: true,

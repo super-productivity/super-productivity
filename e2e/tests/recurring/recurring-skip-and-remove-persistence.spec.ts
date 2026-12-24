@@ -47,8 +47,9 @@ test.describe('Recurring task occurrence and series removal persistence', () => 
     const taskTitle = `${testPrefix}-SkipFutureDaily`;
     const controlTitle = `${testPrefix}-DailyControlSkip`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(START_DATE);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     const task = await createDailyTask(page, workViewPage, taskPage, taskTitle);
@@ -123,8 +124,9 @@ test.describe('Recurring task occurrence and series removal persistence', () => 
     const taskTitle = `${testPrefix}-RemoveDailySeries`;
     const controlTitle = `${testPrefix}-DailyControlRemove`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(START_DATE);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     const task = await createDailyTask(page, workViewPage, taskPage, taskTitle);
@@ -141,7 +143,11 @@ test.describe('Recurring task occurrence and series removal persistence', () => 
     await gotoHashRoute(page, '/#/tag/TODAY/tasks', task);
     await taskPage.openTaskDetail(task);
 
-    const repeatValue = page.locator('task-detail-item .schedule-value__repeat');
+    // The repeat row shows its label as the value; unset it shows a placeholder.
+    const repeatValue = page
+      .locator('task-detail-item')
+      .filter({ has: page.locator('mat-icon', { hasText: /^repeat$/ }) })
+      .locator('span[input-value]:not(.placeholder)');
     await expect(repeatValue).toContainText('Every day');
 
     const repeatDialog = await openRecurDialog(page);
