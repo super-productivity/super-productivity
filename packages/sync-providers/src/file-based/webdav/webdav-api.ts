@@ -4,6 +4,7 @@ import {
   HttpNotOkAPIError,
   InvalidDataSPError,
   MissingCredentialsSPError,
+  NetworkUnavailableSPError,
   RemoteFileChangedUnexpectedly,
   RemoteFileNotFoundAPIError,
   WebDavSyncFolderUnusableSPError,
@@ -243,6 +244,26 @@ export class WebdavApi {
         dataStr: response.data,
       };
     } catch (e) {
+      // A 404 means "this file does not exist" only if the WebDAV server itself
+      // is answering. A reverse proxy whose backend is down (e.g. Traefik, for up
+      // to a minute after a restart) returns 404 for every path; reading that as
+      // "the remote was reset" lets the next sync overwrite a peer's data and then
+      // silently drop later edits (#12876; #12691/#12702 fixed only the 200 +
+      // web-page form). So require one real answer from the base address before a
+      // 404 may mean "missing": if the base does not answer either, this is a
+      // transient outage — fail retryably, and do not log it at `critical` (a
+      // handled, expected condition that would otherwise dominate the exportable
+      // log on a flaky proxy). A genuine 404 (the base answers) still logs and
+      // rethrows as before, so a real reset is unaffected.
+      if (e instanceof RemoteFileNotFoundAPIError) {
+        const probe = await this.testConnection(cfg);
+        if (!probe.success) {
+          throw new NetworkUnavailableSPError(
+            `WebDAV returned 404 for ${path} but the base address did not answer; ` +
+              `treating as a transient outage, not a remote reset`,
+          );
+        }
+      }
       this._deps.logger.critical(
         `${WebdavApi.L}.download() error`,
         errorMeta(e, { path }),
@@ -570,7 +591,12 @@ export class WebdavApi {
 
     try {
       const headers = {
-        [WebDavHttpHeader.AUTHORIZATION]: toBasicAuthHeader(cfg.userName, cfg.password),
+        // Use the same auth as the real download path (getAuthorizationHeader), so
+        // a probe success is consistent with "the download could authenticate". For
+        // WebDAV/Nextcloud (username + password, no accessToken) this is the same
+        // Basic header as before; it future-proofs the #12876 probe should token
+        // auth ever be added here.
+        [WebDavHttpHeader.AUTHORIZATION]: getAuthorizationHeader(cfg),
         [WebDavHttpHeader.CONTENT_TYPE]: 'application/xml; charset=utf-8',
         [WebDavHttpHeader.DEPTH]: '0',
       };

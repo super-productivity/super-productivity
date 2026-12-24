@@ -14,6 +14,7 @@ import {
   HttpNotOkAPIError,
   InvalidDataSPError,
   MissingCredentialsSPError,
+  NetworkUnavailableSPError,
   RemoteFileChangedUnexpectedly,
   RemoteFileNotFoundAPIError,
   WebDavNativeRequestError,
@@ -334,6 +335,49 @@ describe('WebdavApi', () => {
       await expect(
         makeApi(adapter).download({ path: 'op-1.json' }),
       ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);
+    });
+
+    // #12876: a 404 for the sync file means "missing" only if the WebDAV server
+    // itself still answers. A reverse proxy whose backend is down 404s every path,
+    // so the base-address probe (testConnection) tells a real deletion from an
+    // outage: a real deletion still surfaces RemoteFileNotFoundAPIError (reset),
+    // an outage becomes a retryable NetworkUnavailableSPError (no reset).
+    describe('transient 404 vs. a genuine reset (#12876)', () => {
+      it('rethrows RemoteFileNotFoundAPIError when the base address still answers', async () => {
+        const adapter = makeAdapter();
+        adapter.request.mockImplementation(async (raw: unknown) => {
+          const { method } = raw as DavRequest;
+          if (method === 'PROPFIND') return okResponse(propfindXml('"t"'), 207);
+          throw new RemoteFileNotFoundAPIError('op-1.json');
+        });
+        await expect(
+          makeApi(adapter).download({ path: 'op-1.json' }),
+        ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);
+      });
+
+      it('throws NetworkUnavailableSPError when the base address is also unreachable', async () => {
+        const adapter = makeAdapter();
+        // The proxy backend is down, so every path 404s — the file and the base.
+        adapter.request.mockImplementation(async (raw: unknown) => {
+          const { method } = raw as DavRequest;
+          throw new RemoteFileNotFoundAPIError(method === 'PROPFIND' ? '/' : 'op-1.json');
+        });
+        await expect(
+          makeApi(adapter).download({ path: 'op-1.json' }),
+        ).rejects.toBeInstanceOf(NetworkUnavailableSPError);
+      });
+
+      it('does not probe the base address for a non-404 download error', async () => {
+        const adapter = makeAdapter();
+        adapter.request.mockImplementation(async () => {
+          throw new HttpNotOkAPIError(new Response('', { status: 500 }));
+        });
+        await expect(
+          makeApi(adapter).download({ path: 'op-1.json' }),
+        ).rejects.toBeInstanceOf(HttpNotOkAPIError);
+        expect(adapter.request).toHaveBeenCalledTimes(1);
+        expect((adapter.request.mock.calls[0]?.[0] as DavRequest).method).toBe('GET');
+      });
     });
   });
 
