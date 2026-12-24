@@ -666,6 +666,11 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   (#12666). A winner also stays behind the earlier winners it dominates. A
   winner beside a local win that declares its entity keeps its place after the
   local win, which it must override on replay.
+- **Order of re-sent deletes (#12668):** local deletes that win their conflicts
+  are written again in the order the user deleted, not in the order of the
+  remote edits they beat (`orderReplacementDeletes`). Limit: a pending delete
+  without a conflict keeps its row, so a re-sent earlier delete still goes after
+  it.
 - **A winner that also tracks time:** a remote `syncTimeSpent` refuses the
   patch only where it reaches the conflict. Beside a readable local side it is
   disjoint, so detection drops it (`isCommutingTimeDeltaCrossing`) and the

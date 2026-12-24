@@ -106,8 +106,8 @@
   // State-based styles using host classes
   &.isCtrlKeyPressed {
     .current-time,
-    .work-start,
-    .work-end,
+    .work-start > div,
+    .work-end > div,
     schedule-event,
     schedule-event ::ng-deep * {
       pointer-events: none !important;
@@ -123,12 +123,15 @@
     }
   }
 
+  // Drawing a new block: dragging must not select the time labels.
+  &.is-creating-task {
+    user-select: none;
+  }
+
   // When dragging without shift key, disable pointer events on schedule-events
   // This prevents dropping tasks on other events (forces time-based scheduling)
   &.is-dragging:not(.isShiftKeyPressed) {
     .current-time,
-    .work-start,
-    .work-end,
     schedule-event,
     schedule-event ::ng-deep * {
       pointer-events: none !important;
@@ -479,13 +482,17 @@ schedule-tray {
   grid-column: 2 / -1;
   position: relative;
   color: var(--text-color);
+  // A click in the row the line is drawn in belongs to the day column below it.
+  pointer-events: none;
 
+  // Only the label takes the pointer, so hovering it still lifts the line.
   &:hover {
     z-index: 22;
     border-color: var(--text-color-most-intense);
   }
 
   > div {
+    pointer-events: auto;
     left: 0;
     font-weight: bold;
     font-size: var(--font-size-xs);
@@ -495,10 +502,10 @@ schedule-tray {
     padding: var(--s-quarter) var(--s);
     margin-bottom: -6px;
     background: var(--bg);
-  }
 
-  :host(.is-dragging) & {
-    pointer-events: none;
+    :host(.is-dragging) & {
+      pointer-events: none;
+    }
   }
 }
 
@@ -624,7 +631,6 @@ schedule-tray {
   z-index: 1000;
   box-shadow: var(--whiteframe-shadow-8dp);
   transform-origin: center top;
-  border-radius: 0;
   transform: scale(var(--scale)) !important;
 
   :host.is-dragging:not(.isShiftKeyPressed) & {

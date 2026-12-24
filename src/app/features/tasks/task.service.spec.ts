@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ScannedActionsSubject } from '@ngrx/store';
 import { TaskService } from './task.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -8,6 +8,7 @@ import { DateService } from '../../core/date/date.service';
 import { Router } from '@angular/router';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { MiscConfig } from '../config/global-config.model';
 import { TaskFocusService } from './task-focus.service';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { DEFAULT_TASK, Task, TaskWithSubTasks } from './task.model';
@@ -25,7 +26,7 @@ import {
 import { TaskDetailTargetPanel } from './task.model';
 import { TODAY_TAG } from '../tag/tag.const';
 import { INBOX_PROJECT } from '../project/project.const';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TaskTimeSyncService } from './task-time-sync.service';
 import { selectTaskEntities } from './store/task.selectors';
@@ -38,6 +39,7 @@ describe('TaskService', () => {
   let deletedTaskIssueSidecar: DeletedTaskIssueSidecarService;
   let taskTimeSync: TaskTimeSyncService;
   let tickSubject: Subject<{ duration: number; date: string }>;
+  let miscSignal: WritableSignal<Partial<MiscConfig> | undefined>;
 
   const createMockTask = (id: string, overrides: Partial<Task> = {}): Task =>
     ({
@@ -105,13 +107,17 @@ describe('TaskService', () => {
     );
     taskArchiveServiceSpy.getById.and.returnValue(Promise.resolve(null));
 
+    miscSignal = signal<Partial<MiscConfig> | undefined>({
+      isShowProductivityTipLonger: false,
+    });
+
     const globalConfigServiceSpy = jasmine.createSpyObj('GlobalConfigService', [''], {
       cfg: signal({
         tasks: { defaultProjectId: null },
         reminder: { defaultTaskRemindOption: 'AT_START' },
         appFeatures: { isTimeTrackingEnabled: true },
       }),
-      misc: signal({ isShowProductivityTipLonger: false }),
+      misc: miscSignal,
       tasks: signal({ defaultProjectId: null }),
       appFeatures: signal({ isTimeTrackingEnabled: true }),
     });
@@ -638,6 +644,193 @@ describe('TaskService', () => {
           task: { id: 'task-1', changes: { isDone: false } },
         }),
       );
+    });
+  });
+
+  describe('toggleDoneWithAnimation', () => {
+    const mockReducedMotion = (matches: boolean): jasmine.Spy =>
+      spyOn(globalThis, 'matchMedia').and.callFake(
+        (query: string) =>
+          ({
+            matches: query === '(prefers-reduced-motion: reduce)' && matches,
+          }) as MediaQueryList,
+      );
+
+    it('should delay setDone by 200ms when animations are enabled', fakeAsync(() => {
+      mockReducedMotion(false);
+      const setAnimation = jasmine.createSpy('setAnimation');
+
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
+
+      expect(setAnimation).toHaveBeenCalledWith(true);
+      expect(store.dispatch).not.toHaveBeenCalled();
+
+      tick(199);
+      expect(store.dispatch).not.toHaveBeenCalled();
+
+      tick(1);
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: true } },
+        }),
+      );
+    }));
+
+    it('should mark task done immediately when OS prefers reduced motion', () => {
+      mockReducedMotion(true);
+      const setAnimation = jasmine.createSpy('setAnimation');
+
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
+
+      expect(setAnimation).toHaveBeenCalledWith(false);
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: true } },
+        }),
+      );
+    });
+
+    it('should mark task done immediately when in-app animations are disabled', () => {
+      const matchMediaSpy = mockReducedMotion(false);
+      miscSignal.set({ isDisableAnimations: true });
+      const setAnimation = jasmine.createSpy('setAnimation');
+
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
+
+      expect(matchMediaSpy).not.toHaveBeenCalled();
+      expect(setAnimation).toHaveBeenCalledWith(false);
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: true } },
+        }),
+      );
+    });
+
+    it('should mark task undone immediately without delay or media query', () => {
+      const matchMediaSpy = mockReducedMotion(false);
+      const setAnimation = jasmine.createSpy('setAnimation');
+
+      service.toggleDoneWithAnimation('task-1', true, setAnimation);
+
+      expect(matchMediaSpy).not.toHaveBeenCalled();
+      expect(setAnimation).toHaveBeenCalledWith(false);
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: false } },
+        }),
+      );
+    });
+
+    it('should fall back to 200ms delay when misc config is undefined', fakeAsync(() => {
+      mockReducedMotion(false);
+      miscSignal.set(undefined);
+      const setAnimation = jasmine.createSpy('setAnimation');
+
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
+
+      expect(setAnimation).toHaveBeenCalledWith(true);
+      tick(200);
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: true } },
+        }),
+      );
+    }));
+
+    it('should fall back to 200ms delay when matchMedia is unavailable', fakeAsync(() => {
+      const originalMatchMedia = globalThis.matchMedia;
+      Object.defineProperty(globalThis, 'matchMedia', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      try {
+        const setAnimation = jasmine.createSpy('setAnimation');
+
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+
+        expect(setAnimation).toHaveBeenCalledWith(true);
+        tick(200);
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { isDone: true } },
+          }),
+        );
+      } finally {
+        Object.defineProperty(globalThis, 'matchMedia', {
+          value: originalMatchMedia,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }));
+
+    describe('while the checkmark animation is running', () => {
+      const setAnimation = (): void => {};
+      const doneAction = TaskSharedActions.updateTask({
+        task: { id: 'task-1', changes: { isDone: true } },
+      });
+      const setTasks = (tasks: Task[]): void => {
+        store.setState({
+          tasks: {
+            ids: tasks.map((t) => t.id),
+            entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+            currentTaskId: null,
+            selectedTaskId: null,
+            taskDetailTargetPanel: null,
+            isDataLoaded: true,
+          },
+        });
+        store.refreshState();
+      };
+
+      beforeEach(() => mockReducedMotion(false));
+
+      it('should leave the task open when it is unticked', fakeAsync(() => {
+        const setAnimationSpy = jasmine.createSpy('setAnimation');
+        service.toggleDoneWithAnimation('task-1', false, setAnimationSpy);
+        tick(100);
+        service.toggleDoneWithAnimation('task-1', false, setAnimationSpy);
+        tick(1000);
+
+        expect(setAnimationSpy.calls.allArgs()).toEqual([[true], [false]]);
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }));
+
+      it('should complete once when it is unticked and ticked again', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        tick(50);
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        tick(50);
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        tick(1000);
+
+        expect(store.dispatch).toHaveBeenCalledOnceWith(doneAction);
+      }));
+
+      it('should complete each task when several are ticked', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        service.toggleDoneWithAnimation('task-2', false, setAnimation);
+        tick(1000);
+
+        expect(store.dispatch).toHaveBeenCalledTimes(2);
+      }));
+
+      it('should not dispatch again when the task was completed elsewhere', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        setTasks([createMockTask('task-1', { isDone: true })]);
+        tick(1000);
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }));
+
+      it('should not dispatch when the task was deleted', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        setTasks([createMockTask('task-2')]);
+        tick(1000);
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }));
     });
   });
 

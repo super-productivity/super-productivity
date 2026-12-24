@@ -560,6 +560,7 @@
         "BOTH": "Both (bidirectional)",
         "DEADLINE_DAY": "Deadline Day",
         "DEADLINE_WITH_TIME": "Deadline Date/Time",
+        "DIRECT_EDIT_PUSH_DESCRIPTION": "Pushing sends only dates you set or remove yourself. It leaves out repeating todos, the schedule of repeating tasks, Planner and board moves, and \"Add to Today\".",
         "DUE_DAY": "Due Day",
         "DUE_WITH_TIME": "Due Date/Time",
         "NOTES": "Notes / Description sync direction",
@@ -1174,6 +1175,10 @@
         "PREV_WEEK": "Previous week",
         "TODAY": "Today"
       },
+      "N": {
+        "COUNTDOWN_COMPLETE": "Countdown finished!",
+        "COUNTDOWN_FALLBACK_TITLE": "Habit Countdown"
+      },
       "S": {
         "GOAL_REACHED_1": "You reached your goal for today!",
         "GOAL_REACHED_2": "Current streak duration: "
@@ -1511,6 +1516,7 @@
         "L_ENCRYPTION_NOTES": "IMPORTANT NOTES: You will need to set the same password on your other devices <strong>BEFORE</strong> the next sync for everything to work. Please select a password that is secure. Please note that <strong>you will NOT be able to access your data, if you forget this password! There is NO recovery possible</strong>, since only you have the key. The encryption will probably be good enough to thwart most attacks, but <strong>there is no guarantee.</strong>",
         "L_ENCRYPTION_PASSWORD": "Encryption Password (DO NOT FORGET IT!)",
         "L_MANUAL_SYNC_ONLY": "Only sync manually (disable automatic sync)",
+        "MANUAL_SYNC_ONLY_DESCRIPTION": "No sync runs at startup. Press sync before editing to pull changes from other devices first.",
         "L_SYNC_INTERVAL": "Sync interval",
         "L_SYNC_PROVIDER": "Sync provider",
         "L_USE_SPLIT_SYNC_FILES": "Surgical sync – Faster syncing using a split ops/snapshot file layout. Turning it on upgrades this sync folder permanently. Other devices may need to turn it on too; versions before 18.14 cannot sync an upgraded folder.",
@@ -3157,6 +3163,8 @@
       "BREAK_REMINDER_SOUND": "Take a break reminder sound",
       "DING": "Ding",
       "DONE_SOUND": "Task completed sound",
+      "HABIT_GOAL_SOUND": "Habit goal reached sound",
+      "HABIT_GOAL_SOUND_HINT": "Plays when a timed habit reaches its goal or its countdown ends, with a notification while the app is in the background",
       "IS_INCREASE_DONE_PITCH": "Increase pitch for every task completed",
       "SMALL_DING": "Small Ding",
       "SOUND_1": "Sound 1",

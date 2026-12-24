@@ -83,6 +83,10 @@
   [style.--schedule-row-height-mobile]="scheduleRowHeightMobileCss()"
   (click)="onGridClick($event)"
   (mousemove)="onMoveOverGrid($event)"
+  (pointerdown)="onGridPointerDown($event)"
+  (pointerup)="onGridPointerUp($event)"
+  (pointercancel)="onGridPointerCancel()"
+  (lostpointercapture)="onGridPointerCancel()"
 >
   <!-- Sticky background strip behind the time column (only when horizontally scrolled) -->
   <div class="time-column-bg"></div>
@@ -123,12 +127,7 @@
         $index === todayColIndex() && currentTimeRow() !== null
           ? currentTimeRow()!
           : endOfDayColRowStart()
-      }} / span {{
-        totalRows -
-          ($index === todayColIndex() && currentTimeRow() !== null
-            ? currentTimeRow()!
-            : endOfDayColRowStart())
-      }}"
+      }} / -1"
     ></div>
   }
 
@@ -181,17 +180,14 @@
     }
   }
 
-  @if (
-    (!isTaskDragActive() || isCtrlPressed()) && newTaskPlaceholder();
-    as newTaskPlaceholder
-  ) {
+  @if (shownNewTaskPlaceholder(); as newTaskPlaceholder) {
     <create-task-placeholder
       [isEditMode]="isCreateTaskActive()"
       [time]="newTaskPlaceholder.time"
       [date]="newTaskPlaceholder.date"
-      (editEnd)="isCreateTaskActive.set(false); this.newTaskPlaceholder.set(null)"
+      [durationMs]="newTaskPlaceholder.durationMs"
+      (editEnd)="onNewTaskEditEnd()"
       [style]="newTaskPlaceholder.style"
-      [style.opacity]="isCtrlPressed() ? 1 : null"
     >
     </create-task-placeholder>
   }

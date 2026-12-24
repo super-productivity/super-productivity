@@ -116,7 +116,9 @@ export class ShortSyntaxEffects {
           }),
         ),
       ),
-      mergeMap(([{ task, originalAction }, tags, projects, defaultProjectId]) => {
+      // One by one: a title with a date takes longer to parse, and pasted lines
+      // have to arrive in their order.
+      concatMap(([{ task, originalAction }, tags, projects, defaultProjectId]) => {
         // Guard: task may have been archived/deleted while the effect was in flight
         // (e.g., a concurrent sync applied a moveToArchive op). Skip processing
         // to prevent "Cannot read properties of undefined" errors.
@@ -177,6 +179,11 @@ export class ShortSyntaxEffects {
 
               const actions: Action[] = [];
               const { taskChanges, attachments } = r;
+              // A new task keeps its position in the lists its title puts it into.
+              const isAddToBottom =
+                originalAction.type === TaskSharedActions.addTask.type
+                  ? originalAction.isAddToBottom
+                  : undefined;
 
               // Build scheduling info from parsed short syntax
               let schedulingInfo:
@@ -196,7 +203,7 @@ export class ShortSyntaxEffects {
                   const plannedDay = new Date(dueWithTime);
                   schedulingInfo = {
                     day: getDbDateStr(plannedDay),
-                    isAddToTop: false,
+                    isAddToTop: isAddToBottom === false,
                   };
                 } else {
                   // Schedule with specific time
@@ -287,7 +294,13 @@ export class ShortSyntaxEffects {
                   taskChanges: finalTaskChanges,
                   targetProjectId,
                   schedulingInfo,
+                  isAddToBottom,
                   ...autoPlanFields,
+                  // An import brings its title along; nobody typed the date in it.
+                  ...(originalAction.type !== TaskSharedActions.updateTask.type &&
+                  originalAction.task.issueId
+                    ? { isIndirectDateChange: true }
+                    : {}),
                 }),
               );
 

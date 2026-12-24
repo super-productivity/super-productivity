@@ -211,17 +211,6 @@ export class ImmediateUploadService implements OnDestroy {
    * the immediate-upload path.
    */
   private async _performUpload(): Promise<void> {
-    // After a provider switch, leave it to the full sync: the user may have to
-    // choose which side to keep first (#12690). Checked here, not in _canUpload(),
-    // so that an edit made during that sync still waits for its end (#12694).
-    const lastSyncedProviderId = this._providerManager.getLastSyncedProviderId();
-    if (
-      lastSyncedProviderId !== null &&
-      lastSyncedProviderId !== this._providerManager.getActiveProvider()?.id
-    ) {
-      return;
-    }
-
     // #8309: claim the sync cycle. A background upload must not mutate state /
     // flip the session-validation latch while another cycle (the main sync, a
     // force flow, or the WS-download side channel) or its conflict dialog is
@@ -252,6 +241,13 @@ export class ImmediateUploadService implements OnDestroy {
     // Check provider is ready (authenticated)
     if (!(await provider.isReady())) {
       OpLog.verbose('ImmediateUploadService: Provider not ready, skipping');
+      return;
+    }
+
+    // After a switch, leave it to the full sync: the user may have to choose
+    // which side to keep first (#12690). Checked here, not in _canUpload(), so
+    // that an edit made during that sync still waits for its end (#12694).
+    if (await this._providerManager.isSyncTargetSwitch(provider)) {
       return;
     }
 

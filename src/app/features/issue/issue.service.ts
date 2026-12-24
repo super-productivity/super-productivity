@@ -3,6 +3,7 @@ import { unique } from '../../util/unique';
 import { generateCalendarTaskId } from '../calendar-integration/generate-calendar-task-id';
 import { generatePlainspaceTaskId } from './providers/plainspace/generate-plainspace-task-id';
 import {
+  AddedIssueTask,
   BuiltInIssueProviderKey,
   IssueData,
   IssueDataReduced,
@@ -109,7 +110,7 @@ const MAX_POLL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export class IssueService {
   private _pendingIssueImports = new Map<
     string,
-    { promise: Promise<string | undefined>; hasForegroundRequest: boolean }
+    { promise: Promise<AddedIssueTask | undefined>; hasForegroundRequest: boolean }
   >();
   private _taskService = inject(TaskService);
   private _taskSchedulingService = inject(TaskSchedulingService);
@@ -514,12 +515,21 @@ export class IssueService {
     }
   }
 
+  /** Returns the ID of the new task, or undefined if the issue already has a task. */
   async addTaskFromIssue(options: AddTaskFromIssueOptions): Promise<string | undefined> {
+    const added = await this.addOrReuseTaskFromIssue(options);
+    return added?.isNewTask ? added.taskId : undefined;
+  }
+
+  /** Like `addTaskFromIssue`, but also returns the task the issue already had. */
+  async addOrReuseTaskFromIssue(
+    options: AddTaskFromIssueOptions,
+  ): Promise<AddedIssueTask | undefined> {
     const { issueDataReduced, issueProviderId } = options;
     if (!issueDataReduced || !issueDataReduced.id || !issueProviderId) {
       throw new Error('No issueData');
     }
-    const key = JSON.stringify([issueProviderId, String(issueDataReduced.id)]);
+    const key = this._getImportKey(issueProviderId, issueDataReduced.id);
     // Archive lookup is async: two clicks can both observe "not imported".
     const pending = this._pendingIssueImports.get(key);
     if (pending) {
@@ -551,21 +561,20 @@ export class IssueService {
     isAddToBacklog = false,
     isForceDefaultProject = false,
     isAutoImport = false,
-  }: AddTaskFromIssueOptions): Promise<string | undefined> {
+  }: AddTaskFromIssueOptions): Promise<AddedIssueTask> {
     const issueIdCandidates = this._getIssueIdCandidates(
       issueProviderKey,
       issueDataReduced,
     );
 
-    if (
-      await this._checkAndHandleIssueAlreadyAdded(
-        issueProviderKey,
-        issueProviderId,
-        issueDataReduced.id.toString(),
-        { issueIdCandidates },
-      )
-    ) {
-      return undefined;
+    const existingTaskId = await this._checkAndHandleIssueAlreadyAdded(
+      issueProviderKey,
+      issueProviderId,
+      issueDataReduced.id.toString(),
+      issueIdCandidates,
+    );
+    if (existingTaskId) {
+      return { taskId: existingTaskId, isNewTask: false };
     }
 
     // For calendar events, use deterministic ID to prevent duplicates across devices
@@ -616,10 +625,8 @@ export class IssueService {
       ) {
         result.notes = defaultNote;
       }
-      if (
-        providerCfg.defaultTaskPriority != null &&
-        (additionalFromProviderIssueService as Partial<TaskCopy>).priority === undefined
-      ) {
+      const { priority } = additionalFromProviderIssueService as Partial<TaskCopy>;
+      if (providerCfg.defaultTaskPriority != null && priority === undefined) {
         result.priority = providerCfg.defaultTaskPriority;
       }
 
@@ -685,8 +692,7 @@ export class IssueService {
 
     // parentTaskId is the SP task under which _addSubTasks should attach children.
     // When the task is added as a sub-task, this is the root SP parent (not the
-    // newly-added sub-task itself) so that CalDAV grandchildren are flattened to
-    // the same nesting level instead of creating unsupported grandchildren.
+    // newly-added sub-task itself), as the stored tree has only two levels.
     let subTaskParentId: string | undefined;
 
     if (related_to) {
@@ -735,15 +741,16 @@ export class IssueService {
 
     // Handle subtasks if provider supports it
     if (this._hasSubTasks(issueProviderKey) && subTaskParentId) {
-      await this._addSubTasks(
+      await this._addSubTasks({
         issueDataReduced,
-        subTaskParentId,
+        taskId,
+        parentTaskId: subTaskParentId,
         issueProviderId,
         issueProviderKey,
-      );
+      });
     }
 
-    return taskId;
+    return { taskId, isNewTask: true };
   }
 
   // The plugin adapter serves every plugin, so ask the plugin itself.
@@ -754,12 +761,19 @@ export class IssueService {
     return !!this._getService(key)?.getSubTasks;
   }
 
-  private async _addSubTasks(
-    issueDataReduced: IssueDataReduced,
-    parentTaskId: string,
-    issueProviderId: string,
-    issueProviderKey: IssueProviderKey,
-  ): Promise<void> {
+  private async _addSubTasks({
+    issueDataReduced,
+    taskId,
+    parentTaskId,
+    issueProviderId,
+    issueProviderKey,
+  }: {
+    issueDataReduced: IssueDataReduced;
+    taskId: string;
+    parentTaskId: string;
+    issueProviderId: string;
+    issueProviderKey: IssueProviderKey;
+  }): Promise<void> {
     const provider = this._getService(issueProviderKey);
     if (!provider?.getSubTasks) {
       return;
@@ -779,11 +793,21 @@ export class IssueService {
         this._issueProviderService.getCfgOnce$(issueProviderId, issueProviderKey),
       );
 
-      for (const subtask of subtasks) {
-        const subTaskData = this._getAddTaskData(issueProviderKey, subtask, providerCfg);
-        const { title: subTaskTitle, ...subTaskAdditional } = subTaskData;
+      // Subtasks that others can show under; the top-level task is not one.
+      const subTaskIdByIssueId = new Map<string, string>();
+      if (taskId !== parentTaskId) {
+        subTaskIdByIssueId.set(String(issueDataReduced.id), taskId);
+      }
 
-        this._taskService.addSubTaskTo(parentTaskId, {
+      await this._forEachNotImported(subtasks, issueProviderId, (subtask) => {
+        const {
+          title: subTaskTitle,
+          related_to,
+          ...subTaskAdditional
+        } = this._getAddTaskData(issueProviderKey, subtask, providerCfg);
+        const nestedUnderId = subTaskIdByIssueId.get(String(related_to));
+
+        const subTaskId = this._taskService.addSubTaskTo(parentTaskId, {
           title: subTaskTitle,
           issueType: issueProviderKey,
           issueProviderId: issueProviderId,
@@ -791,10 +815,53 @@ export class IssueService {
           issueWasUpdated: false,
           issueLastUpdated: Date.now(),
           ...subTaskAdditional,
+          ...(nestedUnderId ? { nestedUnderId } : {}),
         });
-      }
+        subTaskIdByIssueId.set(String(subtask.id), subTaskId);
+      });
     } catch (e) {
       IssueLog.warn('Failed to add subtasks for ' + issueProviderKey, e);
+    }
+  }
+
+  private _getImportKey(issueProviderId: string, issueId: string | number): string {
+    return JSON.stringify([issueProviderId, String(issueId)]);
+  }
+
+  /**
+   * Calls `add` for each issue without a task, active or archived. The issues
+   * are marked as pending first: a poll imports in parallel, so the same issue
+   * can also arrive on its own or below another parent during the lookup.
+   */
+  private async _forEachNotImported(
+    issues: IssueDataReduced[],
+    issueProviderId: string,
+    add: (issue: IssueDataReduced) => void,
+  ): Promise<void> {
+    const claimed = new Map<string, IssueDataReduced>();
+    for (const issue of issues) {
+      const key = this._getImportKey(issueProviderId, issue.id);
+      if (!this._pendingIssueImports.has(key)) {
+        claimed.set(key, issue);
+        this._pendingIssueImports.set(key, {
+          promise: Promise.resolve(undefined),
+          hasForegroundRequest: true,
+        });
+      }
+    }
+    try {
+      const existingIds = new Set(
+        (
+          await this._taskArchiveOrchestrator.getAllIssueIdsForProviderEverywhere(
+            issueProviderId,
+          )
+        ).map(String),
+      );
+      [...claimed.values()]
+        .filter((issue) => !existingIds.has(String(issue.id)))
+        .forEach(add);
+    } finally {
+      claimed.forEach((_, key) => this._pendingIssueImports.delete(key));
     }
   }
 
@@ -829,10 +896,13 @@ export class IssueService {
       subTaskData.dueDay = undefined;
     }
 
-    // SP supports only one nesting level. If the resolved parent is itself a
+    // The stored tree has only two levels. If the resolved parent is itself a
     // sub-task (has a parentId), attach to its root parent so the new task
-    // becomes a sibling of the parent rather than a grandchild.
+    // becomes a sibling of the parent, and only shows under it.
     const effectiveParentId = parentTask.task.parentId || parentTask.task.id;
+    if (parentTask.task.parentId) {
+      subTaskData.nestedUnderId = parentTask.task.id;
+    }
     const taskId = this._taskService.addSubTaskTo(effectiveParentId, subTaskData);
     return { taskId, parentTaskId: effectiveParentId };
   }
@@ -892,24 +962,17 @@ export class IssueService {
     }
   }
 
+  /** Returns the ID of the task the issue already has, which it restores or moves here. */
   private async _checkAndHandleIssueAlreadyAdded(
     issueType: IssueProviderKey,
     issueProviderId: string,
     issueId: string,
-    opts?: { issueIdCandidates?: string[] },
-  ): Promise<boolean> {
-    const idsToCheck = Array.from(
-      new Set(
-        opts?.issueIdCandidates && opts.issueIdCandidates.length
-          ? [issueId, ...opts.issueIdCandidates]
-          : [issueId],
-      ),
-    );
-
+    issueIdCandidates: string[] = [],
+  ): Promise<string | undefined> {
     let res: Awaited<
       ReturnType<typeof this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere>
     > | null = null;
-    for (const candidateId of idsToCheck) {
+    for (const candidateId of unique([issueId, ...issueIdCandidates])) {
       res = await this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere(
         candidateId,
         issueType,
@@ -927,7 +990,7 @@ export class IssueService {
         msg: T.F.TASK.S.FOUND_RESTORE_FROM_ARCHIVE,
         translateParams: { title: res.task.title },
       });
-      return true;
+      return res.task.id;
     } else if (res?.task) {
       if (
         res.task.projectId &&
@@ -953,7 +1016,7 @@ export class IssueService {
               this._navigateToTaskService.navigate(taskId, false);
             },
           });
-          return true;
+          return res.task.id;
         }
         this._projectService.moveTaskToTodayList(res.task.id, res.task.projectId);
         this._snackService.open({
@@ -961,7 +1024,7 @@ export class IssueService {
           msg: T.F.TASK.S.FOUND_MOVE_FROM_BACKLOG,
           translateParams: { title: res.task.title },
         });
-        return true;
+        return res.task.id;
       } else if (issueType === ICAL_TYPE) {
         // For calendar events, don't move to today - just show snackbar with navigation
         const taskId = res.task.id;
@@ -974,14 +1037,14 @@ export class IssueService {
             this._navigateToTaskService.navigate(taskId, false);
           },
         });
-        return true;
+        return res.task.id;
       } else {
         const taskWithTaskSubTasks = await this._taskService
           .getByIdWithSubTaskData$(res.task.id)
           .toPromise();
         // Nothing to move if the task vanished between the lookup and here (#9946).
         if (!taskWithTaskSubTasks) {
-          return false;
+          return undefined;
         }
         this._taskService.moveToCurrentWorkContext(taskWithTaskSubTasks);
         this._snackService.open({
@@ -995,11 +1058,11 @@ export class IssueService {
               : 'another tag',
           },
         });
-        return true;
+        return res.task.id;
       }
     }
 
-    return false;
+    return undefined;
   }
 
   /**

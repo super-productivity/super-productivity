@@ -14,6 +14,7 @@ import {
 import {
   catchError,
   concatMap,
+  defaultIfEmpty,
   filter,
   finalize,
   map,
@@ -35,8 +36,18 @@ import {
   issueValuesEqual,
   pushedValuesToCarry,
 } from './compute-push-decisions';
-import { FieldMapping, FieldSyncConfig, IssueSyncPushError } from './issue-sync.model';
+import {
+  FieldMapping,
+  FieldSyncConfig,
+  IssueSyncPushError,
+  SyncDirection,
+} from './issue-sync.model';
 import { computePendingLocalChanges } from './compute-field-pull';
+import {
+  getDirectEditChanges,
+  getDirectEdits,
+  isDecidingMapping,
+} from './direct-edit-push';
 import { IssueSyncFailure, IssueSyncStateService } from './issue-sync-state.service';
 import { IssueSyncAdapter } from './issue-sync-adapter.interface';
 import { IssueProvider, IssueProviderKey } from '../issue.model';
@@ -73,6 +84,8 @@ const SYNCABLE_TASK_FIELDS: ReadonlySet<string> = new Set([
   'notes',
   'dueWithTime',
   'dueDay',
+  'deadlineWithTime',
+  'deadlineDay',
   'timeEstimate',
   'tagIds',
 ]);
@@ -89,6 +102,48 @@ const isExpectedSyncSkipError = (err: unknown): boolean =>
   typeof err === 'object' &&
   err !== null &&
   (err as { isExpectedSyncSkip?: boolean }).isExpectedSyncSkip === true;
+
+const pickBy = (
+  values: Readonly<Record<string, unknown>>,
+  isPicked: (key: string) => boolean,
+): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => isPicked(key)));
+
+const isPushDirection = (direction: SyncDirection): boolean =>
+  direction === 'pushOnly' || direction === 'both';
+
+/**
+ * Writes `toPush` and returns what of it was written. A provider that left out
+ * some fields throws an expected skip naming them (`skippedFields`), after it
+ * wrote the others; with nothing written, that skip is passed on.
+ */
+const writeToIssue = async <T>(
+  adapter: Pick<IssueSyncAdapter<T>, 'pushChanges'>,
+  issueId: string,
+  toPush: Record<string, unknown>,
+  cfg: T,
+): Promise<{
+  written: Record<string, unknown>;
+  writtenIssue?: void | Record<string, unknown>;
+}> => {
+  try {
+    return {
+      written: toPush,
+      writtenIssue: await adapter.pushChanges(issueId, toPush, cfg),
+    };
+  } catch (err) {
+    const skippedFields = isExpectedSyncSkipError(err)
+      ? (err as { skippedFields?: string[] }).skippedFields
+      : undefined;
+    const written = skippedFields
+      ? pickBy(toPush, (key) => !skippedFields.includes(key))
+      : {};
+    if (!Object.keys(written).length) {
+      throw err;
+    }
+    return { written };
+  }
+};
 
 // Log history is exportable and an HTTP error carries the provider's URL and
 // the item id: log its status only.
@@ -132,6 +187,20 @@ const ACTION_EXTRACTORS: Record<
     const a = action as ReturnType<typeof TaskSharedActions.unscheduleTask>;
     return { taskId: a.id, changes: { dueWithTime: undefined } };
   },
+  [TaskSharedActions.setDeadline.type]: (action) => {
+    const a = action as ReturnType<typeof TaskSharedActions.setDeadline>;
+    return {
+      taskId: a.taskId,
+      changes: { deadlineDay: a.deadlineDay, deadlineWithTime: a.deadlineWithTime },
+    };
+  },
+  [TaskSharedActions.removeDeadline.type]: (action) => {
+    const a = action as ReturnType<typeof TaskSharedActions.removeDeadline>;
+    return {
+      taskId: a.taskId,
+      changes: { deadlineDay: undefined, deadlineWithTime: undefined },
+    };
+  },
   [TaskSharedActions.updateTask.type]: (action) => {
     const a = action as ReturnType<typeof TaskSharedActions.updateTask>;
     return {
@@ -152,6 +221,13 @@ const ACTION_EXTRACTORS: Record<
     return { taskId: a.task.id, changes: { dueDay: a.newDay } };
   },
 };
+
+/** A date change that comes with something else the user did, not a date they picked. */
+const isIndirectDateChange = (action: {
+  type: string;
+  isIndirectDateChange?: boolean;
+}): boolean =>
+  action.type === PlannerActions.transferTask.type || !!action.isIndirectDateChange;
 
 const omitIsDone = (changes: Partial<Task>): Partial<Task> => {
   const rest = { ...changes };
@@ -209,6 +285,8 @@ export class IssueTwoWaySyncEffects {
             TaskSharedActions.scheduleTaskWithTime,
             TaskSharedActions.reScheduleTaskWithTime,
             TaskSharedActions.unscheduleTask,
+            TaskSharedActions.setDeadline,
+            TaskSharedActions.removeDeadline,
             TaskSharedActions.addTagToTask,
             PlannerActions.planTaskForDay,
             PlannerActions.transferTask,
@@ -237,9 +315,10 @@ export class IssueTwoWaySyncEffects {
               map(() => x),
             ),
           ),
-          map(({ taskId, changes }) => ({
+          map(({ action, taskId, changes }) => ({
             taskId,
             changes: changes as Partial<Task> | null,
+            isIndirect: isIndirectDateChange(action),
             isSilent: false,
             onDone: undefined as ((isPushed: boolean) => void) | undefined,
           })),
@@ -248,16 +327,18 @@ export class IssueTwoWaySyncEffects {
           map(({ taskId, isSilent, onDone }) => ({
             taskId,
             changes: null as Partial<Task> | null,
+            isIndirect: false,
             isSilent,
             onDone,
           })),
         ),
       ).pipe(
-        concatMap(({ taskId, changes, isSilent, onDone }) =>
+        concatMap(({ taskId, changes, isIndirect, isSilent, onDone }) =>
           this._taskService.getByIdOnce$(taskId).pipe(
             map((fullTask) => ({
               fullTask,
               changes,
+              isIndirect,
               isSilent,
               onDone,
             })),
@@ -276,16 +357,18 @@ export class IssueTwoWaySyncEffects {
           }
           return isPushable;
         }),
-        concatMap(({ fullTask, changes, isSilent, onDone }) =>
+        concatMap(({ fullTask, changes, isIndirect, isSilent, onDone }) =>
           (changes
-            ? this._pushChanges$(fullTask, changes)
+            ? this._pushChanges$(fullTask, changes, isIndirect)
             : this._pushPendingChanges$(fullTask)
           ).pipe(
-            tap({
-              complete: () => {
+            defaultIfEmpty(true),
+            tap((isRelevant) => {
+              // An edit this provider doesn't take settles no earlier failure.
+              if (isRelevant) {
                 this._syncState.clearFailure(fullTask.id);
-                onDone?.(true);
-              },
+              }
+              onDone?.(true);
             }),
             catchError((err) => {
               // Expected provider limitation (e.g. a single recurring occurrence,
@@ -737,7 +820,7 @@ export class IssueTwoWaySyncEffects {
         issueId: string,
         changes: Record<string, unknown>,
         cfg: unknown,
-      ): Promise<unknown>;
+      ): Promise<void | Record<string, unknown>>;
       fetchIssue(issueId: string, cfg: unknown): Promise<Record<string, unknown>>;
       getIssueLastUpdated?(issue: Record<string, unknown>): number;
     },
@@ -754,7 +837,10 @@ export class IssueTwoWaySyncEffects {
 
     for (const mapping of fieldMappings) {
       const dir = syncConfig[mapping.taskField] ?? mapping.defaultDirection;
-      if (dir !== 'pushOnly' && dir !== 'both') {
+      if (
+        !isPushDirection(dir) ||
+        !isDecidingMapping(currentTask, mapping, fieldMappings)
+      ) {
         continue;
       }
       // As in _pushChanges$: a won't-do task was not completed.
@@ -775,11 +861,34 @@ export class IssueTwoWaySyncEffects {
       }
     }
 
+    // As in _pushChanges$: kept until written. Also replaces what is left from
+    // an issue the task was linked to before.
+    const dates = pickBy(toPush, (key) =>
+      fieldMappings.some((m) => m.isDirectEditPush && m.issueField === key),
+    );
+    this._syncState.setUnsentEdits(task.id, dates, syncValues);
+
     if (Object.keys(toPush).length > 0) {
-      const writtenIssue = await adapter.pushChanges(issueId, toPush, cfg);
+      const { written, writtenIssue } = await writeToIssue(
+        adapter,
+        issueId,
+        toPush,
+        cfg,
+      ).catch((err) => {
+        // Offers Retry, the only way left to send the dates.
+        if (Object.keys(dates).length && !isExpectedSyncSkipError(err)) {
+          this._syncState.reportFailure(task.id, this._toSyncFailure(err));
+        }
+        throw err;
+      });
+      this._syncState.setUnsentEdits(
+        task.id,
+        pickBy(dates, (key) => !(key in written)),
+        syncValues,
+      );
       // Update sync baseline and issueLastUpdated to prevent poll from
       // treating our own push as an external update
-      const updatedSyncValues = { ...syncValues, ...toPush };
+      const updatedSyncValues = { ...syncValues, ...written };
       // The push changed the provider's marker (CalDAV: a new ETag); take it
       // from the write's own answer when the adapter returns one, else read it
       // back, so the next poll compares against our own write.
@@ -801,7 +910,12 @@ export class IssueTwoWaySyncEffects {
               });
       // One updateTaskUi with the pushed values, as in _pushChanges$.
       this._taskService.updateUi(task.id, {
-        ...pushedValuesToCarry(this._taskEntities()[task.id], toPush, fieldMappings, ctx),
+        ...pushedValuesToCarry(
+          this._taskEntities()[task.id],
+          written,
+          fieldMappings,
+          ctx,
+        ),
         issueLastSyncedValues: updatedSyncValues,
         issueLastUpdated,
       });
@@ -918,7 +1032,15 @@ export class IssueTwoWaySyncEffects {
       );
   }
 
-  private _pushChanges$(task: Task, changesIn: Partial<Task>): Observable<unknown> {
+  /**
+   * Emits false if none of `changes` is a field to push.
+   * `isIndirect`: `changes` holds dates the user did not pick, see `isDirectEditPush`.
+   */
+  private _pushChanges$(
+    task: Task,
+    changesIn: Partial<Task>,
+    isIndirect = false,
+  ): Observable<boolean> {
     if (!task.issueType || !task.issueProviderId || !task.issueId) {
       return EMPTY;
     }
@@ -936,17 +1058,31 @@ export class IssueTwoWaySyncEffects {
       concatMap(async (cfg) => {
         const fieldMappings = adapter.getFieldMappings();
         const syncConfig = adapter.getSyncConfig(cfg);
+        const parsed = parseInt(issueId, 10);
+        const issueNumber = Number.isNaN(parsed) ? undefined : parsed;
+        const ctx = { issueId, issueNumber };
+
+        const pushableMappings = fieldMappings.filter((m) =>
+          isPushDirection(syncConfig[m.taskField] ?? m.defaultDirection),
+        );
+        const directEditMappings = pushableMappings.filter((m) => m.isDirectEditPush);
+        // Read now: a push queued before this one may have moved the baseline
+        // since the snapshot.
+        const queuedTask = await firstValueFrom(this._taskService.getByIdOnce$(task.id));
+        const editBaseline = (queuedTask ?? task).issueLastSyncedValues ?? {};
+        const edits = {
+          ...this._syncState.getUnsentEdits(task.id, editBaseline),
+          ...(isIndirect ? {} : getDirectEdits(task, changes, directEditMappings, ctx)),
+        };
+        // Kept until written, so Retry can send them after a failure below.
+        this._syncState.setUnsentEdits(task.id, edits, editBaseline);
 
         // Early exit: check if any changed field is pushable before fetching
-        const hasPushableField = fieldMappings.some((m) => {
-          if (!(m.taskField in changes)) {
-            return false;
-          }
-          const dir = syncConfig[m.taskField] ?? m.defaultDirection;
-          return dir === 'pushOnly' || dir === 'both';
-        });
-        if (!hasPushableField) {
-          return;
+        const hasPushableField = pushableMappings.some(
+          (m) => !m.isDirectEditPush && m.taskField in changes,
+        );
+        if (!hasPushableField && !Object.keys(edits).length) {
+          return false;
         }
 
         const freshIssue = await adapter.fetchIssue(issueId, cfg);
@@ -958,9 +1094,11 @@ export class IssueTwoWaySyncEffects {
         // the snapshot predates pushes queued before it; their baseline is newer
         const syncState = currentTask ?? task;
         const lastSyncedValues = syncState.issueLastSyncedValues ?? {};
-        const taskFieldChanges: Record<string, unknown> = {};
+        const taskFieldChanges: Record<string, unknown> = {
+          ...getDirectEditChanges(syncState, edits, directEditMappings, ctx),
+        };
         for (const mapping of fieldMappings) {
-          if (mapping.taskField in changes) {
+          if (!mapping.isDirectEditPush && mapping.taskField in changes) {
             // Use the current task value (post-parsing), not the raw action
             // value, also when it is cleared: a day-only plan leaves no time,
             // while its short-syntax action still carries the parser's time.
@@ -970,24 +1108,26 @@ export class IssueTwoWaySyncEffects {
           }
         }
 
-        const parsed = parseInt(issueId, 10);
-        const issueNumber = Number.isNaN(parsed) ? undefined : parsed;
-        const ctx = { issueId, issueNumber };
+        // A task with no baseline at all was linked before two-way sync (e.g.
+        // a migrated built-in provider, whose effects always pushed). If the
+        // issue is unchanged since the task last saw it, its current values
+        // are what the task last pulled, so the user's change can win; a
+        // single missing field still means "first sync" and is skipped, unless
+        // it is a date the user just edited: an older baseline has no dates.
+        const isIssueAsLastSeen =
+          adapter.getIssueLastUpdated?.(freshIssue) === syncState.issueLastUpdated;
+        const seenValues = !isIssueAsLastSeen
+          ? {}
+          : syncState.issueLastSyncedValues
+            ? pickBy(freshValues, (key) => key in edits)
+            : freshValues;
 
         const decisions = computePushDecisions(
           taskFieldChanges,
           fieldMappings,
           issueSyncConfig,
           freshValues,
-          // A task with no baseline at all was linked before two-way sync (e.g.
-          // a migrated built-in provider, whose effects always pushed). If the
-          // issue is unchanged since the task last saw it, its current values
-          // are what the task last pulled, so the user's change can win; a
-          // single missing field still means "first sync" and is skipped.
-          syncState.issueLastSyncedValues ??
-            (adapter.getIssueLastUpdated?.(freshIssue) === syncState.issueLastUpdated
-              ? freshValues
-              : {}),
+          { ...seenValues, ...syncState.issueLastSyncedValues },
           ctx,
         );
 
@@ -1000,11 +1140,26 @@ export class IssueTwoWaySyncEffects {
 
         const didPush = Object.keys(toPush).length > 0;
         if (!didPush) {
-          return;
+          this._syncState.setUnsentEdits(task.id, {}, lastSyncedValues);
+          return true;
         }
-        const writtenIssue = await adapter.pushChanges(issueId, toPush, cfg);
+        const { written, writtenIssue } = await writeToIssue(
+          adapter,
+          issueId,
+          toPush,
+          cfg,
+        );
+        // A date the provider held back goes along with the next edit, which may
+        // make it fit (a deadline before the start, until that is moved too).
+        this._syncState.setUnsentEdits(
+          task.id,
+          pickBy(edits, (key) => key in toPush && !(key in written)),
+          lastSyncedValues,
+        );
 
-        const pushedDecisions = decisions.filter((d) => d.action === 'push');
+        const pushedDecisions = decisions.filter(
+          (d) => d.action === 'push' && d.field in written,
+        );
         const pushedIssueFields = new Set(pushedDecisions.map((d) => d.field));
         const hasProviderOwnedSkip = decisions.some(
           (d) =>
@@ -1075,19 +1230,20 @@ export class IssueTwoWaySyncEffects {
         this._taskService.updateUi(task.id, {
           ...pushedValuesToCarry(
             this._taskEntities()[task.id],
-            toPush,
+            written,
             fieldMappings,
             ctx,
           ),
           issueLastSyncedValues: updatedSyncValues,
           ...(keepIssueLastUpdatedStale ? {} : { issueLastUpdated }),
         });
+        return true;
       }),
     );
   }
 
-  /** Pushes the task's fields that differ from their baseline, if any. */
-  private _pushPendingChanges$(task: Task): Observable<unknown> {
+  /** Pushes the task's fields that differ from their baseline and unsent edits, if any. */
+  private _pushPendingChanges$(task: Task): Observable<boolean> {
     const adapter = this._getAdapter(task.issueType!);
     if (!adapter) {
       return EMPTY;
@@ -1110,7 +1266,14 @@ export class IssueTwoWaySyncEffects {
                 adapter.getSyncConfig(cfg),
                 { issueId: current.issueId! },
               );
-              return Object.keys(pending).length
+              const hasUnsentEdits =
+                Object.keys(
+                  this._syncState.getUnsentEdits(
+                    current.id,
+                    current.issueLastSyncedValues ?? {},
+                  ),
+                ).length > 0;
+              return Object.keys(pending).length || hasUnsentEdits
                 ? this._pushChanges$(current, pending)
                 : EMPTY;
             }),

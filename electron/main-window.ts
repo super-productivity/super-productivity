@@ -14,6 +14,8 @@ import * as path from 'path';
 import { pathToFileURL } from 'node:url';
 import { IPC } from './shared-with-frontend/ipc-events.const';
 import { isExternalUrlSchemeAllowed } from './shared-with-frontend/is-external-url-allowed';
+import { isOpenTaskUrl } from './shared-with-frontend/open-task-url';
+import { processProtocolUrl } from './protocol-handler';
 import { isLocalFileUrl, openLocalPath } from './open-url';
 import { getApiUserAgent, isGitLabApiUrl, isJiraApiUrl } from './api-user-agent';
 import { readFileSync, watch } from 'fs';
@@ -28,6 +30,7 @@ import {
 } from './task-widget/task-widget';
 import { ensureIndicator } from './indicator';
 import { getStartMinimizedMode } from './start-minimized';
+import { onceReadyToShow } from './once-ready-to-show';
 import { getIsMinimizeToTray, getIsQuiting, setIsQuiting } from './shared-state';
 import { createMenuTemplate } from './menu';
 import { loadSimpleStoreAll } from './simple-store';
@@ -532,7 +535,7 @@ export const createWindow = async ({
   }
 
   // show gracefully
-  mainWin.once('ready-to-show', () => {
+  const showFirstTime = (): void => {
     if (isStartMinimized) {
       const mode = getStartMinimizedMode({ hasTray: !!ensureIndicator(), isMac: IS_MAC });
       log('Start minimized: main window', mode === 'hide' ? 'stays hidden' : 'minimized');
@@ -577,7 +580,13 @@ export const createWindow = async ({
         mainWin.webContents.focus();
       }
     }, 60);
-  });
+  };
+  onceReadyToShow(
+    mainWin,
+    showFirstTime,
+    // Electron stores the platform it has picked in this switch
+    app.commandLine.getSwitchValue('ozone-platform') === 'wayland',
+  );
 
   initWinEventListeners(app);
 
@@ -674,6 +683,12 @@ function initWinEventListeners(app: Electron.App): void {
     // See openLocalPath / issue #8695.
     if (isLocalFileUrl(url)) {
       openLocalPath(url);
+      return;
+    }
+    // Our own task links never leave the app, see OPEN_EXTERNAL in
+    // ipc-handlers/system.ts.
+    if (isOpenTaskUrl(url)) {
+      processProtocolUrl(url, mainWin);
       return;
     }
     // needed for mac; especially for jira urls we might have a host like this www.host.de//

@@ -1,3 +1,5 @@
+import { isOpenTaskUrl } from './open-task-url';
+
 /**
  * URL schemes that are permitted to reach the OS handler via shell.openExternal.
  *
@@ -58,6 +60,14 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   // only permit deep-links to explicit chat or project timelines, blocking arbitrary
   // prompt pre-fills or local folder initialization routes.
   'claude:',
+  // Our own scheme (#12606). Restricted below in `isExternalUrlSchemeAllowed` to
+  // `open-task?id=<id>`: the other actions create or complete tasks, control
+  // tracking or feed the OAuth flow, and a synced note must not trigger them.
+  'superproductivity:',
+  // SnapNote note links (#12606). Its URL handler is undocumented, so this is
+  // restricted below in `isExternalUrlSchemeAllowed` to the one form known to
+  // carry only an opaque id.
+  'snapnote:',
   // Microsoft Store app. Restricted below in `isExternalUrlSchemeAllowed` to
   // MS_STORE_REVIEW_URL, so a link in a note cannot open other Store pages.
   'ms-windows-store:',
@@ -69,6 +79,8 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
  */
 export const MS_STORE_REVIEW_URL = 'ms-windows-store://review/?ProductId=9NHFVG8361TW';
 
+const SNAPNOTE_NOTE_URL_RE =
+  /^snapnote:\/\/note\?uuid=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const LOCAL_FILE_URL_PREFIX = 'file:///';
 const ASCII_CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const _isSlash = (char: string): boolean => char === '/' || char === '\\';
@@ -137,6 +149,12 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
     const path = parsed.pathname;
     return path.startsWith('/chat/') || path.startsWith('/project/');
   }
+  if (parsed.protocol === 'superproductivity:') {
+    return isOpenTaskUrl(trimmed);
+  }
+  if (parsed.protocol === 'snapnote:') {
+    return SNAPNOTE_NOTE_URL_RE.test(trimmed);
+  }
   if (parsed.protocol === 'ms-windows-store:') {
     return trimmed === MS_STORE_REVIEW_URL;
   }
@@ -159,12 +177,34 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
   return true;
 };
 
+// The optional quote keeps paths from Explorer's "Copy as path" working as before.
+const DRIVE_PATH_RE = /^"?[a-z]:/i;
+const COLON_BEFORE_FIRST_SLASH_RE = /^[^/\\]*:/;
+/**
+ * True for a value the OS may read as a URL (`ms-msdt:…`) instead of a path.
+ * `shell.openPath` does not check for a scheme, so the OS (ShellExecuteEx on
+ * Windows, xdg-open on Linux) can start the registered protocol handler,
+ * bypassing ALLOWED_EXTERNAL_URL_SCHEMES. See GHSA-hr87-735w-hfq3.
+ *
+ * Any colon before the first slash counts, not only a well-formed scheme:
+ * leading quotes and embedded control characters may be dropped by the OS.
+ * Only a relative filename with a colon (`ab:c.txt`) is a false positive;
+ * `./ab:c.txt` and `/dir/ab:c.txt` are not affected.
+ */
+export const isUrlShaped = (value: string): boolean => {
+  const trimmed = value.trim();
+  return !DRIVE_PATH_RE.test(trimmed) && COLON_BEFORE_FIRST_SLASH_RE.test(trimmed);
+};
+
 /**
  * Returns true if a value is safe to hand to `shell.openPath` (which opens a
  * filesystem path, not a URL). Rejects UNC paths AND `file:`-scheme values with
  * a remote authority — `shell.openPath('file://host/share')` resolves to
  * `\\host\share` on Windows, the same NTLM-leak `isUncPath` blocks for the raw
  * form. Plain local paths (`/home/x`, `C:\x`, `./rel`) are allowed.
+ * Other schemes also pass, because the renderer uses this for image sources
+ * (`https:`, `data:`, `indexeddb:`); an openPath sink must check
+ * {@link isUrlShaped} as well.
  * See GHSA-hr87-735w-hfq3.
  */
 export const isPathSafeToOpen = (path: unknown): boolean => {
@@ -273,7 +313,9 @@ const EXECUTABLE_FILE_EXTENSIONS = new Set<string>([
  * {@link EXECUTABLE_FILE_EXTENSIONS}). Windows strips trailing dots/spaces from
  * filenames (so `evil.bat.` / `evil.bat ` execute as `evil.bat`) and supports
  * NTFS alternate data streams (`evil.bat::$DATA`), so both are normalized away
- * before the check. Double extensions (`invoice.pdf.bat`) resolve to `.bat`.
+ * before the check, as is a closing quote (`"C:\x\evil.bat"` from Explorer's
+ * "Copy as path"; `"` can't occur in a Windows filename).
+ * Double extensions (`invoice.pdf.bat`) resolve to `.bat`.
  */
 export const hasExecutableFileExtension = (path: unknown): boolean => {
   if (typeof path !== 'string') {
@@ -287,8 +329,8 @@ export const hasExecutableFileExtension = (path: unknown): boolean => {
   // through as the harmless-looking `.txt`. Require the `//` so a POSIX file that
   // merely starts with the literal `file:` isn't mistaken for a URL either.
   const withoutQuery = /^file:\/\//i.test(trimmed) ? trimmed.split(/[?#]/)[0] : trimmed;
-  // Strip trailing Windows dots/spaces (a real filesystem normalization).
-  const candidate = withoutQuery.replace(/[ .]+$/, '');
+  // Strip trailing Windows dots/spaces (a real filesystem normalization) and quotes.
+  const candidate = withoutQuery.replace(/[ ."]+$/, '');
   const lastSep = Math.max(candidate.lastIndexOf('/'), candidate.lastIndexOf('\\'));
   const base = candidate.slice(lastSep + 1);
   const dot = base.lastIndexOf('.');

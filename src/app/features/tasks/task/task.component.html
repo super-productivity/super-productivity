@@ -33,12 +33,17 @@
             [isWontDo]="isWontDo()"
             [isMultiSelectAware]="true"
             [isCurrent]="isCurrent()"
+            [isPauseToggle]="isTouchPauseToggle()"
             [showDoneAnimation]="showDoneAnimation()"
             [showUndoneAnimation]="showUndoneAnimation()"
-            (toggled)="toggleTaskDone()"
+            (toggled)="isTouchPauseToggle() ? pauseTask() : toggleTaskDone()"
             [attr.aria-label]="
-              (isWontDo() ? T.F.TASK.CMP.TOGGLE_DONE_WONT_DO : T.F.TASK.CMP.TOGGLE_DONE)
-                | translate
+              (isTouchPauseToggle()
+                ? T.F.TASK.CMP.TRACK_TIME_STOP
+                : isWontDo()
+                  ? T.F.TASK.CMP.TOGGLE_DONE_WONT_DO
+                  : T.F.TASK.CMP.TOGGLE_DONE
+              ) | translate
             "
           ></done-toggle>
         }

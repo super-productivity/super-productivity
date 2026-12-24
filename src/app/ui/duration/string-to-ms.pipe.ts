@@ -19,7 +19,11 @@ export const normalizeDurationString = (strValue: string): string =>
     .replace(/(\d)(?:minutes?|mins?)(?![a-z])/gi, '$1m')
     .replace(/(\d)(?:seconds?|secs?)(?![a-z])/gi, '$1s');
 
-export const stringToMs = (strValue: string, args?: unknown): number => {
+// Fractional hours can fall just below a whole minute when the display floors them.
+export const stringToMs = (strValue: string, args?: unknown): number =>
+  Math.round(parseDurationMs(strValue));
+
+const parseDurationMs = (strValue: string): number => {
   if (!strValue) {
     return 0;
   }

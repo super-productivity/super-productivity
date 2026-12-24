@@ -185,8 +185,8 @@ export const waitForAppReady = async (
  * Uses Angular stability + networkidle as indicators that async operations have settled.
  *
  * Note: IndexedDB writes happen asynchronously outside of Angular's zone and network
- * requests, so we add an explicit delay after stability checks to ensure persistence
- * completes before operations like page reload.
+ * requests, so the app is asked whether its writes are done before operations like
+ * page reload.
  */
 export const waitForStatePersistence = async (page: Page): Promise<void> => {
   // Check if page is still open
@@ -197,13 +197,14 @@ export const waitForStatePersistence = async (page: Page): Promise<void> => {
   await waitForAngularStability(page, 3000).catch(() => {});
   // Wait for any pending network requests to complete
   await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
-  // Additional delay for IndexedDB writes to complete (they happen outside Angular zone)
-  // The operation log effects use concatMap which serializes writes, but the actual
-  // IndexedDB transaction may still be pending when Angular reports stability.
-  // Reduced from 500ms to 200ms as a minimal safety buffer - Angular stability check
-  // already ensures most async work is complete.
   if (!page.isClosed()) {
+    // A field that saves with a delay has not changed anything yet.
     await page.waitForTimeout(200);
+    // On a busy machine the writes themselves have taken up to 0.6 s. Don't wait for
+    // ever: they need a lock that a sync keeps for as long as a test holds it open.
+    await Promise.race([flushPendingWrites(page), page.waitForTimeout(2000)]).catch(
+      () => {},
+    );
   }
 };
 
@@ -263,6 +264,35 @@ export const waitForMenuSettled = async (page: Page, timeout = 5000): Promise<vo
             Date.now() - openTime >= 300
           );
         })
+      );
+    },
+    undefined,
+    { timeout },
+  );
+};
+
+/**
+ * Wait until every open dialog has finished its open animation.
+ *
+ * A dialog grows from 80% to full size, and Playwright's stability check can pass
+ * before the first frame of that. The press then lands on the button while the
+ * release misses it, because the button has moved: no click fires and the dialog
+ * stays open.
+ *
+ * Call this after opening a dialog and before clicking anything inside it.
+ */
+export const waitForDialogSettled = async (page: Page, timeout = 5000): Promise<void> => {
+  await page.waitForFunction(
+    () => {
+      const dialogs = Array.from(document.querySelectorAll('mat-dialog-container'));
+      return (
+        dialogs.length > 0 &&
+        dialogs.every(
+          (dialog) =>
+            dialog.classList.contains('mdc-dialog--open') &&
+            !dialog.classList.contains('mdc-dialog--opening') &&
+            !dialog.querySelector('.mdc-dialog__container')?.getAnimations().length,
+        )
       );
     },
     undefined,

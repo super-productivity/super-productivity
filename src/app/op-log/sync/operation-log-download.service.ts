@@ -32,7 +32,10 @@ import {
   buildDecryptFailureLogArgs,
   readPayloadSaltKey,
 } from './operation-decrypt-failure-log.util';
-import { DecryptNoPasswordError } from '../core/errors/sync-errors';
+import {
+  DecryptNoPasswordError,
+  NetworkUnavailableSPError,
+} from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import { SuperSyncStatusService } from './super-sync-status.service';
 import { DownloadResult } from '../core/types/sync-results.types';
@@ -363,7 +366,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // gate is an allowlist: a future provider mode must opt in explicitly
       // rather than inherit a filter nobody reasoned about for it.
       // Keyed on the CALLER'S intent, never on `forceFromSeq0` alone: that flag
-      // is also set for a provider switch (`SyncWrapperService`). Joining an
+      // is also set for a switch of provider or account (`SyncWrapperService`). Joining an
       // account needs its whole history. A return to a previously-used account
       // discards this result and asks which side to keep, whatever it holds
       // (`SyncLocalStateService.assertNoReturnToKnownAccount`, #12690).
@@ -702,7 +705,10 @@ export class OperationLogDownloadService implements OnDestroy {
         if (!isCatchUpReported) {
           // After decryption, so a device without its password sees only that
           // prompt. Ends when sync goes idle (SyncCatchUpDialogService).
-          this.catchUpProgress.begin(response.latestSeq - sinceSeq);
+          // A server restore can leave millions of unused numbers between the
+          // cursor and the first change (#12710).
+          const seqBeforeFirstNew = Math.max(sinceSeq, response.ops[0].serverSeq - 1);
+          this.catchUpProgress.begin(response.latestSeq - seqBeforeFirstNew);
           isCatchUpReported = true;
         }
 
@@ -854,6 +860,15 @@ export class OperationLogDownloadService implements OnDestroy {
             'OperationLogDownloadService: Server migration detected - empty server with synced ops. ' +
               'Full state upload will be required.',
           );
+        } else if (lastServerSeq > 0 && syncProvider.assertStorageAnswers) {
+          // This device has synced here, but compaction removed those ops. A server
+          // that is down can look empty too (#12876), and starting over from 0 would
+          // have the next sync ask the user which data to keep.
+          await syncProvider.assertStorageAnswers();
+          const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
+          if (freshCheck.latestSeq !== 0) {
+            throw new NetworkUnavailableSPError('The server came back during this sync.');
+          }
         }
       }
 

@@ -116,7 +116,7 @@ describe('SyncWrapperService', () => {
         'getProviderById',
         'clearAuthCredentials',
         'invalidateCredentialCache',
-        'getLastSyncedProviderId',
+        'isSyncTargetSwitch',
         'setLastSyncedProviderId',
         'bumpSyncEpoch',
         'assertSyncEpochUnchanged',
@@ -136,7 +136,7 @@ describe('SyncWrapperService', () => {
     mockProviderManager.clearAuthCredentials.and.returnValue(Promise.resolve());
     mockProviderManager.invalidateCredentialCache.and.returnValue(Promise.resolve());
     mockProviderManager.getProviderById.and.returnValue(Promise.resolve(undefined));
-    mockProviderManager.getLastSyncedProviderId.and.returnValue(null);
+    mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
     mockProviderManager.getActiveProvider.and.returnValue({
       id: SyncProviderId.SuperSync,
     } as any);
@@ -609,6 +609,40 @@ describe('SyncWrapperService', () => {
   });
 
   describe('configuredAuthForSyncProviderIfNecessary()', () => {
+    [
+      { force: false, syncs: 0, title: 'leaves the sync to the caller on first setup' },
+      { force: true, syncs: 1, title: 'syncs by itself after a forced re-auth' },
+    ].forEach(({ force, syncs, title }) => {
+      it(
+        title,
+        fakeAsync(() => {
+          mockProviderManager.getProviderById.and.resolveTo({
+            id: SyncProviderId.Dropbox,
+            isReady: async () => false,
+            privateCfg: { load: async () => null },
+            getAuthHelper: async () => ({
+              authUrl: 'https://www.dropbox.com/oauth2/authorize',
+              codeVerifier: 'code-verifier',
+              verifyCodeChallenge: async () => ({ accessToken: 'a', refreshToken: 'r' }),
+            }),
+          } as unknown as SyncProviderBase<SyncProviderId.Dropbox>);
+          mockMatDialog.open.and.returnValue({
+            afterClosed: () => of('auth-code'),
+          } as unknown as MatDialogRef<DialogGetAndEnterAuthCodeComponent>);
+          const syncSpy = spyOn(service, 'sync').and.resolveTo('HANDLED_ERROR');
+          let result: { wasConfigured: boolean } | undefined;
+
+          service
+            .configuredAuthForSyncProviderIfNecessary(SyncProviderId.Dropbox, force)
+            .then((r) => (result = r));
+          tick(2000);
+
+          expect(result).toEqual({ wasConfigured: true });
+          expect(syncSpy).toHaveBeenCalledTimes(syncs);
+        }),
+      );
+    });
+
     it('shows a temporary service error with the Dropbox request ID for HTTP 504', async () => {
       const headers = new Headers();
       headers.set('X-Dropbox-Request-Id', '<b>dbx-request-123</b>&"');
@@ -929,8 +963,8 @@ describe('SyncWrapperService', () => {
   });
 
   describe('_sync() - Provider switch detection', () => {
-    it('should pass forceFromSeq0 when provider has changed', async () => {
-      mockProviderManager.getLastSyncedProviderId.and.returnValue(SyncProviderId.Dropbox);
+    it('should pass forceFromSeq0 when the sync target has changed', async () => {
+      mockProviderManager.isSyncTargetSwitch.and.resolveTo(true);
       configSubject.next(createMockSyncConfig(SyncProviderId.SuperSync));
 
       await service.sync();
@@ -946,27 +980,9 @@ describe('SyncWrapperService', () => {
       );
     });
 
-    it('should NOT pass forceFromSeq0 when provider is the same', async () => {
-      mockProviderManager.getLastSyncedProviderId.and.returnValue(
-        SyncProviderId.SuperSync,
-      );
+    it('should NOT pass forceFromSeq0 when the sync target is the same', async () => {
+      mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
       configSubject.next(createMockSyncConfig(SyncProviderId.SuperSync));
-
-      await service.sync();
-
-      expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledWith(
-        mockSyncCapableProvider,
-        {
-          forceFromSeq0: undefined,
-          isNeverSynced: false,
-          fenceEpoch: 0,
-          keepDecryptedPrefix: true,
-        },
-      );
-    });
-
-    it('should NOT pass forceFromSeq0 on first-ever sync (no last synced provider)', async () => {
-      mockProviderManager.getLastSyncedProviderId.and.returnValue(null);
 
       await service.sync();
 
@@ -2643,9 +2659,7 @@ describe('SyncWrapperService', () => {
         [undefined, false],
       ] as const) {
         it(`${isMarked ? 'ends' : 'keeps'} the provider switch on ${choice ?? 'cancel'} (#12690)`, async () => {
-          mockProviderManager.getLastSyncedProviderId.and.returnValue(
-            SyncProviderId.WebDAV,
-          );
+          mockProviderManager.isSyncTargetSwitch.and.resolveTo(true);
           mockProviderManager.getActiveProvider.and.returnValue({
             id: SyncProviderId.SuperSync,
           } as any);

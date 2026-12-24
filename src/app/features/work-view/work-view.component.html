@@ -409,6 +409,7 @@
                 @let isCollapsed =
                   customizerService.collapsedGroupIds().includes(group.key);
                 <collapsible
+                  #groupPanel
                   class="task-section"
                   [title]="
                     (group.title | scheduledDateGroup: todayStr()) +
@@ -447,12 +448,14 @@
                       (done)="closeInlineAdd('g:' + group.key)"
                     ></add-task-bar>
                   }
-                  <task-list
-                    [tasks]="group.tasks"
-                    listId="PARENT"
-                    listModelId="UNDONE"
-                    [groupTagId]="group.tagId"
-                  ></task-list>
+                  @if (groupPanel.wasExpanded()) {
+                    <task-list
+                      [tasks]="group.tasks"
+                      listId="PARENT"
+                      listModelId="UNDONE"
+                      [groupTagId]="group.tagId"
+                    ></task-list>
+                  }
                 </collapsible>
               }
             } @else if (sections().length && !customizerService.isCustomized()) {
@@ -485,6 +488,7 @@
                     [cdkDragLockAxis]="'y'"
                   >
                     <collapsible
+                      #sectionPanel
                       class="task-section"
                       [title]="
                         section.title + ' (' + bySection.dict[section.id].length + ')'
@@ -551,11 +555,13 @@
                           (done)="closeInlineAdd('s:' + section.id)"
                         ></add-task-bar>
                       }
-                      <task-list
-                        [tasks]="bySection.dict[section.id]"
-                        [listId]="'PARENT'"
-                        [listModelId]="section.id"
-                      ></task-list>
+                      @if (sectionPanel.wasExpanded()) {
+                        <task-list
+                          [tasks]="bySection.dict[section.id]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                        ></task-list>
+                      }
                     </collapsible>
                   </div>
                 }
@@ -610,6 +616,7 @@
             >
               <!-- OVERDUE Outline -->
               <collapsible
+                #overduePanel
                 class="task-section"
                 [title]="(T.G.OVERDUE | translate) + ' (' + overdueTasks().length + ')'"
                 [isExpanded]="!isOverdueHidden()"
@@ -642,6 +649,7 @@
                       @let isCollapsed =
                         customizerService.collapsedGroupIds().includes(group.key);
                       <collapsible
+                        #groupPanel
                         class="task-section"
                         [title]="
                           (group.title | scheduledDateGroup: todayStr()) +
@@ -652,15 +660,17 @@
                         (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                         [isGroup]="true"
                       >
-                        <task-list
-                          [tasks]="group.tasks"
-                          [isSortingDisabled]="true"
-                          listId="PARENT"
-                          listModelId="OVERDUE"
-                        ></task-list>
+                        @if (overduePanel.wasExpanded() && groupPanel.wasExpanded()) {
+                          <task-list
+                            [tasks]="group.tasks"
+                            [isSortingDisabled]="true"
+                            listId="PARENT"
+                            listModelId="OVERDUE"
+                          ></task-list>
+                        }
                       </collapsible>
                     }
-                  } @else {
+                  } @else if (overduePanel.wasExpanded()) {
                     <task-list
                       [tasks]="overdueTasks()"
                       [isSortingDisabled]="true"
@@ -682,6 +692,7 @@
               class="collapsible-section"
             >
               <collapsible
+                #laterTodayPanel
                 class="task-section"
                 [title]="
                   (T.WW.LATER_TODAY | translate) +
@@ -699,6 +710,7 @@
                     @let isCollapsed =
                       customizerService.collapsedGroupIds().includes(group.key);
                     <collapsible
+                      #groupPanel
                       class="task-section"
                       [title]="
                         (group.title | scheduledDateGroup: todayStr()) +
@@ -709,15 +721,17 @@
                       (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                       [isGroup]="true"
                     >
-                      <task-list
-                        [tasks]="group.tasks"
-                        [isSortingDisabled]="true"
-                        listId="PARENT"
-                        listModelId="LATER_TODAY"
-                      ></task-list>
+                      @if (laterTodayPanel.wasExpanded() && groupPanel.wasExpanded()) {
+                        <task-list
+                          [tasks]="group.tasks"
+                          [isSortingDisabled]="true"
+                          listId="PARENT"
+                          listModelId="LATER_TODAY"
+                        ></task-list>
+                      }
                     </collapsible>
                   }
-                } @else {
+                } @else if (laterTodayPanel.wasExpanded()) {
                   <task-list
                     [tasks]="laterTodayTasks()"
                     [isSortingDisabled]="true"
@@ -763,6 +777,7 @@
               class="collapsible-section"
             >
               <collapsible
+                #donePanel
                 class="task-section"
                 [title]="
                   (T.WW.DONE_TASKS | translate) +
@@ -776,7 +791,7 @@
                 [isIconBefore]="true"
                 [isGroup]="true"
               >
-                @if (isDoneListBuilt()) {
+                @if (donePanel.wasExpanded()) {
                   <task-list
                     class="tour-doneList"
                     [noTasksMsg]="
