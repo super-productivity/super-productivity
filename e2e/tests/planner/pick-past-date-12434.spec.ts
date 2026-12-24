@@ -26,6 +26,9 @@ const confirmFocusedDay = async (page: Page, dialog: Locator): Promise<void> => 
   await expect(dialog.locator('.mat-calendar-body-active')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog.locator('.press-enter-msg')).toBeVisible();
+  // The message is there on key down, the picked day only after key up. Until
+  // then a second Enter would pick again.
+  await expect(dialog.locator('.mat-calendar-body-selected')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
 };
