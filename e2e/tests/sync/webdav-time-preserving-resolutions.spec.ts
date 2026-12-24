@@ -10,6 +10,7 @@ import {
 } from '../../utils/sync-helpers';
 import {
   blockBackgroundSync,
+  runAppointmentVsTrackingScenario,
   runDeleteAfterCrossingEditsScenario,
   runDeleteBetweenEditsScenario,
   runReminderClearScenario,
@@ -117,6 +118,22 @@ test.describe('@webdav time-preserving conflict resolution', () => {
       await runReminderClearScenario(
         join,
         `TimePreserving-${testInfo.testId}`,
+        firstSync,
+      );
+    });
+    test(`${firstSync}-first a completed task with a reminder keeps the time of another device`, async ({
+      browser,
+      baseURL,
+      request,
+      webdavServerUp,
+    }, testInfo) => {
+      void webdavServerUp;
+      test.setTimeout(300000);
+      await runAppointmentVsTrackingScenario(
+        await createJoin(browser, baseURL, request),
+        `DoneWithReminder-${testInfo.testId}`,
+        'done',
+        firstSync === 'B',
         firstSync,
       );
     });
