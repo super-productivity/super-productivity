@@ -139,6 +139,40 @@ describe('ScheduleWeekComponent', () => {
       fixture.nativeElement.querySelector('.deadline-count')?.textContent.trim(),
     ).toBe('2');
   });
+
+  it('should keep the element of a task that starts a minute later', () => {
+    const task = createTaskEvent('task-1', '2026-05-11', false);
+    fixture.componentRef.setInput('daysToShow', ['2026-05-11']);
+    fixture.componentRef.setInput('events', [task]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('schedule-event');
+    expect(el).toBeTruthy();
+
+    // eslint-disable-next-line no-mixed-operators
+    const aMinuteLater = task.startHours + 1 / 60;
+    fixture.componentRef.setInput('events', [{ ...task, startHours: aMinuteLater }]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('schedule-event')).toBe(el);
+  });
+
+  it('should tell apart blocks that share an id and a day by their start', () => {
+    const { trackEventKey } = fixture.componentInstance;
+    const base = createTaskEvent('cfg_2026-05-11', '2026-05-11', false);
+    const events: ScheduleEvent[] = [
+      // Last night's repeat ends in the morning, tonight's starts.
+      { ...base, type: SVEType.RepeatProjectionSplitContinuedLast, startHours: 0 },
+      { ...base, type: SVEType.ScheduledRepeatProjection, startHours: 23 },
+      // What is left of yesterday's repeat and today's, both split on this day.
+      { ...base, type: SVEType.RepeatProjectionSplitContinued, startHours: 13 },
+      { ...base, type: SVEType.RepeatProjectionSplitContinuedLast, startHours: 16 },
+      // A calendar event twice a day.
+      { ...base, type: SVEType.CalendarEvent, startHours: 9 },
+      { ...base, type: SVEType.CalendarEvent, startHours: 15 },
+    ];
+
+    expect(new Set(events.map(trackEventKey)).size).toBe(events.length);
+  });
 });
 
 @Component({
