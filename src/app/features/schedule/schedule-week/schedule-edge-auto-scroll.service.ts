@@ -141,12 +141,10 @@ export class ScheduleEdgeAutoScrollService implements OnDestroy {
     const stepPx = Math.trunc(this._carryPx);
     if (stepPx !== 0) {
       this._carryPx -= stepPx;
-      const scrollTopBefore = scroller.scrollTop;
+      // At the start or end of the day this doesn't move. The loop still runs
+      // while the pointer is held there: a block the drag redraws past
+      // midnight after the last scroll makes the grid taller.
       scroller.scrollTop += stepPx;
-      if (scroller.scrollTop === scrollTopBefore) {
-        // At the start or end of the day: the next pointer move tries again.
-        return;
-      }
     }
     this._frameId = requestAnimationFrame(this._step);
   };

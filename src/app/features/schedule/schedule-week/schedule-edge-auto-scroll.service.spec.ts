@@ -121,13 +121,21 @@ describe('ScheduleEdgeAutoScrollService', () => {
     expect(scroller.scrollTop).toBe(scrollTop);
   });
 
-  it('stops at the end of the day', () => {
+  it('stops at the end of the day, and scrolls on if the day grows while held', () => {
     scroller.scrollTop = scroller.scrollHeight;
+    const endScrollTop = scroller.scrollTop;
     service.follow({ x: 100, y: 100 }, onScroll);
     service.follow({ x: 100, y: 199 }, onScroll);
-    runFrames(1);
+    runFrames(3);
 
-    expect(frames.length).toBe(0);
+    expect(scroller.scrollTop).toBe(endScrollTop);
+
+    // a block redrawn past midnight after the last scroll adds rows
+    const grid = scroller.lastElementChild as HTMLElement;
+    grid.style.height = '2100px';
+    runFrames(3);
+
+    expect(scroller.scrollTop).toBeGreaterThan(endScrollTop);
   });
 
   it('lets the drag redraw itself for every scroll, the wheel included', async () => {
