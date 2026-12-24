@@ -1201,9 +1201,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result?.action === 'DELETE') {
-        this._taskService.update(task.id, { notes: '' });
+        this._taskService.updateNotes(task, '');
       } else if (typeof result === 'string') {
-        this._taskService.update(task.id, { notes: result });
+        this._taskService.updateNotes(task, result);
       }
       this.focusSelf();
     });

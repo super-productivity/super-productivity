@@ -812,7 +812,10 @@ export class TaskRepeatCfgEffects {
               data: {
                 okTxt: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.OK,
                 cancelTxt: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.CANCEL,
-                message: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG,
+                message:
+                  'notes' in changes
+                    ? T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG_NOTES
+                    : T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG,
                 translateParams: { tasksNr: todayTasks.length + archiveTasks.length },
               },
             })
@@ -828,6 +831,12 @@ export class TaskRepeatCfgEffects {
                   todayTasks.forEach((task) =>
                     this._updateRegularTaskInstance(task, changes, completeCfg),
                   );
+                  if ('notes' in changes) {
+                    this._taskRepeatCfgService.updateNotesOfOpenCopies(
+                      id as string,
+                      changes.notes,
+                    );
+                  }
 
                   const archiveUpdates: Update<TaskCopy>[] = archiveTasks.map((task) => {
                     const changesForArchiveTask: Partial<TaskCopy> = {};
@@ -856,9 +865,6 @@ export class TaskRepeatCfgEffects {
                     if (changes.title) {
                       changesForArchiveTask.title = changes.title;
                     }
-                    if (changes.notes) {
-                      changesForArchiveTask.notes = changes.notes;
-                    }
                     if (
                       typeof changes.defaultEstimate === 'number' &&
                       task.subTaskIds.length === 0
@@ -867,7 +873,10 @@ export class TaskRepeatCfgEffects {
                     }
                     return { id: task.id, changes: changesForArchiveTask };
                   });
-                  this._taskArchiveOrchestrator.updateArchiveTasks(archiveUpdates);
+                  // no op for a change that archived tasks don't take, such as notes
+                  if (archiveUpdates.some((u) => Object.keys(u.changes).length > 0)) {
+                    this._taskArchiveOrchestrator.updateArchiveTasks(archiveUpdates);
+                  }
                 }
               }),
             );
@@ -921,17 +930,12 @@ export class TaskRepeatCfgEffects {
       // not updateTags: that is for user edits and would offer them to the series
       this._taskService.update(task.id, { tagIds: unique(changes.tagIds) });
     }
-    if (changes.title || changes.notes || 'priority' in changes) {
+    if (changes.title || 'priority' in changes) {
       this._taskService.update(task.id, {
         ...('priority' in changes ? { priority: changes.priority ?? null } : {}),
         ...(changes.title
           ? {
               title: changes.title,
-            }
-          : {}),
-        ...(changes.notes
-          ? {
-              notes: changes.notes,
             }
           : {}),
       });

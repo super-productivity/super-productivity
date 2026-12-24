@@ -21,7 +21,11 @@ import { TaskService } from '../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { Task } from '../tasks/task.model';
-import { selectRepeatCfgIdsWithUndoneInstance } from '../tasks/store/task.selectors';
+import {
+  selectRepeatCfgIdsWithUndoneInstance,
+  selectTaskEntities,
+} from '../tasks/store/task.selectors';
+import { getNotesUpdatesForOpenCopies } from './series-notes.util';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { addSubTask } from '../tasks/store/task.actions';
 import { WorkContextService } from '../work-context/work-context.service';
@@ -40,6 +44,7 @@ import {
   selectAllTaskRepeatCfgs,
   selectTaskRepeatCfgById,
   selectTaskRepeatCfgByIdAllowUndefined,
+  selectTaskRepeatCfgFeatureState,
   selectAllUnprocessedTaskRepeatCfgs,
 } from './store/task-repeat-cfg.selectors';
 import {
@@ -64,6 +69,10 @@ export class TaskRepeatCfgService {
   private _taskArchiveService = inject(TaskArchiveService);
   private _workContextService = inject(WorkContextService);
   private _dateService = inject(DateService);
+
+  // The notes of a series before an edit that asks "Update all instances?": on
+  // the answer, the store only has the new ones.
+  private _notesBeforeEdit?: { cfgId: string; notes: string | undefined };
 
   taskRepeatCfgs$: Observable<TaskRepeatCfg[]> = this._store$.pipe(
     select(selectAllTaskRepeatCfgs),
@@ -124,12 +133,30 @@ export class TaskRepeatCfgService {
     changes: Partial<TaskRepeatCfg>,
     isUpdateAllTaskInstances: boolean = false,
   ): void {
+    if (isUpdateAllTaskInstances && 'notes' in changes) {
+      const cfg = this._store$.selectSignal(selectTaskRepeatCfgFeatureState)().entities[
+        id
+      ];
+      this._notesBeforeEdit = { cfgId: id, notes: cfg?.notes };
+    }
     this._store$.dispatch(
       updateTaskRepeatCfg({
         taskRepeatCfg: { id, changes },
         isAskToUpdateAllTaskInstances: isUpdateAllTaskInstances,
       }),
     );
+  }
+
+  /** "Update all instances" for notes: see getNotesUpdatesForOpenCopies. */
+  updateNotesOfOpenCopies(cfgId: string, notes: string | undefined): void {
+    if (this._notesBeforeEdit?.cfgId !== cfgId) {
+      return;
+    }
+    getNotesUpdatesForOpenCopies(
+      { id: cfgId, notes: this._notesBeforeEdit.notes },
+      Object.values(this._store$.selectSignal(selectTaskEntities)()),
+      notes,
+    ).forEach((action) => this._store$.dispatch(action));
   }
 
   updateTaskRepeatCfgs(ids: string[], changes: Partial<TaskRepeatCfg>): void {

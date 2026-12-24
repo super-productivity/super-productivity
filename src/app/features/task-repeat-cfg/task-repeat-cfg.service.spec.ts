@@ -262,6 +262,28 @@ describe('TaskRepeatCfgService', () => {
         }),
       );
     });
+
+    it('gives the new notes to open copies with the old ones, only when asked to', () => {
+      const cfg = { ...mockTaskRepeatCfg, notes: 'Old' };
+      const copy = { ...mockTask, id: 'copy', repeatCfgId: cfg.id, notes: 'Old' };
+      const edited = { ...copy, id: 'edited', notes: 'Old, but mine' };
+      const setNotes = (notes: string): void =>
+        store.setState({
+          taskRepeatCfg: { ids: [cfg.id], entities: { [cfg.id]: { ...cfg, notes } } },
+          tasks: { ids: ['copy', 'edited'], entities: { copy, edited } },
+        });
+      setNotes('Old');
+      service.updateTaskRepeatCfg(cfg.id, { notes: 'New' }, true);
+      setNotes('New');
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+
+      service.updateNotesOfOpenCopies(cfg.id, 'New');
+
+      expect(dispatchSpy).toHaveBeenCalledTimes(2);
+      expect(dispatchSpy.calls.mostRecent().args[0]).toEqual(
+        TaskSharedActions.updateTask({ task: { id: 'copy', changes: { notes: 'New' } } }),
+      );
+    });
   });
 
   describe('updateTaskRepeatCfgs', () => {
