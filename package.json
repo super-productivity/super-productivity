@@ -347,7 +347,11 @@
   },
   "overrides": {
     "app-builder-lib": {
-      "minimatch": "10.2.5"
+      "minimatch": "11.0.12",
+      "semver": "7.8.6"
+    },
+    "@capacitor/cli": {
+      "rimraf": "6.1.6"
     },
     "@electron/asar": {
       "minimatch": "3.1.5"
@@ -358,11 +362,14 @@
     "node-gyp": {
       "undici": "6.29.1"
     },
+    "http-proxy-middleware": "4.2.2",
     "sockjs": {
       "uuid": "11.1.1"
     },
     "ws": "8.23.1",
     "esbuild": "0.28.2",
+    "tar": "8.1.12",
+    "terser": "5.51.3",
     "karma": {
       "qs": "6.16.2"
     }
