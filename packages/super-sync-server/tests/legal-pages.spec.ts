@@ -272,6 +272,18 @@ describe('legal pages', () => {
       expect(fs.existsSync(PRIVACY_OUTPUT)).toBe(false);
     });
 
+    it('writes generated pages into SUPERSYNC_PUBLIC_DIR when set', async () => {
+      const customPublic = fs.mkdtempSync(path.join(os.tmpdir(), 'supersync-public-'));
+      tmpDataDirs.push(customPublic);
+      process.env.SUPERSYNC_PUBLIC_DIR = customPublic;
+
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      expect(fs.existsSync(path.join(customPublic, 'index.html'))).toBe(true);
+      expect(fs.existsSync(INDEX_OUTPUT)).toBe(false);
+    });
+
     it('omits the consent notice from index.html when no legal pages exist', async () => {
       const { createServer } = await importServer();
       createServer({ dataDir: makeDataDir() });

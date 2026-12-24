@@ -226,6 +226,13 @@ export const createListenOptions = (
  * written there at all. Probing both keeps dev, tests and the image on the same directory.
  */
 const resolvePackageDir = (name: string): string => {
+  // Packaged/nix deployments keep the package directory read-only and may
+  // redirect writable generated files (e.g. public/) to a state directory.
+  const override = process.env[`SUPERSYNC_${name.toUpperCase()}_DIR`];
+  if (override) {
+    return override;
+  }
+
   const candidates = [
     path.join(__dirname, '../..', name), // dist/src/ -> <pkg>/<name>
     path.join(__dirname, '..', name), // src/      -> <pkg>/<name>
