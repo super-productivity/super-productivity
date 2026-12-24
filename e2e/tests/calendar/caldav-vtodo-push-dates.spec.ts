@@ -119,6 +119,7 @@ test.describe('CalDAV VTODO date push (#10099, #7882)', () => {
     page,
     workViewPage,
     projectPage,
+    taskPage,
     testPrefix,
   }) => {
     const stub = await stubCaldav(page);
@@ -139,10 +140,7 @@ test.describe('CalDAV VTODO date push (#10099, #7882)', () => {
     await setDeadlineDay(page, id, 25);
     // Pushes run in order: once the title is there, a date would be too.
     const newTitle = `${title} renamed`;
-    const row = page.locator(`task[id="t-${id}"]`);
-    await row.locator('task-title').click();
-    await row.locator('textarea').fill(newTitle);
-    await page.keyboard.press('Tab');
+    await taskPage.editTaskTitle(page.locator(`task[id="t-${id}"]`), newTitle);
     await expect
       .poll(() => stub.todos[0].body.includes(`SUMMARY:${newTitle}`))
       .toBe(true);

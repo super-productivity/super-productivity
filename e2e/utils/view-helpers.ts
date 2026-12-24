@@ -44,6 +44,17 @@ export const toggleViewLayout = async (page: Page): Promise<void> => {
   }
 };
 
+/**
+ * Creates the tags that a default view misses on a fresh profile, and waits until
+ * the prompt is gone: the columns move up while it closes, so a click on one can
+ * be pressed there and released beside it, and nothing happens.
+ */
+export const createMissingTags = async (page: Page): Promise<void> => {
+  const prompt = page.locator('.missing-tags');
+  await prompt.getByRole('button', { name: /^Create Tags?$/ }).click();
+  await expect(prompt).toHaveCount(0);
+};
+
 /** A stored view (board), as the store holds it. */
 export type BoardState = {
   id: string;
