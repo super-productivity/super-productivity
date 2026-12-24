@@ -83,6 +83,14 @@ export interface FileSyncProvider<
     isForceOverwrite?: boolean,
   ): Promise<FileRevResponse>;
   removeFile(targetPath: string): Promise<void>;
+  /**
+   * Throws unless the storage itself answers. Implement it when something in front
+   * of the storage can report a file as missing while the storage is down, e.g. a
+   * reverse proxy (#12876). It may create the sync folder to find out. Called only
+   * before this device replaces a remote that looks empty or forgets its place there,
+   * so ordinary syncs do not pay for it.
+   */
+  assertStorageAnswers?(): Promise<void>;
 }
 
 export const isFileSyncProvider = <
@@ -241,6 +249,8 @@ export interface OperationSyncCapable<
     repairBaseServerSeq?: number,
   ): Promise<SnapshotUploadResponse>;
   deleteAllData(): Promise<{ success: boolean }>;
+  /** See {@link FileSyncProvider.assertStorageAnswers}. */
+  assertStorageAnswers?(): Promise<void>;
   getEncryptKey?(): Promise<string | undefined>;
   /**
    * Whether the host has flagged encryption as enabled, independent of whether a
