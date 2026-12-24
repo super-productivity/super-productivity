@@ -236,6 +236,24 @@ describe('QuickTourService', () => {
     expect(localStorage.getItem(LS.QUICK_TOUR_STATE)).toBeNull();
   });
 
+  it('moves back without going before the first step or leaving an acknowledgement pending', () => {
+    const service = createService();
+    service.start('task-1');
+    service.next();
+    service.complete('add-subtask');
+
+    expect(service.isAcknowledging()).toBeTrue();
+    service.previous();
+
+    expect(service.currentStep()).toBe('track-time');
+    expect(service.isAcknowledging()).toBeFalse();
+    expect(localStorage.getItem(LS.QUICK_TOUR_STATE)).toContain('"step":"track-time"');
+
+    ackAndAdvance();
+    service.previous();
+    expect(service.currentStep()).toBe('track-time');
+  });
+
   it('ends on ✕ and forgets the saved step', () => {
     const service = createService();
     service.start('task-1');
