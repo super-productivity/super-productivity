@@ -641,19 +641,18 @@ export class OperationLogSyncService {
       );
       const outcome =
         await this.serverMigrationService.handleServerMigration(syncProvider);
-      // #9932: blocking this cycle's upload is right only when this client HAS
-      // state that failed to ship AND the server still holds no base state for
-      // the ordinary ops that would follow (see `server_migration_skipped` in
-      // DownloadOutcome). Only these two reasons are that case.
-      //
-      // `server_not_empty` is NOT: the fresh check found that someone seeded the
-      // server meanwhile, so a base state exists and the ordinary path applies —
-      // blocking there strands a cycle for nothing, and the client reports
-      // not-in-sync with its ops still pending. `empty_state` has nothing to
-      // ship at all. Both fall through to the ordinary upload, as before #9932.
+      // #9932: block this cycle's upload only while this client HAS state to ship
+      // and the server holds no base state for ordinary ops. `empty_state` has
+      // nothing to ship. `server_not_empty`: someone seeded the server meanwhile,
+      // so the ordinary upload applies. But a sync file that is back again (#12876)
+      // must be read first. The next sync does that; going on from cursor 0 would
+      // ask the user to replace it.
       const seedingFailed =
         outcome.kind === 'skipped' &&
-        (outcome.reason === 'validation_failed' || outcome.reason === 'no_client_id');
+        (outcome.reason === 'validation_failed' ||
+          outcome.reason === 'no_client_id' ||
+          (outcome.reason === 'server_not_empty' &&
+            result.providerMode === 'fileSnapshotOps'));
       if (seedingFailed) {
         OpLog.warn(
           `OperationLogSyncService: Server-reset seeding created no SYNC_IMPORT (${outcome.reason}).`,

@@ -224,6 +224,9 @@ export class ServerMigrationService {
     // The final append is deduplicated inside the operation-log mutation barrier.
     // Skip this check when forcing upload (conflict resolution "USE_LOCAL").
     if (!options?.skipServerEmptyCheck) {
+      // A server that is down can look empty too (#12876). Asked before the re-read
+      // below, so a server that comes back in between is read again, not replaced.
+      await syncProvider.assertStorageAnswers?.();
       const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
       if (freshCheck.latestSeq !== 0) {
         OpLog.warn(
