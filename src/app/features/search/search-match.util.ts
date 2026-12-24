@@ -15,8 +15,15 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
  */
 export const normalizeSearchText = (text: string): string => {
   const lower = text.toLowerCase();
+  // `toLowerCase` gives a final sigma `ς` at the end of a word, but a lone `Σ` (as
+  // highlighting lowercases one character at a time) becomes `σ`. One letter, so
+  // the query and the text agree (#12814).
   return NON_ASCII.test(lower)
-    ? lower.normalize('NFD').replace(COMBINING_MARKS, '').normalize('NFC')
+    ? lower
+        .replace(/ς/g, 'σ')
+        .normalize('NFD')
+        .replace(COMBINING_MARKS, '')
+        .normalize('NFC')
     : lower;
 };
 
