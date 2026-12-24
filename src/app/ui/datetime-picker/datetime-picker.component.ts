@@ -29,6 +29,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { DateService } from '../../core/date/date.service';
 import { getDbDateStr } from '../../util/get-db-date-str';
+import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -115,6 +116,11 @@ export class DateTimePickerComponent implements AfterViewInit {
    * defaulted date must be the logical day the defaulted time belongs to.
    */
   isLogicalDay = input<boolean>(false);
+  /**
+   * Start the calendar on today when the initial date is overdue, so that Enter
+   * reschedules the task instead of saving the old day again (#12434).
+   */
+  isOpenOnTodayIfPast = input<boolean>(false);
 
   // Outputs
   dateSelected = output<Date>();
@@ -154,6 +160,7 @@ export class DateTimePickerComponent implements AfterViewInit {
     }
   });
 
+  private _isDayPicked = false;
   private _lastSyncedDate: number | null = null;
   private _syncActiveDateEffect = effect(() => {
     const date = this.selectedDate();
@@ -170,15 +177,29 @@ export class DateTimePickerComponent implements AfterViewInit {
         if (dateMs === this._lastSyncedDate) {
           return;
         }
+        const isInitialDate = this._lastSyncedDate === null && !this._isDayPicked;
         this._lastSyncedDate = dateMs;
 
-        const newActiveDate = new Date(date || new Date());
+        const todayStr = this._dateService.todayStr();
+        const isStartOnToday =
+          isInitialDate &&
+          this.isOpenOnTodayIfPast() &&
+          !!date &&
+          getDbDateStr(date) < todayStr;
+        const newActiveDate = isStartOnToday
+          ? dateStrToUtcDate(todayStr)
+          : new Date(date || new Date());
         if (cal.activeDate.getTime() !== newActiveDate.getTime()) {
           cal.activeDate = newActiveDate;
         }
       }
     }
   });
+
+  onDaySelected(date: Date): void {
+    this._isDayPicked = true;
+    this.dateSelected.emit(date);
+  }
 
   private _timeCheckVal: string | null = null;
 

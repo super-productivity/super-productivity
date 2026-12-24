@@ -200,21 +200,21 @@ export class PluginService implements OnDestroy {
           this._pluginPaths.set(manifest.id, path);
 
           // Load icon if available
+          const iconUrl = `${path}/${manifest.icon || 'icon.svg'}`;
           try {
-            const iconUrl = `${path}/${manifest.icon || 'icon.svg'}`;
             const icon = await this._http
               .get(iconUrl, { responseType: 'text' })
               .toPromise();
             if (icon) {
               state.icon = icon;
               this._pluginIcons.set(manifest.id, icon);
+              // Also register it as `plugin-<id>-icon`, as both uploaded paths do.
+              this._registerPluginIcon(manifest.id, icon);
               this._updatePluginIcons();
             }
           } catch (e) {
             // Icon is optional - silently ignore 404s and other errors
-            PluginLog.debug(
-              `Icon not found for plugin ${manifest.id}: ${path}/${manifest.icon || 'icon.svg'}`,
-            );
+            PluginLog.debug(`Icon not found for plugin ${manifest.id}: ${iconUrl}`);
           }
         }
       } catch (error) {

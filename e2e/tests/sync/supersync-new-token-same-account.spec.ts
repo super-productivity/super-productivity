@@ -240,7 +240,8 @@ test.describe('@supersync New token for the same account (#12689)', () => {
     });
   }
 
-  // The position is only valid while the device holds that account's data.
+  // The position is only valid while the device holds that account's data, see
+  // also supersync-account-switch-return.spec.ts (#12709).
   test('device asks again after syncing with another account in between', async ({
     browser,
     baseURL,
@@ -280,8 +281,8 @@ test.describe('@supersync New token for the same account (#12689)', () => {
       // 3. B signs in to X again and is asked, instead of silently keeping Y's
       //    data while signed in to X.
       await enterNewToken(clientB, await fetchNewToken(userX.token));
-      await expect(clientB.sync.syncImportConflictDialog).toBeVisible();
-      await clientB.sync.chooseSyncImportUseRemote();
+      await expect(clientB.sync.conflictDialog).toBeVisible();
+      await clientB.sync.resolveConflictDialog('remote');
       await clientB.sync.syncAndWait();
       expect(await sortedTitles(clientB, testRunId)).toEqual([taskX]);
     } finally {

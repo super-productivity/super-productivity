@@ -100,6 +100,25 @@ describe('getSimpleCounterStreakDuration()', () => {
       });
     });
 
+    it('should return 0 when streak tracking is off even if the settings remain (#12445)', () => {
+      const sc: Partial<SimpleCounterCopy> = {
+        id: '1',
+        countOnDay: { [getDbDateStr()]: 1 },
+        isTrackStreaks: false,
+        streakMinValue: 1,
+        streakWeekDays: {
+          0: true,
+          1: true,
+          2: true,
+          3: true,
+          4: true,
+          5: true,
+          6: true,
+        },
+      };
+      expect(getSimpleCounterStreakDuration(sc as SimpleCounterCopy)).toBe(0);
+    });
+
     //
     const T3: Partial<SimpleCounterCopy>[] = [
       {

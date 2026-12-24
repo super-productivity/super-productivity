@@ -12,6 +12,8 @@ import { WorkContextType } from '../../../features/work-context/work-context.mod
 import { Action, ActionReducer } from '@ngrx/store';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { IN_PROGRESS_TAG } from '../../../features/tag/tag.const';
+import { ActionType, Operation, OpType } from '../../../op-log/core/operation.types';
+import { promotionWrites } from '../../../op-log/sync/conflict-disjoint-merge.util';
 import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import {
   createBaseState,
@@ -521,6 +523,27 @@ describe('taskSharedCrudMetaReducer', () => {
       );
     });
 
+    it('should not list an existing task in a second project', () => {
+      const testState = createStateWithExistingTasks([], [], ['task1']);
+      const movedState: RootState = {
+        ...testState,
+        [TASK_FEATURE_NAME]: {
+          ...testState[TASK_FEATURE_NAME],
+          ids: ['task1'],
+          entities: { task1: createMockTask({ projectId: 'other-project' }) },
+        },
+      };
+      const action = createAddTaskAction();
+
+      metaReducer(movedState, action);
+      expectStateUpdate(
+        expectProjectUpdate('project1', { taskIds: [] }),
+        action,
+        mockReducer,
+        movedState,
+      );
+    });
+
     it('should not duplicate task ID in project or tag taskIds when task already exists', () => {
       const testState = createStateWithExistingTasks(['task1'], [], ['task1']);
       const action = createAddTaskAction();
@@ -601,6 +624,49 @@ describe('taskSharedCrudMetaReducer', () => {
         mockReducer,
         testState,
       );
+    });
+
+    it('writes exactly the fields conflict resolution reads from the op', () => {
+      const cases: [Partial<Task>, Record<string, unknown>][] = [
+        [{}, {}],
+        [{ tagIds: ['tag2'] }, {}],
+        [{}, { isPlanForToday: true }],
+        [{ dueWithTime: 5 }, { isPlanForToday: true }],
+        [{ dueWithTime: 5 }, { isDone: true, doneOn: 1500 }],
+        [{ isDone: true, doneOn: 5 }, { isDone: false }],
+      ];
+      for (const [taskOverrides, actionOverrides] of cases) {
+        const { action, testState } = createConvertAction(taskOverrides, {
+          today: '2026-12-23',
+          modified: 1000,
+          ...actionOverrides,
+        });
+        const before = action.task;
+        const tasks = testState[TASK_FEATURE_NAME];
+        metaReducer(
+          {
+            ...testState,
+            [TASK_FEATURE_NAME]: {
+              ...tasks,
+              entities: { ...tasks.entities, [before.id]: before },
+            },
+          } as RootState,
+          action,
+        );
+        const after = mockReducer.calls.mostRecent().args[0][TASK_FEATURE_NAME].entities[
+          before.id
+        ] as Task;
+        const op = {
+          actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+          opType: OpType.Update,
+          entityType: 'TASK',
+          entityId: before.id,
+          payload: { actionPayload: { ...action }, entityChanges: [] },
+        } as unknown as Operation;
+        const writes = promotionWrites(op, before.id);
+        expect(writes).toBeDefined();
+        expect(after).toEqual({ ...before, ...writes, modified: 1000 } as Task);
+      }
     });
 
     it('should keep own tags instead of inheriting the parent tags (#9651)', () => {

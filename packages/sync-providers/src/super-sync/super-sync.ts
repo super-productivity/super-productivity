@@ -51,6 +51,8 @@ interface ServerSeqKeys {
   account: string;
   /** The only key that versions up to v20.4 read. */
   token: string;
+  /** Names the token whatever address the server is reached at. */
+  tokenId: string;
 }
 
 const LAST_SERVER_SEQ_KEY_PREFIX = 'super_sync_last_server_seq_';
@@ -358,13 +360,30 @@ export class SuperSyncProvider
   }
 
   async setLastServerSeq(seq: number): Promise<void> {
-    const { account, token } = await this._getServerSeqKeys();
+    const { account, token, tokenId } = await this._getServerSeqKeys();
     this._deps.storage.setLastServerSeq(account, seq);
     // Keeps the position when the user goes back to a version up to v20.4.
     if (token !== account) {
       this._deps.storage.setLastServerSeq(token, seq);
     }
-    this._deps.storage.setLastSyncedAccount(account);
+    this._deps.storage.setLastSyncedAccount({ account, tokenId });
+  }
+
+  /**
+   * Whether this device synced with the current account before, but with another
+   * account since (#12709). Ends when a cursor is stored for the current one.
+   *
+   * One token on two addresses is one server, reached from home and from away.
+   */
+  async isReturnToEarlierAccount(): Promise<boolean> {
+    const { account, tokenId } = await this._getServerSeqKeys();
+    const last = this._deps.storage.getLastSyncedAccount();
+    return (
+      last !== null &&
+      last.account !== account &&
+      last.tokenId !== tokenId &&
+      (this._deps.storage.getLastServerSeq(account) ?? 0) > 0
+    );
   }
 
   async uploadSnapshot(
@@ -865,18 +884,14 @@ export class SuperSyncProvider
    * a new sign-in only the entry under the account exists. The higher one is
    * what this device has applied, so both continue there.
    *
-   * The entry under the account ends when the device syncs with another account:
-   * the local data is no longer this account's, so a new token must start at 0,
-   * where the user is asked which data to keep.
+   * Reading an entry is no sync, so it names the last synced account only when
+   * none is known yet, as after the update from such a version.
    */
-  private _alignServerSeqs({ account, token }: ServerSeqKeys): void {
+  private _alignServerSeqs({ account, token, tokenId }: ServerSeqKeys): void {
     if (token === account) {
       return;
     }
     const { storage } = this._deps;
-    if (storage.getLastSyncedAccount() !== account) {
-      storage.removeLastServerSeq(account);
-    }
     const accountSeq = storage.getLastServerSeq(account);
     const tokenSeq = storage.getLastServerSeq(token);
     if (accountSeq === tokenSeq) {
@@ -885,7 +900,9 @@ export class SuperSyncProvider
     const seq = Math.max(accountSeq ?? 0, tokenSeq ?? 0);
     storage.setLastServerSeq(account, seq);
     storage.setLastServerSeq(token, seq);
-    storage.setLastSyncedAccount(account);
+    if (storage.getLastSyncedAccount() === null) {
+      storage.setLastSyncedAccount({ account, tokenId });
+    }
   }
 
   /**
@@ -898,14 +915,15 @@ export class SuperSyncProvider
     accessToken: string,
   ): ServerSeqKeys {
     const token = this._hashServerSeqKey(baseUrl, accessToken);
+    const tokenId = this._hashServerSeqKey(undefined, accessToken);
     const accountId = this._getAccountId(accessToken);
     if (accountId === null) {
-      return { account: token, token };
+      return { account: token, token, tokenId };
     }
     // The browser sign-in saves the URL without the trailing slash that a typed
     // one may have. Requests treat both alike, so the cursor must too.
     const url = (baseUrl || this._deps.defaultBaseUrl).replace(/\/$/, '');
-    return { account: this._hashServerSeqKey(url, `user:${accountId}`), token };
+    return { account: this._hashServerSeqKey(url, `user:${accountId}`), token, tokenId };
   }
 
   private _hashServerSeqKey(baseUrl: string | undefined, target: string): string {

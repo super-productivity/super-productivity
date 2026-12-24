@@ -1814,6 +1814,14 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
   });
 
   describe('addRepeatCfgToTaskUpdateTask$', () => {
+    // Early morning before every slot used below, so each still gets its reminder.
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2025, 0, 15, 6));
+    });
+
+    afterEach(() => jasmine.clock().uninstall());
+
     it('should schedule task for today when DAILY repeat pattern matches (issue #5594)', () => {
       testScheduler.run(({ hot, expectObservable }) => {
         const todayStr = getDbDateStr();
@@ -3908,7 +3916,7 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
   let testScheduler: TestScheduler;
 
   // Fixed reference date: Wednesday, January 15, 2025
-  const FIXED_WEDNESDAY = new Date(2025, 0, 15, 12, 0, 0);
+  const FIXED_WEDNESDAY = new Date(2025, 0, 15, 6, 0, 0);
 
   const baseTask: Task = {
     ...DEFAULT_TASK,
@@ -4127,6 +4135,38 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
 
         expectObservable(effects.addRepeatCfgToTaskUpdateTask$).toBe('-a', {
           a: expectedAction,
+        });
+      });
+    });
+
+    it('should not remind for a slot that has already passed when repeating from a past day (#12434)', () => {
+      // Now is Jan 15, 12:00; the picked start is Jan 7, 09:00.
+      jasmine.clock().mockDate(new Date(2025, 0, 15, 12));
+      testScheduler.run(({ hot, expectObservable }) => {
+        actions$ = hot('-a', {
+          a: addTaskRepeatCfgToTask({
+            taskRepeatCfg: {
+              ...baseRepeatCfg,
+              startDate: '2025-01-07',
+              startTime: '09:00',
+              repeatCycle: 'DAILY',
+              repeatEvery: 1,
+            },
+            taskId: 'test-task-id',
+            startTime: '09:00',
+            remindAt: TaskReminderOptionId.AtStart,
+          }),
+        });
+        taskService.getByIdOnce$.and.returnValue(of(baseTask));
+
+        expectObservable(effects.addRepeatCfgToTaskUpdateTask$).toBe('-a', {
+          a: TaskSharedActions.scheduleTaskWithTime({
+            task: baseTask,
+            dueWithTime: new Date(2025, 0, 15, 9).getTime(),
+            remindAt: undefined,
+            isMoveToBacklog: false,
+            isSkipAutoRemoveFromToday: true,
+          }),
         });
       });
     });

@@ -1,3 +1,4 @@
+import { provideTranslateService } from '@ngx-translate/core';
 import { PLAINSPACE_TYPE } from '../../issue/issue.const';
 import { TestBed } from '@angular/core/testing';
 import { defer, of, Subject, take } from 'rxjs';
@@ -99,6 +100,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -161,6 +163,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -310,6 +313,7 @@ describe('TaskUiEffects', () => {
       actions$ = new Subject<Action>();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -396,6 +400,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -544,6 +549,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -656,6 +662,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },

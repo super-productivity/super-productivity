@@ -152,7 +152,6 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
   isDragReady = signal(false);
-  private _doneAnimationTimeout?: number;
   private _dragReadyTimeout?: number;
   private _touchListenerCleanups: (() => void)[] = [];
 
@@ -361,7 +360,6 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
         this._elementRef.nativeElement,
       );
     }
-    window.clearTimeout(this._doneAnimationTimeout);
     window.clearTimeout(this._dragReadyTimeout);
     this._touchListenerCleanups.forEach((fn) => fn());
     if (
@@ -578,10 +576,11 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
     baseDate.setDate(baseDate.getDate() + dayDelta);
-    this._runMutationWithFocus(() => this._scheduleForDay(baseDate));
+    // like dragging the card: a Planner move, which issue sync doesn't push
+    this._runMutationWithFocus(() => this._scheduleForDay(baseDate, true));
   }
 
-  private _scheduleForDay(date: Date): void {
+  private _scheduleForDay(date: Date, isIndirectDateChange: boolean = false): void {
     const task = this.task();
     if (task.dueWithTime) {
       const timestamp = combineDateAndTime(
@@ -590,11 +589,22 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
         this._dateService.getStartOfNextDayDiffMs(),
       ).getTime();
       const remindCfg = millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt);
-      this._taskSchedulingService.scheduleTask(task, timestamp, remindCfg, false);
+      this._taskSchedulingService.scheduleTask(
+        task,
+        timestamp,
+        remindCfg,
+        false,
+        isIndirectDateChange,
+      );
       return;
     }
     this._store.dispatch(
-      PlannerActions.planTaskForDay({ task, day: getDbDateStr(date), isShowSnack: true }),
+      PlannerActions.planTaskForDay({
+        task,
+        day: getDbDateStr(date),
+        isShowSnack: true,
+        ...(isIndirectDateChange ? { isIndirectDateChange } : {}),
+      }),
     );
   }
 
@@ -844,12 +854,9 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   toggleTaskDone(): void {
-    window.clearTimeout(this._doneAnimationTimeout);
     const t = this.task();
-    this._doneAnimationTimeout = this._taskService.toggleDoneWithAnimation(
-      t.id,
-      t.isDone,
-      (v) => this.showDoneAnimation.set(v),
+    this._taskService.toggleDoneWithAnimation(t.id, t.isDone, (v) =>
+      this.showDoneAnimation.set(v),
     );
   }
 

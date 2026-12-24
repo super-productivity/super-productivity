@@ -195,6 +195,8 @@ export class TaskService {
 
   private _lastFocusedTaskEl: WeakRef<HTMLElement> | null = null;
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
+  /** Ticked, not yet dispatched. Kept here as leaving a view destroys its rows. */
+  private _pendingDoneIds = new Set<string>();
 
   private _unsyncedContexts: Map<
     string,
@@ -494,9 +496,7 @@ export class TaskService {
           issueProviderId: t.issueProviderId!,
         })),
     );
-    this._timeBlockDeleteSidecar.set(
-      tasks.filter((t) => !!t.dueWithTime).map((t) => t.id),
-    );
+    this._timeBlockDeleteSidecar.set(tasks);
     this._store.dispatch(
       TaskSharedActions.deleteTasks({
         taskIds,
@@ -1059,23 +1059,30 @@ export class TaskService {
     this.update(id, { isDone: false });
   }
 
-  /**
-   * Toggle done state with checkmark animation.
-   * Returns the timeout handle so callers can clear it on destroy.
-   */
+  /** Toggle done state, skipping the 200ms checkmark delay when animations are off. */
   toggleDoneWithAnimation(
     taskId: string,
     isDone: boolean,
     setAnimation: (animate: boolean) => void,
-  ): number | undefined {
-    if (isDone) {
+  ): void {
+    // A second toggle while the checkmark still animates unticks the task.
+    if (this._pendingDoneIds.delete(taskId) && !isDone) return setAnimation(false);
+    if (
+      isDone ||
+      this._globalConfigService.misc()?.isDisableAnimations ||
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    ) {
       setAnimation(false);
-      this.setUnDone(taskId);
-      return undefined;
-    } else {
-      setAnimation(true);
-      return window.setTimeout(() => this.setDone(taskId), 200);
+      this.update(taskId, { isDone: !isDone });
+      return;
     }
+    setAnimation(true);
+    this._pendingDoneIds.add(taskId);
+    window.setTimeout(() => {
+      const isPending = this._pendingDoneIds.delete(taskId);
+      const isOpen = this._taskEntities()[taskId]?.isDone === false;
+      if (isPending && isOpen) this.setDone(taskId);
+    }, 200);
   }
 
   showSubTasks(id: string): void {

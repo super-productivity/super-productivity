@@ -205,19 +205,19 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
           ...(IS_ONEDRIVE_SUPPORTED
             ? [
                 {
-                  label: 'Microsoft 365 / OneDrive (experimental)',
+                  label: T.F.SYNC.FORM.PROVIDER_ONEDRIVE,
                   value: SyncProviderId.OneDrive,
                 },
               ]
             : []),
           {
-            label: 'WebDAV (not recommended / no support)',
+            label: T.F.SYNC.FORM.PROVIDER_WEBDAV,
             value: SyncProviderId.WebDAV,
           },
           ...(IS_ELECTRON || IS_ANDROID_WEB_VIEW
             ? [
                 {
-                  label: 'LocalFile (experimental &  deprecated)',
+                  label: T.F.SYNC.FORM.PROVIDER_LOCAL_FILE,
                   value: SyncProviderId.LocalFile,
                 },
               ]
@@ -589,6 +589,7 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
           hideExpression: (m, v, field) => isSyncProvider(field, 2, null),
           templateOptions: {
             label: T.F.SYNC.FORM.L_MANUAL_SYNC_ONLY,
+            description: T.F.SYNC.FORM.MANUAL_SYNC_ONLY_DESCRIPTION,
           },
         },
         {

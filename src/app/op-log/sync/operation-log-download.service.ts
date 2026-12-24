@@ -363,7 +363,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // gate is an allowlist: a future provider mode must opt in explicitly
       // rather than inherit a filter nobody reasoned about for it.
       // Keyed on the CALLER'S intent, never on `forceFromSeq0` alone: that flag
-      // is also set for a provider switch (`SyncWrapperService`). Joining an
+      // is also set for a switch of provider or account (`SyncWrapperService`). Joining an
       // account needs its whole history. A return to a previously-used account
       // discards this result and asks which side to keep, whatever it holds
       // (`SyncLocalStateService.assertNoReturnToKnownAccount`, #12690).
@@ -702,7 +702,10 @@ export class OperationLogDownloadService implements OnDestroy {
         if (!isCatchUpReported) {
           // After decryption, so a device without its password sees only that
           // prompt. Ends when sync goes idle (SyncCatchUpDialogService).
-          this.catchUpProgress.begin(response.latestSeq - sinceSeq);
+          // A server restore can leave millions of unused numbers between the
+          // cursor and the first change (#12710).
+          const seqBeforeFirstNew = Math.max(sinceSeq, response.ops[0].serverSeq - 1);
+          this.catchUpProgress.begin(response.latestSeq - seqBeforeFirstNew);
           isCatchUpReported = true;
         }
 

@@ -62,20 +62,29 @@ export class AddTaskBarPanelComponent {
   private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly _panelEl = viewChild<ElementRef<HTMLElement>>('panelEl');
   private readonly _buttons = viewChildren<ElementRef<HTMLButtonElement>>('choiceEl');
+  private _contentHeight = 0;
   private _height = 0;
-  private _glide?: Animation;
+  private _glides: Animation[] = [];
 
   // The choices come and go at once. Only the edge of the bar glides to its new place.
   private readonly _heightEffect = afterRenderEffect(() => {
     this.groups();
     const panelEl = this._panelEl()?.nativeElement;
-    const height = panelEl?.offsetHeight ?? 0;
-    if (height === this._height) {
+    const isGliding = this._glides[0]?.playState === 'running';
+    const contentHeight = panelEl?.scrollHeight ?? 0;
+    if (contentHeight === this._contentHeight) {
+      if (panelEl && !isGliding) {
+        // In a full bar, a new row of set values takes the room from the choices.
+        // They stay where they are, so the next tap doesn't hit another one.
+        panelEl.scrollTop += this._height - panelEl.offsetHeight;
+        this._height = panelEl.offsetHeight;
+      }
       return;
     }
-    const isGliding = this._glide?.playState === 'running';
+    this._contentHeight = contentHeight;
     const from = isGliding ? this._host.offsetHeight : this._height;
-    this._glide?.cancel();
+    this._glides.forEach((glide) => glide.cancel());
+    const height = panelEl?.offsetHeight ?? 0;
     this._height = height;
 
     // In a list or column, the bar can be at the lower end of what is visible. A
@@ -85,11 +94,25 @@ export class AddTaskBarPanelComponent {
     if (this._host.getBoundingClientRect().top === top && !this._isMotionReduced()) {
       // Closing is quicker, as it leaves an empty space behind
       const duration = height > from ? TRANSITION_DURATION_S : TRANSITION_DURATION_XS;
-      this._glide = this._host.animate(
-        [{ height: `${from}px` }, { height: `${height}px` }],
-        { duration: parseFloat(duration), easing: ANI_ENTER_TIMING_ },
-      );
+      const timing = { duration: parseFloat(duration), easing: ANI_ENTER_TIMING_ };
+      this._glides = [
+        this._host.animate(
+          { height: [`${from}px`, `${height}px`], minHeight: ['0', '0'] },
+          timing,
+        ),
+      ];
+      if (panelEl) {
+        // The choices don't squeeze into the changing height
+        this._glides.push(panelEl.animate({ flexShrink: [0, 0] }, timing));
+      }
     }
+  });
+
+  // The element is the same for all fields, and with it how far it is scrolled
+  private readonly _field = computed(() => this.panel.view()?.field);
+  private readonly _scrollToTopEffect = afterRenderEffect(() => {
+    this._field();
+    this._panelEl()?.nativeElement.scrollTo({ top: 0 });
   });
 
   // Arrow keys can move the mark out of a long list's visible part

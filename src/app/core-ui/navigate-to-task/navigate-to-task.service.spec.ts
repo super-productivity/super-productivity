@@ -90,12 +90,16 @@ describe('NavigateToTaskService', () => {
     dateService.todayStr.and.returnValue(TODAY_STR);
     dateService.isToday.and.returnValue(false);
     layoutService = jasmine.createSpyObj('LayoutService', [
-      'focusTaskInViewWhenReady',
+      'focusTaskInViewIfPossible',
       'highlightTaskBriefly',
     ]);
 
     const routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     routerSpy.navigate.and.resolveTo(true);
+    // A row on screen by default; the hidden-row specs return `null`.
+    layoutService.focusTaskInViewIfPossible.and.returnValue(
+      document.createElement('div'),
+    );
     routerSpy.url = '/schedule';
     router = routerSpy;
 
@@ -160,7 +164,7 @@ describe('NavigateToTaskService', () => {
       }),
     );
     // Must NOT be short-circuited into the "same context" focus-only path.
-    expect(layoutService.focusTaskInViewWhenReady).not.toHaveBeenCalled();
+    expect(layoutService.focusTaskInViewIfPossible).not.toHaveBeenCalled();
   });
 
   it('navigates to the project list for a listed project task without touching state', async () => {
@@ -259,18 +263,14 @@ describe('NavigateToTaskService', () => {
     expectNoStateChange();
   });
 
-  it('surfaces an error snack instead of silently failing when a same-context task cannot be focused', async () => {
+  it('shows the error snack for a task that no longer exists', async () => {
     const snackService = TestBed.inject(SnackService) as jasmine.SpyObj<SnackService>;
-    // Already on the task's context so navigate() takes the same-context branch.
-    router.url = `/project/p1/tasks`;
-    const task = createTask({ id: 't5', projectId: 'p1', tagIds: [] });
-    setNavigatedTask(task, [createProject('p1', ['t5'])]);
-    // Simulate focus never succeeding → onFailure invoked.
-    layoutService.focusTaskInViewWhenReady.and.callFake(
-      (_taskId, _onSuccess, onFailure) => onFailure?.(),
+    router.url = '/project/p1/tasks';
+    taskArchiveOrchestrator.getByIdFromEverywhere.and.resolveTo(
+      undefined as unknown as Task,
     );
 
-    await service.navigate('t5');
+    expect(await service.navigate('gone')).toBeFalse();
 
     expect(router.navigate).not.toHaveBeenCalled();
     expect(snackService.open).toHaveBeenCalledWith(
@@ -278,20 +278,140 @@ describe('NavigateToTaskService', () => {
     );
   });
 
-  it('heals an orphan and focuses it in place when already on the Inbox (same-context)', async () => {
+  describe('row hidden in the current view', () => {
+    let snackService: jasmine.SpyObj<SnackService>;
+
+    beforeEach(() => {
+      snackService = TestBed.inject(SnackService) as jasmine.SpyObj<SnackService>;
+      layoutService.focusTaskInViewIfPossible.and.returnValue(null);
+    });
+
+    it('routes so the view opens the closed backlog, without an error', async () => {
+      router.url = '/project/p1/tasks';
+      const task = createTask({ id: 'h1', projectId: 'p1' });
+      setNavigatedTask(task, [createProject('p1', [], ['h1'])]);
+
+      expect(await service.navigate('h1')).toBeTrue();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/project/p1/tasks'], {
+        queryParams: { focusItem: 'h1', isInBacklog: true },
+        replaceUrl: false,
+      });
+      expect(snackService.open).not.toHaveBeenCalled();
+    });
+
+    it('sends the day of another archived task of the same project', async () => {
+      router.url = '/project/p1/history?focusItem=other&dateStr=2026-03-03';
+      const task = createTask({
+        id: 'h2',
+        projectId: 'p1',
+        timeSpentOnDay: { ['2026-02-10']: 1000 },
+      });
+      setNavigatedTask(task, [createProject('p1')]);
+
+      expect(await service.navigate('h2', true)).toBeTrue();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/project/p1/history'], {
+        queryParams: { focusItem: 'h2', dateStr: '2026-02-10' },
+        replaceUrl: false,
+      });
+      expect(snackService.open).not.toHaveBeenCalled();
+    });
+
+    // The worklog lists an untracked task under the day it was done, a subtask
+    // under its parent's.
+    it('sends the done day of an archived task without tracked time', async () => {
+      router.url = '/project/p1/history';
+      const task = createTask({
+        id: 'untracked',
+        projectId: 'p1',
+        created: new Date(2026, 1, 9, 12).getTime(),
+        doneOn: new Date(2026, 1, 11, 12).getTime(),
+      });
+      setNavigatedTask(task, [createProject('p1')]);
+
+      await service.navigate('untracked', true);
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/project/p1/history'], {
+        queryParams: { focusItem: 'untracked', dateStr: '2026-02-11' },
+        replaceUrl: false,
+      });
+    });
+
+    it('sends the parent done day of an archived subtask without tracked time', async () => {
+      router.url = '/project/p1/history';
+      const parent = createTask({
+        id: 'untracked-parent',
+        projectId: 'p1',
+        created: new Date(2026, 1, 9, 12).getTime(),
+        doneOn: new Date(2026, 1, 12, 12).getTime(),
+      });
+      const child = createTask({
+        id: 'untracked-child',
+        projectId: 'p1',
+        parentId: parent.id,
+        doneOn: new Date(2026, 1, 11, 12).getTime(),
+      });
+      taskArchiveOrchestrator.getArchivedTasks.and.resolveTo([parent, child]);
+      setNavigatedTask(child, [createProject('p1')]);
+
+      await service.navigate(child.id, true);
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/project/p1/history'], {
+        queryParams: { focusItem: child.id, dateStr: '2026-02-12' },
+        replaceUrl: false,
+      });
+    });
+
+    it('drops the query params first when the URL already focuses the task', async () => {
+      router.url = '/project/p1/tasks?focusItem=h3&isInBacklog=true';
+      const task = createTask({ id: 'h3', projectId: 'p1' });
+      setNavigatedTask(task, [createProject('p1', [], ['h3'])]);
+
+      expect(await service.navigate('h3')).toBeTrue();
+
+      expect(router.navigate.calls.allArgs()).toEqual([
+        [['/project/p1/tasks'], { replaceUrl: true }],
+        [
+          ['/project/p1/tasks'],
+          { queryParams: { focusItem: 'h3', isInBacklog: true }, replaceUrl: true },
+        ],
+      ]);
+    });
+
+    it('stops when another navigation takes over while dropping the params', async () => {
+      router.url = '/project/p1/tasks?focusItem=h4';
+      const task = createTask({ id: 'h4', projectId: 'p1' });
+      setNavigatedTask(task, [createProject('p1', ['h4'])]);
+      router.navigate.and.resolveTo(false);
+
+      expect(await service.navigate('h4')).toBeFalse();
+
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('heals an orphan before revealing it when already on the Inbox (same-context)', async () => {
     // Already on the Inbox, so navigate() takes the same-context branch — but the
     // heal must still fire first so the task is added to the Inbox list.
     router.url = `/project/${INBOX_PROJECT.id}/tasks`;
     const task = createTask({ id: 't6', projectId: '', tagIds: [] });
     setNavigatedTask(task);
+    // A task that was in no list has no row yet.
+    layoutService.focusTaskInViewIfPossible.and.returnValue(null);
 
     await service.navigate('t6');
 
     expect(taskService.update).toHaveBeenCalledWith('t6', {
       projectId: INBOX_PROJECT.id,
     });
-    expect(router.navigate).not.toHaveBeenCalled();
-    expect(layoutService.focusTaskInViewWhenReady).toHaveBeenCalled();
+    expect(taskService.update).toHaveBeenCalledBefore(router.navigate);
+    expect(router.navigate).toHaveBeenCalledOnceWith(
+      [`/project/${INBOX_PROJECT.id}/tasks`],
+      jasmine.objectContaining({
+        queryParams: jasmine.objectContaining({ focusItem: 't6' }),
+      }),
+    );
   });
 
   it('repairs a task missing from its project list before navigating (#8780)', async () => {
@@ -383,10 +503,8 @@ describe('NavigateToTaskService', () => {
     );
   });
 
-  // Asserts the param only. It does NOT prove the task ends up focused: the
-  // backlog renders outside `#splitTopEl`, which both reveal loops require, so a
-  // backlog row is shown but never scrolled to. Pre-existing gap, see the note in
-  // `_focusTaskElement`. (#8780)
+  // Asserts the param only; e2e/tests/navigation/navigate-to-hidden-task.spec.ts
+  // covers the backlog actually opening. (#8780)
   it('sends isInBacklog when navigating to a subtask whose parent is in the backlog', async () => {
     const parent = createTask({
       id: 'backlog-parent',
@@ -492,7 +610,7 @@ describe('NavigateToTaskService', () => {
           queryParams: jasmine.objectContaining({ focusItem: 's5', isFromSearch: true }),
         }),
       );
-      expect(layoutService.focusTaskInViewWhenReady).not.toHaveBeenCalled();
+      expect(layoutService.focusTaskInViewIfPossible).not.toHaveBeenCalled();
     });
 
     it('highlights the row in place when the URL already focuses it', async () => {
@@ -502,9 +620,7 @@ describe('NavigateToTaskService', () => {
       const task = createTask({ id: 's3', projectId: 'p1', tagIds: [] });
       setNavigatedTask(task, [createProject('p1', ['s3'])]);
       const el = document.createElement('div');
-      layoutService.focusTaskInViewWhenReady.and.callFake((_taskId, onSuccess) =>
-        onSuccess?.(el),
-      );
+      layoutService.focusTaskInViewIfPossible.and.returnValue(el);
 
       await service.navigate('s3', false, { isFromSearch: true });
 
@@ -603,13 +719,11 @@ describe('NavigateToTaskService', () => {
       const task = createTask({ id: 's4', projectId: 'p1', tagIds: [] });
       setNavigatedTask(task, [createProject('p1', ['s4'])]);
       const el = document.createElement('div');
-      layoutService.focusTaskInViewWhenReady.and.callFake((_taskId, onSuccess) =>
-        onSuccess?.(el),
-      );
+      layoutService.focusTaskInViewIfPossible.and.returnValue(el);
 
       await service.navigate('s4');
 
-      expect(layoutService.focusTaskInViewWhenReady).toHaveBeenCalled();
+      expect(layoutService.focusTaskInViewIfPossible).toHaveBeenCalled();
       expect(layoutService.highlightTaskBriefly).not.toHaveBeenCalled();
     });
   });
@@ -722,17 +836,16 @@ describe('NavigateToTaskService', () => {
       expect(taskService.showSubTasks).toHaveBeenCalledWith('parent-1');
     });
 
-    it('expands in the same-context branch too, where no route change happens', async () => {
-      // The expansion runs before the same-context check, so it must apply on
-      // the branch that only polls the DOM instead of routing.
+    it('expands the parent when starting in the task context too', async () => {
+      // The row renders only after the expansion, so the route change reveals it.
+      layoutService.focusTaskInViewIfPossible.and.returnValue(null);
       router.url = '/project/p1/tasks';
       const child = setUpSubTask({ _hideSubTasksMode: HideSubTasksMode.HideAll });
 
       await service.navigate(child.id);
 
-      expect(router.navigate).not.toHaveBeenCalled();
       expect(taskService.showSubTasks).toHaveBeenCalledWith('parent-1');
-      expect(layoutService.focusTaskInViewWhenReady).toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledTimes(1);
     });
 
     it('leaves an already expanded parent alone', async () => {

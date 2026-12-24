@@ -553,6 +553,7 @@ describe('AddTaskBarComponent', () => {
           task,
           day: '2024-05-20',
           isAddToTop: false,
+          isIndirectDateChange: true,
         }),
       );
       expect(mockTaskService.moveToCurrentWorkContext).not.toHaveBeenCalled();
@@ -1246,8 +1247,9 @@ describe('AddTaskBarComponent', () => {
     });
 
     [
-      { time: '14:30', startHour: 0, expected: new Date(2026, 5, 15, 14, 30) },
-      { time: '02:30', startHour: 4, expected: new Date(2026, 5, 16, 2, 30) },
+      // far ahead: a time that already passed gets no reminder
+      { time: '14:30', startHour: 0, expected: new Date(2050, 5, 15, 14, 30) },
+      { time: '02:30', startHour: 4, expected: new Date(2050, 5, 16, 2, 30) },
     ].forEach(({ time, startHour, expected }) => {
       it(`saves a ${time} deadline and reminder when the day starts at ${startHour}:00`, async () => {
         mockDateService.getStartOfNextDayDiffMs.and.returnValue(
@@ -1257,7 +1259,7 @@ describe('AddTaskBarComponent', () => {
 
         component.stateService.updateInputTxt('Dentist appointment');
         component.stateService.updateCleanText('Dentist appointment');
-        component.stateService.updateDeadline('2026-06-15', time);
+        component.stateService.updateDeadline('2050-06-15', time);
         component.stateService.updateDeadlineRemindOption(TaskReminderOptionId.AtStart);
 
         await component.addTask();
@@ -1267,6 +1269,22 @@ describe('AddTaskBarComponent', () => {
         expect(taskData.deadlineWithTime).toBe(expected.getTime());
         expect(taskData.deadlineRemindAt).toBe(expected.getTime());
       });
+    });
+
+    it('saves a past deadline time without a reminder (#12434)', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+
+      component.stateService.updateInputTxt('Dentist appointment');
+      component.stateService.updateCleanText('Dentist appointment');
+      component.stateService.updateDeadline('2020-06-15', '14:30');
+      component.stateService.updateDeadlineRemindOption(TaskReminderOptionId.AtStart);
+
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.deadlineWithTime).toBe(new Date(2020, 5, 15, 14, 30).getTime());
+      expect(taskData.deadlineRemindAt).toBeUndefined();
     });
 
     it('should pass the trimmed note text as notes when a note is entered', async () => {

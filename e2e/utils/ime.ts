@@ -1,5 +1,5 @@
 import type { Store } from '@ngrx/store';
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { RootState } from '../../src/app/root-store/root-state';
 
 /**
@@ -14,6 +14,10 @@ export const startComposing = async (
   page: Page,
   text: string,
 ): Promise<{ pressEnter: () => Promise<void>; commit: () => Promise<void> }> => {
+  // Nobody types into a field that doesn't show yet. While one still opens from
+  // height 0, Chromium sees no text in it, and `commit` leaves the cursor in front
+  // of the word instead of behind it.
+  await expect(page.locator(':focus')).toBeInViewport();
   const session = await page.context().newCDPSession(page);
   await session.send('Input.imeSetComposition', {
     text,

@@ -52,8 +52,12 @@
   min-width: 240px;
 
   &.global {
+    // The bar gets no taller than what these two leave
+    --_space-above: var(--s);
+    --_space-below: var(--s);
+
     position: fixed;
-    top: var(--s);
+    top: var(--_space-above);
     left: var(--s);
     right: var(--s);
     overflow: visible;
@@ -87,13 +91,18 @@
 // Controls Overlay elsewhere.
 :host-context(.isMac.isElectron).global {
   @include mq(sm, max) {
-    top: calc(var(--s) + var(--mac-title-bar-padding));
+    --_space-above: calc(var(--s) + var(--mac-title-bar-padding));
   }
 }
 
 :host-context(.isNoMac.isObsidianStyleHeader.isElectron).global {
   @include mq(md, max) {
-    top: calc(var(--s) + env(titlebar-area-height, var(--wco-height)));
+    --_space-above: calc(var(--s) + env(titlebar-area-height, var(--wco-height)));
+
+    // With touch as well. The bottom edge from below would stretch the bar over the
+    // whole window there.
+    top: var(--_space-above);
+    bottom: auto;
   }
 }
 
@@ -106,7 +115,7 @@
 // alike (InputIntentService keeps it in sync with the active input) and matches
 // the autocomplete panel rule further down.
 :host-context(.isTouchPrimary).global {
-  top: auto;
+  --_space-above: calc(var(--safe-area-top) + var(--s));
   // Clear whichever bottom obstruction is taller — the keyboard or the system
   // navigation bar (#9462) — never their sum: where `--keyboard-height` is set
   // it measures the obscured slice of the viewport, and the IME spans to the
@@ -119,7 +128,10 @@
   // #9277), so max() just picks out whichever term is live on the platform at
   // hand. `--s2` rather than `--s`, which leaves the buttons flush against the
   // obstruction and awkward to tap.
-  bottom: calc(max(var(--keyboard-height), var(--safe-area-bottom)) + var(--s2));
+  --_space-below: calc(max(var(--keyboard-height), var(--safe-area-bottom)) + var(--s2));
+
+  top: auto;
+  bottom: var(--_space-below);
   transition: bottom var(--transition-duration-m) ease-out;
 }
 
@@ -138,7 +150,7 @@
 // the indicator while the bar is open *without* a keyboard therefore needs a
 // rule gated on `body.isKeyboardVisible`, not a wider max().
 :host-context(.isTouchPrimary.isIOS).global {
-  bottom: calc(var(--keyboard-overlay-offset) + var(--s2));
+  --_space-below: calc(var(--keyboard-overlay-offset) + var(--s2));
 }
 
 .add-task-container {
@@ -156,6 +168,9 @@
   border-radius: var(--card-border-radius);
 
   &.isGlobalBarVariant {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--_space-above) - var(--_space-below));
     box-shadow: var(--whiteframe-shadow-6dp);
     border-radius: var(--radius-lg);
   }
@@ -394,6 +409,18 @@
     &:focus-visible {
       --mat-icon-button-icon-color: var(--text-color-most-intense);
     }
+  }
+}
+
+// The title always stays in view. Where the space is short, the choices give way
+// first (see add-task-bar-panel). If that is not enough, all of this scrolls.
+.isGlobalBarVariant > .below-title {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+
+  > :not(add-task-bar-panel) {
+    flex: none;
   }
 }
 

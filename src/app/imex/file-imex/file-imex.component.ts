@@ -285,8 +285,9 @@ export class FileImexComponent implements OnInit {
       this._snackService.open({
         type: 'SUCCESS',
         msg: result.path
-          ? `Backup saved to: ${result.path}`
+          ? T.FILE_IMEX.S_BACKUP_SAVED_TO
           : T.FILE_IMEX.S_BACKUP_DOWNLOADED,
+        translateParams: { path: result.path ?? '' },
       });
     }
   }
@@ -299,8 +300,9 @@ export class FileImexComponent implements OnInit {
       this._snackService.open({
         type: 'SUCCESS',
         msg: result.path
-          ? `Backup saved to: ${result.path}`
+          ? T.FILE_IMEX.S_BACKUP_SAVED_TO
           : T.FILE_IMEX.S_BACKUP_DOWNLOADED,
+        translateParams: { path: result.path ?? '' },
       });
     }
   }

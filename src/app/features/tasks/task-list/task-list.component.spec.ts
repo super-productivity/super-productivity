@@ -949,7 +949,11 @@ describe('TaskListComponent', () => {
         .allArgs()
         .map((args) => args[0] as { type: string });
       expect(dispatched).toEqual([
-        TaskSharedActions.unscheduleTask({ id: 'task1', isSkipToast: false }),
+        TaskSharedActions.unscheduleTask({
+          id: 'task1',
+          isSkipToast: false,
+          isIndirectDateChange: true,
+        }),
         TaskSharedActions.convertToSubTask({
           taskId: 'task1',
           targetParentId: 'parentB',
@@ -964,7 +968,11 @@ describe('TaskListComponent', () => {
       });
 
       expect(store.dispatch).toHaveBeenCalledWith(
-        TaskSharedActions.unscheduleTask({ id: 'task1', isSkipToast: true }),
+        TaskSharedActions.unscheduleTask({
+          id: 'task1',
+          isSkipToast: true,
+          isIndirectDateChange: true,
+        }),
       );
     });
 
