@@ -336,6 +336,23 @@ describe('PluginAPI', () => {
       expect(tasks).toEqual(storeTasks);
       expect(tasks).not.toBe(storeTasks);
     });
+
+    // #12593: plugins tell a "won't do" finish from a completed one by `wontDoOn`.
+    it('should keep wontDoOn on the returned tasks', async () => {
+      const wontDo: Task = {
+        id: 'a',
+        isDone: true,
+        doneOn: 7,
+        wontDoOn: 7,
+      } as Task;
+      Object.assign(mockBridge, {
+        getTasks: jasmine.createSpy('getTasks').and.resolveTo([wontDo]),
+      });
+
+      const [task] = await pluginAPI.getTasks();
+
+      expect(task.wontDoOn).toBe(7);
+    });
   });
 
   describe('task selection readers', () => {
