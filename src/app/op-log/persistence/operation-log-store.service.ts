@@ -83,6 +83,7 @@ import {
 } from './operation-log-store-rows';
 import { LockService } from '../sync/lock.service';
 import { rebaseLocalClockOnDurable } from './operation-log-clock.util';
+import { clearFullStateOpsExceptInTx } from './clear-full-state-ops.util';
 import { settleSupersededLocalOpsInTx } from './settle-superseded-local-ops.util';
 import {
   rebaseKeptOpsInTx,
@@ -858,7 +859,13 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
           const seqs: number[] = [];
           const writtenOps: Operation[] = [];
           let skippedCount = 0;
-          let snapshotFrontier = preAppendLastSeq;
+          // An earlier adoption may have deleted the newest rows. Stay past their
+          // seqs, or the next append looks like another tab's write (#9438).
+          const cache = await tx.get<StateCacheEntry>(
+            STORE_NAMES.STATE_CACHE,
+            SINGLETON_KEY,
+          );
+          let snapshotFrontier = Math.max(preAppendLastSeq, cache?.lastAppliedOpSeq ?? 0);
           for (const op of opts.snapshotIncludedOps) {
             const existingKey = await tx.getKeyFromIndex(
               STORE_NAMES.OPS,
@@ -887,8 +894,21 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
             rejectOpIds: opts.rejectOpIds,
             keepOpIds: opts.keepOpIds,
             rejectedAt: opts.compactedAt,
-            snapshotBaselineOps: opts.snapshotIncludedOps,
           });
+          // The adopted state replaces every earlier full-state op. Left in the log,
+          // this device's own import filters peers' later ops as CONCURRENT.
+          await clearFullStateOpsExceptInTx(
+            tx,
+            await this._getFullStateOpsMetaInTxOrRebuild(tx),
+            opts.snapshotIncludedOps.map((op) => op.id),
+          );
+          // This device has synced now, but it may have no synced row: a snapshot can
+          // come without ops. An empty ledger makes hasSyncedOps() true all the same.
+          const ledgerKey = CATCH_UP_LEDGER_META_KEY;
+          if (!(await tx.get(STORE_NAMES.META, ledgerKey))) {
+            const ledger: CatchUpLedgerEntry = { opIds: [] };
+            await tx.put(STORE_NAMES.META, ledger, ledgerKey);
+          }
           for (const entry of keptEntries) {
             await tx.add(STORE_NAMES.OPS, entry);
           }
@@ -1558,40 +1578,19 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   async clearFullStateOpsExcept(excludeIds: string[]): Promise<number> {
     await this._ensureInit();
 
-    const excludeIdSet = new Set(excludeIds);
-    let deletedCount = 0;
-    await this._adapter.transaction(
+    const deletedCount = await this._adapter.transaction(
       [STORE_NAMES.OPS, STORE_NAMES.META],
       'readwrite',
-      async (tx) => {
-        // Read meta INSIDE the tx so a full-state append committed between the
-        // read and the write can't be clobbered by a stale snapshot. The
-        // OPS deletes and the META update then stay atomic, matching
-        // deleteOpsWhere — no reliance on the OPERATION_LOG lock for safety.
-        const meta = await this._getFullStateOpsMetaInTxOrRebuild(tx);
-        const refsToDelete = meta.refs.filter((ref) => !excludeIdSet.has(ref.opId));
-        if (refsToDelete.length === 0) {
-          return;
-        }
-
-        const opIdsToDelete = new Set(refsToDelete.map((ref) => ref.opId));
-        for (const ref of refsToDelete) {
-          const stored = await tx.get<StoredOperationLogEntry>(STORE_NAMES.OPS, ref.seq);
-          if (
-            stored &&
-            getOpId(stored.op) === ref.opId &&
-            isFullStateOpType(getStoredOpType(stored.op))
-          ) {
-            await tx.delete(STORE_NAMES.OPS, ref.seq);
-            deletedCount++;
-          }
-        }
-        await tx.put(
-          STORE_NAMES.META,
-          this._withoutFullStateRefs(meta, opIdsToDelete),
-          FULL_STATE_OPS_META_KEY,
-        );
-      },
+      // Read meta INSIDE the tx so a full-state append committed between the
+      // read and the write can't be clobbered by a stale snapshot. The
+      // OPS deletes and the META update then stay atomic, matching
+      // deleteOpsWhere — no reliance on the OPERATION_LOG lock for safety.
+      async (tx) =>
+        clearFullStateOpsExceptInTx(
+          tx,
+          await this._getFullStateOpsMetaInTxOrRebuild(tx),
+          excludeIds,
+        ),
     );
     if (deletedCount > 0) {
       this._invalidateUnsyncedCache();
@@ -1950,7 +1949,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
         return 'continue';
       },
     );
-    // A catch-up ledger only ever lists downloaded ops.
+    // Only a download ever writes the catch-up ledger.
     return foundRealSyncedOp || (await this._loadCatchUpLedger()) !== undefined;
   }
 

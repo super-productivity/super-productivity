@@ -1062,6 +1062,99 @@ describe('OperationLogStoreService', () => {
       ]);
       expect(adapter.iterate).not.toHaveBeenCalled();
     });
+
+    // What #11352 leaves behind: a full-state op whose upload error an older version
+    // took for a rejection, and the op that later replaced it.
+    const appendRejectedAndReplacement = async (): Promise<void> => {
+      const rejected = createImportOp('testClient', 1);
+      await service.append(rejected);
+      await service.markRejected([rejected.id]);
+      const seq = await service.append(createImportOp('testClient', 2));
+      await service.markSynced([seq]);
+    };
+
+    const adoptFileSnapshot = async (snapshotIncludedOps: Operation[]): Promise<void> => {
+      await service.commitFileSnapshotBaseline({
+        state: { task: { ids: [], entities: {} } },
+        lastAppliedOpSeq: await service.getLastSeq(),
+        vectorClock: { testClient: 9 },
+        compactedAt: Date.now(),
+        snapshotIncludedOps,
+      });
+    };
+
+    const getOpIds = async (): Promise<string[]> =>
+      (await service.getOpsAfterSeq(0)).map((entry) => entry.op.id);
+
+    it('should also delete a rejected full-state op, which would block uploads again', async () => {
+      await appendRejectedAndReplacement();
+      const keepImport = createImportOp('otherClient', 1);
+      await service.append(keepImport, 'remote');
+
+      expect(await service.clearFullStateOpsExcept([keepImport.id])).toBe(2);
+
+      expect(await getOpIds()).toEqual([keepImport.id]);
+      expect(await service.getLatestRejectedFullStateOpEntry()).toBeUndefined();
+    });
+
+    it('should delete all earlier full-state ops when adopting a file snapshot', async () => {
+      await appendRejectedAndReplacement();
+      const edit = createTestOperation();
+      await service.append(edit, 'remote');
+      const importInSnapshot = createImportOp('otherClient', 1);
+
+      await adoptFileSnapshot([importInSnapshot]);
+
+      expect(await getOpIds()).toEqual([edit.id, importInSnapshot.id]);
+      expect((await service.getLatestFullStateOpEntry())?.op.id).toBe(
+        importInSnapshot.id,
+      );
+      expect(await service.getLatestRejectedFullStateOpEntry()).toBeUndefined();
+    });
+
+    it('should still count as synced when that deletes the only synced op', async () => {
+      const seq = await service.append(createImportOp('testClient', 1));
+      await service.markSynced([seq]);
+
+      await adoptFileSnapshot([]);
+
+      expect(await getOpIds()).toEqual([]);
+      expect(await service.hasSyncedOps()).toBe(true);
+    });
+
+    it('should count as synced after adopting a file snapshot without any ops', async () => {
+      await adoptFileSnapshot([]);
+
+      expect(await service.hasSyncedOps()).toBe(true);
+    });
+
+    it('should keep the ops of an earlier catch-up when adopting a file snapshot', async () => {
+      const caughtUp = createTestOperation({ clientId: 'otherClient' });
+      await service.saveCatchUpStateCache(
+        {
+          state: {},
+          lastAppliedOpSeq: 0,
+          vectorClock: {},
+          compactedAt: 1,
+          schemaVersion: 1,
+        },
+        [caughtUp],
+      );
+
+      await adoptFileSnapshot([]);
+
+      expect(await service.getAppliedOpIds()).toEqual(new Set([caughtUp.id]));
+    });
+
+    it('should find them without metadata when adopting a file snapshot', async () => {
+      await service.append(createImportOp('testClient', 1));
+      const adapter = (service as unknown as { _adapter: OpLogDbAdapter })._adapter;
+      await adapter.delete(STORE_NAMES.META, FULL_STATE_OPS_META_KEY);
+
+      await adoptFileSnapshot([]);
+
+      expect(await getOpIds()).toEqual([]);
+    });
   });
 
   describe('state cache', () => {
