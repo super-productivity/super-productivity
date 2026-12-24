@@ -42,7 +42,10 @@ const makeTask = (overrides: Partial<TaskCopy> = {}): TaskCopy =>
 
 describe('PlannerTaskComponent', () => {
   let currentTaskId: WritableSignal<string | null>;
-  let taskServiceMock: { toggleDoneWithAnimation: jasmine.Spy };
+  let taskServiceMock: {
+    toggleDoneWithAnimation: jasmine.Spy;
+    scheduleForTodayById: jasmine.Spy;
+  };
   let taskSchedulingMock: { scheduleTask: jasmine.Spy };
   let storeMock: jasmine.SpyObj<Store>;
   let matDialogMock: jasmine.SpyObj<MatDialog>;
@@ -135,6 +138,7 @@ describe('PlannerTaskComponent', () => {
           useValue: {
             getLogicalTodayDate: () => new Date(logicalToday),
             todayStr: () => '2026-09-12',
+            isToday: (date: number) => getDbDateStr(date) === '2026-09-12',
             getStartOfNextDayDiffMs: () => startOfNextDayDiffMs,
           },
         },
@@ -328,6 +332,32 @@ describe('PlannerTaskComponent', () => {
 
       expect(storeMock.dispatch).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('plans a task for today unless it is done or due today, which would only cost its reminder', () => {
+      config = {
+        ...DEFAULT_GLOBAL_CONFIG,
+        keyboard: { ...DEFAULT_GLOBAL_CONFIG.keyboard, taskScheduleToday: 'T' },
+      };
+      const at3pm = (day: number): number => new Date(2026, 8, day, 15).getTime();
+
+      for (const [changes, isPlanned] of [
+        [{}, true],
+        [{ dueDay: '2026-09-11' }, true],
+        [{ dueWithTime: at3pm(11) }, true],
+        [{ dueDay: '2026-09-12' }, false],
+        [{ dueWithTime: at3pm(12), remindAt: at3pm(12) }, false],
+        [{ isDone: true }, false],
+      ] as const) {
+        taskServiceMock.scheduleForTodayById.calls.reset();
+        const { component } = create(makeTask(changes));
+
+        component.onTaskShortcut(shortcutEvent('t'));
+
+        expect(taskServiceMock.scheduleForTodayById.calls.allArgs())
+          .withContext(JSON.stringify(changes))
+          .toEqual(isPlanned ? [['t1']] : []);
+      }
     });
 
     it('plans an all-day task for tomorrow with the existing Planner action', () => {
