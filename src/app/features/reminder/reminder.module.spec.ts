@@ -12,6 +12,7 @@ import { TaskService } from '../tasks/task.service';
 import { SyncTriggerService } from '../../imex/sync/sync-trigger.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { GlobalConfigService } from '../config/global-config.service';
+import { ReminderLocalSettingsService } from '../../core/persistence/reminder-local-settings.service';
 import { CapacitorReminderService } from '../../core/platform/capacitor-reminder.service';
 import {
   NOTIFICATION_ACTION,
@@ -111,8 +112,12 @@ describe('ReminderModule dialog opening', () => {
         {
           provide: GlobalConfigService,
           useValue: {
-            cfg: () => ({ reminder: { isFocusWindow, useAlarmStyleReminders } }),
+            cfg: () => ({ reminder: { isFocusWindow } }),
           },
+        },
+        {
+          provide: ReminderLocalSettingsService,
+          useValue: { settings: () => ({ useAlarmStyleReminders }) },
         },
         {
           provide: CapacitorReminderService,

@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { createEffect } from '@ngrx/effects';
 import { combineLatest, from, Observable, of } from 'rxjs';
 import {
@@ -27,6 +28,7 @@ import type { WebdavPrivateCfg } from '@sp/sync-providers/webdav';
 import { FILE_BASED_SYNC_CONSTANTS } from '../../../op-log/sync-providers/file-based/file-based-sync.types';
 import { isShallowEqual } from '../../../util/is-shallow-equal';
 import { GlobalConfigService } from '../../config/global-config.service';
+import { ReminderLocalSettingsService } from '../../../core/persistence/reminder-local-settings.service';
 import {
   CaptureKeyConfig,
   GlobalConfigState,
@@ -144,16 +146,18 @@ export type BackgroundReminderSettings = {
  */
 export const getBackgroundReminderSettings = (
   cfg: ReminderConfig | undefined,
+  useAlarmStyleReminders = false,
 ): BackgroundReminderSettings => ({
   isDisabled: !!cfg?.disableReminders,
-  useAlarmStyle: !!cfg?.useAlarmStyleReminders,
+  useAlarmStyle: useAlarmStyleReminders,
 });
 
 /** Settings plus the start-of-next-day offset the repeat-reminder port needs. */
 export const getBackgroundReminderBridgeSettings = (
   cfg: Pick<GlobalConfigState, 'reminder' | 'misc'> | undefined,
+  useAlarmStyleReminders = false,
 ): BackgroundReminderSettings & { startOfNextDayDiffMs: number } => ({
-  ...getBackgroundReminderSettings(cfg?.reminder),
+  ...getBackgroundReminderSettings(cfg?.reminder, useAlarmStyleReminders),
   startOfNextDayDiffMs: getStartOfNextDayDiffMs(
     cfg?.misc?.startOfNextDayTime,
     cfg?.misc?.startOfNextDay,
@@ -183,10 +187,14 @@ export const getCapturePublicKeyForNative = (
 export class AndroidSyncBridgeEffects {
   private _providerManager = inject(SyncProviderManager);
   private _globalConfigService = inject(GlobalConfigService);
+  private _reminderLocalSettingsService = inject(ReminderLocalSettingsService);
   private _dataInitStateService = inject(DataInitStateService);
   private _store = inject(Store);
   private _hydrationState = inject(HydrationStateService);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  private readonly _reminderLocalSettings$ = toObservable(
+    this._reminderLocalSettingsService.settings,
+  );
 
   // Created here, in the injection context: the operator injects on creation
   private readonly _skipWhileApplyingRemoteOps =
@@ -293,16 +301,23 @@ export class AndroidSyncBridgeEffects {
    * Mirrors the reminder settings so the background worker does not schedule
    * alarms while reminders are disabled and uses alarm style when enabled.
    *
-   * SYNC-SAFE without skipWhileApplyingRemoteOps: dispatch:false and an
-   * idempotent native call only. A setting changed on another device must
-   * reach the worker too, so remote config updates are deliberately mirrored.
+   * Alarm style comes from this device's local settings, while reminder
+   * enablement and the logical-day boundary come from synced global config.
    */
   syncReminderSettingsToNative$ =
     IS_ANDROID_WEB_VIEW &&
     createEffect(
       () =>
-        this._globalConfigService.cfg$.pipe(
-          map((cfg) => getBackgroundReminderBridgeSettings(cfg)),
+        combineLatest([
+          this._globalConfigService.cfg$,
+          this._reminderLocalSettings$,
+        ]).pipe(
+          map(([cfg, localSettings]) =>
+            getBackgroundReminderBridgeSettings(
+              cfg,
+              localSettings.useAlarmStyleReminders,
+            ),
+          ),
           distinctUntilChanged(
             (a, b) =>
               a.isDisabled === b.isDisabled &&

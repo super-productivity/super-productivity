@@ -19,8 +19,7 @@ import { SnackService } from '../snack/snack.service';
 import { LS } from '../persistence/storage-keys.const';
 import { T } from '../../t.const';
 import { Observable } from 'rxjs';
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
-import { GlobalConfigService } from '../../features/config/global-config.service';
+import { ReminderLocalSettingsService } from '../persistence/reminder-local-settings.service';
 import { TranslateService } from '@ngx-translate/core';
 
 export interface ScheduleReminderOptions {
@@ -70,7 +69,7 @@ export class CapacitorReminderService {
   private _platformService = inject(CapacitorPlatformService);
   private readonly _translateService = inject(TranslateService);
   private _notificationService = inject(CapacitorNotificationService);
-  private _globalConfigService = inject(GlobalConfigService);
+  private _reminderLocalSettingsService = inject(ReminderLocalSettingsService);
   // Injected (vs reading IS_ANDROID_WEB_VIEW directly) so tests can override
   // it via DI — matches the pattern in `task-reminder.effects.ts`.
   private _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
@@ -157,7 +156,7 @@ export class CapacitorReminderService {
         // user did not explicitly choose, so they should never be alarm-style.
         const useAlarmStyle =
           options.reminderType !== 'DUE_DATE' &&
-          (this._globalConfigService.cfg()?.reminder?.useAlarmStyleReminders ?? false);
+          this._reminderLocalSettingsService.settings().useAlarmStyleReminders;
         Log.log('🔔 Calling androidInterface.scheduleNativeReminder', {
           notificationId: options.notificationId,
           useAlarmStyle,

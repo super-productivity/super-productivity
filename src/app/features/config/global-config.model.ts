@@ -304,9 +304,6 @@ export type ReminderConfig = Readonly<{
   defaultTaskRemindOption?: TaskReminderOptionId;
   disableReminders?: boolean;
   isFocusWindow?: boolean;
-  // Android: alarm-style notifications (louder, more intrusive). Desktop: a bell
-  // loops while the reminder dialog is open, and the window is focused.
-  useAlarmStyleReminders?: boolean;
   /**
    * Mobile: one notification per task planned for a day without a time or
    * reminder. Replaces `notifyOnDueDate`: installs from v17.3–v19.x stored its
@@ -388,6 +385,8 @@ export type FocusModeLocalConfig = Readonly<{
   isNotifyOnSessionEnd?: boolean;
   isFocusWindowOnSessionEnd?: boolean;
 }>;
+
+export type { ReminderLocalConfig } from '../../core/persistence/reminder-local-settings.service';
 
 export type ClipboardImagesConfig = Readonly<{
   imagePath?: string | null;
