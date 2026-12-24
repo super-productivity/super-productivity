@@ -7,6 +7,7 @@ import {
 } from '../../utils/supersync-helpers';
 import {
   blockBackgroundSync,
+  runDeleteAfterCrossingEditsScenario,
   runDoneVsTrackedPlanScenario,
   runReminderClearScenario,
   runThreeTrackerScenario,
@@ -109,4 +110,16 @@ test.describe('@supersync time-preserving conflict resolution', () => {
       );
     });
   }
+  test('a task deleted after two devices edited it stays deleted beside tracked time', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(300000);
+    await runDeleteAfterCrossingEditsScenario(
+      await createJoin(browser, baseURL!, testRunId),
+      `CrossingEdits-${testRunId}`,
+      true,
+    );
+  });
 });

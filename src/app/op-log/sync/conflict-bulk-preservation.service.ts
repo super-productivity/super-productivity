@@ -274,8 +274,8 @@ export class ConflictBulkPreservationService {
           : undefined;
       // Assign by the replacement's FULL footprint (parents + cascaded
       // subtasks): a child row of a retained parent left without a local-win
-      // op wedges the batch on the mixed-winner throw. Remote-won families are
-      // absent from the scoped payload and stay remote-won.
+      // op would count as a remote win of a bulk op that it beat. Remote-won
+      // families are absent from the scoped payload and stay remote-won.
       const replacementFootprint = new Set(
         replacementOp ? getOpEntityIds(replacementOp) : [],
       );
@@ -301,10 +301,10 @@ export class ConflictBulkPreservationService {
         // intent is obsolete, but the row still resolves winner=local and ALL
         // its raw local ops — including the pending restoreTask op — are
         // rejected with it. A bare undefined localWinOp would lose the
-        // restore fleet-wide (nothing re-asserts the entity) and wedge the
-        // mixed-winner compensation when the row's remote loser is a
-        // multi-entity op, so re-assert the CURRENT active state — the
-        // restore's outcome — as the row's local-win op instead.
+        // restore fleet-wide (nothing re-asserts the entity) and let a remote
+        // bulk delete that the row beat delete the restored task here too, so
+        // re-assert the CURRENT active state — the restore's outcome — as the
+        // row's local-win op instead.
         resolution.localWinOp = await this.localWinOps._createLocalWinUpdateOp(
           resolution.conflict,
         );

@@ -683,6 +683,24 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   edit, or, on a file provider, still had the newer edit in its log. A delete
   that carries only ids (a board, section, project or repeat config) brings
   nothing back and is still sent.
+- **An edit beside a remote edit and its delete (#10861):** the mirrored case. A
+  local edit is judged once per remote op as well, so it beats the older edit
+  and loses to the delete. Its win was sent as a row of the whole entity, which
+  brought the entity back on devices whose saved state had the delete already.
+  Where a remote delete wins one conflict of an entity, a local win of another
+  one now sends no row (`_resolveConflictsWithLWW`). This covers a project or a
+  tag as well, whose delete wins over newer edits. SuperSync refuses such a row,
+  because the delete is concurrent with it, unless an earlier row of the same
+  upload has the delete in its clock. Limits: a local delete is still sent again
+  as a delete, which brings nothing back. The delete of a parent declares only
+  the parent, so the row of an edited subtask still brings that subtask back as
+  its own task (#12911).
+- **A bulk op beside a local win without a row:** a remote rounding or bulk
+  delete can lose to a newer local edit of a task that is gone here by now, e.g.
+  a subtask whose parent this device deleted. No row can answer the op for that
+  task, so this and every later sync failed. As with the Today-list ops (#9426),
+  that task now counts as a remote win: the replay skips ids it doesn't know, and
+  the op still reaches its other tasks.
 - **A winner that also tracks time:** a remote `syncTimeSpent` refuses the
   patch only where it reaches the conflict. Beside a readable local side it is
   disjoint, so detection drops it (`isCommutingTimeDeltaCrossing`) and the

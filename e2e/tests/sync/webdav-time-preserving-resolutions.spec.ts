@@ -10,6 +10,7 @@ import {
 } from '../../utils/sync-helpers';
 import {
   blockBackgroundSync,
+  runDeleteAfterCrossingEditsScenario,
   runDeleteBetweenEditsScenario,
   runReminderClearScenario,
   runThreeTrackerScenario,
@@ -163,4 +164,17 @@ test.describe('@webdav time-preserving conflict resolution', () => {
       );
     });
   }
+  test('a task deleted after two devices edited it stays deleted', async ({
+    browser,
+    baseURL,
+    request,
+    webdavServerUp,
+  }, testInfo) => {
+    void webdavServerUp;
+    test.setTimeout(300000);
+    await runDeleteAfterCrossingEditsScenario(
+      await createJoin(browser, baseURL, request),
+      `CrossingEdits-${testInfo.testId}`,
+    );
+  });
 });
