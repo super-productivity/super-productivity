@@ -23,7 +23,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { selectTimelineWorkStartEndHours } from '../../config/store/global-config.reducer';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { FH, SVEType } from '../schedule.const';
-import { calculateTimeFromYPosition } from '../schedule-utils';
+import { calculateTimeFromYPosition, getSnappedDragTopRow } from '../schedule-utils';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
@@ -315,7 +315,11 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       return null;
     }
 
-    return calculateTimeFromYPosition(clientY, gridRect, targetDay);
+    // The task's top snaps to quarter hours, as when moving a block on the grid.
+    const rowHeight = gridRect.height / (24 * FH);
+    const row = getSnappedDragTopRow(clientY - gridRect.top, rowHeight, 0);
+    const offsetY = (row - 1) * rowHeight;
+    return calculateTimeFromYPosition(gridRect.top + offsetY, gridRect, targetDay);
   }
 
   private _calculateDropTime(

@@ -364,7 +364,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY }),
         );
 
-      // rows of 10px, each 5 minutes
+      // rows of 10px, each 5 minutes: 2px per minute
       const placeOnGrid = (): void => {
         const gridContainer = document.createElement('div');
         gridContainer.classList.add('grid-container');
@@ -390,7 +390,8 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component.isResizable()).toBe(true);
       });
 
-      it('should follow the mouse while resizing', () => {
+      it('should snap the dragged end to quarter hours and show the new time', () => {
+        placeOnGrid();
         const handle = getHandle();
         const heightAtStart = fixture.nativeElement.offsetHeight;
         handle.dispatchEvent(
@@ -398,17 +399,117 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         );
 
         expect(component.cssClass()).toContain('is-resizing');
+        expect(component.resizeLabel()).toContain('(1h)');
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 160 }));
-
-        // no .grid-container ancestor in the fixture, so the unsnapped fallback applies
+        // +25 min from 11:00 lands on 11:30
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 150 }));
         expect(component._resizeHeight()).toBe(`${heightAtStart + 60}px`);
+        expect(component.resizeLabel()).toContain('(1h\u00a030m)');
+
+        // +20 min lands on 11:15
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 140 }));
+        expect(component._resizeHeight()).toBe(`${heightAtStart + 30}px`);
+
+        // dragged above the start, the block keeps its first quarter hour
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(15m)');
 
         document.dispatchEvent(new MouseEvent('mouseup'));
         expect(component.cssClass()).not.toContain('is-resizing');
+        expect(component.resizeLabel()).toBeNull();
+        expect(component._resizeHeight()).toBe('');
+      });
+
+      it('should snap the dragged end to 5 minutes while Alt is held', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        // +12 min from 11:00: 11:15 in quarter hours, 11:10 with Alt
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 124 }));
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        document.dispatchEvent(
+          new MouseEvent('mousemove', { clientY: 124, altKey: true }),
+        );
+        expect(component.resizeLabel()).toContain('(1h\u00a010m)');
+
+        // releasing Alt without moving goes back to quarter hours, pressing it again
+        // switches back to 5 minutes
+        const keyup = new KeyboardEvent('keyup', { key: 'Alt', cancelable: true });
+        document.dispatchEvent(keyup);
+        expect(component.resizeLabel()).toContain('(1h\u00a015m)');
+        expect(keyup.defaultPrevented).toBe(true);
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Alt', altKey: true }),
+        );
+        expect(component.resizeLabel()).toContain('(1h\u00a010m)');
+
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { timeEstimate: 70 * 60000 } },
+          }),
+        );
+      });
+
+      it('should save the duration it shows for a block shrunk to its shortest', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        // a 30-minute task starting off the quarter-hour lines, at 10:13
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          startHours: 613 / 60,
+          timeLeftInHours: 0.5,
+          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
+        });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(17m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { timeEstimate: 17 * 60000 } },
+          }),
+        );
+      });
+
+      it('should leave the estimate of a block cut off at midnight when shrunk', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        // the first 4 minutes of a 30-minute task starting at 23:56
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          startHours: 1436 / 60,
+          timeLeftInHours: 4 / 60,
+          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
+        });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(4m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).not.toHaveBeenCalled();
       });
 
       it('should drop document listeners once the gesture ends', () => {
+        placeOnGrid();
         mouseDownOnHandle(100);
         document.dispatchEvent(new MouseEvent('mouseup'));
 
@@ -427,6 +528,33 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         document.dispatchEvent(new MouseEvent('mouseup'));
         handle.click();
 
+        expect(taskService.setSelectedId).toHaveBeenCalledOnceWith('task-1');
+      });
+
+      it('should keep a 5 minute block as it is when its handle barely moves', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+        const event = makeTaskScheduleEvent();
+        fixture.componentRef.setInput('event', {
+          ...event,
+          style: 'grid-column: 2;  grid-row: 121 / span 1',
+          timeLeftInHours: 5 / 60,
+          data: { ...event.data, timeEstimate: 5 * 60000 },
+        });
+        fixture.detectChanges();
+        const handle = fixture.nativeElement.querySelector('.resize-handle');
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+        // 2px is a minute: the next quarter hour is 10 minutes below
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 104 }));
+        expect(component.resizeLabel()).toContain('(5m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        handle.click();
+
+        expect(store.dispatch).not.toHaveBeenCalled();
         expect(taskService.setSelectedId).toHaveBeenCalledOnceWith('task-1');
       });
 

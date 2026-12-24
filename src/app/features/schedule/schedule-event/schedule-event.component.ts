@@ -44,11 +44,15 @@ import { TaskContextMenuComponent } from '../../tasks/task-context-menu/task-con
 import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { FH } from '../schedule.const';
+import {
+  getScheduleSnapMinutes,
+  getSnappedResizeEndMinutes,
+  SCHEDULE_MIN_RESIZE_MINUTES,
+} from '../schedule-utils';
+import { formatScheduleDragPreviewLabel } from '../schedule-week/format-schedule-drag-preview-label.util';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { isTouchActive } from '../../../util/input-intent';
 import { isLinkTarget } from '../../../util/dom-element';
-
-const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
 
 const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   SVEType.RepeatProjection,
@@ -122,6 +126,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
   readonly T: typeof T = T;
   readonly isDragPreview = input<boolean>(false);
+  /** Shown on the top edge of a drag preview, such as the time it would drop at. */
+  readonly previewLabel = input<string | null>(null);
   readonly isMonthView = input<boolean>(false);
   readonly isResizeDisabled = input<boolean>(false);
   readonly event = input.required<ScheduleEvent>();
@@ -617,10 +623,32 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   private readonly _isResizing = signal(false);
   private readonly _justFinishedResizing = signal(false);
   readonly _resizeHeight = signal('');
+  /** Minute of the day the dragged bottom edge snaps to; null when not resizing. */
+  private readonly _resizeEndMinutes = signal<number | null>(null);
   private _startY = 0;
   private _startHeight = 0;
-  private _heightDelta = 0;
+  private _lastResizeClientY = 0;
   private _endResizeGesture: (() => void) | null = null;
+
+  /** Start, end and duration the block will get, shown while it is resized. */
+  readonly resizeLabel = computed<string | null>(() => {
+    const endMinutes = this._resizeEndMinutes();
+    if (endMinutes === null) {
+      return null;
+    }
+    const { startMinutes } = this._getBlockMinutes();
+    // formatTime only reads the clock time; any date without a DST change works.
+    const startTimestamp = new Date(2000, 0, 1, 0, startMinutes).getTime();
+    return formatScheduleDragPreviewLabel({
+      startTimestamp,
+      durationInHours: (endMinutes - startMinutes) / 60,
+      formatTime: (timestamp) => this._dateTimeFormatService.formatTime(timestamp),
+      isWithDuration: true,
+    });
+  });
+
+  /** The tab on the block's top edge while it is moved or resized. */
+  readonly timeTabLabel = computed(() => this.resizeLabel() ?? this.previewLabel());
 
   isResizable(): boolean {
     if (this.isResizeDisabled() || this.isDragPreview() || this.isMonthView()) {
@@ -662,110 +690,126 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     this._endResizeGesture?.();
     this._startY = event.clientY;
+    this._lastResizeClientY = event.clientY;
     this._startHeight = this._elRef.nativeElement.offsetHeight;
-    this._heightDelta = 0;
+    this._resizeEndMinutes.set(this._getBlockMinutes().endMinutes);
 
-    const moveHandler = (e: MouseEvent): void => this._onResizeMove(e);
+    const moveHandler = (e: MouseEvent): void =>
+      this._onResizeMove(e, e.clientY, e.altKey);
     const endHandler = (): void => this._onResizeEnd();
+    // Pressing or releasing Alt switches between quarter-hour and 5-minute steps
+    // while the pointer is held still.
+    const keyHandler = (e: KeyboardEvent): void => {
+      if (e.key === 'Alt') {
+        this._onResizeMove(e, this._lastResizeClientY, e.altKey);
+      }
+    };
     document.addEventListener('mousemove', moveHandler);
     document.addEventListener('mouseup', endHandler);
+    document.addEventListener('keydown', keyHandler);
+    document.addEventListener('keyup', keyHandler);
     this._endResizeGesture = () => {
       document.removeEventListener('mousemove', moveHandler);
       document.removeEventListener('mouseup', endHandler);
+      document.removeEventListener('keydown', keyHandler);
+      document.removeEventListener('keyup', keyHandler);
       this._endResizeGesture = null;
       this._isResizing.set(false);
+      this._resizeEndMinutes.set(null);
+      // Let CSS size the block again
+      this._resizeHeight.set('');
     };
 
     this._isResizing.set(true);
   }
 
-  private _onResizeMove(event: MouseEvent): void {
+  private _onResizeMove(event: Event, clientY: number, isFineSnap: boolean): void {
     if (!this._isResizing()) return;
 
+    // Also keeps the browser from moving focus to its menu when Alt is released.
     event.preventDefault();
-    const deltaY = event.clientY - this._startY;
-
-    // Calculate new height based on grid row height for snap-to-grid behavior
+    this._lastResizeClientY = clientY;
     const gridContainer = this._elRef.nativeElement.closest(
       '.grid-container',
     ) as HTMLElement | null;
-    if (gridContainer) {
-      const gridHeight = gridContainer.getBoundingClientRect().height;
-      const rowHeight = gridHeight / (24 * FH);
-      const rowsChanged = Math.round(deltaY / rowHeight);
-      const snappedDelta = rowsChanged * rowHeight;
-      // One row is the minimum. A one-row block is a gap smaller than its row,
-      // which must not count as growing it.
-      const minHeight = Math.min(rowHeight, this._startHeight);
-      const newHeight = Math.max(minHeight, this._startHeight + snappedDelta);
+    if (!gridContainer) return;
 
-      // Update the element height temporarily for visual feedback
-      this._heightDelta = newHeight - this._startHeight;
-      this._resizeHeight.set(newHeight + 'px');
-    } else {
-      // Fallback to original behavior
-      const newHeight = Math.max(20, this._startHeight + deltaY);
-      this._heightDelta = newHeight - this._startHeight;
-      this._resizeHeight.set(newHeight + 'px');
-    }
+    const pxPerMinute = gridContainer.getBoundingClientRect().height / (24 * 60);
+    const { startMinutes, endMinutes, renderedEndMinutes } = this._getBlockMinutes();
+    const draggedMinutes = (clientY - this._startY) / pxPerMinute;
+    // A press that moves less than half a row is a click, which opens the task: on
+    // a 5 minute block the handle is a good part of it. So the end stays put.
+    const newEndMinutes =
+      Math.abs(draggedMinutes) < 60 / FH / 2
+        ? endMinutes
+        : getSnappedResizeEndMinutes(
+            startMinutes,
+            endMinutes + draggedMinutes,
+            getScheduleSnapMinutes(isFineSnap),
+          );
+
+    this._resizeEndMinutes.set(newEndMinutes);
+    const heightDelta = (newEndMinutes - renderedEndMinutes) * pxPerMinute;
+    this._resizeHeight.set(this._startHeight + heightDelta + 'px');
   }
 
   private _onResizeEnd(): void {
     if (!this._isResizing()) return;
 
+    const newEndMinutes = this._resizeEndMinutes();
     this._endResizeGesture?.();
 
-    // Convert height change to time change (based on grid row height)
-    // Each row represents a time slice (FH rows per hour)
-    const timeChangeInMs = this._calculateTimeFromHeightDelta(this._heightDelta);
-
     const t = this.task();
-    if (t && Math.abs(timeChangeInMs) > 30000) {
-      // Only update if change is more than 30 seconds (to be more responsive)
-      const rawEstimate = t.timeEstimate + timeChangeInMs;
-      const roundedEstimate = Math.max(
-        FIVE_MINUTES_IN_MS,
-        Math.round(rawEstimate / FIVE_MINUTES_IN_MS) * FIVE_MINUTES_IN_MS,
-      );
+    if (!t || newEndMinutes === null) return;
 
-      if (roundedEstimate !== t.timeEstimate) {
-        // Set cooldown flag to prevent immediate click events. Without a change it
-        // was a click: on a 5 minute task the handle is a good part of the block.
-        this._justFinishedResizing.set(true);
-        setTimeout(() => {
-          this._justFinishedResizing.set(false);
-        }, 200); // 200ms cooldown
-
-        this._store.dispatch(
-          TaskSharedActions.updateTask({
-            task: {
-              id: t.id,
-              changes: {
-                timeEstimate: roundedEstimate,
-              },
-            },
-          }),
-        );
-      }
+    // The block shows the time left, so the estimate changes by however much
+    // its end moved; time already spent stays counted.
+    const changeInMs = (newEndMinutes - this._getBlockMinutes().endMinutes) * 60 * 1000;
+    if (changeInMs !== 0) {
+      // Set cooldown flag to prevent immediate click events. Without a change it
+      // was a click, which opens the task.
+      this._justFinishedResizing.set(true);
+      setTimeout(() => {
+        this._justFinishedResizing.set(false);
+      }, 200); // 200ms cooldown
     }
-
-    // Reset element height to let CSS handle it
-    this._resizeHeight.set('');
+    const newEstimate = Math.max(
+      SCHEDULE_MIN_RESIZE_MINUTES * 60 * 1000,
+      t.timeEstimate + changeInMs,
+    );
+    if (changeInMs !== 0 && newEstimate !== t.timeEstimate) {
+      this._store.dispatch(
+        TaskSharedActions.updateTask({
+          task: {
+            id: t.id,
+            changes: {
+              timeEstimate: newEstimate,
+            },
+          },
+        }),
+      );
+    }
   }
 
-  private _calculateTimeFromHeightDelta(heightDelta: number): number {
-    // Get the grid container to calculate row height
-    const gridContainer = this._elRef.nativeElement.closest(
-      '.grid-container',
-    ) as HTMLElement | null;
-    if (!gridContainer) return 0;
-
-    const gridHeight = gridContainer.getBoundingClientRect().height;
-    const rowHeight = gridHeight / (24 * FH); // Total rows = 24 hours * FH rows per hour
-    const rowsChanged = heightDelta / rowHeight;
-    const hoursChanged = rowsChanged / FH;
-
-    // Convert to milliseconds
-    return hoursChanged * 60 * 60 * 1000;
+  /**
+   * The block's start and end as minutes of the day, plus the end of the grid
+   * rows it is drawn on: mapScheduleDaysToScheduleEvents rounds its start and its
+   * end to 5 minutes, and draws it at least one row tall.
+   */
+  private _getBlockMinutes(): {
+    startMinutes: number;
+    endMinutes: number;
+    renderedEndMinutes: number;
+  } {
+    const evt = this.se();
+    const startMinutes = Math.round(evt.startHours * 60);
+    const startRow = Math.round(evt.startHours * FH);
+    const endRow = Math.round((evt.startHours + evt.timeLeftInHours) * FH);
+    const rowSpan = Math.max(1, endRow - startRow);
+    return {
+      startMinutes,
+      endMinutes: startMinutes + Math.round(evt.timeLeftInHours * 60),
+      renderedEndMinutes: ((startRow + rowSpan) * 60) / FH,
+    };
   }
 }
