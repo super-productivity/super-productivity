@@ -1,0 +1,40 @@
+<div
+  class="date-jump"
+  [class.compact]="compact()"
+>
+  <input
+    class="date-value"
+    type="text"
+    readonly
+    [matDatepicker]="picker"
+    [value]="startAt()"
+    [min]="minDate()"
+    [attr.aria-label]="T.F.PLANNER.JUMP_TO_DATE | translate"
+    (dateChange)="onDateSelected($event.value)"
+  />
+  @if (compact()) {
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="T.F.PLANNER.JUMP_TO_DATE | translate"
+      (click)="picker.open()"
+    >
+      <mat-icon>calendar_month</mat-icon>
+    </button>
+  } @else {
+    <button
+      mat-button
+      type="button"
+      [attr.aria-label]="T.F.PLANNER.JUMP_TO_DATE | translate"
+      (click)="picker.open()"
+    >
+      <mat-icon>calendar_month</mat-icon>
+      {{ T.F.PLANNER.JUMP_TO_DATE | translate }}
+    </button>
+  }
+  <mat-datepicker
+    #picker
+    startView="multi-year"
+    [startAt]="startAt()"
+  />
+</div>
