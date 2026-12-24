@@ -464,10 +464,8 @@ describe('Email Verification Page', () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.body).toContain('Verification failed');
-    // The thrown error's internals must not reach an unauthenticated caller.
-    expect(response.body).not.toContain('PrismaClientValidationError');
-    expect(response.body).not.toContain('internal-db.example');
+    // Nothing of the thrown error, and no claim that the link itself is bad.
+    expect(response.body).toBe('Verification failed. Please try again.');
   });
 
   it('should return 400 when token is missing', async () => {
