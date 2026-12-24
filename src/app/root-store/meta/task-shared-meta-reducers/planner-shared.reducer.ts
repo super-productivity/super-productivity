@@ -43,7 +43,7 @@ const handleTransferTask = (
   prevDay: string,
   targetTaskId?: string,
 ): RootState => {
-  // First, update the task's dueDay and clear dueWithTime (from task.reducer)
+  // First, update the task's dueDay and clear its time and reminder (from task.reducer)
   state = {
     ...state,
     [TASK_FEATURE_NAME]: taskAdapter.updateOne(
@@ -52,6 +52,7 @@ const handleTransferTask = (
         changes: {
           dueDay: newDay,
           dueWithTime: undefined,
+          remindAt: undefined,
         },
       },
       state[TASK_FEATURE_NAME],
