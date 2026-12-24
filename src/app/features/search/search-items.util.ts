@@ -1,6 +1,7 @@
+import { INBOX_PROJECT } from '../project/project.const';
 import { Project } from '../project/project.model';
 import { Tag } from '../tag/tag.model';
-import { Task } from '../tasks/task.model';
+import { DEFAULT_TASK, Task } from '../tasks/task.model';
 import { Note } from '../note/note.model';
 import { DEFAULT_TAG, TODAY_TAG } from '../tag/tag.const';
 import { resolveDisplayTagIds } from '../tasks/util/resolve-display-tag-ids.util';
@@ -8,6 +9,11 @@ import {
   getRestoreTaskPayload,
   RecentlyDeletedEntry,
 } from '../tasks/recently-deleted/recently-deleted.util';
+import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
+import { isRepeatCfgPaused } from '../task-repeat-cfg/is-repeat-cfg-paused.util';
+import { getNextCreatedOccurrence } from '../task-repeat-cfg/store/get-next-created-occurrence.util';
+import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
+import { getDbDateStr } from '../../util/get-db-date-str';
 import { Log } from '../../core/log';
 import { normalizeSearchText, stripMarkdownLineMarks } from './search-match.util';
 import { SearchItem } from './search.model';
@@ -163,6 +169,63 @@ export const mapDeletedEntriesToSearchItems = (
       deletedEntry,
     };
   });
+};
+
+const getNextCopyDay = (cfg: TaskRepeatCfg, todayStr: string): string | null => {
+  if (isRepeatCfgPaused(cfg, todayStr)) {
+    return null;
+  }
+  try {
+    const next = getNextCreatedOccurrence(cfg, dateStrToUtcDate(todayStr));
+    return next ? getDbDateStr(next) : null;
+  } catch (e) {
+    // One broken series must not empty the whole search.
+    Log.warn('Failed to compute next repeat occurrence', e);
+    return null;
+  }
+};
+
+/**
+ * Recurring tasks without an open copy, which search would otherwise only find
+ * as an old, finished one. With an open copy, that copy is the result.
+ */
+export const mapRepeatCfgsToSearchItems = (
+  repeatCfgs: TaskRepeatCfg[],
+  repeatCfgIdsWithOpenCopy: readonly string[],
+  todayStr: string,
+  getRepeatRule: (cfg: TaskRepeatCfg) => string,
+  projects: Project[],
+  tags: Tag[],
+  projectFolderMap: Map<string, string>,
+  tagFolderMap: Map<string, string>,
+): SearchItem[] => {
+  const openIds = new Set(repeatCfgIdsWithOpenCopy);
+  const shown = repeatCfgs.filter((cfg) => !openIds.has(cfg.id));
+  const items = mapTasksToSearchItems(
+    false,
+    shown.map(
+      (cfg): Task => ({
+        ...DEFAULT_TASK,
+        id: cfg.id,
+        title: cfg.title || '',
+        notes: cfg.notes,
+        // A series without a project or tag adds its copies to the Inbox.
+        projectId: cfg.projectId || (cfg.tagIds.length ? '' : INBOX_PROJECT.id),
+        tagIds: cfg.tagIds,
+        created: cfg.lastTaskCreation ?? 0,
+      }),
+    ),
+    projects,
+    tags,
+    projectFolderMap,
+    tagFolderMap,
+  );
+  return items.map((item, i) => ({
+    ...item,
+    dueDay: getNextCopyDay(shown[i], todayStr),
+    repeatCfg: shown[i],
+    repeatRule: getRepeatRule(shown[i]),
+  }));
 };
 
 export const mapNotesToSearchItems = (
