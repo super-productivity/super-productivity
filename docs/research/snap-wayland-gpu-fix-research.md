@@ -79,10 +79,7 @@ _(Cited elsewhere as §18.7 of the original report.)_
 
 The CLI-flag-vs-`appendSwitch` divergence is **strict initialization order**, not
 timing or env interaction. Traced against Electron and Chromium source at
-2026-04-21 (~85% confidence; the residual is whether a late parent-side
-`appendSwitch` still propagates to the GPU _child_ process, which was never
-verified from source and would explain the partial-success field reports — it
-does not change the conclusion):
+2026-04-21:
 
 1. Electron's C++ `ElectronBrowserMainParts::PreEarlyInitialization()` calls
    `SetOzonePlatformForLinuxIfNeeded(*base::CommandLine::ForCurrentProcess())`,
@@ -93,7 +90,10 @@ does not change the conclusion):
    ([ui/ozone/platform_selection.cc](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/ui/ozone/platform_selection.cc)).
 3. V8 loads `main.js` later, during `PostEarlyInitialization()`.
 4. `app.commandLine.appendSwitch('ozone-platform', 'x11')` then writes a value
-   **nobody reads again**.
+   that only the **child processes** read. Measured on 2026-12-24 with Electron
+   44.10.0: the window stays on Wayland, its content is drawn on X11
+   (`XGetWindowAttributes failed for window 1`), and it never appears, not even
+   after `show()`.
 
 So no Electron main-process JS can affect Ozone platform selection. Injecting
 argv from outside the binary is structurally the only fix.
@@ -108,25 +108,22 @@ Rejected alternatives:
   but `IdleTimeHandler` reads `XDG_SESSION_TYPE` to pick an idle-detection
   method, so this would silently break GNOME Wayland idle detection.
 
-### Why the programmatic guards in `start-app.ts` stay
+### Why nothing in `start-app.ts` sets the platform
 
-Two blocks in `start-app.ts` also append `--ozone-platform=x11`, and both are
-still load-bearing:
+On X11 an appended `--ozone-platform=x11` changes nothing. Where Electron runs on
+Wayland it splits the app as described above, and the window never appears. The
+app has appended it four times:
 
-- The **proactive Snap block** widens to X11 whenever `$SNAP` is set and the
-  session is Wayland _or_ `gnome-platform` is empty. The missing-`gnome-platform`
-  leg has no wrapper equivalent — the wrapper only checks the session — so this
-  covers a case argv injection does not.
-- The **reactive GPU startup guard** (the crash-marker path from PR #7273) stacks
-  the flag with `--disable-gpu` and `--disable-software-rasterizer`. Flatpak and
-  other non-Snap Wayland hosts get no wrapper at all, so there this is the only
-  thing setting it.
+| Releases           | When                                                                | Reports      |
+| ------------------ | ------------------------------------------------------------------- | ------------ |
+| v13.1.1 to v15.1.x | every Wayland session; Electron ran on X11 there unless told not to | #4791        |
+| v16.5.0            | every Linux start                                                   | #5663, #5710 |
+| v18.2.0 to v20.4.0 | `$SNAP` is set, also when inherited from another Snap               | #7265, #7270 |
+| v18.2.5 to v20.4.0 | `SP_DISABLE_GPU=1`, Flatpak recovery after a failed launch          | #7265        |
 
-On Snap+Wayland the wrapper makes both redundant, which is harmless: duplicate
-`--ozone-platform` resolves last-wins. Note that last-wins is **empirical, not
-documented** — it held in every Chromium version tested in 2026-04, but it is not
-a contract. **Re-verify after an Electron major bump.** Removing the two guards
-would regress the cases above regardless.
+Since v18.2.6 the wrapper hides the third case in our own Snap. The GPU startup
+guard now sets only `--disable-gpu` and `--disable-software-rasterizer`: the
+window stays on Wayland and is rendered in software.
 
 ## Known gap: nothing verifies the wrapper is in the build
 
