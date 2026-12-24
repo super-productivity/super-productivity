@@ -34,6 +34,7 @@ const shortSyntax = (
   mode?: ShortSyntaxArgs[5],
   isParseRepeat?: ShortSyntaxArgs[6],
   dateLocale?: ShortSyntaxArgs[7],
+  isTaskCreation?: ShortSyntaxArgs[9],
 ): ReturnType<typeof shortSyntaxForDay> =>
   shortSyntaxForDay(
     task,
@@ -45,6 +46,7 @@ const shortSyntax = (
     isParseRepeat,
     dateLocale,
     getDbDateStr(),
+    isTaskCreation,
   );
 
 const TASK: TaskCopy = {
@@ -2900,6 +2902,51 @@ describe('parseTimeSpentChanges', () => {
     const result = parseTimeSpentChanges({ title: 'Task 15m/' }, DAY);
     expect(result.timeSpentOnDay?.[DAY]).toBe(15 * 60 * 1000);
     expect(result.title).toBe('Task');
+  });
+});
+
+describe('shortSyntax completion marker', () => {
+  const parse = (
+    title: string,
+    isTaskCreation = false,
+  ): ReturnType<typeof shortSyntaxForDay> =>
+    shortSyntax(
+      { ...TASK, title },
+      CONFIG,
+      [],
+      [],
+      undefined,
+      'combine',
+      true,
+      DEFAULT_DATE_INPUT_LOCALE,
+      isTaskCreation,
+    );
+
+  it('marks a task done and removes the marker when creating it', async () => {
+    const title = 'Call mom 45m/90m ^d';
+    const result = await parse(title, true);
+
+    expect(result?.taskChanges.title).toBe('Call mom');
+    expect(result?.taskChanges.isDone).toBe(true);
+    expect(result?.parsedRanges).toContain(
+      jasmine.objectContaining({ type: 'done', start: title.indexOf('^d') }),
+    );
+  });
+
+  it('leaves the marker in an existing task title', async () => {
+    expect(await parse('Task ^d')).toBeUndefined();
+  });
+
+  it('requires a standalone lowercase marker', async () => {
+    for (const title of ['Task^d', 'Task ^done', 'Task ^D']) {
+      expect(await parse(title, true)).toBeUndefined();
+    }
+  });
+
+  it('returns an empty cleaned title for a marker-only draft', async () => {
+    const result = await parse('^d', true);
+    expect(result?.taskChanges.title).toBe('');
+    expect(result?.taskChanges.isDone).toBe(true);
   });
 });
 

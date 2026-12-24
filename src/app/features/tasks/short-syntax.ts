@@ -37,6 +37,7 @@ export type ShortSyntaxTokenType =
   | 'priority'
   | 'tag'
   | 'project'
+  | 'done'
   | 'url';
 
 // A span of the *raw* input consumed by a parse stage, e.g. '@every friday',
@@ -397,6 +398,7 @@ const parseNthWeekdaySyntax = (
 // token: in Todoist it means "no priority", which is what a new task already
 // has, and on a title edit it would silently clear a priority the user set.
 export const SHORT_SYNTAX_PRIORITY_REG_EX = /(?:^|\s)p([1-3])(?=\s|$)/;
+const SHORT_SYNTAX_DONE_REG_EX = /(?:^|\s)\^d(?=\s|$)/g;
 /* eslint-disable @typescript-eslint/naming-convention */
 const PRIORITY_FOR_TOKEN_NR: Record<string, TaskPriority> = { 1: 3, 2: 2, 3: 1 };
 /* eslint-enable @typescript-eslint/naming-convention */
@@ -425,6 +427,7 @@ const SHORT_SYNTAX_MARKDOWN_LINK_REG_EX =
 // so the interface is deliberately not exported.
 interface ShortSyntaxMarkers {
   hasDeadlineTime?: boolean;
+  isDone?: boolean;
   /**
    * The typed wall-clock time as HH:mm. dueWithTime alone cannot carry it when
    * the resolved day is a DST spring-forward day on which that time does not
@@ -458,6 +461,9 @@ export const shortSyntax = async (
   // The day typed time spent ("30m/1h") is booked on: DateService.todayStr(), as
   // for tracked time. Required, so that no caller falls back to the calendar day.
   todayStr: string,
+  // Completion syntax only applies to tasks created in the Add Task Bar, not
+  // titles changed on existing tasks.
+  isTaskCreation: boolean = false,
 ): Promise<
   | {
       taskChanges: Partial<Task> & ShortSyntaxMarkers;
@@ -491,6 +497,15 @@ export const shortSyntax = async (
   const pushRanges = (type: ShortSyntaxTokenType, ranges: TextRange[]): void => {
     ranges.forEach((r) => parsedRanges.push({ type, ...r }));
   };
+
+  if (isTaskCreation) {
+    const doneRanges = parseDoneTracked(tracked);
+    if (doneRanges.length) {
+      taskChanges = { ...taskChanges, isDone: true };
+      pushRanges('done', doneRanges);
+      isTitleChanged = true;
+    }
+  }
 
   // First, so the due stage never sees the token: "@someday p1" would
   // otherwise hand its "1" to the numeric-hour fallback. Not for issue tasks:
@@ -1500,6 +1515,23 @@ const parsePriorityTracked = (
     priority = PRIORITY_FOR_TOKEN_NR[m[1]];
   }
   return priority ? { priority, ranges } : null;
+};
+
+const parseDoneTracked = (tracked: TrackedTitle): TextRange[] => {
+  const ranges: TextRange[] = [];
+  let match: RegExpExecArray | null;
+  SHORT_SYNTAX_DONE_REG_EX.lastIndex = 0;
+  while ((match = SHORT_SYNTAX_DONE_REG_EX.exec(tracked.text))) {
+    const start = match.index + match[0].length - 2;
+    const end = start + 2;
+    ranges.push(...tracked.rawRanges(start, end));
+    const hasSpaceAfter = /\s/.test(tracked.text.charAt(end));
+    tracked.remove(start, hasSpaceAfter ? end + 1 : end);
+    tracked.trim();
+    // The title changed, so find any next marker from its new beginning.
+    SHORT_SYNTAX_DONE_REG_EX.lastIndex = 0;
+  }
+  return ranges;
 };
 
 const parseTimeSpentTracked = (
