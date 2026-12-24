@@ -146,7 +146,7 @@ export class NestedTaskService {
         return view.moveRow(id, direction) ? 'LEFT_SECTION' : 'MOVED';
       }
       const moveInList = isUp ? this._taskService.moveUp : this._taskService.moveDown;
-      moveInList.call(this._taskService, id, undefined, where.isBacklog);
+      moveInList.call(this._taskService, id, undefined, where.isBacklog, row);
     } else {
       this._store.dispatch(
         moveSubTask({
