@@ -12,6 +12,6 @@ Helps you to <b>establish healthy habits</b>. A break timer reminds you when it'
 
 Stuck and procrastinating? No problem! Super Productivity's <b>anti procrastination</b> feature helps you to reconsider your options and a <b>pomodoro timer</b> is also always at hand.
 
-Super Productivity <b>does NOT actively collect any data</b> and there are no user accounts or registration. It's <b>free</b> and <b>open-source</b> and always will be. <b>NOTE:</b> There will however be data loaded from app.super-productivity.com on app start and if you use one of the third party providers, you will have to comply with their privacy policy.
+Super Productivity <b>does NOT actively collect any data</b> and no account or registration is required. It works offline. It's <b>free</b> and <b>open-source</b> and always will be. <b>NOTE:</b> If you use one of the third party providers, you will have to comply with their privacy policy.
 
 <a href="https://super-productivity.com/private-policy/">Privacy Policy</a>

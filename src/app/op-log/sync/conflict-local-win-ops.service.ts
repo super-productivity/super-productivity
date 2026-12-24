@@ -467,8 +467,8 @@ export class ConflictLocalWinOpsService {
    * unrelated placement that reached the server before this compensation.
    *
    * Each transfer must be a pure ordering restore — its replay force-writes
-   * `dueDay` and clears `dueWithTime` — so a placement whose day disagrees
-   * with the winning snapshot is skipped rather than re-imposed.
+   * `dueDay` and clears `dueWithTime` and `remindAt` — so a placement whose day
+   * disagrees with the winning snapshot is skipped rather than re-imposed.
    *
    * `Transfer Task` is an existing wire action understood by released clients,
    * so this needs neither a schema bump nor a new payload contract.
@@ -530,8 +530,8 @@ export class ConflictLocalWinOpsService {
           const task = extractActionPayload(winner.localWinOp.payload);
           if (typeof today !== 'string' || task['id'] !== taskId) return [];
           // Ordering-only restore: the transfer replay force-writes dueDay and
-          // clears dueWithTime, so a stale planner.days entry that disagrees
-          // with the winning snapshot (e.g. left by an earlier LWW snapshot
+          // clears dueWithTime and remindAt, so a stale planner.days entry that
+          // disagrees with the winning snapshot (e.g. left by an earlier LWW snapshot
           // that moved scheduling without touching planner state) must not be
           // re-imposed — it would revert the winner's schedule on every
           // client. Skip it; that winner keeps the pre-existing bounded gap.
