@@ -154,8 +154,17 @@ export const createPluginSyncAdapter = (
       await definition.updateIssue(issueId, pluginChanges, cfg.pluginConfig, http);
     },
 
-    extractSyncValues: (issue: Record<string, unknown>): Record<string, unknown> =>
-      extractPluginSyncValues(definition, issue as PluginIssue),
+    extractSyncValues: (
+      issue: Record<string, unknown>,
+      cfg?: IssueProviderPluginType,
+    ): Record<string, unknown> =>
+      extractPluginSyncValues(
+        definition,
+        issue as PluginIssue,
+        cfg
+          ? ((cfg.pluginConfig?.['twoWaySync'] as Record<string, string>) ?? {})
+          : undefined,
+      ),
 
     createIssue: async (
       title: string,

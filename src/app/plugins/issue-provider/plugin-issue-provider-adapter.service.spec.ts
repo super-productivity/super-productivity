@@ -2609,4 +2609,217 @@ describe('PluginIssueProviderAdapterService', () => {
       ]);
     });
   });
+
+  describe('tagIds opt-in backfill (#12205)', () => {
+    const createTagProvider = (
+      issue: PluginIssue,
+      defaultDirection: 'off' | 'pullOnly' | 'both' = 'off',
+    ): RegisteredPluginIssueProvider =>
+      createMockProvider({
+        getById: jasmine.createSpy('getById').and.resolveTo(issue),
+        fieldMappings: [
+          {
+            taskField: 'title',
+            issueField: 'title',
+            defaultDirection: 'pullOnly',
+            toIssueValue: (v: unknown) => v,
+            toTaskValue: (v: unknown) => v,
+          },
+          {
+            taskField: 'tagIds',
+            issueField: 'labels',
+            defaultDirection,
+            toIssueValue: (v: unknown) => v,
+            toTaskValue: (v: unknown) => v,
+          },
+        ],
+        extractSyncValues: undefined,
+      });
+
+    const cfgWithTagSync = (
+      tagDir?: 'off' | 'pullOnly' | 'pushOnly' | 'both',
+      isAutoCreateTags = true,
+    ): IssueProviderPluginType =>
+      ({
+        ...mockPluginCfg,
+        pluginConfig: {
+          ...mockPluginConfig,
+          isAutoCreateTags,
+          twoWaySync: tagDir ? { tagIds: tagDir } : {},
+        },
+      }) as IssueProviderPluginType;
+
+    it('does not seed labels baseline on import when tagIds direction is off', () => {
+      const issue = {
+        id: 'ISS-11',
+        title: 'Issue without pulled tags',
+        labels: ['bug'],
+        lastUpdated: 1000,
+      } as PluginSearchResult;
+      registrySpy.getProvider.and.returnValue(createTagProvider(issue, 'off'));
+
+      const result = service.getAddTaskDataForCfg(issue, cfgWithTagSync());
+
+      expect(result.tagIds).toBeUndefined();
+      expect(result.issueLastSyncedValues).toEqual({
+        title: 'Issue without pulled tags',
+      });
+    });
+
+    it('does not seed labels baseline on refresh while tagIds direction is off', async () => {
+      const issue: PluginIssue = {
+        id: 'ISS-11',
+        title: 'Updated title',
+        labels: ['bug'],
+        lastUpdated: 2000,
+      };
+      registrySpy.getProvider.and.returnValue(createTagProvider(issue, 'off'));
+      storeSpy.select.and.returnValue(of(cfgWithTagSync('off')));
+
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-11',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        tagIds: ['manual-tag'],
+        issueLastSyncedValues: { title: 'Original title' },
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(result).not.toBeNull();
+      expect(result!.taskChanges.title).toBe('Updated title');
+      expect(result!.taskChanges.tagIds).toBeUndefined();
+      expect(result!.taskChanges.issueLastSyncedValues).toEqual({
+        title: 'Updated title',
+      });
+    });
+
+    it('backfills labels when switched to pullOnly even without an upstream lastUpdated bump', async () => {
+      const issue: PluginIssue = {
+        id: 'ISS-11',
+        title: 'Unchanged title',
+        labels: ['bug', 'frontend'],
+        lastUpdated: 1000,
+      };
+      registrySpy.getProvider.and.returnValue(createTagProvider(issue, 'off'));
+      storeSpy.select.and.returnValue(of(cfgWithTagSync('pullOnly', true)));
+      tagServiceSpy.tagsNoMyDayAndNoList.and.returnValue([
+        { id: 'tag-bug', title: 'bug' } as any,
+      ]);
+      tagServiceSpy.addTag.and.returnValue('tag-frontend');
+
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-11',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        tagIds: ['manual-tag'],
+        issueLastSyncedValues: { title: 'Unchanged title' },
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(result).not.toBeNull();
+      expect(result!.taskChanges.issueWasUpdated).toBeUndefined();
+      expect(result!.taskChanges.tagIds).toEqual([
+        'manual-tag',
+        'tag-bug',
+        'tag-frontend',
+      ]);
+      expect(result!.taskChanges.issueLastSyncedValues).toEqual({
+        title: 'Unchanged title',
+        labels: ['bug', 'frontend'],
+      });
+
+      // Subsequent refresh with the baseline seeded is a no-op
+      const second = await service.getFreshDataForIssueTask({
+        ...task,
+        ...result!.taskChanges,
+      } as Task);
+      expect(second).toBeNull();
+    });
+
+    it('preserves existing local tags when backfilling with empty or unmatched labels', async () => {
+      const issueWithUnmatched: PluginIssue = {
+        id: 'ISS-12',
+        title: 'Issue',
+        labels: ['unknown-label'],
+        lastUpdated: 1000,
+      };
+      registrySpy.getProvider.and.returnValue(
+        createTagProvider(issueWithUnmatched, 'off'),
+      );
+      storeSpy.select.and.returnValue(of(cfgWithTagSync('both', false)));
+      tagServiceSpy.tagsNoMyDayAndNoList.and.returnValue([]);
+
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-12',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        tagIds: ['manual-tag'],
+        issueLastSyncedValues: { title: 'Issue' },
+      } as unknown as Task;
+
+      const unmatchedResult = await service.getFreshDataForIssueTask(task);
+      expect(unmatchedResult).not.toBeNull();
+      expect(unmatchedResult!.taskChanges.tagIds).toBeUndefined();
+      expect(unmatchedResult!.taskChanges.issueLastSyncedValues).toEqual({
+        title: 'Issue',
+        labels: ['unknown-label'],
+      });
+
+      const issueEmpty: PluginIssue = {
+        id: 'ISS-13',
+        title: 'Issue',
+        labels: [],
+        lastUpdated: 1000,
+      };
+      registrySpy.getProvider.and.returnValue(createTagProvider(issueEmpty, 'off'));
+
+      const emptyResult = await service.getFreshDataForIssueTask({
+        ...task,
+        issueId: 'ISS-13',
+      } as Task);
+      expect(emptyResult).not.toBeNull();
+      expect(emptyResult!.taskChanges.tagIds).toBeUndefined();
+      expect(emptyResult!.taskChanges.issueLastSyncedValues).toEqual({
+        title: 'Issue',
+        labels: [],
+      });
+    });
+
+    it('replaces tags when remote labels later change after the baseline is seeded', async () => {
+      const issue: PluginIssue = {
+        id: 'ISS-11',
+        title: 'Issue',
+        labels: ['feature'],
+        lastUpdated: 2000,
+      };
+      registrySpy.getProvider.and.returnValue(createTagProvider(issue, 'off'));
+      storeSpy.select.and.returnValue(of(cfgWithTagSync('pullOnly', true)));
+      tagServiceSpy.tagsNoMyDayAndNoList.and.returnValue([
+        { id: 'tag-feature', title: 'feature' } as any,
+      ]);
+
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-11',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        tagIds: ['manual-tag', 'tag-bug'],
+        issueLastSyncedValues: { title: 'Issue', labels: ['bug'] },
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(result).not.toBeNull();
+      expect(result!.taskChanges.tagIds).toEqual(['tag-feature']);
+      expect(result!.taskChanges.issueLastSyncedValues).toEqual({
+        title: 'Issue',
+        labels: ['feature'],
+      });
+    });
+  });
 });

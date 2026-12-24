@@ -636,7 +636,10 @@ export class IssueTwoWaySyncEffects {
                               try {
                                 const titlePrefix =
                                   issueNumber != null ? `#${issueNumber} ` : '';
-                                const syncValues = adapter.extractSyncValues(issueData);
+                                const syncValues = adapter.extractSyncValues(
+                                  issueData,
+                                  cfg,
+                                );
                                 const localTitle =
                                   currentTask.title !== task.title
                                     ? currentTask.title
@@ -1116,10 +1119,27 @@ export class IssueTwoWaySyncEffects {
         // it is a date the user just edited: an older baseline has no dates.
         const isIssueAsLastSeen =
           adapter.getIssueLastUpdated?.(freshIssue) === syncState.issueLastUpdated;
+        // A pushOnly tagIds mapping intentionally omits its pull baseline, so
+        // let a tag edit on an unchanged remote item use the current remote labels.
+        const pushOnlyTagFields = new Set(
+          fieldMappings
+            .filter(
+              (m) =>
+                m.taskField === 'tagIds' &&
+                (issueSyncConfig[m.taskField] ?? m.defaultDirection) === 'pushOnly',
+            )
+            .map((m) => m.issueField),
+        );
         const seenValues = !isIssueAsLastSeen
           ? {}
           : syncState.issueLastSyncedValues
-            ? pickBy(freshValues, (key) => key in edits)
+            ? pickBy(
+                freshValues,
+                (key) =>
+                  key in edits ||
+                  (pushOnlyTagFields.has(key) &&
+                    !(key in syncState.issueLastSyncedValues!)),
+              )
             : freshValues;
 
         const decisions = computePushDecisions(
@@ -1190,12 +1210,22 @@ export class IssueTwoWaySyncEffects {
         // A field the issue reports but the baseline lacks was never compared;
         // a stale marker lets the next poll seed the full baseline and pull it.
         // An undefined value (e.g. CalDAV `note`) has nothing to pull, and JSON
-        // sync drops such keys from the baseline anyway.
-        const hasUnseededField = fieldMappings.some(
-          (m) =>
-            freshValues[m.issueField] !== undefined &&
-            !(m.issueField in lastSyncedValues),
-        );
+        // sync drops such keys from the baseline anyway. A non-pulling tagIds
+        // mapping omits its baseline intentionally so it backfills when switched
+        // to Pull (#12205), so it must not keep the marker stale.
+        const hasUnseededField = fieldMappings.some((m) => {
+          if (
+            freshValues[m.issueField] === undefined ||
+            m.issueField in lastSyncedValues
+          ) {
+            return false;
+          }
+          if (m.taskField === 'tagIds') {
+            const dir = issueSyncConfig[m.taskField] ?? m.defaultDirection;
+            return dir === 'pullOnly' || dir === 'both';
+          }
+          return true;
+        });
         const keepIssueLastUpdatedStale =
           hasProviderOwnedSkip || hasUnpulledRemoteChange || hasUnseededField;
 
