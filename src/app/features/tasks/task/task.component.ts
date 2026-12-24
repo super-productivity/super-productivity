@@ -952,14 +952,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   moveTaskUp(): void {
     if (this._moveViewRow('up') || this._moveInFamily('up')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveUp(id, parentId, isBacklog),
+      this._taskService.moveUp(id, parentId, isBacklog, this._elementRef.nativeElement),
     );
   }
 
   moveTaskDown(): void {
     if (this._moveViewRow('down') || this._moveInFamily('down')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveDown(id, parentId, isBacklog),
+      this._taskService.moveDown(id, parentId, isBacklog, this._elementRef.nativeElement),
     );
   }
 
@@ -1225,6 +1225,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     this._matDialog
       .open(DialogTimeEstimateComponent, {
         data: { task: this.task() },
+        delayFocusTrap: false,
       })
       .afterClosed()
       .subscribe(() => this.focusSelf());

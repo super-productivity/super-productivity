@@ -65,6 +65,7 @@ describe('SearchPanelComponent', () => {
   let allTasks$: BehaviorSubject<Task[]>;
   let archivedTasks: Task[];
   let projectList$: BehaviorSubject<Project[]>;
+  let archivedProjects$: BehaviorSubject<Project[]>;
   let tags$: BehaviorSubject<Tag[]>;
   let notes$: BehaviorSubject<Note[]>;
   let projectFolderMap: WritableSignal<Map<string, string>>;
@@ -82,6 +83,7 @@ describe('SearchPanelComponent', () => {
     allTasks$ = new BehaviorSubject<Task[]>([]);
     archivedTasks = [];
     projectList$ = new BehaviorSubject<Project[]>([createProject()]);
+    archivedProjects$ = new BehaviorSubject<Project[]>([]);
     tags$ = new BehaviorSubject<Tag[]>([createTag()]);
     notes$ = new BehaviorSubject<Note[]>([]);
     projectFolderMap = signal(new Map());
@@ -140,7 +142,10 @@ describe('SearchPanelComponent', () => {
         { provide: TaskArchiveOrchestratorService, useValue: archive },
         { provide: RecentlyDeletedService, useValue: recentlyDeleted },
         { provide: NoteService, useValue: { notes$ } },
-        { provide: ProjectService, useValue: { list$: projectList$ } },
+        {
+          provide: ProjectService,
+          useValue: { list$: projectList$, archived$: archivedProjects$ },
+        },
         { provide: TagService, useValue: { tags$ } },
         {
           provide: MenuTreeService,
@@ -259,6 +264,33 @@ describe('SearchPanelComponent', () => {
       jasmine.objectContaining({ data: { repeatCfg } }),
     );
     expect(navigateToTask.navigate).not.toHaveBeenCalled();
+  }));
+
+  it('names the archived project of a found task and note, but does not list it', fakeAsync(() => {
+    archivedProjects$.next([
+      createProject({ id: 'old', title: 'Old trip', isArchived: true }),
+    ]);
+    allTasks$.next([createTask({ id: 'open', title: 'Trip map', projectId: 'old' })]);
+    notes$.next([{ id: 'note', content: 'Trip costs', projectId: 'old' } as Note]);
+    archivedTasks = [
+      createTask({ id: 'done', title: 'Trip hotel', projectId: 'old', isDone: true }),
+    ];
+    create();
+    type('trip');
+    // Past the two open results, on the divider: shows done work.
+    component.onKeydown(key('ArrowDown'));
+    component.onKeydown(key('ArrowDown'));
+    component.onKeydown(key('Enter'));
+    tick();
+
+    const breadcrumbs = Object.fromEntries(
+      itemRows().map((row) => [row.item.id, row.breadcrumb]),
+    );
+    expect(breadcrumbs).toEqual({
+      open: 'Old trip',
+      note: 'Old trip',
+      done: 'Old trip',
+    });
   }));
 
   describe('done and archived work', () => {

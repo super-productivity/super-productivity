@@ -540,6 +540,9 @@ export const TaskSharedActions = createActionGroup({
       } satisfies PersistentActionMeta,
     }),
 
+    // Replay only, do not dispatch or remove: a drag in the Planner now writes
+    // moveTaskInTodayList, but stored op logs hold this op and released clients
+    // still send it.
     moveTaskInTodayTagList: (taskProps: { toTaskId: string; fromTaskId: string }) => ({
       ...taskProps,
       meta: {

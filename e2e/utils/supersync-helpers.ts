@@ -661,7 +661,10 @@ const escapeForSelector = (text: string): string => {
  * @param taskName - The task name to search for
  * @returns Locator for the task element
  */
-export const getTaskElement = (client: SimulatedE2EClient, taskName: string): Locator => {
+export const getTaskElement = (
+  client: Pick<SimulatedE2EClient, 'page'>,
+  taskName: string,
+): Locator => {
   const escapedName = escapeForSelector(taskName);
   return client.page.locator(`task:has-text("${escapedName}")`);
 };
@@ -818,7 +821,7 @@ export const expandTask = async (
  * @param taskName - The task name to delete
  */
 export const deleteTask = async (
-  client: SimulatedE2EClient,
+  client: Pick<SimulatedE2EClient, 'page'>,
   taskName: string,
 ): Promise<void> => {
   const task = getTaskElement(client, taskName);

@@ -574,6 +574,103 @@ describe('buildTimeAwareResolutionBatches: readable fields of nonconflicting ops
   });
 });
 
+describe('buildTimeAwareResolutionBatches: a delete that lost to a newer edit (#10861)', () => {
+  const op = (id: string, extra: Partial<Operation>): Operation => ({
+    id,
+    actionType: '[TASK] LWW Update' as ActionType,
+    opType: OpType.Update,
+    entityType: 'TASK',
+    entityId: 'parent',
+    payload: {},
+    clientId: 'A',
+    vectorClock: { A: 1 },
+    timestamp: 1000,
+    schemaVersion: 1,
+    ...extra,
+  });
+  const recreation = (id: string, entityId: string, marker = {}): Operation =>
+    op(id, {
+      entityId,
+      payload: {
+        actionPayload: { id: entityId },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+        recreatesEntityAfterDelete: true,
+        ...marker,
+      },
+    });
+  const deleteWin = (
+    entityIds: string[],
+    payload: Operation['payload'] = { task: { id: entityIds[0] } },
+  ): Operation =>
+    op('delete', {
+      opType: OpType.Delete,
+      entityId: entityIds[0],
+      entityIds,
+      payload,
+    });
+  const build = async (
+    localDelete: Operation,
+    otherWinner = recreation('other-back', 'other'),
+  ): Promise<string[]> => {
+    const { batches } = await buildTimeAwareResolutionBatches({
+      unappliedRemoteLosers: [],
+      // A parent task comes back before the rows of its subtasks.
+      compensatedRemoteOps: [recreation('parent-back', 'parent')],
+      newLocalWinOps: [localDelete, recreation('subtask-row', 'subtask')],
+      remoteWinsOps: [otherWinner],
+      localMultiReconciliationOps: [],
+      nonConflictingOps: [],
+      getTask: async () => undefined,
+    });
+    return batches.flatMap((batch) => batch.ops.map(({ id }) => id));
+  };
+
+  it('leaves it out when all its entities come back', async () => {
+    const back = ['parent-back', 'subtask-row', 'other-back'];
+
+    expect(await build(deleteWin(['parent']))).toEqual(back);
+    expect(await build(deleteWin(['other']))).toEqual(back);
+    expect(await build(deleteWin(['parent', 'other']))).toEqual(back);
+  });
+
+  it('brings the entity back before the incoming ops that need it', async () => {
+    const { batches, precedingOps } = await buildTimeAwareResolutionBatches({
+      unappliedRemoteLosers: [],
+      compensatedRemoteOps: [],
+      newLocalWinOps: [deleteWin(['parent'])],
+      remoteWinsOps: [
+        { ...recreation('parent-back', 'parent'), clientId: 'B', vectorClock: { B: 2 } },
+      ],
+      localMultiReconciliationOps: [],
+      nonConflictingOps: [
+        op('plan-day', { clientId: 'B', vectorClock: { B: 1 }, payload: {} }),
+      ],
+      getTask: async () => undefined,
+    });
+
+    expect(batches.flatMap((batch) => batch.ops.map(({ id }) => id))).toEqual([
+      'parent-back',
+    ]);
+    // Stored and applied after the batch.
+    expect(precedingOps).toEqual([]);
+  });
+
+  it('keeps it while one of its entities stays deleted', async () => {
+    expect(await build(deleteWin(['gone']))).toContain('delete');
+    expect(await build(deleteWin(['parent', 'gone']))).toContain('delete');
+    // This winner does not bring its entity back.
+    const update = recreation('other-update', 'other', {
+      recreatesEntityAfterDelete: undefined,
+    });
+    expect(await build(deleteWin(['other']), update)).toContain('delete');
+  });
+
+  it('keeps it when it carries only the id, so just a stub would come back', async () => {
+    expect(await build(deleteWin(['other'], { id: 'other' }))).toContain('delete');
+  });
+});
+
 describe('buildTimeAwareResolutionBatches: field-patch re-sends (#10422)', () => {
   const taskOp = (
     id: string,

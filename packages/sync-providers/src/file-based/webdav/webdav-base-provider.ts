@@ -187,6 +187,11 @@ export abstract class WebdavBaseProvider<
     await this._api.remove(filePath);
   }
 
+  async assertStorageAnswers(): Promise<void> {
+    const { filePath: folderPath } = await this._getConfigAndPath('');
+    await this._api.assertServerAnswers(folderPath);
+  }
+
   /**
    * URL and Authorization header value that download `targetPath`, so the
    * Android background reminder worker reads the same file this provider
