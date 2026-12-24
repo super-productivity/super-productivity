@@ -57,6 +57,7 @@ import { getNextRepeatOccurrence } from './get-next-repeat-occurrence.util';
 import { clampPastTimedOccurrence } from './clamp-past-timed-occurrence.util';
 import { SCHEDULE_AFFECTING_FIELDS } from './schedule-affecting-fields.const';
 import { getRepeatDeadlineDay } from './get-repeat-deadline-day.util';
+import { TODAY_TAG } from '../../tag/tag.const';
 
 const SUBTASK_TEMPLATE_ACTIONS = [
   addSubTask,
@@ -951,10 +952,14 @@ export class TaskRepeatCfgEffects {
     for (let i = 0; i < aArr.length; i++) {
       const ai = aArr[i];
       const bi = b[i];
+      const aiTagIds = ai.tagIds ?? [];
+      const biTagIds = bi.tagIds ?? [];
       if (
         ai.title !== bi.title ||
         (ai.notes || '') !== (bi.notes || '') ||
-        (ai.timeEstimate || 0) !== (bi.timeEstimate || 0)
+        (ai.timeEstimate || 0) !== (bi.timeEstimate || 0) ||
+        aiTagIds.length !== biTagIds.length ||
+        aiTagIds.some((tagId, index) => tagId !== biTagIds[index])
       ) {
         return false;
       }
@@ -1001,11 +1006,15 @@ export class TaskRepeatCfgEffects {
   private _toSubTaskTemplates(
     subs: Task[],
   ): NonNullable<TaskRepeatCfgCopy['subTaskTemplates']> {
-    return subs.map((st) => ({
-      title: st.title,
-      notes: st.notes,
-      timeEstimate: st.timeEstimate,
-    }));
+    return subs.map((st) => {
+      const tagIds = (st.tagIds ?? []).filter((tagId) => tagId !== TODAY_TAG.id);
+      return {
+        title: st.title,
+        notes: st.notes,
+        timeEstimate: st.timeEstimate,
+        ...(tagIds.length ? { tagIds } : {}),
+      };
+    });
   }
 
   private _isLatestInstance(task: Task, cfg: TaskRepeatCfgCopy): boolean {

@@ -202,6 +202,21 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       ]);
     });
 
+    it('should preserve subtask tags in templates', () => {
+      const templates = (effects as any)._toSubTaskTemplates([
+        { ...mockSubTask1, tagIds: ['bonus'] },
+      ]);
+
+      expect(templates).toEqual([
+        {
+          title: 'SubTask 1',
+          notes: 'Notes 1',
+          timeEstimate: 3600000,
+          tagIds: ['bonus'],
+        },
+      ]);
+    });
+
     it('should correctly compare template arrays for equality', () => {
       const templates1 = [
         { title: 'Task 1', notes: 'Notes 1', timeEstimate: 3600000 },
@@ -222,6 +237,18 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       expect((effects as any)._templatesEqual(templates1, templates3)).toBe(false);
       expect((effects as any)._templatesEqual(undefined, [])).toBe(true);
       expect((effects as any)._templatesEqual([], templates1)).toBe(false);
+      expect(
+        (effects as any)._templatesEqual(
+          [{ title: 'Task 1' }],
+          [{ title: 'Task 1', tagIds: [] }],
+        ),
+      ).toBe(true);
+      expect(
+        (effects as any)._templatesEqual(
+          [{ title: 'Task 1', tagIds: ['bonus'] }],
+          [{ title: 'Task 1', tagIds: ['important'] }],
+        ),
+      ).toBe(false);
     });
 
     it('should handle missing notes and timeEstimate in template comparison', () => {

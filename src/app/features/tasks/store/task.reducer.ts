@@ -55,6 +55,7 @@ import { TaskLog } from '../../../core/log';
 import { devError } from '../../../util/dev-error';
 import { moveValidIdsToFront } from '../util/move-valid-ids-to-front';
 import { applyClearedFields } from '../../../util/cleared-update-fields';
+import { TODAY_TAG } from '../../tag/tag.const';
 
 export { taskAdapter };
 
@@ -509,7 +510,7 @@ export const taskReducer = createReducer<TaskState>(
     );
   }),
 
-  on(addSubTask, (state, { task, parentId, isIgnoreParentTimes }) => {
+  on(addSubTask, (state, { task, parentId, isIgnoreParentTimes, isPreserveTagIds }) => {
     const parentTask = state.entities[parentId];
     if (!parentTask) {
       devError(`Parent task ${parentId} not found when trying to add sub task`);
@@ -536,8 +537,10 @@ export const taskReducer = createReducer<TaskState>(
           ? { timeEstimate: parentTask.timeEstimate }
           : {}),
         parentId,
-        // should always be empty
-        tagIds: [],
+        // Subtasks normally start without tags; repeat templates may preserve them.
+        tagIds: isPreserveTagIds
+          ? (task.tagIds ?? []).filter((tagId) => tagId !== TODAY_TAG.id)
+          : [],
         // should always be the one of the parent
         projectId: parentTask.projectId,
       },
