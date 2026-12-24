@@ -63,6 +63,11 @@
   &.is-readonly {
     cursor: inherit;
   }
+
+  // A click opens the task instead of editing: no text cursor
+  &.no-edit-on-click:not(.is-editing) {
+    cursor: pointer;
+  }
 }
 
 .wrapper {

@@ -13,6 +13,13 @@ export const TASKS_SETTINGS_FORM_CFG: ConfigFormSection<TasksConfig> = {
       },
     },
     {
+      key: 'isOpenDetailsOnClick',
+      type: 'checkbox',
+      templateOptions: {
+        label: T.GCF.TASKS.IS_OPEN_DETAILS_ON_CLICK,
+      },
+    },
+    {
       key: 'isAutoAddWorkedOnToToday',
       type: 'checkbox',
       templateOptions: {

@@ -151,6 +151,46 @@ describe('TaskTitleComponent', () => {
     });
   });
 
+  describe('isEditOnClick off', () => {
+    const clickOnText = (): MouseEvent => {
+      const clickEvent = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(clickEvent, 'target', {
+        value: document.createElement('span'),
+        enumerable: true,
+      });
+      return clickEvent;
+    };
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('isEditOnClick', false);
+      component.tmpValue.set('Test task');
+      fixture.detectChanges();
+    });
+
+    it('shows a pointer instead of a text cursor', () => {
+      const host: HTMLElement = fixture.nativeElement;
+
+      expect(host.classList).toContain('no-edit-on-click');
+      expect(getComputedStyle(host).cursor).toBe('pointer');
+    });
+
+    it('does not enter edit mode and lets the click reach the host', () => {
+      const clickEvent = clickOnText();
+      const stopPropagationSpy = spyOn(clickEvent, 'stopPropagation');
+
+      component.onClick(clickEvent);
+
+      expect(component.isEditing()).toBe(false);
+      expect(stopPropagationSpy).not.toHaveBeenCalled();
+    });
+
+    it('still edits from the keyboard', () => {
+      component.focusInput();
+
+      expect(component.isEditing()).toBe(true);
+    });
+  });
+
   describe('link click propagation', () => {
     it('should stop click propagation when clicking on a link', () => {
       component.tmpValue.set('Visit https://example.com for info');

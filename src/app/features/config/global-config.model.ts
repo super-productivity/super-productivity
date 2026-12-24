@@ -94,6 +94,8 @@ export type TasksConfig = Readonly<{
    * older data lacks it; readers fall back to `'chevrons'` for missing/unknown.
    */
   priorityIconPreset?: string;
+  // Optional for on-disk configs that predate it; absent means off (click edits the title)
+  isOpenDetailsOnClick?: boolean;
 }>;
 
 export type ShortSyntaxConfig = Readonly<{

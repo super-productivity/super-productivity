@@ -18,6 +18,7 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { DateService } from '../../../core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
+import { TasksConfig } from '../../config/global-config.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { ProjectService } from '../../project/project.service';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
@@ -33,6 +34,7 @@ import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TaskComponent } from './task.component';
+import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
 import { NestedTaskService } from '../nested-task.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -54,6 +56,7 @@ describe('TaskComponent shortcut handling', () => {
   let activeWorkContext$: BehaviorSubject<{ isEnableBacklog: boolean }>;
   const nestedChildrenById = signal<Record<string, TaskWithSubTasks[]>>({});
   const nestedTargetById = signal<Record<string, string>>({});
+  const tasksCfg = signal<TasksConfig | undefined>(undefined);
 
   const createSubTask = (title: string): TaskWithSubTasks =>
     ({
@@ -80,6 +83,7 @@ describe('TaskComponent shortcut handling', () => {
     }) as TaskWithSubTasks;
 
   beforeEach(async () => {
+    tasksCfg.set(undefined);
     // Default to a project context that has a backlog; the move-to-backlog specs
     // flip this to cover Today and tag views.
     activeWorkContext$ = new BehaviorSubject<{ isEnableBacklog: boolean }>({
@@ -181,6 +185,7 @@ describe('TaskComponent shortcut handling', () => {
           provide: GlobalConfigService,
           useValue: jasmine.createSpyObj('GlobalConfigService', ['cfg'], {
             cfg: () => ({ keyboard: {}, tasks: {}, reminder: {} }),
+            tasks: tasksCfg,
           }),
         },
         {
@@ -1136,6 +1141,102 @@ describe('TaskComponent shortcut handling', () => {
       component.onToggleDetailPanelBtnClick();
 
       expect(taskServiceSpy.setSelectedId).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('clicking the task with "open details on click" on', () => {
+    // The row's template is stubbed out here: build the clicked element.
+    const clickOn = (target: HTMLElement): MouseEvent => {
+      const event = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(event, 'target', { value: target });
+      return event;
+    };
+    const titleText = (): HTMLElement => {
+      const title = document.createElement('task-title');
+      const text = document.createElement('span');
+      title.appendChild(text);
+      return text;
+    };
+    const setTask = (overrides: Partial<TaskWithSubTasks>): void => {
+      fixture.componentRef.setInput('task', {
+        ...createTopLevelTask('Task'),
+        ...overrides,
+      });
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => tasksCfg.set({ isOpenDetailsOnClick: true } as TasksConfig));
+
+    it('opens the notes from the title, as the details button does', () => {
+      setTask({ notes: 'some notes' });
+
+      component.titleBarClick(clickOn(titleText()));
+
+      expect(taskServiceSpy.setSelectedId).toHaveBeenCalledWith(
+        'top-1',
+        TaskDetailTargetPanel.Notes,
+      );
+    });
+
+    it('keeps the panel open when the open task is clicked again', () => {
+      setTask({ notes: 'some notes' });
+      (taskServiceSpy.selectedTaskId as unknown as WritableSignal<string | null>).set(
+        'top-1',
+      );
+
+      component.titleBarClick(clickOn(titleText()));
+
+      expect(taskServiceSpy.setSelectedId).not.toHaveBeenCalled();
+    });
+
+    it('still closes the panel from the details button (X)', () => {
+      setTask({ notes: 'some notes' });
+      (taskServiceSpy.selectedTaskId as unknown as WritableSignal<string | null>).set(
+        'top-1',
+      );
+
+      component.onToggleDetailPanelBtnClick();
+
+      expect(taskServiceSpy.setSelectedId).toHaveBeenCalledWith(null);
+    });
+
+    it('opens the default panel from the empty part of the row', () => {
+      setTask({});
+
+      component.titleBarClick(clickOn(document.createElement('div')));
+
+      expect(taskServiceSpy.setSelectedId).toHaveBeenCalledWith(
+        'top-1',
+        TaskDetailTargetPanel.Default,
+      );
+    });
+
+    it('leaves clicks on a title being edited to the title', () => {
+      setTask({ notes: 'some notes' });
+      spyOn(component, 'taskTitleEditEl').and.returnValue({
+        isEditing: () => true,
+      } as TaskTitleComponent);
+
+      component.titleBarClick(clickOn(titleText()));
+
+      expect(taskServiceSpy.setSelectedId).not.toHaveBeenCalled();
+    });
+
+    it('leaves clicks on an empty title to the title, which edits it', () => {
+      setTask({ title: '' });
+
+      component.titleBarClick(clickOn(titleText()));
+
+      expect(taskServiceSpy.setSelectedId).not.toHaveBeenCalled();
+    });
+
+    it('leaves clicks on the title to the title when the setting is off', () => {
+      tasksCfg.set({ isOpenDetailsOnClick: false } as TasksConfig);
+      setTask({ notes: 'some notes' });
+
+      component.titleBarClick(clickOn(titleText()));
+
+      expect(taskServiceSpy.setSelectedId).not.toHaveBeenCalled();
     });
   });
 
