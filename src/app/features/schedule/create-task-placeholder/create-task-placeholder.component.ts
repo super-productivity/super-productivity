@@ -32,6 +32,10 @@ import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const'
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { DEFAULT_PLACEHOLDER_DURATION_MINUTES } from '../schedule-week/schedule-week-placeholder.util';
+
+const DEFAULT_TIME_ESTIMATE_MS = DEFAULT_PLACEHOLDER_DURATION_MINUTES * 60 * 1000;
 
 type Timeout = NodeJS.Timeout | number | undefined;
 
@@ -66,6 +70,8 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
   isEditMode = input.required<boolean>();
   time = input<string>();
   date = input<string>();
+  // Set when the user dragged out the block; it then becomes the task's estimate.
+  durationMs = input<number | null>(null);
 
   // Task selection state
   selectedTask = signal<Task | null>(null);
@@ -79,6 +85,11 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
       return new Date(`${this.date()}T${formattedTime}`).getTime();
     }
     return 0;
+  });
+  dueEnd: Signal<number> = computed(() => {
+    const due = this.due();
+    const durationMs = this.durationMs();
+    return due && durationMs ? due + durationMs : 0;
   });
 
   editEnd = output<void>();
@@ -122,6 +133,14 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
     effect(() => {
       if (this.isEditMode()) {
         this._focusSelectTaskMinimal();
+      } else {
+        // A drag that closes this editor may reuse it for the next block: what
+        // was typed, day planning, and the close its blur scheduled, must not
+        // carry over.
+        this._clearTimeouts();
+        this._resetTaskState();
+        this.isForDayMode.set(false);
+        this._setState('Idle');
       }
     });
   }
@@ -199,6 +218,7 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
 
   async onSelectTaskKeyDown(event: KeyboardEvent): Promise<void> {
     if (
+      // eslint-disable-next-line local-rules/require-ime-check -- select-task-minimal keeps IME keys
       event.key === 'Enter' &&
       this.due() &&
       (this.selectedTask() || this.newTaskTitle())
@@ -244,7 +264,7 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
       if (this.isForDayMode()) {
         // Plan task for day (no specific time)
         const id = this._taskService.add(title, false, {
-          timeEstimate: 30 * 60 * 1000,
+          timeEstimate: this.durationMs() ?? DEFAULT_TIME_ESTIMATE_MS,
         });
         const task = await this._taskService.getByIdOnce$(id).toPromise();
         if (!task) {
@@ -261,7 +281,7 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
         this._taskSchedulingService.addAndSchedule(
           title,
           {
-            timeEstimate: 30 * 60 * 1000,
+            timeEstimate: this.durationMs() ?? DEFAULT_TIME_ESTIMATE_MS,
           },
           this.due(),
           this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
@@ -272,7 +292,7 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
       devError(`Failed to create or schedule task: ${error}`);
       this._snackService.open({
         type: 'ERROR',
-        msg: 'Failed to create or schedule task',
+        msg: T.F.SCHEDULE.CREATE_TASK_FAILED,
       });
     }
   }
@@ -295,6 +315,26 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
           DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
       );
     }
+    this._applyChosenDuration(task);
+  }
+
+  // A parent's estimate is the sum of its subtasks', so a drawn block can't set it.
+  // The block shows the time left (getTimeLeftForTask), so the drawn length is
+  // added to the time already spent, as resizing a block changes the estimate.
+  private _applyChosenDuration(task: Task): void {
+    const durationMs = this.durationMs();
+    if (!durationMs || task.subTaskIds.length) {
+      return;
+    }
+    const timeEstimate = (task.timeSpent || 0) + durationMs;
+    if (timeEstimate === task.timeEstimate) {
+      return;
+    }
+    this._store.dispatch(
+      TaskSharedActions.updateTask({
+        task: { id: task.id, changes: { timeEstimate } },
+      }),
+    );
   }
 
   private _formatTimeWithLeadingZero(time: string): string {

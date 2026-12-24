@@ -99,6 +99,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
     targetTime?: string;
     isSelectDueOnly?: boolean;
     showQuickAccess?: boolean;
+    /** Past days are selectable unless the caller sets a first day. */
     minDate?: Date | null;
     isSubmitOnQuickAccess?: boolean;
     /** Defaults to every task option; repeat configs pass a narrower list. */
@@ -133,11 +134,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
 
   T: typeof T = T;
   readonly DO_NOT_REMIND = TaskReminderOptionId.DoNotRemind;
-  // Logical today, so the day that is still running after midnight stays pickable
-  minDate =
-    this.data.minDate === undefined
-      ? this._dateService.getLogicalTodayDate()
-      : this.data.minDate;
+  minDate = this.data.minDate ?? null;
 
   // A repeating task takes its reminder from the repeat config, which holds at
   // most a 1h lead; offering longer leads would silently drop back (#11816).

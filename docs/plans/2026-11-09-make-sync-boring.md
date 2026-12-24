@@ -1,10 +1,10 @@
 # Make sync boring
 
-> **Status: Planned.** The maintainer answered "double check then do as recommended" on 2026-11-11. § 6 records the decisions as corrected by the double check in § 8. Planning only; no app code changes with this document.
+> **Status: In progress.** The maintainer answered "double check then do as recommended" on 2026-11-11. § 6 records the decisions as corrected by the double check in § 8; § 9 tracks merged splits and remaining service sizes.
 >
 > **Owner / tracking:** Unassigned. Tracker [#10393](https://github.com/super-productivity/super-productivity/issues/10393), findings [#10382](https://github.com/super-productivity/super-productivity/issues/10382).
 >
-> **Last verified against the code:** 2026-11-12, master `a8642b0ef7`. The measurements in § 1–3 are from 2026-11-09 (`3d2cdcf2b3`) unless § 8 corrects them.
+> **Last verified against the code:** 2026-12-15, master `63f778da81`. The baseline measurements in § 1.1–3 are from 2026-11-09 (`3d2cdcf2b3`) unless § 8 or § 9 updates them.
 >
 > **Removal condition:** delete once the four sync services are under the 1200-line cap and the work queue in § 5 is shipped or declined; move anything still open to the tracker.
 
@@ -93,14 +93,14 @@ Statuses come from `rg` and `git log`, not from the plans' own claims. History b
 
 ### 1.3 File sizes
 
-| Service                                                                                                                 | 2026-07-13 | 2026-09-26 | Today | Cap  |
-| ----------------------------------------------------------------------------------------------------------------------- | ---------- | ---------- | ----- | ---- |
-| [file-based-sync-adapter.service.ts](../../src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts) | 2560       | 3236       | 3172  | 3175 |
-| [operation-log-store.service.ts](../../src/app/op-log/persistence/operation-log-store.service.ts)                       | 2693       | 3152       | 3033  | 3033 |
-| [operation-log-sync.service.ts](../../src/app/op-log/sync/operation-log-sync.service.ts)                                | 2232       | 2580       | 2552  | 2552 |
-| [sync-wrapper.service.ts](../../src/app/imex/sync/sync-wrapper.service.ts)                                              | 1686       | 2084       | 2077  | 2079 |
+| Service                                                                                                                 | 2026-07-13 | 2026-09-26 | 2026-11-09 | 2026-12-15 | Cap  |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------- | ---------- | ---------- | ---------- | ---- |
+| [file-based-sync-adapter.service.ts](../../src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts) | 2560       | 3236       | 3172       | 3172       | 3175 |
+| [operation-log-store.service.ts](../../src/app/op-log/persistence/operation-log-store.service.ts)                       | 2693       | 3152       | 3033       | 2999       | 2999 |
+| [operation-log-sync.service.ts](../../src/app/op-log/sync/operation-log-sync.service.ts)                                | 2232       | 2580       | 2552       | 1872       | 1872 |
+| [sync-wrapper.service.ts](../../src/app/imex/sync/sync-wrapper.service.ts)                                              | 1686       | 2084       | 2077       | 1773       | 1773 |
 
-All four grew 20–26% between July and September. Since then they have only lost dead code.
+All four grew 20–26% between July and September. From September to November, they have only lost dead code. The 2026-12-15 changes moved the USE_REMOTE rebuild and OAuth provider setup out of the services rather than shrinking them further.
 
 ## 2. Definition of boring
 
@@ -301,3 +301,8 @@ Re-reading the code and the issue threads behind the first version of this plan 
 - **S3 lesson:** a pure move can still break the fuzz harness, which resets per-device session state by field name. Its guard fired (143 specs) and the entry was moved with the field. Check the harness's registry in every later split.
 - **#10219:** the reporter's log said only "Error" because the final-failure path dropped the Android exception class in `.code`. #11724 keeps it; the next log from the reporter decides whether there is a fix to make. It also makes a persistent Android `SocketTimeoutException` read as a timeout (no snack on background syncs).
 - **D1:** the stale plan documents are corrected in this commit.
+
+**2026-12-15** (verified against `63f778da81`).
+
+- **Additional splits & cleanups merged:** OAuth provider setup moved out of `sync-wrapper.service.ts` (#11733, now 1,773 lines / cap 1,773); `operation-log-sync.service.ts` is down to 1,872 lines (cap 1,872) after S3 (#11723); `operation-log-store.service.ts` is at 2,999 lines (cap 2,999); dead-code removals landed in #12346 and #12347.
+- **Remaining:** all four sync services remain above the 1,200-line cap (`file-based-sync-adapter.service.ts` unchanged at 3,172 lines / cap 3,175).

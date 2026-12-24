@@ -1,18 +1,20 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-helpers';
-import { flushPendingWrites } from '../../utils/waits';
+import { flushPendingWrites, waitForMenuSettled } from '../../utils/waits';
 
 test('keeps the priority when creating the next recurring occurrence', async ({
   page,
   workViewPage,
   taskPage,
 }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2026-06-01T10:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask('Recurring priority');
   const task = taskPage.getTaskByText('Recurring priority').first();
   await task.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page
     .getByRole('group', { name: 'Priority', exact: true })
     .getByRole('button', { name: 'High', exact: true })
@@ -48,8 +50,9 @@ test('edits an existing series priority and can clear it for future tasks only',
   workViewPage,
   taskPage,
 }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2026-06-01T10:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask('Existing series priority');
   const task = taskPage

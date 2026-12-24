@@ -66,7 +66,14 @@ export class GlobalConfigEffects {
           const isPublicPropUpdated = Object.keys(sectionCfg).find(
             (key) => key.charAt(0) !== '_',
           );
-          if (isPublicPropUpdated && isPublicSection && !isSkipSnack) {
+          // The switch shows its new state, and its feature appears or goes at once.
+          const isAppFeatureSwitch = sectionKey === 'appFeatures';
+          if (
+            isPublicPropUpdated &&
+            isPublicSection &&
+            !isSkipSnack &&
+            !isAppFeatureSwitch
+          ) {
             this._snackService.open({
               type: 'SUCCESS',
               msg: T.F.CONFIG.S.UPDATE_SECTION,
@@ -166,15 +173,7 @@ export class GlobalConfigEffects {
       this._store.select(selectLocalizationConfig).pipe(
         map((config) => config.lng),
         distinctUntilChanged(),
-        tap((lng) => {
-          if (lng === undefined) {
-            // Initial state - try autoswitch first, then detect browser language
-            const autoswitched = this._languageService.tryAutoswitch();
-            if (!autoswitched) this._languageService.setLng();
-          } else {
-            this._languageService.setLng(lng);
-          }
-        }),
+        tap((lng) => this._languageService.setLng(lng)),
       ),
     { dispatch: false },
   );

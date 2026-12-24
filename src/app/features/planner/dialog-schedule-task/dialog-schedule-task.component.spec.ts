@@ -183,6 +183,28 @@ describe('DialogScheduleTaskComponent', () => {
     expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
   });
 
+  it('lets past days be picked (#12434)', () => {
+    const past = new Date();
+    past.setMonth(past.getMonth() - 1, 1);
+    component.selectedDate = past;
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('.mat-calendar-body-cell').length).toBeGreaterThan(27);
+    expect(el.querySelectorAll('.mat-calendar-body-disabled').length).toBe(0);
+  });
+
+  it('keeps a minimum day set by the caller (#12434)', () => {
+    const minDate = new Date(2026, 10, 28);
+    TestBed.inject(MAT_DIALOG_DATA).minDate = minDate;
+    try {
+      const fresh = TestBed.createComponent(DialogScheduleTaskComponent);
+      expect(fresh.componentInstance.minDate).toBe(minDate);
+    } finally {
+      delete TestBed.inject(MAT_DIALOG_DATA).minDate;
+    }
+  });
+
   it('should reflow three intact action buttons without horizontal overflow', () => {
     component.plannedDayForTask = '2026-07-24';
     fixture.detectChanges();
@@ -588,17 +610,6 @@ describe('DialogScheduleTaskComponent', () => {
 
       const picked = dialogRefSpy.close.calls.mostRecent().args[0] as { date: Date };
       expect(getDbDateStr(picked.date)).toBe('2026-11-28');
-    });
-
-    it('lets the logical day be picked after midnight', () => {
-      jasmine.clock().install();
-      try {
-        jasmine.clock().mockDate(new Date(2026, 10, 29, 1, 0));
-        const fresh = TestBed.createComponent(DialogScheduleTaskComponent);
-        expect(getDbDateStr(fresh.componentInstance.minDate as Date)).toBe('2026-11-28');
-      } finally {
-        jasmine.clock().uninstall();
-      }
     });
 
     it('shows the day the task belongs to and keeps it when saved unchanged', async () => {

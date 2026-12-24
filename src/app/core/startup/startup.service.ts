@@ -41,15 +41,12 @@ import { TrackingReminderService } from '../../features/tracking-reminder/tracki
 import { CapacitorPlatformService } from '../platform/capacitor-platform.service';
 import { alertDialog } from '../../util/native-dialogs';
 import { DataInitStateService } from '../data-init/data-init-state.service';
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
-import { OnboardingHintService } from '../../features/onboarding/onboarding-hint.service';
 import { LocalRestApiRouterService } from '../electron/local-rest-api-router.service';
 import { CustomThemeService } from '../theme/custom-theme.service';
 import { UpdateCheckService } from '../update-check/update-check.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { JiraElectronBridgeService } from '../../features/issue/providers/jira/jira-electron-bridge.service';
-import { MatDialog } from '@angular/material/dialog';
-import { openSyncSettingsDialog } from '../../imex/sync/open-sync-settings-dialog';
+import { StoragePersistenceService } from '../../imex/storage-persistence/storage-persistence.service';
 
 const w = window as Window & { productivityTips?: string[][]; randomIndex?: number };
 
@@ -90,7 +87,7 @@ export class StartupService {
   private _injector = inject(Injector);
   private _customThemeService = inject(CustomThemeService);
   private _jiraElectronBridge = inject(JiraElectronBridgeService);
-  private _matDialog = inject(MatDialog);
+  private _storagePersistenceService = inject(StoragePersistenceService);
 
   constructor() {
     // Claim the privileged Jira IPC capability here, in trusted startup code,
@@ -136,7 +133,7 @@ export class StartupService {
     }
 
     this._initBackups();
-    this._requestPersistence();
+    this._storagePersistenceService.init();
 
     // Apply the persisted custom theme before the deferred init / Electron
     // ready notification, so the page doesn't briefly flash the default
@@ -448,59 +445,6 @@ export class StartupService {
     });
   }
 
-  private _requestPersistence(): void {
-    // A1 (#7925): always log the outcome so a #7892-style report carries the
-    // durability state of the WebView store. Snack gating below is unchanged.
-    const isNative = this._platformService.isNative;
-    if (!navigator.storage) {
-      Log.log('Persistence: navigator.storage unavailable', { isNative, IS_ELECTRON });
-      return;
-    }
-    navigator.storage
-      .persisted()
-      .then((persisted) => {
-        if (persisted) {
-          Log.log('Persistence: already granted', { isNative, IS_ELECTRON });
-          return;
-        }
-        return navigator.storage.persist().then((granted) => {
-          Log.log('Persistence: persist() resolved', {
-            // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
-            granted,
-            isNative,
-            IS_ELECTRON,
-          });
-          // Native + Electron persistence is OS-managed (not subject to browser
-          // eviction); also suppress during onboarding.
-          if (
-            !granted &&
-            !isNative &&
-            !IS_ELECTRON &&
-            !OnboardingHintService.isOnboardingInProgress()
-          ) {
-            Log.warn('Persistence not allowed');
-            // WARNING keeps it up long enough to read and reach the action.
-            this._snackService.open({
-              type: 'WARNING',
-              msg: T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED,
-              actionStr: T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED_SET_UP_SYNC,
-              actionFn: () =>
-                openSyncSettingsDialog(this._matDialog, this._globalConfigService.sync()),
-            });
-          }
-        });
-      })
-      .catch((e) => {
-        Log.log('Persistence: error', { isNative, IS_ELECTRON, error: e });
-        const err = e && e.toString ? e.toString() : 'UNKNOWN';
-        this._snackService.open({
-          type: 'ERROR',
-          msg: T.GLOBAL_SNACK.PERSISTENCE_ERROR,
-          translateParams: { err },
-        });
-      });
-  }
-
   private _checkAvailableStorage(): void {
     if (environment.production) {
       if ('storage' in navigator && 'estimate' in navigator.storage) {
@@ -516,9 +460,9 @@ export class StartupService {
           Log.log(details);
           if (quotaInMib - usageInMib <= 333) {
             alertDialog(
-              `There is only very little disk space available (${
-                quotaInMib - usageInMib
-              }mb). This might affect how the app is running.`,
+              this._translateService.instant(T.APP.LOW_DISK_SPACE, {
+                mib: quotaInMib - usageInMib,
+              }),
             );
           }
         });

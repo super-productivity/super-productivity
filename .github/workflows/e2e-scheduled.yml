@@ -36,8 +36,12 @@ on:
         type: boolean
         default: true
 
+  # Not on master: the PR gate (e2e-sync-pr.yml) covers sync changes before merge,
+  # and the nightly run covers merge combinations, WebDAV v3 and released clients.
+  # Before releasing same-day sync merges, dispatch this workflow on master with
+  # webdav_format=both.
   push:
-    branches: [master, release/*]
+    branches: [release/*]
     paths:
       - 'src/app/imex/sync/**'
       - 'src/app/op-log/**'
@@ -80,11 +84,11 @@ on:
 permissions:
   contents: read
 
-# Each run is ~200 runner minutes. Pushes to one branch share a group without
-# cancel-in-progress: the running run finishes and a newer push replaces the
-# queued one (shown as cancelled), so a merge burst tests only the running and
-# the newest commit, a superset of the skipped ones. Scheduled and manual runs
-# get their own group.
+# Each run is ~300 runner minutes (measured 2026-12). Pushes to one branch share
+# a group without cancel-in-progress: the running run finishes and a newer push
+# replaces the queued one (shown as cancelled), so a merge burst tests only the
+# running and the newest commit, a superset of the skipped ones. Scheduled and
+# manual runs get their own group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: false
@@ -387,7 +391,7 @@ jobs:
           path: .tmp/angular-dist
 
       - name: Fetch Released Client Bundles
-        run: ./scripts/fetch-released-client-assets.sh .tmp/released-clients v19.1.0 v19.0.1 v18.14.0
+        run: ./scripts/fetch-released-client-assets.sh .tmp/released-clients v20.4.0 v19.1.0 v19.0.1 v18.14.0
 
       - name: Create .env file for Docker Compose
         run: |
@@ -419,6 +423,22 @@ jobs:
         run: |
           npx playwright test --config e2e/playwright.config.ts --reporter=line,junit --grep "@supersync released"
           grep -Eq '^<testsuites [^>]* tests="[1-9][0-9]*" [^>]*skipped="0" ' "$PLAYWRIGHT_JUNIT_OUTPUT_FILE" || { echo "::error::Released-client tests were skipped or none ran"; exit 1; }
+
+      # Nested subtasks are plain data to every release before them, so this suite
+      # also runs on a newer and the oldest pinned one. The first step covers v19.1.0.
+      - name: Run Nested-Subtask Released-Client E2E Tests (v20.4.0 and v18.14.0)
+        if: ${{ !cancelled() && steps.released-e2e.conclusion != 'skipped' }}
+        env:
+          E2E_REQUIRE_SUPERSYNC: 'true'
+        run: |
+          status=0
+          for tag in v20.4.0 v18.14.0; do
+            export COMPAT_OLD_ASSETS="$GITHUB_WORKSPACE/.tmp/released-clients/$tag"
+            export PLAYWRIGHT_JUNIT_OUTPUT_FILE=".tmp/e2e-test-results/nested-subtasks-$tag.xml"
+            npx playwright test --config e2e/playwright.config.ts --reporter=line,junit --output ".tmp/e2e-test-results/nested-subtasks-$tag" --grep "@supersync released device beside nested subtasks" || status=1
+            grep -Eq '^<testsuites [^>]* tests="[1-9][0-9]*" [^>]*skipped="0" ' "$PLAYWRIGHT_JUNIT_OUTPUT_FILE" || { echo "::error::Released-client tests were skipped or none ran on $tag"; status=1; }
+          done
+          exit $status
 
       # v18.14.0 -> v19.0.1 upgrade against the current server (#9962). It uses
       # no current build, so its config skips global setup; the spec accepts only

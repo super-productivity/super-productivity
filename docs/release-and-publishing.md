@@ -96,13 +96,13 @@ git push --atomic origin HEAD "vX.Y.Z"
 
 ## What the tag triggers
 
-| Output                                                      | Workflow                                                      | Final tag                                       | Tag containing `-` |
-| ----------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------- | ------------------ |
-| Draft GitHub release and Linux/macOS/Windows desktop assets | `.github/workflows/build.yml`                                 | Build                                           | Build              |
-| Android APK and GitHub release asset                        | `.github/workflows/build-android.yml`                         | Upload to Play `internal` and attach APK        | Build/attach only  |
-| iOS App Store                                               | `.github/workflows/build-ios.yml`                             | Upload and submit for review                    | Upload only        |
-| Mac App Store                                               | `.github/workflows/build-publish-to-mac-store-on-release.yml` | Upload and submit for review                    | Upload only        |
-| Microsoft Store `.appx`                                     | `.github/workflows/build-create-windows-store-on-release.yml` | Build artifact for manual Partner Center upload | Build artifact     |
+| Output                                                      | Workflow                                                      | Final tag                                | Tag containing `-` |
+| ----------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------- | ------------------ |
+| Draft GitHub release and Linux/macOS/Windows desktop assets | `.github/workflows/build.yml`                                 | Build                                    | Build              |
+| Android APK and GitHub release asset                        | `.github/workflows/build-android.yml`                         | Upload to Play `internal` and attach APK | Build/attach only  |
+| iOS App Store                                               | `.github/workflows/build-ios.yml`                             | Upload and submit for review             | Upload only        |
+| Mac App Store                                               | `.github/workflows/build-publish-to-mac-store-on-release.yml` | Upload and submit for review             | Upload only        |
+| Microsoft Store `.appx`                                     | `.github/workflows/build-create-windows-store-on-release.yml` | Upload and submit for certification      | Upload as draft    |
 
 Apple's detailed submission behavior, API-key requirements, and recovery cases
 are in [Apple release automation](apple-release-automation.md).
@@ -127,8 +127,9 @@ Wait for every tag workflow to reach a terminal state. At minimum verify:
 - Windows signatures passed verification;
 - the Android final build reached the Play `internal` track;
 - Apple upload/submission has the expected final-versus-pre-release behavior; and
-- the Microsoft Store artifact and `WinStoreReleaseNotes` artifact exist if that
-  channel is being updated.
+- the Microsoft Store upload step submitted (final tag) or left a draft
+  (pre-release tag), or, without Store credentials, the `WinStoreRelease`
+  artifact exists for a manual upload.
 
 Do not publish around a red required workflow. Diagnose or deliberately remove the
 affected channel from the release scope first.
@@ -136,6 +137,13 @@ affected channel from the release scope first.
 Releases are immutable once published: GitHub rejects later asset uploads, so a
 missing asset can only ship in a new version (v19.3.1 lost its universal DMG and
 `latest-mac.yml` this way, leaving DMG users on 19.3.0).
+
+Windows installations update themselves from the published release
+([`electron/self-update.ts`](../electron/self-update.ts)): the `vX.Y.Z` tag and the
+asset `Super-Productivity-Setup.exe`, signed as `CN=SignPath Foundation`, are what
+released versions look for. If one of these changes, released versions send their
+users to the download page. [`windows-self-update.yml`](../.github/workflows/windows-self-update.yml)
+updates an installed build of a branch to the newest published release.
 
 ## What publishing the GitHub release triggers
 
@@ -161,9 +169,42 @@ gets no image automatically. Publish it by dispatching
 `.github/workflows/supersync-docker.yml` from `master` with `release_tag: vX.Y.Z`.
 Re-dispatching rebuilds and overwrites that tag.
 
-The Microsoft Store upload remains manual: download the `WinStoreRelease` artifact
-and use the generated release notes from the workflow summary/artifact in Partner
-Center.
+The Microsoft Store upload uses the Store submission API through the
+[Microsoft Store Developer CLI](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/overview)
+(`msstore`). It replaces the `.appx`, sets the en-us "What's new" from
+`build/release-notes.md` (Windows-relevant lines, max 1500 characters; other
+languages keep their previous notes), sets the price to Free, and
+submits for certification on a final tag; a tag containing `-` stops at the draft.
+Each run deletes any pending submission first, including a draft you started by
+hand in Partner Center, so finish or publish manual listing edits before tagging.
+Don't edit a draft the workflow created in Partner Center: the API can no longer
+commit it.
+
+It needs four repository secrets: `MS_STORE_TENANT_ID`, `MS_STORE_CLIENT_ID`,
+`MS_STORE_CLIENT_SECRET` and `MS_STORE_SELLER_ID`. Without them the step logs a
+warning and the `WinStoreRelease` artifact and `WinStoreReleaseNotes` are for a
+manual upload. One-time setup in Partner Center (gear > Account settings):
+
+1. **Tenants:** create a Microsoft Entra ID tenant (free), or associate an
+   existing one.
+2. Sign in to Partner Center with that tenant's admin account, open
+   `User management`, then `Microsoft Entra applications`, and create an
+   application with the Manager role. The required Reply URL can be any unique
+   URL, such as `https://localhost`.
+3. Open the application: copy the tenant ID and client ID, then **Add new key**
+   for the client secret (shown once; note its expiry). The seller ID is under
+   **Legal info**, on the Developer tab.
+
+Renew the key before it expires, or the upload step fails with an
+authentication error.
+
+If the upload step fails partway, re-run the job: it deletes and recreates the
+draft submission.
+
+Tagging a hotfix while the previous version is still in certification will
+probably fail the upload step, because it has to delete the pending submission
+first. Re-run the job once certification finishes, or cancel the pending
+submission in Partner Center and then re-run.
 
 ## Continuous channels
 

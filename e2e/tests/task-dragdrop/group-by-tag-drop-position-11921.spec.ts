@@ -1,7 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import { startTaskDrag } from '../../utils/task-multi-drag';
-import { flushPendingWrites } from '../../utils/waits';
+import { flushPendingWrites, waitForMenuSettled } from '../../utils/waits';
 
 /**
  * #11921: in a project grouped by tag, dropping a task into another tag group
@@ -13,9 +13,11 @@ const groupByTag = async (page: Page): Promise<void> => {
   await page.locator('.task-filter-btn').click();
   const groupByItem = page.locator('.mat-mdc-menu-item', { hasText: 'Group By' });
   await expect(groupByItem).toBeVisible();
+  await waitForMenuSettled(page);
   await groupByItem.click();
   const tagOption = page.locator('.mat-mdc-menu-item', { hasText: 'Tag' }).last();
   await expect(tagOption).toBeVisible();
+  await waitForMenuSettled(page);
   await tagOption.click();
   await page.keyboard.press('Escape');
 };

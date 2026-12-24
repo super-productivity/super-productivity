@@ -99,7 +99,7 @@ export class PluginOAuthService {
       return redirectUri;
     }
     if (IS_NATIVE_PLATFORM) {
-      // Scheme must match the platform's app identifier:
+      // Google's platform clients: the scheme must match the platform's app identifier.
       // Android: applicationId from build.gradle
       // iOS: bundle ID (matches Capacitor appId)
       return IS_ANDROID_NATIVE
@@ -259,6 +259,9 @@ export class PluginOAuthService {
     params: Record<string, string>,
   ): Promise<T> {
     this._validateHttpsUrl(tokenUrl, 'tokenUrl');
+    // On Android/iOS this goes out through native HTTP, because Capacitor patches XHR
+    // (`CapacitorHttp.enabled`). Keep it that way: the WebView's own requests carry an
+    // `Origin` header, which Microsoft rejects for native redirects (#9546).
     const body = new URLSearchParams(params);
     const headers = new HttpHeaders().set(
       'Content-Type',

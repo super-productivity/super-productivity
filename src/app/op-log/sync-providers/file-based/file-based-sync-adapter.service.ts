@@ -32,6 +32,11 @@ import {
   annotatePrimaryRev,
   EMPTY_FOLDER_SYNC_FORMAT,
 } from './file-based-sync-format';
+import {
+  genStateFileName,
+  readReferencedGenStateFile,
+  removeGenStateFile,
+} from './file-based-gen-state-file.util';
 import { assertSyncFileVersion } from './assert-sync-file-version';
 import { OpLog } from '../../../core/log';
 import {
@@ -447,7 +452,9 @@ export class FileBasedSyncAdapterService {
    * Not wired to machine-only writes for an UNCHANGED account: OAuth token
    * refresh goes through the provider credential store directly (never
    * `setProviderConfig`), and content-only saves — encryption key rotation, the
-   * `isEncryptionEnabled` backfill — are filtered out by `isSyncTargetChanged`.
+   * `isEncryptionEnabled` backfill —, WebDAV/Nextcloud password changes (#12692)
+   * and new Dropbox/OneDrive sign-ins to the same account (#12731) are filtered
+   * out by `isSyncTargetChanged`.
    */
   invalidateAllTargets(): void {
     this._loadPersistedState();
@@ -1683,50 +1690,6 @@ export class FileBasedSyncAdapterService {
   }
 
   /**
-   * Builds the immutable snapshot filename for a compaction (#9040):
-   * `sync-state__<syncVersion>__<random>.json`. The random suffix (not the
-   * clientId) makes two concurrent compactors target different files without
-   * leaking device identity — filenames are NOT encrypted, so an opaque suffix
-   * keeps device count/platform private from the remote for E2EE users. A
-   * collision is astronomically unlikely and self-heals anyway: the reader
-   * validates loaded content against `snapshotRef` (clock EQUAL), so a wrong
-   * file fails validation and falls back to `sync-state.json`/`.bak`. `syncVersion`
-   * stays in the name for legible ordering and a future prune of leaked snapshots.
-   */
-  private _genStateFileName(syncVersion: number): string {
-    const bytes = new Uint8Array(8);
-    crypto.getRandomValues(bytes);
-    const random = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${FILE_BASED_SYNC_CONSTANTS.STATE_GEN_FILE_PREFIX}${syncVersion}__${random}.json`;
-  }
-
-  /**
-   * Best-effort deletion of a generation-specific immutable snapshot file (#9040).
-   * Non-fatal — an undeleted snapshot only wastes remote space. Two call sites:
-   *   - after a successful compaction: reclaim the PREVIOUS generation's snapshot
-   *     (keeps the steady state at ~one immutable file), and
-   *   - when a compaction fails to commit: reclaim the snapshot THIS compaction
-   *     just wrote, which is now an orphan no committed ops file references (the
-   *     concurrent-compaction case that would otherwise leak).
-   *
-   * Residual: a crash between the snapshot write and either commit or this cleanup
-   * still leaks (rare crash window). Upgrade path if it ever matters — an
-   * opportunistic prune of `STATE_GEN_FILE_PREFIX` files with a stale syncVersion.
-   * That would first need a listing capability, which the providers no longer
-   * expose (the removed `listFiles` is restorable from git history).
-   */
-  private async _removeGenStateFile(
-    provider: GuardedFileSyncProvider,
-    file: string,
-  ): Promise<void> {
-    try {
-      await provider.removeFile(file);
-    } catch (e) {
-      OpLog.normal('FileBasedSyncAdapter: snapshot cleanup skipped (non-fatal)', e);
-    }
-  }
-
-  /**
    * Copies the current `sync-state.json` to its `.bak` (non-fatal, except that a
    * plaintext-downgrade rejection rethrows). The download's DECODE is
    * load-bearing security-wise: it is where a plaintext remote is detected
@@ -2423,7 +2386,7 @@ export class FileBasedSyncAdapterService {
       // references; because its name carries a random suffix, a concurrent
       // compactor writes a DIFFERENT file and can never clobber it, so the
       // winning ops pointer can never be stranded.
-      const genStateFile = this._genStateFileName(newSyncVersion);
+      const genStateFile = genStateFileName(newSyncVersion);
       const stateRev = await this._writeStateFile(
         provider,
         cfg,
@@ -2506,7 +2469,7 @@ export class FileBasedSyncAdapterService {
         needsCompaction &&
         snapshotRef.file
       ) {
-        await this._removeGenStateFile(provider, snapshotRef.file);
+        await removeGenStateFile(provider, snapshotRef.file);
       }
       throw e;
     }
@@ -2521,7 +2484,7 @@ export class FileBasedSyncAdapterService {
       previousGenStateFile &&
       previousGenStateFile !== snapshotRef.file
     ) {
-      await this._removeGenStateFile(provider, previousGenStateFile);
+      await removeGenStateFile(provider, previousGenStateFile);
     }
 
     this._clearCachedOpsData(providerKey);
@@ -2804,6 +2767,12 @@ export class FileBasedSyncAdapterService {
     const newSyncVersion = 1;
     const clock = vectorClock as VectorClock;
 
+    // Before the REPAIR guard, so it does not widen that guard's check-to-write window.
+    const supersededStateFile = await readReferencedGenStateFile(
+      provider,
+      this._encryptAndCompressHandler,
+    );
+
     // #9023: the single-file REPAIR guard (see _uploadSnapshot), on the rev of the
     // commit-point sync-ops.json. `getFileRev` reads metadata only, so a torn or
     // undecryptable remote does not block the repair; no ops file, no history.
@@ -2836,11 +2805,6 @@ export class FileBasedSyncAdapterService {
       schemaVersion,
       state,
     );
-    // sync-state.json.bak is deliberately NOT refreshed here: its adoption is
-    // ref-validated (_loadValidatedSnapshot requires an EQUAL clock against the
-    // ops file's snapshotRef), so a stale — even rotated-key — state .bak is
-    // inert, and it must keep serving the COMPACTION crash window (state
-    // written, ops not yet) it was backed up for.
     const stateRev = await this._writeStateFile(provider, cfg, encryptKey, stateData);
 
     const opsData: FileBasedOpsFile = {
@@ -2869,6 +2833,16 @@ export class FileBasedSyncAdapterService {
       FILE_BASED_SYNC_CONSTANTS.OPS_FILE,
       FILE_BASED_SYNC_CONSTANTS.OPS_BACKUP_FILE,
       opsEncoded,
+    );
+    // #12729: unreferenced only now. Replace the .bak: a racing compactor may need it.
+    if (supersededStateFile) await removeGenStateFile(provider, supersededStateFile);
+    await this._writeBakFile(
+      provider,
+      cfg,
+      encryptKey,
+      FILE_BASED_SYNC_CONSTANTS.STATE_BACKUP_FILE,
+      stateData,
+      FILE_BASED_SYNC_CONSTANTS.SPLIT_FILE_VERSION,
     );
     await this._writeTombstoneAndNeutralizeBak(provider, cfg, encryptKey);
 

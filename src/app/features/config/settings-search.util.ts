@@ -2,7 +2,6 @@ import { FormlyFieldConfig } from '@ngx-formly/core';
 import { GenericConfigFormSection } from './global-config.model';
 import { T } from '../../t.const';
 import { IMEX_FORM } from './form-cfgs/imex-form.const';
-import { IS_NATIVE_PLATFORM } from '../../util/is-native-platform';
 
 /** A single search hit — everything needed to render the row and jump to it. */
 export interface SettingsSearchTarget {
@@ -104,18 +103,13 @@ const CUSTOM_TARGETS: readonly SettingsSearchTarget[] = [
     scrollSelector: `.section-${IMEX_FORM.key}`,
     sectionKey: IMEX_FORM.key,
   },
-  // the Microsoft To Do button is hidden on Android/iOS (no sign-in there)
-  ...(IS_NATIVE_PLATFORM
-    ? []
-    : [
-        {
-          labelKey: T.FILE_IMEX.IMPORT_FROM_MS_TODO,
-          tabLabelKey: T.PS.TABS.SYNC_BACKUP,
-          tabIndex: SETTINGS_SYNC_BACKUP_TAB_INDEX,
-          scrollSelector: `.section-${IMEX_FORM.key}`,
-          sectionKey: IMEX_FORM.key,
-        },
-      ]),
+  {
+    labelKey: T.FILE_IMEX.IMPORT_FROM_MS_TODO,
+    tabLabelKey: T.PS.TABS.SYNC_BACKUP,
+    tabIndex: SETTINGS_SYNC_BACKUP_TAB_INDEX,
+    scrollSelector: `.section-${IMEX_FORM.key}`,
+    sectionKey: IMEX_FORM.key,
+  },
 ];
 
 /** Every field of a section, with `fieldGroup` wrappers (sync providers) flattened out. */
@@ -137,17 +131,23 @@ export const searchSettings = (
   if (!q) {
     return [];
   }
-  const has = (key?: string): boolean =>
-    !!key && translate(key).toLowerCase().includes(q);
+  const has = (key: unknown): boolean =>
+    typeof key === 'string' && !!key && translate(key).toLowerCase().includes(q);
 
   return tabs.flatMap((tab, tabIndex) => {
     const isTabMatch = has(tab.labelKey);
     const sectionTargets = tab.sections.flatMap((section) => {
-      const matchedLabelKey = _allFields(section.items)
+      const labelledFields = _allFields(section.items)
         // `props` is the modern name, `templateOptions` the legacy alias — both
         // are in use across the config sections.
-        .map((field) => (field.props ?? field.templateOptions)?.label)
-        .find((val: unknown): val is string => typeof val === 'string' && has(val));
+        .map((field) => field.props ?? field.templateOptions)
+        .filter((props) => !!props?.label);
+      // Descriptions say what a switch is for ("calendar", "Pomodoro", "GitHub"),
+      // but a field named like the query is the better hit.
+      const matchedLabelKey = (
+        labelledFields.find((props) => has(props?.label)) ??
+        labelledFields.find((props) => has(props?.description))
+      )?.label;
       const isMatch = isTabMatch || has(section.title) || has(section.help);
       if (!isMatch && !matchedLabelKey) {
         return [];

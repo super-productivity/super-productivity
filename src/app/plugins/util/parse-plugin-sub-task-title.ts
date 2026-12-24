@@ -16,13 +16,15 @@ export const parsePluginSubTaskTitle = (
   originalTitle: string,
   shortSyntaxCfg: ShortSyntaxConfig | undefined,
   isIgnoreShortSyntax: boolean,
+  todayStr: string,
 ): { title: string; timeProps: Partial<TaskCopy> } => {
   const cfg = shortSyntaxCfg ?? DEFAULT_GLOBAL_CONFIG.shortSyntax;
   if (isIgnoreShortSyntax || !cfg.isEnableDue) {
     return { title: originalTitle, timeProps: {} };
   }
-  const { title: cleanedTitle, ...timeProps } = parseTimeSpentChanges({
-    title: originalTitle,
-  });
+  const { title: cleanedTitle, ...timeProps } = parseTimeSpentChanges(
+    { title: originalTitle },
+    todayStr,
+  );
   return { title: cleanedTitle ?? originalTitle, timeProps };
 };

@@ -1,0 +1,205 @@
+import { expect, test } from '../../fixtures/supersync.fixture';
+import {
+  blockBackgroundSync,
+  expectNoRepair,
+  openInbox,
+  rowOf,
+} from '../../utils/nested-subtask-sync';
+import {
+  closeClient,
+  createSimulatedClient,
+  createTestUser,
+  getSuperSyncConfig,
+  recordTaskTimeDelta,
+  type SimulatedE2EClient,
+} from '../../utils/supersync-helpers';
+import { waitForAppReady } from '../../utils/waits';
+
+/**
+ * One device types a shortcut into the title of an existing task (`@tomorrow`,
+ * `#tag`, `2h`), the other finishes the same task or tracks time on it, both
+ * before they sync. Typing it emits `applyShortSyntax`, whose payload holds the
+ * whole pre-edit task: read as opaque, one whole task won, and the done state or
+ * the tracked time was lost, or stayed on one device only.
+ */
+
+const TRACKED = 60000;
+const SHORTCUTS = { day: '@tomorrow', tag: '#urgent', est: '2h' } as const;
+type Shortcut = keyof typeof SHORTCUTS;
+const OTHERS = ['done', 'time'] as const;
+const CASES = (Object.keys(SHORTCUTS) as Shortcut[]).flatMap((shortcut) =>
+  OTHERS.map((other) => ({ shortcut, other, name: `${shortcut}${other}` })),
+);
+
+interface TaskView {
+  title: string;
+  isDone: boolean;
+  timeSpent: number;
+  timeEstimate: number;
+  dueDay?: string;
+  tags: string[];
+}
+
+const typeIntoTitle = async (
+  client: SimulatedE2EClient,
+  title: string,
+  text: string,
+): Promise<void> => {
+  await rowOf(client, title).locator('task-title').first().click();
+  const input = client.page.locator('task-title textarea').first();
+  await input.fill(`${title} ${text}`);
+  await input.press('Enter');
+  await expect(rowOf(client, title)).toHaveCount(1);
+};
+
+/** The tasks of all cases by case name; the page object prefixes the stored titles. */
+const readTasks = (client: SimulatedE2EClient): Promise<Record<string, TaskView>> =>
+  client.page.evaluate(
+    (names) => {
+      type Task = Omit<TaskView, 'tags'> & { id: string; tagIds: string[] };
+      type Tag = { id: string; title: string };
+      type State = {
+        tasks: { entities: Record<string, Task> };
+        tag: { entities: Record<string, Tag> };
+      };
+      type Store = {
+        subscribe: (next: (state: State) => void) => { unsubscribe: () => void };
+      };
+      const { store } = (window as unknown as { __e2eTestHelpers: { store: Store } })
+        .__e2eTestHelpers;
+      const views: Record<string, TaskView> = {};
+      store
+        .subscribe((state) => {
+          const tags = Object.values(state.tag.entities).filter((t) => t.id !== 'TODAY');
+          for (const task of Object.values(state.tasks.entities)) {
+            const name = names.find((n) => task.title.includes(`${n}-`));
+            if (!name) continue;
+            views[name] = {
+              title: task.title,
+              isDone: task.isDone,
+              timeSpent: task.timeSpent,
+              timeEstimate: task.timeEstimate,
+              dueDay: task.dueDay ?? undefined,
+              tags: tags.filter((t) => task.tagIds.includes(t.id)).map((t) => t.title),
+            };
+          }
+        })
+        .unsubscribe();
+      return views;
+    },
+    CASES.map(({ name }) => name),
+  );
+
+test.describe('@supersync a title shortcut crossing an edit on another device', () => {
+  for (const typerSyncsFirst of [true, false]) {
+    for (const isTypedLast of [true, false]) {
+      test(`keeps both, typed ${isTypedLast ? 'last' : 'first'} on the device that syncs ${typerSyncsFirst ? 'first' : 'last'}`, async ({
+        browser,
+        baseURL,
+        testRunId,
+      }) => {
+        test.setTimeout(240000);
+        const clients: SimulatedE2EClient[] = [];
+        const titleOf = (name: string): string => `${name}-${testRunId}`;
+        try {
+          const config = getSuperSyncConfig(await createTestUser(testRunId));
+          const join = async (name: string): Promise<SimulatedE2EClient> => {
+            const client = await createSimulatedClient(
+              browser,
+              baseURL!,
+              name,
+              testRunId,
+            );
+            clients.push(client);
+            await client.sync.setupSuperSync(config);
+            await client.sync.syncAndWait();
+            return client;
+          };
+          const typer = await join('A');
+          for (const { name } of CASES) {
+            await typer.workView.addTask(titleOf(name));
+          }
+          // creates the tag, so that typing it later only assigns it
+          await typer.workView.addTask(`${titleOf('seed')} #urgent`);
+          await typer.page.locator('mat-dialog-container button').last().click();
+          await expect(typer.page.locator('mat-dialog-container')).toHaveCount(0);
+          await typer.page.keyboard.press('Escape');
+          await expect(typer.page.locator('.backdrop')).toHaveCount(0);
+          await typer.sync.syncAndWait();
+          const editor = await join('B');
+          const start = await readTasks(editor);
+          for (const client of [typer, editor]) {
+            await blockBackgroundSync(client);
+            await openInbox(client);
+          }
+
+          const type = async (): Promise<void> => {
+            for (const { shortcut, name } of CASES) {
+              await typeIntoTitle(typer, titleOf(name), SHORTCUTS[shortcut]);
+            }
+          };
+          const edit = async (): Promise<void> => {
+            for (const { other, name } of CASES) {
+              if (other === 'done') {
+                await rowOf(editor, titleOf(name)).locator('done-toggle').first().click();
+                await expect
+                  .poll(async () => (await readTasks(editor))[name].isDone)
+                  .toBe(true);
+              } else {
+                await recordTaskTimeDelta(editor, titleOf(name), '2026-07-13', TRACKED);
+              }
+            }
+          };
+          for (const step of isTypedLast ? [edit, type] : [type, edit]) {
+            await step();
+          }
+          const typed = await readTasks(typer);
+
+          const expected: Record<string, TaskView> = {};
+          for (const { shortcut, other, name } of CASES) {
+            const { dueDay } = typed[name];
+            expected[name] = {
+              title: titleOf(name),
+              isDone: other === 'done',
+              timeSpent: other === 'time' ? TRACKED : 0,
+              timeEstimate: shortcut === 'est' ? 2 * 60 * 60 * 1000 : 0,
+              dueDay,
+              tags: shortcut === 'tag' ? ['urgent'] : [],
+            };
+            expect(dueDay === start[name].dueDay).toBe(shortcut !== 'day');
+          }
+
+          const [first, second] = typerSyncsFirst ? [typer, editor] : [editor, typer];
+          for (const client of [first, second, first, second, first]) {
+            await client.sync.syncAndWait();
+          }
+          const fresh = await join('C');
+          const expectBothKept = async (
+            devices: Record<string, SimulatedE2EClient>,
+          ): Promise<void> => {
+            for (const [device, client] of Object.entries(devices)) {
+              await expect
+                .poll(() => readTasks(client), `device ${device}`)
+                .toEqual(expected);
+            }
+          };
+          await expectBothKept({ typer, editor, fresh });
+
+          // a restart replays each device's own log
+          for (const client of [typer, editor]) {
+            await client.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+            await waitForAppReady(client.page);
+          }
+          await expectBothKept({ typer, editor });
+          for (const client of clients) {
+            await expectNoRepair(client);
+          }
+        } finally {
+          for (const client of clients) {
+            await closeClient(client);
+          }
+        }
+      });
+    }
+  }
+});
