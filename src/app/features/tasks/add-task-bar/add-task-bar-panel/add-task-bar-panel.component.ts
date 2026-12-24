@@ -44,8 +44,11 @@ export class AddTaskBarPanelComponent {
 
   readonly labelKey = computed(() => {
     const field = this.panel.view()?.field;
-    return !field || field === 'more'
-      ? T.G.MORE_ACTIONS
+    if (!field || field === 'more') {
+      return T.G.MORE_ACTIONS;
+    }
+    return field === 'parent'
+      ? T.F.TASK.ADDITIONAL_INFO.PARENT
       : ADD_TASK_BAR_FIELDS[field].labelKey;
   });
   readonly groups = computed(() => {

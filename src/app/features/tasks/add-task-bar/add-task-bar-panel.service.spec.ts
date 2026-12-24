@@ -5,6 +5,7 @@ import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { Project } from '../../project/project.model';
 import { createProject } from '../../project/project.test-helper';
 import { ProjectService } from '../../project/project.service';
+import { Task } from '../task.model';
 import { AddTaskBarPanelService } from './add-task-bar-panel.service';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { AddTaskBarChoice, REPEAT_SUGGESTIONS } from './add-task-bar.const';
@@ -23,8 +24,13 @@ describe('AddTaskBarPanelService', () => {
   let service: AddTaskBarPanelService;
   let stateService: AddTaskBarStateService;
 
-  const setup = (shortSyntaxCfg?: Partial<ShortSyntaxConfig>): void => {
-    TestBed.configureTestingModule({ providers: provideAddTaskBar(shortSyntaxCfg) });
+  const setup = (
+    shortSyntaxCfg?: Partial<ShortSyntaxConfig>,
+    allTasks: Task[] = [],
+  ): void => {
+    TestBed.configureTestingModule({
+      providers: provideAddTaskBar(shortSyntaxCfg, allTasks),
+    });
     service = TestBed.inject(AddTaskBarPanelService);
     stateService = TestBed.inject(AddTaskBarStateService);
   };
@@ -404,6 +410,29 @@ describe('AddTaskBarPanelService', () => {
       expect(service.pick(service.markedChoice()!)).toBeNull();
       expect(stateService.inputTxt()).toBe('Anna ');
       expect(stateService.state().tagIds).toEqual([TEST_TAGS[2].id]);
+    });
+  });
+
+  describe('typed parent task', () => {
+    it('completes a matching task title and parses it as the parent', async () => {
+      const parentTask = {
+        id: 'parent-id',
+        title: 'Parent task',
+        projectId: 'WORK',
+      } as Task;
+      setup({ isEnableSubTask: true }, [parentTask]);
+
+      await typeInAddTaskBar('Write tests >Par', [parentTask]);
+      expect(service.view()?.field).toBe('parent');
+      expect(service.markedChoice()?.id).toBe(parentTask.id);
+
+      const completedText = service.pick(service.markedChoice()!)?.text;
+      expect(completedText).toBe('Write tests >Parent task ');
+      await typeInAddTaskBar(completedText!, [parentTask]);
+
+      expect(stateService.state().parentId).toBe(parentTask.id);
+      expect(stateService.state().cleanText).toBe('Write tests');
+      expect(stateService.state().projectId).toBe('WORK');
     });
   });
 

@@ -1,6 +1,7 @@
 import { EnvironmentProviders, Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
+import { of } from 'rxjs';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { GlobalConfigService } from '../../config/global-config.service';
@@ -9,6 +10,8 @@ import { createProject } from '../../project/project.test-helper';
 import { ProjectService } from '../../project/project.service';
 import { Tag } from '../../tag/tag.model';
 import { TagService } from '../../tag/tag.service';
+import { Task } from '../task.model';
+import { TaskService } from '../task.service';
 import { AddTaskBarChoicesService } from './add-task-bar-choices.service';
 import { AddTaskBarPanelService } from './add-task-bar-panel.service';
 import { AddTaskBarParserService } from './add-task-bar-parser.service';
@@ -31,12 +34,14 @@ export const TEST_TAGS = [
 /** The add task bar's own services as they are, on a fake app. */
 export const provideAddTaskBar = (
   shortSyntaxCfg: Partial<ShortSyntaxConfig> = {},
+  allTasks: Task[] = [],
 ): (Provider | EnvironmentProviders)[] => [
   provideTranslateService(),
   AddTaskBarStateService,
   AddTaskBarParserService,
   AddTaskBarChoicesService,
   AddTaskBarPanelService,
+  { provide: TaskService, useValue: { allTasks$: of(allTasks) } },
   {
     provide: GlobalConfigService,
     useValue: {
@@ -78,7 +83,10 @@ export const provideAddTaskBar = (
 ];
 
 /** Types into the bar, up to the point where the syntax is parsed. */
-export const typeInAddTaskBar = async (text: string): Promise<void> => {
+export const typeInAddTaskBar = async (
+  text: string,
+  allTasks: Task[] = [],
+): Promise<void> => {
   TestBed.inject(AddTaskBarStateService).updateInputTxt(text);
   TestBed.inject(AddTaskBarPanelService).onTextInput(text, text.length);
   await TestBed.inject(AddTaskBarParserService).parseAndUpdateText(
@@ -87,5 +95,9 @@ export const typeInAddTaskBar = async (text: string): Promise<void> => {
     TEST_PROJECTS,
     TEST_TAGS,
     TEST_PROJECTS[0],
+    undefined,
+    undefined,
+    undefined,
+    allTasks,
   );
 };

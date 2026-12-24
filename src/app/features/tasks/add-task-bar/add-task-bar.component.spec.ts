@@ -207,12 +207,11 @@ describe('AddTaskBarComponent', () => {
     mockTaskSchedulingService = jasmine.createSpyObj('TaskSchedulingService', [
       'scheduleTask',
     ]);
-    mockTaskService = jasmine.createSpyObj('TaskService', [
-      'add',
-      'getByIdOnce$',
-      'getByIdWithSubTaskData$',
-      'moveToCurrentWorkContext',
-    ]);
+    mockTaskService = jasmine.createSpyObj(
+      'TaskService',
+      ['add', 'getByIdOnce$', 'getByIdWithSubTaskData$', 'moveToCurrentWorkContext'],
+      { allTasks$: of([]) },
+    );
     mockWorkContextService = jasmine.createSpyObj('WorkContextService', [], {
       activeWorkContext$: new BehaviorSubject<WorkContext | null>(null),
     });

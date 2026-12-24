@@ -85,6 +85,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isEnableDeadline: false,
     isEnablePriority: true,
     isEnableTag: true,
+    isEnableSubTask: false,
     urlBehavior: 'keep',
   },
   evaluation: {

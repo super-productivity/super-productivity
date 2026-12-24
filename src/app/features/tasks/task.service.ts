@@ -37,6 +37,7 @@ import {
   updateTaskUi,
 } from './store/task.actions';
 import { createAddSubTaskAction } from './util/create-add-sub-task-action';
+import { createTaskAddAction } from './util/create-task-add-action';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
 import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
@@ -105,7 +106,6 @@ import { devError } from '../../util/dev-error';
 import { TaskFocusService } from './task-focus.service';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TimeBlockDeleteSidecarService } from '../calendar-integration/time-block/time-block-delete-sidecar.service';
-import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
 import { TaskTimeSyncService } from './task-time-sync.service';
 
 @Injectable({
@@ -397,40 +397,38 @@ export class TaskService {
     isAddToBacklog: boolean = false,
     additional: Partial<Task> = {},
     isAddToBottom: boolean = false,
-    // Set for tasks built from untrusted/external content (e.g. an imported
-    // email subject) so the ShortSyntaxEffects don't parse #tag/@date/+project
-    // tokens out of the title. Only spread when true to keep the dispatched
-    // action byte-identical for all existing callers.
+    // Suppress parsing for untrusted titles; omit when false to preserve existing actions.
     isIgnoreShortSyntax: boolean = false,
+    parentId?: string,
   ): string {
     const workContextId = this._workContextService.activeWorkContextId as string;
     const workContextType = this._workContextService
       .activeWorkContextType as WorkContextType;
     const task = this.createNewTaskWithDefaults({
       title,
-      additional,
+      additional: parentId ? { ...additional, parentId } : additional,
       workContextType,
       workContextId,
     });
 
-    TaskLog.log('addTask', { taskId: task.id, workContextId, workContextType });
-
+    TaskLog.log(
+      parentId ? 'addSubTaskTo' : 'addTask',
+      parentId
+        ? { taskId: task.id, parentId }
+        : { taskId: task.id, workContextId, workContextType },
+    );
     this._store.dispatch(
-      TaskSharedActions.addTask({
+      createTaskAddAction(this._store, this._dateService, {
         task,
+        parentId,
         workContextId,
         workContextType,
         isAddToBacklog,
         isAddToBottom,
-        ...(isIgnoreShortSyntax ? { isIgnoreShortSyntax: true } : {}),
-        ...getDeadlineAutoPlanFields(
-          this._dateService,
-          task.deadlineDay,
-          task.deadlineWithTime,
-        ),
+        isIgnoreShortSyntax,
       }),
     );
-    return task && task.id;
+    return task.id;
   }
 
   addToToday(task: TaskWithSubTasks): void {

@@ -16,6 +16,7 @@ const ALL_ENABLED: ShortSyntaxConfig = {
   isEnableDeadline: true,
   isEnableProject: true,
 };
+const PARENT_ENABLED = { ...ALL_ENABLED, isEnableSubTask: true } as ShortSyntaxConfig;
 
 describe('getTypedValueAt', () => {
   const getAtEnd = (
@@ -32,6 +33,17 @@ describe('getTypedValueAt', () => {
       query: 'Open so',
     });
     expect(getAtEnd('Call !fri')).toEqual({ field: 'deadline', start: 5, query: 'fri' });
+    expect(
+      getAtEnd('Call >Parent', PARENT_ENABLED) as unknown as {
+        field: string;
+        start: number;
+        query: string;
+      } | null,
+    ).toEqual({
+      field: 'parent',
+      start: 5,
+      query: 'Parent',
+    });
   });
 
   it('finds the last of several values', () => {
@@ -59,6 +71,13 @@ describe('getTypedValueAt', () => {
     expect(getAtEnd('Call @fri', { ...ALL_ENABLED, isEnableDue: false })).toBeNull();
     expect(getAtEnd('Call #a', { ...ALL_ENABLED, isEnableTag: false })).toBeNull();
     expect(getAtEnd('Call +a', { ...ALL_ENABLED, isEnableProject: false })).toBeNull();
+    expect(getAtEnd('Call >Parent')).toBeNull();
+    expect(
+      getAtEnd('Call >Parent', {
+        ...PARENT_ENABLED,
+        isEnableSubTask: false,
+      } as ShortSyntaxConfig),
+    ).toBeNull();
   });
 });
 

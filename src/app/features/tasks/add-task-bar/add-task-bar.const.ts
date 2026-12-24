@@ -13,6 +13,7 @@ export type AddTaskBarRepeat = ShortSyntaxRepeat | { type: 'DIALOG' };
 
 export interface AddTaskBarState {
   projectId: string;
+  parentId?: string | null;
   tagIds: string[];
   tagIdsFromTxt: string[];
   date: string | null;
@@ -128,6 +129,7 @@ export const ESTIMATE_OPTIONS = [
 
 export const INITIAL_ADD_TASK_BAR_STATE: AddTaskBarState = {
   projectId: INBOX_PROJECT.id,
+  parentId: null,
   tagIds: [],
   tagIdsFromTxt: [],
   date: null,

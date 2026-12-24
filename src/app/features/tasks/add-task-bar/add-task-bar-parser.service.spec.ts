@@ -4,7 +4,7 @@ import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
-import { TaskReminderOptionId } from '../task.model';
+import { Task, TaskReminderOptionId } from '../task.model';
 import { findSpringForwardSunday } from '../dst.test-helper';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DateService } from '../../../core/date/date.service';
@@ -16,6 +16,7 @@ describe('AddTaskBarParserService', () => {
   beforeEach(() => {
     const mockStateServiceSpy = jasmine.createSpyObj('AddTaskBarStateService', [
       'updateCleanText',
+      'updateParentId',
       'setAutoDetectedProjectId',
       'updateProjectId',
       'updateTagIdsFromTxt',
@@ -42,6 +43,7 @@ describe('AddTaskBarParserService', () => {
     // Default state return value
     const defaultMockState = {
       projectId: null,
+      parentId: null,
       tagIds: [],
       tagIdsFromTxt: [],
       newTagTitles: [],
@@ -101,6 +103,7 @@ describe('AddTaskBarParserService', () => {
 
       // Reset all spy calls before each test
       mockStateService.updateCleanText.calls.reset();
+      mockStateService.updateParentId.calls.reset();
       mockStateService.updateDate.calls.reset();
       mockStateService.updateSpent.calls.reset();
       mockStateService.updateEstimate.calls.reset();
@@ -126,6 +129,46 @@ describe('AddTaskBarParserService', () => {
       await parse;
       expect(service.isParsed(input)).toBe(true);
       expect(service.isParsed(`${input} suffix`)).toBe(false);
+    });
+
+    it('sets and clears the parsed parent task', async () => {
+      const parentTask = {
+        id: 'parent-id',
+        title: 'Parent task',
+        projectId: 'proj-1',
+      } as Task;
+      const config = { ...mockConfig, isEnableSubTask: true };
+
+      await service.parseAndUpdateText(
+        'Child >Parent task',
+        config,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+        undefined,
+        undefined,
+        undefined,
+        [parentTask],
+      );
+
+      expect(mockStateService.updateParentId).toHaveBeenCalledOnceWith('parent-id');
+      expect(mockStateService.updateCleanText).toHaveBeenCalledWith('Child');
+      expect(mockStateService.setAutoDetectedProjectId).toHaveBeenCalledWith('proj-1');
+
+      mockStateService.updateParentId.calls.reset();
+      await service.parseAndUpdateText(
+        'Child',
+        config,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+        undefined,
+        undefined,
+        undefined,
+        [parentTask],
+      );
+
+      expect(mockStateService.updateParentId).toHaveBeenCalledOnceWith(null);
     });
 
     it('does not report a superseded parse as landed', async () => {
@@ -1728,6 +1771,7 @@ describe('AddTaskBarParserService', () => {
     it('should not extract URLs from empty text', async () => {
       const mockState = {
         projectId: 'default-project',
+        parentId: null,
         tagIds: [],
         tagIdsFromTxt: [],
         newTagTitles: [],
@@ -1756,6 +1800,7 @@ describe('AddTaskBarParserService', () => {
     it('should update attachments when URL changes', async () => {
       const mockState = {
         projectId: 'default-project',
+        parentId: null,
         tagIds: [],
         tagIdsFromTxt: [],
         newTagTitles: [],
@@ -1804,6 +1849,7 @@ describe('AddTaskBarParserService', () => {
     it('should clear attachments when URL removed from text', async () => {
       const mockState = {
         projectId: 'default-project',
+        parentId: null,
         tagIds: [],
         tagIdsFromTxt: [],
         newTagTitles: [],
@@ -1846,6 +1892,7 @@ describe('AddTaskBarParserService', () => {
     it('should handle www URLs correctly', async () => {
       const mockState = {
         projectId: 'default-project',
+        parentId: null,
         tagIds: [],
         tagIdsFromTxt: [],
         newTagTitles: [],
@@ -1886,6 +1933,7 @@ describe('AddTaskBarParserService', () => {
     const defaultProject = { id: 'default-project', title: 'Default Project' } as Project;
     const baseState = {
       projectId: 'default-project',
+      parentId: null,
       tagIds: [],
       tagIdsFromTxt: [],
       newTagTitles: [],

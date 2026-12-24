@@ -167,6 +167,8 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private readonly _matDialog = inject(MatDialog);
   private readonly _snackService = inject(SnackService);
   private readonly _parserService = inject(AddTaskBarParserService);
+  private readonly _addTaskBarChoicesService = inject(AddTaskBarChoicesService);
+  private readonly _allTasks$ = toObservable(this._addTaskBarChoicesService.allTasks);
   private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly _overlayContainer = inject(OverlayContainer);
   private readonly _destroyRef = inject(DestroyRef);
@@ -558,10 +560,19 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       this.projects$,
       this.defaultProject$,
       this.defaultDateAndTime$,
+      this._allTasks$,
     ])
       .pipe(
         switchMap(
-          ([title, config, allTags, allProjects, defaultProject, defaultDateInfo]) => {
+          ([
+            title,
+            config,
+            allTags,
+            allProjects,
+            defaultProject,
+            defaultDateInfo,
+            allTasks,
+          ]) => {
             const { date, time } = defaultDateInfo;
             return from(
               this._parserService.parseAndUpdateText(
@@ -573,6 +584,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
                 date,
                 time,
                 this._dateTimeFormatService.dateInputLocale(),
+                allTasks,
               ),
             );
           },
@@ -758,12 +770,21 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         taskData.dueDay = undefined;
       }
 
-      const taskId = this._taskService.add(
-        title,
-        this.isAddToBacklog(),
-        taskData,
-        this.isAddToBottom(),
-      );
+      const taskId = state.parentId
+        ? this._taskService.add(
+            title,
+            this.isAddToBacklog(),
+            taskData,
+            this.isAddToBottom(),
+            true,
+            state.parentId,
+          )
+        : this._taskService.add(
+            title,
+            this.isAddToBacklog(),
+            taskData,
+            this.isAddToBottom(),
+          );
 
       // Resolve remind option once for both scheduleTask and repeat config paths
       const resolvedRemindOption =

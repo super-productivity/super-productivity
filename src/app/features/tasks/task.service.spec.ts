@@ -348,6 +348,23 @@ describe('TaskService', () => {
       expect(action.autoPlanToday).toBe('2026-01-05');
       expect(action.autoPlanStartOfNextDayDiffMs).toBe(0);
     });
+
+    it('dispatches one syntax-processed addSubTask action when a parent is supplied', () => {
+      const dispatchSpy = store.dispatch as jasmine.Spy;
+      dispatchSpy.calls.reset();
+
+      const id = service.add('Child task', false, {}, false, true, 'task-1');
+      const action = dispatchSpy.calls.mostRecent().args[0] as ReturnType<
+        typeof addSubTask
+      >;
+
+      expect(action.type).toBe(addSubTask.type);
+      expect(action.parentId).toBe('task-1');
+      expect(action.task.id).toBe(id);
+      expect(action.task.parentId).toBe('task-1');
+      expect(action.isIgnoreShortSyntax).toBeTrue();
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('addToToday', () => {

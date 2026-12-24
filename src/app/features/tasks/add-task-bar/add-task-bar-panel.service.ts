@@ -21,7 +21,7 @@ import {
 } from './typed-value';
 
 export interface AddTaskBarPanelView {
-  field: AddTaskBarField | 'more';
+  field: AddTaskBarField | 'more' | 'parent';
   /** Days and times, whose columns line up. */
   grid: AddTaskBarChoice[];
   list: AddTaskBarChoice[];
@@ -207,7 +207,7 @@ export class AddTaskBarPanelService {
   }
 
   /** Takes a half-typed "@tom" out of the title once its field got another value. */
-  removeUnfinishedValue(field: AddTaskBarField | 'more'): void {
+  removeUnfinishedValue(field: AddTaskBarField | 'more' | 'parent'): void {
     const typed = this._typedValue();
     if (typed?.field === field && this._typedView()?.isComplete === false) {
       this._parserService.removeFromInput(
@@ -260,13 +260,15 @@ export class AddTaskBarPanelService {
 
   private _getTypedTitleView(
     { query }: TypedValue,
-    field: 'project' | 'tags',
+    field: 'project' | 'tags' | 'parent',
   ): TypedView | null {
     const q = query.toLowerCase();
     const choices =
       field === 'project'
         ? this._choicesService.getProjects()
-        : this._choicesService.getTags();
+        : field === 'tags'
+          ? this._choicesService.getTags()
+          : this._choicesService.getParentTasks(query);
     const starting = choices.filter((choice) => startsWith(choice, q));
     // With a space it is more likely the rest of the title: "#calls to"
     const containing = /\s/.test(q)

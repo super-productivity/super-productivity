@@ -103,6 +103,8 @@ export type ShortSyntaxConfig = Readonly<{
   // Optional for on-disk configs that predate it; absent means on
   isEnablePriority?: boolean;
   isEnableTag: boolean;
+  // Optional for on-disk configs that predate it; absent means off.
+  isEnableSubTask?: boolean;
   urlBehavior?: 'keep' | 'extract' | 'keep-and-attach';
 }>;
 

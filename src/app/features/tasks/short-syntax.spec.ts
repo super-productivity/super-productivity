@@ -1,4 +1,4 @@
-import { TaskCopy } from './task.model';
+import { Task, TaskCopy } from './task.model';
 import {
   shortSyntax as shortSyntaxForDay,
   parseTimeSpentChanges,
@@ -25,6 +25,10 @@ import {
 
 // Most cases don't type time spent, so they don't care which day it is booked on.
 type ShortSyntaxArgs = Parameters<typeof shortSyntaxForDay>;
+type ShortSyntaxWithTasks = (
+  ...args: [...ShortSyntaxArgs, allTasks?: Task[]]
+) => ReturnType<typeof shortSyntaxForDay>;
+const shortSyntaxWithTasks = shortSyntaxForDay as unknown as ShortSyntaxWithTasks;
 const shortSyntax = (
   task: ShortSyntaxArgs[0],
   config: ShortSyntaxArgs[1],
@@ -34,8 +38,9 @@ const shortSyntax = (
   mode?: ShortSyntaxArgs[5],
   isParseRepeat?: ShortSyntaxArgs[6],
   dateLocale?: ShortSyntaxArgs[7],
+  allTasks?: Task[],
 ): ReturnType<typeof shortSyntaxForDay> =>
-  shortSyntaxForDay(
+  shortSyntaxWithTasks(
     task,
     config,
     allTags,
@@ -45,6 +50,7 @@ const shortSyntax = (
     isParseRepeat,
     dateLocale,
     getDbDateStr(),
+    allTasks,
   );
 
 const TASK: TaskCopy = {
@@ -192,6 +198,116 @@ const checkIfCorrectDateMonthAndYear = (
 };
 
 describe('shortSyntax', () => {
+  describe('parent task syntax', () => {
+    const subTaskConfig = { ...CONFIG, isEnableSubTask: true } as ShortSyntaxConfig;
+    const parentTask = { ...TASK, id: 'parent-id', title: 'Parent task' } as Task;
+
+    it('uses an exact existing task as the parent when enabled', async () => {
+      const result = await shortSyntax(
+        { title: 'Write tests >Parent task', tagIds: [] },
+        subTaskConfig,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [parentTask],
+      );
+
+      expect(result?.taskChanges.parentId).toBe(parentTask.id);
+      expect(result?.taskChanges.title).toBe('Write tests');
+      expect(result?.parsedRanges).toContain({
+        type: 'parent',
+        start: 'Write tests '.length,
+        end: 'Write tests >Parent task'.length,
+      } as unknown as ShortSyntaxRange);
+    });
+
+    it('leaves the syntax unchanged when the parent is not found or the flag is off', async () => {
+      const notFound = await shortSyntax(
+        { title: 'Write tests >Missing task', tagIds: [] },
+        subTaskConfig,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [parentTask],
+      );
+      const disabled = await shortSyntax(
+        { title: 'Write tests >Parent task', tagIds: [] },
+        CONFIG,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [parentTask],
+      );
+
+      expect(notFound).toBeUndefined();
+      expect(disabled).toBeUndefined();
+    });
+
+    it('does not treat a greater-than sign in an operator or URL as a parent marker', async () => {
+      const taskNamedB = { ...parentTask, id: 'b-id', title: 'B' };
+      const operator = await shortSyntax(
+        { title: 'Use A > B in code', tagIds: [] },
+        subTaskConfig,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [taskNamedB],
+      );
+      const url = await shortSyntax(
+        { title: 'Read https://example.test/a>b', tagIds: [] },
+        subTaskConfig,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [taskNamedB],
+      );
+
+      expect(operator).toBeUndefined();
+      expect(url).toBeUndefined();
+    });
+
+    it('parses parent syntax alongside project, tag, date, deadline and estimate syntax', async () => {
+      const result = await shortSyntax(
+        {
+          title: 'Write tests >Parent task +Work #urgent @tomorrow !friday 30m/1h',
+          tagIds: [],
+        },
+        { ...subTaskConfig, isEnableDeadline: true },
+        [{ ...DEFAULT_TAG, id: 'urgent-id', title: 'urgent' }],
+        [{ id: 'work-id', title: 'Work' } as Project],
+        new Date(2026, 9, 2, 10),
+        undefined,
+        undefined,
+        undefined,
+        [parentTask],
+      );
+
+      expect(result?.taskChanges.parentId).toBe(parentTask.id);
+      expect(result?.taskChanges.title).toBe('Write tests');
+      expect(result?.projectId).toBe('work-id');
+      expect(result?.taskChanges.tagIds).toEqual(['urgent-id']);
+      expect(result?.parsedRanges.some(({ type }) => type === 'due')).toBeTrue();
+      expect(result?.parsedRanges.some(({ type }) => type === 'deadline')).toBeTrue();
+      expect(result?.taskChanges.timeEstimate).toBeTruthy();
+      expect(result?.taskChanges.timeSpentOnDay).toBeTruthy();
+    });
+  });
+
   it('should ignore for no short syntax', async () => {
     const r = await shortSyntax(TASK, CONFIG);
     expect(r).toEqual(undefined);
