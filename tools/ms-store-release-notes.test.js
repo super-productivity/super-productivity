@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildMsStoreReleaseNotes, fitWholeLines } = require('./ms-store-release-notes');
+const { buildMsStoreReleaseNotes } = require('./ms-store-release-notes');
+const { fitWholeLines } = require('./prepare-appstore-release-notes');
 
 test('converts a release body to plain text without footer and contributors', () => {
   const markdown = [
@@ -19,10 +20,7 @@ test('converts a release body to plain text without footer and contributors', ()
   ].join('\n');
 
   // The version title has no content of its own, so it goes like any empty heading.
-  assert.equal(
-    buildMsStoreReleaseNotes(markdown),
-    'Tasks\n\n• Search opens in a panel. (#1)',
-  );
+  assert.equal(buildMsStoreReleaseNotes(markdown), 'Tasks\n\n• Search opens in a panel.');
 });
 
 test('drops lines for other platforms and the headings they leave empty', () => {

@@ -242,11 +242,17 @@ const renameTitle = async (
   openBtn: Locator,
   title: string,
 ): Promise<void> => {
+  // A new view or section starts with its field open. Which of the two there is
+  // shows only once the title is drawn.
+  await expect(field.or(openBtn)).toBeVisible();
   if (!(await field.isVisible())) {
     await openBtn.click();
   }
   await field.fill(title);
   if (title) {
+    // Enter keeps the field as long as the app still counts it as empty, which
+    // it does until it has drawn the new title.
+    await expect(field).toHaveClass(/ng-valid/);
     await field.press('Enter');
     await expect(field).toBeHidden();
   }

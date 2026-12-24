@@ -428,7 +428,8 @@ export const getPlannedDateChoice = (panel: BoardPanelCfg): string | null => {
 /**
  * Writes the planned-date select (only called when the user changes it):
  * "Has a date" and "No date" are scheduled states without a date rule; a date
- * rule is `dueState` (normalize adds the "scheduled" it implies).
+ * rule is `dueState` with the "scheduled" it implies, as a "No date" left next
+ * to it would win (see `hasStaleDueState`).
  */
 export const withPlannedDateChoice = (
   panel: BoardPanelCfg,
@@ -450,7 +451,11 @@ export const withPlannedDateChoice = (
     };
   }
   if (choice && isKnownDateRule(choice)) {
-    return { ...panel, dueState: choice };
+    return {
+      ...panel,
+      dueState: choice,
+      scheduledState: BoardPanelCfgScheduledState.Scheduled,
+    };
   }
   return withoutRule(panel, 'plannedDate');
 };

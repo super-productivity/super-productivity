@@ -621,6 +621,11 @@ export const TaskSharedActions = createActionGroup({
       autoPlanStartOfNextDayDiffMs?: number;
       /** Read from an imported title, not typed: issue sync doesn't push the dates. */
       isIndirectDateChange?: boolean;
+      /**
+       * Where a new task was added, so it gets the same position in the lists its
+       * title puts it into. Not set for a title edit.
+       */
+      isAddToBottom?: boolean;
     }) => ({
       ...props,
       meta: {

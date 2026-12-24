@@ -237,13 +237,14 @@
   }
   <mat-divider class="quick-divider"></mat-divider>
 
-  <!-- On touch the row's done box starts tracking instead (task.component
-  isTouchPlayToggle), so a leaf task needs this item to be completed by tap. -->
+  <!-- On touch the done box of the task being tracked pauses it instead
+  (task.component isTouchPauseToggle), so its menu offers completing it. -->
   @if (
     (!isTouchActive() && !isAdvancedControls()) ||
     (isAdvancedControls() &&
       isTouchActive() &&
       isTimeTrackingEnabled() &&
+      isCurrent &&
       !task.isDone &&
       !task.subTaskIds.length)
   ) {

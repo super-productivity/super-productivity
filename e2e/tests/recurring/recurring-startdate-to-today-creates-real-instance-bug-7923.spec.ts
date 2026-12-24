@@ -72,6 +72,8 @@ test.describe('Recurring Task - Move startDate to Today Creates Real Instance (#
     await gotoHashRoute(page, '/#/project/INBOX_PROJECT/tasks', taskRows.first());
     const contextMenu = page.locator('.mat-mdc-menu-content');
     await expect(async () => {
+      // A menu that an earlier attempt left open covers the row.
+      await page.keyboard.press('Escape');
       await taskRows.first().click({ button: 'right', timeout: 4000 });
       await expect(contextMenu).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20000 });
