@@ -131,7 +131,8 @@ const configureWorkViewTestBed = (
     /** Drives `isOnTodayList()`, which gates the Overdue/Later Today panels. */
     isTodayList?: boolean;
     /** Overrides the active list; defaults to TODAY or a plain project via `isTodayList`. */
-    activeWorkContext?: { id: string; type: string };
+    activeWorkContext?: { id: string; type: string; taskIds?: string[] };
+    keepCompletedInPlace?: boolean;
     hasTasksToWorkOn?: boolean;
     /** Plugin id embedded in the work-view body; replaces the whole task list. */
     embedPluginId?: string | null;
@@ -253,7 +254,10 @@ const configureWorkViewTestBed = (
         provide: GlobalConfigService,
         useValue: {
           appFeatures: signal({ isFinishDayEnabled: false }),
-          cfg: () => ({ keyboard: { addNewTask: 'Shift+A' } }),
+          cfg: () => ({
+            keyboard: { addNewTask: 'Shift+A' },
+            misc: { isKeepCompletedInPlace: overrides.keepCompletedInPlace },
+          }),
           localization: () => undefined,
         },
       },
@@ -309,6 +313,58 @@ describe('WorkViewComponent', () => {
   // randomized spec order and make their "today" assertions fail intermittently.
   afterEach(() => {
     store?.resetSelectors();
+  });
+
+  describe('keep completed tasks in place', () => {
+    const setup = async (enabled?: boolean) => {
+      configureWorkViewTestBed({
+        activeWorkContext: { id: 'ctx', type: 'PROJECT', taskIds: ['a', 'b', 'c'] },
+        keepCompletedInPlace: enabled,
+      });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('backlogTasks', []);
+      fixture.componentRef.setInput('undoneTasks', [buildTask('a'), buildTask('c')]);
+      fixture.componentRef.setInput('doneTasks', [{ ...buildTask('b'), isDone: true }]);
+      fixture.detectChanges();
+      return fixture;
+    };
+
+    it('keeps the separate Done list for existing settings', async () => {
+      const view = (await setup()).componentInstance;
+      expect(view.mainRows().map((t) => t.id)).toEqual(['a', 'c']);
+      expect(view.separateDoneRows().map((t) => t.id)).toEqual(['b']);
+    });
+
+    it('keeps manual order through completion and undo, with archiving available', async () => {
+      const fixture = await setup(true);
+      const view = fixture.componentInstance;
+      expect(view.mainRows().map((t) => t.id)).toEqual(['a', 'b', 'c']);
+      expect(view.separateDoneRows()).toEqual([]);
+      expect(view.hasDoneTasks()).toBe(true);
+      fixture.componentRef.setInput('doneTasks', []);
+      fixture.componentRef.setInput(
+        'undoneTasks',
+        ['a', 'b', 'c'].map((id) => buildTask(id)),
+      );
+      fixture.detectChanges();
+      expect(view.mainRows().map((t) => t.id)).toEqual(['a', 'b', 'c']);
+      expect(view.hasDoneTasks()).toBe(false);
+    });
+
+    it('retains completions outside the current list in Done', async () => {
+      const fixture = await setup(true);
+      const view = fixture.componentInstance;
+      fixture.componentRef.setInput('doneTasks', [
+        { ...buildTask('outside'), isDone: true },
+        { ...buildTask('b'), isDone: true },
+      ]);
+      fixture.detectChanges();
+      expect(view.mainRows().map((t) => t.id)).toEqual(['a', 'b', 'c']);
+      expect(view.separateDoneRows().map((t) => t.id)).toEqual(['outside']);
+    });
   });
 
   describe('selected task retention effect', () => {
