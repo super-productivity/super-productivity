@@ -65,6 +65,11 @@ const ALLOWLIST = new Set([
   // Angular `[style.--x]` host/style bindings are picked up by STYLE_BINDING
   // below, so they need no entry here.
 
+  // --- Read by a theme inside the component that sets them ------------------
+  // src/app/ui/tree-dnd/tree.component.html: liquid-glass.css indents a side nav
+  // row's content instead of the row.
+  '--tree-indent',
+
   // --- Optional theme-override hooks ----------------------------------------
   // Consumed with a fallback in _css-variables.scss. Sibling hooks
   // (--hover-bg-opacity, --focus-bg-opacity, --pressed-bg-opacity,

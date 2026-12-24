@@ -6,12 +6,13 @@ import {
 } from '@angular/core/testing';
 import { EMPTY, of } from 'rxjs';
 import { ConfigSectionComponent } from './config-section.component';
+import { ConfigFormComponent } from '../config-form/config-form.component';
 import { ConfigFormSection, ConfigSectionAction } from '../global-config.model';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { ExactAlarmStatusService } from '../../reminder/exact-alarm-status.service';
 import { Log } from '../../../core/log';
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 describe('ConfigSectionComponent onAction', () => {
@@ -211,5 +212,73 @@ describe('ConfigSectionComponent exact-alarm hint', () => {
 
   it('does not show the hint in other sections', () => {
     expect(render('localization').querySelector('exact-alarm-hint')).toBeNull();
+  });
+});
+
+let nrOfConfigFormsCreated = 0;
+
+@Component({ selector: 'config-form', template: '' })
+class ConfigFormStubComponent {
+  readonly cfg = input<unknown>();
+  readonly formCfg = input<unknown>();
+  readonly sectionKey = input<unknown>();
+
+  constructor() {
+    nrOfConfigFormsCreated++;
+  }
+}
+
+// The settings page has a section per topic, all but one collapsed: building
+// every form up front made it slow to open.
+describe('ConfigSectionComponent form', () => {
+  let fixture: ComponentFixture<ConfigSectionComponent>;
+
+  const render = (isExpanded: boolean): void => {
+    fixture = TestBed.createComponent(ConfigSectionComponent);
+    fixture.componentRef.setInput('section', {
+      title: '',
+      key: 'localization',
+      items: [{ key: 'lng', type: 'input' }],
+    });
+    fixture.componentRef.setInput('cfg', {});
+    fixture.componentRef.setInput('isExpanded', isExpanded);
+    fixture.detectChanges();
+  };
+
+  beforeEach(async () => {
+    nrOfConfigFormsCreated = 0;
+    await TestBed.configureTestingModule({
+      imports: [ConfigSectionComponent, NoopAnimationsModule],
+      providers: [
+        provideTranslateService(),
+        { provide: WorkContextService, useValue: { onWorkContextChange$: EMPTY } },
+      ],
+    })
+      .overrideComponent(ConfigSectionComponent, {
+        remove: { imports: [ConfigFormComponent] },
+        add: { imports: [ConfigFormStubComponent] },
+      })
+      .compileComponents();
+  });
+
+  afterEach(() => fixture?.destroy());
+
+  it('is created on the first expand and kept', () => {
+    render(false);
+    expect(nrOfConfigFormsCreated).toBe(0);
+
+    const header = fixture.nativeElement.querySelector('.collapsible-header');
+    for (const isExpanded of [true, false, true]) {
+      header.click();
+      fixture.detectChanges();
+      expect(header.getAttribute('aria-expanded')).toBe(`${isExpanded}`);
+      expect(nrOfConfigFormsCreated).toBe(1);
+    }
+    expect(fixture.nativeElement.querySelector('config-form')).not.toBeNull();
+  });
+
+  it('is created right away for a section that starts expanded', () => {
+    render(true);
+    expect(fixture.nativeElement.querySelector('config-form')).not.toBeNull();
   });
 });

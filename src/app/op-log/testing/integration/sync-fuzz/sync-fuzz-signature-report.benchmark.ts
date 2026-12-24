@@ -43,7 +43,16 @@ const FIELDS: [slice: string, type: string, fields: string[]][] = [
   [
     'tasks',
     'task',
-    ['title', 'notes', 'isDone', 'dueDay', 'timeSpentOnDay', 'projectId'],
+    [
+      'title',
+      'notes',
+      'isDone',
+      'dueDay',
+      'timeSpentOnDay',
+      'projectId',
+      'parentId',
+      'nestedUnderId',
+    ],
   ],
   ['note', 'note', ['content', 'isPinnedToToday', 'isLock']],
   ['simpleCounter', 'habit', ['title', 'isEnabled', 'countOnDay']],

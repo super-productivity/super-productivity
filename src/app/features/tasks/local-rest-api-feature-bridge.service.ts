@@ -7,10 +7,10 @@ import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
 import { GlobalConfigService } from '../config/global-config.service';
 import { IssueService } from '../issue/issue.service';
 import { IssueProviderKey } from '../issue/issue.model';
-import { addSubTask } from './store/task.actions';
 import { Task } from './task.model';
 import { TaskMoveToProjectService } from './task-move-to-project.service';
 import { TaskService } from './task.service';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 import { withRemindAtForDueChange } from './util/with-remind-at-for-due-change';
 
 /**
@@ -45,7 +45,9 @@ export class LocalRestApiFeatureBridgeService {
       additional: { dueDay: additional.dueDay || undefined, ...additional },
     });
     TaskLog.log('addSubTaskTo', { taskId: task.id, parentId });
-    this._store.dispatch(addSubTask({ task, parentId, isIgnoreShortSyntax: true }));
+    this._store.dispatch(
+      createAddSubTaskAction(this._store, { task, parentId, isIgnoreShortSyntax: true }),
+    );
     return task.id;
   }
 

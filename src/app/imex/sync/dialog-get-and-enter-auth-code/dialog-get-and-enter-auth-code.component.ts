@@ -86,7 +86,8 @@ export class DialogGetAndEnterAuthCodeComponent implements OnDestroy {
             const errorMsg = data.error_description || data.error;
             this._snackService.open({
               type: 'ERROR',
-              msg: `Authentication failed: ${errorMsg}`,
+              msg: T.F.ISSUE.S.OAUTH_FAILED_WITH_DETAIL,
+              translateParams: { detail: errorMsg },
             });
             this.close();
           } else if (data.code) {
@@ -95,7 +96,7 @@ export class DialogGetAndEnterAuthCodeComponent implements OnDestroy {
           } else {
             this._snackService.open({
               type: 'ERROR',
-              msg: 'Authentication failed: No authorization code received',
+              msg: T.F.ISSUE.S.OAUTH_FAILED,
             });
             this.close();
           }

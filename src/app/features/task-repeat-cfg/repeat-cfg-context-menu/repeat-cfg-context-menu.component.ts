@@ -129,7 +129,7 @@ export class RepeatCfgContextMenuComponent {
       .afterClosed()
       .subscribe((isConfirm: boolean) => {
         if (isConfirm) {
-          this._taskRepeatCfgService.deleteTaskRepeatCfgInstance(id, day);
+          void this._taskRepeatCfgService.deleteTaskRepeatCfgInstance(id, day);
         }
       });
   }

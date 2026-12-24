@@ -42,7 +42,7 @@ describe('#12280 competing whole-task snapshots preserve time and note edits', (
     run: (device: FuzzDevice, intent: Intent) => Promise<unknown>;
     settleAndAssertConverged: () => Promise<Record<string, unknown>>;
   }> => {
-    const harness = await SyncFuzzHarness.create({ providerId });
+    const harness = await SyncFuzzHarness.create(providerId && { providerId });
     const a = await harness.addDevice('A');
     const b = await harness.addDevice('B');
     const c = await harness.addDevice('C');

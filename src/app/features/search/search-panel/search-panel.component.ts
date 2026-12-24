@@ -17,7 +17,7 @@ import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialo
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton } from '@angular/material/button';
 import { Router } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { combineLatest, from, Observable, of } from 'rxjs';
 import { catchError, map, startWith } from 'rxjs/operators';
 import { T } from '../../../t.const';
@@ -59,6 +59,8 @@ import {
   mapTasksToSearchItems,
 } from '../search-items.util';
 import type { SearchPanelResult } from '../search-panel.service';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
+import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 type SearchSection = 'goTo' | 'open' | 'done';
 
@@ -168,6 +170,7 @@ export class SearchPanelComponent {
   private _projectService = inject(ProjectService);
   private _tagService = inject(TagService);
   private _menuTreeService = inject(MenuTreeService);
+  private readonly _translateService = inject(TranslateService);
 
   readonly T = T;
   readonly isXs = this._layoutService.isXs;
@@ -176,7 +179,13 @@ export class SearchPanelComponent {
   readonly queryText = signal('');
   private readonly _query = computed(() => parseSearchQuery(this.queryText()));
 
-  private _projects = toSignal(this._projectService.list$, { initialValue: [] });
+  /** With the default Inbox title translated, so it is shown and found that way. */
+  private readonly _projects$ = this._projectService.list$.pipe(
+    map((projects) =>
+      projects.map((p) => withProjectDisplayTitle(p, this._translateService)),
+    ),
+  );
+  private _projects = toSignal(this._projects$, { initialValue: [] });
   private _tags = toSignal(this._tagService.tags$, { initialValue: [] });
   private readonly _contextRoute = getContextRoute(this._router.url);
 
@@ -207,7 +216,7 @@ export class SearchPanelComponent {
     combineLatest([
       this._taskService.allTasks$,
       this._noteService.notes$,
-      this._projectService.list$,
+      this._projects$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
@@ -234,7 +243,7 @@ export class SearchPanelComponent {
   private _archiveItems = toSignal(
     combineLatest([
       this._loadArchivedTasks(),
-      this._projectService.list$,
+      this._projects$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
@@ -246,7 +255,7 @@ export class SearchPanelComponent {
     combineLatest([
       from(this._recentlyDeletedService.getEntries()),
       this._taskService.allTasks$,
-      this._projectService.list$,
+      this._projects$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
@@ -341,9 +350,7 @@ export class SearchPanelComponent {
   }
 
   onKeydown(ev: KeyboardEvent): void {
-    // 229: the key that commits an IME candidate on WebKit, which reports it
-    // with `isComposing` false.
-    if (ev.isComposing || ev.keyCode === 229) {
+    if (isImeKeyEvent(ev)) {
       return;
     }
     const input = ev.target as HTMLInputElement;

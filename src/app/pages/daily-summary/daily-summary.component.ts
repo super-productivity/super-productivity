@@ -570,7 +570,7 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isArchiveLoaded.set(false);
     const _isWorkedOnDoneOrDueToday = (() => {
       if (this.isIncludeYesterday) {
-        const yesterday = new Date();
+        const yesterday = this._dateService.getLogicalTodayDate();
         yesterday.setDate(yesterday.getDate() - 1);
         const yesterdayStr = this._dateService.todayStr(yesterday);
 

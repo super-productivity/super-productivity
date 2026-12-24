@@ -128,8 +128,8 @@ test.describe('main header title and action row', () => {
       });
       expect(title, 'no page title rendered').not.toBeNull();
       const { shown, natural, nameFloor } = title!;
-      // The floor is a real length above 600px, and the name outgrows it — so
-      // neither assertion below is trivially true.
+      // The floor is a real length, and the name outgrows it — so neither
+      // assertion below is trivially true.
       expect(
         nameFloor,
         'the desktop title floor should reserve room for the name',
@@ -144,6 +144,34 @@ test.describe('main header title and action row', () => {
         `only ${shown}px of a ${natural}px name survived a ${nameFloor}px floor`,
       ).toBeGreaterThanOrEqual(nameFloor - 1);
     }).toPass({ timeout: 10000 });
+  });
+
+  /**
+   * On phones the filter button gives its place to the name: with it, "Today"
+   * read "T…" at 360px. The ⋮ menu opens its menu there, and the button comes
+   * back while a sort, group or filter is active.
+   */
+  test('leaves the filter to the ⋮ menu on a phone', async ({ page, workViewPage }) => {
+    await workViewPage.waitForTaskList();
+    await page.setViewportSize({ width: 360, height: 800 });
+    const name = page.locator('.page-title-text');
+    const filterButton = page.locator('page-title .task-filter-btn');
+
+    await expect(name).toHaveText('Today');
+    await expect
+      .poll(() => name.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(0);
+    await expect(filterButton).toHaveCSS('width', '0px');
+
+    await page.locator('page-title .project-settings-btn').click();
+    await page.getByRole('menuitem', { name: 'Open filter/group/sort menu' }).click();
+    await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Name', exact: true }).click();
+
+    await expect(filterButton).toBeInViewport();
+    await filterButton.click();
+    await page.getByRole('menuitem', { name: 'Reset All' }).click();
+    await expect(filterButton).toHaveCSS('width', '0px');
   });
 
   /**

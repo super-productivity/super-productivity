@@ -1,5 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
-import { devices, Page } from '@playwright/test';
+import { devices, Locator, Page } from '@playwright/test';
 import {
   assertNoRuntimeBrowserErrors,
   attachPageErrorCollector,
@@ -19,6 +19,9 @@ const INBOX_NAV_ITEM =
 const TODAY_NAV_ITEM = 'magic-side-nav nav-item[data-tag-id="TODAY"] .nav-link';
 const MORE_FALLBACK = "There's more already switched on";
 
+const firstTaskButton = (page: Page): Locator =>
+  page.getByRole('button', { name: 'Add your first task' });
+
 /** First run; `withExamples: false` skips seeding the Inbox example tasks. */
 const openFreshApp = async (
   page: Page,
@@ -30,6 +33,8 @@ const openFreshApp = async (
     });
   }
   await page.goto('/');
+  // Shows only once the data has loaded, which guidance waits for.
+  await expect(firstTaskButton(page)).toBeVisible();
 };
 
 /** The last tip sits below the task's "Inbox" chip, its arrow pointing at it. */
@@ -67,7 +72,7 @@ const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
   const input = composer.locator('.main-input');
   await input.fill(title);
   await input.press('Enter');
-  // The first task closes the composer, so the task and its tip show.
+  // The first task closes the composer after a pause, so the task and its tip show.
   await expect(composer).toBeHidden();
 };
 
@@ -77,9 +82,6 @@ test.describe('First-run onboarding', () => {
     const runtimeErrors = attachPageErrorCollector(page, 'onboarding defaults');
     installDevErrorDialogHandler(page, 'onboarding defaults');
     await openFreshApp(page, { withExamples: false });
-    await expect(page.locator('onboarding-hint')).toContainText(
-      'Click + to add your first task',
-    );
 
     const sideNav = page.locator('magic-side-nav');
     await expect(sideNav.getByText('Planner', { exact: true })).toBeVisible();
@@ -98,9 +100,6 @@ test.describe('First-run onboarding', () => {
     const runtimeErrors = attachPageErrorCollector(page, 'onboarding inbox');
     installDevErrorDialogHandler(page, 'onboarding inbox');
     await openFreshApp(page, { withExamples: true });
-    await expect(page.locator('onboarding-hint')).toContainText(
-      'Click + to add your first task',
-    );
 
     const title = `Inbox tip task ${Date.now()}`;
     await addTaskViaComposer(page, title);
@@ -120,6 +119,59 @@ test.describe('First-run onboarding', () => {
     await page.close();
   });
 
+  // Typing on after the first Enter used to land on the new task's row, where
+  // each letter is a shortcut: "Do laundry" marked the first task done.
+  test('keeps the composer open for someone who types the next task right away', async ({
+    isolatedContext,
+  }) => {
+    const page = await isolatedContext.newPage();
+    const runtimeErrors = attachPageErrorCollector(page, 'onboarding rapid add');
+    installDevErrorDialogHandler(page, 'onboarding rapid add');
+    await openFreshApp(page, { withExamples: false });
+    await page.locator('.tour-addBtn').click();
+    const composer = page.locator('add-task-bar.global');
+    await composer.locator('.main-input').fill('Buy milk');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('task')).toHaveCount(1);
+    await page.keyboard.type('Do laundry');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('task task-title')).toHaveText(['Do laundry', 'Buy milk']);
+    await expect(page.locator('task.isDone')).toHaveCount(0);
+    await expect(page.locator('mat-dialog-container')).toHaveCount(0);
+    await expect(composer).toBeVisible();
+
+    // The tip waits until the user closes the composer.
+    await page.keyboard.press('Escape');
+    await expect(composer).toBeHidden();
+    await expect(page.locator('onboarding-hint')).toContainText(MODEL_TIP);
+    assertNoRuntimeBrowserErrors(runtimeErrors, 'onboarding rapid add');
+    await page.close();
+  });
+
+  // Nothing on Today shows a task planned for another day, so say it was saved.
+  test('confirms a first task that is planned for tomorrow', async ({
+    isolatedContext,
+  }) => {
+    const page = await isolatedContext.newPage();
+    const runtimeErrors = attachPageErrorCollector(page, 'onboarding tomorrow');
+    installDevErrorDialogHandler(page, 'onboarding tomorrow');
+    await openFreshApp(page, { withExamples: true });
+    // Seeding the example task is not worth a message.
+    await expect(page.locator(INBOX_NAV_ITEM)).toHaveClass(/has-tasks/);
+    await expect(page.locator('snack-custom')).toHaveCount(0);
+
+    await page.locator('.tour-addBtn').click();
+    const input = page.locator('add-task-bar.global .main-input');
+    await input.fill('Call dentist @tomorrow ');
+    await input.press('Enter');
+
+    await expect(page.locator('snack-custom')).toContainText('Call dentist');
+    await expect(page.locator('task')).toHaveCount(0);
+    assertNoRuntimeBrowserErrors(runtimeErrors, 'onboarding tomorrow');
+    await page.close();
+  });
+
   test('the last tip concludes guidance and ends it for good', async ({
     isolatedContext,
   }) => {
@@ -127,8 +179,6 @@ test.describe('First-run onboarding', () => {
     const runtimeErrors = attachPageErrorCollector(page, 'onboarding dismiss');
     installDevErrorDialogHandler(page, 'onboarding dismiss');
     await openFreshApp(page, { withExamples: true });
-    await expect(page.locator('onboarding-hint')).toBeAttached();
-
     await addTaskViaComposer(page, `Dismissed tip task ${Date.now()}`);
     const hint = page.locator('onboarding-hint');
     await expect(hint).toContainText(INBOX_TIP);
@@ -183,41 +233,6 @@ test.describe('First-run onboarding', () => {
     await page.close();
   });
 
-  test('points at the bottom-nav + in a narrow window used with a mouse', async ({
-    isolatedContext,
-  }) => {
-    const page = await isolatedContext.newPage();
-    const runtimeErrors = attachPageErrorCollector(page, 'narrow mouse onboarding');
-    installDevErrorDialogHandler(page, 'narrow mouse onboarding');
-    // Phone-width layout (bottom nav, no header +) with a fine pointer.
-    await page.setViewportSize({ width: 400, height: 800 });
-    await openFreshApp(page, { withExamples: false });
-    await expect(page.locator('body')).toHaveClass(/isMousePrimary/);
-
-    const hint = page.locator('onboarding-hint');
-    await expect(hint).toContainText('Click + to add your first task');
-    const addBtn = page.getByRole('button', { name: 'Add new task' });
-    // The hint, arrow included, sits fully above + once the bottom nav has settled.
-    await expect
-      .poll(async () => {
-        const btn = await addBtn.boundingBox();
-        const chip = await hint.locator('.hint-chip').boundingBox();
-        const arrow = await hint.locator('.hint-arrow').boundingBox();
-        return (
-          !!btn &&
-          !!chip &&
-          !!arrow &&
-          Math.max(chip.y + chip.height, arrow.y + arrow.height) <= btn.y
-        );
-      })
-      .toBe(true);
-
-    await addBtn.click();
-    await expect(page.locator('add-task-bar.global')).toBeVisible();
-    assertNoRuntimeBrowserErrors(runtimeErrors, 'narrow mouse onboarding');
-    await page.close();
-  });
-
   test('time tracking can be switched off from the play button', async ({
     isolatedContext,
   }) => {
@@ -227,10 +242,6 @@ test.describe('First-run onboarding', () => {
     await openFreshApp(page, { withExamples: false });
     // The play button stays disabled (and inert) until there is something to track.
     await addTaskViaComposer(page, `Tracking off task ${Date.now()}`);
-
-    // Closing the composer focuses the new task after a short delay; let that
-    // land first so it can't steal focus from the menu below.
-    await expect(page.locator('task').first()).toBeFocused();
 
     const playBtn = page.locator('.tour-playBtn');
     const disableItem = page.getByRole('menuitem', { name: 'Disable feature' });
@@ -258,6 +269,7 @@ test.describe('First-run onboarding', () => {
     await expect(playBtn).toBeFocused();
 
     await playBtn.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await disableItem.click();
     await expect(playBtn).toHaveCount(0);
 
@@ -276,8 +288,6 @@ test.describe('First-run onboarding', () => {
     const runtimeErrors = attachPageErrorCollector(page, 'onboarding reload');
     installDevErrorDialogHandler(page, 'onboarding reload');
     await openFreshApp(page, { withExamples: true });
-    await expect(page.locator('onboarding-hint')).toBeAttached();
-
     await addTaskViaComposer(page, `Reloaded first task ${Date.now()}`);
     await expect(page.locator('onboarding-hint')).toContainText(INBOX_TIP);
 
@@ -325,10 +335,12 @@ test.describe('First-run onboarding', () => {
     const runtimeErrors = attachPageErrorCollector(page, 'onboarding tour');
     installDevErrorDialogHandler(page, 'onboarding tour');
     await openFreshApp(page, { withExamples: true });
+    await addTaskViaComposer(page, `Help tour task ${Date.now()}`);
     const hint = page.locator('onboarding-hint');
-    await expect(hint).toContainText('Click + to add your first task');
+    await expect(hint).toContainText(INBOX_TIP);
 
     await page.locator('magic-side-nav').getByText('Help', { exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByText('How to: Create a task', { exact: true }).click();
 
     const tourStep = page.locator('.shepherd-element');
@@ -346,9 +358,7 @@ test.describe('First-run onboarding', () => {
   test.describe('mobile', () => {
     test.use(pixel5TestOptions);
 
-    test('keeps + uncovered, then teaches swiping and the Inbox', async ({
-      isolatedContext,
-    }) => {
+    test('teaches swiping, then the Inbox', async ({ isolatedContext }) => {
       const page = await isolatedContext.newPage();
       const runtimeErrors = attachPageErrorCollector(page, 'mobile onboarding');
       installDevErrorDialogHandler(page, 'mobile onboarding');
@@ -358,19 +368,7 @@ test.describe('First-run onboarding', () => {
       expect(userAgent).toContain('Pixel 5');
       expect(userAgent).toContain('PLAYWRIGHT-WORKER-');
 
-      await expect(page.locator('onboarding-hint')).toContainText(
-        'Tap + to add your first task',
-      );
-      // The hint sits above the + button, clear of its pulse glow and the arrow.
-      const addBtn = await page.locator('.add-task-button').boundingBox();
-      await expect
-        .poll(async () => {
-          const chip = await page.locator('onboarding-hint .hint-chip').boundingBox();
-          return chip ? addBtn!.y - (chip.y + chip.height) : -1;
-        })
-        .toBeGreaterThanOrEqual(16);
-
-      await page.getByRole('button', { name: 'Add new task' }).tap();
+      await firstTaskButton(page).tap();
       const input = page.locator('add-task-bar.global .main-input');
       await input.fill('My first mobile task');
       await input.press('Enter');
@@ -415,6 +413,33 @@ test.describe('First-run onboarding', () => {
       await page.close();
     });
 
+    test('starts the second task with an empty composer', async ({ isolatedContext }) => {
+      const page = await isolatedContext.newPage();
+      const runtimeErrors = attachPageErrorCollector(page, 'mobile second task');
+      installDevErrorDialogHandler(page, 'mobile second task');
+
+      await openFreshApp(page, { withExamples: false });
+      const addBtn = page.getByRole('button', { name: 'Add new task' });
+      const composer = page.locator('add-task-bar.global');
+      const input = composer.locator('.main-input');
+      await addBtn.tap();
+      await input.fill('Buy milk');
+      await input.press('Enter');
+      await expect(composer).toBeHidden();
+
+      await addBtn.tap();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('');
+      await page.keyboard.type('Call dentist');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('task task-title')).toHaveText([
+        'Call dentist',
+        'Buy milk',
+      ]);
+      assertNoRuntimeBrowserErrors(runtimeErrors, 'mobile second task');
+      await page.close();
+    });
+
     test('deleting the first task from its menu ends the swipe tips', async ({
       isolatedContext,
     }) => {
@@ -423,9 +448,6 @@ test.describe('First-run onboarding', () => {
       installDevErrorDialogHandler(page, 'onboarding delete');
 
       await openFreshApp(page, { withExamples: false });
-      await expect(page.locator('onboarding-hint')).toContainText(
-        'Tap + to add your first task',
-      );
       await page.getByRole('button', { name: 'Add new task' }).tap();
       const input = page.locator('add-task-bar.global .main-input');
       await input.fill('Task to delete');
@@ -456,50 +478,6 @@ test.describe('First-run onboarding', () => {
       await page.close();
     });
 
-    test('re-anchors the hint after the nav slides in under mouse input', async ({
-      isolatedContext,
-    }) => {
-      const page = await isolatedContext.newPage();
-      // Stretch the bottom-nav entrance so the hint is placed mid-slide, as on slow CI.
-      await page.addInitScript(() => {
-        document.addEventListener('DOMContentLoaded', () => {
-          const style = document.createElement('style');
-          style.textContent =
-            '.mobile-bottom-nav.entrance { animation-duration: 3s !important; }';
-          document.head.appendChild(style);
-        });
-      });
-      await openFreshApp(page, { withExamples: false });
-      await expect(page.locator('onboarding-hint')).toContainText(
-        'Tap + to add your first task',
-      );
-
-      const addBtn = page.locator('.add-task-button');
-      const expectHintClearOfAddBtn = (): Promise<void> =>
-        expect
-          .poll(
-            async () => {
-              const btn = await addBtn.boundingBox();
-              const chip = await page.locator('onboarding-hint .hint-chip').boundingBox();
-              return btn && chip ? btn.y - (chip.y + chip.height) : -1;
-            },
-            { timeout: 6000 },
-          )
-          .toBeGreaterThanOrEqual(16);
-      // AppComponent drops the entrance class after 1.5s, cutting the stretched
-      // slide short (animationcancel, no animationend); the hint must follow.
-      await expect(page.locator('.mobile-bottom-nav')).not.toHaveClass(/entrance/);
-      await expectHintClearOfAddBtn();
-
-      await page.mouse.move(10, 10);
-      await expect(page.locator('body')).toHaveClass(/isMousePrimary/);
-      // Once the nav has settled, the hint must sit clear above the + button again.
-      await expectHintClearOfAddBtn();
-      await addBtn.click();
-      await expect(page.locator('add-task-bar.global')).toBeVisible();
-      await page.close();
-    });
-
     test('keeps the composer open after a later touch task', async ({
       isolatedContext,
     }) => {
@@ -508,9 +486,6 @@ test.describe('First-run onboarding', () => {
       installDevErrorDialogHandler(page, 'hybrid onboarding');
 
       await openFreshApp(page, { withExamples: false });
-      await expect(page.locator('onboarding-hint')).toContainText(
-        'Tap + to add your first task',
-      );
 
       await page.mouse.move(10, 10);
       await expect(page.locator('body')).toHaveClass(/isMousePrimary/);

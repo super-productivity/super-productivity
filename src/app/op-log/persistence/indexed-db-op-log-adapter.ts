@@ -26,6 +26,13 @@ import {
   OpLogDbAdapter,
   OpLogTx,
 } from './op-log-db-adapter';
+import { ArchiveStoreName } from './archive-write-notifier.service';
+import { STORE_NAMES } from './db-keys.const';
+
+const ARCHIVE_STORES: readonly ArchiveStoreName[] = [
+  STORE_NAMES.ARCHIVE_YOUNG,
+  STORE_NAMES.ARCHIVE_OLD,
+];
 
 const ADAPTER_NOT_INITIALIZED =
   'IndexedDbOpLogAdapter not initialized. Ensure adoptConnection() is called.';
@@ -137,6 +144,9 @@ const toIdbIndexQuery = (query?: DbIndexQuery): IDBKeyRange | undefined =>
 export class IndexedDbOpLogAdapter implements OpLogDbAdapter {
   private _db?: IDBPDatabase;
 
+  /** @param _onArchiveWritten called per archive store after a write is committed */
+  constructor(private readonly _onArchiveWritten?: (store: ArchiveStoreName) => void) {}
+
   /**
    * Operate on a connection owned by someone else (the owning
    * `OperationLogStoreService` / `ArchiveStoreService`) instead of opening our
@@ -172,14 +182,26 @@ export class IndexedDbOpLogAdapter implements OpLogDbAdapter {
     this._db = undefined;
   }
 
+  /** `stores` may name more than was written: an extra re-read is harmless. */
+  private _announceArchiveWrites(stores: readonly string[]): void {
+    for (const store of ARCHIVE_STORES) {
+      if (stores.includes(store)) {
+        this._onArchiveWritten?.(store);
+      }
+    }
+  }
+
   // ── single-store convenience ops ──────────────────────────────────────────
 
   async add(store: string, value: unknown): Promise<number> {
-    return (await this._database.add(store, value)) as number;
+    const key = (await this._database.add(store, value)) as number;
+    this._announceArchiveWrites([store]);
+    return key;
   }
 
   async put(store: string, value: unknown, key?: DbKey): Promise<void> {
     await this._database.put(store, value, key);
+    this._announceArchiveWrites([store]);
   }
 
   async get<T>(store: string, key: DbKey): Promise<T | undefined> {
@@ -192,10 +214,12 @@ export class IndexedDbOpLogAdapter implements OpLogDbAdapter {
 
   async delete(store: string, key: DbKey): Promise<void> {
     await this._database.delete(store, key);
+    this._announceArchiveWrites([store]);
   }
 
   async clear(store: string): Promise<void> {
     await this._database.clear(store);
+    this._announceArchiveWrites([store]);
   }
 
   async count(store: string, range?: DbKeyRange): Promise<number> {
@@ -249,13 +273,17 @@ export class IndexedDbOpLogAdapter implements OpLogDbAdapter {
   ): Promise<void> {
     // Default 'readwrite' so a delete-walk works; callers pass mode:'readonly'
     // for pure reads to avoid a write lock (see DbIterateOptions.mode).
-    const tx = this._database.transaction(store, options.mode ?? 'readwrite');
+    const mode = options.mode ?? 'readwrite';
+    const tx = this._database.transaction(store, mode);
     const objectStore = storeOf(tx, store);
     const source: IdbCursorSourceLike = options.index
       ? objectStore.index(options.index)
       : objectStore;
     await walkCursor(source, options, visit);
     await tx.done;
+    if (mode === 'readwrite') {
+      this._announceArchiveWrites([store]);
+    }
   }
 
   // ── atomic transactions ───────────────────────────────────────────────────
@@ -269,10 +297,10 @@ export class IndexedDbOpLogAdapter implements OpLogDbAdapter {
     const opLogTx = new IdbOpLogTx(tx);
     // Run the body and the implicit commit (`tx.done`) together. If the body
     // throws, abort the transaction so nothing partial commits, then rethrow.
+    let result: T;
     try {
-      const result = await fn(opLogTx);
+      result = await fn(opLogTx);
       await tx.done;
-      return result;
     } catch (e) {
       try {
         tx.abort();
@@ -284,6 +312,10 @@ export class IndexedDbOpLogAdapter implements OpLogDbAdapter {
       await tx.done.catch(() => undefined);
       throw e;
     }
+    if (mode === 'readwrite') {
+      this._announceArchiveWrites(stores);
+    }
+    return result;
   }
 }
 
