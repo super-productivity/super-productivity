@@ -23,6 +23,9 @@ for (const field of ['spent', 'estimate']) {
     await page.locator('task').focus();
     await page.keyboard.press('t');
     const dialog = page.locator('dialog-time-estimate');
+    // The fields exist a moment before Angular first draws them, and drawing them
+    // drops what was typed until then. The dialog takes the focus right after it.
+    await expect(dialog.getByRole('textbox', { name: 'Estimate' })).toBeFocused();
     const slider = dialog.locator('input-duration-slider').nth(field === 'spent' ? 0 : 1);
     const input = slider.locator('input');
     await input.fill('1h');
