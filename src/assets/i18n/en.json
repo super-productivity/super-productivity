@@ -1938,6 +1938,7 @@
         "DUPLICATE": "Duplicate",
         "EDIT_DEADLINE": "Edit deadline",
         "EDIT_SCHEDULED": "Reschedule",
+        "EDIT_TRACKED_TIME": "Right-click to edit tracked time",
         "ESTIMATE": "Estimate",
         "FOCUS_SESSION": "Start focus session",
         "INDENT": "Nest under the task above",

@@ -1216,6 +1216,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     this.estimateTime();
   }
 
+  openTimeEditorFromTrackingButton(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.estimateTime();
+  }
+
   estimateTime(): void {
     // A board can list a parent without its open subtasks: those are rows there.
     if (this.task().subTaskIds?.length || this.hasChildTasks()) {
