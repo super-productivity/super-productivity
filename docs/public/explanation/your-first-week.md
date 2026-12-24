@@ -118,6 +118,7 @@ A task has a details panel and a menu, and each opens with a different gesture.[
 | Start or pause tracking time             | Hover and click play or pause, `Y`            | Tap the triangle  |
 
 On a touch screen, while time tracking is on, the circle of an open task without subtasks shows a play triangle, so a tap starts or pauses tracking instead of marking the task done.[^touch-play]
+To mark such a task done, swipe right or pick **Mark as completed** in its menu.[^touch-done-menu]
 The menu holds quick actions on the task.
 The details panel holds what belongs to the task: notes, subtasks, attachments, the planned date, the deadline, and the tracked time.
 With a mouse, clicking the title edits it and clicking the rest of the row focuses the task, so that the single-key shortcuts apply to it.
@@ -198,6 +199,8 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^task-open]: `src/app/features/tasks/task/task.component.ts:L1382-L1395` — what a click or tap on a task row does.
 
-[^touch-play]: `src/app/features/tasks/task/task.component.ts:L241-L251` — the tasks whose circle starts and pauses tracking on touch.
+[^touch-play]: `src/app/features/tasks/task/task.component.ts:L251-L262` — the tasks whose circle starts and pauses tracking on touch.
+
+[^touch-done-menu]: `src/app/features/tasks/task-context-menu/task-context-menu-inner/task-context-menu-inner.component.html:L240-L249` — the menu item that marks such a task done on touch.
 
 [^sync-default]: `src/app/features/config/default-global-config.const.ts:L244-L253` — sync is disabled by default.

@@ -237,9 +237,19 @@
   }
   <mat-divider class="quick-divider"></mat-divider>
 
-  @if (!isTouchActive() && !isAdvancedControls()) {
+  <!-- On touch the row's done box starts tracking instead (task.component
+  isTouchPlayToggle), so a leaf task needs this item to be completed by tap. -->
+  @if (
+    (!isTouchActive() && !isAdvancedControls()) ||
+    (isAdvancedControls() &&
+      isTouchActive() &&
+      isTimeTrackingEnabled() &&
+      !task.isDone &&
+      !task.subTaskIds.length)
+  ) {
     <button
       (click)="toggleTaskDone()"
+      class="e2e-toggle-done-btn"
       mat-menu-item
     >
       <span class="menuItemLeft">

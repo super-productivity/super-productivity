@@ -1,6 +1,7 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * #10122: the hover play button is out of reach on touch, so there the box at
@@ -76,6 +77,30 @@ test.describe('Done box starts and pauses tracking on touch #10122', () => {
     await box.click();
     // The row moves to the done list; its old copy stays in the DOM while
     // the leave animation runs.
+    await expect(page.locator('task.isDone', { hasText: title })).toHaveCount(1);
+  });
+
+  // Swiping is the only gesture left on the row, and screen readers take it for
+  // themselves, so the task menu must offer a tappable way to complete.
+  test('the task menu offers marking the task done', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-Menu done`;
+    await workViewPage.addTask(title);
+    const task = taskPage.getTaskByText(title);
+    await switchToTouch(page);
+
+    // On touch, tapping the title opens the detail panel and its task menu.
+    await task.locator('.title-and-tags-wrapper').first().tap();
+    const moreBtn = page.locator('task-detail-panel .task-detail-more-btn');
+    await moreBtn.tap();
+    await waitForMenuSettled(page);
+    await page.locator('.mat-mdc-menu-content .e2e-toggle-done-btn').tap();
+
     await expect(page.locator('task.isDone', { hasText: title })).toHaveCount(1);
   });
 
