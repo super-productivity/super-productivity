@@ -2604,6 +2604,8 @@
         "NO_TIME_RECORDED": "No time recorded yet. Start the timer on a task, or add time to a task manually.",
         "REPEATING_TASK": "Recurring task",
         "RESTORE_TASK_FROM_ARCHIVE": "Restore task from archive",
+        "TASK_COMPLETED": "Completed",
+        "TASK_NOT_COMPLETED": "Not completed",
         "TASKS_NR": "{{nr}} tasks",
         "TASKS_ONE": "1 task",
         "TOTAL_TIME": "Time spent total:",

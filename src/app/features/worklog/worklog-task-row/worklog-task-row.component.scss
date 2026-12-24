@@ -93,6 +93,13 @@ td {
   opacity: 0.7;
 }
 
+.task-completion-status {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: var(--s-half);
+  opacity: 0.7;
+}
+
 .project-color {
   display: inline-block;
   width: 15px;
