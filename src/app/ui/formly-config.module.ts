@@ -29,6 +29,7 @@ import { FormlyBtnComponent } from './formly-button/formly-btn.component';
 import { FormlyLocalRestApiSettingsComponent } from './formly-local-rest-api-settings/formly-local-rest-api-settings.component';
 import { FormlyAssistantAccessSettingsComponent } from './formly-assistant-access-settings/formly-assistant-access-settings.component';
 import { FormlyLoginItemSettingComponent } from './formly-login-item-setting/formly-login-item-setting.component';
+import { FormlyPinTaskDetailPanelSettingComponent } from './formly-pin-task-detail-panel-setting/formly-pin-task-detail-panel-setting.component';
 import { FormlyImageInputComponent } from './formly-image-input/formly-image-input.component';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { ColorInputComponent } from '../features/config/color-input/color-input.component';
@@ -94,6 +95,11 @@ import { FormlyLabelledGroupWrapperComponent } from './formly-labelled-group/for
         {
           name: 'login-item-setting',
           component: FormlyLoginItemSettingComponent,
+          wrappers: [],
+        },
+        {
+          name: 'pin-task-detail-panel-setting',
+          component: FormlyPinTaskDetailPanelSettingComponent,
           wrappers: [],
         },
         {

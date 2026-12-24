@@ -20,9 +20,12 @@ import {
   selectIsShowPluginPanel,
   selectIsShowScheduleDayPanel,
 } from './store/layout.reducer';
-import { map } from 'rxjs/operators';
+import { filter, map, startWith } from 'rxjs/operators';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { LS } from '../../core/persistence/storage-keys.const';
+import { Log } from '../../core/log';
 
 const XS_BREAKPOINT = 600;
 const XXXS_BREAKPOINT = 398;
@@ -58,6 +61,8 @@ export class LayoutService {
 
   private _store$ = inject<Store<LayoutState>>(Store);
   private _breakPointObserver = inject(BreakpointObserver);
+  private _router = inject(Router);
+  private _suppressPinnedAutoSelect = false;
   private _previouslyFocusedTask: { element: HTMLElement; id: string } | null = null;
   private _pendingFocusTaskId: string | null = null; // store new task id until user closes the bar
   private _pendingTaskRevealTimeout?: number;
@@ -106,9 +111,73 @@ export class LayoutService {
     return this.isXs();
   });
 
-  // private _isWorkViewUrl(url: string): boolean {
-  //   return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
-  // }
+  private readonly _currentRoute = toSignal(
+    this._router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+      startWith(this._router.url),
+    ),
+    { initialValue: this._router.url },
+  );
+
+  private readonly _isPinTaskDetailPanel = signal<boolean>(
+    this._loadPinTaskDetailPanelFromStorage(),
+  );
+  readonly isPinTaskDetailPanel = this._isPinTaskDetailPanel.asReadonly();
+
+  setIsPinTaskDetailPanel(isPinned: boolean): void {
+    this._isPinTaskDetailPanel.set(isPinned);
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+    try {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, String(isPinned));
+    } catch (e) {
+      Log.err('Failed to persist pinned task detail panel setting to localStorage', e);
+    }
+  }
+
+  private _loadPinTaskDetailPanelFromStorage(): boolean {
+    if (typeof localStorage === 'undefined') {
+      return false;
+    }
+    try {
+      return localStorage.getItem(LS.IS_PIN_TASK_DETAIL_PANEL) === 'true';
+    } catch (e) {
+      Log.err('Failed to read pinned task detail panel setting from localStorage', e);
+      return false;
+    }
+  }
+
+  isWorkViewUrl(url: string): boolean {
+    return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
+  }
+
+  isTaskDetailPanelPinnedForUrl(url: string): boolean {
+    return this.isPinTaskDetailPanel() && !this.isXs() && this.isWorkViewUrl(url);
+  }
+
+  readonly isPinnedTaskDetailPanelActive = computed<boolean>(
+    () =>
+      this.isTaskDetailPanelPinnedForUrl(this._currentRoute()) &&
+      !this.isShowNotes() &&
+      !this.isShowIssuePanel() &&
+      !this.isShowScheduleDayPanel() &&
+      !this.isShowPluginPanel(),
+  );
+
+  runWithoutPinnedAutoSelect(fn: () => void): void {
+    this._suppressPinnedAutoSelect = true;
+    try {
+      fn();
+    } finally {
+      this._suppressPinnedAutoSelect = false;
+    }
+  }
+
+  isPinnedAutoSelectSuppressed(): boolean {
+    return this._suppressPinnedAutoSelect;
+  }
 
   readonly isShowNotes = toSignal(this._store$.pipe(select(selectIsShowNotes)), {
     initialValue: false,
