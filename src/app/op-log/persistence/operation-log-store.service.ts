@@ -7,7 +7,6 @@ import {
   OperationLogEntry,
   VectorClock,
   isFullStateOpType,
-  isGenesisEntityType,
   FULL_STATE_OP_TYPES,
 } from '../core/operation.types';
 import { StorageQuotaExceededError } from '../core/errors/sync-errors';
@@ -67,7 +66,7 @@ import { limitVectorClockSize, vectorClockToString } from '../../core/util/vecto
 import { CLIENT_ID_PROVIDER, ClientIdProvider } from '../util/client-id.provider';
 import { TabSeqFrontierService } from './tab-seq-frontier.service';
 import { CompactOperation } from './compact/compact-operation.types';
-import { isCompactOperation, encodeOperation } from './compact/operation-codec.service';
+import { encodeOperation } from './compact/operation-codec.service';
 import {
   CatchUpLedgerEntry,
   LegacyTerminalRemoteFailuresMigrationEntry,
@@ -85,6 +84,7 @@ import { LockService } from '../sync/lock.service';
 import { rebaseLocalClockOnDurable } from './operation-log-clock.util';
 import { clearFullStateOpsExceptInTx } from './clear-full-state-ops.util';
 import { settleSupersededLocalOpsInTx } from './settle-superseded-local-ops.util';
+import { hasSyncedRow, isCompleteLog } from './synced-history.util';
 import {
   rebaseKeptOpsInTx,
   rebasePendingLocalOpsInTx,
@@ -1924,33 +1924,26 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
     return this._adapter.count(STORE_NAMES.OPS);
   }
 
+  /** Whether the log still holds a synced op, which compaction may delete. */
+  async hasSyncedRows(): Promise<boolean> {
+    await this._ensureInit();
+    return hasSyncedRow(this._adapter);
+  }
+
   /**
    * Whether any op was ever synced with a server: false for a fresh client
-   * (local ops only), true for one that synced before (server-migration case).
-   * Genesis ops (isGenesisEntityType) don't count — they come from the local
-   * legacy migration, and counting them would trigger server migration when
-   * several legacy clients join a new sync group.
+   * (local ops only), true for one that synced before (server-migration case),
+   * even if compaction has deleted its synced ops since.
    */
   async hasSyncedOps(): Promise<boolean> {
-    await this._ensureInit();
-    let foundRealSyncedOp = false;
-    await this._adapter.iterate<StoredOperationLogEntry>(
-      STORE_NAMES.OPS,
-      // Pure read: readonly avoids a write lock on the hot ops store.
-      { index: OPS_INDEXES.BY_SYNCED_AT, mode: 'readonly' },
-      (value) => {
-        const op = value.op;
-        // Handle both compact format ('e') and full format ('entityType')
-        const entityType = isCompactOperation(op) ? op.e : (op as Operation).entityType;
-        if (!isGenesisEntityType(entityType)) {
-          foundRealSyncedOp = true;
-          return 'stop';
-        }
-        return 'continue';
-      },
-    );
     // Only a download ever writes the catch-up ledger.
-    return foundRealSyncedOp || (await this._loadCatchUpLedger()) !== undefined;
+    if ((await this.hasSyncedRows()) || (await this._loadCatchUpLedger())) {
+      return true;
+    }
+    const firstEntry = await this.getFirstOpEntry();
+    return firstEntry
+      ? !isCompleteLog(firstEntry)
+      : ((await this.loadStateCache())?.lastAppliedOpSeq ?? 0) > 0;
   }
 
   /**

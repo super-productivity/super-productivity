@@ -3128,7 +3128,7 @@ describe('OperationLogDownloadService', () => {
         });
 
         // A server that is down can look empty too (#12876).
-        describe('when compaction removed all synced ops', () => {
+        describe('when only the cursor shows that this device has synced', () => {
           let assertStorageAnswers: jasmine.Spy;
 
           beforeEach(() => {

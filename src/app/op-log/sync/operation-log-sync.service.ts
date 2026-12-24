@@ -769,9 +769,8 @@ export class OperationLogSyncService {
       // A local state-cache snapshot is only a last-synced baseline after a
       // completed sync: fresh clients can already have a snapshot containing
       // local changes, and using its clock would suppress the count-free
-      // first-sync overwrite warning (#9166). Missing synced op rows cannot
-      // prove "never synced" either (a snapshot-only first sync commits zero
-      // synced rows, and compaction can prune them all later), so also consult
+      // first-sync overwrite warning (#9166). hasSyncedOps() can also miss a
+      // snapshot-only first sync that an older version made, so also consult
       // the persisted per-provider cursor, which only advances after a
       // completed, durably applied sync (setLastServerSeq below). Captured once
       // here so every conflict surfaced during this snapshot attempt uses the

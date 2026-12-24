@@ -5304,6 +5304,63 @@ describe('OperationLogStoreService', () => {
       const result = await service.hasSyncedOps();
       expect(result).toBe(false);
     });
+
+    describe('when compaction removed all synced ops', () => {
+      const appendSynced = async (op = createTestOperation()): Promise<void> => {
+        await service.markSynced([await service.append(op, 'local')]);
+      };
+      const compact = (): Promise<void> =>
+        service.deleteOpsWhere((entry) => entry.syncedAt !== undefined);
+
+      it('returns true with unsynced ops left', async () => {
+        await appendSynced();
+        await service.append(createTestOperation(), 'local');
+        await compact();
+
+        expect(await service.hasSyncedRows()).toBe(false);
+        expect(await service.hasSyncedOps()).toBe(true);
+      });
+
+      it('returns true with no op left', async () => {
+        await appendSynced();
+        await service.saveStateCache({
+          state: { task: { ids: ['t'] } },
+          lastAppliedOpSeq: await service.getLastSeq(),
+          vectorClock: { client: 1 },
+          compactedAt: Date.now(),
+          schemaVersion: 1,
+        });
+        await compact();
+
+        expect(await service.countOps()).toBe(0);
+        expect(await service.hasSyncedOps()).toBe(true);
+      });
+
+      it('returns true when the log starts with a rejected full-state op', async () => {
+        await appendSynced();
+        const repair = createTestOperation({ opType: OpType.Repair });
+        await service.append(repair, 'local');
+        await service.markRejected([repair.id]);
+        await compact();
+
+        expect(await service.hasSyncedOps()).toBe(true);
+      });
+    });
+
+    it('returns false for a never-synced log that was cleared and restarted', async () => {
+      for (const first of [
+        createTestOperation({ opType: OpType.BackupImport }),
+        createTestOperation({ entityType: 'MIGRATION' as EntityType }),
+      ]) {
+        await service.append(createTestOperation(), 'local');
+        await service.clearAllOperations();
+        await service.append(first, 'local');
+        await service.append(createTestOperation(), 'local');
+
+        expect((await service.getFirstOpEntry())?.seq).toBeGreaterThan(1);
+        expect(await service.hasSyncedOps()).toBe(false);
+      }
+    });
   });
 
   describe('_openDbWithRetry classification and budget', () => {

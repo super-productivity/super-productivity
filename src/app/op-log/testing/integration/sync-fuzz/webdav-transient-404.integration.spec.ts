@@ -21,6 +21,7 @@ import { TestBed } from '@angular/core/testing';
 import { NOOP_SYNC_LOGGER } from '@sp/sync-core';
 import { Webdav, type WebdavPrivateCfg } from '@sp/sync-providers/webdav';
 import { Log } from '../../../../core/log';
+import { BackupService } from '../../../backup/backup.service';
 import { OperationLogStoreService } from '../../../persistence/operation-log-store.service';
 import { SyncProviderId } from '../../../sync-providers/provider.const';
 import { FileSyncProvider } from '../../../sync-providers/provider.interface';
@@ -558,10 +559,10 @@ for (const split of [false, true, 'auto'] as const) {
         expect(await h.sync(b)).toBe(true);
         await run(a, ['addTask', 'x1', 'P']);
         await h.compact(a);
-        const hasSyncedOps = await h.as(a, () =>
-          TestBed.inject(OperationLogStoreService).hasSyncedOps(),
+        const hasSyncedRows = await h.as(a, () =>
+          TestBed.inject(OperationLogStoreService).hasSyncedRows(),
         );
-        expect(hasSyncedOps).toBe(false);
+        expect(hasSyncedRows).toBe(false);
 
         dav.resetCount();
         dav.outage = (nr) => (nr <= k ? 404 : 0);
@@ -579,6 +580,43 @@ for (const split of [false, true, 'auto'] as const) {
           wrong.push(
             `k=${k} ${JSON.stringify(h.events)} [${requests}] A|B=${ids.join('|')}`,
           );
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it('P12 a restored backup never replaces unseen changes without asking', async () => {
+      const wrong: string[] = [];
+      for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, Infinity]) {
+        const { h, dav, a, b } = await setup(split);
+        // Not the `importBackup` intent: it also resets the cursor, which the app
+        // does for SuperSync only.
+        await h.as(b, async () => {
+          const backupService = TestBed.inject(BackupService);
+          const backup = await backupService.loadCompleteBackup(true);
+          await backupService.importCompleteBackup(
+            structuredClone(backup),
+            false,
+            true,
+            true,
+          );
+        });
+
+        dav.outage = (nr) => (nr <= k ? 404 : 0);
+        await h.sync(b);
+        const requests = dav.requests.join(' | ');
+        dav.outage = () => 0;
+        // The harness cancels every question.
+        for (const d of [b, a]) {
+          h.tick();
+          await h.sync(d);
+        }
+        const isAsked = h.events.some(({ kind, detail }) =>
+          /dialog|DataConflict/.test(kind + detail),
+        );
+        const ids = await taskIds(h, a);
+        if (!isAsked || !ids.includes('x1')) {
+          wrong.push(`k=${k} ${JSON.stringify(h.events)} [${requests}] A=${ids}`);
         }
       }
       expect(wrong).toEqual([]);
