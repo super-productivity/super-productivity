@@ -130,7 +130,7 @@ test.describe('Subtask move to top/bottom', () => {
     testPrefix,
   }) => {
     // The parent stays unscheduled, so Today shows Sub B without it.
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
+    await workViewPage.gotoInbox();
     const { subTasks } = await seedParentWithSubTasks(
       workViewPage,
       taskPage,
