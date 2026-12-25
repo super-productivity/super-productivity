@@ -18,12 +18,16 @@ import {
 } from '@angular/cdk/drag-drop';
 import { TaskCopy } from '../../tasks/task.model';
 import { PlannerActions } from '../store/planner.actions';
+import { selectPlannerState } from '../store/planner.selectors';
+import { getPlannerDayIndex } from '../util/get-planner-day-index';
+import { TODAY_TAG } from '../../tag/tag.const';
+import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
+import { WorkContextType } from '../../work-context/work-context.model';
 import { millisecondsDiffToRemindOption } from '../../tasks/util/remind-option-to-milliseconds';
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
-import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { DateService } from '../../../core/date/date.service';
 import { combineDateAndTime } from '../../../util/combine-date-and-time';
 import { DialogScheduleTaskComponent } from '../dialog-schedule-task/dialog-schedule-task.component';
@@ -89,6 +93,7 @@ export class PlannerDayComponent {
   private _externalDragService = inject(ScheduleExternalDragService);
   protected readonly multiDrag = inject(TaskMultiDragService);
   private _groupDrop = inject(PlannerGroupDropService);
+  private readonly _plannerState = this._store.selectSignal(selectPlannerState);
 
   // TODO: Skipped for migration because:
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
@@ -207,34 +212,52 @@ export class PlannerDayComponent {
       }
       return;
     } else if (targetList === 'TODO') {
-      if (ev.previousContainer === ev.container) {
-        if (this.day.isToday) {
-          this._store.dispatch(
-            TaskSharedActions.moveTaskInTodayTagList({
-              toTaskId: allItems[ev.currentIndex].id,
-              fromTaskId: task.id,
-            }),
-          );
-        } else {
-          this._store.dispatch(
-            PlannerActions.moveInList({
-              targetDay: ev.container.data,
-              fromIndex: ev.previousIndex,
-              toIndex: ev.currentIndex,
-            }),
-          );
-        }
-      } else if (task.dueWithTime && this._isReleasedBelowTasks(ev)) {
+      const isSameList = ev.previousContainer === ev.container;
+      if (isSameList && ev.previousIndex === ev.currentIndex) {
+        return;
+      }
+      if (!isSameList && task.dueWithTime && this._isReleasedBelowTasks(ev)) {
         this._rescheduleTask(task, dateStrToUtcDate(newDay));
-      } else {
+        return;
+      }
+
+      const cardsAbove = (allItems as TaskCopy[])
+        .filter(({ id }) => id !== task.id)
+        .slice(0, ev.currentIndex);
+      const afterTaskId = cardsAbove.at(-1)?.id ?? null;
+      const isToday = this.day.isToday;
+      const dayIds = this._plannerState().days[newDay] ?? [];
+      const targetIndex = isToday ? 0 : getPlannerDayIndex(dayIds, task.id, afterTaskId);
+
+      if (!isSameList) {
         this._store.dispatch(
           PlannerActions.transferTask({
             task: task,
             prevDay: ev.previousContainer.data,
             newDay: newDay,
-            targetIndex: ev.currentIndex,
+            targetIndex,
             today: this._dateService.todayStr(),
-            targetTaskId: allItems[ev.currentIndex]?.id,
+          }),
+        );
+      } else if (!isToday) {
+        this._store.dispatch(
+          PlannerActions.moveInList({
+            targetDay: newDay,
+            fromIndex: dayIds.indexOf(task.id),
+            toIndex: targetIndex,
+          }),
+        );
+      }
+      // Today's cards are in the order of the TODAY tag, as in the group drop.
+      if (isToday) {
+        this._store.dispatch(
+          moveTaskInTodayList({
+            taskId: task.id,
+            afterTaskId,
+            src: 'UNDONE',
+            target: 'UNDONE',
+            workContextId: TODAY_TAG.id,
+            workContextType: WorkContextType.TAG,
           }),
         );
       }

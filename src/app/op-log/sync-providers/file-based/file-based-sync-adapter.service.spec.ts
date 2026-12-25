@@ -607,6 +607,15 @@ describe('FileBasedSyncAdapterService', () => {
       expect(adapter.uploadSnapshot).toBeDefined();
       expect(adapter.deleteAllData).toBeDefined();
     });
+
+    it('should pass on that the storage does not answer (#12876)', async () => {
+      // Most providers cannot tell and do not implement it.
+      await expectAsync(adapter.assertStorageAnswers!()).toBeResolved();
+
+      const error = new Error('storage is down');
+      mockProvider.assertStorageAnswers = () => Promise.reject(error);
+      await expectAsync(adapter.assertStorageAnswers!()).toBeRejectedWith(error);
+    });
   });
 
   describe('in-flight target guard (Task 2)', () => {

@@ -268,7 +268,7 @@ Local actions buffered during a remote-apply window stay ordered until each oper
 
 ### Large Catch-up Without Rows
 
-The three row writes per remote op dominate a long catch-up (measured 2026-11: 69k ops took 224 s; without rows 32 s). An ordinary download of 5000+ ops (`RowlessCatchUpService`) therefore replays the batch without per-op rows and saves one state cache instead. That save merges the batch's clocks and adds its op ids to the `catch_up_ledger` META entry in the **same transaction**: without rows, startup recovery has nothing to replay, so the clock must never get ahead of the saved state. The ledger stands in for the rows: its ids count as applied, so a re-download before the cursor is saved skips them, and as synced (`hasSyncedOps`). Earlier ids stay, because a failed cursor save re-downloads an earlier batch along with a later one. Only an op-store wipe deletes the ledger, with the rows; it holds an estimated 3 MB per 69k ops.
+The three row writes per remote op dominate a long catch-up (measured 2026-11: 69k ops took 224 s; without rows 32 s). An ordinary download of 5000+ ops (`RowlessCatchUpService`) therefore replays the batch without per-op rows and saves one state cache instead. That save merges the batch's clocks and adds its op ids to the `catch_up_ledger` META entry in the **same transaction**: without rows, startup recovery has nothing to replay, so the clock must never get ahead of the saved state. The ledger stands in for the rows: its ids count as applied, so a re-download before the cursor is saved skips them, and as synced (`hasSyncedOps`). Earlier ids stay, because a failed cursor save re-downloads an earlier batch along with a later one. Only an op-store wipe deletes the ledger, with the rows; it holds an estimated 3 MB per 69k ops. Adopting a file snapshot writes an empty ledger if there is none: it deletes earlier full-state ops (#12862) and can come without ops, so no synced row may be left.
 
 Only full-state ops keep a row. A reducer-rejected op stays out of the saved state and in the ledger, as its quarantined row would. If the cache cannot be saved, the rows are written after the fact in the order of an ordinary remote apply: as `pending`, then the clock merge, then `applied` after a clean apply (otherwise they stay `pending` for startup recovery). The USE_REMOTE rebuild never takes this path; its crash recovery relies on rows. Accepted trade-off: without retained rows, a late remote op concurrent with a caught-up op is applied by arrival order on this device, the #9073 residual of compacted rows; a device that still holds the row resolves the conflict and its dominating update heals this one.
 
@@ -1177,7 +1177,8 @@ twice (the rejected original still replays, or a snapshot already holds it), and
 an LWW snapshot would turn the delta into an absolute write over a third
 device's concurrent time. The applied row is the causal proof, so no seq-0
 re-download is needed. The snapshot path runs instead unless every condition
-below holds:
+below holds. That snapshot leaves out the time if no op it replaces wrote any
+(`preserveTaskSnapshotTime`), as it would replace what other devices tracked:
 
 - **Every moved op was rejected by this upload**, which stored none of them on
   the server. Any other pending op may be one that another tab uploaded and has
@@ -1199,7 +1200,10 @@ below holds:
   `dueWithTime`** (`touchesCrossEntityTaskFields`). Ops of other entity types
   write those fields in their reducers without declaring the task (deleting a
   tag rewrites every task's `tagIds`), so no check here sees them. A moved tag
-  assignment would land after a tag deletion and revive the deleted tag.
+  assignment would land after a tag deletion and revive the deleted tag. An op
+  that plans the task or clears its plan (`isTimelessPlanOp`, #12050) is the
+  exception: it moves if no planner or full-state op follows it in this log and
+  every later op of the task commutes with it.
 
 A raised counter of an op the state cache covers is written into the cache clock
 too, because boot rebuilds the durable clock from that clock plus the op tail.

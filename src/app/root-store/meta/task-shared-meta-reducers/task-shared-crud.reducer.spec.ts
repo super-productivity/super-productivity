@@ -523,6 +523,27 @@ describe('taskSharedCrudMetaReducer', () => {
       );
     });
 
+    it('should not list an existing task in a second project', () => {
+      const testState = createStateWithExistingTasks([], [], ['task1']);
+      const movedState: RootState = {
+        ...testState,
+        [TASK_FEATURE_NAME]: {
+          ...testState[TASK_FEATURE_NAME],
+          ids: ['task1'],
+          entities: { task1: createMockTask({ projectId: 'other-project' }) },
+        },
+      };
+      const action = createAddTaskAction();
+
+      metaReducer(movedState, action);
+      expectStateUpdate(
+        expectProjectUpdate('project1', { taskIds: [] }),
+        action,
+        mockReducer,
+        movedState,
+      );
+    });
+
     it('should not duplicate task ID in project or tag taskIds when task already exists', () => {
       const testState = createStateWithExistingTasks(['task1'], [], ['task1']);
       const action = createAddTaskAction();

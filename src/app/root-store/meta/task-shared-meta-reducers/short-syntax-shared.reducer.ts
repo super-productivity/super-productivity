@@ -16,6 +16,7 @@ import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import {
   ActionHandlerMap,
   createActionHandlerMetaReducer,
+  addTaskToList,
   addTaskToPlannerDay,
   filterOutTodayTag,
   getProject,
@@ -72,6 +73,7 @@ const handleApplyShortSyntax = (
     remindAt?: number | null;
     isMoveToBacklog?: boolean;
   },
+  isAddToBottom?: boolean,
 ): RootState => {
   let updatedState = state;
   const currentTask = state[TASK_FEATURE_NAME].entities[task.id] as Task;
@@ -90,6 +92,7 @@ const handleApplyShortSyntax = (
       task,
       currentTask.projectId,
       targetProjectId,
+      isAddToBottom,
     );
     finalTaskChanges.projectId = targetProjectId;
   }
@@ -104,6 +107,7 @@ const handleApplyShortSyntax = (
         schedulingInfo.dueWithTime,
         schedulingInfo.remindAt ?? undefined,
         schedulingInfo.isMoveToBacklog,
+        isAddToBottom,
       );
       updatedState = result.state;
       Object.assign(finalTaskChanges, result.additionalChanges);
@@ -114,6 +118,7 @@ const handleApplyShortSyntax = (
         task,
         schedulingInfo.day,
         schedulingInfo.isAddToTop,
+        isAddToBottom,
       );
       updatedState = result.state;
       Object.assign(finalTaskChanges, result.additionalChanges);
@@ -156,18 +161,26 @@ const handleApplyShortSyntax = (
 
   // Step 4: Keep the order of the added and removed tags in step
   return finalTaskChanges.tagIds
-    ? handleTagUpdates(updatedState, task.id, currentTask.tagIds, finalTaskChanges.tagIds)
+    ? handleTagUpdates(
+        updatedState,
+        task.id,
+        currentTask.tagIds,
+        finalTaskChanges.tagIds,
+        isAddToBottom,
+      )
     : updatedState;
 };
 
 /**
- * Move task from one project to another.
+ * Move task from one project to another: to the end of it, unless it is a new task
+ * added to the top.
  */
 const moveTaskToProject = (
   state: RootState,
   task: Task,
   currentProjectId: string | null | undefined,
   targetProjectId: string,
+  isAddToBottom: boolean = true,
 ): RootState => {
   let updatedState = state;
   const allTaskIds = unique([task.id, ...(task.subTaskIds ?? [])]);
@@ -185,7 +198,7 @@ const moveTaskToProject = (
   if (state[PROJECT_FEATURE_NAME].entities[targetProjectId]) {
     const targetProject = getProject(updatedState, targetProjectId);
     updatedState = updateProject(updatedState, targetProjectId, {
-      taskIds: unique([...targetProject.taskIds, task.id]),
+      taskIds: unique(addTaskToList(targetProject.taskIds, task.id, isAddToBottom)),
     });
   }
 
@@ -217,6 +230,7 @@ const handleScheduleWithTime = (
   dueWithTime: number,
   remindAt: number | undefined,
   isMoveToBacklog: boolean | undefined,
+  isAddToBottom: boolean = false,
 ): SchedulingResult => {
   let updatedState = state;
   const currentTask = state[TASK_FEATURE_NAME].entities[task.id] as Task;
@@ -261,7 +275,7 @@ const handleScheduleWithTime = (
   if (isScheduledForToday !== isCurrentlyInToday) {
     // Update TODAY_TAG.taskIds only (TODAY_TAG should NOT be in task.tagIds)
     const newTaskIds = isScheduledForToday
-      ? unique([task.id, ...todayTag.taskIds])
+      ? unique(addTaskToList(todayTag.taskIds, task.id, isAddToBottom))
       : todayTag.taskIds.filter((id) => id !== task.id);
 
     updatedState = updateTags(updatedState, [
@@ -284,6 +298,7 @@ const handlePlanForDay = (
   task: Task,
   day: string,
   isAddToTop: boolean | undefined,
+  isAddToBottom: boolean = false,
 ): SchedulingResult => {
   let updatedState = state;
   const todayStr = state[appStateFeatureKey]?.todayStr ?? getDbDateStr();
@@ -294,6 +309,7 @@ const handlePlanForDay = (
   const additionalChanges: MutableTaskChanges = {
     dueDay: day,
     dueWithTime: undefined,
+    remindAt: undefined,
   };
 
   const todayTag = getTag(updatedState, TODAY_TAG.id);
@@ -343,7 +359,12 @@ const handlePlanForDay = (
     }
 
     // Add to planner for the target day
-    updatedState = addTaskToPlannerDay(updatedState, task.id, day);
+    updatedState = addTaskToPlannerDay(
+      updatedState,
+      task.id,
+      day,
+      isAddToBottom ? Infinity : 0,
+    );
   }
 
   return { state: updatedState, additionalChanges };
@@ -355,15 +376,15 @@ const handlePlanForDay = (
 
 const createActionHandlers = (state: RootState, action: Action): ActionHandlerMap => ({
   [TaskSharedActions.applyShortSyntax.type]: () => {
-    const { task, taskChanges, targetProjectId, schedulingInfo } = action as ReturnType<
-      typeof TaskSharedActions.applyShortSyntax
-    >;
+    const { task, taskChanges, targetProjectId, schedulingInfo, isAddToBottom } =
+      action as ReturnType<typeof TaskSharedActions.applyShortSyntax>;
     return handleApplyShortSyntax(
       state,
       task,
       taskChanges,
       targetProjectId,
       schedulingInfo,
+      isAddToBottom,
     );
   },
 });

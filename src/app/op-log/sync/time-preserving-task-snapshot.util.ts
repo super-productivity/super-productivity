@@ -134,17 +134,14 @@ export const isTaskResolutionSnapshot = (op: Operation): boolean =>
   (op.payload.lwwUpdateMode === 'replace' || isTimePreservingTaskSnapshot(op));
 
 /**
- * Change only the representation of this existing local winner. Its planner,
- * timestamp, clock and batch position stay unchanged. Original deltas travel
- * independently. v18.21.1 and earlier ignore the optional-field clears.
+ * Change only the representation of a whole-task row whose sources write no
+ * time but by deltas, which travel independently. Its planner, timestamp, clock
+ * and batch position stay unchanged. v18.21.1 and earlier ignore the
+ * optional-field clears.
  */
-export const preserveTaskSnapshotTime = (
-  op: Operation,
-  conflict: EntityConflict,
-): Operation => {
+export const preserveTaskSnapshotTime = (op: Operation): Operation => {
   const payload = op.payload;
   if (
-    !isTimePreservingTaskConflict(conflict) ||
     !isLwwUpdatePayload(payload) ||
     payload.lwwUpdateMode !== 'replace' ||
     payload.recreatesEntityAfterDelete === true
@@ -203,10 +200,7 @@ export const preserveTaskSnapshotTimes = <
     resolution.localWinOp && eligible.has(resolution.conflict.entityId)
       ? {
           ...resolution,
-          localWinOp: preserveTaskSnapshotTime(
-            resolution.localWinOp,
-            resolution.conflict,
-          ),
+          localWinOp: preserveTaskSnapshotTime(resolution.localWinOp),
         }
       : resolution,
   );

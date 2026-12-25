@@ -21,6 +21,7 @@ import {
   Task,
   TaskWithDueDay,
   TaskWithDueTime,
+  TaskWithSubTasks,
 } from '../../tasks/task.model';
 import {
   selectAllTasksWithDueTimeSorted,
@@ -301,6 +302,19 @@ describe('TimeBlockSyncEffects', () => {
 
     expect(deleteEventSpy).toHaveBeenCalledTimes(1);
     expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
+    deleteSub.unsubscribe();
+    flush();
+  }));
+
+  // The keyboard-delete path passes a subtask row's raw entity (#9280).
+  it('deletes the block of a deleted subtask that has no subTasks property', fakeAsync(() => {
+    const deleteSub = effects.deleteOnTaskDelete$.subscribe();
+    const rawSubtask = createTask('sub-1', { parentId: 'parent' }) as TaskWithSubTasks;
+
+    actions$.next(TaskSharedActions.deleteTask({ task: rawSubtask }));
+    flushMicrotasks();
+
+    expect(deleteEventSpy.calls.allArgs().map(([id]) => id)).toEqual(['sub-1']);
     deleteSub.unsubscribe();
     flush();
   }));
@@ -1106,6 +1120,30 @@ describe('TimeBlockSyncEffects', () => {
       actions$.next(TaskSharedActions.deleteTask({ task: { ...task, subTasks: [] } }));
       flushMicrotasks();
       expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+      deleteSub.unsubscribe();
+      flush();
+    }));
+
+    it('deletes the timed and all-day blocks of the subtasks of a deleted parent', fakeAsync(() => {
+      const deleteSub = effects.deleteOnTaskDelete$.subscribe();
+      getByIdOnce$Spy.and.returnValue(of(undefined));
+      const parent = {
+        ...createTask('parent', { dueWithTime: undefined, dueDay: undefined }),
+        subTaskIds: ['sub-timed', 'sub-day', 'sub-unplanned'],
+        subTasks: [
+          createTask('sub-timed'),
+          createDayTask('sub-day', '2026-05-14'),
+          createTask('sub-unplanned', { dueWithTime: undefined, dueDay: undefined }),
+        ],
+      };
+
+      actions$.next(TaskSharedActions.deleteTask({ task: parent }));
+      flushMicrotasks();
+
+      expect(deleteEventSpy.calls.allArgs().map(([id]) => id)).toEqual([
+        'sub-timed',
+        'sub-day',
+      ]);
       deleteSub.unsubscribe();
       flush();
     }));

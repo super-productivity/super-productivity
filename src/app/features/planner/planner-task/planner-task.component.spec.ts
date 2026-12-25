@@ -12,7 +12,7 @@ import { RenderLinksPipe } from '../../../ui/pipes/render-links.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { MatDialog } from '@angular/material/dialog';
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import { DateService } from '../../../core/date/date.service';
 import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -20,6 +20,7 @@ import { DateAdapter } from '@angular/material/core';
 import { TaskMultiSelectService } from '../../tasks/task-multi-select.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { PlannerActions } from '../store/planner.actions';
+import { plannerInitialState, plannerReducer } from '../store/planner.reducer';
 import {
   moveTaskDownInTodayList,
   moveTaskToBottomInTodayList,
@@ -41,7 +42,10 @@ const makeTask = (overrides: Partial<TaskCopy> = {}): TaskCopy =>
 
 describe('PlannerTaskComponent', () => {
   let currentTaskId: WritableSignal<string | null>;
-  let taskServiceMock: { toggleDoneWithAnimation: jasmine.Spy };
+  let taskServiceMock: {
+    toggleDoneWithAnimation: jasmine.Spy;
+    scheduleForTodayById: jasmine.Spy;
+  };
   let taskSchedulingMock: { scheduleTask: jasmine.Spy };
   let storeMock: jasmine.SpyObj<Store>;
   let matDialogMock: jasmine.SpyObj<MatDialog>;
@@ -98,7 +102,7 @@ describe('PlannerTaskComponent', () => {
     logicalToday = new Date(2026, 8, 12);
     startOfNextDayDiffMs = 0;
     firstDayOfWeek = 1;
-    storeMock = jasmine.createSpyObj('Store', ['dispatch']);
+    storeMock = jasmine.createSpyObj('Store', ['dispatch', 'selectSignal']);
     matDialogMock = jasmine.createSpyObj('MatDialog', ['open']);
     multiSelectMock = {
       selectedIds: signal(new Set<string>()),
@@ -134,6 +138,7 @@ describe('PlannerTaskComponent', () => {
           useValue: {
             getLogicalTodayDate: () => new Date(logicalToday),
             todayStr: () => '2026-09-12',
+            isToday: (date: number) => getDbDateStr(date) === '2026-09-12',
             getStartOfNextDayDiffMs: () => startOfNextDayDiffMs,
           },
         },
@@ -327,6 +332,32 @@ describe('PlannerTaskComponent', () => {
 
       expect(storeMock.dispatch).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('plans a task for today unless it is done or due today, which would only cost its reminder', () => {
+      config = {
+        ...DEFAULT_GLOBAL_CONFIG,
+        keyboard: { ...DEFAULT_GLOBAL_CONFIG.keyboard, taskScheduleToday: 'T' },
+      };
+      const at3pm = (day: number): number => new Date(2026, 8, day, 15).getTime();
+
+      for (const [changes, isPlanned] of [
+        [{}, true],
+        [{ dueDay: '2026-09-11' }, true],
+        [{ dueWithTime: at3pm(11) }, true],
+        [{ dueDay: '2026-09-12' }, false],
+        [{ dueWithTime: at3pm(12), remindAt: at3pm(12) }, false],
+        [{ isDone: true }, false],
+      ] as const) {
+        taskServiceMock.scheduleForTodayById.calls.reset();
+        const { component } = create(makeTask(changes));
+
+        component.onTaskShortcut(shortcutEvent('t'));
+
+        expect(taskServiceMock.scheduleForTodayById.calls.allArgs())
+          .withContext(JSON.stringify(changes))
+          .toEqual(isPlanned ? [['t1']] : []);
+      }
     });
 
     it('plans an all-day task for tomorrow with the existing Planner action', () => {
@@ -792,52 +823,82 @@ describe('PlannerTaskComponent', () => {
       );
     });
 
-    for (const [name, expectedAction] of [
-      ['up', moveTaskUpInTodayList],
-      ['down', moveTaskDownInTodayList],
-      ['top', moveTaskToTopInTodayList],
-      ['bottom', moveTaskToBottomInTodayList],
-    ] as const) {
-      it(`uses Today ordering semantics for an all-day move ${name}`, () => {
-        const scope = document.createElement('planner-day');
-        scope.setAttribute('data-planner-selection-scope', '2026-09-12');
-        const normal = document.createElement('div');
-        normal.className = 'normal-tasks';
-        scope.appendChild(normal);
-        document.body.appendChild(scope);
-        const first = document.createElement('planner-task');
-        first.setAttribute('data-task-id', 'first');
-        first.setAttribute('data-task-selectable', 'true');
-        normal.appendChild(first);
-        const { component } = create(makeTask(), true, '2026-09-12');
-        const middle = document.createElement('planner-task');
-        middle.setAttribute('data-task-id', 't1');
-        middle.setAttribute('data-task-selectable', 'true');
-        normal.appendChild(middle);
-        (
-          component as unknown as { _elementRef: { nativeElement: HTMLElement } }
-        )._elementRef.nativeElement = middle;
-        const last = document.createElement('planner-task');
-        last.setAttribute('data-task-id', 'last');
-        last.setAttribute('data-task-selectable', 'true');
-        normal.appendChild(last);
-        (
-          component as unknown as {
-            _reorderAllDay: (direction: 'up' | 'down' | 'top' | 'bottom') => void;
-          }
-        )._reorderAllDay(name);
+    describe('reordering all-day cards', () => {
+      const TODAY = '2026-09-12';
+      const TOMORROW = '2026-09-13';
+      let scope: HTMLElement;
 
-        expect(storeMock.dispatch).toHaveBeenCalledWith(
-          expectedAction({
-            taskId: 't1',
-            workContextType: WorkContextType.TAG,
-            workContextId: TODAY_TAG.id,
-            doneTaskIds: ['first', 't1', 'last'],
-          }),
-        );
-        scope.remove();
+      beforeEach(() => {
+        scope = document.createElement('planner-day');
+        scope.setAttribute('data-planner-selection-scope', TODAY);
+        scope.innerHTML = '<div class="normal-tasks"></div>';
+        document.body.appendChild(scope);
       });
-    }
+      afterEach(() => scope.remove());
+
+      /** Presses the shortcut on the card `t1` among the cards of a day. */
+      const reorder = (
+        day: string,
+        ids: readonly string[],
+        direction: 'up' | 'down' | 'top' | 'bottom',
+      ): void => {
+        const { component } = create(makeTask(), true, day);
+        for (const id of ids) {
+          const row = document.createElement('planner-task');
+          row.setAttribute('data-task-id', id);
+          row.setAttribute('data-task-selectable', 'true');
+          scope.firstElementChild!.appendChild(row);
+          if (id === 't1') {
+            (
+              component as unknown as { _elementRef: { nativeElement: HTMLElement } }
+            )._elementRef.nativeElement = row;
+          }
+        }
+        (
+          component as unknown as { _reorderAllDay: (d: typeof direction) => void }
+        )._reorderAllDay(direction);
+      };
+
+      for (const [name, expectedAction] of [
+        ['up', moveTaskUpInTodayList],
+        ['down', moveTaskDownInTodayList],
+        ['top', moveTaskToTopInTodayList],
+        ['bottom', moveTaskToBottomInTodayList],
+      ] as const) {
+        it(`uses Today ordering semantics for a move ${name}`, () => {
+          reorder(TODAY, ['first', 't1', 'last'], name);
+
+          expect(storeMock.dispatch).toHaveBeenCalledWith(
+            expectedAction({
+              taskId: 't1',
+              workContextType: WorkContextType.TAG,
+              workContextId: TODAY_TAG.id,
+              doneTaskIds: ['first', 't1', 'last'],
+            }),
+          );
+        });
+      }
+
+      // The stored list also has tasks that the day doesn't show.
+      for (const [name, expected] of [
+        ['up', 'at1bc'],
+        ['down', 'abct1'],
+        ['top', 't1abc'],
+        ['bottom', 'abct1'],
+      ] as const) {
+        it(`moves a card of another day ${name} among the shown ones`, () => {
+          const storedIds = ['hidden1', 'a', 'hidden2', 'b', 't1', 'hidden3', 'c'];
+          const state = { ...plannerInitialState, days: { [TOMORROW]: storedIds } };
+          storeMock.selectSignal.and.returnValue(signal(state));
+
+          reorder(TOMORROW, ['a', 'b', 't1', 'c'], name);
+
+          const action = storeMock.dispatch.calls.mostRecent().args[0] as unknown;
+          const ids = plannerReducer(state, action as Action).days[TOMORROW];
+          expect(ids.filter((id) => !id.startsWith('hidden')).join('')).toBe(expected);
+        });
+      }
+    });
   });
 
   describe('touch selection', () => {

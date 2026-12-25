@@ -701,6 +701,26 @@ const getOpenTodosCached = (
   return promise;
 };
 
+/**
+ * All levels below a todo, nearest first: the host can show a todo under its
+ * parent only once that one is added (#7307).
+ */
+const getDescendants = (todos: CaldavTodo[], rootId: string): CaldavTodo[] => {
+  const descendants: CaldavTodo[] = [];
+  // Todos can name each other as parent: visit each one once.
+  const seenIds = new Set([rootId]);
+  let parentIds = new Set([rootId]);
+  while (parentIds.size) {
+    const level = todos.filter(
+      ({ id, parentId }) => !!parentId && parentIds.has(parentId) && !seenIds.has(id),
+    );
+    parentIds = new Set(level.map(({ id }) => id));
+    parentIds.forEach((id) => seenIds.add(id));
+    descendants.push(...level);
+  }
+  return descendants;
+};
+
 /** Clears the in-memory caches (tests). */
 export const resetCaches = (): void => {
   calendarCache.clear();
@@ -1192,7 +1212,7 @@ const definition: IssueProviderPluginDefinition = {
       return [];
     }
     const todos = await getOpenTodosCached(http, cfg);
-    return todos.filter((todo) => todo.parentId === issueId && todo.id !== issueId);
+    return getDescendants(todos, issueId);
   },
 
   getPollIntervalMs: (config: Record<string, unknown>): number =>

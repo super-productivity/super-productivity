@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject } from 'rxjs';
 import { distinctUntilChanged, filter, map } from 'rxjs/operators';
@@ -11,6 +11,9 @@ import { ReminderConfig } from '../../config/global-config.model';
 import { SyncProviderManager } from '../../../op-log/sync-providers/provider-manager.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { selectAllTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { selectArchivedProjectIds } from '../../project/store/project.selectors';
 import {
   AndroidSyncBridgeEffects,
   BackgroundSyncBridgeCommand,
@@ -375,6 +378,84 @@ describe('AndroidSyncBridgeEffects - credential mirroring logic', () => {
       await flush();
       expect(emissions.filter((c) => c?.type === 'clear')).toEqual([]);
     });
+  });
+
+  describe('repeat config snapshot', () => {
+    const DEBOUNCE_MS = 2000;
+    const setup = (
+      isSyncEnabled: boolean,
+      providerCfg = superSyncCfg('tok'),
+    ): {
+      sync$: BehaviorSubject<{ isEnabled: boolean }>;
+      syncStatus$: BehaviorSubject<string>;
+      isSyncOffSent: boolean[];
+    } => {
+      const sync$ = new BehaviorSubject({ isEnabled: isSyncEnabled });
+      const syncStatus$ = new BehaviorSubject('UNKNOWN_OR_CHANGED');
+      TestBed.configureTestingModule({
+        providers: [
+          AndroidSyncBridgeEffects,
+          provideMockStore({
+            selectors: [
+              { selector: selectAllTaskRepeatCfgs, value: [] },
+              { selector: selectArchivedProjectIds, value: new Set<string>() },
+            ],
+          }),
+          {
+            provide: SyncProviderManager,
+            useValue: {
+              currentProviderPrivateCfg$: new BehaviorSubject(providerCfg),
+              syncStatus$,
+              getProviderById: () => Promise.resolve(undefined),
+            },
+          },
+          { provide: GlobalConfigService, useValue: { sync$ } },
+          {
+            provide: GlobalTrackingIntervalService,
+            useValue: { todayDateStr$: new BehaviorSubject('2026-12-23') },
+          },
+        ],
+      });
+      const effects = TestBed.inject(AndroidSyncBridgeEffects);
+      const isSyncOffSent: boolean[] = [];
+      effects['_getRepeatCfgSnapshot$']().subscribe((json) =>
+        isSyncOffSent.push(JSON.parse(json).isSyncOff),
+      );
+      TestBed.inject(DataInitStateService)._neverUpdateOutsideDataInitService$.next(true);
+      return { sync$, syncStatus$, isSyncOffSent };
+    };
+
+    it('is sent without any sync when sync is off', fakeAsync(() => {
+      const { isSyncOffSent } = setup(false);
+      tick(DEBOUNCE_MS);
+      expect(isSyncOffSent).toEqual([true]);
+    }));
+
+    it('waits for the first successful sync when sync is on', fakeAsync(() => {
+      const { syncStatus$, isSyncOffSent } = setup(true);
+      tick(DEBOUNCE_MS);
+      expect(isSyncOffSent).toEqual([]);
+
+      syncStatus$.next('IN_SYNC');
+      tick(DEBOUNCE_MS);
+      expect(isSyncOffSent).toEqual([false]);
+    }));
+
+    it('reports a provider native cannot read without waiting for a sync', fakeAsync(() => {
+      const { sync$, isSyncOffSent } = setup(false, dropboxCfg());
+      tick(DEBOUNCE_MS);
+      sync$.next({ isEnabled: true });
+      tick(DEBOUNCE_MS);
+      expect(isSyncOffSent).toEqual([true, false]);
+    }));
+
+    it('drops a pending local snapshot when sync is turned on', fakeAsync(() => {
+      const { sync$, isSyncOffSent } = setup(false);
+      tick(DEBOUNCE_MS / 2);
+      sync$.next({ isEnabled: true });
+      tick(DEBOUNCE_MS * 2);
+      expect(isSyncOffSent).toEqual([]);
+    }));
   });
 
   describe('integration: observable filtering', () => {

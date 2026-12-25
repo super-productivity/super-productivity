@@ -15,8 +15,8 @@ import { performHapticFeedback } from '../../util/haptic-feedback';
     '(keydown.enter)': 'toggled.emit(); $event.stopPropagation()',
     '(keydown.space)':
       'toggled.emit(); $event.stopPropagation(); $event.preventDefault()',
-    '[attr.role]': "isPlayToggle() ? 'button' : 'checkbox'",
-    '[attr.aria-checked]': 'isPlayToggle() ? null : isDone()',
+    '[attr.role]': "isPauseToggle() ? 'button' : 'checkbox'",
+    '[attr.aria-checked]': 'isPauseToggle() ? null : isDone()',
     tabindex: '0',
     '[class.is-done]': '(showDoneAnimation() || isDone()) && !showUndoneAnimation()',
     '[class.is-current]': 'isCurrent()',
@@ -40,13 +40,11 @@ export class DoneToggleComponent {
    */
   readonly isMultiSelectAware = input<boolean>(false);
   /**
-   * Draws the toggle as a play/pause button instead of a done checkbox. The
-   * task row sets it on touch, where swiping right already marks a task done
-   * and the hover play button is out of reach, and starts or pauses tracking
-   * on `toggled` (#10122). A muted play triangle shows the action; the
-   * current task keeps its accent triangle.
+   * Exposes the toggle as a button instead of a done checkbox. The task row
+   * sets it on touch for the task being tracked, where the hover pause button
+   * is out of reach, and pauses tracking on `toggled` (#10122).
    */
-  readonly isPlayToggle = input<boolean>(false);
+  readonly isPauseToggle = input<boolean>(false);
   readonly toggled = output<void>();
 
   readonly isTouchActive = isTouchActive;
@@ -59,7 +57,7 @@ export class DoneToggleComponent {
     }
     // Confirm completing a task by tap, like a native checkbox. Not on undo,
     // and not for keyboard or mouse toggles.
-    if (!this.isPlayToggle() && this.isTouchActive() && !this.isDone()) {
+    if (!this.isPauseToggle() && this.isTouchActive() && !this.isDone()) {
       performHapticFeedback('confirm');
     }
     this.toggled.emit();

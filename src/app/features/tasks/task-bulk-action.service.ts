@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
 import { TaskService } from './task.service';
+import { TaskDuplicateService } from './task-duplicate.service';
 import { TaskSchedulingService } from './task-scheduling.service';
 import { TaskMultiSelectService } from './task-multi-select.service';
 import { TaskMoveToProjectService } from './task-move-to-project.service';
@@ -33,7 +34,7 @@ import { isValidSplitTime } from '../../util/is-valid-split-time';
 import { combineDateAndTime } from '../../util/combine-date-and-time';
 import { getRepeatDueWithTime } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { truncate } from '../../util/truncate';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from './util/remind-option-to-milliseconds';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
 import { playDoneSound } from './util/play-done-sound';
 import {
@@ -83,6 +84,7 @@ interface DateTimePick {
 export class TaskBulkActionService {
   private readonly _store = inject(Store);
   private readonly _taskService = inject(TaskService);
+  private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
   private readonly _moveToProjectService = inject(TaskMoveToProjectService);
@@ -130,6 +132,30 @@ export class TaskBulkActionService {
   readonly hasEstimatable = computed(() =>
     this.selectedTasks().some((t) => !t.subTaskIds.length),
   );
+
+  async duplicateSelected(): Promise<void> {
+    const tasks = dedupeSubtasksOfSelectedParents(this._resolveInVisualOrder());
+    if (!tasks.length) {
+      this._snackNothingToDo();
+      return;
+    }
+    await this._runSuppressed(() => {
+      for (const selectedTask of tasks) {
+        const entities = this._taskEntities();
+        const task = entities[selectedTask.id];
+        if (!task) continue;
+        this._taskDuplicateService.duplicate(
+          {
+            ...task,
+            subTasks: task.subTaskIds
+              .map((id) => entities[id])
+              .filter((child): child is Task => !!child),
+          },
+          true,
+        );
+      }
+    });
+  }
 
   // ---- DONE -------------------------------------------------------------
 
@@ -590,7 +616,7 @@ export class TaskBulkActionService {
             deadlineWithTime,
             deadlineRemindAt:
               pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
-                ? remindOptionToMilliseconds(deadlineWithTime, pick.remindOption)
+                ? getRemindAtForPickedTime(deadlineWithTime, pick.remindOption)
                 : undefined,
           }
         : { deadlineDay: getDbDateStr(pick.date) };

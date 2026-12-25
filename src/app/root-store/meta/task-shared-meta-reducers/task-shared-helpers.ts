@@ -81,6 +81,7 @@ export const handleTagUpdates = (
   taskId: string,
   oldTagIds: string[],
   newTagIds: string[],
+  isAddToBottom: boolean = false,
 ): RootState => {
   // PERF: Use Sets for O(1) lookups instead of O(n) Array.includes()
   const oldTagIdSet = new Set(oldTagIds);
@@ -109,7 +110,11 @@ export const handleTagUpdates = (
     (tagId): Update<Tag> => ({
       id: tagId,
       changes: {
-        taskIds: unique([taskId, ...getTag(state, tagId).taskIds]),
+        taskIds: unique(
+          isAddToBottom
+            ? [...getTag(state, tagId).taskIds, taskId]
+            : [taskId, ...getTag(state, tagId).taskIds],
+        ),
       },
     }),
   );

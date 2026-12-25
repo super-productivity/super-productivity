@@ -1,6 +1,8 @@
 import { app, dialog, ipcMain, shell } from 'electron';
 import { IPC } from '../shared-with-frontend/ipc-events.const';
 import { isExternalUrlSchemeAllowed } from '../shared-with-frontend/is-external-url-allowed';
+import { isOpenTaskUrl } from '../shared-with-frontend/open-task-url';
+import { processProtocolUrl } from '../protocol-handler';
 import { isLocalFileUrl, openLocalPath, openPathOrAllowedUrl } from '../open-url';
 import { getWin } from '../main-window';
 
@@ -25,6 +27,13 @@ export const initSystemIpc = (): void => {
     // openPath guards. See issue #8695.
     if (isLocalFileUrl(url)) {
       openLocalPath(url);
+      return;
+    }
+    // A link to one of our own tasks is handled right here: the OS round trip
+    // needs a registered handler (an AppImage often has none) and could reach
+    // another installed copy of the app instead.
+    if (isOpenTaskUrl(url)) {
+      processProtocolUrl(url, getWin());
       return;
     }
     shell.openExternal(url);

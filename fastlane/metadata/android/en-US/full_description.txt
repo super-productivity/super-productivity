@@ -1,17 +1,20 @@
-Organize your daily tasks at one place while making time tracking a lot less annoying. Super Productivity is a ToDo List / Time Tracker / Personal Jira Task Manager for multiple platforms.
+Plan your day, track your time and keep your data. Super Productivity is a to-do list, time tracker and daily planner for focused personal work.
 
-<h3>Features</h3>
+<b>Plan</b>
+Type "Call Anna @tomorrow 3pm" and the date is set. Organize tasks with projects, tags and subtasks, let them repeat, and drag them onto the day you want to do them.
 
-<b>Plan, track & summarize</b>. Create time sheets and work summaries in a breeze to easily export them to your company's time tracking system.
+<b>Track</b>
+Start a task and its time is recorded. Look back at your week and export time sheets when you need them.
 
-Integrate with <b>Jira</b>, <b>Github</b> and <b>Gitlab</b>. Auto import tasks assigned to you, plan the details locally, automatically create worklogs and get notified right away when something changes.
+<b>Focus</b>
+Switch on what helps you under Settings › App Features: a focus mode with Pomodoro, Flowtime and countdown timers, a schedule, Kanban and Eisenhower boards, or habits.
 
-Organize your project's data. Create <b>notes</b>, attach <b>files</b> or create <b>bookmarks</b> for links, files and even commands and have it all out of the way, once you're ready for the weekend.
+<b>Connect</b>
+Bring in your tasks from Jira, GitHub, GitLab, OpenProject and more. See your calendar events next to your tasks.
 
-Helps you to <b>establish healthy habits</b>. A break timer reminds you when it's time to step away. You also can collect personal metrics for yourself to see, which of your work routines need adjustments.
+<b>Private</b>
+No account, no ads, no tracking. The app works offline, and your data stays on your device unless you turn on sync or an integration. Sync with WebDAV, Nextcloud, Dropbox or SuperSync, which you can host yourself. If you connect another service, its privacy policy applies.
 
-Stuck and procrastinating? No problem! Super Productivity's <b>anti procrastination</b> feature helps you to reconsider your options and a <b>pomodoro timer</b> is also always at hand.
-
-Super Productivity <b>does NOT actively collect any data</b> and there are no user accounts or registration. It's <b>free</b> and <b>open-source</b> and always will be. <b>NOTE:</b> There will however be data loaded from app.super-productivity.com on app start and if you use one of the third party providers, you will have to comply with their privacy policy.
+Free and open source. Also available for Linux, Windows, macOS, iOS and the browser.
 
 <a href="https://super-productivity.com/private-policy/">Privacy Policy</a>

@@ -1,6 +1,6 @@
 # Appearance picker for projects and tags
 
-Status: in progress (2026-12-11). Related: #7822, #6396, #9475, #6438.
+Status: shipped on `master` in #12447 (`b1494d214b`; style follow-up #12450; verified 2026-12-15 against `63f778da81`). Related: #7822, #6396, #9475, #6438.
 
 ## Problem
 

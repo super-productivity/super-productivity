@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS } from '@angular/material/tooltip';
 import { TranslateService } from '@ngx-translate/core';
@@ -8,59 +9,6 @@ import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model
 import { RepeatCfgPreviewComponent } from './repeat-cfg-preview.component';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
 import { RepeatCfgContextMenuComponent } from '../repeat-cfg-context-menu/repeat-cfg-context-menu.component';
-
-describe('RepeatCfgPreviewComponent next tooltip', () => {
-  const dailyCfg = (deletedInstanceDates: string[]): TaskRepeatCfg => ({
-    ...DEFAULT_TASK_REPEAT_CFG,
-    id: 'cfg',
-    title: 'Daily',
-    repeatCycle: 'DAILY',
-    repeatEvery: 1,
-    startDate: '2026-06-01',
-    lastTaskCreationDay: '2026-06-09',
-    deletedInstanceDates,
-  });
-
-  const tooltipFor = (deletedInstanceDates: string[]): string => {
-    const fixture = TestBed.createComponent(RepeatCfgPreviewComponent);
-    fixture.componentRef.setInput('repeatCfg', dailyCfg(deletedInstanceDates));
-    return fixture.componentInstance.nextDueTooltip();
-  };
-
-  beforeEach(() => {
-    jasmine.clock().install();
-    jasmine.clock().mockDate(new Date(2026, 5, 9, 10, 0, 0));
-    TestBed.configureTestingModule({
-      imports: [RepeatCfgPreviewComponent],
-      providers: [
-        { provide: MatDialog, useValue: { open: (): void => undefined } },
-        {
-          provide: TranslateService,
-          useValue: { instant: (key: string): string => key },
-        },
-        {
-          provide: DateTimeFormatService,
-          useValue: {
-            currentLocale: (): string => 'en-US',
-            monthDayLocale: (): string => 'en-US',
-          },
-        },
-      ],
-    }).overrideComponent(RepeatCfgPreviewComponent, { set: { template: '' } });
-  });
-
-  afterEach(() => {
-    jasmine.clock().uninstall();
-  });
-
-  it('names the next day when nothing is skipped', () => {
-    expect(tooltipFor([])).toBe('SCHEDULE.NEXT 6/10');
-  });
-
-  it('skips a deleted instance', () => {
-    expect(tooltipFor(['2026-06-10'])).toBe('SCHEDULE.NEXT 6/11');
-  });
-});
 
 @Component({ selector: 'tag-list', template: '' })
 class TagListStubComponent {
@@ -71,14 +19,45 @@ class TagListStubComponent {
 class RepeatCfgContextMenuStubComponent {
   readonly repeatCfg = input<unknown>();
   readonly triggerEl = input<unknown>();
+  readonly targetDate = input<unknown>();
 }
 
-describe('RepeatCfgPreviewComponent touch scrolling (#11100)', () => {
-  it('does not block panning when a swipe starts on the row', () => {
+describe('RepeatCfgPreviewComponent', () => {
+  let openDialog: jasmine.Spy;
+
+  const createFixture = (
+    changes: Partial<TaskRepeatCfg> = {},
+    nextDay: string | null = null,
+  ): ComponentFixture<RepeatCfgPreviewComponent> => {
+    const fixture = TestBed.createComponent(RepeatCfgPreviewComponent);
+    fixture.componentRef.setInput('repeatCfg', {
+      ...DEFAULT_TASK_REPEAT_CFG,
+      id: 'cfg',
+      title: 'Daily',
+      repeatCycle: 'DAILY',
+      repeatEvery: 1,
+      startDate: '2026-06-01',
+      ...changes,
+    });
+    fixture.componentRef.setInput('nextDay', nextDay);
+    fixture.detectChanges();
+    return fixture;
+  };
+
+  const rowOf = (fixture: ComponentFixture<RepeatCfgPreviewComponent>): HTMLElement =>
+    fixture.nativeElement.querySelector('div');
+
+  const dateTextOf = (
+    fixture: ComponentFixture<RepeatCfgPreviewComponent>,
+  ): string | undefined =>
+    fixture.nativeElement.querySelector('.date')?.textContent.replace(/\s+/g, ' ').trim();
+
+  beforeEach(() => {
+    openDialog = jasmine.createSpy('open');
     TestBed.configureTestingModule({
       imports: [RepeatCfgPreviewComponent],
       providers: [
-        { provide: MatDialog, useValue: { open: (): void => undefined } },
+        { provide: MatDialog, useValue: { open: openDialog } },
         {
           provide: TranslateService,
           useValue: { instant: (key: string): string => key },
@@ -101,18 +80,48 @@ describe('RepeatCfgPreviewComponent touch scrolling (#11100)', () => {
       remove: { imports: [TagListComponent, RepeatCfgContextMenuComponent] },
       add: { imports: [TagListStubComponent, RepeatCfgContextMenuStubComponent] },
     });
-    const fixture = TestBed.createComponent(RepeatCfgPreviewComponent);
-    fixture.componentRef.setInput('repeatCfg', {
-      ...DEFAULT_TASK_REPEAT_CFG,
-      id: 'cfg',
-      title: 'Daily',
-      repeatCycle: 'DAILY',
-      repeatEvery: 1,
-      startDate: '2026-06-01',
-    });
-    fixture.detectChanges();
+  });
 
-    const row: HTMLElement = fixture.nativeElement.querySelector('div');
-    expect(row.style.touchAction).not.toBe('none');
+  it('does not block panning when a swipe starts on the row (#11100)', () => {
+    expect(rowOf(createFixture()).style.touchAction).not.toBe('none');
+  });
+
+  it('shows the next day on the row', () => {
+    const fixture = createFixture({}, '2099-06-10');
+    expect(dateTextOf(fixture)).toBe('today 6/10');
+    expect(fixture.componentInstance.tooltip()).toBe('SCHEDULE.NEXT 6/10');
+  });
+
+  it('shows no date when no next day can be named', () => {
+    const fixture = createFixture();
+    expect(dateTextOf(fixture)).toBeUndefined();
+    expect(fixture.componentInstance.tooltip()).toBe('');
+  });
+
+  it('shows a paused series with its resume day, if it has one', () => {
+    expect(dateTextOf(createFixture({ isPaused: true }))).toBe('pause');
+    expect(dateTextOf(createFixture({ isPaused: true, resumeOnDay: '2099-06-20' }))).toBe(
+      'pause 6/20',
+    );
+  });
+
+  it('opens the dialog from the keyboard', () => {
+    const row = rowOf(createFixture());
+    expect(row.tabIndex).toBe(0);
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    expect(openDialog).toHaveBeenCalledTimes(2);
+  });
+
+  // so that both offer to finish, skip or separate the date shown on the row
+  it('passes the next day to the dialog and the context menu', () => {
+    const fixture = createFixture({}, '2099-06-10');
+    fixture.componentInstance.editTaskRepeatCfg();
+    expect(openDialog.calls.mostRecent().args[1].data.targetDate).toBe('2099-06-10');
+    expect(
+      fixture.debugElement
+        .query(By.directive(RepeatCfgContextMenuStubComponent))
+        .componentInstance.targetDate(),
+    ).toBe('2099-06-10');
   });
 });

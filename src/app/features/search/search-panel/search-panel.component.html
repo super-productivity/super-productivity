@@ -226,6 +226,9 @@
                 [style.background-color]="item.color || null"
               ></span>
               <span class="path">{{ row.breadcrumb }}</span>
+              @if (item.repeatRule) {
+                <span class="repeat-rule">· {{ item.repeatRule }}</span>
+              }
             </div>
           }
           @if (row.snippet) {

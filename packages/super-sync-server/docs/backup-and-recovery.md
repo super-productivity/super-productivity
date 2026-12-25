@@ -93,12 +93,16 @@ docker exec supersync-postgres psql -U supersync supersync \
 gunzip -c backups/supersync_accounts_YYYYMMDD_HHMMSS.sql.gz | \
   docker exec -i supersync-postgres psql -U supersync supersync
 
-# 4. Check the accounts are back, then start the server
+# 4. Check the accounts are back
 docker exec supersync-postgres psql -U supersync supersync -c 'SELECT count(*) FROM users'
-#    (first see "Sign-ins after either restore" below)
+
+# 5. Run "Change counter after either restore" below. Skipping it loses changes
+#    without a message. Also see "Sign-ins after either restore".
+
+# 6. Start the server
 docker compose start supersync
 
-# 5. That's it — clients will re-sync automatically when they connect
+# 7. That's it — clients will re-sync automatically when they connect
 ```
 
 On a new host, run `./scripts/deploy.sh` first so the database schema exists,
@@ -106,10 +110,42 @@ then follow the same steps.
 
 **Why this is preferred:**
 
-- Avoids the `SYNC_IMPORT_EXISTS` rejection and silent data gap of partial restores (see the known limitation below)
+- Avoids the silent data gap of a full restore (see the known limitation below)
 - Clients hold the complete data — they are the authoritative source
 - Produces a clean, consistent server state
 - Verified by e2e tests (`supersync-server-backup-revert.spec.ts`)
+
+**Change counter after either restore:** the server numbers each account's
+changes, and a device asks only for numbers above the last one it saw. A restore
+sets the counter back, so new changes would reuse numbers that a device which
+returns later counts as seen. That device would skip them without a message.
+Before you start the server, move every counter past all numbers used so far:
+
+```bash
+docker exec supersync-postgres psql -U supersync supersync -c \
+  "INSERT INTO user_sync_state (user_id, last_seq)
+   SELECT id, (extract(epoch FROM now()) - 1700000000)::int FROM users
+   ON CONFLICT (user_id) DO UPDATE
+   SET last_seq = GREATEST(user_sync_state.last_seq, EXCLUDED.last_seq)"
+```
+
+- Use a server newer than v20.4.0. With an older one, the daily cleanup of old
+  changes gets very slow and "Restore from History" fails.
+- Run it before any device syncs. It does not help a device that already skipped
+  changes; "Reset Account", used on a device that has the complete data, does.
+- The new value comes from the clock, so a later restore gets a higher one.
+- A server rebuilt without any backup needs it too if accounts get their old IDs
+  again: run it once they have registered, before their devices sync.
+- App versions without the fix for #12710 may show a far too high number of
+  changes in the "Loading your sync history" dialog. After a full restore, newer
+  versions can too. The download itself is normal.
+- After a **full** restore, while changes from before it are still stored:
+  "Restore from History" (unencrypted accounts only) and `recover-user` fail for
+  points after the restore, and `monitor.ts quota` overestimates growth.
+- If a device repairs the account's data after a **full** restore, a device that
+  returns later gets the repaired state instead of the single changes. If it has
+  unsynced changes of its own, it may not take that state over. "Reset Account"
+  solves this too.
 
 **Sign-ins after either restore:** account tokens have no end date, and the
 server checks only the account ID and its `token_version`.
@@ -147,14 +183,17 @@ gunzip -c backups/supersync_YYYYMMDD_HHMMSS.sql.gz | \
 docker exec -i supersync-postgres psql -U supersync supersync \
   -c 'TRUNCATE capture_items, capture_grants, capture_keys, capture_auth, capture_connect_codes'
 
-# 4. Restart the server (first see "Sign-ins after either restore" above)
+# 4. Run "Change counter after either restore" above. Skipping it loses changes
+#    without a message. Also see "Sign-ins after either restore".
+
+# 5. Restart the server
 docker compose start supersync
 ```
 
 > **Note:** The database name (`supersync` above) must match your deployment's
 > `POSTGRES_DB` setting. Check your `.env` or `docker-compose.yml` for the actual value.
 
-**Known limitation:** After a full restore the server still holds its original `SYNC_IMPORT`. A reconnecting client resets its sync position, re-downloads and tries to re-upload its full state, but the server rejects that with `SYNC_IMPORT_EXISTS`. The rejection is only logged and the app shows no error, so that upload does not restore changes made after the backup was taken. To resolve this, use the "Reset Account" feature in the app to clear server sync data, then re-sync: the client then uploads its full state.
+**Known limitation:** After a full restore, changes made after the backup are not sent to the server again. They stay only on the devices that already had them, and the app shows no error. To resolve this, use the "Reset Account" feature on a device that has the complete data, then re-sync: that device then uploads its full state.
 
 ### Recovery Decision Tree
 
@@ -320,4 +359,5 @@ The backup recovery scenarios are covered by automated tests in `e2e/tests/sync/
 1. **Complete data loss** — server wiped, single client recovers all data
 2. **Partial revert** — server reverted to older state, client preserves local data
 3. **Accounts-only restore** — recommended recovery path with multi-client convergence
-4. **Mixed encrypted/plaintext history** — fail closed, then recover through an encrypted trusted-client Force Overwrite
+4. **Device that returns later** — after either restore and the change-counter step, it receives every new change
+5. **Mixed encrypted/plaintext history** — fail closed, then recover through an encrypted trusted-client Force Overwrite
