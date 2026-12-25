@@ -940,3 +940,115 @@ describe('two-way sync writes', () => {
     ).rejects.toMatchObject({ status: 500 });
   });
 });
+
+// Original synthetic tasks exported with Thunderbird 140.12 ESR (CalIcsExporter)
+// and todoman 4.7.0. The todoman UIDs were normalized to remove the hostname.
+describe('recurring VTODO client exports (#12230)', () => {
+  const thunderbird = `BEGIN:VCALENDAR
+PRODID:-//Mozilla.org/NONSGML Mozilla Calendar V1.1//EN
+VERSION:2.0
+NAME:Workshop
+X-WR-CALNAME:Workshop
+BEGIN:VTODO
+CREATED:20261224T012217Z
+LAST-MODIFIED:20261224T012217Z
+DTSTAMP:20261224T012217Z
+UID:stock-roller-17
+SUMMARY:Inspect label printer
+RRULE:FREQ=DAILY
+DTSTART;VALUE=DATE:20270112
+DUE;VALUE=DATE:20270112
+PERCENT-COMPLETE:0
+END:VTODO
+BEGIN:VTODO
+CREATED:20261224T012217Z
+LAST-MODIFIED:20261224T012217Z
+DTSTAMP:20261224T012217Z
+UID:stock-roller-17
+SUMMARY:Inspect label printer
+STATUS:COMPLETED
+RECURRENCE-ID;VALUE=DATE:20270112
+DTSTART;VALUE=DATE:20270112
+DUE;VALUE=DATE:20270112
+COMPLETED:20261224T012217Z
+PERCENT-COMPLETE:100
+END:VTODO
+END:VCALENDAR
+`.replace(/\n/g, '\r\n');
+
+  const finished = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:nl.whynothugo.todoman
+BEGIN:VTODO
+COMPLETED:20261224T010740Z
+CREATED:20261224T010731Z
+DTSTAMP:20261224T010731Z
+DUE;VALUE=DATE:20270112
+LAST-MODIFIED:20261224T010740Z
+PERCENT-COMPLETE:100
+SEQUENCE:2
+STATUS:COMPLETED
+SUMMARY:Inventory paper rolls
+UID:rolls-closed
+END:VTODO
+END:VCALENDAR
+`.replace(/\n/g, '\r\n');
+
+  const successor = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:nl.whynothugo.todoman
+BEGIN:VTODO
+CREATED:20261224T010731Z
+DTSTAMP:20261224T010731Z
+DUE;VALUE=DATE:20270113
+LAST-MODIFIED:20261224T010740Z
+RRULE:FREQ=DAILY
+SEQUENCE:2
+STATUS:NEEDS-ACTION
+SUMMARY:Inventory paper rolls
+UID:rolls-open
+END:VTODO
+END:VCALENDAR
+`.replace(/\n/g, '\r\n');
+
+  const read = (data: string) =>
+    mod.mapTodo({ url: `${ORIGIN}${CAL}export.ics`, etag: '"e"', data });
+
+  // Documents current behavior for completed occurrences; update when #12230 is resolved.
+  it('keeps the Thunderbird master open when one occurrence is complete', () => {
+    const [, master, override] = thunderbird.split('BEGIN:VTODO');
+    expect(master).toContain('UID:stock-roller-17\r\n');
+    expect(override).toContain('UID:stock-roller-17\r\n');
+    expect(override).toContain('RECURRENCE-ID;VALUE=DATE:20270112');
+    expect(override).toContain('STATUS:COMPLETED');
+    expect(read(thunderbird)).toMatchObject({
+      id: 'stock-roller-17',
+      completed: false,
+      isRecurring: true,
+      dtstart: '2027-01-12',
+      due: '2027-01-12',
+    });
+  });
+
+  it('reads the completed todoman resource without a recurrence rule', () => {
+    const closed = read(finished);
+    expect(closed).toMatchObject({
+      id: 'rolls-closed',
+      completed: true,
+      due: '2027-01-12',
+    });
+    expect(closed.isRecurring).toBeFalsy();
+  });
+
+  it('reads the next todoman day as a separate incomplete series', () => {
+    const open = read(successor);
+    expect(open.id).not.toBe(read(finished).id);
+    expect(open).toMatchObject({
+      id: 'rolls-open',
+      completed: false,
+      isRecurring: true,
+      due: '2027-01-13',
+    });
+    expect(open.dtstart).toBeUndefined();
+  });
+});
