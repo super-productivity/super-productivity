@@ -93,6 +93,29 @@ export const FOCUS_MODE_DEFAULTS = {
 } as const;
 
 /**
+ * Default, minimum, and maximum preparation countdown duration, in seconds.
+ * Matches the fixed 5s countdown used before `preparationDuration` existed.
+ */
+export const DEFAULT_PREPARATION_DURATION_SECONDS = 5;
+export const MIN_PREPARATION_DURATION_SECONDS = 1;
+export const MAX_PREPARATION_DURATION_SECONDS = 60;
+
+/**
+ * Effective preparation countdown duration in whole seconds, clamped to [1, 60].
+ */
+export const getFocusModePreparationDuration = (
+  preparationDuration: number | undefined | null,
+): number => {
+  if (typeof preparationDuration !== 'number' || !Number.isFinite(preparationDuration)) {
+    return DEFAULT_PREPARATION_DURATION_SECONDS;
+  }
+  return Math.min(
+    MAX_PREPARATION_DURATION_SECONDS,
+    Math.max(MIN_PREPARATION_DURATION_SECONDS, Math.round(preparationDuration)),
+  );
+};
+
+/**
  * Default ambient focus sound volume, in percent of the main sound volume.
  * Matches the fixed 40% ratio used before `focusModeSoundVolume` existed.
  */

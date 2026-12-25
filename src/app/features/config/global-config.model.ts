@@ -350,6 +350,12 @@ export type FocusModeConfig = Readonly<{
    * default — the default start plays a quick inline rocket launch and begins.
    */
   isShowPreparation?: boolean;
+  /**
+   * Duration of the preparation countdown in seconds (1-60). Absent →
+   * DEFAULT_PREPARATION_DURATION_SECONDS (5), matching the hardcoded countdown
+   * used before this setting existed.
+   */
+  preparationDuration?: number;
   focusModeSound?: 'off' | 'tick' | 'whiteNoise';
   /**
    * Volume of the focus-mode ambient sound (tick / white noise) in percent of
