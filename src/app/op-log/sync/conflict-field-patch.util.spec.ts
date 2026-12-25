@@ -605,6 +605,22 @@ describe('conflict-field-patch.util', () => {
       ).toBeFalse();
     });
 
+    it('refuses scheduling for a time beside a time write, as it carries the old task', () => {
+      const schedule = op({
+        actionType: ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', title: 'a', dueWithTime: 1, timeSpent: 0 },
+            dueWithTime: 2,
+          },
+          entityChanges: [],
+        },
+      });
+      const time = edit({ timeSpentOnDay: { ['2026-01-01']: 5 }, timeSpent: 5 });
+      expect(isFieldPatchEligible(sides([schedule], [time]))).toBeFalse();
+      expect(isFieldPatchEligible(sides([time], [schedule]))).toBeTrue();
+    });
+
     it('refuses an overlapping patch that clears a reminder field', () => {
       const clear = edit({ title: 'a', reminderId: undefined });
       expect(isFieldPatchEligible(sides([clear], [edit({ title: 'b' })]))).toBeFalse();

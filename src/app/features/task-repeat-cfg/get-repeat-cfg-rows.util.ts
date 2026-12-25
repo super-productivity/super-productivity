@@ -16,7 +16,7 @@ export interface RepeatCfgRow {
  * The day the series adds its next copy after `todayStr`. Null when it is
  * paused or ended, and when the day depends on finishing the open copy.
  */
-const getNextCopyDay = (
+export const getNextCopyDay = (
   cfg: TaskRepeatCfg,
   todayStr: string,
   hasOpenCopy: boolean,

@@ -1048,7 +1048,7 @@ export const getTaskTitles = async (client: SimulatedE2EClient): Promise<string[
  * @returns The stored title, or null when no task matches
  */
 export const getTaskTitleFromState = async (
-  client: SimulatedE2EClient,
+  client: Pick<SimulatedE2EClient, 'page'>,
   titleSubstring: string,
 ): Promise<string | null> =>
   client.page.evaluate(async (name) => {

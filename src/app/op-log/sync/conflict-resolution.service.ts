@@ -423,23 +423,27 @@ export class ConflictResolutionService {
         (entityKey) => !compensatedEntityKeys.has(entityKey),
       );
       if (uncoveredLocalWinnerKeys.length > 0) {
-        if (!isResolvableTodayListAction(winners.op.actionType)) {
+        if (
+          !isResolvableTodayListAction(winners.op.actionType) &&
+          winners.op.actionType !== ActionType.TASK_ROUND_TIME_SPENT &&
+          winners.op.opType !== OpType.Delete
+        ) {
           throw new Error(
             `ConflictResolutionService: Cannot safely compensate mixed multi-entity winners for ${remoteOp.id}`,
           );
         }
-        // #9426: for the resolvable Today-list bulk types, a local winner
-        // without a covering snapshot means `_createLocalWinUpdateOp` found no
-        // live entity (e.g. archived meanwhile) — and the Today-list replays
-        // skip unknown task ids, so treating that entity as a plain remote win
-        // cannot overwrite live local state. Degrade (log, drop the winner
-        // key) instead of wedging the whole batch on the pre-#9426 throw, and
+        // #9426: a local winner without a covering snapshot has no live entity
+        // here (archived, or deleted with its parent or project), or a remote
+        // delete of it wins in this same batch (#10861). The replays of these
+        // bulk types skip unknown ids, so treating that entity as a plain
+        // remote win cannot overwrite live local state. Degrade (log, drop the
+        // winner key) instead of stopping this and every later sync, and
         // fall through: the compensated-remote-op flow below re-classifies the
         // row (partition booked it as a rejected loser) so its remote-win and
         // uncontested sibling entities still get it applied.
-        OpLog.err(
+        OpLog.warn(
           `ConflictResolutionService: ${uncoveredLocalWinnerKeys.length} local winner(s) of ` +
-            `Today-list op ${remoteOp.id} have no compensation snapshot; applying as remote win.`,
+            `bulk op ${remoteOp.id} have no compensation snapshot; applying as remote win.`,
         );
         for (const entityKey of uncoveredLocalWinnerKeys) {
           winners.localWinnerKeys.delete(entityKey);
@@ -1018,8 +1022,8 @@ export class ConflictResolutionService {
         new Set([...remainingLocalOpsToReject, ...keptDeltas.opIds]),
       )),
       // Plain local-win rows are not applied here, so every op applied in this
-      // batch (prefix, winners, nonconflicting) landed on top of them; applied
-      // rows (compensations, recreations) are skipped inside.
+      // batch (prefix, winners, nonconflicting) landed on top of them. Of a row
+      // that is applied (a compensation), only the ops after it did.
       ...(await this.localWinOps._reemitStaleLocalWinRows(
         writtenLocalWinOps,
         allOpsToApply,

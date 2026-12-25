@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS } from '@angular/material/tooltip';
 import { TranslateService } from '@ngx-translate/core';
@@ -18,6 +19,7 @@ class TagListStubComponent {
 class RepeatCfgContextMenuStubComponent {
   readonly repeatCfg = input<unknown>();
   readonly triggerEl = input<unknown>();
+  readonly targetDate = input<unknown>();
 }
 
 describe('RepeatCfgPreviewComponent', () => {
@@ -109,5 +111,17 @@ describe('RepeatCfgPreviewComponent', () => {
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
     expect(openDialog).toHaveBeenCalledTimes(2);
+  });
+
+  // so that both offer to finish, skip or separate the date shown on the row
+  it('passes the next day to the dialog and the context menu', () => {
+    const fixture = createFixture({}, '2099-06-10');
+    fixture.componentInstance.editTaskRepeatCfg();
+    expect(openDialog.calls.mostRecent().args[1].data.targetDate).toBe('2099-06-10');
+    expect(
+      fixture.debugElement
+        .query(By.directive(RepeatCfgContextMenuStubComponent))
+        .componentInstance.targetDate(),
+    ).toBe('2099-06-10');
   });
 });

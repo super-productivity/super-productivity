@@ -780,7 +780,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   changeTaskNotes($event: string): void {
     const defaultNotes = this.defaultTaskNotes();
     if (!defaultNotes || !$event || $event.trim() !== defaultNotes.trim()) {
-      this.taskService.update(this.task().id, { notes: $event });
+      this.taskService.updateNotes(this.task(), $event);
     }
   }
 

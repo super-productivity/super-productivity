@@ -4,6 +4,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { selectTagFeatureState } from '../tag/store/tag.reducer';
 import { TaskMultiSelectService } from '../tasks/task-multi-select.service';
 import { Task, TaskReminderOptionId } from '../tasks/task.model';
+import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { TaskRepeatCfg, TaskRepeatCfgState } from './task-repeat-cfg.model';
 import { selectTaskRepeatCfgFeatureState } from './store/task-repeat-cfg.selectors';
 import { updateTaskRepeatCfg } from './store/task-repeat-cfg.actions';
@@ -14,6 +15,8 @@ import {
   SeriesTagDelta,
   toSeriesTagDelta,
 } from './repeat-series-tag-delta.util';
+import { removeCheckedChecklistItems } from '../markdown-checklist/checklist-operations';
+import { toSeriesNotes } from './series-notes.util';
 import {
   TASK_REMINDER_OPTIONS,
   toPersistableRemindOption,
@@ -130,6 +133,41 @@ export class RepeatSeriesOfferService {
     });
   }
 
+  /**
+   * Call before dispatching a user's notes edit on `task`. Only the first edit
+   * is offered: a copy that has notes of its own is about that day (a log, the
+   * minutes of a meeting), and an offer after each edit would be noise. Ticking
+   * checklist items and clearing the ticked ones is progress, not an edit.
+   */
+  offerNotesChange(
+    task: OccurrenceRef & Pick<Task, 'notes'>,
+    newNotes: string | null | undefined,
+  ): void {
+    const cfg = this._getCfgFor(task);
+    if (!cfg) {
+      return;
+    }
+    const seriesNotes = toSeriesNotes(cfg.notes);
+    const notes = toSeriesNotes(newNotes);
+    if (
+      toSeriesNotes(task.notes) !== seriesNotes ||
+      notes === seriesNotes ||
+      notes === toSeriesNotes(removeCheckedChecklistItems(task.notes ?? ''))
+    ) {
+      return;
+    }
+    this._offer({
+      msg: T.F.TASK_REPEAT.SNACK_NOTES_THIS_OCCURRENCE,
+      translateParams: {},
+      cfgId: cfg.id,
+      // the notes as they are on click: more may be written while the offer shows
+      getChanges: () => {
+        const current = this._getTasks()[task.id];
+        return { notes: toSeriesNotes(current ? current.notes : newNotes) };
+      },
+    });
+  }
+
   private _getSeriesRemindAt(
     cfg: TaskRepeatCfg,
     remindOption: TaskReminderOptionId,
@@ -175,6 +213,10 @@ export class RepeatSeriesOfferService {
       .get(Store)
       .selectSignal(selectTaskRepeatCfgFeatureState);
     return this._cfgState().entities[id];
+  }
+
+  private _getTasks(): ReturnType<typeof selectTaskEntities> {
+    return this._injector.get(Store).selectSignal(selectTaskEntities)();
   }
 
   // "+Urgent, −Home": names what "Use from now on" would apply
