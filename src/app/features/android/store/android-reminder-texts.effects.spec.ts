@@ -41,12 +41,19 @@ describe('AndroidReminderTextsEffects', () => {
       summary: 'Task Reminders',
       done: 'Done',
       snooze10m: 'Snooze 10m',
-      snooze1h: 'Snooze 60m',
+      snooze: 'Snooze',
+      oneHour: 'in an hour',
+      threeHours: 'in 3 hours',
+      tomorrow: 'Tomorrow',
     });
 
     translate.use('de');
     expect(save).toHaveBeenCalledTimes(2);
     const german = JSON.parse(save.calls.mostRecent().args[0]);
+    expect(german.snooze).toBe('Schlummern');
+    expect(german.oneHour).toBe('in einer Stunde');
+    expect(german.threeHours).toBe('in 3 Stunden');
+    expect(german.tomorrow).toBe('Morgen');
     expect(german.done).toBe('Erledigt');
     expect(german.snooze10m).toContain('10');
   });

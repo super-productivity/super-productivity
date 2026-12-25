@@ -36,7 +36,7 @@ export class AndroidReminderTextsEffects {
   private _getTexts(): Record<string, string> {
     const t = (key: string, params?: Record<string, unknown>): string =>
       this._translateService.instant(key, params);
-    const { SNOOZE_FOR, DUE_TASK, DEADLINE_REMINDER, TASK_REMINDERS } =
+    const { SNOOZE, SNOOZE_FOR, DUE_TASK, DEADLINE_REMINDER, TASK_REMINDERS } =
       T.F.TASK.D_REMINDER_VIEW;
     return {
       task: t(T.F.TASK.ADDITIONAL_INFO.REMINDER),
@@ -45,7 +45,10 @@ export class AndroidReminderTextsEffects {
       summary: t(TASK_REMINDERS),
       done: t(T.F.BOARDS.DEFAULT.DONE),
       snooze10m: t(SNOOZE_FOR, { m: 10 }),
-      snooze1h: t(SNOOZE_FOR, { m: 60 }),
+      snooze: t(SNOOZE),
+      oneHour: t(T.GLOBAL_RELATIVE_TIME.FUTURE.AN_HOUR),
+      threeHours: t(T.GLOBAL_RELATIVE_TIME.FUTURE.HOURS, { count: 3 }),
+      tomorrow: t(T.G.TOMORROW),
     };
   }
 
