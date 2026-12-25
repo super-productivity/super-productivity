@@ -1,4 +1,9 @@
 import { expect, Locator, Page, test } from '../../fixtures/test.fixture';
+import {
+  endMinuteOf,
+  minuteAtY,
+  visibleBottomY,
+} from '../../utils/schedule-grid-geometry';
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -334,4 +339,164 @@ test('the block being drawn follows the wheel', async ({ page, workViewPage }) =
       ),
     )
     .toBeGreaterThan(12);
+});
+
+test.describe('a drag held at the bottom of the schedule', () => {
+  /** Creates a 30-minute task at 10:00 tomorrow. */
+  const addTaskAtTen = async (
+    page: Page,
+    day: Locator,
+    grid: Locator,
+    title: string,
+  ): Promise<Locator> => {
+    await page.mouse.click(await dayColumnX(grid), await yForMinute(grid, at(10)));
+    const input = day.locator('create-task-placeholder').getByRole('combobox');
+    await input.fill(title);
+    await input.press('Enter');
+    const event = day.locator('schedule-event.draggable').filter({ hasText: title });
+    await expect(event).toBeVisible();
+    return event;
+  };
+
+  test('scrolls the day while a new block is drawn, which grows with it', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const { day, grid } = await openTomorrow(page);
+    const placeholder = day.locator('create-task-placeholder');
+    const x = await dayColumnX(grid);
+    await page.mouse.move(x, await yForMinute(grid, at(10)));
+    await page.mouse.down();
+    const bottomY = await visibleBottomY(grid);
+    const lastVisibleMinute = await minuteAtY(grid, bottomY);
+
+    await page.mouse.move(x, bottomY - 4, { steps: 8 });
+    await expect
+      .poll(() => endMinuteOf(grid, placeholder))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+    await page.mouse.up();
+    await expect(placeholder.getByRole('combobox')).toBeFocused();
+  });
+
+  test('scrolls the day while a block is moved there', async ({ page, workViewPage }) => {
+    await workViewPage.waitForTaskList();
+    const { day, grid } = await openTomorrow(page);
+    const event = await addTaskAtTen(page, day, grid, 'Moved task');
+    await event.hover({ position: { x: 20, y: 5 } });
+    await page.mouse.down();
+    const bottomY = await visibleBottomY(grid);
+    const lastVisibleMinute = await minuteAtY(grid, bottomY);
+
+    await page.mouse.move(await dayColumnX(grid), bottomY - 4, { steps: 10 });
+    const preview = day.locator('schedule-event.custom-drag-preview');
+    await expect
+      .poll(() => endMinuteOf(grid, preview))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+    await page.mouse.up();
+    await expect
+      .poll(() => endMinuteOf(grid, event))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+  });
+
+  test('scrolls the day for a block moved to the edge in one step', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const { day, grid } = await openTomorrow(page);
+    const event = await addTaskAtTen(page, day, grid, 'Flicked task');
+    await event.hover({ position: { x: 20, y: 5 } });
+    await page.mouse.down();
+    const bottomY = await visibleBottomY(grid);
+    const lastVisibleMinute = await minuteAtY(grid, bottomY);
+
+    // One move starts the drag there, and CDK reports no move for it.
+    await page.mouse.move(await dayColumnX(grid), bottomY - 4);
+    const preview = day.locator('schedule-event.custom-drag-preview');
+    await expect
+      .poll(() => endMinuteOf(grid, preview))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+    await page.mouse.up();
+  });
+
+  test('scrolls the day while a block is resized there', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const { day, grid } = await openTomorrow(page);
+    const event = await addTaskAtTen(page, day, grid, 'Resized task');
+    await event.hover();
+    await event.locator('.resize-handle').hover();
+    await page.mouse.down();
+    const bottomY = await visibleBottomY(grid);
+    const lastVisibleMinute = await minuteAtY(grid, bottomY);
+
+    await page.mouse.move(await dayColumnX(grid), bottomY - 4, { steps: 10 });
+    await expect
+      .poll(() => endMinuteOf(grid, event))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+    await page.mouse.up();
+    await expect
+      .poll(() => endMinuteOf(grid, event))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+  });
+});
+
+test('keeps a block held below the window in its day of the week, to the end of the day', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await page.goto('/#/schedule');
+  const week = page.locator('schedule-week:not([inert] *)');
+  const grid = week.locator('.grid-container');
+  // A later day: below the window, the block went to the first day shown.
+  const col = week.locator('.col:not(.end-of-day)').nth(2);
+  await expect(col).toBeVisible();
+  const colBox = (await col.boundingBox())!;
+  const halfColWidth = colBox.width / 2;
+  const x = colBox.x + halfColWidth;
+  await page.mouse.click(x, await yForMinute(grid, at(10)));
+  const input = week.locator('create-task-placeholder').getByRole('combobox');
+  await input.fill('Held task');
+  await input.press('Enter');
+  const event = week.locator('schedule-event.draggable').filter({ hasText: 'Held task' });
+  const colStart = await col.evaluate((el) => getComputedStyle(el).gridColumnStart);
+  await expect(event).toHaveCSS('grid-column-start', colStart);
+
+  await event.hover({ position: { x: 20, y: 5 } });
+  await page.mouse.down();
+  // The hover can scroll the week sideways to reach the block.
+  const heldColBox = (await col.boundingBox())!;
+  const halfHeldColWidth = heldColBox.width / 2;
+  const heldX = heldColBox.x + halfHeldColWidth;
+  const lastVisibleMinute = await minuteAtY(grid, await visibleBottomY(grid));
+  await page.mouse.move(heldX, page.viewportSize()!.height + 40, { steps: 10 });
+  const preview = week.locator('schedule-event.custom-drag-preview');
+  await expect
+    .poll(() => endMinuteOf(grid, preview))
+    .toBeGreaterThan(lastVisibleMinute + 60);
+  await expect(preview).toHaveCSS('grid-column-start', colStart);
+
+  // Held on until the grid has scrolled to the end of the day, it keeps a time.
+  const isScrolledToEnd = (): Promise<boolean> =>
+    grid.evaluate((el) => {
+      let scroller = el.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) {
+        scroller = scroller.parentElement;
+      }
+      const maxScrollTop = scroller!.scrollHeight - scroller!.clientHeight;
+      return scroller!.scrollTop >= maxScrollTop - 1;
+    });
+  await expect.poll(isScrolledToEnd).toBe(true);
+  await afterNextRender(page);
+  await expect.poll(isScrolledToEnd).toBe(true);
+  await expect(preview).toHaveCSS('grid-column-start', colStart);
+  await expect(page.getByText('Unschedule Time')).toHaveCount(0);
+  await page.mouse.up();
+
+  await expect(event).toHaveCSS('grid-column-start', colStart);
+  await expect.poll(() => endMinuteOf(grid, event)).toBeGreaterThan(at(23));
 });

@@ -369,6 +369,8 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         const gridContainer = document.createElement('div');
         gridContainer.classList.add('grid-container');
         spyOn(gridContainer, 'getBoundingClientRect').and.returnValue({
+          top: 0,
+          bottom: 24 * 12 * 10,
           height: 24 * 12 * 10,
         } as DOMRect);
         fixture.nativeElement.parentElement?.insertBefore(
@@ -416,6 +418,32 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { clientY: 300 }));
 
         expect(component._resizeHeight()).toBe('');
+      });
+
+      it('should end the block at midnight however far down it is dragged', () => {
+        placeOnGrid();
+        // The block starts at 23:00, 12 rows of 10px above midnight.
+        spyOn(fixture.nativeElement, 'getBoundingClientRect').and.returnValue({
+          top: 23 * 12 * 10,
+        } as DOMRect);
+
+        mouseDownOnHandle(23 * 12 * 10);
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 5000 }));
+
+        expect(component._resizeHeight()).toBe('120px');
+      });
+
+      it('should follow the pointer for the edge scroll from the press on', () => {
+        const edgeAutoScroll = { follow: jasmine.createSpy('follow'), stop: () => {} };
+        (component as unknown as { _edgeAutoScroll: unknown })._edgeAutoScroll =
+          edgeAutoScroll;
+
+        mouseDownOnHandle(100);
+
+        expect(edgeAutoScroll.follow).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({ y: 100 }),
+          jasmine.any(Function),
+        );
       });
 
       // On a 5 minute task the handle is a good part of the block.

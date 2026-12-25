@@ -112,6 +112,10 @@ export class ScheduleTrayComponent {
     }
   }
 
+  dragPressed(ev: PointerEvent): void {
+    this._dragService.handleDragPressed(ev);
+  }
+
   dragStarted(ev: CdkDragStart<ScheduleEvent>): void {
     this._dragService.handleDragStarted(ev);
   }

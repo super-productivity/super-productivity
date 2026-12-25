@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { CdkDragMove, CdkDragRelease, CdkDragStart } from '@angular/cdk/drag-drop';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { ScheduleWeekDragService } from './schedule-week-drag.service';
+import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -49,6 +50,7 @@ describe('ScheduleWeekDragService', () => {
     TestBed.configureTestingModule({
       providers: [
         ScheduleWeekDragService,
+        ScheduleEdgeAutoScrollService,
         provideMockStore(),
         {
           provide: CalendarEventActionsService,
@@ -495,13 +497,43 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    it('moves from where it was pressed already on the move that starts the drag', () => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+        reset: jasmine.createSpy('reset'),
+      };
+      const TWENTY_FIVE_MINUTES_MS = 25 * 60 * 1000;
+      // pressed one row below its top, then the drag starts 5 rows lower
+      service.handleDragPressed(
+        new PointerEvent('pointerdown', { clientX: 50, clientY: 121 }),
+      );
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      service.handleDragReleased({
+        source,
+        event: new MouseEvent('mouseup', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragRelease<ScheduleEvent>);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE + TWENTY_FIVE_MINUTES_MS,
+        }),
+      );
+    });
+
     it('snaps its top to a row, not the point it was grabbed at', () => {
-      // rows of 9px, so y = 1080 is 10:00
+      // rows of 9px, and scrolled so that y = 80 is 10:00: below the window,
+      // the pointer would hold the block at the grid's visible bottom
+      grid.style.top = '-1000px';
       grid.style.height = `${24 * FH * 9}px`;
-      block.style.top = '1080px';
+      block.style.top = '80px';
       block.style.height = '54px';
       // grabbed 4px below its top, then moved down by 1px
-      grabAndDropAt(1085, 1084);
+      grabAndDropAt(85, 84);
 
       expect(dispatchSpy).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -509,6 +541,183 @@ describe('ScheduleWeekDragService', () => {
           dueWithTime: DUE,
         }),
       );
+    });
+  });
+
+  describe('a block held below the visible grid', () => {
+    const DAY = '2026-01-05';
+    const OTHER_DAY = '2026-01-06';
+    // 288 rows of 1px: 12px per hour
+    const DAY_HEIGHT_PX = 24 * FH;
+    let grid: HTMLElement;
+
+    // moves a timed task to each pointer in turn and lets the edge scroll move
+    // the grid under the last one; returns the release there
+    const dragThrough = (
+      elementsAt: (y: number) => HTMLElement[],
+      pointers: { x: number; y: number }[],
+      timeLeftInHours = 0.5,
+    ): (() => void) => {
+      const source = {
+        data: {
+          ...createTaskEvent({
+            id: 'timed',
+            dueWithTime: new Date(2026, 0, 5, 9, 0).getTime(),
+          }),
+          timeLeftInHours,
+        },
+        element: { nativeElement: document.createElement('div') },
+        reset: jasmine.createSpy('reset'),
+      };
+      spyOn(document, 'elementsFromPoint').and.callFake((_x, y) => elementsAt(y));
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove'),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      for (const pointer of pointers) {
+        service.handleDragMoved({
+          source,
+          pointerPosition: pointer,
+          // grabbed at the block's top, which is at (0, 0)
+          distance: pointer,
+        } as unknown as CdkDragMove<ScheduleEvent>);
+      }
+      service.refreshPreviewForCurrentPointer();
+      const last = pointers[pointers.length - 1];
+      return () =>
+        service.handleDragReleased({
+          source,
+          event: new MouseEvent('mouseup', { clientX: last.x, clientY: last.y }),
+        } as unknown as CdkDragRelease<ScheduleEvent>);
+    };
+
+    const createCol = (day: string): HTMLElement => {
+      const col = document.createElement('div');
+      col.classList.add('col');
+      col.setAttribute('data-day', day);
+      return col;
+    };
+
+    const setGridHeight = (heightPx: number): void => {
+      const rowHeightPx = heightPx / (24 * FH);
+      grid.style.cssText = `position: fixed; top: 0; left: 0; width: 200px; display: grid; grid-template-rows: repeat(${24 * FH}, ${rowHeightPx}px)`;
+    };
+
+    const getScheduledTime = (): Date => {
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      const action = dispatchSpy.calls.mostRecent().args[0] as {
+        type: string;
+        dueWithTime: number;
+      };
+      expect(action.type).toBe(TaskSharedActions.reScheduleTaskWithTime.type);
+      return new Date(action.dueWithTime);
+    };
+
+    beforeEach(() => {
+      setupTestBed();
+      grid = document.createElement('div');
+      document.body.appendChild(grid);
+      service.setGridContainer(() => grid);
+      service.setDaysToShowAccessor(() => [DAY, OTHER_DAY]);
+    });
+
+    afterEach(() => {
+      service.destroy();
+      grid.remove();
+    });
+
+    it('keeps it in its own column below the window, not on the first day shown', () => {
+      // a day taller than the window, in two columns: the second one is held
+      setGridHeight(window.innerHeight + DAY_HEIGHT_PX);
+      const otherCol = createCol(OTHER_DAY);
+
+      dragThrough(
+        (y) => (y < window.innerHeight ? [otherCol] : []),
+        [
+          { x: 150, y: window.innerHeight - 100 },
+          { x: 150, y: window.innerHeight + 40 },
+        ],
+      )();
+
+      expect(getScheduledTime().getDate()).toBe(6);
+    });
+
+    it('keeps a time once the end of the day shows above the pointer', () => {
+      // the whole day shows, with room below it
+      setGridHeight(DAY_HEIGHT_PX);
+      const col = createCol(DAY);
+
+      const release = dragThrough(
+        (y) => (y < DAY_HEIGHT_PX ? [col] : [document.body]),
+        [
+          { x: 50, y: 100 },
+          { x: 50, y: DAY_HEIGHT_PX + 40 },
+        ],
+      );
+
+      expect(service.dragPreviewContext()?.kind).toBe('time');
+
+      release();
+
+      const time = getScheduledTime();
+      expect(time.getDate()).toBe(5);
+      expect(time.getHours()).toBe(23);
+    });
+
+    it('measures rows by the day, not by the rows a block adds past midnight', () => {
+      setGridHeight(DAY_HEIGHT_PX);
+      // a block reaching past midnight makes the grid 60px taller
+      const pastMidnight = document.createElement('div');
+      const firstRowPastMidnight = DAY_HEIGHT_PX + 1;
+      pastMidnight.style.cssText = `grid-row: ${firstRowPastMidnight}; height: 60px`;
+      grid.append(pastMidnight);
+      const col = createCol(DAY);
+
+      // 12px per hour: 12:00
+      dragThrough(() => [col], [{ x: 50, y: 144 }])();
+
+      const time = getScheduledTime();
+      expect([time.getHours(), time.getMinutes()]).toEqual([12, 0]);
+    });
+
+    it('starts a five-minute block in the last row of the day, not at midnight', () => {
+      // 9px rows, scrolled to the end of the day at the bottom of the window
+      const heightPx = 9 * DAY_HEIGHT_PX;
+      setGridHeight(heightPx);
+      grid.style.top = `${window.innerHeight - heightPx}px`;
+      const col = createCol(DAY);
+
+      dragThrough(
+        () => [col],
+        [
+          { x: 50, y: window.innerHeight - 100 },
+          { x: 50, y: window.innerHeight + 40 },
+        ],
+        5 / 60,
+      )();
+
+      const time = getScheduledTime();
+      expect(time.getDate()).toBe(5);
+      expect([time.getHours(), time.getMinutes()]).toEqual([23, 55]);
+    });
+
+    it('follows the visible bottom back down when the grid scrolls up', () => {
+      setGridHeight(DAY_HEIGHT_PX);
+      const col = createCol(DAY);
+      dragThrough(
+        (y) => (y < grid.getBoundingClientRect().bottom ? [col] : [document.body]),
+        [
+          { x: 50, y: 100 },
+          { x: 50, y: window.innerHeight + 40 },
+        ],
+      );
+      const endOfDayPreview = service.dragPreviewContext();
+
+      // the wheel scrolls the grid down by an hour under the held pointer
+      grid.style.top = `${FH}px`;
+      service.refreshPreviewForCurrentPointer();
+
+      expect(service.dragPreviewContext()).toEqual(endOfDayPreview);
     });
   });
 
@@ -673,7 +882,8 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
-        pointerPosition: { x: 125, y: 5000 },
+        // beside the grid: below it, the pointer holds the block at its bottom
+        pointerPosition: { x: 500, y: 120 },
         distance: { x: 0, y: 0 },
       } as unknown as any);
 
@@ -928,6 +1138,30 @@ describe('ScheduleWeekDragService', () => {
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
       // Task had schedule but no reminder, so remindAt should be undefined
       expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+  });
+
+  describe('edge scroll', () => {
+    it('scrolls from where the block was pressed, and takes the start as a move', () => {
+      setupTestBed();
+      const follow = spyOn(TestBed.inject(ScheduleEdgeAutoScrollService), 'follow');
+
+      service.handleDragPressed(
+        new PointerEvent('pointerdown', { clientX: 40, clientY: 300 }),
+      );
+      // CDK starts the drag on a move, here one straight to the bottom edge.
+      service.handleDragStarted({
+        event: new MouseEvent('mousemove', { clientX: 40, clientY: 700 }),
+        source: {
+          data: { id: 'event-1' },
+          element: { nativeElement: document.createElement('schedule-event') },
+        },
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      expect(follow.calls.allArgs()).toEqual([
+        [{ x: 40, y: 300 }, jasmine.any(Function)],
+        [{ x: 40, y: 700 }, jasmine.any(Function)],
+      ]);
     });
   });
 });
