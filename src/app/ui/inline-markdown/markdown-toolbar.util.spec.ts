@@ -202,6 +202,14 @@ describe('markdown-toolbar.util', () => {
       expect(result.selectionStart).toBe(0);
       expect(result.selectionEnd).toBe(0);
     });
+
+    it('keeps the caret on its own line when the prefix is removed at the line start (#12812)', () => {
+      const text = 'first\n- abc';
+      const result = applyBulletList(text, 6, 6);
+      expect(result.text).toBe('first\nabc');
+      expect(result.selectionStart).toBe(6);
+      expect(result.selectionEnd).toBe(6);
+    });
   });
 
   describe('applyNumberedList', () => {
@@ -232,6 +240,17 @@ describe('markdown-toolbar.util', () => {
     it('preserves transformed block selection when input has a range', () => {
       const result = applyNumberedList('item one', 0, 8);
       expect(result.selectionStart).toBeLessThan(result.selectionEnd);
+    });
+
+    it('replaces a task list prefix instead of keeping the checkbox (#12812)', () => {
+      expect(applyNumberedList('- [ ] task', 0, 10).text).toBe('1. task');
+      expect(applyNumberedList('- [x] done', 0, 10).text).toBe('1. done');
+    });
+
+    it('keeps the caret on its own line when numbering is removed at the line start (#12812)', () => {
+      const result = applyNumberedList('first\n1. abc', 6, 6);
+      expect(result.text).toBe('first\nabc');
+      expect(result.selectionStart).toBe(6);
     });
 
     it('moves caret back when removing prefix with collapsed selection', () => {
