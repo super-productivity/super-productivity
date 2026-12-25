@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Personal Ledger",
+    "shortDescription": "Manage customer balances, debit and credit transactions, settlements and CSV statements in an offline personal ledger.",
+    "url": "https://github.com/drSenkuIshigami/personal-ledger",
+    "author": "drSenkuIshigami",
+    "authorUrl": "https://github.com/drSenkuIshigami",
+    "id": "personal-ledger",
+    "release": {
+      "version": "0.1.0",
+      "downloadUrl": "https://github.com/drSenkuIshigami/personal-ledger/releases/download/v0.1.0/personal-ledger-0.1.0.zip",
+      "sha256": "60fdaf327aab2bdd2b22e87055ccf1f2be9c4605cf4491cf0fa9355e52e9b386"
+    }
   }
 ]
