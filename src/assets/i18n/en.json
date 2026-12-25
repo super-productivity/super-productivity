@@ -2972,6 +2972,7 @@
       "TASK_OPEN_NOTES_FULLSCREEN": "Open note/checklist in fullscreen",
       "TASK_TOGGLE_DONE": "Toggle task completed status",
       "TASK_TOGGLE_SELECT": "Toggle task in multi-selection",
+      "TASK_TOGGLE_WONT_DO": "Toggle task won't do status",
       "TASK_UNSCHEDULE": "Unschedule task",
       "TITLE": "Keyboard Shortcuts",
       "TOGGLE_BACKLOG": "Show/hide project backlog",

@@ -183,6 +183,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     taskScheduleDeadline: 'Shift+S',
     taskUnschedule: 'U',
     taskToggleDone: 'D',
+    taskToggleWontDo: null,
     taskAddSubTask: 'A',
     taskAddSubTaskUnder: 'Alt+A',
     taskIndent: 'Alt+Shift+ArrowRight',
