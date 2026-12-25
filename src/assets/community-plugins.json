@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Hours Grid",
+    "shortDescription": "Task × day grid of tracked hours, grouped by project, with 15/30/60-min rounding, tag filter and copy/CSV export for reporting.",
+    "url": "https://github.com/No-No-Space/SP-Hours-Grid",
+    "author": "Aksel Alvarez Jurgueson",
+    "authorUrl": "https://github.com/No-No-Space",
+    "id": "hours-grid",
+    "release": {
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/No-No-Space/SP-Hours-Grid/releases/download/v0.4.1/hours-grid-0.4.1.zip",
+      "sha256": "3f199e0b4af9f7dec279f27564c06fa6f16995a3c5c0e187d1e7de0978edcd1e"
+    }
   }
 ]
