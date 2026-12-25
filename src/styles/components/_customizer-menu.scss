@@ -15,8 +15,8 @@
 
   .check-icon {
     flex-shrink: 0;
-    margin-left: auto;
-    margin-right: 0 !important;
+    margin-inline-start: auto !important;
+    margin-inline-end: 0 !important;
   }
 }
 
@@ -24,7 +24,7 @@
 // view's filter that differs per section). Also used in the submenus, which
 // don't carry the `customizer-menu` class.
 .current-value {
-  padding-left: 16px;
+  padding-inline-start: 16px;
   font-size: 0.875em;
   opacity: 0.7;
   font-style: italic;
@@ -42,6 +42,6 @@
   }
 
   mat-icon:first-child:not(.check-icon) {
-    margin-right: 8px;
+    margin-inline-end: 8px;
   }
 }
