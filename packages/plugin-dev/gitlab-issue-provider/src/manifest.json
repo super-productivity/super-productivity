@@ -16,7 +16,7 @@
       "hosts": ["gitlab.com"],
       "userServer": true,
       "data": ["credentials", "userText"],
-      "optionalData": ["timeTracked"]
+      "optionalData": ["timeTracked", "taskSchedule"]
     }
   ],
   "hooks": [],
