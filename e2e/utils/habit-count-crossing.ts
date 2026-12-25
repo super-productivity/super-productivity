@@ -134,3 +134,49 @@ export const expectHabitCountsToAddUp = async (
   console.log(`[habit] ${type}: counted ${counted}, after sync ${totals}`);
   expect(totals).toEqual([expected, expected, expected]);
 };
+
+/**
+ * A's stopwatch still runs while the merge arrives. The merge holds its unsent
+ * time already, so the next conflict must not add that time again.
+ */
+export const expectRunningStopwatchToCountOnce = async (
+  title: string,
+  join: (name: string) => Promise<CrossingClient>,
+): Promise<void> => {
+  const a = await join('A');
+  await createHabit(a, title, 'Stopwatch');
+  await a.sync();
+  const b = await join('B');
+  await b.sync();
+
+  // A has a pending count and unsent time on top of it.
+  await runStopwatch(a, title);
+  await runStopwatch(b, title);
+  await b.sync();
+  const b1 = await total(b, title);
+  await habitButton(a).click();
+  await expect.poll(() => total(a, title)).toBeGreaterThanOrEqual(6000);
+  const a1 = await total(a, title);
+  await a.sync();
+  const merged = await total(a, title);
+  expect(merged).toBeGreaterThanOrEqual(a1 + b1);
+
+  // Both count on, without having seen each other's.
+  await b.sync();
+  const bBefore = await total(b, title);
+  await habitButton(b).click();
+  await expect.poll(() => total(b, title)).toBeGreaterThanOrEqual(bBefore + 2000);
+  await habitButton(b).click();
+  await expect.poll(() => total(a, title)).toBeGreaterThanOrEqual(merged + 2000);
+  await habitButton(a).click();
+  await a.page.waitForTimeout(500);
+  const expected = (await total(a, title)) + (await total(b, title)) - bBefore;
+
+  for (let round = 0; round < 3; round++) {
+    await b.sync();
+    await a.sync();
+  }
+  const totals = [await total(a, title), await total(b, title)];
+  console.log(`[habit] running stopwatch: expected ${expected}, after sync ${totals}`);
+  expect(totals).toEqual([expected, expected]);
+};
