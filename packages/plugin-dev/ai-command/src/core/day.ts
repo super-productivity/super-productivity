@@ -92,8 +92,10 @@ export const dayLabel = (dayStr: string | null, todayStr: string): string => {
 };
 
 export const minutesLabel = (min: number): string => {
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
+  // Round once, then split, so 59.7 min reads "1 h" and not "60 min".
+  const total = Math.round(min);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 };
