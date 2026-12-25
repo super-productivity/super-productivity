@@ -36,6 +36,7 @@
     "PROJECT_COUNTS_DONE": "{{title}} — tasks: {{taskCount}} (completed: {{doneCount}}), steps: {{subTaskCount}}",
     "ALREADY_EXISTS": "already exists — possibly imported before",
     "TAG_IMPORTANT": "Tag important (starred) tasks with “important”",
+    "TAG_MICROSOFT_TODO": "Tag imported tasks with “microsoft-todo”",
     "LOSS_HEADING": "What will not survive the move",
     "SELECT_PROJECT": "Select at least one list to import."
   },
