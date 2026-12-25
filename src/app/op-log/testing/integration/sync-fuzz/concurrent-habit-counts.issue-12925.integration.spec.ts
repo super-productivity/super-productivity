@@ -10,8 +10,24 @@ import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 const HABIT_ID = 'h1';
 
 type DeviceName = 'A' | 'B' | 'C';
-/** `countOld` is a count of a released client, which sends the total only. */
-type Step = [DeviceName, 'count' | 'takeBack' | 'countOld' | 'setTo5' | 'sync'];
+/**
+ * `countOld` is a count of a released client, which sends the total only.
+ * `syncNoAnswer` uploads but never gets the response, `syncOneUpload` goes
+ * offline after its first upload.
+ */
+type Step = [
+  DeviceName,
+  (
+    | 'count'
+    | 'takeBack'
+    | 'countOld'
+    | 'setTo5'
+    | 'reorder'
+    | 'sync'
+    | 'syncNoAnswer'
+    | 'syncOneUpload'
+  ),
+];
 
 interface Scenario {
   name: string;
@@ -75,6 +91,44 @@ const SCENARIOS: Scenario[] = [
     expected: 2,
   },
   {
+    name: 'a count whose upload response was lost',
+    steps: [
+      ['A', 'count'],
+      ['A', 'syncNoAnswer'],
+      ['A', 'count'],
+      ['B', 'count'],
+      ['B', 'sync'],
+    ],
+    expected: 3,
+  },
+  {
+    name: 'a merge whose upload response was lost',
+    steps: [
+      ['A', 'count'],
+      ['B', 'count'],
+      ['B', 'sync'],
+      ['A', 'syncNoAnswer'],
+      ['A', 'count'],
+      ['C', 'sync'],
+      ['C', 'count'],
+      ['C', 'sync'],
+    ],
+    expected: 4,
+  },
+  {
+    name: 'counts to send again after a crossing reorder',
+    steps: [
+      ['A', 'count'],
+      ['A', 'count'],
+      ['B', 'reorder'],
+      ['B', 'sync'],
+      ['A', 'syncOneUpload'],
+      ['C', 'count'],
+      ['C', 'sync'],
+    ],
+    expected: 3,
+  },
+  {
     name: 'a newer value the user set, which wins as before',
     steps: [
       ['A', 'count'],
@@ -109,6 +163,10 @@ describe('concurrent counts of a habit (#12925)', () => {
 
   const edit = async (harness: SyncFuzzHarness, what: Step[1]): Promise<void> => {
     const today = fuzzDay();
+    if (what === 'reorder') {
+      await executeIntent(harness, ['reorderHabits', 0, 1]);
+      return;
+    }
     if (what === 'setTo5') {
       return harness.dispatch(
         setSimpleCounterCounterForDate({ id: HABIT_ID, newVal: 5, date: today }),
@@ -129,6 +187,28 @@ describe('concurrent counts of a habit (#12925)', () => {
     );
   };
 
+  /** A sync that loses its connection; only the error it reports is expected. */
+  const syncCutOff = async (
+    harness: SyncFuzzHarness,
+    device: FuzzDevice,
+    what: 'syncNoAnswer' | 'syncOneUpload',
+  ): Promise<void> => {
+    const upload = device.client.uploadOps.bind(device.client);
+    let uploads = 0;
+    device.client.uploadOps = async (...args) => {
+      uploads++;
+      if (what === 'syncOneUpload' && uploads > 1) throw new Error('offline');
+      const result = await upload(...args);
+      if (what === 'syncNoAnswer') throw new Error('no answer');
+      return result;
+    };
+    await harness.sync(device);
+    device.client.uploadOps = upload;
+    expect(uploads).toBeGreaterThan(0);
+    expect(harness.events.every(({ kind }) => kind === 'sync-error')).toBe(true);
+    harness.events.length = 0;
+  };
+
   for (const { name, before = [], steps, expected } of SCENARIOS) {
     for (const order of ORDERS) {
       for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
@@ -146,6 +226,8 @@ describe('concurrent counts of a habit (#12925)', () => {
             harness.tick();
             if (what === 'sync') {
               await harness.sync(devices.get(device)!);
+            } else if (what === 'syncNoAnswer' || what === 'syncOneUpload') {
+              await syncCutOff(harness, devices.get(device)!, what);
             } else {
               await harness.as(devices.get(device)!, () => edit(harness, what));
             }

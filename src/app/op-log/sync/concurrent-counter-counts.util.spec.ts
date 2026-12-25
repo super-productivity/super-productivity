@@ -89,6 +89,16 @@ describe('mergeConcurrentCounts (#12925)', () => {
     expect(mergeConcurrentCounts(sides, days(1))).toEqual(days(3));
   });
 
+  it('leaves out a pending count that the remote side has seen', () => {
+    const [a1, a2] = [count('A', 1), count('A', 2)];
+    const merge = {
+      ...row({ countOnDay: days(2) }),
+      vectorClock: { ...a1.vectorClock, B: 1000 },
+    };
+
+    expect(mergeConcurrentCounts(conflict([a1, a2], [merge]), days(2))).toEqual(days(3));
+  });
+
   it('adds to a snapshot', () => {
     const sides = conflict(
       [count('A', 5)],

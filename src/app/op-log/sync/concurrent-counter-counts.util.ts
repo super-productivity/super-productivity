@@ -64,16 +64,25 @@ const daysAfterRow = (days: CountOnDay, { payload }: Operation): CountOnDay => {
  * the remote ops apply.
  */
 export const mergeConcurrentCounts = (
-  { entityType, localOps, remoteOps }: EntityConflict,
+  { entityType, localOps: allLocalOps, remoteOps }: EntityConflict,
   localDays: CountOnDay = {},
 ): CountOnDay | undefined => {
+  // An op whose upload response was lost is still pending here, but already in
+  // the total of a remote side that has seen it.
+  const newestRemote = remoteOps.at(-1);
+  const localOps = allLocalOps.filter(
+    (op) =>
+      !newestRemote ||
+      compareVectorClocks(op.vectorClock, newestRemote.vectorClock) !==
+        VectorClockComparison.LESS_THAN,
+  );
   if (
     entityType !== 'SIMPLE_COUNTER' ||
     localOps.length === 0 ||
     remoteOps.length === 0 ||
     !localOps.every(countOf) ||
     !remoteOps.every((op) => isRow(op) || countOf(op)) ||
-    // A remote op that has seen a local count includes it already.
+    // An older remote op may have seen a local count that the newest has not.
     !localOps.every((local) =>
       remoteOps.every(
         (remote) =>

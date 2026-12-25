@@ -79,6 +79,7 @@ import {
   keptCommutingReorders,
   KeptReorders,
   nonCommutingPendingOps,
+  projectReorderConflictAgainstState,
   rebaseKeptReorders,
   selectCrossedPendingReorders,
 } from './reorder-conflict.util';
@@ -838,6 +839,36 @@ describe('reissued reorder crossings (#10377)', () => {
     );
     // A delete that already saw the move, or of another section, does not cross it.
     expect(selectCrossedPendingReorders([move], [seen, deleteS3])).toEqual([]);
+  });
+});
+
+describe('a reissued habit count (#12925)', () => {
+  const project = (action: PersistentAction): unknown => {
+    const snapshot = {
+      simpleCounter: { ids: ['a'], entities: { a: { countOnDay: { [DAY]: 2 } } } },
+    } as unknown as Parameters<typeof projectReorderConflictAgainstState>[1];
+    const projection = projectReorderConflictAgainstState(toOp(action), snapshot);
+    return projection.kind === 'replay' && projection.operation.payload;
+  };
+
+  it('keeps the value it started from', () => {
+    expect(
+      project(
+        setSimpleCounterCounterToday({ id: 'a', newVal: 1, today: DAY, increaseBy: 1 }),
+      ),
+    ).toEqual(
+      jasmine.objectContaining({
+        actionPayload: jasmine.objectContaining({ newVal: 2, increaseBy: 2 }),
+      }),
+    );
+  });
+
+  it('does not turn a set value into a count', () => {
+    expect(
+      JSON.stringify(
+        project(setSimpleCounterCounterToday({ id: 'a', newVal: 1, today: DAY })),
+      ),
+    ).not.toContain('increaseBy');
   });
 });
 
