@@ -96,6 +96,10 @@ import { sessionKeyStore } from './app/op-log/encryption/session-key-store';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
+import {
+  BackgroundRefresh,
+  handleIosBackgroundRefresh,
+} from './app/features/ios/ios-background-refresh';
 import { scrollToTopOnStatusTap } from './app/features/ios/scroll-to-top-on-status-tap';
 import { TaskService } from './app/features/tasks/task.service';
 import { LOCAL_REST_API_FEATURE_ROUTES } from './app/core/electron/local-rest-api-feature-routes';
@@ -443,6 +447,19 @@ bootstrapApplication(AppComponent, {
 }).then((appRef) => {
   markBoot('bootstrapped');
   appInjector = appRef.injector;
+
+  // iOS woke the app in the background: fetch other devices' changes, so their
+  // reminders are set here (#10756). Registered only now because it needs the
+  // app; native holds the event until then.
+  if (IS_IOS_NATIVE) {
+    void BackgroundRefresh.addListener('refresh', ({ id }) =>
+      handleIosBackgroundRefresh(id, {
+        plugin: BackgroundRefresh,
+        sync: () => appRef.injector.get(BackgroundExitSyncService).syncInBackgroundTime(),
+        msSinceAppStart: () => performance.now(),
+      }),
+    );
+  }
 
   // Expose store and persistence helpers for E2E tests in non-production builds.
   // Used by the screenshot pipeline to flip locale / customTheme inside a

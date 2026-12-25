@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import {
   BACKGROUND_EXIT_SYNC_BUDGET_MS,
   BackgroundExitSyncService,
@@ -56,7 +56,10 @@ describe('BackgroundExitSyncService', () => {
         },
         {
           provide: SyncTriggerService,
-          useValue: { isInitialSyncDoneSync: () => isInitialSyncDone },
+          useValue: {
+            isInitialSyncDoneSync: () => isInitialSyncDone,
+            afterInitialSyncDoneStrict$: of(true),
+          },
         },
         {
           provide: SyncBusyService,
@@ -99,6 +102,21 @@ describe('BackgroundExitSyncService', () => {
     flushPendingWrites.and.rejectWith(new Error('idb'));
     await service.flushAndPush();
     expect(sync).toHaveBeenCalled();
+  });
+
+  it('syncs in granted background time with nothing to push', async () => {
+    unsyncedCount = 0;
+    expect(await service.syncInBackgroundTime()).toBe('IN_SYNC' as never);
+  });
+
+  it('leaves granted background time unused when syncing is manual only', async () => {
+    syncCfg$.next({
+      syncProvider: SyncProviderId.SuperSync,
+      isManualSyncOnly: true,
+      syncInterval: 0,
+    });
+    expect(await service.syncInBackgroundTime()).toBe('SKIPPED');
+    expect(sync).not.toHaveBeenCalled();
   });
 
   it('waits for a running sync to settle, then pushes', async () => {
