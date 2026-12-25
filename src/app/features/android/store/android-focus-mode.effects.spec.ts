@@ -18,6 +18,7 @@ import {
   selectTimer,
   selectMode,
   selectPausedTaskId,
+  selectIsOvertimeEnabled,
 } from '../../focus-mode/store/focus-mode.selectors';
 import { selectCurrentTask, selectTaskEntities } from '../../tasks/store/task.selectors';
 import { createTask } from '../../tasks/task.test-helper';
@@ -134,12 +135,16 @@ describe('hasFocusNotificationStateChanged (task reconciliation, #9399)', () => 
 // buffered native event is delivered.
 describe('shouldHandleNativeTimerComplete (native completion guard, #7856)', () => {
   it('handles a work completion while the work timer is still running', () => {
-    expect(shouldHandleNativeTimerComplete(false, workTimer(25 * MIN))).toBe(true);
+    expect(shouldHandleNativeTimerComplete(false, workTimer(25 * MIN), false)).toBe(true);
   });
 
   it('ignores a work completion once the timer has stopped (resume tick already completed it)', () => {
     expect(
-      shouldHandleNativeTimerComplete(false, workTimer(34 * MIN, { isRunning: false })),
+      shouldHandleNativeTimerComplete(
+        false,
+        workTimer(34 * MIN, { isRunning: false }),
+        false,
+      ),
     ).toBe(false);
   });
 
@@ -148,18 +153,23 @@ describe('shouldHandleNativeTimerComplete (native completion guard, #7856)', () 
       shouldHandleNativeTimerComplete(
         false,
         workTimer(0, { isRunning: false, purpose: null }),
+        false,
       ),
     ).toBe(false);
   });
 
   it('handles a break completion while a break is active', () => {
     expect(
-      shouldHandleNativeTimerComplete(true, workTimer(5 * MIN, { purpose: 'break' })),
+      shouldHandleNativeTimerComplete(
+        true,
+        workTimer(5 * MIN, { purpose: 'break' }),
+        false,
+      ),
     ).toBe(true);
   });
 
   it('ignores a break completion when the active session is work, not break', () => {
-    expect(shouldHandleNativeTimerComplete(true, workTimer(5 * MIN))).toBe(false);
+    expect(shouldHandleNativeTimerComplete(true, workTimer(5 * MIN), false)).toBe(false);
   });
 });
 
@@ -174,22 +184,29 @@ describe('shouldHandleNativeTimerComplete (stale/duplicate completion guard, #88
 
   it('ignores a work completion on a work session that only just started (wall clock < duration)', () => {
     const freshWork = workTimer(0, { startedAt: START });
-    expect(shouldHandleNativeTimerComplete(false, freshWork, START + 500)).toBe(false);
+    expect(shouldHandleNativeTimerComplete(false, freshWork, false, START + 500)).toBe(
+      false,
+    );
   });
 
   it('handles a work completion once the session has reached its duration by wall clock, even with a frozen/stale elapsed (#7856 over-run)', () => {
     // Backgrounded: stored elapsed frozen at 10 min, but 25 min of real time has
     // passed since startedAt — the completion is genuine and must be handled.
     const overrun = workTimer(10 * MIN, { startedAt: START });
-    expect(shouldHandleNativeTimerComplete(false, overrun, START + WORK_DURATION)).toBe(
-      true,
-    );
+    expect(
+      shouldHandleNativeTimerComplete(false, overrun, false, START + WORK_DURATION),
+    ).toBe(true);
   });
 
   it('handles a work completion delivered slightly early (within tolerance)', () => {
     const nearlyDone = workTimer(0, { startedAt: START });
     expect(
-      shouldHandleNativeTimerComplete(false, nearlyDone, START + WORK_DURATION - 500),
+      shouldHandleNativeTimerComplete(
+        false,
+        nearlyDone,
+        false,
+        START + WORK_DURATION - 500,
+      ),
     ).toBe(true);
   });
 
@@ -199,7 +216,9 @@ describe('shouldHandleNativeTimerComplete (stale/duplicate completion guard, #88
       purpose: 'break',
       duration: BREAK_DURATION,
     });
-    expect(shouldHandleNativeTimerComplete(true, freshBreak, START + 500)).toBe(false);
+    expect(shouldHandleNativeTimerComplete(true, freshBreak, false, START + 500)).toBe(
+      false,
+    );
   });
 
   it('handles a break completion once the break has run its scheduled length', () => {
@@ -211,25 +230,50 @@ describe('shouldHandleNativeTimerComplete (stale/duplicate completion guard, #88
       purpose: 'break',
       duration: BREAK_DURATION,
     });
-    expect(shouldHandleNativeTimerComplete(true, doneBreak, START + BREAK_DURATION)).toBe(
-      true,
-    );
+    expect(
+      shouldHandleNativeTimerComplete(true, doneBreak, false, START + BREAK_DURATION),
+    ).toBe(true);
   });
 
   it('ignores a completion when the timer has no startedAt (defensive)', () => {
     // A running timer always has a startedAt in practice; guard defensively so a
     // null can never pass the wall-clock check via `null` arithmetic.
     const noStart = workTimer(0, { startedAt: null });
-    expect(shouldHandleNativeTimerComplete(false, noStart, START + WORK_DURATION)).toBe(
-      false,
-    );
+    expect(
+      shouldHandleNativeTimerComplete(false, noStart, false, START + WORK_DURATION),
+    ).toBe(false);
   });
 
   it('ignores a work completion for a Flowtime session (duration 0 never schedules a native completion)', () => {
     const flowtime = workTimer(0, { startedAt: START, duration: 0 });
-    expect(shouldHandleNativeTimerComplete(false, flowtime, START + WORK_DURATION)).toBe(
-      false,
-    );
+    expect(
+      shouldHandleNativeTimerComplete(false, flowtime, false, START + WORK_DURATION),
+    ).toBe(false);
+  });
+});
+
+// Pomodoro with "Manual Break Start" keeps the work session running past its
+// duration (overtime) until the user ends it. The native countdown still hits 0
+// and reports it; completing the session there would skip the overtime.
+describe('shouldHandleNativeTimerComplete (Pomodoro overtime)', () => {
+  const START = 1_000_000;
+  const WORK_DURATION = 25 * MIN;
+  const BREAK_DURATION = 5 * MIN;
+  const WORK_END = START + WORK_DURATION;
+  const BREAK_END = START + BREAK_DURATION;
+
+  it('ignores a work completion while overtime is enabled', () => {
+    const work = workTimer(WORK_DURATION, { startedAt: START });
+    expect(shouldHandleNativeTimerComplete(false, work, true, WORK_END)).toBe(false);
+  });
+
+  it('still handles a break completion while the overtime flag is set', () => {
+    const doneBreak = workTimer(BREAK_DURATION, {
+      startedAt: START,
+      purpose: 'break',
+      duration: BREAK_DURATION,
+    });
+    expect(shouldHandleNativeTimerComplete(true, doneBreak, true, BREAK_END)).toBe(true);
   });
 });
 
@@ -368,6 +412,14 @@ describe('getFocusServiceCall (native service lost, #9531)', () => {
       }),
     ).toBe('start');
   });
+
+  it('restarts the service when overtime starts, even below the update gate', () => {
+    expect(call({ isStateChanged: false, isOvertimeChanged: true })).toBe('start');
+  });
+
+  it('never updates a countdown service into overtime from the background', () => {
+    expect(call({ isOvertimeChanged: true, isInBackground: true })).toBeNull();
+  });
 });
 
 describe('AndroidFocusModeEffects: native break restart recovery', () => {
@@ -393,6 +445,7 @@ describe('AndroidFocusModeEffects: native break restart recovery', () => {
           selectors: [
             { selector: selectTimer, value: timer },
             { selector: selectMode, value: FocusModeMode.Pomodoro },
+            { selector: selectIsOvertimeEnabled, value: false },
             { selector: selectCurrentTask, value: null },
             { selector: selectPausedTaskId, value: task.id },
             { selector: selectTaskEntities, value: { [task.id]: task } },
@@ -493,6 +546,7 @@ describe('AndroidFocusModeEffects: adjusted session time reaches the notificatio
           selectors: [
             { selector: selectTimer, value: timer },
             { selector: selectMode, value: FocusModeMode.Pomodoro },
+            { selector: selectIsOvertimeEnabled, value: false },
             { selector: selectCurrentTask, value: null },
             { selector: selectPausedTaskId, value: null },
             { selector: selectTaskEntities, value: {} },
@@ -569,6 +623,134 @@ describe('AndroidFocusModeEffects: adjusted session time reaches the notificatio
 
     expect(native.updateFocusModeService).not.toHaveBeenCalled();
     expect(native.startFocusModeService).not.toHaveBeenCalled();
+  });
+});
+
+describe('AndroidFocusModeEffects: Pomodoro overtime notification', () => {
+  const DURATION = 25 * MIN;
+  const timer = workTimer(DURATION - 1_000, { startedAt: 1_000 });
+  let store: MockStore;
+  let subscriptions: Subscription;
+  let background$: BehaviorSubject<boolean>;
+  let native: jasmine.SpyObj<Required<AndroidInterface>>;
+
+  beforeEach(() => {
+    background$ = new BehaviorSubject(false);
+    native = jasmine.createSpyObj<Required<AndroidInterface>>(
+      'androidInterface',
+      [
+        'getFocusModeElapsed',
+        'updateFocusTask',
+        'startFocusModeService',
+        'updateFocusModeService',
+      ],
+      { isInBackground$: background$ },
+    );
+    native.getFocusModeElapsed.and.returnValue('{}');
+    TestBed.configureTestingModule({
+      providers: [
+        AndroidFocusModeEffects,
+        provideMockStore({
+          selectors: [
+            { selector: selectTimer, value: timer },
+            { selector: selectMode, value: FocusModeMode.Pomodoro },
+            { selector: selectIsOvertimeEnabled, value: true },
+            { selector: selectCurrentTask, value: null },
+            { selector: selectPausedTaskId, value: null },
+            { selector: selectTaskEntities, value: {} },
+          ],
+        }),
+        { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: true },
+        { provide: FOCUS_ANDROID_INTERFACE, useValue: native },
+        {
+          provide: HydrationStateService,
+          useValue: { isApplyingRemoteOps: () => false },
+        },
+        ...[
+          SnackService,
+          GlobalTrackingIntervalService,
+          CapacitorReminderService,
+          LOCAL_ACTIONS,
+          TaskService,
+          SyncTriggerService,
+          DataInitStateService,
+          OperationWriteFlushService,
+          AndroidNotificationActionService,
+        ].map((provide) => ({ provide, useValue: {} })),
+      ],
+    });
+    store = TestBed.inject(MockStore);
+    const effects = TestBed.inject(AndroidFocusModeEffects);
+    subscriptions = new Subscription();
+    if (!effects.trackAppBackgroundState$ || !effects.syncFocusModeToNotification$) {
+      throw new Error('Android notification effects must be enabled');
+    }
+    subscriptions.add(effects.trackAppBackgroundState$.subscribe());
+    subscriptions.add(effects.syncFocusModeToNotification$.subscribe());
+    // The first emission starts the service; only later pushes matter here.
+    native.startFocusModeService.calls.reset();
+    native.updateFocusModeService.calls.reset();
+  });
+
+  afterEach(() => {
+    subscriptions.unsubscribe();
+    store.resetSelectors();
+  });
+
+  const setTimer = (over: Partial<TimerState>): void => {
+    store.overrideSelector(selectTimer, { ...timer, ...over });
+    store.refreshState();
+  };
+
+  it('replaces the finished countdown with a count-up when overtime starts', () => {
+    // The native countdown hit 0, showed "Session Complete" and stopped itself.
+    native.getFocusModeElapsed.and.returnValue('null');
+    setTimer({ elapsed: 25 * MIN });
+
+    expect(native.startFocusModeService).toHaveBeenCalledOnceWith(
+      'Pomodoro',
+      0,
+      25 * MIN,
+      false,
+      false,
+      null,
+    );
+    expect(native.updateFocusModeService).not.toHaveBeenCalled();
+  });
+
+  it('pushes the overtime elapsed time, not a clamped 0, when paused in overtime', () => {
+    setTimer({ elapsed: 25 * MIN });
+    native.startFocusModeService.calls.reset();
+    setTimer({ elapsed: 26 * MIN, isRunning: false });
+
+    expect(native.updateFocusModeService).toHaveBeenCalledOnceWith(
+      'Pomodoro',
+      26 * MIN,
+      true,
+      false,
+      null,
+    );
+    expect(native.startFocusModeService).not.toHaveBeenCalled();
+  });
+
+  it('restarts the count-up on resume when overtime began in the background', () => {
+    background$.next(true);
+    native.getFocusModeElapsed.and.returnValue('null');
+    setTimer({ elapsed: 25 * MIN });
+    expect(native.startFocusModeService).not.toHaveBeenCalled();
+    expect(native.updateFocusModeService).not.toHaveBeenCalled();
+
+    background$.next(false);
+    setTimer({ elapsed: 30 * MIN });
+
+    expect(native.startFocusModeService).toHaveBeenCalledOnceWith(
+      'Pomodoro',
+      0,
+      30 * MIN,
+      false,
+      false,
+      null,
+    );
   });
 });
 
