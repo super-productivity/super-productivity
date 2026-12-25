@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Worth Keeping",
+    "shortDescription": "Pick up to three completed tasks from any date range, including the archive. Add outcomes and evidence, then save a private review as text or a draft you can reopen. English and Chinese. Requires Super Productivity 20.3.2 or later.",
+    "url": "https://github.com/tryu-ai/worth-keeping",
+    "author": "tryu-ai",
+    "authorUrl": "https://github.com/tryu-ai",
+    "id": "worth-keeping",
+    "release": {
+      "version": "1.0.1",
+      "downloadUrl": "https://github.com/tryu-ai/worth-keeping/releases/download/v1.0.1/plugin.zip",
+      "sha256": "16cef61b6c1972ae6e7766451ed76fa4d89a7550bc2ff6eb26d6e6b6471ebcc3"
+    }
   }
 ]
