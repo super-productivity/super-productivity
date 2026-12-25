@@ -1,6 +1,8 @@
-import { WritableSignal } from '@angular/core';
+import { Provider, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { T } from '../../../t.const';
+import { CapacitorNativeTagPickerService } from '../../../core/platform/capacitor-native-tag-picker.service';
+import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
 import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { Project } from '../../project/project.model';
 import { createProject } from '../../project/project.test-helper';
@@ -23,8 +25,13 @@ describe('AddTaskBarPanelService', () => {
   let service: AddTaskBarPanelService;
   let stateService: AddTaskBarStateService;
 
-  const setup = (shortSyntaxCfg?: Partial<ShortSyntaxConfig>): void => {
-    TestBed.configureTestingModule({ providers: provideAddTaskBar(shortSyntaxCfg) });
+  const setup = (
+    shortSyntaxCfg?: Partial<ShortSyntaxConfig>,
+    additionalProviders: Provider[] = [],
+  ): void => {
+    TestBed.configureTestingModule({
+      providers: [...provideAddTaskBar(shortSyntaxCfg), ...additionalProviders],
+    });
     service = TestBed.inject(AddTaskBarPanelService);
     stateService = TestBed.inject(AddTaskBarStateService);
   };
@@ -134,6 +141,72 @@ describe('AddTaskBarPanelService', () => {
       service.toggle('due');
       await typeInAddTaskBar('Anna');
       expect(service.view()).toBeNull();
+    });
+  });
+
+  describe('native Android tag picker', () => {
+    const nativePlatform = {
+      isAndroid: () => true,
+      isNative: true,
+      isLegacyAndroidWebView: false,
+    };
+
+    it('applies the selected tags without opening the WebView panel', async () => {
+      const nativeTagPicker = {
+        show: jasmine.createSpy('show').and.resolveTo(['DEEP']),
+      };
+      setup(undefined, [
+        { provide: CapacitorPlatformService, useValue: nativePlatform },
+        { provide: CapacitorNativeTagPickerService, useValue: nativeTagPicker },
+      ]);
+      stateService.updateTagIds(['CALLS']);
+
+      service.toggle('tags');
+      expect(service.view()).toBeNull();
+      await Promise.resolve();
+
+      expect(nativeTagPicker.show).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          selectedTagIds: ['CALLS'],
+          tags: jasmine.arrayContaining([
+            jasmine.objectContaining({ id: 'CALLS', label: 'calls' }),
+          ]),
+        }),
+      );
+      expect(stateService.state().tagIds).toEqual(['DEEP']);
+    });
+
+    it('leaves the draft unchanged when the native picker is cancelled', async () => {
+      const nativeTagPicker = {
+        show: jasmine.createSpy('show').and.resolveTo(null),
+      };
+      setup(undefined, [
+        { provide: CapacitorPlatformService, useValue: nativePlatform },
+        { provide: CapacitorNativeTagPickerService, useValue: nativeTagPicker },
+      ]);
+      stateService.updateTagIds(['CALLS']);
+
+      service.toggle('tags');
+      await Promise.resolve();
+
+      expect(stateService.state().tagIds).toEqual(['CALLS']);
+      expect(service.view()).toBeNull();
+    });
+
+    it('falls back to the WebView panel if the native picker cannot open', async () => {
+      const nativeTagPicker = {
+        show: jasmine.createSpy('show').and.rejectWith(new Error('Unavailable')),
+      };
+      setup(undefined, [
+        { provide: CapacitorPlatformService, useValue: nativePlatform },
+        { provide: CapacitorNativeTagPickerService, useValue: nativeTagPicker },
+      ]);
+
+      service.toggle('tags');
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(service.view()?.field).toBe('tags');
     });
   });
 
