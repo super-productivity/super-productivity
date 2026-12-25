@@ -36,6 +36,11 @@ export interface SyncImportConflictData {
    */
   isNeverSynced?: boolean;
   /**
+   * True when this device synced before, but never with this SuperSync account.
+   * The account may have none of its data, not only the pending changes (#12900).
+   */
+  isNewToAccount?: boolean;
+  /**
    * Tasks in the incoming snapshot, archives included; unset when none are
    * countable. Ops after the snapshot are not counted.
    */
@@ -75,10 +80,10 @@ export class DialogSyncImportConflictComponent {
   private _translateService = inject(TranslateService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   data = inject<SyncImportConflictData>(MAT_DIALOG_DATA);
-  // A device that never synced, joining a SuperSync account that has tasks (2b).
+  // A device new to a SuperSync account that has tasks (2b).
   readonly isFirstSuperSync =
     this.data.scenario === 'INCOMING_IMPORT' &&
-    !!this.data.isNeverSynced &&
+    (!!this.data.isNeverSynced || !!this.data.isNewToAccount) &&
     inject(SyncProviderManager).getActiveProvider()?.id === SyncProviderId.SuperSync;
 
   // Exposed so the template can pass the reactive locale to the now-pure
