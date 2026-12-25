@@ -80,6 +80,7 @@ interface GitlabApiIssue {
   labels?: string[];
   assignee?: GitlabUser | null;
   due_date?: string | null;
+  time_stats?: { time_estimate?: number | null } | null;
   web_url: string;
   references: { full: string };
 }
@@ -162,6 +163,7 @@ const mapIssue = (issue: GitlabApiIssue): PluginIssue => ({
   assigneeUrl: issue.assignee?.web_url || '',
   points: issue.weight ?? undefined,
   start: dueDateToStart(issue.due_date),
+  time_estimate: issue.time_stats?.time_estimate,
 });
 
 const mapNote = (note: GitlabApiNote): PluginIssueComment => ({
@@ -218,6 +220,20 @@ const toGitlabDuration = (ms: number): string => {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return `${hours > 0 ? `${hours}h` : ''}${minutes > 0 ? `${minutes}m` : ''}`;
+};
+
+const updateEstimate = async (
+  cfg: GitlabConfig,
+  issueId: string,
+  seconds: number,
+  http: PluginHttp,
+): Promise<void> => {
+  const url = issueApiUrl(cfg, issueId);
+  const duration = toGitlabDuration(seconds * 1000);
+  // GitLab cannot set an estimate of 0, it resets it instead
+  await (duration
+    ? http.post(`${url}/time_estimate`, { duration })
+    : http.post(`${url}/reset_time_estimate`, {}));
 };
 
 registerIssueProvider({
@@ -337,7 +353,36 @@ registerIssueProvider({
     return issues.map(mapIssue) as PluginSearchResult[];
   },
 
-  fieldMappings: [textMapping('notes', 'body', 'off')],
+  // The host pushes mapped fields through this hook; GitLab only pushes the estimate
+  // (notes stay pull-only).
+  async updateIssue(
+    issueId: string,
+    changes: Record<string, unknown>,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<void> {
+    const seconds = changes['time_estimate'];
+    if (typeof seconds === 'number') {
+      await updateEstimate(asConfig<GitlabConfig>(config), issueId, seconds, http);
+    }
+  },
+
+  fieldMappings: [
+    { ...textMapping('notes', 'body', 'off'), isPullOnly: true },
+    // Imported on add; syncing later changes is opt-in so existing tasks' local
+    // estimates are not overwritten (#8263). 0 means "no estimate" and keeps the task's.
+    {
+      taskField: 'timeEstimate',
+      issueField: 'time_estimate',
+      defaultDirection: 'off',
+      // seconds, rounded to the whole minutes GitLab stores, so a push is not
+      // pulled back as a change
+      toIssueValue: (ms: unknown): number =>
+        typeof ms === 'number' && ms > 0 ? Math.round(ms / 60000) * 60 : 0,
+      toTaskValue: (seconds: unknown): number | undefined =>
+        typeof seconds === 'number' && seconds > 0 ? seconds * 1000 : undefined,
+    },
+  ],
 
   issueDisplay: [
     { field: 'title', label: t('DISPLAY.SUMMARY'), type: 'link', linkField: 'url' },
