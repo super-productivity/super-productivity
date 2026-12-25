@@ -49,6 +49,7 @@ import { isTouchActive } from '../../../util/input-intent';
 import { isLinkTarget } from '../../../util/dom-element';
 
 const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
+const HOUR_IN_MS = 60 * 60 * 1000;
 
 const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   SVEType.RepeatProjection,
@@ -722,13 +723,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const t = this.task();
     if (t && Math.abs(timeChangeInMs) > 30000) {
       // Only update if change is more than 30 seconds (to be more responsive)
-      const rawEstimate = t.timeEstimate + timeChangeInMs;
-      const roundedEstimate = Math.max(
-        FIVE_MINUTES_IN_MS,
-        Math.round(rawEstimate / FIVE_MINUTES_IN_MS) * FIVE_MINUTES_IN_MS,
-      );
+      const newEstimate = this._getEstimateAfterResize(t, timeChangeInMs);
 
-      if (roundedEstimate !== t.timeEstimate) {
+      if (newEstimate !== t.timeEstimate) {
         // Set cooldown flag to prevent immediate click events. Without a change it
         // was a click: on a 5 minute task the handle is a good part of the block.
         this._justFinishedResizing.set(true);
@@ -741,7 +738,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
             task: {
               id: t.id,
               changes: {
-                timeEstimate: roundedEstimate,
+                timeEstimate: newEstimate,
               },
             },
           }),
@@ -751,6 +748,69 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     // Reset element height to let CSS handle it
     this._resizeHeight.set('');
+  }
+
+  private _getEstimateAfterResize(t: TaskCopy, timeChangeInMs: number): number {
+    const timeLeft = this._getTimeLeftTheBlockShows(t);
+    // Rows the time left fills: whole minutes, rounded to rows. The grid rounds a
+    // block's end rather than its length (mapScheduleDaysToScheduleEvents), but
+    // with less than half a row left it draws the block one row tall either way.
+    const timeLeftRows = Math.round((Math.floor(timeLeft / 60000) * FH) / 60);
+    if (timeLeftRows >= 1) {
+      return Math.max(
+        FIVE_MINUTES_IN_MS,
+        Math.round((t.timeEstimate + timeChangeInMs) / FIVE_MINUTES_IN_MS) *
+          FIVE_MINUTES_IN_MS,
+      );
+    }
+    // A block is at least one row tall, so with less time left than that
+    // (none, once the time spent ran past the estimate) it looks longer than its
+    // time left. Adding the height change to the estimate would first pay off the
+    // overrun, so the dropped length becomes the time left instead. Such a block
+    // is already drawn at its minimum height, so it can only grow.
+    if (this._heightDelta <= 0) {
+      return t.timeEstimate;
+    }
+    return t.timeEstimate - timeLeft + this._getDroppedLengthInMs();
+  }
+
+  /**
+   * The task's time left as its block is laid out, before the grid rounds it to
+   * rows and before it is clamped at zero: below zero once the time spent ran
+   * past the estimate.
+   */
+  private _getTimeLeftTheBlockShows(t: TaskCopy): number {
+    const evt = this.se();
+    const now = Date.now();
+    // Like getScheduledTaskInterval: between the tracked task's booked start and
+    // end, its block runs from now to that end, whatever its time spent. Past
+    // that end it shrinks to one row at the end, but measuring from now would
+    // count the idle time since the booked start, so it falls through to the
+    // time spent.
+    if (
+      evt.type === SVEType.ScheduledTask &&
+      t.id === this._taskService.currentTaskId() &&
+      !!t.dueWithTime &&
+      t.dueWithTime <= now &&
+      t.dueWithTime + t.timeEstimate > now
+    ) {
+      return t.dueWithTime + t.timeEstimate - now;
+    }
+    return t.subTaskIds.length > 0 ? t.timeEstimate : t.timeEstimate - t.timeSpent;
+  }
+
+  /** The length the block was dropped at, in whole grid rows. */
+  private _getDroppedLengthInMs(): number {
+    const hostEl = this._elRef.nativeElement as HTMLElement;
+    const gridContainer = hostEl.closest('.grid-container') as HTMLElement | null;
+    if (!gridContainer) return 0;
+
+    const rowHeight = gridContainer.getBoundingClientRect().height / (24 * FH);
+    // The block's bottom margin is part of its rows.
+    const drawnHeight = this._startHeight + this._heightDelta;
+    const marginBottom = parseFloat(getComputedStyle(hostEl).marginBottom) || 0;
+    const rows = Math.max(1, Math.round((drawnHeight + marginBottom) / rowHeight));
+    return (rows * HOUR_IN_MS) / FH;
   }
 
   private _calculateTimeFromHeightDelta(heightDelta: number): number {
