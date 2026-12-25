@@ -17,15 +17,9 @@
 
 import { deepEqual, extractActionPayload } from '@sp/sync-core';
 import { isLwwUpdatePayload } from '../core/operation.types';
-import { OpType } from '../core/operation.types';
-import type { EntityConflict, EntityType, Operation } from '../core/operation.types';
+import type { EntityType, Operation } from '../core/operation.types';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
-import {
-  NOISE_FIELDS,
-  SCHEDULE_FIELDS,
-  SYNC_TIME_SPENT_FIELDS,
-  touchesCrossEntityTaskFields,
-} from './conflict-disjoint-merge.util';
+import { NOISE_FIELDS, SYNC_TIME_SPENT_FIELDS } from './conflict-disjoint-merge.util';
 
 export interface StaleRowPatch {
   row: Operation;
@@ -57,13 +51,11 @@ const writtenFields = (
 const staleFields = (
   row: Operation,
   state: Record<string, unknown>,
-  onlyFields?: readonly string[],
 ): Record<string, unknown> | undefined => {
   const values = extractActionPayload(row.payload);
   const fields = [...new Set(writtenFields(row, values, state))].filter(
     (field) =>
       field !== 'id' &&
-      (!onlyFields || onlyFields.includes(field)) &&
       !NOISE_FIELDS.has(field) &&
       !SYNC_TIME_SPENT_FIELDS.includes(field) &&
       !deepEqual(values[field], state[field]),
@@ -74,58 +66,17 @@ const staleFields = (
 };
 
 /**
- * #12926: the tasks this device and another one both created (a repeat copy,
- * `rpt_<cfgId>_<day>`), where only the other one can have planned its copy. Its
- * planner ops declare `PLANNER`, so they are in no conflict of the task: they
- * apply here on top of this device's copy, whose row then undoes the plan on
- * every other device.
- *
- * Nowhere else: a row that also answers a plan or appointment of this device
- * would send the other plan again, even one older than its own (#12634, case 2).
- */
-export const tasksPlannedOnOtherCopyOnly = (
-  resolutions: readonly { conflict: EntityConflict; winner: 'local' | 'remote' }[],
-): Set<string> => {
-  const isCreate = ({ opType }: Operation): boolean => opType === OpType.Create;
-  const conflicts = resolutions.map(({ conflict }) => conflict);
-  // Both sides planned it: that conflict decides.
-  const plannedHere = new Set(
-    conflicts
-      .filter(({ entityType }) => entityType === 'PLANNER')
-      .map(({ entityId }) => entityId),
-  );
-  return new Set(
-    conflicts
-      .filter(
-        ({ entityType, entityId, localOps, remoteOps }) =>
-          entityType === 'TASK' &&
-          localOps.some(isCreate) &&
-          remoteOps.some(isCreate) &&
-          !plannedHere.has(entityId) &&
-          !touchesCrossEntityTaskFields(
-            localOps.filter((op) => !isCreate(op)),
-            'task',
-            entityId,
-          ),
-      )
-      .map(({ entityId }) => entityId),
-  );
-};
-
-/**
  * One `StaleRowPatch` per local-win task LWW row that a same-batch applied
  * op declares and whose written fields differ from post-apply state.
  * `appliedOps` are in apply order. A row that is itself in there (it also
  * replaced another device's row here) counts only the ops after it; without
  * one, a difference is reducer shaping, not a lost remote edit. An applied
- * recreation is always shaped, so it is skipped. Planner ops count for the tasks
- * in `plannedElsewhere` (`tasksPlannedOnOtherCopyOnly`), for the schedule only.
+ * recreation is always shaped, so it is skipped.
  */
 export const staleLocalWinRowPatches = async (
   rows: Operation[],
   appliedOps: Operation[],
   getState: (entityType: EntityType, entityId: string) => Promise<unknown>,
-  plannedElsewhere: ReadonlySet<string> = new Set(),
 ): Promise<StaleRowPatch[]> => {
   const patches: StaleRowPatch[] = [];
   for (const row of rows) {
@@ -139,18 +90,10 @@ export const staleLocalWinRowPatches = async (
     if (appliedIndex >= 0 && row.payload.recreatesEntityAfterDelete === true) continue;
     const touchingOps = appliedOps
       .slice(appliedIndex + 1)
-      .filter(
-        (op) =>
-          (op.entityType === 'TASK' ||
-            (op.entityType === 'PLANNER' && plannedElsewhere.has(entityId))) &&
-          getOpEntityIds(op).includes(entityId),
-      );
+      .filter((op) => op.entityType === 'TASK' && getOpEntityIds(op).includes(entityId));
     if (touchingOps.length === 0) continue;
     const state = await getState(row.entityType, entityId);
-    const isTaskTouched = touchingOps.some((op) => op.entityType === 'TASK');
-    const fields = isRecord(state)
-      ? staleFields(row, state, isTaskTouched ? undefined : SCHEDULE_FIELDS)
-      : undefined;
+    const fields = isRecord(state) ? staleFields(row, state) : undefined;
     if (fields) patches.push({ row, touchingOps, fields });
   }
   return patches;

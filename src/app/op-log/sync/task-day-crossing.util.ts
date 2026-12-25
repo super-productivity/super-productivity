@@ -3,8 +3,10 @@ import { uuidv7 } from '../../util/uuid-v7';
 import {
   ActionType,
   extractActionPayload,
+  isLwwUpdatePayload,
   isMultiEntityPayload,
   Operation,
+  OpType,
 } from '../core/operation.types';
 import type { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
@@ -71,22 +73,40 @@ const isPlannedAs = (task: Plan, plan: Plan): boolean =>
 const isNewer = (a: Operation, b: Operation): boolean =>
   a.timestamp > b.timestamp || (a.timestamp === b.timestamp && a.clientId > b.clientId);
 
-/** This device's newest day plan of each task, leaving out refused ones. */
-const getNewestOwnPlans = async (
+/**
+ * This device's newest day plan of each task, leaving out refused ones, and the
+ * plan each task had when this device created it (also in a refused op).
+ */
+const getOwnPlans = async (
   store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
   clientId: string,
-): Promise<Map<string, Operation>> => {
+): Promise<{ newestByTask: Map<string, Operation>; createdAs: Map<string, Plan> }> => {
   const newestByTask = new Map<string, Operation>();
+  const createdAs = new Map<string, Plan>();
   for (const entry of await store.getOpsAfterSeq(0)) {
     const { op } = entry;
-    if (entry.rejectedAt || entry.reducerRejectedAt) continue;
-    if (op.clientId !== clientId || !isDayPlan(op)) continue;
+    if (op.clientId !== clientId) continue;
+    if (op.entityType === 'TASK' && op.opType === OpType.Create && op.entityId) {
+      createdAs.set(
+        op.entityId,
+        (extractActionPayload(op.payload)['task'] ?? {}) as Plan,
+      );
+    }
+    if (entry.rejectedAt || entry.reducerRejectedAt || !isDayPlan(op)) continue;
     const [taskId] = getOpEntityIds(op);
     const newest = newestByTask.get(taskId);
     if (!newest || !isNewer(newest, op)) newestByTask.set(taskId, op);
   }
-  return newestByTask;
+  return { newestByTask, createdAs };
 };
+
+/** The whole-task row another device sent for a task it kept (LWW), else undefined. */
+const wholeTaskRowOf = (op: Operation): string | undefined =>
+  op.entityType === 'TASK' &&
+  isLwwUpdatePayload(op.payload) &&
+  op.payload.lwwUpdateMode === 'replace'
+    ? op.entityId
+    : undefined;
 
 /**
  * Finds the plans made on this device that a concurrent older one in the
@@ -97,6 +117,12 @@ const getNewestOwnPlans = async (
  * declared entity, so the two never meet and every device keeps the plan it
  * received last. Two plans of one declared entity are left to regular conflict
  * detection.
+ *
+ * One more op overwrites a plan: the row of a device that added the same repeat
+ * copy (`rpt_<cfgId>_<day>`) without this one's ops and kept its own (#12926). It
+ * counts only while it has the day the copy was created with, so while that device
+ * didn't plan it. Only the device that made the plan can answer: the others don't
+ * know whether it was changed again since.
  *
  * Reads the whole log, not only the ops since the last snapshot: an app start
  * saves one, and the older plan may arrive days after this one was uploaded.
@@ -114,7 +140,12 @@ export const findCrossedDayPlans = async (
     const [taskId] = getOpEntityIds(op);
     remoteByTask.set(taskId, [...(remoteByTask.get(taskId) ?? []), op]);
   }
-  if (!clientId || remoteByTask.size === 0) return [];
+  const rowsByTask = new Map<string, Operation>();
+  for (const op of remoteOps) {
+    const taskId = wholeTaskRowOf(op);
+    if (taskId && !remoteByTask.has(taskId)) rowsByTask.set(taskId, op);
+  }
+  if (!clientId || remoteByTask.size + rowsByTask.size === 0) return [];
 
   const ownCounter = (await store.getVectorClock())?.[clientId] ?? 0;
   const moved: { taskId: string; task: Plan; remotePlans: Operation[] }[] = [];
@@ -128,10 +159,38 @@ export const findCrossedDayPlans = async (
     );
     if (isMoved) moved.push({ taskId, task, remotePlans });
   }
-  if (moved.length === 0) return [];
+  const movedByRow: { taskId: string; task: Plan; row: Operation; rowPlan: Plan }[] = [];
+  for (const [taskId, row] of rowsByTask) {
+    const task = (await getTask(taskId)) as Plan | undefined;
+    const rowPlan = extractActionPayload(row.payload) as Plan;
+    if (
+      task &&
+      (row.vectorClock[clientId] ?? 0) < ownCounter &&
+      !isPlannedAs(task, rowPlan)
+    ) {
+      movedByRow.push({ taskId, task, row, rowPlan });
+    }
+  }
+  if (moved.length + movedByRow.length === 0) return [];
 
-  const newestOwnPlans = await getNewestOwnPlans(store, clientId);
+  const { newestByTask: newestOwnPlans, createdAs } = await getOwnPlans(store, clientId);
   const crossed: CrossedDayPlan[] = [];
+  for (const { taskId, task, row, rowPlan } of movedByRow) {
+    const op = newestOwnPlans.get(taskId);
+    const created = createdAs.get(taskId);
+    if (
+      op?.entityType !== 'PLANNER' ||
+      !created?.dueDay ||
+      rowPlan.dueDay !== created.dueDay ||
+      rowPlan.dueWithTime ||
+      !isPlannedAs(task, planOf(op)) ||
+      compareVectorClocks(op.vectorClock, row.vectorClock) !==
+        VectorClockComparison.CONCURRENT
+    ) {
+      continue;
+    }
+    crossed.push({ taskId, op, plans: [planOf(op), rowPlan] });
+  }
   for (const { taskId, task, remotePlans } of moved) {
     const op = newestOwnPlans.get(taskId);
     // Changed again since: the plan no longer says where the task belongs.

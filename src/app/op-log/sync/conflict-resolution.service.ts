@@ -1021,12 +1021,12 @@ export class ConflictResolutionService {
         resolutions,
         new Set([...remainingLocalOpsToReject, ...keptDeltas.opIds]),
       )),
-      // Plain local-win rows are not applied here, so every op applied in this batch
-      // landed on top of them. Of an applied row (a compensation), only later ones did.
+      // Plain local-win rows are not applied here, so every op applied in this
+      // batch (prefix, winners, nonconflicting) landed on top of them. Of a row
+      // that is applied (a compensation), only the ops after it did.
       ...(await this.localWinOps._reemitStaleLocalWinRows(
         writtenLocalWinOps,
         allOpsToApply,
-        resolutions,
       )),
     ];
     if (reemittedOps.length > 0) {

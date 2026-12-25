@@ -35,10 +35,7 @@ import { type MultiEntityRemoteOpWinners } from './lww-compensation-selection.ut
 import { selectPlannerState } from '../../features/planner/store/planner.selectors';
 import { ConflictEntityStateService } from './conflict-entity-state.service';
 import { createLWWUpdateOp, mergeAndIncrementClocks } from './lww-update-op.util';
-import {
-  staleLocalWinRowPatches,
-  tasksPlannedOnOtherCopyOnly,
-} from './stale-local-win-row.util';
+import { staleLocalWinRowPatches } from './stale-local-win-row.util';
 import {
   EntityResolution,
   LWWResolution,
@@ -291,15 +288,11 @@ export class ConflictLocalWinOpsService {
   async _reemitStaleLocalWinRows(
     rows: Operation[],
     appliedOps: Operation[],
-    resolutions: LWWResolution[] = [],
   ): Promise<Operation[]> {
     const clientId = await this.clientIdProvider.loadClientId();
     if (!clientId) return [];
-    const stale = await staleLocalWinRowPatches(
-      rows,
-      appliedOps,
-      (type, id) => this.entityState.getCurrentEntityState(type, id),
-      tasksPlannedOnOtherCopyOnly(resolutions),
+    const stale = await staleLocalWinRowPatches(rows, appliedOps, (type, id) =>
+      this.entityState.getCurrentEntityState(type, id),
     );
     return stale.map(({ row, touchingOps, fields }) => {
       return createLWWUpdateOp(

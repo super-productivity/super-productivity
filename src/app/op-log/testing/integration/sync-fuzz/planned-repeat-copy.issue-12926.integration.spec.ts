@@ -25,6 +25,7 @@ type Step = [
     | 'add'
     | 'plan'
     | 'planLater'
+    | 'planBack'
     | 'setTime'
     | 'rename'
     | 'track'
@@ -112,6 +113,21 @@ const SCENARIOS: Scenario[] = [
     ],
     expected: { dueDay: NEXT_DAY },
   },
+  // The first plan is on the other device already when the user changes it.
+  ...(['planBack', 'planLater'] as const).flatMap((again): Scenario[] =>
+    [[], [['A', 'track']], [['A', 'done']]].map((more) => ({
+      name: `"${again}" after an uploaded plan${more.length ? ` and "${more[0][1]}"` : ''}`,
+      steps: [
+        ['A', 'add'],
+        ['A', 'plan'],
+        ['A', 'sync'],
+        ['B', 'add'],
+        ['A', again],
+        ...(more as Step[]),
+      ],
+      expected: { dueDay: again === 'planBack' ? DAY : LATER_DAY },
+    })),
+  ),
 ];
 
 /**
@@ -230,7 +246,9 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
           })
         : PlannerActions.planTaskForDay({
             task,
-            day: what === 'plan' ? NEXT_DAY : LATER_DAY,
+            day: { plan: NEXT_DAY, planLater: LATER_DAY, planBack: DAY }[
+              what as 'plan' | 'planLater' | 'planBack'
+            ],
           }),
     );
   };

@@ -417,7 +417,7 @@ export const isAdditiveTimeOp = (op: Operation): boolean =>
   op.actionType === ActionType.TASK_REMOVE_TIME_SPENT;
 
 /** The task fields scheduling for a time writes; the old task it carries may lack them. */
-export const SCHEDULE_FIELDS: readonly string[] = ['dueDay', 'dueWithTime', 'remindAt'];
+const SCHEDULE_FIELDS: readonly string[] = ['dueDay', 'dueWithTime', 'remindAt'];
 
 /** The task fields a `syncTimeSpent` delta mutates once applied. */
 export const SYNC_TIME_SPENT_FIELDS: readonly string[] = ['timeSpent', 'timeSpentOnDay'];
