@@ -89,7 +89,7 @@ export class RepeatCfgPreviewComponent {
     this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
       // Back to the row, so that keyboard users can go on from there.
       restoreFocus: true,
-      data: { repeatCfg: this.repeatCfg() },
+      data: { repeatCfg: this.repeatCfg(), targetDate: this.nextDay() ?? undefined },
     });
   }
 

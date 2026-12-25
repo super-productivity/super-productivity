@@ -1381,6 +1381,24 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       ]);
     });
 
+    it("follows today's copy when a later one was finished early (#8452)", () => {
+      const today = { ...mockTask, subTaskIds: [mockSubTask2.id] };
+      actions$ = of(addSubTask({ task: mockSubTask2, parentId: today.id }));
+      mockNewestCopy(today, [mockSubTask2], []);
+      const early: Task = {
+        ...mockTask,
+        id: `rpt_${mockRepeatCfg.id}_2099-06-20`,
+        created: new Date(2099, 5, 20, 12).getTime(),
+        isDone: true,
+        subTaskIds: [],
+      };
+      taskService.getTasksByRepeatCfgId$
+        .withArgs(mockRepeatCfg.id!)
+        .and.returnValue(of([today, early]));
+
+      expectSeriesUpdates([{ id: mockRepeatCfg.id!, templates: [movedTemplate] }]);
+    });
+
     it('includes a main task dropped into the newest copy', () => {
       const target = { ...mockTask, subTaskIds: [mockSubTask2.id] };
       actions$ = of(

@@ -316,3 +316,58 @@ export const getRepeatSeriesView = (
       tasks,
     };
   }, title);
+
+/**
+ * The copies of the series titled `title` as "<repeat day> done|open". The
+ * first copy is the task the series was made from, without a day in its id.
+ */
+export const getRepeatCopies = async (page: Page, title: string): Promise<string[]> =>
+  (await getRepeatSeriesView(page, title)).tasks
+    .filter((task) => !!task.repeatCfgId)
+    .map(
+      (task) =>
+        `${task.id.startsWith('rpt_') ? task.id.slice(-10) : task.dueDay} ` +
+        (task.isDone ? 'done' : 'open'),
+    )
+    .sort();
+
+/**
+ * Move a device's clock to `isoTime` (a later day) and let its day-change
+ * handling run the repeat generation; the control series' cursor reaching that
+ * day shows it ran (a skipped day leaves the cursor of its own series alone).
+ * setSystemTime (not setFixedTime) keeps Date.now() advancing for the
+ * debounced day-change chain (#6230).
+ *
+ * The control series is Daily, so skipOverdue is on and the reaper
+ * (TaskRepeatCleanupEffects, 3s debounce after the day change) deletes its
+ * empty overdue instance. Wait for that too: its deleteTasks op would otherwise
+ * land just after the next syncAndWait() uploaded, and the pending op keeps the
+ * sync icon from confirming. One reaper pass covers every series, so the
+ * control series stands in for the tested one.
+ */
+export const crossDayWithControlSeries = async (
+  page: Page,
+  controlTitle: string,
+  isoTime: string,
+): Promise<void> => {
+  const day = isoTime.slice(0, 10);
+  await page.clock.setSystemTime(new Date(isoTime));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect
+    .poll(
+      async () =>
+        (await getRepeatSeriesView(page, controlTitle)).cfg?.lastTaskCreationDay,
+      { timeout: 60000 },
+    )
+    .toBe(day);
+  await expect
+    .poll(
+      async () =>
+        (await getRepeatSeriesView(page, controlTitle)).tasks.filter(
+          (task) =>
+            !!task.repeatCfgId && !task.isDone && !!task.dueDay && task.dueDay < day,
+        ).length,
+      { timeout: 30000, message: `overdue control instance reaped on ${isoTime}` },
+    )
+    .toBe(0);
+};

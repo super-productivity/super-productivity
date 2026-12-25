@@ -463,7 +463,8 @@ export class SearchPanelComponent {
     } else if (item.repeatCfg) {
       this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
         restoreFocus: false,
-        data: { repeatCfg: item.repeatCfg },
+        // With the date of the row, so the dialog can finish or skip it.
+        data: { repeatCfg: item.repeatCfg, targetDate: item.dueDay ?? undefined },
       });
     } else if (item.isNote) {
       const path = item.projectId

@@ -453,6 +453,31 @@ describe('TaskRepeatCleanupEffects', () => {
       sub.unsubscribe();
     }));
 
+    // It replaces the overdue one only from its own day on.
+    it('keeps an EMPTY overdue instance next to one finished before its day (#8452)', fakeAsync(() => {
+      repeatCfgs$.next([skipOverdueCfg('cfg-early', '', { title: 'Water plants' })]);
+      const instance = (day: string, isDone: boolean): Task => ({
+        ...DEFAULT_TASK,
+        projectId: 'p1',
+        id: getRepeatableTaskId('cfg-early', day),
+        title: 'Water plants',
+        repeatCfgId: 'cfg-early',
+        created: new Date(`${day}T12:00:00`).getTime(),
+        dueDay: day,
+        isDone,
+      });
+      repeatableTasks$.next([
+        wrapWithSubTasks(instance(getDbDateStr(yesterdayMs), false)),
+        wrapWithSubTasks(instance('2099-06-20', true)),
+      ]);
+
+      const sub = effects.cleanupDuplicateRepeatInstances$.subscribe();
+      tick(3001);
+
+      expect(getDispatchedDeleteIds()).toEqual([]);
+      sub.unsubscribe();
+    }));
+
     it('deletes an EMPTY overdue instance that has a deterministic id', fakeAsync(() => {
       repeatCfgs$.next([skipOverdueCfg('cfg-so-rpt', '', { title: 'Water plants' })]);
       const instance = (dayMs: number): Task => ({
