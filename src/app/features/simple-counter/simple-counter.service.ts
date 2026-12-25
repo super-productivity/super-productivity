@@ -52,7 +52,7 @@ export class SimpleCounterService implements OnDestroy {
 
   private _stopwatchAccumulator = new BatchedTimeSyncAccumulator(
     SimpleCounterService.SYNC_INTERVAL_MS,
-    (id, date, _duration) => this._syncStopwatchAbsoluteValue(id, date),
+    (id, date, duration) => this._syncStopwatchAbsoluteValue(id, date, duration),
   );
   private _subscriptions = new Subscription();
   private _counterEntities = this._store$.selectSignal(selectSimpleCounterEntities);
@@ -228,15 +228,20 @@ export class SimpleCounterService implements OnDestroy {
   /**
    * Sync stopwatch counter with absolute value instead of relative duration.
    * This ensures remote clients get the correct value regardless of their current state.
+   * The duration lets a conflict add up the time of two devices (#12925).
    */
-  private _syncStopwatchAbsoluteValue(id: string, date: string): void {
+  private _syncStopwatchAbsoluteValue(
+    id: string,
+    date: string,
+    increaseBy: number,
+  ): void {
     // Read current state via selectSimpleCounterById (O(1) lookup)
     firstValueFrom(this._store$.pipe(select(selectSimpleCounterById, { id })))
       .then((counter) => {
         if (counter) {
           const newVal = counter.countOnDay?.[date] || 0;
           this._store$.dispatch(
-            setSimpleCounterCounterToday({ id, newVal, today: date }),
+            setSimpleCounterCounterToday({ id, newVal, today: date, increaseBy }),
           );
         }
       })
@@ -265,8 +270,16 @@ export class SimpleCounterService implements OnDestroy {
     }
   }
 
-  setCounterForDate(id: string, date: string, newVal: number): void {
-    this._store$.dispatch(setSimpleCounterCounterForDate({ id, newVal, date }));
+  /** Pass `increaseBy` when the user counted, not when they set a value. */
+  setCounterForDate(id: string, date: string, newVal: number, increaseBy?: number): void {
+    this._store$.dispatch(
+      setSimpleCounterCounterForDate({
+        id,
+        newVal,
+        date,
+        ...(increaseBy === undefined ? {} : { increaseBy }),
+      }),
+    );
   }
 
   /**
@@ -302,7 +315,9 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(increaseSimpleCounterCounterToday({ id, increaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
+    this._store$.dispatch(
+      setSimpleCounterCounterToday({ id, newVal, today, increaseBy }),
+    );
   }
 
   /**
@@ -326,7 +341,14 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(decreaseSimpleCounterCounterToday({ id, decreaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
+    this._store$.dispatch(
+      setSimpleCounterCounterToday({
+        id,
+        newVal,
+        today,
+        increaseBy: newVal - currentVal,
+      }),
+    );
   }
 
   toggleCounter(id: string): void {

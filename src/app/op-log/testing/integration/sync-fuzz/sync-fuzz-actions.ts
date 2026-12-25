@@ -583,7 +583,7 @@ export const executeIntent = async (
       const newVal = (h.countOnDay[day] ?? 0) + 1;
       await run(
         increaseSimpleCounterCounterToday({ id, increaseBy: 1, today: day }),
-        setSimpleCounterCounterToday({ id, newVal, today: day }),
+        setSimpleCounterCounterToday({ id, newVal, today: day, increaseBy: 1 }),
       );
       return [{ entity: `habit:${id}`, field: `countOnDay.${day}`, value: newVal }];
     }

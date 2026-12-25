@@ -12,7 +12,7 @@ import { getStoreCounterByTitle } from '../../utils/audit-concurrency-helpers';
  * SuperSync Simple Counter E2E Tests
  *
  * Tests that simple counters (click counters and stopwatch counters)
- * sync correctly between clients using absolute values.
+ * sync correctly between clients.
  */
 
 /**
@@ -197,19 +197,15 @@ test.describe('@supersync Simple Counter Sync', () => {
   });
 
   /**
-   * Scenario: Concurrent increments converge on the later writer's value
-   *
-   * An increment is captured as an absolute set of today's count, not as a
-   * delta, so concurrent increments on two clients cannot add up: every client
-   * must end with the later writer's value, and none may show 0.
+   * Scenario: Concurrent increments add up (#12925)
    *
    * Actions:
    * 1. A creates a click counter (0), syncs; B downloads it
    * 2. A increments twice (A: 2), B increments once later (B: 1), no sync between
    * 3. Sync A, B, A; then a fresh C joins
-   * 4. Verify A, B and C all hold 1 (B's later absolute write) in store and header
+   * 4. Verify A, B and C all hold 3 in store and header
    */
-  test('Concurrent click counter increments converge on the later write', async ({
+  test('Concurrent click counter increments add up', async ({
     browser,
     baseURL,
     testRunId,
@@ -263,8 +259,8 @@ test.describe('@supersync Simple Counter Sync', () => {
               (await getStoreCounterByTitle(client, counterTitle))?.countOnDay ?? {},
             ),
           )
-          .toEqual([1]);
-        expect(await getCounterValue(client)).toBe('1');
+          .toEqual([3]);
+        expect(await getCounterValue(client)).toBe('3');
       }
     } finally {
       for (const client of clients) await closeClient(client);

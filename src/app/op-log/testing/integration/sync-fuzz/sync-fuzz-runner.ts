@@ -1189,6 +1189,20 @@ const checkTodayNotes = (
 };
 
 /**
+ * Concurrent counts of a habit add up (#12925), so no intent wrote the result.
+ * Every `countHabit` adds one: a higher count than that counted a tap twice.
+ */
+const isSumOfCounts = (
+  writes: readonly LedgerWrite[],
+  baseline: unknown,
+  actual: unknown,
+): boolean => {
+  const counts = writes.filter((write) => !write.isBaseline).length;
+  const start = typeof baseline === 'number' ? baseline : 0;
+  return typeof actual === 'number' && actual > start && actual <= start + counts;
+};
+
+/**
  * Preservation of what the kept intents and the last replacement wrote.
  *
  * A missing entity is lost when it has no retained delete, a causally later
@@ -1336,7 +1350,10 @@ export const checkPreservation = (
         `field-reverted:${type}.${fieldName}`,
         `${entity}.${field}: only write ${shortJson(values[0])}, converged ${shortJson(actual)}`,
       );
-    } else if (!values.some((v) => Object.is(v, actual))) {
+    } else if (
+      !values.some((v) => Object.is(v, actual)) &&
+      !(field.startsWith('countOnDay.') && isSumOfCounts(writes, baseline?.value, actual))
+    ) {
       report(
         `field-unwritten:${type}.${fieldName}`,
         `${entity}.${field}: writes ${shortJson(values)}, converged ${shortJson(actual)}`,

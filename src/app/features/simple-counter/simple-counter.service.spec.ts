@@ -119,6 +119,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 6,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -160,6 +161,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 4,
           today: '2024-01-15',
+          increaseBy: -1,
         }),
       );
     }));
@@ -494,6 +496,7 @@ describe('SimpleCounterService', () => {
           id: 'stopwatch1',
           newVal: 20000,
           today: '2024-01-15',
+          increaseBy: 5000,
         }),
       );
     }));
@@ -545,6 +548,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 1,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -566,6 +570,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 0,
           today: '2024-01-15',
+          increaseBy: -1,
         }),
       );
     }));
@@ -586,6 +591,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 11,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
 
@@ -599,6 +605,7 @@ describe('SimpleCounterService', () => {
           id: 'counter2',
           newVal: 21,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -628,6 +635,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 15,
           today: '2024-01-15',
+          increaseBy: 5,
         }),
       );
     }));
@@ -660,6 +668,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 1,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
