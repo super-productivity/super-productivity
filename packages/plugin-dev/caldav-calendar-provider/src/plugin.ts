@@ -1317,7 +1317,7 @@ PluginAPI.registerIssueProvider({
       type: 'checkbox' as const,
       label: 'Add scheduled tasks to calendar',
       description:
-        'When a task gets a specific time (a meeting, for example), create a matching event in the CalDAV calendar. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event in the CalDAV calendar. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event. Tasks created from a calendar event get no event, because the event is already in a calendar.',
     },
     {
       key: 'timeBlockCalendarId',

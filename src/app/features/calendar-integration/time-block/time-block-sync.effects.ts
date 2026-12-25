@@ -576,9 +576,12 @@ export class TimeBlockSyncEffects {
     task: Task,
     dueWithTime: number,
   ): Promise<void> {
-    // An imported task is already represented by its source calendar event.
-    // Writing a second, task-id-based time block to the same provider duplicates it.
-    if (task.issueId && task.issueProviderId === ctx.providerId) {
+    // A task created from a calendar event is already on a calendar; writing a
+    // task-id-based time block for it duplicates the meeting (#9206, #12524).
+    // Delete instead of returning so any block written before this guard is
+    // cleaned up rather than frozen at an old time.
+    if (this._isCalendarEventTask(task, ctx)) {
+      await ctx.definition.timeBlock!.deleteEvent(task.id, ctx.config, ctx.http);
       return;
     }
 
@@ -616,8 +619,10 @@ export class TimeBlockSyncEffects {
     task: Task,
     dueDay: string,
   ): Promise<void> {
-    // A task created from a calendar event is already on a calendar.
+    // A task created from a calendar event is already on a calendar; delete any
+    // pre-existing block (e.g. when unscheduling a task that stays on a day).
     if (this._isCalendarEventTask(task, ctx)) {
+      await ctx.definition.timeBlock!.deleteEvent(task.id, ctx.config, ctx.http);
       return;
     }
     await ctx.definition.timeBlock!.upsertAllDayEvent!(
