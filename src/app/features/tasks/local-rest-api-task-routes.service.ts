@@ -16,6 +16,11 @@ import { isValidDBDateStr } from '../../util/get-db-date-str';
 import { IssueLog } from '../../core/log';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
+import {
+  getQueryParam,
+  toAssistantTaskPage,
+  toAssistantTaskSummary,
+} from './local-rest-api-task-page';
 import { getTrackingOnOtherDevice } from '../tracking-presence/get-tracking-on-other-device.util';
 import { LocalRestApiFeatureRoutes } from '../../core/electron/local-rest-api-feature-routes';
 import {
@@ -315,15 +320,6 @@ const resolveDeadlineChange = (
 const firstRejectedField = (body: Record<string, unknown>): string | undefined =>
   REJECTED_TASK_FIELDS.find((field) => field in body);
 
-const getQueryParam = (
-  query: Record<string, string | string[]>,
-  key: string,
-): string | undefined => {
-  const value = query[key];
-  if (value === undefined) return undefined;
-  return Array.isArray(value) ? value[0] : value;
-};
-
 /**
  * `isIgnoreShortSyntax: true` in a POST/PATCH body stores the title literally:
  * `#tag`, `+project`, `30m`, `@date` and URLs are not parsed out of it. Opt-in
@@ -444,7 +440,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
 
     if (method === 'GET' && path === '/tasks') {
-      return this._handleListTasks(requestId, query);
+      return this._handleListTasks(requestId, query, payload.source === 'mcp');
     }
 
     if (method === 'POST' && path === '/tasks') {
@@ -452,7 +448,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
 
     if (segments[0] === 'tasks' && segments[1] && segments.length >= 2) {
-      return this._handleTaskRoutes(method, segments, requestId, body, query);
+      return this._handleTaskRoutes(
+        method,
+        segments,
+        requestId,
+        body,
+        query,
+        payload.source === 'mcp',
+      );
     }
 
     return undefined;
@@ -532,13 +535,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
   private async _handleListTasks(
     requestId: string,
     query: Record<string, string | string[]>,
+    isAssistant: boolean,
   ): Promise<LocalRestApiResponsePayload> {
     const queryText = getQueryParam(query, 'query');
     const projectId = getQueryParam(query, 'projectId');
     const tagId = getQueryParam(query, 'tagId');
     const includeDone = getQueryParamAsBoolean(query, 'includeDone', false);
     const VALID_SOURCES: TaskSource[] = ['active', 'archived', 'all'];
-    const rawSource = getQueryParam(query, 'source') || 'active';
+    const rawSource = isAssistant ? 'active' : getQueryParam(query, 'source') || 'active';
     const source: TaskSource = VALID_SOURCES.includes(rawSource as TaskSource)
       ? (rawSource as TaskSource)
       : 'active';
@@ -584,7 +588,9 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       filtered = filtered.filter((t) => !t.isDone);
     }
 
-    return createSuccessResponse(requestId, 200, filtered);
+    if (!isAssistant) return createSuccessResponse(requestId, 200, filtered);
+
+    return toAssistantTaskPage(requestId, filtered, query);
   }
 
   private async _handleCreateTask(
@@ -794,6 +800,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     requestId: string,
     body: unknown,
     query: Record<string, string | string[]>,
+    isAssistant: boolean,
   ): Promise<LocalRestApiResponsePayload> {
     const taskId = segments[1];
 
@@ -809,6 +816,15 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
           );
         if (!task || isHidden) {
           return createErrorResponse(requestId, 404, 'TASK_NOT_FOUND', 'Task not found');
+        }
+        if (isAssistant) {
+          return createSuccessResponse(requestId, 200, {
+            ...toAssistantTaskSummary(task),
+            subTaskIds: task.subTaskIds,
+            ...(getQueryParamAsBoolean(query, 'includeNotes', false) && {
+              notes: task.notes,
+            }),
+          });
         }
         // Opt-in: some providers fetch the issue over the network to build
         // the link, and most callers (e.g. frequent status polls) don't need it.
