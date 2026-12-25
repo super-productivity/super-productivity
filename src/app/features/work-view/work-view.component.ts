@@ -357,11 +357,53 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.customizerService.groupTasksBySelectedGroup(this.laterTodayTasks()),
   );
   undoneTasks = input.required<TaskWithSubTasks[]>();
+  doneTasks = input.required<TaskWithSubTasks[]>();
+
+  // Merge only the rows supplied by the page, before filtering and grouping.
+  // Today can also show completions from elsewhere without a slot in this list.
+  private readonly _displayRows = computed(() => {
+    const open = this.undoneTasks();
+    const done = this.doneTasks();
+    if (
+      !this._globalConfigService.cfg()?.misc?.isKeepCompletedInPlace ||
+      !done.length ||
+      this.pluginEmbedId()
+    ) {
+      return { main: open, separate: done };
+    }
+    const order = this._activeWorkContext()?.taskIds;
+    if (!order?.length) {
+      return { main: open, separate: done };
+    }
+    const byId = new Map<string, TaskWithSubTasks>();
+    for (const task of done) {
+      byId.set(task.id, task);
+    }
+    for (const task of open) {
+      byId.set(task.id, task);
+    }
+    const main: TaskWithSubTasks[] = [];
+    for (const id of order) {
+      const row = byId.get(id);
+      if (row) {
+        main.push(row);
+        byId.delete(id);
+      }
+    }
+    // Preserve any unmatched rows during a context change.
+    for (const task of open) {
+      if (byId.delete(task.id)) {
+        main.push(task);
+      }
+    }
+    return { main, separate: done.filter((task) => byId.has(task.id)) };
+  });
+  readonly mainRows = computed(() => this._displayRows().main);
+  readonly separateDoneRows = computed(() => this._displayRows().separate);
   customizedUndoneTasks = toSignal(
-    this.customizerService.customizeUndoneTasks(toObservable(this.undoneTasks)),
+    this.customizerService.customizeUndoneTasks(toObservable(this.mainRows)),
     { initialValue: INITIAL_CUSTOMIZED_UNDONE_TASKS },
   );
-  doneTasks = input.required<TaskWithSubTasks[]>();
   backlogTasks = input.required<TaskWithSubTasks[]>();
   isShowBacklog = input<boolean>(false);
 
@@ -390,7 +432,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   /** Which illustrated welcome an empty list gets; the Inbox and tags keep the plain hint. */
   emptyWelcome = computed((): 'today' | 'project' | null => {
     // projects reach the empty state with an open parent whose subtasks are all done still listed
-    if (this.undoneTasks().length) {
+    if (this.mainRows().length) {
       return null;
     }
     if (this._isTodayContext()) {
@@ -492,7 +534,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   );
 
   undoneTasksBySection = computed(() =>
-    groupTasksBySection(this.undoneTasks(), this.sections()),
+    groupTasksBySection(this.mainRows(), this.sections()),
   );
 
   /**
@@ -575,7 +617,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
           (child) => !this._plainspaceProjectRows?.hideNativeTask(child),
         );
       if (hasVisibleTask(visibleUndoneTasks)) return;
-      if (hasVisibleTask(this.doneTasks())) return;
+      if (hasVisibleTask(this.separateDoneRows())) return;
       if (hasVisibleTask(this.laterTodayTasks())) return;
 
       if (
@@ -979,7 +1021,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
    */
   private _getVisibleUndoneTasksForSelection(): TaskWithSubTasks[] | null {
     if (!this.customizerService.isCustomized()) {
-      return this.undoneTasks();
+      return this.mainRows();
     }
 
     const customized = this.customizedUndoneTasks();
@@ -1104,9 +1146,9 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
       !this.pluginEmbedId() &&
       !!this.customizerService.selectedFilter().type &&
       customized !== INITIAL_CUSTOMIZED_UNDONE_TASKS &&
-      this._hasTaskInList(this.undoneTasks(), taskId) &&
+      this._hasTaskInList(this.mainRows(), taskId) &&
       !this._hasTaskInList(customized.list, taskId) &&
-      !this._hasTaskInList(this.doneTasks(), taskId) &&
+      !this._hasTaskInList(this.separateDoneRows(), taskId) &&
       // Global lists, but their panels render on Today only.
       !(this.isShowOverduePanel() && this._hasTaskInList(this.overdueTasks(), taskId)) &&
       !(this.isOnTodayList() && this._hasTaskInList(this.laterTodayTasks(), taskId))
@@ -1179,7 +1221,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     // parent) AND in `overdueTasks` (top-level). The `else if` therefore picks a
     // winner rather than stating an impossibility, and opening only the first
     // match is correct: the row is rendered in that panel too.
-    if (this.isDoneHidden() && this._hasTaskInList(this.doneTasks(), taskId)) {
+    if (this.isDoneHidden() && this._hasTaskInList(this.separateDoneRows(), taskId)) {
       this.isDoneHidden.set(false);
     } else if (
       this.isShowOverduePanel() &&
