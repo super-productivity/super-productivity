@@ -365,6 +365,10 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   backlogTasks = input.required<TaskWithSubTasks[]>();
   isShowBacklog = input<boolean>(false);
 
+  hasArchivableDoneTasks = toSignal(
+    this.workContextService.doneTasksToArchive$.pipe(map((tasks) => tasks.length > 0)),
+    { initialValue: false },
+  );
   hasNestedDoneTasks = input(false);
   hasDoneTasks = computed(() => this.doneTasks().length > 0 || this.hasNestedDoneTasks());
 
