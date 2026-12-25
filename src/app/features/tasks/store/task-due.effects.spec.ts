@@ -18,6 +18,7 @@ import { selectTodayTaskIds } from '../../work-context/store/work-context.select
 import { DEFAULT_TASK, Task, TaskWithDueDay } from '../task.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
+import { isAutomaticDayPlanAction } from '../../calendar-integration/time-block/automatic-day-plan-actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import {
   initialTagState,
@@ -30,6 +31,19 @@ import {
 } from '../../../root-store/app-state/app-state.selectors';
 import { initialTaskState, TASK_FEATURE_NAME } from './task.reducer';
 import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
+import { SyncEffects } from '../../../imex/sync/sync.effects';
+import { BackgroundSyncSchedulerService } from '../../../imex/sync/background-sync-scheduler.service';
+import { IS_ONLINE$ } from '../../../util/is-online.token';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { SnackService } from '../../../core/snack/snack.service';
+import { TaskService } from '../task.service';
+import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
+import { ExecBeforeCloseService } from '../../../core/electron/exec-before-close.service';
+import { InitialPwaUpdateCheckService } from '../../../core/initial-pwa-update-check.service';
+import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
+import { OperationLogDownloadService } from '../../../op-log/sync/operation-log-download.service';
+import { UiHelperService } from '../../ui-helper/ui-helper.service';
+import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 
 describe('getOverdueIdsInTodayOrder', () => {
   it('returns overdue ids in raw Today tag order', () => {
@@ -579,6 +593,7 @@ describe('TaskDueEffects', () => {
         }),
       );
       expect(emittedAction?.type).toBe(TaskSharedActions.planTasksForToday.type);
+      expect(isAutomaticDayPlanAction(emittedAction!)).toBe(true);
       subscription.unsubscribe();
     }));
 
@@ -714,6 +729,149 @@ describe('TaskDueEffects', () => {
 
       expect(newAddTasksService.addAllDueToday).toHaveBeenCalled();
       subscription.unsubscribe();
+    }));
+
+    it('should create repeatable tasks against local state when isManualSyncOnly skips startup sync', fakeAsync(() => {
+      // With manual-only enabled, SyncEffects opens the initial-sync gate
+      // without calling sync(). Everything waiting on afterInitialSyncDoneStrict$
+      // (including repeatable task creation) therefore runs against local state,
+      // which may be behind remote until the user presses sync.
+      const gateOpened$ = new Subject<boolean>();
+      const isEnabledAndReady$ = new BehaviorSubject<boolean>(false);
+      const initialUpdateCheck$ = new Subject<void>();
+      const syncSpy = jasmine.createSpy('sync').and.resolveTo('InSync');
+      const addAllDueTodaySpy = jasmine
+        .createSpy('addAllDueToday')
+        .and.returnValue(of(void 0));
+      const hydrationStateServiceSpy2 = jasmine.createSpyObj('HydrationStateService', [
+        'isInSyncWindow',
+      ]);
+      hydrationStateServiceSpy2.isInSyncWindow.and.returnValue(false);
+      hydrationStateServiceSpy2.isInSyncWindow$ = new BehaviorSubject<boolean>(false);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          TaskDueEffects,
+          SyncEffects,
+          provideMockActions(() => actions$),
+          provideMockStore({
+            selectors: [
+              { selector: selectTodayTaskIds, value: [] },
+              { selector: selectTasksDueForDay, value: [] },
+              { selector: selectTasksWithDueTimeForDay, value: [] },
+              { selector: selectOverdueTasksOnToday, value: [] },
+              { selector: selectAllTasks, value: [] },
+            ],
+          }),
+          {
+            provide: GlobalTrackingIntervalService,
+            useValue: { todayDateStr$: new BehaviorSubject<string>(todayStr) },
+          },
+          {
+            provide: SyncWrapperService,
+            useValue: {
+              sync: syncSpy,
+              isEnabledAndReady$,
+              syncInterval$: new BehaviorSubject(10000),
+              syncProviderId$: new BehaviorSubject(SyncProviderId.WebDAV),
+              syncCfg$: new BehaviorSubject({ isManualSyncOnly: true }),
+              afterCurrentSyncDoneOrSyncDisabled$: new BehaviorSubject<boolean>(true),
+            },
+          },
+          {
+            provide: AddTasksForTomorrowService,
+            useValue: { addAllDueToday: addAllDueTodaySpy },
+          },
+          {
+            provide: SyncTriggerService,
+            useValue: {
+              getSyncTrigger$: () => new Subject<string | null>().asObservable(),
+              setInitialSyncDone: jasmine
+                .createSpy('setInitialSyncDone')
+                .and.callFake((val: boolean) => {
+                  if (val) {
+                    gateOpened$.next(true);
+                  }
+                }),
+              afterInitialSyncDoneAndDataLoadedInitially$: gateOpened$.asObservable(),
+              afterInitialSyncDoneStrict$: gateOpened$.asObservable(),
+            },
+          },
+          {
+            provide: HydrationStateService,
+            useValue: hydrationStateServiceSpy2,
+          },
+          { provide: IS_ONLINE$, useValue: new BehaviorSubject(true) },
+          {
+            provide: OperationLogDownloadService,
+            useValue: { remoteBacklogRemains$: new Subject<void>().asObservable() },
+          },
+          {
+            provide: BackgroundSyncSchedulerService,
+            useValue: { request: jasmine.createSpy('request') },
+          },
+          {
+            provide: DataInitStateService,
+            useValue: { isAllDataLoadedInitially$: new BehaviorSubject(true) },
+          },
+          {
+            provide: InitialPwaUpdateCheckService,
+            useValue: { afterInitialUpdateCheck$: initialUpdateCheck$.asObservable() },
+          },
+          { provide: SnackService, useValue: jasmine.createSpyObj('Snack', ['open']) },
+          {
+            provide: TaskService,
+            useValue: jasmine.createSpyObj('TaskService', ['setCurrentId']),
+          },
+          {
+            provide: SimpleCounterService,
+            useValue: jasmine.createSpyObj('SimpleCounterService', [
+              'flushAccumulatedTime',
+              'turnOffAll',
+            ]),
+          },
+          {
+            provide: ExecBeforeCloseService,
+            useValue: {
+              schedule: jasmine.createSpy('schedule'),
+              unschedule: jasmine.createSpy('unschedule'),
+              setDone: jasmine.createSpy('setDone'),
+              onBeforeClose$: new Subject<string[]>().asObservable(),
+            },
+          },
+          {
+            provide: UiHelperService,
+            useValue: { focusApp: jasmine.createSpy('focusApp') },
+          },
+          {
+            provide: OperationWriteFlushService,
+            useValue: {
+              flushPendingWrites: jasmine.createSpy('flushPendingWrites').and.resolveTo(),
+            },
+          },
+        ],
+      });
+
+      const newTaskDueEffects = TestBed.inject(TaskDueEffects);
+      const syncEffects = TestBed.inject(SyncEffects);
+      const syncTrigger = TestBed.inject(SyncTriggerService);
+
+      const repeatSub =
+        newTaskDueEffects.createRepeatableTasksAndAddDueToday$.subscribe();
+      const syncSub = syncEffects.triggerSync$.subscribe();
+
+      // Cold start: readiness flips false -> true and initial update check resolves
+      isEnabledAndReady$.next(true);
+      initialUpdateCheck$.next();
+      tick(CREATE_REPEAT_DEBOUNCE_MS);
+
+      expect(syncSpy).not.toHaveBeenCalled();
+      expect(syncTrigger.setInitialSyncDone).toHaveBeenCalledWith(true);
+      expect(addAllDueTodaySpy).toHaveBeenCalledTimes(1);
+
+      repeatSub.unsubscribe();
+      syncSub.unsubscribe();
     }));
   });
 });

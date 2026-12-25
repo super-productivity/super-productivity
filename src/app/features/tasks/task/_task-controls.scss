@@ -10,6 +10,9 @@
   margin-left: var(--s);
   margin-right: var(--s-half);
   align-items: stretch;
+  // only takes effect where even a full line is too narrow for all badges
+  flex-wrap: wrap;
+  justify-content: flex-end;
 
   //@include verySmallMainContainer {
   //  flex-direction: column-reverse;
@@ -391,6 +394,27 @@ done-toggle {
     }
   }
 
+  // On phones a level is indented by just this button's width, so a nested group's
+  // button sits right beside its main task's. Material's tap area would cover half
+  // of that one, so grow this one's only away from it.
+  :host-context(.sub-tasks) & {
+    @include mq(xs, max) {
+      --mat-fab-small-touch-target-display: none;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -12px -12px -12px 0;
+      }
+    }
+  }
+
+  // A drag looks for the list under the pointer, and this button covers its edge.
+  :host-context(.cdk-drop-list-dragging) &,
+  :host-context(.cdk-drop-list-receiving) & {
+    pointer-events: none;
+  }
+
   mat-icon {
     transition: var(--transition-standard);
     font-size: 18px;
@@ -442,7 +466,7 @@ done-toggle {
   }
 
   .time-badge {
-    color: var(--c-warn);
+    @include lateDate();
   }
 }
 
@@ -464,6 +488,10 @@ done-toggle {
 
   &.mat-warn mat-icon {
     color: var(--c-warn) !important;
+  }
+
+  &.mat-warn .time-badge {
+    @include lateDate();
   }
 
   &.mat-accent mat-icon {
@@ -498,12 +526,30 @@ done-toggle {
   }
 }
 
+// badges sit at the icon's foot; the icon is trimmed above them (see below)
+.time-badge,
+.checklist-progress-btn .progress-badge {
+  margin-top: 12px;
+}
+
 .checklist-progress-btn {
   position: relative;
 
   &.isComplete mat-icon {
     color: var(--c-success, var(--c-accent));
   }
+}
+
+// Trim the icon's foot ~1.5px above its date/count badge so badge text and icon
+// strokes don't run together. A mask instead of a ring in the row colour: rows
+// are transparent by default, so no background token matches what is behind.
+// Stops = badge top within the 24px icon (16.5px time, 17.5px count) - 1.5px.
+:is(.schedule-btn, .deadline-btn) mat-icon:has(+ .time-badge) {
+  mask-image: linear-gradient(#000 15px, transparent 15px);
+}
+
+.checklist-progress-btn mat-icon:has(+ .progress-badge) {
+  mask-image: linear-gradient(#000 16px, transparent 16px);
 }
 
 // done/total count overlaid on an icon button (checklist + collapsed sub tasks)

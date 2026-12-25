@@ -7,8 +7,8 @@ import { TaskRepeatCfgCopy } from '../task-repeat-cfg.model';
 // missed the monthly anchor fields for years.
 // Load-bearing `false` entries: lastTaskCreation* (the effect re-dispatches
 // them; `true` would re-enter it), quickSetting (derived UI value — the mapped
-// pattern fields carry the actual change), deletedInstanceDates (written by
-// the delete-instance flow, which removes the live task itself),
+// pattern fields carry the actual change), deletedInstanceDates (skips a
+// future day; the live instance stays where it is, #11699),
 // repeatUntilDay (only stops later occurrences; the live instance, even an
 // overdue one, stays where it is — #10091).
 const SCHEDULE_AFFECTING_BY_FIELD: Record<keyof TaskRepeatCfgCopy, boolean> = {

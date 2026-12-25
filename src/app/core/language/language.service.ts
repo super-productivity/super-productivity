@@ -1,7 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import {
-  AUTO_SWITCH_LNGS,
   DEFAULT_LANGUAGE,
   LanguageCode,
   RTL_LANGUAGES,
@@ -39,24 +38,15 @@ export class LanguageService {
     return Object.values(LanguageCode).includes(lang?.toLowerCase() as LanguageCode);
   }
 
+  /** Apply the chosen language, or the system language if there is no usable choice */
   setLng(lng?: LanguageCode | null): void {
     if (!lng) this._set(this.detect());
     else if (this.isSupported(lng)) this._set(lng);
     else {
       // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
       Log.err('Not supported language code', lng);
-      this.tryAutoswitch();
+      this._set(this.detect());
     }
-  }
-
-  tryAutoswitch(): boolean {
-    const lang = this.detect();
-    const needAutoswitch = AUTO_SWITCH_LNGS.includes(lang);
-    if (!needAutoswitch) return false;
-
-    // Switch to default language
-    this._set(DEFAULT_LANGUAGE);
-    return true;
   }
 
   private _set(lng: LanguageCode): void {

@@ -56,10 +56,18 @@ describe('PlanTasksNextWeekComponent', () => {
     fixture.componentInstance.planOpenTasksOnMonday();
     expect(store.dispatch).toHaveBeenCalledTimes(2);
     expect(store.dispatch).toHaveBeenCalledWith(
-      PlannerActions.planTaskForDay({ day: '2026-11-02', task: task('a') }),
+      PlannerActions.planTaskForDay({
+        day: '2026-11-02',
+        task: task('a'),
+        isIndirectDateChange: true,
+      }),
     );
     expect(store.dispatch).toHaveBeenCalledWith(
-      PlannerActions.planTaskForDay({ day: '2026-11-02', task: task('b') }),
+      PlannerActions.planTaskForDay({
+        day: '2026-11-02',
+        task: task('b'),
+        isIndirectDateChange: true,
+      }),
     );
   });
 

@@ -27,8 +27,12 @@ import { toEntityKey } from '../util/entity-key.util';
 import { firstValueFrom } from 'rxjs';
 import { ENTITY_REGISTRY, isSingletonEntityId } from '../core/entity-registry';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
+import type { LWWResolution } from './conflict-resolution.util';
 import { foldSyncTimeSpentDeltas, isSyncTimeSpentOp } from './fold-sync-time-spent.util';
-import { replayUpdateOnRecreatedEntity } from './replay-update-on-recreated-entity.util';
+import {
+  hasRecreateReplay,
+  replayUpdateOnRecreatedEntity,
+} from './replay-update-on-recreated-entity.util';
 
 /**
  * Reads current entity state and entity-shaped payloads for conflict resolution.
@@ -90,15 +94,26 @@ export class ConflictEntityStateService {
    * `_convertToLWWUpdatesIfNeeded` for the remote winners of `resolutions`.
    * Detection makes one conflict per remote op, so each entity's winners are
    * converted as one conflict: every converted op must carry all of them, or
-   * the one applied last erases the others (#10380).
+   * the one applied last erases the others (#10380). They also carry the edits
+   * that lost to the local delete: the delete itself loses to a newer edit, so
+   * every other device keeps those too (#10861).
    */
   _remoteWinnerConverter(
-    resolutions: { winner: 'local' | 'remote'; conflict: EntityConflict }[],
+    resolutions: Pick<LWWResolution, 'winner' | 'conflict' | 'localWinOp'>[],
   ): (conflict: EntityConflict) => Operation[] {
+    const keyOf = ({ entityType, entityId }: EntityConflict): string =>
+      toEntityKey(entityType, entityId);
+    const remoteWonKeys = new Set(
+      resolutions.filter((r) => r.winner === 'remote').map((r) => keyOf(r.conflict)),
+    );
     const byEntity = new Map<string, EntityConflict>();
-    for (const { winner, conflict } of resolutions) {
-      if (winner !== 'remote') continue;
-      const key = toEntityKey(conflict.entityType, conflict.entityId);
+    for (const { winner, conflict, localWinOp } of resolutions) {
+      const key = keyOf(conflict);
+      const isLostToLosingDelete =
+        remoteWonKeys.has(key) &&
+        localWinOp?.opType === OpType.Delete &&
+        conflict.remoteOps.every((op) => this._namesWrittenFields(op));
+      if (winner !== 'remote' && !isLostToLosingDelete) continue;
       const prev = byEntity.get(key);
       byEntity.set(
         key,
@@ -117,6 +132,24 @@ export class ConflictEntityStateService {
         .map((op) => [op.id, op]),
     );
     return (conflict) => conflict.remoteOps.map((op) => converted.get(op.id) ?? op);
+  }
+
+  /**
+   * False for an update that carries its entity from before the edit
+   * (`scheduleTaskWithTime`, `moveToOtherProject`), which would write old values
+   * back if read as fields, or only its arguments (`setDeadline`).
+   */
+  private _namesWrittenFields(op: Operation): boolean {
+    if (op.opType !== OpType.Update) return false;
+    const update = extractActionPayload(op.payload)?.[
+      this._resolvePayloadKey(op.entityType)
+    ] as { changes?: unknown } | undefined;
+    return (
+      !!update?.changes ||
+      isSyncTimeSpentOp(op) ||
+      isLwwUpdatePayload(op.payload) ||
+      hasRecreateReplay(op.entityType)
+    );
   }
 
   /**

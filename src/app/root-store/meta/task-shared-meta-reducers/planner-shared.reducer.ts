@@ -43,7 +43,7 @@ const handleTransferTask = (
   prevDay: string,
   targetTaskId?: string,
 ): RootState => {
-  // First, update the task's dueDay and clear dueWithTime (from task.reducer)
+  // First, update the task's dueDay and clear its time and reminder (from task.reducer)
   state = {
     ...state,
     [TASK_FEATURE_NAME]: taskAdapter.updateOne(
@@ -52,6 +52,7 @@ const handleTransferTask = (
         changes: {
           dueDay: newDay,
           dueWithTime: undefined,
+          remindAt: undefined,
         },
       },
       state[TASK_FEATURE_NAME],
@@ -66,7 +67,7 @@ const handleTransferTask = (
 
   // Update previous day (remove task)
   // Note: We intentionally DO remove from planner.days[today] when transferring away,
-  // so that AddTasksForTomorrowService doesn't find stale tasks in planner.days[today].
+  // so that planner.days[today] doesn't keep listing a task that has left today.
   // TODAY_TAG.taskIds handles today's task ordering, but planner.days[today] should stay consistent.
   const updatePrevDay =
     prevDay === ADD_TASK_PANEL_ID || prevDay === OVERDUE_LIST_ID || !daysCopy[prevDay];

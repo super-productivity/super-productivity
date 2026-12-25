@@ -314,33 +314,67 @@
                       }}
                     </button>
                   </div>
-                } @else {
-                  <div class="no-tasks-illu-wrapper">
-                    <div class="inline-block-container">
-                      <img
-                        class="show-light-only"
-                        src="assets/illu/horizon.svg"
-                        alt=""
-                      />
-                      <img
-                        class="show-dark-only"
-                        src="assets/illu/horizon-dark.svg"
-                        alt=""
-                      />
-                    </div>
-                    <h2 class="no-tasks-label">
-                      @if (isAllDone) {
-                        {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
-                      } @else if (isInbox()) {
-                        {{ T.WW.NO_INBOX_TASKS | translate }}
-                      } @else {
-                        {{ T.WW.NO_PLANNED_TASKS | translate }}
+                  @if (isAwaitingFirstTask()) {
+                    <div class="first-task-options">
+                      @if (addTaskShortcut(); as shortcut) {
+                        <span>
+                          {{ T.ONBOARDING.HINTS.OR_PRESS | translate }}
+                          <kbd>{{ shortcut }}</kbd>
+                        </span>
                       }
-                    </h2>
-                  </div>
-
-                  @if (hint) {
-                    <p class="empty-state-hint">{{ hint | translate }}</p>
+                      <button
+                        type="button"
+                        (click)="onboardingHintService.openImport()"
+                      >
+                        {{ T.ONBOARDING.HINTS.OR_IMPORT | translate }}
+                      </button>
+                    </div>
+                  }
+                } @else {
+                  <!-- "No tasks planned" would contradict the tasks listed below it. -->
+                  @if (isAllDone || !isTodayContinuedBelow()) {
+                    <div class="no-tasks-illu-wrapper empty-welcome">
+                      @if (isAllDone) {
+                        <!-- the night after the empty-Today sunrise; inline to follow the theme -->
+                        <svg
+                          class="welcome-illu"
+                          viewBox="0 26 200 68"
+                          width="200"
+                          height="68"
+                          aria-hidden="true"
+                          focusable="false"
+                        >
+                          <path
+                            class="moon"
+                            d="M98.8 32A18 18 0 1 0 117.1 55.6 15 15 0 0 1 98.8 32z"
+                          />
+                          <path
+                            class="stars"
+                            d="M68 40v8m-4-4h8M136 34v6m-3-3h6M146 54v4m-2-2h4"
+                          />
+                          <path
+                            class="horizon"
+                            d="M24 72h152"
+                          />
+                          <path
+                            class="reflection"
+                            d="M58 82h30m24 0h30"
+                          />
+                        </svg>
+                      }
+                      <h2>
+                        @if (isAllDone) {
+                          {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                        } @else if (isInbox()) {
+                          {{ T.WW.NO_INBOX_TASKS | translate }}
+                        } @else {
+                          {{ T.WW.NO_PLANNED_TASKS | translate }}
+                        }
+                      </h2>
+                      @if (hint) {
+                        <p>{{ hint | translate }}</p>
+                      }
+                    </div>
                   }
 
                   @if (!overdueTasks().length) {
@@ -372,13 +406,17 @@
           @if (customizedUndoneTasks(); as customized) {
             @if (customized.groups) {
               @for (group of customized.groups; track group.key) {
+                @let isCollapsed =
+                  customizerService.collapsedGroupIds().includes(group.key);
                 <collapsible
+                  #groupPanel
                   class="task-section"
-                  [title]="group.key | scheduledDateGroup: todayStr()"
-                  [isIconBefore]="true"
-                  [isExpanded]="
-                    !customizerService.collapsedGroupIds().includes(group.key)
+                  [title]="
+                    (group.title | scheduledDateGroup: todayStr()) +
+                    (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                   "
+                  [isIconBefore]="true"
+                  [isExpanded]="!isCollapsed"
                   (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                   [isGroup]="true"
                 >
@@ -388,7 +426,7 @@
                       @let groupAddLabel =
                         T.F.BOARDS.V.ADD_TASK_TO
                           | translate
-                            : { title: group.key | scheduledDateGroup: todayStr() };
+                            : { title: group.title | scheduledDateGroup: todayStr() };
                       <button
                         mat-icon-button
                         [attr.aria-label]="groupAddLabel"
@@ -410,12 +448,14 @@
                       (done)="closeInlineAdd('g:' + group.key)"
                     ></add-task-bar>
                   }
-                  <task-list
-                    [tasks]="group.tasks"
-                    listId="PARENT"
-                    listModelId="UNDONE"
-                    [groupTagId]="group.tagId"
-                  ></task-list>
+                  @if (groupPanel.wasExpanded()) {
+                    <task-list
+                      [tasks]="group.tasks"
+                      listId="PARENT"
+                      listModelId="UNDONE"
+                      [groupTagId]="group.tagId"
+                    ></task-list>
+                  }
                 </collapsible>
               }
             } @else if (sections().length && !customizerService.isCustomized()) {
@@ -448,6 +488,7 @@
                     [cdkDragLockAxis]="'y'"
                   >
                     <collapsible
+                      #sectionPanel
                       class="task-section"
                       [title]="
                         section.title + ' (' + bySection.dict[section.id].length + ')'
@@ -514,11 +555,13 @@
                           (done)="closeInlineAdd('s:' + section.id)"
                         ></add-task-bar>
                       }
-                      <task-list
-                        [tasks]="bySection.dict[section.id]"
-                        [listId]="'PARENT'"
-                        [listModelId]="section.id"
-                      ></task-list>
+                      @if (sectionPanel.wasExpanded()) {
+                        <task-list
+                          [tasks]="bySection.dict[section.id]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                        ></task-list>
+                      }
                     </collapsible>
                   </div>
                 }
@@ -573,6 +616,7 @@
             >
               <!-- OVERDUE Outline -->
               <collapsible
+                #overduePanel
                 class="task-section"
                 [title]="(T.G.OVERDUE | translate) + ' (' + overdueTasks().length + ')'"
                 [isExpanded]="!isOverdueHidden()"
@@ -602,25 +646,31 @@
                 <div>
                   @if (overdueGroups(); as groups) {
                     @for (group of groups; track group.key) {
+                      @let isCollapsed =
+                        customizerService.collapsedGroupIds().includes(group.key);
                       <collapsible
+                        #groupPanel
                         class="task-section"
-                        [title]="group.key | scheduledDateGroup: todayStr()"
-                        [isIconBefore]="true"
-                        [isExpanded]="
-                          !customizerService.collapsedGroupIds().includes(group.key)
+                        [title]="
+                          (group.title | scheduledDateGroup: todayStr()) +
+                          (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                         "
+                        [isIconBefore]="true"
+                        [isExpanded]="!isCollapsed"
                         (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                         [isGroup]="true"
                       >
-                        <task-list
-                          [tasks]="group.tasks"
-                          [isSortingDisabled]="true"
-                          listId="PARENT"
-                          listModelId="OVERDUE"
-                        ></task-list>
+                        @if (overduePanel.wasExpanded() && groupPanel.wasExpanded()) {
+                          <task-list
+                            [tasks]="group.tasks"
+                            [isSortingDisabled]="true"
+                            listId="PARENT"
+                            listModelId="OVERDUE"
+                          ></task-list>
+                        }
                       </collapsible>
                     }
-                  } @else {
+                  } @else if (overduePanel.wasExpanded()) {
                     <task-list
                       [tasks]="overdueTasks()"
                       [isSortingDisabled]="true"
@@ -642,6 +692,7 @@
               class="collapsible-section"
             >
               <collapsible
+                #laterTodayPanel
                 class="task-section"
                 [title]="
                   (T.WW.LATER_TODAY | translate) +
@@ -656,25 +707,31 @@
               >
                 @if (laterTodayGroups(); as groups) {
                   @for (group of groups; track group.key) {
+                    @let isCollapsed =
+                      customizerService.collapsedGroupIds().includes(group.key);
                     <collapsible
+                      #groupPanel
                       class="task-section"
-                      [title]="group.key | scheduledDateGroup: todayStr()"
-                      [isIconBefore]="true"
-                      [isExpanded]="
-                        !customizerService.collapsedGroupIds().includes(group.key)
+                      [title]="
+                        (group.title | scheduledDateGroup: todayStr()) +
+                        (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                       "
+                      [isIconBefore]="true"
+                      [isExpanded]="!isCollapsed"
                       (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                       [isGroup]="true"
                     >
-                      <task-list
-                        [tasks]="group.tasks"
-                        [isSortingDisabled]="true"
-                        listId="PARENT"
-                        listModelId="LATER_TODAY"
-                      ></task-list>
+                      @if (laterTodayPanel.wasExpanded() && groupPanel.wasExpanded()) {
+                        <task-list
+                          [tasks]="group.tasks"
+                          [isSortingDisabled]="true"
+                          listId="PARENT"
+                          listModelId="LATER_TODAY"
+                        ></task-list>
+                      }
                     </collapsible>
                   }
-                } @else {
+                } @else if (laterTodayPanel.wasExpanded()) {
                   <task-list
                     [tasks]="laterTodayTasks()"
                     [isSortingDisabled]="true"
@@ -696,7 +753,21 @@
             </div>
           }
 
-          @if (hasDoneTasks()) {
+          <ng-template #archiveDone>
+            @if (!isOnTodayList() || !isFinishDayEnabled()) {
+              <div class="finish-day-button-wrapper">
+                <button
+                  class="e2e-move-done-to-archive"
+                  mat-stroked-button
+                  (click)="moveDoneToArchive()"
+                >
+                  <mat-icon>done_all</mat-icon>
+                  {{ T.WW.MOVE_DONE_TO_ARCHIVE | translate }}
+                </button>
+              </div>
+            }
+          </ng-template>
+          @if (doneTasks().length) {
             @let nrOfDoneArchived =
               doneTasks()?.length === 0
                 ? (workContextService.doneTodayArchived$ | async)
@@ -706,6 +777,7 @@
               class="collapsible-section"
             >
               <collapsible
+                #donePanel
                 class="task-section"
                 [title]="
                   (T.WW.DONE_TASKS | translate) +
@@ -719,7 +791,7 @@
                 [isIconBefore]="true"
                 [isGroup]="true"
               >
-                @if (isDoneListBuilt()) {
+                @if (donePanel.wasExpanded()) {
                   <task-list
                     class="tour-doneList"
                     [noTasksMsg]="
@@ -731,20 +803,11 @@
                     listModelId="DONE"
                   ></task-list>
                 }
-                <div class="finish-day-button-wrapper">
-                  @if (hasDoneTasks() && (!isOnTodayList() || !isFinishDayEnabled())) {
-                    <button
-                      class="e2e-move-done-to-archive"
-                      mat-stroked-button
-                      (click)="moveDoneToArchive()"
-                    >
-                      <mat-icon>done_all</mat-icon>
-                      {{ T.WW.MOVE_DONE_TO_ARCHIVE | translate }}
-                    </button>
-                  }
-                </div>
+                <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
               </collapsible>
             </div>
+          } @else if (hasNestedDoneTasks()) {
+            <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
           }
 
           @if (isShowRepeatCfgsPanel()) {
@@ -780,8 +843,11 @@
                 </ng-container>
                 <div class="repeat-cfg-list">
                   @defer (on immediate) {
-                    @for (repeatCfg of repeatCfgsForContext(); track repeatCfg.id) {
-                      <repeat-cfg-preview [repeatCfg]="repeatCfg"></repeat-cfg-preview>
+                    @for (row of repeatCfgRows(); track row.repeatCfg.id) {
+                      <repeat-cfg-preview
+                        [repeatCfg]="row.repeatCfg"
+                        [nextDay]="row.nextDay"
+                      ></repeat-cfg-preview>
                     }
                   }
                 </div>

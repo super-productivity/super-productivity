@@ -4,6 +4,8 @@ import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
 import { defer, Observable, of } from 'rxjs';
 import { TaskBulkActionService } from './task-bulk-action.service';
+import { TaskDuplicateService } from './task-duplicate.service';
+import { WorkContextType } from '../work-context/work-context.model';
 import { TaskService } from './task.service';
 import { TaskSchedulingService } from './task-scheduling.service';
 import { TaskMultiSelectService } from './task-multi-select.service';
@@ -53,6 +55,7 @@ describe('TaskBulkActionService', () => {
   let isConfirmBeforeDelete: boolean;
   let startOfNextDayDiffMs: number;
   let isEnableBacklog: boolean;
+  let duplicateService: jasmine.SpyObj<TaskDuplicateService>;
 
   const t = (id: string, overrides: Partial<Task> = {}): Task => ({
     ...DEFAULT_TASK,
@@ -74,6 +77,8 @@ describe('TaskBulkActionService', () => {
     store.dispatch.calls.allArgs().map(([action]) => (action as { type: string }).type);
 
   beforeEach(() => {
+    duplicateService = jasmine.createSpyObj('TaskDuplicateService', ['duplicate']);
+    duplicateService.duplicate.and.callFake((task) => `copy-${task.id}`);
     entities = signal<Record<string, Task>>({});
     selectedIds = signal<ReadonlySet<string>>(new Set());
     dialogResult = true;
@@ -140,6 +145,7 @@ describe('TaskBulkActionService', () => {
     TestBed.configureTestingModule({
       providers: [
         TaskBulkActionService,
+        { provide: TaskDuplicateService, useValue: duplicateService },
         { provide: Store, useValue: store },
         { provide: TaskService, useValue: taskService },
         { provide: TaskSchedulingService, useValue: taskSchedulingService },
@@ -173,7 +179,15 @@ describe('TaskBulkActionService', () => {
           provide: WorkContextService,
           useValue: {
             flatDoneTodayNr$: of(0),
-            activeWorkContext$: defer(() => of({ isEnableBacklog })),
+            activeWorkContext$: defer(() =>
+              of({
+                id: 'p1',
+                type: WorkContextType.PROJECT,
+                taskIds: [],
+                backlogTaskIds: [],
+                isEnableBacklog,
+              }),
+            ),
           },
         },
         {
@@ -189,6 +203,48 @@ describe('TaskBulkActionService', () => {
       ],
     });
     service = TestBed.inject(TaskBulkActionService);
+  });
+
+  describe('duplicateSelected', () => {
+    it('delegates each selected root once in visual order and keeps the selection', async () => {
+      select([t('a'), t('b')]);
+      await service.duplicateSelected();
+      expect(
+        duplicateService.duplicate.calls
+          .allArgs()
+          .map(([task, isBulk]) => [task.id, isBulk]),
+      ).toEqual([
+        ['a', true],
+        ['b', true],
+      ]);
+      expect(store.dispatch).not.toHaveBeenCalled();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+      expect([...selectedIds()]).toEqual(['a', 'b']);
+    });
+
+    it('copies a selected parent and its child only once', async () => {
+      select([
+        t('parent', { subTaskIds: ['child'] }),
+        t('child', { parentId: 'parent' }),
+      ]);
+      await service.duplicateSelected();
+      expect(duplicateService.duplicate).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          id: 'parent',
+          subTasks: [jasmine.objectContaining({ id: 'child' })],
+        }),
+        true,
+      );
+    });
+
+    it('delegates a selected standalone subtask', async () => {
+      select([t('child', { parentId: 'parent' })]);
+      await service.duplicateSelected();
+      expect(duplicateService.duplicate).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'child', parentId: 'parent', subTasks: [] }),
+        true,
+      );
+    });
   });
 
   describe('markDone', () => {
@@ -826,6 +882,7 @@ describe('TaskBulkActionService', () => {
         jasmine.any(Number),
         TaskReminderOptionId.DoNotRemind,
         false,
+        false,
       );
       expect(snackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -887,6 +944,7 @@ describe('TaskBulkActionService', () => {
         new Date(2026, 8, 11, 2, 0).getTime(),
         TaskReminderOptionId.DoNotRemind,
         false,
+        false,
       );
     });
 
@@ -904,17 +962,66 @@ describe('TaskBulkActionService', () => {
         jasmine.any(Number),
         TaskReminderOptionId.w1,
         false,
+        false,
       );
       expect(taskSchedulingService.scheduleTask).toHaveBeenCalledWith(
         jasmine.objectContaining({ id: 'repeating' }),
         jasmine.any(Number),
         TaskReminderOptionId.h1,
         false,
+        false,
+      );
+    });
+
+    it('marks the dates of a board move as not picked by the user', async () => {
+      const tasks = [t('a'), t('b', { dueWithTime: 1_000 })];
+      select(tasks);
+      await service.scheduleFor(
+        { date: new Date(2026, 8, 10), time: null, remindOption: null },
+        tasks,
+        true,
+      );
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: PlannerActions.planTaskForDay.type,
+          isIndirectDateChange: true,
+        }),
+      );
+      expect(taskSchedulingService.scheduleTask).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'b' }),
+        jasmine.any(Number),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+        true,
       );
     });
   });
 
   describe('openDeadlineDialog', () => {
+    beforeEach(() => {
+      // a time that already passed gets no reminder, so pin "now" before it
+      spyOn(Date, 'now').and.returnValue(new Date(2026, 8, 9, 10).getTime());
+    });
+
+    it('sets a past deadline time without a reminder (#12434)', async () => {
+      select([t('a')]);
+      dialogResult = {
+        date: new Date(2026, 8, 1),
+        time: '14:00',
+        remindOption: TaskReminderOptionId.AtStart,
+      };
+
+      await service.openDeadlineDialog();
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.setDeadline({
+          taskId: 'a',
+          deadlineWithTime: new Date(2026, 8, 1, 14).getTime(),
+          deadlineRemindAt: undefined,
+        }),
+      );
+    });
+
     it('sets and displays the next calendar morning for a deadline before the day start', async () => {
       startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
       select([t('a'), t('b')]);

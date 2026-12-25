@@ -36,7 +36,7 @@ describe('#12050 a done crossing a tracked or edited "add to today"', () => {
         const order = `done is ${doneIsNewer ? 'newer' : 'older'}, ${desktopSyncsFirst ? 'desktop' : 'phone'} syncs first`;
         const provider = providerId ?? 'SuperSync';
         it(`keeps every edit on every device (${provider}, phone: ${phoneSide}, ${order})`, async () => {
-          const harness = await SyncFuzzHarness.create({ providerId });
+          const harness = await SyncFuzzHarness.create(providerId && { providerId });
           const desktop = await harness.addDevice('D');
           const phone = await harness.addDevice('P');
           const run = (device: FuzzDevice, intent: Intent): Promise<unknown> =>

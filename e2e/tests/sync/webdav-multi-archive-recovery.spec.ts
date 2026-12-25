@@ -15,6 +15,7 @@ import {
   expectArchivedNotLive,
   getStoreTaskIdByTitle,
 } from '../../utils/audit-webdav-helpers';
+import { restoreFromArchive } from '../../utils/history-helpers';
 
 const blockBackgroundSync = async (page: Page): Promise<void> => {
   await page.evaluate(() => {
@@ -105,15 +106,7 @@ test.describe('@webdav overlapping bulk archive recovery (#10102)', () => {
         expect(await waitForSyncComplete(remote.page, remoteSync)).toBe('success');
 
         await archiveTasks(local.page, titles);
-        for (const title of titles) {
-          await local.page.goto('/#/tag/TODAY/history');
-          await local.page.locator('history .week-row .day-toggle').first().click();
-          const row = local.page.locator('.task-summary-table tr', { hasText: title });
-          await row.locator('td.title button').click();
-          await local.page.locator('.e2e-restore-archived-task').click();
-          await local.page.getByRole('button', { name: 'Do it!' }).click();
-          await expect(local.page.locator('task', { hasText: title })).toBeVisible();
-        }
+        for (const title of titles) await restoreFromArchive(local.page, title);
         await archiveTasks(local.page, titles);
         await localWork.addTask('Local-only task');
         await expect(localSync.syncSpinner).not.toBeVisible({ timeout: 30000 });

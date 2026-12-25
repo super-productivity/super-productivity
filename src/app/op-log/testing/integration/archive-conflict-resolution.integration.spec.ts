@@ -1104,12 +1104,12 @@ describe('bulk archive conflict resolution integration (#9537)', () => {
     expect(receivedTask(SUB_B).parentId).toBe(TASK_B);
   });
 
-  it('compensates a restored task instead of wedging when a remote BULK delete shares its row', async () => {
+  it('compensates a restored task when a remote BULK delete shares its row', async () => {
     // Same restored-task shape, but the remote loser on B is a MULTI-entity
     // deleteTasks op: with a bare undefined localWinOp the mixed-winner
-    // machinery would throw 'Cannot safely compensate mixed multi-entity
-    // winners' and wedge sync — the current-state compensation keeps the row
-    // coverable and the uncontested sibling delete applies.
+    // machinery would delete the restored B as well — the current-state
+    // compensation keeps the row coverable and the uncontested sibling delete
+    // applies.
     const restoredB: Task = {
       ...doneTask(TASK_B),
       title: 'Restored B survives delete',
@@ -1704,7 +1704,7 @@ describe('bulk archive conflict resolution integration (#9537)', () => {
       // Both rows win locally, but the remote deleteTasks also carries an
       // uncontested id: the mixed-winner compensation must find a covering
       // local-win op for BOTH rows (scoped archive for B, current-state
-      // update for A) or it throws and wedges sync.
+      // update for A), or the delete would remove the restored A as well.
       const bulkOp = await archiveThenRestore(
         [doneTask(TASK_A), doneTask(TASK_B), doneTask(TASK_C)],
         [TASK_A],

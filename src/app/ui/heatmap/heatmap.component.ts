@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -7,6 +8,7 @@ import {
   inject,
   input,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DateAdapter } from '@angular/material/core';
@@ -54,9 +56,18 @@ export class HeatmapComponent {
   readonly label = input<string>('');
   readonly showLegend = input<boolean>(true);
   readonly scrollToEnd = input<boolean>(false);
+  /** `dateStr` of the day to bring into view, where the data has it. */
+  readonly scrollToDay = input<string>();
 
   private readonly _scrollableContent =
     viewChild<ElementRef<HTMLElement>>('scrollableContent');
+  private readonly _weekEls = viewChildren<ElementRef<HTMLElement>>('weekEl');
+  // An index, so that new data for the same weeks doesn't scroll again.
+  private readonly _scrollToWeekIndex = computed(() => {
+    const dateStr = this.scrollToDay();
+    const weeks = (dateStr && this.data()?.weeks) || [];
+    return weeks.findIndex((week) => week.days.some((day) => day?.dateStr === dateStr));
+  });
 
   constructor() {
     effect(() => {
@@ -67,6 +78,19 @@ export class HeatmapComponent {
         setTimeout(() => {
           scrollEl.scrollTo({ left: scrollEl.scrollWidth, behavior: 'instant' });
         });
+      }
+    });
+
+    afterRenderEffect(() => {
+      const scrollEl = this._scrollableContent()?.nativeElement;
+      const weekEl = this._weekEls()[this._scrollToWeekIndex()]?.nativeElement;
+      if (scrollEl && weekEl) {
+        // Not `scrollIntoView()`, which would scroll the page, too.
+        const view = scrollEl.getBoundingClientRect();
+        const week = weekEl.getBoundingClientRect();
+        const left =
+          Math.max(0, week.right - view.right) + Math.min(0, week.left - view.left);
+        scrollEl.scrollBy({ left, behavior: 'instant' });
       }
     });
   }

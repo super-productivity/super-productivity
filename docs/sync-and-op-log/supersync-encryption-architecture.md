@@ -183,15 +183,24 @@ than an encrypt/decrypt round trip:
 
 - **Algorithm**: AES-256-GCM (Galois/Counter Mode)
 - **Key Derivation**: Argon2id (memory-hard, resistant to GPU attacks)
-- **Salt**: Random 16 bytes when a password's session encrypt key is derived;
-  reused with that cached key for the process session
+- **Salt**: Random 16 bytes when a device first derives its encrypt key for a
+  password; reused with that key, also after a restart
 - **IV**: Fresh random 12 bytes per encrypted payload
 - **Output Format**: `salt || iv || (AES-GCM ciphertext + authTag)` (base64
   encoded)
 
-The session-stable salt amortizes the expensive Argon2id derivation across
-operations. AES-GCM safety under that fixed derived key depends on the fresh IV
-remaining unique for every encrypted payload.
+Every reader derives one key per salt, so a device keeps one salt instead of
+making a new one per start (#12730). AES-GCM safety under that fixed derived key
+depends on the fresh IV remaining unique for every encrypted payload; random
+96-bit IVs are good for about 2^32 payloads per key.
+
+Derived keys (the device's own and up to 100 of other devices' salts) are kept in
+the `sup-sync` IndexedDB database by
+[`session-key-store.ts`](../../src/app/op-log/encryption/session-key-store.ts).
+While the encryption password lies in the same database, they reveal nothing it
+does not. They are dropped by `clearSessionKeyCache()`, so call it whenever the
+password is changed or removed, and ignored when the password or the Argon2id
+parameters no longer match.
 
 ### 3. Upload Integration
 
@@ -354,6 +363,20 @@ This prevents a confusing double-prompt when a second client joins: without the 
 
 **Safety nets:** If the probe gives wrong results (e.g. race condition), the existing `_handleMissingPasswordDialog()` and `_promptSuperSyncEncryptionIfNeeded()` in `sync-wrapper.service.ts` will catch mismatches during the subsequent sync.
 
+## Enabling Encryption and Changing the Password
+
+Both replace all data on the server with this device's state. They therefore sync
+first (`SyncBeforeReplacingRemoteService`) and change nothing if that sync does not
+complete. This also covers a device that does not know that the account is encrypted:
+its sync opens the enter-password dialog.
+
+Changing the password skips that sync where it could not bring in what the server
+has: when an earlier change on this device was not uploaded yet, or when the user has
+confirmed the loss of ops that this device cannot decrypt (see below). In the first
+case, what other devices synced since that earlier attempt is lost. "Start over from
+this device" in the enter-password dialog replaces the server on purpose and never
+syncs first.
+
 ## Wrong Password Handling
 
 ```
@@ -406,10 +429,10 @@ an explicit confirmation naming those ops
 
 The decrypt-failure log entry records, per failing op, the envelope's
 `clientId`, `payloadLength`, a `saltFingerprint` (first 8 hex chars of
-SHA-256 of the 16-byte salt) and `saltDecryptedInRun`. One device session
-encrypts with one salt per password, so a failing op whose salt decrypted
+SHA-256 of the 16-byte salt) and `saltDecryptedInRun`. A device
+encrypts with one salt per password (one per app start before #12730), so a failing op whose salt decrypted
 elsewhere in the run had the same derived key and points at damaged data. An
-unseen salt only says another session wrote it: under a different password, or
+unseen salt only says another device or app start wrote it: under a different password, or
 under the same one and damaged since.
 
 ## Snapshot Encryption

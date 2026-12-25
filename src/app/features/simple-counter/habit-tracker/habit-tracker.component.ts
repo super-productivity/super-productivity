@@ -152,6 +152,7 @@ export class HabitTrackerComponent {
 
   private _longPressTimer?: number;
   private _isLongPress = false;
+  private _isEditDialogOpen = false;
   private _pendingLongPressAction?: { counter: SimpleCounter; date: string };
 
   onCellClick(counter: SimpleCounter, date: string, dow: number): void {
@@ -231,15 +232,23 @@ export class HabitTrackerComponent {
   }
 
   openEditDialog(counter: SimpleCounter, date: string): void {
+    // Android fires a context menu during a long press, so both would open it.
+    if (this._isEditDialogOpen) {
+      return;
+    }
+    this._isEditDialogOpen = true;
     const counterCopy = {
       ...counter,
       countOnDay: { ...counter.countOnDay },
     };
 
-    this._matDialog.open(DialogSimpleCounterEditComponent, {
-      data: { simpleCounter: counterCopy, selectedDate: date },
-      restoreFocus: true,
-    });
+    this._matDialog
+      .open(DialogSimpleCounterEditComponent, {
+        data: { simpleCounter: counterCopy, selectedDate: date },
+        restoreFocus: true,
+      })
+      .afterClosed()
+      .subscribe(() => (this._isEditDialogOpen = false));
   }
 
   isDayEnabled(counter: SimpleCounter, dow: number): boolean {

@@ -31,8 +31,8 @@ export class LocalDateStrPipe implements PipeTransform {
     }
 
     const d = dateStrToUtcDate(value);
-    // Use the configured locale if available, otherwise fall back to default
-    const locale = this._dateTimeFormatService.currentLocale();
+    // ISO 8601 users get month-first dates; everyone else the configured locale (#11348)
+    const locale = this._dateTimeFormatService.monthDayLocale();
     return formatMonthDay(d, locale);
   }
 }

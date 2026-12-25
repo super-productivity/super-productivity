@@ -100,7 +100,7 @@ describe('ExampleTasksService', () => {
       expect(action.isAddToBottom).toBe(true);
       expect(action.isExampleTask).toBe(true);
     }
-    expect(localStorage.getItem(LS.EXAMPLE_TASKS_CREATED)).toBe('true');
+    expect(localStorage.getItem(LS.EXAMPLE_TASKS_CREATED)).toBe('mock-id-0');
   });
 
   it('should NOT create example tasks when tasks already exist, but mark onboarding done', () => {

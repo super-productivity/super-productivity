@@ -161,6 +161,12 @@ export interface ServerConfig {
    * Should point to the reverse-proxied address users can access.
    */
   publicUrl: string;
+  /**
+   * Plainspace server running next to this one (self-host stack), advertised to
+   * the app at GET /api/server-info so "Collaborate on Plainspace" uses it
+   * instead of plainspace.org. `null` = none.
+   */
+  plainspaceUrl: string | null;
   cors: {
     enabled: boolean;
     allowedOrigins?: CorsOrigin[];
@@ -232,6 +238,7 @@ const DEFAULT_CONFIG: ServerConfig = {
   host: '0.0.0.0',
   dataDir: './data',
   publicUrl: 'http://localhost:1900',
+  plainspaceUrl: null,
   cors: {
     enabled: true,
     allowedOrigins: DEFAULT_CORS_ORIGINS,
@@ -239,6 +246,24 @@ const DEFAULT_CONFIG: ServerConfig = {
   trustProxy: SERVER_TRUST_PROXY,
   captureConnectorEnabled: false,
   captureOAuthClients: DEFAULT_CAPTURE_OAUTH_CLIENTS,
+};
+
+/**
+ * The app stores the advertised address as its Plainspace host and builds
+ * `{host}/api/...` and `{host}/{slug}` from it, so only a bare https origin
+ * works. Empty = not configured (compose passes `PLAINSPACE_URL=` then).
+ */
+const parsePlainspaceUrl = (raw: string | undefined): string | null => {
+  const trimmed = raw?.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return null;
+  }
+  if (!/^https:\/\/[^/?#\s]+$/i.test(trimmed)) {
+    throw new Error(
+      `PLAINSPACE_URL must be an https:// origin without a path (got '${trimmed}')`,
+    );
+  }
+  return trimmed;
 };
 
 /**
@@ -309,6 +334,8 @@ export const loadConfigFromEnv = (
   if (process.env.NODE_ENV === 'production' && !config.publicUrl.startsWith('https://')) {
     throw new Error('PUBLIC_URL must use HTTPS in production');
   }
+
+  config.plainspaceUrl = parsePlainspaceUrl(process.env.PLAINSPACE_URL);
 
   if (process.env.CAPTURE_OAUTH_CLIENTS) {
     config.captureOAuthClients = CaptureOAuthClientsSchema.parse(

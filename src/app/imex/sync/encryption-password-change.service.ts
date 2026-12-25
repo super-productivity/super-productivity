@@ -7,6 +7,7 @@ import { SyncLog } from '../../core/log';
 import { clearSessionKeyCache } from '@sp/sync-core';
 import { CleanSlateService } from '../../op-log/clean-slate/clean-slate.service';
 import { OperationLogUploadService } from '../../op-log/sync/operation-log-upload.service';
+import { SyncBeforeReplacingRemoteService } from './sync-before-replacing-remote.service';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { isFullStateOpType } from '../../op-log/core/operation.types';
@@ -32,16 +33,18 @@ export class EncryptionPasswordChangeService {
   private _opLogStore = inject(OperationLogStoreService);
   private _wrappedProvider = inject(WrappedProviderService);
   private _downloadService = inject(OperationLogDownloadService);
+  private _syncBeforeReplacingRemote = inject(SyncBeforeReplacingRemoteService);
 
   /**
    * Changes the encryption password using the clean slate approach.
    *
    * Clean slate flow:
-   * 1. Wait for any ongoing sync to complete and block new syncs
-   * 2. Check for unsynced operations (inside lock to prevent race conditions)
-   * 3. Create local clean slate (new client ID, fresh SYNC_IMPORT operation)
-   * 4. Update config with new encryption password
-   * 5. Upload with isCleanSlate=true flag (server deletes all data first)
+   * 1. Sync, so that the upload below includes what other devices synced
+   * 2. Wait for any ongoing sync to complete and block new syncs
+   * 3. Check for unsynced operations (inside lock to prevent race conditions)
+   * 4. Create local clean slate (new client ID, fresh SYNC_IMPORT operation)
+   * 5. Update config with new encryption password
+   * 6. Upload with isCleanSlate=true flag (server deletes all data first)
    *
    * This approach is simpler and more robust than the old approach because:
    * - Server deletion and upload happen atomically in one transaction
@@ -50,11 +53,12 @@ export class EncryptionPasswordChangeService {
    * - Sync is blocked during the entire operation to prevent race conditions
    *
    * @param newPassword - The new encryption password
+   * @param options.skipSync - Only for replacing the server's data on purpose
    * @throws Error if sync provider is not SuperSync or not ready
    */
   async changePassword(
     newPassword: string,
-    options?: { allowUnsyncedOps?: boolean },
+    options?: { allowUnsyncedOps?: boolean; skipSync?: boolean },
   ): Promise<void> {
     SyncLog.normal('EncryptionPasswordChangeService: Starting password change...');
 
@@ -66,6 +70,10 @@ export class EncryptionPasswordChangeService {
 
     if (!isOperationSyncCapable(syncProvider)) {
       throw new Error('Sync provider does not support operation sync');
+    }
+
+    if (!options?.skipSync && !(await this._isServerUnreadable())) {
+      await this._syncBeforeReplacingRemote.syncOrThrow();
     }
 
     // Run the entire password change with sync blocked to prevent race conditions.
@@ -185,5 +193,19 @@ export class EncryptionPasswordChangeService {
         );
       }
     });
+  }
+
+  /**
+   * True if a sync could not bring in what the server has: either another device
+   * changed the password, and the user has agreed to lose the ops that need it, or
+   * an earlier change on this device was not uploaded yet. What other devices synced
+   * since that attempt is lost then.
+   */
+  private async _isServerUnreadable(): Promise<boolean> {
+    if (this._downloadService.getUndecryptableRemoteOps()) {
+      return true;
+    }
+    const unsyncedOps = await this._opLogStore.getUnsynced();
+    return unsyncedOps.some(({ op }) => op.syncImportReason === 'PASSWORD_CHANGED');
   }
 }
