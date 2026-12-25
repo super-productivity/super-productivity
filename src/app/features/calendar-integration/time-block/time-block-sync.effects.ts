@@ -18,6 +18,7 @@ import {
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { TaskService } from '../../tasks/task.service';
 import { Task } from '../../tasks/task.model';
+import { addSubTask } from '../../tasks/store/task.actions';
 import { isCompletedTask } from '../../tasks/util/is-wont-do-task';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
@@ -111,8 +112,9 @@ export class TimeBlockSyncEffects {
   private readonly _taskWriteQueues = new Map<string, TimeBlockTaskQueue>();
 
   /**
-   * When a task is scheduled, rescheduled, or a synced field (title,
-   * timeEstimate, isDone) changes, create/update its time-block event.
+   * When a task or subtask is added with a due time, scheduled, rescheduled,
+   * or a synced field (title, timeEstimate, isDone) changes, create/update its
+   * time-block event.
    *
    * A single user edit dispatches several of these actions in quick
    * succession (e.g. applyShortSyntax + updateTask). They are coalesced per
@@ -134,6 +136,7 @@ export class TimeBlockSyncEffects {
           PlannerActions.transferTask,
           TaskSharedActions.planTasksForToday,
           TaskSharedActions.addTask,
+          addSubTask,
         ),
         mergeMap((action): TimeBlockQueueRequest[] => {
           // Only the user's own actions write to the calendar. Add to Today and
@@ -150,14 +153,21 @@ export class TimeBlockSyncEffects {
           }
           if (action.type === TaskSharedActions.addTask.type) {
             const a = action as ReturnType<typeof TaskSharedActions.addTask>;
-            // A new task with a time gets no block on add (unchanged); one created
-            // on a day (e.g. in Today) gets its all-day block. Repeat instances
-            // (repeatCfgId) and tasks created from an issue or a calendar import
-            // (issueId) are created automatically, so they get none.
+            if (a.task.dueWithTime) {
+              return [{ taskId: a.task.id, operation: 'upsert' }];
+            }
+            // A task created on a day (e.g. in Today) gets its all-day block.
+            // Repeat instances (repeatCfgId) and tasks created from an issue or
+            // a calendar import (issueId) are created automatically, so they
+            // get none.
             const isAutoCreated = !!a.task.repeatCfgId || !!a.task.issueId;
-            return a.task.dueDay && !a.task.dueWithTime && !isAutoCreated
+            return a.task.dueDay && !isAutoCreated
               ? [{ taskId: a.task.id, operation: 'resync' }]
               : [];
+          }
+          if (action.type === addSubTask.type) {
+            const a = action as ReturnType<typeof addSubTask>;
+            return a.task.dueWithTime ? [{ taskId: a.task.id, operation: 'upsert' }] : [];
           }
           const request = this._toQueueRequest(action);
           return request ? [request] : [];
