@@ -238,7 +238,7 @@ describe('HabitTrackerComponent', () => {
       expect(cells[cells.length - 1].classList).toContain('level-4');
     });
 
-    it('marks missed countdown goals and shows the live goal status on inspection', () => {
+    it('distinguishes missed countdown goals from rest days and updates goal details', () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('en', {
         HEATMAP: {
@@ -269,16 +269,13 @@ describe('HabitTrackerComponent', () => {
       const unscheduled = cells[cells.length - 2];
       const today = cells[cells.length - 1];
 
-      expect(beforeStart.classList).not.toContain('goal-missed');
-      expect(reached.classList).not.toContain('goal-missed');
+      expect(beforeStart.getAttribute('aria-label')).not.toContain(' / ');
       expect(reached.getAttribute('aria-label')).toContain('5 / 4 · Goal reached');
-      expect(missed.classList).toContain('goal-missed');
+      expect(missed.classList).toContain('level-0');
       expect(missed.getAttribute('aria-label')).toContain('0 / 4 · Goal not reached');
-      expect(partial.classList).toContain('goal-missed');
       expect(partial.getAttribute('aria-label')).toContain('2 / 4 · Goal not reached');
-      expect(unscheduled.classList).not.toContain('goal-missed');
+      expect(unscheduled.classList).toContain('unscheduled');
       expect(unscheduled.getAttribute('aria-label')).toContain('1 · Not scheduled');
-      expect(today.classList).not.toContain('goal-missed');
       expect(today.getAttribute('aria-label')).toContain('3 / 4 · In progress');
 
       today.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
@@ -297,7 +294,7 @@ describe('HabitTrackerComponent', () => {
       expect(today.getAttribute('aria-label')).toContain('4 / 4 · Goal reached');
     });
 
-    it('shows click counter and stopwatch goal status without corner dots', () => {
+    it('shows click counter and stopwatch goal status', () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('en', {
         HEATMAP: { GOAL_NOT_REACHED: 'Goal not reached' },
@@ -319,7 +316,6 @@ describe('HabitTrackerComponent', () => {
       fixture.componentRef.setInput('simpleCounters', [click, stopwatch]);
       fixture.detectChanges();
 
-      expect(host.querySelector('.goal-missed')).toBeNull();
       const heatmaps = host.querySelectorAll('heatmap');
       const clickDays = heatmaps[0].querySelectorAll('.day');
       const stopwatchDays = heatmaps[1].querySelectorAll('.day');
@@ -364,14 +360,16 @@ describe('HabitTrackerComponent', () => {
     });
 
     it('marks an avoid countdown goal as missed as soon as the daily limit is reached', () => {
-      const host = show({
+      show({
         type: SimpleCounterType.RepeatedCountdownReminder,
         streakDirection: 'avoid',
         streakMinValue: 2,
         countOnDay: { ['2026-05-18']: 2 },
       });
-      const today = host.querySelector<HTMLElement>('.day[tabindex="0"]')!;
-      expect(today.classList).toContain('goal-missed');
+      const today = component.histories()[0].data.weeks.at(-1)?.days.at(-1);
+      expect(today).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'missed' } }),
+      );
     });
 
     it('scales plain counters to the visible maximum and ignores stale goals', () => {
@@ -381,7 +379,6 @@ describe('HabitTrackerComponent', () => {
       });
       const days = component.histories()[0].data.weeks.flatMap((week) => week.days);
       expect(days.slice(-2).map((day) => day?.level)).toEqual([2, 4]);
-      expect(host.querySelector('.goal-missed')).toBeNull();
       expect(
         host.querySelector('.day[tabindex="0"]')?.getAttribute('aria-label'),
       ).not.toContain(' / ');

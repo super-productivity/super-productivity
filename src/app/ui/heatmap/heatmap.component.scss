@@ -178,22 +178,6 @@
 
   @include palette.levels;
 
-  &.goal-missed {
-    position: relative;
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset-block-start: var(--s-quarter);
-      inset-inline-end: var(--s-quarter);
-      width: var(--s-half);
-      height: var(--s-half);
-      border-radius: 50%;
-      background: var(--text-color-most-intense);
-      box-shadow: 0 0 0 1px var(--bg);
-    }
-  }
-
   &:not(.empty):hover {
     transform: scale(1.3);
     outline: 1px solid var(--heatmap-hover-outline);

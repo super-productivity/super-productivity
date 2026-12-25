@@ -76,7 +76,6 @@ export class HeatmapComponent {
   readonly weeklyLabels = input(false);
   readonly label = input<string>('');
   readonly showLegend = input<boolean>(true);
-  readonly showMissedGoalMarkers = input(false);
   readonly scrollToEnd = input<boolean>(false);
   /** `dateStr` of the day to bring into view, where the data has it. */
   readonly scrollToDay = input<string>();
@@ -225,9 +224,7 @@ export class HeatmapComponent {
       return 'day empty';
     }
     if ('unscheduled' in day && day.unscheduled) return 'day unscheduled';
-    const missed =
-      this.showMissedGoalMarkers() && 'goal' in day && day.goal?.status === 'missed';
-    return `day level-${day.level}${missed ? ' goal-missed' : ''}`;
+    return `day level-${day.level}`;
   }
 
   getDayTitle(day: HeatmapDay | null): string {
