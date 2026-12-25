@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Calendar (日历)",
+    "shortDescription": "Day, 3-day, week and month calendar workspace with completed-task retention, mobile gestures, and compact empty rest hours. Requires Super Productivity 20.3.2.",
+    "url": "https://github.com/BoyuanGIT/super-productivity-calendar-plugin",
+    "author": "BoyuanGIT",
+    "authorUrl": "https://github.com/BoyuanGIT",
+    "id": "personal-calendar-workspace",
+    "release": {
+      "version": "0.2.19",
+      "downloadUrl": "https://github.com/BoyuanGIT/super-productivity-calendar-plugin/releases/download/v0.2.19/calendar-workspace-0.2.19.zip",
+      "sha256": "9dcc819c4b270ac877c08fbc89159777cc4098cfbf306885e68fdb30dc774565"
+    }
   }
 ]
