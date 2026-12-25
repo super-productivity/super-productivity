@@ -52,6 +52,15 @@ export interface LwwConflictResolutionPlanningOptions<
    */
   isDeleteWinsAction?: (op: TOperation) => boolean;
   toEntityKey?: (entityType: string, entityId: string) => string;
+  /**
+   * Each side's ops that change the conflict's entity but declare another one,
+   * so they never conflict with it. Only the duplicate-create rule reads them,
+   * to tell which side edited its copy (`editedSideOfDuplicateCreate`).
+   */
+  getUndeclaredEdits?: (conflict: EntityConflictLike<TOperation>) => {
+    localOps: readonly TOperation[];
+    remoteOps: readonly TOperation[];
+  };
 }
 
 export interface LocalDeleteRemoteUpdateConversionOptions<
@@ -411,7 +420,8 @@ const winningClientId = (
  * this rule does not decide (not both created, or neither or both edited);
  * timestamp LWW decides then. Symmetric, so both devices pick the same side.
  * `localOps`/`remoteOps` hold all of a side's conflicting ops for the entity,
- * across conflicts (commuting ops applied outside conflicts are absent). A delete
+ * across conflicts (commuting ops applied outside conflicts are absent), and its
+ * undeclared edits (`getUndeclaredEdits`, #12926). A delete
  * counts as an edit, so a deleted instance does not come back as a blank copy.
  * Archive and delete-wins are decided before this rule; they are edits too, so
  * both rules always agree on the side.
@@ -612,9 +622,16 @@ export const planLwwConflictResolutions = <
       };
     }
 
+    const undeclaredEdits = options.getUndeclaredEdits?.(conflict);
     const duplicateCreateWinner = editedSideOfDuplicateCreate(
-      [...(localOpsByEntity.get(entityKey)?.values() ?? [])],
-      [...(remoteOpsByEntity.get(entityKey)?.values() ?? [])],
+      [
+        ...(localOpsByEntity.get(entityKey)?.values() ?? []),
+        ...(undeclaredEdits?.localOps ?? []),
+      ],
+      [
+        ...(remoteOpsByEntity.get(entityKey)?.values() ?? []),
+        ...(undeclaredEdits?.remoteOps ?? []),
+      ],
     );
     if (duplicateCreateWinner === 'remote') {
       return { conflict, winner: 'remote', reason: 'remote-duplicate-create' };

@@ -394,6 +394,59 @@ describe('planLwwConflictResolutions', () => {
       expect([plan.winner, plan.reason]).toEqual(['local', 'local-duplicate-create']);
     });
 
+    describe('with an edit that declares another entity (#12926)', () => {
+      const plan = (timestamp: number, clientId: string): Operation =>
+        createOp({
+          id: `${clientId}-plan`,
+          entityType: 'PLANNER',
+          opType: OpType.Update,
+          timestamp,
+          clientId,
+        });
+      const winnerOf = (
+        localOps: Operation[],
+        remoteOps: Operation[],
+        undeclared: { localOps?: Operation[]; remoteOps?: Operation[] },
+      ): string => {
+        const [{ reason }] = planLwwConflictResolutions(
+          [createConflict(localOps, remoteOps)],
+          {
+            isArchiveAction,
+            getUndeclaredEdits: () => ({ localOps: [], remoteOps: [], ...undeclared }),
+          },
+        );
+        return reason;
+      };
+      const a = create('a-create', 1_000, 'A');
+      const b = create('b-create', 9_000, 'B');
+
+      it('lets the planned copy beat a newer untouched one, on both devices', () => {
+        expect(winnerOf([b], [a], { remoteOps: [plan(2_000, 'A')] })).toBe(
+          'remote-duplicate-create',
+        );
+        expect(winnerOf([a], [b], { localOps: [plan(2_000, 'A')] })).toBe(
+          'local-duplicate-create',
+        );
+      });
+
+      it('leaves it to the timestamps when the other side edited its copy too', () => {
+        // An older plan must not beat a newer appointment (#12634, case 2).
+        const appointment = update('b-time', 9_500, 'B');
+
+        expect(winnerOf([b, appointment], [a], { remoteOps: [plan(2_000, 'A')] })).toBe(
+          'local-timestamp',
+        );
+      });
+
+      it('is ignored when only one side created the entity', () => {
+        const rename = update('b-rename', 9_000, 'B');
+
+        expect(winnerOf([rename], [a], { remoteOps: [plan(2_000, 'A')] })).toBe(
+          'local-timestamp',
+        );
+      });
+    });
+
     describe('with the same automatic follow-up on both sides', () => {
       // A repeat with a start time is created as addTask + scheduleTaskWithTime;
       // both devices derive the same schedule from the series.

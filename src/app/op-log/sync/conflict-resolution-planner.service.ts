@@ -21,6 +21,7 @@ import { OpLog } from '../../core/log';
 import { toEntityKey } from '../util/entity-key.util';
 import { getOpEntityIds, isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
+import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { UnsupportedMultiEntityConflictError } from '../core/errors/sync-errors';
 import { foldSyncTimeSpentDeltas, isSyncTimeSpentOp } from './fold-sync-time-spent.util';
 import type { Task } from '../../features/tasks/task.model';
@@ -59,6 +60,7 @@ export class ConflictResolutionPlannerService {
   private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private localWinOps = inject(ConflictLocalWinOpsService);
   private entityState = inject(ConflictEntityStateService);
+  private opLogStore = inject(OperationLogStoreService);
 
   /**
    * Plans each conflict by LWW, retaining ordinary field merges and local winners.
@@ -71,7 +73,13 @@ export class ConflictResolutionPlannerService {
     const resolutions: LWWResolution[] = [];
     const mergedResolutions: MergedResolution[] = [];
 
-    const plans = planLwwConflictResolutions(conflicts, LWW_PLANNING_OPTIONS);
+    const plans = planLwwConflictResolutions(conflicts, {
+      ...LWW_PLANNING_OPTIONS,
+      getUndeclaredEdits: await this._plannerOpsOfDuplicateCreates(
+        conflicts,
+        nonConflictingOps,
+      ),
+    });
     this._assertMultiEntityPlansAreSafe(plans);
     await this._forceLocalWinForUnwritableRoundTimeTargets(plans);
 
@@ -228,6 +236,49 @@ export class ConflictResolutionPlannerService {
       mergedResolutions,
       localMultiReconciliationOps,
     };
+  }
+
+  /**
+   * #12926: planning a task for a day declares `PLANNER`, so it is in no conflict
+   * of the task. When two devices added the same repeat instance, the plan still
+   * tells which of them edited its copy. Only that rule reads these ops: compared
+   * by time, an older plan would beat a newer appointment (#12634, case 2).
+   */
+  private async _plannerOpsOfDuplicateCreates(
+    conflicts: EntityConflict[],
+    nonConflictingOps: Operation[],
+  ): Promise<
+    | ((conflict: { entityType: string; entityId: string }) => {
+        localOps: Operation[];
+        remoteOps: Operation[];
+      })
+    | undefined
+  > {
+    const isTaskCreate = ({ entityType, opType }: Operation): boolean =>
+      entityType === 'TASK' && opType === OpType.Create;
+    if (
+      !conflicts.some(
+        ({ localOps, remoteOps }) =>
+          localOps.some(isTaskCreate) && remoteOps.some(isTaskCreate),
+      )
+    ) {
+      return undefined;
+    }
+    const pending = await this.opLogStore.getUnsyncedByEntity();
+    // When both devices planned their copy, the remote plan is in a conflict too.
+    const remotePlannerOps = [
+      ...nonConflictingOps,
+      ...conflicts.flatMap(({ remoteOps }) => remoteOps),
+    ].filter(({ entityType }) => entityType === 'PLANNER');
+    return ({ entityType, entityId }) =>
+      entityType === 'TASK'
+        ? {
+            localOps: pending.get(toEntityKey('PLANNER', entityId)) ?? [],
+            remoteOps: remotePlannerOps.filter((op) =>
+              getOpEntityIds(op).includes(entityId),
+            ),
+          }
+        : { localOps: [], remoteOps: [] };
   }
 
   /**
