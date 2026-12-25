@@ -715,7 +715,15 @@ export class FocusModeEffects {
       ),
       switchMap(([action, mode, config, currentTaskId, entities]) => {
         const strategy = this.strategyFactory.getStrategy(mode);
-        const actionsToDispatch: any[] = [];
+        // Bug #12515 fix: Only resume task tracking when skipping a break also
+        // auto-starts the next focus session. In modes like Flowtime where
+        // shouldAutoStartNextSession is false, skipping returns to idle
+        // Preparation and must not silently restart the task timer.
+        if (!strategy.shouldAutoStartNextSession) {
+          return EMPTY;
+        }
+
+        const actionsToDispatch: Action[] = [];
 
         // Resume task tracking if we paused it during break
         // Bug #6726 fix: Don't override if user is already tracking a different task
@@ -726,17 +734,15 @@ export class FocusModeEffects {
           actionsToDispatch.push(setCurrentTask({ id: pausedTask.id }));
         }
 
-        // Auto-start next session if configured
-        if (strategy.shouldAutoStartNextSession) {
-          const duration = strategy.initialSessionDuration;
-          actionsToDispatch.push(
-            actions.startFocusSession({
-              duration,
-            }),
-          );
-        }
+        // Auto-start next session
+        const duration = strategy.initialSessionDuration;
+        actionsToDispatch.push(
+          actions.startFocusSession({
+            duration,
+          }),
+        );
 
-        return actionsToDispatch.length > 0 ? of(...actionsToDispatch) : EMPTY;
+        return of(...actionsToDispatch);
       }),
     ),
   );
