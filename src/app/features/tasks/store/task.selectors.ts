@@ -9,6 +9,7 @@ import {
   TaskWithSubTasks,
 } from '../task.model';
 import { taskAdapter } from './task.adapter';
+import { selectIsOverdueByDeadlineOnly } from '../../config/store/global-config.reducer';
 import { devError } from '../../../util/dev-error';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
 import { isDBDateStr } from '../../../util/get-db-date-str';
@@ -26,9 +27,11 @@ import { getEndOfTodayTime, isInLaterTodayWindow } from '../util/later-today-win
 import { getNestTarget } from '../../../util/nested-task';
 import {
   getLogicalTodayStartMs,
+  isTaskDeadlineMissed,
   isTaskDeadlineMissedUnplanned,
   isTaskOverdueByThreshold,
 } from '../util/is-task-overdue';
+export { getLogicalTodayStartMs, isTaskDeadlineMissed, isTaskOverdueByThreshold };
 
 export const isCalendarIssueTask = (task: Task | undefined): task is Task =>
   !!task &&
@@ -427,19 +430,27 @@ export const selectAllTasksWithSubTasks = createSelector(
   _allTasksWithSubTasksMapper,
 );
 
-// selectOverdueTasks (rebased): decision reads only dueDay/dueWithTime from the
-// snapshot; public re-maps ids to live Task refs. Shares the overdue comparison
-// with the isTaskOverdue util via isTaskOverdueByThreshold so the two definitions
-// cannot drift; the threshold is computed once per recompute.
+// selectOverdueTasks (rebased): the decision reads scheduling fields from the
+// snapshot; public re-maps ids to live Task refs. In deadline-only mode, only a
+// missed deadline makes a task overdue, regardless of its planned date.
 export const selectOverdueTaskIds = createSelector(
   selectTaskSchedulingSnapshot,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
-  (snapshot, todayStr, startOfNextDayDiffMs): string[] => {
+  selectIsOverdueByDeadlineOnly,
+  (
+    snapshot,
+    todayStr,
+    startOfNextDayDiffMs,
+    isOverdueByDeadlineOnly = false,
+  ): string[] => {
     const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
     const ids: string[] = [];
     for (const snap of snapshot) {
-      if (isTaskOverdueByThreshold(snap, todayStr, todayStartMs)) {
+      const isOverdue = isOverdueByDeadlineOnly
+        ? isTaskDeadlineMissed(snap, todayStr, todayStartMs)
+        : isTaskOverdueByThreshold(snap, todayStr, todayStartMs);
+      if (isOverdue) {
         ids.push(snap.id);
       }
     }
@@ -526,20 +537,28 @@ export const selectOverdueTasksOnToday = createSelector(
 );
 
 // Today's overdue panel: plan-date overdue tasks plus unplanned tasks whose
-// deadline passed (#9589) — those have no dueDay, so nothing else surfaces them
-// in Today. Derived only; nothing is written, so a pile of old deadlines stays
-// in the collapsible panel instead of being moved into Today.
+// deadline passed (#9589). In deadline-only mode, missed deadlines are the only
+// overdue criterion; earlier plans without one move to Today. Derived only.
 const selectOverdueTaskIdsForToday = createSelector(
   selectTaskSchedulingSnapshot,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
-  (snapshot, todayStr, startOfNextDayDiffMs): string[] => {
+  selectIsOverdueByDeadlineOnly,
+  (
+    snapshot,
+    todayStr,
+    startOfNextDayDiffMs,
+    isOverdueByDeadlineOnly = false,
+  ): string[] => {
     const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
     const ids: string[] = [];
     // built lazily: only needed for missed-deadline subtasks, which are rare
     let byId: Map<string, SchedulingSnapshot> | undefined;
     for (const snap of snapshot) {
-      if (isTaskOverdueByThreshold(snap, todayStr, todayStartMs)) {
+      const isOverdue = isOverdueByDeadlineOnly
+        ? !snap.isDone && isTaskDeadlineMissed(snap, todayStr, todayStartMs)
+        : isTaskOverdueByThreshold(snap, todayStr, todayStartMs);
+      if (isOverdue) {
         ids.push(snap.id);
         continue;
       }
@@ -608,8 +627,8 @@ const selectOverdueStructure = createSelector(
   },
 );
 
-// Note: With the virtual TODAY_TAG architecture, overdue tasks (dueDay < today)
-// can never be on today's list (dueDay === today), so we don't filter by TODAY_TAG.taskIds.
+// No filtering by TODAY_TAG.taskIds: membership is derived from dates and the
+// overdue setting, while taskIds stores only ordering.
 const _overdueWithSubTasksMapper = createStableWithSubTasksMapper();
 export const selectOverdueTasksWithSubTasks = createSelector(
   selectOverdueStructure,

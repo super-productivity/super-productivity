@@ -55,7 +55,11 @@ Removing a task from Today clears its date and leaves the task in its project.
 | Planner  | The coming days, each with its planned tasks       | Which day do I do it?       | On          |
 | Schedule | A time grid by day, week, or month                 | At what time does it fit?   | Off         |
 
-A task planned for an earlier day and not done moves to **From previous days**, below the main list in Today.[^overdue]
+By default, an unfinished task planned for an earlier day moves to **From previous days**, below the main list in Today.[^overdue]
+With **Only mark tasks overdue if their deadline has passed** enabled under **Settings → Tasks**, unfinished earlier-day plans without a missed deadline stay in Today, including time-specific plans.[^deadline-only-overdue]
+The setting is off by default.[^overdue-setting]
+Only a missed deadline makes a task overdue. The setting changes list membership and overdue indicators, but never planned dates.[^deadline-only-overdue]
+Repeating tasks still follow their own **If you fall behind** setting.[^repeat-fallbehind]
 [Today, Planner and Schedule compared](https://super-productivity.com/docs/explanation/planner-view/#today-planner-and-schedule-compared) describes the three views side by side.
 
 ## A task has a planned date and can have a deadline
@@ -177,9 +181,15 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 
 [^inbox-protected]: `src/app/core-ui/work-context-menu/work-context-menu.component.html:L114-L153` — no delete or archive entry for the Inbox.
 
-[^today]: `src/app/features/work-context/store/work-context.selectors.ts:L42-L81` — Today membership comes from the planned date.
+[^today]: `src/app/features/work-context/store/work-context.selectors.ts:L45-L132` — Today membership comes from planned dates and the overdue setting.
 
-[^overdue]: `src/app/features/tasks/util/is-task-overdue.ts:L31-L43` — when a planned task counts as overdue.
+[^overdue]: `src/app/features/tasks/store/task.selectors.ts:L433-L637` — selectors derive overdue lists, including Today’s previous-day list.
+
+[^deadline-only-overdue]: `src/app/features/work-context/store/work-context.selectors.ts:L45-L139` derives Today membership without changing planned dates.
+
+[^overdue-setting]: `src/app/features/config/form-cfgs/tasks-settings-form.const.ts:L22-L28` and `src/app/features/config/default-global-config.const.ts:L44-L54` — the setting and its default.
+
+[^repeat-fallbehind]: `src/app/features/task-repeat-cfg/dialog-edit-task-repeat-cfg/fall-behind-choice.ts:L8-L35` — each repeat's "If you fall behind" choice.
 
 [^task-dates]: `src/app/features/tasks/task.model.ts:L117-L172` — the planned and deadline fields and their exclusions.
 

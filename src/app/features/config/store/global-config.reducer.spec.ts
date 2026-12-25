@@ -106,6 +106,7 @@ describe('GlobalConfigReducer', () => {
       expect(result.tasks.isAutoAddWorkedOnToToday).toBe(
         DEFAULT_GLOBAL_CONFIG.tasks.isAutoAddWorkedOnToToday,
       );
+      expect(result.tasks.isOverdueByDeadlineOnly).toBe(false);
       expect(result.tasks.isTrayShowCurrent).toBe(
         DEFAULT_GLOBAL_CONFIG.tasks.isTrayShowCurrent,
       );

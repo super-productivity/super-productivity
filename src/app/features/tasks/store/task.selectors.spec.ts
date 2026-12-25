@@ -14,6 +14,7 @@ import {
 } from '../../project/store/project.selectors';
 import { TAG_FEATURE_NAME } from '../../tag/store/tag.reducer';
 import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
+import { CONFIG_FEATURE_NAME } from '../../config/store/global-config.reducer';
 import {
   selectStartOfNextDayDiffMs,
   selectTodayStr,
@@ -466,6 +467,103 @@ describe('Task Selectors', () => {
       const result = fromSelectors.selectUndoneOverdue(mockState);
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('task6');
+    });
+
+    it('uses a missed deadline alone to determine overdue status in deadline-only mode', () => {
+      const result = fromSelectors.selectOverdueTaskIds.projector(
+        [
+          {
+            id: 'pastPlan',
+            isDone: false,
+            dueDay: yesterday,
+            dueWithTime: null,
+            deadlineDay: null,
+            deadlineWithTime: null,
+            parentId: null,
+            nestedUnderId: null,
+            subTaskIds: [],
+            tagIds: [],
+          },
+          {
+            id: 'missedDeadline',
+            isDone: false,
+            dueDay: yesterday,
+            dueWithTime: null,
+            deadlineDay: yesterday,
+            deadlineWithTime: null,
+            parentId: null,
+            nestedUnderId: null,
+            subTaskIds: [],
+            tagIds: [],
+          },
+          {
+            id: 'plannedTodayWithMissedDeadline',
+            isDone: false,
+            dueDay: today,
+            dueWithTime: null,
+            deadlineDay: yesterday,
+            deadlineWithTime: null,
+            parentId: null,
+            nestedUnderId: null,
+            subTaskIds: [],
+            tagIds: [],
+          },
+        ],
+        today,
+        0,
+        true,
+      );
+
+      expect(result).toEqual(['missedDeadline', 'plannedTodayWithMissedDeadline']);
+    });
+
+    it('keeps missed-deadline tasks and excludes unmissed past plans from Today overdue when enabled', () => {
+      const missedDeadlinePlanned: Task = {
+        ...mockTasks.task6,
+        id: 'missedDeadlinePlanned',
+        deadlineDay: yesterday,
+      };
+      const missedDeadlineUnplanned: Task = {
+        ...mockTasks.task9,
+        id: 'missedDeadlineUnplanned',
+        deadlineDay: yesterday,
+      };
+      const missedDeadlinePlannedForTomorrow: Task = {
+        ...mockTasks.task4,
+        id: 'missedDeadlinePlannedForTomorrow',
+        deadlineDay: yesterday,
+      };
+      const stateWithDeadlineOnlyOverdue = {
+        ...mockState,
+        [CONFIG_FEATURE_NAME]: {
+          tasks: { isOverdueByDeadlineOnly: true },
+        },
+        [TASK_FEATURE_NAME]: {
+          ...mockTaskState,
+          ids: [
+            ...mockTaskState.ids,
+            missedDeadlinePlanned.id,
+            missedDeadlineUnplanned.id,
+            missedDeadlinePlannedForTomorrow.id,
+          ],
+          entities: {
+            ...mockTaskState.entities,
+            [missedDeadlinePlanned.id]: missedDeadlinePlanned,
+            [missedDeadlineUnplanned.id]: missedDeadlineUnplanned,
+            [missedDeadlinePlannedForTomorrow.id]: missedDeadlinePlannedForTomorrow,
+          },
+        },
+      };
+
+      const result = fromSelectors.selectOverdueTasksWithSubTasks(
+        stateWithDeadlineOnlyOverdue,
+      );
+
+      expect(result.map((task) => task.id).sort()).toEqual([
+        'missedDeadlinePlanned',
+        'missedDeadlinePlannedForTomorrow',
+        'missedDeadlineUnplanned',
+      ]);
     });
 
     it('selectOverdueTasksWithSubTasks should include overdue tasks regardless of TODAY_TAG.taskIds', () => {

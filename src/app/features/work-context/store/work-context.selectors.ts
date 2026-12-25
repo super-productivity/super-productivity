@@ -11,12 +11,16 @@ import {
   selectTaskEntities,
   selectTaskFeatureState,
   selectTaskSchedulingSnapshotRecord,
+  getLogicalTodayStartMs,
+  isTaskDeadlineMissed,
+  isTaskOverdueByThreshold,
 } from '../../tasks/store/task.selectors';
 import { Task, TaskWithDueTime, TaskWithSubTasks } from '../../tasks/task.model';
 import { devError } from '../../../util/dev-error';
 import { selectProjectFeatureState } from '../../project/store/project.selectors';
 import { selectNoteTodayOrder } from '../../note/store/note.reducer';
 import { TODAY_TAG } from '../../tag/tag.const';
+import { selectIsOverdueByDeadlineOnly } from '../../config/store/global-config.reducer';
 import { Log } from '../../../core/log';
 import { isTodayWithOffset } from '../../../util/is-today.util';
 import { getNestTarget } from '../../../util/nested-task';
@@ -29,13 +33,12 @@ import {
 export const WORK_CONTEXT_FEATURE_NAME = 'workContext';
 
 /**
- * Computes ordered task IDs for TODAY_TAG using dueDay for membership.
+ * Computes ordered task IDs for TODAY_TAG from the planned date.
  *
- * TODAY_TAG is a "virtual tag" - membership is determined by task.dueDay === today,
- * NOT by task.tagIds. TODAY_TAG.taskIds only stores the ordering.
- *
- * Fallback: Tasks with dueWithTime for today (but no/stale dueDay) are also included.
- * This handles edge cases like imported tasks with scheduled times.
+ * TODAY_TAG is a "virtual tag" - membership is determined by planned dates,
+ * NOT by task.tagIds. In deadline-only mode, unfinished past plans without a
+ * missed deadline are also included. TODAY_TAG.taskIds only stores ordering.
+ * Tasks with dueWithTime for today are included even if dueDay is stale.
  *
  * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
@@ -45,16 +48,23 @@ export const computeOrderedTaskIdsForToday = (
     string,
     | {
         id: string;
+        isDone?: boolean;
         dueDay?: string | null;
         dueWithTime?: number | null;
+        deadlineDay?: string | null;
+        deadlineWithTime?: number | null;
         parentId?: string | null;
       }
     | undefined
   >,
   todayStr: string,
   startOfNextDayDiffMs: number = 0,
+  isOverdueByDeadlineOnly: boolean = false,
 ): string[] => {
   const storedOrder = todayTag?.taskIds || [];
+  const todayStartMs = isOverdueByDeadlineOnly
+    ? getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs)
+    : 0;
 
   // IMPORTANT: Implements dueDay/dueWithTime mutual exclusivity pattern
   // - Check dueWithTime FIRST (it takes priority over dueDay)
@@ -66,15 +76,23 @@ export const computeOrderedTaskIdsForToday = (
   for (const taskId of Object.keys(taskEntities)) {
     const task = taskEntities[taskId];
     if (task) {
+      const isPlannedToday = task.dueWithTime
+        ? isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)
+        : task.dueDay === todayStr;
+      const isDeadlineMissed =
+        isOverdueByDeadlineOnly && isTaskDeadlineMissed(task, todayStr, todayStartMs);
+      const isUnfinishedPastPlanWithoutMissedDeadline =
+        isOverdueByDeadlineOnly &&
+        !task.isDone &&
+        isTaskOverdueByThreshold(task, todayStr, todayStartMs) &&
+        !isDeadlineMissed;
+      const isPlannedTodayWithoutMissedDeadline =
+        isPlannedToday && (!isOverdueByDeadlineOnly || task.isDone || !isDeadlineMissed);
       // Check dueWithTime first (takes priority - mutual exclusivity)
-      if (task.dueWithTime) {
-        if (isTodayWithOffset(task.dueWithTime, todayStr, startOfNextDayDiffMs)) {
-          tasksForToday.push(taskId);
-        }
-        // If dueWithTime is set but not for today, skip (don't check dueDay)
-      }
-      // Fallback: check dueDay only if dueWithTime is not set
-      else if (task.dueDay === todayStr) {
+      if (
+        isPlannedTodayWithoutMissedDeadline ||
+        isUnfinishedPastPlanWithoutMissedDeadline
+      ) {
         tasksForToday.push(taskId);
       }
     }
@@ -144,7 +162,7 @@ export const selectActiveContextTypeAndId = createSelector(
 
 // Fed by the scheduling snapshot (as a Record) instead of the active-project
 // task entities: membership and order read only id/tagIds/dueDay/dueWithTime/
-// parentId, so a `timeSpent`-only tick skips this selector entirely.
+// deadline fields/isDone/parentId, so a `timeSpent`-only tick skips this selector.
 export const selectActiveWorkContext = createSelector(
   selectActiveContextTypeAndId,
   selectProjectFeatureState,
@@ -153,6 +171,7 @@ export const selectActiveWorkContext = createSelector(
   selectNoteTodayOrder,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
+  selectIsOverdueByDeadlineOnly,
   (
     { activeId, activeType },
     projectState,
@@ -163,8 +182,11 @@ export const selectActiveWorkContext = createSelector(
       | {
           id: string;
           tagIds: string[];
+          isDone?: boolean;
           dueDay?: string | null;
           dueWithTime?: number | null;
+          deadlineDay?: string | null;
+          deadlineWithTime?: number | null;
           parentId?: string | null;
         }
       | undefined
@@ -172,11 +194,12 @@ export const selectActiveWorkContext = createSelector(
     todayOrder,
     todayStr,
     startOfNextDayDiffMs,
+    isOverdueByDeadlineOnly = false,
   ): WorkContext => {
     if (activeType === WorkContextType.TAG) {
       const tag = selectTagById.projector(tagState, { id: activeId });
 
-      // TODAY_TAG uses dueDay for membership (virtual tag pattern)
+      // TODAY_TAG uses planned dates (and the optional deadline-only setting)
       // Regular tags use task.tagIds for membership (board-style pattern)
       const orderedTaskIds =
         activeId === TODAY_TAG.id
@@ -185,6 +208,7 @@ export const selectActiveWorkContext = createSelector(
               activeTaskEntities,
               todayStr,
               startOfNextDayDiffMs,
+              isOverdueByDeadlineOnly,
             )
           : computeOrderedTaskIdsForTag(activeId, tag, activeTaskEntities);
 
@@ -212,6 +236,7 @@ export const selectActiveWorkContext = createSelector(
           activeTaskEntities,
           todayStr,
           startOfNextDayDiffMs,
+          isOverdueByDeadlineOnly,
         );
         return {
           ...tag,
@@ -353,28 +378,36 @@ export const selectUndoneBacklogTaskIdsForActiveContext = createSelector(
 /**
  * Selects ordered task IDs for the TODAY work context.
  *
- * TODAY_TAG is a "virtual tag" - membership is determined by task.dueDay,
- * NOT by task.tagIds (TODAY_TAG should NEVER be in task.tagIds).
+ * TODAY_TAG is a "virtual tag" - membership is derived from planned dates,
+ * NOT by task.tagIds (TODAY_TAG should NEVER be in task.tagIds). The optional
+ * deadline-only setting also includes unfinished past plans without a missed deadline.
  * TODAY_TAG.taskIds only stores the ordering.
  *
  * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
 // SPAP-20: fed by the scheduling snapshot (as a Record) instead of the full
 // active-project task entities, so a `timeSpent`-only tick — which does not
-// change any field computeOrderedTaskIdsForToday reads (id/dueDay/dueWithTime/
-// parentId) — leaves the snapshot ref stable and this selector is skipped.
+// change any field computeOrderedTaskIdsForToday reads — leaves the snapshot ref stable.
 export const selectTodayTaskIds = createSelector(
   selectTagFeatureState,
   selectTaskSchedulingSnapshotRecord,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
-  (tagState, activeTaskEntities, todayStr, startOfNextDayDiffMs): string[] => {
+  selectIsOverdueByDeadlineOnly,
+  (
+    tagState,
+    activeTaskEntities,
+    todayStr,
+    startOfNextDayDiffMs,
+    isOverdueByDeadlineOnly = false,
+  ): string[] => {
     const todayTag = tagState.entities[TODAY_TAG.id];
     return computeOrderedTaskIdsForToday(
       todayTag,
       activeTaskEntities,
       todayStr,
       startOfNextDayDiffMs,
+      isOverdueByDeadlineOnly,
     );
   },
 );
@@ -466,7 +499,8 @@ export const selectTimelineTasks = createSelector(
 );
 
 /**
- * Detects if TODAY_TAG.taskIds is inconsistent with tasks' dueDay values.
+ * Detects if TODAY_TAG.taskIds is inconsistent with tasks planned for the
+ * logical current day.
  * Returns the repaired taskIds if repair is needed, or null if consistent.
  *
  * This is used by ValidateStateService to repair state after sync, preventing
@@ -491,6 +525,9 @@ export const selectTodayTagRepair = createSelector(
     }
     const storedTaskIds = todayTag.taskIds;
 
+    // Repair stored ordering only for tasks actually planned for today. The
+    // deadline-only carryover is display-only and must not cause synced order
+    // writes on each device.
     // First pass: find all tasks (including subtasks) that are "due today"
     // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity pattern)
     const allTasksWithDueToday = new Set<string>();
