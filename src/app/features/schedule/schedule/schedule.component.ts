@@ -370,6 +370,7 @@ export class ScheduleComponent {
       realNow: Date.now(),
       currentTaskId: this.taskService.currentTaskId() ?? null,
       isAutoPlacementOnly: this.isMonthView(),
+      includeTrailingMonthContext: this.isMonthView(),
     });
   });
   trays = computed(() => mapScheduleDaysToTrays(this.scheduleDays()));

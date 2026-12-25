@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, Input, signal } from '@angular/core';
+import { Component, Input, output, signal } from '@angular/core';
+import { CdkDragEnd } from '@angular/cdk/drag-drop';
+import { provideMockStore } from '@ngrx/store/testing';
 import { By } from '@angular/platform-browser';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
@@ -41,6 +43,7 @@ describe('ScheduleMonthComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ScheduleMonthComponent],
       providers: [
+        provideMockStore(),
         provideTranslateService(),
         { provide: ScheduleService, useValue: mockScheduleService },
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
@@ -178,7 +181,7 @@ describe('ScheduleMonthComponent', () => {
   });
 
   describe('month event drag behavior', () => {
-    it('should render month events with drag disabled', () => {
+    it('keeps drag disabled for display entries without a movable task', () => {
       // Arrange
       const scheduleEvent = createTaskScheduleEvent('task-1', '2026-01-15');
       fixture.componentRef.setInput('daysToShow', ['2026-01-15']);
@@ -621,6 +624,7 @@ describe('ScheduleMonthComponent dayNumberByDay (SPAP-26)', () => {
     await TestBed.configureTestingModule({
       imports: [ScheduleMonthComponent],
       providers: [
+        provideMockStore(),
         provideTranslateService(),
         { provide: ScheduleService, useValue: scheduleServiceStub },
         {
@@ -700,6 +704,7 @@ class ScheduleEventStubComponent {
   @Input() event?: ScheduleEvent;
   @Input() isMonthView?: boolean;
   @Input() cdkDragDisabled?: boolean;
+  cdkDragEnded = output<CdkDragEnd>();
 }
 
 const createTaskScheduleEvent = (id: string, plannedForDay: string): ScheduleEvent => ({
@@ -738,6 +743,7 @@ describe('ScheduleMonthComponent deadline badges', () => {
     await TestBed.configureTestingModule({
       imports: [ScheduleMonthComponent],
       providers: [
+        provideMockStore(),
         provideTranslateService(),
         { provide: ScheduleService, useValue: mockScheduleService },
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
