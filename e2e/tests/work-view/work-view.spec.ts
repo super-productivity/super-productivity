@@ -1,6 +1,23 @@
 import { expect, test } from '../../fixtures/test.fixture';
 
 test.describe('Work View', () => {
+  test('empty Today offers "Add task", and "Add more" once all are done', async ({
+    page,
+    workViewPage,
+    taskPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const emptyStateBtn = page.locator('.add-more-or-finish button');
+    await expect(emptyStateBtn).toContainText('Add task');
+
+    await workViewPage.addTask('Only task');
+    await taskPage.markTaskAsDone(page.locator('task').first());
+    await expect(page.locator('.add-more-or-finish')).toContainText(
+      'All tasks completed',
+    );
+    await expect(emptyStateBtn).toContainText('Add more');
+  });
+
   test('should still show created task after reload', async ({ page, workViewPage }) => {
     // Wait for work view to be ready
     await workViewPage.waitForTaskList();

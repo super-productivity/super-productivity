@@ -96,17 +96,29 @@
   }
 
   // Temporary attention highlight for a task revealed via navigation, e.g. from
-  // a search result (LayoutService.highlightTaskBriefly, #5476). An outline, so
-  // it stays clearly visible even once focus moves elsewhere, and it
-  // traces whatever radius the box already has — no border-radius of its own, so
-  // nothing can leak into the sub-task boxes (which are deliberately square).
+  // a search result (LayoutService.highlightTaskBriefly, #5476, #9911): a tint
+  // of the primary colour over whatever background the row has (done,
+  // current, selected), fading out while the class is on. An inset shadow, so
+  // it traces the box's own radius and leaks into no sub-task box.
   :host.highlight-searched-task
     > swipe-block
     ::ng-deep
     > .inner-wrapper
     > .inner-wrapper
     > & {
-    outline: var(--focus-ring-width) solid var(--c-accent);
+    // 3s: LayoutService._TASK_HIGHLIGHT_DURATION, how long the class stays.
+    animation: task-arrival-tint 3s var(--ani-standard-timing) both;
+
+    // Still an animation, without the fade: it outranks the current task's
+    // own shadow, which the keyframes keep under the tint.
+    @media (prefers-reduced-motion: reduce) {
+      animation-name: task-arrival-tint-hold;
+    }
+
+    // Forced colours drop shadows; an outline survives.
+    @media (forced-colors: active) {
+      outline: var(--focus-ring-width) solid Highlight;
+    }
   }
 
   :host.isCurrent.isCurrent.isCurrent.isCurrent.isCurrent
@@ -125,6 +137,7 @@
     left: calc(-1 * var(--task-current-bleed));
     right: calc(-1 * var(--task-current-bleed));
     box-shadow: var(--task-current-shadow);
+    --task-arrival-under: var(--task-current-shadow);
   }
 
   // Time conflict no longer draws a border/bar on the task box — it's surfaced as
@@ -175,14 +188,6 @@
   ::ng-deep task:last-of-type {
     border-bottom: none;
   }
-
-  // The temporary search highlight uses a descendant selector, which leaks
-  // into subtask boxes because Angular emulated encapsulation shares the same
-  // _ngcontent attribute across all instances of the same component type.
-  // Without this, a highlighted parent would outline every subtask box too.
-  :host.highlight-searched-task & .inner-wrapper > .box {
-    outline: none;
-  }
 }
 
 :host-context(.isDarkTheme) ::ng-deep .isDone.isDone .box {
@@ -193,22 +198,15 @@
   position: relative;
   display: flex;
   align-items: stretch;
-  flex-wrap: nowrap;
+  // The controls drop below the title once the title would get less than its
+  // flex-basis. Wrapping depends on the row itself, not on the window: an open
+  // side nav, the detail panel and subtask levels all narrow it on wide screens.
+  flex-wrap: wrap;
   user-select: none;
-  justify-content: space-between;
+  justify-content: flex-end;
   @include grabCursor();
   min-height: var(--task-first-line-min-height);
   touch-action: pan-y;
-
-  @include mq(xs, max) {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  //@include smallMainContainer{
-  //  flex-wrap: wrap;
-  //  justify-content: flex-end;
-  //}
 }
 
 .title-and-left-btns-wrapper {
@@ -219,7 +217,10 @@
   min-height: 36px;
   flex-grow: 1;
   flex-shrink: 1;
-  flex-basis: 70%;
+  // Toggle plus ~110px of title, about what a nested row keeps on a small phone.
+  // The cap leaves room for the controls' margins, so without badges the (empty)
+  // controls stay beside the title however narrow the row is.
+  flex-basis: min(160px, 100% - var(--s2));
   // Without this the automatic minimum size keeps the wrapper at its min-content
   // width, which the nowrap .parent-title carries as the full untruncated parent
   // name. On narrow screens the wrapper then outgrows .first-line and, because we
@@ -233,7 +234,9 @@
   @include mq(xs, max) {
     //margin-bottom: 5px;
     //flex-shrink: 0;
-    flex-basis: 50%;
+    // What a long title keeps before the controls drop below it. At 50% they
+    // stayed beside it, and it wrapped to six short lines.
+    flex-basis: 65%;
   }
 
   @include isDoneForFirstLine {
@@ -303,6 +306,7 @@
   // Same slot and margin as the done-toggle it replaces (_task-controls.scss)
   // so the title does not shift when the mode toggles.
   margin-left: var(--s);
+  margin-right: var(--task-done-toggle-margin-end, 0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -329,4 +333,29 @@
 // be reached.
 :host.isTouchSelectionMode .all-controls-wrapper .ico-btn {
   pointer-events: none;
+}
+
+// Holds for a moment, then fades: the row is found, then it is just a row.
+// `--task-arrival-under`: the shadow the row has without the tint.
+@keyframes task-arrival-tint {
+  0%,
+  30% {
+    box-shadow:
+      inset 0 0 0 100vmax var(--task-arrival-tint),
+      var(--task-arrival-under, 0 0 transparent);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 100vmax transparent,
+      var(--task-arrival-under, 0 0 transparent);
+  }
+}
+
+@keyframes task-arrival-tint-hold {
+  from,
+  to {
+    box-shadow:
+      inset 0 0 0 100vmax var(--task-arrival-tint),
+      var(--task-arrival-under, 0 0 transparent);
+  }
 }

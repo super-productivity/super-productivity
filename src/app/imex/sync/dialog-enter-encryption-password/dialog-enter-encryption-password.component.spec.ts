@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password.component';
 import { SyncConfigService } from '../sync-config.service';
@@ -50,12 +50,9 @@ describe('DialogEnterEncryptionPasswordComponent', () => {
     } as any);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogEnterEncryptionPasswordComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogEnterEncryptionPasswordComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncConfigService, useValue: mockSyncConfigService },
         {
@@ -130,7 +127,7 @@ describe('DialogEnterEncryptionPasswordComponent', () => {
 
       expect(mockEncryptionPasswordChangeService.changePassword).toHaveBeenCalledWith(
         'password123',
-        { allowUnsyncedOps: true },
+        { allowUnsyncedOps: true, skipSync: true },
       );
       expect(mockDialogRef.close).toHaveBeenCalledWith({ forceOverwrite: true });
       expect(component.isLoading()).toBe(false);

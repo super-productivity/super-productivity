@@ -51,14 +51,6 @@ import { FormlyLabelledGroupWrapperComponent } from './formly-labelled-group/for
     FormlySliderComponent,
     ReactiveFormsModule,
     FormlyModule.forRoot({
-      validationMessages: [
-        { name: 'pattern', message: 'Invalid input' },
-        { name: 'required', message: 'This field is required' },
-        { name: 'min', message: 'Value is too low' },
-        { name: 'max', message: 'Value is too high' },
-        { name: 'minLength', message: 'Value is too short' },
-        { name: 'maxLength', message: 'Value is too long' },
-      ],
       types: [
         // Formly's material checkbox defaults `indeterminate` to true and renders
         // that state whenever the value is null — so any checkbox nobody has

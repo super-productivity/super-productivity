@@ -29,8 +29,6 @@ import { PlainspaceCommonInterfacesService } from './providers/plainspace/plains
 import { PlainspaceApiService } from './providers/plainspace/plainspace-api.service';
 import { SnackParams } from '../../core/snack/snack.model';
 import { JiraCommonInterfacesService } from './providers/jira/jira-common-interfaces.service';
-import { CaldavCommonInterfacesService } from './providers/caldav/caldav-common-interfaces.service';
-import { OpenProjectCommonInterfacesService } from './providers/open-project/open-project-common-interfaces.service';
 import { CalendarCommonInterfacesService } from './providers/calendar/calendar-common-interfaces.service';
 import { PluginIssueProviderAdapterService } from '../../plugins/issue-provider/plugin-issue-provider-adapter.service';
 import { PluginIssueProviderRegistryService } from '../../plugins/issue-provider/plugin-issue-provider-registry.service';
@@ -159,6 +157,7 @@ describe('IssueService', () => {
       'getName',
       'getIssueStrings',
       'getPollIntervalMs',
+      'getProvider',
     ]);
     pluginRegistrySpy.hasProvider.and.returnValue(false);
 
@@ -207,11 +206,6 @@ describe('IssueService', () => {
         { provide: GlobalProgressBarService, useValue: globalProgressBarServiceSpy },
         { provide: NavigateToTaskService, useValue: navigateToTaskServiceSpy },
         { provide: JiraCommonInterfacesService, useValue: mockCommonInterfaceService },
-        { provide: CaldavCommonInterfacesService, useValue: mockCommonInterfaceService },
-        {
-          provide: OpenProjectCommonInterfacesService,
-          useValue: mockCommonInterfaceService,
-        },
         {
           provide: CalendarCommonInterfacesService,
           useValue: mockCommonInterfaceService,
@@ -272,10 +266,8 @@ describe('IssueService', () => {
       const backgroundLookup = new Promise<null>((resolve) => {
         releaseBackgroundLookup = () => resolve(null);
       });
-      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.returnValues(
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.returnValue(
         backgroundLookup,
-        Promise.resolve(null),
-        Promise.resolve(null),
       );
 
       const backgroundImport = service.addTaskFromIssue({
@@ -283,18 +275,18 @@ describe('IssueService', () => {
         isAutoImport: true,
         isAddToBacklog: true,
       });
-      let results: (string | undefined)[] = [];
+      let results: unknown[] = [];
       Promise.all([
         backgroundImport,
-        issueSearch.addTaskFromExistingTaskOrIssue(suggestion, false, true),
-        issueSearch.addTaskFromExistingTaskOrIssue(suggestion, false, true),
-      ]).then((ids) => (results = ids));
+        issueSearch.addTaskFromExistingTaskOrIssue(suggestion, false),
+        issueSearch.addTaskFromExistingTaskOrIssue(suggestion, false),
+      ]).then((added) => (results = added));
       flushMicrotasks();
 
-      // Both foreground lookups saw no task while the background owns the import.
+      // Both foreground selections leave the lookup to the running import.
       expect(
         taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere,
-      ).toHaveBeenCalledTimes(3);
+      ).toHaveBeenCalledTimes(1);
       expect(taskServiceSpy.add).not.toHaveBeenCalled();
       releaseBackgroundLookup();
       flushMicrotasks();
@@ -303,7 +295,11 @@ describe('IssueService', () => {
       expect(taskServiceSpy.add.calls.mostRecent().args[1]).toBeTrue();
       // The Planner caller needs this ID to plan its selected day and emit
       // afterTaskAdd. A duplicate selection must not emit a second completion.
-      expect(results).toEqual(['new-task-id', 'new-task-id', undefined]);
+      expect(results).toEqual([
+        'new-task-id',
+        { taskId: 'new-task-id', isNewTask: true },
+        undefined,
+      ]);
       injector.destroy();
     }));
 
@@ -349,7 +345,7 @@ describe('IssueService', () => {
             createMockTask({
               id: `task-${i}`,
               issueId: `issue-${i}`,
-              issueType: 'OPEN_PROJECT',
+              issueType: 'JIRA',
             }),
           );
           const updates = tasks.map((task) => ({
@@ -361,7 +357,7 @@ describe('IssueService', () => {
             // The provider shows an HTTP error before returning its successful updates.
             from(
               handleIssueProviderHttpError$(
-                'OPEN_PROJECT',
+                'JIRA',
                 snackService,
                 new HttpErrorResponse({ status: 404 }),
               ),
@@ -373,7 +369,7 @@ describe('IssueService', () => {
           void service
             .refreshIssueTasks(tasks, {
               id: 'provider',
-              issueProviderKey: 'OPEN_PROJECT',
+              issueProviderKey: 'JIRA',
             } as IssueProvider)
             .then(() => {
               completed = true;
@@ -535,6 +531,31 @@ describe('IssueService', () => {
       // For non-ICAL types, should still call moveToCurrentWorkContext
       expect(taskServiceSpy.moveToCurrentWorkContext).toHaveBeenCalled();
     });
+  });
+
+  describe('addOrReuseTaskFromIssue - existing task (#12810)', () => {
+    for (const isFromArchive of [true, false]) {
+      it(`returns the task it ${isFromArchive ? 'restored from the archive' : 'moved here'}`, async () => {
+        const task = createMockTask({ issueType: 'GITHUB' });
+        taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo({
+          task,
+          subTasks: null,
+          isFromArchive,
+        });
+        taskServiceSpy.getByIdWithSubTaskData$.and.returnValue(
+          of(task as TaskWithSubTasks),
+        );
+
+        expect(
+          await service.addOrReuseTaskFromIssue({
+            issueDataReduced: { id: '43', title: 'Fix login' },
+            issueProviderId: 'github-provider-1',
+            issueProviderKey: 'GITHUB',
+          }),
+        ).toEqual({ taskId: task.id, isNewTask: false });
+        expect(taskServiceSpy.add).not.toHaveBeenCalled();
+      });
+    }
   });
 
   describe('addTaskFromIssue - getTaskDefaults', () => {
@@ -771,18 +792,19 @@ describe('IssueService', () => {
     });
   });
 
-  describe('addTaskFromIssue - CalDAV sub-task / archived-parent path', () => {
+  // Generic sub-task logic, run on a built-in key whose service is a spy.
+  describe('addTaskFromIssue - sub-task / archived-parent path', () => {
     const caldavIssue = {
       id: 'child-uid',
       title: 'Child Task',
       related_to: 'parent-uid',
     };
-    let caldavServiceMock: jasmine.SpyObj<CaldavCommonInterfacesService>;
+    let caldavServiceMock: jasmine.SpyObj<JiraCommonInterfacesService>;
 
     beforeEach(() => {
       caldavServiceMock = service.ISSUE_SERVICE_MAP[
-        'CALDAV'
-      ] as jasmine.SpyObj<CaldavCommonInterfacesService>;
+        'JIRA'
+      ] as jasmine.SpyObj<JiraCommonInterfacesService>;
       (caldavServiceMock as any).getAddTaskData = () => ({
         title: 'Child Task',
         related_to: 'parent-uid',
@@ -790,6 +812,7 @@ describe('IssueService', () => {
       (caldavServiceMock as any).getSubTasks = jasmine
         .createSpy('getSubTasks')
         .and.resolveTo([]);
+      taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([]);
       taskServiceSpy.add.and.returnValue('new-task-id');
       issueProviderServiceSpy.getCfgOnce$.and.returnValue(
         of({ defaultProjectId: 'proj-1', defaultTagIds: [] } as any),
@@ -823,7 +846,7 @@ describe('IssueService', () => {
       await service.addTaskFromIssue({
         issueDataReduced: caldavIssue as any,
         issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'CALDAV',
+        issueProviderKey: 'JIRA',
       });
 
       expect(taskServiceSpy.add).toHaveBeenCalled();
@@ -836,34 +859,208 @@ describe('IssueService', () => {
       await service.addTaskFromIssue({
         issueDataReduced: caldavIssue as any,
         issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'CALDAV',
+        issueProviderKey: 'JIRA',
       });
 
       expect(taskServiceSpy.add).toHaveBeenCalled();
       expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
     });
 
-    it('should call addSubTaskTo once per child even when provider returns duplicates', async () => {
-      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
-      taskServiceSpy.add.and.returnValue('parent-task-id');
+    it('stores the child of a sub-task, and its own children, below the root task', async () => {
+      // parent-uid is itself a sub-task: the third level is only a link (#7307)
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.callFake(
+        async (id: string) =>
+          id === 'parent-uid'
+            ? {
+                task: createMockTask({ id: 'parent-task-id', parentId: 'root-task-id' }),
+                subTasks: null,
+                isFromArchive: false,
+              }
+            : null,
+      );
       taskServiceSpy.addSubTaskTo.and.returnValue('sub-id');
-
-      // Provider returns the same child twice (malformed data).
-      // _addSubTasks iterates the list verbatim, so addSubTaskTo fires once per entry.
-      // The duplicate-prevention guard is at the addTaskFromIssue level (checkForTaskWithIssueEverywhere),
-      // not inside _addSubTasks — this test documents the current expected call count.
-      const duplicate = { id: 'child-uid', title: 'Child Task' };
       (caldavServiceMock as any).getSubTasks = jasmine
         .createSpy('getSubTasks')
-        .and.resolveTo([duplicate, duplicate]);
+        .and.resolveTo([{ id: 'grandchild-uid', title: 'Grandchild' }]);
+      (caldavServiceMock as any).getAddTaskData = (data: any) => ({
+        title: data.title,
+        related_to: data.id === 'child-uid' ? 'parent-uid' : 'child-uid',
+      });
+
+      await service.addTaskFromIssue({
+        issueDataReduced: caldavIssue as any,
+        issueProviderId: 'caldav-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+
+      const calls = taskServiceSpy.addSubTaskTo.calls.allArgs();
+      expect(
+        calls.map(([parentId, task]) => [parentId, task?.issueId, task?.nestedUnderId]),
+      ).toEqual([
+        ['root-task-id', 'child-uid', 'parent-task-id'],
+        ['root-task-id', 'grandchild-uid', 'sub-id'],
+      ]);
+      expect(taskServiceSpy.add).not.toHaveBeenCalled();
+    });
+
+    describe('several children at once', () => {
+      const issue = (id: string, related_to?: string): any => ({
+        id,
+        title: id,
+        related_to,
+      });
+      const addIssue = (issueDataReduced: any): Promise<string | undefined> =>
+        service.addTaskFromIssue({
+          issueDataReduced,
+          issueProviderId: 'caldav-provider-1',
+          issueProviderKey: 'JIRA',
+        });
+      const addedSubTaskIssueIds = (): (string | undefined)[] =>
+        taskServiceSpy.addSubTaskTo.calls.allArgs().map(([, task]) => task?.issueId);
+      const setSubTasks = (byParent: Record<string, any[]>): void => {
+        (caldavServiceMock as any).getSubTasks = async (id: string) => byParent[id] ?? [];
+      };
+
+      beforeEach(() => {
+        (caldavServiceMock as any).getAddTaskData = (data: any) => ({
+          title: data.title,
+          related_to: data.related_to,
+          issueId: data.id,
+        });
+        taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([]);
+        taskServiceSpy.add.and.returnValue('parent-task-id');
+        taskServiceSpy.addSubTaskTo.and.returnValue('sub-id');
+      });
+
+      it('shows a deeper descendant under its own parent, children of the task flat', async () => {
+        setSubTasks({
+          parent: [issue('child', 'parent'), issue('deep', 'child'), issue('loose')],
+        });
+        taskServiceSpy.addSubTaskTo.and.callFake((_, task) => `task-${task?.issueId}`);
+        await addIssue(issue('parent'));
+        expect(
+          taskServiceSpy.addSubTaskTo.calls
+            .allArgs()
+            .map(([parentId, task]) => [parentId, task?.issueId, task?.nestedUnderId]),
+        ).toEqual([
+          ['parent-task-id', 'child', undefined],
+          ['parent-task-id', 'deep', 'task-child'],
+          ['parent-task-id', 'loose', undefined],
+        ]);
+      });
+
+      it('adds a child once when the provider returns it twice', async () => {
+        setSubTasks({ parent: [issue('child'), issue('child')] });
+        await addIssue(issue('parent'));
+        expect(addedSubTaskIssueIds()).toEqual(['child']);
+      });
+
+      it('skips a child that already has a task, active or archived', async () => {
+        setSubTasks({ parent: [issue('existing'), issue('new')] });
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([
+          'existing',
+        ]);
+        await addIssue(issue('parent'));
+        expect(addedSubTaskIssueIds()).toEqual(['new']);
+      });
+
+      // Its parent is a task of its own, maybe archived, so there is no subtask
+      // to show it under. It stays visible instead of being left out.
+      it('adds a child of a skipped todo without a nesting link', async () => {
+        setSubTasks({
+          parent: [issue('existing', 'parent'), issue('deep', 'existing')],
+        });
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo([
+          'existing',
+        ]);
+        await addIssue(issue('parent'));
+        expect(
+          taskServiceSpy.addSubTaskTo.calls
+            .allArgs()
+            .map(([parentId, task]) => [parentId, task?.issueId, task?.nestedUnderId]),
+        ).toEqual([['parent-task-id', 'deep', undefined]]);
+      });
+
+      it('leaves a child to its own import when that is still running', async () => {
+        setSubTasks({ parent: [issue('child'), issue('other')] });
+        await Promise.all([addIssue(issue('parent')), addIssue(issue('child'))]);
+        expect(taskServiceSpy.add.calls.allArgs().map(([title]) => title)).toEqual([
+          'parent',
+          'child',
+        ]);
+        expect(addedSubTaskIssueIds()).toEqual(['other']);
+      });
+
+      it('adds a descendant shared by two parents imported together once', async () => {
+        setSubTasks({ root: [issue('leaf')], middle: [issue('leaf')] });
+        await Promise.all([addIssue(issue('root')), addIssue(issue('middle'))]);
+        expect(addedSubTaskIssueIds()).toEqual(['leaf']);
+      });
+
+      it('can add a child again after a failed attempt', async () => {
+        setSubTasks({ parent: [issue('child')] });
+        taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.rejectWith(
+          new Error('archive not readable'),
+        );
+        await addIssue(issue('parent'));
+        expect(addedSubTaskIssueIds()).toEqual([]);
+
+        await addIssue(issue('child'));
+        expect(taskServiceSpy.add.calls.mostRecent().args[0]).toBe('child');
+      });
+    });
+
+    it('asks a plugin provider for subtasks only when the plugin has them', async () => {
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+      taskServiceSpy.add.and.returnValue('parent-task-id');
+      pluginRegistrySpy.hasProvider.and.returnValue(true);
+      pluginAdapterSpy.getAddTaskDataForCfg.and.returnValue({ title: 'Parent Task' });
+      const getSubTasks = jasmine.createSpy('getSubTasks').and.resolveTo([]);
+      (pluginAdapterSpy as any).getSubTasks = getSubTasks;
+      const add = (): Promise<string | undefined> =>
+        service.addTaskFromIssue({
+          issueDataReduced: { id: 'p1', title: 'Parent Task' } as any,
+          issueProviderId: 'plugin-provider-1',
+          issueProviderKey: 'plugin:x',
+        });
+
+      pluginRegistrySpy.getProvider.and.returnValue({ definition: {} } as any);
+      await add();
+      expect(getSubTasks).not.toHaveBeenCalled();
+
+      taskServiceSpy.getByIdWithSubTaskData$.and.returnValue(of(undefined as any));
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+      pluginRegistrySpy.getProvider.and.returnValue({
+        definition: { getSubTasks: () => Promise.resolve([]) },
+      } as any);
+      await add();
+      expect(getSubTasks).toHaveBeenCalled();
+    });
+
+    it('builds subtask data with the provider config (plugin field values)', async () => {
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+      taskServiceSpy.add.and.returnValue('parent-task-id');
+      const child = { id: 'child-uid', title: 'Child Task' };
+      (caldavServiceMock as any).getSubTasks = jasmine
+        .createSpy('getSubTasks')
+        .and.resolveTo([child]);
+      const getAddTaskDataForCfg = jasmine
+        .createSpy('getAddTaskDataForCfg')
+        .and.returnValue({ title: 'Child Task' });
+      (caldavServiceMock as any).getAddTaskDataForCfg = getAddTaskDataForCfg;
 
       await service.addTaskFromIssue({
         issueDataReduced: { id: 'parent-uid', title: 'Parent Task' } as any,
         issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'CALDAV',
+        issueProviderKey: 'JIRA',
       });
 
-      expect(taskServiceSpy.addSubTaskTo).toHaveBeenCalledTimes(2);
+      expect(getAddTaskDataForCfg).toHaveBeenCalledWith(
+        child,
+        jasmine.objectContaining({ defaultProjectId: 'proj-1' }),
+      );
+      delete (caldavServiceMock as any).getAddTaskDataForCfg;
     });
   });
 
@@ -900,6 +1097,9 @@ describe('IssueService', () => {
       const addCall = taskServiceSpy.add.calls.mostRecent();
       const taskData = addCall.args[2] as Partial<Task>;
       expect(taskData.dueDay).toBeUndefined();
+      // The key must be present: TaskService dates tasks that lack it while the
+      // Today view is open (#12588).
+      expect('dueDay' in taskData).toBe(true);
     });
 
     it('should set dueDay to today when isAddToBacklog is not set', async () => {
@@ -1070,14 +1270,14 @@ describe('IssueService', () => {
     const newDue = new Date('2025-01-21T09:00:00Z').getTime();
     const caldavProvider = {
       id: 'caldav-provider-1',
-      issueProviderKey: 'CALDAV',
+      issueProviderKey: 'JIRA',
     } as IssueProvider;
     const createCaldavTask = (overrides: Partial<Task> = {}): Task =>
       createMockTask({
         id: 'caldav-task-1',
         issueId: 'caldav-issue-1',
         issueProviderId: 'caldav-provider-1',
-        issueType: 'CALDAV',
+        issueType: 'JIRA',
         dueWithTime: undefined,
         remindAt: undefined,
         ...overrides,
@@ -1683,10 +1883,11 @@ describe('IssueService', () => {
     });
   });
 
-  // #11223: OpenProject returns numeric work package ids while task.issueId is
-  // stored as a string, so already imported work packages were re-imported
-  // (and moved to the current context) on every poll.
-  describe('checkAndImportNewIssuesToBacklogForProject - numeric OpenProject ids', () => {
+  // #11223: the built-in OpenProject returned numeric work package ids while
+  // task.issueId is stored as a string, so already imported work packages were
+  // re-imported (and moved to the current context) on every poll. The string
+  // comparison is generic, so it is pinned on a remaining built-in provider.
+  describe('checkAndImportNewIssuesToBacklogForProject - numeric issue ids', () => {
     const PROVIDER_ID = 'op-provider-1';
 
     const pollWith = async (
@@ -1694,24 +1895,20 @@ describe('IssueService', () => {
       workPackageId: number,
     ): Promise<jasmine.Spy> => {
       const addSpy = spyOn(service, 'addTaskFromIssue').and.resolveTo(undefined);
-      const openProjectService = service.ISSUE_SERVICE_MAP['OPEN_PROJECT'] as unknown as {
+      const providerService = service.ISSUE_SERVICE_MAP['JIRA'] as unknown as {
         getNewIssuesToAddToBacklog: jasmine.Spy;
         getAddTaskData: jasmine.Spy;
       };
-      openProjectService.getAddTaskData.and.returnValue({ title: 'Work package' });
-      // OpenProject's API returns the work package id as a number
-      openProjectService.getNewIssuesToAddToBacklog = jasmine
+      providerService.getAddTaskData.and.returnValue({ title: 'Work package' });
+      // the provider returns the id as a number
+      providerService.getNewIssuesToAddToBacklog = jasmine
         .createSpy('getNewIssuesToAddToBacklog')
         .and.resolveTo([{ id: workPackageId, subject: 'Work package' } as unknown]);
       taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo(
         existingIssueIds as string[],
       );
       translateServiceSpy.instant.and.returnValue('work packages');
-      await service.checkAndImportNewIssuesToBacklogForProject(
-        'OPEN_PROJECT',
-        PROVIDER_ID,
-        true,
-      );
+      await service.checkAndImportNewIssuesToBacklogForProject('JIRA', PROVIDER_ID, true);
       return addSpy;
     };
 
@@ -1728,6 +1925,56 @@ describe('IssueService', () => {
     it('still imports a work package that is not yet imported', async () => {
       const addSpy = await pollWith(['62'], 63);
       expect(addSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('getPollInterval for plugin providers', () => {
+    const provider = {
+      id: 'p1',
+      issueProviderKey: 'CALDAV',
+      pluginConfig: { pollIntervalMinutes: 5 },
+    } as unknown as IssueProvider;
+
+    beforeEach(() => {
+      pluginRegistrySpy.hasProvider.and.returnValue(true);
+      pluginRegistrySpy.getPollIntervalMs.and.returnValue(600000);
+    });
+
+    it("uses the plugin's interval for the provider's own config", () => {
+      const getPollIntervalMs = jasmine
+        .createSpy('getPollIntervalMs')
+        .and.callFake(
+          (cfg: Record<string, unknown>) => Number(cfg['pollIntervalMinutes']) * 60000,
+        );
+      pluginRegistrySpy.getProvider.and.returnValue({
+        definition: { getPollIntervalMs },
+      } as any);
+      expect(service.getPollInterval('CALDAV', provider)).toBe(300000);
+      expect(getPollIntervalMs).toHaveBeenCalledWith({ pollIntervalMinutes: 5 });
+    });
+
+    it('clamps the interval to one minute .. one day', () => {
+      for (const [ms, expected] of [
+        [100, 60000],
+        [2 ** 31, 24 * 60 * 60 * 1000],
+      ]) {
+        pluginRegistrySpy.getProvider.and.returnValue({
+          definition: { getPollIntervalMs: () => ms },
+        } as any);
+        expect(service.getPollInterval('CALDAV', provider)).toBe(expected);
+      }
+    });
+
+    it('falls back to the manifest interval for an unusable value', () => {
+      for (const ms of [0, -1, NaN]) {
+        pluginRegistrySpy.getProvider.and.returnValue({
+          definition: { getPollIntervalMs: () => ms },
+        } as any);
+        expect(service.getPollInterval('CALDAV', provider)).toBe(600000);
+      }
+      pluginRegistrySpy.getProvider.and.returnValue({ definition: {} } as any);
+      expect(service.getPollInterval('CALDAV', provider)).toBe(600000);
+      expect(service.getPollInterval('CALDAV')).toBe(600000);
     });
   });
 });

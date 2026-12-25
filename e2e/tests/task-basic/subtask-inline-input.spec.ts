@@ -182,13 +182,7 @@ test.describe('Subtask inline input', () => {
       )
       .toBe(true);
 
-    // The sub-task section starts collapsed; expand it to reveal the button.
-    await panel
-      .locator('mat-expansion-panel-header')
-      .filter({ hasText: 'Subtasks' })
-      .click();
-
-    const addSubtaskBtn = panel.locator('.add-btn-wrapper button');
+    const addSubtaskBtn = panel.locator('.add-btn').filter({ hasText: 'Add subtask' });
     await addSubtaskBtn.click();
 
     const draftInput = panel.locator('.e2e-add-subtask-input');

@@ -440,7 +440,7 @@ export class LocalBackupService {
     }
 
     // #7901: record a successful backup run so Settings can show the user they're
-    // protected: the current snapshot was written or confirmed on desktop.
+    // protected: the current snapshot was written, or the backup already held it.
     // On mobile, the A3 near-empty guard (#7925) can skip the write to preserve
     // an older, larger backup. The timestamp must not advance then — it would
     // falsely claim "just backed up" on the post-eviction boot the guard protects.
@@ -473,7 +473,7 @@ export class LocalBackupService {
     }
   }
 
-  /** Epoch ms of the last successful backup run (written or confirmed on desktop), or null. */
+  /** Epoch ms of the last successful backup run (written, or already held), or null. */
   getLastBackupTime(): number | null {
     const raw = localStorage.getItem(LS.LAST_LOCAL_BACKUP);
     if (!raw) {
@@ -550,8 +550,9 @@ export class LocalBackupService {
     return true;
   }
 
-  // Returns true when a backup was actually written, false when the A3 guard
-  // skipped it (so the caller knows whether to advance the last-backup time).
+  // Returns true when the primary slot holds the current state afterwards
+  // (written, or already held), false when the write was skipped (A3 guard,
+  // unreadable slot), so the caller knows whether to advance the last-backup time.
   private async _backupAndroid(data: AppDataComplete): Promise<boolean> {
     // Read the existing primary slot directly (NOT via _loadAndroidDbValueSafe): on the
     // write path a read failure is ambiguous — we can't tell "no backup yet" from
@@ -570,6 +571,13 @@ export class LocalBackupService {
     if (this._guardNearEmptyOverwrite(data, existing, 'Android')) {
       return false;
     }
+    const json = JSON.stringify(data);
+    if (existing === json) {
+      // Unchanged since the last backup, which is current: confirmed.
+      // Rewriting would rotate it into the previous slot too, replacing the
+      // older generation the ring keeps.
+      return true;
+    }
     if (
       existing &&
       !(await this._keepPrevSlot(
@@ -580,15 +588,15 @@ export class LocalBackupService {
     ) {
       await this._nativeDbSave(ANDROID_DB_KEY_PREV, existing);
     }
-    const json = JSON.stringify(data);
     // Size only, never content (core/log rule 9) — lands in shared log exports.
     Log.log(`LocalBackupService: writing Android backup (${json.length} chars)`);
     await this._nativeDbSave(ANDROID_DB_KEY, json);
     return true;
   }
 
-  // Returns true when a backup was actually written, false when the A3 guard
-  // skipped it or the write failed.
+  // Returns true when the primary slot holds the current state afterwards
+  // (written, or already held), false when the write was skipped (A3 guard,
+  // unreadable slot) or failed.
   private async _backupIOS(data: AppDataComplete): Promise<boolean> {
     // Read the existing primary slot in a way that distinguishes "no backup yet"
     // from "unreadable" (#8414): on the write path a read failure is ambiguous —
@@ -608,6 +616,11 @@ export class LocalBackupService {
     if (this._guardNearEmptyOverwrite(data, existing, 'iOS')) {
       return false;
     }
+    const json = JSON.stringify(data);
+    if (existing === json) {
+      // Unchanged since the last backup: confirmed, see _backupAndroid.
+      return true;
+    }
     try {
       if (
         existing &&
@@ -619,7 +632,7 @@ export class LocalBackupService {
       ) {
         await this._writeIOSFile(IOS_BACKUP_PREV_FILENAME, existing);
       }
-      await this._writeIOSFile(IOS_BACKUP_FILENAME, JSON.stringify(data));
+      await this._writeIOSFile(IOS_BACKUP_FILENAME, json);
       Log.log('iOS backup saved successfully');
       return true;
     } catch (error) {

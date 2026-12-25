@@ -25,6 +25,7 @@ const readRoot = (...p) => readFileSync(join(ROOT, ...p), 'utf8').replace(/\r\n/
 const INFO_PLIST = readRoot('ios', 'App', 'App', 'Info.plist');
 const SCENE_DELEGATE = readRoot('ios', 'App', 'App', 'SceneDelegate.swift');
 const PBXPROJ = readRoot('ios', 'App', 'App.xcodeproj', 'project.pbxproj');
+const WIDGET_LINKS = readRoot('ios', 'App', 'SupWidget', 'WidgetPresentation.swift');
 const PARSER = readRoot(
   'src',
   'app',
@@ -159,6 +160,15 @@ test('every quick action URL targets a host the web side parses', () => {
     // only happens to work.
     assert.equal(host, host.toLowerCase(), `${url} should use a lowercase host`);
   });
+});
+
+test('the widget add button opens the same URL as the New Task quick action', () => {
+  const url = WIDGET_LINKS.match(/static let addTask = URL\(string: "([^"]+)"\)/)?.[1];
+  const newTask = SHORTCUT_ITEMS.find((item) =>
+    stringFor(item, 'UIApplicationShortcutItemType').endsWith('.add-task'),
+  );
+  assert.ok(newTask, 'Info.plist has no add-task quick action');
+  assert.equal(url, itemUrl(newTask));
 });
 
 test('Info.plist routes the app scene to SceneDelegate', () => {

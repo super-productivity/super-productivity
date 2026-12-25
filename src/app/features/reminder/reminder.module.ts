@@ -47,6 +47,7 @@ import { startLoopingAlarm, stopLoopingAlarm } from '../../util/looping-alarm';
 import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
 import { getNewestPossibleDueDate } from '../task-repeat-cfg/store/get-newest-possible-due-date.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
+import { isRepeatCfgPaused } from '../task-repeat-cfg/is-repeat-cfg-paused.util';
 
 const REMINDER_ALARM_SOUND = 'copper-bell-ding.mp3';
 const SNOOZE_10M_MS = 10 * 60 * 1000;
@@ -422,9 +423,17 @@ export class ReminderModule {
       return;
     }
 
+    // Only a reminder that is due can be the one this notification showed. One
+    // still ahead was set after the notification fired (e.g. rescheduled on
+    // another device, or a tap Android replays when it recreates the app), so
+    // the tap must not delete it.
+    const isDue = (remindAt?: number | null): boolean =>
+      typeof remindAt === 'number' && remindAt <= Date.now();
     if (reminderType === 'DEADLINE') {
-      this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
-    } else if (reminderType !== 'DUE_DATE') {
+      if (isDue(task.deadlineRemindAt)) {
+        this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
+      }
+    } else if (reminderType !== 'DUE_DATE' && isDue(task.remindAt)) {
       this._store.dispatch(TaskSharedActions.dismissReminderOnly({ id: taskId }));
     }
     try {
@@ -548,7 +557,11 @@ export class ReminderModule {
     const cfg = await firstValueFrom(
       this._taskRepeatCfgService.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
     );
-    if (!cfg || cfg.isPaused || cfg.skipOverdue) {
+    if (
+      !cfg ||
+      isRepeatCfgPaused(cfg, day, this._dateService.todayStr()) ||
+      cfg.skipOverdue
+    ) {
       return false;
     }
     const newest = getNewestPossibleDueDate(cfg, this._dateService.getLogicalTodayDate());
@@ -605,6 +618,7 @@ export class ReminderModule {
           deadlineRemindAt: newRemindAt,
           // The deadline itself is unchanged, so "Deadline set" would mislead.
           isSkipSnack: true,
+          isIndirectDateChange: true,
         }),
       );
     } else {
@@ -614,6 +628,7 @@ export class ReminderModule {
           remindAt: newRemindAt,
           dueWithTime: task.dueWithTime ?? newRemindAt,
           isMoveToBacklog: false,
+          isIndirectDateChange: true,
         }),
       );
     }

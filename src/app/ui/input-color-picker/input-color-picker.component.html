@@ -24,34 +24,11 @@
   (detach)="isOpen.set(false)"
 >
   <div class="color-panel">
-    <div class="color-grid">
-      @for (color of presetColors; track color) {
-        <button
-          type="button"
-          class="color-swatch"
-          [style.background-color]="color"
-          [class.selected]="value() === color"
-          (click)="selectColor(color)"
-        >
-          @if (value() === color) {
-            <mat-icon>check</mat-icon>
-          }
-        </button>
-      }
-      <button
-        type="button"
-        class="color-swatch custom-color-btn"
-        [style.background-color]="isPresetColor() ? '' : value()"
-        [class.selected]="!isPresetColor()"
-        (click)="openNativePicker()"
-      >
-        @if (!isPresetColor()) {
-          <mat-icon>check</mat-icon>
-        } @else {
-          <mat-icon>colorize</mat-icon>
-        }
-      </button>
-    </div>
+    <color-swatches
+      [value]="value()"
+      (colorSelect)="selectColor($event)"
+      (customClick)="openNativePicker()"
+    />
   </div>
 </ng-template>
 

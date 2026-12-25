@@ -2,12 +2,12 @@ import {
   drainWidgetDoneQueue,
   ackWidgetDoneQueueOnceWritten,
   getTaskDoneChangesToApply,
-  getWidgetProjectRoute,
-  waitUntilOutsideSyncWindow,
+  getWidgetListRoute,
 } from './widget.effects';
 import { Task } from '../../tasks/task.model';
 import { Dictionary } from '@ngrx/entity';
 import { Project } from '../../project/project.model';
+import { Tag } from '../../tag/tag.model';
 import type { WidgetDoneQueueLease } from '../widget-data.service';
 
 /**
@@ -307,27 +307,6 @@ describe('drainWidgetDoneQueue', () => {
   });
 });
 
-describe('waitUntilOutsideSyncWindow', () => {
-  it('waits while the live window is open even if the observable replays false', async () => {
-    let isInSyncWindow = true;
-    let isResolved = false;
-    const waiting = waitUntilOutsideSyncWindow(() => isInSyncWindow).then(() => {
-      isResolved = true;
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(isResolved).toBe(false);
-
-    isInSyncWindow = false;
-    await waiting;
-    expect(isResolved).toBe(true);
-  });
-
-  it('resolves immediately when the live window is closed', async () => {
-    await expectAsync(waitUntilOutsideSyncWindow(() => false)).toBeResolved();
-  });
-});
-
 describe('WidgetEffects - ackWidgetDoneQueueOnceWritten', () => {
   it('should acknowledge the read queue only after the op writes finished', async () => {
     const calls: string[] = [];
@@ -389,14 +368,23 @@ describe('WidgetEffects - ackWidgetDoneQueueOnceWritten', () => {
   });
 });
 
-describe('WidgetEffects - getWidgetProjectRoute', () => {
+describe('WidgetEffects - getWidgetListRoute', () => {
+  const projects = { work: { id: 'work' } as Project };
+  const tags = { errands: { id: 'errands' } as Tag };
+
   it('should route a project widget to the selected project task list', () => {
-    expect(getWidgetProjectRoute('work', { id: 'work' } as Project)).toBe(
-      'project/work/tasks',
-    );
+    expect(getWidgetListRoute('work', projects, tags)).toBe('project/work/tasks');
   });
 
-  it('should leave the current route unchanged when the selected project was deleted', () => {
-    expect(getWidgetProjectRoute('deleted', undefined)).toBeNull();
+  it('should route a tag widget to the selected tag task list', () => {
+    expect(getWidgetListRoute('tag:errands', projects, tags)).toBe('tag/errands/tasks');
+  });
+
+  it('should leave the current route unchanged when the selected list was deleted', () => {
+    expect(getWidgetListRoute('deleted', projects, tags)).toBeNull();
+    expect(getWidgetListRoute('tag:deleted', projects, tags)).toBeNull();
+    // a project id is never looked up as a tag, nor the other way round
+    expect(getWidgetListRoute('errands', projects, tags)).toBeNull();
+    expect(getWidgetListRoute('tag:work', projects, tags)).toBeNull();
   });
 });

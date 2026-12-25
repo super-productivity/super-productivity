@@ -1,6 +1,7 @@
 import { RootState } from '../root-state';
 import { Dictionary } from '@ngrx/entity';
 import { Task, TaskWithSubTasks } from '../../features/tasks/task.model';
+import { withStoredSubTasks } from '../../features/tasks/util/with-stored-sub-tasks';
 import { TaskSharedActions } from './task-shared.actions';
 import { PROJECT_FEATURE_NAME } from '../../features/project/store/project.reducer';
 import { TASK_FEATURE_NAME } from '../../features/tasks/store/task.reducer';
@@ -78,7 +79,10 @@ export const undoTaskDeleteMetaReducer = (
         return reducer(state, action);
       }
       const { task } = action as ReturnType<typeof TaskSharedActions.deleteTask>;
-      const payload = captureTaskDeletePayload(state, task);
+      const payload = captureTaskDeletePayload(
+        state,
+        withStoredSubTasks(task, state[TASK_FEATURE_NAME].entities),
+      );
       const nextState = reducer(state, action);
       lastDeletePayload = payload;
       return nextState;

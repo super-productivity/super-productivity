@@ -2231,6 +2231,21 @@ describe('syncNativeElapsedTimeForTask - recovery after process death', () => {
     expect(addTimeSpentAndSync).not.toHaveBeenCalled();
     expect(showWarning).toHaveBeenCalled();
   });
+
+  // Deleting the tracked task unsets it as current in the same reducer pass, so
+  // the switch path reconciles a task that is already gone. A warning there
+  // would replace the delete's Undo snack.
+  it('skips a task deleted on the switch path without a warning', async () => {
+    nativeSession = { ...nativeSession, taskId: 'deleted-task' };
+
+    const didSync = await syncNativeElapsedTimeForTask(deps, 'deleted-task', undefined, {
+      isTaskDeletionExpected: true,
+    });
+
+    expect(didSync).toBeFalse();
+    expect(addTimeSpentAndSync).not.toHaveBeenCalled();
+    expect(showWarning).not.toHaveBeenCalled();
+  });
 });
 
 describe('handleAndroidPause - push after time flush', () => {

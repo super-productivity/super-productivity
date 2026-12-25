@@ -113,6 +113,65 @@ describe('AddTaskBarParserService', () => {
       mockStateService.updateDeadlineRemindOption.calls.reset();
     });
 
+    it('reports a text as parsed only once its own parse has landed', async () => {
+      const input = 'Draft #urgent';
+      const parse = service.parseAndUpdateText(
+        input,
+        mockConfig,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+      );
+      expect(service.isParsed(input)).toBe(false);
+      await parse;
+      expect(service.isParsed(input)).toBe(true);
+      expect(service.isParsed(`${input} suffix`)).toBe(false);
+    });
+
+    it('does not report a superseded parse as landed', async () => {
+      const landed = service.nextParseLanded();
+      const superseded = service.parseAndUpdateText(
+        'Draft',
+        mockConfig,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+      );
+      const latest = service.parseAndUpdateText(
+        'Draft suffix',
+        mockConfig,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+      );
+      await Promise.all([superseded, latest]);
+      await expectAsync(landed).toBeResolvedTo(true);
+      expect(service.isParsed('Draft')).toBe(false);
+      expect(service.isParsed('Draft suffix')).toBe(true);
+      expect(mockStateService.updateCleanText).toHaveBeenCalledOnceWith('Draft suffix');
+    });
+
+    it('tells a waiting submit when the bar goes away', async () => {
+      const landed = service.nextParseLanded();
+      service.ngOnDestroy();
+      await expectAsync(landed).toBeResolvedTo(false);
+    });
+
+    it('lands a parse that throws as one without syntax', async () => {
+      const input = 'Draft +Project';
+      // Stands in for a date-parser chunk that fails to load
+      const throwingProjects = [null as unknown as Project];
+      await service.parseAndUpdateText(
+        input,
+        mockConfig,
+        throwingProjects,
+        mockTags,
+        mockDefaultProject,
+      );
+      expect(service.isParsed(input)).toBe(true);
+      expect(mockStateService.updateCleanText).toHaveBeenCalledOnceWith(input);
+    });
+
     it('should handle empty text', async () => {
       await service.parseAndUpdateText('', null, [], [], null as any);
       expect(mockStateService.updateCleanText).not.toHaveBeenCalled();
@@ -728,6 +787,22 @@ describe('AddTaskBarParserService', () => {
         expect(mockStateService.updateSpent).toHaveBeenCalled();
       });
 
+      it('should book typed time on the logical day, not on the calendar day', async () => {
+        spyOn(TestBed.inject(DateService), 'todayStr').and.returnValue('2026-03-14');
+
+        await service.parseAndUpdateText(
+          'Task 10m/1h',
+          mockConfig,
+          mockProjects,
+          mockTags,
+          mockDefaultProject,
+        );
+
+        expect(mockStateService.updateSpent).toHaveBeenCalledWith({
+          ['2026-03-14']: 600000,
+        });
+      });
+
       it('should handle null time spent', async () => {
         await service.parseAndUpdateText(
           'Simple task',
@@ -864,6 +939,18 @@ describe('AddTaskBarParserService', () => {
         const input = 'Task content #urgent';
         const result = service.removeShortSyntaxFromInput(input, 'tags', 'urgent');
         expect(result).toBe('Task content');
+      });
+
+      it('should leave a longer tag that starts the same alone', () => {
+        const input = 'Task #work-out #work';
+        const result = service.removeShortSyntaxFromInput(input, 'tags', 'work');
+        expect(result).toBe('Task #work-out');
+      });
+
+      it('should cope with a title that is no valid regular expression', () => {
+        const input = 'Learn #c++ basics';
+        const result = service.removeShortSyntaxFromInput(input, 'tags', 'c++');
+        expect(result).toBe('Learn basics');
       });
     });
 
@@ -2208,6 +2295,47 @@ describe('AddTaskBarParserService', () => {
       await inFlight;
 
       expect(realState.state().deadlineDate).toBe('2027-05-01');
+    });
+
+    it('should replace a typed project with a menu-picked one', async () => {
+      const projects = ['Work', 'Open Source'].map((title) => ({
+        id: title,
+        title,
+      })) as Project[];
+      const parseWithProjects = (): Promise<void> =>
+        service.parseAndUpdateText(
+          realState.inputTxt(),
+          cfg,
+          projects,
+          [],
+          defaultProject,
+        );
+      realState.updateInputTxt('Fix bug +Open Source now');
+      await parseWithProjects();
+      expect(realState.state().projectId).toBe('Open Source');
+
+      const inFlight = parseWithProjects();
+      service.applyUserProjectPick('Work');
+      await inFlight;
+      await parseWithProjects();
+
+      expect(realState.inputTxt()).toBe('Fix bug now');
+      expect(realState.state().projectId).toBe('Work');
+    });
+
+    // Without the ranges, only "@next" could be taken out afterwards
+    it('should still know the rest of the syntax after a part of the text is deleted', async () => {
+      realState.updateInputTxt('Call #mom @next friday');
+      await parse('Call #mom @next friday');
+
+      service.removeFromInput('Call '.length, 'Call #mom '.length);
+
+      expect(realState.inputTxt()).toBe('Call @next friday');
+      expect(service.removeShortSyntaxFromInput(realState.inputTxt(), 'date')).toBe(
+        'Call',
+      );
+      // The state still holds the values of the longer text
+      expect(service.isParsed(realState.inputTxt())).toBe(false);
     });
 
     it('should replace a typed priority token with a menu-picked priority', async () => {

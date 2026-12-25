@@ -23,6 +23,13 @@ export interface FieldMapping {
   toTaskValue: (issueValue: unknown, ctx: FieldMappingContext) => unknown;
   /** Task fields to clear when this field is set (e.g. dueWithTime and dueDay are mutually exclusive) */
   mutuallyExclusive?: (keyof Task)[];
+  /**
+   * Pushed only for an edit of this field the user made themselves (a date the
+   * app also moves on its own), so never as part of the pending local changes:
+   * a local value that differs from its baseline is no edit to send. Mappings of
+   * one `issueField` are one value: the first that is set on the task decides.
+   */
+  isDirectEditPush?: boolean;
 }
 
 /**

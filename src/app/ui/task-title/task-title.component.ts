@@ -16,7 +16,7 @@ import {
 import { T } from 'src/app/t.const';
 import { isMultiSelectModifierEvent } from '../../util/is-multi-select-modifier-event';
 import { isLinkTarget } from '../../util/dom-element';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 import { Log } from '../../core/log';
 import { MentionConfig, MentionModule } from '../mentions';
@@ -27,6 +27,7 @@ import { MentionConfigService } from '../../features/tasks/mention-config.servic
 import { hasLinkHints, RenderLinksPipe } from '../pipes/render-links.pipe';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { SubmitTrigger } from 'src/app/features/tasks/task.model';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 /**
  * Inline-editable text field for task titles.
@@ -35,7 +36,7 @@ import { SubmitTrigger } from 'src/app/features/tasks/task.model';
  */
 @Component({
   selector: 'task-title',
-  imports: [TranslateModule, MentionModule, AsyncPipe, RenderLinksPipe],
+  imports: [TranslatePipe, MentionModule, AsyncPipe, RenderLinksPipe],
   templateUrl: './task-title.component.html',
   styleUrl: './task-title.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +54,8 @@ export class TaskTitleComponent implements OnDestroy {
   mentionCfg$: Observable<MentionConfig> = inject(MentionConfigService).mentionConfig$;
 
   private readonly _isMentionListShown = signal(false);
+  // A separate issue row can show the key. Editing always uses the full title.
+  readonly displayValue = input<string>();
   readonly readonly = input<boolean>(false); // When true, disables editing and only displays the value
 
   // Reset value only if user is not currently editing (prevents overwriting edits during sync)
@@ -212,7 +215,7 @@ export class TaskTitleComponent implements OnDestroy {
   handleKeyDown(ev: KeyboardEvent): void {
     ev.stopPropagation();
     // Leave an Enter or Escape that confirms or cancels an IME candidate to the IME.
-    if (ev.isComposing || ev.keyCode === 229) return;
+    if (isImeKeyEvent(ev)) return;
 
     let trigger: SubmitTrigger | null = null;
     if (ev.key === 'Escape') {

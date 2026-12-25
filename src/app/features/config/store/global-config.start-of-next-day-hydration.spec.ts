@@ -112,10 +112,7 @@ describe('start-of-next-day offset across operation replay', () => {
         EffectsModule.forRoot([GlobalConfigEffects]),
       ],
       providers: [
-        {
-          provide: LanguageService,
-          useValue: { setLng: (): void => undefined, tryAutoswitch: (): boolean => true },
-        },
+        { provide: LanguageService, useValue: { setLng: (): void => undefined } },
         { provide: SnackService, useValue: { open: (): void => undefined } },
         { provide: KeyboardLayoutService, useValue: new KeyboardLayoutService() },
         { provide: IS_ELECTRON_TOKEN, useValue: false },

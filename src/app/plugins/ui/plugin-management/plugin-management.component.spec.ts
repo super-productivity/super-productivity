@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -47,8 +47,9 @@ describe('PluginManagementComponent', () => {
     isShowIssuePanel = signal(false);
     const pluginStates = signal(new Map<string, PluginState>());
     TestBed.configureTestingModule({
-      imports: [PluginManagementComponent, TranslateModule.forRoot()],
+      imports: [PluginManagementComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: PluginService,
           useValue: {

@@ -12,7 +12,8 @@ import {
 } from '../simple-counter.model';
 import { EMPTY_SIMPLE_COUNTER, DEFAULT_SIMPLE_COUNTERS } from '../simple-counter.const';
 import { AppDataCompleteLegacy } from '../../../imex/sync/sync.model';
-import { OpType } from '../../../op-log/core/operation.types';
+import { convertOpToAction } from '../../../op-log/apply/operation-converter.util';
+import { ActionType, Operation, OpType } from '../../../op-log/core/operation.types';
 
 const createCounter = (
   id: string,
@@ -513,32 +514,68 @@ describe('SimpleCounterReducer', () => {
 
         expect(result.entities['counter1']!.title).toBe('New');
       });
-    });
 
-    describe('upsertSimpleCounter', () => {
-      it('should add counter if not exists', () => {
-        const existingState = createStateWithCounters([]);
-        const newCounter = createCounter('new-counter');
-
-        const action = SimpleCounterActions.upsertSimpleCounter({
-          simpleCounter: newCounter,
+      // Issue #12445 / #9776: turning streak tracking off dispatches
+      // `changes: { streakMinValue: undefined, ... }`. JSON.stringify drops
+      // those keys, so the clear replayed as a no-op and the other device
+      // kept the old streak settings. The action lists them in `clearedFields`.
+      it('should round-trip clearing streak fields through capture, serialization and replay', () => {
+        const counter = createCounter('counter1', {
+          title: 'Walk',
+          isTrackStreaks: true,
+          streakMinValue: 1,
+          streakMode: 'specific-days',
+          streakWeekDays: { 1: true },
+          streakWeeklyFrequency: 3,
+          streakDirection: 'avoid',
+          countOnDay: { '2026-01-01': 1 },
         });
-        const result = simpleCounterReducer(existingState, action);
-
-        expect(result.ids).toContain('new-counter');
-      });
-
-      it('should update counter if exists', () => {
-        const counter = createCounter('counter1', { title: 'Old' });
         const existingState = createStateWithCounters([counter]);
-        const updatedCounter = createCounter('counter1', { title: 'New' });
 
-        const action = SimpleCounterActions.upsertSimpleCounter({
-          simpleCounter: updatedCounter,
+        const action = SimpleCounterActions.updateSimpleCounter({
+          simpleCounter: {
+            id: 'counter1',
+            changes: {
+              title: 'Walk daily',
+              isTrackStreaks: false,
+              streakMinValue: undefined,
+              streakMode: undefined,
+              streakWeekDays: undefined,
+              streakWeeklyFrequency: undefined,
+              streakDirection: undefined,
+            },
+          },
         });
-        const result = simpleCounterReducer(existingState, action);
 
-        expect(result.entities['counter1']!.title).toBe('New');
+        // Mirror the capture effect exactly: everything except type/meta becomes
+        // the op's actionPayload (operation-log.effects.ts).
+        const { type, meta, ...rawActionPayload } = action;
+        const op: Operation = {
+          id: 'op-12445',
+          actionType: type as ActionType,
+          opType: meta.opType,
+          entityType: meta.entityType,
+          entityId: meta.entityId as string,
+          payload: { actionPayload: rawActionPayload, entityChanges: [] },
+          clientId: 'clientA',
+          vectorClock: { clientA: 1 },
+          timestamp: 0,
+          schemaVersion: 1,
+        };
+
+        const wireOp = JSON.parse(JSON.stringify(op)) as Operation;
+        const replayAction = convertOpToAction(wireOp);
+        const replayed = simpleCounterReducer(existingState, replayAction);
+        const saved = replayed.entities['counter1']!;
+
+        expect(saved.isTrackStreaks).toBe(false);
+        expect(saved.title).toBe('Walk daily');
+        expect(saved.streakMinValue).toBeUndefined();
+        expect(saved.streakMode).toBeUndefined();
+        expect(saved.streakWeekDays).toBeUndefined();
+        expect(saved.streakWeeklyFrequency).toBeUndefined();
+        expect(saved.streakDirection).toBeUndefined();
+        expect(saved.countOnDay).toEqual({ '2026-01-01': 1 });
       });
     });
 
@@ -832,17 +869,6 @@ describe('SimpleCounterReducer', () => {
         expect(action.meta.entityIds).toEqual(['c1', 'c2']);
         expect(action.meta.opType).toBe(OpType.Move);
         expect(action.meta.isBulk).toBe(true);
-      });
-    });
-
-    describe('upsertSimpleCounter', () => {
-      it('should NOT have isPersistent (used for sync/import)', () => {
-        const counter = createCounter('test-counter');
-        const action = SimpleCounterActions.upsertSimpleCounter({
-          simpleCounter: counter,
-        }) as any;
-
-        expect(action.meta).toBeUndefined();
       });
     });
 

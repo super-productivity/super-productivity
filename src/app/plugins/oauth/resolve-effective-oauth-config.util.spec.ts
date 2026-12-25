@@ -3,6 +3,7 @@ import {
   resolveEffectiveOAuthConfig,
   OAuthPlatform,
 } from './resolve-effective-oauth-config.util';
+import { NATIVE_OAUTH_REDIRECT_URI } from './validate-redirect-uri.util';
 
 describe('resolveEffectiveOAuthConfig', () => {
   const baseConfig: OAuthFlowConfig = {
@@ -85,26 +86,26 @@ describe('resolveEffectiveOAuthConfig', () => {
   // The headline of the redirectUri fix: a desktop loopback redirectUri must never leak
   // into the native flow even when the plugin ships no matching platform client id (the
   // fall-through case) — otherwise validateOAuthRedirectUri rejects it and connect throws.
-  it('strips the redirectUri on a native platform with no matching client id (Android, no mobileClientId)', () => {
+  it("uses the app's own callback on a native platform with no matching client id (Android, no mobileClientId)", () => {
     const noMobile = { ...baseConfig, mobileClientId: undefined };
     const result = resolveEffectiveOAuthConfig(
       noMobile,
       platform({ isNative: true, isAndroid: true }),
     );
-    expect(result.redirectUri).toBeUndefined();
+    expect(result.redirectUri).toBe(NATIVE_OAUTH_REDIRECT_URI);
     // Public client on a non-desktop platform: the desktop clientSecret is dropped too.
     // No matching platform client id to swap in, so the declared clientId is unchanged.
     expect(result.clientSecret).toBeUndefined();
     expect(result.clientId).toBe('desktop-client-id');
   });
 
-  it('strips the redirectUri on a native platform with no matching client id (iOS, no iosClientId)', () => {
+  it("uses the app's own callback on a native platform with no matching client id (iOS, no iosClientId)", () => {
     const noIos = { ...baseConfig, iosClientId: undefined };
     const result = resolveEffectiveOAuthConfig(
       noIos,
       platform({ isNative: true, isIos: true }),
     );
-    expect(result.redirectUri).toBeUndefined();
+    expect(result.redirectUri).toBe(NATIVE_OAUTH_REDIRECT_URI);
     expect(result.clientSecret).toBeUndefined();
     expect(result.clientId).toBe('desktop-client-id');
   });

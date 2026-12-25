@@ -19,6 +19,7 @@ apk_sha256() {
     v18.14.0) echo 1dab9bb1124200f0b2c3dc51e464a4bba38f951cb4325091e1cc4fcfb5b6126e ;;
     v19.0.1) echo 9ba64b5cb0b043f442187250ac0e2e91a44f79ebdcc8dd3dc2b10588a7037530 ;;
     v19.1.0) echo 127af90995763d88a502eae428af9dc395dcdf17d3f8f1be498f56dfa4aab9dc ;;
+    v20.4.0) echo b628704d300bf6bb3b0439c6e178c28567e035292f70367279465c4c8f980ccf ;;
     *) return 1 ;;
   esac
 }

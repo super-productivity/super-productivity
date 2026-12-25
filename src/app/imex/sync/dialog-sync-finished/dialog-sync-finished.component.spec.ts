@@ -1,19 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { DialogSyncFinishedComponent } from './dialog-sync-finished.component';
 
 describe('DialogSyncFinishedComponent', () => {
   it('shows the task count and closes on the button', async () => {
     const dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     await TestBed.configureTestingModule({
-      imports: [
-        DialogSyncFinishedComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogSyncFinishedComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MAT_DIALOG_DATA, useValue: { taskCount: 24 } },
         { provide: MatDialogRef, useValue: dialogRef },
       ],

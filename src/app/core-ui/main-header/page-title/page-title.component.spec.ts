@@ -20,7 +20,11 @@ import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { LayoutService } from '../../layout/layout.service';
-import { TranslateModule, TranslatePipe, TranslateService } from '@ngx-translate/core';
+import {
+  TranslatePipe,
+  TranslateService,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { MatMenu, MatMenuTrigger } from '@angular/material/menu';
 import { Store } from '@ngrx/store';
 
@@ -94,6 +98,7 @@ describe('PageTitleComponent', () => {
   let isShared$: BehaviorSubject<boolean>;
   let isXxxs$: BehaviorSubject<{ matches: boolean }>;
   let isXs: WritableSignal<boolean>;
+  let isCustomized: WritableSignal<boolean>;
   let openMenuRequest$: Subject<void>;
   let openSpy: jasmine.Spy;
   let pluginMenuEntries: WritableSignal<PluginMenuEntryCfg[]>;
@@ -153,7 +158,7 @@ describe('PageTitleComponent', () => {
     },
     {
       provide: TaskViewCustomizerService,
-      useValue: { isCustomized: () => false, openMenuRequest$ },
+      useValue: { isCustomized: () => isCustomized(), openMenuRequest$ },
     },
     {
       provide: PluginBridgeService,
@@ -206,6 +211,7 @@ describe('PageTitleComponent', () => {
     pluginStates = new Map();
     isXxxs$ = new BehaviorSubject<{ matches: boolean }>({ matches: false });
     isXs = signal(false);
+    isCustomized = signal(false);
     openMenuRequest$ = new Subject<void>();
     editBoardSpy = jasmine.createSpy('editBoard').and.returnValue(Promise.resolve());
     setViewLayoutSpy = jasmine.createSpy('setViewLayout');
@@ -230,7 +236,6 @@ describe('PageTitleComponent', () => {
       ['/planner', T.MH.PLANNER],
       ['/boards', T.MH.BOARDS],
       ['/habits', T.MH.HABITS],
-      ['/search', T.MH.SEARCH],
       ['/scheduled-list', T.WW.RECURRING_TASKS],
       ['/donate', T.MH.DONATE],
       ['/config', T.PS.GLOBAL_SETTINGS],
@@ -463,7 +468,6 @@ describe('PageTitleComponent', () => {
       ['/planner', NAV_SECTION_ICON.PLANNER],
       ['/boards', NAV_SECTION_ICON.BOARDS],
       ['/habits', NAV_SECTION_ICON.HABITS],
-      ['/search', NAV_SECTION_ICON.SEARCH],
       ['/scheduled-list', NAV_SECTION_ICON.RECURRING_TASKS],
       ['/donate', NAV_SECTION_ICON.DONATE],
       ['/config', NAV_SECTION_ICON.SETTINGS],
@@ -503,8 +507,8 @@ describe('PageTitleComponent', () => {
   const configureRender = async (): Promise<void> => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), TitleHostComponent],
-      providers: stubProviders({ realTranslate: true }),
+      imports: [TitleHostComponent],
+      providers: [provideTranslateService(), ...stubProviders({ realTranslate: true })],
     })
       .overrideComponent(PageTitleComponent, {
         set: {
@@ -635,6 +639,44 @@ describe('PageTitleComponent', () => {
       }
     });
 
+    // With one more button "Today" read "T…" at 360px.
+    describe('the filter button on phones', () => {
+      let openMenuSpy: jasmine.Spy;
+
+      const filterButton = (host: HTMLElement): HTMLButtonElement =>
+        host.querySelector<HTMLButtonElement>('.task-filter-btn')!;
+      const workContextMenu = (host: HTMLElement): HTMLElement =>
+        host.querySelector<HTMLElement>('work-context-menu')!;
+
+      beforeEach(() => {
+        openMenuSpy = spyOn(MatMenuTrigger.prototype, 'openMenu');
+        isXs.set(true);
+      });
+
+      it('takes no room and leaves its action to the ⋮ menu', async () => {
+        const host = await renderAt('/active/tasks');
+        expect(filterButton(host).getBoundingClientRect().width).toBe(0);
+        expect(filterButton(host).tabIndex).toBe(-1);
+
+        workContextMenu(host).dispatchEvent(new CustomEvent('filterItemClick'));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(openMenuSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('shows while a filter, group or sort is active', async () => {
+        isCustomized.set(true);
+        const host = await renderAt('/active/tasks');
+        expect(filterButton(host).getBoundingClientRect().width).toBeGreaterThan(0);
+        expect(filterButton(host).tabIndex).toBe(0);
+      });
+
+      it('still opens with the shortcut', async () => {
+        await renderAt('/active/tasks');
+        openMenuRequest$.next();
+        expect(openMenuSpy).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('adds the Plainspace button for a shared project', async () => {
       typeAndId$.next({ activeId: 'p1', activeType: WorkContextType.PROJECT });
       isShared$.next(true);
@@ -693,8 +735,10 @@ describe('PageTitleComponent', () => {
     const renderTitle = async (url: string): Promise<void> => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [TranslateModule.forRoot()],
-        providers: stubProviders({ realTranslate: true, realRouter: true }),
+        providers: [
+          provideTranslateService(),
+          ...stubProviders({ realTranslate: true, realRouter: true }),
+        ],
       })
         .overrideComponent(PageTitleComponent, {
           set: {

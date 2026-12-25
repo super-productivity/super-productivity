@@ -59,8 +59,8 @@ type FocusNotificationTask = Pick<Task, 'id' | 'title'> | null | undefined;
  * changes need no push at all — and since prev/curr are consecutive per-tick
  * emissions (~1s apart), the 5s gate suppresses them entirely (#8243). Do not
  * weaken it: every push re-runs startForeground + a notification rebuild.
- * Pause/purpose and displayed-task changes — and the large elapsed jump a
- * resume `tick()` produces (#7856) — must propagate immediately so the
+ * Pause/purpose/duration and displayed-task changes — and the large elapsed
+ * jump a resume `tick()` produces (#7856) — must propagate immediately so the
  * notification reconciles with the corrected in-app state. (The 5000 here and
  * TIME_SPENT_JUMP_THRESHOLD_MS in android-foreground-tracking.effects.ts
  * encode the same "larger than any tick" idea but differ in semantics —
@@ -80,6 +80,9 @@ export const hasFocusNotificationStateChanged = (
   if (prevTimer.isRunning !== currTimer.isRunning) return true;
   // Purpose changed (work -> break or vice versa)
   if (prevTimer.purpose !== currTimer.purpose) return true;
+  // Goal duration changed (+/- minute buttons, tracking reminder): the remaining
+  // time jumps while elapsed moves by only a tick (#7278).
+  if (prevTimer.duration !== currTimer.duration) return true;
   // Otherwise throttle elapsed-only updates to every 5 seconds
   return Math.abs(currTimer.elapsed - prevTimer.elapsed) >= 5000;
 };

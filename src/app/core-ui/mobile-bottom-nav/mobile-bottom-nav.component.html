@@ -28,9 +28,9 @@
       [attr.aria-label]="slot.kind === 'route' ? (slot.labelKey | translate) : slot.label"
       [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
       (pointerdown)="onSlotPointerDown()"
-      (longPress)="onSlotLongPress()"
+      (longPress)="onSlotLongPress('primary')"
       (touchend)="onSlotTouchEnd($event)"
-      (contextmenu)="$event.preventDefault(); openSlotMenu()"
+      (contextmenu)="$event.preventDefault(); openSlotMenu('primary')"
       (click)="onSlotClick(slot)"
     >
       @if (slot.kind === 'route') {
@@ -51,8 +51,9 @@
         aria-hidden="true"
         #slotMenuTrigger="matMenuTrigger"
         [matMenuTriggerFor]="slotMenu"
+        [matMenuTriggerData]="{ key: 'primary' }"
         [matMenuTriggerRestoreFocus]="false"
-        (menuClosed)="onSlotMenuClosed()"
+        (menuClosed)="onSlotMenuClosed('primary')"
       ></span>
     </button>
   }
@@ -67,68 +68,122 @@
     <mat-icon>add</mat-icon>
   </button>
 
-  @if (sidePanelItemCount() === 1) {
-    <!-- A menu with a single entry is just an extra tap: show the entry itself. -->
-    @if (sidePanelButtons()[0]; as button) {
-      <button
-        mat-button
-        class="nav-button"
-        [class.active]="activePluginId() === button.pluginId && isShowPluginPanel()"
-        [attr.aria-pressed]="activePluginId() === button.pluginId && isShowPluginPanel()"
-        (click)="onPluginButtonClick(button)"
-        [attr.aria-label]="button.label"
-      >
-        <plugin-icon
-          [pluginId]="button.pluginId"
-          [fallbackIcon]="button.icon || 'extension'"
-        ></plugin-icon>
-        <span class="nav-label">{{ button.label }}</span>
-      </button>
-    } @else if (isScheduleDayPanelEnabled()) {
-      <button
-        mat-button
-        class="nav-button e2e-toggle-schedule-day-panel"
-        [class.active]="isShowScheduleDayPanel()"
-        [attr.aria-pressed]="isShowScheduleDayPanel()"
-        (click)="toggleScheduleDayPanel()"
-        [attr.aria-label]="T.BN.SHOW_SCHEDULE | translate"
-      >
-        <mat-icon>schedule</mat-icon>
-        <span class="nav-label">{{ T.BN.SHOW_SCHEDULE | translate }}</span>
-      </button>
-    } @else if (isIssuesPanelEnabled()) {
-      <button
-        mat-button
-        class="nav-button e2e-toggle-issue-provider-panel"
-        [class.active]="isShowIssuePanel()"
-        [attr.aria-pressed]="isShowIssuePanel()"
-        (click)="toggleIssuePanel()"
-      >
-        <mat-icon>webhook</mat-icon>
-        <span class="nav-label">{{ T.BN.ISSUES | translate }}</span>
-      </button>
-    } @else if (isProjectNotesEnabled()) {
-      <button
-        mat-button
-        class="nav-button e2e-toggle-notes-btn"
-        [class.active]="isShowNotes()"
-        [attr.aria-pressed]="isShowNotes()"
-        (click)="toggleNotes()"
-        [attr.aria-label]="T.BN.SHOW_NOTES | translate"
-      >
-        <mat-icon>comment</mat-icon>
-        <span class="nav-label">{{ T.MH.NOTES | translate }}</span>
-      </button>
-    }
-  } @else if (sidePanelItemCount() > 1) {
-    <button
-      mat-button
-      class="nav-button"
-      [matMenuTriggerFor]="panelsMenu"
+  @if (panelsSlot() || sidePanelItemCount() > 0) {
+    <!-- The panels button can be swapped for a destination like the slot
+         above: long-press or contextmenu opens the same menu. The wrapper
+         hosts the gesture and the menu's anchor for whichever button it
+         shows; a plain tap stays with that button. -->
+    <div
+      #panelsSlotHost
+      class="panels-slot"
+      (pointerdown)="onSlotPointerDown()"
+      (longPress)="onSlotLongPress('panels')"
+      (touchend)="onSlotTouchEnd($event)"
+      (contextmenu)="$event.preventDefault(); openSlotMenu('panels')"
     >
-      <mat-icon>bottom_panel_open</mat-icon>
-      <span class="nav-label">{{ T.BN.PANELS | translate }}</span>
-    </button>
+      @if (panelsSlot(); as dest) {
+        <button
+          mat-button
+          class="nav-button"
+          [class.active]="isPanelsSlotActive()"
+          [attr.aria-label]="
+            dest.kind === 'route' ? (dest.labelKey | translate) : dest.label
+          "
+          [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
+          (click)="onSlotClick(dest)"
+        >
+          @if (dest.kind === 'route') {
+            <mat-icon>{{ dest.icon }}</mat-icon>
+          } @else {
+            <plugin-icon
+              [pluginId]="dest.pluginId"
+              [fallbackIcon]="dest.icon"
+            ></plugin-icon>
+          }
+          <span class="nav-label">{{
+            dest.kind === 'route' ? (dest.labelKey | translate) : dest.label
+          }}</span>
+        </button>
+      } @else if (sidePanelItemCount() === 1) {
+        <!-- A menu with a single entry is just an extra tap: show the entry itself. -->
+        @if (sidePanelButtons()[0]; as button) {
+          <button
+            mat-button
+            class="nav-button"
+            [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
+            [class.active]="activePluginId() === button.pluginId && isShowPluginPanel()"
+            [attr.aria-pressed]="
+              activePluginId() === button.pluginId && isShowPluginPanel()
+            "
+            (click)="onPluginButtonClick(button)"
+            [attr.aria-label]="button.label"
+          >
+            <plugin-icon
+              [pluginId]="button.pluginId"
+              [fallbackIcon]="button.icon || 'extension'"
+            ></plugin-icon>
+            <span class="nav-label">{{ button.label }}</span>
+          </button>
+        } @else if (isScheduleDayPanelEnabled()) {
+          <button
+            mat-button
+            class="nav-button e2e-toggle-schedule-day-panel"
+            [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
+            [class.active]="isShowScheduleDayPanel()"
+            [attr.aria-pressed]="isShowScheduleDayPanel()"
+            (click)="toggleScheduleDayPanel()"
+            [attr.aria-label]="T.BN.SHOW_SCHEDULE | translate"
+          >
+            <mat-icon>schedule</mat-icon>
+            <span class="nav-label">{{ T.BN.SHOW_SCHEDULE | translate }}</span>
+          </button>
+        } @else if (isIssuesPanelEnabled()) {
+          <button
+            mat-button
+            class="nav-button e2e-toggle-issue-provider-panel"
+            [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
+            [class.active]="isShowIssuePanel()"
+            [attr.aria-pressed]="isShowIssuePanel()"
+            (click)="toggleIssuePanel()"
+          >
+            <mat-icon>webhook</mat-icon>
+            <span class="nav-label">{{ T.BN.ISSUES | translate }}</span>
+          </button>
+        } @else if (isProjectNotesEnabled()) {
+          <button
+            mat-button
+            class="nav-button e2e-toggle-notes-btn"
+            [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
+            [class.active]="isShowNotes()"
+            [attr.aria-pressed]="isShowNotes()"
+            (click)="toggleNotes()"
+            [attr.aria-label]="T.BN.SHOW_NOTES | translate"
+          >
+            <mat-icon>comment</mat-icon>
+            <span class="nav-label">{{ T.MH.NOTES | translate }}</span>
+          </button>
+        }
+      } @else {
+        <button
+          mat-button
+          class="nav-button"
+          [attr.aria-description]="T.BN.SLOT_CHANGE_HINT | translate"
+          [matMenuTriggerFor]="panelsMenu"
+        >
+          <mat-icon>bottom_panel_open</mat-icon>
+          <span class="nav-label">{{ T.BN.PANELS | translate }}</span>
+        </button>
+      }
+      <span
+        class="slot-menu-anchor"
+        aria-hidden="true"
+        #panelsSlotMenuTrigger="matMenuTrigger"
+        [matMenuTriggerFor]="slotMenu"
+        [matMenuTriggerData]="{ key: 'panels' }"
+        [matMenuTriggerRestoreFocus]="false"
+        (menuClosed)="onSlotMenuClosed('panels')"
+      ></span>
+    </div>
   }
 
   <button
@@ -204,27 +259,56 @@
   class="mobile-bottom-nav-slot-menu"
   [ariaLabel]="T.BN.SLOT_MENU_LABEL | translate"
 >
-  @for (option of slotOptions(); track option.id) {
-    <button
-      mat-menu-item
-      role="menuitemradio"
-      [attr.aria-checked]="option.id === slot()?.id"
-      (click)="selectSlot(option)"
-    >
-      @if (option.kind === 'route') {
-        <mat-icon>{{ option.icon }}</mat-icon>
-        <span>{{ option.labelKey | translate }}</span>
-      } @else {
-        <plugin-icon
-          matMenuItemIcon
-          [pluginId]="option.pluginId"
-          [fallbackIcon]="option.icon"
-        ></plugin-icon>
-        <span>{{ option.label }}</span>
-      }
-      @if (option.id === slot()?.id) {
-        <div><mat-icon>check</mat-icon></div>
-      }
-    </button>
-  }
+  <!-- Shared by both swappable buttons: each trigger passes its key. -->
+  <ng-template
+    matMenuContent
+    let-key="key"
+  >
+    @let picker = slotPickers()[key];
+    @if (key === 'panels' && panelsDefault(); as panels) {
+      <button
+        mat-menu-item
+        role="menuitemradio"
+        [attr.aria-checked]="!picker.current"
+        (click)="selectSlot('panels', null)"
+      >
+        @if (panels.pluginId) {
+          <plugin-icon
+            matMenuItemIcon
+            [pluginId]="panels.pluginId"
+            [fallbackIcon]="panels.icon"
+          ></plugin-icon>
+        } @else {
+          <mat-icon>{{ panels.icon }}</mat-icon>
+        }
+        <span>{{ panels.label | translate }}</span>
+        @if (!picker.current) {
+          <div><mat-icon>check</mat-icon></div>
+        }
+      </button>
+    }
+    @for (option of picker.options; track option.id) {
+      <button
+        mat-menu-item
+        role="menuitemradio"
+        [attr.aria-checked]="option.id === picker.current?.id"
+        (click)="selectSlot(key, option)"
+      >
+        @if (option.kind === 'route') {
+          <mat-icon>{{ option.icon }}</mat-icon>
+          <span>{{ option.labelKey | translate }}</span>
+        } @else {
+          <plugin-icon
+            matMenuItemIcon
+            [pluginId]="option.pluginId"
+            [fallbackIcon]="option.icon"
+          ></plugin-icon>
+          <span>{{ option.label }}</span>
+        }
+        @if (option.id === picker.current?.id) {
+          <div><mat-icon>check</mat-icon></div>
+        }
+      </button>
+    }
+  </ng-template>
 </mat-menu>

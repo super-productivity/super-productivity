@@ -21,8 +21,8 @@ import { DateAdapter, MatRipple } from '@angular/material/core';
 import { AsyncPipe, KeyValue, KeyValuePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { MomentFormatPipe } from '../../../ui/pipes/moment-format.pipe';
-import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
+import { ShortTimePipe } from '../../../ui/pipes/short-time.pipe';
+import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { MsToMinuteClockStringPipe } from '../../../ui/duration/ms-to-minute-clock-string.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MetricService } from '../../metric/metric.service';
@@ -47,8 +47,8 @@ export const sortWorklogDays = (
     MatButton,
     AsyncPipe,
     KeyValuePipe,
-    MomentFormatPipe,
-    MsToClockStringPipe,
+    ShortTimePipe,
+    MsToStringPipe,
     MsToMinuteClockStringPipe,
     TranslatePipe,
     WorklogTaskRowComponent,

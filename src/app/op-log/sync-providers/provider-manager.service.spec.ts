@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { SyncProviderManager } from './provider-manager.service';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { SyncProviderId } from './provider.const';
 import { SyncProviderBase } from './provider.interface';
 import { SyncEpochChangedError } from '../core/errors/sync-errors';
+import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
+import { SyncConfig } from '../../features/config/global-config.model';
 
 /**
  * Task 2 (sync-simplification plan). providerConfigChanged$ fires on every save
@@ -296,6 +298,49 @@ describe('SyncProviderManager target-change notification', () => {
     });
   });
 
+  describe('isSyncTargetSwitch()', () => {
+    const KEY = 'SP_LAST_SYNCED_PROVIDER_ID';
+    const superSync = (isReturn: boolean): SyncProviderBase<SyncProviderId> =>
+      ({
+        id: SyncProviderId.SuperSync,
+        isReturnToEarlierAccount: () => Promise.resolve(isReturn),
+      }) as unknown as SyncProviderBase<SyncProviderId>;
+    let previous: string | null;
+
+    beforeEach(() => {
+      previous = localStorage.getItem(KEY);
+      localStorage.removeItem(KEY);
+    });
+
+    afterEach(() => {
+      if (previous === null) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, previous);
+    });
+
+    it('is false on the first-ever sync', async () => {
+      expect(await service.isSyncTargetSwitch(superSync(false))).toBe(false);
+    });
+
+    it('is true after another provider', async () => {
+      service.setLastSyncedProviderId(SyncProviderId.WebDAV);
+      expect(await service.isSyncTargetSwitch(superSync(false))).toBe(true);
+    });
+
+    it('is true when the same provider returns to an earlier account (#12709)', async () => {
+      service.setLastSyncedProviderId(SyncProviderId.SuperSync);
+      expect(await service.isSyncTargetSwitch(superSync(true))).toBe(true);
+      expect(await service.isSyncTargetSwitch(superSync(false))).toBe(false);
+    });
+
+    it('is false for the last synced provider when it has no accounts', async () => {
+      service.setLastSyncedProviderId(SyncProviderId.WebDAV);
+      const webdav = {
+        id: SyncProviderId.WebDAV,
+      } as unknown as SyncProviderBase<SyncProviderId>;
+      expect(await service.isSyncTargetSwitch(webdav)).toBe(false);
+    });
+  });
+
   describe('invalidateCredentialCache()', () => {
     it('delegates to the provider credential-cache hook', async () => {
       const invalidate = jasmine.createSpy('invalidateCredentialCache');
@@ -318,5 +363,60 @@ describe('SyncProviderManager target-change notification', () => {
         service.invalidateCredentialCache(SyncProviderId.WebDAV),
       ).toBeResolved();
     });
+  });
+});
+
+describe('SyncProviderManager activeProviderId$', () => {
+  let service: SyncProviderManager;
+  let store: MockStore;
+  let dataLoaded$: Subject<boolean>;
+
+  const setSyncCfg = (cfg: Partial<SyncConfig>): void => {
+    store.overrideSelector(selectSyncConfig, cfg as SyncConfig);
+    store.refreshState();
+  };
+
+  beforeEach(() => {
+    dataLoaded$ = new Subject<boolean>();
+    TestBed.configureTestingModule({
+      providers: [
+        SyncProviderManager,
+        provideMockStore({}),
+        {
+          provide: DataInitStateService,
+          useValue: { isAllDataLoadedInitially$: dataLoaded$ },
+        },
+        {
+          provide: SnackService,
+          useValue: jasmine.createSpyObj('SnackService', ['open']),
+        },
+      ],
+    });
+    service = TestBed.inject(SyncProviderManager);
+    store = TestBed.inject(MockStore);
+    // Provider loading is not under test.
+    spyOn(service, 'getProviderById').and.resolveTo(undefined);
+  });
+
+  // SyncWrapperService closes the SuperSync WebSocket on this signal, so the
+  // socket must not outlive a disabled sync with SuperSync still selected.
+  it('emits null when sync is disabled while the provider stays selected', () => {
+    const seen: (SyncProviderId | null)[] = [];
+    service.activeProviderId$.subscribe((id) => seen.push(id));
+    setSyncCfg({ isEnabled: true, syncProvider: SyncProviderId.SuperSync });
+    dataLoaded$.next(true);
+
+    setSyncCfg({ isEnabled: false, syncProvider: SyncProviderId.SuperSync });
+
+    expect(seen).toEqual([null, SyncProviderId.SuperSync, null]);
+  });
+
+  it('treats a sync config without isEnabled as disabled', () => {
+    const seen: (SyncProviderId | null)[] = [];
+    service.activeProviderId$.subscribe((id) => seen.push(id));
+    setSyncCfg({ syncProvider: SyncProviderId.SuperSync });
+    dataLoaded$.next(true);
+
+    expect(seen).toEqual([null]);
   });
 });
