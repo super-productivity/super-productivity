@@ -696,8 +696,11 @@
       },
       "FORM_CRED": {
         "ALLOW_SELF_SIGNED": "Allow self-signed certificate",
+        "CLOUD_ID": "Cloud ID",
+        "CLOUD_ID_DESCRIPTION": "Find your Cloud ID at your Jira site's /_edge/tenant_info page (for example, https://my-company.atlassian.net/_edge/tenant_info). Leave this empty for classic tokens or Jira Data Center.",
         "HOST": "Host (e.g. https://my-host.de:1234)",
         "PASSWORD": "Token / Password",
+        "SCOPED_TOKEN_SECTION": "Use a scoped API token",
         "USE_PAT": "Use Personal Access Token instead (LEGACY)",
         "USER_NAME": "Email / Username",
         "WONKY_COOKIE_MODE": "Wonky Cookie Fallback Authentication (desktop app only)",
@@ -706,7 +709,7 @@
       },
       "FORM_SECTION": {
         "ADV_CFG": "Advanced Config",
-        "HELP": "<p>Log in with your Jira user name and an <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\">API token</a>; newer Jira versions may only accept a token. The JQL query decides which issues are suggested.</p><p>Worklogs send a task's whole tracked time, so completing a task twice can log its time twice. Sending them automatically is therefore not recommended.</p>"
+        "HELP": "<p>Leave Cloud ID empty for classic API tokens and Jira Data Center. For scoped Jira Cloud tokens, enter the Cloud ID under <strong>Use a scoped API token</strong>. The <strong>Use Personal Access Token instead</strong> option is only for classic Jira personal access tokens. The JQL query decides which issues are suggested.</p><p>Worklogs send a task's whole tracked time, so completing a task twice can log its time twice. Sending them automatically is therefore not recommended.</p>"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "Assignee",

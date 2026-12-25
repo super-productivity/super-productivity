@@ -3,7 +3,7 @@ import { T } from '../../../../t.const';
 import { ConfigFormSection } from '../../../config/global-config.model';
 import { IssueProviderJira } from '../../issue.model';
 import { ISSUE_PROVIDER_COMMON_FORM_FIELDS } from '../../common-issue-form-stuff.const';
-import { JiraWorklogExportDefaultTime } from './jira.model';
+import { JiraWorklogExportDefaultTime, JIRA_CLOUD_ID_PATTERN } from './jira.model';
 
 export const JIRA_WORK_LOG_EXPORT_FORM_OPTIONS: {
   label: string;
@@ -54,7 +54,7 @@ export const JIRA_CONFIG_FORM_SECTION: ConfigFormSection<IssueProviderJira> = {
   key: 'JIRA',
   customSection: 'JIRA_CFG',
   help: T.F.JIRA.FORM_SECTION.HELP,
-  docsUrl: `${DOCS_URL}how-to/manage-task-integrations/`,
+  docsUrl: `${DOCS_URL}how-to/use-scoped-jira-token/`,
   items: [
     {
       key: 'host',
@@ -91,6 +91,22 @@ export const JIRA_CONFIG_FORM_SECTION: ConfigFormSection<IssueProviderJira> = {
         txt: T.F.ISSUE.HOW_TO_GET_A_TOKEN,
         type: 'url',
       },
+    },
+    {
+      type: 'collapsible',
+      props: { label: T.F.JIRA.FORM_CRED.SCOPED_TOKEN_SECTION },
+      fieldGroup: [
+        {
+          key: 'cloudId',
+          type: 'input',
+          templateOptions: {
+            type: 'text',
+            label: T.F.JIRA.FORM_CRED.CLOUD_ID,
+            pattern: JIRA_CLOUD_ID_PATTERN,
+            description: T.F.JIRA.FORM_CRED.CLOUD_ID_DESCRIPTION,
+          },
+        },
+      ],
     },
 
     {

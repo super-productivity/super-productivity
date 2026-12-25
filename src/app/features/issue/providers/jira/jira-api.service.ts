@@ -21,7 +21,7 @@ import {
   JiraOriginalTransition,
   JiraOriginalUser,
 } from './jira-api-responses';
-import { JiraCfg } from './jira.model';
+import { JiraCfg, JIRA_CLOUD_ID_PATTERN } from './jira.model';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { HANDLED_ERROR_PROP_STR, IS_ELECTRON } from '../../../../app.constants';
 import { from, Observable, of, throwError } from 'rxjs';
@@ -60,6 +60,7 @@ import { toBasicAuthHeader } from '../../../../util/to-basic-auth-header';
 
 const BLOCK_ACCESS_KEY = 'SUP_BLOCK_JIRA_ACCESS';
 const API_VERSION = 'latest';
+const SCOPED_API_BASE_URL = 'https://api.atlassian.com';
 
 interface JiraCallbackResponse {
   requestId?: string;
@@ -168,7 +169,7 @@ export class JiraApiService {
       // ),
       catchError((err) => {
         const code = extractHttpStatus(err);
-        if (code === 404) {
+        if (code === 404 && !cfg.cloudId?.trim()) {
           // Fallback for Server/DC: /search?jql=...
           return this._sendRequest$({
             jiraReqCfg: {
@@ -187,6 +188,22 @@ export class JiraApiService {
 
   issuePicker$(searchTerm: string, cfg: JiraCfg): Observable<SearchResultItem[]> {
     const searchStr = `${searchTerm}`;
+
+    if (cfg.cloudId?.trim()) {
+      return this._sendRequest$({
+        jiraReqCfg: {
+          pathname: 'search/jql',
+          method: 'POST',
+          body: {
+            jql: buildScopedJiraPickerJql(searchStr, cfg.searchJqlQuery),
+            maxResults: JIRA_MAX_RESULTS,
+            fields: ['summary'],
+          },
+          transform: mapToSearchResultsForJQL,
+        },
+        cfg,
+      }) as Observable<SearchResultItem[]>;
+    }
 
     return this._sendRequest$({
       jiraReqCfg: {
@@ -255,7 +272,8 @@ export class JiraApiService {
     }).pipe(
       catchError((err) => {
         const code = extractHttpStatus(err);
-        if (code === 401 || code === 403) return throwError(() => err);
+        if (code === 401 || code === 403 || cfg.cloudId?.trim())
+          return throwError(() => err);
         // Fallback for Server/DC: POST /search with jql in body
         return this._fetchAllJiraSearchPages$({
           cfg,
@@ -651,7 +669,7 @@ export class JiraApiService {
         const queryStr = jiraReqCfg.query
           ? `?${stringifyQueryParams(jiraReqCfg.query)}`
           : '';
-        const base = `${stripTrailing(cfg.host || 'null', '/')}/rest/api/${API_VERSION}`;
+        const base = this._getJiraApiBaseUrl(cfg);
         const url = `${base}/${jiraReqCfg.pathname}${queryStr}`.trim();
 
         return this._sendRequestToExecutor$(
@@ -791,6 +809,7 @@ export class JiraApiService {
   }
 
   private _makeRequestInit(jr: JiraRequestCfg, cfg: JiraCfg): RequestInit {
+    const isScopedToken = !!cfg.cloudId?.trim();
     return {
       method: jr.method || 'GET',
 
@@ -799,7 +818,7 @@ export class JiraApiService {
       headers: {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         'Content-Type': 'application/json',
-        ...(cfg.usePAT
+        ...(cfg.usePAT && !isScopedToken
           ? {
               Cookie: '',
               authorization: `Bearer ${cfg.password}`,
@@ -810,6 +829,19 @@ export class JiraApiService {
             }),
       },
     };
+  }
+
+  private _getJiraApiBaseUrl(cfg: JiraCfg): string {
+    const cloudId = cfg.cloudId?.trim();
+    if (!cloudId) {
+      return `${stripTrailing(cfg.host || 'null', '/')}/rest/api/${API_VERSION}`;
+    }
+
+    if (!JIRA_CLOUD_ID_PATTERN.test(cloudId)) {
+      throw new Error('Invalid Jira Cloud ID');
+    }
+
+    return `${SCOPED_API_BASE_URL}/ex/jira/${cloudId}/rest/api/3`;
   }
 
   private _toElectronRequestInit(requestInit: RequestInit): JiraElectronRequestInit {
@@ -1047,3 +1079,30 @@ function stringifyQueryParams(
   }
   return searchParams.toString();
 }
+
+const buildScopedJiraPickerJql = (searchTerm: string, searchJqlQuery: string): string => {
+  const configuredJql = searchJqlQuery.trim();
+  const orderByMatch = configuredJql.match(/(?:^|\s+)ORDER\s+BY\s+/i);
+  const condition = orderByMatch
+    ? configuredJql.slice(0, orderByMatch.index).trim()
+    : configuredJql;
+  const orderBy = orderByMatch
+    ? configuredJql.slice(orderByMatch.index! + orderByMatch[0].length).trim()
+    : '';
+  const clauses = condition ? [`(${condition})`] : [];
+  const normalizedSearchTerm = searchTerm.trim();
+
+  if (normalizedSearchTerm) {
+    const escapedSearchTerm = normalizedSearchTerm
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"');
+    clauses.push(`(text ~ "${escapedSearchTerm}" OR key = "${escapedSearchTerm}")`);
+  }
+
+  const jql = clauses.join(' AND ');
+  if (!jql) {
+    return orderBy ? `ORDER BY ${orderBy}` : 'ORDER BY updated DESC';
+  }
+
+  return `${jql}${orderBy ? ` ORDER BY ${orderBy}` : ''}`;
+};
