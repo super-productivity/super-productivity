@@ -44,7 +44,11 @@ export const findTaskFocusTarget = (
   const replacement = document.getElementById(REPLACEMENT_TASK_ID_PREFIX + taskId);
   if (replacement && (!container || container.contains(replacement))) return replacement;
   const row = document.getElementById(TASK_ROW_ID_PREFIX + taskId);
-  return row && (!container || container.contains(row)) ? row : null;
+  if (row && (!container || container.contains(row))) return row;
+  const root = container ?? document;
+  return root.querySelector<HTMLElement>(
+    `planner-task[data-task-id="${CSS.escape(taskId)}"][tabindex]`,
+  );
 };
 
 @Injectable({
