@@ -22,6 +22,7 @@ export interface StoredOperationLogEntry {
   reducerRejectedAt?: number;
   applicationStatus?: 'pending' | 'archive_pending' | 'applied' | 'failed';
   retryCount?: number;
+  originalSeq?: number;
 }
 
 /**
@@ -40,6 +41,7 @@ export const decodeStoredEntry = (stored: StoredOperationLogEntry): OperationLog
     reducerRejectedAt: stored.reducerRejectedAt,
     applicationStatus: stored.applicationStatus,
     retryCount: stored.retryCount,
+    ...(stored.originalSeq !== undefined ? { originalSeq: stored.originalSeq } : {}),
   };
 };
 
@@ -117,6 +119,10 @@ export interface LegacyTerminalRemoteFailuresMigrationEntry {
   version: number;
 }
 
+export interface LegacyPendingOriginalSeqMigrationEntry {
+  version: number;
+}
+
 /**
  * Ops whose effect is in the state cache although they have no row. Can be empty:
  * adopting a file snapshot only needs it to record that this device has synced.
@@ -130,4 +136,5 @@ export type OpLogMetaEntry =
   | CatchUpLedgerEntry
   | RawRebuildIncompleteEntry
   | RawRebuildRecoveryEntry
-  | LegacyTerminalRemoteFailuresMigrationEntry;
+  | LegacyTerminalRemoteFailuresMigrationEntry
+  | LegacyPendingOriginalSeqMigrationEntry;

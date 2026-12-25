@@ -4046,5 +4046,176 @@ describe('SupersededOperationResolverService', () => {
         );
       });
     });
+
+    describe('reissueCrossedPendingReorders tail narrowing (#12383)', () => {
+      const makeCrossSectionMoveOp = (
+        id: string,
+        vectorClock: VectorClock,
+      ): Operation => ({
+        id,
+        actionType: ActionType.SECTION_ADD_TASK,
+        opType: OpType.Move,
+        entityType: 'SECTION',
+        entityId: 'section-left',
+        entityIds: ['section-left', 'section-right'],
+        payload: {
+          actionPayload: {
+            sectionId: 'section-right',
+            taskId: 'task-1',
+            afterTaskId: null,
+            sourceSectionId: 'section-left',
+          },
+          entityChanges: [],
+        },
+        clientId: TEST_CLIENT_ID,
+        vectorClock,
+        timestamp: 2000,
+        schemaVersion: 1,
+      });
+
+      const makeRemoteDeleteSectionOp = (
+        id: string,
+        sectionId: string,
+        vectorClock: VectorClock,
+      ): Operation => ({
+        id,
+        actionType: ActionType.SECTION_DELETE,
+        opType: OpType.Delete,
+        entityType: 'SECTION',
+        entityId: sectionId,
+        entityIds: [sectionId],
+        payload: {
+          actionPayload: { id: sectionId },
+          entityChanges: [],
+        },
+        clientId: 'remote-client',
+        vectorClock,
+        timestamp: 1000,
+        schemaVersion: 1,
+      });
+
+      it('scans only after the oldest reissuable pending op seq, skipping older non-reissuable pending ops', async () => {
+        const olderTaskUpdate = createMockOperation('task-upd', 'TASK', 'task-1', {
+          [TEST_CLIENT_ID]: 1,
+        });
+        const pendingMove = makeCrossSectionMoveOp('pending-move', {
+          [TEST_CLIENT_ID]: 2,
+        });
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          { seq: 40, op: olderTaskUpdate, appliedAt: 1, source: 'local' },
+          { seq: 500, op: pendingMove, appliedAt: 2, source: 'local' },
+        ]);
+        mockOpLogStore.getOpsAfterSeq.and.resolveTo([]);
+
+        const result = await service.reissueCrossedPendingReorders();
+
+        expect(result).toEqual({ created: 0, deferredOpIds: [] });
+        expect(mockOpLogStore.getOpsAfterSeq).toHaveBeenCalledOnceWith(500);
+      });
+
+      it('shares the tail read with resolveSupersededLocalOps so getOpsAfterSeq runs only once on reissue', async () => {
+        const pendingMove = makeCrossSectionMoveOp('pending-move', {
+          [TEST_CLIENT_ID]: 2,
+        });
+        const remoteDelete = makeRemoteDeleteSectionOp('remote-del', 'section-left', {
+          ['remote-client']: 1,
+        });
+        mockVectorClockService.getCurrentVectorClock.and.resolveTo({
+          [TEST_CLIENT_ID]: 2,
+          ['remote-client']: 1,
+        });
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          { seq: 500, op: pendingMove, appliedAt: 2, source: 'local' },
+        ]);
+        mockOpLogStore.getOpsAfterSeq.and.resolveTo([
+          {
+            seq: 501,
+            op: remoteDelete,
+            appliedAt: 3,
+            source: 'remote',
+            syncedAt: 3,
+            applicationStatus: 'applied',
+          },
+        ]);
+        mockStateSnapshotService.getStateSnapshotForOperationLog.and.returnValue(
+          createReplaySnapshot({
+            section: {
+              ids: ['section-right'],
+              entities: {
+                ['section-right']: {
+                  id: 'section-right',
+                  contextId: 'TODAY',
+                  contextType: 'TAG',
+                  title: 'Right',
+                  taskIds: ['task-1'],
+                },
+              },
+            },
+          }),
+        );
+
+        const result = await service.reissueCrossedPendingReorders();
+
+        expect(result).toEqual({ created: 1, deferredOpIds: [] });
+        expect(mockOpLogStore.getOpsAfterSeq).toHaveBeenCalledOnceWith(500);
+      });
+
+      it('uses originalSeq when a kept pending op was moved past snapshotIncludedOps (#10972)', async () => {
+        const pendingMove = makeCrossSectionMoveOp('kept-move', {
+          [TEST_CLIENT_ID]: 2,
+        });
+        const remoteDelete = makeRemoteDeleteSectionOp('snapshot-del', 'section-left', {
+          ['remote-client']: 1,
+        });
+        mockVectorClockService.getCurrentVectorClock.and.resolveTo({
+          [TEST_CLIENT_ID]: 2,
+          ['remote-client']: 1,
+        });
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          {
+            seq: 505,
+            originalSeq: 500,
+            op: pendingMove,
+            appliedAt: 2,
+            source: 'local',
+          },
+        ]);
+        mockOpLogStore.getOpsAfterSeq.and.callFake(async (afterSeq: number) =>
+          afterSeq < 502
+            ? [
+                {
+                  seq: 502,
+                  op: remoteDelete,
+                  appliedAt: 3,
+                  source: 'remote',
+                  syncedAt: 3,
+                  applicationStatus: 'applied',
+                },
+              ]
+            : [],
+        );
+        mockStateSnapshotService.getStateSnapshotForOperationLog.and.returnValue(
+          createReplaySnapshot({
+            section: {
+              ids: ['section-right'],
+              entities: {
+                ['section-right']: {
+                  id: 'section-right',
+                  contextId: 'TODAY',
+                  contextType: 'TAG',
+                  title: 'Right',
+                  taskIds: ['task-1'],
+                },
+              },
+            },
+          }),
+        );
+
+        const result = await service.reissueCrossedPendingReorders();
+
+        expect(result).toEqual({ created: 1, deferredOpIds: [] });
+        expect(mockOpLogStore.getOpsAfterSeq).toHaveBeenCalledOnceWith(500);
+      });
+    });
   });
 });

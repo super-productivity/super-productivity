@@ -5908,6 +5908,7 @@ describe('OperationLogSyncService', () => {
       expect(opLogStoreSpy.appendBatchSkipDuplicates).toHaveBeenCalledWith(
         preservedLocalOps,
         'local',
+        { originalSeq: 0 },
       );
       expect(operationApplierSpy.applyOperations).toHaveBeenCalledWith(
         preservedLocalOps,
