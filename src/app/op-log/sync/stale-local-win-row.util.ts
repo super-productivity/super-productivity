@@ -67,10 +67,11 @@ const staleFields = (
 
 /**
  * One `StaleRowPatch` per local-win task LWW row that a same-batch applied
- * op declares and whose written fields differ from post-apply state. Rows
- * that are themselves in `appliedOps` (compensations, recreations) are
- * skipped: they entered state here, so a difference is reducer shaping, not a
- * lost remote edit.
+ * op declares and whose written fields differ from post-apply state.
+ * `appliedOps` are in apply order. A row that is itself in there (it also
+ * replaced another device's row here) counts only the ops after it; without
+ * one, a difference is reducer shaping, not a lost remote edit. An applied
+ * recreation is always shaped, so it is skipped.
  */
 export const staleLocalWinRowPatches = async (
   rows: Operation[],
@@ -78,18 +79,18 @@ export const staleLocalWinRowPatches = async (
   getState: (entityType: EntityType, entityId: string) => Promise<unknown>,
 ): Promise<StaleRowPatch[]> => {
   const patches: StaleRowPatch[] = [];
-  const appliedIds = new Set(appliedOps.map((op) => op.id));
   for (const row of rows) {
-    if (appliedIds.has(row.id)) continue;
     const entityId = row.entityId;
     // shortcut: tasks only (the observed loss) — other adapter types share the
     // shape, but singletons read the whole feature state and need their own diff
     if (row.entityType !== 'TASK' || !entityId || !isLwwUpdatePayload(row.payload)) {
       continue;
     }
-    const touchingOps = appliedOps.filter(
-      (op) => op.entityType === 'TASK' && getOpEntityIds(op).includes(entityId),
-    );
+    const appliedIndex = appliedOps.findIndex((op) => op.id === row.id);
+    if (appliedIndex >= 0 && row.payload.recreatesEntityAfterDelete === true) continue;
+    const touchingOps = appliedOps
+      .slice(appliedIndex + 1)
+      .filter((op) => op.entityType === 'TASK' && getOpEntityIds(op).includes(entityId));
     if (touchingOps.length === 0) continue;
     const state = await getState(row.entityType, entityId);
     const fields = isRecord(state) ? staleFields(row, state) : undefined;

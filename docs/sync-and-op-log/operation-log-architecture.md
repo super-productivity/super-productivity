@@ -1177,7 +1177,8 @@ twice (the rejected original still replays, or a snapshot already holds it), and
 an LWW snapshot would turn the delta into an absolute write over a third
 device's concurrent time. The applied row is the causal proof, so no seq-0
 re-download is needed. The snapshot path runs instead unless every condition
-below holds:
+below holds. That snapshot leaves out the time if no op it replaces wrote any
+(`preserveTaskSnapshotTime`), as it would replace what other devices tracked:
 
 - **Every moved op was rejected by this upload**, which stored none of them on
   the server. Any other pending op may be one that another tab uploaded and has
@@ -1199,7 +1200,10 @@ below holds:
   `dueWithTime`** (`touchesCrossEntityTaskFields`). Ops of other entity types
   write those fields in their reducers without declaring the task (deleting a
   tag rewrites every task's `tagIds`), so no check here sees them. A moved tag
-  assignment would land after a tag deletion and revive the deleted tag.
+  assignment would land after a tag deletion and revive the deleted tag. An op
+  that plans the task or clears its plan (`isTimelessPlanOp`, #12050) is the
+  exception: it moves if no planner or full-state op follows it in this log and
+  every later op of the task commutes with it.
 
 A raised counter of an op the state cache covers is written into the cache clock
 too, because boot rebuilds the durable clock from that clock plus the op tail.

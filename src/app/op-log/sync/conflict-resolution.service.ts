@@ -1022,8 +1022,8 @@ export class ConflictResolutionService {
         new Set([...remainingLocalOpsToReject, ...keptDeltas.opIds]),
       )),
       // Plain local-win rows are not applied here, so every op applied in this
-      // batch (prefix, winners, nonconflicting) landed on top of them; applied
-      // rows (compensations, recreations) are skipped inside.
+      // batch (prefix, winners, nonconflicting) landed on top of them. Of a row
+      // that is applied (a compensation), only the ops after it did.
       ...(await this.localWinOps._reemitStaleLocalWinRows(
         writtenLocalWinOps,
         allOpsToApply,

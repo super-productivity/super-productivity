@@ -28,29 +28,21 @@ const deltaOp = (actionPayload: Record<string, unknown>): Operation => ({
 describe('incoming fields beside a source non-time snapshot', () => {
   for (const notes of ['downloaded notes', undefined]) {
     it(`preserves the incoming notes ${notes === undefined ? 'clear' : 'write'} at the original batch position`, async () => {
-      const snapshot: Operation = preserveTaskSnapshotTime(
-        {
-          ...deltaOp({}),
-          id: 'source',
-          payload: {
-            entityChanges: [],
-            lwwUpdateMode: 'replace',
-            actionPayload: {
-              ...DEFAULT_TASK,
-              id: 'task-1',
-              projectId: '',
-              title: 'winner',
-              notes: undefined,
-            },
+      const snapshot: Operation = preserveTaskSnapshotTime({
+        ...deltaOp({}),
+        id: 'source',
+        payload: {
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          actionPayload: {
+            ...DEFAULT_TASK,
+            id: 'task-1',
+            projectId: '',
+            title: 'winner',
+            notes: undefined,
           },
         },
-        {
-          entityType: 'TASK',
-          entityId: 'task-1',
-          localOps: [deltaOp({})],
-          remoteOps: [deltaOp({})],
-        },
-      );
+      });
       const incoming: Operation = {
         ...deltaOp({}),
         id: 'notes',
@@ -86,29 +78,21 @@ describe('incoming fields beside a source non-time snapshot', () => {
   }
 
   it('still overlays incoming plain fields when a non-conflicting time delta shares the task (#12280)', async () => {
-    const snapshot: Operation = preserveTaskSnapshotTime(
-      {
-        ...deltaOp({}),
-        id: 'source',
-        payload: {
-          entityChanges: [],
-          lwwUpdateMode: 'replace',
-          actionPayload: {
-            ...DEFAULT_TASK,
-            id: 'task-1',
-            projectId: '',
-            title: 'winner',
-            notes: undefined,
-          },
+    const snapshot: Operation = preserveTaskSnapshotTime({
+      ...deltaOp({}),
+      id: 'source',
+      payload: {
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+        actionPayload: {
+          ...DEFAULT_TASK,
+          id: 'task-1',
+          projectId: '',
+          title: 'winner',
+          notes: undefined,
         },
       },
-      {
-        entityType: 'TASK',
-        entityId: 'task-1',
-        localOps: [deltaOp({})],
-        remoteOps: [deltaOp({})],
-      },
-    );
+    });
     const incomingNotes: Operation = {
       ...deltaOp({}),
       id: 'notes',
