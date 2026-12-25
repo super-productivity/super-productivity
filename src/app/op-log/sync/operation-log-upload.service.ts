@@ -49,7 +49,7 @@ import {
 } from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import {
-  stripLocalOnlySyncScheduleSettings,
+  stripLocalOnlySyncSettingsForUpload,
   stripLocalOnlySyncSettingsFromAppData,
   stripLocalOnlySyncSettingsFromGlobalConfig,
 } from '../../features/config/local-only-sync-settings.util';
@@ -857,7 +857,7 @@ export class OperationLogUploadService {
       return op.payload;
     }
 
-    const sectionCfg = stripLocalOnlySyncScheduleSettings(
+    const sectionCfg = stripLocalOnlySyncSettingsForUpload(
       actionPayload['sectionCfg'] as Record<string, unknown>,
     );
     if (Object.keys(sectionCfg).length === 0) {

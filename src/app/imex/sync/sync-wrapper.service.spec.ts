@@ -51,6 +51,7 @@ import {
   HttpNotOkAPIError,
   IncompleteRemoteOperationsError,
   FileSyncTargetChangedError,
+  ManualConflictResolutionRequiredError,
   UnsupportedMultiEntityConflictError,
   PlaintextWhenEncryptionExpectedError,
 } from '../../op-log/core/errors/sync-errors';
@@ -1658,6 +1659,31 @@ describe('SyncWrapperService', () => {
       const syncSpy = spyOn(service, 'sync').and.resolveTo('HANDLED_ERROR');
       await snack.actionFn!();
       expect(syncSpy).toHaveBeenCalledWith(true);
+    });
+
+    it('opens the conflict dialog and resumes background sync after a choice', async () => {
+      mockSyncService.downloadRemoteOps.and.rejectWith(
+        new ManualConflictResolutionRequiredError(),
+      );
+      mockSyncService.forceUploadLocalState = jasmine
+        .createSpy('forceUploadLocalState')
+        .and.resolveTo({ hasUnresolvedOps: false });
+      mockMatDialog.open.and.returnValue({
+        afterClosed: () => of('USE_LOCAL'),
+      } as MatDialogRef<DialogSyncConflictComponent>);
+
+      const result = await service.sync();
+
+      expect(result).toBe(SyncStatus.InSync);
+      expect(mockMatDialog.open).toHaveBeenCalledWith(
+        DialogSyncConflictComponent,
+        jasmine.objectContaining({ disableClose: true }),
+      );
+      expect(mockSyncService.forceUploadLocalState).toHaveBeenCalledOnceWith(
+        mockSyncCapableProvider,
+      );
+      expect(mockSnackService.open).not.toHaveBeenCalled();
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('IN_SYNC');
     });
 
     // The diagnostic embeds `entityCount=N`. _isTimeoutError matches /\b504\b/,

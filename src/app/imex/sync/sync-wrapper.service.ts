@@ -29,6 +29,7 @@ import {
   ForceUploadPendingOpsError,
   FileSyncTargetChangedError,
   SyncEpochChangedError,
+  ManualConflictResolutionRequiredError,
   UnsupportedMultiEntityConflictError,
 } from '../../op-log/core/errors/sync-errors';
 import { MAX_LWW_REUPLOAD_RETRIES } from '../../op-log/core/operation-log.const';
@@ -56,7 +57,7 @@ import { LegacyPfDbService } from '../../core/persistence/legacy-pf-db.service';
 import { T } from '../../t.const';
 import { getSyncErrorStr } from './get-sync-error-str';
 import { showSetupHint } from './show-setup-hint';
-import { escapeHtml } from '../../util/escape-html';
+import { offerConflictResolutionFromBackgroundSync } from './sync-conflict-recovery.util';
 import { DialogConflictResolutionResult } from './sync.model';
 import { DialogSyncConflictComponent } from './dialog-sync-conflict/dialog-sync-conflict.component';
 
@@ -1091,31 +1092,16 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (
         error instanceof LocalDataConflictError ||
+        error instanceof ManualConflictResolutionRequiredError ||
         error instanceof UnsupportedMultiEntityConflictError
       ) {
         if (error instanceof UnsupportedMultiEntityConflictError) {
           this._providerManager.setSyncStatus('ERROR');
-          // Ordering matters, exactly like the OperationIntegrityError branch
-          // below: this precise instanceof MUST stay ABOVE the string-heuristic
-          // branches. The diagnostic embeds `entityCount=N`, and a bulk op
-          // covering 504 entities would otherwise match _isTimeoutError's
-          // \b504\b and be swallowed as a gateway timeout — silently, since
-          // that branch stays quiet on automatic syncs.
+          // Keep this instanceof check above the string-heuristic branches below.
           if (!isUserTriggered) {
-            // A background cycle must not steal focus with a modal, so offer
-            // the route to it instead. Deliberately NOT a sticky snack: it
-            // would block later feedback once recovery runs from the toolbar.
-            if (!this._snackService.hasPendingPersistentAction()) {
-              this._snackService.open({
-                msg: T.F.SYNC.S.UNSUPPORTED_MULTI_ENTITY_CONFLICT,
-                type: 'ERROR',
-                actionStr: T.F.SYNC.S.BTN_RESOLVE_CONFLICT,
-                actionFn: () => this.sync(true),
-                translateParams: {
-                  details: escapeHtml(getSyncErrorStr(error)),
-                },
-              });
-            }
+            offerConflictResolutionFromBackgroundSync(error, this._snackService, () =>
+              this.sync(true),
+            );
             return 'HANDLED_ERROR';
           }
         }
@@ -1522,7 +1508,10 @@ export class SyncWrapperService {
    * Unknown remote metadata forces the overwrite confirm, except in the first-sync choice.
    */
   private async _handleDataConflict(
-    error: LocalDataConflictError | UnsupportedMultiEntityConflictError,
+    error:
+      | LocalDataConflictError
+      | ManualConflictResolutionRequiredError
+      | UnsupportedMultiEntityConflictError,
   ): Promise<SyncStatus | 'HANDLED_ERROR'> {
     // Signal that we're waiting for user input (prevents sync timeout)
     const stopWaiting = this._userInputWaitState.startWaiting('data-conflict');

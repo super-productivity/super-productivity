@@ -11,7 +11,7 @@ Each page serves one Diátaxis quadrant:
 
 - [Tutorials](tutorials/) — learning-oriented lessons
 - [How-to guides](how-to/) — task-oriented directions
-- [Reference](reference/) — information-oriented facts
+- [Reference](reference/) — information-oriented facts, including [sync conflict resolution](reference/sync-conflict-resolution.md)
 - [Explanation](explanation/) — understanding-oriented background
 
 New users start with [Your first week with Super Productivity](explanation/your-first-week.md).

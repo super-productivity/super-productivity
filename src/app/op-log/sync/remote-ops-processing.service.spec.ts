@@ -39,7 +39,10 @@ import { T } from '../../t.const';
 import { OpLog } from '../../core/log';
 import { SyncProviderId } from '../sync-providers/provider.const';
 import { LOCAL_ONLY_SYNC_KEYS } from '../../features/config/local-only-sync-settings.util';
-import { IncompleteRemoteOperationsError } from '../core/errors/sync-errors';
+import {
+  IncompleteRemoteOperationsError,
+  ManualConflictResolutionRequiredError,
+} from '../core/errors/sync-errors';
 import { HydrationStateService } from '../apply/hydration-state.service';
 import { RepairSyncContextService } from '../validation/repair-sync-context.service';
 import { LOCK_NAMES } from '../core/operation-log.const';
@@ -82,6 +85,7 @@ describe('RemoteOpsProcessingService', () => {
         syncProvider: SyncProviderId.WebDAV,
         syncInterval: 300000,
         isManualSyncOnly: true,
+        isAutoConflictResolutionEnabled: true,
       }),
     );
     schemaMigrationServiceSpy = jasmine.createSpyObj('SchemaMigrationService', [
@@ -477,6 +481,53 @@ describe('RemoteOpsProcessingService', () => {
         expect(JSON.stringify(summary)).not.toContain('private');
       });
     }
+
+    it('does not apply a conflicting batch when this device requires manual resolution', async () => {
+      const localOp = {
+        id: 'local-op',
+        entityType: 'TASK',
+        entityId: 'task-1',
+      } as Operation;
+      const remoteOp = {
+        id: 'remote-op',
+        entityType: 'TASK',
+        entityId: 'task-1',
+        schemaVersion: 1,
+      } as Operation;
+      storeSpy.select.and.returnValue(
+        of({
+          isEnabled: true,
+          isEncryptionEnabled: true,
+          syncProvider: SyncProviderId.WebDAV,
+          syncInterval: 300000,
+          isManualSyncOnly: true,
+          isAutoConflictResolutionEnabled: false,
+        }),
+      );
+      spyOn(service, 'detectConflicts').and.resolveTo({
+        nonConflicting: [remoteOp],
+        conflicts: [
+          {
+            entityType: 'TASK',
+            entityId: 'task-1',
+            localOps: [localOp],
+            remoteOps: [remoteOp],
+          },
+        ],
+      });
+      const applySpy = spyOn(service, 'applyNonConflictingOps');
+
+      let thrown: unknown;
+      try {
+        await service.processRemoteOps([remoteOp]);
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toEqual(jasmine.any(ManualConflictResolutionRequiredError));
+      expect(conflictResolutionServiceSpy.autoResolveConflictsLWW).not.toHaveBeenCalled();
+      expect(applySpy).not.toHaveBeenCalled();
+    });
 
     // #10377: a pending reorder that crossed an applied remote op is reissued
     // before it can upload stale, on every provider.
@@ -1519,6 +1570,7 @@ describe('RemoteOpsProcessingService', () => {
         syncProvider: SyncProviderId.WebDAV,
         syncInterval: 300000,
         isManualSyncOnly: true,
+        isAutoConflictResolutionEnabled: false,
       };
       storeSpy.select.and.returnValue(of(localSync));
 
@@ -1535,6 +1587,7 @@ describe('RemoteOpsProcessingService', () => {
               syncProvider: SyncProviderId.Dropbox,
               syncInterval: 60000,
               isManualSyncOnly: false,
+              isAutoConflictResolutionEnabled: true,
             },
           },
         },

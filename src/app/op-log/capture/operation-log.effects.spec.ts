@@ -426,12 +426,13 @@ describe('OperationLogEffects', () => {
       });
     });
 
-    it('should persist sync updates that only change local schedule settings for local replay', (done) => {
+    it('should persist sync updates that only change local-only settings for local replay', (done) => {
       const action = updateGlobalConfigSection({
         sectionKey: 'sync',
         sectionCfg: {
           syncInterval: 300000,
           isManualSyncOnly: true,
+          isAutoConflictResolutionEnabled: false,
         },
       });
       actions$ = of(action);
@@ -448,6 +449,7 @@ describe('OperationLogEffects', () => {
                   sectionCfg: {
                     syncInterval: 300000,
                     isManualSyncOnly: true,
+                    isAutoConflictResolutionEnabled: false,
                   },
                 },
                 entityChanges: [],
@@ -461,7 +463,7 @@ describe('OperationLogEffects', () => {
       });
     });
 
-    it('should keep local schedule settings in persisted sync updates', (done) => {
+    it('should keep local-only settings in persisted sync updates', (done) => {
       const action = updateGlobalConfigSection({
         sectionKey: 'sync',
         sectionCfg: {

@@ -28,7 +28,10 @@ import { OperationLogCompactionService } from '../persistence/operation-log-comp
 import { SyncImportFilterService } from './sync-import-filter.service';
 import { OperationWriteFlushService } from './operation-write-flush.service';
 import { processDeferredActionsAfterRemoteApply } from './process-deferred-actions-flush.util';
-import { IncompleteRemoteOperationsError } from '../core/errors/sync-errors';
+import {
+  IncompleteRemoteOperationsError,
+  ManualConflictResolutionRequiredError,
+} from '../core/errors/sync-errors';
 import { getRemoteOpBlockReason, RemoteOpBlockReason } from './remote-op-block.util';
 import { RepairSyncContextService } from '../validation/repair-sync-context.service';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
@@ -115,7 +118,7 @@ export class RemoteOpsProcessingService {
    * 3. **Full-State Check** - Skip conflict detection for SYNC_IMPORT/BACKUP_IMPORT
    * 4. **Conflict Detection** - Compare vector clocks with local pending ops
    * 5. **Resolution/Application**:
-   *    - If conflicts: Present dialog, piggyback non-conflicting ops
+   *    - If conflicts: Pause for a choice when configured; otherwise resolve with LWW
    *    - If no conflicts: Apply ops directly
    * 6. **Validation** - Checkpoint D: validate and repair state
    *
@@ -497,11 +500,17 @@ export class RemoteOpsProcessingService {
         retainedOpsByEntity,
       );
       const { nonConflicting, conflicts } = conflictResult;
+      if (conflicts.length > 0) {
+        const syncConfig = await firstValueFrom(this.store.select(selectSyncConfig));
+        if (syncConfig.isAutoConflictResolutionEnabled === false) {
+          throw new ManualConflictResolutionRequiredError();
+        }
+      }
       const waitingRows = await findWaitingRows(this.opLogStore);
       const putBackRows = await this._putBackMovedSubtasks(conflictResult, clientId);
 
       // ─────────────────────────────────────────────────────────────────────────
-      // STEP 5: Handle Results - Auto-Resolve Conflicts with LWW
+      // STEP 5: Handle Results - Resolve Conflicts with the Configured Policy
       // IMPORTANT: If conflicts exist, we must NOT apply non-conflicting ops first.
       // They may depend on entities in the conflict (e.g., Task depends on Project).
       // Instead, piggyback them to ConflictResolutionService for batched application.
@@ -861,6 +870,7 @@ export class RemoteOpsProcessingService {
       syncProvider: currentSyncConfig.syncProvider,
       syncInterval: currentSyncConfig.syncInterval,
       isManualSyncOnly: currentSyncConfig.isManualSyncOnly,
+      isAutoConflictResolutionEnabled: currentSyncConfig.isAutoConflictResolutionEnabled,
     };
 
     return ops.map((op) => {

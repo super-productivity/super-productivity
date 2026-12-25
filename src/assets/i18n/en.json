@@ -1509,6 +1509,8 @@
           "WARNING_TEXT": "This backup uses encryption, while this account's current synced data does not. SuperSync requires encryption; continuing will replace this account's synced state on the server and permanently delete its existing sync history.",
           "WHAT_HAPPENS": "What will happen:"
         },
+        "AUTO_CONFLICT_RESOLUTION_DESCRIPTION": "Applies to this device only. When off, choose this device's data or remote data at conflicts. Other devices may still resolve automatically; either choice replaces all data on one side.",
+        "L_AUTO_RESOLVE_CONFLICTS": "Automatically resolve sync conflicts",
         "L_ENABLE_COMPRESSION": "Enable compression (faster data transfer)",
         "L_ENABLE_ENCRYPTION": "Enable end-to-end encryption (experimental) – Keep your data private from your sync provider",
         "L_ENABLE_SYNCING": "Enable syncing",

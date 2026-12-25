@@ -573,6 +573,9 @@ export class DialogSyncCfgComponent implements AfterViewInit {
       syncInterval: globalCfg.syncInterval ?? this._tmpUpdatedCfg.syncInterval,
       isManualSyncOnly:
         globalCfg.isManualSyncOnly ?? this._tmpUpdatedCfg.isManualSyncOnly,
+      isAutoConflictResolutionEnabled:
+        globalCfg.isAutoConflictResolutionEnabled ??
+        this._tmpUpdatedCfg.isAutoConflictResolutionEnabled,
       isCompressionEnabled:
         globalCfg.isCompressionEnabled ?? this._tmpUpdatedCfg.isCompressionEnabled,
     });

@@ -754,7 +754,7 @@ describe('OperationLogUploadService', () => {
         expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([3, 1]);
       });
 
-      it('should strip local sync schedule settings from regular config ops before upload', async () => {
+      it('should strip local-only sync settings from regular config ops before upload', async () => {
         const entry = createMockEntry(1, 'op-1', 'client-1');
         entry.op.actionType = ActionType.GLOBAL_CONFIG_UPDATE_SECTION;
         entry.op.entityType = 'GLOBAL_CONFIG';
@@ -764,6 +764,7 @@ describe('OperationLogUploadService', () => {
             sectionCfg: {
               syncInterval: 300000,
               isManualSyncOnly: true,
+              isAutoConflictResolutionEnabled: false,
               isCompressionEnabled: true,
             },
           },
@@ -838,7 +839,7 @@ describe('OperationLogUploadService', () => {
         });
       });
 
-      it('should not upload regular config ops that only contain local sync schedule settings', async () => {
+      it('should not upload regular config ops that only contain local-only sync settings', async () => {
         const entry = createMockEntry(1, 'op-1', 'client-1');
         entry.op.actionType = ActionType.GLOBAL_CONFIG_UPDATE_SECTION;
         entry.op.entityType = 'GLOBAL_CONFIG';
@@ -848,6 +849,7 @@ describe('OperationLogUploadService', () => {
             sectionCfg: {
               syncInterval: 300000,
               isManualSyncOnly: true,
+              isAutoConflictResolutionEnabled: false,
             },
           },
           entityChanges: [],
@@ -874,6 +876,7 @@ describe('OperationLogUploadService', () => {
               syncProvider: 'webDav',
               syncInterval: 300000,
               isManualSyncOnly: true,
+              isAutoConflictResolutionEnabled: false,
               isEnabled: true,
               isEncryptionEnabled: true,
               isCompressionEnabled: true,
@@ -2400,6 +2403,7 @@ describe('OperationLogUploadService', () => {
               syncProvider: SyncProviderId.WebDAV,
               syncInterval: 300000,
               isManualSyncOnly: true,
+              isAutoConflictResolutionEnabled: false,
               isCompressionEnabled: true,
             },
           },
@@ -2416,6 +2420,7 @@ describe('OperationLogUploadService', () => {
         expect(sync['syncProvider']).toBeNull();
         expect(sync['syncInterval']).toBeUndefined();
         expect(sync['isManualSyncOnly']).toBeUndefined();
+        expect(sync['isAutoConflictResolutionEnabled']).toBeUndefined();
         expect(sync['isEnabled']).toBe(true);
         expect(sync['isEncryptionEnabled']).toBe(true);
         expect(sync['isCompressionEnabled']).toBe(true);

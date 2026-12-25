@@ -4,6 +4,7 @@ import {
   InvalidFilePrefixError,
   InvalidDataSPError,
   JsonParseError,
+  ManualConflictResolutionRequiredError,
   UnsupportedMultiEntityConflictError,
 } from './sync-errors';
 import { ActionType } from '../action-types.enum';
@@ -75,6 +76,14 @@ describe('sync errors', () => {
         (property) => !['message', 'name', 'stack'].includes(property),
       ),
     ).toEqual([]);
+    expect((OpLog.err as jasmine.Spy).calls.count()).toBe(0);
+  });
+
+  it('creates a fixed manual conflict resolution message without logging', () => {
+    const err = new ManualConflictResolutionRequiredError();
+
+    expect(err.name).toBe('ManualConflictResolutionRequiredError');
+    expect(err.message).toBe('Manual conflict resolution is enabled on this device.');
     expect((OpLog.err as jasmine.Spy).calls.count()).toBe(0);
   });
 

@@ -1059,7 +1059,7 @@ describe('SyncHydrationService', () => {
       expect(sync['isManualSyncOnly']).toBe(true);
     });
 
-    it('should keep local sync schedule settings in the local SYNC_IMPORT payload', async () => {
+    it('should keep local-only sync settings in the local SYNC_IMPORT payload', async () => {
       mockStore.select.and.returnValue(
         of({
           ...DEFAULT_GLOBAL_CONFIG.sync,
@@ -1168,6 +1168,7 @@ describe('SyncHydrationService', () => {
         syncProvider: SyncProviderId.WebDAV,
         syncInterval: 300000,
         isManualSyncOnly: true,
+        isAutoConflictResolutionEnabled: false,
       };
       const remoteSync = {
         ...DEFAULT_GLOBAL_CONFIG.sync,
@@ -1176,6 +1177,7 @@ describe('SyncHydrationService', () => {
         syncProvider: SyncProviderId.Dropbox,
         syncInterval: 60000,
         isManualSyncOnly: false,
+        isAutoConflictResolutionEnabled: true,
       };
       mockStore.select.and.returnValue(of(localSync));
 
@@ -1214,6 +1216,7 @@ describe('SyncHydrationService', () => {
           syncProvider: SyncProviderId.SuperSync,
           syncInterval: 300000,
           isManualSyncOnly: true,
+          isAutoConflictResolutionEnabled: false,
         }),
       );
 
@@ -1224,6 +1227,7 @@ describe('SyncHydrationService', () => {
             syncProvider: SyncProviderId.LocalFile,
             syncInterval: 600000,
             isManualSyncOnly: false,
+            isAutoConflictResolutionEnabled: true,
           },
         },
       };
@@ -1238,6 +1242,7 @@ describe('SyncHydrationService', () => {
       expect(savedSync['syncProvider']).toBe(SyncProviderId.SuperSync);
       expect(savedSync['syncInterval']).toBe(300000);
       expect(savedSync['isManualSyncOnly']).toBe(true);
+      expect(savedSync['isAutoConflictResolutionEnabled']).toBe(false);
 
       // Check dispatch
       const dispatchCall = mockStore.dispatch.calls.mostRecent();
@@ -1251,6 +1256,7 @@ describe('SyncHydrationService', () => {
       expect(dispatchedSync['syncProvider']).toBe(SyncProviderId.SuperSync);
       expect(dispatchedSync['syncInterval']).toBe(300000);
       expect(dispatchedSync['isManualSyncOnly']).toBe(true);
+      expect(dispatchedSync['isAutoConflictResolutionEnabled']).toBe(false);
     });
   });
 

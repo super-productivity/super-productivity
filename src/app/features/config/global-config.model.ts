@@ -262,6 +262,8 @@ export type SyncConfig = Readonly<{
   syncProvider: SyncProviderId | null;
   syncInterval: number;
   isManualSyncOnly?: boolean;
+  /** Whether this device automatically resolves concurrent sync conflicts. */
+  isAutoConflictResolutionEnabled?: boolean;
   /**
    * Agent task capture key pair (SuperSync). Synced on purpose: every device
    * opens captures sealed to it. Absent or null means capture is off; null is

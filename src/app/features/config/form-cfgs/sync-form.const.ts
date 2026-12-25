@@ -593,6 +593,14 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
           },
         },
         {
+          key: 'isAutoConflictResolutionEnabled',
+          type: 'checkbox',
+          templateOptions: {
+            label: T.F.SYNC.FORM.L_AUTO_RESOLVE_CONFLICTS,
+            description: T.F.SYNC.FORM.AUTO_CONFLICT_RESOLUTION_DESCRIPTION,
+          },
+        },
+        {
           key: 'isCompressionEnabled',
           type: 'checkbox',
           templateOptions: {

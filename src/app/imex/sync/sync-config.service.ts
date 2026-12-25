@@ -355,6 +355,9 @@ export class SyncConfigService {
       ...(newSettings.isManualSyncOnly !== undefined
         ? { isManualSyncOnly: newSettings.isManualSyncOnly }
         : {}),
+      ...(newSettings.isAutoConflictResolutionEnabled !== undefined
+        ? { isAutoConflictResolutionEnabled: newSettings.isAutoConflictResolutionEnabled }
+        : {}),
       ...(newSettings.isUseSplitSyncFiles !== undefined
         ? { isUseSplitSyncFiles: newSettings.isUseSplitSyncFiles }
         : {}),

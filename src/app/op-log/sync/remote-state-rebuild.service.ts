@@ -171,12 +171,13 @@ export class RemoteStateRebuildService {
       syncProvider: currentSyncConfig.syncProvider,
       syncInterval: currentSyncConfig.syncInterval,
       isManualSyncOnly: currentSyncConfig.isManualSyncOnly,
+      isAutoConflictResolutionEnabled: currentSyncConfig.isAutoConflictResolutionEnabled,
     };
 
     let snapshotState = result.snapshotState as Record<string, unknown> | undefined;
     if (hasSnapshotState && snapshotState) {
-      // File providers intentionally omit device-local schedule fields and null
-      // the provider on the wire. Restore this device's values before schema
+      // Sync uploads omit device-local settings and null the provider on the
+      // wire. Restore this device's values before schema
       // validation so a valid transport snapshot is locally replayable.
       snapshotState = applyLocalOnlySyncSettingsToAppData(
         stripLocalOnlySyncSettingsFromAppData(snapshotState),
