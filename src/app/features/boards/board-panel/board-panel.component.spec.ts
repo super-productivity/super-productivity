@@ -51,6 +51,7 @@ import { TaskBulkActionService } from '../../tasks/task-bulk-action.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { selectAllTagIds } from '../../tag/store/tag.reducer';
 import { AddTaskBarComponent } from '../../tasks/add-task-bar/add-task-bar.component';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -285,6 +286,49 @@ describe('BoardPanelComponent - Backlog Feature', () => {
       'Today',
     );
     expect(cards().deadlineColor({ ...mockTasks[0], isDone: true })).toBe('');
+  });
+
+  it('adds the days left to the deadline tooltip for future deadlines only', () => {
+    const interval = TestBed.inject(GlobalTrackingIntervalService) as unknown as {
+      todayDateStr: WritableSignal<string>;
+    };
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      F: { TASK: { ADDITIONAL_INFO: { DEADLINE: 'Deadline' } } },
+      GLOBAL_RELATIVE_TIME: {
+        FUTURE: { A_DAY: 'in a day', DAYS: 'in {{count}} days' },
+      },
+    });
+    translate.use('en');
+
+    const titleOn = (day: string): string => {
+      interval.todayDateStr.set(day);
+      fixture.detectChanges();
+      return deadlineBtn().getAttribute('title')!;
+    };
+
+    expect(titleOn('2026-09-15')).toBe('Deadline · in 5 days');
+    expect(titleOn('2026-09-19')).toBe('Deadline · in a day');
+    expect(titleOn('2026-09-20')).toBe('Deadline');
+    expect(titleOn('2026-09-21')).toBe('Deadline');
+  });
+
+  it('counts the days to a timed deadline from its logical day', () => {
+    const dateService = TestBed.inject(DateService);
+    const fourHours = 4 * 60 * 60 * 1000;
+    spyOn(dateService, 'getStartOfNextDayDiffMs').and.returnValue(fourHours);
+    spyOn(dateService, 'todayStr').and.callFake((date?: Date | number) =>
+      getDbDateStr(date!),
+    );
+    const timedTask = {
+      ...mockTasks[0],
+      deadlineDay: undefined,
+      // 01:00 still belongs to the 14th when the day starts at 04:00.
+      deadlineWithTime: new Date(2026, 8, 15, 1).getTime(),
+    };
+
+    expect(cards().deadlineDaysLeft(timedTask)).toBe(2);
+    expect(cards().deadlineDaysLeft({ ...timedTask, isDone: true })).toBe(0);
   });
 
   it('recolors a timed deadline at expiry without other changes', () => {
