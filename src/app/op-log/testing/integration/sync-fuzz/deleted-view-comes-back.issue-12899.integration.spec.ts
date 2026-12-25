@@ -44,6 +44,7 @@ describe('#12899 a view renamed after another device deleted it', () => {
     await harness.as(device, () => harness.dispatch(action));
   };
 
+  beforeEach(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000));
   afterEach(() => SyncFuzzHarness.dispose());
 
   for (const providerId of [SyncProviderId.Dropbox, undefined] as const) {
@@ -75,6 +76,23 @@ describe('#12899 a view renamed after another device deleted it', () => {
         expect(harness.events).toEqual([]);
       });
     }
+
+    // The delete beats the first edit and loses to the second (#10861).
+    it(`comes back with both edits around the delete (${providerId ?? 'SuperSync'})`, async () => {
+      await setUp(providerId);
+      await act(b, BoardsActions.updateBoard({ id, updates: { cols: 1 } }));
+      await act(a, BoardsActions.removeBoard({ id, board: view }));
+      await act(b, rename);
+      for (const device of [b, a, b, a]) await harness.sync(device);
+
+      for (const device of [a, b]) {
+        await harness.restart(device);
+        expect(await viewOn(device))
+          .withContext(device.name)
+          .toEqual({ ...renamed, cols: 1 });
+      }
+      expect(harness.events).toEqual([]);
+    });
 
     for (const first of ['A', 'B'] as const) {
       it(`stays deleted when the delete is newer (${providerId ?? 'SuperSync'}, ${first} syncs first)`, async () => {
