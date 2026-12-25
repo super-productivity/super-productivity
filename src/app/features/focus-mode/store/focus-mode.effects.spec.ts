@@ -196,6 +196,42 @@ describe('FocusModeEffects', () => {
     store.resetSelectors();
   });
 
+  describe('openOverlayOnSessionStart$', () => {
+    it('opens the overlay when the setting is enabled', (done) => {
+      actions$ = of(actions.startFocusSession({}));
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isOpenOverlayOnSessionStart: true,
+      });
+      store.overrideSelector(selectors.selectIsOverlayShown, false);
+      store.refreshState();
+
+      effects.openOverlayOnSessionStart$.pipe(take(1)).subscribe((action) => {
+        expect(action).toEqual(actions.showFocusOverlay());
+        done();
+      });
+    });
+
+    it('leaves the overlay closed when the setting is disabled', (done) => {
+      actions$ = of(actions.startFocusSession({}));
+      store.overrideSelector(selectFocusModeConfig, {
+        isSkipPreparation: false,
+        isOpenOverlayOnSessionStart: false,
+      });
+      store.overrideSelector(selectors.selectIsOverlayShown, false);
+      store.refreshState();
+
+      const emitted: Action[] = [];
+      effects.openOverlayOnSessionStart$.subscribe({
+        next: (action) => emitted.push(action),
+        complete: () => {
+          expect(emitted).toEqual([]);
+          done();
+        },
+      });
+    });
+  });
+
   describe('resetBreakTimerOnBreakStart$', () => {
     // #6064 / #9305: must go through resetTimer(), not otherNoBreakTIme$.next(0).
     // The latter only zeroes the counter and skips the reminder teardown, so the
