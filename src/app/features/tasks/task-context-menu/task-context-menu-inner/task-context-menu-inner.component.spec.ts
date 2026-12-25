@@ -229,6 +229,56 @@ describe('TaskContextMenuInnerComponent', () => {
     }
   });
 
+  describe('pointer anchoring', () => {
+    let originalContextMenuTrigger: unknown;
+
+    const openAt = (clientX: number): string => {
+      (
+        component as unknown as {
+          contextMenuTrigger: () => { openMenu: () => void };
+        }
+      ).contextMenuTrigger = () => ({ openMenu: () => {} });
+      fixture.detectChanges();
+      component.open(new MouseEvent('mousedown', { clientX, clientY: 200 }));
+      return component.contextMenuPosition.x;
+    };
+
+    beforeEach(() => {
+      originalContextMenuTrigger = (
+        component as unknown as { contextMenuTrigger: unknown }
+      ).contextMenuTrigger;
+    });
+
+    afterEach(() => {
+      (component as unknown as { contextMenuTrigger: unknown }).contextMenuTrigger =
+        originalContextMenuTrigger;
+      document.documentElement.dir = '';
+    });
+
+    it('offsets the menu away from the pointer inline-end in LTR', () => {
+      expect(openAt(100)).toBe('110px');
+    });
+
+    it('subtracts the offset from the pointer in RTL', () => {
+      document.documentElement.dir = 'rtl';
+      expect(openAt(100)).toBe('90px');
+    });
+
+    it('places the menu left of the pointer in a transformed ancestor in RTL', () => {
+      document.documentElement.dir = 'rtl';
+      const hostEl = fixture.nativeElement as HTMLElement;
+      hostEl.style.cssText =
+        'position: fixed; left: 60px; top: 30px; transform: translateY(8px)';
+      fixture.detectChanges();
+
+      component.open(new MouseEvent('contextmenu', { clientX: 100, clientY: 200 }));
+      fixture.detectChanges();
+
+      const { x, y } = hostEl.querySelector(':scope > div')!.getBoundingClientRect();
+      expect({ x, y }).toEqual({ x: 90, y: 152 });
+    });
+  });
+
   describe('goToFocusMode()', () => {
     it('leaves starting to the focus mode service when it can start right away', () => {
       focusModeService.tryStartSessionForTask.and.returnValue(true);
