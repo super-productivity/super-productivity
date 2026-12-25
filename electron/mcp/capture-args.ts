@@ -101,7 +101,7 @@ export const validateCaptureSubtasks = (
     });
   }
   if (byteLength(subtasks) > SUBTASKS_MAX_BYTES) {
-    return `subtasks are too large; keep their combined titles and notes under ${SUBTASKS_MAX_BYTES} characters`;
+    return `subtasks are too large; keep their combined titles and notes under ${SUBTASKS_MAX_BYTES} bytes`;
   }
   return subtasks;
 };

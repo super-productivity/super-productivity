@@ -589,11 +589,17 @@ test('create_task rejects invalid subtasks before forwarding', async () => {
           notes: 'x'.repeat(900),
         })),
       },
-      'subtasks are too large; keep their combined titles and notes under 16384 characters',
+      'subtasks are too large; keep their combined titles and notes under 16384 bytes',
     ],
     [
       { subtasks: [{ title: 'a' }], repeat: { cycle: 'daily' } },
       'subtasks cannot be combined with repeat',
+    ],
+    // A parent's estimate is recalculated from its subtasks, so the given
+    // one would be silently discarded.
+    [
+      { subtasks: [{ title: 'a' }], estimateMinutes: 45 },
+      'estimateMinutes cannot be combined with subtasks; put the estimates on the subtasks',
     ],
   ];
   for (const [extra, message] of cases) {

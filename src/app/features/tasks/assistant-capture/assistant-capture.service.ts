@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { TaskService } from '../task.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
-import { addSubTask } from '../store/task.actions';
+import { createAddSubTaskAction } from '../util/create-add-sub-task-action';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
@@ -186,6 +186,10 @@ export const parseAssistantCaptureInput = (
     // A repeat config snapshots the subtasks when it is created, so later
     // occurrences would silently lose them; reject like deadlineDay above.
     (subtasks?.length && repeat) ||
+    // The reducer recalculates a parent's estimate from its subtasks, so a
+    // captured parent estimate would be silently discarded; the main process
+    // rejects it with a message, this is the defense in depth.
+    (estimate && subtasks?.length) ||
     (estimateMinutes !== undefined && !estimate)
   ) {
     return undefined;
@@ -347,8 +351,15 @@ export class AssistantCaptureService {
     for (const subTask of subTasks) {
       // Literal titles like the parent's: short syntax never runs on
       // captured text. One addSubTask op per child, as when added by hand.
+      // createAddSubTaskAction decides time inheritance from what is
+      // dispatched here, not again on each replay (#12604), like the local
+      // REST API's subtask creation.
       this._store.dispatch(
-        addSubTask({ task: subTask, parentId: task.id, isIgnoreShortSyntax: true }),
+        createAddSubTaskAction(this._store, {
+          task: subTask,
+          parentId: task.id,
+          isIgnoreShortSyntax: true,
+        }),
       );
     }
 

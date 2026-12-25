@@ -17,6 +17,7 @@ import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const'
 import { DateService } from '../../../core/date/date.service';
 import { addTaskRepeatCfgToTask } from '../../task-repeat-cfg/store/task-repeat-cfg.actions';
 import { addSubTask } from '../store/task.actions';
+import { selectTaskEntities } from '../store/task.selectors';
 import { selectAllTagIds } from '../../tag/store/tag.reducer';
 
 describe('AssistantCaptureService', () => {
@@ -57,7 +58,12 @@ describe('AssistantCaptureService', () => {
       providers: [
         AssistantCaptureService,
         provideMockStore({
-          selectors: [{ selector: selectAllTagIds, value: ['tag1', 'tag2', 'TODAY'] }],
+          selectors: [
+            { selector: selectAllTagIds, value: ['tag1', 'tag2', 'TODAY'] },
+            // createAddSubTaskAction reads the parent from the store; the
+            // captured parent is never in it, so no flag is set.
+            { selector: selectTaskEntities, value: {} },
+          ],
         }),
         { provide: TaskService, useValue: taskService },
         { provide: HydrationStateService, useValue: hydrationState },
@@ -451,6 +457,16 @@ describe('parseAssistantCaptureInput', () => {
         title: 'a',
         subtasks: [{ title: 's' }],
         repeat: { cycle: 'daily' },
+      }),
+    ).toBeUndefined();
+  });
+
+  it('rejects subtasks combined with the parent estimate, which the subtasks recalculate', () => {
+    expect(
+      parseAssistantCaptureInput({
+        title: 'a',
+        subtasks: [{ title: 's' }],
+        estimateMinutes: 30,
       }),
     ).toBeUndefined();
   });

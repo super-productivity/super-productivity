@@ -365,7 +365,8 @@ const createTask: ToolSpec = {
       'Pass deadlineDate (and optionally deadlineTime) when the work is due, and estimateMinutes ' +
       'for how long it takes. Pass subtasks to create up to ' +
       `${SUBTASKS_MAX} direct children together with the task, each a title with optional ` +
-      'notes and estimateMinutes. ' +
+      'notes and estimateMinutes; estimateMinutes cannot be given on the task itself then, ' +
+      'because a task with subtasks gets its estimate from them. ' +
       'Retrying after an error can create a duplicate.',
     inputSchema: {
       type: 'object',
@@ -439,7 +440,7 @@ const createTask: ToolSpec = {
           type: 'integer',
           description:
             `Optional estimate of the work in whole minutes, 1 to ${ESTIMATE_MINUTES_MAX}. ` +
-            "Replaces the user's default estimate.",
+            "Replaces the user's default estimate. Not with subtasks — put the estimates on the subtasks.",
           minimum: 1,
           maximum: ESTIMATE_MINUTES_MAX,
         },
@@ -449,7 +450,8 @@ const createTask: ToolSpec = {
             `Optional direct children of the new task, created with it: up to ${SUBTASKS_MAX}, ` +
             'each an object with a title, and optional notes and estimateMinutes. They land ' +
             'in the Inbox with the task, cannot be nested further, and cannot be combined ' +
-            'with repeat. Their combined titles and notes must stay small (16 KiB).',
+            'with repeat or with the task estimateMinutes. Their combined titles and notes ' +
+            'must stay small (16 KiB).',
           minItems: 1,
           maxItems: SUBTASKS_MAX,
           items: {
@@ -522,6 +524,14 @@ const createTask: ToolSpec = {
     // the combination like deadlineDate, which later occurrences cannot keep.
     if (subtasks?.length && schedule.repeat) {
       return invalid('subtasks cannot be combined with repeat');
+    }
+    // A parent task's estimate is recalculated from its subtasks, so a
+    // captured task estimate would be silently discarded (or partly inherited
+    // by an unestimated first subtask); the estimates belong on the subtasks.
+    if (subtasks?.length && schedule.estimateMinutes) {
+      return invalid(
+        'estimateMinutes cannot be combined with subtasks; put the estimates on the subtasks',
+      );
     }
 
     let reply: RendererReply;
