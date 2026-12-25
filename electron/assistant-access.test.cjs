@@ -113,7 +113,7 @@ test('modern-era requests get a plain 400 so dual-era clients fall back', async 
   );
   const withHeader = await protocol.handleMcpMessage(
     rpc('tools/list'),
-    { mcpMethod: 'tools/list' },
+    { mcpMethod: 'server/discover' },
     noTools,
   );
   for (const reply of [discover, withMeta, withHeader]) {
@@ -121,6 +121,24 @@ test('modern-era requests get a plain 400 so dual-era clients fall back', async 
     assert.equal(reply.body.error.code, protocol.INVALID_REQUEST);
     assert.ok(![-32020, -32022].includes(reply.body.error.code));
   }
+});
+
+test('legacy requests carrying Mcp-Method header are accepted', async () => {
+  const initReply = await protocol.handleMcpMessage(
+    rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {} }),
+    { mcpMethod: 'initialize' },
+    noTools,
+  );
+  assert.equal(initReply.status, 200);
+  assert.equal(initReply.body.result.protocolVersion, '2025-11-25');
+
+  const listReply = await protocol.handleMcpMessage(
+    rpc('tools/list'),
+    { mcpMethod: 'tools/list' },
+    noTools,
+  );
+  assert.equal(listReply.status, 200);
+  assert.deepEqual(listReply.body.result, { tools: [] });
 });
 
 test('ids are echoed exactly and unknown methods are JSON-RPC errors', async () => {
