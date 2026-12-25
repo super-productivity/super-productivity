@@ -1,16 +1,25 @@
-:host {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  margin-top: var(--s5);
-  margin-bottom: var(--s);
-
-  h3 {
-    margin-bottom: var(--s);
-    font-weight: bold;
-  }
+.by-tag {
+  margin-top: var(--s3);
+  text-align: center;
 }
 
-td {
-  text-align: left;
+.caption {
+  margin: 0 0 var(--s-half);
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s) var(--s3);
+  margin: 0;
+}
+
+.tag-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-half);
+  font-size: var(--font-size-sm);
 }

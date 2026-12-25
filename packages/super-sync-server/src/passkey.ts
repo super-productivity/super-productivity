@@ -26,26 +26,24 @@ import {
 } from './auth';
 import { authCache } from './auth-cache';
 import { getDefaultStorageQuotaBytes } from './sync/services/storage-quota.service';
+import { resolveWebAuthnConfig, WebAuthnConfig } from './webauthn-config';
 
 // Constants
 const CHALLENGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 const RECOVERY_TOKEN_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
 const REGISTRATION_SUCCESS_MESSAGE =
   'Registration successful. Please check your email to verify your account.';
-type ChallengeCeremony = 'registration' | 'authentication' | 'recovery';
+// 'owner-setup' / 'invite': a passkey for an account created without email,
+// keyed by account name (never contains '@'). Separate slots, so a challenge
+// from one flow can never complete the other.
+export type EnrollmentFlow = 'owner-setup' | 'invite';
+type ChallengeCeremony = 'registration' | 'authentication' | 'recovery' | EnrollmentFlow;
 
-// WebAuthn configuration from environment
-const getWebAuthnConfig = (): { rpName: string; rpID: string; origin: string } => {
-  const rpID = process.env.WEBAUTHN_RP_ID || 'localhost';
-  // Falls back to the relying-party ID, not our brand: this string is what a self-hoster's
-  // users see in their OS passkey prompt and what their device stores against the
-  // credential. Defaulting it to our product name would record us as the relying party on
-  // instances we do not run.
-  const rpName = process.env.WEBAUTHN_RP_NAME || rpID;
-  const origin = process.env.WEBAUTHN_ORIGIN || 'http://localhost:1900';
-
-  Logger.info(`WebAuthn config: rpID=${rpID}, origin=${origin}`);
-  return { rpName, rpID, origin };
+// WebAuthn configuration from environment (see webauthn-config.ts)
+const getWebAuthnConfig = (): WebAuthnConfig => {
+  const config = resolveWebAuthnConfig(process.env);
+  Logger.info(`WebAuthn config: rpID=${config.rpID}, origin=${config.origin}`);
+  return config;
 };
 
 // In-memory challenge storage (short-lived, per ceremony and subject)
@@ -103,19 +101,19 @@ const getAndClearChallenge = (
 };
 
 /**
- * Generate registration options for passkey creation (new user)
+ * Options for the passkey of a new account, with the challenge stored under
+ * `ceremony` and `subject` (the email or account name).
  */
-export const generateRegistrationOptions = async (
-  email: string,
+const newAccountRegistrationOptions = async (
+  ceremony: ChallengeCeremony,
+  subject: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> => {
   const { rpName, rpID } = getWebAuthnConfig();
-
-  // Generate options
   const options = await webAuthnGenerateRegistration({
     rpName,
     rpID,
-    userName: email,
-    userDisplayName: email,
+    userName: subject,
+    userDisplayName: subject,
     // Registration options must not reveal whether this email or any of its
     // credentials already exist.
     excludeCredentials: [],
@@ -125,8 +123,17 @@ export const generateRegistrationOptions = async (
     },
     attestationType: 'none', // We don't need attestation
   });
+  storeChallenge(ceremony, subject, options.challenge);
+  return options;
+};
 
-  storeChallenge('registration', email, options.challenge);
+/**
+ * Generate registration options for passkey creation (new user)
+ */
+export const generateRegistrationOptions = async (
+  email: string,
+): Promise<PublicKeyCredentialCreationOptionsJSON> => {
+  const options = await newAccountRegistrationOptions('registration', email);
 
   Logger.info(
     `Registration options generated: ${JSON.stringify({
@@ -139,23 +146,23 @@ export const generateRegistrationOptions = async (
   return options;
 };
 
-interface RegistrationExtras {
-  termsAcceptedAt?: number;
-  /** Browser sign-in request to return to after verifying; see connect-request.store.ts. */
-  connectRequestId?: string;
+/** A new credential whose registration response checked out. */
+export interface VerifiedNewPasskey {
+  credentialId: Buffer;
+  publicKey: Buffer;
+  counter: bigint;
+  transports: string | null;
 }
 
-/**
- * Verify passkey registration and create user
- */
-export const verifyRegistration = async (
-  email: string,
+/** Checks a registration response against the challenge stored for it. */
+const verifyNewCredential = async (
+  ceremony: ChallengeCeremony,
+  subject: string,
   credential: RegistrationResponseJSON,
-  { termsAcceptedAt, connectRequestId }: RegistrationExtras = {},
-): Promise<{ message: string; matchCode: string }> => {
+): Promise<VerifiedNewPasskey> => {
   const { rpID, origin } = getWebAuthnConfig();
 
-  const expectedChallenge = getAndClearChallenge('registration', email);
+  const expectedChallenge = getAndClearChallenge(ceremony, subject);
   if (!expectedChallenge) {
     throw new Error('Challenge expired or not found. Please try again.');
   }
@@ -184,15 +191,59 @@ export const verifyRegistration = async (
   // We need to decode it to get the actual raw credential ID bytes
   const credentialIdBase64url = Buffer.from(credentialInfo.id).toString('utf-8');
   const credentialIdRawBytes = Buffer.from(credentialIdBase64url, 'base64url');
+  Logger.debug(`Registration credentialId base64url: ${credentialIdBase64url}`);
+  Logger.debug(
+    `Registration credentialId raw bytes (hex): ${credentialIdRawBytes.toString('hex')}`,
+  );
+
+  return {
+    credentialId: credentialIdRawBytes,
+    publicKey: Buffer.from(credentialInfo.publicKey),
+    counter: BigInt(credentialInfo.counter),
+    transports: credential.response.transports
+      ? JSON.stringify(credential.response.transports)
+      : null,
+  };
+};
+
+/**
+ * Registration options for a passkey on an account that is created without
+ * email (owner setup, invite). The caller authorizes the request first.
+ */
+export const generateEnrollmentOptions = (
+  flow: EnrollmentFlow,
+  accountName: string,
+): Promise<PublicKeyCredentialCreationOptionsJSON> =>
+  newAccountRegistrationOptions(flow, accountName);
+
+/** Verifies the passkey created for `generateEnrollmentOptions`; stores nothing. */
+export const verifyEnrollment = (
+  flow: EnrollmentFlow,
+  accountName: string,
+  credential: RegistrationResponseJSON,
+): Promise<VerifiedNewPasskey> => verifyNewCredential(flow, accountName, credential);
+
+interface RegistrationExtras {
+  termsAcceptedAt?: number;
+  /** Browser sign-in request to return to after verifying; see connect-request.store.ts. */
+  connectRequestId?: string;
+}
+
+/**
+ * Verify passkey registration and create user
+ */
+export const verifyRegistration = async (
+  email: string,
+  credential: RegistrationResponseJSON,
+  { termsAcceptedAt, connectRequestId }: RegistrationExtras = {},
+): Promise<{ message: string; matchCode: string }> => {
+  const verified = await verifyNewCredential('registration', email, credential);
+  const credentialIdRawBytes = verified.credentialId;
   // #9032: the same short code is shown after registering (app.js) and on
   // the email confirmation page, so the owner can tell their link from one
   // staged by someone else. Derived from the credential only, so every
   // response — including the neutral ones — carries it.
   const matchCode = matchCodeForCredentialId(credentialIdRawBytes);
-  Logger.debug(`Registration credentialId base64url: ${credentialIdBase64url}`);
-  Logger.debug(
-    `Registration credentialId raw bytes (hex): ${credentialIdRawBytes.toString('hex')}`,
-  );
 
   const verificationToken = randomBytes(32).toString('hex');
   const tokenExpiresAt = BigInt(Date.now() + VERIFICATION_TOKEN_EXPIRY_MS);
@@ -257,12 +308,7 @@ export const verifyRegistration = async (
           userId,
           verificationToken,
           verificationTokenExpiresAt: tokenExpiresAt,
-          credentialId: credentialIdRawBytes,
-          publicKey: Buffer.from(credentialInfo.publicKey),
-          counter: BigInt(credentialInfo.counter),
-          transports: credential.response.transports
-            ? JSON.stringify(credential.response.transports)
-            : null,
+          ...verified,
         },
       });
       return true;

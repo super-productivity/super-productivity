@@ -104,6 +104,12 @@ export type IssueDataReduced =
   | PlainspaceIssue
   | PluginSearchResult;
 
+/** The task of an added issue: a new one, or the one the issue already had. */
+export interface AddedIssueTask {
+  taskId: string;
+  isNewTask: boolean;
+}
+
 export type IssueDataReducedMap = {
   [K in IssueProviderKey]: K extends 'JIRA'
     ? JiraIssueReduced

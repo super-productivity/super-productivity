@@ -28,6 +28,21 @@ const SKIP_PAGES = new Set([
   '4.22-Quick-History',
 ]);
 
+// Released app versions link to these wiki pages (src/assets/i18n before the move to /docs/), and
+// the wiki sync deletes stubs whose source is gone: keep them even after docs/wiki drops the page.
+// The website builds these URLs from docs/wiki too: moving or removing a page needs a redirect
+// from its URL on the landing page.
+const PINNED_STUBS = {
+  '2.09-Configure-Sync-Backend.md': {
+    title: 'Configure Sync Backend',
+    url: `${SITE}/docs/how-to/configure-sync-backend/`,
+  },
+  '2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android.md': {
+    title: 'Sync WebDAV with a Private Certificate on Android',
+    url: `${SITE}/docs/how-to/sync-webdav-with-a-private-certificate-on-android/`,
+  },
+};
+
 const parseName = (name) => {
   const match = name.match(/^(\d+)\.(\d+)[a-z]?-(.+)$/);
   return match
@@ -162,6 +177,11 @@ const buildStubs = (wikiPath, outputPath) => {
     }
     urls[file] = url ?? null;
   }
+  for (const [file, { title, url }] of Object.entries(PINNED_STUBS)) {
+    if (file in urls) continue;
+    fs.writeFileSync(path.join(outDir, file), stubPage(title, url, false));
+    urls[file] = url;
+  }
   // keep image URLs working for anything that embeds or links them
   const assets = path.join(wikiDir, 'assets');
   if (fs.existsSync(assets)) {
@@ -170,7 +190,7 @@ const buildStubs = (wikiPath, outputPath) => {
   return urls;
 };
 
-module.exports = { buildStubs, docsUrl, slug, contributingPages };
+module.exports = { buildStubs, docsUrl, slug, contributingPages, PINNED_STUBS };
 
 if (require.main === module) {
   const [wikiDir, outDir] = process.argv.slice(2);

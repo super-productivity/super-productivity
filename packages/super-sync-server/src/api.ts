@@ -1,6 +1,11 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isEmailAllowed } from './email-allowlist';
+import { EmailField } from './email-field';
+import {
+  getUndeliverableRegistrationError,
+  withDeliveryWarning,
+} from './undeliverable-email';
 import * as jwt from 'jsonwebtoken';
 import {
   verifyEmail,
@@ -9,7 +14,6 @@ import {
   verifyLoginMagicLink,
   registerWithMagicLink,
   getJwtSecret,
-  JWT_EXPIRY,
 } from './auth';
 import {
   generateRegistrationOptions,
@@ -29,6 +33,7 @@ import {
   CONNECT_REQUEST_ID_PATTERN,
   pendingConnectRequestId,
 } from './connect/connect-request.store';
+import { ACCOUNT_NAME_PATTERN } from './private-install/private-install.store';
 
 // Zod Schemas
 const VerifyEmailSchema = z.object({
@@ -64,7 +69,7 @@ export const buildRegisterBodySchema = (
   requireConsent: boolean,
 ): z.ZodType<{ email: string; termsAccepted?: boolean; r?: string }> =>
   z.object({
-    email: z.string().email('Invalid email format'),
+    email: EmailField,
     termsAccepted: requireConsent
       ? z.literal(true, { message: TERMS_REQUIRED_MESSAGE })
       : z.boolean().optional(),
@@ -72,22 +77,33 @@ export const buildRegisterBodySchema = (
   });
 
 const PasskeyRegisterVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   credential: z.object({}).passthrough(), // WebAuthn credential response
   r: ConnectRequestIdField,
 });
 
 const PasskeyLoginOptionsSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
 });
 
 const PasskeyLoginVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   credential: z.object({}).passthrough(), // WebAuthn credential response
 });
 
+// Servers without SMTP (#10591) only: login also takes an account name. Passkey
+// login finds the account by credential; this only keys the challenge.
+const LoginIdentifierSchema = z.union([
+  EmailField,
+  z.string().trim().toLowerCase().regex(ACCOUNT_NAME_PATTERN),
+]);
+const PrivateLoginOptionsSchema = z.object({ email: LoginIdentifierSchema });
+const PrivateLoginVerifySchema = PasskeyLoginVerifySchema.extend({
+  email: LoginIdentifierSchema,
+});
+
 const PasskeyRecoveryRequestSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
 });
 
 const PasskeyRecoveryOptionsSchema = z.object({
@@ -101,7 +117,7 @@ const PasskeyRecoveryCompleteSchema = z.object({
 
 // Magic Link Schemas
 const MagicLinkRequestSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   r: ConnectRequestIdField,
 });
 
@@ -151,7 +167,16 @@ const getSafeErrorMessage = (err: unknown, fallback: string): string => {
 export interface ApiRoutesOptions {
   /** True when this instance publishes a privacy policy, so consent can be demanded. */
   requireTermsConsent: boolean;
+  /**
+   * No SMTP (#10591): open sign-up and the emailed links are closed; accounts come
+   * from owner setup and invites (src/private-install/).
+   */
+  privateInstall?: boolean;
 }
+
+const EMAIL_FLOWS_CLOSED = {
+  error: 'This server sends no email. Ask its owner for an invite link.',
+};
 
 export const apiRoutes = async (
   fastify: FastifyInstance,
@@ -159,11 +184,22 @@ export const apiRoutes = async (
 ): Promise<void> => {
   const PasskeyRegisterOptionsSchema = buildRegisterBodySchema(opts.requireTermsConsent);
   const MagicLinkRegisterSchema = PasskeyRegisterOptionsSchema;
+  // Open sign-up and the emailed login and recovery links need SMTP. The
+  // token-consuming steps are closed too: an old emailed link must not verify
+  // an email account on a private install (that would flip it back to email
+  // mode at the next start). Recovery completion stays open for the
+  // operator's passkey-recovery-link script.
+  const emailFlowGuard = {
+    preHandler: async (_req: FastifyRequest, reply: FastifyReply) => {
+      if (opts.privateInstall) return reply.code(403).send(EMAIL_FLOWS_CLOSED);
+    },
+  };
 
   // Moderate rate limiting for email verification (20 attempts per 15 minutes)
   fastify.post<{ Body: VerifyEmailBody }>(
     '/verify-email',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 20,
@@ -286,6 +322,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: PasskeyRegisterOptionsBody }>(
     '/register/passkey/options',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -309,6 +346,10 @@ export const apiRoutes = async (
             .status(403)
             .send({ error: 'Registration is not allowed for this email address.' });
         }
+        const undeliverableError = getUndeliverableRegistrationError(email);
+        if (undeliverableError) {
+          return reply.status(422).send({ error: undeliverableError });
+        }
 
         const options = await generateRegistrationOptions(email);
         return reply.send(options);
@@ -326,6 +367,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: PasskeyRegisterVerifyBody }>(
     '/register/passkey/verify',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -348,6 +390,10 @@ export const apiRoutes = async (
           return reply
             .status(403)
             .send({ error: 'Registration is not allowed for this email address.' });
+        }
+        const undeliverableError = getUndeliverableRegistrationError(email);
+        if (undeliverableError) {
+          return reply.status(422).send({ error: undeliverableError });
         }
 
         const result = await verifyRegistration(email, credential as any, {
@@ -381,7 +427,9 @@ export const apiRoutes = async (
     },
     async (req, reply) => {
       try {
-        const parseResult = PasskeyLoginOptionsSchema.safeParse(req.body);
+        const parseResult = (
+          opts.privateInstall ? PrivateLoginOptionsSchema : PasskeyLoginOptionsSchema
+        ).safeParse(req.body);
         if (!parseResult.success) {
           return reply.status(400).send({
             error: 'Validation failed',
@@ -415,7 +463,9 @@ export const apiRoutes = async (
     },
     async (req, reply) => {
       try {
-        const parseResult = PasskeyLoginVerifySchema.safeParse(req.body);
+        const parseResult = (
+          opts.privateInstall ? PrivateLoginVerifySchema : PasskeyLoginVerifySchema
+        ).safeParse(req.body);
         if (!parseResult.success) {
           return reply.status(400).send({
             error: 'Validation failed',
@@ -437,7 +487,6 @@ export const apiRoutes = async (
         const token = jwt.sign(
           { userId: userInfo.userId, email: userInfo.email, tokenVersion },
           getJwtSecret(),
-          { expiresIn: JWT_EXPIRY },
         );
 
         return reply.send({
@@ -458,6 +507,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: PasskeyRecoveryRequestBody }>(
     '/recover/passkey',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -477,7 +527,7 @@ export const apiRoutes = async (
         const { email } = parseResult.data;
 
         const result = await requestPasskeyRecovery(email);
-        return reply.send(result);
+        return reply.send(withDeliveryWarning(result, email));
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
         Logger.error(`Passkey recovery request error: ${errMsg}`);
@@ -564,6 +614,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: MagicLinkRegisterBody }>(
     '/register/magic-link',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -587,6 +638,10 @@ export const apiRoutes = async (
             .status(403)
             .send({ error: 'Registration is not allowed for this email address.' });
         }
+        const undeliverableError = getUndeliverableRegistrationError(email);
+        if (undeliverableError) {
+          return reply.status(422).send({ error: undeliverableError });
+        }
 
         const result = await registerWithMagicLink(
           email,
@@ -608,6 +663,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: MagicLinkRequestBody }>(
     '/login/magic-link',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -630,7 +686,7 @@ export const apiRoutes = async (
           email,
           await pendingConnectRequestId(r),
         );
-        return reply.send(result);
+        return reply.send(withDeliveryWarning(result, email));
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
         Logger.error(`Magic link request error: ${errMsg}`);
@@ -645,6 +701,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: MagicLinkVerifyBody }>(
     '/login/magic-link/verify',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,

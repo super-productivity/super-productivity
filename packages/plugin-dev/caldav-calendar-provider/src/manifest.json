@@ -19,7 +19,8 @@
         "taskSchedule",
         "taskStatus",
         "ids"
-      ]
+      ],
+      "optionalData": ["timeTracked"]
     }
   ],
   "hooks": [],

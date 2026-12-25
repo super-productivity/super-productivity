@@ -1,7 +1,6 @@
 # Assistant connector: from capture to planning
 
-Oct 26, 2026 · rev. 2 · status: M1, M2 and M2b implemented on
-`ccr-b970e295-wfh8kn`, not yet merged; M3–M5 deferred or gated. Rev. 2 follows
+Oct 26, 2026 · rev. 2 · status: M1, M2 and M2b merged to `master` (`1df35f78b3`), plus local tracking tools (`get/set/stop`) in #11860 (verified 2026-12-15 against `63f778da81`); M3–M5 remain deferred or gated. Rev. 2 follows
 a fresh-context adversarial review; § Review lists what it changed.
 
 Make Super Productivity (SP) a strong answer to "connect a task manager to my AI

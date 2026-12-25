@@ -46,6 +46,7 @@ import {
 } from 'rxjs';
 import { Task, TaskWithSubTasks } from '../tasks/task.model';
 import { TaskFocusService } from '../tasks/task-focus.service';
+import { NestedTaskService } from '../tasks/nested-task.service';
 import {
   AddSubtaskInputComponent,
   AddSubtaskInputCloseReason,
@@ -95,6 +96,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import {
   selectLaterTodayTasksWithSubTasks,
   selectOverdueTasksWithSubTasks,
+  selectRepeatCfgIdsWithUndoneInstance,
 } from '../tasks/store/task.selectors';
 import {
   selectStartOfNextDayDiffMs,
@@ -110,6 +112,7 @@ import {
 } from '../tasks/util/later-today-window';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { fastArrayCompare } from '../../util/fast-array-compare';
+import { filterOutNestedRows } from '../../util/nested-task';
 import { CollapsibleComponent } from '../../ui/collapsible/collapsible.component';
 import { SnackService } from '../../core/snack/snack.service';
 import { GlobalConfigService } from '../config/global-config.service';
@@ -117,6 +120,7 @@ import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TODAY_TAG } from '../tag/tag.const';
 import { getEmptyStateHint } from './get-empty-state-hint';
+import { OnboardingHintService } from '../onboarding/onboarding-hint.service';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { FinishDayBtnComponent } from './finish-day-btn/finish-day-btn.component';
 import { ScheduledDateGroupPipe } from '../../ui/pipes/scheduled-date-group.pipe';
@@ -125,6 +129,7 @@ import {
   selectTaskRepeatCfgsByTagId,
 } from '../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
+import { getRepeatCfgRows } from '../task-repeat-cfg/get-repeat-cfg-rows.util';
 import { RepeatCfgPreviewComponent } from '../task-repeat-cfg/repeat-cfg-preview/repeat-cfg-preview.component';
 import { recordSearchNavDebug } from '../../util/search-nav-debug';
 import { dragDelayForTouch, isTouchActive } from '../../util/input-intent';
@@ -203,6 +208,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.takeABreakService.timeWorkingWithoutABreak$,
   );
   layoutService = inject(LayoutService);
+  readonly onboardingHintService = inject(OnboardingHintService);
+  readonly isAwaitingFirstTask = this.onboardingHintService.isAwaitingFirstTask;
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
   workContextService = inject(WorkContextService);
@@ -226,6 +233,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   private _pluginBridge = inject(PluginBridgeService);
   private _calendarIntegrationService = inject(CalendarIntegrationService);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  private _nestedTaskService = inject(NestedTaskService);
   protected readonly dragDelayForTouch = dragDelayForTouch;
 
   isProjectContext = toSignal(this.workContextService.isActiveWorkContextProject$, {
@@ -265,9 +273,16 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   );
 
   // TODO refactor all to signals
-  overdueTasks = toSignal(this._store.select(selectOverdueTasksWithSubTasks), {
-    initialValue: [],
-  });
+  private _overdueTaskCandidates = toSignal(
+    this._store.select(selectOverdueTasksWithSubTasks),
+    { initialValue: [] as TaskWithSubTasks[] },
+  );
+  overdueTasks = computed(() =>
+    filterOutNestedRows(
+      this._overdueTaskCandidates(),
+      this._nestedTaskService.targetById(),
+    ),
+  );
   private _laterTodayTaskCandidates = toSignal(
     this._store.select(selectLaterTodayTasksWithSubTasks),
     { initialValue: [] as TaskWithSubTasks[] },
@@ -319,9 +334,19 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
         this._startOfNextDayDiffMs(),
       );
       const now = Date.now();
-      return this._laterTodayTaskCandidates().filter((task) =>
+      const upcoming = this._laterTodayTaskCandidates().filter((task) =>
         isLaterTodayEntryUpcoming(task, now, endOfTodayTime),
       );
+      if (!upcoming.length || !this.isOnTodayList()) {
+        return upcoming;
+      }
+      // Fold across both open lists before counts and grouping can separate
+      // a nested child from its middle task. A filtered-out middle task
+      // cannot show the child, so keep its own upcoming row in that case.
+      return filterOutNestedRows(upcoming, this._nestedTaskService.targetById(), [
+        ...upcoming,
+        ...this.customizedUndoneTasks().list,
+      ]);
     },
     { equal: fastArrayCompare },
   );
@@ -340,29 +365,49 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   backlogTasks = input.required<TaskWithSubTasks[]>();
   isShowBacklog = input<boolean>(false);
 
-  hasDoneTasks = computed(() => this.doneTasks().length > 0);
   hasArchivableDoneTasks = toSignal(
     this.workContextService.doneTasksToArchive$.pipe(map((tasks) => tasks.length > 0)),
     { initialValue: false },
+  );
+  hasNestedDoneTasks = input(false);
+  hasDoneTasks = computed(() => this.doneTasks().length > 0 || this.hasNestedDoneTasks());
+
+  /** An empty Today can still list tasks from previous days or for later today below. */
+  isTodayContinuedBelow = computed(
+    () =>
+      this.isShowOverduePanel() ||
+      (this.isOnTodayList() &&
+        (this.laterTodayTasks().length > 0 ||
+          this.laterTodayCalendarEvents().length > 0)),
   );
 
   // Only when the list is truly empty: overdue, later-today or backlog tasks
   // on screen would contradict a sentence telling the user to add tasks.
   emptyStateHint = computed(() => {
     const ctx = this._activeWorkContext();
-    const hasLaterToday =
-      this.isOnTodayList() &&
-      (this.laterTodayTasks().length > 0 || this.laterTodayCalendarEvents().length > 0);
-    if (
-      !ctx ||
-      this.isShowOverduePanel() ||
-      hasLaterToday ||
-      (this.backlogTasks()?.length ?? 0) > 0
-    ) {
+    if (!ctx || this.isTodayContinuedBelow() || (this.backlogTasks()?.length ?? 0) > 0) {
       return null;
     }
     return getEmptyStateHint(ctx);
   });
+
+  /** Which illustrated welcome an empty list gets; the Inbox and tags keep the plain hint. */
+  emptyWelcome = computed((): 'today' | 'project' | null => {
+    // projects reach the empty state with an open parent whose subtasks are all done still listed
+    if (this.undoneTasks().length) {
+      return null;
+    }
+    if (this._isTodayContext()) {
+      return 'today';
+    }
+    const isProject = this._activeWorkContext()?.type === WorkContextType.PROJECT;
+    return isProject && !this.isInbox() ? 'project' : null;
+  });
+
+  /** Named below the welcome's button while the first task is missing. */
+  readonly addTaskShortcut = computed(() =>
+    isTouchActive() ? null : this._globalConfigService.cfg()?.keyboard?.addNewTask,
+  );
 
   todayRemainingInProject = toSignal(this.workContextService.todayRemainingInProject$, {
     initialValue: 0,
@@ -377,13 +422,6 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   selectedTaskId = this.taskService.selectedTaskId;
   isOnTodayList = toSignal(this.workContextService.isTodayList$, { initialValue: false });
   isDoneHidden = signal(!!localStorage.getItem(LS.DONE_TASKS_HIDDEN));
-  // Projected content is built even while its collapsible is closed, so the Done
-  // list is created on first expand only; it is kept afterwards so collapsing
-  // animates the rows out and re-expanding is free.
-  isDoneListBuilt = linkedSignal<boolean, boolean>({
-    source: this.isDoneHidden,
-    computation: (isHidden, previous) => !!previous?.value || !isHidden,
-  });
   isLaterTodayHidden = signal(!!localStorage.getItem(LS.LATER_TODAY_TASKS_HIDDEN));
   isOverdueHidden = signal(!!localStorage.getItem(LS.OVERDUE_TASKS_HIDDEN));
   isRepeatCfgsHidden = signal(!!localStorage.getItem(LS.REPEAT_CFGS_HIDDEN));
@@ -424,9 +462,25 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     { initialValue: [] as TaskRepeatCfg[] },
   );
 
+  // The series are not filtered themselves, so they would contradict a filter.
   isShowRepeatCfgsPanel = computed(
     () =>
-      !this.customizerService.isCustomized() && this.repeatCfgsForContext().length > 0,
+      !this.customizerService.selectedFilter().type &&
+      this.repeatCfgsForContext().length > 0,
+  );
+
+  private _repeatCfgIdsWithOpenCopy = toSignal(
+    this._store.select(selectRepeatCfgIdsWithUndoneInstance),
+    // The selector runs on every task change, e.g. each second while tracking.
+    { initialValue: [] as string[], equal: fastArrayCompare },
+  );
+
+  repeatCfgRows = computed(() =>
+    getRepeatCfgRows(
+      this.repeatCfgsForContext(),
+      this._repeatCfgIdsWithOpenCopy(),
+      this._todayStr(),
+    ),
   );
 
   // Section Logic
@@ -563,7 +617,6 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
           parent.subTasks.find((child) => child.id === focusedId) ?? parent.subTasks[0];
         const wasOpen = this.localSubtaskDraft()?.parentId === parentId;
         this.localSubtaskDraft.set({ parentId, originTaskId: origin.id });
-        this._addSubtaskInputService.consume();
         if (wasOpen) this._localSubtaskInput()?.focus();
       });
     });
@@ -875,7 +928,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   addAllOverdueToMyDay(): void {
-    const overdueTasks = this.overdueTasks();
+    // A nested child shares a row with its middle task but has its own due date.
+    const overdueTasks = this._overdueTaskCandidates();
     this._store.dispatch(
       TaskSharedActions.planTasksForToday({
         taskIds: overdueTasks.map((t) => t.id),
@@ -1253,13 +1307,15 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     if (!Array.isArray(taskList) || !taskList.length) {
       return false;
     }
+    // A sub-subtask renders inside its middle task's row, wherever that row is.
+    const middleId = this._nestedTaskService.targetById()[taskId];
 
     for (const task of taskList) {
       if (!task) {
         continue;
       }
 
-      if (task.id === taskId) {
+      if (task.id === taskId || (middleId && task.id === middleId)) {
         return true;
       }
 

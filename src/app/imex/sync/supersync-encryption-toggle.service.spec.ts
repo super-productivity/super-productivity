@@ -2,13 +2,15 @@ import { TestBed } from '@angular/core/testing';
 import { SuperSyncEncryptionToggleService } from './supersync-encryption-toggle.service';
 import { SnapshotUploadService } from './snapshot-upload.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { SyncProviderId, SyncStatus } from '../../op-log/sync-providers/provider.const';
 import {
   OperationSyncCapable,
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
 import type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
+import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
+import { SyncWrapperService } from './sync-wrapper.service';
 import {
   EMPTY_SESSION_KEY_CACHE,
   seedSessionKeyCacheForOldPassword,
@@ -18,6 +20,7 @@ describe('SuperSyncEncryptionToggleService', () => {
   let service: SuperSyncEncryptionToggleService;
   let mockSnapshotUploadService: jasmine.SpyObj<SnapshotUploadService>;
   let mockProviderManager: jasmine.SpyObj<SyncProviderManager>;
+  let mockSyncWrapper: jasmine.SpyObj<SyncWrapperService>;
   let mockSyncProvider: jasmine.SpyObj<
     SyncProviderBase<SyncProviderId> & OperationSyncCapable
   >;
@@ -59,11 +62,23 @@ describe('SuperSyncEncryptionToggleService', () => {
       existingCfg: mockExistingCfg,
     });
 
+    mockSyncWrapper = jasmine.createSpyObj('SyncWrapperService', [
+      'sync',
+      'runWithSyncBlocked',
+    ]);
+    mockSyncWrapper.sync.and.resolveTo(SyncStatus.InSync);
+    mockSyncWrapper.runWithSyncBlocked.and.callFake(<T>(op: () => Promise<T>) => op());
+
     TestBed.configureTestingModule({
       providers: [
         SuperSyncEncryptionToggleService,
         { provide: SnapshotUploadService, useValue: mockSnapshotUploadService },
         { provide: SyncProviderManager, useValue: mockProviderManager },
+        { provide: SyncWrapperService, useValue: mockSyncWrapper },
+        {
+          provide: OperationLogDownloadService,
+          useValue: { hasUnseenRemoteOps: () => false },
+        },
       ],
     });
 
@@ -77,14 +92,62 @@ describe('SuperSyncEncryptionToggleService', () => {
       );
     });
 
-    it('should skip when encryption is already enabled', async () => {
+    it('should sync, then replace the server data with sync blocked', async () => {
+      const calls: string[] = [];
+      mockSyncWrapper.sync.and.callFake(async () => {
+        calls.push('sync');
+        return SyncStatus.UpdateRemote;
+      });
+      mockSyncWrapper.runWithSyncBlocked.and.callFake(<T>(op: () => Promise<T>) => {
+        calls.push('block sync');
+        return op();
+      });
+      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.callFake(
+        async () => {
+          calls.push('replace');
+          return { accepted: true, serverSeq: 42, existingCfg: mockExistingCfg };
+        },
+      );
+
+      await service.enableEncryption('my-password');
+
+      expect(calls).toEqual(['sync', 'block sync', 'replace']);
+    });
+
+    it('should leave the server untouched when that sync fails', async () => {
+      mockSyncWrapper.sync.and.resolveTo('HANDLED_ERROR');
+
+      await expectAsync(service.enableEncryption('my-password')).toBeRejected();
+
+      expect(
+        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should skip when encryption is already enabled with this password', async () => {
       (mockSyncProvider.privateCfg.load as jasmine.Spy).and.resolveTo({
         ...mockExistingCfg,
         isEncryptionEnabled: true,
         encryptKey: 'existing-key',
       });
 
-      await service.enableEncryption('new-key');
+      await service.enableEncryption('existing-key');
+
+      expect(
+        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should not report success when another password is in use already', async () => {
+      (mockSyncProvider.privateCfg.load as jasmine.Spy).and.resolveTo({
+        ...mockExistingCfg,
+        isEncryptionEnabled: true,
+        encryptKey: 'existing-key',
+      });
+
+      await expectAsync(service.enableEncryption('new-key')).toBeRejectedWithError(
+        /already on/,
+      );
 
       expect(
         mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,

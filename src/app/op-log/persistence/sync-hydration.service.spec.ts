@@ -686,10 +686,8 @@ describe('SyncHydrationService', () => {
       });
 
       it('should route the bootstrap baseline clock through store-owned pruning (#9096)', async () => {
-        // No SYNC_IMPORT is created on this branch, so a previously stored
-        // full-state op stays the filter baseline — the durable clock
-        // committed here must go through pruneClockForStorage (which
-        // preserves the import author; behavior covered in the store spec).
+        // The durable clock committed here must go through pruneClockForStorage
+        // (which preserves the import author; behavior covered in the store spec).
         mockVectorClockService.getCurrentVectorClock.and.resolveTo({ localClient: 5 });
         const prunedSentinel = { localClient: 6, importAuthor: 1 };
         mockOpLogStore.pruneClockForStorage.and.resolveTo(prunedSentinel);

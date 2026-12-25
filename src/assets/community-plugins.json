@@ -271,9 +271,9 @@
     "authorUrl": "https://github.com/super-productivity",
     "id": "ridonculous-daily-quest",
     "release": {
-      "version": "0.3.0",
-      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/daily-quest-v0.3.0/ridonculous-daily-quest-0.3.0.zip",
-      "sha256": "22c91f677dd93faed17a7fb78af682da3d13f3c0d8cea293d9cbd9c7c991c9c4"
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/daily-quest-v0.4.1/ridonculous-daily-quest-0.4.1.zip",
+      "sha256": "3822c911ab0088cb33e902dfb8dd04c4c84f1399493f11e0ed5c7627122c2b84"
     }
   },
   {
@@ -284,9 +284,9 @@
     "authorUrl": "https://github.com/super-productivity",
     "id": "ridonculous-stadium-mode",
     "release": {
-      "version": "0.4.0",
-      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/stadium-mode-v0.4.0/ridonculous-stadium-mode-0.4.0.zip",
-      "sha256": "bc0b07947d2be371471fc50ac2359683c54deff4ffc0d8deb737d96f0d7d69a8"
+      "version": "0.5.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/stadium-mode-v0.5.1/ridonculous-stadium-mode-0.5.1.zip",
+      "sha256": "06e1c515f4859ab05c502fa25e61d2099d4dcbc0ce39068d36b2034a2a2f73a6"
     }
   },
   {
@@ -297,9 +297,9 @@
     "authorUrl": "https://github.com/super-productivity",
     "id": "ridonculous-procrastination-court",
     "release": {
-      "version": "0.1.0",
-      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/procrastination-court-v0.1.0/ridonculous-procrastination-court-0.1.0.zip",
-      "sha256": "9b7f63070a3f7291e0784a1a88282cce0957528ec04ef386476759f467b38ee9"
+      "version": "0.2.0",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/procrastination-court-v0.2.0/ridonculous-procrastination-court-0.2.0.zip",
+      "sha256": "76c6a7c0a441a1d2af9892c55cdbd854ba7b9d5615dcd394507bafc5392f01ab"
     }
   },
   {
@@ -310,9 +310,22 @@
     "authorUrl": "https://github.com/super-productivity",
     "id": "ridonculous-desk-pet",
     "release": {
-      "version": "0.3.0",
-      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/desk-pet-v0.3.0/ridonculous-desk-pet-0.3.0.zip",
-      "sha256": "07489a9b3ba1f7e6c4702240d3848ca824ce70c7730d9b5b2ee1ecb8745100f0"
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/desk-pet-v0.4.1/ridonculous-desk-pet-0.4.1.zip",
+      "sha256": "f2c129173f94ab3bcaa54cfa15a5feff5dfa9914d0845176230203bd845dda57"
+    }
+  },
+  {
+    "name": "Year Unwrapped",
+    "shortDescription": "Experimental: your year in tasks as a pile of presents, from your biggest estimating lie to your best day, plus a gift receipt to share. Only reads your current and archived tasks.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/year-unwrapped",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-year-unwrapped",
+    "release": {
+      "version": "0.1.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/year-unwrapped-v0.1.1/ridonculous-year-unwrapped-0.1.1.zip",
+      "sha256": "a39c302d4368cabd54e13ca8b09916cdb66baa8e25b82851b503187a2434ffb3"
     }
   },
   {
@@ -352,6 +365,32 @@
       "version": "1.1.0",
       "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
       "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
+    }
+  },
+  {
+    "name": "Daily Report / Reporte diario",
+    "shortDescription": "Full-screen daily report of the tasks and subtasks you finished that day (archived ones too), with notes and time tracked. Copy it keeping the structure: formatted for Word, Docs, Teams or email, or as Markdown. English and Spanish. Requires Super Productivity 20.3.0.",
+    "url": "https://github.com/fast089609/sp-plugin-reporte-diario",
+    "author": "fast089609",
+    "authorUrl": "https://github.com/fast089609",
+    "id": "reporte-diario",
+    "release": {
+      "version": "1.3.1",
+      "downloadUrl": "https://github.com/fast089609/sp-plugin-reporte-diario/releases/download/v1.3.1/reporte-diario-1.3.1.zip",
+      "sha256": "cdbee1f6e636d5a4473475629a88bc5821c4f0f7e4e13305d7563f158d6ce4a3"
+    }
+  },
+  {
+    "name": "Vikunja Integration",
+    "shortDescription": "Two-way sync of title, description, completion and due date; pulls Vikunja projects, subtasks and labels. Requires Vikunja 2.4.0+.",
+    "url": "https://github.com/abhilesh/sp-vikunja",
+    "author": "abhilesh",
+    "authorUrl": "https://github.com/abhilesh",
+    "id": "vikunja-super-productivity-plugin",
+    "release": {
+      "version": "0.2.1",
+      "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
+      "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
   }
 ]

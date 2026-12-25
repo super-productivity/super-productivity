@@ -1,10 +1,15 @@
 # Survey 2026: background sync on mobile
 
-> **Status: Proposed**, direction decided 2026-10-28 (§ 10); nothing scheduled, the survey is still open
+> **Status: Partially implemented** (verified 2026-12-15 against `63f778da81`).
+> Push-on-pause shipped in v20.0.0 (#11330), widget ack-after-persist shipped
+> (#12069), background reminder reliability fixes landed (#11858, `d65f06ff33`,
+> #12362, #12365), and widget feature updates shipped (#12055, #12443).
+> Inbound widget overlay (A.1), outbound sealed done-intents (A.2), and iOS
+> background fetch remain unbuilt.
 >
-> **Owner / tracking:** Unassigned; open an issue before any implementation.
+> **Owner / tracking:** Unassigned; #11365.
 >
-> **Last verified against the code:** 2026-10-28 (`79c678aab9`)
+> **Last verified against the code:** 2026-12-15 (`63f778da81`)
 >
 > **Removal condition:** delete once a decision is recorded in an issue, or
 > move the enduring parts into

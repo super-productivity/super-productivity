@@ -111,7 +111,8 @@ class WebDavHttpPlugin : Plugin() {
         }
     }
 
-    private fun performRequest(call: PluginCall): JSObject {
+    // Internal, not private, for WebDavHttpPluginTest.
+    internal fun performRequest(call: PluginCall): JSObject {
         val urlString = call.getString("url")
             ?: throw IllegalArgumentException("URL is required")
         val method = call.getString("method") ?: "GET"
@@ -195,11 +196,15 @@ class WebDavHttpPlugin : Plugin() {
                 responseHeaders.put(name.lowercase(), value)
             }
 
-            // Get response body
+            // A download that breaks off is a network error. Returned as an empty
+            // body it looks like an empty remote file, which the app then offers
+            // to overwrite (#12727). For writes and error statuses the status
+            // alone is the answer, so an unreadable body must not hide it.
             val responseBody = try {
                 response.body?.string() ?: ""
-            } catch (e: Exception) {
-                Log.w("WebDavHttp", "Failed to read response body for $urlString: ${e.message}")
+            } catch (e: IOException) {
+                val isWrite = method.uppercase() in setOf("PUT", "MKCOL", "DELETE")
+                if (response.isSuccessful && !isWrite) throw e
                 ""
             }
 

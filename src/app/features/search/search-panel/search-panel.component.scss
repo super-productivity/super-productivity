@@ -210,6 +210,11 @@
   text-overflow: ellipsis;
 }
 
+.repeat-rule {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .snippet {
   display: block;
 }

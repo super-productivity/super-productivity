@@ -17,6 +17,8 @@ import {
   IntentWeights,
   isUiPossible,
   MOVE_WEIGHTS,
+  NEST_INTENTS,
+  NEST_WEIGHTS,
   REPLACEMENT_INTENTS,
   REPLACEMENT_WEIGHTS,
 } from './sync-fuzz-actions';
@@ -520,6 +522,51 @@ describe('sync fuzz generator', () => {
     expect(
       sequence(oneProject, MOVE_WEIGHTS).some((intent) => intent?.[0] === 'moveTask'),
     ).toBeFalse();
+  });
+
+  it('nests only in the nest mix, and only where the link would be honored', () => {
+    const task = (id: string, extra: Partial<Task> = {}): Task => ({
+      ...DEFAULT_TASK,
+      id,
+      title: id,
+      projectId: 'INBOX_PROJECT',
+      ...extra,
+    });
+    const families: DeviceView = {
+      ...view,
+      tasks: [
+        task('t1', { subTaskIds: ['s1', 's2', 's3'] }),
+        task('s1', { parentId: 't1' }),
+        task('s2', { parentId: 't1' }),
+        task('s3', { parentId: 't1', nestedUnderId: 's1' }),
+        task('t3', { subTaskIds: ['s4'] }),
+        task('s4', { parentId: 't3' }),
+        task('t5'),
+      ],
+    };
+    const random = createRandom(17);
+    let id = 0;
+    const sequence = (weights?: IntentWeights): Intent[] =>
+      Array.from({ length: 2_000 }, (_, i) =>
+        generateIntent(random, families, [], `L${i}`, (p) => `${p}${++id}`, weights),
+      ).filter((intent): intent is Intent => !!intent);
+    expect(sequence().some((intent) => NEST_INTENTS.has(intent[0]))).toBeFalse();
+    const nest = sequence(NEST_WEIGHTS);
+    const args = (kind: Intent[0], from: number): Set<string> =>
+      new Set(nest.filter((i) => i[0] === kind).map((i) => i.slice(from).join(' ')));
+    for (const intent of nest) {
+      expect(isUiPossible(intent, families))
+        .withContext(JSON.stringify(intent))
+        .toBeTrue();
+    }
+    // s1 has a nested child (depth cap), s3 is nested (a level-3 row) and is
+    // linked itself (no target), s4 has no sibling, t5 is no subtask.
+    expect(args('nestTask', 1)).toEqual(new Set(['s2 s1']));
+    expect(args('unnestTask', 1)).toEqual(new Set(['s3']));
+    // Only to a family, under a middle task the new child's link is honored for.
+    expect(args('addSubTask', 2)).toEqual(
+      new Set(['t1 ', 't1 s1', 't1 s2', 't3 ', 't3 s4']),
+    );
   });
 
   it('replaces state only in the replacement mix, and imports only exported backups', () => {

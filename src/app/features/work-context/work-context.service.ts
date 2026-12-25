@@ -47,6 +47,7 @@ import {
   selectAllTasks,
   selectAllTasksWithSubTasks,
   selectCurrentTaskId,
+  selectCurrentTaskNestTargetId,
   selectTasksWithSubTasksByIdsFactory,
   TaskWithSubTasksCache,
 } from '../tasks/store/task.selectors';
@@ -373,9 +374,6 @@ export class WorkContextService {
     }),
   );
 
-  undoneTaskIds$: Observable<string[]> = this._store$.select(
-    selectUndoneTaskIdsForActiveContext,
-  );
   undoneBacklogTaskIds$: Observable<string[] | undefined> = this._store$.select(
     selectUndoneBacklogTaskIdsForActiveContext,
   );
@@ -503,15 +501,28 @@ export class WorkContextService {
     this.isTodayList$,
     this._globalTrackingIntervalService.minuteTick$,
     this._store$.select(selectCurrentTaskId),
+    this._store$.select(selectCurrentTaskNestTargetId),
   ]).pipe(
-    map(([tasks, isTodayList, , currentTaskId]) =>
+    map(([tasks, isTodayList, , currentTaskId, currentMiddleId]) =>
       (isTodayList
-        ? this._filterFutureScheduledTasksForToday(tasks, currentTaskId)
+        ? this._filterFutureScheduledTasksForToday(tasks, currentTaskId, currentMiddleId)
         : tasks
       ).filter((task) => task && !task.isDone),
     ),
     // the tick above re-emits every minute; only pass on real changes
     distinctUntilChanged(fastArrayCompare),
+  );
+
+  // What a keyboard move can pass. An appointment in the "Later Today" panel has
+  // no row in the main list, so passing it would look like nothing happened.
+  undoneTaskIds$: Observable<string[]> = combineLatest([
+    this._store$.select(selectUndoneTaskIdsForActiveContext),
+    this.undoneTasks$,
+  ]).pipe(
+    map(([ids, shownTasks]) => {
+      const shownIds = new Set(shownTasks.map((task) => task.id));
+      return ids.filter((id) => shownIds.has(id));
+    }),
   );
 
   isHasTasksToWorkOn$: Observable<boolean> = this.undoneTasks$.pipe(
@@ -604,9 +615,9 @@ export class WorkContextService {
           return;
         }
 
-        if (urlAfterRedirects.match(/tag\/.+/)) {
+        if (urlAfterRedirects.match(/^\/tag\/.+/)) {
           this._setActiveContext(id, WorkContextType.TAG);
-        } else if (urlAfterRedirects.match(/project\/.+/)) {
+        } else if (urlAfterRedirects.match(/^\/project\/.+/)) {
           this._setActiveContext(id, WorkContextType.PROJECT);
         } else if (urlAfterRedirects.match(/timeline/)) {
           this._setActiveContext(TODAY_TAG.id, WorkContextType.TAG);
@@ -778,14 +789,17 @@ export class WorkContextService {
     if (!this.activeWorkContextId || !this.activeWorkContextType) {
       throw new Error('Invalid active work context');
     }
-    const currentBreakTime = (await this.getBreakTime$().pipe(first()).toPromise()) || 0;
-    const currentBreakNr = (await this.getBreakNr$().pipe(first()).toPromise()) || 0;
+    const ctx = { id: this.activeWorkContextId, type: this.activeWorkContextType };
+    // Not from activeWorkContextTTData$: it repeats old totals while an archive is
+    // read again, and these totals are saved and synced.
+    const { b = 0, bt = 0 } =
+      (await this._timeTrackingService.getWorkStartEndForWorkContext(ctx))[date] ?? {};
 
     this._store$.dispatch(
       updateWorkContextData({
-        ctx: { id: this.activeWorkContextId, type: this.activeWorkContextType },
+        ctx,
         date,
-        updates: { b: currentBreakNr + 1, bt: currentBreakTime + valToAdd },
+        updates: { b: b + 1, bt: bt + valToAdd },
       }),
     );
   }
@@ -866,17 +880,16 @@ export class WorkContextService {
    * Hides what the "Later Today" panel shows, so an upcoming appointment is not
    * listed twice. The tracked task is never hidden: working on it makes it
    * current, so it belongs in the main list even if it starts later. The same
-   * goes for the parent of a tracked subtask, as the panel drops it as well.
+   * goes for the parent of a tracked subtask and the middle task of a tracked
+   * sub-subtask, as the panel drops them as well.
    */
   private _filterFutureScheduledTasksForToday(
     tasks: TaskWithSubTasks[],
     currentTaskId: string | null,
+    currentMiddleId: string | null,
   ): TaskWithSubTasks[] {
     if (!tasks) {
       return [];
-    }
-    if (this.activeWorkContextId !== TODAY_TAG.id) {
-      return tasks;
     }
 
     const now = Date.now();
@@ -887,7 +900,9 @@ export class WorkContextService {
 
     const isTracked = (task: TaskWithSubTasks): boolean =>
       !!currentTaskId &&
-      (task.id === currentTaskId || task.subTaskIds.includes(currentTaskId));
+      (task.id === currentTaskId ||
+        task.id === currentMiddleId ||
+        task.subTaskIds.includes(currentTaskId));
 
     return tasks.filter(
       (task) =>

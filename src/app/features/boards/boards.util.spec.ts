@@ -1,6 +1,5 @@
 import {
   criteriaToPanelFields,
-  getCalendarDateForDueDay,
   getLayoutChanges,
   getPanelHeaderCount,
   getPanelItems,
@@ -10,6 +9,7 @@ import {
   matchPanelTasks,
   normalizeBoardForSave,
   getPanelSortKey,
+  getProjectRankById,
   panelToCriteria,
   sanitizePanelCfg,
   toEditorModel,
@@ -27,6 +27,7 @@ import {
 } from './boards.model';
 import { TaskCopy } from '../tasks/task.model';
 import { TODAY_TAG } from '../tag/tag.const';
+import { INBOX_PROJECT } from '../project/project.const';
 import { T } from '../../t.const';
 import {
   addDaysToDbDateStr,
@@ -788,37 +789,6 @@ describe('withDueStateImpliesScheduled', () => {
   });
 });
 
-describe('getCalendarDateForDueDay', () => {
-  const HOUR = 60 * 60 * 1000;
-  const at = (day: string, hours: number): number =>
-    new Date(`${day}T${String(hours).padStart(2, '0')}:00:00`).getTime();
-
-  it('keeps the day for untimed tasks and without a day-start offset', () => {
-    expect(getCalendarDateForDueDay({}, '2026-10-30', 4 * HOUR)).toBe('2026-10-30');
-    expect(
-      getCalendarDateForDueDay({ dueWithTime: at('2026-10-01', 1) }, '2026-10-30', 0),
-    ).toBe('2026-10-30');
-  });
-
-  it('moves a time before the start of day to the next calendar date', () => {
-    // 01:00 with a 04:00 day start belongs to the previous logical day.
-    expect(
-      getCalendarDateForDueDay(
-        { dueWithTime: at('2026-10-01', 1) },
-        '2026-10-30',
-        4 * HOUR,
-      ),
-    ).toBe('2026-10-31');
-    expect(
-      getCalendarDateForDueDay(
-        { dueWithTime: at('2026-10-01', 9) },
-        '2026-10-30',
-        4 * HOUR,
-      ),
-    ).toBe('2026-10-30');
-  });
-});
-
 describe('panelToCriteria: rules added for views', () => {
   const panel = (overrides: Partial<BoardPanelCfg>): BoardPanelCfg =>
     ({ ...basePanel, ...overrides }) as BoardPanelCfg;
@@ -929,6 +899,10 @@ describe('panel sort keys', () => {
     const priority = withPanelSortKey(panel({ sortBy: 'title' }), 'priority');
     expect(priority.sortKey).toBe('priority');
     expect('sortBy' in priority).toBeFalse();
+    const project = withPanelSortKey(panel({ sortBy: 'title' }), 'project');
+    expect(project.sortKey).toBe('project');
+    expect('sortBy' in project).toBeFalse();
+    expect(getPanelSortKey(project)).toBe('project');
     const manual = withPanelSortKey(panel({ sortBy: 'title' }), null);
     expect('sortBy' in manual || 'sortKey' in manual).toBeFalse();
   });
@@ -1273,5 +1247,22 @@ describe('panel rows and header count', () => {
       'openSub',
       'lone',
     ]);
+  });
+});
+
+describe('getProjectRankById', () => {
+  it('ranks projects in tree order, with the Inbox first wherever the tree has it', () => {
+    const ranks = getProjectRankById([
+      { id: 'a' },
+      { id: INBOX_PROJECT.id },
+      { id: 'b' },
+    ]);
+    expect(ranks.get(INBOX_PROJECT.id)).toBeLessThan(ranks.get('a')!);
+    expect(ranks.get('a')).toBeLessThan(ranks.get('b')!);
+  });
+
+  it('ranks the Inbox first even when the tree omits it', () => {
+    const ranks = getProjectRankById([{ id: 'a' }]);
+    expect(ranks.get(INBOX_PROJECT.id)).toBeLessThan(ranks.get('a')!);
   });
 });
