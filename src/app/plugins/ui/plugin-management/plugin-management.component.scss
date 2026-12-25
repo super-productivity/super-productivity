@@ -246,6 +246,11 @@ plugin-icon {
   }
 }
 
+// One line per failed file of a multi-file upload.
+.upload-error {
+  white-space: pre-line;
+}
+
 mat-error {
   display: flex;
   align-items: center;

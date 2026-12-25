@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import * as path from 'path';
+import { strToU8, zipSync } from 'fflate';
 import { waitForPluginManagementInit } from '../../helpers/plugin-test.helpers';
 import { waitForDialogSettled, waitForMenuSettled } from '../../utils/waits';
 
@@ -31,6 +32,32 @@ const uploadTestPlugin = async (page: Page): Promise<void> => {
   await confirmDialog.locator('button[e2e="confirmBtn"]').click();
   await expect(confirmDialog).toBeHidden();
 };
+
+const pluginZip = (
+  id: string,
+  name: string,
+): { name: string; mimeType: string; buffer: Buffer } => ({
+  name: `${id}.zip`,
+  mimeType: 'application/zip',
+  buffer: Buffer.from(
+    zipSync({
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      'manifest.json': strToU8(
+        JSON.stringify({
+          id,
+          name,
+          version: '1.0.0',
+          manifestVersion: 1,
+          minSupVersion: '1.0.0',
+          hooks: [],
+          permissions: [],
+        }),
+      ),
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      'plugin.js': strToU8(''),
+    }),
+  ),
+});
 
 test.describe.serial('Plugin Upload', () => {
   test.beforeEach(async ({ workViewPage }) => {
@@ -111,5 +138,35 @@ test.describe.serial('Plugin Upload', () => {
     await confirmDialog.locator('button[e2e="confirmBtn"]').click();
     await expect(confirmDialog).toBeHidden();
     await expect(uploadedRow).toHaveCount(0, { timeout: 15000 });
+  });
+  test('installs several ZIP files picked at once', async ({ page }) => {
+    test.setTimeout(process.env.CI ? 90000 : 60000);
+    expect(await waitForPluginManagementInit(page)).toBe(true);
+    await openTab(page, 'Community');
+
+    await page
+      .locator(FILE_INPUT)
+      .setInputFiles([
+        pluginZip('first-batch-plugin', 'First Batch Plugin'),
+        pluginZip('second-batch-plugin', 'Second Batch Plugin'),
+      ]);
+
+    // Every file gets its own risk warning, naming the file it is about
+    const confirmDialog = page.locator('dialog-confirm');
+    for (const heading of [
+      'first-batch-plugin.zip (1/2)',
+      'second-batch-plugin.zip (2/2)',
+    ]) {
+      await expect(confirmDialog).toContainText(heading);
+      await confirmDialog.locator('button[e2e="confirmBtn"]').click();
+    }
+    await expect(confirmDialog).toBeHidden();
+
+    for (const name of ['First Batch Plugin', 'Second Batch Plugin']) {
+      await expect(
+        page.locator('plugin-management .plugin-row', { hasText: name }),
+      ).toBeVisible({ timeout: 15000 });
+    }
+    await expect(page.getByText('2 plugins installed')).toBeVisible();
   });
 });
