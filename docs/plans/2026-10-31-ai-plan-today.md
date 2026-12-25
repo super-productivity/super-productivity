@@ -1,7 +1,9 @@
 # Speak to plan: an optional AI command plugin
 
-Oct 31, 2026 · rev. 8 (Nov 3) · status: **implemented** in `packages/plugin-dev/ai-command` · branch
-`claude/ai-plan-today`
+Oct 31, 2026 · rev. 8 (Nov 3) · status: **shipped on `master`** in
+`packages/plugin-dev/ai-command` (#11443; follow-ups: #11451 `dataSharing`,
+#11494 add-to-today / row menu / multi-select / kept panel; verified 2026-12-15
+against `63f778da81`)
 
 **Related:** generative views, parked (`docs/plans/2026-10-30-generative-views.md`
 on `claude/generative-ui-todo-app-h4o6e8`) · agent endpoint / MCP plan

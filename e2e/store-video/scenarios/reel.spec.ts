@@ -89,22 +89,20 @@ test.describe('@video reel', () => {
       await expect(page.locator('schedule-day-panel').first()).toBeVisible({
         timeout: 5_000,
       });
-      // The panel's `_scrollToCurrentTime` runs on a 100ms timeout after init
-      // and parks the current-time marker ~50px from the top, which lands the
-      // simulated 09:30 close to the panel's top edge. Wait past that and
-      // nudge further down so the visible window covers more of the working
-      // day — gives beat 2's drop target more visual context (the drag lands
-      // on a populated mid-day stretch instead of an empty pre-9:30 area).
+      // The panel scrolls itself to the current time 100ms after init, but
+      // overshoots by several hours under this fixture's CSS zoom. Wait past
+      // that, then put the simulated 09:30 near the top, so the planned
+      // tasks fill the panel and beat 2's drag lands on a populated morning.
       await page.waitForTimeout(200);
-      await page.evaluate(() => {
-        const panel = document.querySelector('schedule-day-panel');
-        const container =
-          (panel?.closest('.side-inner') as HTMLElement | null) ??
-          (document.querySelector('.side-inner') as HTMLElement | null);
-        if (container) {
-          container.scrollTop += 120;
-        }
-      });
+      await page
+        .locator('schedule-day-panel .current-time')
+        .first()
+        .evaluate((marker) => {
+          marker.scrollIntoView({ block: 'start', behavior: 'instant' });
+          const container = marker.closest('.side-inner');
+          if (!container) throw new Error('Schedule panel has no scroll container');
+          container.scrollTop -= 80;
+        });
     }
     await parkCursor(page);
     await page.waitForTimeout(400);
@@ -351,10 +349,10 @@ test.describe('@video reel', () => {
           monochrome: true,
         },
         title: 'Free and open source.',
-        subtitle: 'superproductivity.com',
+        subtitle: 'super-productivity.com',
         stats: [
-          { template: '★ {n}K on GitHub', to: 22 },
-          { template: '{n} ★ on Google Play', to: 4.8, decimals: 1 },
+          { template: '★ {n}K on GitHub', to: 24 },
+          { template: '{n} ★ on Google Play', to: 4.9, decimals: 1 },
           'Web · iOS · Android · macOS · Linux · Windows & many more',
         ],
       },

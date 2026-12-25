@@ -116,6 +116,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: '2025-01-17',
       dueWithTime: undefined,
+      remindAt: undefined,
     });
   });
 
@@ -142,6 +143,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: '2025-01-18',
       dueWithTime: undefined,
+      remindAt: undefined,
     });
   });
 
@@ -156,6 +158,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: 'ADD_TASK_PANEL_ID',
       dueWithTime: undefined,
+      remindAt: undefined,
     });
   });
 
@@ -173,6 +176,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: today,
       dueWithTime: undefined,
+      remindAt: undefined,
       // tagIds should NOT contain TODAY (virtual tag pattern)
     });
     expect(taskState.entities.task1!.tagIds).not.toContain(TODAY_TAG.id);
@@ -209,6 +213,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: '2025-01-17',
       dueWithTime: undefined,
+      remindAt: undefined,
     });
   });
 
@@ -242,6 +247,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: '2025-01-20',
       dueWithTime: undefined,
+      remindAt: undefined,
       // All other properties should remain unchanged
       timeSpent: 3600000,
       timeEstimate: 7200000,
@@ -263,6 +269,7 @@ describe('Task Reducer - transferTask action', () => {
       ...task,
       dueDay: '2025-01-15',
       dueWithTime: undefined,
+      remindAt: undefined,
     });
   });
 });

@@ -16,12 +16,11 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { getNextCreatedOccurrence } from '../store/get-next-created-occurrence.util';
 import { formatMonthDay } from '../../../util/format-month-day.util';
-import { Log } from '../../../core/log';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
 import { RepeatCfgContextMenuComponent } from '../repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
@@ -29,7 +28,13 @@ import { RepeatCfgContextMenuComponent } from '../repeat-cfg-context-menu/repeat
   templateUrl: './repeat-cfg-preview.component.html',
   styleUrl: './repeat-cfg-preview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MatTooltip, TagListComponent, RepeatCfgContextMenuComponent],
+  imports: [
+    MatIcon,
+    MatTooltip,
+    TagListComponent,
+    LocalDateStrPipe,
+    RepeatCfgContextMenuComponent,
+  ],
 })
 export class RepeatCfgPreviewComponent {
   private _matDialog = inject(MatDialog);
@@ -38,6 +43,8 @@ export class RepeatCfgPreviewComponent {
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
 
   repeatCfg = input.required<TaskRepeatCfg>();
+  // Day (`YYYY-MM-DD`) of the next copy, null when none can be named.
+  nextDay = input<string | null>(null);
 
   // A series paused until a day runs again from that day without a write.
   isPausedToday = computed(() =>
@@ -53,29 +60,19 @@ export class RepeatCfgPreviewComponent {
 
   T = T;
 
-  nextDueTooltip = computed(() => {
-    const cfg = this.repeatCfg();
-    if (this.isPausedToday() && cfg.resumeOnDay) {
-      return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
-        date: formatMonthDay(
-          dateStrToUtcDate(cfg.resumeOnDay),
-          this._dateTimeFormatService.monthDayLocale(),
-        ),
-      });
+  tooltip = computed(() => {
+    const { resumeOnDay } = this.repeatCfg();
+    const nextDay = this.nextDay();
+    if (this.isPausedToday()) {
+      return resumeOnDay
+        ? this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
+            date: this._monthDay(resumeOnDay),
+          })
+        : '';
     }
-    try {
-      const nextDate = getNextCreatedOccurrence(cfg, new Date());
-      if (!nextDate) {
-        return '';
-      }
-      const locale = this._dateTimeFormatService.monthDayLocale();
-      const formatted = formatMonthDay(nextDate, locale);
-      const nextLabel = this._translateService.instant(T.SCHEDULE.NEXT);
-      return `${nextLabel} ${formatted}`;
-    } catch (e) {
-      Log.warn('Failed to compute next repeat occurrence', e);
-      return '';
-    }
+    return nextDay
+      ? `${this._translateService.instant(T.SCHEDULE.NEXT)} ${this._monthDay(nextDay)}`
+      : '';
   });
 
   repeatInfoText = computed(() => {
@@ -90,8 +87,16 @@ export class RepeatCfgPreviewComponent {
 
   editTaskRepeatCfg(): void {
     this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
-      restoreFocus: false,
-      data: { repeatCfg: this.repeatCfg() },
+      // Back to the row, so that keyboard users can go on from there.
+      restoreFocus: true,
+      data: { repeatCfg: this.repeatCfg(), targetDate: this.nextDay() ?? undefined },
     });
+  }
+
+  private _monthDay(day: string): string {
+    return formatMonthDay(
+      dateStrToUtcDate(day),
+      this._dateTimeFormatService.monthDayLocale(),
+    );
   }
 }

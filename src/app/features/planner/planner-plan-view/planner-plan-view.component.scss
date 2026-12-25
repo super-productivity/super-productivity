@@ -19,6 +19,8 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   box-sizing: border-box;
+  // The days reach the page's end, and with them the area that takes a drop.
+  min-height: 100%;
   padding: 0 var(--s3) var(--s3);
   padding-inline-start: var(--s2);
 

@@ -3,7 +3,7 @@ import { BasePage } from './base.page';
 import { cssSelectors } from '../constants/selectors';
 import { waitForAngularStability } from '../utils/waits';
 
-const { TASK, FIRST_TASK, TASK_DONE_BTN, TASK_TEXTAREA, SUB_TASK } = cssSelectors;
+const { TASK, FIRST_TASK, TASK_DONE_BTN, SUB_TASK } = cssSelectors;
 
 export class TaskPage extends BasePage {
   constructor(page: Page, testPrefix: string = '') {
@@ -108,15 +108,17 @@ export class TaskPage extends BasePage {
    * Edit task title
    */
   async editTaskTitle(task: Locator, newTitle: string): Promise<void> {
-    const titleElement = this.getTaskTitle(task);
-    await titleElement.waitFor({ state: 'visible' });
-    await titleElement.click();
+    // By id: a row that was found by its title is lost once the new one is typed.
+    const taskId = await task.getAttribute('data-task-id');
+    await this.getTaskTitle(task).first().click();
 
-    const textarea = task.locator(TASK_TEXTAREA);
-    await textarea.waitFor({ state: 'visible', timeout: 3000 });
-    await textarea.clear();
-    await this.page.waitForTimeout(50);
-    await textarea.fill(newTitle);
+    const textarea = this.page.locator(`task[data-task-id="${taskId}"] textarea`).first();
+    // The app moves the cursor to the end a moment after the click. If that comes
+    // in the middle of fill(), the new title ends up behind the old one.
+    await expect(async () => {
+      await textarea.fill(newTitle);
+      await expect(textarea).toHaveValue(newTitle, { timeout: 100 });
+    }).toPass({ timeout: 10000 });
     await this.page.keyboard.press('Tab'); // Blur to save
     await waitForAngularStability(this.page);
   }

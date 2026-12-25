@@ -32,6 +32,7 @@ const OPTIONAL_TASK_FIELDS = Object.keys({
   doneOn: true,
   wontDoOn: true,
   parentId: true,
+  nestedUnderId: true,
   remindAt: true,
   repeatCfgId: true,
   _hideSubTasksMode: true,
@@ -59,7 +60,7 @@ const OPTIONAL_TASK_FIELDS = Object.keys({
  * Optional fields added after v19.2.0. Snapshots from released clients don't
  * list them in `clearedFields`, so they're cleared but not required below.
  */
-const OPTIONAL_TASK_FIELDS_AFTER_V19_2 = new Set(['wontDoOn']);
+const OPTIONAL_TASK_FIELDS_AFTER_V19_2 = new Set(['wontDoOn', 'nestedUnderId']);
 
 /** Resolution rows are inspected by their keys only, never merged by value. */
 export const isTimelessTaskPatch = (op: Operation, entityId: string): boolean => {
@@ -133,17 +134,14 @@ export const isTaskResolutionSnapshot = (op: Operation): boolean =>
   (op.payload.lwwUpdateMode === 'replace' || isTimePreservingTaskSnapshot(op));
 
 /**
- * Change only the representation of this existing local winner. Its planner,
- * timestamp, clock and batch position stay unchanged. Original deltas travel
- * independently. v18.21.1 and earlier ignore the optional-field clears.
+ * Change only the representation of a whole-task row whose sources write no
+ * time but by deltas, which travel independently. Its planner, timestamp, clock
+ * and batch position stay unchanged. v18.21.1 and earlier ignore the
+ * optional-field clears.
  */
-export const preserveTaskSnapshotTime = (
-  op: Operation,
-  conflict: EntityConflict,
-): Operation => {
+export const preserveTaskSnapshotTime = (op: Operation): Operation => {
   const payload = op.payload;
   if (
-    !isTimePreservingTaskConflict(conflict) ||
     !isLwwUpdatePayload(payload) ||
     payload.lwwUpdateMode !== 'replace' ||
     payload.recreatesEntityAfterDelete === true
@@ -202,10 +200,7 @@ export const preserveTaskSnapshotTimes = <
     resolution.localWinOp && eligible.has(resolution.conflict.entityId)
       ? {
           ...resolution,
-          localWinOp: preserveTaskSnapshotTime(
-            resolution.localWinOp,
-            resolution.conflict,
-          ),
+          localWinOp: preserveTaskSnapshotTime(resolution.localWinOp),
         }
       : resolution,
   );

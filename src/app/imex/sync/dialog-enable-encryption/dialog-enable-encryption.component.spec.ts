@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideTranslateService } from '@ngx-translate/core';
 import {
   DialogEnableEncryptionComponent,
@@ -10,9 +10,9 @@ import {
 } from './dialog-enable-encryption.component';
 import { SuperSyncEncryptionToggleService } from '../supersync-encryption-toggle.service';
 import { FileBasedEncryptionService } from '../file-based-encryption.service';
+import { DialogEnterEncryptionPasswordComponent } from '../dialog-enter-encryption-password/dialog-enter-encryption-password.component';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SyncProviderManager } from '../../../op-log/sync-providers/provider-manager.service';
-import { SyncWrapperService } from '../sync-wrapper.service';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
 
@@ -26,7 +26,7 @@ describe('DialogEnableEncryptionComponent', () => {
   let mockFileBasedEncryptionService: jasmine.SpyObj<FileBasedEncryptionService>;
   let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockProviderManager: jasmine.SpyObj<SyncProviderManager>;
-  let mockSyncWrapperService: jasmine.SpyObj<SyncWrapperService>;
+  let openDialogs: unknown[];
   let mockGlobalConfigService: jasmine.SpyObj<GlobalConfigService>;
 
   const createComponent = (
@@ -55,12 +55,7 @@ describe('DialogEnableEncryptionComponent', () => {
     mockProviderManager.getActiveProvider.and.returnValue({
       id: SyncProviderId.SuperSync,
     } as any);
-    mockSyncWrapperService = jasmine.createSpyObj('SyncWrapperService', [
-      'runWithSyncBlocked',
-    ]);
-    mockSyncWrapperService.runWithSyncBlocked.and.callFake(
-      async <T>(operation: () => Promise<T>): Promise<T> => operation(),
-    );
+    openDialogs = [mockDialogRef];
     mockGlobalConfigService = jasmine.createSpyObj('GlobalConfigService', [
       'updateSection',
     ]);
@@ -80,7 +75,7 @@ describe('DialogEnableEncryptionComponent', () => {
         },
         { provide: SnackService, useValue: mockSnackService },
         { provide: SyncProviderManager, useValue: mockProviderManager },
-        { provide: SyncWrapperService, useValue: mockSyncWrapperService },
+        { provide: MatDialog, useValue: { openDialogs } },
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         { provide: MAT_DIALOG_DATA, useValue: null },
       ],
@@ -245,16 +240,6 @@ describe('DialogEnableEncryptionComponent', () => {
       expect(mockFileBasedEncryptionService.enableEncryption).not.toHaveBeenCalled();
     });
 
-    it('should wrap operation in runWithSyncBlocked', async () => {
-      component.password = 'password123';
-      component.confirmPassword = 'password123';
-      mockEncryptionToggleService.enableEncryption.and.resolveTo();
-
-      await component.confirm();
-
-      expect(mockSyncWrapperService.runWithSyncBlocked).toHaveBeenCalled();
-    });
-
     it('should show success snack and close with success on success', async () => {
       component.password = 'password123';
       component.confirmPassword = 'password123';
@@ -285,6 +270,55 @@ describe('DialogEnableEncryptionComponent', () => {
       );
       expect(component.isLoading()).toBe(false);
       expect(mockDialogRef.close).not.toHaveBeenCalled();
+    });
+
+    it('should leave the screen to the password prompt that the sync opened', async () => {
+      component.password = 'password123';
+      component.confirmPassword = 'password123';
+      mockEncryptionToggleService.enableEncryption.and.callFake(async () => {
+        openDialogs.push({
+          componentInstance: Object.create(
+            DialogEnterEncryptionPasswordComponent.prototype,
+          ),
+        });
+        throw new Error('Sync did not complete');
+      });
+
+      await component.confirm();
+
+      expect(mockDialogRef.close).toHaveBeenCalledOnceWith({ success: false });
+      expect(mockSnackService.open).not.toHaveBeenCalled();
+    });
+
+    it('should stay open when another dialog, like a reminder, opened meanwhile', async () => {
+      component.password = 'password123';
+      component.confirmPassword = 'password123';
+      mockEncryptionToggleService.enableEncryption.and.callFake(async () => {
+        openDialogs.push({ componentInstance: {} });
+        throw new Error('Network error');
+      });
+
+      await component.confirm();
+
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      expect(mockSnackService.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: 'ERROR' }),
+      );
+    });
+
+    it('should not be closable with Escape while it replaces the data', async () => {
+      component.password = 'password123';
+      component.confirmPassword = 'password123';
+      mockDialogRef.disableClose = false;
+      mockEncryptionToggleService.enableEncryption.and.callFake(async () => {
+        expect(mockDialogRef.disableClose).toBe(true);
+        throw new Error('Network error');
+      });
+
+      await component.confirm();
+
+      expect(mockEncryptionToggleService.enableEncryption).toHaveBeenCalledTimes(1);
+      expect(mockDialogRef.disableClose).toBe(false);
     });
 
     it('should handle non-Error exceptions', async () => {

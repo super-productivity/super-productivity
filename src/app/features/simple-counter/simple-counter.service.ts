@@ -16,12 +16,12 @@ import {
   increaseSimpleCounterCounterToday,
   setSimpleCounterCounterForDate,
   setSimpleCounterCounterToday,
+  simpleCounterCountdownComplete,
   tickSimpleCounterLocal,
   toggleSimpleCounterCounter,
   turnOffAllSimpleCounterCounters,
   updateSimpleCounter,
   updateSimpleCounterOrder,
-  upsertSimpleCounter,
 } from './store/simple-counter.actions';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import {
@@ -61,6 +61,7 @@ export class SimpleCounterService implements OnDestroy {
   // Cache for countdown remaining time (survives component destruction/recreation)
   private _countdownRemaining = new Map<string, number>();
   private _startedCountdowns = new Set<string>();
+  private _completedCountdowns = new Set<string>();
 
   simpleCounters$: Observable<SimpleCounter[]> = this._store$.pipe(
     select(selectAllSimpleCounters),
@@ -116,6 +117,9 @@ export class SimpleCounterService implements OnDestroy {
   startCountdown(id: string, initialRemaining: number): void {
     this._startedCountdowns.add(id);
     this._countdownRemaining.set(id, initialRemaining);
+    if (initialRemaining > 0) {
+      this._completedCountdowns.delete(id);
+    }
   }
 
   /**
@@ -123,12 +127,23 @@ export class SimpleCounterService implements OnDestroy {
    * display while paused (paused-display is gated by `hasStartedCountdown`).
    */
   setCountdownRemaining(id: string, remaining: number): void {
+    const previousRemaining = this._countdownRemaining.get(id);
     this._countdownRemaining.set(id, remaining);
+    if (
+      remaining === 0 &&
+      previousRemaining !== undefined &&
+      previousRemaining > 0 &&
+      !this._completedCountdowns.has(id)
+    ) {
+      this._completedCountdowns.add(id);
+      this._store$.dispatch(simpleCounterCountdownComplete({ id }));
+    }
   }
 
   clearCountdownRemaining(id: string): void {
     this._countdownRemaining.delete(id);
     this._startedCountdowns.delete(id);
+    this._completedCountdowns.delete(id);
   }
 
   private _setupStopwatchTracking(): void {
@@ -369,9 +384,5 @@ export class SimpleCounterService implements OnDestroy {
       this.clearCountdownRemaining(id);
     }
     this._store$.dispatch(updateSimpleCounter({ simpleCounter: { id, changes } }));
-  }
-
-  upsertSimpleCounter(simpleCounter: SimpleCounter): void {
-    this._store$.dispatch(upsertSimpleCounter({ simpleCounter }));
   }
 }

@@ -65,7 +65,10 @@ const renameTag = async (page: Page, oldName: string, newName: string): Promise<
   await renameBtn.click();
   const prompt = page.locator('dialog-prompt');
   await prompt.waitFor({ state: 'visible', timeout: 5000 });
-  await prompt.locator('input').fill(newName);
+  const input = prompt.locator('input');
+  // The old name is written after the dialog shows; filling before that appends to it.
+  await expect(input).toHaveValue(oldName);
+  await input.fill(newName);
   await prompt.locator('button[mat-flat-button]').click();
   await prompt.waitFor({ state: 'hidden', timeout: 5000 });
 };

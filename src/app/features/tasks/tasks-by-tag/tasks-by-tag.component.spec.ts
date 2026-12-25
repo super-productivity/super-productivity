@@ -66,4 +66,29 @@ describe('TasksByTagComponent', () => {
 
     expect(el.querySelector('.by-tag')).toBeNull();
   });
+
+  it('counts yesterday back from the summary day, not from the calendar day', () => {
+    // 02:00 on Oct 15 with a later start of the next day: the summary shows Oct 14.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 9, 15, 2, 0, 0));
+    try {
+      fixture = TestBed.createComponent(TasksByTagComponent);
+      fixture.componentRef.setInput('dayStr', DAY);
+      fixture.componentRef.setInput('isShowYesterday', true);
+      const shown: number[] = [];
+      fixture.componentInstance.tagsWithTimeSpent$.subscribe((tags) =>
+        shown.push(...tags.map((t) => t.timeSpentToday)),
+      );
+      fixture.componentRef.setInput('flatTasks', [
+        {
+          ...task('t1', ['a'], 60000),
+          timeSpentOnDay: { [DAY]: 60000, ['2026-10-13']: 30000 },
+        },
+      ]);
+
+      expect(shown).toEqual([90000]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

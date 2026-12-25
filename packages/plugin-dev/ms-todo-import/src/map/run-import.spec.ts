@@ -343,6 +343,49 @@ describe('runImport', () => {
     });
   });
 
+  it('sets when a completed task was completed', async () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const { api, updates } = createFakeApi();
+    await runImport(
+      api,
+      planImport(model([task({ extId: 'a', isDone: true, doneOn: DONE_ON })]), {
+        isTagImportant: false,
+      }),
+      () => {},
+    );
+    expect(updates).toEqual([{ taskId: 'real-temp-a', changes: { doneOn: DONE_ON } }]);
+  });
+
+  it("sets all of a task's details in one update call", async () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const CREATED = Date.UTC(2021, 4, 6);
+    const { api, calls, updates } = createFakeApi();
+    await runImport(
+      api,
+      planImport(
+        model([
+          task({
+            extId: 'a',
+            isDone: true,
+            doneOn: DONE_ON,
+            createdOn: CREATED,
+            dueDay: '2025-03-04',
+            categories: ['Work'],
+          }),
+        ]),
+        { isTagImportant: false, isIncludeCreated: true },
+      ),
+      () => {},
+    );
+    expect(calls).toEqual(['update real-temp-a dueDay,doneOn,created,tagIds']);
+    expect(updates[0].changes).toEqual({
+      dueDay: '2025-03-04',
+      doneOn: DONE_ON,
+      created: CREATED,
+      tagIds: ['tag-1'],
+    });
+  });
+
   it('reports detail progress during follow-ups', async () => {
     const tasks: MsTodoTask[] = [];
     for (let i = 0; i < 30; i++) {
