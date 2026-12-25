@@ -176,6 +176,9 @@ export class ViewEditorComponent {
     this.model().cols > 1 ? 'board' : 'list',
   );
   readonly isBoard = computed(() => this.layout() === 'board');
+  readonly visibleCount = computed(
+    () => this.model().panels.filter((panel) => !panel.isHidden).length,
+  );
   readonly isSectionTitleShown = computed(() => isSectionTitleShown(this.model()));
   /** The board widths to pick from, widest (one row) first; always the current. */
   readonly colsOptions = computed(() => {
@@ -298,12 +301,15 @@ export class ViewEditorComponent {
     const panels = this._withHiddenTitleShown();
     const source = panels[index];
     const id = nanoid();
-    panels.splice(index + 1, 0, {
+    const copy: BoardPanelCfg = {
       ...source,
       id,
       taskIds: [],
       title: `${source.title} (copy)`,
-    });
+    };
+    // A new copy shows, so it can be seen and edited.
+    delete copy.isHidden;
+    panels.splice(index + 1, 0, copy);
     this._setPanels(panels);
     this._open(id);
   }
