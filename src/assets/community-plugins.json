@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Task History",
+    "shortDescription": "Record changes to tasks and view their history in task details. Supports English and Russian. Requires Super Productivity 20.3.2.",
+    "url": "https://github.com/Zombiehamser/sp-task-history-plugin",
+    "author": "Zombiehamser",
+    "authorUrl": "https://github.com/Zombiehamser",
+    "id": "task-history",
+    "release": {
+      "version": "0.4.2",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-task-history-plugin/releases/download/v0.4.2/task-history-0.4.2.zip",
+      "sha256": "46046c66abef3a52035138761d91a06d5247c1143ea3b98fae1da7834f09071e"
+    }
   }
 ]
