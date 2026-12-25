@@ -178,8 +178,10 @@ export const isPanelUntagged = (
 export const hasStaleDueState = (
   panel: Pick<BoardPanelCfg, 'dueState' | 'scheduledState'>,
 ): boolean =>
-  panel.scheduledState === BoardPanelCfgScheduledState.NotScheduled &&
-  isScheduledDateRule(parseDateRule(panel.dueState));
+  panel.dueState === 'notInFuture'
+    ? panel.scheduledState !== BoardPanelCfgScheduledState.All
+    : panel.scheduledState === BoardPanelCfgScheduledState.NotScheduled &&
+      isScheduledDateRule(parseDateRule(panel.dueState));
 
 /**
  * The panel without the rules a released client's edit made stale (see
@@ -242,7 +244,7 @@ const parseDateRule = (value: string | undefined): TaskDateRule | undefined =>
     : undefined;
 
 const isScheduledDateRule = (rule: TaskDateRule | undefined): boolean =>
-  !!rule && rule !== 'none';
+  !!rule && rule !== 'none' && rule !== 'notInFuture';
 
 /** `none` or a minimum in ms, stored as a string. Unknown values mean "any". */
 const parseAmountRule = (value: string | undefined): 'none' | number | undefined => {
@@ -472,6 +474,9 @@ export const criteriaToPanelFields = (criteria: TaskCriteria): Partial<BoardPane
     fields.scheduledState = BoardPanelCfgScheduledState.NotScheduled;
   } else if (criteria.plannedDate) {
     fields.dueState = criteria.plannedDate;
+    if (criteria.plannedDate === 'notInFuture') {
+      fields.scheduledState = BoardPanelCfgScheduledState.All;
+    }
   }
   if (criteria.deadline) fields.deadlineState = criteria.deadline;
   if (criteria.estimate !== undefined) fields.estimateRule = String(criteria.estimate);

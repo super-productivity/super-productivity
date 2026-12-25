@@ -58,6 +58,7 @@ export enum FILTER_OPTION_TYPE {
 }
 
 export enum FILTER_SCHEDULE {
+  notInFuture = 'notInFuture',
   today = 'today',
   tomorrow = 'tomorrow',
   thisWeek = 'thisWeek',
@@ -222,6 +223,10 @@ const scheduledPresets: BaseOption<FILTER_COMMON | FILTER_SCHEDULE>[] = [
   {
     type: FILTER_COMMON.NOT_SPECIFIED,
     label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_NOT_SPECIFIED,
+  },
+  {
+    type: FILTER_SCHEDULE.notInFuture,
+    label: T.F.TASK_VIEW.CUSTOMIZER.SCHEDULED_NOT_IN_FUTURE,
   },
   {
     type: FILTER_SCHEDULE.today,

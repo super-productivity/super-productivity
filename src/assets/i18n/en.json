@@ -2450,6 +2450,7 @@
         "SAVE_SORT": "Save as default",
         "SCHEDULED_NEXT_MONTH": "Next Month",
         "SCHEDULED_NEXT_WEEK": "Next Week",
+        "SCHEDULED_NOT_IN_FUTURE": "Not in the future",
         "SCHEDULED_THIS_MONTH": "This Month",
         "SCHEDULED_THIS_WEEK": "This Week",
         "SCHEDULED_TODAY": "Today",
