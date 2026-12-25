@@ -12,6 +12,7 @@ npm run screenshots
 npm run screenshots:capture          # full web matrix → dist/screenshots/_master/
 npm run screenshots:capture:desktop  # desktopMaster only
 npm run screenshots:capture:mobile   # iPhone/iPad/Android viewports only
+npm run screenshots:capture:landing  # super-productivity.com homepage hero + chapters (see Files)
 npm run screenshots:capture:electron # Electron build → dist/screenshots/_master_electron/
 npm run screenshots:electron         # capture:electron + build (lands in dist/)
 npm run screenshots:build:flathub    # rebuild only dist/screenshots/flathub/
@@ -22,6 +23,9 @@ npm run screenshots:build            # rebuild dist/ layout from existing master
 # One group while iterating
 npx playwright test --config e2e/playwright.store-screenshots.config.ts \
   --project=desktopMaster --grep "desktop all"
+
+# The wiki's First Steps page (see Files)
+npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=wikiFirstSteps
 ```
 
 ## Environment overrides
@@ -32,11 +36,16 @@ npx playwright test --config e2e/playwright.store-screenshots.config.ts \
 | `SCREENSHOT_BASE_DATE=2026-05-06T09:30:00`                 | Pin the "today" anchor used by the seed builder. Default is a Wednesday well clear of midnight in CI timezones.                           |
 | `SP_SCREENSHOT_BG_DARK_URL` / `SP_SCREENSHOT_BG_LIGHT_URL` | Override the default Unsplash backgrounds (e.g. point to a vendored asset for offline / privacy-sensitive runs).                          |
 | `SP_SCREENSHOT_BG_DISABLE=1`                               | Drop background images entirely (set by `screenshots:flathub`).                                                                           |
+| `SP_SCREENSHOT_BG_BLUR=<px>`                               | Blur the background images.                                                                                                               |
+| `SP_SCREENSHOT_BG_DIR=<dir>`                               | Serve `https://bg.local/<file>` background URLs from a local folder (landing scenes/phone only).                                          |
+| `SP_SCREENSHOT_LANDING_SCENES=1`                           | Enable the optional website scenes/phone specs (`--project=landingScenes`, `landingCalm`, `landingPhone`).                                |
 | `SP_SCREENSHOT_BG_OVERLAY_OPACITY=80`                      | Drives the per-context "Darken/lighten background image for better contrast" slider (0–99). Default 80 for screenshots vs. 20 in the app. |
 | `SP_SCREENSHOTS_STORE=flathub`                             | Restrict post-processing to one store rule. Used by `screenshots:build:flathub` so Linux captures do not regenerate Mac App Store output. |
 
 Master captures land in `dist/screenshots/_master/<viewport>/<locale>/<theme>/<scenario>/<name>.png`.
 Per-store assets land in `dist/screenshots/<store>/<locale>/NN-name.png` (and the F-Droid `fastlane/...` layout).
+The committed F-Droid phone set in `fastlane/metadata/android/en-US/images/phoneScreenshots/` is the captioned one from
+`npm run screenshots:capture:play-e2`, with the features that a new install starts with first (today, planner, time tracking).
 Web and Microsoft Store share the generic desktop output at `dist/screenshots/desktop/<locale>/`.
 
 ## Scenario lineup
@@ -78,6 +87,10 @@ Specs are platform-grouped: `scenarios/desktop/all.spec.ts` and `scenarios/mobil
 | `scenarios/desktop/all.spec.ts`             | 12 desktop captures: hero + 11 scenes / light variants                                                                                                                                   |
 | `scenarios/mobile/all.spec.ts`              | 7 mobile slots: hero + 6 scenes                                                                                                                                                          |
 | `scenarios/tablet/all.spec.ts`              | 6 tablet slots: hero + 5 scenes                                                                                                                                                          |
+| `scenarios/landing/hero.spec.ts`            | Website homepage hero (not a store asset): light + dark in `_master/landingHero/en/<theme>/landing-hero/`, named like the site's `public/images/screenshots/` files — copy them over     |
+| `scenarios/landing/chapters.spec.ts`        | Homepage chapters (Boards, History, Focus), light + dark, same demo day as the hero (`stageDay` in `landing-helpers.ts`); crop boxes are in the site's DESIGN.md                         |
+| `scenarios/landing/chapters-phone.spec.ts`  | Phone Boards shot for the homepage's phone close-up, light + dark                                                                                                                        |
+| `scenarios/wiki/first-steps.spec.ts`        | Pictures of a new install for `docs/wiki/1.01-First-Steps.md`, in the page's order: named like the files in `docs/wiki/assets/`, copy them over                                          |
 | `build-store-assets.ts`                     | Renames + copies masters into shared/per-store layouts; filters/frames Flathub; JPEG re-encode for `maxBytes`-capped stores (Snap); emits `_preview.html` contact sheet                  |
 | `../playwright.store-screenshots.config.ts` | Separate Playwright config; one project per viewport                                                                                                                                     |
 

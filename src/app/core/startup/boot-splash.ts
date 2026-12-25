@@ -38,7 +38,7 @@ export const fadeOutBootSplash = (doc: Document = document): void => {
 /**
  * Remembers how long this start took (ms since navigation start), so the next
  * launch screen can skip its tip when starts are quick (index.html,
- * data-sp-quick-boot). In-app reloads (language change, sync recovery) are
+ * data-sp-no-tip). In-app reloads (language change, sync recovery) are
  * warm and not representative of a launch, so they are skipped. Never throws:
  * storage may be full or unavailable.
  */
@@ -52,7 +52,7 @@ const saveBootDuration = (): void => {
     }
     localStorage.setItem(LS.LAST_BOOT_MS, String(Math.round(performance.now())));
   } catch {
-    // the next launch screen then just shows its tip
+    // the next launch screen then goes by the last saved value, if any
   }
 };
 

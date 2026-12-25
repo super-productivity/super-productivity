@@ -273,7 +273,11 @@ export class SnapshotGenerationService {
             // inserted concurrently, the unique-userId constraint throws
             // P2002 and we treat that as "newer snapshot won".
             try {
-              await tx.userSyncState.create({ data: { userId, ...cacheData } });
+              // `select`: not the blob just written back
+              await tx.userSyncState.create({
+                data: { userId, ...cacheData },
+                select: { userId: true },
+              });
               cacheDelta = compressed.length - previousCachedBytes;
             } catch (err) {
               if ((err as { code?: string }).code !== 'P2002') throw err;
@@ -393,20 +397,23 @@ export class SnapshotGenerationService {
 
         await this._assertCachedSnapshotBaseReplayable(tx, userId, startSeq);
 
-        const totalOpsToProcess = targetSeq - startSeq;
-        if (totalOpsToProcess > MAX_OPS_FOR_SNAPSHOT) {
+        let totalOpsToProcess = targetSeq - startSeq;
+        if (totalOpsToProcess > MAX_OPS_FOR_SNAPSHOT && startSeq === 0) {
           // Classify deleted restore points before enforcing the replay budget,
           // without fetching payloads for an otherwise oversized request.
-          if (startSeq === 0) {
-            const retainedOp = await tx.operation.findFirst({
-              where: { userId, serverSeq: { lte: targetSeq } },
-              orderBy: { serverSeq: 'asc' },
-              select: { serverSeq: true },
-            });
-            if (!retainedOp) {
-              throw new Error(`Target sequence ${targetSeq} is no longer available`);
-            }
+          const retainedOp = await tx.operation.findFirst({
+            where: { userId, serverSeq: { lte: targetSeq } },
+            orderBy: { serverSeq: 'asc' },
+            select: { serverSeq: true },
+          });
+          if (!retainedOp) {
+            throw new Error(`Target sequence ${targetSeq} is no longer available`);
           }
+          // Numbers below the first retained op need no replay. After a server
+          // restore there are about 100 million of them (#12710).
+          totalOpsToProcess = targetSeq - retainedOp.serverSeq + 1;
+        }
+        if (totalOpsToProcess > MAX_OPS_FOR_SNAPSHOT) {
           throw new Error(
             `Too many operations to process (${totalOpsToProcess}). ` +
               `Max: ${MAX_OPS_FOR_SNAPSHOT}.`,

@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Tên tài nguyên CalDAV (lịch)",
+    "CALDAV_URL": "URL CalDAV (URL cơ sở)",
+    "CALDAV_USER": "Tên người dùng CalDAV của bạn",
+    "CALDAV_PASSWORD": "Mật khẩu CalDAV của bạn",
+    "CATEGORY_FILTER": "Danh mục để lọc sự cố (để trống nếu không cần)",
+    "IS_ADD_SUB_TASKS": "Nhập cả công việc con khi thêm công việc",
+    "POLL_INTERVAL_MINUTES": "Khoảng thời gian kiểm tra (phút)",
+    "DELETE_ON_SERVER": "Xóa công việc CalDAV khi công việc liên kết bị xóa",
+    "DELETE_ON_SERVER_DESC": "Chỉ áp dụng cho công việc bị xóa trong Super Productivity. Một công việc đơn lẻ sẽ bị xóa trên máy chủ khi hết thời gian hoàn tác; nhiều công việc được chọn sẽ bị xóa ngay sau khi bạn xác nhận."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Tóm tắt",
+    "START": "Bắt đầu",
+    "DUE": "Ngày hết hạn",
+    "DESCRIPTION": "Mô tả",
+    "STATUS": "Trạng thái",
+    "LOCATION": "Vị trí",
+    "LABELS": "Nhãn"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: Lịch \"{{calendarName}}\" không tìm thấy",
+    "CALENDAR_READ_ONLY": "CalDAV: Lịch \"{{calendarName}}\" chỉ đọc"
+  }
+}

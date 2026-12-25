@@ -123,18 +123,21 @@
 
 .scheduled,
 .deadlines {
-  flex-grow: 1;
   margin-top: var(--s);
+}
 
-  &.no-items {
-    flex-grow: 0;
-    margin-top: var(--s-half);
-  }
+// The day's last list takes the rest of the column.
+.scheduled,
+.normal-tasks:has(+ .no-items) {
+  flex-grow: 1;
+}
+
+.scheduled.no-items {
+  flex-grow: 0;
+  margin-top: var(--s-half);
 
   @include mq(xs, max) {
-    &.no-items {
-      display: none;
-    }
+    display: none;
   }
 }
 
@@ -149,16 +152,29 @@
   flex-grow: 1;
 }
 
+.normal-tasks-items,
+.scheduled-items {
+  display: flex;
+  flex-direction: column;
+
+  // CDK appends the placeholder of a dragged task behind these.
+  > add-task-inline,
+  > .deadlines {
+    order: 1;
+  }
+}
+
 // Rows read like the main task list: hairline-separated with no gap by
 // default; boxed themes set --task-list-row-gap and --task-separator: none.
 // The item components draw their own box border, so their top/bottom edge
 // goes through --task-row-edge (separator when flat, box border when boxed).
-.normal-tasks-items > :not(.empty),
+.normal-tasks-items > :not(.empty, add-task-inline, .deadlines),
 .deadline-items > :not(.empty) {
   margin-bottom: var(--task-list-row-gap);
   border-top: var(--task-row-edge);
 
-  &:last-child {
+  &:last-child,
+  &:has(+ add-task-inline) {
     border-bottom: var(--task-row-edge);
   }
 }
@@ -168,7 +184,8 @@
   margin-bottom: var(--task-list-row-gap);
   border-top: var(--task-separator);
 
-  &:last-child {
+  &:last-child,
+  &:has(+ .deadlines) {
     border-bottom: var(--task-separator);
   }
 }

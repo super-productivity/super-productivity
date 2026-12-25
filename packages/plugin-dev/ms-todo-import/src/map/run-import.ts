@@ -131,6 +131,7 @@ const importProject = async (
   onProgress: (
     detail: Partial<ImportProgress> & { phase: ImportProgress['phase'] },
   ) => void,
+  now: () => number,
 ): Promise<{ projectId: string; failedRepeatCount: number }> => {
   onProgress({ phase: 'project' });
   const projectId = await api.addProject({ title: projectPlan.title });
@@ -158,8 +159,20 @@ const importProject = async (
       continue;
     }
     const updates: Partial<Task> = {};
-    if (followUp.dueDay) {
+    // checked again here: a reminder that passed while the preview was open
+    // would fire at once — the burst the parser keeps out
+    if (followUp.remindAt && followUp.remindAt > now()) {
+      // what the app's schedule dialog sets for "remind at start"
+      updates.dueWithTime = followUp.remindAt;
+      updates.remindAt = followUp.remindAt;
+    } else if (followUp.dueDay) {
       updates.dueDay = followUp.dueDay;
+    }
+    if (followUp.doneOn) {
+      updates.doneOn = followUp.doneOn;
+    }
+    if (followUp.created) {
+      updates.created = followUp.created;
     }
     if (followUp.tagTitles?.length) {
       const tagIds = followUp.tagTitles
@@ -207,6 +220,8 @@ export const runImport = async (
   api: ImportApi,
   plan: ImportPlan,
   onProgress: (progress: ImportProgress) => void,
+  /** injectable for tests */
+  now: () => number = Date.now,
 ): Promise<ImportResult> => {
   const result: ImportResult = {
     imported: [],
@@ -235,6 +250,7 @@ export const runImport = async (
           projectPlan,
           tagIdByTitle,
           report,
+          now,
         );
         result.failedRepeatCount += failedRepeatCount;
         result.imported.push({

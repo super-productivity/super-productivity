@@ -28,6 +28,7 @@ import { FormlyTagSelectionComponent } from './formly-tag-selection/formly-tag-s
 import { FormlyBtnComponent } from './formly-button/formly-btn.component';
 import { FormlyLocalRestApiSettingsComponent } from './formly-local-rest-api-settings/formly-local-rest-api-settings.component';
 import { FormlyAssistantAccessSettingsComponent } from './formly-assistant-access-settings/formly-assistant-access-settings.component';
+import { FormlyLoginItemSettingComponent } from './formly-login-item-setting/formly-login-item-setting.component';
 import { FormlyImageInputComponent } from './formly-image-input/formly-image-input.component';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { ColorInputComponent } from '../features/config/color-input/color-input.component';
@@ -50,14 +51,6 @@ import { FormlyLabelledGroupWrapperComponent } from './formly-labelled-group/for
     FormlySliderComponent,
     ReactiveFormsModule,
     FormlyModule.forRoot({
-      validationMessages: [
-        { name: 'pattern', message: 'Invalid input' },
-        { name: 'required', message: 'This field is required' },
-        { name: 'min', message: 'Value is too low' },
-        { name: 'max', message: 'Value is too high' },
-        { name: 'minLength', message: 'Value is too short' },
-        { name: 'maxLength', message: 'Value is too long' },
-      ],
       types: [
         // Formly's material checkbox defaults `indeterminate` to true and renders
         // that state whenever the value is null — so any checkbox nobody has
@@ -96,6 +89,11 @@ import { FormlyLabelledGroupWrapperComponent } from './formly-labelled-group/for
         {
           name: 'assistant-access-settings',
           component: FormlyAssistantAccessSettingsComponent,
+          wrappers: [],
+        },
+        {
+          name: 'login-item-setting',
+          component: FormlyLoginItemSettingComponent,
           wrappers: [],
         },
         {

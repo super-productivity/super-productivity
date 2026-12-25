@@ -1,6 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { cssSelectors } from '../../constants/selectors';
-import { waitForStatePersistence } from '../../utils/waits';
+import { flushPendingWrites } from '../../utils/waits';
 
 /**
  * Keyboard Shortcuts E2E Tests
@@ -57,7 +57,7 @@ test.describe('Keyboard Shortcuts', () => {
     await page.keyboard.press('Shift+V');
     await expect(shortcutInput).toHaveValue('Shift+V');
 
-    await waitForStatePersistence(page);
+    await flushPendingWrites(page);
     await page.reload();
     await expect(shortcutInput).toHaveValue('Shift+V');
 

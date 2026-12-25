@@ -50,6 +50,8 @@ class CapacitorMainActivity : BridgeActivity() {
     private var webViewCompatibility: WebViewCompatibilityChecker.Result? = null
     private var webViewBlocked = false
     private var webViewRecoveryScheduled = false
+    /** True while super.onCreate() runs for a recreated activity; see onNewIntent. */
+    private var isRecreatingInSuperOnCreate = false
 
     // Soft-keyboard workaround: the WebView's resting layout height
     // (e.g. MATCH_PARENT), captured so it can be restored when the keyboard hides.
@@ -167,8 +169,9 @@ class CapacitorMainActivity : BridgeActivity() {
         // LAUNCHED_FROM_HISTORY flag, so the recents guards in onNewIntent don't
         // catch it. A stale VIEW data URI would re-fire appUrlOpen and duplicate the
         // URL scheme task action, and a stale widget project extra would reopen that
-        // project unasked; strip both before load() runs (mirrors the
-        // savedInstanceState guard for handleIntent below).
+        // project unasked; strip both before load() runs. The app's own actions in
+        // the intent (reminder taps, notification actions) skip that replay
+        // instead (see onNewIntent), which is where a fresh launch handles them.
         if (savedInstanceState != null) {
             intent?.data = null
             intent?.removeExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID)
@@ -179,11 +182,14 @@ class CapacitorMainActivity : BridgeActivity() {
             intent.data = null
             intent.removeExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID)
         }
+        isRecreatingInSuperOnCreate = savedInstanceState != null
         try {
             super.onCreate(savedInstanceState)
         } catch (e: Throwable) {
             showWebViewInitFailureOrThrow("BridgeActivity.onCreate() failed to initialize WebView", e)
             return
+        } finally {
+            isRecreatingInSuperOnCreate = false
         }
         // A recovery relaunch was scheduled during super.onCreate()/load(); don't
         // fall through to the (now-doomed) bridge.webView null check and re-handle it.
@@ -323,13 +329,7 @@ class CapacitorMainActivity : BridgeActivity() {
             }
         }, "sync-schedule-check").start()
 
-        // Handle initial intent (cold start) only on a fresh launch.
-        // On Activity recreation (config change) savedInstanceState is non-null
-        // and getIntent() still holds the original reminder/notification Intent —
-        // re-running handleIntent() there would replay the same action.
-        if (savedInstanceState == null) {
-            handleIntent(intent)
-        }
+        // The launch intent was handled by load()'s replay (see onNewIntent).
     }
 
     private fun showWebViewInitFailureOrThrow(message: String, error: Throwable) {
@@ -393,7 +393,15 @@ class CapacitorMainActivity : BridgeActivity() {
         }
         super.onNewIntent(intent)
         handleWidgetProjectOpenIntent(intent)
-        handleIntent(intent)
+        // During super.onCreate() this is BridgeActivity.load() replaying the
+        // launch intent. A fresh launch handles it here, so a tap is queued before
+        // the WebView setup that may still fail and relaunch the app. A recreated
+        // activity's intent was handled when it first launched; its reminder tap
+        // would dismiss the task's reminder again (by then possibly a new one,
+        // synced to every device).
+        if (!isRecreatingInSuperOnCreate) {
+            handleIntent(intent)
+        }
     }
 
     private fun handleWidgetProjectOpenIntent(intent: Intent) {
@@ -426,20 +434,32 @@ class CapacitorMainActivity : BridgeActivity() {
     private fun handleIntent(intent: Intent) {
         Log.d("SP_INTENT", "handleIntent action: ${intent.action} type: ${intent.type}")
 
+        // A relaunch from recents redelivers the task's base intent: a reminder
+        // tap or notification action in it was handled already and must not be
+        // handled again.
+        val isFromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+
         // Handle reminder notification tap
         val reminderTaskId = intent.getStringExtra("REMINDER_TASK_ID")
+        if (reminderTaskId != null && isFromHistory) {
+            intent.removeExtra("REMINDER_TASK_ID")
+            intent.removeExtra("REMINDER_TYPE")
+            return
+        }
         if (reminderTaskId != null) {
             // Sanitize to prevent JS injection (only allow alphanumeric, dash, underscore)
             val sanitizedId = reminderTaskId.replace(Regex("[^a-zA-Z0-9_-]"), "")
             Log.d("SP_REMINDER", "Reminder tap: taskId=$sanitizedId")
-            // Deadline taps carry their type so the frontend clears the deadline
-            // reminder, not the task reminder. Other taps stay a plain id, which
-            // keeps them working for a JS bundle that predates the typed form.
-            val isDeadline = intent.getStringExtra("REMINDER_TYPE") == "DEADLINE"
-            val tapPayload = if (isDeadline) {
+            // Deadline and due-day taps carry their type, so the frontend clears the
+            // deadline reminder, or leaves the task's reminder alone for a due-day
+            // notification. Task reminder taps stay a plain id, which keeps them
+            // working for a JS bundle that predates the typed form.
+            val reminderType = intent.getStringExtra("REMINDER_TYPE")
+            val isTypedTap = reminderType == "DEADLINE" || reminderType == "DUE_DATE"
+            val tapPayload = if (isTypedTap) {
                 org.json.JSONObject()
                     .put("taskId", sanitizedId)
-                    .put("reminderType", "DEADLINE")
+                    .put("reminderType", reminderType)
                     .toString()
             } else {
                 sanitizedId
@@ -448,16 +468,13 @@ class CapacitorMainActivity : BridgeActivity() {
             com.superproductivity.superproductivity.widget.ReminderTapQueue.setTaskId(this, tapPayload)
             // Also try push-based delivery (works on warm start). Both forms only
             // contain the sanitized id and a constant, so they are safe to inline.
-            val jsArg = if (isDeadline) tapPayload else "'$sanitizedId'"
+            val jsArg = if (isTypedTap) tapPayload else "'$sanitizedId'"
             callJSInterfaceFunctionIfExists("next", "onReminderTap$", jsArg)
             intent.removeExtra("REMINDER_TASK_ID")
             intent.removeExtra("REMINDER_TYPE")
             return
         }
 
-        // A relaunch from recents redelivers the base intent: a notification
-        // action in it was handled already and must not be queued again.
-        val isFromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         // Tracking/focus buttons are broadcasts now (NotificationActionReceiver).
         // Activity intents with these actions can only come from a notification
         // posted by an older build; handle them the same way (#10683).
@@ -480,18 +497,19 @@ class CapacitorMainActivity : BridgeActivity() {
         super.onSaveInstanceState(outState)
         // Save scoped storage permission on Android 10+
         storageHelper.onSaveInstanceState(outState)
-        bridge?.webView?.saveState(outState)
+        // No webView.saveState: its back/forward history can exceed the ~500 KB
+        // Binder limit and crash with TransactionTooLargeException on stop. Data lives in
+        // IndexedDB; after process death only the open page and back history reset.
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
         // Restore scoped storage permission on Android 10+
         storageHelper.onRestoreInstanceState(savedInstanceState)
-        bridge?.webView?.restoreState(savedInstanceState)
     }
 
     /**
-     * Keeps the Android 12+ system splash up until the WebView shows index.html's
+     * Keeps the Android 14+ system splash up until the WebView shows index.html's
      * boot splash, which looks the same. By default the system removes its splash
      * on the activity's first frame, before the WebView has painted the page, so
      * a few frames of blank background (no logo) showed before the web splash.
@@ -502,10 +520,16 @@ class CapacitorMainActivity : BridgeActivity() {
      * the overlay removed. (Withholding the window's first draw instead would also
      * keep the WebView from drawing, so that signal could not arrive.) Page load,
      * a load error, or a 2s cap also release it, so a slow or failing page never
-     * leaves the app stuck on the splash. Older Android shows no icon splash.
+     * leaves the app stuck on the splash. Android 11 and older show no icon splash.
+     *
+     * Android 14+ only: registering the exit listener makes the system transfer
+     * its splash into our window, and on Android 12–13 that platform transfer can
+     * crash in ActivityThread.syncTransferSplashscreenViewTransaction on a
+     * released starting-window surface (no app frames, #12223). Those versions
+     * keep the default exit and its brief blank frame before the web splash.
      */
     private fun holdSystemSplashUntilPageVisible() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         var isPageVisible = false
         var splashView: SplashScreenView? = null
         val handler = Handler(Looper.getMainLooper())

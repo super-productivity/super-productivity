@@ -1,6 +1,6 @@
 import { TaskWithDueTime } from '../../tasks/task.model';
+import { getScheduledTaskInterval } from '../../tasks/util/get-scheduled-task-interval';
 
-import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { devError } from '../../../util/dev-error';
@@ -15,7 +15,12 @@ import {
 import { getTaskRepeatCfgsForExactDayCached } from '../../task-repeat-cfg/store/get-task-repeat-cfgs-for-exact-day-cached.util';
 import { isSameDay } from '../../../util/is-same-day';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import {
+  getLogicalDayForClockTime,
+  getLogicalDayOfTimestamp,
+  getRepeatDueWithTime,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 const PROJECTION_DAYS: number = 30;
 
 export const createSortedBlockerBlocks = (
@@ -28,12 +33,17 @@ export const createSortedBlockerBlocks = (
   nrOfDays: number = PROJECTION_DAYS,
   realNow?: number,
   startOfNextDayDiffMs: number = 0,
+  currentTaskId: string | null = null,
 ): BlockedBlock[] => {
   if (typeof now !== 'number') {
     throw new Error('No valid now given');
   }
   let blockedBlocks: BlockedBlock[] = [
-    ...createBlockerBlocksForScheduledTasks(scheduledTasks),
+    ...createBlockerBlocksForScheduledTasks(
+      scheduledTasks,
+      currentTaskId,
+      realNow ?? now,
+    ),
     ...createBlockerBlocksForCalendarEvents(icalEventMap),
     ...createBlockerBlocksForScheduledRepeatProjections(
       now,
@@ -62,6 +72,36 @@ export const createSortedBlockerBlocks = (
   return blockedBlocks;
 };
 
+const getRepeatInstanceDay = (
+  dueWithTime: number,
+  startTime: string | undefined,
+  startOfNextDayDiffMs: number,
+): string => {
+  if (startOfNextDayDiffMs === 0) return getDbDateStr(dueWithTime);
+
+  const actualDay = getLogicalDayOfTimestamp(dueWithTime, startOfNextDayDiffMs);
+  if (!isValidSplitTime(startTime)) return actualDay;
+
+  // A skipped clock time can move past the day boundary. Use the configured
+  // day's slot only when it produces this exact timestamp.
+  const configuredDay = getLogicalDayForClockTime(
+    startTime,
+    dueWithTime,
+    startOfNextDayDiffMs,
+  );
+  if (
+    configuredDay !== actualDay &&
+    getRepeatDueWithTime(
+      startTime,
+      parseDbDateStr(configuredDay),
+      startOfNextDayDiffMs,
+    ) === dueWithTime
+  ) {
+    return configuredDay;
+  }
+  return actualDay;
+};
+
 const createBlockerBlocksForScheduledRepeatProjections = (
   now: number,
   nrOfDays: number,
@@ -77,13 +117,18 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   // (#7853). The today-skip below (i starts at 1) only ever covered today;
   // future-dated instances slipped through whenever the cfg's
   // lastTaskCreationDay lagged behind the instance's day.
+  const repeatStartTimes = startOfNextDayDiffMs
+    ? new Map(scheduledTaskRepeatCfgs.map((cfg) => [cfg.id, cfg.startTime]))
+    : undefined;
   const concreteInstanceDays = new Set<string>();
   scheduledTasks.forEach((task) => {
     if (task.repeatCfgId) {
-      // logical day: a late-night instance (#3378) sits on the next calendar day
-      concreteInstanceDays.add(
-        `${task.repeatCfgId}|${getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)}`,
+      const day = getRepeatInstanceDay(
+        task.dueWithTime,
+        repeatStartTimes?.get(task.repeatCfgId),
+        startOfNextDayDiffMs,
       );
+      concreteInstanceDays.add(`${task.repeatCfgId}|${day}`);
     }
   });
 
@@ -92,11 +137,10 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   // next logical day has no instance yet; one extra day keeps the view filled (#3378)
   const firstDate = new Date(isViewingCurrentDay ? now - startOfNextDayDiffMs : now);
   const lastI = isSameDay(firstDate.getTime(), now) ? nrOfDays : nrOfDays + 1;
-  let i: number = isViewingCurrentDay ? 1 : 0;
-  if (!isViewingCurrentDay && startOfNextDayDiffMs > 0) {
-    // the previous logical day's late night falls on the first viewed day
-    i = -1;
-  }
+  // Today's instance exists as a task, so a view of today starts with tomorrow. Any
+  // other view starts a day early: a late task runs past midnight into it (#10087)
+  let i: number = isViewingCurrentDay ? 1 : -1;
+  const viewStart = new Date(firstDate).setHours(0, 0, 0, 0);
   while (i < lastI) {
     // Calculate proper day start instead of adding 24-hour increments
     const targetDate = new Date(firstDate);
@@ -125,6 +169,10 @@ const createBlockerBlocksForScheduledRepeatProjections = (
         startOfNextDayDiffMs,
       );
       const end = start + (repeatCfg.defaultEstimate || 0);
+      // what ends before the view starts is not part of it
+      if (start < viewStart && end <= viewStart) {
+        return;
+      }
       blockedBlocks.push({
         start,
         end,
@@ -256,12 +304,12 @@ const createBlockerBlocksForLunchBreak = (
 
 const createBlockerBlocksForScheduledTasks = (
   scheduledTasks: TaskWithDueTime[],
+  currentTaskId: string | null,
+  now: number,
 ): BlockedBlock[] => {
   const blockedBlocks: BlockedBlock[] = [];
   scheduledTasks.forEach((task) => {
-    const start = task.dueWithTime;
-    // const end = task.due + Math.max(getTimeLeftForTask(task), 1);
-    const end = task.dueWithTime + getTimeLeftForTask(task);
+    const { start, end } = getScheduledTaskInterval(task, currentTaskId, now);
 
     let wasMerged = false;
     for (const blockedBlock of blockedBlocks) {

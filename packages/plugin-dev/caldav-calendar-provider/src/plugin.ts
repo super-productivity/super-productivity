@@ -25,6 +25,7 @@ interface CaldavCalendarConfig {
   writeCalendarId?: string;
   syncRangeWeeks?: string;
   isAutoTimeBlock?: boolean;
+  isAutoTimeBlockAllDay?: boolean;
   timeBlockCalendarId?: string;
   isLogWorkSessions?: boolean;
   workSessionCalendarId?: string;
@@ -132,11 +133,7 @@ const escapeIcalText = (text: string): string =>
 
 /** Unescape iCal property values */
 const unescapeIcalText = (text: string): string =>
-  text
-    .replace(/\\n/gi, '\n')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\{2}/g, '\\');
+  text.replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 
 /** Fold long iCal lines at 75 octets (RFC 5545 Section 3.1) */
 const _encoder = new TextEncoder();
@@ -358,6 +355,7 @@ const buildICalEvent = (event: {
   dtend?: string;
   dtendParam?: string;
   status?: string;
+  transp?: 'OPAQUE' | 'TRANSPARENT';
 }): string => {
   const now = toIcalUtcDateTime(new Date());
   const lines: string[] = [
@@ -386,6 +384,9 @@ const buildICalEvent = (event: {
   }
   if (event.status) {
     lines.push(`STATUS:${event.status}`);
+  }
+  if (event.transp) {
+    lines.push(`TRANSP:${event.transp}`);
   }
   lines.push(`LAST-MODIFIED:${now}`);
   lines.push('END:VEVENT');
@@ -1314,20 +1315,28 @@ PluginAPI.registerIssueProvider({
     {
       key: 'isAutoTimeBlock',
       type: 'checkbox' as const,
-      label: 'Auto time blocking',
+      label: 'Add scheduled tasks to calendar',
       description:
-        'When you schedule a task to a specific time, automatically create a matching event in the CalDAV calendar. Rescheduling, completing, or deleting the task updates the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event in the CalDAV calendar. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
     },
     {
       key: 'timeBlockCalendarId',
       type: 'select' as const,
-      label: 'Time block calendar',
+      label: 'Calendar for scheduled tasks',
       description:
-        'Which calendar to create time block events in. Use "Load Calendars" above to populate this list.',
+        'Which calendar to create the events in. Use "Load Calendars" above to populate this list.',
       required: false,
       showIf: 'isAutoTimeBlock',
       options: [],
       loadOptions: loadCalendars,
+    },
+    {
+      key: 'isAutoTimeBlockAllDay',
+      type: 'checkbox' as const,
+      label: 'Also add tasks planned for a day',
+      description:
+        'Tasks planned for a day without a time get an all-day event in the time block calendar.',
+      showIf: 'isAutoTimeBlock',
     },
     {
       key: 'isLogWorkSessions',
@@ -1785,6 +1794,53 @@ PluginAPI.registerIssueProvider({
       // present (single idempotent write; no insert/patch double-write).
       await withTransientRetry(() =>
         http.put(eventUrl, icalData, {
+          headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+          responseType: 'text',
+        }),
+      );
+    },
+
+    async upsertAllDayEvent(
+      taskId: string,
+      eventData: {
+        title: string;
+        dueDay: string;
+        isDone: boolean;
+      },
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const cfg = config as unknown as CaldavCalendarConfig;
+      const calendarHref = getTimeBlockCalendarId(cfg);
+      if (!calendarHref) {
+        throw new Error(
+          'No write calendar configured. Please select a calendar in the CalDAV settings.',
+        );
+      }
+      // Same UID as the timed block, so the PUT replaces it when a task moves
+      // from a time to a day (and back).
+      const uid = taskIdToCaldavUid(taskId);
+      const summary = eventData.isDone ? `[DONE] ${eventData.title}` : eventData.title;
+      const startDate = new Date(eventData.dueDay + 'T00:00:00');
+      const endDate = new Date(
+        startDate.getFullYear(),
+        startDate.getMonth(),
+        startDate.getDate() + 1,
+      );
+
+      const icalData = buildICalEvent({
+        uid,
+        summary,
+        dtstart: toIcalDate(startDate),
+        dtstartParam: 'VALUE=DATE',
+        dtend: toIcalDate(endDate),
+        dtendParam: 'VALUE=DATE',
+        // Without this the event marks the whole day as busy (RFC 5545 default).
+        transp: 'TRANSPARENT',
+      });
+
+      await withTransientRetry(() =>
+        http.put(buildNewEventUrl(cfg, calendarHref, uid), icalData, {
           headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
           responseType: 'text',
         }),

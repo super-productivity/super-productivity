@@ -119,7 +119,6 @@ class BackgroundReminderSyncInstrumentedTest {
         BackgroundSyncCredentialStore.clear(context)
         BackgroundReminderSettingsStore.save(context, isDisabled = false, useAlarmStyle = false)
         for (taskId in allTaskIds) cancelRemindersForTask(context, taskId)
-        cancelRemindersForTask(context, DAY_ONLY_TASK_ID)
         NotificationManagerCompat.from(context).cancel(ReminderNotificationHelper.SUMMARY_NOTIFICATION_ID)
     }
 
@@ -152,7 +151,6 @@ class BackgroundReminderSyncInstrumentedTest {
     @Test
     fun workerSchedulesRemindersSetOnAnotherDeviceWhileTheAppIsClosed() {
         seedAlarmsThatMustBeCancelled()
-        seedAlarm(DAY_ONLY_TASK_ID, "TASK", DAY_ONLY_TASK_ID)
 
         assertEquals(ListenableWorker.Result.success(), runWorker())
 
@@ -165,8 +163,6 @@ class BackgroundReminderSyncInstrumentedTest {
             assertFalse(alarm.useAlarmStyle)
         }
         assertCancelledSlotsAreGone()
-        // Planning for a day only keeps the task's reminder in the app, so its alarm must stay
-        assertNotNull("day-only short syntax must not cancel", storedAlarm(DAY_ONLY_TASK_ID))
         assertEquals(fixture.length().toLong(), BackgroundSyncCredentialStore.getLastServerSeq(context, baseUrl))
     }
 
@@ -281,6 +277,22 @@ class BackgroundReminderSyncInstrumentedTest {
     }
 
     @Test
+    fun firedAlarmForAReminderMovedLaterIsArmedAgainForTheNewTime() {
+        // The alarm still has the old time; the server's op moved it later and
+        // the worker has not run, so the receiver itself must arm the new time.
+        val e = expectedSchedules.first { it.taskId !in expectedCancels && !it.isDeadline }
+        val id = slotId(e.taskId, false)
+
+        fireAlarm(id, e.taskId, "TASK", e.remindAt - 60_000)
+
+        assertNotNull(
+            "moved alarm should be armed for the new time",
+            waitFor(15_000) { storedAlarm(id)?.takeIf { it.triggerAtMs == e.remindAt } },
+        )
+        assertNull("moved reminder must not ring at the old time", activeNotification(id))
+    }
+
+    @Test
     fun firedAlarmForATaskCompletedOnAnotherDeviceIsSuppressed() {
         val taskId = expectedCancels.first { c -> expectedSchedules.none { it.taskId == c } }
         val id = slotId(taskId, false)
@@ -391,8 +403,6 @@ class BackgroundReminderSyncInstrumentedTest {
 
     private companion object {
         const val FIXTURE_ASSET = "background-reminder-ops.json"
-        // Not in the fixture's expectations: day-only short syntax leaves it alone
-        const val DAY_ONLY_TASK_ID = "task-ss-day"
         const val FAR_FUTURE = 4102444900000L
     }
 }

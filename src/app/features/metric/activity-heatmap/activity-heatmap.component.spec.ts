@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { DateAdapter } from '@angular/material/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 
 import { SnackService } from '../../../core/snack/snack.service';
@@ -139,8 +139,9 @@ describe('ActivityHeatmapComponent', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [ActivityHeatmapComponent, TranslateModule.forRoot()],
+      imports: [ActivityHeatmapComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: DateAdapter,
           useValue: {
@@ -212,6 +213,134 @@ describe('ActivityHeatmapComponent', () => {
     expect(fixture.componentInstance.selectedYear()).toBe(previousYear);
     expect(dayData?.timeSpent).toBe(workedMs);
     expect(fixture.componentInstance.availableYears()).toEqual([previousYear]);
+
+    flush();
+  }));
+
+  it('ignores uncompleted tasks without tracked work time (1ms worklog placeholder)', fakeAsync(() => {
+    const undonePlaceholderTask = createTask('undone-repeat', {
+      isDone: false,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    });
+    const [worklogYear, worklogMonth, worklogDayOfMonth] = dayStr.split('-').map(Number);
+
+    fixture.detectChanges();
+
+    worklog$.next({
+      [worklogYear]: {
+        daysWorked: 1,
+        monthWorked: 1,
+        timeSpent: 1,
+        ent: {
+          [worklogMonth]: {
+            daysWorked: 1,
+            ent: {
+              [worklogDayOfMonth]: {
+                dateStr: dayStr,
+                dayStr: 'Wed 3.',
+                logEntries: [createWorklogEntry(undonePlaceholderTask, { timeSpent: 1 })],
+                timeSpent: 1,
+                workEnd: 0,
+                workStart: 0,
+              },
+            },
+            timeSpent: 1,
+            weeks: [],
+          },
+        },
+      },
+    });
+    flush();
+    fixture.detectChanges();
+
+    const dayData = fixture.componentInstance
+      .heatmapData()
+      ?.weeks.flatMap((week) => week.days)
+      .find((day) => day?.dateStr === dayStr);
+
+    expect(dayData?.taskCount).toBe(0);
+    expect(dayData?.timeSpent).toBe(0);
+    expect(dayData?.level).toBe(0);
+  }));
+
+  it('counts completed tasks even without tracked work time and excludes uncompleted placeholders', fakeAsync(() => {
+    const doneTask = createTask('done-no-time', {
+      isDone: true,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    });
+    const undonePlaceholderTask = createTask('undone-repeat', {
+      isDone: false,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    });
+    const [worklogYear, worklogMonth, worklogDayOfMonth] = dayStr.split('-').map(Number);
+
+    fixture.detectChanges();
+
+    worklog$.next({
+      [worklogYear]: {
+        daysWorked: 1,
+        monthWorked: 1,
+        timeSpent: 2,
+        ent: {
+          [worklogMonth]: {
+            daysWorked: 1,
+            ent: {
+              [worklogDayOfMonth]: {
+                dateStr: dayStr,
+                dayStr: 'Wed 3.',
+                logEntries: [
+                  createWorklogEntry(doneTask, { timeSpent: 1 }),
+                  createWorklogEntry(undonePlaceholderTask, { timeSpent: 1 }),
+                ],
+                timeSpent: 2,
+                workEnd: 0,
+                workStart: 0,
+              },
+            },
+            timeSpent: 2,
+            weeks: [],
+          },
+        },
+      },
+    });
+    flush();
+    fixture.detectChanges();
+
+    const dayData = fixture.componentInstance
+      .heatmapData()
+      ?.weeks.flatMap((week) => week.days)
+      .find((day) => day?.dateStr === dayStr);
+
+    expect(dayData?.taskCount).toBe(1);
+    expect(dayData?.level).toBeGreaterThan(0);
+  }));
+
+  it('steps between years that have worklog entries', fakeAsync(() => {
+    const cmp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    // 2024 and 2025 have no entries, so stepping back from 2026 lands on 2023
+    worklog$.next({
+      ...createWorklogWithParentAndSubtask('2023-06-07'),
+      ...createWorklogWithParentAndSubtask('2026-06-03'),
+    });
+
+    expect(cmp.selectedYear()).toBe(2026);
+    expect(cmp.newerYear()).toBeNull();
+    expect(cmp.olderYear()).toBe(2023);
+
+    cmp.onYearChange(cmp.olderYear());
+
+    expect(cmp.selectedYear()).toBe(2023);
+    expect(cmp.olderYear()).toBeNull();
+    expect(cmp.newerYear()).toBe(2026);
+
+    cmp.onYearChange(cmp.newerYear());
+
+    expect(cmp.selectedYear()).toBe(2026);
 
     flush();
   }));

@@ -10,6 +10,7 @@ import {
 } from '../../utils/sync-helpers';
 import {
   blockBackgroundSync,
+  runDeleteBetweenEditsScenario,
   runReminderClearScenario,
   runThreeTrackerScenario,
   runIncomingNotesScenario,
@@ -146,4 +147,20 @@ test.describe('@webdav time-preserving conflict resolution', () => {
       `IncomingNotes-${testInfo.testId}`,
     );
   });
+  for (const firstSync of ['B', 'C'] as const) {
+    test(`${firstSync}-first a delete between edits of two other devices loses no task`, async ({
+      browser,
+      baseURL,
+      request,
+      webdavServerUp,
+    }, testInfo) => {
+      void webdavServerUp;
+      test.setTimeout(300000);
+      await runDeleteBetweenEditsScenario(
+        await createJoin(browser, baseURL, request),
+        `DeleteBetweenEdits-${testInfo.testId}`,
+        firstSync,
+      );
+    });
+  }
 });

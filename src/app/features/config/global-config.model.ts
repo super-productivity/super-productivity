@@ -234,6 +234,8 @@ export type SoundConfig = Readonly<{
   doneSound: string | null;
   breakReminderSound: string | null;
   trackTimeSound?: string | null;
+  // Opt-in: a timed habit's goal or countdown end only plays it and notifies once set.
+  habitGoalSound?: string | null;
   volume: number;
 }>;
 
@@ -460,11 +462,7 @@ export interface LimitedFormlyFieldConfig<FormModel> extends Omit<
   key?: keyof FormModel & (string | number);
 }
 
-export type CustomCfgSection =
-  | 'FILE_IMPORT_EXPORT'
-  | 'JIRA_CFG'
-  | 'OPENPROJECT_CFG'
-  | 'CLIPBOARD_IMAGES_CFG';
+export type CustomCfgSection = 'FILE_IMPORT_EXPORT' | 'JIRA_CFG' | 'CLIPBOARD_IMAGES_CFG';
 
 export interface ConfigSectionAction {
   label: string;

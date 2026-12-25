@@ -17,14 +17,29 @@
               @fade
               class="status-bar"
             >
+              @let isXs = layoutService.isXs();
+              @let isProject = workContextService.isActiveWorkContextProject$ | async;
+              <!-- Phones hide the labels for space, so a tap on the number explains it. -->
               <div
+                #remainingTip="matTooltip"
                 class="item"
-                matTooltip="{{ T.WW.TODAY_REMAINING | translate }} ~{{
-                  todayRemainingInProject() | msToString
+                matTooltip="{{
+                  isXs
+                    ? (T.WW.ESTIMATE_REMAINING | translate) +
+                      ' ~' +
+                      ((estimateRemainingToday() | msToString: false : true) || '0m') +
+                      (isProject ? ' · ' : '')
+                    : ''
+                }}{{
+                  isProject
+                    ? (T.WW.TODAY_REMAINING | translate) +
+                      ' ~' +
+                      (todayRemainingInProject() | msToString)
+                    : ''
                 }}"
-                [matTooltipDisabled]="
-                  !(workContextService.isActiveWorkContextProject$ | async)
-                "
+                [matTooltipDisabled]="!isXs && !isProject"
+                (click)="isXs && remainingTip.toggle()"
+                [matTooltipTouchGestures]="isXs ? 'off' : 'auto'"
                 matTooltipPosition="above"
               >
                 <span class="label">{{ T.WW.ESTIMATE_REMAINING | translate }}</span>
@@ -35,7 +50,17 @@
                   <mat-icon>hourglass_empty</mat-icon>
                 </span>
               </div>
-              <div class="item">
+              <div
+                #workingTip="matTooltip"
+                class="item"
+                matTooltip="{{ T.WW.WORKING_TODAY | translate }} {{
+                  (workingToday() | msToString: false : true) || '0m'
+                }}"
+                [matTooltipDisabled]="!isXs"
+                (click)="isXs && workingTip.toggle()"
+                matTooltipTouchGestures="off"
+                matTooltipPosition="above"
+              >
                 <span class="label">{{ T.WW.WORKING_TODAY | translate }}</span>
                 <span class="no-wrap">
                   <strong class="time-val">{{
@@ -64,9 +89,7 @@
                     matTooltipPosition="above"
                   >
                     <strong class="time-val">{{
-                      (takeABreakService.timeWorkingWithoutABreak$
-                        | async
-                        | msToString: false : true) || '0m'
+                      (timeWorkingWithoutABreak() | msToString: false : true) || '0m'
                     }}</strong
                     ><mat-icon>timer</mat-icon>
                   </span>
@@ -98,8 +121,94 @@
           ></plugin-index>
         }
       } @else {
-        <div class="task-list-wrapper">
-          @if (!(workContextService.isHasTasksToWorkOn$ | async)) {
+        <div
+          #taskListRegion
+          class="task-list-wrapper"
+          [attr.role]="teamOverview() ? 'region' : null"
+          [attr.tabindex]="teamOverview() ? -1 : null"
+          [attr.aria-label]="teamOverview() ? (T.MH.TASK_LIST | translate) : null"
+        >
+          @if (teamOverview(); as team) {
+            @let actions = teamPool()?.actionsMenu() ?? null;
+            @let canAdd = team.canEditTeamTasks && !onlyMine();
+            <div class="team-toolbar">
+              @let teamTitle = T.PLAINSPACE.TEAM_TASKS | translate;
+              <h2
+                #teamHeading
+                [attr.aria-label]="teamTitle"
+                [attr.tabindex]="canAdd ? -1 : null"
+                [matContextMenuTriggerFor]="actions"
+                [matContextMenuTriggerData]="{ origin: teamHeading }"
+                [matContextMenuTriggerDisabled]="!canAdd"
+              >
+                @if (canAdd) {
+                  <button
+                    #teamMenuButton
+                    type="button"
+                    class="team-menu-title focus-ring"
+                    [attr.aria-label]="(T.G.MORE_ACTIONS | translate) + ' — ' + teamTitle"
+                    [matTooltip]="T.G.MORE_ACTIONS | translate"
+                    [matMenuTriggerFor]="actions"
+                    [matMenuTriggerData]="{ origin: teamMenuButton }"
+                  >
+                    {{ teamTitle }}
+                    <mat-icon>more_horiz</mat-icon>
+                  </button>
+                } @else {
+                  {{ teamTitle }}
+                }
+              </h2>
+              <compact-segmented-control
+                [ariaLabel]="T.PLAINSPACE.TEAM_OVERVIEW | translate"
+                [options]="teamFilterOptions"
+                [(value)]="onlyMine"
+              />
+            </div>
+            @if (team.status === 'spaceGone') {
+              <p
+                class="team-list-message"
+                role="status"
+              >
+                {{ T.PLAINSPACE.SPACE_GONE.MSG | translate }}
+                <button
+                  mat-button
+                  (click)="removePlainspaceLink(team.providerId)"
+                >
+                  {{ T.PLAINSPACE.SPACE_GONE.ACTION | translate }}
+                </button>
+              </p>
+            } @else if (team.status !== 'ready') {
+              <p
+                class="team-list-message"
+                role="status"
+              >
+                {{
+                  (team.status === 'loading'
+                    ? T.PLAINSPACE.TEAM_LOADING
+                    : T.PLAINSPACE.TEAM_UNAVAILABLE
+                  ) | translate
+                }}
+              </p>
+            } @else if (
+              !undoneTasks().length &&
+              !localSubtaskParents().length &&
+              !backlogTasks().length &&
+              !teamRows().length
+            ) {
+              <p class="team-list-message">
+                {{
+                  (onlyMine()
+                    ? T.PLAINSPACE.NO_OPEN_TASKS_MINE
+                    : T.PLAINSPACE.NO_OPEN_TASKS
+                  ) | translate
+                }}
+              </p>
+            }
+          } @else if (
+            isOnTodayList()
+              ? !undoneTasks().length
+              : !(workContextService.isHasTasksToWorkOn$ | async)
+          ) {
             <!-- The archived count loads asynchronously (null until then). Wait
                  for it, so headline and hint render once in their final form
                  instead of flashing the "nothing planned" variant first. -->
@@ -110,43 +219,182 @@
                 class="add-more-or-finish"
               >
                 @let isAllDone = hasDoneTasks() || !!doneTodayArchived;
-                <div class="no-tasks-illu-wrapper">
-                  <div class="inline-block-container">
-                    <img
-                      class="show-light-only"
-                      src="assets/illu/horizon.svg"
-                      alt=""
-                    />
-                    <img
-                      class="show-dark-only"
-                      src="assets/illu/horizon-dark.svg"
-                      alt=""
-                    />
-                  </div>
-                  <h2 class="no-tasks-label">
-                    @if (isAllDone) {
-                      {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                @let hint = isAllDone ? null : emptyStateHint();
+                @let welcome = emptyWelcome();
+                @if (hint && welcome) {
+                  <div class="no-tasks-illu-wrapper empty-welcome">
+                    <!-- inline so they follow the theme's colours (an <img> can't read CSS variables) -->
+                    @if (welcome === 'today') {
+                      <svg
+                        class="welcome-illu"
+                        viewBox="0 26 200 68"
+                        width="200"
+                        height="68"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path
+                          class="glow"
+                          d="M60 72a40 40 0 0 1 80 0z"
+                        />
+                        <path
+                          class="sun"
+                          d="M74 72a26 26 0 0 1 52 0z"
+                        />
+                        <path
+                          class="rays"
+                          d="M70.6 55l-7.8-4.5M83 42.6l-4.5-7.8M100 38v-9M117 42.6l4.5-7.8M129.4 55l7.8-4.5"
+                        />
+                        <path
+                          class="horizon"
+                          d="M24 72h152"
+                        />
+                        <path
+                          class="reflection"
+                          d="M58 82h30m24 0h30M78 90h44"
+                        />
+                      </svg>
                     } @else {
-                      {{ T.WW.NO_PLANNED_TASKS | translate }}
+                      <svg
+                        class="welcome-illu"
+                        viewBox="0 0 200 68"
+                        width="200"
+                        height="68"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path
+                          class="hill"
+                          d="M44 60C62 44 80 30 100 30s38 14 56 30z"
+                        />
+                        <path
+                          class="trail"
+                          d="M74 60c6-6 20-8 22-16s2-10 4-14"
+                        />
+                        <path
+                          class="pole"
+                          d="M100 30V6"
+                        />
+                        <path
+                          class="flag"
+                          d="M100 7h22l-6 6.5 6 6.5h-22"
+                        />
+                        <path
+                          class="horizon"
+                          d="M24 60h152"
+                        />
+                        <path
+                          class="reflection"
+                          d="M58 66h30m24 0h30"
+                        />
+                      </svg>
                     }
-                  </h2>
-                </div>
-
-                @if (!isAllDone && emptyStateHint(); as hint) {
-                  <p class="empty-state-hint">{{ hint | translate }}</p>
-                }
-
-                @if (!overdueTasks().length) {
+                    <h2>
+                      {{
+                        (welcome === 'today'
+                          ? T.WW.EMPTY_TODAY_TITLE
+                          : T.WW.EMPTY_PROJECT_TITLE
+                        ) | translate
+                      }}
+                    </h2>
+                    <p>{{ hint | translate }}</p>
+                  </div>
                   <div class="btn-wrapper">
                     <button
+                      mat-flat-button
+                      color="primary"
                       (click)="layoutService.showAddTaskBar()"
-                      color=""
-                      mat-stroked-button
                     >
-                      <mat-icon>playlist_add</mat-icon>
-                      {{ T.WW.ADD_MORE | translate }}
+                      <mat-icon>add</mat-icon>
+                      {{
+                        (isAwaitingFirstTask()
+                          ? T.WW.ADD_FIRST_TASK
+                          : T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK
+                        ) | translate
+                      }}
                     </button>
                   </div>
+                  @if (isAwaitingFirstTask()) {
+                    <div class="first-task-options">
+                      @if (addTaskShortcut(); as shortcut) {
+                        <span>
+                          {{ T.ONBOARDING.HINTS.OR_PRESS | translate }}
+                          <kbd>{{ shortcut }}</kbd>
+                        </span>
+                      }
+                      <button
+                        type="button"
+                        (click)="onboardingHintService.openImport()"
+                      >
+                        {{ T.ONBOARDING.HINTS.OR_IMPORT | translate }}
+                      </button>
+                    </div>
+                  }
+                } @else {
+                  <!-- "No tasks planned" would contradict the tasks listed below it. -->
+                  @if (isAllDone || !isTodayContinuedBelow()) {
+                    <div class="no-tasks-illu-wrapper empty-welcome">
+                      @if (isAllDone) {
+                        <!-- the night after the empty-Today sunrise; inline to follow the theme -->
+                        <svg
+                          class="welcome-illu"
+                          viewBox="0 26 200 68"
+                          width="200"
+                          height="68"
+                          aria-hidden="true"
+                          focusable="false"
+                        >
+                          <path
+                            class="moon"
+                            d="M98.8 32A18 18 0 1 0 117.1 55.6 15 15 0 0 1 98.8 32z"
+                          />
+                          <path
+                            class="stars"
+                            d="M68 40v8m-4-4h8M136 34v6m-3-3h6M146 54v4m-2-2h4"
+                          />
+                          <path
+                            class="horizon"
+                            d="M24 72h152"
+                          />
+                          <path
+                            class="reflection"
+                            d="M58 82h30m24 0h30"
+                          />
+                        </svg>
+                      }
+                      <h2>
+                        @if (isAllDone) {
+                          {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                        } @else if (isInbox()) {
+                          {{ T.WW.NO_INBOX_TASKS | translate }}
+                        } @else {
+                          {{ T.WW.NO_PLANNED_TASKS | translate }}
+                        }
+                      </h2>
+                      @if (hint) {
+                        <p>{{ hint | translate }}</p>
+                      }
+                    </div>
+                  }
+
+                  @if (!overdueTasks().length) {
+                    <div class="btn-wrapper">
+                      <button
+                        (click)="layoutService.showAddTaskBar()"
+                        color=""
+                        mat-stroked-button
+                      >
+                        <mat-icon>playlist_add</mat-icon>
+                        <!-- "more" only reads right next to finished tasks. -->
+                        {{
+                          (isAllDone
+                            ? T.WW.ADD_MORE
+                            : T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK
+                          ) | translate
+                        }}
+                      </button>
+                    </div>
+                  }
                 }
               </div>
             }
@@ -158,13 +406,17 @@
           @if (customizedUndoneTasks(); as customized) {
             @if (customized.groups) {
               @for (group of customized.groups; track group.key) {
+                @let isCollapsed =
+                  customizerService.collapsedGroupIds().includes(group.key);
                 <collapsible
+                  #groupPanel
                   class="task-section"
-                  [title]="group.key | scheduledDateGroup: todayStr()"
-                  [isIconBefore]="true"
-                  [isExpanded]="
-                    !customizerService.collapsedGroupIds().includes(group.key)
+                  [title]="
+                    (group.title | scheduledDateGroup: todayStr()) +
+                    (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                   "
+                  [isIconBefore]="true"
+                  [isExpanded]="!isCollapsed"
                   (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                   [isGroup]="true"
                 >
@@ -174,7 +426,7 @@
                       @let groupAddLabel =
                         T.F.BOARDS.V.ADD_TASK_TO
                           | translate
-                            : { title: group.key | scheduledDateGroup: todayStr() };
+                            : { title: group.title | scheduledDateGroup: todayStr() };
                       <button
                         mat-icon-button
                         [attr.aria-label]="groupAddLabel"
@@ -196,12 +448,14 @@
                       (done)="closeInlineAdd('g:' + group.key)"
                     ></add-task-bar>
                   }
-                  <task-list
-                    [tasks]="group.tasks"
-                    listId="PARENT"
-                    listModelId="UNDONE"
-                    [groupTagId]="group.tagId"
-                  ></task-list>
+                  @if (groupPanel.wasExpanded()) {
+                    <task-list
+                      [tasks]="group.tasks"
+                      listId="PARENT"
+                      listModelId="UNDONE"
+                      [groupTagId]="group.tagId"
+                    ></task-list>
+                  }
                 </collapsible>
               }
             } @else if (sections().length && !customizerService.isCustomized()) {
@@ -234,6 +488,7 @@
                     [cdkDragLockAxis]="'y'"
                   >
                     <collapsible
+                      #sectionPanel
                       class="task-section"
                       [title]="
                         section.title + ' (' + bySection.dict[section.id].length + ')'
@@ -243,6 +498,18 @@
                       (isExpandedChange)="onSectionExpandedChange(section, $event)"
                       [isTitleDragHandle]="true"
                     >
+                      @if (!section.isExpanded) {
+                        <!-- No rows: the anchor is the section's last task, so the drop appends. -->
+                        <task-list
+                          class="collapsed-section-drop-target"
+                          header-drop-target
+                          [tasks]="[]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                          [appendAfterTaskId]="bySection.dict[section.id]?.at(-1)?.id"
+                        ></task-list>
+                      }
+
                       <ng-container actions>
                         @let sectionAddLabel =
                           T.F.BOARDS.V.ADD_TASK_TO | translate: { title: section.title };
@@ -288,11 +555,13 @@
                           (done)="closeInlineAdd('s:' + section.id)"
                         ></add-task-bar>
                       }
-                      <task-list
-                        [tasks]="bySection.dict[section.id]"
-                        [listId]="'PARENT'"
-                        [listModelId]="section.id"
-                      ></task-list>
+                      @if (sectionPanel.wasExpanded()) {
+                        <task-list
+                          [tasks]="bySection.dict[section.id]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                        ></task-list>
+                      }
                     </collapsible>
                   </div>
                 }
@@ -307,6 +576,39 @@
             }
           }
 
+          @let localDraft = localSubtaskDraft();
+          @for (parent of localSubtaskParents(); track parent.id) {
+            <div #localSubtaskGroup>
+              <h4 class="team-section-title">{{ parent.title }}</h4>
+              <task-list
+                [isSubTaskList]="true"
+                [listModelId]="parent.id"
+                [parentId]="parent.id"
+                [tasks]="parent.subTasks"
+                listId="SUB"
+              />
+              @if (localDraft?.parentId === parent.id) {
+                <add-subtask-input
+                  @expandFade
+                  [parentId]="parent.id"
+                  (closed)="closeLocalSubtaskInput(parent.id, $event, localSubtaskGroup)"
+                />
+              }
+            </div>
+          }
+          @if (teamOverview()) {
+            <plainspace-claim-pool
+              [tasks]="teamRows()"
+              [canEditTeamTasks]="teamOverview()?.canEditTeamTasks === true"
+              [canAssignUnclaimedTasks]="teamOverview()?.canAssignUnclaimedTasks === true"
+              [canScheduleTeamTasks]="teamOverview()?.canScheduleTeamTasks === true"
+              [projectId]="workContextService.activeWorkContextId || ''"
+              (claimed)="focusClaimedTask($event)"
+              (focusList)="taskListRegion.focus()"
+              (openLocalCopy)="taskService.setSelectedId($event)"
+            ></plainspace-claim-pool>
+          }
+
           @if (isShowOverduePanel()) {
             <section
               class="overdue-tasks"
@@ -314,6 +616,7 @@
             >
               <!-- OVERDUE Outline -->
               <collapsible
+                #overduePanel
                 class="task-section"
                 [title]="(T.G.OVERDUE | translate) + ' (' + overdueTasks().length + ')'"
                 [isExpanded]="!isOverdueHidden()"
@@ -343,25 +646,31 @@
                 <div>
                   @if (overdueGroups(); as groups) {
                     @for (group of groups; track group.key) {
+                      @let isCollapsed =
+                        customizerService.collapsedGroupIds().includes(group.key);
                       <collapsible
+                        #groupPanel
                         class="task-section"
-                        [title]="group.key | scheduledDateGroup: todayStr()"
-                        [isIconBefore]="true"
-                        [isExpanded]="
-                          !customizerService.collapsedGroupIds().includes(group.key)
+                        [title]="
+                          (group.title | scheduledDateGroup: todayStr()) +
+                          (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                         "
+                        [isIconBefore]="true"
+                        [isExpanded]="!isCollapsed"
                         (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                         [isGroup]="true"
                       >
-                        <task-list
-                          [tasks]="group.tasks"
-                          [isSortingDisabled]="true"
-                          listId="PARENT"
-                          listModelId="OVERDUE"
-                        ></task-list>
+                        @if (overduePanel.wasExpanded() && groupPanel.wasExpanded()) {
+                          <task-list
+                            [tasks]="group.tasks"
+                            [isSortingDisabled]="true"
+                            listId="PARENT"
+                            listModelId="OVERDUE"
+                          ></task-list>
+                        }
                       </collapsible>
                     }
-                  } @else {
+                  } @else if (overduePanel.wasExpanded()) {
                     <task-list
                       [tasks]="overdueTasks()"
                       [isSortingDisabled]="true"
@@ -383,6 +692,7 @@
               class="collapsible-section"
             >
               <collapsible
+                #laterTodayPanel
                 class="task-section"
                 [title]="
                   (T.WW.LATER_TODAY | translate) +
@@ -397,25 +707,31 @@
               >
                 @if (laterTodayGroups(); as groups) {
                   @for (group of groups; track group.key) {
+                    @let isCollapsed =
+                      customizerService.collapsedGroupIds().includes(group.key);
                     <collapsible
+                      #groupPanel
                       class="task-section"
-                      [title]="group.key | scheduledDateGroup: todayStr()"
-                      [isIconBefore]="true"
-                      [isExpanded]="
-                        !customizerService.collapsedGroupIds().includes(group.key)
+                      [title]="
+                        (group.title | scheduledDateGroup: todayStr()) +
+                        (isCollapsed ? ' (' + group.tasks.length + ')' : '')
                       "
+                      [isIconBefore]="true"
+                      [isExpanded]="!isCollapsed"
                       (isExpandedChange)="onGroupExpandedChange(group.key, $event)"
                       [isGroup]="true"
                     >
-                      <task-list
-                        [tasks]="group.tasks"
-                        [isSortingDisabled]="true"
-                        listId="PARENT"
-                        listModelId="LATER_TODAY"
-                      ></task-list>
+                      @if (laterTodayPanel.wasExpanded() && groupPanel.wasExpanded()) {
+                        <task-list
+                          [tasks]="group.tasks"
+                          [isSortingDisabled]="true"
+                          listId="PARENT"
+                          listModelId="LATER_TODAY"
+                        ></task-list>
+                      }
                     </collapsible>
                   }
-                } @else {
+                } @else if (laterTodayPanel.wasExpanded()) {
                   <task-list
                     [tasks]="laterTodayTasks()"
                     [isSortingDisabled]="true"
@@ -437,7 +753,21 @@
             </div>
           }
 
-          @if (hasDoneTasks()) {
+          <ng-template #archiveDone>
+            @if (!isOnTodayList() || !isFinishDayEnabled()) {
+              <div class="finish-day-button-wrapper">
+                <button
+                  class="e2e-move-done-to-archive"
+                  mat-stroked-button
+                  (click)="moveDoneToArchive()"
+                >
+                  <mat-icon>done_all</mat-icon>
+                  {{ T.WW.MOVE_DONE_TO_ARCHIVE | translate }}
+                </button>
+              </div>
+            }
+          </ng-template>
+          @if (doneTasks().length) {
             @let nrOfDoneArchived =
               doneTasks()?.length === 0
                 ? (workContextService.doneTodayArchived$ | async)
@@ -447,6 +777,7 @@
               class="collapsible-section"
             >
               <collapsible
+                #donePanel
                 class="task-section"
                 [title]="
                   (T.WW.DONE_TASKS | translate) +
@@ -460,7 +791,7 @@
                 [isIconBefore]="true"
                 [isGroup]="true"
               >
-                @if (isDoneListBuilt()) {
+                @if (donePanel.wasExpanded()) {
                   <task-list
                     class="tour-doneList"
                     [noTasksMsg]="
@@ -472,20 +803,11 @@
                     listModelId="DONE"
                   ></task-list>
                 }
-                <div class="finish-day-button-wrapper">
-                  @if (hasDoneTasks() && (!isOnTodayList() || !isFinishDayEnabled())) {
-                    <button
-                      class="e2e-move-done-to-archive"
-                      mat-stroked-button
-                      (click)="moveDoneToArchive()"
-                    >
-                      <mat-icon>done_all</mat-icon>
-                      {{ T.WW.MOVE_DONE_TO_ARCHIVE | translate }}
-                    </button>
-                  }
-                </div>
+                <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
               </collapsible>
             </div>
+          } @else if (hasNestedDoneTasks()) {
+            <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
           }
 
           @if (isShowRepeatCfgsPanel()) {
@@ -521,37 +843,14 @@
                 </ng-container>
                 <div class="repeat-cfg-list">
                   @defer (on immediate) {
-                    @for (repeatCfg of repeatCfgsForContext(); track repeatCfg.id) {
-                      <repeat-cfg-preview [repeatCfg]="repeatCfg"></repeat-cfg-preview>
+                    @for (row of repeatCfgRows(); track row.repeatCfg.id) {
+                      <repeat-cfg-preview
+                        [repeatCfg]="row.repeatCfg"
+                        [nextDay]="row.nextDay"
+                      ></repeat-cfg-preview>
                     }
                   }
                 </div>
-              </collapsible>
-            </div>
-          }
-
-          @if (isShowClaimPool()) {
-            <div
-              @expand
-              class="collapsible-section"
-            >
-              <collapsible
-                class="task-section"
-                [title]="
-                  (T.PLAINSPACE.CLAIM_POOL_TITLE | translate) +
-                  ' (' +
-                  unclaimedTasks().length +
-                  ')'
-                "
-                [isExpanded]="!isClaimPoolHidden()"
-                (isExpandedChange)="isClaimPoolHidden.set(!$event)"
-                [isIconBefore]="true"
-                [isGroup]="true"
-              >
-                <plainspace-claim-pool
-                  [tasks]="unclaimedTasks()"
-                  [projectId]="workContextService.activeWorkContextId || ''"
-                ></plainspace-claim-pool>
               </collapsible>
             </div>
           }

@@ -2,7 +2,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, EMPTY, of } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { FocusModeMainComponent } from './focus-mode-main.component';
@@ -102,7 +102,7 @@ describe('FocusModeMainComponent', () => {
     currentTaskSubject = new BehaviorSubject<TaskCopy | null>(mockTask);
     const taskServiceSpy = jasmine.createSpyObj(
       'TaskService',
-      ['currentTaskId', 'update'],
+      ['currentTaskId', 'update', 'updateNotes'],
       {
         currentTask$: currentTaskSubject.asObservable(),
       },
@@ -145,13 +145,9 @@ describe('FocusModeMainComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [
-        FocusModeMainComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        EffectsModule.forRoot([]),
-      ],
+      imports: [FocusModeMainComponent, NoopAnimationsModule, EffectsModule.forRoot([])],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideMockActions(() => of()),
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
@@ -415,9 +411,7 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('New notes');
 
-      expect(mockTaskService.update).toHaveBeenCalledWith(mockTask.id, {
-        notes: 'New notes',
-      });
+      expect(mockTaskService.updateNotes).toHaveBeenCalledWith(mockTask, 'New notes');
     });
 
     it('should not update when notes match default template', () => {
@@ -425,15 +419,13 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('Default template');
 
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
 
     it('should update when notes are empty', () => {
       component.changeTaskNotes('');
 
-      expect(mockTaskService.update).toHaveBeenCalledWith(mockTask.id, {
-        notes: '',
-      });
+      expect(mockTaskService.updateNotes).toHaveBeenCalledWith(mockTask, '');
     });
 
     it('should not update and not throw when no task loaded', () => {
@@ -441,7 +433,7 @@ describe('FocusModeMainComponent', () => {
       fixture.detectChanges();
 
       expect(() => component.changeTaskNotes('New notes')).not.toThrow();
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
 
     it('should handle whitespace differences in comparison', () => {
@@ -449,7 +441,7 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('Default template');
 
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
   });
 
@@ -924,11 +916,11 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       imports: [
         FocusModeMainComponent,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         EffectsModule.forRoot([]),
         MarkdownModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideMockActions(() => of()),
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
@@ -1314,11 +1306,11 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       imports: [
         FocusModeMainComponent,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         EffectsModule.forRoot([]),
         MarkdownModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: storeSpy },
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskService, useValue: taskServiceSpy },

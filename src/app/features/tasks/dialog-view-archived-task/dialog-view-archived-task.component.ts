@@ -27,11 +27,12 @@ import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.serv
 import { getTaskRepeatInfoText } from '../task-detail-panel/get-task-repeat-info-text.util';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { from } from 'rxjs';
-import { first } from 'rxjs/operators';
+import { from, timer } from 'rxjs';
+import { first, skipUntil } from 'rxjs/operators';
 import { TaskArchiveService } from '../../archive/task-archive.service';
 import { Log } from '../../../core/log';
 import { RestoreArchivedTaskService } from '../restore-archived-task.service';
+import { OPEN_TASK_FROM_APP_URI } from '../../../core-ui/app-uri-actions/app-uri-quick-actions.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 
 export interface ViewArchivedTaskData {
@@ -88,22 +89,30 @@ export class DialogViewArchivedTaskComponent {
   }
 
   constructor() {
-    this._restoreArchivedTaskService
-      .findRestorableTask(this.task)
-      .then((restorableTask) => this.restorableTask.set(restorableTask))
-      .catch((e) => Log.warn('Failed to check if task can be restored', e));
+    // The notes shown here can link to another task, which would otherwise open
+    // behind this dialog. `true` closes Search below it as well, like a restore.
+    // The stream replays the last opened link on subscribe; skip that one.
+    inject(OPEN_TASK_FROM_APP_URI)
+      .pipe(skipUntil(timer(0)), takeUntilDestroyed())
+      .subscribe(() => this._matDialogRef.close(true));
 
-    if (this.task.subTaskIds?.length) {
+    if (
+      this.task.subTaskIds?.length ||
+      !this._restoreArchivedTaskService.isActive(this.task)
+    ) {
       this._taskArchiveService
         .load()
-        .then((archiveState) => {
+        .then((archive) => {
+          this.restorableTask.set(
+            this._restoreArchivedTaskService.findRestorableTask(this.task, archive),
+          );
           this.subTasks.set(
-            this.task.subTaskIds
-              .map((id) => archiveState.entities[id])
-              .filter((v): v is Task => !!v),
+            (this.task.subTaskIds ?? [])
+              .map((id) => archive.entities[id])
+              .filter((sub): sub is Task => !!sub),
           );
         })
-        .catch((e) => Log.warn('Failed to load subtasks from archive', e));
+        .catch((e) => Log.warn('Failed to load archived task details', e));
     }
 
     if (this.task.issueId && this.task.issueType && this.task.issueProviderId) {
@@ -158,7 +167,8 @@ export class DialogViewArchivedTaskComponent {
     if (!task || !(await this._restoreArchivedTaskService.confirmAndRestore(task))) {
       return;
     }
-    this._matDialogRef.close();
+    // `true`: restored, so Search, which can be open below, closes as well.
+    this._matDialogRef.close(true);
     // Go to the task rather than the active list: Search can be open over a
     // project the restored task is not part of.
     await this._navigateToTaskService.navigate(task.id);

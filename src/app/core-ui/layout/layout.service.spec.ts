@@ -151,6 +151,28 @@ describe('LayoutService', () => {
       }, 100);
     });
 
+    it('leaves the focus alone when hide is called with null', fakeAsync(() => {
+      const newTaskElement = document.createElement('div');
+      newTaskElement.id = 't-new-task';
+      newTaskElement.tabIndex = 0;
+      mockRenderedTaskElement(newTaskElement);
+      document.body.appendChild(newTaskElement);
+      spyOn(newTaskElement, 'focus');
+      spyOn(mockTaskElement, 'focus');
+
+      try {
+        service.setPendingFocusTaskId('new-task');
+        service.hideAddTaskBar(null);
+        tick(100);
+
+        expect(mockStore.dispatch).toHaveBeenCalledWith(hideAddTaskBar());
+        expect(newTaskElement.focus).not.toHaveBeenCalled();
+        expect(mockTaskElement.focus).not.toHaveBeenCalled();
+      } finally {
+        newTaskElement.remove();
+      }
+    }));
+
     it('should restore focus to task with preventScroll when hiding add task bar without new task id', (done) => {
       // Spy on focus method
       spyOn(mockTaskElement, 'focus');
@@ -170,6 +192,86 @@ describe('LayoutService', () => {
         done();
       }, 100);
     });
+
+    it('restores focus to a task replacement after cancelling the add-task bar', fakeAsync(() => {
+      const replacement = document.createElement('button');
+      replacement.id = 'task-focus-retained-task';
+      document.body.appendChild(replacement);
+
+      try {
+        replacement.focus();
+        service.showAddTaskBar();
+        replacement.blur();
+        service.hideAddTaskBar();
+        tick(50);
+
+        expect(document.activeElement).toBe(replacement);
+      } finally {
+        replacement.remove();
+      }
+    }));
+
+    it('restores focus when the native row is replaced while the add-task bar is open', fakeAsync(() => {
+      const replacement = document.createElement('button');
+      replacement.id = 'task-focus-task123';
+
+      try {
+        mockTaskElement.focus();
+        service.showAddTaskBar();
+        mockTaskElement.remove();
+        document.body.appendChild(replacement);
+        service.hideAddTaskBar();
+        tick(50);
+
+        expect(document.activeElement).toBe(replacement);
+      } finally {
+        replacement.remove();
+      }
+    }));
+
+    it('keeps the connected panel row when its task also has a replacement', fakeAsync(() => {
+      const panel = document.createElement('task-detail-panel');
+      const replacement = document.createElement('button');
+      replacement.id = 'task-focus-task123';
+      panel.append(mockTaskElement);
+      document.body.append(panel, replacement);
+
+      try {
+        mockTaskElement.focus();
+        service.showAddTaskBar();
+        mockTaskElement.blur();
+        service.hideAddTaskBar();
+        tick(50);
+
+        expect(document.activeElement).toBe(mockTaskElement);
+      } finally {
+        panel.remove();
+        replacement.remove();
+      }
+    }));
+
+    it('restores the native task when its replacement is removed while the add-task bar is open', fakeAsync(() => {
+      const replacement = document.createElement('button');
+      replacement.id = 'task-focus-task123';
+      const otherTask = document.createElement('task');
+      otherTask.tabIndex = 0;
+      mockTaskElement.remove();
+      document.body.append(otherTask, replacement);
+
+      try {
+        replacement.focus();
+        service.showAddTaskBar();
+        replacement.remove();
+        document.body.append(mockTaskElement);
+        service.hideAddTaskBar();
+        tick(50);
+
+        expect(document.activeElement).toBe(mockTaskElement);
+      } finally {
+        otherTask.remove();
+        replacement.remove();
+      }
+    }));
 
     it('should not store focus if active element is not a task', (done) => {
       // Spy on focus method
@@ -337,6 +439,26 @@ describe('LayoutService', () => {
     it('should return null when the task element is missing', () => {
       expect(service.focusTaskInViewIfPossible('missing-task')).toBeNull();
     });
+
+    it('focuses the replacement while the native row is still rendered', () => {
+      const taskId = 'retained-task';
+      const container = document.createElement('div');
+      const native = document.createElement('div');
+      native.id = `t-${taskId}`;
+      mockRenderedTaskElement(native, 40);
+      const replacement = document.createElement('button');
+      replacement.id = `task-focus-${taskId}`;
+      mockRenderedTaskElement(replacement, 40);
+      container.append(native, replacement);
+      document.body.appendChild(container);
+
+      try {
+        expect(service.focusTaskInViewIfPossible(taskId)).toBe(replacement);
+        expect(document.activeElement).toBe(replacement);
+      } finally {
+        container.remove();
+      }
+    });
   });
 
   describe('focusTaskInViewWhenReady', () => {
@@ -378,19 +500,69 @@ describe('LayoutService', () => {
       }, 400);
     });
 
-    it('should invoke onFailure (and not onSuccess) once the retries are exhausted', fakeAsync(() => {
+    it('should drop an older pending reveal when another task is focused directly', fakeAsync(() => {
       const onSuccess = jasmine.createSpy('onSuccess');
-      const onFailure = jasmine.createSpy('onFailure');
+      service.focusTaskInViewWhenReady('late', onSuccess);
+
+      service.focusTaskInViewIfPossible('other');
+      const lateRow = document.createElement('div');
+      lateRow.id = 't-late';
+      lateRow.style.height = '20px';
+      document.body.appendChild(lateRow);
+      tick(5000);
+      lateRow.remove();
+
+      expect(onSuccess).not.toHaveBeenCalled();
+    }));
+
+    describe('with a text field focused when the row appears', () => {
+      let input: HTMLInputElement;
+      let lateRow: HTMLElement;
+
+      beforeEach(() => {
+        input = document.createElement('input');
+        lateRow = document.createElement('div');
+        lateRow.id = 't-late';
+        lateRow.tabIndex = 0;
+        lateRow.style.height = '20px';
+        document.body.appendChild(input);
+      });
+
+      afterEach(() => {
+        input.remove();
+        lateRow.remove();
+      });
+
+      it('should leave the focus in a field opened since the jump', fakeAsync(() => {
+        service.focusTaskInViewWhenReady('late');
+        input.focus();
+        document.body.appendChild(lateRow);
+        tick(5000);
+
+        expect(document.activeElement).toBe(input);
+      }));
+
+      it('should take the focus from the field the jump started in', fakeAsync(() => {
+        input.focus();
+        service.focusTaskInViewWhenReady('late');
+        document.body.appendChild(lateRow);
+        tick(5000);
+
+        expect(document.activeElement).toBe(lateRow);
+      }));
+    });
+
+    it('should stop without calling onSuccess once the retries are exhausted', fakeAsync(() => {
+      const onSuccess = jasmine.createSpy('onSuccess');
 
       // No element with id `t-never-rendered` exists, so the task never becomes
       // focusable. Use a small retry budget so the loop exhausts quickly.
-      service.focusTaskInViewWhenReady('never-rendered', onSuccess, onFailure, 2);
+      service.focusTaskInViewWhenReady('never-rendered', onSuccess, 2);
 
-      // 2 retries * 250ms delay; tick generously to drain every scheduled retry.
-      tick(1000);
+      // 2 retries * 250ms delay; fakeAsync fails the spec if a timer is left over.
+      tick(500);
 
       expect(onSuccess).not.toHaveBeenCalled();
-      expect(onFailure).toHaveBeenCalledTimes(1);
     }));
   });
 

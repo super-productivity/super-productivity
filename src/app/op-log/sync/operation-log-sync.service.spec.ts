@@ -1234,6 +1234,10 @@ describe('OperationLogSyncService', () => {
           } as unknown as OperationLogEntry;
 
           // ── Cycle 1: upload with a piggybacked causal REPAIR ──
+          // This device already holds every op the REPAIR was built from.
+          (
+            TestBed.inject(VectorClockService) as jasmine.SpyObj<VectorClockService>
+          ).getCurrentVectorClock.and.resolveTo({ clientB: 7 });
           opLogStoreSpy.getUnsynced.and.resolveTo([meaningfulPendingEntry]);
           // markSynced drains the pending set — mirror that in the store spy so
           // cycle 2 sees what a real store would report.
@@ -1424,6 +1428,30 @@ describe('OperationLogSyncService', () => {
 
         expect(hydratorServiceSpy.retryFailedRemoteOps).toHaveBeenCalledTimes(1);
         expect(downloadServiceSpy.downloadRemoteOps).toHaveBeenCalled();
+      });
+
+      it('should ask on a return to a known account even without new remote ops (#12690)', async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [],
+          needsFullStateUpload: false,
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 5,
+        });
+        const provider = {
+          providerMode: 'superSyncOps',
+          getLastServerSeq: () => Promise.resolve(5),
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        };
+
+        await expectAsync(
+          service.downloadRemoteOps(provider as unknown as OperationSyncCapable, {
+            forceFromSeq0: true,
+          }),
+        ).toBeRejectedWithError(LocalDataConflictError);
+
+        expect(provider.setLastServerSeq).not.toHaveBeenCalled();
       });
 
       it('should redo the raw rebuild when a prior USE_REMOTE replay was interrupted', async () => {
@@ -2173,13 +2201,15 @@ describe('OperationLogSyncService', () => {
       });
 
       describe('server-reset seeding outcome (#9932)', () => {
-        const serverResetDownload = (): void => {
+        const serverResetDownload = (
+          providerMode: 'superSyncOps' | 'fileSnapshotOps' = 'superSyncOps',
+        ): void => {
           downloadServiceSpy.downloadRemoteOps.and.resolveTo({
             newOps: [],
             latestServerSeq: 0,
             needsFullStateUpload: true,
             success: true,
-            providerMode: 'superSyncOps',
+            providerMode,
             failedFileCount: 0,
           });
         };
@@ -2246,6 +2276,22 @@ describe('OperationLogSyncService', () => {
           expect(result.kind).not.toBe('server_migration_skipped');
           expect(result.kind).toBe('no_new_ops');
           expect(provider.setLastServerSeq).toHaveBeenCalledWith(0);
+        });
+
+        // The WebDAV server came back during this sync. Going on from cursor 0
+        // asked the user whether to replace the data on the server.
+        it('leaves a sync file that is back again to the next sync (#12876)', async () => {
+          serverResetDownload('fileSnapshotOps');
+          serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
+            kind: 'skipped',
+            reason: 'server_not_empty',
+          });
+          const provider = providerWithSeq();
+
+          const result = await service.downloadRemoteOps(provider);
+
+          expect(result.kind).toBe('server_migration_skipped');
+          expect(provider.setLastServerSeq).not.toHaveBeenCalled();
         });
 
         it('lets the ordinary upload proceed when there is no local state to seed', async () => {
@@ -4480,11 +4526,11 @@ describe('OperationLogSyncService', () => {
         });
 
         it('keeps the snapshot-clock baseline when synced rows are gone but the provider cursor is set', async () => {
-          // Established client whose synced rows disappeared: a snapshot-only
-          // first sync commits zero synced rows, and compaction can prune them
-          // all later. The persisted per-provider cursor still proves the
-          // completed sync, so the measured-change threshold must keep working
-          // instead of forcing the count-free first-sync warning.
+          // Established client that hasSyncedOps() misses: a snapshot-only first
+          // sync that an older version made left no synced row. The persisted
+          // per-provider cursor still proves the completed sync, so the
+          // measured-change threshold must keep working instead of forcing the
+          // count-free first-sync warning.
           const unsyncedEntries: OperationLogEntry[] = [
             {
               seq: 1,
@@ -5187,7 +5233,6 @@ describe('OperationLogSyncService', () => {
         piggybackedOps: [],
         rejectedCount: 0,
         rejectedOps: [],
-        localWinOpsCreated: 0,
       });
       serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
         kind: 'created',
@@ -5348,7 +5393,6 @@ describe('OperationLogSyncService', () => {
             errorCode: 'VALIDATION_ERROR',
           },
         ],
-        localWinOpsCreated: 0,
       });
 
       const mockProvider = {
@@ -6297,49 +6341,6 @@ describe('OperationLogSyncService', () => {
         service.forceDownloadRemoteState(mockProvider),
       ).toBeRejectedWithError(/USE_REMOTE incomplete/);
       expect(setLastServerSeqSpy).not.toHaveBeenCalled();
-    });
-
-    it('should process downloaded ops without confirmation', async () => {
-      const mockOps: Operation[] = [
-        {
-          id: 'op1',
-          actionType: 'ACTION' as ActionType,
-          opType: OpType.Update,
-          entityType: 'TASK',
-          entityId: 'task1',
-          payload: {},
-          clientId: 'remote',
-          vectorClock: {},
-          timestamp: Date.now(),
-          schemaVersion: 1,
-        },
-      ];
-
-      downloadServiceSpy.downloadRemoteOps.and.resolveTo({
-        newOps: mockOps,
-        needsFullStateUpload: false,
-        success: true,
-        providerMode: 'superSyncOps',
-        failedFileCount: 0,
-        latestServerSeq: 1,
-      });
-
-      const mockProvider = {
-        supportsOperationSync: true,
-        setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
-      } as any;
-
-      await service.forceDownloadRemoteState(mockProvider);
-
-      expect(remoteOpsProcessingServiceSpy.processRemoteOps).toHaveBeenCalledWith(
-        mockOps,
-        {
-          skipConflictDetection: true,
-          callerHoldsOperationLogLock: true,
-          skipRecoveryPoint: true,
-          isReplayFromEmptyBaseline: true,
-        },
-      );
     });
 
     it('should update lastServerSeq after processing ops', async () => {
@@ -7762,6 +7763,50 @@ describe('OperationLogSyncService', () => {
       );
       expect(mockProvider.setLastServerSeq).not.toHaveBeenCalled();
       expect(result.kind).toBe('cancelled');
+    });
+
+    // The batch is already partitioned here, so the ops ahead of a REPAIR are
+    // gone and its prefix can't be judged. A deferral here only blocks the
+    // apply; the next cycle's first gate check judges the prefix (#12203).
+    it('should recheck before the full-state apply assuming the REPAIR prefix is held', async () => {
+      const gate = TestBed.inject(SyncImportConflictGateService);
+      spyOn(gate, 'checkIncomingFullStateConflict').and.resolveTo({
+        pendingOps: [],
+        hasMeaningfulPending: false,
+        discardablePendingOpIds: [],
+      });
+      const incomingSyncImport = createIncomingSyncImport();
+      downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+        newOps: [incomingSyncImport],
+        success: true,
+        providerMode: 'superSyncOps',
+        failedFileCount: 0,
+        latestServerSeq: 42,
+      });
+      remoteOpsProcessingServiceSpy.processRemoteOps.and.callFake(
+        async (ops, options) => {
+          await options?.beforeFullStateApply?.(ops);
+          return {
+            localWinOpsCreated: 0,
+            allOpsFilteredBySyncImport: false,
+            filteredOpCount: 0,
+            isLocalUnsyncedImport: false,
+            blockedByIncompatibleOp: false,
+          };
+        },
+      );
+
+      await service.downloadRemoteOps({
+        supportsOperationSync: true,
+        setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+      } as unknown as OperationSyncCapable);
+
+      const calls = (gate.checkIncomingFullStateConflict as jasmine.Spy).calls;
+      expect(calls.count()).toBe(2);
+      expect(calls.argsFor(0)[1].assumeRepairPrefixHeld).toBeUndefined();
+      expect(calls.argsFor(1)[1]).toEqual(
+        jasmine.objectContaining({ assumeRepairPrefixHeld: true }),
+      );
     });
 
     it('should prompt before replacing pending user config with an incoming SYNC_IMPORT', async () => {

@@ -261,7 +261,11 @@ export class SnapshotService {
     // the updateMany and now, the unique-userId constraint throws P2002
     // and we treat that as "newer snapshot won; nothing to do".
     try {
-      await prisma.userSyncState.create({ data: { userId, ...data } });
+      // `select`: not the blob just written back
+      await prisma.userSyncState.create({
+        data: { userId, ...data },
+        select: { userId: true },
+      });
       return {
         cached: true,
         bytesWritten: prepared.bytes,

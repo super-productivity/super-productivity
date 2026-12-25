@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   ElementRef,
   input,
   output,
@@ -13,8 +12,7 @@ import {
   CdkOverlayOrigin,
   ConnectedPosition,
 } from '@angular/cdk/overlay';
-import { PRESET_COLORS } from '../work-context-color';
-import { MatIcon } from '@angular/material/icon';
+import { ColorSwatchesComponent } from '../color-swatches/color-swatches.component';
 
 const PANEL_GAP = 4;
 const VIEWPORT_MARGIN = 8;
@@ -24,17 +22,15 @@ const VIEWPORT_MARGIN = 8;
   templateUrl: './input-color-picker.component.html',
   styleUrls: ['./input-color-picker.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, CdkOverlayOrigin, CdkConnectedOverlay],
+  imports: [ColorSwatchesComponent, CdkOverlayOrigin, CdkConnectedOverlay],
 })
 export class InputColorPickerComponent {
   readonly value = input<string>('#000000');
   readonly label = input<string>('');
   readonly valueChange = output<string>();
 
-  readonly presetColors = PRESET_COLORS;
   readonly nativeInput = viewChild<ElementRef<HTMLInputElement>>('nativeInput');
   readonly isOpen = signal(false);
-  readonly isPresetColor = computed(() => this.presetColors.includes(this.value()));
 
   readonly viewportMargin = VIEWPORT_MARGIN;
 

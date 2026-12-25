@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { OperationLogStoreService } from './operation-log-store.service';
+import { Operation } from '../core/operation.types';
 import {
   CURRENT_SCHEMA_VERSION,
   MigratableStateCache,
@@ -118,85 +119,102 @@ export class OperationLogSnapshotService {
    */
   async saveCurrentStateAsSnapshot(): Promise<boolean> {
     try {
-      return await this.writeFlushService.flushThenRunExclusive(async () => {
-        // GUARD (#8751): never snapshot live state while it may contain
-        // changes with no durable op behind them (failed or still-pending
-        // writes, undrained deferred actions from the hydration sync window) —
-        // the cache write below would bake the phantom change in. Checked
-        // synchronously immediately before the snapshot read; skipping only
-        // costs a slower next boot.
-        const phantomRisk = getPhantomChangeRisk(this.operationCapture);
-        if (phantomRisk) {
-          OpLog.warn(
-            `OperationLogSnapshotService: Skipping snapshot save — ${phantomRisk} (#8751)`,
-          );
-          return false;
-        }
-
-        // Another tab may have raised this client's counter in place, which
-        // this tab's cached clock misses: read the durable clock below.
-        this.opLogStore.clearVectorClockCache();
-        // Read state synchronously at the quiesce cutoff (no await before it)
-        // and lastSeq after — see JSDoc above.
-        const currentState = this.stateSnapshotService.getStateSnapshotForOperationLog();
-        const lastSeq = await this.opLogStore.getLastSeq();
-
-        // GUARD (#9438): lastSeq is the global max across the SHARED store,
-        // but a concurrent tab's op is counted there while its effect is
-        // absent from this tab's captured state. Anchoring past it would make
-        // the next boot's tail replay silently skip that op. Persist only
-        // when the global max matches the frontier this tab has actually
-        // applied; skipping costs at most a slower next boot.
-        if (!this.tabSeqFrontier.isSaveSafeAt(lastSeq)) {
-          OpLog.warn(
-            'OperationLogSnapshotService: Skipping snapshot save — the op log ' +
-              'contains writes from a concurrent tab that are not in this ' +
-              "tab's state (#9438)",
-            { lastSeq, frontier: this.tabSeqFrontier.frontierSeq },
-          );
-          return false;
-        }
-
-        // GUARD (#7892): never cache an empty/degraded state over a good one.
-        // The snapshot is only a load-time cache — the op-log is the source of
-        // truth. If the live NgRx state has no user data (e.g. a transient
-        // hydration glitch left the store in its initial empty state), caching it
-        // would make the next boot trust empty data. Skipping the save is always
-        // safe for correctness: replaying the op-log reconstructs the true state
-        // (including legitimate full-wipe deletes), at most costing a slower boot.
-        if (!hasMeaningfulStateData(currentState)) {
-          OpLog.warn(
-            'OperationLogSnapshotService: Skipping snapshot save — current state has no ' +
-              'meaningful data (refusing to overwrite cache with empty state)',
-          );
-          return false;
-        }
-
-        // Get current vector clock; pruning happens inside saveStateCache
-        // (store-owned, #9096).
-        const vectorClock = await this.vectorClockService.getCurrentVectorClock();
-
-        // Extract entity keys for conflict detection after compaction
-        const snapshotEntityKeys = extractEntityKeysFromState(currentState);
-
-        // Save snapshot
-        await this.opLogStore.saveStateCache({
-          state: currentState,
-          lastAppliedOpSeq: lastSeq,
-          vectorClock,
-          compactedAt: Date.now(),
-          schemaVersion: CURRENT_SCHEMA_VERSION,
-          snapshotEntityKeys,
-        });
-
-        OpLog.normal('OperationLogSnapshotService: Saved new snapshot');
-        return true;
-      });
+      return await this.writeFlushService.flushThenRunExclusive(() =>
+        this.saveCurrentStateAsSnapshotInLock(),
+      );
     } catch (e) {
       // Don't fail hydration if snapshot save fails
       OpLog.warn('OperationLogSnapshotService: Failed to save snapshot', e);
       return false;
     }
+  }
+
+  /**
+   * Body of {@link saveCurrentStateAsSnapshot} for a caller that already holds
+   * the OPERATION_LOG lock (it is not reentrant). The guards below make this
+   * safe without the pre-lock flush: unpersisted or deferred actions skip the
+   * save instead of being baked into the cache.
+   *
+   * @param catchUpOps Ops the state contains without a row; their ids and
+   *   clocks are saved with it.
+   * @returns Whether a snapshot was written.
+   * @throws If the cache write itself fails.
+   */
+  async saveCurrentStateAsSnapshotInLock(catchUpOps?: Operation[]): Promise<boolean> {
+    // GUARD (#8751): never snapshot live state while it may contain
+    // changes with no durable op behind them (failed or still-pending
+    // writes, undrained deferred actions from the hydration sync window) —
+    // the cache write below would bake the phantom change in. Checked
+    // synchronously immediately before the snapshot read; skipping only
+    // costs a slower next boot.
+    const phantomRisk = getPhantomChangeRisk(this.operationCapture);
+    if (phantomRisk) {
+      OpLog.warn(
+        `OperationLogSnapshotService: Skipping snapshot save — ${phantomRisk} (#8751)`,
+      );
+      return false;
+    }
+
+    // Another tab may have raised this client's counter in place, which
+    // this tab's cached clock misses: read the durable clock below.
+    this.opLogStore.clearVectorClockCache();
+    // Read state synchronously at the quiesce cutoff (no await before it)
+    // and lastSeq after — see JSDoc above.
+    const currentState = this.stateSnapshotService.getStateSnapshotForOperationLog();
+    const lastSeq = await this.opLogStore.getLastSeq();
+
+    // GUARD (#9438): lastSeq is the global max across the SHARED store,
+    // but a concurrent tab's op is counted there while its effect is
+    // absent from this tab's captured state. Anchoring past it would make
+    // the next boot's tail replay silently skip that op. Persist only
+    // when the global max matches the frontier this tab has actually
+    // applied; skipping costs at most a slower next boot.
+    if (!this.tabSeqFrontier.isSaveSafeAt(lastSeq)) {
+      OpLog.warn(
+        'OperationLogSnapshotService: Skipping snapshot save — the op log ' +
+          'contains writes from a concurrent tab that are not in this ' +
+          "tab's state (#9438)",
+        { lastSeq, frontier: this.tabSeqFrontier.frontierSeq },
+      );
+      return false;
+    }
+
+    // GUARD (#7892): never cache an empty/degraded state over a good one.
+    // The snapshot is only a load-time cache — the op-log is the source of
+    // truth. If the live NgRx state has no user data (e.g. a transient
+    // hydration glitch left the store in its initial empty state), caching it
+    // would make the next boot trust empty data. Skipping the save is always
+    // safe for correctness: replaying the op-log reconstructs the true state
+    // (including legitimate full-wipe deletes), at most costing a slower boot.
+    if (!hasMeaningfulStateData(currentState)) {
+      OpLog.warn(
+        'OperationLogSnapshotService: Skipping snapshot save — current state has no ' +
+          'meaningful data (refusing to overwrite cache with empty state)',
+      );
+      return false;
+    }
+
+    // Get current vector clock; pruning happens inside saveStateCache
+    // (store-owned, #9096).
+    const vectorClock = await this.vectorClockService.getCurrentVectorClock();
+
+    // Extract entity keys for conflict detection after compaction
+    const snapshotEntityKeys = extractEntityKeysFromState(currentState);
+
+    const snapshot = {
+      state: currentState,
+      lastAppliedOpSeq: lastSeq,
+      vectorClock,
+      compactedAt: Date.now(),
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      snapshotEntityKeys,
+    };
+    await (catchUpOps
+      ? this.opLogStore.saveCatchUpStateCache(snapshot, catchUpOps)
+      : this.opLogStore.saveStateCache(snapshot));
+
+    OpLog.normal('OperationLogSnapshotService: Saved new snapshot');
+    return true;
   }
 
   /**

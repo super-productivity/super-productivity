@@ -13,6 +13,7 @@ import {
   navigateToWorkView,
 } from '../../utils/supersync-helpers';
 import { waitForAppReady } from '../../utils/waits';
+import { restoreFromArchive } from '../../utils/history-helpers';
 
 type Priority = 'high' | 'medium' | 'low' | 1 | 2 | 3 | null;
 interface Backup {
@@ -212,9 +213,10 @@ test('@supersync preserves mixed priority encodings through import, both sync di
     );
     const before = (await getLocalOpLogSummary(a.page)).length;
     await row.click({ button: 'right' });
-    await a.page.getByRole('menuitem', { name: /Priority/, exact: false }).click();
-    const high = a.page.getByRole('menuitemradio', { name: /High/ });
-    await expect(high).toHaveAttribute('aria-checked', 'true');
+    const high = a.page
+      .getByRole('group', { name: 'Priority', exact: true })
+      .getByRole('button', { name: 'High', exact: true });
+    await expect(high).toHaveAttribute('aria-pressed', 'true');
     await high.click();
     await a.sync.syncAndWait();
     expect((await getLocalOpLogSummary(a.page)).length).toBe(before);
@@ -236,14 +238,7 @@ test('@supersync preserves mixed priority encodings through import, both sync di
       }
     }
     for (const i of [0, 3]) {
-      await a.page.goto('/#/tag/TODAY/history');
-      await a.page.locator('history .week-row .day-toggle').first().click();
-      await a.page
-        .locator('.task-summary-table tr', { hasText: `Priority ${i}` })
-        .getByRole('button', { name: 'Restore task from archive' })
-        .click();
-      await a.page.getByRole('button', { name: 'Do it!' }).click();
-      await waitForTask(a.page, `Priority ${i}`);
+      await restoreFromArchive(a.page, `Priority ${i}`);
     }
     await a.sync.syncAndWait();
     await navigateToWorkView(b);

@@ -86,6 +86,8 @@ export class ExampleTasksService {
             additional: { notes: translations[def.notesKey] },
             ...TASK_CONTEXT,
           });
+          // Before the dispatch, so whoever sees the task can tell it is not the user's.
+          localStorage.setItem(LS.EXAMPLE_TASKS_CREATED, task.id);
           this._store.dispatch(
             TaskSharedActions.addTask({
               task,
@@ -94,7 +96,6 @@ export class ExampleTasksService {
             }),
           );
         }
-        localStorage.setItem(LS.EXAMPLE_TASKS_CREATED, 'true');
       });
   }
 }

@@ -42,10 +42,15 @@ export const buildRepeatQuickSettingOptions = (
   const refWeekdayStr = safeRefDate.toLocaleDateString(weekdayLocale, {
     weekday: 'long',
   });
-  const refDayStr = safeRefDate.toLocaleDateString(locale, { day: 'numeric' });
+  // Repeat rules use Gregorian dates, even when the locale defaults to another calendar.
+  const refDayStr = safeRefDate.toLocaleDateString(locale, {
+    day: 'numeric',
+    calendar: 'gregory',
+  });
   const refDayAndMonthStr = safeRefDate.toLocaleDateString(locale, {
     day: 'numeric',
     month: 'numeric',
+    calendar: 'gregory',
   });
   // 1-based occurrence of refDate's weekday within its month, capped to 4.
   const weekOfMonth = Math.min(Math.floor((safeRefDate.getDate() - 1) / 7) + 1, 4);

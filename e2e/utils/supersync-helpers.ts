@@ -110,6 +110,7 @@ export interface SimulatedE2EClient {
 export const createTestUser = async (
   testId: string,
   maxRetries = 3,
+  tokenIssuedDaysAgo?: number,
 ): Promise<TestUser> => {
   const email = `test-${testId}@e2e.local`;
   const password = 'TestPassword123!';
@@ -121,7 +122,7 @@ export const createTestUser = async (
     const response = await fetch(`${SUPERSYNC_BASE_URL}/api/test/create-user`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, tokenIssuedDaysAgo }),
     });
 
     // Handle rate limiting with exponential backoff
@@ -146,6 +147,27 @@ export const createTestUser = async (
   }
 
   throw new Error(`Max retries (${maxRetries}) exceeded for createTestUser`);
+};
+
+/**
+ * Set a test user's storage quota on the SuperSync server, so a test can fill
+ * an account without uploading the 100 MB default.
+ */
+export const setTestUserStorageQuota = async (
+  userId: number,
+  storageQuotaBytes: number,
+): Promise<void> => {
+  const headers = new Headers();
+  headers.set('Content-Type', 'application/json');
+  const response = await fetch(
+    `${SUPERSYNC_BASE_URL}/api/test/user/${userId}/storage-quota`,
+    { method: 'POST', headers, body: JSON.stringify({ storageQuotaBytes }) },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Failed to set storage quota: ${response.status} - ${await response.text()}`,
+    );
+  }
 };
 
 /**
@@ -639,7 +661,10 @@ const escapeForSelector = (text: string): string => {
  * @param taskName - The task name to search for
  * @returns Locator for the task element
  */
-export const getTaskElement = (client: SimulatedE2EClient, taskName: string): Locator => {
+export const getTaskElement = (
+  client: Pick<SimulatedE2EClient, 'page'>,
+  taskName: string,
+): Locator => {
   const escapedName = escapeForSelector(taskName);
   return client.page.locator(`task:has-text("${escapedName}")`);
 };
@@ -653,7 +678,7 @@ export const getTaskElement = (client: SimulatedE2EClient, taskName: string): Lo
  * @returns Locator for the subtask element
  */
 export const getSubtaskElement = (
-  client: SimulatedE2EClient,
+  client: Pick<SimulatedE2EClient, 'page'>,
   taskName: string,
 ): Locator => {
   const escapedName = escapeForSelector(taskName);
@@ -796,7 +821,7 @@ export const expandTask = async (
  * @param taskName - The task name to delete
  */
 export const deleteTask = async (
-  client: SimulatedE2EClient,
+  client: Pick<SimulatedE2EClient, 'page'>,
   taskName: string,
 ): Promise<void> => {
   const task = getTaskElement(client, taskName);

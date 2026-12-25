@@ -4,7 +4,7 @@ import {
   WebdavXmlParser,
   type FileMeta,
 } from '../../../src/file-based/webdav/webdav-xml-parser';
-import { RemoteFileNotFoundAPIError } from '../../../src/errors';
+import { RemoteFileNotFoundAPIError, WebPageResponseSPError } from '../../../src/errors';
 
 type CriticalFn = (message: string, meta?: SyncLogMeta) => void;
 
@@ -65,11 +65,29 @@ describe('WebdavXmlParser', () => {
     it('detects <html prefix', () => {
       expect(parser.isHtmlResponse('   <html><body>x</body></html>')).toBe(true);
     });
-    it('detects Nextcloud "There is nothing here" message', () => {
-      expect(parser.isHtmlResponse('Server: There is nothing here, sorry')).toBe(true);
+    it('detects the "There is nothing here" message in a markup body', () => {
+      expect(
+        parser.isHtmlResponse('<div class="body">There is nothing here, sorry</div>'),
+      ).toBe(true);
     });
-    it('returns false for XML content', () => {
-      expect(parser.isHtmlResponse('<?xml version="1.0"?><a/>')).toBe(false);
+    it('does not flag sync file content that contains the sentence', () => {
+      // A task title or note may contain the sentence. Unencrypted,
+      // uncompressed sync files are prefixed JSON and never start with '<'.
+      expect(
+        parser.isHtmlResponse(
+          'pf_2__{"state":{"task":{"title":"There is nothing here, sorry"}}}',
+        ),
+      ).toBe(false);
+      expect(
+        parser.isHtmlResponse('{"title":"Server: There is nothing here, sorry"}'),
+      ).toBe(false);
+    });
+    it.each([
+      '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html><html></html>',
+      '<!-- login --><html></html>',
+      '<script>location = "/login"</script>',
+    ])('detects a page that starts with other markup: %j', (body) => {
+      expect(parser.isHtmlResponse(body)).toBe(true);
     });
   });
 
@@ -81,7 +99,17 @@ describe('WebdavXmlParser', () => {
       ).not.toThrow();
     });
 
-    it('throws RemoteFileNotFoundAPIError for HTML error pages', () => {
+    it.each(['There is nothing here, sorry.', '  There is nothing here, sorry.\n'])(
+      'reads the bare not-found text %j as a missing file',
+      (body) => {
+        const parser = new WebdavXmlParser(NOOP_SYNC_LOGGER);
+        expect(() =>
+          parser.validateResponseContent(body, 'file.txt', 'download'),
+        ).toThrow(RemoteFileNotFoundAPIError);
+      },
+    );
+
+    it('throws WebPageResponseSPError for web pages, never "not found" (#12691)', () => {
       const logger = makeLogger();
       const parser = new WebdavXmlParser(logger);
       expect(() =>
@@ -90,7 +118,7 @@ describe('WebdavXmlParser', () => {
           'file.txt',
           'download',
         ),
-      ).toThrow(RemoteFileNotFoundAPIError);
+      ).toThrow(WebPageResponseSPError);
       expect(logger.critical).toHaveBeenCalled();
       // Privacy invariant: log meta must not echo the response body.
       const [, meta] = logger.critical.mock.calls[0];
@@ -385,11 +413,7 @@ describe('WebdavXmlParser', () => {
       expect(parser.isHtmlResponse('{"foo": "bar"}')).toBe(false);
     });
 
-    it('does not flag plain text starting with "<" but not "<html"', () => {
-      expect(parser.isHtmlResponse('<note>this is content</note>')).toBe(false);
-    });
-
-    it('detects the Nextcloud anti-pattern "There is nothing here, sorry"', () => {
+    it('detects "There is nothing here, sorry" after markup', () => {
       expect(
         parser.isHtmlResponse('<some>not html</some>There is nothing here, sorry'),
       ).toBe(true);

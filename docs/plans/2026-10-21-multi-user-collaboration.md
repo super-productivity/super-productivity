@@ -1,6 +1,6 @@
 # Multi-user collaboration: close the Plainspace seam
 
-Oct 21, 2026 · status: direction agreed; ready to implement · rev. 4: KISS
+Oct 21, 2026 · status: Releases 0-2 and Phase 2 (handoff) implemented on `master` (verified 2026-12-15 against `63f778da81`: Release 0 #11012, Release 1 #11020/#11036/#11039, Release 2 #11031, handoff #11058/#11071, in-app connect #11061, team ownership & context menu #12100/#12108, deleted-Space unlink #12235); Release 3 (share existing tasks) not built; Phase 3 only on evidence · rev. 4: KISS
 pass. The protocol reuses the generic two-way-sync engine as it is; no
 conditional writes, no idempotency column, no capability negotiation, no
 server migration · rev. 3: the scheduled time syncs directly, a plan without

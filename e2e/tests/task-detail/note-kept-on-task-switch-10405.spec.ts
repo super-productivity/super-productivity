@@ -3,6 +3,7 @@ import { expect, test } from '../../fixtures/test.fixture';
 import { cssSelectors } from '../../constants/selectors';
 import { type TaskPage } from '../../pages/task.page';
 import { type WorkViewPage } from '../../pages/work-view.page';
+import { openNotesEditor } from '../../utils/markdown-editor';
 
 const { DETAIL_PANEL, DETAIL_PANEL_BTN } = cssSelectors;
 
@@ -16,11 +17,22 @@ const { DETAIL_PANEL, DETAIL_PANEL_BTN } = cssSelectors;
  */
 
 const EDITED_NOTE = 'edited note of task A';
-// A line of the stock notes template every fresh task shows.
-const TEMPLATE_LINE = 'What do I want?';
 
 const notesEditor = (page: Page): Locator =>
   page.locator(DETAIL_PANEL).locator('inline-markdown').first().locator('.cm-content');
+
+// A task without notes shows the placeholder row, or the unsaved stock
+// template when the editor stays open across the switch; either way task A's
+// text must not appear.
+const expectEmptyNotes = async (page: Page): Promise<void> => {
+  const panel = page.locator(DETAIL_PANEL);
+  await expect(
+    panel
+      .locator('task-detail-item')
+      .filter({ has: page.locator('mat-icon', { hasText: 'chat_bubble_outline' }) }),
+  ).toContainText(/Notes|What do I want\?/);
+  await expect(panel).not.toContainText(EDITED_NOTE);
+};
 
 // TaskPage.openTaskDetail looks the toggle up page-wide, which is ambiguous
 // once a second row is hovered or selected; scope it to the row instead.
@@ -31,10 +43,12 @@ const selectTask = async (page: Page, task: Locator, title: string): Promise<voi
 };
 
 const replaceNote = async (page: Page, text: string): Promise<void> => {
-  const editor = notesEditor(page);
-  await editor.waitFor({ state: 'visible' });
+  // Fresh tasks show a placeholder row; opening it mounts the editor with the
+  // stock notes template, which the select-all below replaces.
+  const editor = (await openNotesEditor(page.locator(DETAIL_PANEL))).locator(
+    '.cm-content',
+  );
   await editor.click();
-  // Fresh tasks hold the stock notes template; replace it.
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(text);
 };
@@ -121,9 +135,9 @@ test.describe('Note edit survives a task switch (#10405)', () => {
     await taskC.locator('task-title').click({ delay: 0 });
     await expect(page.locator(DETAIL_PANEL)).toContainText('Task C 10405');
     // A positive check: `not.toContainText` passes on any transient frame
-    // (e.g. mid panel animation), this one only once task C's note is shown.
-    await expect(notesEditor(page)).toContainText(TEMPLATE_LINE);
-    await expect(notesEditor(page)).not.toContainText(EDITED_NOTE);
+    // (e.g. mid panel animation), this one only once task C's empty note is
+    // shown, which is the placeholder row rather than an editor.
+    await expectEmptyNotes(page);
 
     // Closing the panel commits whatever the editor still holds onto task C.
     await taskC.hover();
@@ -133,8 +147,7 @@ test.describe('Note edit survives a task switch (#10405)', () => {
     await expectEditKeptOnTaskA(page, taskA);
     // ...and task C was not written to behind the panel's back either.
     await selectTask(page, taskC, 'Task C 10405');
-    await expect(notesEditor(page)).toContainText(TEMPLATE_LINE);
-    await expect(notesEditor(page)).not.toContainText(EDITED_NOTE);
+    await expectEmptyNotes(page);
   });
 
   test('keeps the edit when clicking another task’s body', async ({

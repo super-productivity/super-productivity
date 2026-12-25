@@ -10,6 +10,7 @@ import { BasePage } from './base.page';
 import { normalizeDialogMessage, translationRegex } from '../utils/i18n-strings';
 import {
   confirmSyncConflictOverwriteIfShown,
+  fillChangePasswordDialog,
   passSyncSignInDialog,
 } from '../utils/sync-helpers';
 import { cssSelectors } from '../constants/selectors';
@@ -1625,12 +1626,12 @@ export class SuperSyncPage extends BasePage {
     // [(ngModel)] value-accessor is wired, so the typed value never reaches the
     // model (and the first writeValue('') erases the DOM value). The confirm
     // field then stays empty, isPasswordValid is false, and [disabled] never
-    // flips. Re-fill both fields until they stick and the button enables.
+    // flips. Allow both fills their 15s action timeouts plus time for a retry.
     await expect(async () => {
       await passwordInput.fill(password);
       await confirmPasswordInput.fill(password);
       await expect(confirmBtn).toBeEnabled({ timeout: 1000 });
-    }).toPass({ timeout: 10000 });
+    }).toPass({ timeout: 45000 });
     await confirmBtn.click();
 
     await this.page.waitForTimeout(500);
@@ -2703,34 +2704,7 @@ export class SuperSyncPage extends BasePage {
     const changePasswordDialog = this.page.locator('dialog-change-encryption-password');
     await changePasswordDialog.waitFor({ state: 'visible', timeout: 5000 });
 
-    // Fill in the new password
-    const newPasswordInput = changePasswordDialog.locator('input[name="newPassword"]');
-    const confirmPasswordInput = changePasswordDialog.locator(
-      'input[name="confirmPassword"]',
-    );
-
-    // Click the "Change Password" confirm button (mat-flat-button, not the "Disable Encryption" button which is mat-stroked-button)
-    const confirmBtn = changePasswordDialog.locator(
-      'button[mat-flat-button][color="warn"]',
-    );
-    await confirmBtn.waitFor({ state: 'visible', timeout: 5000 });
-
-    // fill() can resolve before the OnPush dialog's [(ngModel)] two-way
-    // binding commits the value, intermittently leaving a field empty — or
-    // committed-but-with-the-form-validity-still-lagging — which leaves the
-    // confirm button disabled even though the fill itself succeeded. Re-fill
-    // both fields until the confirm button is actually enabled, folding the
-    // value-commit and validity waits together so a lagging button re-triggers
-    // a re-fill instead of failing the assertion.
-    await expect(async () => {
-      for (const input of [newPasswordInput, confirmPasswordInput]) {
-        if ((await input.inputValue()) !== newPassword) {
-          await input.fill(newPassword);
-          await input.blur(); // Trigger ngModel update
-        }
-      }
-      await expect(confirmBtn).toBeEnabled({ timeout: 1000 });
-    }).toPass({ timeout: 10000 });
+    const confirmBtn = await fillChangePasswordDialog(changePasswordDialog, newPassword);
 
     // The password-change service performs a clean-slate snapshot upload rather
     // than a regular sync cycle, so the toolbar sync icon is not a reliable
@@ -2797,19 +2771,14 @@ export class SuperSyncPage extends BasePage {
     await this.clickSyncBtn({ button: 'right', noWaitAfter: true });
     await this.providerSelect.waitFor({ state: 'visible', timeout: 10000 });
 
-    // Look for "Enable Syncing" toggle (appears when editing existing config)
-    const enableToggle = this.page.locator('.e2e-isEnabled input[type="checkbox"]');
-    const toggleExists = await enableToggle.isVisible().catch(() => false);
-
-    if (toggleExists) {
-      const isChecked = await enableToggle.isChecked();
-      if (isChecked) {
-        // Click the label to toggle off
-        const toggleLabel = this.page.locator('.e2e-isEnabled label');
-        await toggleLabel.click();
-        await this.page.waitForTimeout(200);
-      }
-    }
+    // The "Enable syncing" checkbox is only offered when editing an enabled
+    // config. It used to be looked up by a class no element has, so this
+    // helper saved without turning sync off; fail instead of skipping it.
+    const enableToggle = this.page
+      .locator('dialog-sync-cfg')
+      .getByRole('checkbox', { name: /enable syncing/i });
+    await enableToggle.setChecked(false);
+    await expect(enableToggle).not.toBeChecked();
 
     // Save configuration
     await expect(this.saveBtn).toBeEnabled({ timeout: 5000 });

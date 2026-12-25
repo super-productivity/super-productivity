@@ -4,7 +4,7 @@ import { T } from '../../../../t.const';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import type { SuperSyncCaptureGrantInfo } from '@sp/sync-providers/super-sync';
 import { of } from 'rxjs';
 import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
@@ -68,12 +68,9 @@ describe('AgentCaptureSettingsComponent', () => {
     snack = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        AgentCaptureSettingsComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
-      ],
+      imports: [AgentCaptureSettingsComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         { provide: AgentCaptureService, useValue: capture },
         { provide: SnackService, useValue: snack },
         { provide: ShareService, useValue: {} },
@@ -212,6 +209,21 @@ describe('AgentCaptureSettingsComponent', () => {
       'claude mcp add --transport http super-productivity https://sync.example/mcp ' +
         '--header "Authorization: Bearer sp_cap_secret"',
     );
+  });
+
+  it('creates a token on Enter, but not on the Enter that confirms an IME candidate', async () => {
+    setup();
+    await render();
+    const createToken = spyOn(component, 'createToken').and.resolveTo();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector(
+      'details.manual-tokens input',
+    );
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+    expect(createToken).not.toHaveBeenCalled();
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(createToken).toHaveBeenCalledTimes(1);
   });
 
   it('says so when the server does not support capture', async () => {

@@ -44,7 +44,7 @@ import {
   logSkippedPluginTranslations,
   readPluginTranslationsFromZip,
 } from './util/read-plugin-translations-from-zip.util';
-import { BUNDLED_PLUGIN_IDS, BUNDLED_PLUGIN_PATHS } from './bundled-plugins.const';
+import { BUNDLED_PLUGIN_IDS, DISCOVERED_PLUGIN_PATHS } from './bundled-plugins.const';
 
 /**
  * Thrown by `_fireOnReady` when the user explicitly DENIES a nodeExecution consent
@@ -133,13 +133,8 @@ export class PluginService implements OnDestroy {
   }
 
   private async _discoverBuiltInPlugins(): Promise<void> {
-    const pluginPaths = [
-      ...BUNDLED_PLUGIN_PATHS,
-      'assets/bundled-plugins/ai-productivity-prompts', // discover-only
-    ];
-
     // Only load manifests for discovery
-    for (const path of pluginPaths) {
+    for (const path of DISCOVERED_PLUGIN_PATHS) {
       try {
         const manifestUrl = `${path}/manifest.json`;
         const manifest = await this._http.get<PluginManifest>(manifestUrl).toPromise();
@@ -205,21 +200,21 @@ export class PluginService implements OnDestroy {
           this._pluginPaths.set(manifest.id, path);
 
           // Load icon if available
+          const iconUrl = `${path}/${manifest.icon || 'icon.svg'}`;
           try {
-            const iconUrl = `${path}/${manifest.icon || 'icon.svg'}`;
             const icon = await this._http
               .get(iconUrl, { responseType: 'text' })
               .toPromise();
             if (icon) {
               state.icon = icon;
               this._pluginIcons.set(manifest.id, icon);
+              // Also register it as `plugin-<id>-icon`, as both uploaded paths do.
+              this._registerPluginIcon(manifest.id, icon);
               this._updatePluginIcons();
             }
           } catch (e) {
             // Icon is optional - silently ignore 404s and other errors
-            PluginLog.debug(
-              `Icon not found for plugin ${manifest.id}: ${path}/${manifest.icon || 'icon.svg'}`,
-            );
+            PluginLog.debug(`Icon not found for plugin ${manifest.id}: ${iconUrl}`);
           }
         }
       } catch (error) {

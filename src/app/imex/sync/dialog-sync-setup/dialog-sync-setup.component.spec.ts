@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { SyncLog } from '../../../core/log';
 import { T } from '../../../t.const';
 import {
@@ -38,6 +38,19 @@ describe('DialogSyncSetupComponent', () => {
   let isCancelled: () => boolean;
 
   const text = (): string => fixture.nativeElement.textContent;
+  const expectStartWarning = (
+    stage: string,
+    status: number | null,
+    reason?: string,
+  ): void => {
+    expect(SyncLog.warn).toHaveBeenCalledOnceWith(
+      `SuperSync sign-in failed during ${stage}`,
+      {
+        status,
+        reason,
+      },
+    );
+  };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -70,12 +83,9 @@ describe('DialogSyncSetupComponent', () => {
     spyOn(SyncLog, 'warn');
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogSyncSetupComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogSyncSetupComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: SuperSyncConnectService, useValue: connect },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: matDialog },
@@ -185,16 +195,70 @@ describe('DialogSyncSetupComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(true);
   });
 
-  it('stays on the first step with an error when the server is unreachable', async () => {
-    connect.start.and.rejectWith(new TypeError('Failed to fetch'));
+  it('logs why Chromium rejected the request without copying its URL', async () => {
+    component.editServer();
+    component.serverInput = 'https://user:pass@sync.example/private?token=secret';
+    connect.start.and.callFake(async (baseUrl) => {
+      // Constructing a Request with credentials throws before anything is sent.
+      new Request(baseUrl);
+      throw new Error('Expected a credential-bearing URL to be rejected');
+    });
     await component.signIn();
     expect(component.step()).toBe('choose');
     expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED);
     expect(connect.waitForApproval).not.toHaveBeenCalled();
-    expect(SyncLog.warn).toHaveBeenCalledWith(jasmine.any(String), {
-      name: 'TypeError',
-      message: 'Failed to fetch',
-    });
+    expectStartWarning('request', null, 'URL contains credentials');
+  });
+
+  it('keeps the native diagnostic code without logging its message', async () => {
+    connect.start.and.rejectWith(
+      Object.assign(new Error('Unable to resolve host "private.example"'), {
+        code: 'UnknownHostException',
+      }),
+    );
+    await component.signIn();
+    expectStartWarning('request', null, 'UnknownHostException');
+  });
+
+  it('identifies a certificate setup failure without exporting arbitrary error details', async () => {
+    certTrust.setPendingConfig.and.rejectWith(
+      Object.assign(new Error('private certificate path'), {
+        code: 'private-code',
+        name: 'private-name',
+      }),
+    );
+    await component.signIn();
+    certTrust.setPendingConfig.and.resolveTo();
+    expect(connect.start).not.toHaveBeenCalled();
+    expectStartWarning('certificate setup', null);
+  });
+
+  // #12218: a server whose certificate isn't issued yet fails the TLS handshake
+  ['SSLHandshakeException', 'SSLPeerUnverifiedException', 'SSLProtocolException'].forEach(
+    (code) => {
+      it(`names the secure connection as the problem for Android's ${code}`, async () => {
+        connect.start.and.rejectWith(
+          Object.assign(new Error('handshake failed for private.example'), { code }),
+        );
+        await component.signIn();
+        expect(component.step()).toBe('choose');
+        expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED_TLS);
+      });
+    },
+  );
+
+  it('keeps "couldn\'t reach" when the server refuses the connection', async () => {
+    connect.start.and.rejectWith(
+      Object.assign(new Error('failed to connect'), { code: 'ConnectException' }),
+    );
+    await component.signIn();
+    expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED);
+  });
+
+  it('keeps the generic fetch diagnostic a browser can report', async () => {
+    connect.start.and.rejectWith(new TypeError('Failed to fetch'));
+    await component.signIn();
+    expectStartWarning('request', null, 'Failed to fetch');
   });
 
   it('says the server answered, with the HTTP status, when it refuses the request', async () => {
@@ -210,10 +274,7 @@ describe('DialogSyncSetupComponent', () => {
     expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED_HTTP);
     expect(text()).toContain('sync.example.com answered HTTP 403');
     expect(connect.waitForApproval).not.toHaveBeenCalled();
-    expect(SyncLog.warn).toHaveBeenCalledWith(jasmine.any(String), {
-      name: 'ConnectHttpError',
-      message: 'Sign-in request failed: HTTP 403',
-    });
+    expectStartWarning('request', 403);
   });
 
   it('signs in to a changed server, and refuses an invalid address', async () => {

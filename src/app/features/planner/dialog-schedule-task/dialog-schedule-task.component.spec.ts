@@ -8,7 +8,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SnackParams } from '../../../core/snack/snack.model';
 import { T } from 'src/app/t.const';
@@ -30,7 +34,10 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
 import { DateService } from '../../../core/date/date.service';
-import { selectAllTasksWithDueTimeSorted } from '../../tasks/store/task.selectors';
+import {
+  selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
+} from '../../tasks/store/task.selectors';
 import { ScheduleConfig } from '../../config/global-config.model';
 import { selectTaskRepeatCfgByIdAllowUndefined } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
 
@@ -112,9 +119,9 @@ describe('DialogScheduleTaskComponent', () => {
         MatInputModule,
         MatDatepickerModule,
         MatNativeDateModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore<Partial<RootState>>({
           initialState: {
             [CONFIG_FEATURE_NAME]: {
@@ -128,6 +135,7 @@ describe('DialogScheduleTaskComponent', () => {
           },
           selectors: [
             { selector: selectAllTasksWithDueTimeSorted, value: [] },
+            { selector: selectCurrentTaskId, value: null },
             { selector: selectTimelineConfig, value: null },
           ],
         }),
@@ -173,6 +181,28 @@ describe('DialogScheduleTaskComponent', () => {
     component.selectedDate = testDate;
     await component.submit();
     expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
+  });
+
+  it('lets past days be picked (#12434)', () => {
+    const past = new Date();
+    past.setMonth(past.getMonth() - 1, 1);
+    component.selectedDate = past;
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('.mat-calendar-body-cell').length).toBeGreaterThan(27);
+    expect(el.querySelectorAll('.mat-calendar-body-disabled').length).toBe(0);
+  });
+
+  it('keeps a minimum day set by the caller (#12434)', () => {
+    const minDate = new Date(2026, 10, 28);
+    TestBed.inject(MAT_DIALOG_DATA).minDate = minDate;
+    try {
+      const fresh = TestBed.createComponent(DialogScheduleTaskComponent);
+      expect(fresh.componentInstance.minDate).toBe(minDate);
+    } finally {
+      delete TestBed.inject(MAT_DIALOG_DATA).minDate;
+    }
   });
 
   it('should reflow three intact action buttons without horizontal overflow', () => {
@@ -221,6 +251,29 @@ describe('DialogScheduleTaskComponent', () => {
   });
 
   describe('schedule hints', () => {
+    it('uses the booked end for the running task and remaining time when it stops', () => {
+      const day = new Date(2026, 3, 15);
+      spyOn(Date, 'now').and.returnValue(new Date(2026, 3, 15, 16, 40).getTime());
+      component.selectedDate = day;
+      component.selectedTime = '16:30';
+      component.task = {
+        ...(component.task as TaskCopy),
+        id: 'task123',
+        timeEstimate: h(1),
+        timeSpent: h(0.75),
+      };
+      store.overrideSelector(selectCurrentTaskId, 'task123');
+      store.overrideSelector(selectTimelineConfig, workHoursConfig());
+      store.refreshState();
+
+      expect(component.scheduleWarnings().isOutsideWorkHours).toBe(true);
+
+      store.overrideSelector(selectCurrentTaskId, null);
+      store.refreshState();
+
+      expect(component.scheduleWarnings().isOutsideWorkHours).toBe(false);
+    });
+
     it('should show an inline info hint when the selected time overlaps another task', () => {
       const selectedDate = new Date(2026, 3, 15);
       component.selectedDate = selectedDate;
@@ -557,17 +610,6 @@ describe('DialogScheduleTaskComponent', () => {
 
       const picked = dialogRefSpy.close.calls.mostRecent().args[0] as { date: Date };
       expect(getDbDateStr(picked.date)).toBe('2026-11-28');
-    });
-
-    it('lets the logical day be picked after midnight', () => {
-      jasmine.clock().install();
-      try {
-        jasmine.clock().mockDate(new Date(2026, 10, 29, 1, 0));
-        const fresh = TestBed.createComponent(DialogScheduleTaskComponent);
-        expect(getDbDateStr(fresh.componentInstance.minDate as Date)).toBe('2026-11-28');
-      } finally {
-        jasmine.clock().uninstall();
-      }
     });
 
     it('shows the day the task belongs to and keeps it when saved unchanged', async () => {

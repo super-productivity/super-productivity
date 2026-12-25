@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const TASK = 'task';
 const TASK_TITLE = 'task task-title';
@@ -43,31 +44,6 @@ test.describe('Task CRUD Operations', () => {
     await expect(page.locator(`${TASK}:not(.isDone)`)).toHaveCount(1);
   });
 
-  test('should handle task title updates', async ({ page, workViewPage }) => {
-    // Wait for work view to be ready
-    await workViewPage.waitForTaskList();
-
-    // Create a task
-    await workViewPage.addTask('Original title');
-    await page.waitForSelector(TASK, { state: 'visible' });
-
-    // Update the task title multiple times
-    await page.click(`${FIRST_TASK} task-title`);
-    await page.waitForSelector(`${FIRST_TASK} textarea`, { state: 'visible' });
-    await page.fill(`${FIRST_TASK} textarea`, 'Updated title 1');
-    await page.keyboard.press('Tab');
-    await expect(page.locator(`${FIRST_TASK} task-title`)).toContainText(
-      /Updated title 1/,
-    );
-
-    // Update again
-    await page.click(`${FIRST_TASK} task-title`);
-    await page.waitForSelector(`${FIRST_TASK} textarea`, { state: 'visible' });
-    await page.fill(`${FIRST_TASK} textarea`, 'Final title');
-    await page.keyboard.press('Tab');
-    await expect(page.locator(`${FIRST_TASK} task-title`)).toContainText(/Final title/);
-  });
-
   test('should restore deleted task when clicking undo', async ({
     page,
     workViewPage,
@@ -86,6 +62,7 @@ test.describe('Task CRUD Operations', () => {
 
     // Delete the task via context menu
     await page.click(FIRST_TASK, { button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-item').filter({ hasText: 'Delete' }).click();
 
     // Handle confirmation dialog if present

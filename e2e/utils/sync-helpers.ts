@@ -4,6 +4,7 @@ import {
   type Locator,
   type Page,
   type APIRequestContext,
+  type APIResponse,
 } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { waitForAppReady } from './waits';
@@ -101,8 +102,9 @@ export const createSyncFolder = async (
 ): Promise<void> => {
   const mkcolUrl = `${baseUrl}${folderName}`;
   console.log(`Creating WebDAV folder: ${mkcolUrl}`);
+  let response: APIResponse;
   try {
-    const response = await request.fetch(mkcolUrl, {
+    response = await request.fetch(mkcolUrl, {
       method: 'MKCOL',
       headers: {
         Authorization:
@@ -112,15 +114,15 @@ export const createSyncFolder = async (
           ).toString('base64'),
       },
     });
-    if (!response.ok() && response.status() !== 405) {
-      throw new Error(
-        `Failed to create WebDAV folder "${folderName}": ${response.status()} ${response.statusText()}`,
-      );
-    }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     throw new Error(
       `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
+    );
+  }
+  if (!response.ok() && response.status() !== 405) {
+    throw new Error(
+      `Failed to create WebDAV folder "${folderName}": ${response.status()} ${response.statusText()}`,
     );
   }
 };
@@ -388,6 +390,31 @@ export const passSyncSignInDialog = async (page: Page): Promise<void> => {
     await signIn.locator('.e2e-other-sync-options').click();
   }
   await settings.waitFor({ state: 'visible', timeout: 10000 });
+};
+
+/**
+ * Fills both fields of the open change-password dialog and returns its enabled
+ * confirm button.
+ *
+ * The dialog moves focus to its first field when it finishes opening, so a
+ * concurrent fill() of the second field can type into the first one. fill() can
+ * also resolve before ngModel commits the value. Both leave the confirm button
+ * disabled, so refill both fields until it is enabled.
+ */
+export const fillChangePasswordDialog = async (
+  dialog: Locator,
+  password: string,
+): Promise<Locator> => {
+  const confirmBtn = dialog.locator('button[mat-flat-button][color="warn"]');
+  await expect(async () => {
+    for (const name of ['newPassword', 'confirmPassword']) {
+      const input = dialog.locator(`input[name="${name}"]`);
+      await input.fill(password);
+      await input.blur(); // Trigger ngModel update
+    }
+    await expect(confirmBtn).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  return confirmBtn;
 };
 
 /**

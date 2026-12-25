@@ -10,6 +10,7 @@ import {
   waitForTask,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
+import { restoreFromArchive } from '../../utils/history-helpers';
 
 /**
  * Pins what SuperSyncPage.syncAndWait() does at the fail-closed multi-entity stop
@@ -51,18 +52,6 @@ const archiveTasks = async (
   }
   await archiveDoneTasks(client);
   await expect(client.page.locator('task')).toHaveCount(0);
-};
-
-const restoreFromArchive = async (page: Page, title: string): Promise<void> => {
-  await page.goto('/#/tag/TODAY/history');
-  await page.locator('history .week-row .day-toggle').first().click();
-  // The expanding ancestors can still clip the restore button even when its own
-  // bounding box is stable enough for Playwright to click.
-  await expect(page.locator('history .ng-animating')).toHaveCount(0);
-  const row = page.locator('.task-summary-table tr', { hasText: title });
-  await row.getByRole('button', { name: 'Restore task from archive' }).click();
-  await page.getByRole('button', { name: 'Do it!' }).click();
-  await expect(page.locator('task', { hasText: title })).toBeVisible();
 };
 
 /**

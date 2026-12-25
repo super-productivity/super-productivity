@@ -4,6 +4,8 @@ import { clearSessionKeyCache } from '@sp/sync-core';
 import { SyncLog } from '../../core/log';
 import { SnapshotUploadService } from './snapshot-upload.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { SyncBeforeReplacingRemoteService } from './sync-before-replacing-remote.service';
+import { SyncWrapperService } from './sync-wrapper.service';
 
 const LOG_PREFIX = 'SuperSyncEncryptionToggleService';
 
@@ -32,12 +34,15 @@ const _friendlyErrorMessage = (error: unknown): string => {
 export class SuperSyncEncryptionToggleService {
   private _snapshotUploadService = inject(SnapshotUploadService);
   private _providerManager = inject(SyncProviderManager);
+  private _syncWrapper = inject(SyncWrapperService);
+  private _syncBeforeReplacingRemote = inject(SyncBeforeReplacingRemoteService);
 
   /**
    * Enables encryption:
-   * 1. Guard against duplicate calls
-   * 2. Delegate to deleteAndReuploadWithNewEncryption (encrypt, delete, config, upload)
-   * 3. Clear cache on success, revert config on failure
+   * 1. Sync, which fails if another device has already encrypted the account
+   * 2. Guard against duplicate calls, and against another password in use already
+   * 3. Delegate to deleteAndReuploadWithNewEncryption (encrypt, delete, config, upload)
+   * 4. Clear cache on success, revert config on failure
    */
   async enableEncryption(encryptKey: string): Promise<void> {
     SyncLog.normal(`${LOG_PREFIX}: Starting encryption enable...`);
@@ -46,6 +51,11 @@ export class SuperSyncEncryptionToggleService {
       throw new Error('Encryption key is required');
     }
 
+    await this._syncBeforeReplacingRemote.syncOrThrow();
+    await this._syncWrapper.runWithSyncBlocked(() => this._replaceServerData(encryptKey));
+  }
+
+  private async _replaceServerData(encryptKey: string): Promise<void> {
     // Capture existing config BEFORE destructive call so we can revert on failure.
     // Also serves as guard against duplicate enable calls.
     const existingCfg = (await this._providerManager
@@ -53,6 +63,12 @@ export class SuperSyncEncryptionToggleService {
       ?.privateCfg.load()) as SuperSyncPrivateCfg | undefined;
 
     if (existingCfg?.isEncryptionEnabled && existingCfg?.encryptKey) {
+      // E.g. the settings stayed open while the user entered the account's password.
+      if (existingCfg.encryptKey !== encryptKey) {
+        throw new Error(
+          'Encryption is already on, with a different password. Nothing was changed.',
+        );
+      }
       SyncLog.normal(
         `${LOG_PREFIX}: Encryption is already enabled, skipping duplicate enableEncryption call`,
       );

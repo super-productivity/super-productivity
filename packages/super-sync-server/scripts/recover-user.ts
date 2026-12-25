@@ -19,6 +19,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { prisma, disconnectDb } from '../src/db';
+import { parseUserIdArg } from '../src/util/operator-scripts';
 import { replayOpsToState, type ReplayOperationRow } from '../src/sync/op-replay';
 
 // sync-core lives in a sibling package. Loaded via require() so the server's
@@ -44,14 +45,14 @@ const USAGE = `
 recover-user — reconstruct a SuperSync user's state from the operation log
 
   Inspect (find the cutoff sequence, no key needed):
-    npm run recover-user -- --user <email|id> --inspect
+    npm run recover-user -- --user <email|name|id> --inspect
 
   Recover (replay up to the cutoff, write an importable JSON file):
     RECOVER_ENCRYPT_KEY='<passphrase>' \\
-      npm run recover-user -- --user <email|id> --target-seq <N> --out ./recovered.json
+      npm run recover-user -- --user <email|name|id> --target-seq <N> --out ./recovered.json
 
   Options:
-    --user <email|id>   Target user (required).
+    --user <email|name|id>   Target user (required).
     --inspect           List full-state ops + sequence range, then exit.
     --target-seq <N>    Replay operations up to and including this server seq.
     --out <path>        Where to write the recovered AppDataComplete JSON.
@@ -108,8 +109,8 @@ const readKey = (keyFile?: string): string | undefined => {
 };
 
 const resolveUserId = async (userArg: string): Promise<number> => {
-  const asId = Number(userArg);
-  if (Number.isInteger(asId) && asId > 0) {
+  const asId = parseUserIdArg(userArg);
+  if (asId !== null) {
     const byId = await prisma.user.findUnique({
       where: { id: asId },
       select: { id: true },
@@ -121,7 +122,7 @@ const resolveUserId = async (userArg: string): Promise<number> => {
     select: { id: true },
   });
   if (byEmail) return byEmail.id;
-  throw new Error(`No user found for "${userArg}" (tried both id and email).`);
+  throw new Error(`No user found for "${userArg}" (tried id, email and name).`);
 };
 
 const inspect = async (userId: number): Promise<void> => {
@@ -323,7 +324,7 @@ const recover = async (
 const main = async (): Promise<void> => {
   const args = parseArgs(process.argv.slice(2));
   if (!args.user) {
-    console.error('Missing --user <email|id>.');
+    console.error('Missing --user <email|name|id>.');
     console.error(USAGE);
     process.exitCode = 1;
     return;

@@ -52,11 +52,49 @@ test.describe('Add-task-bar search', () => {
 
     await expect(taskPage.getTaskByText('Sample Task Charlie')).toBeVisible();
 
+    // The click closed the bar: the search text must not start the next task.
+    const bar = page.locator('add-task-bar.global');
+    await expect(bar).toBeHidden();
+    await page.locator('.tour-addBtn').click();
+    await expect(bar.locator('.main-input')).toHaveValue('');
+
     // moved, not copied: the task is gone from its source project
     await page.keyboard.press('Escape');
     await page.goto('/#/project/INBOX_PROJECT/tasks');
     await workViewPage.waitForTaskList();
     await expect(taskPage.getTaskByText('Sample Task Charlie')).toHaveCount(0);
+  });
+
+  // The picked result went to the short syntax reader, which stopped working then
+  test('a result picked with Enter leaves the bar open and reading short syntax', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await page.goto('/#/project/INBOX_PROJECT/tasks');
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Sample Task Charlie');
+    await page.goto('/#/tag/TODAY/tasks');
+    await workViewPage.waitForTaskList();
+
+    await openSearch(page);
+    await page.keyboard.type('charlie');
+    const options = page.locator('.add-task-bar-panel mat-option');
+    await expect(options.filter({ hasText: 'Charlie' })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(options).toHaveCount(0);
+    // The search is 300ms behind the text and would offer the result once more
+    await page.waitForTimeout(500);
+
+    await page.locator('add-task-bar.global .search-toggle-btn').click();
+    await page.keyboard.type(`${testPrefix} Buy milk p1`);
+    await page.keyboard.press('Enter');
+
+    await expect(
+      taskPage.getTaskByText(`${testPrefix} Buy milk`).locator('task-priority-indicator'),
+    ).toHaveAttribute('data-priority', '3');
   });
 
   test('shows a "no matches" row when nothing is found', async ({

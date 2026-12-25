@@ -41,6 +41,42 @@ const TABS: SettingsSearchTab[] = [
   },
 ];
 
+const APP_FEATURES_TABS: SettingsSearchTab[] = [
+  {
+    labelKey: 'PS.TABS.General',
+    sections: [
+      {
+        title: 'GCF.APP_FEATURES.App Features',
+        key: 'appFeatures',
+        items: [
+          {
+            key: 'isIssuesPanelEnabled',
+            templateOptions: {
+              label: 'GCF.APP_FEATURES.Issues panel',
+              description: 'GCF.APP_FEATURES.A side panel to search issues',
+            },
+          },
+          {
+            key: 'isBoardsEnabled',
+            templateOptions: {
+              label: 'GCF.APP_FEATURES.Views',
+              description: 'GCF.APP_FEATURES.Saved views, like a Kanban board',
+            },
+          },
+          {
+            key: 'isSearchEnabled',
+            props: {
+              label: 'GCF.APP_FEATURES.Search',
+              description: 'GCF.APP_FEATURES.Find any task',
+            },
+          },
+          { props: { description: 'GCF.APP_FEATURES.Unnamed note' } },
+        ],
+      },
+    ],
+  },
+];
+
 describe('searchSettings', () => {
   it('should return nothing for an empty query', () => {
     expect(searchSettings(TABS, '   ', translate)).toEqual([]);
@@ -70,6 +106,21 @@ describe('searchSettings', () => {
   it('should match a label declared via the modern `props` API', () => {
     const [hit] = searchSettings(TABS, 'only when tracking', translate);
     expect(hit.matchedLabelKey).toBe('GCF.IDLE.Only when tracking');
+  });
+
+  it('should find a switch by what its description says and name the switch', () => {
+    const [hit] = searchSettings(APP_FEATURES_TABS, 'kanban', translate);
+    expect(hit.sectionKey).toBe('appFeatures');
+    expect(hit.matchedLabelKey).toBe('GCF.APP_FEATURES.Views');
+  });
+
+  it('should prefer a field with a matching name over one that only describes it', () => {
+    const [hit] = searchSettings(APP_FEATURES_TABS, 'search', translate);
+    expect(hit.matchedLabelKey).toBe('GCF.APP_FEATURES.Search');
+  });
+
+  it('should skip a description without a label, which could not be named', () => {
+    expect(searchSettings(APP_FEATURES_TABS, 'unnamed', translate)).toEqual([]);
   });
 
   it('should match a label nested inside a fieldGroup', () => {

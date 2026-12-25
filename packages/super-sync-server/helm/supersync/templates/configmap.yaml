@@ -63,6 +63,9 @@ data:
   {{- if .Values.supersync.allowedEmails }}
   ALLOWED_EMAILS: {{ .Values.supersync.allowedEmails | quote }}
   {{- end }}
+  {{- if .Values.supersync.undeliverableEmailDomains }}
+  UNDELIVERABLE_EMAIL_DOMAINS: {{ .Values.supersync.undeliverableEmailDomains | quote }}
+  {{- end }}
   {{- if .Values.supersync.defaultStorageQuotaBytes }}
   SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES: {{ .Values.supersync.defaultStorageQuotaBytes | int | quote }}
   {{- end }}

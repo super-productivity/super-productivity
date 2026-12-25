@@ -134,19 +134,34 @@ const drag = async (page: Page): Promise<void> => {
   const tabs = page.locator('issue-panel .tab-header-item.cdk-drag');
   // The tabs keep sliding in after they render, and CDK sorts against the rects
   // it caches when the drag starts. A stale target lands one slot too far, so
-  // measure only once two reads a poll interval apart agree.
+  // measure only once two reads a poll interval apart agree. Agreeing reads are
+  // not enough on their own: the panel's slide-ins can stall on a frame, and at
+  // their first frame the tabs sit still past the window's right edge (run
+  // 47313872582 pressed at x=1947 of 1920). So no animation may still be moving
+  // the tabs, and every tab must be on screen.
   let boxes: { x: number; y: number; width: number; height: number }[] = [];
   let previous = '';
   await expect
     .poll(async () => {
-      boxes = await tabs.evaluateAll((els) =>
-        els.map((el) => {
+      const read = await tabs.evaluateAll((els) => ({
+        isSliding: document.getAnimations().some((a) => {
+          const target = (a.effect as KeyframeEffect | null)?.target;
+          return (
+            a.playState === 'running' && !!target && els.some((el) => target.contains(el))
+          );
+        }),
+        viewportWidth: window.innerWidth,
+        boxes: els.map((el) => {
           const { x, y, width, height } = el.getBoundingClientRect();
           return { x, y, width, height };
         }),
-      );
+      }));
+      boxes = read.boxes;
       const current = JSON.stringify(boxes);
-      const settled = current === previous;
+      const settled =
+        current === previous &&
+        !read.isSliding &&
+        boxes.every((b) => b.x >= 0 && b.x + b.width <= read.viewportWidth);
       previous = current;
       return settled;
     })
@@ -294,6 +309,21 @@ const seedProviders = async (
       },
     });
   }
+  if (providerKey !== 'ALL_JIRA') {
+    // The E2E build ships the GitLab plugin. Without metadata, plugin discovery
+    // auto-enables it after a reload and adds an unsynced op the pending-op checks
+    // race, so record it as enabled up front, as setPluginEnabled() does.
+    await dispatch(page, {
+      type: '[Plugin] Upsert Metadata',
+      pluginMetadata: { id: 'gitlab-issue-provider', isEnabled: true },
+      meta: {
+        isPersistent: true,
+        entityType: 'PLUGIN_METADATA',
+        entityId: 'gitlab-issue-provider',
+        opType: 'UPD',
+      },
+    });
+  }
 };
 const configWitness = async (page: Page, side: 'A' | 'B'): Promise<void> => {
   const sectionKey = side === 'A' ? 'misc' : 'evaluation';
@@ -365,8 +395,7 @@ for (const scenario of scenarios) {
       const ids = ['provider-a', 'provider-b', 'provider-witness'].map(
         (id) => `${id}-${testRunId}`,
       );
-      // The edited/pinned provider (index 0) must be built-in: GitLab is a bundled
-      // plugin now, and the E2E build (plugin-dev build-all.js) does not ship it.
+      // The edited/pinned provider (index 0) is a built-in Jira provider.
       await seedProviders(a.page, ids, 'JIRA');
       await a.workView.addTask('baseline witness');
       if (scenario.compact) await a.workView.addTask('Compaction activity');

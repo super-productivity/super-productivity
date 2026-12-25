@@ -1,4 +1,6 @@
 import {
+  _cleanHtml,
+  getGithubBugReportUrl,
   getGithubErrorUrl,
   getSimpleMeta,
   logAdvancedStacktrace,
@@ -19,14 +21,66 @@ describe('global-error-handler.util', () => {
       expect(url).toContain('%F0%9F%92%A5'); // 💥 emoji URL-encoded
     });
 
-    it('should include stacktrace in body when provided', () => {
+    it('should include stacktrace in console-output form field when provided', () => {
       const url = getGithubErrorUrl('Error', 'at function1\nat function2');
-      expect(url).toContain('function1');
+      const params = new URL(url).searchParams;
+      const consoleOutput = params.get('console-output')!;
+      expect(consoleOutput).toContain('URL:');
+      expect(consoleOutput).toContain('META:');
+      expect(consoleOutput).toContain('at function1\nat function2');
+      expect(consoleOutput).not.toMatch(/###|<!--|```/);
+      expect(params.get('environment-version')).toContain('SP');
+      expect(params.has('body')).toBe(false);
     });
 
-    it('should use bug report template', () => {
+    it('should include the version in the bug report form field', () => {
+      const params = new URL(getGithubBugReportUrl()).searchParams;
+
+      expect(params.get('template')).toBe('bug_report.yml');
+      expect(params.get('environment-version')).toContain('SP');
+    });
+
+    it('should include additional error logs in plain text', () => {
+      const url = getGithubErrorUrl(
+        'Error',
+        undefined,
+        { additionalLog: 'additional diagnostic text' },
+        true,
+      );
+      const consoleOutput = new URL(url).searchParams.get('console-output')!;
+
+      expect(consoleOutput).toContain('additional diagnostic text');
+      expect(consoleOutput).not.toMatch(/###|<!--|```/);
+    });
+
+    it('should use internal error report template', () => {
       const url = getGithubErrorUrl('Error');
-      expect(url).toContain('template=in_app_bug_report.md');
+      expect(url).toContain('template=internal_error_report.yml');
+    });
+  });
+
+  // Error text can carry server-supplied content (HttpNotOkAPIError.detail), and
+  // the CSP allows inline handlers, so stripping tags must never run the markup.
+  describe('_cleanHtml', () => {
+    const FLAG = '__spCleanHtmlHandlerRan';
+    const win = window as unknown as Record<string, unknown>;
+
+    afterEach(() => {
+      delete win[FLAG];
+    });
+
+    it('should return the text content without tags', () => {
+      expect(_cleanHtml('HTTP 500 - <b>Server</b> error')).toBe(
+        'HTTP 500 - Server error',
+      );
+    });
+
+    it('should not run event handlers contained in the error text', async () => {
+      _cleanHtml(`Boom <img src="data:," onerror="window.${FLAG} = true">`);
+      // An image error event would fire asynchronously; give it time to run.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(win[FLAG]).toBeUndefined();
     });
   });
 

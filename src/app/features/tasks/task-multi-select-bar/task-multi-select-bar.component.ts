@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -43,6 +44,7 @@ import { getCommonProjectId } from '../task-bulk-action.util';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { isTouchActive } from '../../../util/input-intent';
 import { MenuTouchFixDirective } from '../task-context-menu/menu-touch-fix.directive';
+import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
 
 const EMPTY_KB = {} as KeyboardConfig;
 
@@ -58,6 +60,7 @@ const EMPTY_KB = {} as KeyboardConfig;
   styleUrl: './task-multi-select-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProjectTitlePipe,
     MatMenu,
     MatMenuContent,
     MatMenuItem,
@@ -158,6 +161,12 @@ export class TaskMultiSelectBarComponent {
       .subscribe(() => this.multiSelect.clear());
 
     effect(() => {
+      if (!this.multiSelect.isSelecting()) {
+        untracked(() => this._onSelectionEnded());
+      }
+    });
+
+    effect(() => {
       const request = this.multiSelect.menuOpenRequest();
       if (!request) {
         return;
@@ -191,6 +200,32 @@ export class TaskMultiSelectBarComponent {
   }
 
   /**
+   * The selection can end while the bulk menu is open, e.g. when a tag toggle
+   * removes every selected task from the current tag's view. The bar and its
+   * `actionsTrigger` are then removed, and Material disposes that trigger's menu
+   * without emitting `closed`: a submenu it opened stays on screen (#11943) and
+   * `onMenuClosed()` never runs. Do its work here. A menu opened at a row
+   * (`positionedTrigger`) stays open and closes on its own.
+   */
+  private _onSelectionEnded(): void {
+    if (this.positionedTrigger()?.menuOpen) {
+      return;
+    }
+    for (const trigger of [
+      this._estimateTrigger(),
+      this._tagTrigger(),
+      this._projectTrigger(),
+    ]) {
+      trigger?.closeMenu();
+    }
+    if (this._taskFocusService.closeActiveTaskContextMenu() === this._closeBulkMenu) {
+      this._taskFocusService.closeActiveTaskContextMenu.set(null);
+      this._taskFocusService.isTaskContextMenuOpen.set(false);
+    }
+    this.bulk.onSelectionEnded();
+  }
+
+  /**
    * Register the open bulk menu the way the task context menu does, so the
    * Android back button closes the menu first instead of clearing the
    * selection underneath it.
@@ -205,6 +240,7 @@ export class TaskMultiSelectBarComponent {
       this._taskFocusService.closeActiveTaskContextMenu.set(null);
       this._taskFocusService.isTaskContextMenuOpen.set(false);
     }
+    this.bulk.onBulkMenuClosed();
     // Return keyboard focus to the anchor row so shortcuts keep working.
     const anchorId = this.multiSelect.anchorId();
     // A menu item may have opened a dialog; leave focus inside it.

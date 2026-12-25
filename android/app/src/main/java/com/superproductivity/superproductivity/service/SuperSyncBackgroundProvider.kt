@@ -127,11 +127,13 @@ class SuperSyncBackgroundProvider(
         repeatState: RepeatCfgSyncState,
     ): ReminderChangeResult? {
         val url = "${baseUrl.trimEnd('/')}/api/sync/ops?sinceSeq=$lastSeq&limit=$limit"
+        // No Accept-Encoding here: OkHttp asks for gzip and decompresses the
+        // response only when it adds that header itself. Set by hand, a
+        // compressed body reached the JSON parser as raw gzip bytes (#12141).
         val request = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $accessToken")
             .header("Accept", "application/json")
-            .header("Accept-Encoding", "gzip")
             .get()
             .build()
 
@@ -169,9 +171,9 @@ class SuperSyncBackgroundProvider(
         } else {
             json.optLong("latestSeq", 0L)
         }
-        val now = System.currentTimeMillis()
-
-        // Keyed by (taskId, isDeadline) so later ops naturally overwrite earlier ones
+        // Keyed by (taskId, isDeadline) so later ops naturally overwrite earlier ones.
+        // Past times count too: a reminder re-set to the time its alarm fires at
+        // must still supersede an earlier cancel (the worker arms future ones only).
         val reminderMap = mutableMapOf<Pair<String, Boolean>, ReminderToSchedule>()
         // Tasks whose alarms are all cancelled, and single alarms cancelled,
         // before the collected reminders are scheduled. Ops are in server sequence
@@ -195,7 +197,7 @@ class SuperSyncBackgroundProvider(
             }
 
             val tempMap = mutableMapOf<Pair<String, Boolean>, ReminderToSchedule>()
-            extractRemindersToSchedule(op, payload, tempMap, now)
+            extractRemindersToSchedule(op, payload, tempMap)
             val cancels = OpCancels()
             extractCancels(op, payload, cancels)
             // Needed but undecryptable (no key for its salt yet): the alarm
@@ -404,16 +406,18 @@ class SuperSyncBackgroundProvider(
                 if (id.isEmpty()) return emptyList()
                 // Copy so merging schedulingInfo never mutates the parsed payload
                 val changes = JSONObject(actionPayload.optJSONObject("taskChanges")?.toString() ?: "{}")
-                // Mirrors short-syntax-shared.reducer.ts: schedulingInfo.remindAt is
-                // applied only together with dueWithTime and only as a value
-                // (`remindAt ?? undefined`) — null or day-only planning never clears
-                // the task's reminder, so neither may cancel the alarm here.
+                // Mirrors short-syntax-shared.reducer.ts: with a time, remindAt is
+                // applied only as a value (`remindAt ?? undefined`), so null keeps the
+                // task's reminder; a day alone takes the time and its reminder away.
                 val schedulingInfo = actionPayload.optJSONObject("schedulingInfo")
-                if (schedulingInfo != null &&
-                    hasTimestamp(schedulingInfo, "dueWithTime") &&
-                    hasTimestamp(schedulingInfo, "remindAt")
-                ) {
-                    changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                if (schedulingInfo != null) {
+                    if (hasTimestamp(schedulingInfo, "dueWithTime")) {
+                        if (hasTimestamp(schedulingInfo, "remindAt")) {
+                            changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                        }
+                    } else if (schedulingInfo.optString("day", "").isNotEmpty()) {
+                        changes.put("remindAt", JSONObject.NULL)
+                    }
                 }
                 val title = changes.optString("title", "").ifEmpty { task.optString("title", "") }
                 listOf(TaskPatch(id, changes, title))
@@ -523,7 +527,6 @@ class SuperSyncBackgroundProvider(
         op: JSONObject,
         payloadLazy: Lazy<JSONObject?>,
         out: MutableMap<Pair<String, Boolean>, ReminderToSchedule>,
-        now: Long
     ) {
         val entityType = op.optString("entityType", "")
         if (entityType != "TASK") return
@@ -554,20 +557,16 @@ class SuperSyncBackgroundProvider(
                         ?.optJSONObject("task")
                         ?.optString("title", "")
                         ?: ""
-                }.ifEmpty { "Task reminder" }
+                }.ifEmpty { UNTITLED_REMINDER_TITLE }
 
-                if (changes.has("remindAt") && !changes.isNull("remindAt")) {
-                    val remindAt = changes.optLong("remindAt", 0L)
-                    if (remindAt > now) {
-                        out[Pair(entityId, false)] = ReminderToSchedule(entityId, title, remindAt, isDeadline = false)
-                    }
+                if (hasTimestamp(changes, "remindAt")) {
+                    val remindAt = changes.optLong("remindAt")
+                    out[Pair(entityId, false)] = ReminderToSchedule(entityId, title, remindAt, isDeadline = false)
                 }
 
-                if (changes.has("deadlineRemindAt") && !changes.isNull("deadlineRemindAt")) {
-                    val deadlineRemindAt = changes.optLong("deadlineRemindAt", 0L)
-                    if (deadlineRemindAt > now) {
-                        out[Pair(entityId, true)] = ReminderToSchedule(entityId, title, deadlineRemindAt, isDeadline = true)
-                    }
+                if (hasTimestamp(changes, "deadlineRemindAt")) {
+                    val deadlineRemindAt = changes.optLong("deadlineRemindAt")
+                    out[Pair(entityId, true)] = ReminderToSchedule(entityId, title, deadlineRemindAt, isDeadline = true)
                 }
             }
         }
@@ -576,18 +575,14 @@ class SuperSyncBackgroundProvider(
         // LWW Update). A done task gets no alarm — its cancel wins in parseResponse anyway.
         for (patch in extractTaskPatches(actionType, payload)) {
             if (patch.fields.optBoolean("isDone", false)) continue
-            val title = patch.title.ifEmpty { "Task reminder" }
+            val title = patch.title.ifEmpty { UNTITLED_REMINDER_TITLE }
             if (hasTimestamp(patch.fields, "remindAt")) {
-                val remindAt = patch.fields.optLong("remindAt", 0L)
-                if (remindAt > now) {
-                    out[Pair(patch.taskId, false)] = ReminderToSchedule(patch.taskId, title, remindAt, isDeadline = false)
-                }
+                val remindAt = patch.fields.optLong("remindAt")
+                out[Pair(patch.taskId, false)] = ReminderToSchedule(patch.taskId, title, remindAt, isDeadline = false)
             }
             if (hasTimestamp(patch.fields, "deadlineRemindAt")) {
-                val deadlineRemindAt = patch.fields.optLong("deadlineRemindAt", 0L)
-                if (deadlineRemindAt > now) {
-                    out[Pair(patch.taskId, true)] = ReminderToSchedule(patch.taskId, title, deadlineRemindAt, isDeadline = true)
-                }
+                val deadlineRemindAt = patch.fields.optLong("deadlineRemindAt")
+                out[Pair(patch.taskId, true)] = ReminderToSchedule(patch.taskId, title, deadlineRemindAt, isDeadline = true)
             }
         }
 
@@ -606,23 +601,19 @@ class SuperSyncBackgroundProvider(
                 val taskId = taskObj.optString("id", "")
                 if (taskId.isEmpty()) return
 
-                if (actionPayload.has("remindAt") && !actionPayload.isNull("remindAt")) {
-                    val remindAt = actionPayload.optLong("remindAt", 0L)
-                    if (remindAt > now) {
-                        val title = taskObj.optString("title", "").ifEmpty { "Task reminder" }
-                        out[Pair(taskId, false)] = ReminderToSchedule(taskId, title, remindAt, isDeadline = false)
-                    }
+                if (hasTimestamp(actionPayload, "remindAt")) {
+                    val remindAt = actionPayload.optLong("remindAt")
+                    val title = taskObj.optString("title", "").ifEmpty { UNTITLED_REMINDER_TITLE }
+                    out[Pair(taskId, false)] = ReminderToSchedule(taskId, title, remindAt, isDeadline = false)
                 }
             }
             ACTION_SET_DEADLINE -> {
                 val taskId = actionPayload.optString("taskId", "")
                 if (taskId.isEmpty()) return
 
-                if (actionPayload.has("deadlineRemindAt") && !actionPayload.isNull("deadlineRemindAt")) {
-                    val deadlineRemindAt = actionPayload.optLong("deadlineRemindAt", 0L)
-                    if (deadlineRemindAt > now) {
-                        out[Pair(taskId, true)] = ReminderToSchedule(taskId, "Task reminder", deadlineRemindAt, isDeadline = true)
-                    }
+                if (hasTimestamp(actionPayload, "deadlineRemindAt")) {
+                    val deadlineRemindAt = actionPayload.optLong("deadlineRemindAt")
+                    out[Pair(taskId, true)] = ReminderToSchedule(taskId, UNTITLED_REMINDER_TITLE, deadlineRemindAt, isDeadline = true)
                 }
             }
         }

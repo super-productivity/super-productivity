@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { WorkViewPage } from '../pages/work-view.page';
 import { waitForAppReady } from './waits';
 import {
+  deleteTask,
   expectExactTaskTime,
   recordTaskTimeDelta as recordDelta,
 } from './supersync-helpers';
@@ -23,7 +24,7 @@ export const blockBackgroundSync = (): void => {
 const changeTask = async (
   client: ResolutionClient,
   taskTitle: string,
-  changeKind: 'unschedule' | 'plan' | 'schedule' | 'rename' | 'future' | 'notes',
+  changeKind: 'unschedule' | 'plan' | 'schedule' | 'rename' | 'future' | 'notes' | 'done',
 ): Promise<void> => {
   await client.page.evaluate(
     ({ title, kind }) => {
@@ -55,6 +56,13 @@ const changeTask = async (
       };
       if (kind === 'unschedule')
         store.dispatch({ type: '[Task Shared] unscheduleTask', id: task.id, meta });
+      // TaskService.setDone
+      if (kind === 'done')
+        store.dispatch({
+          type: '[Task Shared] updateTask',
+          task: { id: task.id, changes: { isDone: true } },
+          meta,
+        });
       if (kind === 'rename')
         store.dispatch({
           type: '[Task Shared] updateTask',
@@ -98,7 +106,10 @@ const changeTask = async (
   );
 };
 
-const scheduling = (client: ResolutionClient, taskTitle: string): Promise<unknown> =>
+export const scheduling = (
+  client: Pick<ResolutionClient, 'page'>,
+  taskTitle: string,
+): Promise<unknown> =>
   client.page.evaluate(
     ({ title }) => {
       type Root = {
@@ -132,6 +143,66 @@ const scheduling = (client: ResolutionClient, taskTitle: string): Promise<unknow
     },
     { title: taskTitle },
   );
+
+const doneAndDay = (
+  client: ResolutionClient,
+  taskTitle: string,
+): Promise<{ isDone: boolean; dueDay: string | null }> =>
+  client.page.evaluate(
+    ({ title }) => {
+      type Root = {
+        tasks: {
+          entities: Record<string, { title: string; isDone: boolean; dueDay?: string }>;
+        };
+      };
+      const store = (
+        window as unknown as {
+          __e2eTestHelpers: {
+            store: {
+              subscribe: (f: (root: Root) => void) => { unsubscribe: () => void };
+            };
+          };
+        }
+      ).__e2eTestHelpers.store;
+      let root!: Root;
+      const sub = store.subscribe((value) => (root = value));
+      sub.unsubscribe();
+      const task = Object.values(root.tasks.entities).find((t) =>
+        t.title.includes(title),
+      )!;
+      // A replayed clear may arrive as null instead of a missing key.
+      return { isDone: task.isDone, dueDay: task.dueDay ?? null };
+    },
+    { title: taskTitle },
+  );
+
+/** The task holds both the 'rename' and the 'notes' change of `changeTask`. */
+const expectRenameAndNotes = async (
+  client: ResolutionClient,
+  taskTitle: string,
+): Promise<void> => {
+  const task = await client.page.evaluate((name) => {
+    type Task = { title: string; notes?: string };
+    let state!: { tasks: { entities: Record<string, Task> } };
+    const store = (
+      window as unknown as {
+        __e2eTestHelpers: {
+          store: {
+            subscribe: (fn: (s: typeof state) => void) => { unsubscribe: () => void };
+          };
+        };
+      }
+    ).__e2eTestHelpers.store;
+    store.subscribe((value) => (state = value)).unsubscribe();
+    return Object.values(state.tasks.entities).find((value) =>
+      value.title.includes(name),
+    );
+  }, taskTitle);
+  expect(task).toMatchObject({
+    title: `${taskTitle}-renamed`,
+    notes: 'Downloaded notes from A',
+  });
+};
 
 const recordTaskTimeDelta = async (
   client: ResolutionClient,
@@ -327,6 +398,9 @@ export const runIncomingNotesScenario = async (
     }
     const [a, b] = clients;
     await changeTask(a, title, 'plan');
+    const plannedScheduling = await scheduling(a, title);
+    // A no-op plan would let the survival check below pass vacuously.
+    expect(plannedScheduling).not.toMatchObject({ dueDay: '2099-01-01' });
     await changeTask(a, title, 'notes');
     // A dated task short-circuits the default auto-plan effect on B.
     await recordTaskTimeDelta(b, title, 3000);
@@ -335,35 +409,11 @@ export const runIncomingNotesScenario = async (
     await b.sync();
     for (const client of [a, b, a, b]) await client.sync();
     const assertContent = async (client: ResolutionClient): Promise<void> => {
-      const task = await client.page.evaluate((name) => {
-        type Task = { title: string; notes?: string; dueDay?: string };
-        let state!: { tasks: { entities: Record<string, Task> } };
-        const store = (
-          window as unknown as {
-            __e2eTestHelpers: {
-              store: {
-                subscribe: (fn: (s: typeof state) => void) => {
-                  unsubscribe: () => void;
-                };
-              };
-            };
-          }
-        ).__e2eTestHelpers.store;
-        store.subscribe((value) => (state = value)).unsubscribe();
-        return Object.values(state.tasks.entities).find((value) =>
-          value.title.includes(name),
-        );
-      }, title);
-      // dueDay stays '2099-01-01' although A planned the task for today: the
-      // opaque `planTasksForToday` stays on whole-entity LWW, so B's winning
-      // snapshot keeps its dueDay. This is the documented outcome, not a bug
-      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6;
-      // #10393 queue item 1 and open question 6).
-      expect(task).toMatchObject({
-        title: `${title}-renamed`,
-        notes: 'Downloaded notes from A',
-        dueDay: '2099-01-01',
-      });
+      await expectRenameAndNotes(client, title);
+      // A's plan for today survives too: A's plan and notes and B's rename and
+      // time delta write disjoint fields, so the two sides commute
+      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6, #12050).
+      expect(await scheduling(client, title)).toEqual(plannedScheduling);
       await expectExactTaskTime(client, title, 3000);
     };
     for (const client of clients) {
@@ -376,6 +426,117 @@ export const runIncomingNotesScenario = async (
     clients.push(fresh);
     await fresh.sync();
     await assertContent(fresh);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * #12281: A marks an unscheduled task done while B starts its timer, whose
+ * effect adds the task to Today beside the tracked time. Whole-entity LWW used
+ * to drop one side (an older done reopened the task, a newer done lost the
+ * day); the done, B's day and B's time must all reach every device.
+ */
+export const runDoneVsTrackedPlanScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  isDoneNewer: boolean,
+): Promise<void> => {
+  const clients: ResolutionClient[] = [];
+  try {
+    for (const name of ['A', 'B']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') {
+        await client.workView.addTask(title);
+        await changeTask(client, title, 'unschedule');
+      }
+      await client.sync();
+    }
+    const [a, b] = clients;
+    expect(await doneAndDay(b, title)).toEqual({ isDone: false, dueDay: null });
+    const markDone = (): Promise<void> => changeTask(a, title, 'done');
+    const track = async (): Promise<void> => {
+      await recordTaskTimeDelta(b, title, 3000);
+      // The add to Today is an effect of the local time add; wait for it so
+      // B's pending ops hold both the delta and the plan.
+      await expect
+        .poll(async () => (await doneAndDay(b, title)).dueDay, { timeout: 10000 })
+        .not.toBeNull();
+    };
+    // 50 ms apart so the two sides carry distinct LWW timestamps.
+    if (isDoneNewer) {
+      await track();
+      await b.page.waitForTimeout(50);
+      await markDone();
+    } else {
+      await markDone();
+      await a.page.waitForTimeout(50);
+      await track();
+    }
+    // Each side holds only its own edit, so the merge below is not vacuous.
+    expect(await doneAndDay(a, title)).toEqual({ isDone: true, dueDay: null });
+    const { dueDay } = await doneAndDay(b, title);
+    expect(dueDay).toEqual(expect.any(String));
+    // A uploads first, so the server rejects B's tracked plan and B rebases
+    // it: the path #12281 fixed (B-first already converged before it).
+    for (const client of [a, b, a, b]) await client.sync();
+    const assertMerged = async (client: ResolutionClient): Promise<void> => {
+      await expectExactTaskTime(client, title, 3000);
+      expect(await doneAndDay(client, title)).toEqual({ isDone: true, dueDay });
+    };
+    for (const client of clients) {
+      await assertMerged(client);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await assertMerged(client);
+      // A resync after restart must not reopen the task or drop the day.
+      await client.sync();
+      await assertMerged(client);
+    }
+    const fresh = await join('C');
+    clients.push(fresh);
+    await fresh.sync();
+    await assertMerged(fresh);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * #10861: B renames a task, A deletes it, then C edits its notes. The delete
+ * beats B's edit but loses to C's, so the task has to come back on every device
+ * with both edits, whichever of them uploads first.
+ */
+export const runDeleteBetweenEditsScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  firstSync: 'B' | 'C',
+): Promise<void> => {
+  const clients: ResolutionClient[] = [];
+  try {
+    for (const name of ['A', 'B', 'C']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') await client.workView.addTask(title);
+      await client.sync();
+    }
+    const [a, b, c] = clients;
+    await changeTask(b, title, 'rename');
+    await deleteTask(a, title);
+    await changeTask(c, title, 'notes');
+    const order = firstSync === 'B' ? [b, c, a] : [c, b, a];
+    for (const client of [...order, ...order]) await client.sync();
+    for (const client of clients) {
+      await expectRenameAndNotes(client, title);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await expectRenameAndNotes(client, title);
+    }
+    const fresh = await join('D');
+    clients.push(fresh);
+    await fresh.sync();
+    await expectRenameAndNotes(fresh, title);
   } finally {
     for (const client of clients) await client.close();
   }

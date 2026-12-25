@@ -18,7 +18,7 @@
     (keydown)="onKeyDownOnCalendar($event)"
     [selected]="selectedDate()"
     [minDate]="minDate()"
-    (selectedChange)="dateSelected.emit($event)"
+    (selectedChange)="onDaySelected($event)"
   ></mat-calendar>
 }
 
