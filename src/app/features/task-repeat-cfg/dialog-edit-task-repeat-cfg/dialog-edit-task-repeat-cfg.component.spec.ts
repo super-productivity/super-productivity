@@ -1,5 +1,5 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import {
   MAT_DIALOG_DATA,
   MatDialog,
@@ -25,6 +25,11 @@ import { DialogEditTaskRepeatCfgComponent } from './dialog-edit-task-repeat-cfg.
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { TaskRepeatCfgService } from '../task-repeat-cfg.service';
 import { TagService } from '../../tag/tag.service';
+import { ProjectService } from '../../project/project.service';
+import { DEFAULT_PROJECT } from '../../project/project.const';
+import { Project } from '../../project/project.model';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model';
@@ -40,6 +45,8 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockTaskRepeatCfgService: jasmine.SpyObj<TaskRepeatCfgService>;
   let mockTagService: jasmine.SpyObj<TagService>;
+  let mockTaskMoveToProjectService: jasmine.SpyObj<TaskMoveToProjectService>;
+  let mockProjectsSignal: ReturnType<typeof signal<Project[]>>;
   let mockGlobalConfigService: jasmine.SpyObj<GlobalConfigService>;
   let mockDateTimeFormatService: jasmine.SpyObj<DateTimeFormatService>;
   let mockDateService: jasmine.SpyObj<DateService>;
@@ -133,6 +140,11 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       tags$: of([]),
       tagsNoMyDayAndNoList$: of([]),
     });
+    mockTaskMoveToProjectService = jasmine.createSpyObj('TaskMoveToProjectService', [
+      'moveRepeatCfgToProject',
+    ]);
+    mockTaskMoveToProjectService.moveRepeatCfgToProject.and.resolveTo(true);
+    mockProjectsSignal = signal<Project[]>([]);
     mockGlobalConfigService = jasmine.createSpyObj('GlobalConfigService', [], {
       cfg: () => ({ reminder: { defaultTaskRemindOption: null } }),
     });
@@ -170,6 +182,12 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
         { provide: MAT_DIALOG_DATA, useValue: dialogData },
         { provide: TaskRepeatCfgService, useValue: mockTaskRepeatCfgService },
         { provide: TagService, useValue: mockTagService },
+        { provide: ProjectService, useValue: { listInTreeOrder: mockProjectsSignal } },
+        {
+          provide: MenuTreeService,
+          useValue: { projectFolderMap: signal(new Map<string, string>()) },
+        },
+        { provide: TaskMoveToProjectService, useValue: mockTaskMoveToProjectService },
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
         { provide: DateService, useValue: mockDateService },
@@ -2120,6 +2138,185 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       });
 
       expect(fixture.componentInstance.ruleSummary()).toBeNull();
+    });
+  });
+
+  describe('project selection', () => {
+    const project = (id: string, title: string): Project => ({
+      ...DEFAULT_PROJECT,
+      id,
+      title,
+    });
+    const dailyRepeatCfg: TaskRepeatCfg = {
+      ...mockRepeatCfg,
+      repeatCycle: 'DAILY',
+      projectId: 'p1',
+    };
+    const expandOptions = (
+      fixture: ComponentFixture<DialogEditTaskRepeatCfgComponent>,
+    ): void => {
+      const optionsHeader = (
+        Array.from(
+          fixture.nativeElement.querySelectorAll('.collapsible-header'),
+        ) as HTMLElement[]
+      ).find((header) =>
+        header.textContent?.includes(T.F.TASK_REPEAT.D_EDIT.ADVANCED_CFG),
+      );
+      optionsHeader!.click();
+    };
+
+    it('renders the project select in edit mode when projects exist and hides it in create mode', async () => {
+      const editFixture = await setupTestBed(
+        { repeatCfg: dailyRepeatCfg },
+        undefined,
+        true,
+      );
+      mockProjectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      editFixture.detectChanges();
+      await editFixture.whenStable();
+      expandOptions(editFixture);
+      editFixture.detectChanges();
+      await editFixture.whenStable();
+
+      const editLoader = TestbedHarnessEnvironment.loader(editFixture);
+      const editFormFields = await editLoader.getAllHarnesses(MatFormFieldHarness);
+      const editLabels = await Promise.all(
+        editFormFields.map((formField) => formField.getLabel()),
+      );
+      expect(editLabels).toContain(T.F.TASK.ADDITIONAL_INFO.PROJECT);
+
+      TestBed.resetTestingModule();
+
+      const createFixture = await setupTestBed({ task: mockTask }, undefined, true);
+      mockProjectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createFixture.detectChanges();
+      await createFixture.whenStable();
+      expandOptions(createFixture);
+      createFixture.detectChanges();
+      await createFixture.whenStable();
+
+      const createLoader = TestbedHarnessEnvironment.loader(createFixture);
+      const createFormFields = await createLoader.getAllHarnesses(MatFormFieldHarness);
+      const createLabels = await Promise.all(
+        createFormFields.map((formField) => formField.getLabel()),
+      );
+      expect(createLabels).not.toContain(T.F.TASK.ADDITIONAL_INFO.PROJECT);
+    });
+
+    it('moves the series without calling updateTaskRepeatCfg when only projectId changed', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: dailyRepeatCfg,
+      });
+      fixture.componentInstance.onProjectChange('p2');
+      fixture.componentInstance.save();
+
+      await Promise.resolve();
+
+      expect(
+        mockTaskMoveToProjectService.moveRepeatCfgToProject,
+      ).toHaveBeenCalledOnceWith(dailyRepeatCfg.id, 'p2');
+      expect(mockTaskRepeatCfgService.updateTaskRepeatCfg).not.toHaveBeenCalled();
+      expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('awaits project move before calling updateTaskRepeatCfg without projectId when both changed', async () => {
+      let resolveMove!: (moved: boolean) => void;
+      const movePromise = new Promise<boolean>((resolve) => {
+        resolveMove = resolve;
+      });
+      const fixture = await setupTestBed({
+        repeatCfg: dailyRepeatCfg,
+      });
+      mockTaskMoveToProjectService.moveRepeatCfgToProject.and.returnValue(movePromise);
+
+      fixture.componentInstance.onProjectChange('p2');
+      fixture.componentInstance.repeatCfg.update((cfg) => ({
+        ...cfg,
+        title: 'Renamed task',
+      }));
+      fixture.componentInstance.save();
+
+      expect(
+        mockTaskMoveToProjectService.moveRepeatCfgToProject,
+      ).toHaveBeenCalledOnceWith(dailyRepeatCfg.id, 'p2');
+      expect(mockTaskRepeatCfgService.updateTaskRepeatCfg).not.toHaveBeenCalled();
+      expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+
+      resolveMove(true);
+      await movePromise;
+      await Promise.resolve();
+
+      expect(mockTaskRepeatCfgService.updateTaskRepeatCfg).toHaveBeenCalledOnceWith(
+        dailyRepeatCfg.id,
+        { title: 'Renamed task' },
+        true,
+      );
+    });
+
+    it('preserves a chosen projectId across stale formly onModelChange emissions', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: dailyRepeatCfg,
+      });
+      const staleSnapshot = { ...fixture.componentInstance.repeatCfg() };
+      fixture.componentInstance.onProjectChange('p2');
+      fixture.componentInstance.onModelChange({
+        ...staleSnapshot,
+        title: 'Updated title',
+      });
+
+      expect(fixture.componentInstance.repeatCfg().projectId).toBe('p2');
+      expect(fixture.componentInstance.repeatCfg().title).toBe('Updated title');
+    });
+
+    it('calls updateTaskRepeatCfg synchronously without moving when projectId is unchanged', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: dailyRepeatCfg,
+      });
+      fixture.componentInstance.repeatCfg.update((cfg) => ({
+        ...cfg,
+        title: 'Same project edit',
+      }));
+      fixture.componentInstance.save();
+
+      expect(mockTaskRepeatCfgService.updateTaskRepeatCfg).toHaveBeenCalledOnceWith(
+        dailyRepeatCfg.id,
+        { title: 'Same project edit' },
+        true,
+      );
+      expect(mockTaskMoveToProjectService.moveRepeatCfgToProject).not.toHaveBeenCalled();
+      expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('translates the default Inbox project title in the trigger and options', async () => {
+      const fixture = await setupTestBed(
+        { repeatCfg: { ...dailyRepeatCfg, projectId: 'INBOX_PROJECT' } },
+        undefined,
+        true,
+      );
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', { G: { INBOX_PROJECT_TITLE: 'Eingang' } }, true);
+      translate.use('en');
+      mockProjectsSignal.set([project('INBOX_PROJECT', 'Inbox'), project('p2', 'Work')]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expandOptions(fixture);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const loader = TestbedHarnessEnvironment.loader(fixture);
+      const selects = await loader.getAllHarnesses(MatSelectHarness);
+      let projectSelect: MatSelectHarness | undefined;
+      for (const select of selects) {
+        if ((await select.getValueText()) === 'Eingang') {
+          projectSelect = select;
+          break;
+        }
+      }
+      expect(projectSelect).toBeDefined();
+      await projectSelect!.open();
+      const options = await projectSelect!.getOptions();
+      const optionTexts = await Promise.all(options.map((o) => o.getText()));
+      expect(optionTexts).toEqual(['Eingang', 'Work']);
     });
   });
 });
