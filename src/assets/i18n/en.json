@@ -3738,6 +3738,8 @@
     "COMMUNITY_MANIFEST_MISMATCH": "The download of \"{{name}}\" is not the listed plugin version and was not installed.",
     "TAB_FEATURES": "Features",
     "TAB_COMMUNITY": "Community",
+    "SEARCH_PLACEHOLDER": "Search plugins...",
+    "SEARCH_NO_RESULTS": "No matching plugins found",
     "GROUP_UPLOADED": "Uploaded plugins",
     "GROUP_INTEGRATIONS": "Integrations",
     "DECLARED_ACCESS": "Checked permissions",
