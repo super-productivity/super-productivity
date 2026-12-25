@@ -1,5 +1,14 @@
-import { staleLocalWinRowPatches } from './stale-local-win-row.util';
-import { ActionType, LwwUpdatePayload, Operation, OpType } from '../core/operation.types';
+import {
+  staleLocalWinRowPatches,
+  tasksPlannedOnOtherCopyOnly,
+} from './stale-local-win-row.util';
+import {
+  ActionType,
+  EntityConflict,
+  LwwUpdatePayload,
+  Operation,
+  OpType,
+} from '../core/operation.types';
 
 describe('staleLocalWinRowPatches', () => {
   const snapshot = {
@@ -145,5 +154,82 @@ describe('staleLocalWinRowPatches', () => {
     const result = await staleLocalWinRowPatches([row()], [doneOp], stateOf(undefined));
 
     expect(result).toEqual([]);
+  });
+
+  describe('a repeat copy that only the other device planned (#12926)', () => {
+    const planOp: Operation = {
+      ...doneOp,
+      id: 'plan-1',
+      actionType: ActionType.PLANNER_PLAN_TASK_FOR_DAY,
+      entityType: 'PLANNER',
+      payload: { actionPayload: { task: { id: 't1' }, day: '2030-01-02' } },
+    };
+    const create = (id: string): Operation => ({
+      ...doneOp,
+      id,
+      actionType: ActionType.TASK_SHARED_ADD,
+      opType: OpType.Create,
+      payload: { actionPayload: { task: { id: 't1' } } },
+    });
+    const conflict = (
+      localOps: Operation[],
+      remoteOps: Operation[],
+      entityType: EntityConflict['entityType'] = 'TASK',
+    ): { conflict: EntityConflict; winner: 'local' } => ({
+      conflict: { entityType, entityId: 't1', localOps, remoteOps },
+      winner: 'local',
+    });
+    const live = { ...snapshot, dueDay: '2030-01-02', isDone: true };
+
+    it('re-sends the schedule only', async () => {
+      const args = [[row()], [planOp], stateOf(live)] as const;
+
+      expect(
+        await staleLocalWinRowPatches(
+          [...args[0]],
+          [...args[1]],
+          args[2],
+          new Set(['t1']),
+        ),
+      ).toEqual([
+        { row: row(), touchingOps: [planOp], fields: { dueDay: '2030-01-02' } },
+      ]);
+      expect(await staleLocalWinRowPatches([...args[0]], [...args[1]], args[2])).toEqual(
+        [],
+      );
+    });
+
+    it('applies when this device only created or finished its copy', () => {
+      const finished: Operation = {
+        ...doneOp,
+        payload: {
+          actionPayload: { task: { id: 't1', changes: { isDone: true } } },
+          entityChanges: [],
+        },
+      };
+      for (const localOps of [[create('b')], [create('b'), finished]]) {
+        expect(tasksPlannedOnOtherCopyOnly([conflict(localOps, [create('a')])])).toEqual(
+          new Set(['t1']),
+        );
+      }
+    });
+
+    it('does not apply when this device planned its copy too, or only one created it', () => {
+      const appointment: Operation = {
+        ...doneOp,
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        payload: { actionPayload: { task: { id: 't1' }, dueWithTime: 5 } },
+      };
+      const both = conflict([create('b')], [create('a')]);
+
+      for (const resolutions of [
+        [conflict([create('b'), appointment], [create('a')])],
+        [both, conflict([planOp], [planOp], 'PLANNER')],
+        [conflict([doneOp], [create('a')])],
+        [conflict([create('b')], [doneOp])],
+      ]) {
+        expect(tasksPlannedOnOtherCopyOnly(resolutions).size).toBe(0);
+      }
+    });
   });
 });

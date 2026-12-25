@@ -52,16 +52,6 @@ export interface LwwConflictResolutionPlanningOptions<
    */
   isDeleteWinsAction?: (op: TOperation) => boolean;
   toEntityKey?: (entityType: string, entityId: string) => string;
-  /**
-   * Each side's ops that change the conflict's entity but declare another one,
-   * so they never conflict with it. Only the duplicate-create rule reads them,
-   * when the conflicting ops do not tell which side edited its copy
-   * (`editedSideOfDuplicateCreate`).
-   */
-  getUndeclaredEdits?: (conflict: EntityConflictLike<TOperation>) => {
-    localOps: readonly TOperation[];
-    remoteOps: readonly TOperation[];
-  };
 }
 
 export interface LocalDeleteRemoteUpdateConversionOptions<
@@ -421,8 +411,7 @@ const winningClientId = (
  * this rule does not decide (not both created, or neither or both edited);
  * timestamp LWW decides then. Symmetric, so both devices pick the same side.
  * `localOps`/`remoteOps` hold all of a side's conflicting ops for the entity,
- * across conflicts (commuting ops applied outside conflicts are absent), and, if
- * those do not decide, its undeclared edits (`getUndeclaredEdits`, #12926). A delete
+ * across conflicts (commuting ops applied outside conflicts are absent). A delete
  * counts as an edit, so a deleted instance does not come back as a blank copy.
  * Archive and delete-wins are decided before this rule; they are edits too, so
  * both rules always agree on the side.
@@ -623,21 +612,10 @@ export const planLwwConflictResolutions = <
       };
     }
 
-    const entityLocalOps = [...(localOpsByEntity.get(entityKey)?.values() ?? [])];
-    const entityRemoteOps = [...(remoteOpsByEntity.get(entityKey)?.values() ?? [])];
-    let duplicateCreateWinner = editedSideOfDuplicateCreate(
-      entityLocalOps,
-      entityRemoteOps,
+    const duplicateCreateWinner = editedSideOfDuplicateCreate(
+      [...(localOpsByEntity.get(entityKey)?.values() ?? [])],
+      [...(remoteOpsByEntity.get(entityKey)?.values() ?? [])],
     );
-    if (!duplicateCreateWinner && options.getUndeclaredEdits) {
-      // Second, so that a plan never outweighs the other side's rename, done
-      // state, tracked time or delete, which only a win keeps (#11645).
-      const undeclared = options.getUndeclaredEdits(conflict);
-      duplicateCreateWinner = editedSideOfDuplicateCreate(
-        [...entityLocalOps, ...undeclared.localOps],
-        [...entityRemoteOps, ...undeclared.remoteOps],
-      );
-    }
     if (duplicateCreateWinner === 'remote') {
       return { conflict, winner: 'remote', reason: 'remote-duplicate-create' };
     }

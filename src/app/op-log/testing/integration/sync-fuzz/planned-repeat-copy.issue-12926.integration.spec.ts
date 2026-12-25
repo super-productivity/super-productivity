@@ -2,6 +2,7 @@ import { PlannerActions } from '../../../../features/planner/store/planner.actio
 import { getRepeatableTaskId } from '../../../../features/task-repeat-cfg/get-repeatable-task-id.util';
 import { addTaskRepeatCfgToTask } from '../../../../features/task-repeat-cfg/store/task-repeat-cfg.actions';
 import { DEFAULT_TASK_REPEAT_CFG } from '../../../../features/task-repeat-cfg/task-repeat-cfg.model';
+import { moveSubTask } from '../../../../features/tasks/store/task.actions';
 import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
 import { WorkContextType } from '../../../../features/work-context/work-context.model';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
@@ -30,6 +31,8 @@ type Step = [
     | 'done'
     | 'delete'
     | 'addSubTask'
+    | 'convertInto'
+    | 'moveInto'
     | 'sync'
   ),
 ];
@@ -98,6 +101,17 @@ const SCENARIOS: Scenario[] = [
     ],
     expected: { dueDay: LATER_DAY },
   },
+  {
+    name: 'the newer plan when it repeats one the other device gave up',
+    steps: [
+      ['A', 'add'],
+      ['B', 'add'],
+      ['A', 'plan'],
+      ['A', 'planLater'],
+      ['B', 'plan'],
+    ],
+    expected: { dueDay: NEXT_DAY },
+  },
 ];
 
 /**
@@ -110,6 +124,38 @@ const KEPT_EDITS: { edit: Step[1]; isKept: (task?: Task) => boolean }[] = [
   { edit: 'track', isKept: (task) => task?.timeSpent === 5000 },
   { edit: 'done', isKept: (task) => task?.isDone === true },
   { edit: 'delete', isKept: (task) => !task },
+];
+
+/** The whole copy must not win for its plan: that would drop subtasks of the other one. */
+const SUBTASKS: { name: string; steps: Step[]; child: string }[] = [
+  ...(
+    [
+      ['addSubTask', 'sub1'],
+      ['convertInto', 't2'],
+      ['moveInto', 'sub0'],
+    ] as const
+  ).map(([what, child]) => ({
+    name: `the subtask of "${what}" on the other copy`,
+    steps: [
+      ['A', 'add'],
+      ['A', 'plan'],
+      ['B', 'add'],
+      ['B', what],
+    ] as Step[],
+    child,
+  })),
+  {
+    name: 'a subtask added after the other copy was uploaded',
+    steps: [
+      ['A', 'add'],
+      ['B', 'add'],
+      ['B', 'sync'],
+      ['A', 'plan'],
+      ['A', 'sync'],
+      ['B', 'addSubTask'],
+    ],
+    child: 'sub1',
+  },
 ];
 
 describe('a planned copy of a repeating task that two devices add (#12926)', () => {
@@ -154,6 +200,25 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
     if (what === 'addSubTask') {
       return void (await executeIntent(harness, ['addSubTask', 'sub1', TASK_ID, null]));
     }
+    if (what === 'convertInto') {
+      return harness.dispatch(
+        TaskSharedActions.convertToSubTask({
+          taskId: 't2',
+          targetParentId: TASK_ID,
+          afterTaskId: null,
+        }),
+      );
+    }
+    if (what === 'moveInto') {
+      return harness.dispatch(
+        moveSubTask({
+          taskId: 'sub0',
+          srcTaskId: 't1',
+          targetTaskId: TASK_ID,
+          afterTaskId: null,
+        }),
+      );
+    }
     const task = await taskOf(harness);
     return harness.dispatch(
       what === 'setTime'
@@ -182,6 +247,7 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
     };
     await harness.as(devices.A, async () => {
       for (const intent of SETUP_INTENTS) await executeIntent(harness, intent);
+      await executeIntent(harness, ['addSubTask', 'sub0', 't1', null]);
       await harness.dispatch(
         addTaskRepeatCfgToTask({
           taskId: 't3',
@@ -267,22 +333,19 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
         });
       }
 
-      it(`keeps a subtask added to the other, newer copy ${suffix}`, async () => {
-        const { harness, devices } = await run(
-          [
-            ['A', 'add'],
-            ['A', 'plan'],
-            ['B', 'add'],
-            ['B', 'addSubTask'],
-          ],
-          order,
-          providerId,
-        );
-        for (const device of devices) {
-          const { subTaskIds } = await harness.as(device, () => taskOf(harness));
-          expect(subTaskIds).withContext(device.name).toEqual(['sub1']);
-        }
-      });
+      for (const { name, steps, child } of SUBTASKS) {
+        it(`keeps ${name} and the plan ${suffix}`, async () => {
+          const { harness, devices } = await run(steps, order, providerId);
+          for (const device of devices) {
+            const { subTaskIds, dueDay } = await harness.as(device, () =>
+              taskOf(harness),
+            );
+            expect([subTaskIds, dueDay])
+              .withContext(device.name)
+              .toEqual([[child], NEXT_DAY]);
+          }
+        });
+      }
     }
   }
 });
