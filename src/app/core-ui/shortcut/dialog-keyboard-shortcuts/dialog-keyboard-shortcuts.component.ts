@@ -12,6 +12,7 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 import { KEYBOARD_SETTINGS_FORM_CFG } from '../../../features/config/form-cfgs/keyboard-form.const';
 import { createPluginShortcutFormItems } from '../../../features/config/form-cfgs/plugin-keyboard-shortcuts';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
+import { FIXED_SHORTCUTS } from './fixed-shortcuts.const';
 
 interface ShortcutRow {
   heading?: string;
@@ -41,7 +42,7 @@ export class DialogKeyboardShortcutsComponent {
 
   // Reuses the settings form config as the single source of labels and grouping,
   // so a new shortcut shows up here without touching this component.
-  readonly rows = computed<ShortcutRow[]>(() => {
+  readonly configurableRows = computed<ShortcutRow[]>(() => {
     const keyboard = this._configService.cfg()?.keyboard as
       | Record<string, string | null | undefined>
       | undefined;
@@ -73,4 +74,11 @@ export class DialogKeyboardShortcutsComponent {
     // Drop a heading when every shortcut below it is unbound.
     return rows.filter((row, i) => !row.heading || !!rows[i + 1]?.combo);
   });
+
+  // Read-only list of hardcoded shortcuts, always shown after the configurable ones.
+  readonly rows = computed<ShortcutRow[]>(() => [
+    ...this.configurableRows(),
+    { heading: T.GCF.KEYBOARD.FIXED_SHORTCUTS },
+    ...FIXED_SHORTCUTS.map(({ labelKey, combo }) => ({ label: labelKey, combo })),
+  ]);
 }
