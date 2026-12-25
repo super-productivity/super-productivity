@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Taskade",
+    "shortDescription": "Issue provider that imports the open tasks of one Taskade project, with a personal access token. Works in the desktop app: the Taskade API does not answer requests from the web app.",
+    "url": "https://github.com/taskade/integrations/tree/master/packages/super-productivity-plugin-taskade",
+    "author": "Taskade",
+    "authorUrl": "https://github.com/taskade",
+    "id": "taskade-issue-provider",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/taskade/integrations/releases/download/super-productivity-plugin-taskade-v1.0.0/taskade-issue-provider-1.0.0.zip",
+      "sha256": "d8908559c379754b407af770be1629948ef445b9f1b8d1fa64bc3098783fae51"
+    }
   }
 ]
