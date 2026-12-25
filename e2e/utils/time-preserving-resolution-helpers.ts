@@ -4,6 +4,7 @@ import { waitForAppReady } from './waits';
 import {
   deleteTask,
   expectExactTaskTime,
+  getTaskTitleFromState,
   recordTaskTimeDelta as recordDelta,
 } from './supersync-helpers';
 
@@ -21,8 +22,8 @@ export const blockBackgroundSync = (): void => {
   flags['__SP_E2E_BLOCK_IMMEDIATE_UPLOAD'] = true;
 };
 
-const changeTask = async (
-  client: ResolutionClient,
+export const changeTask = async (
+  client: Pick<ResolutionClient, 'page'>,
   taskTitle: string,
   changeKind: 'unschedule' | 'plan' | 'schedule' | 'rename' | 'future' | 'notes' | 'done',
 ): Promise<void> => {
@@ -537,6 +538,68 @@ export const runDeleteBetweenEditsScenario = async (
     clients.push(fresh);
     await fresh.sync();
     await expectRenameAndNotes(fresh, title);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * #10861: B renames a task, C edits its notes, then B deletes it. C's edit beats
+ * the rename but not the delete, so the task has to stay deleted on every device.
+ *
+ * SuperSync refuses a copy of the task that doesn't know the delete. With
+ * `isBesideTrackedPlan`, C sends a copy of a second task first, which contains
+ * time that A tracked after the delete: its clock passes the delete on.
+ */
+export const runDeleteAfterCrossingEditsScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  isBesideTrackedPlan = false,
+): Promise<void> => {
+  const kept = `Kept-${title}`;
+  const deleted = `Deleted-${title}`;
+  const clients: ResolutionClient[] = [];
+  const expectOnlyKept = async (client: ResolutionClient): Promise<void> => {
+    await expectExactTaskTime(client, kept, isBesideTrackedPlan ? 1000 : 0);
+    expect(await getTaskTitleFromState(client, deleted)).toBeNull();
+  };
+  try {
+    for (const name of ['A', 'B', 'C']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') {
+        await client.workView.addTask(kept);
+        await client.workView.addTask(deleted);
+      }
+      await client.sync();
+    }
+    const [a, b, c] = clients;
+    // The newest edit wins, and an edit gets its time a moment after its dispatch.
+    const edit = async (...args: Parameters<typeof changeTask>): Promise<void> => {
+      await changeTask(...args);
+      await args[0].page.waitForTimeout(50);
+    };
+    if (isBesideTrackedPlan) await edit(b, kept, 'schedule');
+    await edit(b, deleted, 'rename');
+    await edit(c, deleted, 'notes');
+    await deleteTask(b, deleted);
+    await expect.poll(() => getTaskTitleFromState(b, deleted)).toBeNull();
+    if (isBesideTrackedPlan) await edit(c, kept, 'plan');
+    // A has the delete already when C answers.
+    await b.sync();
+    await a.sync();
+    if (isBesideTrackedPlan) await recordTaskTimeDelta(a, kept, 1000);
+    for (const client of [b, a, c, b, a, c]) await client.sync();
+    for (const client of clients) {
+      await expectOnlyKept(client);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await expectOnlyKept(client);
+    }
+    const fresh = await join('D');
+    clients.push(fresh);
+    await fresh.sync();
+    await expectOnlyKept(fresh);
   } finally {
     for (const client of clients) await client.close();
   }
