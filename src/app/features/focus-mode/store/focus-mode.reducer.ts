@@ -35,6 +35,7 @@ export const initialState: FocusModeState = {
   pausedTaskId: null,
   _isResumingBreak: false,
   _isOvertimeEnabled: false,
+  _sessionWorkDuration: null,
 };
 
 const createWorkTimer = (duration: number): TimerState => ({
@@ -91,6 +92,11 @@ export const focusModeReducer = createReducer(
   on(a.hideFocusOverlay, (state) => ({
     ...state,
     isOverlayShown: false,
+    // Closing the preparation screen abandons the run the typed duration was for.
+    _sessionWorkDuration:
+      state.timer.purpose === null && state.currentScreen === FocusScreen.Main
+        ? null
+        : state._sessionWorkDuration,
     // The preparation task is local to the overlay. Closing before the session
     // starts cancels the countdown so reopening cannot continue without it.
     mainState:
@@ -199,6 +205,8 @@ export const focusModeReducer = createReducer(
     isOverlayShown: false,
     pausedTaskId: null,
     _isOvertimeEnabled: false,
+    // Leaving focus mode ends the run the typed duration belonged to.
+    _sessionWorkDuration: null,
   })),
 
   // Flowtime end-of-session: store elapsed duration and pause the timer. The
@@ -301,6 +309,13 @@ export const focusModeReducer = createReducer(
     };
   }),
 
+  // Pomodoro only: remember the typed duration for the rest of this run. Kept
+  // outside `timer`, which completeBreak resets, so later cycles still see it.
+  on(a.setSessionWorkDuration, (state, { duration }) => ({
+    ...state,
+    _sessionWorkDuration: duration,
+  })),
+
   // Cycle management
   on(a.incrementCycle, (state) => ({
     ...state,
@@ -400,16 +415,20 @@ export const focusModeReducer = createReducer(
     },
   ),
 
-  on(a.restoreFocusSession, (state, { timer, mode, currentCycle, pausedTaskId }) => ({
-    ...state,
-    timer,
-    mode,
-    currentCycle,
-    pausedTaskId,
-    // Non-intrusive like the native restore: overlay visibility is untouched.
-    currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
-    mainState: FocusMainUIState.InProgress,
-  })),
+  on(
+    a.restoreFocusSession,
+    (state, { timer, mode, currentCycle, pausedTaskId, sessionWorkDuration }) => ({
+      ...state,
+      timer,
+      mode,
+      currentCycle,
+      pausedTaskId,
+      _sessionWorkDuration: sessionWorkDuration,
+      // Non-intrusive like the native restore: overlay visibility is untouched.
+      currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
+      mainState: FocusMainUIState.InProgress,
+    }),
+  ),
 );
 
 // For backward compatibility, export the old State interface name

@@ -61,6 +61,11 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
   // for Pomodoro preparation, where the duration is typed rather than dragged.
   readonly hideHandle = input(false);
 
+  // Native tooltip for the editable value — the only hint that the value can be
+  // typed at all in the handle-less variant. Opt-in so the other consumers,
+  // where the input is an ordinary labelled field, stay untouched.
+  readonly valueTitle = input('');
+
   // On Enter, commit the typed value and drop focus. Opt-in (focus-mode) only:
   // blurring on Enter cancels the browser's implicit form submission, so the
   // default must stay off or the time-estimate dialogs (slider inside a <form>
@@ -94,6 +99,7 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
   moveHandler?: (ev: MouseEvent | TouchEvent) => void;
 
   readonly circleEl = viewChild<ElementRef>('circleEl');
+  private readonly _durationInput = viewChild(InputDurationDirective);
 
   constructor() {
     this.el = this._el.nativeElement;
@@ -356,6 +362,12 @@ export class InputDurationSliderComponent implements OnInit, OnDestroy {
     this._model.set($event);
     this.modelChange.emit($event);
     this.setRotationFromValue();
+  }
+
+  // A host may refuse a typed value (focus mode ignores a partial "0"); the
+  // unchanged [ngModel] never rewrites the field, so show the held value on blur.
+  onInputBlur(): void {
+    this._durationInput()?.writeValue(this._model());
   }
 
   onFocus(inputEl: HTMLInputElement): void {
