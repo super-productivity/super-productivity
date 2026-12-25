@@ -37,6 +37,18 @@
           required
           type="text"
         />
+        @if (isElectron && attachmentCopy.type === 'FILE') {
+          <button
+            (click)="pickFile()"
+            [attr.aria-label]="T.F.ATTACHMENT.DIALOG_EDIT.BROWSE | translate"
+            [matTooltip]="T.F.ATTACHMENT.DIALOG_EDIT.BROWSE | translate"
+            mat-icon-button
+            matSuffix
+            type="button"
+          >
+            <mat-icon>folder_open</mat-icon>
+          </button>
+        }
       </mat-form-field>
 
       <mat-form-field>
