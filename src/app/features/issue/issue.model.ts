@@ -150,6 +150,7 @@ export interface IssueProviderState extends EntityState<IssueProvider> {
 // export type IssueProviderState = EntityState<IssueProvider>;
 
 export type IssueProviderPollingMode = 'whenProjectOpen' | 'always';
+export type IssueProviderDefaultSchedule = 'today' | 'unscheduled';
 
 export interface IssueProviderBase extends BaseIssueProviderCfg {
   id: string;
@@ -163,6 +164,7 @@ export interface IssueProviderBase extends BaseIssueProviderCfg {
   isAutoAddToBacklog?: boolean;
   isIntegratedAddTaskBar?: boolean;
   pollingMode?: IssueProviderPollingMode;
+  defaultSchedule?: IssueProviderDefaultSchedule;
   defaultTagIds?: string[];
   defaultNote?: string | null;
 }

@@ -34,7 +34,7 @@ import { PluginIssueProviderAdapterService } from '../../plugins/issue-provider/
 import { PluginIssueProviderRegistryService } from '../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { GlobalConfigService } from '../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
-import { IssueData, IssueProvider } from './issue.model';
+import { IssueData, IssueDataReduced, IssueProvider } from './issue.model';
 import { TagService } from '../tag/tag.service';
 import { AddTaskBarIssueSearchService } from '../tasks/add-task-bar/add-task-bar-issue-search.service';
 import { TaskReminderOptionId } from '../tasks/task.model';
@@ -1064,17 +1064,24 @@ describe('IssueService', () => {
     });
   });
 
-  describe('addTaskFromIssue - isAddToBacklog skips default dueDay', () => {
-    const jiraIssue = { id: 'JIRA-1', title: 'Test Jira Issue' };
+  describe('addTaskFromIssue - default schedule', () => {
+    const jiraIssue = {
+      id: 'JIRA-1',
+      title: 'Test Jira Issue',
+    } as unknown as IssueDataReduced;
 
-    const setupForNewTask = (): void => {
+    const setupForNewTask = (
+      providerCfg: Record<string, unknown> = {},
+      providerTaskData: Partial<Task> = {},
+    ): void => {
       taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
       taskServiceSpy.add.and.returnValue('new-task-id');
       (service.ISSUE_SERVICE_MAP['JIRA'] as any).getAddTaskData = () => ({
         title: 'Test Jira Issue',
+        ...providerTaskData,
       });
       issueProviderServiceSpy.getCfgOnce$.and.returnValue(
-        of({ defaultProjectId: 'proj-1', defaultTagIds: [] } as any),
+        of({ defaultProjectId: 'proj-1', defaultTagIds: [], ...providerCfg } as any),
       );
       Object.defineProperty(workContextServiceSpy, 'activeWorkContextType', {
         get: () => WorkContextType.PROJECT,
@@ -1088,7 +1095,7 @@ describe('IssueService', () => {
       setupForNewTask();
 
       await service.addTaskFromIssue({
-        issueDataReduced: jiraIssue as any,
+        issueDataReduced: jiraIssue,
         issueProviderId: 'jira-provider-1',
         issueProviderKey: 'JIRA',
         isAddToBacklog: true,
@@ -1106,7 +1113,7 @@ describe('IssueService', () => {
       setupForNewTask();
 
       await service.addTaskFromIssue({
-        issueDataReduced: jiraIssue as any,
+        issueDataReduced: jiraIssue,
         issueProviderId: 'jira-provider-1',
         issueProviderKey: 'JIRA',
       });
@@ -1116,6 +1123,33 @@ describe('IssueService', () => {
       expect(taskData.dueDay).toBeDefined();
     });
 
+    it('should leave dueDay unset when the provider default is unscheduled', async () => {
+      setupForNewTask({ defaultSchedule: 'unscheduled' });
+
+      await service.addTaskFromIssue({
+        issueDataReduced: jiraIssue,
+        issueProviderId: 'jira-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+
+      const taskData = taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>;
+      expect(taskData.dueDay).toBeUndefined();
+      expect('dueDay' in taskData).toBe(true);
+    });
+
+    it('should preserve a provider dueDay when the default is unscheduled', async () => {
+      setupForNewTask({ defaultSchedule: 'unscheduled' }, { dueDay: '2026-01-08' });
+
+      await service.addTaskFromIssue({
+        issueDataReduced: jiraIssue,
+        issueProviderId: 'jira-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+
+      const taskData = taskServiceSpy.add.calls.mostRecent().args[2] as Partial<Task>;
+      expect(taskData.dueDay).toBe('2026-01-08');
+    });
+
     // Past midnight but before the configured start of the next day, Today
     // is still the previous day; the calendar date would plan it for tomorrow.
     it('should set dueDay to the logical today', async () => {
@@ -1123,7 +1157,7 @@ describe('IssueService', () => {
       spyOn(TestBed.inject(DateService), 'todayStr').and.returnValue('2026-01-05');
 
       await service.addTaskFromIssue({
-        issueDataReduced: jiraIssue as any,
+        issueDataReduced: jiraIssue,
         issueProviderId: 'jira-provider-1',
         issueProviderKey: 'JIRA',
       });

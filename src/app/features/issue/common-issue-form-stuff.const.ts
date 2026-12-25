@@ -67,6 +67,25 @@ export const ISSUE_PROVIDER_COMMON_FORM_FIELDS: LimitedFormlyFieldConfig<IssuePr
     // ISSUE_PROVIDER_FF_ADVANCED_SETTINGS_HEADER,
     ISSUE_PROVIDER_FF_DEFAULT_PROJECT,
     {
+      key: 'defaultSchedule',
+      type: 'select',
+      defaultValue: 'today',
+      expressions: {
+        hide: 'model.issueProviderKey === "ICAL"',
+      },
+      props: {
+        label: T.F.ISSUE.FORM.DEFAULT_SCHEDULE,
+        description: T.F.ISSUE.FORM.DEFAULT_SCHEDULE_DESCRIPTION,
+        options: [
+          { value: 'today', label: T.F.ISSUE.FORM.DEFAULT_SCHEDULE_TODAY },
+          {
+            value: 'unscheduled',
+            label: T.F.ISSUE.FORM.DEFAULT_SCHEDULE_UNSCHEDULED,
+          },
+        ],
+      },
+    },
+    {
       key: 'isAutoAddToBacklog',
       type: 'checkbox',
       expressions: {
