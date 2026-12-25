@@ -134,7 +134,7 @@ test.describe('@video time-tracking reel', () => {
     await showEndCard(page, {
       title: 'Time, well spent.',
       subtitle: 'Super Productivity',
-      stats: ['superproductivity.com'],
+      stats: ['super-productivity.com'],
       logo: { src: '/assets/icons/sp.svg', monochrome: true },
     });
     void caption?.hide();

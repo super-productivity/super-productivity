@@ -12,6 +12,7 @@ import {
   waitForTask,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
+import { fillChangePasswordDialog } from '../../utils/sync-helpers';
 import { waitForAppReady } from '../../utils/waits';
 
 // The normal page-object method waits for a successful upload. These tests must
@@ -23,15 +24,7 @@ const beginPasswordChange = async (
   await client.sync.syncBtn.click({ button: 'right', noWaitAfter: true });
   await client.page.locator('.e2e-change-password-btn button').click();
   const dialog = client.page.locator('dialog-change-encryption-password');
-  const confirm = dialog.locator('button[mat-flat-button][color="warn"]');
-  await expect(async () => {
-    for (const name of ['newPassword', 'confirmPassword']) {
-      const input = dialog.locator(`input[name="${name}"]`);
-      await input.fill(password);
-      await input.blur();
-    }
-    await expect(confirm).toBeEnabled({ timeout: 1000 });
-  }).toPass({ timeout: 10000 });
+  const confirm = await fillChangePasswordDialog(dialog, password);
   await confirm.click();
 };
 

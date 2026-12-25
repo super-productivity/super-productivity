@@ -113,6 +113,50 @@
         }
       </div>
 
+      <!--
+        For one date only, so with the dates and not next to "Remove". They act on
+        the saved series, whose date an unsaved rule may no longer have.
+      -->
+      @if (canRemoveInstance()) {
+        <div class="instance-actions">
+          @if (canCompleteInstance()) {
+            <button
+              (click)="completeInstance()"
+              [disabled]="hasUnsavedScheduleChanges()"
+              color="primary"
+              mat-stroked-button
+              type="button"
+            >
+              <mat-icon>check</mat-icon>
+              {{ completeInstanceButtonText() }}
+            </button>
+          }
+          <button
+            (click)="deleteInstance()"
+            [disabled]="hasUnsavedScheduleChanges()"
+            color="primary"
+            mat-stroked-button
+            type="button"
+          >
+            <mat-icon>event_busy</mat-icon>
+            {{ skipInstanceButtonText() }}
+          </button>
+          @if (canDetachInstance()) {
+            <button
+              (click)="detachInstance()"
+              [disabled]="hasUnsavedScheduleChanges()"
+              [matTooltip]="T.F.TASK_REPEAT.F.DETACH_FOR_DATE_TOOLTIP | translate"
+              color="primary"
+              mat-stroked-button
+              type="button"
+            >
+              <mat-icon>call_split</mat-icon>
+              {{ detachInstanceButtonText() }}
+            </button>
+          }
+        </div>
+      }
+
       <collapsible [title]="T.F.TASK_REPEAT.D_EDIT.ADVANCED_CFG | translate">
         <div class="options-body">
           <!-- How the series behaves -->
@@ -175,7 +219,7 @@
 
   <mat-dialog-actions align="end">
     @if (isEdit()) {
-      <!-- Actions that drop something, apart from the dialog's own buttons -->
+      <!-- Drops the whole series, so apart from the dialog's own buttons -->
       <button
         (click)="remove()"
         [attr.aria-label]="T.G.REMOVE | translate"
@@ -187,33 +231,6 @@
         <mat-icon>delete_forever</mat-icon>
         <span class="hide-on-small">{{ T.G.REMOVE | translate }}</span>
       </button>
-      @if (canRemoveInstance()) {
-        <button
-          (click)="deleteInstance()"
-          [attr.aria-label]="skipInstanceButtonText()"
-          class="icon-on-small"
-          color="primary"
-          mat-stroked-button
-          type="button"
-        >
-          <mat-icon>event_busy</mat-icon>
-          <span class="hide-on-small">{{ skipInstanceButtonText() }}</span>
-        </button>
-      }
-      @if (canDetachInstance()) {
-        <button
-          (click)="detachInstance()"
-          [attr.aria-label]="detachInstanceButtonText()"
-          [matTooltip]="T.F.TASK_REPEAT.F.DETACH_FOR_DATE_TOOLTIP | translate"
-          class="icon-on-small"
-          color="primary"
-          mat-stroked-button
-          type="button"
-        >
-          <mat-icon>call_split</mat-icon>
-          <span class="hide-on-small">{{ detachInstanceButtonText() }}</span>
-        </button>
-      }
       <span class="spacer"></span>
     }
 

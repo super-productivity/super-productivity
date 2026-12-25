@@ -8,7 +8,7 @@
 # PUBLIC_URL is the https:// address your proxy serves SuperSync on. Nothing else
 # is required. SuperSync then listens on 127.0.0.1:1900 (SUPERSYNC_PORT) in plain
 # HTTP, for your proxy only. Your proxy must keep query strings and the Referer
-# header out of its logs: released apps still put a 365-day sync token into the
+# header out of its logs: released apps still put a lasting sync token into the
 # WebSocket URL (`/api/sync/ws?token=...`). Recipes are in ./proxies and in the
 # server README ("Behind your own reverse proxy").
 
@@ -31,3 +31,8 @@ services:
       # If your proxy runs on another machine, set SUPERSYNC_BIND to this host's
       # address on the link to it and TRUST_PROXY to the proxy's IP address.
       - '${SUPERSYNC_BIND:-127.0.0.1}:${SUPERSYNC_PORT:-1900}:1900'
+
+  # Only with COMPOSE_PROFILES=plainspace. Proxy PLAINSPACE_DOMAIN to this port.
+  plainspace:
+    ports:
+      - '${PLAINSPACE_BIND:-127.0.0.1}:${PLAINSPACE_PORT:-3000}:3000'

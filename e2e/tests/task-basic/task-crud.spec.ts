@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const TASK = 'task';
 const TASK_TITLE = 'task task-title';
@@ -61,6 +62,7 @@ test.describe('Task CRUD Operations', () => {
 
     // Delete the task via context menu
     await page.click(FIRST_TASK, { button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-item').filter({ hasText: 'Delete' }).click();
 
     // Handle confirmation dialog if present

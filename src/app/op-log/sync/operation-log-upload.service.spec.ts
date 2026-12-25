@@ -1721,6 +1721,122 @@ describe('OperationLogUploadService', () => {
         expect(callArgs[7]).toBe(true);
       });
 
+      describe('a clean-slate op queued behind an older full-state op', () => {
+        const pendingRepairThenForceUpload = (): OperationLogEntry[] => {
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const forceUpload = createFullStateEntry(
+            2,
+            'force-import',
+            'client-1',
+            OpType.SyncImport,
+          );
+          forceUpload.op.syncImportReason = 'FORCE_UPLOAD';
+          return [repair, forceUpload];
+        };
+
+        it('uploads only the clean-slate op and marks both synced', async () => {
+          mockOpLogStore.getUnsynced.and.resolveTo(pendingRepairThenForceUpload());
+
+          const result = await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockApiProvider.uploadSnapshot).toHaveBeenCalledTimes(1);
+          const callArgs = mockApiProvider.uploadSnapshot.calls.mostRecent().args;
+          expect(callArgs[6]).toBe('force-import');
+          expect(callArgs[7]).toBe(true);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+          expect(result.uploadedCount).toBe(1);
+        });
+
+        it('lets a BACKUP_IMPORT supersede an older pending REPAIR', async () => {
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const restore = createFullStateEntry(
+            2,
+            'restore',
+            'client-1',
+            OpType.BackupImport,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([repair, restore]);
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['restore']);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+        });
+
+        it('lets a SYNC_IMPORT uploaded as clean slate supersede an older pending REPAIR', async () => {
+          // Encryption password change: a plain SYNC_IMPORT with isCleanSlate.
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const reencrypted = createFullStateEntry(
+            2,
+            'reencrypted',
+            'client-1',
+            OpType.SyncImport,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([repair, reencrypted]);
+
+          await service.uploadPendingOps(mockApiProvider, { isCleanSlate: true });
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['reencrypted']);
+          expect(mockApiProvider.uploadSnapshot.calls.mostRecent().args[7]).toBe(true);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+        });
+
+        it('keeps the older op pending when the clean-slate op is refused', async () => {
+          mockOpLogStore.getUnsynced.and.resolveTo(pendingRepairThenForceUpload());
+          mockApiProvider.uploadSnapshot.and.resolveTo({
+            accepted: false,
+            error: 'Invalid payload structure',
+          });
+
+          const result = await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockApiProvider.uploadSnapshot).toHaveBeenCalledTimes(1);
+          expect(mockOpLogStore.markSynced).not.toHaveBeenCalled();
+          expect(result.rejectedOps.map(({ opId }) => opId)).toEqual(['force-import']);
+        });
+
+        it('still uploads a full-state op queued after the clean-slate op', async () => {
+          const pending = pendingRepairThenForceUpload();
+          const laterRepair = createFullStateEntry(
+            3,
+            'later-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([...pending, laterRepair]);
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['force-import', 'later-repair']);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([3]);
+        });
+      });
+
       it('should block dependent regular ops when a full-state op is rejected', async () => {
         const fullStateEntry = createFullStateEntry(
           1,
@@ -2560,22 +2676,22 @@ describe('OperationLogUploadService', () => {
             expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
           });
 
-          it('reports a thrown SuperSync storage quota error with its errorCode', async () => {
+          // A full account says nothing about the op. Reported as a rejection,
+          // the sync ended "in sync" with nothing uploaded.
+          it('re-throws a SuperSync storage quota error, keeping the snapshot pending', async () => {
             mockOpLogStore.getUnsynced.and.resolveTo(pendingImport());
-            mockApiProvider.uploadSnapshot.and.rejectWith(
-              Object.assign(new Error('HTTP 413 — Storage quota exceeded'), {
-                code: 'STORAGE_QUOTA_EXCEEDED',
-              }),
+            const error = Object.assign(new Error('HTTP 413 — Storage quota exceeded'), {
+              code: 'STORAGE_QUOTA_EXCEEDED',
+            });
+            mockApiProvider.uploadSnapshot.and.rejectWith(error);
+
+            await expectAsync(service.uploadPendingOps(mockApiProvider)).toBeRejectedWith(
+              error,
             );
 
-            const result = await service.uploadPendingOps(mockApiProvider);
-
-            expect(result.rejectedOps).toEqual([
-              jasmine.objectContaining({
-                opId: 'my-import',
-                errorCode: 'STORAGE_QUOTA_EXCEEDED',
-              }),
-            ]);
+            expect(mockOpLogStore.markRejected).not.toHaveBeenCalled();
+            expect(mockOpLogStore.markSynced).not.toHaveBeenCalled();
+            expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
             expect(TestBed.inject(SnackService).open).toHaveBeenCalledWith(
               jasmine.objectContaining({ msg: 'F.SYNC.S.SERVER_STORAGE_FULL' }),
             );

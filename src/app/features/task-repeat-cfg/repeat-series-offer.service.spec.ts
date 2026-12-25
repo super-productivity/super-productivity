@@ -7,6 +7,7 @@ import { TaskMultiSelectService } from '../tasks/task-multi-select.service';
 import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from './task-repeat-cfg.model';
 import { TASK_REPEAT_CFG_FEATURE_NAME } from './store/task-repeat-cfg.selectors';
 import { updateTaskRepeatCfg } from './store/task-repeat-cfg.actions';
+import { Action } from '@ngrx/store';
 import { Task, TaskReminderOptionId } from '../tasks/task.model';
 import { T } from '../../t.const';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
@@ -325,6 +326,58 @@ describe('RepeatSeriesOfferService', () => {
       expect(lastSnack().translateParams?.['reminder']).toBe(
         `translated:${T.F.TASK.D_SCHEDULE_TASK.RO_10M}`,
       );
+    });
+  });
+
+  describe('offerNotesChange', () => {
+    const setTasks = (c: TaskRepeatCfg, tasks: Task[]): void =>
+      store.setState({
+        ...stateWith(c),
+        tasks: {
+          ids: tasks.map((t) => t.id),
+          entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+        },
+      });
+    const changesOf = (c: TaskRepeatCfg): Action =>
+      updateTaskRepeatCfg({
+        taskRepeatCfg: { id: c.id, changes: { notes: c.notes } },
+        isAskToUpdateAllTaskInstances: false,
+      });
+
+    it('offers the first edit and applies the notes as they are on click, unticked', () => {
+      const c = cfg({ notes: '- [ ] Milk' });
+      setup(c);
+      service.offerNotesChange(task({ notes: '- [ ] Milk' }), '- [ ] Milk\n- [ ] Tea');
+
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_NOTES_THIS_OCCURRENCE);
+      expect(lastSnack().actionStr).toBe(T.F.TASK_REPEAT.SNACK_USE_FROM_NOW_ON);
+
+      setTasks(c, [task({ notes: '- [x] Milk\n- [ ] Tea\n- [ ] Rice' })]);
+      (lastSnack().actionFn as () => void)();
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        changesOf(cfg({ notes: '- [ ] Milk\n- [ ] Tea\n- [ ] Rice' })),
+      );
+    });
+
+    it('still offers after the checklist button, which adds an empty item', () => {
+      setup(cfg({ notes: undefined }));
+      service.offerNotesChange(task({ notes: undefined }), '- [ ] ');
+      expect(snackService.open).not.toHaveBeenCalled();
+
+      service.offerNotesChange(task({ notes: '- [ ] ' }), '- [ ] Milk');
+      expect(snackService.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays quiet for ticks, clearing them, further edits and the series notes', () => {
+      setup(cfg({ notes: '- [ ] Milk' }));
+      service.offerNotesChange(task({ notes: '- [ ] Milk' }), '- [x] Milk');
+      service.offerNotesChange(task({ notes: '- [x] Milk' }), '');
+      service.offerNotesChange(task({ notes: 'My own' }), 'My own, longer');
+      service.offerNotesChange(task({ notes: '- [x] Milk' }), '- [ ] Milk\n');
+      service.offerNotesChange(task({ notes: '', repeatCfgId: undefined }), 'New');
+
+      expect(snackService.open).not.toHaveBeenCalled();
     });
   });
 });

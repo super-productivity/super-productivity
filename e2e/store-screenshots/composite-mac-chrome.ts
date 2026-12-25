@@ -13,9 +13,9 @@ const DEVICE_SCALE_FACTOR = 2;
  * `titleBarStyle: 'hiddenInset'` the controls float over the web contents,
  * so compositing must draw on top of the existing capture, not pad a titlebar.
  */
-const LIGHT_RADIUS_PT = 6.5;
-const LIGHT_CENTRE_Y_PT = 14;
-const LIGHT_CENTRE_XS_PT = [24, 44, 64];
+const LIGHT_RADIUS_PT = 7;
+const LIGHT_CENTRE_Y_PT = 19;
+const LIGHT_CENTRE_XS_PT = [19, 39, 59];
 const LIGHT_FILLS = ['#ff5f57', '#febc2e', '#28c941'] as const;
 /** Faint inner outline so the buttons read on light backgrounds. */
 const LIGHT_OUTLINES = ['#e0443e', '#dea123', '#1aa334'] as const;

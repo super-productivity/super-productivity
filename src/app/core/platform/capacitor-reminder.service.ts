@@ -21,6 +21,7 @@ import { T } from '../../t.const';
 import { Observable } from 'rxjs';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
+import { TranslateService } from '@ngx-translate/core';
 
 export interface ScheduleReminderOptions {
   /**
@@ -67,6 +68,7 @@ const IOS_LIMIT_NOTICE_INTERVAL_MS = 30 * DAY_MS;
 })
 export class CapacitorReminderService {
   private _platformService = inject(CapacitorPlatformService);
+  private readonly _translateService = inject(TranslateService);
   private _notificationService = inject(CapacitorNotificationService);
   private _globalConfigService = inject(GlobalConfigService);
   // Injected (vs reading IS_ANDROID_WEB_VIEW directly) so tests can override
@@ -207,7 +209,7 @@ export class CapacitorReminderService {
             {
               id: options.notificationId,
               title: options.title,
-              body: `Reminder: ${options.title}`,
+              body: `${this._translateService.instant(T.F.TASK.ADDITIONAL_INFO.REMINDER)}: ${options.title}`,
               // Play the default system notification sound.
               // Without this, iOS delivers notifications silently (content.sound = nil).
               // The string 'default' triggers iOS's file-not-found fallback to the system sound.

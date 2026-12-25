@@ -18,7 +18,7 @@ import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BoardPanelCfg, BoardPanelCfgTaskDoneState } from '../../boards.model';
 import { T } from '../../../../t.const';
 import { TagService } from '../../../tag/tag.service';
@@ -42,6 +42,7 @@ import {
   withoutRule,
   withRuleAdded,
 } from '../view-editor.util';
+import { getProjectDisplayTitle } from '../../../../util/get-project-display-title.util';
 
 let nextSectionId = 0;
 
@@ -123,6 +124,7 @@ export class ViewEditorSectionComponent {
   protected readonly bodyId = `view-section-body-${nextSectionId++}`;
 
   private readonly _injector = inject(Injector);
+  private readonly _translateService = inject(TranslateService);
   private readonly _tagService = inject(TagService);
   private readonly _projectService = inject(ProjectService);
 
@@ -184,7 +186,7 @@ export class ViewEditorSectionComponent {
         this._projectService.listInTreeOrder().map((project) => [
           project.id,
           {
-            title: project.title,
+            title: getProjectDisplayTitle(project, this._translateService),
             icon: project.icon || DEFAULT_PROJECT_ICON,
             color: project.theme?.primary || undefined,
           },

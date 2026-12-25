@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
-import { waitForAngularStability } from '../../utils/waits';
+import { waitForAngularStability, waitForMenuSettled } from '../../utils/waits';
 import { touchPan } from '../../utils/touch-pan';
 
 // The swipe pager also renders the neighbouring days (inert) once touched.
@@ -12,6 +12,7 @@ const openDayPanelInBottomSheet = async (page: Page): Promise<Locator> => {
   await waitForAngularStability(page);
 
   await page.getByRole('button', { name: 'Panels', exact: true }).click();
+  await waitForMenuSettled(page);
   await page.locator('.e2e-toggle-schedule-day-panel').click();
 
   const dayPanel = page.locator('bottom-panel-container schedule-day-panel');

@@ -46,6 +46,10 @@ export interface StoreCounter {
   type: string | null;
   isEnabled: boolean | null;
   countOnDay: Record<string, number>;
+  isTrackStreaks?: boolean;
+  streakMinValue?: number;
+  streakWeekDays?: Record<number, boolean>;
+  streakMode?: string;
 }
 
 /**
@@ -88,6 +92,16 @@ const readStoreSlices = async (
         typeof c.countOnDay === 'object' && c.countOnDay !== null
           ? (c.countOnDay as Record<string, number>)
           : {},
+      ...(typeof c.isTrackStreaks === 'boolean'
+        ? { isTrackStreaks: c.isTrackStreaks }
+        : {}),
+      ...(typeof c.streakMinValue === 'number'
+        ? { streakMinValue: c.streakMinValue }
+        : {}),
+      ...(typeof c.streakWeekDays === 'object' && c.streakWeekDays !== null
+        ? { streakWeekDays: c.streakWeekDays as Record<number, boolean> }
+        : {}),
+      ...(typeof c.streakMode === 'string' ? { streakMode: c.streakMode } : {}),
     }));
     return { tasks, counters };
   });

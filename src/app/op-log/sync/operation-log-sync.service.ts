@@ -641,19 +641,18 @@ export class OperationLogSyncService {
       );
       const outcome =
         await this.serverMigrationService.handleServerMigration(syncProvider);
-      // #9932: blocking this cycle's upload is right only when this client HAS
-      // state that failed to ship AND the server still holds no base state for
-      // the ordinary ops that would follow (see `server_migration_skipped` in
-      // DownloadOutcome). Only these two reasons are that case.
-      //
-      // `server_not_empty` is NOT: the fresh check found that someone seeded the
-      // server meanwhile, so a base state exists and the ordinary path applies —
-      // blocking there strands a cycle for nothing, and the client reports
-      // not-in-sync with its ops still pending. `empty_state` has nothing to
-      // ship at all. Both fall through to the ordinary upload, as before #9932.
+      // #9932: block this cycle's upload only while this client HAS state to ship
+      // and the server holds no base state for ordinary ops. `empty_state` has
+      // nothing to ship. `server_not_empty`: someone seeded the server meanwhile,
+      // so the ordinary upload applies. But a sync file that is back again (#12876)
+      // must be read first. The next sync does that; going on from cursor 0 would
+      // ask the user to replace it.
       const seedingFailed =
         outcome.kind === 'skipped' &&
-        (outcome.reason === 'validation_failed' || outcome.reason === 'no_client_id');
+        (outcome.reason === 'validation_failed' ||
+          outcome.reason === 'no_client_id' ||
+          (outcome.reason === 'server_not_empty' &&
+            result.providerMode === 'fileSnapshotOps'));
       if (seedingFailed) {
         OpLog.warn(
           `OperationLogSyncService: Server-reset seeding created no SYNC_IMPORT (${outcome.reason}).`,
@@ -770,9 +769,8 @@ export class OperationLogSyncService {
       // A local state-cache snapshot is only a last-synced baseline after a
       // completed sync: fresh clients can already have a snapshot containing
       // local changes, and using its clock would suppress the count-free
-      // first-sync overwrite warning (#9166). Missing synced op rows cannot
-      // prove "never synced" either (a snapshot-only first sync commits zero
-      // synced rows, and compaction can prune them all later), so also consult
+      // first-sync overwrite warning (#9166). hasSyncedOps() can also miss a
+      // snapshot-only first sync that an older version made, so also consult
       // the persisted per-provider cursor, which only advances after a
       // completed, durably applied sync (setLastServerSeq below). Captured once
       // here so every conflict surfaced during this snapshot attempt uses the
@@ -984,6 +982,11 @@ export class OperationLogSyncService {
           };
     }
 
+    await this.syncLocalStateService.assertNoReturnToKnownAccount(
+      syncProvider,
+      result,
+      options,
+    );
     if (result.newOps.length === 0) {
       // FIX I.2: Pre-op-log client with meaningful data on empty server. It can't
       // upload (isWhollyFreshClient blocks it), server migration won't trigger
@@ -1027,9 +1030,7 @@ export class OperationLogSyncService {
       OpLog.normal(
         'OperationLogSyncService: No new remote operations to process after download.',
       );
-      // IMPORTANT: Persist lastServerSeq even when no ops - keeps client in sync with server.
-      // This is safe because we're not storing any ops, so there's no risk of localStorage
-      // getting ahead of IndexedDB.
+      // Safe without ops: localStorage cannot get ahead of IndexedDB.
       if (result.latestServerSeq !== undefined) {
         await syncProvider.setLastServerSeq(result.latestServerSeq);
       }
@@ -1247,11 +1248,8 @@ export class OperationLogSyncService {
     }
 
     // IMPORTANT: Persist lastServerSeq AFTER ops are stored in IndexedDB.
-    // This ensures localStorage and IndexedDB stay in sync. If we crash before this point,
-    // lastServerSeq won't be updated, and the client will re-download the ops on next sync.
-    // This is the correct behavior - better to re-download than to skip ops.
-    // A version/migration block keeps the cursor behind the blocked op so it is
-    // re-downloaded and retried after an app update instead of skipped forever.
+    // If we crash before this point, the client re-downloads the ops on the next sync.
+    // A version/migration block also keeps it behind, to retry after an app update.
     if (processResult.deferredRepairHealFailed) {
       // The substitute local heal after deferring an incoming REPAIR failed:
       // state is still invalid and the deferred snapshot is the one known fix.

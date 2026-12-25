@@ -298,7 +298,8 @@ export type DownloadOutcome =
        * failure to ship existing state does (validation failed, no client id).
        * A server that is no longer empty means someone seeded it, so a base
        * state exists and the ordinary upload proceeds; blocking it there would
-       * strand the cycle with the client's ops still pending (#9932).
+       * strand the cycle with the client's ops still pending (#9932). A sync file
+       * that is back again does reach here, so the next cycle reads it (#12876).
        */
       kind: 'server_migration_skipped';
     }

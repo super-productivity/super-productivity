@@ -1,7 +1,10 @@
 import { LS } from '../../core/persistence/storage-keys.const';
-import { IS_ANDROID_WEB_VIEW, IS_F_DROID_APP } from '../../util/is-android-web-view';
-import { IS_IOS } from '../../util/is-ios';
-import { getAppVersionStr } from '../../util/get-app-version-str';
+import {
+  DistChannel,
+  detectChannel,
+  getAppVersionStr,
+} from '../../util/get-app-version-str';
+import { MS_STORE_REVIEW_URL } from '../../../../electron/shared-with-frontend/is-external-url-allowed';
 import { getOsLabel } from '../../core/util/get-os-label';
 import { PlatformCode, getCurrentPlatformCode } from '../../core/util/generate-client-id';
 
@@ -45,9 +48,9 @@ const PLAY_STORE_URL =
 const APP_STORE_URL = 'https://apps.apple.com/app/id1482572463';
 const HOW_TO_RATE_URL =
   'https://github.com/super-productivity/super-productivity/blob/master/docs/how-to-rate.md';
-// Web/Electron have no app store to rank in; a GitHub star is the equivalent
-// social-proof/discovery signal for the desktop distribution, so that's the CTA
-// there instead of the near-zero-conversion "how to rate" doc.
+// Web and direct desktop downloads have no app store to rank in; a GitHub star is
+// the equivalent social-proof/discovery signal for them, so that's the CTA there
+// instead of the near-zero-conversion "how to rate" doc.
 const GITHUB_REPO_URL = 'https://github.com/super-productivity/super-productivity';
 export const DISCUSSIONS_URL =
   'https://github.com/super-productivity/super-productivity/discussions/new';
@@ -98,7 +101,11 @@ export const shouldShowRateDialog = (
   state: RateDialogState,
   currentAppStarts: number,
   msSinceLastCriticalError: number,
+  channel: DistChannel = detectChannel(),
 ): boolean => {
+  // Apple disallows custom review prompts (App Review Guideline 5.6.1) and
+  // Electron can't open the native one, so the Mac App Store build never asks.
+  if (channel === 'mac-store') return false;
   if (state.permanentOptOut) return false;
   // Recent crash or data damage → delay (not cancel). Caller passes Infinity
   // when none; see getMsSinceLastCriticalError in util/critical-error-signal.
@@ -170,23 +177,27 @@ export interface PrimaryCta {
   url: string;
 }
 
-export const getPrimaryCta = (): PrimaryCta => {
-  if (IS_ANDROID_WEB_VIEW) {
+/**
+ * Asks for the rating where this copy of the app was installed. The parameter is
+ * a test seam.
+ */
+export const getPrimaryCta = (channel: DistChannel = detectChannel()): PrimaryCta => {
+  switch (channel) {
     // F-Droid has no store ratings, so point those users at the neutral
-    // "how to rate / support" doc instead of the Play listing. The play flavor
-    // normally uses the native review card and never reaches this dialog; the
-    // Play URL here is only a fallback if the native flow is unavailable.
-    if (IS_F_DROID_APP) {
+    // "how to rate / support" doc instead of the Play listing.
+    case 'android-fdroid':
       return { labelKey: 'F.D_RATE.A_HOW', url: HOW_TO_RATE_URL };
-    }
-    return { labelKey: 'F.D_RATE.BTN_RATE_PLAY_STORE', url: PLAY_STORE_URL };
+    // The play flavor normally uses the native review card and never reaches this
+    // dialog; this is only a fallback if the native flow is unavailable.
+    case 'android-play':
+      return { labelKey: 'F.D_RATE.BTN_RATE_PLAY_STORE', url: PLAY_STORE_URL };
+    case 'ios':
+      return { labelKey: 'F.D_RATE.BTN_RATE_APP_STORE', url: APP_STORE_URL };
+    case 'win-store':
+      return { labelKey: 'F.D_RATE.BTN_RATE_MICROSOFT_STORE', url: MS_STORE_REVIEW_URL };
+    default:
+      return { labelKey: 'F.D_RATE.BTN_STAR_GITHUB', url: GITHUB_REPO_URL };
   }
-  if (IS_IOS) {
-    return { labelKey: 'F.D_RATE.BTN_RATE_APP_STORE', url: APP_STORE_URL };
-  }
-  // Web / Electron: no app store to rank in — a GitHub star is the equivalent
-  // discovery signal for the desktop distribution.
-  return { labelKey: 'F.D_RATE.BTN_STAR_GITHUB', url: GITHUB_REPO_URL };
 };
 
 /**

@@ -8537,22 +8537,69 @@ describe('ConflictResolutionService', () => {
         expect(rest).toEqual([restore, ...later]);
       });
 
-      it('leaves out a remote op of the entity whose conflict the local delete won', () => {
-        const lost = createConflict('task-1', [localDelete()], [delta('d0', 700, 500)]);
-        const won = createConflict('task-1', [localDelete()], [delta('d1', 2000, 2000)]);
-        const convertWinner = TestBed.inject(
-          ConflictEntityStateService,
-        )._remoteWinnerConverter([
-          { winner: 'local', conflict: lost },
-          { winner: 'remote', conflict: won },
-        ]);
-
-        const [result] = convertWinner(won);
-
-        expect(extractActionPayload(result.payload)).toEqual({
+      describe('with an older remote op of the entity that lost (#10861)', () => {
+        const convertBesideLost = (
+          lostOp: Operation,
+          localWinOp?: Operation,
+        ): Record<string, unknown> => {
+          const lost = createConflict('task-1', [localDelete()], [lostOp]);
+          const won = createConflict(
+            'task-1',
+            [localDelete()],
+            [delta('d1', 2000, 2000)],
+          );
+          const [result] = TestBed.inject(
+            ConflictEntityStateService,
+          )._remoteWinnerConverter([
+            { winner: 'local', conflict: lost, localWinOp },
+            { winner: 'remote', conflict: won },
+          ])(won);
+          return extractActionPayload(result.payload);
+        };
+        const withWinner = {
           ...deletedTask,
           timeSpent: 2500,
           timeSpentOnDay: { [DAY]: 2500 },
+        };
+
+        it('carries it when it lost to the delete: the other devices keep it', () => {
+          const deleteWin = { ...localDelete(), id: 'delete-win' };
+
+          expect(convertBesideLost(rename('r0', 'Older', 500), deleteWin)).toEqual({
+            ...withWinner,
+            title: 'Older',
+          });
+          expect(convertBesideLost(delta('d0', 700, 500), deleteWin)).toEqual({
+            ...withWinner,
+            timeSpent: 3200,
+            timeSpentOnDay: { [DAY]: 3200 },
+          });
+        });
+
+        it('leaves it out when it lost to a local edit', () => {
+          const editWin = rename('edit-win', 'Mine', 900);
+
+          expect(convertBesideLost(rename('r0', 'Older', 500), editWin)).toEqual(
+            withWinner,
+          );
+        });
+
+        it('leaves it out when it carries the task from before the edit', () => {
+          const move: Operation = {
+            ...rename('m0', '', 500),
+            actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+            payload: {
+              actionPayload: {
+                task: { id: 'task-1', title: 'Stale' },
+                targetProjectId: 'project-2',
+              },
+              entityChanges: [],
+            },
+          };
+
+          expect(convertBesideLost(move, { ...localDelete(), id: 'delete-win' })).toEqual(
+            withWinner,
+          );
         });
       });
     });

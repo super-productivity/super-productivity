@@ -37,6 +37,10 @@ const RECREATE_REPLAY_REDUCERS: Partial<Record<EntityType, EntityReducer>> = {
     simpleCounterReducer(state as SimpleCounterState, action),
 };
 
+/** Whether the type's updates replay through their own reducer on a recreate. */
+export const hasRecreateReplay = (entityType: EntityType): boolean =>
+  !!RECREATE_REPLAY_REDUCERS[entityType];
+
 /**
  * Applies `op` to `entity` with the entity type's own reducer and returns the
  * resulting entity, or `undefined` when the type has no replay reducer or the

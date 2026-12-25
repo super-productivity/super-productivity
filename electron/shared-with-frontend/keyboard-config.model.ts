@@ -34,6 +34,9 @@ export type KeyboardConfig = Readonly<{
   taskToggleDone?: string | null;
   taskToggleWontDo?: string | null;
   taskAddSubTask?: string | null;
+  taskAddSubTaskUnder?: string | null;
+  taskIndent?: string | null;
+  taskOutdent?: string | null;
   taskDuplicate?: string | null;
   taskAddAttachment?: string | null;
   taskMoveToProject?: string | null;

@@ -211,6 +211,21 @@ describe('AgentCaptureSettingsComponent', () => {
     );
   });
 
+  it('creates a token on Enter, but not on the Enter that confirms an IME candidate', async () => {
+    setup();
+    await render();
+    const createToken = spyOn(component, 'createToken').and.resolveTo();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector(
+      'details.manual-tokens input',
+    );
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+    expect(createToken).not.toHaveBeenCalled();
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(createToken).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when the server does not support capture', async () => {
     capture.switchOn.and.rejectWith(new SuperSyncCaptureUnsupportedError());
     (capture.isEnabled as WritableSignal<boolean>).set(false);

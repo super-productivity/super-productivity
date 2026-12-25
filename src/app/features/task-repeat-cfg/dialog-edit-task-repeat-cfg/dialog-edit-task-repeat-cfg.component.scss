@@ -166,3 +166,11 @@ mat-dialog-actions {
     margin-top: var(--s-half);
   }
 }
+
+// Finish, skip or separate one date, right below the line that names the next.
+.instance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s);
+  margin-bottom: var(--s2);
+}
