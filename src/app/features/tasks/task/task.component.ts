@@ -469,6 +469,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     isDeadlineApproachingFn(
       this.task(),
       this.globalTrackingIntervalService.todayDateStr(),
+      this._dateService.getStartOfNextDayDiffMs(),
     ),
   );
 
