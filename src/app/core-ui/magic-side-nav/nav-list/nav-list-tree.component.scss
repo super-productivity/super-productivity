@@ -16,9 +16,15 @@
   // overflow: clip clips content like hidden but doesn't affect overlay positioning
   overflow: clip;
 
+  // Let the section label truncate rather than push the header buttons out of
+  // a narrow sidebar.
+  > nav-item {
+    min-width: 0;
+  }
+
   // With a mouse, a section shows its + (the last button) at rest. The others
   // come with the pointer or keyboard focus. Faded, not hidden: the keyboard has
-  // to reach them, and the visibility menu opens at its button (#5955).
+  // to reach them, and the section menu opens at its button (#5955).
   @media (hover: hover) {
     @include mousePrimaryDevice {
       &:not(:hover, :has(:focus-visible))
