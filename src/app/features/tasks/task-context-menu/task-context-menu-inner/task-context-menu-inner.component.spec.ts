@@ -85,11 +85,11 @@ describe('TaskContextMenuInnerComponent', () => {
       'getTasksWithSubTasksByRepeatCfgId$',
       'update',
       'setCurrentId',
+      'updateTags',
     ]);
     taskOrderingService = jasmine.createSpyObj('TaskOrderingService', [
       'moveToTop',
       'moveToBottom',
-      'updateTags',
     ]);
     taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchiveTasksForRepeatCfgId',
