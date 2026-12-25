@@ -23,6 +23,7 @@ import {
   TaskWithSubTasks,
 } from '../task.model';
 import { NestedTaskService } from '../nested-task.service';
+import { SubTaskVisibilityService } from '../sub-task-visibility.service';
 import { TaskFocusService } from '../task-focus.service';
 import { IssueService } from '../../issue/issue.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
@@ -213,6 +214,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _projectService = inject(ProjectService);
   private _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private _nestedTaskService = inject(NestedTaskService);
+  private _subTaskVisibility = inject(SubTaskVisibilityService);
   private _taskFocusService = inject(TaskFocusService);
   readonly projectFolderMap = inject(MenuTreeService).projectFolderMap;
 
@@ -244,7 +246,6 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
 
   // Constants
   IS_TOUCH_PRIMARY = IS_TOUCH_PRIMARY;
-  ShowSubTasksMode = HideSubTasksMode;
   T = T;
   ICAL_TYPE = ICAL_TYPE;
   DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
@@ -446,6 +447,9 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   readonly isNestedParent = computed(
     () =>
       !!this.task().parentId && !!this._nestedTaskService.childrenById()[this.task().id],
+  );
+  readonly isHideDoneSubTasks = computed(
+    () => this._subTaskVisibility.modeOf(this.task()) === HideSubTasksMode.HideDone,
   );
   readonly childTasks = computed<readonly Task[]>(() =>
     this.isNestedParent()
@@ -916,7 +920,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   openSubtaskInput(): void {
     const task = this.task();
     this.subtasksExpanded.set(true);
-    if (task._hideSubTasksMode === HideSubTasksMode.HideAll) {
+    if (this._subTaskVisibility.modeOf(task) === HideSubTasksMode.HideAll) {
       this.taskService.showSubTasks(task.id);
     }
     this.isAddSubtaskInputVisible.set(true);

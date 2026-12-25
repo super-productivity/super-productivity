@@ -18,6 +18,7 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { DateService } from '../../../core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
+import { TasksConfig } from '../../config/global-config.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { ProjectService } from '../../project/project.service';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
@@ -54,6 +55,7 @@ describe('TaskComponent shortcut handling', () => {
   let activeWorkContext$: BehaviorSubject<{ isEnableBacklog: boolean }>;
   const nestedChildrenById = signal<Record<string, TaskWithSubTasks[]>>({});
   const nestedTargetById = signal<Record<string, string>>({});
+  const tasksCfg = signal<TasksConfig | undefined>(undefined);
 
   const createSubTask = (title: string): TaskWithSubTasks =>
     ({
@@ -80,6 +82,7 @@ describe('TaskComponent shortcut handling', () => {
     }) as TaskWithSubTasks;
 
   beforeEach(async () => {
+    tasksCfg.set(undefined);
     // Default to a project context that has a backlog; the move-to-backlog specs
     // flip this to cover Today and tag views.
     activeWorkContext$ = new BehaviorSubject<{ isEnableBacklog: boolean }>({
@@ -181,6 +184,7 @@ describe('TaskComponent shortcut handling', () => {
           provide: GlobalConfigService,
           useValue: jasmine.createSpyObj('GlobalConfigService', ['cfg'], {
             cfg: () => ({ keyboard: {}, tasks: {}, reminder: {} }),
+            tasks: tasksCfg,
           }),
         },
         {
@@ -585,6 +589,20 @@ describe('TaskComponent shortcut handling', () => {
     expect(taskServiceSpy.showSubTasks).not.toHaveBeenCalled();
     expect(addSubtaskInputServiceSpy.requestOpen).toHaveBeenCalledWith('top-1');
     expect(taskServiceSpy.addSubTaskTo).not.toHaveBeenCalled();
+  });
+
+  it('expands subtasks that start collapsed by the setting', () => {
+    tasksCfg.set({ isCollapseSubTasksOnStart: true } as TasksConfig);
+    fixture.componentRef.setInput('task', createTopLevelTask('Parent'));
+
+    component.updateTaskTitleIfChanged({
+      newVal: 'Parent',
+      wasChanged: false,
+      submitTrigger: 'modEnter',
+    });
+
+    expect(taskServiceSpy.showSubTasks).toHaveBeenCalledWith('top-1');
+    expect(addSubtaskInputServiceSpy.requestOpen).toHaveBeenCalledWith('top-1');
   });
 
   it('does not expand subtasks when subtasks are already visible', () => {
