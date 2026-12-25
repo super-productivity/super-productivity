@@ -1,4 +1,4 @@
-import { parseAppUriTaskAction } from './parse-app-uri-task-action';
+import { isValidAppUriDueDay, parseAppUriTaskAction } from './parse-app-uri-task-action';
 
 describe('parseAppUriTaskAction', () => {
   it('parses a create-task action with only a title', () => {
@@ -17,6 +17,18 @@ describe('parseAppUriTaskAction', () => {
       title: 'Buy milk',
       notes: '2% fat',
       projectId: 'proj-1',
+    });
+  });
+
+  // Invalid and empty values are forwarded (not dropped) so the service can show
+  // an error instead of adding the task without the requested day.
+  ['2026-03-21', 'none', 'tomorrow', ''].forEach((dueDay) => {
+    it(`forwards dueDay "${dueDay}" as is`, () => {
+      expect(
+        parseAppUriTaskAction(
+          `com.super-productivity.app://create-task?title=Buy%20milk&dueDay=${dueDay}`,
+        ),
+      ).toEqual({ type: 'add', title: 'Buy milk', dueDay });
     });
   });
 
@@ -86,5 +98,19 @@ describe('parseAppUriTaskAction', () => {
 
   it('returns null for an unparseable URL', () => {
     expect(parseAppUriTaskAction('not a url')).toBeNull();
+  });
+});
+
+describe('isValidAppUriDueDay', () => {
+  ['2026-03-21', '2024-02-29', 'none'].forEach((dueDay) => {
+    it(`accepts "${dueDay}"`, () => {
+      expect(isValidAppUriDueDay(dueDay)).toBe(true);
+    });
+  });
+
+  ['', 'tomorrow', '2026-02-30', '2026-3-21', '2026-03-21T10:00'].forEach((dueDay) => {
+    it(`rejects "${dueDay}"`, () => {
+      expect(isValidAppUriDueDay(dueDay)).toBe(false);
+    });
   });
 });
