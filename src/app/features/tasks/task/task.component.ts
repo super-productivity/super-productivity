@@ -461,6 +461,11 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
           (!task.dueWithTime || !this._dateService.isToday(task.dueWithTime));
   });
 
+  isShowMoveToRegular = computed(() => {
+    const task = this.task();
+    return this.isBacklog() && !task.parentId && !!task.projectId;
+  });
+
   isDeadlineOverdue = computed(() =>
     isDeadlineOverdueFn(this.task(), this.globalTrackingIntervalService.todayDateStr()),
   );
@@ -1698,6 +1703,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       // Moving to the backlog is a list-position change only; it must not
       // alter the task's schedule (#8592).
       this._projectService.moveTaskToBacklog(t.id, t.projectId);
+    }
+  }
+
+  moveToRegularList(): void {
+    const t = this.task();
+    if (this.isBacklog() && t.projectId && !t.parentId) {
+      // Moving to the regular list changes position only; keep the task's schedule.
+      this._projectService.moveTaskToTodayList(t.id, t.projectId);
     }
   }
 

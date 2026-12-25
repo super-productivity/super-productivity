@@ -85,6 +85,7 @@ The backlog is off for a new project, so most first-week setups never meet it.[^
 With **Enable Project Backlog** switched on in the project's settings, a backlog button with a task counter appears below the task list.[^backlog-handle]
 Click that button, or press `B`, to open and close the backlog.[^backlog-toggle]
 A closed backlog shows only the counter, which is why tasks in it are hard to spot.
+With a mouse, hovering a top-level backlog task reveals **Move to regular list**; it changes the task's list position without changing its planned date.[^backlog-move]
 
 The backlog changes where a task sits in its project, not its date.
 A backlog task planned for today still appears in Today.[^today]
@@ -192,6 +193,8 @@ Inside the app, **Help → Quick tour** walks through the same basics on your ow
 [^backlog-handle]: `src/app/features/work-view/split/split.component.html:L1-L18` — the backlog button and its counter.
 
 [^backlog-toggle]: `src/app/features/work-view/split/split.component.ts:L68-L121` — a click toggles the backlog, a drag resizes it.
+
+[^backlog-move]: `src/app/features/tasks/task/task.component.ts:L462-L465`, `src/app/features/tasks/task/task-hover-controls/task-hover-controls.component.html:L41-L51`, and `src/app/features/project/store/project.reducer.ts:L526-L543` — only top-level backlog tasks show the action, which moves project-list membership without changing task dates.
 
 [^archive-button]: `src/app/features/work-view/work-view.component.html:L474-L492` — the archive button, which Today hides while **Finish day** is on.
 

@@ -38,6 +38,17 @@
     <mat-icon>wb_sunny</mat-icon>
   </button>
 }
+@if (isShowMoveToRegular()) {
+  <button
+    (click)="parent.moveToRegularList()"
+    [title]="T.F.TASK.CMP.MOVE_TO_REGULAR | translate"
+    class="ico-btn"
+    color=""
+    mat-icon-button
+  >
+    <mat-icon>move_up</mat-icon>
+  </button>
+}
 @if (isShowRemoveFromToday()) {
   <button
     (click)="parent.unschedule()"
