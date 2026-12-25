@@ -13,8 +13,7 @@ export const LANGUAGE_SELECTION_FORM_FORM: ConfigFormSection<LocalizationConfig>
         label: T.GCF.LANG.LABEL,
         options: [
           // TODO sort by popular
-          // TODO add translation
-          { label: 'System default', value: null },
+          { label: T.GCF.LANG.TIME_LOCALE_AUTO, value: null },
           { label: T.GCF.LANG.AR, value: LanguageCode.ar },
           { label: T.GCF.LANG.CS, value: LanguageCode.cs },
           { label: T.GCF.LANG.DE, value: LanguageCode.de },
@@ -23,6 +22,7 @@ export const LANGUAGE_SELECTION_FORM_FORM: ConfigFormSection<LocalizationConfig>
           { label: T.GCF.LANG.FA, value: LanguageCode.fa },
           { label: T.GCF.LANG.FI, value: LanguageCode.fi },
           { label: T.GCF.LANG.FR, value: LanguageCode.fr },
+          { label: T.GCF.LANG.HE, value: LanguageCode.he },
           { label: T.GCF.LANG.HR, value: LanguageCode.hr },
           { label: T.GCF.LANG.ID, value: LanguageCode.id },
           { label: T.GCF.LANG.IT, value: LanguageCode.it },
@@ -52,8 +52,7 @@ export const LANGUAGE_SELECTION_FORM_FORM: ConfigFormSection<LocalizationConfig>
       templateOptions: {
         label: T.GCF.MISC.FIRST_DAY_OF_WEEK,
         options: [
-          // TODO add translation
-          { label: 'System default', value: null },
+          { label: T.GCF.LANG.TIME_LOCALE_AUTO, value: null },
           { label: T.F.TASK_REPEAT.F.SUNDAY, value: 0 },
           { label: T.F.TASK_REPEAT.F.MONDAY, value: 1 },
           { label: T.F.TASK_REPEAT.F.TUESDAY, value: 2 },

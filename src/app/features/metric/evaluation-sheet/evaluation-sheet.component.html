@@ -7,10 +7,9 @@
       [ngModel]="metric.impactOfWork || 0"
       name="impactOfWork"
       [maxStars]="4"
-      ariaLabel="How impactful was your work today?"
-      zeroLabel="No impact"
-      lowLabel="Low impact"
-      highLabel="High impact"
+      [ariaLabel]="T.F.METRIC.EVAL_FORM.IMPACT_OF_WORK | translate"
+      [lowLabel]="T.F.METRIC.EVAL_FORM.IMPACT_LOW | translate"
+      [highLabel]="T.F.METRIC.EVAL_FORM.IMPACT_HIGH | translate"
     ></impact-stars>
     <div class="hint">{{ T.F.METRIC.EVAL_FORM.IMPACT_OF_WORK_HINT | translate }}</div>
   </div>

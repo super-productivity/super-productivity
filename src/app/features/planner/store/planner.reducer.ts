@@ -72,41 +72,17 @@ export const plannerReducer = createReducer(
     },
   })),
 
-  on(
-    PlannerActions.cleanupOldAndUndefinedPlannerTasks,
-    (state, { today, allTaskIds }) => {
-      const daysCopy = { ...state.days };
-      const todayDate = new Date(today);
-      // Use Set for O(1) lookup instead of O(n) .includes() in filter
-      const allTaskIdSet = new Set(allTaskIds);
-      let wasChanged = false;
-      Object.keys(daysCopy).forEach((day) => {
-        // NOTE: also deletes today
-        if (new Date(day) <= todayDate) {
-          delete daysCopy[day];
-          wasChanged = true;
-        }
-        // remove all deleted tasks if day was not deleted
-        if (!!daysCopy[day]) {
-          const newDayVal = daysCopy[day].filter((id) => allTaskIdSet.has(id));
-          if (newDayVal.length !== daysCopy[day].length) {
-            daysCopy[day] = newDayVal;
-            wasChanged = true;
-          }
-        }
-      });
-      if (!wasChanged) {
-        return state;
-      }
-
-      return {
-        ...state,
-        days: {
-          ...daysCopy,
-        },
-      };
-    },
-  ),
+  // Not an op, so it must leave the days to come alone: a deleted task keeps its
+  // place there for an undo, and for `moveInList`, whose indexes a restart and other
+  // devices apply to a list that still has the task.
+  on(PlannerActions.cleanupOldPlannerDays, (state, { today }) => {
+    const todayDate = new Date(today);
+    // NOTE: also deletes today
+    const days = Object.entries(state.days).filter(([day]) => new Date(day) > todayDate);
+    return days.length === Object.keys(state.days).length
+      ? state
+      : { ...state, days: Object.fromEntries(days) };
+  }),
 
   // NOTE: transferTask is now handled in planner-shared.reducer.ts
 

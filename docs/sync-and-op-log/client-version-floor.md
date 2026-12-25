@@ -2,7 +2,7 @@
 
 Lets a SuperSync server someday refuse app versions below a minimum, so that
 compensation code kept only for old clients can finally be deleted. Released
-clients stay in use indefinitely — the desktop auto-updater is off, and nothing
+clients stay in use indefinitely — desktop updates need a click, and nothing
 bounds the fleet ([architecture review §2.7, §3.6](../plans/2026-09-26-sync-architecture-review.md)).
 A floor is only humane for devices that already understand it, and clients take
 months to reach users. So the client side ships first; **no server enforces a

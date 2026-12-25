@@ -15,6 +15,7 @@ import {
 } from '../../utils/supersync-helpers';
 import { expectTaskNotVisible } from '../../utils/supersync-assertions';
 import { waitForAppReady } from '../../utils/waits';
+import { restoreFromArchive } from '../../utils/history-helpers';
 import {
   expectArchivedNotLive,
   getActiveTasks,
@@ -533,15 +534,7 @@ test.describe('@supersync Archive Conflict Resolution', () => {
           await markTaskDoneByKey(clientA, name);
         }
         await archiveDoneTasks(clientA);
-        await clientA.page.goto('/#/tag/TODAY/history');
-        await clientA.page.locator('history .week-row .day-toggle').first().click();
-        await clientA.page
-          .locator('.task-summary-table tr', { hasText: names.T2 })
-          .locator('td.title button')
-          .click();
-        await clientA.page.locator('.e2e-restore-archived-task').click();
-        await clientA.page.getByRole('button', { name: 'Do it!' }).click();
-        await waitForTask(clientA.page, names.T2);
+        await restoreFromArchive(clientA.page, names.T2);
 
         await clientA.page.evaluate(
           () =>

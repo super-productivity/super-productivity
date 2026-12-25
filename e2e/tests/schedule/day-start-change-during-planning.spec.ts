@@ -37,8 +37,9 @@ test('preserves a future schedule when the day boundary changes during planning'
   workViewPage,
   taskPage,
 }) => {
+  await page.goto('about:blank');
   await page.clock.setFixedTime(new Date('2026-06-16T01:00:00+02:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask('Future night schedule');
   await workViewPage.addTask('Recurring planning trigger');

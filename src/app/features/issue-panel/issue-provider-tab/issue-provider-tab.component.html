@@ -11,7 +11,7 @@
   @let defaultP = defaultProject();
   @if (defaultP) {
     <mat-icon class="arrow">arrow_forward</mat-icon>
-    <div class="default-project">{{ defaultP.title }}</div>
+    <div class="default-project">{{ defaultP | projectTitle }}</div>
   }
 </header>
 @let ip = issueProvider();
@@ -48,7 +48,7 @@
       >
         <!--      <mat-icon matPrefix>filter_alt</mat-icon>-->
         <!--      <mat-label>Filter</mat-label>-->
-        <mat-label>Search</mat-label>
+        <mat-label>{{ T.MH.SEARCH | translate }}</mat-label>
         <mat-icon
           matPrefix
           style="opacity: 0.5"
@@ -61,7 +61,7 @@
           autocomplete="off"
           matInput
           name="search"
-          placeholder="Search"
+          [placeholder]="T.MH.SEARCH | translate"
         />
 
         @if (isPinned()) {
@@ -70,7 +70,7 @@
             matSuffix
             style="cursor: pointer"
             (click)="unPinSearch()"
-            [matTooltip]="'Clear pinned search query'"
+            [matTooltip]="T.F.ISSUE_PANEL.UNPIN_SEARCH | translate"
             >bookmark</mat-icon
           >
         } @else if (
@@ -81,7 +81,7 @@
             matSuffix
             style="cursor: pointer"
             (click)="pinSearch()"
-            [matTooltip]="'Remember search query'"
+            [matTooltip]="T.F.ISSUE_PANEL.PIN_SEARCH | translate"
             >bookmark_add</mat-icon
           >
         }
@@ -92,9 +92,14 @@
               [href]="issueProviderHelpLink()"
               target="_blank"
               >{{
-                ISSUE_PROVIDER_HUMANIZED[ip.issueProviderKey] || ip.issueProviderKey
-              }}
-              search syntax</a
+                T.F.ISSUE_PANEL.SEARCH_SYNTAX
+                  | translate
+                    : {
+                        provider:
+                          ISSUE_PROVIDER_HUMANIZED[ip.issueProviderKey] ||
+                          ip.issueProviderKey,
+                      }
+              }}</a
             ></mat-hint
           >
         }
@@ -117,10 +122,10 @@
   } @else if (error()) {
     <error-card
       [errorTxt]="error()"
-      [actionAdvice]="'Check your config!'"
+      [actionAdvice]="T.F.ISSUE_PANEL.CHECK_CONFIG | translate"
     ></error-card>
   } @else if (!issueItems()?.length && searchText()?.length > 0) {
-    <div class="empty">No items found (already added are not shown)</div>
+    <div class="empty">{{ T.F.ISSUE_PANEL.NO_SEARCH_RESULTS | translate }}</div>
   } @else {
     <div
       class="item-list"

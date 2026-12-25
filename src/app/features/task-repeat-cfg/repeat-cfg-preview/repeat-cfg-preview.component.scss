@@ -51,21 +51,35 @@
   @include truncateText();
 }
 
-.info {
+// Same second line as on task rows, where the rule is one of the tag chips.
+.details {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  white-space: nowrap;
-  margin-left: var(--s);
-  margin-right: var(--s);
-  opacity: 0.7;
-  font-size: 12px;
+  gap: var(--s-quarter) var(--s);
+  margin-top: var(--s-quarter);
 }
 
-.paused-icon {
-  font-size: 16px;
-  width: 16px;
-  height: 16px;
-  margin-right: var(--s-quarter);
+.rule {
+  font-size: 12px;
+  line-height: 1.15;
+  color: var(--text-color-muted);
+}
+
+// Where task rows show their planned day.
+.date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 40px;
+  margin: 0 var(--s-half);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+
+  mat-icon {
+    opacity: 0.8;
+  }
 }
 
 :host:last-of-type > div {

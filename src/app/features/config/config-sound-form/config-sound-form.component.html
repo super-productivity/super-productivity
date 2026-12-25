@@ -55,5 +55,14 @@
         }
       </mat-select>
     </mat-form-field>
+    <mat-form-field class="width100">
+      <mat-label>{{ T.GCF.SOUND.HABIT_GOAL_SOUND | translate }}</mat-label>
+      <mat-select formControlName="habitGoalSound">
+        @for (sound of soundOpts; track sound) {
+          <mat-option [value]="sound.value">{{ sound.label | translate }}</mat-option>
+        }
+      </mat-select>
+      <mat-hint>{{ T.GCF.SOUND.HABIT_GOAL_SOUND_HINT | translate }}</mat-hint>
+    </mat-form-field>
   </div>
 </collapsible>

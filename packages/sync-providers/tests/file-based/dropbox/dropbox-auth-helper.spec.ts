@@ -104,6 +104,7 @@ describe('Dropbox.getAuthHelper — PKCE lifecycle (issue #7139)', () => {
       accessToken: 'a',
       refreshToken: 'r',
       expiresAt: 0,
+      accountId: undefined,
     });
 
     const first = await dropbox.getAuthHelper();

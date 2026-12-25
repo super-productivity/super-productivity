@@ -13,11 +13,7 @@ import {
   TaskCriteriaCtx,
   TaskDateRule,
 } from '../tasks/task-criteria/task-criteria.model';
-import {
-  addDaysToDbDateStr,
-  matchesTaskCriteria,
-  TaskSortKey,
-} from '../tasks/task-criteria/task-criteria';
+import { matchesTaskCriteria, TaskSortKey } from '../tasks/task-criteria/task-criteria';
 import { DEFAULT_BOARD_CFG, DEFAULT_PANEL_CFG } from './boards.const';
 import { INBOX_PROJECT } from '../project/project.const';
 import { T } from '../../t.const';
@@ -534,22 +530,4 @@ export const withPanelSortKey = (
     out.sortKey = key;
   }
   return out;
-};
-
-/**
- * The calendar date to schedule a task for so that it lands on the logical
- * `day`. Scheduling keeps a timed task's time of day; if that time is before
- * the start of day (01:00 with a 04:00 start), it belongs to the previous
- * logical day, so the calendar date is the day after.
- */
-export const getCalendarDateForDueDay = (
-  task: Pick<TaskCopy, 'dueWithTime'>,
-  day: string,
-  startOfNextDayDiffMs: number,
-): string => {
-  if (!task.dueWithTime || startOfNextDayDiffMs <= 0) {
-    return day;
-  }
-  const msIntoDay = task.dueWithTime - new Date(task.dueWithTime).setHours(0, 0, 0, 0);
-  return msIntoDay < startOfNextDayDiffMs ? addDaysToDbDateStr(day, 1) : day;
 };

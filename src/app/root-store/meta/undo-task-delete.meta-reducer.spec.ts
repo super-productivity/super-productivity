@@ -224,6 +224,49 @@ describe('undoTaskDeleteMetaReducer', () => {
       expect(payload!.tagTaskIdMap['tag3']).toContain('sub2');
     });
 
+    // A view's done row leaves out open subtasks that are rows of their own, and a
+    // raw entity has no subTasks at all (#9280): the delete removes them anyway.
+    (
+      [
+        ['shortened', (doneSub: Task) => [doneSub]],
+        ['missing', () => undefined],
+      ] as [string, (doneSub: Task) => Task[] | undefined][]
+    ).forEach(([label, getSentSubTasks]) => {
+      it(`should capture all stored subtasks when the sent subTasks are ${label}`, () => {
+        const doneSub = createMockTask({ id: 'sub1', parentId: 'task1', isDone: true });
+        const openSub = createMockTask({
+          id: 'sub2',
+          parentId: 'task1',
+          tagIds: ['tag2'],
+        });
+        const mainTask = createMockTask({ subTaskIds: ['sub1', 'sub2'] });
+        const state = createMockState({
+          taskEntities: { task1: mainTask, sub1: doneSub, sub2: openSub },
+          tagEntities: {
+            tag1: createMockTag({ taskIds: ['task1'] }),
+            tag2: createMockTag({ id: 'tag2', taskIds: ['sub2'] }),
+            [TODAY_TAG.id]: { ...TODAY_TAG, taskIds: [] },
+          },
+        });
+        const task = {
+          ...mainTask,
+          subTasks: getSentSubTasks(doneSub),
+        } as TaskWithSubTasks;
+
+        metaReducer(state, TaskSharedActions.deleteTask({ task }));
+        const payload = getLastDeletePayload();
+
+        expect(Object.keys(payload!.deletedTaskEntities)).toEqual([
+          'task1',
+          'sub1',
+          'sub2',
+        ]);
+        expect(payload!.deletedTaskEntities['sub2']).toEqual(openSub);
+        expect(payload!.task.subTasks).toEqual([doneSub, openSub]);
+        expect(payload!.tagTaskIdMap['tag2']).toEqual(['sub2']);
+      });
+    });
+
     it('should handle task with undefined subTasks', () => {
       const taskWithUndefinedSubTasks = {
         ...createMockTask(),

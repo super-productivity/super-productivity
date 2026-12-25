@@ -158,7 +158,13 @@ export class CalendarEventActionsService {
 
     const dialogRef = this._matDialog.open(DialogScheduleTaskComponent, {
       restoreFocus: true,
-      data: { targetDay, targetTime, isSelectDueOnly: true },
+      data: {
+        targetDay,
+        targetTime,
+        isSelectDueOnly: true,
+        // past days are for tasks only; the event moves in the external calendar
+        minDate: this._dateService.getLogicalTodayDate(),
+      },
     });
     const result = await firstValueFrom(dialogRef.afterClosed());
     if (!result || typeof result !== 'object' || !result.date) {

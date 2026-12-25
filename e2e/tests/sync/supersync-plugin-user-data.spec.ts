@@ -11,6 +11,8 @@ import {
   waitForPluginAssets,
   waitForPluginManagementInit,
 } from '../../helpers/plugin-test.helpers';
+import { readStoredOps } from '../../utils/time-delta-retry-helpers';
+import { flushPendingWrites } from '../../utils/waits';
 
 /**
  * SuperSync Plugin User Data E2E Tests (#9526)
@@ -29,6 +31,10 @@ import {
 const PLUGIN_IFRAME = 'plugin-index iframe';
 const PLUGIN_NAME = 'API Test Plugin';
 const PLUGIN_URL = '/#/plugins/api-test-plugin/index';
+/** Compact op-log code of `[Plugin] Upsert User Data`. */
+const UPSERT_USER_DATA_CODE = 'UU';
+/** Longer than MIN_PLUGIN_PERSIST_INTERVAL_MS, so each save commits on its own. */
+const SAVE_GAP_MS = 1200;
 
 const enableApiTestPlugin = async (client: SimulatedE2EClient): Promise<void> => {
   const assetsAvailable = await waitForPluginAssets(client.page);
@@ -90,6 +96,21 @@ const loadPluginData = async (client: SimulatedE2EClient): Promise<string | null
     return api.loadPersistedData();
   });
 };
+
+/** Saves, then waits until the save was committed and any op it made is stored. */
+const persistAndSettle = async (
+  client: SimulatedE2EClient,
+  data: string,
+): Promise<void> => {
+  await persistPluginData(client, data);
+  await client.page.waitForTimeout(SAVE_GAP_MS);
+  await flushPendingWrites(client.page);
+};
+
+const countLocalUpserts = async (client: SimulatedE2EClient): Promise<number> =>
+  (await readStoredOps(client)).filter(
+    ({ op, source }) => op.a === UPSERT_USER_DATA_CODE && source === 'local',
+  ).length;
 
 test.describe('@supersync SuperSync Plugin User Data', () => {
   /**
@@ -169,6 +190,76 @@ test.describe('@supersync SuperSync Plugin User Data', () => {
       await clientA.sync.syncAndWait();
       expect(await loadPluginData(clientA)).toBe(dataA);
       console.log('[PluginData] ✓ Clients converged on the LWW winner');
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (clientB) await closeClient(clientB);
+    }
+  });
+
+  /**
+   * Scenario: a plugin that saves on a timer must not fill the op-log (and the
+   * server quota) with copies of data that did not change, while every save that
+   * really changes the stored entry still syncs.
+   *
+   * Actions:
+   * 1.  Client A saves FIRST five times → one op
+   * 2.  Client A saves SECOND, then FIRST again → two more ops
+   * 3.  Client B receives FIRST, saves SECOND, syncs; Client A receives SECOND
+   * 4.  KEY: Client A saves FIRST, the last value it wrote itself. The store now
+   *     holds B's value, so this is a real change: one more op, and B gets it
+   */
+  test('only saves that change the stored plugin data create operations', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240000);
+    const appUrl = baseURL || 'http://localhost:4242';
+    let clientA: SimulatedE2EClient | null = null;
+    let clientB: SimulatedE2EClient | null = null;
+
+    // Above the compression threshold, like the plugin entries seen in production.
+    const padding = 'plugin entry '.repeat(200);
+    const first = JSON.stringify({ v: `first-${testRunId}`, padding });
+    const second = JSON.stringify({ v: `second-${testRunId}`, padding });
+
+    try {
+      const user = await createTestUser(testRunId);
+      const syncConfig = getSuperSyncConfig(user);
+
+      clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
+      await clientA.sync.setupSuperSync(syncConfig);
+      await enableApiTestPlugin(clientA);
+
+      // 1. Identical saves
+      for (let i = 0; i < 5; i++) {
+        await persistAndSettle(clientA, first);
+      }
+      expect(await countLocalUpserts(clientA)).toBe(1);
+
+      // 2. A -> B -> A
+      await persistAndSettle(clientA, second);
+      await persistAndSettle(clientA, first);
+      expect(await countLocalUpserts(clientA)).toBe(3);
+      await clientA.sync.syncAndWait();
+
+      // 3. Client B changes the entry
+      clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);
+      await clientB.sync.setupSuperSync(syncConfig);
+      await clientB.sync.syncAndWait();
+      await enableApiTestPlugin(clientB);
+      expect(await loadPluginData(clientB)).toBe(first);
+      await persistAndSettle(clientB, second);
+      await clientB.sync.syncAndWait();
+      await clientA.sync.syncAndWait();
+      expect(await loadPluginData(clientA)).toBe(second);
+
+      // 4. Client A saves its own last value over B's change
+      await persistAndSettle(clientA, first);
+      expect(await countLocalUpserts(clientA)).toBe(4);
+      await clientA.sync.syncAndWait();
+      await clientB.sync.syncAndWait();
+      expect(await loadPluginData(clientB)).toBe(first);
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);

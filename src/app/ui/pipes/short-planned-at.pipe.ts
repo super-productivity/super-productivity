@@ -19,7 +19,7 @@ export class ShortPlannedAtPipe implements PipeTransform {
     if (this._dateService.isToday(value) || timeOnly) {
       return this._shortTimeHtmlPipe.transform(value);
     } else {
-      const locale = this._dateTimeFormatService.currentLocale();
+      const locale = this._dateTimeFormatService.monthDayLocale();
       const today = dateStrToUtcDate(this._dateService.todayStr());
       return formatMonthDayOrYear(new Date(value), locale, today);
     }

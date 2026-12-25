@@ -452,6 +452,10 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
    * whole; the marker is placed among the rendered cards.
    */
   async drop(ev: CdkDragDrop<TaskCopy[], TaskCopy[], TaskCopy>): Promise<void> {
+    // CDK also drops when the system takes the touch over (a call, a gesture).
+    if (ev.event?.type === 'touchcancel') {
+      return;
+    }
     if (ev.previousContainer.id === ev.container.id && !this.isManualOrder()) {
       return;
     }
@@ -622,14 +626,10 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
   private _applyDateChanges(taskIds: string[], isNewTask = false): Promise<void> {
     const criteria = this.criteria();
     const ctx = this.criteriaCtx();
-    return this._changes.applyDateChanges(
-      taskIds,
-      (task) => {
-        const changes = this._changesToMatch(task, criteria, ctx);
-        return changes && isNewTask ? withoutBarChoices(changes) : changes;
-      },
-      ctx.startOfNextDayDiffMs,
-    );
+    return this._changes.applyDateChanges(taskIds, (task) => {
+      const changes = this._changesToMatch(task, criteria, ctx);
+      return changes && isNewTask ? withoutBarChoices(changes) : changes;
+    });
   }
 
   editDeadline(task: TaskCopy, ev: MouseEvent): void {

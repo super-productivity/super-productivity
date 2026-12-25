@@ -1,5 +1,7 @@
 # Plugin data disclosure: one way to say what leaves the device
 
+**Status:** Implemented on `master` in #11444 (`0ae49b2aa2`, manifest `dataSharing` declarations and rendering) and #11451 (`f5a4ad302e`, AI Command declaration). Verified 2026-12-15 against `63f778da81`.
+
 ## Objective
 
 One declaration, one rendering. Every plugin says in its manifest what user data it
