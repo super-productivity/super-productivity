@@ -88,7 +88,7 @@ describe('RepeatCfgPreviewComponent', () => {
 
   it('shows the next day on the row', () => {
     const fixture = createFixture({}, '2099-06-10');
-    expect(dateTextOf(fixture)).toBe('today 6/10');
+    expect(dateTextOf(fixture)).toBe('today 6/2099');
     expect(fixture.componentInstance.tooltip()).toBe('SCHEDULE.NEXT 6/10');
   });
 
@@ -101,7 +101,7 @@ describe('RepeatCfgPreviewComponent', () => {
   it('shows a paused series with its resume day, if it has one', () => {
     expect(dateTextOf(createFixture({ isPaused: true }))).toBe('pause');
     expect(dateTextOf(createFixture({ isPaused: true, resumeOnDay: '2099-06-20' }))).toBe(
-      'pause 6/20',
+      'pause 6/2099',
     );
   });
 

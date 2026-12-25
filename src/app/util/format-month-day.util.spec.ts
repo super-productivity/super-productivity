@@ -1,5 +1,5 @@
 import { DateTimeLocale, DateTimeLocales } from '../core/locale.constants';
-import { formatMonthDay } from './format-month-day.util';
+import { formatMonthDay, formatMonthDayOrYear } from './format-month-day.util';
 
 describe('formatMonthDay', () => {
   const testDate = new Date(2023, 11, 25); // December 25, 2023
@@ -263,5 +263,18 @@ describe('formatMonthDay', () => {
         expect(formatMonthDay(singleDigitDate, locale)).not.toMatch(/\b0\d/);
       });
     });
+  });
+});
+
+describe('formatMonthDayOrYear', () => {
+  it('should add the year only for other-year dates more than 3 months away', () => {
+    const today = new Date(2026, 11, 10); // December 10, 2026
+    const format = (date: Date): string =>
+      formatMonthDayOrYear(date, DateTimeLocales.en_us, today);
+    expect(format(new Date(2026, 1, 5))).toBe('2/5'); // same year
+    expect(format(new Date(2027, 0, 5))).toBe('1/5'); // next January
+    expect(format(new Date(2027, 2, 5))).toBe('3/5'); // 3 months away
+    expect(format(new Date(2027, 3, 5))).toBe('4/2027');
+    expect(format(new Date(2025, 5, 5))).toBe('6/2025'); // past year
   });
 });

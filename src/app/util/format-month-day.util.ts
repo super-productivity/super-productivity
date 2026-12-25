@@ -101,3 +101,24 @@ export const formatMonthDay = (date: Date, locale: DateTimeLocale): string => {
     return `${month}/${day}`;
   }
 };
+
+/**
+ * Month/day, except for dates in another year more than 3 calendar months from
+ * `today`: those get month/year ("10/2027" for en-US, "2027/10" for ja), so
+ * they don't look like this year's, while a near January keeps its day (#7613).
+ */
+export const formatMonthDayOrYear = (
+  date: Date,
+  locale: DateTimeLocale,
+  today: Date,
+): string => {
+  const yearDiff = date.getFullYear() - today.getFullYear();
+  const yearDiffMonth = yearDiff * 12;
+  const monthDiff = yearDiffMonth + date.getMonth() - today.getMonth();
+  return yearDiff === 0 || Math.abs(monthDiff) <= 3
+    ? formatMonthDay(date, locale)
+    : date.toLocaleDateString([locale, DEFAULT_LOCALE], {
+        month: 'numeric',
+        year: 'numeric',
+      });
+};
