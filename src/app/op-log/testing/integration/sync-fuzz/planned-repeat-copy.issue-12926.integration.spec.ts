@@ -18,7 +18,21 @@ const TASK_ID = getRepeatableTaskId(CFG_ID, DAY);
 const INBOX = 'INBOX_PROJECT';
 
 type DeviceName = 'A' | 'B';
-type Step = [DeviceName, 'add' | 'plan' | 'planLater' | 'setTime' | 'sync'];
+type Step = [
+  DeviceName,
+  (
+    | 'add'
+    | 'plan'
+    | 'planLater'
+    | 'setTime'
+    | 'rename'
+    | 'track'
+    | 'done'
+    | 'delete'
+    | 'addSubTask'
+    | 'sync'
+  ),
+];
 
 interface Scenario {
   name: string;
@@ -86,6 +100,18 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
+/**
+ * A plan is weaker than any other edit of the older copy: only a win of that
+ * copy keeps the edit (#11645). Not about the day, which can still differ here
+ * (#12634).
+ */
+const KEPT_EDITS: { edit: Step[1]; isKept: (task?: Task) => boolean }[] = [
+  { edit: 'rename', isKept: (task) => task?.title === 'renamed' },
+  { edit: 'track', isKept: (task) => task?.timeSpent === 5000 },
+  { edit: 'done', isKept: (task) => task?.isDone === true },
+  { edit: 'delete', isKept: (task) => !task },
+];
+
 describe('a planned copy of a repeating task that two devices add (#12926)', () => {
   afterEach(() => SyncFuzzHarness.dispose());
 
@@ -113,6 +139,21 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
         }),
       );
     }
+    if (what === 'rename') {
+      return void (await executeIntent(harness, ['renameTask', TASK_ID, 'renamed']));
+    }
+    if (what === 'track') {
+      return void (await executeIntent(harness, ['track', TASK_ID, 5000]));
+    }
+    if (what === 'done') {
+      return void (await executeIntent(harness, ['doneTask', TASK_ID, true]));
+    }
+    if (what === 'delete') {
+      return void (await executeIntent(harness, ['deleteTask', TASK_ID]));
+    }
+    if (what === 'addSubTask') {
+      return void (await executeIntent(harness, ['addSubTask', 'sub1', TASK_ID, null]));
+    }
     const task = await taskOf(harness);
     return harness.dispatch(
       what === 'setTime'
@@ -129,6 +170,53 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
     );
   };
 
+  const run = async (
+    steps: Step[],
+    order: DeviceName[],
+    providerId?: SyncProviderId.Dropbox,
+  ): Promise<{ harness: SyncFuzzHarness; devices: FuzzDevice[] }> => {
+    const harness = await SyncFuzzHarness.create(providerId && { providerId });
+    const devices: Record<DeviceName, FuzzDevice> = {
+      A: await harness.addDevice('A'),
+      B: await harness.addDevice('B'),
+    };
+    await harness.as(devices.A, async () => {
+      for (const intent of SETUP_INTENTS) await executeIntent(harness, intent);
+      await harness.dispatch(
+        addTaskRepeatCfgToTask({
+          taskId: 't3',
+          taskRepeatCfg: {
+            ...DEFAULT_TASK_REPEAT_CFG,
+            id: CFG_ID,
+            title: 'Daily',
+            projectId: INBOX,
+            startDate: '2098-12-01',
+          },
+        }),
+      );
+    });
+    await harness.sync(devices.A);
+    await harness.sync(devices.B);
+    for (const [device, what] of steps) {
+      harness.tick();
+      if (what === 'sync') await harness.sync(devices[device]);
+      else await harness.as(devices[device], () => edit(harness, what));
+    }
+    const syncAll = async (): Promise<void> => {
+      harness.tick();
+      for (const device of order) await harness.sync(devices[device]);
+    };
+    for (let round = 0; round < 3; round++) await syncAll();
+    const uploaded = harness.wire.latestSeq;
+    await syncAll();
+    expect(harness.wire.latestSeq).withContext('ops uploaded').toBe(uploaded);
+    await harness.restart(devices.A);
+    await harness.restart(devices.B);
+    const fresh = await harness.addDevice('N');
+    await harness.sync(fresh);
+    return { harness, devices: [devices.A, devices.B, fresh] };
+  };
+
   for (const { name, steps, expected, isOnlyWhenASyncsFirst } of SCENARIOS) {
     for (const order of [
       ['A', 'B'],
@@ -137,47 +225,9 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
       if (isOnlyWhenASyncsFirst && order[0] !== 'A') continue;
       for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
         it(`keeps ${name} (${providerId ?? 'SuperSync'}, ${order[0]} syncs first)`, async () => {
-          const harness = await SyncFuzzHarness.create(providerId && { providerId });
-          const devices: Record<DeviceName, FuzzDevice> = {
-            A: await harness.addDevice('A'),
-            B: await harness.addDevice('B'),
-          };
-          await harness.as(devices.A, async () => {
-            for (const intent of SETUP_INTENTS) await executeIntent(harness, intent);
-            await harness.dispatch(
-              addTaskRepeatCfgToTask({
-                taskId: 't3',
-                taskRepeatCfg: {
-                  ...DEFAULT_TASK_REPEAT_CFG,
-                  id: CFG_ID,
-                  title: 'Daily',
-                  projectId: INBOX,
-                  startDate: '2098-12-01',
-                },
-              }),
-            );
-          });
-          await harness.sync(devices.A);
-          await harness.sync(devices.B);
-          for (const [device, what] of steps) {
-            harness.tick();
-            if (what === 'sync') await harness.sync(devices[device]);
-            else await harness.as(devices[device], () => edit(harness, what));
-          }
-          const syncAll = async (): Promise<void> => {
-            harness.tick();
-            for (const device of order) await harness.sync(devices[device]);
-          };
-          for (let round = 0; round < 3; round++) await syncAll();
-          const uploaded = harness.wire.latestSeq;
-          await syncAll();
-          expect(harness.wire.latestSeq).withContext('ops uploaded').toBe(uploaded);
-          await harness.restart(devices.A);
-          await harness.restart(devices.B);
-          const fresh = await harness.addDevice('N');
-          await harness.sync(fresh);
+          const { harness, devices } = await run(steps, order, providerId);
 
-          for (const device of [devices.A, devices.B, fresh]) {
+          for (const device of devices) {
             const { dueDay, dueWithTime } = await harness.as(device, () =>
               taskOf(harness),
             );
@@ -188,6 +238,51 @@ describe('a planned copy of a repeating task that two devices add (#12926)', () 
           expect(harness.events).toEqual([]);
         });
       }
+    }
+  }
+
+  for (const order of [
+    ['A', 'B'],
+    ['B', 'A'],
+  ] as DeviceName[][]) {
+    for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
+      const suffix = `(${providerId ?? 'SuperSync'}, ${order[0]} syncs first)`;
+
+      for (const { edit: what, isKept } of KEPT_EDITS) {
+        it(`keeps "${what}" on the other, older copy ${suffix}`, async () => {
+          const { harness, devices } = await run(
+            [
+              ['B', 'add'],
+              ['B', what],
+              ['A', 'add'],
+              ['A', 'plan'],
+            ],
+            order,
+            providerId,
+          );
+          for (const device of devices) {
+            const task = await harness.as(device, () => taskOf(harness));
+            expect(isKept(task)).withContext(device.name).toBeTrue();
+          }
+        });
+      }
+
+      it(`keeps a subtask added to the other, newer copy ${suffix}`, async () => {
+        const { harness, devices } = await run(
+          [
+            ['A', 'add'],
+            ['A', 'plan'],
+            ['B', 'add'],
+            ['B', 'addSubTask'],
+          ],
+          order,
+          providerId,
+        );
+        for (const device of devices) {
+          const { subTaskIds } = await harness.as(device, () => taskOf(harness));
+          expect(subTaskIds).withContext(device.name).toEqual(['sub1']);
+        }
+      });
     }
   }
 });

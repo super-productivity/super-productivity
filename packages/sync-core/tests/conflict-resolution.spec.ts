@@ -429,13 +429,27 @@ describe('planLwwConflictResolutions', () => {
         );
       });
 
-      it('leaves it to the timestamps when the other side edited its copy too', () => {
-        // An older plan must not beat a newer appointment (#12634, case 2).
-        const appointment = update('b-time', 9_500, 'B');
+      it('does not outweigh an edit in a conflict, whatever the timestamps', () => {
+        // Only a win keeps the rename, done state or tracked time (#11645).
+        const oldCreate = create('a-create', 1_000, 'A');
+        const oldEdit = update('a-done', 1_500, 'A');
+        const newCreate = create('b-create', 9_000, 'B');
 
-        expect(winnerOf([b, appointment], [a], { remoteOps: [plan(2_000, 'A')] })).toBe(
-          'local-timestamp',
-        );
+        expect(
+          winnerOf([oldCreate, oldEdit], [newCreate], { remoteOps: [plan(9_500, 'B')] }),
+        ).toBe('local-duplicate-create');
+        expect(
+          winnerOf([newCreate], [oldCreate, oldEdit], { localOps: [plan(9_500, 'B')] }),
+        ).toBe('remote-duplicate-create');
+      });
+
+      it('leaves it to the timestamps when both sides have one', () => {
+        expect(
+          winnerOf([b], [a], {
+            localOps: [plan(9_500, 'B')],
+            remoteOps: [plan(2_000, 'A')],
+          }),
+        ).toBe('local-timestamp');
       });
 
       it('is ignored when only one side created the entity', () => {

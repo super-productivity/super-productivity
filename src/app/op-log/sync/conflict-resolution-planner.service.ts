@@ -5,6 +5,7 @@ import {
 } from '@sp/sync-core';
 import {
   ActionType,
+  extractActionPayload,
   EntityConflict,
   EntityType,
   Operation,
@@ -48,6 +49,22 @@ const describeLwwPlan = (plan: LwwConflictResolutionPlan<EntityConflict>): strin
   plan.localMaxTimestamp === undefined
     ? plan.reason
     : `${plan.reason}, local: ${plan.localMaxTimestamp}, remote: ${plan.remoteMaxTimestamp}`;
+
+/** Whether `ops` add a subtask to the task that `otherOps` don't (template subtasks share ids). */
+const hasSubTaskOnlyIn = (
+  ops: Operation[],
+  otherOps: Operation[],
+  parentId: string,
+): boolean => {
+  const addedBy = (from: Operation[]): Operation[] =>
+    from.filter(
+      ({ actionType, payload }) =>
+        actionType === ActionType.TASK_ADD_SUB &&
+        extractActionPayload(payload).parentId === parentId,
+    );
+  const otherIds = new Set(addedBy(otherOps).map(({ entityId }) => entityId));
+  return addedBy(ops).some(({ entityId }) => !otherIds.has(entityId));
+};
 
 /**
  * Plans LWW winners per conflict and builds the local-win, field-patch and reconciliation ops.
@@ -264,19 +281,25 @@ export class ConflictResolutionPlannerService {
     ) {
       return undefined;
     }
-    const pending = await this.opLogStore.getUnsyncedByEntity();
+    const pendingOps = [...(await this.opLogStore.getUnsyncedByEntity()).values()].flat();
     // When both devices planned their copy, the remote plan is in a conflict too.
-    const remotePlannerOps = [
+    const allRemoteOps = [
       ...nonConflictingOps,
       ...conflicts.flatMap(({ remoteOps }) => remoteOps),
-    ].filter(({ entityType }) => entityType === 'PLANNER');
+    ];
+    const plansOf = (taskId: string, own: Operation[], other: Operation[]): Operation[] =>
+      // Adding a subtask declares the subtask, so it is no edit of its parent here.
+      // A plan that won would drop it from the parent on the device that added it.
+      hasSubTaskOnlyIn(other, own, taskId)
+        ? []
+        : own.filter(
+            (op) => op.entityType === 'PLANNER' && getOpEntityIds(op).includes(taskId),
+          );
     return ({ entityType, entityId }) =>
       entityType === 'TASK'
         ? {
-            localOps: pending.get(toEntityKey('PLANNER', entityId)) ?? [],
-            remoteOps: remotePlannerOps.filter((op) =>
-              getOpEntityIds(op).includes(entityId),
-            ),
+            localOps: plansOf(entityId, pendingOps, allRemoteOps),
+            remoteOps: plansOf(entityId, allRemoteOps, pendingOps),
           }
         : { localOps: [], remoteOps: [] };
   }
