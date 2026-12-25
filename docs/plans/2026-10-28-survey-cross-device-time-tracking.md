@@ -1,10 +1,14 @@
 # Survey 2026: a running time tracker across devices
 
-> **Status: Proposed**, direction decided 2026-10-28 (§ 11); nothing scheduled, the survey is still open
+> **Status: Partially implemented** (verified 2026-12-15 against `63f778da81`).
+> Tracking-presence UX polish landed (#10800 auto-hiding takeover banner,
+> `5dda6b3853` ring play button while another device tracks, #12323 ask before
+> taking over remote tracking). The "Continue here" pill action, pocketed-phone
+> socket drop, and file-provider gaps remain open; nothing further is scheduled.
 >
-> **Owner / tracking:** Unassigned; open an issue before any implementation.
+> **Owner / tracking:** Unassigned; open an issue before any further implementation.
 >
-> **Last verified against the code:** 2026-10-28 (`79c678aab9`)
+> **Last verified against the code:** 2026-12-15 (`63f778da81`)
 >
 > **Removal condition:** delete once a decision is recorded in an issue.
 

@@ -10,6 +10,14 @@ import { Task } from '../../../tasks/task.model';
 import { CalendarIntegrationEvent } from '../../../calendar-integration/calendar-integration.model';
 import { IssueProviderCalendar } from '../../issue.model';
 import { DEFAULT_CALENDAR_CFG } from './calendar.const';
+import { RootState } from '../../../../root-store/root-state';
+import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
+import { createCombinedTaskSharedMetaReducer } from '../../../../root-store/meta/task-shared-meta-reducers/test-helpers';
+import {
+  createBaseState,
+  createMockTask as createReducerTask,
+} from '../../../../root-store/meta/task-shared-meta-reducers/test-utils';
+import { TASK_FEATURE_NAME } from '../../../tasks/store/task.reducer';
 
 describe('CalendarCommonInterfacesService', () => {
   let service: CalendarCommonInterfacesService;
@@ -718,6 +726,192 @@ describe('CalendarCommonInterfacesService', () => {
       );
       expect(result[0].taskChanges.timeEstimate).toBe(7200000);
       expect(result[0].taskChanges.issueWasUpdated).toBe(true);
+    });
+  });
+
+  // Polls the same feed repeatedly through the real reducer. Actions pass through
+  // JSON like ops do, so this is also what every other device replays.
+  describe('repeated polls of an unchanged feed', () => {
+    const HOUR = 3600000;
+    const at = (localDateTime: string): number => new Date(localDateTime).getTime();
+
+    const pollRepeatedly = async (
+      due: Partial<Task>,
+      eventOverrides: Partial<CalendarIntegrationEvent>,
+    ): Promise<{ changes: Partial<Task>[]; task: Task }> => {
+      const reducer = createCombinedTaskSharedMetaReducer((state) => state);
+      const base = createBaseState();
+      let state: RootState = {
+        ...base,
+        [TASK_FEATURE_NAME]: {
+          ...base[TASK_FEATURE_NAME],
+          ids: ['task-1'],
+          entities: {
+            ['task-1']: createReducerTask({
+              id: 'task-1',
+              title: 'Event',
+              issueId: 'event-1',
+              issueProviderId: 'provider-1',
+              issueType: 'ICAL',
+              timeEstimate: HOUR,
+              ...due,
+            }),
+          },
+        },
+      };
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(of(createCalendarProvider()));
+      calendarIntegrationServiceSpy.requestEventsForSchedule$.and.returnValue(
+        of([
+          {
+            id: 'event-1',
+            calProviderId: 'provider-1',
+            title: 'Event',
+            start: at('2025-01-15T00:00'),
+            duration: HOUR,
+            issueProviderKey: 'ICAL',
+            ...eventOverrides,
+          },
+        ]),
+      );
+
+      const getTask = (): Task => state[TASK_FEATURE_NAME].entities['task-1'] as Task;
+      const changes: Partial<Task>[] = [];
+      for (let poll = 0; poll < 4; poll++) {
+        for (const { taskChanges } of await service.getFreshDataForIssueTasks([
+          getTask(),
+        ])) {
+          changes.push(taskChanges);
+          const action = TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: taskChanges },
+          });
+          state = reducer(state, JSON.parse(JSON.stringify(action)));
+        }
+      }
+      return { changes, task: getTask() };
+    };
+
+    it("keeps a time the user set on an all-day event's own day", async () => {
+      const dueWithTime = at('2025-01-15T14:00');
+
+      const { changes, task } = await pollRepeatedly({ dueWithTime }, { isAllDay: true });
+
+      expect(changes).toEqual([]);
+      expect(task.dueWithTime).toBe(dueWithTime);
+    });
+
+    it('keeps a time the user set on a later day of a multi-day event', async () => {
+      const dueWithTime = at('2025-01-17T23:30');
+
+      const { task } = await pollRepeatedly(
+        { dueWithTime },
+        { isAllDay: true, duration: 3 * 24 * HOUR },
+      );
+
+      expect(task.dueWithTime).toBe(dueWithTime);
+      expect(task.dueDay).toBeFalsy();
+    });
+
+    it('moves a task with a time after the last day of a multi-day event once', async () => {
+      const { changes, task } = await pollRepeatedly(
+        { dueWithTime: at('2025-01-18T00:00') },
+        { isAllDay: true, duration: 3 * 24 * HOUR },
+      );
+
+      expect(changes.length).toBe(1);
+      expect(task.dueDay).toBe('2025-01-15');
+      expect(task.dueWithTime).toBeNull();
+    });
+
+    it('treats a null dueWithTime as no time', async () => {
+      const { changes } = await pollRepeatedly(
+        { dueDay: '2025-01-15', dueWithTime: null },
+        { isAllDay: true },
+      );
+
+      expect(changes).toEqual([]);
+    });
+
+    it('treats a null dueDay as no day', async () => {
+      const start = at('2025-01-15T14:00');
+
+      const { changes } = await pollRepeatedly(
+        { dueDay: null, dueWithTime: start },
+        { start },
+      );
+
+      expect(changes).toEqual([]);
+    });
+
+    it('moves a task with a time once when its all-day event moves to another day', async () => {
+      const { changes, task } = await pollRepeatedly(
+        { dueWithTime: at('2025-01-15T14:00') },
+        { isAllDay: true, start: at('2025-01-16T00:00') },
+      );
+
+      expect(changes.length).toBe(1);
+      expect(task.dueDay).toBe('2025-01-16');
+      expect(task.dueWithTime).toBeNull();
+    });
+
+    it('moves a task without a time once, and does not write dueWithTime', async () => {
+      const { changes, task } = await pollRepeatedly(
+        { dueDay: '2025-01-15' },
+        { isAllDay: true, start: at('2025-01-16T00:00') },
+      );
+
+      expect(changes.length).toBe(1);
+      expect('dueWithTime' in changes[0]).toBeFalse();
+      expect(task.dueDay).toBe('2025-01-16');
+    });
+
+    it('applies a timed event that became all-day once, keeping the time on the same day', async () => {
+      const dueWithTime = at('2025-01-15T14:00');
+      const ONE_DAY = 24 * HOUR;
+
+      const { changes, task } = await pollRepeatedly(
+        { dueWithTime },
+        { isAllDay: true, duration: ONE_DAY },
+      );
+
+      expect(changes.length).toBe(1);
+      expect(task.timeEstimate).toBe(ONE_DAY);
+      expect(task.dueWithTime).toBe(dueWithTime);
+      expect(task.dueDay).toBeFalsy();
+    });
+
+    it('applies a new title once without touching the time the user set', async () => {
+      const dueWithTime = at('2025-01-15T14:00');
+
+      const { changes, task } = await pollRepeatedly(
+        { dueWithTime },
+        { isAllDay: true, title: 'Renamed event' },
+      );
+
+      expect(changes.length).toBe(1);
+      expect(task.title).toBe('Renamed event');
+      expect(task.dueWithTime).toBe(dueWithTime);
+      expect(task.dueDay).toBeFalsy();
+    });
+
+    it('applies an all-day event that became timed once', async () => {
+      const start = at('2025-01-15T09:00');
+
+      const { changes, task } = await pollRepeatedly({ dueDay: '2025-01-15' }, { start });
+
+      expect(changes.length).toBe(1);
+      expect(task.dueWithTime).toBe(start);
+      expect(task.dueDay).toBeFalsy();
+    });
+
+    it('leaves a task alone that earlier polls gave both a day and a time', async () => {
+      const dueWithTime = at('2025-01-15T14:00');
+
+      const { changes } = await pollRepeatedly(
+        { dueDay: '2025-01-15', dueWithTime },
+        { isAllDay: true },
+      );
+
+      expect(changes).toEqual([]);
     });
   });
 

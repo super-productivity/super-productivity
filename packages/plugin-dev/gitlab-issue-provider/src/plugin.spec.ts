@@ -72,6 +72,15 @@ describe('GitLab Plugin - manifest-facing config', () => {
     expect(field('isSubmitWorklogOnFinishDay').type).toBe('checkbox');
   });
 
+  // The host keeps "Save" and "Test Connection" disabled while a required field is
+  // empty, and advanced fields start hidden in a collapsed section.
+  it('needs no advanced field for a new setup', () => {
+    const requiredAdvanced = definition.configFields.filter(
+      (f) => f.required && f.advanced,
+    );
+    expect(requiredAdvanced.map((f) => f.key)).toEqual([]);
+  });
+
   it('sends the token as PRIVATE-TOKEN and nothing without a token', () => {
     expect(definition.getHeaders({ token: 'abc' })).toEqual({ 'PRIVATE-TOKEN': 'abc' });
     expect(definition.getHeaders({})).toEqual({});
@@ -238,6 +247,26 @@ describe('GitLab Plugin - getById', () => {
         avatarUrl: 'https://a/b.png',
       },
     ]);
+  });
+
+  it('returns notes oldest first so the last comment is the newest (#5911)', async () => {
+    // GitLab's notes API sorts by created_at desc unless `sort=asc` is passed.
+    const notesNewestFirst = [
+      { ...note('2026-01-10T09:00:00.000Z', 'carol'), body: 'third' },
+      { ...note('2026-01-09T09:00:00.000Z', 'bob'), body: 'second' },
+      { ...note('2026-01-08T09:00:00.000Z', 'alice'), body: 'first' },
+    ];
+    const http = createHttp((url, params) => {
+      if (!url.endsWith('/notes')) return apiIssue(42);
+      const byCreated =
+        params?.order_by === undefined || params.order_by === 'created_at';
+      if (!byCreated) throw new Error(`unexpected order_by ${params?.order_by}`);
+      return params?.sort === 'asc' ? [...notesNewestFirst].reverse() : notesNewestFirst;
+    });
+    const issue = await definition.getById('group/sub/proj#42', cfg, http);
+
+    expect(issue.comments!.map((c) => c.body)).toEqual(['first', 'second', 'third']);
+    expect(issue.comments![issue.comments!.length - 1].author).toBe('carol');
   });
 
   it('keeps lastUpdated at updated_at even when a comment is later (no false update)', async () => {

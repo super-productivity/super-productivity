@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { CdkDragStart, DragRef } from '@angular/cdk/drag-drop';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { ScheduleDayOverdueComponent } from './schedule-day-overdue.component';
 import { PlannerTaskComponent } from '../../planner/planner-task/planner-task.component';
@@ -50,12 +50,9 @@ describe('ScheduleDayOverdueComponent', () => {
   beforeEach(() => {
     PlannerTaskStubComponent.created = 0;
     TestBed.configureTestingModule({
-      imports: [
-        ScheduleDayOverdueComponent,
-        TranslateModule.forRoot(),
-        NoopAnimationsModule,
-      ],
+      imports: [ScheduleDayOverdueComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: TaskService,
           useValue: { getByIdWithSubTaskData$: () => of(taskWithSubTasks) },

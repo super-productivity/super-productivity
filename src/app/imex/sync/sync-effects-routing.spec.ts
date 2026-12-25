@@ -239,6 +239,34 @@ describe('SyncEffects routing (Task 3)', () => {
     });
   });
 
+  describe('manual sync only', () => {
+    // Cold start: readiness goes false -> true after subscribing, which fires
+    // the after-enable trigger as well as the initial one.
+    const coldStart = async (): Promise<void> => {
+      isEnabledAndReady$.next(false);
+      subs.push(effects.triggerSync$.subscribe());
+      isEnabledAndReady$.next(true);
+      initialUpdateCheck$.next();
+      await flush();
+    };
+
+    it('skips both startup triggers but still opens the initial gate', async () => {
+      syncCfg$.next({ isManualSyncOnly: true });
+      const trigger = TestBed.inject(SyncTriggerService);
+
+      await coldStart();
+
+      expect(sync).not.toHaveBeenCalled();
+      expect(trigger.setInitialSyncDone).toHaveBeenCalledWith(true);
+    });
+
+    it('still syncs on a cold start when manual sync only is off', async () => {
+      await coldStart();
+
+      expect(sync).toHaveBeenCalled();
+    });
+  });
+
   describe('the SYNC_INITIAL_SYNC_TRIGGER constant', () => {
     it('is still the value the awaited path keys its gate flip on', () => {
       expect(SYNC_INITIAL_SYNC_TRIGGER).toBeDefined();
@@ -445,6 +473,62 @@ describe('SyncEffects routing (Task 3)', () => {
       await settle();
 
       expect(sync).not.toHaveBeenCalled();
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('releases the quit only after the tracked time is written when the sync bounces', async () => {
+      // sync() returns at once when another cycle (or an encryption change)
+      // is running. The time flushed for the quit is then neither synced nor
+      // known to be written yet.
+      sync.and.resolveTo('HANDLED_ERROR');
+      let finishWrites!: () => void;
+      flushPendingWrites.and.returnValue(
+        new Promise<void>((resolve) => (finishWrites = resolve)),
+      );
+      subs.push(effects._syncBeforeQuit$().subscribe());
+
+      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(flushPendingWrites).toHaveBeenCalled();
+      expect(execBeforeClose.setDone).not.toHaveBeenCalled();
+
+      finishWrites();
+      await settle();
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('releases the quit only after the tracked time is written when the sync completes', async () => {
+      let finishWrites!: () => void;
+      flushPendingWrites.and.returnValue(
+        new Promise<void>((resolve) => (finishWrites = resolve)),
+      );
+      subs.push(effects._syncBeforeQuit$().subscribe());
+
+      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(flushPendingWrites).toHaveBeenCalled();
+      expect(execBeforeClose.setDone).not.toHaveBeenCalled();
+
+      finishWrites();
+      await settle();
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('still waits for the tracked time to be written when the sync throws', async () => {
+      sync.and.rejectWith(new Error('offline'));
+      subs.push(effects._syncBeforeQuit$().subscribe());
+
+      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(flushPendingWrites).toHaveBeenCalled();
+      expect(sync).toHaveBeenCalledBefore(flushPendingWrites);
       expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
     });
 

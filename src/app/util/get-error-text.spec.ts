@@ -28,6 +28,38 @@ describe('getErrorTxt', () => {
     expect(getErrorTxt(err)).toBe('handled error message');
   });
 
+  it('should ignore a non-string handled marker and use the message', () => {
+    const err = { [HANDLED_ERROR_PROP_STR]: true, message: 'Request failed' };
+    expect(getErrorTxt(err)).toBe('Request failed');
+  });
+
+  it('should fall back to JSON when toString returns a non-string value', () => {
+    const err = { code: 503, toString: () => 503 };
+    expect(getErrorTxt(err)).toBe('{"code":503}');
+  });
+
+  it('should prefer a direct message with detail over nested HTTP fields', () => {
+    const err = {
+      [HANDLED_ERROR_PROP_STR]: '',
+      message: 'Request failed',
+      detail: 'Invalid input',
+      error: { message: 'nested' },
+    };
+    expect(getErrorTxt(err)).toBe('Request failed - Invalid input');
+  });
+
+  it('should prefer nested names over deeper messages and outer names', () => {
+    const err = {
+      name: 'outer',
+      error: { message: 400, name: 'nested', error: { message: 'deep' } },
+    };
+    expect(getErrorTxt(err)).toBe('nested');
+  });
+
+  it('should preserve an empty deeply nested message before the outer name', () => {
+    expect(getErrorTxt({ error: { error: { message: '' } }, name: 'outer' })).toBe('');
+  });
+
   it('should extract nested error.message (HttpErrorResponse pattern)', () => {
     const err = { error: { message: 'nested error message' } };
     expect(getErrorTxt(err)).toBe('nested error message');
@@ -100,7 +132,7 @@ describe('getErrorTxt', () => {
   });
 
   it('should handle circular reference objects gracefully', () => {
-    const err: any = { message: null, data: {} };
+    const err: { message: null; data: { self?: unknown } } = { message: null, data: {} };
     err.data.self = err; // circular reference
     const result = getErrorTxt(err);
     // Should not throw and should not return [object Object]
@@ -124,12 +156,12 @@ describe('getErrorTxt', () => {
 
   it('should handle objects where toString throws', () => {
     const err = {
+      code: 503,
       toString: () => {
         throw new Error('toString failed');
       },
     };
-    const result = getErrorTxt(err);
-    expect(result).not.toBe('[object Object]');
+    expect(getErrorTxt(err)).toBe('{"code":503}');
   });
 
   it('should handle empty string message', () => {

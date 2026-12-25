@@ -10,16 +10,18 @@ import {
   deleteTaskRepeatCfgs,
   updateTaskRepeatCfg,
   updateTaskRepeatCfgs,
-  upsertTaskRepeatCfg,
 } from './store/task-repeat-cfg.actions';
-import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from './task-repeat-cfg.model';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TASK_REPEAT_WEEKDAY_MAP,
+  TaskRepeatCfg,
+} from './task-repeat-cfg.model';
 import { of } from 'rxjs';
 import { WorkContextType } from '../work-context/work-context.model';
 import {
   selectAllTaskRepeatCfgs,
   selectAllUnprocessedTaskRepeatCfgs,
   selectTaskRepeatCfgByIdAllowUndefined,
-  selectTaskRepeatCfgsForExactDay,
 } from './store/task-repeat-cfg.selectors';
 import {
   DEFAULT_TASK,
@@ -135,22 +137,6 @@ describe('TaskRepeatCfgService', () => {
       store.refreshState();
 
       service.taskRepeatCfgs$.subscribe((configs) => {
-        expect(configs).toEqual(mockConfigs);
-        done();
-      });
-    });
-  });
-
-  describe('getRepeatableTasksForExactDay$', () => {
-    it('should return configs due for the specified day', (done) => {
-      const dayDate = new Date(2022, 0, 10).getTime();
-      const mockConfigs = [mockTaskRepeatCfg];
-
-      // Mock the selector to return our test data
-      store.overrideSelector(selectTaskRepeatCfgsForExactDay, mockConfigs);
-      store.refreshState();
-
-      service.getRepeatableTasksForExactDay$(dayDate).subscribe((configs) => {
         expect(configs).toEqual(mockConfigs);
         done();
       });
@@ -282,19 +268,6 @@ describe('TaskRepeatCfgService', () => {
           type: updateTaskRepeatCfgs.type,
           ids,
           changes,
-        }),
-      );
-    });
-  });
-
-  describe('upsertTaskRepeatCfg', () => {
-    it('should dispatch upsertTaskRepeatCfg action', () => {
-      service.upsertTaskRepeatCfg(mockTaskRepeatCfg);
-
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: upsertTaskRepeatCfg.type,
-          taskRepeatCfg: mockTaskRepeatCfg,
         }),
       );
     });
@@ -656,6 +629,62 @@ describe('TaskRepeatCfgService', () => {
       expect(taskService.createNewTaskWithDefaults).not.toHaveBeenCalled();
     });
 
+    describe('paused until a day (#4865)', () => {
+      const dayAt = (offset: number): Date => {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + offset);
+        return d;
+      };
+      // Weekly on the weekday of three days ago; the pause ended yesterday.
+      const weekly = (): TaskRepeatCfg => {
+        const due = dayAt(-3);
+        const weekday = TASK_REPEAT_WEEKDAY_MAP[due.getDay()];
+        return {
+          ...mockTaskRepeatCfg,
+          repeatCycle: 'WEEKLY',
+          startDate: getDbDateStr(dayAt(-30)),
+          lastTaskCreationDay: getDbDateStr(dayAt(-10)),
+          monday: false,
+          tuesday: false,
+          wednesday: false,
+          thursday: false,
+          friday: false,
+          saturday: false,
+          sunday: false,
+          [weekday]: true,
+          isPaused: true,
+          resumeOnDay: getDbDateStr(dayAt(-1)),
+        };
+      };
+
+      beforeEach(() => {
+        taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      });
+
+      it('creates nothing while today is before the resume day', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, isPaused: true, resumeOnDay: getDbDateStr(dayAt(1)) },
+          Date.now(),
+        );
+        expect(actions).toEqual([]);
+      });
+
+      it('does not create the date that fell into the pause afterwards', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(weekly(), Date.now());
+        expect(actions).toEqual([]);
+      });
+
+      it('creates the copy of a fixed schedule due on or after the resume day', async () => {
+        taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, isPaused: true, resumeOnDay: getDbDateStr(dayAt(0)) },
+          Date.now(),
+        );
+        expect(actions.some((a) => a.type === TaskSharedActions.addTask.type)).toBe(true);
+      });
+    });
+
     it('should return updateTaskRepeatCfg (not addTask) when task already exists for day (#7923)', async () => {
       const today = new Date();
       const targetDayDate = today.getTime();
@@ -906,7 +935,7 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       await expectAsync(
-        service._getActionsForTaskRepeatCfg(cfgWithoutId as any),
+        service._getActionsForTaskRepeatCfg(cfgWithoutId as any, Date.now()),
       ).toBeRejectedWithError('No taskRepeatCfg.id');
     });
 
@@ -919,7 +948,10 @@ describe('TaskRepeatCfgService', () => {
       taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
 
       // Should not throw, but return actions with fallback date handling
-      const result = await service._getActionsForTaskRepeatCfg(cfgInvalid as any);
+      const result = await service._getActionsForTaskRepeatCfg(
+        cfgInvalid as any,
+        Date.now(),
+      );
       // When startDate is undefined, it falls back to '1970-01-01' and should work
       expect(result).toBeDefined();
     });
@@ -937,6 +969,45 @@ describe('TaskRepeatCfgService', () => {
 
       // Should return empty array when no valid target date can be computed
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('deleteTaskRepeatCfgInstance (#11699)', () => {
+    const SKIP_DAY = '2026-06-20';
+
+    const skip = async (cfg: TaskRepeatCfg | undefined): Promise<void> => {
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
+      store.refreshState();
+      await service.deleteTaskRepeatCfgInstance('test-cfg-id', SKIP_DAY);
+    };
+
+    it('writes the skip as a field update of the skipped dates', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: ['2026-06-18'] });
+
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: 'test-cfg-id',
+            changes: { deletedInstanceDates: ['2026-06-18', SKIP_DAY] },
+          },
+        }),
+      );
+    });
+
+    it('starts the list when the series skips nothing yet', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: undefined });
+
+      expect(
+        (dispatchSpy.calls.argsFor(0)[0] as ReturnType<typeof updateTaskRepeatCfg>)
+          .taskRepeatCfg.changes,
+      ).toEqual({ deletedInstanceDates: [SKIP_DAY] });
+    });
+
+    it('does nothing when the day is already skipped or the series is gone', async () => {
+      await skip({ ...mockTaskRepeatCfg, deletedInstanceDates: [SKIP_DAY] });
+      await skip(undefined);
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
     });
   });
 

@@ -1,5 +1,5 @@
 import { expect } from '../../fixtures/test.fixture';
-import { waitForAppReady } from '../../utils/waits';
+import { flushPendingWrites, waitForAppReady } from '../../utils/waits';
 import {
   androidReminderTest,
   readCalls,
@@ -34,6 +34,7 @@ test.describe('Android planned-for-today notification is opt-in', () => {
       .toMatchObject({ notifyOnDueDate: true });
 
     // Restart: the stored config goes through the real load path.
+    await flushPendingWrites(page);
     await page.reload();
     await waitForAppReady(page);
     await expect

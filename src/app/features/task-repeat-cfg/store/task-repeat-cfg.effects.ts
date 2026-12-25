@@ -33,6 +33,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskArchiveService } from '../../archive/task-archive.service';
 import { AddTasksForTomorrowService } from '../../add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
 import { DateService } from '../../../core/date/date.service';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import {
   addSubTask,
   moveSubTask,
@@ -43,7 +44,10 @@ import {
 } from '../../tasks/store/task.actions';
 import { EMPTY, forkJoin, from, Observable, of as rxOf } from 'rxjs';
 import { getEffectiveLastTaskCreationDay } from './get-effective-last-task-creation-day.util';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
+import {
+  getRemindAtForPickedTime,
+  remindOptionToMilliseconds,
+} from '../../tasks/util/remind-option-to-milliseconds';
 import { devError } from '../../../util/dev-error';
 import {
   getFirstRepeatOccurrence,
@@ -130,7 +134,7 @@ export class TaskRepeatCfgEffects {
             return TaskSharedActions.scheduleTaskWithTime({
               task,
               dueWithTime: dateTime,
-              remindAt: remindOptionToMilliseconds(
+              remindAt: getRemindAtForPickedTime(
                 dateTime,
                 remindAt as TaskReminderOptionId,
               ),
@@ -331,7 +335,7 @@ export class TaskRepeatCfgEffects {
         return this._taskRepeatCfgService.getTaskRepeatCfgById$(cfgId).pipe(
           first(),
           switchMap((fullCfg) => {
-            if (fullCfg.isPaused) {
+            if (isRepeatCfgPaused(fullCfg, this._dateService.todayStr())) {
               return EMPTY;
             }
             return this._taskService.getTasksByRepeatCfgId$(cfgId).pipe(

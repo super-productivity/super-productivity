@@ -20,7 +20,6 @@ import { AppDataComplete } from '../model/model-config';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
-import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 import { normalizeGlobalConfigStartOfNextDay } from '../../features/config/normalize-start-of-next-day-config';
 import {
@@ -74,7 +73,6 @@ export class SyncHydrationService {
   private validateStateService = inject(ValidateStateService);
   private sessionValidation = inject(SyncSessionValidationService);
   private snackService = inject(SnackService);
-  private archiveDbAdapter = inject(ArchiveDbAdapter);
   private lockService = inject(LockService);
   private taskTimeSyncService = inject(TaskTimeSyncService);
 
@@ -185,11 +183,9 @@ export class SyncHydrationService {
         });
       }
 
-      // Store-owned pruning (#9096): preserves the current client and — for
-      // the file-snapshot bootstrap branch, where no SYNC_IMPORT is created
-      // and a previously stored full-state op stays the filter baseline — the
-      // latest full-state author. Must run after getOrGenerateClientId() so
-      // the id is persisted for the store's lookup.
+      // Store-owned pruning (#9096): preserves the current client and the latest
+      // full-state author. Must run after getOrGenerateClientId() so the id is
+      // persisted for the store's lookup.
       const newClock = await this.opLogStore.pruneClockForStorage(
         incrementVectorClock(mergedClock, clientId),
       );

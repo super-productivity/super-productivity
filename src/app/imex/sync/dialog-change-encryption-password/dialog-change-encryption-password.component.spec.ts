@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   DialogChangeEncryptionPasswordComponent,
   ChangeEncryptionPasswordResult,
@@ -45,12 +45,9 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogChangeEncryptionPasswordComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogChangeEncryptionPasswordComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncLocalStateService, useValue: mockSyncLocalStateService },
         {

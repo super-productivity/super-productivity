@@ -6,6 +6,7 @@ import {
   closeClient,
   waitForTask,
   deleteTask,
+  getTaskElement,
   renameTask,
   recordTaskTimeDelta,
   getTaskTitleFromState,
@@ -122,7 +123,7 @@ const readTask = async (client: SimulatedE2EClient, name: string): Promise<TaskV
 const expected = (title: string, time: number): TaskView => ({
   title: expect.stringMatching(new RegExp(`${title}$`)),
   timeSpent: time,
-  timeSpentOnDay: { [DAY]: time },
+  timeSpentOnDay: time ? { [DAY]: time } : {},
   strayKeys: [],
   content: expect.anything(),
 });
@@ -311,6 +312,103 @@ test.describe('@supersync delete vs time delta (#10380)', () => {
         expected(taskName, 2000),
         clients,
       );
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  });
+
+  // #10861: A's delete is newer than B's first edit and older than its second. A
+  // brought the task back for the second one, but sent the delete again for the
+  // first: the others lost the task, and A lost it at its next start. Only when
+  // B's edits upload first; the other order guards the case that always worked.
+  for (const deleteSyncsFirst of [false, true]) {
+    test(`a delete between two edits of another device loses no task (delete ${deleteSyncsFirst ? 'uploads first' : 'uploads second'})`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }) => {
+      test.setTimeout(240000);
+      const taskName = `DelDelta5${deleteSyncsFirst ? 'a' : 'b'}-${Date.now()}`;
+      const renamed = `${taskName}-B`;
+      const clients: SimulatedE2EClient[] = [];
+      try {
+        const { clientA, clientB, syncConfig } = await setUp(
+          browser,
+          baseURL!,
+          testRunId,
+          taskName,
+          clients,
+        );
+        await renameTask(clientB, taskName, renamed);
+        await deleteTask(clientA, taskName);
+        await expect.poll(() => getTaskTitleFromState(clientA, taskName)).toBeNull();
+        await recordTaskTimeDelta(clientB, renamed, DAY, 2000);
+        const [first, second] = deleteSyncsFirst
+          ? [clientA, clientB]
+          : [clientB, clientA];
+        await sync(first);
+        await sync(second);
+        await sync(first);
+
+        await expectEverywhere(
+          browser,
+          baseURL!,
+          testRunId,
+          syncConfig,
+          taskName,
+          expected(renamed, 2000),
+          clients,
+        );
+      } finally {
+        for (const client of clients) await closeClient(client);
+      }
+    });
+  }
+
+  test('a delete between two edits of another device loses no subtask', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240000);
+    const taskName = `DelDelta6-${Date.now()}`;
+    const subTaskName = `Child6-${Date.now()}`;
+    const clients: SimulatedE2EClient[] = [];
+    try {
+      const { clientA, clientB, syncConfig } = await setUp(
+        browser,
+        baseURL!,
+        testRunId,
+        taskName,
+        clients,
+      );
+      await clientA.workView.addSubTask(getTaskElement(clientA, taskName), subTaskName);
+      await sync(clientA);
+      await sync(clientB);
+      await waitForTask(clientB.page, subTaskName);
+
+      await renameTask(clientB, taskName, `${taskName}-B1`);
+      await deleteTask(clientA, taskName);
+      await expect.poll(() => getTaskTitleFromState(clientA, taskName)).toBeNull();
+      await renameTask(clientB, `${taskName}-B1`, `${taskName}-B2`);
+      await sync(clientB);
+      await sync(clientA);
+      await sync(clientB);
+
+      await expectEverywhere(
+        browser,
+        baseURL!,
+        testRunId,
+        syncConfig,
+        taskName,
+        expected(`${taskName}-B2`, 0),
+        clients,
+      );
+      for (const client of clients) {
+        expect(await readTask(client, subTaskName), client.clientName).toEqual(
+          expected(subTaskName, 0),
+        );
+      }
     } finally {
       for (const client of clients) await closeClient(client);
     }

@@ -34,8 +34,9 @@ test.describe('Recurring Task - Move startDate forward to today (#11213)', () =>
   }) => {
     const taskTitle = `${testPrefix}-OnDemand11213`;
 
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIRST_DAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Yearly series starting today; its first copy is the task itself.

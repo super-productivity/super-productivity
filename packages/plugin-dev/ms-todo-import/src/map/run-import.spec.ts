@@ -21,6 +21,7 @@ const task = (overrides: Partial<MsTodoTask>): MsTodoTask => ({
   isRecurring: false,
   repeat: null,
   hasReminder: false,
+  remindAt: null,
   hasAttachments: false,
   ...overrides,
 });
@@ -301,6 +302,87 @@ describe('runImport', () => {
       expect(updates[1].changes).toEqual({ notes: 'desc\n\nRepeats: every day' });
       expect(result.failedRepeatCount).toBe(1);
       expect(result.errorMessage).toBeNull();
+    });
+  });
+
+  describe('reminders', () => {
+    const REMIND_AT = Date.UTC(2026, 11, 10, 8, 30);
+    const planFor = (tasks: MsTodoTask[]) =>
+      planImport(model(tasks), { isTagImportant: false });
+
+    it('schedules the task at the reminder time instead of its due day', async () => {
+      const { api, updates } = createFakeApi();
+      await runImport(
+        api,
+        planFor([task({ extId: 'a', dueDay: '2026-12-10', remindAt: REMIND_AT })]),
+        () => {},
+        () => REMIND_AT - 1,
+      );
+      expect(updates).toEqual([
+        {
+          taskId: 'real-temp-a',
+          changes: { dueWithTime: REMIND_AT, remindAt: REMIND_AT },
+        },
+      ]);
+    });
+
+    it('falls back to the due day when the reminder passed before the import ran', async () => {
+      const { api, updates } = createFakeApi();
+      await runImport(
+        api,
+        planFor([
+          task({ extId: 'a', dueDay: '2026-12-10', remindAt: REMIND_AT }),
+          task({ extId: 'b', remindAt: REMIND_AT }),
+        ]),
+        () => {},
+        () => REMIND_AT,
+      );
+      expect(updates).toEqual([
+        { taskId: 'real-temp-a', changes: { dueDay: '2026-12-10' } },
+      ]);
+    });
+  });
+
+  it('sets when a completed task was completed', async () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const { api, updates } = createFakeApi();
+    await runImport(
+      api,
+      planImport(model([task({ extId: 'a', isDone: true, doneOn: DONE_ON })]), {
+        isTagImportant: false,
+      }),
+      () => {},
+    );
+    expect(updates).toEqual([{ taskId: 'real-temp-a', changes: { doneOn: DONE_ON } }]);
+  });
+
+  it("sets all of a task's details in one update call", async () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const CREATED = Date.UTC(2021, 4, 6);
+    const { api, calls, updates } = createFakeApi();
+    await runImport(
+      api,
+      planImport(
+        model([
+          task({
+            extId: 'a',
+            isDone: true,
+            doneOn: DONE_ON,
+            createdOn: CREATED,
+            dueDay: '2025-03-04',
+            categories: ['Work'],
+          }),
+        ]),
+        { isTagImportant: false, isIncludeCreated: true },
+      ),
+      () => {},
+    );
+    expect(calls).toEqual(['update real-temp-a dueDay,doneOn,created,tagIds']);
+    expect(updates[0].changes).toEqual({
+      dueDay: '2025-03-04',
+      doneOn: DONE_ON,
+      created: CREATED,
+      tagIds: ['tag-1'],
     });
   });
 

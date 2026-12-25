@@ -145,6 +145,10 @@ export default defineConfig({
             '--disable-background-timer-throttling', // Prevent timer throttling
             '--disable-backgrounding-occluded-windows',
             '--disable-renderer-backgrounding',
+            // On by default since Chrome 144, but Playwright 1.61 turns it off (1.63 does
+            // not). Without it, a button whose icon was just replaced misses that the
+            // mouse has left, and its tooltip stays open and covers the page.
+            '--enable-blink-features=BoundaryEventDispatchTracksNodeRemoval',
           ],
         },
       },

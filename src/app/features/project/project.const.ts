@@ -4,6 +4,10 @@ import {
   WORK_CONTEXT_DEFAULT_COMMON,
   WORK_CONTEXT_DEFAULT_THEME,
 } from '../work-context/work-context.const';
+import {
+  INBOX_PROJECT_ID,
+  INBOX_PROJECT_STORED_TITLE,
+} from '../../util/get-project-display-title.util';
 
 export const DEFAULT_PROJECT_ICON = 'list_alt';
 export const _MISSING_PROJECT_ = 'missing project';
@@ -27,9 +31,9 @@ export const INBOX_PROJECT: Project = {
   ...DEFAULT_PROJECT,
   ...WORK_CONTEXT_DEFAULT_COMMON,
   icon: 'inbox',
-  title: 'Inbox',
+  title: INBOX_PROJECT_STORED_TITLE,
   // _TAG to distinguish from legacy default project
-  id: 'INBOX_PROJECT',
+  id: INBOX_PROJECT_ID,
   theme: {
     ...WORK_CONTEXT_DEFAULT_THEME,
     primary: 'rgb(144, 187, 165)',

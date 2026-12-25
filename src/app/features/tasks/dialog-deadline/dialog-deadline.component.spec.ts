@@ -2,13 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { DateAdapter } from '@angular/material/core';
 import { DEFAULT_TASK, Task, TaskReminderOptionId } from '../task.model';
 import { DialogDeadlineComponent } from './dialog-deadline.component';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { DateService } from '../../../core/date/date.service';
-import { getDbDateStr } from '../../../util/get-db-date-str';
 import { GlobalConfigService } from '../../config/global-config.service';
 
 /**
@@ -67,8 +70,9 @@ describe('DialogDeadlineComponent', () => {
   beforeEach(async () => {
     matDialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
     await TestBed.configureTestingModule({
-      imports: [DialogDeadlineComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [DialogDeadlineComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: {} }),
         { provide: MatDialogRef, useValue: matDialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: { task: buildTask() } },
@@ -182,24 +186,17 @@ describe('DialogDeadlineComponent', () => {
     expect(action.deadlineRemindAt).toBe(new Date(2030, 5, 19, 1, 45).getTime());
   });
 
-  [
-    { now: new Date(2030, 5, 17, 2), day: '2030-06-16' },
-    { now: new Date(2030, 5, 17, 10), day: '2030-06-17' },
-  ].forEach(({ now, day }) => {
-    it(`starts the calendar at logical today ${day} with a 04:00 day start`, () => {
-      jasmine.clock().install();
-      jasmine.clock().mockDate(now);
-      try {
-        const dateService = new DateService();
-        dateService.setStartOfNextDayDiff('04:00');
-        TestBed.overrideProvider(DateService, { useValue: dateService });
-        const component = createComponent();
+  it('sets a past deadline time without a reminder (#12434)', () => {
+    const component = createComponent();
+    component.selectedDate = new Date(2020, 5, 16);
+    component.selectedTime = '15:00';
+    component.selectedReminderCfgId = TaskReminderOptionId.AtStart;
 
-        expect(getDbDateStr(component.minDate)).toBe(day);
-      } finally {
-        jasmine.clock().uninstall();
-      }
-    });
+    component.submit();
+
+    const [action] = setDeadlineCalls();
+    expect(action.deadlineWithTime).toBe(new Date(2020, 5, 16, 15).getTime());
+    expect(action.deadlineRemindAt).toBeUndefined();
   });
 
   it('dispatches setDeadline with deadlineWithTime for a valid HH:MM time', () => {

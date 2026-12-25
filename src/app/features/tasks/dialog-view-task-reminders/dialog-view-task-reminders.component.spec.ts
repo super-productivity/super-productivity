@@ -10,7 +10,11 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Actions } from '@ngrx/effects';
 import { ScannedActionsSubject } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 import { first, map, switchMap } from 'rxjs/operators';
 import { DateService } from '../../../core/date/date.service';
@@ -661,12 +665,9 @@ describe('DialogViewTaskRemindersComponent destroy clears unhandled deadline rem
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogViewTaskRemindersComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogViewTaskRemindersComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: {} }),
         { provide: MatDialogRef, useValue: matDialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: { reminders: [] } },
@@ -724,6 +725,37 @@ describe('DialogViewTaskRemindersComponent destroy clears unhandled deadline rem
     component.ngOnDestroy();
 
     expect(dispatchedClearIds()).toEqual([]);
+  });
+
+  it('marks a snooze as a date change the user did not pick', () => {
+    const deadline = buildReminder('task-1', {
+      isDeadline: true,
+      deadlineDay: '2026-04-25',
+    });
+    const plan = buildReminder('task-2', { isDeadline: false });
+    const component = createComponent(
+      [deadline, plan],
+      [buildTask('task-1', { deadlineDay: '2026-04-25' }), buildTask('task-2')],
+    );
+    dispatchSpy.calls.reset();
+
+    component.snooze(deadline, 10);
+    component.snooze(plan, 10);
+
+    expect(dispatchSpy.calls.allArgs()).toEqual([
+      [
+        jasmine.objectContaining({
+          type: TaskSharedActions.setDeadline.type,
+          isIndirectDateChange: true,
+        }),
+      ],
+      [
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          isIndirectDateChange: true,
+        }),
+      ],
+    ]);
   });
 
   it('does NOT dispatch clearDeadlineReminder for schedule-only reminders on destroy', () => {
@@ -870,12 +902,9 @@ describe('DialogViewTaskRemindersComponent rendered actions', () => {
   beforeEach(async () => {
     reminders = [];
     await TestBed.configureTestingModule({
-      imports: [
-        DialogViewTaskRemindersComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogViewTaskRemindersComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: {
@@ -1042,12 +1071,9 @@ describe('DialogViewTaskRemindersComponent navigation and focus', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogViewTaskRemindersComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogViewTaskRemindersComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: {} }),
         {
           provide: MatDialogRef,
@@ -1292,12 +1318,9 @@ describe('DialogViewTaskRemindersComponent reconciles vanished reminders (sync)'
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogViewTaskRemindersComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogViewTaskRemindersComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: {} }),
         { provide: MatDialogRef, useValue: matDialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: { reminders: [] } },
@@ -1600,12 +1623,9 @@ describe('DialogViewTaskRemindersComponent single-task delete', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogViewTaskRemindersComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogViewTaskRemindersComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: {} }),
         { provide: MatDialogRef, useValue: matDialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: { reminders: [] } },

@@ -223,6 +223,26 @@ export class ScheduleService {
     return daysToShow;
   }
 
+  getCalendarWeekDaysToShow(
+    firstDayOfWeek: number = 0,
+    referenceDate: Date | null = null,
+  ): string[] {
+    const cursor = referenceDate
+      ? new Date(referenceDate)
+      : this._dateService.getLogicalTodayDate();
+    // Pin to midday before stepping calendar days to avoid DST gap shifts.
+    cursor.setHours(12, 0, 0, 0);
+    const daysToGoBack = (cursor.getDay() - firstDayOfWeek + 7) % 7;
+    cursor.setDate(cursor.getDate() - daysToGoBack);
+
+    const daysToShow: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      daysToShow.push(this._dateService.todayStr(cursor.getTime()));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return daysToShow;
+  }
+
   /**
    * Week rows the displayed month actually occupies, 4 to 6.
    *

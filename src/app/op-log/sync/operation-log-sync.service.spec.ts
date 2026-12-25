@@ -1430,6 +1430,30 @@ describe('OperationLogSyncService', () => {
         expect(downloadServiceSpy.downloadRemoteOps).toHaveBeenCalled();
       });
 
+      it('should ask on a return to a known account even without new remote ops (#12690)', async () => {
+        downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+          newOps: [],
+          needsFullStateUpload: false,
+          success: true,
+          providerMode: 'superSyncOps',
+          failedFileCount: 0,
+          latestServerSeq: 5,
+        });
+        const provider = {
+          providerMode: 'superSyncOps',
+          getLastServerSeq: () => Promise.resolve(5),
+          setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+        };
+
+        await expectAsync(
+          service.downloadRemoteOps(provider as unknown as OperationSyncCapable, {
+            forceFromSeq0: true,
+          }),
+        ).toBeRejectedWithError(LocalDataConflictError);
+
+        expect(provider.setLastServerSeq).not.toHaveBeenCalled();
+      });
+
       it('should redo the raw rebuild when a prior USE_REMOTE replay was interrupted', async () => {
         // The normal download path excludes this client's own ops server-side,
         // so resuming an interrupted rebuild through it would silently lose them.
@@ -2177,13 +2201,15 @@ describe('OperationLogSyncService', () => {
       });
 
       describe('server-reset seeding outcome (#9932)', () => {
-        const serverResetDownload = (): void => {
+        const serverResetDownload = (
+          providerMode: 'superSyncOps' | 'fileSnapshotOps' = 'superSyncOps',
+        ): void => {
           downloadServiceSpy.downloadRemoteOps.and.resolveTo({
             newOps: [],
             latestServerSeq: 0,
             needsFullStateUpload: true,
             success: true,
-            providerMode: 'superSyncOps',
+            providerMode,
             failedFileCount: 0,
           });
         };
@@ -2250,6 +2276,22 @@ describe('OperationLogSyncService', () => {
           expect(result.kind).not.toBe('server_migration_skipped');
           expect(result.kind).toBe('no_new_ops');
           expect(provider.setLastServerSeq).toHaveBeenCalledWith(0);
+        });
+
+        // The WebDAV server came back during this sync. Going on from cursor 0
+        // asked the user whether to replace the data on the server.
+        it('leaves a sync file that is back again to the next sync (#12876)', async () => {
+          serverResetDownload('fileSnapshotOps');
+          serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
+            kind: 'skipped',
+            reason: 'server_not_empty',
+          });
+          const provider = providerWithSeq();
+
+          const result = await service.downloadRemoteOps(provider);
+
+          expect(result.kind).toBe('server_migration_skipped');
+          expect(provider.setLastServerSeq).not.toHaveBeenCalled();
         });
 
         it('lets the ordinary upload proceed when there is no local state to seed', async () => {
@@ -4484,11 +4526,11 @@ describe('OperationLogSyncService', () => {
         });
 
         it('keeps the snapshot-clock baseline when synced rows are gone but the provider cursor is set', async () => {
-          // Established client whose synced rows disappeared: a snapshot-only
-          // first sync commits zero synced rows, and compaction can prune them
-          // all later. The persisted per-provider cursor still proves the
-          // completed sync, so the measured-change threshold must keep working
-          // instead of forcing the count-free first-sync warning.
+          // Established client that hasSyncedOps() misses: a snapshot-only first
+          // sync that an older version made left no synced row. The persisted
+          // per-provider cursor still proves the completed sync, so the
+          // measured-change threshold must keep working instead of forcing the
+          // count-free first-sync warning.
           const unsyncedEntries: OperationLogEntry[] = [
             {
               seq: 1,
@@ -5191,7 +5233,6 @@ describe('OperationLogSyncService', () => {
         piggybackedOps: [],
         rejectedCount: 0,
         rejectedOps: [],
-        localWinOpsCreated: 0,
       });
       serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
         kind: 'created',
@@ -5352,7 +5393,6 @@ describe('OperationLogSyncService', () => {
             errorCode: 'VALIDATION_ERROR',
           },
         ],
-        localWinOpsCreated: 0,
       });
 
       const mockProvider = {

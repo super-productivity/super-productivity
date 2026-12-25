@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { StateSnapshotService } from '../../../op-log/backup/state-snapshot.service';
 import { T } from '../../../t.const';
 import { isBigLoss, SyncFirstChoiceComponent } from './sync-first-choice.component';
@@ -60,12 +60,11 @@ describe('SyncFirstChoiceComponent', () => {
       'getStateSnapshot',
     ]);
     await TestBed.configureTestingModule({
-      imports: [
-        SyncFirstChoiceComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
+      imports: [SyncFirstChoiceComponent, NoopAnimationsModule],
+      providers: [
+        provideTranslateService(),
+        { provide: StateSnapshotService, useValue: snapshot },
       ],
-      providers: [{ provide: StateSnapshotService, useValue: snapshot }],
     }).compileComponents();
   });
 

@@ -1,6 +1,7 @@
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { waitForMenuSettled } from '../../utils/waits';
+import { SEARCH } from '../../utils/search-helpers';
 import {
   enablePluginWithVerification,
   waitForPluginAssets,
@@ -68,6 +69,45 @@ test.describe('Bottom nav configurable slot #7637', () => {
     await workViewPage.waitForTaskList();
     await expect(slot).toHaveAttribute('aria-label', 'Inbox');
     await expect(slot).toHaveClass(/active/);
+  });
+
+  test('long-press swaps the Panels button for Search, and back', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const button = page.locator('mobile-bottom-nav .panels-slot button');
+    await expect(button).toHaveText(/Panels/);
+
+    await longPress(page, button);
+    await waitForMenuSettled(page);
+    const menu = page.locator('.mobile-bottom-nav-slot-menu');
+    await expect(menu).toBeVisible();
+    // The long-press opened the picker only, not the panels menu as well.
+    await expect(page.locator('.mobile-bottom-nav-panels-menu')).toBeHidden();
+    await expect(menu.getByRole('menuitemradio', { name: 'Panels' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // Planner is already on the bar.
+    await expect(menu.getByRole('menuitemradio', { name: 'Planner' })).toHaveCount(0);
+
+    await menu.getByRole('menuitemradio', { name: 'Search' }).tap();
+    await expect(menu).toBeHidden();
+    await expect(button).toHaveAttribute('aria-label', 'Search');
+    // Search opens as a panel over the current view; the URL stays put.
+    await expect(page.locator(SEARCH.PANEL)).toBeVisible();
+
+    await page.reload();
+    await workViewPage.waitForTaskList();
+    await expect(button).toHaveAttribute('aria-label', 'Search');
+
+    await longPress(page, button);
+    await waitForMenuSettled(page);
+    await menu.getByRole('menuitemradio', { name: 'Panels' }).tap();
+    await expect(menu).toBeHidden();
+    await expect(button).toHaveText(/Panels/);
+    await expect(button).not.toHaveAttribute('aria-label');
   });
 });
 

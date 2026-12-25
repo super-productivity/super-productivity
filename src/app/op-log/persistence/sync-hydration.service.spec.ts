@@ -18,7 +18,6 @@ import { SyncProviderId } from '../sync-providers/provider.const';
 import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import { LOCAL_ONLY_SYNC_KEYS } from '../../features/config/local-only-sync-settings.util';
 import { SnackService } from '../../core/snack/snack.service';
-import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
 import { LockService } from '../sync/lock.service';
 import { LOCK_NAMES } from '../core/operation-log.const';
 import { TaskTimeSyncService } from '../../features/tasks/task-time-sync.service';
@@ -33,7 +32,6 @@ describe('SyncHydrationService', () => {
   let mockVectorClockService: jasmine.SpyObj<VectorClockService>;
   let mockValidateStateService: jasmine.SpyObj<ValidateStateService>;
   let mockSnackService: jasmine.SpyObj<SnackService>;
-  let mockArchiveDbAdapter: jasmine.SpyObj<ArchiveDbAdapter>;
   let mockLockService: jasmine.SpyObj<LockService>;
   let mockTaskTimeSyncService: jasmine.SpyObj<TaskTimeSyncService>;
 
@@ -84,12 +82,6 @@ describe('SyncHydrationService', () => {
       'validateAndRepair',
     ]);
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
-    mockArchiveDbAdapter = jasmine.createSpyObj('ArchiveDbAdapter', [
-      'saveArchiveYoung',
-      'saveArchiveOld',
-    ]);
-    mockArchiveDbAdapter.saveArchiveYoung.and.resolveTo();
-    mockArchiveDbAdapter.saveArchiveOld.and.resolveTo();
     mockLockService = jasmine.createSpyObj('LockService', ['request']);
     mockLockService.request.and.callFake(async (_lockName, callback) => callback());
     mockTaskTimeSyncService = jasmine.createSpyObj('TaskTimeSyncService', [
@@ -109,7 +101,6 @@ describe('SyncHydrationService', () => {
         { provide: VectorClockService, useValue: mockVectorClockService },
         { provide: ValidateStateService, useValue: mockValidateStateService },
         { provide: SnackService, useValue: mockSnackService },
-        { provide: ArchiveDbAdapter, useValue: mockArchiveDbAdapter },
         { provide: LockService, useValue: mockLockService },
         { provide: TaskTimeSyncService, useValue: mockTaskTimeSyncService },
       ],
@@ -149,7 +140,7 @@ describe('SyncHydrationService', () => {
   describe('hydrateFromRemoteSync', () => {
     beforeEach(setupDefaultMocks);
 
-    it('serializes archive replacement and its snapshot read', async () => {
+    it('reads the archive snapshot under the TASK_ARCHIVE lock', async () => {
       let isArchiveLockHeld = false;
       mockLockService.request.and.callFake(async (lockName, callback) => {
         expect(lockName).toBe(LOCK_NAMES.TASK_ARCHIVE);
@@ -159,12 +150,6 @@ describe('SyncHydrationService', () => {
         } finally {
           isArchiveLockHeld = false;
         }
-      });
-      mockArchiveDbAdapter.saveArchiveYoung.and.callFake(async () => {
-        expect(isArchiveLockHeld).toBeTrue();
-      });
-      mockArchiveDbAdapter.saveArchiveOld.and.callFake(async () => {
-        expect(isArchiveLockHeld).toBeTrue();
       });
       mockStateSnapshotService.getAllSyncModelDataFromStoreAsync.and.callFake(
         async () => {
@@ -701,10 +686,8 @@ describe('SyncHydrationService', () => {
       });
 
       it('should route the bootstrap baseline clock through store-owned pruning (#9096)', async () => {
-        // No SYNC_IMPORT is created on this branch, so a previously stored
-        // full-state op stays the filter baseline — the durable clock
-        // committed here must go through pruneClockForStorage (which
-        // preserves the import author; behavior covered in the store spec).
+        // The durable clock committed here must go through pruneClockForStorage
+        // (which preserves the import author; behavior covered in the store spec).
         mockVectorClockService.getCurrentVectorClock.and.resolveTo({ localClient: 5 });
         const prunedSentinel = { localClient: 6, importAuthor: 1 };
         mockOpLogStore.pruneClockForStorage.and.resolveTo(prunedSentinel);
@@ -861,7 +844,6 @@ describe('SyncHydrationService', () => {
         );
 
         expect(callOrder).toEqual(['commit-snapshot-baseline', 'after-archive-replace']);
-        expect(mockArchiveDbAdapter.saveArchiveYoung).not.toHaveBeenCalled();
       });
 
       it('should not signal archive replacement when the atomic baseline fails', async () => {
@@ -1374,12 +1356,6 @@ describe('SyncHydrationService operation-log persistence', () => {
       isValid: true,
       wasRepaired: false,
     });
-    const archiveDb = jasmine.createSpyObj<ArchiveDbAdapter>('ArchiveDbAdapter', [
-      'saveArchiveYoung',
-      'saveArchiveOld',
-    ]);
-    archiveDb.saveArchiveYoung.and.resolveTo();
-    archiveDb.saveArchiveOld.and.resolveTo();
     const lockService = jasmine.createSpyObj<LockService>('LockService', ['request']);
     lockService.request.and.callFake(async (_lockName, callback) => callback());
     const taskTimeSync = jasmine.createSpyObj<TaskTimeSyncService>(
@@ -1400,7 +1376,6 @@ describe('SyncHydrationService operation-log persistence', () => {
           provide: SnackService,
           useValue: jasmine.createSpyObj('SnackService', ['open']),
         },
-        { provide: ArchiveDbAdapter, useValue: archiveDb },
         { provide: LockService, useValue: lockService },
         { provide: TaskTimeSyncService, useValue: taskTimeSync },
       ],

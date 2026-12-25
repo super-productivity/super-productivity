@@ -5,7 +5,11 @@ import { DateService } from '../../core/date/date.service';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { DateAdapter, MatNativeDateModule } from '@angular/material/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import { TaskReminderOptionId } from '../../features/tasks/task.model';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
@@ -30,13 +34,9 @@ describe('DateTimePickerComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        DateTimePickerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        MatNativeDateModule,
-      ],
+      imports: [DateTimePickerComponent, NoopAnimationsModule, MatNativeDateModule],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: globalConfigServiceMock },
         { provide: IS_ELECTRON_TOKEN, useValue: true },
         { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: false },
@@ -300,6 +300,39 @@ describe('DateTimePickerComponent', () => {
     expect(calendar.activeDate).toEqual(differentDate);
   });
 
+  describe('opening on an overdue date (#12434)', () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const pastDay = new Date(today.getFullYear(), today.getMonth() - 2, 10);
+
+    it('starts on today when the host asks for it', () => {
+      fixture.componentRef.setInput('isOpenOnTodayIfPast', true);
+      fixture.componentRef.setInput('selectedDate', pastDay);
+      fixture.detectChanges();
+
+      expect(component.calendar()!.activeDate).toEqual(today);
+    });
+
+    it('starts on the overdue date by default', () => {
+      fixture.componentRef.setInput('selectedDate', pastDay);
+      fixture.detectChanges();
+
+      expect(component.calendar()!.activeDate).toEqual(pastDay);
+    });
+
+    it('stays on a past day the user picks', () => {
+      fixture.componentRef.setInput('isOpenOnTodayIfPast', true);
+      fixture.detectChanges();
+      component.calendar()!.selectedChange.emit(pastDay);
+
+      // parent dialog feeds the picked date back in
+      fixture.componentRef.setInput('selectedDate', new Date(pastDay));
+      fixture.detectChanges();
+
+      expect(component.calendar()!.activeDate).toEqual(pastDay);
+    });
+  });
+
   it('should keep the browsed month when time focus defaults the date to today (#10528)', () => {
     const calendar = component.calendar()!;
     const browsedDate = new Date();
@@ -485,13 +518,9 @@ describe('DateTimePickerComponent time field clock format (#8565)', () => {
   const setup = async (uiLang: string, dateTimeLocale: string): Promise<void> => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [
-        DateTimePickerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        MatNativeDateModule,
-      ],
+      imports: [DateTimePickerComponent, NoopAnimationsModule, MatNativeDateModule],
       providers: [
+        provideTranslateService(),
         {
           provide: DateService,
           useValue: jasmine.createSpyObj('DateService', ['isToday', 'todayStr']),

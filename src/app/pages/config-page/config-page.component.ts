@@ -50,7 +50,10 @@ import { UpdateCheckService } from '../../core/update-check/update-check.service
 import { isUpdateCheckPossible } from '../../core/update-check/is-update-check-possible.util';
 import { ConfigSectionComponent } from '../../features/config/config-section/config-section.component';
 import { ConfigFormComponent } from '../../features/config/config-form/config-form.component';
-import { TIME_TRACKING_SWITCH_FORM_ITEM } from '../../features/config/form-cfgs/app-features-form.const';
+import {
+  FOCUS_MODE_SWITCH_FORM_ITEM,
+  TIME_TRACKING_SWITCH_FORM_ITEM,
+} from '../../features/config/form-cfgs/app-features-form.const';
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { ConfigSoundFormComponent } from '../../features/config/config-sound-form/config-sound-form.component';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -76,6 +79,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { NgTemplateOutlet } from '@angular/common';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
+import { StoragePersistenceService } from '../../imex/storage-persistence/storage-persistence.service';
 import { FormsModule } from '@angular/forms';
 import { MatFormField, MatPrefix, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -174,6 +178,8 @@ export class ConfigPageComponent implements OnInit {
   readonly timeTrackingSwitchFormCfg: FormlyFieldConfig[] = [
     TIME_TRACKING_SWITCH_FORM_ITEM,
   ];
+  /** The App Features Focus mode switch, repeated above the Focus mode settings. */
+  readonly focusModeSwitchFormCfg: FormlyFieldConfig[] = [FOCUS_MODE_SWITCH_FORM_ITEM];
   pluginsShortcutsFormCfg: ConfigFormConfig;
   globalImexFormCfg: ConfigFormConfig;
   globalProductivityConfigFormCfg: ConfigFormConfig;
@@ -212,6 +218,12 @@ export class ConfigPageComponent implements OnInit {
       }),
     ),
     { initialValue: { providerId: null, needsAuth: false, isEncrypted: false } },
+  );
+
+  /** Browser version only: the browser has not agreed to keep the app's data. */
+  readonly isBrowserStorageAtRisk = toSignal(
+    from(inject(StoragePersistenceService).isBrowserStorageAtRisk()),
+    { initialValue: false },
   );
 
   appVersion: string = getAppVersionStr();
@@ -443,7 +455,7 @@ export class ConfigPageComponent implements OnInit {
     this.configService.updateSection(sectionKey, config);
   }
 
-  saveTimeTrackingSwitch($event: { config: unknown }): void {
+  saveFeatureSwitch($event: { config: unknown }): void {
     this.saveGlobalCfg({
       sectionKey: 'appFeatures',
       config: $event.config as Record<string, unknown>,
@@ -579,7 +591,7 @@ export class ConfigPageComponent implements OnInit {
   }
 
   async copyVersionToClipboard(text: string): Promise<void> {
-    const result = await this._shareService.copyToClipboard(text, 'Version');
+    const result = await this._shareService.copyToClipboard(text);
     if (!result.success) {
       this._snackService.open({
         type: 'ERROR',

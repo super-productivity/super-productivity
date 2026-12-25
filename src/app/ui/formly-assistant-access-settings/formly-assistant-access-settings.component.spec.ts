@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   canUseClaudeDesktopExtension,
   CLAUDE_DESKTOP_EXTENSION_URL,
@@ -43,12 +43,11 @@ describe('FormlyAssistantAccessSettingsComponent', () => {
   beforeEach(async () => {
     snackServiceSpy = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyAssistantAccessSettingsComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
+      imports: [FormlyAssistantAccessSettingsComponent, FormlyModule.forRoot()],
+      providers: [
+        provideTranslateService(),
+        { provide: SnackService, useValue: snackServiceSpy },
       ],
-      providers: [{ provide: SnackService, useValue: snackServiceSpy }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FormlyAssistantAccessSettingsComponent);

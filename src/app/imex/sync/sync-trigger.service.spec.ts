@@ -6,7 +6,7 @@ import { IdleService } from '../../features/idle/idle.service';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
 import { Store } from '@ngrx/store';
-import { BehaviorSubject, merge, Observable, of, ReplaySubject, Subject } from 'rxjs';
+import { merge, of, ReplaySubject, Subject } from 'rxjs';
 import { mapTo } from 'rxjs/operators';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { SyncLog } from '../../core/log';
@@ -38,7 +38,6 @@ describe('SyncTriggerService', () => {
 
     syncWrapperService = jasmine.createSpyObj('SyncWrapperService', [], {
       syncProviderId$: of(null),
-      isWaitingForUserInput$: of(false),
     });
 
     store = jasmine.createSpyObj('Store', ['select']);
@@ -143,7 +142,6 @@ describe('SyncTriggerService', () => {
             provide: SyncWrapperService,
             useValue: jasmine.createSpyObj('SyncWrapperService', [], {
               syncProviderId$: of(null),
-              isWaitingForUserInput$: of(false),
             }),
           },
           {
@@ -166,7 +164,6 @@ describe('SyncTriggerService', () => {
   describe('afterInitialSyncDoneStrict$', () => {
     const createStrictTestService = (opts: {
       syncEnabled: boolean;
-      isWaitingForUserInput$?: Observable<boolean>;
     }): SyncTriggerService => {
       const isAllDataLoaded$ = new ReplaySubject<boolean>(1);
       isAllDataLoaded$.next(true);
@@ -198,7 +195,6 @@ describe('SyncTriggerService', () => {
             provide: SyncWrapperService,
             useValue: jasmine.createSpyObj('SyncWrapperService', [], {
               syncProviderId$: of(null),
-              isWaitingForUserInput$: opts.isWaitingForUserInput$ ?? of(false),
             }),
           },
           {
@@ -236,23 +232,6 @@ describe('SyncTriggerService', () => {
 
     it('should emit true on timeout when no dialog is open', fakeAsync(() => {
       const svc = createStrictTestService({ syncEnabled: true });
-
-      let emitted: boolean | undefined;
-      svc.afterInitialSyncDoneStrict$.subscribe((val) => (emitted = val));
-
-      tick(7999);
-      expect(emitted).toBeUndefined();
-
-      tick(1);
-      expect(emitted).toBe(true);
-    }));
-
-    it('should emit true on timeout even when dialog is open', fakeAsync(() => {
-      const isWaiting$ = new BehaviorSubject<boolean>(true);
-      const svc = createStrictTestService({
-        syncEnabled: true,
-        isWaitingForUserInput$: isWaiting$,
-      });
 
       let emitted: boolean | undefined;
       svc.afterInitialSyncDoneStrict$.subscribe((val) => (emitted = val));
@@ -477,7 +456,6 @@ describe('SyncTriggerService', () => {
           provide: SyncWrapperService,
           useValue: jasmine.createSpyObj('SyncWrapperService', [], {
             syncProviderId$: of(null),
-            isWaitingForUserInput$: of(false),
           }),
         },
         { provide: HydrationStateService, useValue: hydrationSpy },
