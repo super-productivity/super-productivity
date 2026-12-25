@@ -97,7 +97,7 @@ describe('HabitTrackerComponent', () => {
       return host;
     };
 
-    it('shows a single legend above all habit heatmaps during inspection', () => {
+    it('keeps the shared legend and grid positions stable during inspection', () => {
       const host = show({});
       fixture.componentRef.setInput('simpleCounters', [
         mockCounter,
@@ -110,10 +110,22 @@ describe('HabitTrackerComponent', () => {
       expect(host.querySelector('.navigation-bar heatmap-legend')).not.toBeNull();
       expect(host.querySelector('heatmap heatmap-legend')).toBeNull();
 
-      host.querySelector<HTMLElement>('heatmap .day[tabindex="0"]')!.focus();
+      const [first, second] = host.querySelectorAll<HTMLElement>('heatmap');
+      const secondGrid = second.querySelector('.heatmap-grid')!;
+      const initialTop = secondGrid.getBoundingClientRect().top;
+      const firstDay = first.querySelector<HTMLElement>('.day[tabindex="0"]')!;
+      firstDay.focus({ preventScroll: true });
       fixture.detectChanges();
-      expect(host.querySelector('heatmap .day-detail')).not.toBeNull();
+      expect(first.querySelector('.day-detail')?.textContent?.trim()).toBeTruthy();
+      expect(secondGrid.getBoundingClientRect().top).toBe(initialTop);
       expect(host.querySelectorAll('heatmap-legend')).toHaveSize(1);
+
+      second
+        .querySelector<HTMLElement>('.day[tabindex="0"]')!
+        .focus({ preventScroll: true });
+      fixture.detectChanges();
+      expect(first.querySelector('.day-detail')?.textContent?.trim()).toBe('');
+      expect(secondGrid.getBoundingClientRect().top).toBe(initialTop);
 
       host.querySelector<HTMLButtonElement>('[role=radio]')!.click();
       fixture.detectChanges();
@@ -327,8 +339,39 @@ describe('HabitTrackerComponent', () => {
       ).toContain('30s / 1m · Goal not reached');
     });
 
-    it('credits only elapsed clean avoid days starting with the first entry', () => {
+    it('shows activity for a weekly frequency goal without marking other days missed', () => {
       show({
+        streakMode: 'weekly-frequency',
+        streakWeeklyFrequency: 3,
+        streakMinValue: 2,
+        countOnDay: {
+          ['2026-05-11']: 2,
+          ['2026-05-13']: 2,
+          ['2026-05-15']: 2,
+          ['2026-05-16']: 1,
+        },
+      });
+      const days = component.histories()[0].data.weeks.flatMap((week) => week.days);
+      const completedWeek = days.slice(-8, -1);
+      expect(
+        completedWeek.map((day) => (day && 'goal' in day ? day.goal?.status : undefined)),
+      ).toEqual([
+        'reached',
+        undefined,
+        'reached',
+        undefined,
+        'reached',
+        undefined,
+        undefined,
+      ]);
+      expect(completedWeek[5]?.level).toBe(2);
+    });
+
+    it('credits only elapsed clean avoid days starting with the first entry', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', { HEATMAP: { NOT_SCHEDULED: 'Not scheduled' } });
+      translate.use('en');
+      const host = show({
         streakDirection: 'avoid',
         streakMode: 'weekly-frequency',
         streakMinValue: 2,
@@ -338,7 +381,13 @@ describe('HabitTrackerComponent', () => {
         .histories()[0]
         .data.weeks.flatMap((week) => week.days)
         .slice(-5);
-      expect(recent[0]).toEqual(jasmine.objectContaining({ unscheduled: true }));
+      expect(recent[0]).toEqual(
+        jasmine.objectContaining({ beforeStart: true, unscheduled: false }),
+      );
+      const cells = host.querySelectorAll('.day');
+      const beforeStart = cells[cells.length - 5];
+      expect(beforeStart.classList).toContain('unscheduled');
+      expect(beforeStart.getAttribute('aria-label')).not.toContain('Not scheduled');
       expect(recent.map((day) => day?.level)).toEqual([0, 4, 0, 4, 0]);
       expect(recent[1]).toEqual(
         jasmine.objectContaining({ goal: { valueLabel: '2', status: 'reached' } }),

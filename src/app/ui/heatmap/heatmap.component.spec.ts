@@ -34,7 +34,7 @@ class TestHostComponent {
             dateStr: '2026-01-02',
             taskCount: 1,
             timeSpent: 60000,
-            level: 1,
+            level: 4,
           },
           null,
         ],
@@ -171,6 +171,23 @@ describe('HeatmapComponent', () => {
     const computed = getComputedStyle(inactiveLegendItem);
     expect(computed.boxShadow).not.toContain('rgba(255, 255, 255');
     expect(computed.backgroundColor).toBe('rgba(255, 255, 255, 0.16)');
+  });
+
+  it('uses a light inset keyboard focus ring with a dark edge on the strongest shade', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.setProperty('--c-light-90', 'rgba(255, 255, 255, 0.9)');
+    host.style.setProperty('--c-dark-90', 'rgba(0, 0, 0, 0.9)');
+    host.style.setProperty('--focus-ring-width', '2px');
+    host.style.setProperty('--transition-fast', 'none');
+    const cell = host.querySelector<HTMLElement>('.day.level-4')!;
+    cell.focus();
+
+    const computed = getComputedStyle(cell);
+    expect(computed.outlineColor).toBe('rgba(255, 255, 255, 0.9)');
+    expect(computed.outlineStyle).toBe('solid');
+    expect(parseFloat(computed.outlineOffset)).toBeLessThan(0);
+    expect(computed.boxShadow).toContain('rgba(0, 0, 0, 0.9)');
+    expect(computed.boxShadow).toContain('inset');
   });
 
   it('takes weekday abbreviations from the locale-aware date adapter', () => {

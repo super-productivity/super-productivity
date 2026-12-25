@@ -28,7 +28,7 @@ For example, in October the grid starts on November 1 of the previous year.
 ## Check the result
 
 Use the **Less / More** legend above the heatmaps to read the shades.
-An outlined square marks a day outside the schedule.
+An outlined square marks a day outside the schedule or a day before an avoid habit's first recorded entry.
 
 - For a target habit or a counter without a target, a gray square means zero activity.
   Stronger shades show higher counts or longer times.
@@ -37,6 +37,12 @@ An outlined square marks a day outside the schedule.
   Start with the first recorded day. Earlier days appear as outlines.
 
 Inspect a square to see the recorded value, the goal or limit, and whether it was reached.
+For a habit with a weekly frequency goal, the grid shows completed days and the activity recorded on other days.
 Today's unfinished goal shows as in progress until the day ends. Reaching an avoid habit's limit marks the goal as missed immediately.
 
 To edit a value, return to **Weekly** and go to the week you want.
+
+## Related
+
+- [Turn off features you do not need](turn-off-features-you-do-not-need.md)
+- [Your first week with Super Productivity](../explanation/your-first-week.md)

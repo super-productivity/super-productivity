@@ -134,6 +134,7 @@ export class HabitTrackerComponent {
   ): HeatmapData['weeks'] {
     const clean = this._avoidDayCleanChecks().get(counter.id);
     const start = getAvoidStartDayStr(counter.countOnDay || {});
+    const hasDailyGoal = !!clean || counter.streakMode !== 'weekly-frequency';
     const todayStr = this._globalTrackingIntervalService.todayDateStr();
     const target = counter.streakMinValue || 1;
     const formatValue = (value: number): string =>
@@ -153,13 +154,13 @@ export class HabitTrackerComponent {
         weeks.push({ days: [] });
       }
       const value = this.getVal(counter, str);
-      const unscheduled =
-        !this.isDayEnabled(counter, dow) || (!!clean && (!start || str < start));
+      const unscheduled = !this.isDayEnabled(counter, dow);
+      const beforeStart = !!clean && (!start || str < start);
       // Scale each habit by its highest visible scheduled-day value.
       // Avoid days settle at day end.
       let level = 0;
       let goal: HeatmapGoal | undefined;
-      if (!unscheduled) {
+      if (!unscheduled && !beforeStart) {
         const reached = clean ? clean(str) : value >= target;
         if (clean) {
           level = reached ? 4 : 0;
@@ -168,7 +169,11 @@ export class HabitTrackerComponent {
         }
 
         // Before the first entry we have no evidence that a goal was missed.
-        if (counter.isTrackStreaks && (str === todayStr || (start && str >= start))) {
+        if (
+          counter.isTrackStreaks &&
+          (hasDailyGoal || reached) &&
+          (str === todayStr || (start && str >= start))
+        ) {
           const pending = str === todayStr && (!clean || value < target);
           goal = {
             valueLabel: targetLabel,
@@ -181,6 +186,7 @@ export class HabitTrackerComponent {
         dateStr: str,
         level,
         unscheduled,
+        beforeStart,
         valueLabel: formatValue(value),
         goal,
       });

@@ -46,6 +46,7 @@ type HeatmapDay =
   | (Pick<DayData, 'date' | 'dateStr' | 'level'> & {
       valueLabel: string;
       unscheduled: boolean;
+      beforeStart?: boolean;
       goal?: HeatmapGoal;
     });
 
@@ -223,7 +224,9 @@ export class HeatmapComponent {
     if (!day) {
       return 'day empty';
     }
-    if ('unscheduled' in day && day.unscheduled) return 'day unscheduled';
+    if ('unscheduled' in day && (day.unscheduled || day.beforeStart)) {
+      return 'day unscheduled';
+    }
     return `day level-${day.level}`;
   }
 

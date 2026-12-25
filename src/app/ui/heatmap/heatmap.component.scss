@@ -20,6 +20,12 @@
     --cell-size: 22px;
   }
 
+  .day-detail {
+    block-size: 2lh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
   .heatmap-months .month-label {
     width: var(--cell-size);
     white-space: nowrap;
@@ -164,6 +170,11 @@
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
+  &.level-4:focus-visible {
+    outline-color: var(--c-light-90);
+    box-shadow: inset 0 0 0 calc(var(--focus-ring-width) + 1px) var(--c-dark-90);
+  }
+
   border-radius: 2px;
   cursor: pointer;
   transition: var(--transition-fast);
@@ -180,8 +191,11 @@
 
   &:not(.empty):hover {
     transform: scale(1.3);
-    outline: 1px solid var(--heatmap-hover-outline);
     z-index: 1;
+
+    &:not(:focus-visible) {
+      outline: 1px solid var(--heatmap-hover-outline);
+    }
   }
 }
 

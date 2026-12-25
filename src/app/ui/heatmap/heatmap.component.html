@@ -71,7 +71,8 @@
       <div class="heatmap-label">{{ label() }}</div>
     }
 
-    @if (inspected(); as day) {
+    @let day = inspected();
+    @if (day || (weeklyLabels() && !showLegend())) {
       <div class="day-detail">{{ getDayTitle(day) }}</div>
     } @else if (showLegend()) {
       <heatmap-legend />
