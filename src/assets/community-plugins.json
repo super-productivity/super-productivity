@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Shamsi Dual Calendar",
+    "shortDescription": "Zero-dependency Gregorian + Shamsi (Jalali) dual calendar with Month, Week, and Day views, read-only task & deadline overlay, optional weekly recurring time blocks, bidirectional date converter, and leap-year (سال کبیسه) support.",
+    "url": "https://github.com/SJazaeri/shamsi-dual-calendar-superproductivity",
+    "author": "SJazaeri",
+    "authorUrl": "https://github.com/SJazaeri",
+    "id": "shamsi-dual-calendar",
+    "release": {
+      "version": "1.2.0",
+      "downloadUrl": "https://github.com/SJazaeri/shamsi-dual-calendar-superproductivity/releases/download/v1.2.0/shamsi-dual-calendar.zip",
+      "sha256": "c32f43779d5cf2d2213c3382c2fbb58fdf8ab99978b26cf932c881ea0a63a588"
+    }
   }
 ]
