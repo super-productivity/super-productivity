@@ -294,8 +294,13 @@ describe('BoardsService', () => {
     service.removeBoard(board);
     expect(dispatch).not.toHaveBeenCalled();
 
+    // The delete carries the view as stored, not as it was when asked (#12899).
+    const synced = { ...board, title: 'Synced in' };
+    storeBoards.set([synced]);
     dialogResult = true;
     service.removeBoard(board);
-    expect(dispatch).toHaveBeenCalledOnceWith(BoardsActions.removeBoard({ id: 'b1' }));
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      BoardsActions.removeBoard({ id: 'b1', board: synced }),
+    );
   });
 });

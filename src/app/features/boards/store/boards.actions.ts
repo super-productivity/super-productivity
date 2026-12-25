@@ -31,7 +31,13 @@ export const updateBoard = createAction(
 
 export const removeBoard = createAction(
   '[Boards] Remove Board',
-  (actionProps: { id: string }) => ({
+  (actionProps: {
+    id: string;
+    // The deleted board, so a concurrent remote edit that wins by LWW can
+    // restore it intact on this device (#12899). Optional: older clients and
+    // stored ops lack it, and reducers ignore it.
+    board?: BoardCfg;
+  }) => ({
     ...actionProps,
     meta: {
       isPersistent: true,
