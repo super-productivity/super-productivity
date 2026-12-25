@@ -227,6 +227,7 @@
         "DUE_STATE_NEXT_7_DAYS": "Próximos 7 dias",
         "DUE_STATE_OVERDUE": "Atrasadas",
         "DUE_STATE_TODAY_OR_OVERDUE": "Hoje ou atrasadas",
+        "DUE_STATE_TODAY_OR_OVERDUE_OR_UNSCHEDULED": "Hoje, atrasadas ou não agendadas",
         "ONLY_PARENT_TASKS": "Apenas tarefas pai",
         "RULE_NOT_SET": "Não definido",
         "SORT_BY": "Ordenar por",
@@ -559,6 +560,7 @@
         "BOTH": "Ambos (bidirecional)",
         "DEADLINE_DAY": "Dia do prazo",
         "DEADLINE_WITH_TIME": "Data/hora do prazo",
+        "DIRECT_EDIT_PUSH_DESCRIPTION": "O envio inclui apenas as datas que você mesmo define ou remove. Ficam de fora os itens repetidos, a programação das tarefas recorrentes, as movimentações no Planejador e no quadro e \"Adicionar a Hoje\".",
         "DUE_DAY": "Dia do prazo",
         "DUE_WITH_TIME": "Data/hora do prazo",
         "NOTES": "Direção da sincronização de Notas / Descrição",
@@ -1173,6 +1175,10 @@
         "PREV_WEEK": "Semana anterior",
         "TODAY": "Hoje"
       },
+      "N": {
+        "COUNTDOWN_COMPLETE": "Contagem regressiva concluída!",
+        "COUNTDOWN_FALLBACK_TITLE": "Contagem regressiva do hábito"
+      },
       "S": {
         "GOAL_REACHED_1": "Você atingiu sua meta de hoje!",
         "GOAL_REACHED_2": "Duração da sequência atual: "
@@ -1296,6 +1302,7 @@
         "USE_ACCOUNT": "Usar as tarefas da minha conta",
         "USE_ACCOUNT_HINT": "As tarefas deste dispositivo são salvas primeiro como backup, em Configurações → Sincronização e Backup.",
         "WARN_REMOVE_DEVICE_TASKS": "<strong>Isso remove {{count}} tarefas deste dispositivo</strong> e mantém as tarefas da sua conta. É bastante: você queria manter as tarefas deste dispositivo? Elas são salvas primeiro como backup.",
+        "WARN_REMOVE_SYNCED_TASKS": "<strong>Isso remove todas as tarefas deste dispositivo ({{count}})</strong> e mantém as tarefas da sua conta. Tarefas que você sincronizou em outro lugar podem não estar nesta conta. Elas são salvas primeiro como backup.",
         "WARN_REPLACE_ACCOUNT": "<strong>Isso remove todas as tarefas da sua conta e de todos os outros dispositivos</strong> e mantém apenas as tarefas deste dispositivo. Cada outro dispositivo salva suas próprias tarefas como backup antes de substituí-las."
       },
       "D_FRESH_CLIENT_CONFIRM": {
@@ -1510,6 +1517,7 @@
         "L_ENCRYPTION_NOTES": "NOTAS IMPORTANTES: Você precisará definir a mesma senha em seus outros dispositivos <strong>ANTES</strong> da próxima sincronização para que tudo funcione. Por favor, selecione uma senha segura. Observe que <strong>você NÃO poderá acessar seus dados se esquecer esta senha! Não há recuperação possível</strong>, pois apenas você possui a chave. A criptografia provavelmente será boa o suficiente para impedir a maioria dos ataques, mas <strong>não há garantia.</strong>",
         "L_ENCRYPTION_PASSWORD": "Senha de Criptografia (NÃO A ESQUEÇA!)",
         "L_MANUAL_SYNC_ONLY": "Sincronizar apenas manualmente (desativar sincronização automática)",
+        "MANUAL_SYNC_ONLY_DESCRIPTION": "Nenhuma sincronização é feita ao iniciar. Pressione sincronizar antes de editar para receber primeiro as alterações de outros dispositivos.",
         "L_SYNC_INTERVAL": "Intervalo de sincronização",
         "L_SYNC_PROVIDER": "Provedor de sincronização",
         "L_USE_SPLIT_SYNC_FILES": "Sincronização seletiva: mais rápida com arquivos separados para alterações e estado completo. Ao ativá-la, esta pasta de sincronização é atualizada de forma permanente. Talvez seja preciso ativá-la também em outros dispositivos; versões anteriores à 18.14 não sincronizam uma pasta atualizada.",
@@ -2268,6 +2276,7 @@
       "D_CONFIRM_UPDATE_INSTANCES": {
         "CANCEL": "Apenas tarefas futuras",
         "MSG": "Existem {{tasksNr}} instâncias criadas para esta tarefa repetida. Você deseja atualizar todas com os novos padrões ou apenas as tarefas futuras?",
+        "MSG_NOTES": "Existem {{tasksNr}} instâncias criadas para esta tarefa repetida. Você deseja atualizar todas com os novos padrões ou apenas as tarefas futuras? As notas mudam somente nas instâncias em aberto que ainda têm as notas padrão antigas.",
         "OK": "Atualizar todas as cópias"
       },
       "D_SKIP_INSTANCE": {
@@ -2365,6 +2374,7 @@
         "QUICK_SETTING": "Repetição",
         "REMIND_AT": "Lembrar em",
         "REMIND_AT_PLACEHOLDER": "Selecione quando lembrar",
+        "COMPLETE_FOR_DATE": "Marcar {{date}} como concluída",
         "DETACH_FOR_DATE": "Tarefa separada para {{date}}",
         "DETACH_FOR_DATE_TOOLTIP": "Pula este dia na série e adiciona uma tarefa normal para ele que você pode mover e editar. Alterações posteriores na tarefa recorrente não se aplicam a ela.",
         "SKIP_FOR_DATE": "Pular para {{date}}",
@@ -2399,6 +2409,7 @@
       "PREVIEW_HINT": "Prévia de uma tarefa repetida: ela não pode ser movida. Para mover apenas este dia, clique nele e selecione \"Tarefa separada\".",
       "RESUME": "Retomar",
       "RESUMES_ON": "Retoma em {{date}}",
+      "SNACK_NOTES_THIS_OCCURRENCE": "Apenas as notas desta ocorrência foram alteradas",
       "SNACK_REPEAT_DIALOG_FAIL": "Não foi possível abrir a janela de tarefa recorrente. Para configurá-la, abra o agendamento da tarefa e escolha \"Repetir\".",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Só esta ocorrência tem um lembrete {{reminder}}",
       "SNACK_TAGS_THIS_OCCURRENCE": "Só esta ocorrência mudou: {{tags}}",
@@ -3156,6 +3167,8 @@
       "BREAK_REMINDER_SOUND": "Som do lembrete de pausa",
       "DING": "Sino",
       "DONE_SOUND": "Som de tarefa concluída",
+      "HABIT_GOAL_SOUND": "Som de meta de hábito atingida",
+      "HABIT_GOAL_SOUND_HINT": "Toca quando um hábito cronometrado atinge a meta ou quando sua contagem regressiva termina, com uma notificação se o app estiver em segundo plano",
       "IS_INCREASE_DONE_PITCH": "Aumentar tom para cada tarefa concluída",
       "SMALL_DING": "Sino pequeno",
       "SOUND_1": "Som 1",
@@ -3729,6 +3742,8 @@
     "COMMUNITY_MANIFEST_MISMATCH": "O download de \"{{name}}\" não é a versão listada do plugin e não foi instalado.",
     "TAB_FEATURES": "Recursos",
     "TAB_COMMUNITY": "Comunidade",
+    "SEARCH_PLACEHOLDER": "Pesquisar plugins...",
+    "SEARCH_NO_RESULTS": "Nenhum plugin correspondente encontrado",
     "GROUP_UPLOADED": "Plugins enviados",
     "GROUP_INTEGRATIONS": "Integrações",
     "DECLARED_ACCESS": "Permissões verificadas",
