@@ -545,10 +545,13 @@ export class TaskService {
    */
   updateTags(task: Task, newTagIds: string[]): void {
     this._repeatSeriesOffer.offerTagChange(task, newTagIds);
-    const changes = { tagIds: unique(newTagIds) };
-    this._store.dispatch(
-      TaskSharedActions.updateTask({ task: { id: task.id, changes } }),
-    );
+    this.update(task.id, { tagIds: unique(newTagIds) });
+  }
+
+  /** A user's notes edit; offers it to a repeating series, as updateTags does. */
+  updateNotes(task: Task, notes: string): void {
+    this._repeatSeriesOffer.offerNotesChange(task, notes);
+    this.update(task.id, { notes });
   }
 
   removeTagsForAllTask(tagsToRemove: string[]): void {

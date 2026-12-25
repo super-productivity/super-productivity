@@ -136,6 +136,7 @@ describe('TaskService', () => {
 
     repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
       'offerTagChange',
+      'offerNotesChange',
     ]);
 
     TestBed.configureTestingModule({
@@ -592,6 +593,24 @@ describe('TaskService', () => {
       expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledOnceWith(task, [
         'tag-1',
       ]);
+    });
+  });
+
+  describe('updateNotes', () => {
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerNotesChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateNotes(task, 'New');
+
+      expect(repeatSeriesOfferSpy.offerNotesChange).toHaveBeenCalledOnceWith(task, 'New');
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { notes: 'New' } },
+        }),
+      );
     });
   });
 
