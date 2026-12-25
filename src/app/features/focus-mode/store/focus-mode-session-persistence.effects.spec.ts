@@ -144,6 +144,21 @@ describe('FocusModeSessionPersistenceEffects', () => {
     expect(taskService.setCurrentId).toHaveBeenCalledWith('task1');
   });
 
+  it('restores a running habit session without restoring task tracking', () => {
+    run(snapshotOf({ selectedSimpleCounterId: 'habit-1', trackedTaskId: 'task1' }));
+
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      restoreFocusSession({
+        timer: workTimer(),
+        mode: FocusModeMode.Pomodoro,
+        currentCycle: 2,
+        pausedTaskId: null,
+        selectedSimpleCounterId: 'habit-1',
+      }),
+    );
+    expect(taskService.setCurrentId).not.toHaveBeenCalled();
+  });
+
   it('pins the start of a session that ended while away to its real length', () => {
     run(snapshotOf({ timer: workTimer({ startedAt: NOW - FORTY_MINUTES }) }));
 
@@ -238,6 +253,21 @@ describe('FocusModeSessionPersistenceEffects', () => {
           timer: workTimer(),
           trackedTaskId: 'task1',
           savedAt: NOW,
+        }),
+      );
+    });
+
+    it('saves a selected habit session without a tracked task', () => {
+      run(null);
+      setState(
+        { ...initialState, timer: workTimer(), selectedSimpleCounterId: 'habit-1' },
+        'task1',
+      );
+
+      expect(storage.setSessionSnapshot).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          selectedSimpleCounterId: 'habit-1',
+          trackedTaskId: null,
         }),
       );
     });

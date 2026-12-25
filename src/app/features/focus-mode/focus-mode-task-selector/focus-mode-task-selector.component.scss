@@ -41,3 +41,22 @@
     width: 100%;
   }
 }
+
+.simple-counter-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-half);
+  width: 100%;
+
+  h3 {
+    margin: 0;
+    text-align: center;
+    font-size: var(--font-size-sm);
+  }
+}
+
+.simple-counter-option {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+}

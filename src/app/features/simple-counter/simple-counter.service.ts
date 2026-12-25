@@ -14,6 +14,8 @@ import {
   deleteSimpleCounter,
   deleteSimpleCounters,
   increaseSimpleCounterCounterToday,
+  setSimpleCounterCounterOff,
+  setSimpleCounterCounterOn,
   setSimpleCounterCounterForDate,
   setSimpleCounterCounterToday,
   simpleCounterCountdownComplete,
@@ -144,6 +146,29 @@ export class SimpleCounterService implements OnDestroy {
     this._countdownRemaining.delete(id);
     this._startedCountdowns.delete(id);
     this._completedCountdowns.delete(id);
+  }
+
+  setCounterOn(id: string): void {
+    const counter = this._counterEntities()[id];
+    if (!counter || !counter.isEnabled) {
+      return;
+    }
+
+    if (
+      counter.type === SimpleCounterType.RepeatedCountdownReminder &&
+      typeof counter.countdownDuration === 'number' &&
+      !this.hasStartedCountdown(id)
+    ) {
+      this.startCountdown(id, counter.countdownDuration);
+    }
+
+    if (!counter.isOn) {
+      this._store$.dispatch(setSimpleCounterCounterOn({ id }));
+    }
+  }
+
+  setCounterOff(id: string): void {
+    this._store$.dispatch(setSimpleCounterCounterOff({ id }));
   }
 
   private _setupStopwatchTracking(): void {

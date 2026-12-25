@@ -8,6 +8,7 @@ import { FocusModeTaskTrackingComponent } from '../focus-mode-task-tracking/focu
 import { fadeAnimation } from '../../../ui/animations/fade.ani';
 import { Task } from '../../tasks/task.model';
 import { T } from '../../../t.const';
+import { SimpleCounter } from '../../simple-counter/simple-counter.model';
 
 /**
  * Shared task module for the timer screens (focus session + break). One of three
@@ -73,6 +74,19 @@ import { T } from '../../../t.const';
           </button>
         </div>
       </div>
+    } @else if (simpleCounter(); as counter) {
+      <div class="task-title-row">
+        <button
+          mat-icon-button
+          class="task-side-btn task-side-btn--switch"
+          (click)="$event.stopPropagation(); switchTask.emit()"
+          [matTooltip]="T.F.FOCUS_MODE.CHANGE_FOCUS_TARGET | translate"
+        >
+          <mat-icon>swap_horiz</mat-icon>
+        </button>
+
+        <div class="task-title simple-counter-title">{{ counter.title }}</div>
+      </div>
     } @else if (showRelaxMessage()) {
       <p class="task-title break-message">
         {{ T.F.FOCUS_MODE.BREAK_RELAX_MSG | translate }}
@@ -86,7 +100,7 @@ import { T } from '../../../t.const';
         (click)="$event.stopPropagation(); selectTask.emit()"
       >
         <mat-icon>add_task</mat-icon>
-        {{ T.F.FOCUS_MODE.SELECT_TASK_TO_FOCUS | translate }}
+        {{ T.F.FOCUS_MODE.SELECT_TASK_OR_HABIT | translate }}
       </button>
     }
   `,
@@ -98,6 +112,7 @@ export class FocusModeTaskRowComponent {
   protected readonly T = T;
 
   readonly task = input<Task | null>(null);
+  readonly simpleCounter = input<SimpleCounter | null>(null);
   readonly parentTitle = input<string | null>(null);
   // When there is no task: true → the break's relax message, false → the
   // "select a task" CTA (focus session).

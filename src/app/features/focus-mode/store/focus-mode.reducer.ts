@@ -33,6 +33,7 @@ export const initialState: FocusModeState = {
   currentCycle: 1,
   lastCompletedDuration: 0,
   pausedTaskId: null,
+  selectedSimpleCounterId: localStorage.getItem(LS.FOCUS_MODE_SIMPLE_COUNTER_ID),
   _isResumingBreak: false,
   _isOvertimeEnabled: false,
 };
@@ -106,6 +107,12 @@ export const focusModeReducer = createReducer(
     currentScreen: FocusScreen.Main,
     mainState: FocusMainUIState.Preparation,
     _isOvertimeEnabled: false,
+  })),
+
+  on(a.selectFocusSimpleCounter, (state, { simpleCounterId }) => ({
+    ...state,
+    selectedSimpleCounterId: simpleCounterId,
+    pausedTaskId: simpleCounterId ? null : state.pausedTaskId,
   })),
 
   on(a.selectFocusDuration, (state) => ({
@@ -390,7 +397,7 @@ export const focusModeReducer = createReducer(
         ...state,
         timer,
         mode,
-        pausedTaskId: pausedTaskId ?? null,
+        pausedTaskId: state.selectedSimpleCounterId ? null : (pausedTaskId ?? null),
         // `isOverlayShown` is intentionally left untouched (not forced true):
         // recovery should be non-intrusive — the header focus button shows the
         // running timer; we don't pop the full-screen overlay on app reopen.
@@ -400,16 +407,24 @@ export const focusModeReducer = createReducer(
     },
   ),
 
-  on(a.restoreFocusSession, (state, { timer, mode, currentCycle, pausedTaskId }) => ({
-    ...state,
-    timer,
-    mode,
-    currentCycle,
-    pausedTaskId,
-    // Non-intrusive like the native restore: overlay visibility is untouched.
-    currentScreen: timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
-    mainState: FocusMainUIState.InProgress,
-  })),
+  on(a.restoreFocusSession, (state, action) => {
+    const selectedSimpleCounterId =
+      action.selectedSimpleCounterId === undefined
+        ? state.selectedSimpleCounterId
+        : action.selectedSimpleCounterId;
+    return {
+      ...state,
+      timer: action.timer,
+      mode: action.mode,
+      currentCycle: action.currentCycle,
+      pausedTaskId: selectedSimpleCounterId ? null : action.pausedTaskId,
+      selectedSimpleCounterId,
+      // Non-intrusive like the native restore: overlay visibility is untouched.
+      currentScreen:
+        action.timer.purpose === 'break' ? FocusScreen.Break : FocusScreen.Main,
+      mainState: FocusMainUIState.InProgress,
+    };
+  }),
 );
 
 // For backward compatibility, export the old State interface name

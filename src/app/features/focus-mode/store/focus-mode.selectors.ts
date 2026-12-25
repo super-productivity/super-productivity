@@ -123,6 +123,11 @@ export const selectPausedTaskId = createSelector(
   (state) => state.pausedTaskId,
 );
 
+export const selectSelectedSimpleCounterId = createSelector(
+  selectFocusModeState,
+  (state) => state.selectedSimpleCounterId,
+);
+
 // Internal flag for break resume tracking
 export const selectIsResumingBreak = createSelector(
   selectFocusModeState,

@@ -2,9 +2,11 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   HostListener,
   inject,
+  input,
   output,
   signal,
   ViewChild,
@@ -12,10 +14,18 @@ import {
 import { SelectTaskComponent } from '../../tasks/select-task/select-task.component';
 import { Task } from '../../tasks/task.model';
 import { TaskService } from '../../tasks/task.service';
-import { MatMiniFabButton } from '@angular/material/button';
+import { MatButton, MatMiniFabButton } from '@angular/material/button';
 import { fadeAnimation } from '../../../ui/animations/fade.ani';
 import { MatIcon } from '@angular/material/icon';
 import { isImeKeyEvent } from '../../../util/is-ime-key-event';
+import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
+import {
+  SimpleCounter,
+  SimpleCounterType,
+} from '../../simple-counter/simple-counter.model';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { T } from '../../../t.const';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'focus-mode-task-selector',
@@ -23,13 +33,28 @@ import { isImeKeyEvent } from '../../../util/is-ime-key-event';
   styleUrls: ['./focus-mode-task-selector.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [fadeAnimation],
-  imports: [SelectTaskComponent, MatIcon, MatMiniFabButton],
+  imports: [SelectTaskComponent, MatIcon, MatButton, MatMiniFabButton, TranslatePipe],
 })
 export class FocusModeTaskSelectorComponent implements AfterViewInit {
+  protected readonly T = T;
   private readonly _taskService = inject(TaskService);
+  private readonly _simpleCounterService = inject(SimpleCounterService);
+  private readonly _enabledSimpleCounters = toSignal(
+    this._simpleCounterService.enabledSimpleCounters$,
+    { initialValue: [] as SimpleCounter[] },
+  );
 
   readonly taskSelected = output<string>();
+  readonly simpleCounterSelected = output<string>();
   readonly closed = output<void>();
+  readonly isHabitSelectionEnabled = input(true);
+  readonly selectableSimpleCounters = computed(() =>
+    this._enabledSimpleCounters().filter(
+      ({ type }) =>
+        type === SimpleCounterType.StopWatch ||
+        type === SimpleCounterType.RepeatedCountdownReminder,
+    ),
+  );
 
   currentTaskInputText = signal<string>('');
 
@@ -61,6 +86,10 @@ export class FocusModeTaskSelectorComponent implements AfterViewInit {
       this.currentTaskInputText.set('');
       this.taskSelected.emit(taskOrString.id);
     }
+  }
+
+  selectSimpleCounter(simpleCounterId: string): void {
+    this.simpleCounterSelected.emit(simpleCounterId);
   }
 
   @HostListener('keydown.enter', ['$event'])

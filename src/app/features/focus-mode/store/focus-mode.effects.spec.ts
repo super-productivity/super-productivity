@@ -2142,6 +2142,28 @@ describe('FocusModeEffects', () => {
   });
 
   describe('syncSessionResumeToTracking$', () => {
+    it('does not resume an old task when a habit is the focus target', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({ isRunning: true, purpose: 'work' }),
+      );
+      store.overrideSelector(selectors.selectPausedTaskId, 'task-123');
+      store.overrideSelector(selectors.selectSelectedSimpleCounterId, 'habit-1');
+      store.overrideSelector(selectTaskById as any, {
+        ...DEFAULT_TASK,
+        id: 'task-123',
+        isDone: false,
+      });
+      currentTaskId$.next(null);
+      store.refreshState();
+      actions$ = of(actions.unPauseFocusSession());
+
+      effects.syncSessionResumeToTracking$.pipe(toArray()).subscribe((emitted) => {
+        expect(emitted).toEqual([]);
+        done();
+      });
+    });
+
     it('should dispatch setCurrentTask when session resumes with pausedTaskId', (done) => {
       store.overrideSelector(selectFocusModeConfig, {
         isSkipPreparation: false,
@@ -2382,6 +2404,25 @@ describe('FocusModeEffects', () => {
   });
 
   describe('syncSessionStartToTracking$', () => {
+    it('does not restore stale task tracking when a habit is the focus target', (done) => {
+      store.overrideSelector(selectors.selectPausedTaskId, 'task-123');
+      store.overrideSelector(selectors.selectSelectedSimpleCounterId, 'habit-1');
+      store.overrideSelector(selectLastCurrentTask, null);
+      store.overrideSelector(selectTaskById as any, {
+        ...DEFAULT_TASK,
+        id: 'task-123',
+        isDone: false,
+      });
+      currentTaskId$.next(null);
+      store.refreshState();
+      actions$ = of(actions.startFocusSession({ duration: 25 * 60 * 1000 }));
+
+      effects.syncSessionStartToTracking$.pipe(toArray()).subscribe((emitted) => {
+        expect(emitted).toEqual([]);
+        done();
+      });
+    });
+
     it('should switch tracking to the explicitly selected focus task when the session starts', (done) => {
       store.overrideSelector(selectors.selectPausedTaskId, 'paused-task');
       store.overrideSelector(selectLastCurrentTask, null);

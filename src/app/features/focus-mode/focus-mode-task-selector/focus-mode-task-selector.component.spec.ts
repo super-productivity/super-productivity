@@ -1,21 +1,35 @@
 import { TestBed } from '@angular/core/testing';
 import { EnvironmentInjector, runInInjectionContext } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
 import { FocusModeTaskSelectorComponent } from './focus-mode-task-selector.component';
 import { TaskService } from '../../tasks/task.service';
 import { SelectTaskComponent } from '../../tasks/select-task/select-task.component';
 import { UntypedFormControl } from '@angular/forms';
+import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
+import {
+  SimpleCounter,
+  SimpleCounterType,
+} from '../../simple-counter/simple-counter.model';
 
 describe('FocusModeTaskSelectorComponent', () => {
   let component: FocusModeTaskSelectorComponent;
   let mockTaskService: jasmine.SpyObj<TaskService>;
+  let enabledSimpleCounters$: BehaviorSubject<SimpleCounter[]>;
   let environmentInjector: EnvironmentInjector;
 
   beforeEach(() => {
     mockTaskService = jasmine.createSpyObj('TaskService', ['add']);
     mockTaskService.add.and.returnValue('new-task-id');
+    enabledSimpleCounters$ = new BehaviorSubject<SimpleCounter[]>([]);
 
     TestBed.configureTestingModule({
-      providers: [{ provide: TaskService, useValue: mockTaskService }],
+      providers: [
+        { provide: TaskService, useValue: mockTaskService },
+        {
+          provide: SimpleCounterService,
+          useValue: { enabledSimpleCounters$: enabledSimpleCounters$.asObservable() },
+        },
+      ],
     });
 
     environmentInjector = TestBed.inject(EnvironmentInjector);
@@ -28,6 +42,39 @@ describe('FocusModeTaskSelectorComponent', () => {
   describe('initialization', () => {
     it('should initialize currentTaskInputText as empty string', () => {
       expect(component.currentTaskInputText()).toBe('');
+    });
+  });
+
+  describe('time-based focus targets', () => {
+    const makeCounter = (id: string, type: SimpleCounterType): SimpleCounter =>
+      ({
+        id,
+        title: id,
+        type,
+        isEnabled: true,
+        isOn: false,
+        icon: null,
+        countOnDay: {},
+      }) as SimpleCounter;
+
+    it('offers enabled Stopwatch and Repeated Countdown counters, not Click Counters', () => {
+      const stopwatch = makeCounter('stopwatch', SimpleCounterType.StopWatch);
+      const countdown = makeCounter(
+        'countdown',
+        SimpleCounterType.RepeatedCountdownReminder,
+      );
+      const clickCounter = makeCounter('click', SimpleCounterType.ClickCounter);
+      enabledSimpleCounters$.next([stopwatch, countdown, clickCounter]);
+
+      expect(component.selectableSimpleCounters()).toEqual([stopwatch, countdown]);
+    });
+
+    it('emits the selected counter ID', () => {
+      const selectedSpy = spyOn(component.simpleCounterSelected, 'emit');
+
+      component.selectSimpleCounter('stopwatch');
+
+      expect(selectedSpy).toHaveBeenCalledOnceWith('stopwatch');
     });
   });
 

@@ -16,6 +16,10 @@ export const showFocusOverlay = createAction('[FocusMode] Show Overlay');
 export const hideFocusOverlay = createAction('[FocusMode] Hide Overlay');
 
 export const selectFocusTask = createAction('[FocusMode] Select Task');
+export const selectFocusSimpleCounter = createAction(
+  '[FocusMode] Select Simple Counter',
+  props<{ simpleCounterId: string | null }>(),
+);
 export const selectFocusDuration = createAction('[FocusMode] Select Duration');
 export const startFocusPreparation = createAction('[FocusMode] Start Preparation');
 
@@ -115,5 +119,6 @@ export const restoreFocusSession = createAction(
     mode: FocusModeMode;
     currentCycle: number;
     pausedTaskId: string | null;
+    selectedSimpleCounterId?: string | null;
   }>(),
 );

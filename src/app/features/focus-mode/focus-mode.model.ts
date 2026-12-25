@@ -45,6 +45,9 @@ export interface FocusModeState {
   // Task tracking during breaks
   pausedTaskId: string | null;
 
+  // Device-local focus target when a time-based habit is selected
+  selectedSimpleCounterId: string | null;
+
   // Internal flag: tracks if break resume is in progress
   _isResumingBreak: boolean;
 

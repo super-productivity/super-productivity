@@ -28,6 +28,7 @@ import {
   pauseFocusSession,
   resetCycles,
   selectFocusTask,
+  selectFocusSimpleCounter,
   setFocusModeMode,
   setFocusSessionDuration,
   startFocusPreparation,
@@ -37,7 +38,10 @@ import {
 import { selectPausedTaskId } from '../store/focus-mode.selectors';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
-import { SimpleCounter } from '../../simple-counter/simple-counter.model';
+import {
+  SimpleCounter,
+  SimpleCounterType,
+} from '../../simple-counter/simple-counter.model';
 import { ICAL_TYPE } from '../../issue/issue.const';
 import { MatFabButton, MatIconButton, MatMiniFabButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -153,6 +157,21 @@ export class FocusModeMainComponent {
   readonly focusModeService = inject(FocusModeService);
   readonly isXs = inject(LayoutService).isXs;
   readonly focusModeConfig = this.focusModeService.focusModeConfig;
+  private readonly _enabledSimpleCounters = toSignal(
+    this.simpleCounterService.enabledSimpleCounters$,
+    { initialValue: [] as SimpleCounter[] },
+  );
+  readonly displayedSimpleCounter = computed(() => {
+    const selectedId = this.focusModeService.selectedSimpleCounterId();
+    return (
+      this._enabledSimpleCounters().find(
+        ({ id, type }) =>
+          id === selectedId &&
+          (type === SimpleCounterType.StopWatch ||
+            type === SimpleCounterType.RepeatedCountdownReminder),
+      ) ?? null
+    );
+  });
 
   readonly FocusModeMode = FocusModeMode;
 
@@ -185,6 +204,7 @@ export class FocusModeMainComponent {
   );
 
   readonly displayedTask = computed(() => {
+    if (this.displayedSimpleCounter()) return null;
     if (this.mainState() !== FocusMainUIState.InProgress && this._pendingTaskId()) {
       return this._pendingTask() ?? null;
     }
@@ -265,12 +285,10 @@ export class FocusModeMainComponent {
   );
   isPomodoro = computed(() => this.mode() === FocusModeMode.Pomodoro);
 
-  // Play button should be disabled when no task is selected.
-  // Sync between focus session and tracking is always on, so starting a session
-  // without a task would leave tracking with nothing to bind to.
+  // Play button requires a task or an enabled time-based habit as its focus target.
   isPlayButtonDisabled = computed(() => {
     const task = this.displayedTask();
-    return !task || task.isDone;
+    return task ? task.isDone : !this.displayedSimpleCounter();
   });
 
   // Mode selector options
@@ -516,10 +534,9 @@ export class FocusModeMainComponent {
 
     const config = this.focusModeConfig();
 
-    // Sync between focus session and tracking is always on — require a task
-    // before starting so tracking has something to bind to.
     const task = this.displayedTask();
-    if (!task || task.isDone) {
+    const simpleCounter = this.displayedSimpleCounter();
+    if ((!task && !simpleCounter) || task?.isDone) {
       this.openTaskSelector();
       return;
     }
@@ -530,8 +547,12 @@ export class FocusModeMainComponent {
       return;
     }
 
-    // Default: play a quick inline rocket launch from the play button, then start.
-    this._launchThenStart(task.id);
+    if (task) {
+      // Default: play a quick inline rocket launch from the play button, then start.
+      this._launchThenStart(task.id);
+    } else {
+      this._dispatchStartSession();
+    }
   }
 
   onCountdownComplete(): void {
@@ -579,7 +600,12 @@ export class FocusModeMainComponent {
 
   private _dispatchStartSession(expectedTaskId?: string): void {
     const task = this.displayedTask();
-    if (!task || task.isDone || (expectedTaskId && task.id !== expectedTaskId)) {
+    const simpleCounter = this.displayedSimpleCounter();
+    if (
+      (!task && !simpleCounter) ||
+      task?.isDone ||
+      (expectedTaskId && task?.id !== expectedTaskId)
+    ) {
       this._pendingTaskId.set(null);
       this._store.dispatch(selectFocusTask());
       this.openTaskSelector();
@@ -588,7 +614,12 @@ export class FocusModeMainComponent {
 
     // For Flowtime mode, duration must be 0 to count indefinitely
     const duration = this.mode() === FocusModeMode.Flowtime ? 0 : this.displayDuration();
-    this._store.dispatch(startFocusSession({ duration, taskId: task.id }));
+    this._store.dispatch(
+      startFocusSession({
+        duration,
+        ...(task ? { taskId: task.id } : {}),
+      }),
+    );
     this._pendingTaskId.set(null);
   }
 
@@ -668,11 +699,29 @@ export class FocusModeMainComponent {
   }
 
   onTaskSelected(taskId: string): void {
+    const selectedSimpleCounterId = this.focusModeService.selectedSimpleCounterId();
+    if (selectedSimpleCounterId) {
+      this.simpleCounterService.setCounterOff(selectedSimpleCounterId);
+      this._store.dispatch(selectFocusSimpleCounter({ simpleCounterId: null }));
+    }
     if (this._isInProgress()) {
       this.switchToTask(taskId);
     } else {
       this._pendingTaskId.set(taskId);
     }
+    this.closeTaskSelector();
+  }
+
+  onSimpleCounterSelected(simpleCounterId: string): void {
+    if (this._isInProgress()) return;
+
+    const previousSimpleCounterId = this.focusModeService.selectedSimpleCounterId();
+    if (previousSimpleCounterId && previousSimpleCounterId !== simpleCounterId) {
+      this.simpleCounterService.setCounterOff(previousSimpleCounterId);
+    }
+    this._pendingTaskId.set(null);
+    this.taskService.setCurrentId(null);
+    this._store.dispatch(selectFocusSimpleCounter({ simpleCounterId }));
     this.closeTaskSelector();
   }
 

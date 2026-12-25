@@ -60,6 +60,7 @@
   >
     <focus-mode-task-row
       [task]="displayed"
+      [simpleCounter]="displayedSimpleCounter()"
       [parentTitle]="parentTaskTitle()"
       (switchTask)="openTaskSelector()"
       (finishTask)="finishCurrentTask()"
@@ -404,7 +405,9 @@
 @if (isTaskSelectorOpen()) {
   <focus-mode-task-selector
     (taskSelected)="onTaskSelected($event)"
+    (simpleCounterSelected)="onSimpleCounterSelected($event)"
     (closed)="closeTaskSelector()"
+    [isHabitSelectionEnabled]="isShowPlayButton()"
   ></focus-mode-task-selector>
 }
 

@@ -34,7 +34,7 @@ To turn off time tracking this way, right-click the play button in the header wh
 | Views         | Saved views in the side menu, such as a board across projects             |
 | Habits        | Habit tracking with daily check-ins                                       |
 | Time tracking | The play buttons that start and stop a timer on a task                    |
-| Focus mode    | The full-screen view that shows one task and a timer                      |
+| Focus mode    | The full-screen view that shows a task or time-based habit and a timer    |
 | Finish day    | The **Finish Day** button below today's tasks and its day summary         |
 | Issues panel  | The side panel that imports issues from GitHub, Jira, GitLab, and others  |
 | Project notes | The notes panel of a project or tag                                       |
