@@ -216,6 +216,7 @@ test('only granted tools are listed', () => {
     'set_current_task',
     'stop_tracking',
   ]);
+  assert.deepEqual(names(['tasks:update']), ['get_status', 'update_task']);
   assert.deepEqual(names(READ), [
     'get_status',
     'list_tasks',
@@ -236,6 +237,7 @@ test('every tool has a title and explicit behaviour hints', () => {
     'tasks:read_notes',
     'tasks:capture',
     'tasks:track',
+    'tasks:update',
   ]);
   for (const tool of all) {
     assert.ok(tool.title, `${tool.name} needs a title`);
@@ -248,7 +250,10 @@ test('every tool has a title and explicit behaviour hints', () => {
     ]) {
       assert.equal(typeof tool.annotations[hint], 'boolean', `${tool.name}.${hint}`);
     }
-    assert.equal(tool.annotations.openWorldHint, tool.name === 'set_current_task');
+    assert.equal(
+      tool.annotations.openWorldHint,
+      tool.name === 'set_current_task' || tool.name === 'update_task',
+    );
     if (tool.annotations.readOnlyHint) {
       assert.equal(tool.annotations.destructiveHint, false);
     }
@@ -388,6 +393,89 @@ test('a grant revoked while the renderer answers is honoured', async () => {
   const list = await tools.runTool('list_tasks', {}, () => scopes, offForward);
   assert.equal(list.isError, true);
   assert.match(list.content[0].text, /^NOT_PERMITTED/);
+});
+
+test('existing scopes cannot update and invalid updates never reach the renderer', async () => {
+  const { forward, calls } = fakeForward();
+  const update = (args, scopes) =>
+    tools.runTool('update_task', args, () => scopes, forward);
+  assert.match(
+    (await update({ id: 't1', status: 'open' }, [...READ, 'tasks:capture'])).content[0]
+      .text,
+    /^NOT_PERMITTED/,
+  );
+  for (const input of [
+    {},
+    { id: 't1' },
+    { id: '', priority: 1 },
+    { id: 't1', status: 'archived' },
+    { id: 't1', priority: 'high' },
+    { id: 't1', priority: 4 },
+    { id: 't1', priority: 2, notes: 'no' },
+  ]) {
+    assert.match(
+      (await update(input, ['tasks:update'])).content[0].text,
+      /^INVALID_ARGUMENTS/,
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('confirms only requested fields from readback and treats uncertainty explicitly', async () => {
+  const args = { id: 't1', priority: null };
+  const scopes = () => ['tasks:update'];
+  const result = (task) => ({
+    status: 200,
+    body: { ok: true, data: { status: 'verified', task } },
+  });
+  const saved = await tools.runTool('update_task', args, scopes, async (req) => {
+    assert.equal(req.path, '/assistant/update');
+    assert.equal(req.source, 'mcp');
+    assert.deepEqual(req.body, args);
+    return result({ ...args, status: 'open', notes: 'private' });
+  });
+  assert.deepEqual(saved.structuredContent, args);
+  for (const forward of [
+    async () => result({ ...args, priority: 1 }),
+    async () => result({ ...args, id: 'other' }),
+    async () => {
+      throw Error('timeout');
+    },
+  ]) {
+    assert.match(
+      (await tools.runTool('update_task', args, scopes, forward)).content[0].text,
+      /^OUTCOME_UNKNOWN/,
+    );
+  }
+});
+
+test('update_task reports a verified write when revoked after dispatch', async () => {
+  let scopes = ['tasks:update'];
+  const args = { id: 't1', priority: 3 };
+  const forward = async () => {
+    scopes = [];
+    return {
+      status: 200,
+      body: { ok: true, data: { status: 'verified', task: args } },
+    };
+  };
+  const result = await tools.runTool('update_task', args, () => scopes, forward);
+  assert.deepEqual(result.structuredContent, args);
+});
+
+test('update_task reports an uncertain write when revoked before verification', async () => {
+  let scopes = ['tasks:update'];
+  const result = await tools.runTool(
+    'update_task',
+    { id: 't1', priority: 3 },
+    () => scopes,
+    async () => {
+      scopes = [];
+      throw new tools.RendererTimeoutError();
+    },
+  );
+  assert.match(result.content[0].text, /^OUTCOME_UNKNOWN/);
+  assert.equal(result.structuredContent, undefined);
 });
 
 test('create_task forwards a literal capture and reports the outcome', async () => {
