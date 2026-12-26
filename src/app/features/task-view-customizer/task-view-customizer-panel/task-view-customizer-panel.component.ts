@@ -9,6 +9,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { BoardsService } from '../../boards/boards.service';
+import { ProjectService } from '../../project/project.service';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -61,6 +62,7 @@ import { ChipListInputComponent } from '../../../ui/chip-list-input/chip-list-in
 export class TaskViewCustomizerPanelComponent {
   customizerService = inject(TaskViewCustomizerService);
   private _tagService = inject(TagService);
+  private _projectService = inject(ProjectService);
   private _injector = inject(Injector);
   private _workContextService = inject(WorkContextService);
 
@@ -74,6 +76,12 @@ export class TaskViewCustomizerPanelComponent {
   readonly FILTER_COMMON = FILTER_COMMON;
 
   allTags = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
+  allProjects = this._projectService.listInTreeOrder;
+
+  hasExclusions = computed(() => {
+    const filter = this.customizerService.selectedFilter();
+    return !!filter.excludedTagIds?.length || !!filter.excludedProjectIds?.length;
+  });
 
   tagFilterIds = computed(() => {
     const filter = this.customizerService.selectedFilter();
@@ -87,6 +95,20 @@ export class TaskViewCustomizerPanelComponent {
   tagFilterMode = computed(
     () => this.customizerService.selectedFilter().tagFilterMode ?? 'OR',
   );
+
+  excludedTagIds = computed(() => {
+    const known = new Set(this.allTags().map((tag) => tag.id));
+    return (this.customizerService.selectedFilter().excludedTagIds ?? []).filter((id) =>
+      known.has(id),
+    );
+  });
+
+  excludedProjectIds = computed(() => {
+    const known = new Set(this.allProjects().map((project) => project.id));
+    return (this.customizerService.selectedFilter().excludedProjectIds ?? []).filter(
+      (id) => known.has(id),
+    );
+  });
 
   addTagFilter(tagId: string): void {
     this.updateTagIds([...this.tagFilterIds(), tagId]);
@@ -103,15 +125,47 @@ export class TaskViewCustomizerPanelComponent {
     }
   }
 
+  addExcludedTag(id: string): void {
+    this.updateExclusions('excludedTagIds', [...this.excludedTagIds(), id]);
+  }
+
+  removeExcludedTag(id: string): void {
+    this.updateExclusions(
+      'excludedTagIds',
+      this.excludedTagIds().filter((excludedId) => excludedId !== id),
+    );
+  }
+
+  addExcludedProject(id: string): void {
+    this.updateExclusions('excludedProjectIds', [...this.excludedProjectIds(), id]);
+  }
+
+  removeExcludedProject(id: string): void {
+    this.updateExclusions(
+      'excludedProjectIds',
+      this.excludedProjectIds().filter((excludedId) => excludedId !== id),
+    );
+  }
+
+  private updateExclusions(
+    key: 'excludedTagIds' | 'excludedProjectIds',
+    ids: string[],
+  ): void {
+    this.customizerService.setFilter({
+      ...this.customizerService.selectedFilter(),
+      [key]: ids.length ? ids : undefined,
+    });
+  }
+
   private updateTagIds(tagIds: string[]): void {
     const filter = this.customizerService.selectedFilter();
     const tagFilter = OPTIONS.filter.list.find((x) => x.type === FILTER_OPTION_TYPE.tag);
     if (!tagFilter) return;
     if (!tagIds.length) {
-      this.customizerService.setFilter(DEFAULT_OPTIONS.filter);
+      this.setFilterPreservingExclusions(DEFAULT_OPTIONS.filter);
       return;
     }
-    this.customizerService.setFilter({
+    this.setFilterPreservingExclusions({
       ...tagFilter,
       preset: null,
       tagIds,
@@ -120,16 +174,16 @@ export class TaskViewCustomizerPanelComponent {
   }
 
   onFilterSelect(filter: FilterOption): void {
-    this.customizerService.setFilter(filter);
+    this.setFilterPreservingExclusions(filter);
   }
 
   onFilterInputChange(filterType: FILTER_OPTION_TYPE, value: string | null): void {
-    if (!value) return this.customizerService.setFilter(DEFAULT_OPTIONS.filter);
+    if (!value) return this.setFilterPreservingExclusions(DEFAULT_OPTIONS.filter);
 
     const foundFilter = OPTIONS.filter.list.find((x) => x.type === filterType);
     if (!foundFilter) return;
 
-    this.customizerService.setFilter({ ...foundFilter, preset: value });
+    this.setFilterPreservingExclusions({ ...foundFilter, preset: value });
   }
 
   onFilterWithValue(val: {
@@ -139,7 +193,20 @@ export class TaskViewCustomizerPanelComponent {
     const foundFilter = OPTIONS.filter.list.find((x) => x.type === val.filterType);
     if (!foundFilter) return;
 
-    this.customizerService.setFilter({ ...foundFilter, preset: val.preset });
+    this.setFilterPreservingExclusions({ ...foundFilter, preset: val.preset });
+  }
+
+  private setFilterPreservingExclusions(filter: FilterOption): void {
+    const currentFilter = this.customizerService.selectedFilter();
+    this.customizerService.setFilter({
+      ...filter,
+      ...(currentFilter.excludedTagIds?.length
+        ? { excludedTagIds: currentFilter.excludedTagIds }
+        : {}),
+      ...(currentFilter.excludedProjectIds?.length
+        ? { excludedProjectIds: currentFilter.excludedProjectIds }
+        : {}),
+    });
   }
 
   onResetAll(): void {

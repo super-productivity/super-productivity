@@ -38,9 +38,13 @@
   >
     <mat-icon>filter_alt</mat-icon>
     <span>{{ T.F.TASK_VIEW.CUSTOMIZER.FILTER_BY | translate }}</span>
-    @if (customizerService.selectedFilter().type) {
+    @if (customizerService.selectedFilter().type || hasExclusions()) {
       <span class="current-value">
-        {{ customizerService.selectedFilter().label | translate }}
+        @if (customizerService.selectedFilter().type) {
+          {{ customizerService.selectedFilter().label | translate }}
+        } @else {
+          {{ T.F.TASK_VIEW.CUSTOMIZER.FILTER_EXCLUSIONS | translate }}
+        }
       </span>
     }
   </button>
@@ -166,6 +170,32 @@
     <span class="menu-item-content">
       <span>{{ T.F.TASK_VIEW.CUSTOMIZER.FILTER_PROJECT | translate }}</span>
       @if (customizerService.selectedFilter().type === OPTIONS.filter.types.project) {
+        <mat-icon class="check-icon">check</mat-icon>
+      }
+    </span>
+  </button>
+
+  <button
+    mat-menu-item
+    [matMenuTriggerFor]="excludeTagsMenu"
+    [class.active]="excludedTagIds().length > 0"
+  >
+    <span class="menu-item-content">
+      <span>{{ T.F.TASK_VIEW.CUSTOMIZER.EXCLUDE_TAGS | translate }}</span>
+      @if (excludedTagIds().length > 0) {
+        <mat-icon class="check-icon">check</mat-icon>
+      }
+    </span>
+  </button>
+
+  <button
+    mat-menu-item
+    [matMenuTriggerFor]="excludeProjectsMenu"
+    [class.active]="excludedProjectIds().length > 0"
+  >
+    <span class="menu-item-content">
+      <span>{{ T.F.TASK_VIEW.CUSTOMIZER.EXCLUDE_PROJECTS | translate }}</span>
+      @if (excludedProjectIds().length > 0) {
         <mat-icon class="check-icon">check</mat-icon>
       }
     </span>
@@ -330,6 +360,44 @@
         (keydown.enter)="$event.stopPropagation()"
       />
     </mat-form-field>
+  </div>
+</mat-menu>
+
+<!-- Filter: Exclude tags submenu -->
+<mat-menu #excludeTagsMenu="matMenu">
+  <div
+    class="menu-input-wrapper"
+    (click)="$event.stopPropagation()"
+    (keydown)="$event.stopPropagation()"
+  >
+    @defer (on idle) {
+      <chip-list-input
+        [label]="T.F.TASK_VIEW.CUSTOMIZER.EXCLUDE_TAGS | translate"
+        [suggestions]="allTags()"
+        [model]="excludedTagIds()"
+        (addItem)="addExcludedTag($event)"
+        (removeItem)="removeExcludedTag($event)"
+      ></chip-list-input>
+    }
+  </div>
+</mat-menu>
+
+<!-- Filter: Exclude projects submenu -->
+<mat-menu #excludeProjectsMenu="matMenu">
+  <div
+    class="menu-input-wrapper"
+    (click)="$event.stopPropagation()"
+    (keydown)="$event.stopPropagation()"
+  >
+    @defer (on idle) {
+      <chip-list-input
+        [label]="T.F.TASK_VIEW.CUSTOMIZER.EXCLUDE_PROJECTS | translate"
+        [suggestions]="allProjects()"
+        [model]="excludedProjectIds()"
+        (addItem)="addExcludedProject($event)"
+        (removeItem)="removeExcludedProject($event)"
+      ></chip-list-input>
+    }
   </div>
 </mat-menu>
 

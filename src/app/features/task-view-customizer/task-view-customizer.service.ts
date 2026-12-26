@@ -146,11 +146,14 @@ export class TaskViewCustomizerService {
   }
 
   isCustomized = computed(() => {
-    return [
-      this.selectedSort().type,
-      this.selectedGroup().type,
-      this.selectedFilter().type,
-    ].some((x) => x !== null);
+    const filter = this.selectedFilter();
+    return (
+      [this.selectedSort().type, this.selectedGroup().type, filter.type].some(
+        (x) => x !== null,
+      ) ||
+      !!filter.excludedTagIds?.length ||
+      !!filter.excludedProjectIds?.length
+    );
   });
 
   private _isInProject = toSignal(this._workContextService.isActiveWorkContextProject$, {
@@ -292,6 +295,9 @@ export class TaskViewCustomizerService {
       if (stored.tagIds) sanitized.tagIds = stored.tagIds;
       if (stored.tagFilterMode) sanitized.tagFilterMode = stored.tagFilterMode;
     }
+    if (stored.excludedTagIds) sanitized.excludedTagIds = stored.excludedTagIds;
+    if (stored.excludedProjectIds)
+      sanitized.excludedProjectIds = stored.excludedProjectIds;
     return sanitized;
   }
 

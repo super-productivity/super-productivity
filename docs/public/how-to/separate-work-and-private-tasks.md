@@ -51,8 +51,10 @@ The tag's view in the side menu lists its tasks from every project.
 3. Choose one of these:
    - **Group By → Project** shows work and private tasks under their project names.
    - **Filter By → Project**, then type part of a project name, shows only the projects whose name contains it.
+   - **Filter By → Exclude tags**, then select tags, hides tasks carrying any selected tag.
+   - **Filter By → Exclude projects**, then select projects, hides tasks belonging to them.
 
-The app keeps the choice for each view on this device.
+The app keeps the choice for each view on this device; these exclusions do not sync with your tasks.
 Choose **Reset All** in the same menu to see every task again.
 
 ## Hide projects you do not use daily

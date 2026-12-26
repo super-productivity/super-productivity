@@ -172,6 +172,8 @@ describe('matchesTaskCriteria', () => {
 
   it('projects, done, parent only, scheduled and backlog', () => {
     expect(matches({ projectId: 'p2' }, { projectIds: ['p1'] })).toBeFalse();
+    expect(matches({ projectId: 'p1' }, { excludedProjectIds: ['p1'] })).toBeFalse();
+    expect(matches({ projectId: 'p2' }, { excludedProjectIds: ['p1'] })).toBeTrue();
     expect(matches({ isDone: true }, { done: 'undone' })).toBeFalse();
     expect(matches({ parentId: 'p' }, { isParentOnly: true })).toBeFalse();
     expect(matches({}, { scheduled: 'scheduled' })).toBeFalse();
