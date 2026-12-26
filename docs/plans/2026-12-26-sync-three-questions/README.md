@@ -6,7 +6,7 @@
 >
 > **The simpler log, first numbers of its second version, not confirmed yet:** 1 of the 445 known days wrong and none of 300 new ones, with every device on it. Today's sync with both fixes got 38 of 381 wrong. About 13,100 lines could go (18,345 with comments and empty lines), 850 more once released versions are gone, and an estimated 2,000 to 3,500 come in. The old code can only go when every provider uses the new way, so not while it is behind a switch. Going back and doing 500 unsent changes again takes about 6 seconds with 10,000 open tasks, and under 1 second with 20. The session repairs two flaws and repeats everything, then tests accounts with a released version and with file providers.
 >
-> **Field sync:** 10 of the 11 faults are fixed, the last one waits for the habit fix. The fixes needed five more rules, so the list has 28 now. The limit says that it stays at 23, so this part of question 3 is missed. The referee's second review goes ahead all the same, because it shows whether new faults keep turning up. The maintainer decides what the miss means.
+> **Field sync:** 10 of the 11 faults are fixed. The last one comes with the habit fix, which is in master now. The fixes needed five more rules, so the list has 28 now. The limit says that it stays at 23, so this part of question 3 is missed. The referee's second review goes ahead all the same, because it shows whether new faults keep turning up. The maintainer decides what the miss means.
 
 ## The questions
 
@@ -16,11 +16,11 @@
 
 ## Three ways, the same tests
 
-|     | Way          | What it is                                                                                                                                                                                                                                                                                                                      |
-| --- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A   | **Keep**     | Today's sync with the habit fix ([#12927](https://github.com/super-productivity/super-productivity/pull/12927)), the archive fix ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)) and the limit on further fixes ([#12945](https://github.com/super-productivity/super-productivity/pull/12945)) |
-| B   | **Simplify** | The same log, server and files. The server's order decides, and a device does its own unsent changes again on top of what is new. The conflict code goes                                                                                                                                                                        |
-| C   | **Replace**  | [Field sync](../2026-12-26-field-sync-trial.md): one row per entry, a stamp per field, the newer change wins                                                                                                                                                                                                                    |
+|     | Way          | What it is                                                                                                                                                                                                                                                                                                                                            |
+| --- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | **Keep**     | Today's sync with the habit fix ([#12927](https://github.com/super-productivity/super-productivity/pull/12927), merged on 2026-12-26), the archive fix ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)) and the limit on further fixes ([#12945](https://github.com/super-productivity/super-productivity/pull/12945)) |
+| B   | **Simplify** | The same log, server and files. The server's order decides, and a device does its own unsent changes again on top of what is new. The conflict code goes                                                                                                                                                                                              |
+| C   | **Replace**  | [Field sync](../2026-12-26-field-sync-trial.md): one row per entry, a stamp per field, the newer change wins                                                                                                                                                                                                                                          |
 
 The MCP is not a fourth way. Each of the three has to be able to carry it.
 
@@ -113,6 +113,14 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 - **The referee's days stay secret.** P1 to P3 don't look at `claude/sync-referee` before checkpoint 2, or the days no longer test anything.
 - **Ask the lead session, not the maintainer.**
 - **Report** in this folder on your branch, two pages at most: the answer first, then the limits one by one, how it was measured, what is not tested, and what would change the answer. Then send the lead a short message.
+
+## Found on the way
+
+Faults of today's sync that a session came across. They are written down here, not fixed: nobody has reported them.
+
+- **Dropbox:** if the answer to an upload gets lost after somebody reordered their habits, sync can stop for good on another device ("Reducer checkpoint requires pending remote operation"). Found by the session on the habit fix, happens without the fix too.
+- **Habits:** if one device renames a habit while another one counts it, the devices can keep different titles or icons. The maintainer accepted this with the habit fix.
+- **SuperSync:** if an account goes back to an older copy on the server, the devices stay different. Found by the field sync trial on all 13 days that tried it.
 
 ## What waits
 
