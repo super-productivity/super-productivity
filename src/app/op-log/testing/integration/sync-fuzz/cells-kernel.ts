@@ -1,4 +1,4 @@
-import { DEFECT } from './cells-defect';
+import { DEFECT, isOff } from './cells-defect';
 /**
  * Prototype sync kernel: state-based, no dependencies, no knowledge of the app.
  *
@@ -70,6 +70,12 @@ export class Clock {
   }
 }
 
+/** When it was written. A library with stamps of its own replaces this. */
+export const STAMPS = {
+  ms: (stamp: Stamp): number => parseInt(stamp.slice(0, MS_WIDTH), 36),
+};
+export const msOf = (stamp: Stamp): number => STAMPS.ms(stamp);
+
 // ---------------------------------------------------------------- the merge
 
 /** Commutative, associative, idempotent. Returns `a` itself when `b` adds nothing. */
@@ -90,6 +96,27 @@ export const mergeRow = (a: Row | undefined, b: Row): Row => {
   return out;
 };
 
+const newestOf = (r: Row): string =>
+  Object.values(r).reduce((m, c) => (c[0] > m ? c[0] : m), '');
+
+/** What another device sent meets what is here: normally the same as mergeRow. */
+const mergeRemote = (mine: Row | undefined, theirs: Row): Row => {
+  if (!mine || !(isOff('entryWins') || isOff('entryButSums')))
+    return mergeRow(mine, theirs);
+  const isTheirs = newestOf(theirs) > newestOf(mine);
+  const winner = isTheirs ? theirs : mine;
+  if (isOff('entryWins')) return winner;
+  const own = /^(time|count|focus|b|bt|s|e|pos)\b/;
+  const merged = mergeRow(mine, theirs);
+  if (merged === mine) return mine;
+  const out: Row = {};
+  for (const c in merged) {
+    if (own.test(c)) out[c] = merged[c];
+    else if (c in winner) out[c] = winner[c];
+  }
+  return out;
+};
+
 /** Whether `a` holds a cell that `b` lacks or has older. */
 export const isAhead = (a: Row, b: Row | undefined): boolean => {
   for (const name in a) if (!b || !(name in b) || a[name][0] > b[name][0]) return true;
@@ -102,7 +129,7 @@ export const read = (row: Row, name: string): unknown => row[name]?.[1];
 
 /** Where it is in a list and what is folded are not content. */
 export const hasContentAfter = (row: Row, stamp: Stamp): boolean => {
-  const ignored = DEFECT.is === 'viewCounts' ? /^deleted$/ : /^(deleted$|pos\/|view\/)/;
+  const ignored = isOff('viewCounts') ? /^deleted$/ : /^(deleted$|pos\/|view\/)/;
   for (const name in row) {
     if (!ignored.test(name) && row[name][0] > stamp) return true;
   }
@@ -249,6 +276,19 @@ export class LocalStore {
     this.dirty.add(id);
   }
 
+  /** The defaults of a new install have been put into `rows`. */
+  adopted(): void {}
+
+  /** What another device sent meets what is here. */
+  mergeIn(id: string, row: Row): Row {
+    return mergeRemote(this.rows.get(id), row);
+  }
+
+  /** What is sent for a row. */
+  wireOf(id: string): Row {
+    return this.rows.get(id)!;
+  }
+
   /** Like `write`, but never over something newer. */
   add(id: string, row: Row): number {
     const mine = this.rows.get(id);
@@ -281,7 +321,7 @@ export class LocalStore {
     for (const { id, version, row } of page) {
       for (const name in row) this.clock.seen(row[name][0]);
       const mine = this.rows.get(id);
-      const merged = mergeRow(mine, row);
+      const merged = this.mergeIn(id, row);
       if (merged !== mine) {
         this.rows.set(id, merged);
         changed.push(id);
@@ -384,7 +424,7 @@ export const sync = (
     const rows = [...store.dirty].map((id) => ({
       id,
       version: store.base.get(id) ?? 0,
-      row: store.rows.get(id)!,
+      row: store.wireOf(id),
     }));
     if (!rows.length) return changed;
     step('push');

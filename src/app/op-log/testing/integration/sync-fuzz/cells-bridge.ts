@@ -6,12 +6,12 @@ import { sumSubTaskTimeLeft } from '../../../../features/tasks/util/sum-sub-task
 import { getDbDateStr } from '../../../../util/get-db-date-str';
 import { AppStateSnapshot } from '../../../backup/state-snapshot.service';
 import {
-  Clock,
   comparePos,
   CounterBase,
   hasContentAfter,
   isDeleted,
   LocalStore,
+  msOf,
   Pos,
   read,
   readCounter,
@@ -23,8 +23,9 @@ import {
   Transport,
 } from './cells-kernel';
 import { DEVICE_SETTINGS, OPEN, RowType, SCHEMA } from './cells-schema';
+import { loadStore, makeStore } from './cells-library';
 import { Folder, OneFile, RecordServer } from './cells-transports';
-import { DEFECT, NAMED_WRITES } from './cells-defect';
+import { isOff, NAMED_WRITES } from './cells-defect';
 
 /**
  * Scratch prototype: runs the app's real reducers on top of the cell kernel.
@@ -85,7 +86,7 @@ export const UNDECLARED = new Set<string>();
 const ruleOf = (type: RowType, field: string): string[] => {
   const rule = (SCHEMA[type] as Record<string, string>)[field];
   if (rule) return rule.split(' ');
-  if (OPEN.has(type) || DEFECT.is === 'syncUnknown') return ['cell'];
+  if (OPEN.has(type) || isOff('syncUnknown')) return ['cell'];
   UNDECLARED.add(`${type}.${field}`);
   return ['unknown'];
 };
@@ -107,7 +108,7 @@ const encode = (
       // Down to the single setting: the export settings are an object in an object.
       const split = (path: string, v: unknown): void => {
         const isObject = v && typeof v === 'object' && !Array.isArray(v);
-        if (isObject && Object.keys(v).length && DEFECT.is !== 'wholeSettings')
+        if (isObject && Object.keys(v).length && !isOff('wholeSettings'))
           for (const [key, x] of Object.entries(v)) split(`${path}/${key}`, x);
         else if (v !== undefined) cells[path] = v;
       };
@@ -262,7 +263,7 @@ export const flatten = (snapshot: AppStateSnapshot): Flat => {
     // day, so "today" from one device and "today at three" from another both hold.
     const at = entity['dueWithTime'] as number | undefined;
     const day = at ? dayOf(at) : ((entity['dueDay'] as string | null) ?? undefined);
-    if (DEFECT.is === 'oneDue') {
+    if (isOff('oneDue')) {
       if (at || day)
         cells['day'] = {
           ...(at ? { dueWithTime: at } : { dueDay: day }),
@@ -278,18 +279,18 @@ export const flatten = (snapshot: AppStateSnapshot): Flat => {
     // Only a top-level task has the cell, and it names the subtasks that went with it. A
     // write on every subtask would bring back one that was deleted elsewhere. Which of the
     // app's two archives it sits in is not synced: the app moves tasks there by itself.
-    if (isArchived && (!entity['parentId'] || DEFECT.is === 'ownFlag')) {
+    if (isArchived && (!entity['parentId'] || isOff('ownFlag'))) {
       cells['archived'] = true;
       // One cell per name, so that the names of two devices add up.
       for (const sub of subTaskIds) cells[`arch/task:${sub}`] = true;
     }
     if (subTaskIds.length) {
       // The app keeps the sum of the subtasks here. Synced as a value, an old sum survives.
-      if (DEFECT.is !== 'ownEstimate') {
+      if (!isOff('ownEstimate')) {
         delete cells['timeEstimate'];
         silent.push('timeEstimate');
       }
-      if (DEFECT.is === 'parentTime') flat.counters.delete(`task:${entity.id}`);
+      if (isOff('parentTime')) flat.counters.delete(`task:${entity.id}`);
       else {
         // What is on the parent beyond the sum of its subtasks, which is normally nothing.
         for (const id of subTaskIds) {
@@ -308,11 +309,11 @@ export const flatten = (snapshot: AppStateSnapshot): Flat => {
     if (
       entity['parentId'] &&
       tasks.entities[entity['parentId'] as string] &&
-      DEFECT.is !== 'ownProject'
+      !isOff('ownProject')
     )
       silent.push('projectId');
     else if (entity['projectId'] !== undefined) cells['projectId'] = entity['projectId'];
-    if (!subTaskIds.length || DEFECT.is === 'ownEstimate')
+    if (!subTaskIds.length || isOff('ownEstimate'))
       cells['timeEstimate'] = entity['timeEstimate'] ?? 0;
     if (silent.length) flat.silent.set(`task:${entity.id}`, silent);
   };
@@ -332,7 +333,7 @@ export const flatten = (snapshot: AppStateSnapshot): Flat => {
     list(`backlog:${e.id}`, 'pos/project', backlog);
     for (const id of backlog) {
       const cells = flat.cells.get(id);
-      if (cells) cells['backlog'] = DEFECT.is === 'plainBacklog' ? true : e.id;
+      if (cells) cells['backlog'] = isOff('plainBacklog') ? true : e.id;
     }
     list(`notes:${e.id}`, 'pos/project', ids('noteIds', 'note'));
   });
@@ -504,10 +505,10 @@ export const capture = (
     written += store.add(id, mine);
   };
   const write = (id: string, cells: Cells): void => {
-    const isTry = DEFECT.is === 'dayStamp' || DEFECT.is === 'dayChange';
+    const isTry = isOff('dayStamp') || isOff('dayChange');
     if (automaticSince !== undefined && !isTry) return writeAutomatic(id, cells);
     const isNew = automaticSince !== undefined && !was.cells.has(id);
-    const stamp = isNew && DEFECT.is !== 'dayStamp' ? store.clock.automatic(0) : byDay;
+    const stamp = isNew && !isOff('dayStamp') ? store.clock.automatic(0) : byDay;
     const row = automaticSince === undefined ? undefined : store.rows.get(id);
     for (const c in cells) if (row?.[c] && row[c][0] >= stamp) delete cells[c];
     const n = Object.keys(cells).length;
@@ -544,7 +545,7 @@ export const capture = (
    * bring back entries that were deleted elsewhere, and be lost if the tag comes back.
    */
   const isPointerToNothing = (type: RowType, cell: string, before?: Cells): boolean => {
-    if (DEFECT.is === 'clearPointers') return false;
+    if (isOff('clearPointers')) return false;
     const isGone = (what: string): boolean => was.cells.has(what) && !now.cells.has(what);
     if (cell.startsWith('tag/')) return isGone(`tag:${cell.slice(4)}`);
     if (cell === 'repeatCfgId') return isGone(`repeat:${before?.[cell]}`);
@@ -601,7 +602,7 @@ export const capture = (
         if (!force && !row && name in defaults && same(cells[name], defaults[name])) {
           // Two devices may start the same day's evaluation. What nobody chose must not
           // beat what somebody did.
-          if (DEFECT.is !== 'realDefaults') {
+          if (!isOff('realDefaults')) {
             written += store.add(id, { [name]: [store.clock.after(), cells[name]] });
             continue;
           }
@@ -628,7 +629,7 @@ export const capture = (
         'projectId' in changed &&
         !cells['parentId'] &&
         !only.has(id) &&
-        DEFECT.is !== 'twoPlaces'
+        !isOff('twoPlaces')
       )
         changed['parentId'] = undefined;
     }
@@ -675,7 +676,7 @@ export const capture = (
   }
   for (const id of was.cells.keys()) {
     if (!isGone(id)) continue;
-    if (DEFECT.is !== 'deleteEach' && !force) {
+    if (!isOff('deleteEach') && !force) {
       // Columns go and come back with their board, subtasks with their task, and tasks,
       // notes, sections and repeating tasks with their project.
       const type = typeOf(id);
@@ -711,7 +712,7 @@ export const capture = (
    */
   const shownElsewhere = (flat: Flat): Map<string, Record<string, number>> => {
     const moved = new Map<string, Record<string, number>>();
-    if (/^(parentTime|moveTime)$/.test(DEFECT.is ?? '')) return moved;
+    if (isOff('parentTime') || isOff('moveTime')) return moved;
     const add = (id: string, name: string, n: number): void => {
       const mine = moved.get(id) ?? {};
       mine[name] = (mine[name] ?? 0) + n;
@@ -742,11 +743,11 @@ export const capture = (
       ...[counters, m0, m1].flatMap((x) => Object.keys(x)),
     ])) {
       const old =
-        before && DEFECT.is !== 'parentTime'
+        before && !isOff('parentTime')
           ? (before[name] ?? 0) - (m0[name] ?? 0)
           : readCounter(row, name);
       const delta = (counters[name] ?? 0) - (m1[name] ?? 0) - old;
-      if (force || DEFECT.is === 'totalTime') {
+      if (force || isOff('totalTime')) {
         if (!force && delta === 0) continue;
         const base: CounterBase = {
           total: counters[name] ?? 0,
@@ -758,7 +759,7 @@ export const capture = (
         // not count twice. What another device tracks meanwhile still comes on top.
         const how =
           numbers.get(id) ?? (delta < 0 && typeOf(id) === 'task' ? 'set' : 'add');
-        if (how === 'set' && DEFECT.is !== 'subtract') {
+        if (how === 'set' && !isOff('subtract')) {
           const base: CounterBase = {
             total: readCounter(row, name) + delta,
             seen: sharesOf(row, name),
@@ -782,13 +783,13 @@ export const capture = (
       const [old, value] = [before[edge], session[edge]];
       if (value === undefined || (value === old && !force)) continue;
       const isWider = old === undefined || (edge === 's' ? value < old : value > old);
-      const isPlain = force || !isWider || DEFECT.is === 'newestSession';
+      const isPlain = force || !isWider || isOff('newestSession');
       changed[isPlain ? edge : `${edge}/${store.clock.device}`] = value;
     }
     write(id, changed);
   }
 
-  if (DEFECT.is === 'noOrder') return written;
+  if (isOff('noOrder')) return written;
   const homes = new Set<string>();
   for (const [key, list] of now.lists) {
     if (list.in !== undefined) for (const id of list.ids) homes.add(`${list.cell} ${id}`);
@@ -829,7 +830,7 @@ export const project = (
   const nameIn = (row: Row, mark: string, name: string): Stamp | undefined => {
     const [stamp, isNamed] = row[name] ?? [];
     // An earlier version kept the names in the mark, so the newer mark replaced the older.
-    if (!isNamed || (DEFECT.is === 'oneMark' && stamp !== row[mark][0])) return undefined;
+    if (!isNamed || (isOff('oneMark') && stamp !== row[mark][0])) return undefined;
     return stamp;
   };
   /**
@@ -891,7 +892,7 @@ export const project = (
   const withModified = (entity: Entity, row: Row): Entity => {
     // `modified` needs no field of its own: it is the newest stamp.
     const newest = Object.values(row).reduce((m, [stamp]) => (stamp > m ? stamp : m), '');
-    entity['modified'] = parseInt(newest.slice(0, 9), 36);
+    entity['modified'] = msOf(newest);
     return entity;
   };
   /** What a field pointed to is gone: read it as the default. */
@@ -910,7 +911,7 @@ export const project = (
   };
   /** A subtask is where its parent is, unless the parent was archived without it. */
   const isArchived = (id: string): boolean => {
-    const parent = DEFECT.is === 'ownFlag' ? undefined : parentOf(id);
+    const parent = isOff('ownFlag') ? undefined : parentOf(id);
     if (!parent) return !!read(tasks.get(id)!, 'archived');
     return !!read(parent, 'archived') && !!nameIn(parent, 'archived', `arch/task:${id}`);
   };
@@ -922,7 +923,7 @@ export const project = (
     entity['tagIds'] = (entity['tagIds'] as string[]).filter((tag) => tags.has(tag));
     entity['timeEstimate'] ??= 0;
     const day = read(row, 'day') as string | undefined;
-    if (DEFECT.is === 'oneDue') Object.assign(entity, day);
+    if (isOff('oneDue')) Object.assign(entity, day);
     else {
       // A time only counts while the task is planned for its day.
       const at = read(row, 'at') as [number, string] | undefined;
@@ -957,12 +958,12 @@ export const project = (
     }
     // An archived task reads the way the app writes it on archiving (mapTasksToArchiveFormat),
     // also when another device reopened or planned it without knowing. Nothing is written back.
-    if (isArchived(id) && DEFECT.is !== 'rawArchive') {
+    if (isArchived(id) && !isOff('rawArchive')) {
       for (const name of ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'])
         delete entity[name];
       if (!entity['parentId']) {
         entity['isDone'] = true;
-        entity['doneOn'] ??= parseInt(row['archived'][0].slice(0, 9), 36);
+        entity['doneOn'] ??= msOf(row['archived'][0]);
       }
     }
     entities.set(id, entity);
@@ -977,7 +978,7 @@ export const project = (
     const parent = entities.get(parentId)!;
     parent['subTaskIds'] = sorted(ids, 'task', 'pos/parent');
     const own = parent['timeSpentOnDay'] as Days;
-    if (DEFECT.is !== 'parentTime') {
+    if (!isOff('parentTime')) {
       // Tracked on the task while another device gave it its first subtask. The app moves
       // such time to that subtask, so this is where it is shown.
       parent['timeSpentOnDay'] = {};
@@ -995,7 +996,7 @@ export const project = (
       0,
     );
   }
-  for (const [parentId, ids] of DEFECT.is === 'ownEstimate' ? [] : children) {
+  for (const [parentId, ids] of isOff('ownEstimate') ? [] : children) {
     entities.get(parentId)!['timeEstimate'] = sumSubTaskTimeLeft(
       ids.map((id) => entities.get(id)! as unknown as Task),
     );
@@ -1125,7 +1126,7 @@ export const project = (
     };
     const cut = new Set<string>();
     const moved = (id: string): string => folders.get(id)!['pos/menu']?.[0] ?? '';
-    for (const id of DEFECT.is === 'folderLoop' ? [] : [...folders.keys()].sort()) {
+    for (const id of isOff('folderLoop') ? [] : [...folders.keys()].sort()) {
       const way: string[] = [];
       for (let at = id; at && !cut.has(at) && !way.includes(at); at = homeOf(at)) {
         way.push(at);
@@ -1365,7 +1366,7 @@ export class CellCore {
   of(name: string): CellDevice {
     let device = this._devices.get(name);
     if (!device) {
-      const store = new LocalStore(new Clock(name, () => Date.now()));
+      const store = makeStore(name);
       const created: CellDevice = {
         store,
         known: {
@@ -1407,6 +1408,7 @@ export class CellCore {
           row[list.cell] = ['0', list.in === undefined ? [i, ''] : [i, '', list.in]];
       });
     }
+    device.store.adopted();
   }
 
   captureIntent(
@@ -1434,9 +1436,7 @@ export class CellCore {
       named,
       automaticSince,
       new Set(
-        DEFECT.is === 'allMeant'
-          ? []
-          : writes.filter((w) => w.isOnly).map((w) => w.entity),
+        isOff('allMeant') ? [] : writes.filter((w) => w.isOnly).map((w) => w.entity),
       ),
       new Map(writes.flatMap((w) => (w.number ? [[w.entity, w.number] as const] : []))),
     );
@@ -1467,10 +1467,7 @@ export class CellCore {
 
   reload(name: string): void {
     const device = this.of(name);
-    device.store = LocalStore.load(
-      device.store.save(),
-      new Clock(name, () => Date.now()),
-    );
+    device.store = loadStore(name, device.store.save());
   }
 
   view(name: string, base: AppStateSnapshot, todayStr: string): AppStateSnapshot {
