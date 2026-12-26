@@ -10,7 +10,7 @@ In 24 scenarios with real browsers, the result was the same as with an ordinary 
 
 So the MCP alone is no reason to replace or simplify the log. Three things to know:
 
-1. **The server holds the person's encryption password,** locked with the assistant's token. It sees plain text during a call.
+1. **The server holds the person's encryption password,** locked with the assistant's token. It sees plain text during a call. The maintainer agreed to this on Dec 26, if the person opts in (passed on by the lead session).
 2. **Today's faults of sync stay.** The assistant is one more device that writes, so more people would run into them.
 3. **Nobody has tried it on the real server** or with Claude or ChatGPT.
 
@@ -162,7 +162,7 @@ Real sync server and Postgres, real encryption with Argon2id. The trial had 2 of
 - **Not built:** OAuth and settings in the app. The server's connector for adding tasks has OAuth already. With it, permissions, undo and texts, I estimate 2,500 to 4,000 lines on top. **Together that is 6,000 to 7,500 lines.** The maintainer has to say what the 5,000 covers.
 - **Better on our own server:** let it refuse an upload if anything newer exists. Then a call is in the log completely or not at all, and a third of `account.ts` can go.
 
-**What would change the answer:** if the server must never hold the password, only the read-only copy is left. If most people have far more than 100 changes a day, or accounts with dozens of devices, the first call gets slow. If the 5,000 lines cover the whole product, the answer is no as the limit stands.
+**What would change the answer:** if most people have far more than 100 changes a day, or accounts with dozens of devices, the first call gets slow. If the 5,000 lines cover the whole product, the answer is no as the limit stands.
 
 ## Rows for the plan's table
 
