@@ -519,6 +519,8 @@ export class FieldSyncEngineService implements Observer {
         for (const id of changed) {
           const isOld = id.startsWith('tt:') && id.slice(id.lastIndexOf(':') + 1) < today;
           if (id.startsWith('task:') || isOld) toArchive.add(id);
+          // They go to the archive and come back together, and it names them both ways.
+          for (const relative of this._rows.relativesOf(id)) toArchive.add(relative);
         }
         isNews ||= changed.length > 0;
         this._isShown = !isNews;

@@ -66,6 +66,7 @@ export class FieldRows {
     ]);
     for (const id of ids) this._onDisk.add(id);
     for (const [id, value] of rows) this._remember(id, value);
+    await this.load(this._parents(() => true));
   }
 
   private _remember(id: string, { row, base, dirty }: StoredRow): void {
@@ -95,15 +96,19 @@ export class FieldRows {
       const relatives: string[] = [];
       for (const id of next) {
         seen.add(id);
-        const row = this.store.rows.get(id);
-        if (!row || typeOf(id) !== 'task') continue;
-        const parent = read(row, 'parentId');
-        if (parent) relatives.push(`task:${parent}`);
-        for (const cell in row)
-          if (/^(arch|gone)\/task:/.test(cell)) relatives.push(cell.slice(5));
+        relatives.push(...this.relativesOf(id));
       }
       next = relatives.filter((id) => !seen.has(id));
     }
+  }
+
+  /** The main task and the subtasks that the archive knows together with a task. */
+  relativesOf(id: string): string[] {
+    const row = typeOf(id) === 'task' ? this.store.rows.get(id) : undefined;
+    if (!row) return [];
+    const parent = read(row, 'parentId');
+    const subTasks = Object.keys(row).filter((c) => /^(arch|gone)\/task:/.test(c));
+    return [...(parent ? [`task:${parent}`] : []), ...subTasks.map((c) => c.slice(5))];
   }
 
   isArchivedTask(id: string): boolean {
@@ -157,16 +162,32 @@ export class FieldRows {
 
   /** Lets go of everything that can stay on disk. */
   rest(): void {
-    for (const id of this._resting) {
-      if (this.store.unsaved.has(id) || !this.store.rows.has(id) || !this._isAtRest(id))
-        continue;
-      this.store.rows.delete(id);
-      this.store.base.delete(id);
+    if (!this._resting.size) return;
+    const { rows, base, unsaved } = this.store;
+    // First ask, then let go: a subtask is only known to be archived beside its parent.
+    const ids = new Set(
+      [...this._resting].filter(
+        (id) => !unsaved.has(id) && rows.has(id) && this._isAtRest(id),
+      ),
+    );
+    if (ids.size)
+      for (const id of this._parents((child) => !ids.has(child))) ids.delete(id);
+    for (const id of ids) {
+      rows.delete(id);
+      base.delete(id);
       this._onDisk.add(id);
     }
     this._resting.clear();
   }
   private readonly _resting = new Set<string>();
+
+  /** A subtask that is not archived with its parent still needs it, to know where it is. */
+  private _parents(of: (child: string) => boolean): string[] {
+    return [...this.store.rows].flatMap(([id, row]) => {
+      const parent = typeOf(id) === 'task' && read(row, 'parentId');
+      return parent && of(id) ? [`task:${parent}`] : [];
+    });
+  }
 
   /**
    * Everything that is not on disk yet, in one transaction. With a state, that is saved
