@@ -72,7 +72,10 @@ export const startProxy = async () => {
   proxy.reset = () => (proxy.count = sum());
   const headerSize = (raw) => raw.reduce((n, h) => n + h.length + 2, 0);
   const server = http.createServer(async (req, res) => {
-    if (proxy.isDown) return void req.socket.destroy();
+    if (proxy.isDown) {
+      proxy.onRequest?.(req);
+      return void req.socket.destroy();
+    }
     const isCounted = req.method !== 'OPTIONS';
     if (isCounted) {
       proxy.count.requests++;
@@ -314,6 +317,24 @@ export class Device {
       clearTimeout(timer);
       void answering;
     }
+  }
+
+  /**
+   * The sync at the start of the app. Until the app has loaded who it syncs with, a sync
+   * does nothing and says that all is well. The app itself waits for that.
+   */
+  async firstSync() {
+    let hasAsked = false;
+    this.proxy.onRequest = () => (hasAsked = true);
+    try {
+      for (let i = 0; i < 20 && !hasAsked; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 250));
+        await this.sync();
+      }
+    } finally {
+      this.proxy.onRequest = undefined;
+    }
+    if (!hasAsked && !this.proxy.isDown) this.events.push('no request at the start');
   }
 
   async close() {

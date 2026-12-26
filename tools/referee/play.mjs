@@ -1,12 +1,19 @@
 // Plays the referee's days in the running app on one way and says which came out wrong.
 //   node tools/referee/play.mjs <out.jsonl> --app=<folder with index.html> --way=A
 //     [--days=d01,d02 | --kind=person|assistant] [--parallel=3] [--fault=lost|closed|skip]
-//     [--clock=B:20] [--alone=<folder>] [--verbose]
+//     [--clock=B:20] [--alone=<folder>] [--ideals=<folder for the days on one device>]
+//     [--only=alone] [--verbose] [--keep]
 // A day is wrong if a device shows something else than what was written down before
 // (`right` in days.mjs), if two devices differ, or if it crashes. `--fault=skip` leaves out
 // one step of each day: a check that can fail has to turn these red.
-import { appendFileSync } from 'node:fs';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { launch, readJsonLines, serveApp } from './lib/device.mjs';
 import { play } from './lib/player.mjs';
 import { judge } from './lib/judge.mjs';
@@ -40,6 +47,22 @@ const app = await serveApp(option('app'));
 const alone = option('alone') ? await serveApp(option('alone')) : app;
 const browser = await launch();
 
+// The day on one device is the same for every way, so it is played once.
+const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const tool = ['verbs.js', 'lib/player.mjs', 'lib/view.mjs', 'lib/device.mjs'].map(read).join();
+const playAlone = async (d) => {
+  const dir = option('ideals', '');
+  const key = createHash('sha256').update(JSON.stringify([d, tool, option('alone', option('app'))])).digest('hex');
+  const file = `${dir}/${d.id}-${key.slice(0, 12)}.json`;
+  if (dir && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+  const result = await play(browser, alone, d, { isAlone: true });
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(result));
+  }
+  return result;
+};
+
 const run = async (d) => {
   const from = Date.now();
   const row = { mark, id: d.id, kind: d.kind, line: d.line };
@@ -68,10 +91,12 @@ const run = async (d) => {
       fault: fault.startsWith('skip') ? `skip:${acts[nr % acts.length]}` : fault,
       clock: { [skewed]: Number(minutes) },
     };
+    // `--only=alone`: is what was written down right for one device without sync?
+    const isOnlyAlone = option('only', '') === 'alone';
     const [ideal, result] = await Promise.all([
-      play(browser, alone, d, { isAlone: true }),
-      play(browser, app, d, o),
-    ]);
+      playAlone(d),
+      isOnlyAlone ? undefined : play(browser, app, d, o),
+    ]).then(([i, r]) => [i, r ?? i]);
     Object.assign(row, judge(d, ideal.seen.A, result.seen), {
       couldnt: result.couldnt,
       couldntAlone: ideal.couldnt,

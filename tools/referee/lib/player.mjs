@@ -138,7 +138,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
         d.isOpen = false;
         await running;
         await d.open(real(now));
-        await d.sync();
+        await d.firstSync();
         return;
       }
       await running;
@@ -160,7 +160,9 @@ export const play = async (browser, app, dayScript, o = {}) => {
       i++
     )
       await wait(100);
-    await wait(1700);
+    // Without a network the app waits eight seconds for its first sync before it makes the
+    // day's repeating tasks.
+    await wait(isAlone || d.isOnline ? 1700 : 10_000);
     if (isUp(d) && !isAlone) await sync(d, 'full');
     await wait(150);
   };
@@ -175,6 +177,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
     now = Math.max(now, t);
     const open = [...devices.values()].filter((d) => d.isOpen);
     await Promise.all(open.map((d) => d.setTime(real(now))));
+    await Promise.all(open.map((d) => d.page.evaluate(() => verbs.tick())));
     for (const d of open) await settleDay(d);
   };
   const act = async (d, verb, args) => {
@@ -216,9 +219,9 @@ export const play = async (browser, app, dayScript, o = {}) => {
 
     for (const [i, { t, d: name, verb, args }] of steps.entries()) {
       if (isAlone) {
+        await advance(t);
         if (['offline', 'online', 'close', 'open', 'kill', 'sync', 'join'].includes(verb))
           continue;
-        await advance(t);
         for (const [v, a] of verb === 'batch'
           ? args[0].map(([v, ...a]) => [v, a])
           : [[verb, args]])
@@ -249,7 +252,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
       else if (verb === 'open') {
         await d.open(real(now));
         // Without a network the app tries, too.
-        await sync(d, 'full');
+        await d.firstSync();
         await settleDay(d);
         for (const x of isUp(d) ? others(d) : []) await sync(x, 'download');
       } else if (verb === 'sync') await sync(d, 'full');
@@ -276,7 +279,11 @@ export const play = async (browser, app, dayScript, o = {}) => {
         d.isOnline = true;
       }
       now += 5 * M;
-      for (const d of devices.values()) if (!d.isOpen) await d.open(real(now));
+      for (const d of devices.values())
+        if (!d.isOpen) {
+          await d.open(real(now));
+          await d.firstSync();
+        }
       await advance(now);
       const all = [...devices.values()];
       for (const d of [...all, ...all]) await d.sync();
@@ -291,6 +298,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
           await d.open(real(now));
         }),
       );
+      for (const d of all) await d.firstSync();
       for (const d of [...all, ...all]) await d.sync();
     } else {
       await advance(now + 7 * M);

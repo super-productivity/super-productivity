@@ -61,7 +61,12 @@ export const look = (s, ids, firstDay) => {
   const sectionOf = (id) =>
     s.section.ids
       .map((x) => s.section.entities[x])
-      .filter((x) => x.taskIds.includes(id))
+      // As the lists show it: a section only shows tasks of its own project or of today.
+      .filter(
+        (x) =>
+          x.taskIds.includes(id) &&
+          (x.contextId === 'TODAY' || x.contextId === all[id].projectId),
+      )
       .map((x) => nameOf.get(x.id) ?? x.title)
       .sort()
       .join();

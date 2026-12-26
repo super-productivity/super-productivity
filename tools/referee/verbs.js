@@ -582,6 +582,11 @@ globalThis.verbs = (() => {
         throw e;
       }
     },
+    /** The clock was moved on: what runs every second in the app takes note of it. */
+    async tick() {
+      if (S('task').currentTaskId()) S('interval').triggerWakeUpTick();
+      await new Promise((r) => setTimeout(r, 0));
+    },
     today: async () => (await referee.state()).appState.todayStr,
     day,
     async snapshot() {
