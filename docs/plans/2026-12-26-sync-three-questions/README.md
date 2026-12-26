@@ -2,6 +2,8 @@
 
 > **Status: Running since 2026-12-26.** The three questions are the maintainer's. The lead session set the limits before the sessions started. For the simpler log a [first experiment](simple-log.md) existed, for field sync the trial. Only the maintainer changes them. The lead session keeps this file and the page "Sync decisions" up to date.
 
+> **Where it stands, 2026-12-26 in the evening:** question 2 leans to no. The simpler log would have saved 103 of the 898 fixes, and the limit is 240 ([count](upkeep.md)). So it doesn't get built into the running app. Its session only finishes what is needed to say what it would bring, and what helps the MCP. Questions 1 and 3 go on.
+
 ## The questions
 
 1. **Can a full-access MCP work well on today's operation log,** with reasonable server resources and complexity? This is the maintainer's strongest reason to change anything.
@@ -88,7 +90,7 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 | MCP: 50 people at once                                             |                              |                      |                                             |
 | Lines of sync code in the end                                      | 63,100                       |                      | about 25,000 (estimate)                     |
 | Special rules                                                      |                              |                      | 23                                          |
-| Of 898 fixes, not needed                                           | 0                            |                      | 320                                         |
+| Of 898 fixes, not needed                                           | 0                            | [103](upkeep.md)     | 320                                         |
 | Faults of its own, found so far                                    |                              |                      | 25                                          |
 | Old app versions                                                   | work                         |                      | locked out (18% of the devices in November) |
 | Dropbox, WebDAV, OneDrive, folders                                 | work                         |                      | missing                                     |
