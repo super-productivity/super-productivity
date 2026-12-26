@@ -42,14 +42,23 @@ const sanitizeBoardsState = (state: BoardsState): BoardsState => ({
 // surfaced via RxJS reportUnhandledError, bypassing Angular's ErrorHandler —
 // so the app appeared "frozen" with no alert. Coerce arrays before any helper
 // runs so the load path can never throw on shape.
+// #12899: a view deleted here and edited elsewhere could come back as only an id,
+// which fails every validation. Later loads and edits may have added empty panels
+// or a title. It is dropped on load, not in dataRepair: a REPAIR is a full state
+// that other devices adopt, so it would take the intact view from them.
+const isBrokenRecreatedBoard = (board: BoardCfg): boolean =>
+  (board?.title === undefined || board?.cols === undefined) && !board?.panels?.length;
+
 const normalizeLoadedBoardsState = (state: BoardsState): BoardsState => {
   const boardCfgs = Array.isArray(state?.boardCfgs) ? state.boardCfgs : [];
   return {
     ...state,
-    boardCfgs: boardCfgs.map((board) => ({
-      ...board,
-      panels: Array.isArray(board?.panels) ? board.panels : [],
-    })),
+    boardCfgs: boardCfgs
+      .filter((board) => !isBrokenRecreatedBoard(board))
+      .map((board) => ({
+        ...board,
+        panels: Array.isArray(board?.panels) ? board.panels : [],
+      })),
   };
 };
 

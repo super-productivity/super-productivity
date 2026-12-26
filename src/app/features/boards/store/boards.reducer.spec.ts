@@ -383,6 +383,23 @@ describe('Boards Reducer - loadAllData with malformed payload (#7666)', () => {
     const result = boardsReducer({ boardCfgs: [] }, loadAllData({ appDataComplete }));
     expect(result.boardCfgs[0].panels).toEqual([]);
   });
+
+  for (const broken of [
+    { id: 'broken' },
+    { id: 'broken', panels: [] },
+    { id: 'broken', title: 'Renamed again' },
+  ]) {
+    it(`drops a board that came back as ${JSON.stringify(broken)} (#12899)`, () => {
+      const intact: BoardCfg = { id: 'b1', title: '', cols: 2, panels: [] };
+      const appDataComplete = {
+        boards: { boardCfgs: [broken, intact] },
+      } as unknown as AppDataComplete;
+
+      const result = boardsReducer({ boardCfgs: [] }, loadAllData({ appDataComplete }));
+
+      expect(result.boardCfgs).toEqual([intact]);
+    });
+  }
 });
 
 describe('fixBuggyDefaultBoardFilters (#7498)', () => {

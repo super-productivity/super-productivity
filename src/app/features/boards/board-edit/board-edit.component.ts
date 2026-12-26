@@ -71,6 +71,9 @@ export class BoardEditComponent {
   }
 
   removeBoard(): void {
-    this._store.dispatch(BoardsActions.removeBoard({ id: this.board().id }));
+    // The stored board, not the dialog's copy from when it opened.
+    const { id } = this.board();
+    const board = this._boards().find((b) => b.id === id);
+    this._store.dispatch(BoardsActions.removeBoard(board ? { id, board } : { id }));
   }
 }

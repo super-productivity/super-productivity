@@ -213,7 +213,11 @@ export class BoardsService {
       .afterClosed()
       .subscribe((isConfirm: boolean) => {
         if (isConfirm) {
-          this._store.dispatch(BoardsActions.removeBoard({ id: board.id }));
+          // As stored now: a sync may have changed it while the dialog was open.
+          const stored = this.boards().find((b) => b.id === board.id);
+          this._store.dispatch(
+            BoardsActions.removeBoard({ id: board.id, ...(stored && { board: stored }) }),
+          );
         }
       });
   }

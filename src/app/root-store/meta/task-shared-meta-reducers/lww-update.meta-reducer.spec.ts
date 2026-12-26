@@ -5403,6 +5403,26 @@ describe('lwwUpdateMetaReducer', () => {
       expect(mockReducer).toHaveBeenCalledWith(state, action);
     });
 
+    it('should skip a replace-mode BOARD recreate that lacks required fields (#12899)', () => {
+      const state = createMockStateWithArrayEntities();
+      const action = {
+        type: '[BOARD] LWW Update',
+        id: 'gone-board',
+        title: 'Renamed',
+        meta: {
+          isPersistent: true,
+          entityType: 'BOARD',
+          entityId: 'gone-board',
+          isRemote: true,
+          lwwUpdateMode: 'replace',
+        },
+      };
+
+      reducer(state, action);
+
+      expect(mockReducer).toHaveBeenCalledWith(state, action);
+    });
+
     it('should ignore a patch for an absent item instead of inserting a partial one', () => {
       const state = createMockStateWithArrayEntities();
       const action = {
