@@ -1,0 +1,219 @@
+import { expect, test } from '../fixtures/supersync.fixture';
+import {
+  closeClient,
+  createSimulatedClient,
+  createTestUser,
+  getSuperSyncConfig,
+  getTaskElement,
+  markTaskDone,
+  type SimulatedE2EClient,
+  startTimeTracking,
+  stopTimeTracking,
+  SUPERSYNC_BASE_URL,
+  waitForTask,
+} from '../utils/supersync-helpers';
+import { fillMarkdownEditor, openNotesEditor } from '../utils/markdown-editor';
+import { waitForAppReady } from '../utils/waits';
+import { TaskPage } from '../pages/task.page';
+
+interface Engine {
+  defect: { is?: string };
+  check(): Promise<string[]>;
+  flush(): Promise<void>;
+}
+const engineOf = 'fieldSync' as keyof Window;
+
+/** What the screen shows has to be what the rows say, on every device. */
+const expectRowsToAgree = async (client: SimulatedE2EClient): Promise<void> =>
+  expect(
+    await client.page.evaluate(
+      (name) => (window[name] as unknown as Engine).check(),
+      engineOf,
+    ),
+    `${client.clientName}: the screen and the rows`,
+  ).toEqual([]);
+
+const trackFor = async (
+  client: SimulatedE2EClient,
+  title: string,
+  ms: number,
+): Promise<void> => {
+  await startTimeTracking(client, title);
+  await client.page.waitForTimeout(ms);
+  await stopTimeTracking(client, title);
+};
+
+/** Tracked time and notes as they are in the store; the screen rounds to minutes. */
+const readTask = (
+  client: SimulatedE2EClient,
+  title: string,
+): Promise<{ timeSpent: number; notes?: string; isDone: boolean; projectId: string }> =>
+  client.page.evaluate((name) => {
+    type Task = {
+      title: string;
+      timeSpent: number;
+      notes?: string;
+      isDone: boolean;
+      projectId: string;
+    };
+    const helpers = (
+      window as unknown as {
+        __e2eTestHelpers: { store: { subscribe(fn: (s: unknown) => void): object } };
+      }
+    ).__e2eTestHelpers;
+    let root: { tasks: { entities: Record<string, Task> } } | undefined;
+    helpers.store.subscribe((state) => (root = state as typeof root));
+    const task = Object.values(root!.tasks.entities).find((t) => t.title.includes(name))!;
+    const { timeSpent, notes, isDone, projectId } = task;
+    return { timeSpent, notes, isDone, projectId };
+  }, title);
+
+const addNote = async (
+  client: SimulatedE2EClient,
+  title: string,
+  text: string,
+): Promise<void> => {
+  const { page } = client;
+  await new TaskPage(page).openTaskDetail(getTaskElement(client, title).first());
+  const notes = await openNotesEditor(page.locator('task-detail-panel'));
+  await fillMarkdownEditor(notes, text);
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(async () => (await readTask(client, title)).notes ?? '')
+    .toContain(text);
+};
+
+test.describe('field sync', () => {
+  const story = async (
+    { browser, baseURL }: { browser: never; baseURL?: string },
+    testRunId: string,
+    defect?: string,
+  ): Promise<void> => {
+    const user = await createTestUser(testRunId);
+    const config = getSuperSyncConfig(user);
+    const clients: SimulatedE2EClient[] = [];
+    const join = async (name: string): Promise<SimulatedE2EClient> => {
+      const client = await createSimulatedClient(browser, baseURL!, name, testRunId);
+      clients.push(client);
+      await client.sync.setupSuperSync(config);
+      return client;
+    };
+    try {
+      const a = await join('A');
+      const title = `Report-${testRunId}`;
+      await a.workView.addTask(title);
+      await a.sync.syncAndWait();
+      const b = await join('B');
+      await b.sync.syncAndWait();
+      await waitForTask(b.page, title);
+
+      // B goes offline: a note, tracked time and "done". Then the app is closed and opened.
+      await b.context.setOffline(true);
+      await addNote(b, title, 'Written on the train');
+      await trackFor(b, title, 3500);
+      await markTaskDone(b, title);
+      await b.page.evaluate(
+        (key) => (window[key] as unknown as Engine).flush(),
+        engineOf,
+      );
+
+      // A has not seen any of it, and changes the title.
+      const newTitle = `Yearly-${testRunId}`;
+      await new TaskPage(a.page).editTaskTitle(
+        getTaskElement(a, title).first(),
+        newTitle,
+      );
+      await a.sync.syncAndWait();
+
+      // The app's files come from a server too, so it is reloaded with the network back,
+      // but before any sync.
+      await b.page.route(/\/api\/field-sync/, (route) => route.abort());
+      await b.context.setOffline(false);
+      await b.page.reload();
+      await waitForAppReady(b.page);
+      for (const { page } of defect ? [a, b] : [])
+        await page.evaluate(
+          ([key, is]) => ((window[key as never] as Engine).defect.is = is),
+          [engineOf, defect] as const,
+        );
+      expect(await readTask(b, title)).toMatchObject({
+        notes: expect.stringContaining('Written on the train'),
+        isDone: true,
+      });
+      const { timeSpent } = await readTask(b, title);
+      expect(timeSpent).toBeGreaterThanOrEqual(2000);
+      await b.page.unroute(/\/api\/field-sync/);
+
+      await b.sync.syncAndWait();
+      await a.sync.syncAndWait();
+      const c = await join('C');
+      await c.sync.syncAndWait();
+      for (const client of [a, b, c]) {
+        await expect
+          .poll(() => readTask(client, newTitle).catch(() => undefined), {
+            message: `${client.clientName} shows all changes`,
+            timeout: 10_000,
+          })
+          .toMatchObject({
+            notes: expect.stringContaining('Written on the train'),
+            isDone: true,
+            timeSpent,
+          });
+        await expectRowsToAgree(client);
+      }
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  };
+
+  test('keeps what two devices changed on one task without having seen each other', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => story({ browser: browser as never, baseURL }, testRunId));
+
+  // A clean run proves little until a planted fault shows that this test can fail: here the
+  // newer row wins as a whole, as if there were one stamp per entry.
+  test('notices when whole rows win instead of fields', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    await expect(
+      story({ browser: browser as never, baseURL }, testRunId, 'wholeRow'),
+    ).rejects.toThrow(/shows all changes/);
+  });
+
+  test('sends nothing that can be read', async ({ browser, baseURL, testRunId }) => {
+    const user = await createTestUser(testRunId);
+    const client = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+    try {
+      const bodies: string[] = [];
+      client.page.on('response', async (response) => {
+        if (response.url().startsWith(SUPERSYNC_BASE_URL))
+          bodies.push(await response.text().catch(() => ''));
+      });
+      await client.sync.setupSuperSync(getSuperSyncConfig(user));
+      const secret = `Secret${testRunId}`;
+      await client.workView.addTask(secret);
+      await client.sync.syncAndWait();
+      const headers = new Headers({
+        authorization: `Bearer ${user.token}`,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        'content-type': 'application/json',
+      });
+      const stored = await fetch(`${SUPERSYNC_BASE_URL}/api/field-sync`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ clientId: 'spy', since: 0, rows: [] }),
+      });
+      const { news } = (await stored.json()) as { news: [string, number, string][] };
+      expect(news.some(([id]) => id.startsWith('task:'))).toBe(true);
+      const readable = news.map(([id, , blob]) => id + atob(blob)).join('\n');
+      expect(readable).not.toContain(secret);
+      expect(bodies.join('\n')).not.toContain(secret);
+    } finally {
+      await closeClient(client);
+    }
+  });
+});

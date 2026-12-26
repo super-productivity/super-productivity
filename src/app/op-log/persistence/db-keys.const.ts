@@ -1,3 +1,5 @@
+import { DB_SUFFIX } from '../../field-sync/is-field-sync.const';
+
 /**
  * IndexedDB object store and key constants for SUP_OPS database.
  *
@@ -8,7 +10,7 @@
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 
 /** Database name */
-export const DB_NAME = 'SUP_OPS';
+export const DB_NAME = `SUP_OPS${DB_SUFFIX}`;
 
 /**
  * Current database schema version.

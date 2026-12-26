@@ -46,7 +46,27 @@ export const SUPERSYNC_BASE_URL =
  * `appVersion`), so a glob without the trailing `*` matches nothing.
  * Do not add a trailing slash: the production endpoint has none.
  */
-const SUPERSYNC_OPS_ROUTE = '**/api/sync/ops*';
+const SUPERSYNC_OPS_ROUTE = /\/api\/(sync\/ops|field-sync)(\?|$)/;
+
+/**
+ * The build under test is the field sync trial: it has one request of its own, and keeps
+ * its data apart (docs/plans/2026-12-26-field-sync-trial.md).
+ */
+export const IS_FIELD_SYNC_BUILD = process.env.FIELD_SYNC_BUILD === 'true';
+
+/** Tests read the app's databases by name. In the trial build they have a suffix. */
+const readTrialDatabases = async (context: BrowserContext): Promise<void> => {
+  if (!IS_FIELD_SYNC_BUILD) return;
+  await context.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name: string, version?: number) {
+      const real = ['SUP_OPS', 'sup-sync'].includes(name) ? `${name}_FIELD_TRIAL` : name;
+      return version === undefined
+        ? open.call(this, real)
+        : open.call(this, real, version);
+    };
+  });
+};
 
 /** Matches `/api/sync/snapshot` uploads, query parameters included. */
 export const SUPERSYNC_SNAPSHOT_ROUTE = '**/api/sync/snapshot*';
@@ -421,6 +441,8 @@ export const createSimulatedClient = async (
     viewport: { width: 1920, height: 1080 },
     serviceWorkers: options.serviceWorkers,
   });
+
+  await readTrialDatabases(context);
 
   // Install the devError/beforeunload fallback on EVERY page this context ever
   // creates, not just the first one: several import specs close the page and

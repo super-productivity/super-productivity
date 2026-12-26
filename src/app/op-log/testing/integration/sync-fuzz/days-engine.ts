@@ -51,9 +51,9 @@ import {
 } from '../../../backup/state-snapshot.service';
 import { SyncProviderId } from '../../../sync-providers/provider.const';
 import { CellCore } from './cells-bridge';
-import { DEFECT } from './cells-defect';
-import type { RemoteRow, Row, Transport } from './cells-kernel';
-import { RecordServer } from './cells-transports';
+import { DEFECT } from '../../../../field-sync/core/defect';
+import type { RemoteRow, Row } from '../../../../field-sync/core/kernel';
+import { RecordServer, Transport } from './cells-transports';
 import {
   Act,
   DayScript,
@@ -1057,7 +1057,6 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
     const isNewRules = engine.endsWith('+rules');
     CellCore.isCheckingJumps = false;
     RecordServer.pageSize = 500;
-    RecordServer.isTellingHead = true;
     const harness = await SyncFuzzHarness.create(
       engine.startsWith('today webdav') || engine === 'today dropbox'
         ? {
@@ -1209,28 +1208,12 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
       };
       device.remote = {
         isOneRowPerId: inner.isOneRowPerId,
-        pull: (from) => {
-          const result = inner.pull(from);
-          if (isCounting && !(why === 'change' && !result.page.length)) {
-            cost.requests++;
-            size(wire(result.page), (n) => (cost.down += n));
-            size(
-              wire(result.page.map(changedOnly)),
-              (n) => (cost.downChangedOnly = (cost.downChangedOnly ?? 0) + n),
-            );
-            size(
-              wire(result.page.flatMap(timeApart)),
-              (n) => (cost.downTimeApart = (cost.downTimeApart ?? 0) + n),
-            );
-          }
-          for (const r of result.page) sent.set(r.id, r.row);
-          return result;
-        },
-        push: (rows, life) => {
+        ask: (question) => {
+          const { rows } = question;
           const before = new Map(
             rows.map((r) => [r.id, cells!.server.rows.get(r.id)?.blob.length ?? 0]),
           );
-          const result = inner.push(rows, life);
+          const answer = inner.ask(question);
           if (isCounting) {
             cost.requests++;
             cost.items += rows.length;
@@ -1243,19 +1226,27 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
               wire(rows.flatMap(timeApart)),
               (n) => (cost.upTimeApart = (cost.upTimeApart ?? 0) + n),
             );
-            if (result === 'stale') cost.stale = (cost.stale ?? 0) + 1;
-            else {
-              for (const r of rows) {
-                const old = before.get(r.id)!;
-                const grown = cells!.server.rows.get(r.id)!.blob.length - old;
-                if (!old) cost.storedRows++;
-                // Base64 of the ciphertext, and an id, a version and an owner for a new row.
-                cost.storedBytes += Math.ceil((grown * 4) / 3) + (old ? 0 : 60 + 59);
-              }
+            size(wire(answer.page), (n) => (cost.down += n));
+            size(
+              wire(answer.page.map(changedOnly)),
+              (n) => (cost.downChangedOnly = (cost.downChangedOnly ?? 0) + n),
+            );
+            size(
+              wire(answer.page.flatMap(timeApart)),
+              (n) => (cost.downTimeApart = (cost.downTimeApart ?? 0) + n),
+            );
+            if (rows.length && !answer.versions) cost.stale = (cost.stale ?? 0) + 1;
+            for (const r of answer.versions ? rows : []) {
+              const old = before.get(r.id)!;
+              const grown = cells!.server.rows.get(r.id)!.blob.length - old;
+              if (!old) cost.storedRows++;
+              // Base64 of the ciphertext, and an id, a version and an owner for a new row.
+              cost.storedBytes += Math.ceil((grown * 4) / 3) + (old ? 0 : 60 + 59);
             }
           }
-          if (result !== 'stale') for (const r of rows) sent.set(r.id, r.row);
-          return result;
+          for (const r of answer.page) sent.set(r.id, r.row);
+          if (answer.versions) for (const r of rows) sent.set(r.id, r.row);
+          return answer;
         },
       };
     };
@@ -1277,7 +1268,7 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
         isRestore,
         writes,
         (await player.state()).appState.todayStr,
-        isAutomatic && isNewRules ? dayStart + player.day * DAY_MS : undefined,
+        isAutomatic && isNewRules,
       );
     };
     const first = devices.get('A')!;

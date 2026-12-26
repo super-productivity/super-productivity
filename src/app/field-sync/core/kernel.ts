@@ -1,6 +1,7 @@
-import { DEFECT } from './cells-defect';
+import { DEFECT } from './defect';
+
 /**
- * Prototype sync kernel: state-based, no dependencies, no knowledge of the app.
+ * The sync kernel: state-based, no dependencies, no knowledge of the app.
  *
  * Data is rows of cells. A cell is [stamp, value]. The ONLY merge rule is: per
  * cell, the larger stamp wins. Everything else is naming:
@@ -33,6 +34,16 @@ export class Clock {
     this.device = device;
     this._now = now;
   }
+  /** The newest stamp seen or given, to go on from after a restart. */
+  get position(): [ms: number, count: number] {
+    return [this._ms, this._count];
+  }
+  set position([ms, count]: [ms: number, count: number]) {
+    if (ms > this._ms || (ms === this._ms && count > this._count)) {
+      this._ms = ms;
+      this._count = count;
+    }
+  }
   next(): Stamp {
     const now = this._now();
     if (now > this._ms) {
@@ -54,19 +65,10 @@ export class Clock {
     const n = automatic ? parseInt(automatic.slice(0, 3), 36) + 1 : 1;
     return `${person}!${b36(n, 3)}${this.device}`;
   }
-  /** An earlier try, kept to show what it breaks: the first stamp of the day. */
-  automatic(dayStart: number): Stamp {
-    return b36(dayStart, MS_WIDTH) + b36(0, COUNT_WIDTH) + this.device;
-  }
   seen(stamp: Stamp): void {
     const ms = parseInt(stamp.slice(0, MS_WIDTH), 36);
     const count = parseInt(stamp.slice(MS_WIDTH, MS_WIDTH + COUNT_WIDTH), 36);
-    if (ms > this._ms) {
-      this._ms = ms;
-      this._count = count;
-    } else if (ms === this._ms && count > this._count) {
-      this._count = count;
-    }
+    this.position = [ms, count];
   }
 }
 
@@ -223,20 +225,42 @@ export const repositions = (
 
 // ------------------------------------------------------------- the local store
 
-/** One device's durable store: every method is one local transaction. */
+export interface RemoteRow {
+  id: string;
+  version: number;
+  row: Row;
+}
+
+/**
+ * What one device knows. Every method is one local transaction: what it touched is in
+ * `unsaved` until the host has written it to disk.
+ */
 export class LocalStore {
   readonly rows = new Map<string, Row>();
   /** Rows with a cell the remote may not have. There is no outbox beside this. */
   readonly dirty = new Set<string>();
   /** The version the remote had when this device last saw the row. */
   readonly base = new Map<string, number>();
+  readonly unsaved = new Set<string>();
   cursor: unknown;
-  /** Which remote `base` and `cursor` are about, see Transport. */
+  /** Which remote `base` and `cursor` are about, see Answer. */
   life?: string;
   readonly clock: Clock;
 
   constructor(clock: Clock) {
     this.clock = clock;
+  }
+
+  private _set(id: string, row: Row): void {
+    this.rows.set(id, row);
+    this.unsaved.add(id);
+  }
+
+  private _mark(id: string, isDirty: boolean): void {
+    if (this.dirty.has(id) === isDirty) return;
+    if (isDirty) this.dirty.add(id);
+    else this.dirty.delete(id);
+    this.unsaved.add(id);
   }
 
   write(id: string, cells: Record<string, unknown>, stamp = this.clock.next()): void {
@@ -245,8 +269,8 @@ export class LocalStore {
     for (const name in cells) {
       row[name] = cells[name] === undefined ? [stamp] : [stamp, cells[name]];
     }
-    this.rows.set(id, row);
-    this.dirty.add(id);
+    this._set(id, row);
+    this._mark(id, true);
   }
 
   /** Like `write`, but never over something newer. */
@@ -254,8 +278,8 @@ export class LocalStore {
     const mine = this.rows.get(id);
     const merged = mergeRow(mine, row);
     if (merged === mine) return 0;
-    this.rows.set(id, merged);
-    this.dirty.add(id);
+    this._set(id, merged);
+    this._mark(id, true);
     return Object.keys(row).filter((name) => merged[name] === row[name]).length;
   }
 
@@ -268,7 +292,10 @@ export class LocalStore {
     this.life = life;
     this.cursor = undefined;
     this.base.clear();
-    for (const id of this.rows.keys()) this.dirty.add(id);
+    for (const id of this.rows.keys()) {
+      this.dirty.add(id);
+      this.unsaved.add(id);
+    }
   }
 
   /**
@@ -276,31 +303,32 @@ export class LocalStore {
    * keeps one row per id, a remote row that lacks something of ours needs ours,
    * even if we sent it before: a server restored from a backup heals this way.
    */
-  merge(page: RemoteRow[], cursor: unknown, isOneRowPerId: boolean): string[] {
+  merge(page: RemoteRow[], cursor: unknown, isOneRowPerId = true): string[] {
     const changed: string[] = [];
     for (const { id, version, row } of page) {
       for (const name in row) this.clock.seen(row[name][0]);
       const mine = this.rows.get(id);
       const merged = mergeRow(mine, row);
       if (merged !== mine) {
-        this.rows.set(id, merged);
+        this._set(id, merged);
         changed.push(id);
       }
       this.base.set(id, version);
-      if (!isAhead(merged, row)) this.dirty.delete(id);
-      else if (isOneRowPerId) this.dirty.add(id);
+      this.unsaved.add(id);
+      if (!isAhead(merged, row)) this._mark(id, false);
+      else if (isOneRowPerId) this._mark(id, true);
     }
     this.cursor = cursor;
     return changed;
   }
 
   /** A landed push: a row edited again meanwhile stays dirty. */
-  pushed(sent: RemoteRow[], versions: number[], cursor?: unknown): void {
+  pushed(sent: RemoteRow[], versions: number[]): void {
     sent.forEach(({ id, row }, i) => {
       this.base.set(id, versions[i]);
-      if (this.rows.get(id) === row) this.dirty.delete(id);
+      this.unsaved.add(id);
+      if (this.rows.get(id) === row) this._mark(id, false);
     });
-    if (cursor !== undefined) this.cursor = cursor;
   }
 
   save(): string {
@@ -328,75 +356,88 @@ export class LocalStore {
   }
 }
 
-// ------------------------------------------------------- transports: two calls
+// ----------------------------------------------------------- one request, one answer
 
-export interface RemoteRow {
-  id: string;
-  version: number;
-  row: Row;
+/** "This is what I changed, what is new?" */
+export interface Question {
+  /** Absent on a device that has never met this remote: it gets everything first. */
+  life?: string;
+  cursor: unknown;
+  rows: RemoteRow[];
 }
 
-export interface Transport {
+export interface Answer {
+  /** Names what the cursor and the versions are about. */
+  life: string;
+  /** The remote does not know the cursor (a restored backup), so this is the beginning. */
+  isFromStart: boolean;
+  /** All rows landed with these versions, or null: somebody else wrote one of them. */
+  versions: number[] | null;
+  /** What changed since the cursor, without the rows just sent. */
+  page: RemoteRow[];
+  cursor: unknown;
+  more: boolean;
+}
+
+export interface SyncOptions {
+  isPullOnly?: boolean;
   /** One row per id that writers replace (a server), or a file per writer. */
-  isOneRowPerId: boolean;
-  /**
-   * Rows changed since `cursor`, a page at a time. `life` names what the cursor
-   * and the versions are about; it changes when a server is restored. A cursor
-   * from another life means nothing here: the pull starts from the beginning.
-   */
-  pull(from: { cursor: unknown; life?: string }): {
-    page: RemoteRow[];
-    cursor: unknown;
-    more: boolean;
-    life: string;
-  };
-  /** All or nothing. 'stale' means: pull first, somebody else wrote one of these. */
-  push(
-    rows: RemoteRow[],
-    life: string,
-  ): { versions: number[]; cursor?: unknown } | 'stale';
+  isOneRowPerId?: boolean;
+  /** How many rows one question may carry. */
+  maxRows?: number;
+  /** The remote is about to be emptied, so there is nothing to wait for. */
+  isReplacing?: boolean;
 }
 
-/** Pull, merge, push what is still ahead; again if somebody was faster. */
-export const sync = (
+/**
+ * Pull, merge, push what is still ahead; again if somebody was faster. Whoever runs it
+ * asks each question and hands in the answer, in its own time: the app over the network,
+ * the simulation at once. It returns the ids of the rows that changed.
+ */
+export function* syncSteps(
   store: LocalStore,
-  remote: Transport,
-  step: (name: string) => void = () => undefined,
-  isPullOnly = false,
-): Set<string> => {
+  {
+    isPullOnly = false,
+    isOneRowPerId = true,
+    maxRows = Infinity,
+    isReplacing = false,
+  }: SyncOptions = {},
+): Generator<Question, Set<string>, Answer> {
   const changed = new Set<string>();
-  for (let isRetry = false; ; isRetry = true) {
-    let isNews = false;
-    for (let more = true; more; ) {
-      const result = remote.pull({ cursor: store.cursor, life: store.life });
-      step('pulled');
-      if (result.life !== store.life) {
-        store.join(result.life);
-        step('joined');
+  let isPulling = store.life === undefined && !isReplacing;
+  let isRetry = false;
+  let isNews = false;
+  for (;;) {
+    const rows: RemoteRow[] = [];
+    if (!isPulling && !isPullOnly)
+      for (const id of store.dirty) {
+        if (rows.length >= maxRows) break;
+        rows.push({
+          id,
+          version: store.base.get(id) ?? 0,
+          row: store.rows.get(id)!,
+        });
       }
-      for (const id of store.merge(result.page, result.cursor, remote.isOneRowPerId))
-        changed.add(id);
-      step('merged');
-      isNews ||= result.page.length > 0;
-      more = result.more;
+    const answer: Answer = yield { life: store.life, cursor: store.cursor, rows };
+    if (answer.isFromStart || answer.life !== store.life) store.join(answer.life);
+    for (const id of store.merge(answer.page, answer.cursor, isOneRowPerId))
+      changed.add(id);
+    isNews ||= answer.page.length > 0;
+    if (rows.length && answer.versions) {
+      store.pushed(rows, answer.versions);
+      isRetry = false;
+    } else if (rows.length) {
+      // Told twice that somebody was faster, and there was nothing to pull: this device's
+      // notes about the remote are wrong. Comparing everything again is always safe.
+      if (isRetry && !isNews) {
+        store.join(answer.life);
+        isPulling = true;
+        continue;
+      }
+      isRetry = true;
+      isNews = false;
     }
-    if (isPullOnly) return changed;
-    const rows = [...store.dirty].map((id) => ({
-      id,
-      version: store.base.get(id) ?? 0,
-      row: store.rows.get(id)!,
-    }));
-    if (!rows.length) return changed;
-    step('push');
-    const result = remote.push(rows, store.life!);
-    step('landed');
-    if (result === 'stale') {
-      // Told twice to pull, and there was nothing to pull: this device's notes
-      // about the remote are wrong. Comparing everything again is always safe.
-      if (isRetry && !isNews) store.join(store.life!);
-      continue;
-    }
-    store.pushed(rows, result.versions, result.cursor);
-    return changed;
+    isPulling = answer.more;
+    if (!isPulling && (isPullOnly || !store.dirty.size)) return changed;
   }
-};
+}

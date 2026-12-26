@@ -18,7 +18,7 @@
  *          new server | new file | new folder, each also with "+rules"
  *          A planted fault proves that the check can fail: new server+rules!wholeRow,
  *          !totalTime, !noOrder, and today server!dropOp. Earlier rules, to see what they break:
- *          !dayStamp, !dayChange (stamps of the day's start), !rawArchive, !ownFlag, !ownEstimate.
+ *          !rawArchive, !ownFlag, !ownEstimate.
  * Days:    light, work, heavy, travel, and week: seven days in one go, with a phone that has
  *          no network for two to four of them. usual: the same without those days. restore: a light day on which
  *          the morning's backup is imported again. Three more are light days with something that happened

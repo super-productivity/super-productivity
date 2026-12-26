@@ -1,0 +1,64 @@
+import { Action } from '@ngrx/store';
+import { isAutomaticDayPlanAction } from '../features/calendar-integration/time-block/automatic-day-plan-actions';
+import {
+  archiveProject,
+  completeProject,
+} from '../features/project/store/project.actions';
+import { setSimpleCounterCounterForDate } from '../features/simple-counter/store/simple-counter.actions';
+import { removeTimeSpent } from '../features/tasks/store/task.actions';
+import { Meaning, NamedWrite } from './core/capture';
+
+/**
+ * What two app states cannot show about a change: which fields the command means, also if
+ * it wrote the value that was already there, whether a number was counted or typed in, and
+ * whether a person did it at all.
+ */
+export const meaningOf = (action: Action): Meaning => ({
+  isAutomatic: isAutomaticDayPlanAction(action),
+  writes: namedWrites(action),
+});
+
+const UPDATES = [
+  ['task', 'task'],
+  ['project', 'project'],
+  ['tag', 'tag'],
+  ['note', 'note'],
+  ['simpleCounter', 'habit'],
+  ['taskRepeatCfg', 'repeat'],
+  ['section', 'section'],
+  ['issueProvider', 'provider'],
+] as const;
+
+const namedWrites = (action: Action): NamedWrite[] => {
+  const a = action as unknown as Record<string, unknown>;
+  const { type } = action;
+  const id = (a['taskId'] ?? a['id'] ?? (a['task'] as { id: string })?.id) as string;
+  // Becoming a subtask or a main task also drops the plan or copies tags.
+  if (/convertTo(Sub|Main)Task/i.test(type))
+    return [{ entity: `task:${id}`, field: 'parentId', isOnly: true }];
+  if (type === removeTimeSpent.type)
+    return [{ entity: `task:${id}`, field: 'timeSpentOnDay', number: 'add' }];
+  if (type === setSimpleCounterCounterForDate.type)
+    return [{ entity: `habit:${id}`, field: 'countOnDay', number: 'set' }];
+  if (type === archiveProject.type)
+    return [{ entity: `project:${id}`, field: 'isArchived' }];
+  if (type === completeProject.type)
+    return ['isArchived', 'isDone'].map((field) => ({ entity: `project:${id}`, field }));
+  for (const [key, row] of UPDATES) {
+    const update = a[key] as { id: string; changes?: object } | undefined;
+    if (update?.changes)
+      return Object.keys(update.changes).map((field) => ({
+        entity: `${row}:${update.id}`,
+        field,
+        ...(field === 'timeSpentOnDay' || field === 'countOnDay'
+          ? { number: 'set' as const }
+          : {}),
+      }));
+  }
+  const due = (task: string): NamedWrite[] => [
+    { entity: `task:${task}`, field: 'dueDay' },
+  ];
+  if (/planTasksForToday/i.test(type)) return (a['taskIds'] as string[]).flatMap(due);
+  if (/Schedule|Plan Task/i.test(type) && id) return due(id);
+  return [];
+};

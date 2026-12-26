@@ -349,6 +349,23 @@ export class SuperSyncProvider
     return validated;
   }
 
+  /**
+   * The one request of the field sync trial (docs/plans/2026-12-26-field-sync-trial.md).
+   * No released app calls it, and a server without the trial answers 404.
+   */
+  async exchangeFieldRows(body: object): Promise<unknown> {
+    const cfg = await this._cfgOrError();
+    const path = '/api/field-sync';
+    const jsonPayload = JSON.stringify(body);
+    if (this.isNativePlatform) {
+      return this._fetchApiCompressedNative<unknown>(cfg, path, jsonPayload);
+    }
+    const compressed = await compressWithGzip(jsonPayload, {
+      logger: this._deps.logger,
+    });
+    return this._fetchApiCompressed<unknown>(cfg, path, compressed);
+  }
+
   supportsCausalRepairSnapshots(): boolean {
     return this._causalRepairSnapshotsSupported;
   }

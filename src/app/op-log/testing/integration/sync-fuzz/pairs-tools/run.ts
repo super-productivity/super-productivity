@@ -12,7 +12,7 @@
  * `--mix 1-40`: forty rows of random actions over several days instead of pairs.
  * `--only "mix:1586 mix:2375"`: exactly these rows.
  * `--solo`: every action alone. `@first` after an engine: only that device sends first.
- * `!oneDue` and the like after an engine: a rule is switched off, see cells-defect.ts.
+ * `!oneDue` and the like after an engine: a rule is switched off, see field-sync/core/defect.ts.
  * PAIRS_WATCH_LOG: the log of a test server that keeps running, saves the start each time.
  */
 import { spawnSync } from 'node:child_process';

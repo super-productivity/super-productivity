@@ -1,3 +1,4 @@
+import { DB_SUFFIX } from '../../field-sync/is-field-sync.const';
 import { DBSchema, IDBPDatabase, openDB } from 'idb';
 import type {
   CredentialChangeHandler,
@@ -11,7 +12,7 @@ import { SyncLog } from '../../core/log';
  * New database configuration for sync credentials.
  * Replaces the legacy 'pf' database for OAuth tokens and provider configs.
  */
-const DB_NAME = 'sup-sync';
+const DB_NAME = `sup-sync${DB_SUFFIX}`;
 export const SYNC_CREDENTIALS_STORE = 'credentials';
 const DB_VERSION = 1;
 

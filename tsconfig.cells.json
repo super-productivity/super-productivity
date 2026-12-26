@@ -9,7 +9,7 @@
   "files": [
     "src/polyfills.ts",
     "src/test.ts",
-    "src/app/op-log/testing/integration/sync-fuzz/cells-schema.ts",
+    "src/app/field-sync/core/field-rules.ts",
     "src/app/op-log/testing/integration/sync-fuzz/cells-bridge.ts",
     "src/app/op-log/testing/integration/sync-fuzz/days-engine.ts",
     "src/app/op-log/testing/integration/sync-fuzz/days-run.benchmark.ts",

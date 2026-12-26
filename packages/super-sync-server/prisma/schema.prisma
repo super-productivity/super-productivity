@@ -45,6 +45,9 @@ model User {
   connectRequests             ConnectRequest[]
   invites                     Invite[]
   installOwner                InstallOwner?
+  fieldAccount                FieldAccount?
+  fieldRows                   FieldRow[]
+  fieldMarks                  FieldMark[]
 
   @@index([verificationToken])
   @@index([resetPasswordToken])
@@ -306,4 +309,47 @@ model InstallOwner {
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("install_owner")
+}
+
+// Field sync trial (docs/plans/2026-12-26-field-sync-trial.md); empty unless
+// FIELD_SYNC_ENABLED. The server sees an id, a version and a size, never a content.
+
+/// `head` is the newest version of the account. `life` changes when all rows are
+/// replaced, so that nobody mixes rows from before and after.
+model FieldAccount {
+  userId Int    @id @map("user_id")
+  head   BigInt @default(0)
+  life   String
+  bytes  BigInt @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("field_accounts")
+}
+
+/// One row per entry of the app, with the version it was last written with.
+model FieldRow {
+  userId  Int    @map("user_id")
+  id      String
+  version BigInt
+  blob    Bytes
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, id])
+  @@index([userId, version])
+  @@map("field_rows")
+}
+
+/// A random mark per write. A device names the last one it saw; a server restored
+/// from a backup does not know it, and so notices by itself.
+model FieldMark {
+  userId  Int    @map("user_id")
+  version BigInt
+  mark    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, version])
+  @@map("field_marks")
 }

@@ -1,4 +1,4 @@
-import { DEFECT } from './cells-defect';
+import { DEFECT } from '../../../../field-sync/core/defect';
 import { compare, DayResult, EngineName, runDay, Seen } from './days-engine';
 import { DAYS, RUN } from './days-jobs';
 import { makeDay } from './days-script';

@@ -1,4 +1,39 @@
-import type { RemoteRow, Row, Transport } from './cells-kernel';
+import type {
+  Answer,
+  Question,
+  RemoteRow,
+  Row,
+} from '../../../../field-sync/core/kernel';
+
+/** The other side as the simulation sees it: it answers at once. */
+export interface Transport {
+  isOneRowPerId: boolean;
+  ask(question: Question): Answer;
+}
+
+/** The file formats read and write apart. */
+interface FileTransport {
+  isOneRowPerId: boolean;
+  pull(from: { cursor: unknown; life?: string }): {
+    page: RemoteRow[];
+    cursor: unknown;
+    more: boolean;
+    life: string;
+  };
+  push(rows: RemoteRow[]): { versions: number[]; cursor?: unknown };
+}
+const asking = ({ isOneRowPerId, pull, push }: FileTransport): Transport => ({
+  isOneRowPerId,
+  ask: ({ cursor, life, rows }) => {
+    const pulled = pull({ cursor, life });
+    const isFromStart = pulled.life !== life;
+    // Rows were chosen before the news came in; with news they go out with the next question.
+    if (!rows.length || pulled.more || pulled.page.length || isFromStart)
+      return { ...pulled, isFromStart, versions: null };
+    const { versions, cursor: after } = push(rows);
+    return { ...pulled, isFromStart, versions, cursor: after ?? pulled.cursor };
+  },
+});
 
 /** What crosses the wire: text the server cannot read (here: just opaque text). */
 const seal = (row: Row): string => JSON.stringify(row);
@@ -29,48 +64,44 @@ export class RecordServer {
 
   /** The day benchmark counts requests, so it uses a realistic page. */
   static pageSize = 5;
-  /** Tells a device that is up to date how far its own push has moved the account. */
-  static isTellingHead = false;
 
+  /** As in `field-sync.store.ts` on the server. */
   client(pageSize = RecordServer.pageSize): Transport {
-    let known: number | undefined;
     return {
       isOneRowPerId: true,
-      pull: ({ cursor, life }) => {
-        const isOurs = life === `server-${this.life}`;
-        const since = isOurs ? ((cursor as number | undefined) ?? 0) : 0;
+      ask: ({ cursor, life, rows }) => {
+        const before = this.head;
+        const isKnown = life === `server-${this.life}`;
+        const since = isKnown ? ((cursor as number | undefined) ?? 0) : 0;
         const newer = [...this.rows]
           .filter(([, r]) => r.version > since)
           .sort((a, b) => a[1].version - b[1].version);
         const page = newer.slice(0, pageSize);
-        known = page.length ? page[page.length - 1][1].version : since;
-        return {
-          page: page.map(([id, r]) => ({ id, version: r.version, row: open(r.blob) })),
-          cursor: page.length ? page[page.length - 1][1].version : since,
-          more: newer.length > page.length,
-          life: `server-${this.life}`,
-        };
-      },
-      push: (rows, life) => {
-        this.stats.pushes++;
-        const isStale =
-          life !== `server-${this.life}` ||
-          rows.some((r) => (this.rows.get(r.id)?.version ?? 0) !== r.version);
-        if (isStale && !this.skipsVersionCheck) {
-          this.stats.stale++;
-          return 'stale';
+        let versions: number[] | null = null;
+        if (rows.length) {
+          this.stats.pushes++;
+          const isStale =
+            !isKnown ||
+            rows.some((r) => (this.rows.get(r.id)?.version ?? 0) !== r.version);
+          if (isStale && !this.skipsVersionCheck) this.stats.stale++;
+          else
+            versions = rows.map(({ id, row }) => {
+              const blob = seal(row);
+              this.stats.blobsWritten++;
+              this.stats.bytesWritten += blob.length;
+              this.rows.set(id, { version: ++this.head, blob });
+              return this.head;
+            });
         }
-        const isUpToDate = RecordServer.isTellingHead && known === this.head;
-        const versions = rows.map(({ id, row }) => {
-          const blob = seal(row);
-          this.stats.blobsWritten++;
-          this.stats.bytesWritten += blob.length;
-          this.rows.set(id, { version: ++this.head, blob });
-          return this.head;
-        });
-        if (!isUpToDate) return { versions };
-        known = this.head;
-        return { versions, cursor: this.head };
+        const more = newer.length > page.length;
+        return {
+          life: `server-${this.life}`,
+          isFromStart: !isKnown,
+          versions,
+          page: page.map(([id, r]) => ({ id, version: r.version, row: open(r.blob) })),
+          cursor: more ? page[page.length - 1][1].version : versions ? this.head : before,
+          more,
+        };
       },
     };
   }
@@ -103,7 +134,7 @@ export class Folder {
       this.onUpload(text);
       this.files.set(`${device}.${String(n).padStart(8, '0')}`, text);
     };
-    return {
+    return asking({
       isOneRowPerId: false,
       pull: ({ cursor, life }) => {
         const read = new Set(
@@ -136,7 +167,7 @@ export class Folder {
         }
         return { versions: rows.map(() => 0) };
       },
-    };
+    });
   }
 }
 
@@ -160,7 +191,7 @@ export class OneFile {
   };
 
   client(allRows: () => ReadonlyMap<string, Row>): Transport {
-    return {
+    return asking({
       isOneRowPerId: true,
       pull: ({ cursor, life }) => {
         this.stats.revChecks++;
@@ -186,6 +217,6 @@ export class OneFile {
         this.onUpload(this.content);
         return { versions: rows.map(() => 0), cursor: this.rev };
       },
-    };
+    });
   }
 }

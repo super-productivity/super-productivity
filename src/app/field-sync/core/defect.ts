@@ -1,4 +1,4 @@
-/** Deliberate defects, to prove that the oracles can fail on the prototype. */
+/** Faults that a test plants, to prove that it can fail. Never set in the app. */
 export const DEFECT: {
   is?:
     | 'wholeRow'
@@ -6,8 +6,6 @@ export const DEFECT: {
     | 'noVersionCheck'
     | 'noOrder'
     // Earlier versions of a rule, to show what they break:
-    | 'dayStamp'
-    | 'dayChange'
     | 'rawArchive'
     | 'ownFlag'
     | 'ownEstimate'
@@ -30,5 +28,3 @@ export const DEFECT: {
     | 'viewCounts'
     | 'folderLoop';
 } = {};
-/** On: a command names the cells it writes. Off: only what differs between two states is a write. */
-export const NAMED_WRITES = { on: true };

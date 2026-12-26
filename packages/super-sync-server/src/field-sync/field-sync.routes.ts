@@ -1,0 +1,133 @@
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { authenticate, getAuthUser } from '../middleware';
+import { Logger } from '../logger';
+import {
+  isSingleTokenGzipEncoding,
+  parseCompressedJsonBody,
+} from '../sync/compressed-body-parser';
+import {
+  createRawBodyLimitPreParsingHook,
+  createValidationErrorResponse,
+  errorMessage,
+  MAX_COMPRESSED_SIZE_OPS,
+  MAX_DECOMPRESSED_SIZE_OPS,
+  MAX_RAW_BODY_SIZE_OPS,
+  sendCompressedBodyParseFailure,
+} from '../sync/sync.routes.payload';
+import { getWsConnectionService } from '../sync/services/websocket-connection.service';
+import { SYNC_ERROR_CODES } from '../sync/sync.types';
+import { exchangeFieldRows, FieldQuotaError } from './field-sync.store';
+
+export const FIELD_MAX_ROWS = 1000;
+
+const RequestSchema = z.object({
+  clientId: z.string().min(1).max(255),
+  life: z.string().max(64).optional(),
+  since: z.number().int().min(0),
+  mark: z
+    .string()
+    .regex(/^\d{1,15}:[\w-]{1,64}$/)
+    .optional(),
+  rows: z
+    .array(
+      z.tuple([
+        z.string().min(1).max(400),
+        z.number().int().min(0),
+        // Ciphertext only: salt, IV and tag alone are 44 bytes, so plain text of a
+        // client without a key does not pass by accident.
+        z
+          .string()
+          .min(60)
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+      ]),
+    )
+    .max(FIELD_MAX_ROWS),
+  isReplaceAll: z.boolean().optional(),
+});
+
+/** One request: "this is what I changed, what is new?" */
+export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> => {
+  fastify.addContentTypeParser(
+    'application/json',
+    { parseAs: 'buffer' },
+    (req, body: Buffer, done) => {
+      if (isSingleTokenGzipEncoding(req.headers['content-encoding'])) {
+        done(null, body);
+        return;
+      }
+      try {
+        done(null, JSON.parse(body.toString('utf-8')));
+      } catch (err) {
+        done(Object.assign(err as Error, { statusCode: 400 }), undefined);
+      }
+    },
+  );
+  fastify.addHook('preHandler', authenticate);
+
+  fastify.post(
+    '/',
+    {
+      bodyLimit: MAX_RAW_BODY_SIZE_OPS,
+      preParsing: createRawBodyLimitPreParsingHook(
+        MAX_COMPRESSED_SIZE_OPS,
+        MAX_RAW_BODY_SIZE_OPS,
+      ),
+      config: { rateLimit: { max: 200, timeWindow: '1 minute' } },
+    },
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      const { userId } = getAuthUser(req);
+      let { body } = req;
+      if (isSingleTokenGzipEncoding(req.headers['content-encoding'])) {
+        const limits = {
+          maxCompressedSize: MAX_COMPRESSED_SIZE_OPS,
+          maxDecompressedSize: MAX_DECOMPRESSED_SIZE_OPS,
+        };
+        const parsed = await parseCompressedJsonBody(
+          body,
+          req.headers['content-transfer-encoding'] as string | undefined,
+          limits,
+        );
+        if (!parsed.ok)
+          return sendCompressedBodyParseFailure(reply, userId, parsed, {
+            payloadLabel: 'upload',
+            decompressFailureLabel: 'ops upload',
+            ...limits,
+          });
+        ({ body } = parsed);
+      }
+      const request = RequestSchema.safeParse(body);
+      if (!request.success)
+        return reply
+          .status(400)
+          .send(createValidationErrorResponse(request.error.issues));
+      const { clientId, ...exchange } = request.data;
+      if (new Set(exchange.rows.map(([id]) => id)).size !== exchange.rows.length)
+        return reply.status(400).send({ error: 'The same row twice' });
+      try {
+        const answer = await exchangeFieldRows(userId, exchange);
+        if (answer.landed)
+          getWsConnectionService().notifyNewOps(
+            userId,
+            clientId,
+            answer.landed.reduce((max, v) => Math.max(max, v), answer.cursor),
+          );
+        Logger.info(
+          `[user:${userId}] Field sync: ${exchange.rows.length} sent, ` +
+            `${answer.landed ? 'landed' : 'none landed'}, ${answer.news.length} news`,
+        );
+        return reply.send(answer);
+      } catch (err) {
+        if (err instanceof FieldQuotaError)
+          return reply.status(413).send({
+            error: err.message,
+            errorCode: SYNC_ERROR_CODES.STORAGE_QUOTA_EXCEEDED,
+            storageUsedBytes: err.used,
+            storageQuotaBytes: err.quota,
+          });
+        Logger.error(`Field sync error: ${errorMessage(err)}`);
+        return reply.status(500).send({ error: 'Internal server error' });
+      }
+    },
+  );
+};

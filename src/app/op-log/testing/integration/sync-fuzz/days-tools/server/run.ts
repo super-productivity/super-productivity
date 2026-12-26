@@ -9,8 +9,8 @@ import http from 'node:http';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { Clock, LocalStore } from '../../cells-kernel';
-import type { Row } from '../../cells-kernel';
+import { Clock, LocalStore } from '../../../../../../field-sync/core/kernel';
+import type { Row } from '../../../../../../field-sync/core/kernel';
 
 const [, , mode, accountsArg, secondsArg] = process.argv;
 const ACCOUNTS = Number(accountsArg),

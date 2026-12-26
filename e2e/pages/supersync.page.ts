@@ -2314,7 +2314,8 @@ export class SuperSyncPage extends BasePage {
   private async _triggerSuperSyncCycle(timeout: number): Promise<void> {
     const failedAttempts: string[] = [];
     const requestsStartedAfterArm = new WeakSet<Request>();
-    const isOpsUrl = (url: string): boolean => url.includes('/api/sync/ops');
+    const isOpsUrl = (url: string): boolean =>
+      /\/api\/(sync\/ops|field-sync)(\?|$)/.test(url);
     const isOpsRequest = (request: Request): boolean =>
       request.method() !== 'OPTIONS' && isOpsUrl(request.url());
     const isArmedOpsRequest = (request: Request): boolean =>

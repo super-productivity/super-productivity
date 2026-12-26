@@ -6,8 +6,8 @@
  *   rows    one record per entry; the state is built from the rows at every start
  *   both    the saved state for the start, the rows only when an edit or a sync needs them
  */
-import { Clock, LocalStore, Row } from '../../cells-kernel';
-import { project } from '../../cells-bridge';
+import { Clock, LocalStore, Row } from '../../../../../../field-sync/core/kernel';
+import { project } from '../../../../../../field-sync/core/project';
 
 export const rng = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;

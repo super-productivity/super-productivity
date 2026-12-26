@@ -1,0 +1,25 @@
+import { Provider } from '@angular/core';
+import { MetaReducer } from '@ngrx/store';
+import { EncryptionPasswordChangeService } from '../imex/sync/encryption-password-change.service';
+import { SnapshotUploadService } from '../imex/sync/snapshot-upload.service';
+import { OperationLogHydratorService } from '../op-log/persistence/operation-log-hydrator.service';
+import { OperationLogSyncService } from '../op-log/sync/operation-log-sync.service';
+import { FieldSyncHydratorService } from './field-sync-hydrator.service';
+import { FieldSyncOpLogSyncService } from './field-sync-op-log-sync.service';
+import {
+  FieldSyncPasswordChangeService,
+  FieldSyncSnapshotUploadService,
+} from './field-sync-password.services';
+import { fieldSyncMetaReducer } from './field-sync-state';
+
+/** Replaces `field-sync.providers.ts` in the trial build. */
+export const FIELD_SYNC_PROVIDERS: Provider[] = [
+  { provide: OperationLogHydratorService, useExisting: FieldSyncHydratorService },
+  { provide: OperationLogSyncService, useExisting: FieldSyncOpLogSyncService },
+  { provide: SnapshotUploadService, useExisting: FieldSyncSnapshotUploadService },
+  {
+    provide: EncryptionPasswordChangeService,
+    useExisting: FieldSyncPasswordChangeService,
+  },
+];
+export const FIELD_SYNC_META_REDUCERS: MetaReducer[] = [fieldSyncMetaReducer];

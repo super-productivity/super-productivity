@@ -62,6 +62,50 @@
             "externalDependencies": ["marked-katex-extension"]
           },
           "configurations": {
+            "fieldSync": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/field-sync/is-field-sync.const.ts",
+                  "with": "src/app/field-sync/is-field-sync.const.trial.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/field-sync.providers.ts",
+                  "with": "src/app/field-sync/field-sync.providers.trial.ts"
+                }
+              ]
+            },
+            "fieldSyncProd": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/is-field-sync.const.ts",
+                  "with": "src/app/field-sync/is-field-sync.const.trial.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/field-sync.providers.ts",
+                  "with": "src/app/field-sync/field-sync.providers.trial.ts"
+                }
+              ]
+            },
+            "fieldSyncStage": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.stage.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/is-field-sync.const.ts",
+                  "with": "src/app/field-sync/is-field-sync.const.trial.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/field-sync.providers.ts",
+                  "with": "src/app/field-sync/field-sync.providers.trial.ts"
+                }
+              ]
+            },
             "development": {
               "budgets": [
                 {

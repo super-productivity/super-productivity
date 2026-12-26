@@ -3,7 +3,7 @@ import { SyncFuzzHarness } from './sync-fuzz-harness';
 import { FUZZ_PROFILES } from './sync-fuzz-profiles';
 import { runFuzz } from './sync-fuzz-runner';
 import { keepKarmaAlive } from './sync-fuzz-shrink';
-import { DEFECT } from './cells-defect';
+import { DEFECT } from '../../../../field-sync/core/defect';
 
 // A check for the field sync trial: the prototype on seeds it never saw.
 const SHARDS = 4;
