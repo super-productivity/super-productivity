@@ -49,6 +49,9 @@ one device. The order of lists doesn't count here.
   That is the same for both and not counted.
 - With a planted fault (whole rows win instead of fields), all 6 of 6 days came out
   wrong. So the comparison does notice mistakes.
+- **The simulation** on the final code: 0 of 44 days damaged. Of a sample of 110 pairs
+  of actions made at the same time, 4 lose the later change, the same number as in the
+  prototype.
 
 ### Faults
 
@@ -77,8 +80,9 @@ one device. The order of lists doesn't count here.
 - **255 tests that mostly look inside today's engine:** 131 fail, as expected. I
   grouped them by cause and followed up what looked like a real fault. I did not
   study each one.
-- The 23,498 specs of the normal app that depend on changed files passed for the
-  first commit. The later commits run them again before they are pushed.
+- **The normal build** behaves as before: 23,514 specs that depend on changed files pass
+  (8,277 of them also in the Los Angeles time zone), 16 of today's end-to-end sync tests
+  that use the changed test helpers pass, and nothing of the new engine is in its files.
 
 ## Cost
 
