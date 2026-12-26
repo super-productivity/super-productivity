@@ -1,9 +1,11 @@
-import { ipcMain, clipboard } from 'electron';
+import { app, ipcMain, clipboard } from 'electron';
 import { promises as fsPromises } from 'fs';
 import * as fs from 'fs';
 import * as path from 'path';
 import { IPC } from './shared-with-frontend/ipc-events.const';
 import { createValidatedHandler } from './ipc-handler-wrapper';
+import { assertPathOutside } from './file-path-guard';
+import { isUncPath } from './shared-with-frontend/is-external-url-allowed';
 import {
   EXTENSION_MIME_TYPES,
   SUPPORTED_IMAGE_EXTENSIONS,
@@ -48,6 +50,33 @@ const findImageFile = (basePath: string, imageId: string): string | null => {
   }
 
   return null;
+};
+
+/**
+ * SECURITY: `filePath` is renderer-supplied (a plugin/XSS can call the IPC with
+ * any path), and the copy result is readable via CLIPBOARD_IMAGE_LOAD. Only a
+ * regular local image file outside userData may be copied:
+ * - UNC is refused before any fs call: touching `\\host\share` on Windows
+ *   opens an SMB connection that leaks the user's NTLM hash.
+ * - userData is refused so app-private files (e.g. the bg image cache) can't
+ *   be lifted into the readable clipboard dir.
+ * - lstat (not stat) refuses an image-named symlink to a non-image secret.
+ * Returns the lower-cased extension.
+ */
+const assertCopyableImageSource = async (filePath: unknown): Promise<string> => {
+  if (typeof filePath !== 'string' || isUncPath(filePath)) {
+    throw new Error('Invalid source image');
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  if (!SUPPORTED_IMAGE_EXTENSIONS.includes(ext)) {
+    throw new Error('Invalid source image');
+  }
+  assertPathOutside(app.getPath('userData'), filePath);
+  const stats = await fsPromises.lstat(filePath);
+  if (!stats.isFile()) {
+    throw new Error('Invalid source image');
+  }
+  return ext;
 };
 
 export const initClipboardImageHandlers = (): void => {
@@ -172,17 +201,11 @@ export const initClipboardImageHandlers = (): void => {
     IPC.CLIPBOARD_COPY_IMAGE_FILE,
     createValidatedHandler(
       async ({ basePath, filePath }: { basePath: string; filePath: string }) => {
+        const ext = await assertCopyableImageSource(filePath);
         ensureDir(basePath);
 
         // Generate unique ID
         const id = Date.now().toString(36) + Math.random().toString(36).substring(2);
-        const ext = path.extname(filePath).toLowerCase();
-        // SECURITY: only copy actual image files. `filePath` is renderer-supplied;
-        // without this a plugin/XSS could copy an arbitrary file (e.g. a secret)
-        // into the images dir and read it back via CLIPBOARD_IMAGE_LOAD.
-        if (!SUPPORTED_IMAGE_EXTENSIONS.includes(ext)) {
-          throw new Error('Invalid source image');
-        }
         const destFileName = `${id}${ext}`;
         const destPath = path.join(basePath, destFileName);
 

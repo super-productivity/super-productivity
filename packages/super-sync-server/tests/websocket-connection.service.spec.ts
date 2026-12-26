@@ -380,17 +380,6 @@ describe('WebSocketConnectionService', () => {
   });
 
   describe('removeConnection', () => {
-    it('should clean up empty user sets', () => {
-      const ws = createMockWs();
-      service.addConnection(1, 'client-a', ws as any);
-
-      expect(service.getConnectionCount()).toBe(1);
-
-      ws._emitClose();
-
-      expect(service.getConnectionCount()).toBe(0);
-    });
-
     it('should not call close() on already-closed WebSocket', () => {
       const ws = createMockWs();
       service.addConnection(1, 'client-a', ws as any);

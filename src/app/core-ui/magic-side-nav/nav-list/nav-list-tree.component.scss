@@ -16,32 +16,16 @@
   // overflow: clip clips content like hidden but doesn't affect overlay positioning
   overflow: clip;
 
-  // Hide additional buttons by default on desktop
-  // Use visibility instead of display:none to keep element in layout flow
-  // This ensures getBoundingClientRect() returns correct values for mat-menu positioning (#5955)
-  .additional-btns {
-    visibility: hidden;
-    pointer-events: none;
-
-    @include touchPrimaryDevice() {
-      visibility: visible;
-      pointer-events: auto;
+  // With a mouse, a section shows its + (the last button) at rest. The others
+  // come with the pointer or keyboard focus. Faded, not hidden: the keyboard has
+  // to reach them, and the visibility menu opens at its button (#5955).
+  @media (hover: hover) {
+    @include mousePrimaryDevice {
+      &:not(:hover, :has(:focus-visible))
+        .additional-btn:not(:last-child, [aria-expanded='true']) {
+        opacity: 0;
+      }
     }
-  }
-
-  // Show additional buttons on focus/hover (desktop)
-  //&:focus-within .additional-btns,
-  @include hoverWithPointer {
-    .additional-btns {
-      visibility: visible;
-      pointer-events: auto;
-    }
-  }
-
-  // The quick tour points at a + without a hover to reveal it.
-  .additional-btn.onboarding-pulse {
-    visibility: visible;
-    pointer-events: auto;
   }
 
   // Folder header drop zone styling
@@ -57,15 +41,6 @@
       padding: var(--s-quarter);
       margin: -2px;
     }
-  }
-}
-
-// Always show buttons on mobile/touch devices
-@media (hover: none) {
-  .additional-btns {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
   }
 }
 

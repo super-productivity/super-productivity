@@ -14,9 +14,9 @@ describe('LocalDateStrPipe', () => {
 
   beforeEach(() => {
     mockDateTimeFormatService = jasmine.createSpyObj('DateTimeFormatService', [
-      'currentLocale',
+      'monthDayLocale',
     ]);
-    mockDateTimeFormatService.currentLocale.and.returnValue(DateTimeLocales.en_us);
+    mockDateTimeFormatService.monthDayLocale.and.returnValue(DateTimeLocales.en_us);
 
     mockTranslateService = jasmine.createSpyObj('TranslateService', ['instant']);
     mockTranslateService.instant.and.callFake((key: string) => {

@@ -17,6 +17,7 @@ import { Task, TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { TaskService } from '../../tasks/task.service';
+import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
 import { TaskRepeatCfgService } from '../task-repeat-cfg.service';
 import { TaskRepeatCfg, TaskRepeatCfgCopy } from '../task-repeat-cfg.model';
@@ -27,10 +28,13 @@ import { Update } from '@ngrx/entity';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
+import { unique } from '../../../util/unique';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskArchiveService } from '../../archive/task-archive.service';
 import { AddTasksForTomorrowService } from '../../add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
 import { DateService } from '../../../core/date/date.service';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
+import { getNewestRepeatInstance } from '../get-newest-repeat-instance.util';
 import {
   addSubTask,
   moveSubTask,
@@ -41,7 +45,10 @@ import {
 } from '../../tasks/store/task.actions';
 import { EMPTY, forkJoin, from, Observable, of as rxOf } from 'rxjs';
 import { getEffectiveLastTaskCreationDay } from './get-effective-last-task-creation-day.util';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
+import {
+  getRemindAtForPickedTime,
+  remindOptionToMilliseconds,
+} from '../../tasks/util/remind-option-to-milliseconds';
 import { devError } from '../../../util/dev-error';
 import {
   getFirstRepeatOccurrence,
@@ -52,10 +59,26 @@ import { clampPastTimedOccurrence } from './clamp-past-timed-occurrence.util';
 import { SCHEDULE_AFFECTING_FIELDS } from './schedule-affecting-fields.const';
 import { getRepeatDeadlineDay } from './get-repeat-deadline-day.util';
 
+const SUBTASK_TEMPLATE_ACTIONS = [
+  addSubTask,
+  moveSubTask,
+  moveSubTaskUp,
+  moveSubTaskDown,
+  moveSubTaskToTop,
+  moveSubTaskToBottom,
+  TaskSharedActions.updateTask,
+  TaskSharedActions.deleteTask,
+  TaskSharedActions.deleteTasks,
+  TaskSharedActions.restoreDeletedTask,
+  TaskSharedActions.convertToMainTask,
+  TaskSharedActions.convertToSubTask,
+] as const;
+
 @Injectable()
 export class TaskRepeatCfgEffects {
   private _localActions$ = inject(LOCAL_ACTIONS);
   private _taskService = inject(TaskService);
+  private _taskSchedulingService = inject(TaskSchedulingService);
   private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private _matDialog = inject(MatDialog);
@@ -112,7 +135,7 @@ export class TaskRepeatCfgEffects {
             return TaskSharedActions.scheduleTaskWithTime({
               task,
               dueWithTime: dateTime,
-              remindAt: remindOptionToMilliseconds(
+              remindAt: getRemindAtForPickedTime(
                 dateTime,
                 remindAt as TaskReminderOptionId,
               ),
@@ -313,7 +336,7 @@ export class TaskRepeatCfgEffects {
         return this._taskRepeatCfgService.getTaskRepeatCfgById$(cfgId).pipe(
           first(),
           switchMap((fullCfg) => {
-            if (fullCfg.isPaused) {
+            if (isRepeatCfgPaused(fullCfg, this._dateService.todayStr())) {
               return EMPTY;
             }
             return this._taskService.getTasksByRepeatCfgId$(cfgId).pipe(
@@ -520,21 +543,10 @@ export class TaskRepeatCfgEffects {
   autoSyncSubtaskTemplatesFromNewest$ = createEffect(
     () =>
       this._localActions$.pipe(
-        ofType(
-          addSubTask,
-          moveSubTask,
-          moveSubTaskUp,
-          moveSubTaskDown,
-          moveSubTaskToTop,
-          moveSubTaskToBottom,
-          TaskSharedActions.updateTask,
-          TaskSharedActions.deleteTask,
-        ),
-        // Ignore delete for parent tasks (no need to sync after parent removed)
-        filter((action) => this._isRelevantSubtaskAction(action)),
-        // Only consider updates relevant to subtasks or parent content updates
-        switchMap((action) =>
-          this._resolveParentTaskFromAction(action).pipe(
+        ofType(...SUBTASK_TEMPLATE_ACTIONS),
+        concatMap((action) => this._affectedParentIds$(action)),
+        concatMap((parentId) =>
+          this._taskService.getByIdOnce$(parentId).pipe(
             first(),
             switchMap((parent: Task | null) => {
               if (!parent || !parent.repeatCfgId) {
@@ -564,10 +576,11 @@ export class TaskRepeatCfgEffects {
                         if (!liveInstances || liveInstances.length === 0) {
                           return EMPTY;
                         }
-                        const newest = liveInstances.reduce((a, b) =>
-                          a.created > b.created ? a : b,
+                        const newest = getNewestRepeatInstance(
+                          liveInstances,
+                          this._dateService.todayStr(),
                         );
-                        if (newest.id !== parent.id) {
+                        if (newest?.id !== parent.id) {
                           return EMPTY;
                         }
                         // Build templates from newest.subTaskIds order
@@ -644,12 +657,10 @@ export class TaskRepeatCfgEffects {
             return this._taskService.getTasksByRepeatCfgId$(repeatCfgId).pipe(
               first(),
               switchMap((liveInstances) => {
-                let newestLive: Task | null = null;
-                if (liveInstances && liveInstances.length) {
-                  newestLive = liveInstances.reduce((a, b) =>
-                    a.created > b.created ? a : b,
-                  );
-                }
+                const newestLive = getNewestRepeatInstance(
+                  liveInstances ?? [],
+                  this._dateService.todayStr(),
+                );
 
                 if (newestLive) {
                   return this._taskService.getByIdsLive$(newestLive.subTaskIds).pipe(
@@ -665,10 +676,13 @@ export class TaskRepeatCfgEffects {
                   ),
                 ).pipe(
                   switchMap((arch) => {
-                    if (!arch || arch.length === 0) {
+                    const newest = getNewestRepeatInstance(
+                      arch ?? [],
+                      this._dateService.todayStr(),
+                    );
+                    if (!newest) {
                       return rxOf({ cfg, subs: [] as Task[] });
                     }
-                    const newest = arch.reduce((a, b) => (a.created > b.created ? a : b));
                     return from(this._taskArchiveService.load()).pipe(
                       map((archiveState) => {
                         const subs = newest.subTaskIds
@@ -798,7 +812,10 @@ export class TaskRepeatCfgEffects {
               data: {
                 okTxt: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.OK,
                 cancelTxt: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.CANCEL,
-                message: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG,
+                message:
+                  'notes' in changes
+                    ? T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG_NOTES
+                    : T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG,
                 translateParams: { tasksNr: todayTasks.length + archiveTasks.length },
               },
             })
@@ -814,6 +831,12 @@ export class TaskRepeatCfgEffects {
                   todayTasks.forEach((task) =>
                     this._updateRegularTaskInstance(task, changes, completeCfg),
                   );
+                  if ('notes' in changes) {
+                    this._taskRepeatCfgService.updateNotesOfOpenCopies(
+                      id as string,
+                      changes.notes,
+                    );
+                  }
 
                   const archiveUpdates: Update<TaskCopy>[] = archiveTasks.map((task) => {
                     const changesForArchiveTask: Partial<TaskCopy> = {};
@@ -842,9 +865,6 @@ export class TaskRepeatCfgEffects {
                     if (changes.title) {
                       changesForArchiveTask.title = changes.title;
                     }
-                    if (changes.notes) {
-                      changesForArchiveTask.notes = changes.notes;
-                    }
                     if (
                       typeof changes.defaultEstimate === 'number' &&
                       task.subTaskIds.length === 0
@@ -853,7 +873,10 @@ export class TaskRepeatCfgEffects {
                     }
                     return { id: task.id, changes: changesForArchiveTask };
                   });
-                  this._taskArchiveOrchestrator.updateArchiveTasks(archiveUpdates);
+                  // no op for a change that archived tasks don't take, such as notes
+                  if (archiveUpdates.some((u) => Object.keys(u.changes).length > 0)) {
+                    this._taskArchiveOrchestrator.updateArchiveTasks(archiveUpdates);
+                  }
                 }
               }),
             );
@@ -893,30 +916,26 @@ export class TaskRepeatCfgEffects {
         this._dateService.getStartOfNextDayDiffMs(),
       );
       if (task.remindAt) {
-        this._taskService.reScheduleTask({
+        this._taskSchedulingService.reScheduleTask({
           task,
           due: dateTime,
           remindCfg: completeCfg.remindAt,
           isMoveToBacklog: false,
         });
       } else {
-        this._taskService.scheduleTask(task, dateTime, completeCfg.remindAt);
+        this._taskSchedulingService.scheduleTask(task, dateTime, completeCfg.remindAt);
       }
     }
     if (changes.tagIds) {
-      this._taskService.updateTags(task, changes.tagIds);
+      // not updateTags: that is for user edits and would offer them to the series
+      this._taskService.update(task.id, { tagIds: unique(changes.tagIds) });
     }
-    if (changes.title || changes.notes || 'priority' in changes) {
+    if (changes.title || 'priority' in changes) {
       this._taskService.update(task.id, {
         ...('priority' in changes ? { priority: changes.priority ?? null } : {}),
         ...(changes.title
           ? {
               title: changes.title,
-            }
-          : {}),
-        ...(changes.notes
-          ? {
-              notes: changes.notes,
             }
           : {}),
       });
@@ -950,42 +969,37 @@ export class TaskRepeatCfgEffects {
     return true;
   }
 
-  /**
-   * Determines if an action is relevant for subtask template syncing
-   */
-  private _isRelevantSubtaskAction(action: any): boolean {
-    if (action.type === TaskSharedActions.deleteTask.type) {
-      const task = action.task as Task | undefined;
-      return !!task && !!task.parentId;
+  private _affectedParentIds$(
+    action: ReturnType<(typeof SUBTASK_TEMPLATE_ACTIONS)[number]>,
+  ): Observable<string> {
+    if (action.type === moveSubTask.type) {
+      return from(new Set([action.srcTaskId, action.targetTaskId]));
     }
-    return true;
-  }
-
-  /**
-   * Resolves the parent task from an action that might affect subtasks
-   */
-  private _resolveParentTaskFromAction(action: any): Observable<Task | null> {
-    const parentId: string | undefined = action.parentId || action.srcTaskId;
-    const updatedTaskId: string | undefined = action.task?.id || action.id;
-
-    if (!parentId && !updatedTaskId) {
-      return EMPTY;
+    if (action.type === TaskSharedActions.convertToSubTask.type) {
+      return rxOf(action.targetParentId);
     }
-
-    // Resolve the parent: if parentId given use it, else try to get parent via updated task
-    const resolveParent$ = parentId
-      ? this._taskService.getByIdOnce$(parentId)
-      : updatedTaskId
-        ? this._taskService
-            .getByIdOnce$(updatedTaskId as string)
-            .pipe(
-              switchMap((t) =>
-                t && t.parentId ? this._taskService.getByIdOnce$(t.parentId) : rxOf(null),
-              ),
-            )
-        : rxOf(null);
-
-    return resolveParent$;
+    if (action.type === TaskSharedActions.deleteTasks.type) {
+      // Multi-select deletes lone subtasks individually, but an issue-provider
+      // removal bulk-deletes the linked child. Use its pre-delete snapshot.
+      const deleted = new Set(action.taskIds);
+      const parents = new Set<string>();
+      for (const task of action.tasks ?? []) {
+        if (task.parentId && !deleted.has(task.parentId)) {
+          parents.add(task.parentId);
+        }
+      }
+      return from(parents);
+    }
+    if (action.type === TaskSharedActions.updateTask.type) {
+      return this._taskService.getByIdOnce$(action.task.id as string).pipe(
+        map((task) => task?.parentId),
+        filter((id): id is string => !!id),
+      );
+    }
+    // Add/reorder carry the parent directly. Delete, undo and detach carry
+    // the child snapshot, even when it no longer belongs to that parent.
+    const parentId = 'parentId' in action ? action.parentId : action.task.parentId;
+    return parentId ? rxOf(parentId) : EMPTY;
   }
 
   /**

@@ -96,12 +96,16 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       await mdToSp(mockMarkdownContent, mockProjectId);
 
-      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(mockMarkdownContent);
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(
+        mockMarkdownContent,
+        new Map(),
+      );
       expect(mockPluginAPI.getTasks).toHaveBeenCalledWith();
       expect(generateTaskOperations).toHaveBeenCalledWith(
         mockParsedTasks,
         [],
         mockProjectId,
+        undefined,
       );
       expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalledWith({
         projectId: mockProjectId,
@@ -115,7 +119,7 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       await mdToSp('', mockProjectId);
 
-      expect(parseMarkdownWithHeader).toHaveBeenCalledWith('');
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith('', new Map());
       // batchUpdateForProject won't be called with empty operations
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
@@ -128,7 +132,7 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       await mdToSp(whitespaceContent, mockProjectId);
 
-      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(whitespaceContent);
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(whitespaceContent, new Map());
       // batchUpdateForProject won't be called with empty operations
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
@@ -182,6 +186,7 @@ describe('MD to SP Sync - Complete Tests', () => {
         mockParsedTasks,
         existingTasks,
         mockProjectId,
+        undefined,
       );
     });
 
@@ -359,6 +364,7 @@ describe('MD to SP Sync - Complete Tests', () => {
         specialTasks,
         [],
         mockProjectId,
+        undefined,
       );
     });
 
@@ -396,7 +402,31 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       await mdToSp(mockMarkdownContent, mockProjectId);
 
-      expect(generateTaskOperations).toHaveBeenCalledWith(nestedTasks, [], mockProjectId);
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        nestedTasks,
+        [],
+        mockProjectId,
+        undefined,
+      );
+    });
+
+    it('should pass unparsed rows to the operation generator', async () => {
+      const unparsedRows = [{ id: 'task1', title: '', line: 0 }];
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        [],
+        [],
+        mockProjectId,
+        unparsedRows,
+      );
     });
 
     it('should skip sync when no operations are needed', async () => {

@@ -217,6 +217,14 @@ export class WsTriggeredDownloadService implements OnDestroy {
           return false;
         }
 
+        // The full sync may have to ask first which side to keep (#12709).
+        if (await this._providerManager.isSyncTargetSwitch(rawProvider)) {
+          SyncLog.log(
+            'WsTriggeredDownloadService: Sync target switch pending, leaving it to the full sync',
+          );
+          return false;
+        }
+
         const localServerSeq = await syncCapableProvider.getLastServerSeq();
         if (localServerSeq >= latestSeq) {
           SyncLog.log(

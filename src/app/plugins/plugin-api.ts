@@ -20,6 +20,7 @@ import {
   PluginManifest,
   PluginMenuEntryCfg,
   PluginTaskContextMenuEntryCfg,
+  PluginTaskDetailBlockCfg,
   PluginNodeScriptRequest,
   PluginNodeScriptResult,
   PluginRequestOptions,
@@ -131,6 +132,10 @@ export class PluginAPI implements PluginAPIInterface {
     this.#boundMethods.registerTaskContextMenuEntry(cfg);
   }
 
+  registerTaskDetailBlock(cfg: PluginTaskDetailBlockCfg): void {
+    this.#boundMethods.registerTaskDetailBlock(cfg);
+  }
+
   registerConfigHandler(handler: () => void): void {
     PluginLog.log(`Plugin ${this.#pluginId} registered config handler`);
     this.#boundMethods.registerConfigHandler(handler);
@@ -211,6 +216,11 @@ export class PluginAPI implements PluginAPIInterface {
   async stopTracking(): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} stopped tracking`);
     return this.#boundMethods.stopTracking();
+  }
+
+  async openProject(projectId: string): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} opened a project`, { projectId });
+    return this.#boundMethods.openProject(projectId);
   }
 
   async getTasks(): Promise<Task[]> {

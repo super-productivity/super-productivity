@@ -29,29 +29,14 @@
 </td>
 <td class="worked">
   @if (entry().task.subTaskIds && entry().task.subTaskIds.length > 0) {
-    <span>∑ {{ entry().task.timeSpentOnDay[dateStr()] | msToClockString }}</span>
+    <span>∑ {{ entry().task.timeSpentOnDay[dateStr()] | msToString }}</span>
   } @else {
     <inline-input
       (changed)="timeChange.emit($event)"
-      [displayValue]="entry().task.timeSpentOnDay[dateStr()] | msToClockString"
+      [displayValue]="entry().task.timeSpentOnDay[dateStr()] | msToString"
       [type]="'duration'"
       [value]="entry().task.timeSpentOnDay[dateStr()]"
     >
     </inline-input>
   }
 </td>
-@if (hasActionsColumn()) {
-  <td class="actions">
-    @if (canRestore()) {
-      <button
-        (click)="restore.emit(entry().task)"
-        [title]="T.F.WORKLOG.CMP.RESTORE_TASK_FROM_ARCHIVE | translate"
-        [attr.aria-label]="T.F.WORKLOG.CMP.RESTORE_TASK_FROM_ARCHIVE | translate"
-        color=""
-        mat-icon-button
-      >
-        <mat-icon>settings_backup_restore</mat-icon>
-      </button>
-    }
-  </td>
-}

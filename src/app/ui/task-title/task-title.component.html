@@ -6,16 +6,17 @@
 @let placeholder = T.F.TASK.ADDITIONAL_INFO.TITLE_PLACEHOLDER | translate;
 <div class="wrapper">
   @if (!isEditing()) {
+    @let visibleTitle = displayValue() || displayText;
     @if (hasContent && hasUrlsOrMarkdown()) {
       <span
         class="display-value"
-        [innerHTML]="tmpValue() | renderLinks"
+        [innerHTML]="visibleTitle | renderLinks"
       ></span>
     } @else {
       <span
         class="display-value"
         [class.is-placeholder]="!hasContent"
-        >{{ displayText }}</span
+        >{{ visibleTitle }}</span
       >
     }
   }

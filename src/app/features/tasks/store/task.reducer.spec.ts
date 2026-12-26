@@ -195,6 +195,31 @@ describe('Task Reducer', () => {
       expect(result.entities['parent']!.timeEstimate).toBe(2.5 * 60 * 60 * 1000);
     });
 
+    // #12604: the last other subtask was deleted on another device meanwhile.
+    for (const isIgnoreParentTimes of [undefined, true]) {
+      const [time, estimate] = isIgnoreParentTimes ? [0, 0] : [60000, 600000];
+      it(`should give a first subtask ${time} ms when isIgnoreParentTimes is ${isIgnoreParentTimes}`, () => {
+        const parent = createTask('parent', {
+          timeSpent: 60000,
+          timeSpentOnDay: { ['2026-01-01']: 60000 },
+          timeEstimate: 600000,
+        });
+
+        const { entities } = taskReducer(
+          { ...initialTaskState, ids: ['parent'], entities: { parent } },
+          fromActions.addSubTask({
+            task: createTask('subTask'),
+            parentId: 'parent',
+            isIgnoreParentTimes,
+          }),
+        );
+
+        expect(entities['subTask']!.timeSpent).toBe(time);
+        expect(entities['subTask']!.timeEstimate).toBe(estimate);
+        expect(entities['parent']!.timeSpent).toBe(time);
+      });
+    }
+
     // Both the plugin API and the local REST API forward `dueDay` when creating
     // a subtask. The reducer overrides exactly three fields — parentId, tagIds
     // and projectId — and must leave everything else intact; without this,
@@ -1259,6 +1284,32 @@ describe('Task Reducer', () => {
       expect(result.entities['task-remind']!.remindAt).toBeUndefined();
       expect(result.entities['task-remind']!.dueDay).toBe('2024-01-02');
       expect(result.entities['task-remind']!.dueWithTime).toBeUndefined();
+    });
+  });
+
+  describe('PlannerActions.moveBeforeTask', () => {
+    it('clears the reminder with the time (#12807)', () => {
+      const timedTask = createTask('timed', {
+        dueWithTime: Date.now(),
+        remindAt: Date.now() - 60000,
+      });
+      const state: TaskState = {
+        ...initialTaskState,
+        ids: ['timed', 'untimed'],
+        entities: {
+          timed: timedTask,
+          untimed: createTask('untimed', { dueDay: '2024-01-02' }),
+        },
+      };
+
+      const result = taskReducer(
+        state,
+        PlannerActions.moveBeforeTask({ fromTask: timedTask, toTaskId: 'untimed' }),
+      );
+
+      expect(result.entities['timed']!.dueDay).toBe('2024-01-02');
+      expect(result.entities['timed']!.dueWithTime).toBeUndefined();
+      expect(result.entities['timed']!.remindAt).toBeUndefined();
     });
   });
 

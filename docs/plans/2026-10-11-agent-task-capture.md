@@ -1,6 +1,6 @@
 # Agent task capture
 
-Oct 11, 2026 · status: M1+M2 shipped in #10759 (scheduling: #10829, #10899); M3–M4 open · rev. 3; rev. 2 after an adversarial
+Oct 11, 2026 · status: M1+M2 shipped in #10759 (scheduling: #10829, #10899; project targeting: #11280; deadlines & estimates: #11593); M3 shipped in [#10759](https://github.com/super-productivity/super-productivity/pull/10759), extended in [#10785](https://github.com/super-productivity/super-productivity/pull/10785) (ChatGPT OAuth and token setup for more clients); M4 open (directory prep & privacy-policy text landed in `1df35f78b3`, see `2026-10-26-assistant-connector-directories.md`, verified 2026-12-15 against `63f778da81`; legal review of the privacy section and a redeploy remain) · rev. 3; rev. 2 after an adversarial
 review and a Codex review
 
 Let any AI agent add a task to Super Productivity: Claude (web, desktop,
@@ -56,7 +56,8 @@ bump.
 ## Tool contract
 
 `create_task(title, notes?)`: `title` 1–500 characters after trimming,
-`notes` up to 8 KiB UTF-8, `additionalProperties: false`. Always the Inbox;
+`notes` up to 8 KiB UTF-8, `additionalProperties: false`. The Inbox unless
+`project` names one (added Oct 29, below);
 `#tag`, `+project` and dates stay literal (`isIgnoreShortSyntax: true`).
 Annotations `readOnlyHint: false`, `destructiveHint: false`.
 
@@ -84,6 +85,22 @@ is "Saved", so no task or setting data reaches the assistant.
 The local `create_task` of #10251 takes the same optional fields with the
 same validation (#10833); invalid input is rejected, not dropped, and a timed
 one-off is likewise scheduled in its one `addTask`.
+
+Added Oct 29 2026: optional `project`, the title of an existing project (1–200
+characters after trimming). It travels as an optional v1 field like the
+schedule, so released apps ignore it and use the Inbox. The importing device
+reads its projects when it creates the task, not when it claims, and files
+the task (and its repeat config) into the one whose title matches ignoring
+case and surrounding space, still in the one `addTask`. Only unarchived,
+visible projects that no enabled issue provider is bound to count: the
+`addTask` would otherwise auto-create an issue (implicitly for Plainspace) and
+post text an assistant may have been steered into writing to a shared or
+public tracker. No match or
+several matches keep the Inbox; a project is never created. The server can't
+check the title against sealed state, so the answer stays "Saved" either way
+and names the Inbox fallback; no project data reaches the assistant. The
+retry window keys on `project` too. The local `create_task` does not take it
+yet.
 
 Also added, on both tools: optional `deadlineDate` (`YYYY-MM-DD`),
 `deadlineTime` (`HH:MM`, needs `deadlineDate`) and `estimateMinutes` (whole
@@ -384,7 +401,7 @@ Each step has its check; the next starts only after it passes.
 
 ## Out of scope
 
-Reading tasks remotely, editing, project/tag, DCR, generic CIMD
+Reading tasks remotely, editing, tags, project creation, DCR, generic CIMD
 fetching, WebSocket push for captures, server-created ops, non-SuperSync
 providers.
 

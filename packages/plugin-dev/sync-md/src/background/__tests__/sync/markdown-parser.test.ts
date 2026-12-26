@@ -558,15 +558,17 @@ More text`;
       const result = parseMarkdownWithErrors(markdown);
 
       expect(result.errors).toEqual([]);
-      // Parser only recognizes [ ] and [x] (lowercase x with spaces)
-      expect(result.tasks).toHaveLength(2);
+      // Parser recognizes [ ], [x] and GFM's uppercase [X]
+      expect(result.tasks).toHaveLength(3);
       expect(result.tasks[0].title).toBe('Unchecked with space');
       expect(result.tasks[0].completed).toBe(false);
       // Non-matching lines become notes on the previous task
       expect(result.tasks[0].notes).toBe('[] Unchecked without space');
       expect(result.tasks[1].title).toBe('Checked lowercase');
       expect(result.tasks[1].completed).toBe(true);
-      expect(result.tasks[1].notes).toBe('[X] Checked uppercase');
+      expect(result.tasks[1].notes).toBeUndefined();
+      expect(result.tasks[2].title).toBe('Checked uppercase');
+      expect(result.tasks[2].completed).toBe(true);
     });
 
     it('should handle tasks with trailing whitespace', () => {

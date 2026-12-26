@@ -9,9 +9,11 @@ const openUrlPath = path.resolve(__dirname, 'open-url.ts');
 const originalModuleLoad = Module._load;
 
 let openPathCalls = [];
+let openExternalCalls = [];
 
 const installMocks = () => {
   openPathCalls = [];
+  openExternalCalls = [];
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === 'electron') {
       return {
@@ -20,7 +22,10 @@ const installMocks = () => {
             openPathCalls.push(p);
             return Promise.resolve('');
           },
-          openExternal: () => Promise.resolve(),
+          openExternal: (url) => {
+            openExternalCalls.push(url);
+            return Promise.resolve();
+          },
         },
       };
     }
@@ -97,6 +102,15 @@ test('openLocalPath blocks executable file: URLs', () => {
   assert.deepEqual(openPathCalls, []);
 });
 
+// Explorer's "Copy as path" quotes a path; the quote must not hide the extension.
+test('openLocalPath blocks a quoted executable path', () => {
+  const { openLocalPath } = loadModule();
+  openLocalPath('"C:\\tmp\\evil.bat"');
+  openLocalPath('C:\\tmp\\evil.bat"');
+  openLocalPath('"C:\\tmp\\evil.exe". ');
+  assert.deepEqual(openPathCalls, []);
+});
+
 test('openLocalPath blocks UNC paths', () => {
   const { openLocalPath } = loadModule();
   openLocalPath('\\\\host\\share\\file.txt');
@@ -128,4 +142,122 @@ test('openLocalPath rejects a file: URL with a remote authority', () => {
   // UNC path that isPathSafeToOpen then rejects. Either way: never opened.
   openLocalPath('file://host/share');
   assert.deepEqual(openPathCalls, []);
+});
+
+test('openLocalPath refuses URL-shaped values that are not file: (GHSA-hr87-735w-hfq3)', () => {
+  const { openLocalPath } = loadModule();
+  // openPath starts the registered protocol handler for these: Windows passes the
+  // string to the shell, Linux to xdg-open.
+  [
+    'ms-msdt:/id PCWDiagnostic',
+    'search-ms:query=x&crumb=location:\\\\host\\share',
+    'MS-MSDT:/id',
+    '  ms-msdt:/id',
+    '\u0001ms-msdt:/id',
+    'ms-\tmsdt:/id',
+    '"ms-msdt:/id"',
+    'shell:Startup',
+    'javascript:alert(1)',
+    'snapnote://note?uuid=94e74b4d',
+    // Allowlisted schemes belong to openExternal, never to openPath.
+    'https://example.com/a',
+    'zotero://select/items/0_ABCD1234',
+  ].forEach((value) => openLocalPath(value));
+  assert.deepEqual(openPathCalls, []);
+});
+
+test('openLocalPath still opens drive, relative and POSIX paths', () => {
+  const { openLocalPath } = loadModule();
+  const paths = [
+    'C:\\Projects\\notes.txt',
+    'c:/Projects/notes.txt',
+    'C:\\',
+    'D:',
+    // Explorer's "Copy as path" adds quotes.
+    '"C:\\Projects\\notes.txt"',
+    'notes.txt',
+    './rel/notes.txt',
+    '..\\rel\\notes.txt',
+    '/home/user/notes.txt',
+    // ":" is a legal POSIX filename character.
+    '/home/user/Meeting 10:30.txt',
+    './ms-msdt:notes.txt',
+  ];
+  paths.forEach((value) => openLocalPath(value));
+  assert.deepEqual(openPathCalls, paths);
+});
+
+test('openPathOrAllowedUrl hands allowlisted URLs to openExternal unchanged', () => {
+  const { openPathOrAllowedUrl } = loadModule();
+  const urls = [
+    'zotero://select/items/0_ABCD1234',
+    'joplin://x-callback-url/openNote?id=abc123',
+    'siyuan://blocks/20240101000000-abcdefg',
+    'https://example.com',
+  ];
+  urls.forEach((url) => openPathOrAllowedUrl(url));
+  assert.deepEqual(openExternalCalls, urls);
+  assert.deepEqual(openPathCalls, []);
+});
+
+test('openPathOrAllowedUrl opens nothing for disallowed schemes', () => {
+  const { openPathOrAllowedUrl } = loadModule();
+  ['ms-msdt:/id', 'search-ms:query=x', 'claude://claude.ai/new?q=x'].forEach((url) =>
+    openPathOrAllowedUrl(url),
+  );
+  assert.deepEqual(openExternalCalls, []);
+  assert.deepEqual(openPathCalls, []);
+});
+
+test('openPathOrAllowedUrl sends paths and file: URLs through the openPath guards', () => {
+  const { openPathOrAllowedUrl } = loadModule();
+  openPathOrAllowedUrl('C:\\Projects\\notes.txt');
+  openPathOrAllowedUrl('file:///home/user/a%20b.txt');
+  openPathOrAllowedUrl('file:///home/user/evil.sh');
+  assert.deepEqual(openPathCalls, ['C:\\Projects\\notes.txt', '/home/user/a b.txt']);
+  assert.deepEqual(openExternalCalls, []);
+});
+
+test('OPEN_PATH IPC opens allowlisted URLs and paths, but no disallowed scheme', () => {
+  const systemPath = path.resolve(__dirname, 'ipc-handlers/system.ts');
+  const handlers = {};
+  const opened = [];
+  delete require.cache[systemPath];
+  delete require.cache[openUrlPath];
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === 'electron') {
+      return {
+        ipcMain: { on: (name, fn) => (handlers[name] = fn), handle: () => {} },
+        shell: {
+          openPath: async (p) => opened.push(['path', p]),
+          openExternal: async (url) => opened.push(['external', url]),
+        },
+      };
+    }
+    if (request === '../main-window') {
+      return { getWin: () => null };
+    }
+    return originalModuleLoad.call(this, request, parent, isMain);
+  };
+  try {
+    require(systemPath).initSystemIpc();
+  } finally {
+    restoreMocks();
+  }
+
+  ['ms-msdt:/id', 'zotero://select/items/0_X', 'C:\\a.txt'].forEach((value) =>
+    handlers.OPEN_PATH({}, value),
+  );
+  assert.deepEqual(opened, [
+    ['external', 'zotero://select/items/0_X'],
+    ['path', 'C:\\a.txt'],
+  ]);
+});
+
+test('openPathOrAllowedUrl ignores non-string values instead of throwing', () => {
+  const { openPathOrAllowedUrl } = loadModule();
+  // Synced or imported data can hold anything; a throw here would quit the app.
+  [undefined, null, 1, {}].forEach((value) => openPathOrAllowedUrl(value));
+  assert.deepEqual(openPathCalls, []);
+  assert.deepEqual(openExternalCalls, []);
 });

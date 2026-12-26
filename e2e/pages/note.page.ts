@@ -1,6 +1,7 @@
 import { type Locator, type Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { fillMarkdownEditor, markdownEditor } from '../utils/markdown-editor';
+import { waitForMenuSettled } from '../utils/waits';
 
 export class NotePage extends BasePage {
   readonly toggleNotesBtn: Locator;
@@ -174,6 +175,7 @@ export class NotePage extends BasePage {
       '.mat-mdc-menu-content button.color-warn, .mat-mdc-menu-content button:has(mat-icon:has-text("delete"))',
     );
     await deleteBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
     await deleteBtn.click();
 
     // Handle confirmation dialog if it appears

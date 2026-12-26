@@ -16,6 +16,7 @@ export const mapSimpleMetrics = ([
 ]: [BreakNr, BreakTime, Worklog, number, Task[]]): SimpleMetrics => {
   const s = {
     start: 999999999999999,
+    // eslint-disable-next-line local-rules/no-calendar-today -- only the last date in the shared text
     end: getDbDateStr(),
     timeSpent: totalTimeSpent,
     breakTime: Object.keys(breakTime).reduce((acc, d) => acc + breakTime[d], 0),

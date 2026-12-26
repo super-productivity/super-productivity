@@ -10,7 +10,10 @@ import {
   OperationLogEntry,
   OpType,
 } from '../core/operation.types';
-import { OwnUploadsMissingConflictError } from '../core/errors/sync-errors';
+import {
+  LocalDataConflictError,
+  OwnUploadsMissingConflictError,
+} from '../core/errors/sync-errors';
 import { VectorClockService } from './vector-clock.service';
 
 type StateCache = NonNullable<
@@ -407,6 +410,55 @@ describe('SyncLocalStateService', () => {
 
       confirmSpy.and.returnValue(true);
       expect(service.confirmOverwriteOfUndecryptableRemoteOps()).toBe(true);
+    });
+  });
+
+  describe('assertNoReturnToKnownAccount (#12690)', () => {
+    const check = (
+      opts: {
+        cursor?: number;
+        latestServerSeq?: number;
+        options?: { forceFromSeq0?: boolean; isReDeliveryRetry?: boolean };
+      } = {},
+    ): Promise<void> =>
+      service.assertNoReturnToKnownAccount(
+        { getLastServerSeq: () => Promise.resolve(opts.cursor ?? 5) },
+        { latestServerSeq: opts.latestServerSeq ?? 7 },
+        opts.options ?? { forceFromSeq0: true },
+      );
+
+    it('asks as a first sync, with the number of pending changes', async () => {
+      opLogStoreSpy.getUnsynced.and.resolveTo([regularOp]);
+
+      const error = await check().then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+
+      expect(error).toBeInstanceOf(LocalDataConflictError);
+      expect((error as LocalDataConflictError).unsyncedCount).toBe(1);
+      expect((error as LocalDataConflictError).lastSyncedVectorClock).toBeNull();
+    });
+
+    it('asks when the account got nothing new, as this device may have', async () => {
+      await expectAsync(check({ cursor: 7, latestServerSeq: 7 })).toBeRejectedWithError(
+        LocalDataConflictError,
+      );
+    });
+
+    it('does not ask when the account was never used on this device', async () => {
+      await expectAsync(check({ cursor: 0 })).toBeResolved();
+    });
+
+    it('does not ask when the account is empty', async () => {
+      await expectAsync(check({ latestServerSeq: 0 })).toBeResolved();
+    });
+
+    it('does not ask without a provider switch', async () => {
+      await expectAsync(check({ options: {} })).toBeResolved();
+      await expectAsync(
+        check({ options: { forceFromSeq0: true, isReDeliveryRetry: true } }),
+      ).toBeResolved();
     });
   });
 

@@ -11,7 +11,7 @@
       [attr.aria-describedby]="isError() ? errorId : null"
       [ngModel]="title()"
       (ngModelChange)="titleChange.emit($event)"
-      (keydown.enter)="onEnter($event)"
+      (keydown)="onKeydown($event)"
       (blur)="finish()"
     />
     @if (isError()) {

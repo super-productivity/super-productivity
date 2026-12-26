@@ -239,6 +239,34 @@ describe('SyncEffects routing (Task 3)', () => {
     });
   });
 
+  describe('manual sync only', () => {
+    // Cold start: readiness goes false -> true after subscribing, which fires
+    // the after-enable trigger as well as the initial one.
+    const coldStart = async (): Promise<void> => {
+      isEnabledAndReady$.next(false);
+      subs.push(effects.triggerSync$.subscribe());
+      isEnabledAndReady$.next(true);
+      initialUpdateCheck$.next();
+      await flush();
+    };
+
+    it('skips both startup triggers but still opens the initial gate', async () => {
+      syncCfg$.next({ isManualSyncOnly: true });
+      const trigger = TestBed.inject(SyncTriggerService);
+
+      await coldStart();
+
+      expect(sync).not.toHaveBeenCalled();
+      expect(trigger.setInitialSyncDone).toHaveBeenCalledWith(true);
+    });
+
+    it('still syncs on a cold start when manual sync only is off', async () => {
+      await coldStart();
+
+      expect(sync).toHaveBeenCalled();
+    });
+  });
+
   describe('the SYNC_INITIAL_SYNC_TRIGGER constant', () => {
     it('is still the value the awaited path keys its gate flip on', () => {
       expect(SYNC_INITIAL_SYNC_TRIGGER).toBeDefined();
@@ -289,6 +317,10 @@ describe('SyncEffects routing (Task 3)', () => {
       await settle();
       await settle();
 
+      expect(TestBed.inject(SnackService).open).toHaveBeenCalledOnceWith({
+        msg: 'F.SYNC.S.SYNC_BEFORE_CLOSE_FAILED',
+        type: 'ERROR',
+      });
       expect(alertSpy).toHaveBeenCalled();
       expect(focusApp).toHaveBeenCalled();
       expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
@@ -313,6 +345,33 @@ describe('SyncEffects routing (Task 3)', () => {
 
       expect(sync).not.toHaveBeenCalled();
       expect(setDone).not.toHaveBeenCalled();
+    });
+
+    it('waits until every other hold is done, so a cancelled quit keeps tracking', async () => {
+      const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+      const simpleCounterService = TestBed.inject(
+        SimpleCounterService,
+      ) as jasmine.SpyObj<SimpleCounterService>;
+
+      // The finish-day prompt is still open: cancelling it keeps the app open,
+      // so tracking must not be stopped yet and the hold must stay registered.
+      requests$.next(['FINISH_DAY_BEFORE_CLOSE_EFFECT', SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+
+      expect(taskService.setCurrentId).not.toHaveBeenCalled();
+      expect(simpleCounterService.turnOffAll).not.toHaveBeenCalled();
+      expect(sync).not.toHaveBeenCalled();
+      expect(setDone).not.toHaveBeenCalled();
+
+      // The main process re-notifies once the prompt released its hold.
+      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+
+      expect(taskService.setCurrentId).toHaveBeenCalledWith(null);
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
     });
   });
 
@@ -414,6 +473,62 @@ describe('SyncEffects routing (Task 3)', () => {
       await settle();
 
       expect(sync).not.toHaveBeenCalled();
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('releases the quit only after the tracked time is written when the sync bounces', async () => {
+      // sync() returns at once when another cycle (or an encryption change)
+      // is running. The time flushed for the quit is then neither synced nor
+      // known to be written yet.
+      sync.and.resolveTo('HANDLED_ERROR');
+      let finishWrites!: () => void;
+      flushPendingWrites.and.returnValue(
+        new Promise<void>((resolve) => (finishWrites = resolve)),
+      );
+      subs.push(effects._syncBeforeQuit$().subscribe());
+
+      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(flushPendingWrites).toHaveBeenCalled();
+      expect(execBeforeClose.setDone).not.toHaveBeenCalled();
+
+      finishWrites();
+      await settle();
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('releases the quit only after the tracked time is written when the sync completes', async () => {
+      let finishWrites!: () => void;
+      flushPendingWrites.and.returnValue(
+        new Promise<void>((resolve) => (finishWrites = resolve)),
+      );
+      subs.push(effects._syncBeforeQuit$().subscribe());
+
+      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(flushPendingWrites).toHaveBeenCalled();
+      expect(execBeforeClose.setDone).not.toHaveBeenCalled();
+
+      finishWrites();
+      await settle();
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('still waits for the tracked time to be written when the sync throws', async () => {
+      sync.and.rejectWith(new Error('offline'));
+      subs.push(effects._syncBeforeQuit$().subscribe());
+
+      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(flushPendingWrites).toHaveBeenCalled();
+      expect(sync).toHaveBeenCalledBefore(flushPendingWrites);
       expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
     });
 

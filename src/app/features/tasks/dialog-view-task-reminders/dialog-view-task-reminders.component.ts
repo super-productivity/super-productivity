@@ -41,6 +41,7 @@ import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { getLogicalDayOfTimestamp } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -347,6 +348,7 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
           ...(task.deadlineDay ? { deadlineDay: task.deadlineDay } : {}),
           ...(task.deadlineWithTime ? { deadlineWithTime: task.deadlineWithTime } : {}),
           deadlineRemindAt: newRemindAt,
+          isIndirectDateChange: true,
         }),
       );
     } else {
@@ -356,6 +358,7 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
           dueWithTime: task.dueWithTime || newRemindAt,
           remindAt: newRemindAt,
           isMoveToBacklog: false,
+          isIndirectDateChange: true,
         }),
       );
     }
@@ -449,6 +452,22 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
 
   hasScheduleTasks(tasks: TaskWithReminderData[]): boolean {
     return tasks.some((t) => !t.isDeadlineReminder);
+  }
+
+  isEarlyScheduleReminder(task: TaskWithReminderData): boolean {
+    if (task.isDeadlineReminder) return false;
+    const day =
+      typeof task.dueWithTime === 'number'
+        ? getLogicalDayOfTimestamp(
+            task.dueWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          )
+        : task.dueDay;
+    return !!day && day > this._dateService.todayStr();
+  }
+
+  hasOnlyEarlyScheduleReminders(tasks: TaskWithReminderData[]): boolean {
+    return tasks.length > 0 && tasks.every((task) => this.isEarlyScheduleReminder(task));
   }
 
   shouldShowDeadlineScheduleHint(task: TaskWithReminderData): boolean {

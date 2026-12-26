@@ -55,7 +55,7 @@ const compareTranslationKeys = (reference, translation) => {
   return compareKeyLists(referenceKeys, new Set(referenceKeys), translationKeys);
 };
 
-// Keep in sync with TranslateDefaultParser.templateMatcher in ngx-translate 17.
+// Keep in sync with TranslateDefaultParser.templateMatcher in ngx-translate 18.
 const PLACEHOLDER_PATTERN = /\{\{\s?([^{}\s]*)\s?\}\}/g;
 
 const collectPlaceholders = (value) =>

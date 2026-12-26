@@ -19,6 +19,7 @@ export interface TaskEvent {
   task?: Task;
   previousTaskState?: unknown; // only used for "updated"
   changes?: Record<string, unknown>;
+  runId?: string; // only for "timeBased": the same on every device that runs the rule
 }
 
 export type ConditionType =

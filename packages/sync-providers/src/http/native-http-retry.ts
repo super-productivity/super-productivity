@@ -158,6 +158,17 @@ export const isTransientNetworkError = (e: unknown): boolean => {
   }
 
   const message = (e instanceof Error ? e.message : String(e)).toLowerCase();
+  // Browser fetch got no answer at all (offline, DNS, CORS): a bare TypeError
+  // with these engine-specific messages. Gated on TypeError so an app error
+  // that happens to quote one is not taken for a network failure.
+  if (
+    e instanceof TypeError &&
+    (message.includes('failed to fetch') ||
+      message.includes('load failed') ||
+      message.includes('networkerror when attempting'))
+  ) {
+    return true;
+  }
   return (
     message.includes('network connection was lost') ||
     // Intentionally broad: matches "request timed out", "connection timed out", "operation timed out", etc.

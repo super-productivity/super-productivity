@@ -105,9 +105,14 @@
     ) {
       <div class="empty">{{ T.F.PLANNER.NO_TASKS | translate }}</div>
     }
-  </div>
 
-  <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
+    <!-- The day's last list holds all that follows its tasks and the free space
+         below, so that a task can be dropped anywhere in the day. -->
+    <add-task-inline [planForDay]="day.dayDate"></add-task-inline>
+    @if (day.scheduledIItems.length === 0) {
+      <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+    }
+  </div>
 </div>
 
 <div
@@ -194,19 +199,25 @@
         }
       </div>
     }
+
+    @if (day.scheduledIItems.length > 0) {
+      <ng-container [ngTemplateOutlet]="deadlines"></ng-container>
+    }
   </div>
 </div>
 
-@if (day.deadlineTasks.length > 0) {
-  <div class="deadlines">
-    <div class="section-title">
-      <mat-icon>flag</mat-icon>
-    </div>
+<ng-template #deadlines>
+  @if (day.deadlineTasks.length > 0) {
+    <div class="deadlines">
+      <div class="section-title">
+        <mat-icon>flag</mat-icon>
+      </div>
 
-    <div class="deadline-items">
-      @for (task of day.deadlineTasks; track task.id) {
-        <planner-deadline-task [task]="task"></planner-deadline-task>
-      }
+      <div class="deadline-items">
+        @for (task of day.deadlineTasks; track task.id) {
+          <planner-deadline-task [task]="task"></planner-deadline-task>
+        }
+      </div>
     </div>
-  </div>
-}
+  }
+</ng-template>

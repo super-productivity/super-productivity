@@ -1,0 +1,35 @@
+{
+  "id": "task-dependencies",
+  "manifestVersion": 1,
+  "name": "Task Dependencies & Gantt (experimental)",
+  "version": "0.1.0",
+  "description": "Mark tasks as blocked by other tasks and see them on a Gantt timeline with dependency arrows.",
+  "author": "Super Productivity",
+  "homepage": "https://github.com/super-productivity/super-productivity",
+  "minSupVersion": "20.2.0",
+  "permissions": [
+    "getTasks",
+    "getAllProjects",
+    "getActiveWorkContext",
+    "getDayContext",
+    "getFocusedTask",
+    "getSelectedTask",
+    "selectTask",
+    "openDialog",
+    "showSnack",
+    "showIndexHtmlAsView",
+    "persistDataSynced",
+    "loadSyncedData",
+    "listSyncedDataKeys",
+    "registerHook"
+  ],
+  "dataSharing": [],
+  "hooks": ["taskComplete", "taskDelete", "dataChanged", "persistedDataChanged"],
+  "iFrame": true,
+  "sidePanel": false,
+  "isSkipMenuEntry": false,
+  "icon": "icon.svg",
+  "i18n": {
+    "languages": ["en", "de"]
+  }
+}

@@ -1,11 +1,12 @@
 # Time overview — "where did my time go?"
 
-> **Status: Proposed.** Slice 1 is implemented on this branch; everything else
-> is a design or a recommendation to decline.
+> **Status: Slice 1 shipped on `master`** in #11639 (`8bfec2de09`, time per
+> project in the worklog export dialog); everything else remains declined /
+> unbuilt.
 >
 > **Tracking:** #2034, #614, #7353 (and the open PR #10440 for #7353).
 >
-> **Last verified against the code:** 2026-11-09 (`3d2cdcf`).
+> **Last verified against the code:** 2026-12-15 (`63f778da81`).
 
 The hypothesis tested: one saved-views building block plus a better worklog
 export answers #2034 (time per project), #614 (worklog view alternatives) and

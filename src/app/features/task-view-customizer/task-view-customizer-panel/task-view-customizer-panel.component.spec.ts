@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskViewCustomizerPanelComponent } from './task-view-customizer-panel.component';
 import { TaskViewCustomizerService } from '../task-view-customizer.service';
 import { TagService } from '../../tag/tag.service';
@@ -57,8 +57,9 @@ describe('TaskViewCustomizerPanelComponent', () => {
       setFilter: jasmine.createSpy('setFilter'),
     };
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot(), NoopAnimationsModule],
+      imports: [HostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskViewCustomizerService, useValue: customizer },
         {
           provide: TagService,

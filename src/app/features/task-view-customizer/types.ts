@@ -36,6 +36,7 @@ export enum GROUP_OPTION_TYPE {
   project = 'project',
   scheduledDate = 'scheduledDate',
   deadline = 'deadline',
+  priority = 'priority',
 }
 
 // === FILTER ===
@@ -171,6 +172,10 @@ const groupOptions: GroupOption[] = [
   {
     type: GROUP_OPTION_TYPE.deadline,
     label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_DEADLINE,
+  },
+  {
+    type: GROUP_OPTION_TYPE.priority,
+    label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY,
   },
 ];
 

@@ -6,109 +6,80 @@ const ADD_TASK_BAR = 'add-task-bar.global';
 const ADD_TASK_INPUT = `${ADD_TASK_BAR} .main-input`;
 const DUE_BUTTON = `${ADD_TASK_BAR} [data-test="add-task-bar-due-btn"]`;
 const CLEAR_DUE_BUTTON = `${ADD_TASK_BAR} [data-test="add-task-bar-clear-due-btn"]`;
+const PANEL = `${ADD_TASK_BAR} add-task-bar-panel`;
 const SCHEDULE_DIALOG = 'dialog-schedule-task';
 const QUICK_ACCESS_BTN = '.quick-access button';
 
-const openScheduleDialogFromBar = async (
-  page: Page,
-): Promise<{ dialog: Locator; dueButton: Locator }> => {
-  const dueButton = page.locator(DUE_BUTTON).first();
-  await dueButton.waitFor({ state: 'visible', timeout: 10000 });
-  await dueButton.click();
+const getChoice = (page: Page, name: string): Locator =>
+  page.locator(PANEL).getByRole('button', { name, exact: true });
+
+const openScheduleDialogFromBar = async (page: Page): Promise<Locator> => {
+  await page.locator(DUE_BUTTON).click();
+  await getChoice(page, 'Other day').click();
 
   const dialog = page.locator(SCHEDULE_DIALOG);
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
-
-  return { dialog, dueButton };
-};
-
-const resetDueDateIfNeeded = async (page: Page): Promise<void> => {
-  const dueButton = page.locator(DUE_BUTTON).first();
-  await dueButton.waitFor({ state: 'visible', timeout: 10000 });
-  const clearButton = page.locator(CLEAR_DUE_BUTTON).first();
-  if (await clearButton.isVisible().catch(() => false)) {
-    await clearButton.click();
-    await expect(dueButton).not.toHaveClass(/has-value/);
-  }
-};
-
-const getDueStateFromLocator = async (
-  dueButton: Locator,
-): Promise<{ hasValue: boolean; label: string }> => {
-  const classAttr = (await dueButton.getAttribute('class')) || '';
-  const hasValue = classAttr.includes('has-value');
-  const label = ((await dueButton.textContent()) || '').replace(/\s+/g, ' ').trim();
-  return { hasValue, label };
-};
-
-const getDueState = async (page: Page): Promise<{ hasValue: boolean; label: string }> => {
-  const dueButton = page.locator(DUE_BUTTON).first();
-  await dueButton.waitFor({ state: 'visible', timeout: 10000 });
-  return getDueStateFromLocator(dueButton);
-};
-
-const expectDueStateUnchanged = async (
-  dueButton: Locator,
-  initial: { hasValue: boolean; label: string },
-): Promise<void> => {
-  const current = await getDueStateFromLocator(dueButton);
-  expect(current.hasValue).toBe(initial.hasValue);
-  expect(current.label).toBe(initial.label);
+  return dialog;
 };
 
 test.describe('Add Task Bar date picker', () => {
-  test.beforeEach(async ({ workViewPage }) => {
+  let input: Locator;
+  let dueButton: Locator;
+
+  test.beforeEach(async ({ page, workViewPage, testPrefix }) => {
     await workViewPage.waitForTaskList();
+    input = await ensureGlobalAddTaskBarOpen(page);
+    dueButton = page.locator(DUE_BUTTON);
+
+    const clearButton = page.locator(CLEAR_DUE_BUTTON);
+    if (await clearButton.isVisible()) {
+      await clearButton.click();
+    }
+    await expect(dueButton).not.toHaveClass(/has-value/);
+    await input.fill(`${testPrefix}-quick date`);
   });
 
-  test('selecting Today keeps add-task-bar open and sets the date', async ({
+  test('a day and a time are picked in the bar', async ({
     page,
+    taskPage,
     testPrefix,
   }) => {
-    const input = await ensureGlobalAddTaskBarOpen(page);
-    await resetDueDateIfNeeded(page);
-    await input.fill(`${testPrefix}-today quick date`);
+    await dueButton.click();
+    await getChoice(page, 'Tomorrow').click();
+    await expect(dueButton).toContainText('Tomorrow');
 
-    const { dialog, dueButton } = await openScheduleDialogFromBar(page);
-    await dialog.locator(QUICK_ACCESS_BTN).first().click();
-    await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+    // The time is next, so the choices stay
+    await page.locator(`${PANEL} [data-test="add-task-bar-choice-15:00"]`).click();
+    await expect(page.locator(`${PANEL} .choice`)).toHaveCount(0);
+    await expect(dueButton).toContainText(/Tomorrow (3:00 PM|15:00)/);
 
-    await expect(page.locator(ADD_TASK_INPUT)).toBeVisible();
-    await expect(dueButton).toHaveClass(/has-value/);
-    await expect(dueButton).toContainText(/today/i);
+    await expect(input).toBeFocused();
+    await dueButton.click();
+    await getChoice(page, 'Today').click();
+    await input.press('Enter');
+    await expect(taskPage.getTaskByText(`${testPrefix}-quick date`)).toBeVisible();
   });
 
-  test('selecting Tomorrow keeps add-task-bar open and sets the date', async ({
+  test('the dialog for another day keeps the bar open and sets the date', async ({
     page,
-    testPrefix,
   }) => {
-    const input = await ensureGlobalAddTaskBarOpen(page);
-    await resetDueDateIfNeeded(page);
-    await input.fill(`${testPrefix}-tomorrow quick date`);
-
-    const { dialog, dueButton } = await openScheduleDialogFromBar(page);
+    const dialog = await openScheduleDialogFromBar(page);
     await dialog.locator(QUICK_ACCESS_BTN).nth(1).click();
     await dialog.waitFor({ state: 'hidden', timeout: 10000 });
 
-    await expect(page.locator(ADD_TASK_INPUT)).toBeVisible();
+    await expect(page.locator(ADD_TASK_INPUT)).toBeFocused();
     await expect(dueButton).toHaveClass(/has-value/);
-    await expect(dueButton).toContainText(/tomorrow/i);
+    await expect(dueButton).toContainText('Tomorrow');
   });
 
   test('canceling the dialog keeps add-task-bar open without setting a date', async ({
     page,
-    testPrefix,
   }) => {
-    const input = await ensureGlobalAddTaskBarOpen(page);
-    await resetDueDateIfNeeded(page);
-    await input.fill(`${testPrefix}-cancel quick date`);
-    const initialDueState = await getDueState(page);
-
-    const { dialog, dueButton } = await openScheduleDialogFromBar(page);
+    const dialog = await openScheduleDialogFromBar(page);
     await dialog.locator('button:has-text("Cancel")').click();
     await dialog.waitFor({ state: 'hidden', timeout: 10000 });
 
-    await expect(page.locator(ADD_TASK_INPUT)).toBeVisible();
-    await expectDueStateUnchanged(dueButton, initialDueState);
+    await expect(page.locator(ADD_TASK_INPUT)).toBeFocused();
+    await expect(dueButton).not.toHaveClass(/has-value/);
   });
 });

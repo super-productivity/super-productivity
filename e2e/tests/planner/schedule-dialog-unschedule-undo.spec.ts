@@ -65,9 +65,19 @@ const clickUnscheduleAndUndo = async (page: Page): Promise<void> => {
   await scheduleDialog.locator('[data-test-id="schedule-unschedule-btn"]').click();
   await scheduleDialog.waitFor({ state: 'hidden', timeout: 10000 });
 
-  const snack = page.locator('snack-custom').filter({ hasText: 'Removed plan date' });
+  // MatSnackBar keeps the new snack hidden until the previous one (e.g.
+  // "Scheduled …") has exited, then starts its enter animation. An Undo
+  // click during that swap was lost in CI (run 47544844884), so wait until
+  // the snack has entered.
+  const snack = page
+    .locator('.mat-snack-bar-container-enter')
+    .filter({ hasText: 'Removed plan date' });
   await expect(snack).toBeVisible({ timeout: 5000 });
   await snack.locator('button.action').click();
+  // The leaving task row can still match post-Undo locators, so fail here if
+  // the click did not register (the action dismisses the snack). Keep the
+  // timeout well under the 3000ms auto-dismiss so a lost click can't pass.
+  await expect(snack).toBeHidden({ timeout: 1000 });
 };
 
 test.describe('Schedule dialog: undo unschedule button', () => {

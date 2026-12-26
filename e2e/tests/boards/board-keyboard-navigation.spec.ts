@@ -4,6 +4,7 @@ import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 import {
   addViewRule,
   columnTitleButton,
+  createMissingTags,
   createView,
   saveViewEditor,
   setViewSort,
@@ -12,7 +13,7 @@ import {
 
 const openKanban = async (page: Page): Promise<void> => {
   await page.goto('/#/boards/KANBAN_DEFAULT');
-  await page.getByRole('button', { name: 'Create Tag', exact: true }).click();
+  await createMissingTags(page);
   await expect(page.locator('[data-board-selection-scope="TODO"]')).toBeVisible();
 };
 

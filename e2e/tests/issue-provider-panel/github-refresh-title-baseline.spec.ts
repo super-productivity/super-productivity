@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Task } from '../../../src/app/features/tasks/task.model';
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const readTasks = (page: Page): Promise<Task[]> =>
   page.evaluate(() => {
@@ -87,6 +88,7 @@ const refresh = async (page: Page, id: string): Promise<void> => {
     .locator('task-title')
     .first()
     .click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Update issue data' }).click();
 };
 

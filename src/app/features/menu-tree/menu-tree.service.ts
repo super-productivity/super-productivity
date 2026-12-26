@@ -181,8 +181,8 @@ export class MenuTreeService {
   }
 
   persistProjectViewTree(viewNodes: MenuTreeViewNode[]): void {
-    const stored = this._viewToStoredTree(viewNodes, MenuTreeKind.PROJECT);
-    this.setProjectTree(stored);
+    const shown = this._viewToStoredTree(viewNodes, MenuTreeKind.PROJECT);
+    this.setProjectTree(this._addProjectsNotShown(shown));
   }
 
   persistTagViewTree(viewNodes: MenuTreeViewNode[]): void {
@@ -341,6 +341,51 @@ export class MenuTreeService {
     return nodes
       .map((node) => mapNode(node))
       .filter((node): node is MenuTreeTreeNode => node !== null);
+  }
+
+  /**
+   * The menu shows neither hidden nor archived projects, so a tree made from its
+   * rows lacks them. Each one stays in its folder, behind what it followed there,
+   * and is in its old place when it shows again.
+   */
+  private _addProjectsNotShown(shownTree: MenuTreeTreeNode[]): MenuTreeTreeNode[] {
+    const storedTree = this.projectTree();
+    const missingIds = new Set(this._allProjects().map((project) => project.id));
+    const removeShown = (nodes: MenuTreeTreeNode[]): void =>
+      nodes.forEach((node) =>
+        node.k === MenuTreeKind.FOLDER
+          ? removeShown(node.children)
+          : missingIds.delete(node.id),
+      );
+    removeShown(shownTree);
+
+    const merge = (
+      shown: MenuTreeTreeNode[],
+      stored: MenuTreeTreeNode[],
+    ): MenuTreeTreeNode[] => {
+      const nodes = shown.map((node) =>
+        node.k === MenuTreeKind.FOLDER
+          ? {
+              ...node,
+              children: merge(
+                node.children,
+                this.findFolderInTree(node.id, storedTree)?.children ?? [],
+              ),
+            }
+          : node,
+      );
+      let insertAt = 0;
+      for (const node of stored) {
+        const index = nodes.findIndex(({ k, id }) => k === node.k && id === node.id);
+        if (index >= 0) {
+          insertAt = index + 1;
+        } else if (node.k === MenuTreeKind.PROJECT && missingIds.delete(node.id)) {
+          nodes.splice(insertAt++, 0, node);
+        }
+      }
+      return nodes;
+    };
+    return merge(shownTree, storedTree);
   }
 
   private _buildListInTreeOrder<T extends { id: string }>(options: {

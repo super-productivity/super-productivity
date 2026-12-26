@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "CalDav-resurssin nimi (kalenteri)",
+    "CALDAV_URL": "CalDav-URL (perus-URL)",
+    "CALDAV_USER": "CalDav-käyttäjänimi",
+    "CALDAV_PASSWORD": "CalDav-salasana",
+    "CATEGORY_FILTER": "Kategoria, jolla suodatetaan tehtäviä (jätä tyhjäksi, jos ei mitään)",
+    "IS_ADD_SUB_TASKS": "Tuo myös alitehtävät, kun tehtävä lisätään",
+    "POLL_INTERVAL_MINUTES": "Kyselyväli (minuutteina)",
+    "DELETE_ON_SERVER": "Poista CalDAV-tehtävä, kun linkitetty tehtävä poistetaan",
+    "DELETE_ON_SERVER_DESC": "Koskee vain Super Productivityssä poistettuja tehtäviä. Yksittäinen tehtävä poistetaan palvelimelta, kun sen kumoamisaika on kulunut; useat valitut tehtävät heti vahvistuksen jälkeen."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Yhteenveto",
+    "START": "Alku",
+    "DUE": "Määräpäivä",
+    "DESCRIPTION": "Kuvaus",
+    "STATUS": "Tila",
+    "LOCATION": "Sijainti",
+    "LABELS": "Tunnisteet"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Kalenteria \"{{calendarName}}\" ei löytynyt",
+    "CALENDAR_READ_ONLY": "CalDav: Kalenteri \"{{calendarName}}\" on vain luku -tilassa"
+  }
+}

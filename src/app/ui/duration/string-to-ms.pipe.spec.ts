@@ -34,6 +34,12 @@ describe('stringToMs', () => {
     expect(stringToMs('1,5h 10m')).toBe(6000000);
   });
 
+  it('should preserve whole minutes when parsing decimal hours', () => {
+    expect(stringToMs('16.15h')).toBe(969 * 60_000);
+    expect(stringToMs('16.15')).toBe(969 * 60_000);
+    expect(stringToMs('16.15h 1m')).toBe(970 * 60_000);
+  });
+
   it('should accept decimals without leading 0', () => {
     expect(stringToMs('.5h')).toBe(30 * 60 * 1000);
     expect(stringToMs(',5h')).toBe(30 * 60 * 1000);
@@ -177,8 +183,15 @@ describe('stringToMs', () => {
       expect(stringToMs('1,5h 2,5m')).toBe((90 + 2.5) * 60 * 1000);
     });
 
+    it('should read a spelled-out unit followed directly by the next number', () => {
+      expect(stringToMs('1hour30min')).toBe(90 * 60 * 1000);
+      expect(stringToMs('1hr30min')).toBe(90 * 60 * 1000);
+      expect(stringToMs('2hours30minutes')).toBe(150 * 60 * 1000);
+    });
+
     it('should still reject unknown words', () => {
       expect(stringToMs('2 days')).toBe(0);
+      expect(stringToMs('5 meters')).toBe(0);
       expect(stringToMs('abc')).toBe(0);
     });
   });
