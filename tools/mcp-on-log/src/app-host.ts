@@ -82,6 +82,8 @@ import {
 import { LocalRestApiTaskRoutesService } from '../../../src/app/features/tasks/local-rest-api-task-routes.service';
 import { ShortSyntaxEffects } from '../../../src/app/features/tasks/store/short-syntax.effects';
 import { TaskInternalEffects } from '../../../src/app/features/tasks/store/task-internal.effects';
+import { TaskReminderEffects } from '../../../src/app/features/tasks/store/task-reminder.effects';
+import { LocaleDatePipe } from '../../../src/app/ui/pipes/locale-date.pipe';
 import { TaskRelatedModelEffects } from '../../../src/app/features/tasks/store/task-related-model.effects';
 import {
   TASK_FEATURE_NAME,
@@ -199,6 +201,7 @@ const EFFECTS: Type<unknown>[] = [
   OperationLogEffects,
   ArchiveOperationHandlerEffects,
   TaskInternalEffects,
+  TaskReminderEffects,
   TaskRelatedModelEffects,
   ShortSyntaxEffects,
   TagEffects,
@@ -223,6 +226,7 @@ export class AppHost {
       [
         { provide: INJECTOR_SCOPE, useValue: 'root' },
         provideZonelessChangeDetection(),
+        LocaleDatePipe,
         { provide: PLATFORM_ID, useValue: 'server' },
         { provide: DOCUMENT, useValue: document },
         {
@@ -413,6 +417,10 @@ export class AppHost {
     this._importAuthor = importAuthor;
     this._store.dispatch(loadAllData({ appDataComplete: data as never }));
     this._setDay();
+  }
+
+  countFrom(own: number): void {
+    this._clock = { ...this._clock, [this._clientId]: own };
   }
 
   /** Takes in what the server has, in its order. The same code as for a remote change in the app. */

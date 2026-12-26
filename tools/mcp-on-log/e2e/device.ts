@@ -79,7 +79,13 @@ const install = (page: Page): Promise<void> =>
     const byId = (id: string): string => `/tasks/${id}`;
     const tools: Record<string, (a: any) => Promise<any>> = {
       create_tasks: (a) =>
-        each(a.tasks, (t) => ask('POST', '/tasks', { isIgnoreShortSyntax: true, ...t })),
+        each(a.tasks, (t) =>
+          ask('POST', '/tasks', {
+            isIgnoreShortSyntax: true,
+            ...(t.parentId || 'dueWithTime' in t ? {} : { dueDay: null }),
+            ...t,
+          }),
+        ),
       edit_tasks: (a) =>
         each(a.tasks, ({ id, ...c }) =>
           ask('PATCH', byId(id), { isIgnoreShortSyntax: true, ...c }),
@@ -120,12 +126,17 @@ const install = (page: Page): Promise<void> =>
             : ask('POST', '/notes', b),
       start_day: () => get('AddTasksForTomorrowService').addAllDueToday(),
       /** As if the setting had been made some days ago. */
-      age_repeating: async ({ id, day }) =>
-        get('TaskRepeatCfgService').updateTaskRepeatCfg(id, {
+      age_repeating: async ({ id, day, task }) => {
+        const service = get('TaskRepeatCfgService');
+        service.updateTaskRepeatCfg(id, { startDate: day });
+        get('TaskService').update(task, { created: new Date(day).getTime() });
+        // A new start moves the last day, too, so that one comes afterwards.
+        await new Promise((r) => setTimeout(r, 500));
+        service.updateTaskRepeatCfg(id, {
           lastTaskCreationDay: day,
           lastTaskCreation: new Date(day).getTime(),
-          startDate: day,
-        }),
+        });
+      },
       repeating_tasks: ({ id, isDelete, settings }) =>
         isDelete
           ? ask('DELETE', `/task-repeat-cfgs/${id}`)

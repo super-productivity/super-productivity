@@ -89,6 +89,9 @@ const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.url === '/dump' && process.env['MCP_DEBUG'])
     return reply(200, await accountOf(token).call(DUMP, {}));
   if (req.url !== '/mcp') return reply(404);
+  res.on('close', () => {
+    if (!res.writableFinished) void accountOf(token).notHeard();
+  });
   const answer = await handleMcpMessage(
     body,
     { mcpMethod: req.headers['mcp-method'] as string | undefined },

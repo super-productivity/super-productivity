@@ -7,6 +7,8 @@ import {
 } from '../../../electron/mcp/mcp-tool-kit';
 import { DateService } from '../../../src/app/core/date/date.service';
 import { AddTasksForTomorrowService } from '../../../src/app/features/add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
+import { INBOX_PROJECT } from '../../../src/app/features/project/project.const';
+import { TODAY_TAG } from '../../../src/app/features/tag/tag.const';
 import { TaskArchiveService } from '../../../src/app/features/archive/task-archive.service';
 import { ProjectService } from '../../../src/app/features/project/project.service';
 import { TagService } from '../../../src/app/features/tag/tag.service';
@@ -87,6 +89,32 @@ const load = async (host: AppHost, list: unknown): Promise<TaskWithSubTasks[]> =
 
 const known = (names: string[], args: Args): Args =>
   Object.fromEntries(Object.entries(args).filter(([name]) => names.includes(name)));
+
+const isObject = (v: unknown): v is Args =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The local API doesn't check these for a new task, and the app would have to repair it. */
+const newTask = (host: AppHost, entry: Args): Args => {
+  if (!isObject(entry)) throw new ToolError('INVALID_ARGUMENTS');
+  const { projectId, tagIds, parentId } = entry;
+  const projects = host.get(ProjectService).list();
+  if (projectId !== undefined && !projects.some((p) => p.id === projectId))
+    throw new ToolError(`PROJECT_NOT_FOUND: ${String(projectId)}`);
+  const tags = new Set(
+    host
+      .get(TagService)
+      .tags()
+      .map((t) => t.id),
+  );
+  if (Array.isArray(tagIds) && tagIds.some((id) => !tags.has(id)))
+    throw new ToolError('TAG_NOT_FOUND');
+  return {
+    isIgnoreShortSyntax: true,
+    // Without a day the app takes the one of the open view, and there is no view here.
+    ...(parentId === undefined && !('dueWithTime' in entry) ? { dueDay: null } : {}),
+    ...entry,
+  };
+};
 
 const define = (
   name: string,
@@ -183,9 +211,7 @@ export const TOOLS = new Map([
       isOnceOnly: true,
       run: (host, args) =>
         each(args.tasks, async (entry) =>
-          task(
-            await ask(host, 'POST', '/tasks', { isIgnoreShortSyntax: true, ...entry }),
-          ),
+          task(await ask(host, 'POST', '/tasks', newTask(host, entry))),
         ),
     },
   ),
@@ -311,9 +337,12 @@ export const TOOLS = new Map([
       run: async (host, args) => {
         const service = host.get(ProjectService);
         const changes = known(['title'], args);
+        if (!args.id && !args.title) throw new ToolError('INVALID_ARGUMENTS: a title');
         if (!args.id) return { id: service.add(changes) };
         const project = service.list().find((p) => p.id === args.id);
         if (!project) throw new ToolError('PROJECT_NOT_FOUND');
+        if (args.isDelete && project.id === INBOX_PROJECT.id)
+          throw new ToolError('The inbox can not be deleted');
         if (args.isDelete) await service.remove(project);
         else service.update(project.id, changes);
         return { id: project.id };
@@ -332,9 +361,12 @@ export const TOOLS = new Map([
       run: async (host, args) => {
         const service = host.get(TagService);
         const changes = known(['title'], args);
+        if (!args.id && !args.title) throw new ToolError('INVALID_ARGUMENTS: a title');
         if (!args.id) return { id: service.addTag(changes) };
         const tag = service.tags().find((t) => t.id === args.id);
         if (!tag) throw new ToolError('TAG_NOT_FOUND');
+        if (args.isDelete && tag.id === TODAY_TAG.id)
+          throw new ToolError('Today can not be deleted');
         if (args.isDelete) service.deleteTag(tag.id);
         else service.updateTag(tag.id, changes);
         return { id: tag.id };

@@ -54,7 +54,7 @@ const repeating: Scenario['setup'] = [
     'repeating_tasks',
     { settings: { taskId: '#daily', quickSetting: 'DAILY', startDate: '@today' } },
   ],
-  ['age_repeating', { id: '#repeat:daily', day: '@yesterday' }],
+  ['age_repeating', { id: '#repeat', day: '@yesterday', task: '#daily' }],
 ];
 /** Both sides change something while the phone can't sync. */
 const apart = (
@@ -272,10 +272,10 @@ export const SCENARIOS: Scenario[] = [
   apart(
     'a new day: both add the repeating task',
     repeating,
-    [['start_day', {}], edit({ id: '#today:daily', isDone: true })],
+    [['start_day', {}], edit({ id: '#its task today', isDone: true })],
     [
       ['start_day', {}],
-      ['track_time', { id: '#today:daily', duration: HOUR }],
+      ['track_time', { id: '#its task today', duration: HOUR }],
     ],
   ),
   apart(
@@ -283,8 +283,8 @@ export const SCENARIOS: Scenario[] = [
     repeating,
     [
       ['start_day', {}],
-      edit({ id: '#today:daily', isDone: true }),
-      ['archive_tasks', { ids: ['#today:daily'] }],
+      edit({ id: '#its task today', isDone: true }),
+      ['archive_tasks', { ids: ['#its task today'] }],
     ],
     [['start_day', {}]],
   ),

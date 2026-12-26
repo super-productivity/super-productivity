@@ -33,6 +33,8 @@ interface Journal {
   ops: Operation[];
   answer: unknown;
   isDone: boolean;
+  /** The assistant got the answer, so the same call again is meant. */
+  isHeard?: boolean;
 }
 
 export interface Tool {
@@ -80,6 +82,16 @@ export class Account {
     return run;
   }
 
+  /** The connection broke before the answer was sent: the same call again is a repeat. */
+  notHeard(): Promise<void> {
+    const run = this._last.then(async () => {
+      const journal = await this._vault.read<Journal>('journal');
+      if (journal) await this._vault.write('journal', { ...journal, isHeard: false });
+    });
+    this._last = run.catch(() => undefined);
+    return run;
+  }
+
   private async _call(tool: Tool, args: Record<string, unknown>): Promise<unknown> {
     const secrets = (this._secrets ??= await this._vault.read<Secrets>('secrets'));
     if (!secrets) throw new StopError('Unknown connection.');
@@ -111,9 +123,17 @@ export class Account {
     let stored = await this._vault.read<StoredState>('state');
     if (stored?.isUnknown && stored.build !== BUILD) stored = undefined;
     let { ops, seq, isGap } = await wire.download(stored?.seq ?? 0);
+    let own = 0;
     if (isGap) {
+      // The server lost something. Own changes still have to count on from where they were.
+      own = stored?.state.clock[secrets.clientId] ?? 0;
       stored = undefined;
       ({ ops, seq, isGap } = await wire.download(0));
+      // An app that still has everything has to fill it again, not a newcomer.
+      if (!ops.length)
+        throw new StopError(
+          'The sync server has lost the data. Open the app and sync first.',
+        );
     }
     // A newer app may write in a way this code can't read. Then it must not guess.
     if (ops.some((op) => op.schemaVersion > CURRENT_SCHEMA_VERSION))
@@ -121,23 +141,22 @@ export class Account {
         'A newer app version is in use. The server has to be updated first.',
       );
     const journal = await this._vault.read<Journal>('journal');
+    const isRepeat =
+      !!tool.isOnceOnly &&
+      journal?.call === call &&
+      Date.now() - journal.at < REPEAT_WINDOW_MS;
     if (journal && !journal.isDone) {
       const landed = new Set(ops.map((op) => op.id));
       const missing = journal.ops.filter((op) => !landed.has(op.id));
       // Nothing of it in the log: it never happened, and the assistant got an error.
       if (missing.length < journal.ops.length) {
-        if (missing.length) await this._finish(wire, missing);
+        // The rest only if the assistant asks again. Later it could undo newer changes.
+        if (missing.length && isRepeat) await this._finish(wire, journal);
         await this._vault.write('journal', { ...journal, isDone: true });
         return undefined;
       }
     }
-    if (
-      tool.isOnceOnly &&
-      journal?.isDone &&
-      journal.call === call &&
-      Date.now() - journal.at < REPEAT_WINDOW_MS
-    )
-      return { answer: journal.answer };
+    if (isRepeat && journal.isDone && !journal.isHeard) return { answer: journal.answer };
 
     const lastFull = ops.findLastIndex((op) => FULL_STATE_OP_TYPES.has(op.opType));
     if (lastFull > 0) ops = ops.slice(lastFull);
@@ -146,6 +165,7 @@ export class Account {
         const { archiveFile } = stored;
         host.load(stored.state, () => this._vault.read(archiveFile));
       }
+      if (own) host.countFrom(own);
       await host.apply(ops);
       if (!stored || ops.length >= SAVE_EVERY) await this._save(host, seq, stored, ops);
       const result = await tool.run(host, args);
@@ -191,22 +211,24 @@ export class Account {
         throw new StopError(`The sync server refused a change: ${refused.errorCode}`);
       if (accepted < part.length) {
         if (!landed) return false;
-        await this._finish(wire, made);
+        await this._finish(wire, journal);
         break;
       }
     }
-    await this._vault.write('journal', { ...journal, isDone: true });
+    await this._vault.write('journal', { ...journal, isDone: true, isHeard: true });
     return true;
   }
 
   /** Part of a call is in the log and part was refused: do the rest again on top of what is new. */
-  private async _finish(wire: Wire, made: Operation[]): Promise<void> {
+  private async _finish(wire: Wire, journal: Journal): Promise<void> {
     const secrets = this._secrets as Secrets;
-    let missing = made;
+    let missing = journal.ops;
+    const done: Operation[] = [];
     for (let i = 0; i < MAX_TRIES; i++) {
       const stored = await this._vault.read<StoredState>('state');
       const { ops, seq } = await wire.download(stored?.seq ?? 0);
       const landed = new Set(ops.map((op) => op.id));
+      done.push(...missing.filter((op) => landed.has(op.id)));
       missing = missing.filter((op) => !landed.has(op.id));
       if (!missing.length) return;
       const again = await alone(secrets, async (host) => {
@@ -215,6 +237,7 @@ export class Account {
         await host.redo(missing);
         return [...host.made];
       });
+      await this._vault.write('journal', { ...journal, ops: [...done, ...again] });
       for (let k = 0; k < again.length; k += 100)
         await wire.upload(again.slice(k, k + 100), seq);
       missing = again;

@@ -1,7 +1,7 @@
 // What goes wrong on the way: lost answers, a killed process, somebody faster, a newer app, a
 // stolen disk. No browser. A second connection of the same account is the other device.
 //   node tools/mcp-on-log/faults.mjs [<folder with server.cjs>] [<name to run>]
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -51,6 +51,7 @@ const proxy = createServer(async (req, res) => {
   await act.before?.(() => JSON.parse(gunzipSync(body)));
   if (act.change)
     body = gzipSync(JSON.stringify(act.change(JSON.parse(gunzipSync(body)))));
+  if (act.isRefused) return res.writeHead(413).end();
   const headers = { ...req.headers };
   for (const h of ['host', 'connection', 'content-length', 'transfer-encoding'])
     delete headers[h];
@@ -205,15 +206,107 @@ const TESTS = {
     await start();
     const half = await titles(a.other);
     check('half of it is there', half.length > 3 && half.length < 103, half.length);
-    await call(a.mcp, 'find_tasks');
+    await call(a.mcp, 'create_tasks', { tasks });
     const { tasks: now } = await call(a.other, 'find_tasks', { limit: 1000 });
     const mine = now.filter((t) => t.title[0] === 's');
     check(
-      'the next call finishes it',
+      'asked again: the rest is added, nothing twice',
       mine.length === 100 && mine.every((t) => !t.title.includes('@')),
       [mine.length, mine[0]],
     );
     await same('two parts', a);
+  },
+  'a call that broke off does not come back later': async () => {
+    const a = await account(100);
+    let n = 0;
+    // Of 200 changes the second hundred never arrives.
+    rule = () => (n++ > 0 ? { isRefused: true } : undefined);
+    const tasks = a.ids.map((id, i) => ({
+      id,
+      title: `A${i}`,
+      deadlineDay: '2030-01-05',
+    }));
+    const said = await refusal(call(a.mcp, 'edit_tasks', { tasks }));
+    check('the assistant gets an error', !!said, said);
+    const list = await call(a.mcp, 'find_tasks').then(
+      () => undefined,
+      (e) => e.message,
+    );
+    check('it can still read while nothing can be sent', !list, list);
+    rule = undefined;
+    await call(a.other, 'edit_tasks', {
+      tasks: [{ id: a.ids[99], title: 'much later' }],
+    });
+    await call(a.mcp, 'find_tasks');
+    await call(a.mcp, 'edit_tasks', { tasks: [{ id: a.ids[0], notes: 'x' }] });
+    const [last] = (await call(a.other, 'get_tasks', { ids: [a.ids[99]] })).results;
+    check(
+      'the newer change stays',
+      last.title === 'much later' && !last.deadlineDay,
+      last,
+    );
+    await same('broke off', a);
+  },
+  'the same call twice on purpose': async () => {
+    const a = await account();
+    for (let i = 0; i < 2; i++)
+      await call(a.mcp, 'track_time', { id: a.ids[0], duration: 60000 });
+    const [t] = (await call(a.other, 'get_tasks', { ids: [a.ids[0]] })).results;
+    check('the time counts twice', t.timeSpent === 120000, t.timeSpent);
+  },
+  'the server was restored from a backup': async () => {
+    const a = await account();
+    const own = async () => {
+      const r = await fetch(`${SYNC}/api/sync/ops?sinceSeq=0&limit=1000`, {
+        headers: { authorization: `Bearer ${a.user.token}` },
+      });
+      const { ops } = await r.json();
+      const id = ops.at(-1).op.clientId;
+      return ops.at(-1).op.vectorClock[id];
+    };
+    for (let i = 0; i < 30; i++)
+      await call(a.mcp, 'edit_tasks', { tasks: [{ id: a.ids[0], title: `r${i}` }] });
+    const before = await own();
+    const id = Number(a.user.userId);
+    const sql = (text) => execFileSync('tools/mcp-on-log/server.sh', ['sql', text]);
+    sql(`DELETE FROM operations WHERE user_id = ${id} AND server_seq > 20;
+      UPDATE user_sync_state SET last_seq = 20 WHERE user_id = ${id}`);
+    await call(a.mcp, 'create_tasks', { tasks: [{ title: 'after' }] });
+    // It counts on at least from the last state it saved, which is after 25 changes.
+    check('its clock does not start again', (await own()) > 20 && before === 30, [
+      before,
+      await own(),
+    ]);
+    check(
+      'and the change is there',
+      (await titles(await connect(a.user))).includes('after'),
+    );
+    sql(`DELETE FROM operations WHERE user_id = ${id};
+      DELETE FROM user_sync_state WHERE user_id = ${id}`);
+    const said = await refusal(
+      call(a.mcp, 'create_tasks', { tasks: [{ title: 'first' }] }),
+    );
+    check(
+      'an emptied server: it waits for an app',
+      /Open the app/.test(said ?? ''),
+      said,
+    );
+  },
+  'what must not be possible': async () => {
+    const a = await account();
+    for (const [tool, args] of [
+      ['change_project', { id: 'INBOX_PROJECT', isDelete: true }],
+      ['change_tag', { id: 'TODAY', isDelete: true }],
+      ['change_project', { isDelete: true }],
+      ['create_tasks', { tasks: [{ title: 'x', projectId: 'nope' }] }],
+      ['create_tasks', { tasks: [{ title: 'x', tagIds: ['nope'] }] }],
+    ]) {
+      const said = await refusal(call(a.mcp, tool, args));
+      check(`refused: ${tool} ${JSON.stringify(args)}`, !!said, said);
+    }
+    await call(a.mcp, 'create_tasks', { tasks: [{ title: 'no day' }] });
+    const { tasks } = await call(a.mcp, 'find_tasks', { query: 'no day' });
+    check('a task without a day is not planned', !tasks[0].dueDay, tasks);
   },
   'somebody is faster': async () => {
     const a = await account(100);

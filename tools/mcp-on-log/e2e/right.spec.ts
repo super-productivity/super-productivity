@@ -28,6 +28,10 @@ const resolver = (
     for (const list of ['task', 'project', 'tag', 'note', 'taskRepeatCfg'])
       for (const e of Object.values<any>(state[list].entities))
         if (!known.has(e.title ?? e.content)) known.set(e.title ?? e.content, e.id);
+    for (const { id } of Object.values<any>(state.taskRepeatCfg.entities)) {
+      known.set('repeat', id);
+      known.set('its task today', `rpt_${id}_${dayOf(0)}`);
+    }
   };
   const fill = (v: any): any =>
     typeof v === 'string'
@@ -129,6 +133,7 @@ for (const scenario of SCENARIOS)
   test(scenario.name, async ({ browser }) => {
     const alone = await play(browser, scenario, 'alone');
     const reference = factsOf(alone.states[0][1], true);
+    const results: string[] = [];
     for (const who of WHO) {
       const { states, errors } = await play(browser, scenario, who);
       const facts = states.map(([, s]) => factsOf(s));
@@ -149,6 +154,9 @@ for (const scenario of SCENARIOS)
           aloneErrors: alone.errors,
         }) + '\n',
       );
+      results.push(expected.join('\n'));
       expect.soft(same, `${who}: devices differ`).toEqual([]);
     }
+    // Whatever differs from one person's account has to differ without the assistant, too.
+    if (results.length === 2) expect.soft(results[0]).toBe(results[1]);
   });
