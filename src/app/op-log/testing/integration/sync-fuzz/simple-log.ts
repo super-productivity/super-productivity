@@ -10,6 +10,7 @@ import { classifyOpAgainstSyncImport } from '@sp/sync-core';
 import { Task } from '../../../../features/tasks/task.model';
 import { TaskTimeSyncService } from '../../../../features/tasks/task-time-sync.service';
 import { stripLocalOnlySyncSettingsFromAppData } from '../../../../features/config/local-only-sync-settings.util';
+import { INBOX_PROJECT } from '../../../../features/project/project.const';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { OperationApplierService } from '../../../apply/operation-applier.service';
 import {
@@ -23,7 +24,10 @@ import { OperationLogStoreService } from '../../../persistence/operation-log-sto
 import { CURRENT_SCHEMA_VERSION } from '../../../persistence/schema-migration.service';
 import { StateSnapshotService } from '../../../backup/state-snapshot.service';
 import { ValidateStateService } from '../../../validation/validate-state.service';
-import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
+import {
+  OperationSyncCapable,
+  OpUploadResult,
+} from '../../../sync-providers/provider.interface';
 import { createLWWUpdateOp } from '../../../sync/lww-update-op.util';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
 import { uuidv7 } from '../../../../util/uuid-v7';
@@ -37,16 +41,19 @@ import { syncOpToOperation } from '../../../sync/operation-sync.util';
  * server and for older app versions; nothing here reads it, except to recognise what a
  * file snapshot holds already.
  *
- * The rules, each for a kind of field or change (`rules` switches them off one by one):
- *   newer    both changed the same field: the newer change wins
- *   together some fields only make sense as a group and win or lose together
- *   sum      counts and times of a day add up
- *   sets     tags: what one side added and what the other removed both hold
- *   exists   adding an entry that others added, archived or deleted changes nothing
- *   fresh    archiving again takes the tasks as they are now
- *   archived a change to a task that was archived meanwhile goes to the archived task
+ * The rules, each for a kind of field or change (`-name` switches one off):
+ *   clock     each change is replayed alone and at its own time, in the server's time
+ *   newer     both changed the same field, or one deleted the entry: the newer change wins
+ *   together  some fields only make sense as a group and win or lose together
+ *   sum       counts and times of a day add up
+ *   sets      tags: what one side added and what the other removed both hold
+ *   exists    adding an entry that others added, archived or deleted changes nothing
+ *   archived  an archived task stays archived, and what others changed goes along with it
+ *             (`fresh`: the archive op done again takes the tasks as they are now)
  *   automatic what the app did by itself never beats what a person did
- *   import   an import drops unsent changes that are older than it
+ *   import    an import drops unsent changes that are older than it, and like released
+ *             versions all that were sent without knowing it
+ *   unseen    a delete only takes what its device had seen
  */
 type Root = Record<string, unknown>;
 type Entity = Record<string, unknown>;
@@ -60,6 +67,8 @@ interface Downloaded {
   snapshot?: Root;
   clock: VectorClock;
   seq: number;
+  /** How far this device's clock is ahead of the server's. */
+  skew: number;
 }
 /** What a device stores, always in one write. */
 export interface Saved {
@@ -71,6 +80,8 @@ export interface Saved {
   import?: Operation;
   /** Own changes that are not in the log yet, as far as we know. */
   queue: Operation[];
+  /** Those of them that still have the time of this device's own clock. */
+  untimed?: string[];
 }
 export interface SimpleDevice {
   readonly name: string;
@@ -130,6 +141,12 @@ const TOGETHER = [
 const ARCHIVED_FIELDS = new Set(['title', 'notes', 'timeEstimate', 'tagIds']);
 const isImport = (op: Operation): boolean =>
   op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
+
+/** The server stamps an import when it arrives. Its id says when it was made. */
+const madeAt = (op: Operation): number =>
+  op.id[14] === '7'
+    ? Math.min(op.timestamp, parseInt(op.id.replace('-', '').slice(0, 12), 16))
+    : op.timestamp;
 
 const same = (a: unknown, b: unknown): boolean =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -232,6 +249,16 @@ export class SimpleLog {
 
   /** `isPushing`: false when the server only told the device that there is something new. */
   async sync(device: SimpleDevice, isPushing: boolean): Promise<void> {
+    try {
+      await this._syncAll(device, isPushing);
+    } catch (e) {
+      if ((e as Error).name === 'FuzzKillError') throw e;
+      this._host.report(device.name, (e as Error).message);
+    }
+    await this.show(device);
+  }
+
+  private async _syncAll(device: SimpleDevice, isPushing: boolean): Promise<void> {
     await this._takeFromCapture(device);
     /** Entries that were pruned from our clock and that the server still compares. */
     const pruned: VectorClock = {};
@@ -240,17 +267,30 @@ export class SimpleLog {
         this._host.report(device.name, 'gave up after 5 rounds');
         break;
       }
-      const before = this.saved(device.name);
-      const got = await this._download(device, before);
+      const got = await this._download(device, this.saved(device.name));
+      const before = this._inServerTime(this.saved(device.name), got.skew);
       if (got.news.length || got.snapshot) await this._rebase(device, before, got);
-      else if (got.seq !== before.seq)
+      else if (got.seq !== before.seq || before !== this.saved(device.name))
         await this._save(device.name, { ...before, seq: got.seq });
       await device.client.setLastServerSeq(got.seq);
       if (!isPushing || !this.saved(device.name).queue.length) break;
       if (await this._upload(device, pruned)) break;
       // Somebody else was faster. Their change is in the log now: once more.
     }
-    await this.show(device);
+  }
+
+  /** So that a wrong clock neither wins nor loses, and all devices get the same time. */
+  private _inServerTime(saved: Saved, skew: number): Saved {
+    if (!saved.untimed?.length) return saved;
+    const isNew = new Set(saved.untimed);
+    const by = Math.abs(skew) > 30_000 && this._is('clock') ? skew : 0;
+    return {
+      ...saved,
+      untimed: [],
+      queue: saved.queue.map((op) =>
+        isNew.has(op.id) ? { ...op, timestamp: op.timestamp - by } : op,
+      ),
+    };
   }
 
   /** What a person sees: the base, own unsent changes, and time that is not an op yet. */
@@ -289,12 +329,20 @@ export class SimpleLog {
     const isKnown = new Set(saved.queue.map((op) => op.id));
     let queue = [
       ...saved.queue,
-      ...captured.map((e) => e.op).filter((op) => !isKnown.has(op.id)),
+      ...captured
+        .filter(({ op }) => !isKnown.has(op.id))
+        // The clock of the capture counts differently. This one gets its own when it is
+        // sent, and until then it can't be in the log.
+        .map(({ op }) => ({ ...op, vectorClock: {} })),
+    ];
+    const untimed = [
+      ...(saved.untimed ?? []),
+      ...captured.filter(({ op }) => !isKnown.has(op.id)).map(({ op }) => op.id),
     ];
     // An own import replaces everything before it.
     const last = queue.map(isImport).lastIndexOf(true);
     if (last > 0) queue = queue.slice(last);
-    await this._save(device.name, { ...saved, queue });
+    await this._save(device.name, { ...saved, queue, untimed });
     await store.markSynced(captured.map((e) => e.seq));
   }
 
@@ -347,6 +395,7 @@ export class SimpleLog {
           landed: new Set(page.ops.map((o) => o.op.id)),
           clock: page.snapshotVectorClock ?? {},
           seq: page.latestSeq,
+          skew: 0,
         };
       news.push(
         ...page.ops
@@ -357,7 +406,15 @@ export class SimpleLog {
         ? page.latestSeq
         : (page.ops.at(-1)?.serverSeq ?? Math.max(seq, page.latestSeq));
       if (!page.hasMore)
-        return { news, landed: new Set(news.map((op) => op.id)), clock: {}, seq };
+        return {
+          news,
+          landed: new Set(news.map((op) => op.id)),
+          clock: {},
+          seq,
+          skew: isFile
+            ? 0
+            : Date.now() - ((page as { serverTime?: number }).serverTime ?? Date.now()),
+        };
     }
   }
 
@@ -379,7 +436,8 @@ export class SimpleLog {
         !(
           snapshot &&
           op.clientId === device.clientId &&
-          (op.vectorClock[device.clientId] ?? 1) <= (snapshotClock[device.clientId] ?? 0)
+          (op.vectorClock[device.clientId] ?? Infinity) <=
+            (snapshotClock[device.clientId] ?? 0)
         ),
     );
     const theirImport = news.filter(isImport).pop();
@@ -394,7 +452,7 @@ export class SimpleLog {
           classifyOpAgainstSyncImport(op, lastImport).shouldKeep,
       );
     if (theirImport && this._is('import'))
-      mine = mine.filter((op) => op.timestamp > theirImport.timestamp);
+      mine = mine.filter((op) => op.timestamp > madeAt(theirImport));
 
     // The whole queue, also what landed: what a change did depends on those before it.
     const all = theirImport ? [] : await this._did(before, before.queue);
@@ -456,15 +514,23 @@ export class SimpleLog {
         seq = answer.serverSeq ?? seq;
         rest = queue.slice(1);
       }
-      const answer = await client.uploadOps(rest, device.clientId, seq);
-      await this._host.at('answer');
-      const { results } = answer;
-      if (client.providerMode === 'fileSnapshotOps') {
-        isInLog = results.every((r) => r.accepted);
-        seq = answer.latestSeq;
-      } else {
-        isInLog = results.every((r, n) => r.accepted && r.serverSeq === seq + n + 1);
-        seq += results.length;
+      const isFile = client.providerMode === 'fileSnapshotOps';
+      const results: OpUploadResult[] = [];
+      isInLog = true;
+      // The server takes 100 at a time. If one is refused, the later ones wait for it.
+      const size = isFile ? rest.length || 1 : 100;
+      for (let i = 0; i < Math.max(1, rest.length) && isInLog; i += size) {
+        const answer = await client.uploadOps(
+          rest.slice(i, i + size),
+          device.clientId,
+          seq,
+        );
+        await this._host.at('answer');
+        results.push(...answer.results);
+        isInLog = answer.results.every(
+          (r, n) => r.accepted && (isFile || r.serverSeq === seq + n + 1),
+        );
+        seq = isFile ? answer.latestSeq : seq + answer.results.length;
       }
       for (const { existingClock } of results)
         if (existingClock)
@@ -558,7 +624,9 @@ export class SimpleLog {
             ...now,
             appState: { ...(now['appState'] as object), todayStr },
           });
-        await applier.applyOperations([op]);
+        const { failedOp } = await applier.applyOperations([op]);
+        // Nothing is saved, so the next sync does it again.
+        if (failedOp) throw new Error(`could not write the archive for ${op.actionType}`);
       });
     this._host.setState({ ...(await this._host.state()), appState });
   }
@@ -626,10 +694,17 @@ export class SimpleLog {
     for (const [i, op] of mine.entries()) {
       const at = this._isAutomatic(op) ? 0 : op.timestamp;
       if (this._is('newer') && this._isLost(op, did[i] ?? [], at, theirs)) continue;
-      for (const back of this._comesBack(device, did[i] ?? [], at, theirs, done))
+      for (const back of this._comesBack(
+        device,
+        did[i] ?? [],
+        at,
+        theirs,
+        done,
+        await this._host.state(),
+      ))
         await run(back);
       const now = await this._host.state();
-      const again = await this._again(op, now, theirs);
+      const again = await this._again(device, op, now, theirs);
       if (!again) continue;
       if (Array.isArray(again) || again.actionType !== op.actionType) {
         // It went to the archive.
@@ -637,6 +712,14 @@ export class SimpleLog {
         continue;
       }
       await run(again);
+      for (const kept of this._keepUnseen(
+        device,
+        op,
+        did[i] ?? [],
+        now,
+        await this._host.state(),
+      ))
+        await run(kept);
       const result = await this._host.state();
       for (const { type, id, before, after } of did[i] ?? []) {
         const was = entitiesOf(now, FEATURE[type]!)[id];
@@ -671,6 +754,49 @@ export class SimpleLog {
     return done;
   }
 
+  /**
+   * A delete only takes what its device had seen. What others put in there meanwhile stays:
+   * a task goes to the Inbox, a subtask becomes a task.
+   */
+  private _keepUnseen(
+    device: SimpleDevice,
+    op: Operation,
+    did: Change[],
+    now: Root,
+    result: Root,
+  ): Operation[] {
+    if (op.opType !== OpType.Delete || !this._is('unseen')) return [];
+    const seen = new Set(did.filter((c) => !c.after).map((c) => `${c.type}:${c.id}`));
+    return changesBetween(now, result)
+      .filter((c) => !c.after && c.before && !seen.has(`${c.type}:${c.id}`))
+      .filter((c) => (c.type === 'TASK' || c.type === 'NOTE') && c.id !== op.entityId)
+      .map((c) => this._homeless(device, c.type, c.before!, result, op.timestamp));
+  }
+
+  /** The entry again, without what it was in if that is gone. */
+  private _homeless(
+    device: SimpleDevice,
+    type: EntityType,
+    entry: Entity,
+    now: Root,
+    at: number,
+  ): Operation {
+    const isThere = (feature: string, id: unknown): boolean =>
+      !!entitiesOf(now, feature)[id as string];
+    const fields = { ...entry };
+    if (!isThere('projects', entry['projectId'])) fields['projectId'] = INBOX_PROJECT.id;
+    if (entry['parentId'] && !isThere('tasks', entry['parentId']))
+      delete fields['parentId'];
+    if (entry['tagIds'])
+      fields['tagIds'] = (entry['tagIds'] as string[]).filter((x) => isThere('tag', x));
+    const id = entry['id'] as string;
+    const op = createLWWUpdateOp(type, id, fields, device.clientId, {}, at, 'replace');
+    return {
+      ...op,
+      payload: { ...(op.payload as object), recreatesEntityAfterDelete: true },
+    } as Operation;
+  }
+
   /** The newer change also wins against a delete: the entry comes back for it. */
   private _comesBack(
     device: SimpleDevice,
@@ -678,6 +804,7 @@ export class SimpleLog {
     at: number,
     { gone }: Theirs,
     done: Operation[],
+    now: Root,
   ): Operation[] {
     if (!this._is('newer')) return [];
     const isGone = (type: string, id: unknown): boolean =>
@@ -689,13 +816,7 @@ export class SimpleLog {
       if (!changedFields(before, after).length) return [];
       if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
         return [];
-      const op = createLWWUpdateOp(type, id, before, device.clientId, {}, at, 'replace');
-      return [
-        {
-          ...op,
-          payload: { ...(op.payload as object), recreatesEntityAfterDelete: true },
-        } as Operation,
-      ];
+      return [this._homeless(device, type, before, now, at)];
     });
   }
 
@@ -779,6 +900,7 @@ export class SimpleLog {
 
   /** The change as it has to be done now, or nothing if there is nothing left to do. */
   private async _again(
+    device: SimpleDevice,
     op: Operation,
     now: Root,
     { changedAt, gone }: Theirs,
@@ -819,6 +941,30 @@ export class SimpleLog {
         if (op.entityType === 'TASK' && archived(id)) return undefined;
       }
     }
+
+    // A subtask for a task that is gone, not archived.
+    const added = payloadOf<{ parentId?: string; task?: Task } | undefined>(op);
+    if (
+      this._is('unseen') &&
+      op.opType === OpType.Create &&
+      op.entityType === 'TASK' &&
+      added?.task &&
+      added.parentId &&
+      !tasks[added.parentId] &&
+      !archived(added.parentId)
+    )
+      return [
+        this._homeless(
+          device,
+          'TASK',
+          { ...added.task, parentId: added.parentId },
+          now,
+          op.timestamp,
+        ),
+      ];
+
+    // Taking a task out of the archive is not a change to the archived task.
+    if (op.actionType === TaskSharedActions.restoreTask.type) return op;
 
     if (op.entityType === 'TASK' && op.entityId && this._is('archived')) {
       const sent = payloadOf<{ parentId?: string; task?: Task } | undefined>(op);

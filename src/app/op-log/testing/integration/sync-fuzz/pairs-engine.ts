@@ -13,6 +13,7 @@ import {
 } from '../../../../features/project/store/project.actions';
 import { setSimpleCounterCounterForDate } from '../../../../features/simple-counter/store/simple-counter.actions';
 import { removeTimeSpent } from '../../../../features/tasks/store/task.actions';
+import { SyncProviderId } from '../../../sync-providers/provider.const';
 import { CellCore, CellWrite } from './cells-bridge';
 import { EngineName, Player, withSimDate } from './days-engine';
 import { ACTS, makeWorld, PairCtx, PairRoot } from './pairs-acts';
@@ -106,9 +107,23 @@ export const world = async (engine: EngineName): Promise<Side> => {
   CellCore.isCheckingJumps = !!cells;
   RecordServer.pageSize = 500;
   RecordServer.isTellingHead = true;
-  const harness = await SyncFuzzHarness.create(undefined, cells);
-  if (engine.startsWith('simple'))
-    harness.useSimpleLog(new Set(engine.split('+').slice(1)), () => true);
+  const harness = await SyncFuzzHarness.create(
+    / (webdav|dropbox)/.test(engine)
+      ? {
+          split: 'auto',
+          providerId: / dropbox/.test(engine)
+            ? SyncProviderId.Dropbox
+            : SyncProviderId.WebDAV,
+        }
+      : undefined,
+    cells,
+  );
+  // `mixed`: only device A has the simple log. The new device F at the end has today's.
+  if (/^(simple|mixed)/.test(engine))
+    harness.useSimpleLog(
+      new Set(engine.split('+').slice(1)),
+      (name) => engine.startsWith('simple') || name === 'A',
+    );
   const next = new Date();
   next.setHours(0, 0, 0, 0);
   next.setDate(next.getDate() + 1);

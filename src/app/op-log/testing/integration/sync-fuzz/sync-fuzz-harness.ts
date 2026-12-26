@@ -932,11 +932,26 @@ export class SyncFuzzHarness {
       db,
       state: this._pristineState,
     };
-    if (this.simple && !this.fileTransport)
+    if (this.simple && !this.fileTransport) {
+      const { uploadOps } = device.client;
+      const isAlways = this.simple.rules.has('-alone');
       device.client.uploadOps = this._canHang(
-        device.client.uploadOps.bind(device.client),
+        // The one small addition to the server that the simple log wants: an upload only
+        // counts if nothing has arrived since `seq`. Files work like that already.
+        async (ops, clientId, seq) =>
+          isAlways || !this.simple!.has(name) || seq === this.server.latestSeq
+            ? uploadOps.call(device.client, ops, clientId, seq)
+            : {
+                results: ops.map(({ id }) => ({
+                  opId: id,
+                  accepted: false,
+                  errorCode: 'CONFLICT_CONCURRENT',
+                })),
+                latestSeq: this.server.latestSeq,
+              },
         (ops) => ops.length > 0,
       );
+    }
     this.devices.push(device);
     if (this.cells) {
       await this.as(device, async () =>
