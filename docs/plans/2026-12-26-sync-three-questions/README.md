@@ -35,7 +35,7 @@ The MCP is not a fourth way. Each of the three has to be able to carry it.
 | Gate                       |                                                                                                                                                                                                                                                                                                |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. In the simulation       | At most 9 of the 445 [known days](known-days.csv) wrong (2%), and at most 2% of new ones. The devices never differ. Lost answers, an app closed in the middle of a sync and a wrong clock lose nothing. Beside a released version in the same account: no worse than today. File providers too |
-| 2. In the running app      | At most 3 of the 67 hard days wrong, none of the 38 ordinary ones, at most 1 of the 33 with faults                                                                                                                                                                                             |
+| 2. In the running app      | At most 3 of the 67 hard days wrong, none of the 38 ordinary ones, at most 1 of the 33 with faults, as the referee plays them                                                                                                                                                                  |
 | Both: it stays simple      | At most 10 rules, each for a kind of field or change, not for one action. At least 10,000 lines fewer in the first version that has it. At least 240 of the past year's 898 sync fixes would not have been needed (field sync: 320)                                                            |
 | Both: nobody is locked out | Released versions keep syncing in the same account, over SuperSync, Dropbox, WebDAV, OneDrive and folders                                                                                                                                                                                      |
 
@@ -75,22 +75,25 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 
 ## The table to fill
 
-|                                            | A: keep                      | B: simplify | C: replace                                  |
-| ------------------------------------------ | ---------------------------- | ----------- | ------------------------------------------- |
-| Wrong, 67 hard days in the running app     | 13 (master without fixes 21) |             | 1                                           |
-| Wrong, 38 ordinary days in the running app | 0 (4)                        |             | 0                                           |
-| Wrong, 33 days with faults                 | (9)                          |             | 0                                           |
-| Wrong, known days in the simulation        | 38 of 381 (83 of 445)        |             | 1 of 327                                    |
-| Wrong, the referee's new days              |                              |             |                                             |
-| Wrong, days with an assistant              |                              |             |                                             |
-| MCP: read 1,000 tasks, change 20           | 70 ms, 70 ms                 |             | 40 ms, 60 ms                                |
-| MCP: 50 people at once                     |                              |             |                                             |
-| Lines of sync code in the end              | 63,100                       |             | about 25,000 (estimate)                     |
-| Special rules                              |                              |             | 23                                          |
-| Of 898 fixes, not needed                   | 0                            |             | 320                                         |
-| Faults of its own, found so far            |                              |             | 25                                          |
-| Old app versions                           | work                         |             | locked out (18% of the devices in November) |
-| Dropbox, WebDAV, OneDrive, folders         | work                         |             | missing                                     |
+|                                                                    | A: keep                      | B: simplify          | C: replace                                  |
+| ------------------------------------------------------------------ | ---------------------------- | -------------------- | ------------------------------------------- |
+| Wrong, 67 hard days in the running app                             | 13 (master without fixes 21) |                      | 1                                           |
+| Wrong, 38 ordinary days in the running app                         | 0 (4)                        |                      | 0                                           |
+| Wrong, 20 days with lost answers or a wrong clock                  | (6)                          |                      | 0                                           |
+| Wrong, 13 days with the app closed in the middle of a sync         |                              |                      |                                             |
+| Wrong, the same 327 [known days](known-days.csv) in the simulation | 20 (48)                      | 33, first experiment | 1                                           |
+| Wrong, the referee's new days                                      |                              |                      |                                             |
+| Wrong, days with an assistant                                      |                              |                      |                                             |
+| MCP: read 1,000 tasks, change 20                                   | 70 ms, 70 ms                 |                      | 40 ms, 60 ms                                |
+| MCP: 50 people at once                                             |                              |                      |                                             |
+| Lines of sync code in the end                                      | 63,100                       |                      | about 25,000 (estimate)                     |
+| Special rules                                                      |                              |                      | 23                                          |
+| Of 898 fixes, not needed                                           | 0                            |                      | 320                                         |
+| Faults of its own, found so far                                    |                              |                      | 25                                          |
+| Old app versions                                                   | work                         |                      | locked out (18% of the devices in November) |
+| Dropbox, WebDAV, OneDrive, folders                                 | work                         |                      | missing                                     |
+
+> **Corrected on 2026-12-26:** the trial had reported 3 of 13 days (today) and 0 of 13 (field sync) for an app that is closed in the middle of a sync. The referee found that the tool never closed anything (`--fault=closed` has no code), so these were ordinary days. The lead session had repeated some of them and missed it. The referee builds the fault and plays it on all three.
 
 ## Rules for every session
 
