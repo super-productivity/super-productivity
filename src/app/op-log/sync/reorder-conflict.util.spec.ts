@@ -250,6 +250,7 @@ const SECTION_FIELDS: Required<Section> = {
 const BOARD_FIELDS: Required<BoardCfg> = {
   id: 'a',
   title: 'changed',
+  linkedProjectIds: ['project-x'],
   cols: 4,
   panels: [{ ...DEFAULT_PANEL_CFG, id: 'panel-new', title: 'new' }],
   boardCols: 3,

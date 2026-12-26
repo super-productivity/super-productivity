@@ -40,6 +40,12 @@ describe('BoardsService', () => {
     dispatch = jasmine.createSpy('dispatch').and.callFake((action) => {
       if (action.type === BoardsActions.addBoard.type) {
         storeBoards.set([...storeBoards(), action.board]);
+      } else if (action.type === BoardsActions.updateBoard.type) {
+        storeBoards.update((boards) =>
+          boards.map((item) =>
+            item.id === action.id ? { ...item, ...action.updates } : item,
+          ),
+        );
       }
     });
     navigate = jasmine.createSpy('navigate');
@@ -103,6 +109,32 @@ describe('BoardsService', () => {
     expect(open).toHaveBeenCalledTimes(1);
     await service.editBoard(board);
     expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('toggles a project link with one update to the board', () => {
+    storeBoards.set([{ ...board, linkedProjectIds: ['project-1'] }]);
+
+    service.toggleProjectLink('b1', 'project-2');
+    expect(dispatch.calls.mostRecent().args[0]).toEqual(
+      BoardsActions.updateBoard({
+        id: 'b1',
+        updates: { linkedProjectIds: ['project-1', 'project-2'] },
+      }),
+    );
+
+    service.toggleProjectLink('b1', 'project-1');
+    expect(dispatch.calls.mostRecent().args[0]).toEqual(
+      BoardsActions.updateBoard({
+        id: 'b1',
+        updates: { linkedProjectIds: ['project-2'] },
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not dispatch when the view no longer exists', () => {
+    service.toggleProjectLink('missing', 'project-1');
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('lets a created view arrive and names it in a snack', async () => {

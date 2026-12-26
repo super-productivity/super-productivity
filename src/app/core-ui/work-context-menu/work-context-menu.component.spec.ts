@@ -25,6 +25,9 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { DialogProjectCompleteComponent } from '../../features/project/dialog-project-complete/dialog-project-complete.component';
 import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
 import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
+import { BoardsService } from '../../features/boards/boards.service';
+import { BoardCfg } from '../../features/boards/boards.model';
+import { GlobalConfigService } from '../../features/config/global-config.service';
 
 @Component({
   standalone: true,
@@ -63,11 +66,14 @@ describe('WorkContextMenuComponent', () => {
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockPlainspaceShareService: jasmine.SpyObj<PlainspaceShareService>;
   let mockAppearanceService: jasmine.SpyObj<WorkContextAppearanceService>;
+  let toggleProjectLink: jasmine.Spy;
   let resolveResult$: any;
   let confirmResult$: any;
   let promptResult$: any;
   let isSharedOnPlainspace$: any;
   let router: Router;
+  const availableBoards = signal<BoardCfg[]>([]);
+  const appFeatures = signal({ isBoardsEnabled: true });
   const logicalDoneOn = new Date(2026, 5, 5, 1, 0, 0).getTime();
 
   // The items render only into the open menu's overlay panel.
@@ -87,6 +93,10 @@ describe('WorkContextMenuComponent', () => {
   };
 
   beforeEach(() => {
+    availableBoards.set([]);
+    appFeatures.set({ isBoardsEnabled: true });
+    toggleProjectLink = jasmine.createSpy('toggleProjectLink');
+
     mockProjectService = jasmine.createSpyObj('ProjectService', [
       'unarchive',
       'complete',
@@ -177,6 +187,11 @@ describe('WorkContextMenuComponent', () => {
         { provide: Store, useValue: mockStore },
         { provide: WorkContextAppearanceService, useValue: mockAppearanceService },
         {
+          provide: BoardsService,
+          useValue: { boards: availableBoards, toggleProjectLink },
+        },
+        { provide: GlobalConfigService, useValue: { appFeatures } },
+        {
           provide: PlainspaceShareService,
           useValue: mockPlainspaceShareService,
         },
@@ -198,6 +213,78 @@ describe('WorkContextMenuComponent', () => {
     component.contextTypeSet = host.contextType();
     router = TestBed.inject(Router);
     spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
+    spyOn(router, 'navigate').and.returnValue(Promise.resolve(true));
+  });
+
+  describe('linked boards', () => {
+    const board: BoardCfg = {
+      id: 'board-1',
+      title: 'Project Kanban',
+      cols: 3,
+      panels: [],
+    };
+
+    it('shows a quick link for a linked board and opens it', () => {
+      availableBoards.set([
+        { ...board, linkedProjectIds: ['project-123'] },
+        { ...board, id: 'board-2', title: 'Other board' },
+      ]);
+
+      openMenu();
+      const shortcut = menuButtonByIcon('view_kanban');
+      expect(shortcut).not.toBeNull();
+      shortcut!.click();
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/boards', 'board-1']);
+    });
+
+    it('offers Kanban boards and keeps a linked list view available to unlink', () => {
+      availableBoards.set([
+        board,
+        {
+          ...board,
+          id: 'list-1',
+          title: 'Linked list',
+          cols: 1,
+          linkedProjectIds: ['project-123'],
+        },
+        { ...board, id: 'list-2', title: 'Unlinked list', cols: 1 },
+      ]);
+      fixture.detectChanges();
+
+      expect(component.boardOptions().map((item) => item.id)).toEqual([
+        'board-1',
+        'list-1',
+      ]);
+      expect(component.linkedBoards().map((item) => item.id)).toEqual(['list-1']);
+    });
+
+    it('lets the project menu link a board', () => {
+      availableBoards.set([board]);
+      openMenu();
+      const linkBoardButton = menuButtonByIcon('link');
+      expect(linkBoardButton).not.toBeNull();
+
+      linkBoardButton!.click();
+      fixture.detectChanges();
+      const boardOption = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]'),
+      ).find((button) => button.textContent?.includes(board.title));
+      expect(boardOption).toBeTruthy();
+      boardOption!.click();
+
+      expect(toggleProjectLink).toHaveBeenCalledOnceWith(board.id, 'project-123');
+    });
+
+    it('hides the link action when Views are disabled', () => {
+      availableBoards.set([board]);
+      appFeatures.set({ isBoardsEnabled: false });
+      openMenu();
+
+      expect(menuButtonByIcon('link')).toBeNull();
+      component.toggleBoardLink(board.id);
+      expect(toggleProjectLink).not.toHaveBeenCalled();
+    });
   });
 
   describe('completeProject()', () => {

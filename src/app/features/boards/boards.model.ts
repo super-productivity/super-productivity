@@ -81,6 +81,8 @@ export interface BoardPanelCfg extends BoardSrcCfg {
 export interface BoardCfg {
   id: string;
   title: string;
+  // Absent on saved views created by older clients.
+  linkedProjectIds?: string[];
   // 1 (or less) = a list: sections stacked; more = a board with that many
   // columns.
   cols: number;
