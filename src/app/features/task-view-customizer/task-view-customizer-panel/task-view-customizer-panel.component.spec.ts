@@ -7,6 +7,7 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { TaskViewCustomizerPanelComponent } from './task-view-customizer-panel.component';
 import { TaskViewCustomizerService } from '../task-view-customizer.service';
 import { TagService } from '../../tag/tag.service';
+import { ProjectService } from '../../project/project.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import {
@@ -68,6 +69,10 @@ describe('TaskViewCustomizerPanelComponent', () => {
           },
         },
         {
+          provide: ProjectService,
+          useValue: { listInTreeOrder: signal([{ id: 'p1', title: 'Project' }]) },
+        },
+        {
           provide: GlobalConfigService,
           useValue: { appFeatures: signal({ isBoardsEnabled: true }) },
         },
@@ -115,5 +120,69 @@ describe('TaskViewCustomizerPanelComponent', () => {
         preset: FILTER_SCHEDULE.today,
       }),
     );
+  });
+
+  it('updates tag and project exclusions independently', () => {
+    fixture.detectChanges();
+    cmp().addExcludedTag('work');
+    expect(customizer.setFilter.calls.mostRecent().args[0]).toEqual({
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: ['work'],
+    });
+
+    customizer.selectedFilter.set({
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: ['work'],
+    });
+    cmp().addExcludedProject('p1');
+    expect(customizer.setFilter.calls.mostRecent().args[0]).toEqual({
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: ['work'],
+      excludedProjectIds: ['p1'],
+    });
+
+    customizer.selectedFilter.set({
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: ['work'],
+      excludedProjectIds: ['p1'],
+    });
+    cmp().removeExcludedTag('work');
+    expect(customizer.setFilter.calls.mostRecent().args[0]).toEqual({
+      ...DEFAULT_OPTIONS.filter,
+      excludedTagIds: undefined,
+      excludedProjectIds: ['p1'],
+    });
+  });
+
+  it('keeps exclusions when changing the include filter or clearing tag chips', () => {
+    const exclusions = {
+      excludedTagIds: ['work'],
+      excludedProjectIds: ['p1'],
+    };
+    customizer.selectedFilter.set({ ...DEFAULT_OPTIONS.filter, ...exclusions });
+    const priorityFilter: FilterOption = {
+      ...DEFAULT_OPTIONS.filter,
+      type: FILTER_OPTION_TYPE.priority,
+      preset: '1',
+    };
+
+    fixture.detectChanges();
+    cmp().onFilterSelect(priorityFilter);
+    expect(customizer.setFilter.calls.mostRecent().args[0]).toEqual({
+      ...priorityFilter,
+      ...exclusions,
+    });
+
+    customizer.selectedFilter.set({
+      ...DEFAULT_OPTIONS.filter,
+      type: FILTER_OPTION_TYPE.tag,
+      tagIds: ['work'],
+      ...exclusions,
+    });
+    cmp().removeTagFilter('work');
+    expect(customizer.setFilter.calls.mostRecent().args[0]).toEqual({
+      ...DEFAULT_OPTIONS.filter,
+      ...exclusions,
+    });
   });
 });

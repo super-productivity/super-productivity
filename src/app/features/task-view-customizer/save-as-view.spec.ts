@@ -86,6 +86,15 @@ describe('buildViewFromList', () => {
     expect(panel.taskDoneState).toBe(BoardPanelCfgTaskDoneState.All);
   });
 
+  it('warns that project exclusions cannot be saved into a board view', () => {
+    const { board, hints } = buildWithHints(list(), {
+      filter: filter({ excludedProjectIds: ['p1'] }),
+    });
+
+    expect(hints).toEqual([T.F.BOARDS.V.HINT_FILTER_PART_NOT_SAVED]);
+    expect('excludedProjectIds' in board.panels[0]).toBeFalse();
+  });
+
   it('maps an unfiltered Today to "today or overdue", untitled, with subtasks', () => {
     const board = build(list({ type: WorkContextType.TAG, id: TODAY_TAG.id }));
     const panel = board.panels[0];

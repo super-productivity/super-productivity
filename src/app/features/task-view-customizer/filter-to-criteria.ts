@@ -21,13 +21,8 @@ const toDateRule = (value: string): TaskDateRule | null =>
 const toAmountRule = (value: string): 'none' | number =>
   value === FILTER_COMMON.NOT_SPECIFIED ? 'none' : +value;
 
-/**
- * The filter menu's filter as task criteria, or `null` for "no filter". The
- * legacy title-search presets for tags and projects resolve to ids here, so a
- * search without hits matches nothing (as before). Tag filters keep only tags
- * that still exist; when none is left the filter is off, like the chip list.
- */
-export const filterToCriteria = (
+/** Convert the selected filter option (without exclusions) to task criteria. */
+const filterOptionToCriteria = (
   filter: FilterOption,
   lookups: {
     tags: readonly { id: string; title: string }[];
@@ -88,6 +83,43 @@ export const filterToCriteria = (
     default:
       return null;
   }
+};
+
+/**
+ * The filter menu's filter as task criteria, or `null` for "no filter". The
+ * legacy title-search presets for tags and projects resolve to ids here, so a
+ * search without hits matches nothing (as before). Tag filters keep only tags
+ * that still exist; when none is left the filter is off, like the chip list.
+ */
+export const filterToCriteria = (
+  filter: FilterOption,
+  lookups: {
+    tags: readonly { id: string; title: string }[];
+    projects: readonly { id: string; title: string }[];
+  },
+): TaskCriteria | null => {
+  const criteria = filterOptionToCriteria(filter, lookups);
+  if (criteria?.isNoMatch) return criteria;
+
+  const knownTagIds = filter.excludedTagIds?.length
+    ? new Set(lookups.tags.map((tag) => tag.id))
+    : null;
+  const knownProjectIds = filter.excludedProjectIds?.length
+    ? new Set(lookups.projects.map((project) => project.id))
+    : null;
+  const excludedTagIds = (filter.excludedTagIds ?? []).filter((id) =>
+    knownTagIds?.has(id),
+  );
+  const excludedProjectIds = (filter.excludedProjectIds ?? []).filter((id) =>
+    knownProjectIds?.has(id),
+  );
+
+  if (!criteria && !excludedTagIds.length && !excludedProjectIds.length) return null;
+  return {
+    ...criteria,
+    ...(excludedTagIds.length ? { excludedTagIds } : {}),
+    ...(excludedProjectIds.length ? { excludedProjectIds } : {}),
+  };
 };
 
 /** The filter menu's sort options as task sort keys. */

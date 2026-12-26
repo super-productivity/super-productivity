@@ -146,7 +146,10 @@ export const matchesTaskCriteria = (
 ): boolean => {
   if (criteria.isNoMatch) return false;
   if (!matchesTags(task.tagIds ?? [], criteria)) return false;
-  if (criteria.projectIds && !criteria.projectIds.includes(task.projectId)) {
+  if (
+    (criteria.projectIds && !criteria.projectIds.includes(task.projectId)) ||
+    criteria.excludedProjectIds?.includes(task.projectId)
+  ) {
     return false;
   }
   if (criteria.done === 'done' && !task.isDone) return false;
