@@ -2,6 +2,8 @@
 
 > **Status: Handed over on 2026-12-26** to the session on question 2 of [the plan](README.md). It is an afternoon's experiment in the simulation. Nothing in the app uses it.
 
+> **Since then:** a second version exists on `claude/sync-q2-simple-log`. Its first numbers are in [the plan](README.md). This page describes the first version.
+
 ## The idea
 
 - The server's log is the truth, and its order decides.

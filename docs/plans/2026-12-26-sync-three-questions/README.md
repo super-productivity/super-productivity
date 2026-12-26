@@ -4,6 +4,8 @@
 
 > **Where it stands, 2026-12-26 in the evening:** all three questions are open. The simpler log would have saved 103 of the 898 fixes, too few to make field sync unnecessary ([count](upkeep.md)). The lead session first took that as a reason to stop. The maintainer pointed out what was missing: if field sync isn't chosen, the simpler log only has to beat today's sync. So it has [two bars](#when-is-it-a-yes) now.
 >
+> **The simpler log, first numbers of its second version, not confirmed yet:** 1 of the 445 known days wrong and none of 300 new ones, with every device on it. Today's sync with both fixes got 38 of 381 wrong. About 13,100 lines could go (18,345 with comments and empty lines), 850 more once released versions are gone, and an estimated 2,000 to 3,500 come in. The old code can only go when every provider uses the new way, so not while it is behind a switch. Going back and doing 500 unsent changes again takes about 6 seconds with 10,000 open tasks, and under 1 second with 20. The session repairs two flaws and repeats everything, then tests accounts with a released version and with file providers.
+>
 > **Field sync:** 10 of the 11 faults are fixed, the last one waits for the habit fix. The fixes needed five more rules, so the list has 28 now. The limit says that it stays at 23, so this part of question 3 is missed. The referee's second review goes ahead all the same, because it shows whether new faults keep turning up. The maintainer decides what the miss means.
 
 ## The questions
@@ -82,23 +84,23 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 
 ## The table to fill
 
-|                                                                    | A: keep                      | B: simplify          | C: replace                                  |
-| ------------------------------------------------------------------ | ---------------------------- | -------------------- | ------------------------------------------- |
-| Wrong, 67 hard days in the running app                             | 13 (master without fixes 21) |                      | 1                                           |
-| Wrong, 38 ordinary days in the running app                         | 0 (4)                        |                      | 0                                           |
-| Wrong, 20 days with lost answers or a wrong clock                  | (6)                          |                      | 0                                           |
-| Wrong, 13 days with the app closed in the middle of a sync         |                              |                      |                                             |
-| Wrong, the same 327 [known days](known-days.csv) in the simulation | 20 (48)                      | 33, first experiment | 1                                           |
-| Wrong, the referee's new days                                      |                              |                      |                                             |
-| Wrong, days with an assistant                                      |                              |                      |                                             |
-| MCP: read 1,000 tasks, change 20                                   | 70 ms, 70 ms                 |                      | 40 ms, 60 ms                                |
-| MCP: 50 people at once                                             |                              |                      |                                             |
-| Lines of sync code in the end                                      | 63,100                       |                      | about 25,000 (estimate)                     |
-| Special rules                                                      |                              |                      | 28 (23 before the fixes)                    |
-| Of 898 fixes, not needed                                           | 0                            | [103](upkeep.md)     | 320                                         |
-| Faults of its own, found so far                                    |                              |                      | 26, 25 of them fixed                        |
-| Old app versions                                                   | work                         |                      | locked out (18% of the devices in November) |
-| Dropbox, WebDAV, OneDrive, folders                                 | work                         |                      | missing                                     |
+|                                                                    | A: keep                      | B: simplify                                 | C: replace                                  |
+| ------------------------------------------------------------------ | ---------------------------- | ------------------------------------------- | ------------------------------------------- |
+| Wrong, 67 hard days in the running app                             | 13 (master without fixes 21) |                                             | 1                                           |
+| Wrong, 38 ordinary days in the running app                         | 0 (4)                        |                                             | 0                                           |
+| Wrong, 20 days with lost answers or a wrong clock                  | (6)                          |                                             | 0                                           |
+| Wrong, 13 days with the app closed in the middle of a sync         |                              |                                             |                                             |
+| Wrong, the same 327 [known days](known-days.csv) in the simulation | 20 (48)                      | 1 at most, not confirmed (first version 33) | 1                                           |
+| Wrong, the referee's new days                                      |                              |                                             |                                             |
+| Wrong, days with an assistant                                      |                              |                                             |                                             |
+| MCP: read 1,000 tasks, change 20                                   | 70 ms, 70 ms                 |                                             | 40 ms, 60 ms                                |
+| MCP: 50 people at once                                             |                              |                                             |                                             |
+| Lines of sync code in the end                                      | 63,100                       | about 52,000 to 53,500, new code estimated  | about 25,000 (estimate)                     |
+| Special rules                                                      |                              |                                             | 28 (23 before the fixes)                    |
+| Of 898 fixes, not needed                                           | 0                            | [103](upkeep.md)                            | 320                                         |
+| Faults of its own, found so far                                    |                              |                                             | 26, 25 of them fixed                        |
+| Old app versions                                                   | work                         |                                             | locked out (18% of the devices in November) |
+| Dropbox, WebDAV, OneDrive, folders                                 | work                         |                                             | missing                                     |
 
 > **Corrected on 2026-12-26:** the trial had reported 3 of 13 days (today) and 0 of 13 (field sync) for an app that is closed in the middle of a sync. The referee found that the tool never closed anything (`--fault=closed` has no code), so these were ordinary days. The lead session had repeated some of them and missed it. The referee builds the fault and plays it on all three.
 
