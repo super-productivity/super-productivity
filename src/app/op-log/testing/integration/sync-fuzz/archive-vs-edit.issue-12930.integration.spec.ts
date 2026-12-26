@@ -246,6 +246,23 @@ for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
       }, 90_000);
     }
 
+    it("keeps a parent's estimate beside the return of its deleted subtask", async () => {
+      await on(a, async () => {
+        const task = { ...(await tasks())['s1'], subTasks: [] };
+        await harness.dispatch(TaskSharedActions.deleteTask({ task }));
+      });
+      await on(b, () => update('t2', { timeEstimate: 5 * MINUTE }));
+      await on(a, () => update('t2', { title: 'from A' }));
+      await on(b, () => track('s1', 7));
+      for (const device of await settle([b, a, c])) {
+        await harness.as(device, async () => {
+          expect((await tasks())['t2'].timeEstimate)
+            .withContext(device.name)
+            .toBe(5 * MINUTE);
+        });
+      }
+    }, 90_000);
+
     for (const first of ['archive', 'note'] as const) {
       // The archive op of ONE task reads as writes of the fields its snapshot has.
       it(`keeps the first note when the archiving device tracked time, the ${first} syncs first`, async () => {

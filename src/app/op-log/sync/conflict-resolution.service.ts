@@ -248,7 +248,9 @@ export class ConflictResolutionService {
     // same atomic batch (buildTimeAwareResolutionBatches).
     // Detection makes one conflict per remote op, in server order. An entity
     // resolved as a whole lists its ops together, which would put an archive of
-    // several tasks before the creation of one of them and bring it back.
+    // several tasks before the creation of one of them and bring it back. A field
+    // patch's ops stay last: a subtask recreated after its parent's estimate was
+    // set would reset that estimate here only.
     const serverOrder = new Map(
       uniqueOpsById(conflicts.flatMap(({ remoteOps }) => remoteOps)).map((op, i) => [
         op.id,
@@ -256,9 +258,11 @@ export class ConflictResolutionService {
       ]),
     );
     let remoteWinsOps = uniqueOpsById([
-      ...lwwPartitions.remoteWinsOps,
+      ...lwwPartitions.remoteWinsOps.sort(
+        (a, b) => (serverOrder.get(a.id) ?? 0) - (serverOrder.get(b.id) ?? 0),
+      ),
       ...mergedResolutions.flatMap((merged) => merged.conflict.remoteOps),
-    ]).sort((a, b) => (serverOrder.get(a.id) ?? 0) - (serverOrder.get(b.id) ?? 0));
+    ]);
     let localWinsRemoteOps = uniqueOpsById(lwwPartitions.localWinsRemoteOps);
     let remoteOpsToReject = [...new Set(lwwPartitions.remoteOpsToReject)];
     const newLocalWinOps = orderReplacementDeletes(
