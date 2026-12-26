@@ -24,6 +24,8 @@ export interface LocalRestApiRequestPayload {
    * no way to set it, so the renderer can reserve routes for it.
    */
   source?: 'mcp';
+  /** Set by the assistant's mailbox only: the id the new entry has to get. */
+  newId?: string;
 }
 
 export interface LocalRestApiSuccessBody {

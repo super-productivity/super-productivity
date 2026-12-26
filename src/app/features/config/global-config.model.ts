@@ -268,6 +268,8 @@ export type SyncConfig = Readonly<{
    * what switching off writes, since an absent field does not travel.
    */
   captureKey?: CaptureKeyConfig | null;
+  /** Trial: the key of the assistant's copy and mailbox, for every device. */
+  assistantKey?: { v: number; key: string; url: string } | null;
 
   /* NOTE: view model for form only*/
   encryptKey?: string | null;

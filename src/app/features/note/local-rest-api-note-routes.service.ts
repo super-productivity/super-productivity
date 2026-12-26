@@ -67,7 +67,7 @@ export class LocalRestApiNoteRoutesService implements LocalRestApiFeatureRoutes 
         return this._handleList(requestId, query);
       }
       if (method === 'POST') {
-        return this._handleCreate(requestId, body);
+        return this._handleCreate(requestId, body, request.newId);
       }
       return undefined;
     }
@@ -117,6 +117,7 @@ export class LocalRestApiNoteRoutesService implements LocalRestApiFeatureRoutes 
   private async _handleCreate(
     requestId: string,
     body: unknown,
+    newId?: string,
   ): Promise<LocalRestApiResponsePayload> {
     const parsed = parseLocalRestApiBody(
       requestId,
@@ -147,7 +148,7 @@ export class LocalRestApiNoteRoutesService implements LocalRestApiFeatureRoutes 
       return this._projectNotFound(requestId);
     }
 
-    const id = nanoid();
+    const id = newId ?? nanoid();
     this._noteService.add({ content: fields.content, projectId, isPinnedToToday, id });
 
     return createSuccessResponse(requestId, 201, await this._getNote(id));

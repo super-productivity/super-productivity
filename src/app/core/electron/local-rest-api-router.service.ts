@@ -55,6 +55,23 @@ export class LocalRestApiRouterService {
     });
   }
 
+  /** For the assistant's mailbox: one request from inside the app. */
+  ask(
+    method: string,
+    path: string,
+    body?: unknown,
+    newId?: string,
+  ): Promise<LocalRestApiResponsePayload> {
+    return this._routeRequest({
+      requestId: 'mailbox',
+      method,
+      path,
+      body,
+      query: {},
+      newId,
+    });
+  }
+
   private async _handleRequest(payload: LocalRestApiRequestPayload): Promise<void> {
     let response: LocalRestApiResponsePayload;
 

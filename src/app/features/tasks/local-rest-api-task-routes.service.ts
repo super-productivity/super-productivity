@@ -448,7 +448,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
 
     if (method === 'POST' && path === '/tasks') {
-      return this._handleCreateTask(requestId, body);
+      return this._handleCreateTask(requestId, body, payload.newId);
     }
 
     if (segments[0] === 'tasks' && segments[1] && segments.length >= 2) {
@@ -590,6 +590,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
   private async _handleCreateTask(
     requestId: string,
     body: unknown,
+    newId?: string,
   ): Promise<LocalRestApiResponsePayload> {
     if (!isRecord(body) || typeof body.title !== 'string' || !body.title.trim()) {
       return createErrorResponse(
@@ -658,7 +659,9 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     for (const field of DEADLINE_FIELDS) {
       delete writableFields[field];
     }
-    const additionalFields = mapLegacyPlannedAt(writableFields);
+    const additionalFields: Partial<WritableTaskFields> & { id?: string } =
+      mapLegacyPlannedAt(writableFields);
+    if (newId) additionalFields.id = newId;
 
     const backlog = this._resolveBacklogPlacement(requestId, body);
     if ('status' in backlog) return backlog;
