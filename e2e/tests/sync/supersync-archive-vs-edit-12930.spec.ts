@@ -4,12 +4,21 @@ import { TaskPage } from '../../pages/task.page';
 import { fillMarkdownEditor, openNotesEditor } from '../../utils/markdown-editor';
 import { serveReleasedClientAssets } from '../../utils/released-client-assets';
 import {
+  crossDayWithControlSeries,
+  getRepeatSeriesView,
+  openRecurDialog,
+  saveRecurDialog,
+} from '../../utils/recurring-task-helpers';
+import { expectArchivedNotLive } from '../../utils/audit-archive-helpers';
+import {
+  archiveDoneTasks,
   archiveTask,
   closeClient,
   createSimulatedClient,
   createTestUser,
   getSuperSyncConfig,
   getTaskElement,
+  markTaskDoneByKey,
   startTimeTracking,
   stopTimeTracking,
   type SimulatedE2EClient,
@@ -118,6 +127,63 @@ const defineTests = (getBystanderUrl: () => string | undefined): void => {
 
 test.describe('@supersync change to a concurrently archived task (#12930)', () => {
   defineTests(() => undefined);
+
+  // Each remote op of the copies conflicts, so the archive must still apply
+  // after the creation of both, or the second copy comes back on B.
+  test('repeat copies both devices created stay archived when one archives them together', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(300000);
+    const config = getSuperSyncConfig(await createTestUser(testRunId));
+    const clients: SimulatedE2EClient[] = [];
+    try {
+      const titles = [`RepeatOne-${testRunId}`, `RepeatTwo-${testRunId}`];
+      for (const name of ['A', 'B']) {
+        const client = await createSimulatedClient(browser, baseURL!, name, testRunId);
+        clients.push(client);
+        await client.page.clock.setSystemTime(new Date('2026-06-15T09:00:00'));
+        await client.page.reload();
+        await client.workView.waitForTaskList();
+        await client.sync.setupSuperSync(config);
+      }
+      const [a, b] = clients;
+      for (const title of titles) {
+        await a.workView.addTask(title);
+        await new TaskPage(a.page).openTaskDetail(getTaskElement(a, title).first());
+        await openRecurDialog(a.page);
+        await saveRecurDialog(a.page);
+        await a.page.keyboard.press('Escape');
+      }
+      await a.sync.syncAndWait();
+      await b.sync.syncAndWait();
+      for (const client of clients) await blockBackgroundSync(client);
+
+      for (const { page } of clients) {
+        for (const title of titles) {
+          await crossDayWithControlSeries(page, title, '2026-06-16T09:00:00');
+        }
+      }
+      const copyIds = async ({ page }: SimulatedE2EClient): Promise<string[]> =>
+        (await Promise.all(titles.map((title) => getRepeatSeriesView(page, title))))
+          .flatMap(({ tasks }) => tasks.map(({ id }) => id))
+          .filter((id) => id.startsWith('rpt_'));
+      const ids = await copyIds(a);
+      expect(ids).toHaveLength(2);
+      expect(await copyIds(b)).toEqual(ids);
+
+      for (const title of titles) await markTaskDoneByKey(a, title);
+      await archiveDoneTasks(a);
+      for (const client of [a, b, a, b]) await client.sync.syncAndWait();
+
+      for (const client of clients) {
+        await expectArchivedNotLive(client, ids, client.clientName);
+      }
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  });
 });
 
 test.describe('@supersync released device beside a change to a concurrently archived task (#12930)', () => {
