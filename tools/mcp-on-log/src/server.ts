@@ -1,7 +1,9 @@
+import '@angular/compiler';
 import { randomBytes } from 'node:crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { handleMcpMessage, McpToolResult } from '../../../electron/mcp/mcp-protocol';
-import { Account } from './account';
+import { StateSnapshotService } from '../../../src/app/op-log/backup/state-snapshot.service';
+import { Account, Tool } from './account';
 import { TOOLS, ToolError } from './tools';
 import { Vault } from './vault';
 import { StopError } from './wire';
@@ -16,6 +18,12 @@ import { StopError } from './wire';
 const DIR = process.env['MCP_DIR'] ?? '.tmp/mcp-on-log/data';
 const PORT = Number(process.env['MCP_PORT'] ?? 1902);
 const MAX_BODY = 1024 * 1024;
+
+/** Only for the tests: what this server believes the account looks like. */
+const DUMP: Tool = {
+  isWrite: false,
+  run: (host) => host.get(StateSnapshotService).getStateSnapshotAsync(),
+};
 
 const accounts = new Map<string, Account>();
 const accountOf = (token: string): Account => {
@@ -78,6 +86,8 @@ const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> 
     await new Vault(DIR, token).remove();
     return reply(200, {});
   }
+  if (req.url === '/dump' && process.env['MCP_DEBUG'])
+    return reply(200, await accountOf(token).call(DUMP, {}));
   if (req.url !== '/mcp') return reply(404);
   const answer = await handleMcpMessage(
     body,

@@ -64,12 +64,16 @@ if (missing.length) {
 }
 
 const result = await build({
-  entryPoints: ['tools/mcp-on-log/src/server.ts'],
+  entryPoints: ['server', 'fill'].map((name) => ({
+    in: `tools/mcp-on-log/src/${name}.ts`,
+    out: name,
+  })),
   bundle: true,
   platform: 'node',
   format: 'cjs',
   target: 'node22',
-  outfile: path.join(out, 'server.cjs'),
+  outdir: out,
+  outExtension: { '.js': '.cjs' },
   mainFields: ['module', 'main'],
   conditions: ['import'],
   tsconfig: 'tsconfig.base.json',

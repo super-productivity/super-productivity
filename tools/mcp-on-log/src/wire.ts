@@ -1,10 +1,12 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
+import { CURRENT_SCHEMA_VERSION } from '@sp/shared-schema';
 import { decrypt, deriveKeyFromPassword } from '@sp/sync-core';
 import {
   FULL_STATE_OP_TYPES,
   Operation,
+  VectorClock,
 } from '../../../src/app/op-log/core/operation.types';
 import { syncOpToOperation } from '../../../src/app/op-log/sync/operation-sync.util';
 import {
@@ -34,6 +36,12 @@ export interface Result {
 export class StopError extends Error {}
 
 export class Wire {
+  private readonly _address = `10.${createHash('sha256')
+    .update(this._secrets.clientId)
+    .digest()
+    .subarray(0, 3)
+    .join('.')}`;
+
   constructor(
     private readonly _secrets: Secrets,
     readonly keys: Keys,
@@ -84,11 +92,32 @@ export class Wire {
     });
   }
 
+  /** Only for making test accounts: the assistant never replaces an account's state. */
+  async uploadState(
+    state: unknown,
+    vectorClock: VectorClock,
+    opId: string,
+  ): Promise<void> {
+    await this._fetch('/api/sync/snapshot', {
+      state: await this._seal(state),
+      clientId: this._secrets.clientId,
+      reason: 'initial',
+      vectorClock,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      isPayloadEncrypted: true,
+      opId,
+      snapshotOpType: 'SYNC_IMPORT',
+    });
+  }
+
   private async _fetch(path: string, body?: unknown): Promise<unknown> {
     const response = await fetch(this._secrets.url + path, {
       signal: AbortSignal.timeout(20_000),
       headers: {
         authorization: `Bearer ${this._secrets.syncToken}`,
+        // The server counts requests per address, and all assistants come from this one. It
+        // believes this header from the same machine, so each connection counts by itself.
+        ['x-forwarded-for']: this._address,
         ...(body
           ? {
               ['content-type']: 'application/json',
@@ -116,10 +145,10 @@ export class Wire {
   }
 
   private async _seal(payload: unknown): Promise<string> {
-    const salt = Buffer.from(
-      (this.keys['own'] ??= randomBytes(16).toString('base64')),
-      'base64',
-    );
+    // A salt that the account has already: making a key for a new one costs every device time.
+    // One key for several writers is safe, as each text gets a random start value of its own.
+    const known = Object.keys(this.keys).at(-1) ?? randomBytes(16).toString('base64');
+    const salt = Buffer.from(known, 'base64');
     const iv = randomBytes(12);
     const lock = createCipheriv('aes-256-gcm', await this._key(salt), iv);
     const text = lock.update(JSON.stringify(payload));

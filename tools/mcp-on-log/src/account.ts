@@ -13,7 +13,7 @@ import { Keys, Secrets, StopError, Wire } from './wire';
 /** Newer code starts again from the log if the saved state misses changes older code didn't know. */
 const BUILD = process.env['MCP_BUILD'] ?? 'trial';
 /** Save again when this many changes have come in since. In between, the log itself is enough. */
-const SAVE_EVERY = 100;
+const SAVE_EVERY = Number(process.env['MCP_SAVE_EVERY'] ?? 25);
 const MAX_TRIES = 5;
 const REPEAT_WINDOW_MS = 120_000;
 
@@ -44,10 +44,18 @@ export interface Tool {
 
 /** Runs one at a time: the app's code has state per process, and the time zone is one, too. */
 let turn: Promise<unknown> = Promise.resolve();
-const alone = <T>(timeZone: string, work: () => Promise<T>): Promise<T> => {
-  const run = turn.then(() => {
+const alone = <T>(
+  { timeZone, clientId }: Secrets,
+  work: (host: AppHost) => Promise<T>,
+): Promise<T> => {
+  const run = turn.then(async () => {
     if (process.env['TZ'] !== timeZone) process.env['TZ'] = timeZone;
-    return work();
+    const host = new AppHost(clientId);
+    try {
+      return await work(host);
+    } finally {
+      host.destroy();
+    }
   });
   turn = run.catch(() => undefined);
   return run;
@@ -133,33 +141,28 @@ export class Account {
 
     const lastFull = ops.findLastIndex((op) => FULL_STATE_OP_TYPES.has(op.opType));
     if (lastFull > 0) ops = ops.slice(lastFull);
-    const host = new AppHost(secrets.clientId);
-    try {
-      const { made, answer } = await alone(secrets.timeZone, async () => {
-        if (stored) {
-          const { archiveFile } = stored;
-          host.load(stored.state, () => this._vault.read(archiveFile));
-        }
-        await host.apply(ops);
-        if (!stored || ops.length >= SAVE_EVERY) await this._save(host, seq, stored, ops);
-        const result = await tool.run(host, args);
-        await host.settle();
-        if (host.errors.length) throw host.errors[0];
-        return { made: tool.isWrite ? [...host.made] : [], answer: result };
-      });
-      if (!made.length) return { answer };
-      return (await this._send(wire, made, seq, {
-        call,
-        at: Date.now(),
-        ops: made,
-        answer,
-        isDone: false,
-      }))
-        ? { answer }
-        : undefined;
-    } finally {
-      host.destroy();
-    }
+    const { made, answer } = await alone(secrets, async (host) => {
+      if (stored) {
+        const { archiveFile } = stored;
+        host.load(stored.state, () => this._vault.read(archiveFile));
+      }
+      await host.apply(ops);
+      if (!stored || ops.length >= SAVE_EVERY) await this._save(host, seq, stored, ops);
+      const result = await tool.run(host, args);
+      await host.settle();
+      if (host.errors.length) throw host.errors[0];
+      return { made: tool.isWrite ? [...host.made] : [], answer: result };
+    });
+    if (!made.length) return { answer };
+    return (await this._send(wire, made, seq, {
+      call,
+      at: Date.now(),
+      ops: made,
+      answer,
+      isDone: false,
+    }))
+      ? { answer }
+      : undefined;
   }
 
   /** True if everything is in the log, false if nothing is. */
@@ -206,20 +209,15 @@ export class Account {
       const landed = new Set(ops.map((op) => op.id));
       missing = missing.filter((op) => !landed.has(op.id));
       if (!missing.length) return;
-      const host = new AppHost(secrets.clientId);
-      try {
-        const again = await alone(secrets.timeZone, async () => {
-          if (stored) host.load(stored.state, () => this._vault.read(stored.archiveFile));
-          await host.apply(ops);
-          await host.redo(missing);
-          return [...host.made];
-        });
-        for (let k = 0; k < again.length; k += 100)
-          await wire.upload(again.slice(k, k + 100), seq);
-        missing = again;
-      } finally {
-        host.destroy();
-      }
+      const again = await alone(secrets, async (host) => {
+        if (stored) host.load(stored.state, () => this._vault.read(stored.archiveFile));
+        await host.apply(ops);
+        await host.redo(missing);
+        return [...host.made];
+      });
+      for (let k = 0; k < again.length; k += 100)
+        await wire.upload(again.slice(k, k + 100), seq);
+      missing = again;
     }
     throw new Error('Only part of the change went through. Look before trying again.');
   }

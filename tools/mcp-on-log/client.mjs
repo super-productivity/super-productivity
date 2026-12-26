@@ -36,3 +36,5 @@ export const call = async (token, name, args = {}, mcp = MCP) => {
   if (result.isError) throw new Error(result.content[0].text);
   return result.structuredContent;
 };
+/** What the trial believes the account looks like. Only with MCP_DEBUG. */
+export const dump = (token) => post(`${MCP}/dump`, {}, token);

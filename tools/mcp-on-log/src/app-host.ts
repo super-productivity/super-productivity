@@ -17,7 +17,7 @@ import { Router } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
 import { provideState, provideStore, Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
-import { EMPTY, first, NEVER, of } from 'rxjs';
+import { EMPTY, first, firstValueFrom, NEVER, of } from 'rxjs';
 import {
   LocalRestApiRequestPayload,
   LocalRestApiResponsePayload,
@@ -87,6 +87,9 @@ import {
   TASK_FEATURE_NAME,
   taskReducer,
 } from '../../../src/app/features/tasks/store/task.reducer';
+import { TaskArchiveOrchestratorService } from '../../../src/app/features/tasks/task-archive-orchestrator.service';
+import { TaskService } from '../../../src/app/features/tasks/task.service';
+import { TaskSharedActions } from '../../../src/app/root-store/meta/task-shared.actions';
 import { timeTrackingFeature } from '../../../src/app/features/time-tracking/store/time-tracking.reducer';
 import { WORK_CONTEXT_FEATURE_NAME } from '../../../src/app/features/work-context/store/work-context.selectors';
 import { workContextReducer } from '../../../src/app/features/work-context/store/work-context.reducer';
@@ -434,6 +437,20 @@ export class AppHost {
   async redo(ops: Operation[]): Promise<void> {
     for (const op of ops) {
       const action = convertOpToAction(op);
+      if (action.type === TaskSharedActions.moveToArchive.type) {
+        // It carries the tasks themselves, so take them as they are now.
+        const { tasks } = action as ReturnType<typeof TaskSharedActions.moveToArchive>;
+        const now = await Promise.all(
+          tasks.map((t) =>
+            firstValueFrom(this.get(TaskService).getByIdWithSubTaskData$(t.id)),
+          ),
+        );
+        await this.get(TaskArchiveOrchestratorService).moveToArchive(
+          now.filter((t) => t !== undefined),
+        );
+        await this.settle();
+        continue;
+      }
       this._store.dispatch({ ...action, meta: { ...action.meta, isRemote: false } });
       await this.settle();
     }

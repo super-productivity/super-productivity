@@ -6,6 +6,7 @@ import {
   UNTRUSTED_NOTE,
 } from '../../../electron/mcp/mcp-tool-kit';
 import { DateService } from '../../../src/app/core/date/date.service';
+import { AddTasksForTomorrowService } from '../../../src/app/features/add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
 import { TaskArchiveService } from '../../../src/app/features/archive/task-archive.service';
 import { ProjectService } from '../../../src/app/features/project/project.service';
 import { TagService } from '../../../src/app/features/tag/tag.service';
@@ -354,6 +355,20 @@ export const TOOLS = new Map([
         if (id) return ask(host, 'PATCH', byId('/notes', id), body);
         if (body.content) return ask(host, 'POST', '/notes', body);
         return { notes: await ask(host, 'GET', '/notes') };
+      },
+    },
+  ),
+  define(
+    'start_day',
+    'Start the day',
+    "Adds today's repeating tasks, as the app does in the morning. Harmless if it was done.",
+    {},
+    [],
+    {
+      isWrite: true,
+      run: async (host) => {
+        await host.get(AddTasksForTomorrowService).addAllDueToday();
+        return { done: true };
       },
     },
   ),
