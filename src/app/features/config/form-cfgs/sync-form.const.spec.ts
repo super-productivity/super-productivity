@@ -289,3 +289,28 @@ describe('SYNC_FORM encryption action visibility (#9268)', () => {
     ).toBeTrue();
   });
 });
+
+describe('SYNC_FORM automatic conflict resolution setting', () => {
+  it('shows the root-level setting once a sync provider is selected', () => {
+    const field = (SYNC_FORM.items as FormlyFieldConfig[]).find(
+      (item) => item.key === 'isAutoConflictResolutionEnabled',
+    );
+    expect(field).toBeDefined();
+    expect(typeof field?.hideExpression).toBe('function');
+
+    const hideExpression = field?.hideExpression as (
+      model: { syncProvider: SyncProviderId | null },
+      formState: unknown,
+      field?: FormlyFieldConfig,
+    ) => boolean;
+    const model = { syncProvider: SyncProviderId.SuperSync };
+    expect(
+      hideExpression(model, {}, { parent: { model } } as FormlyFieldConfig),
+    ).toBeFalse();
+    expect(
+      hideExpression({ syncProvider: null }, {}, {
+        parent: { model: { syncProvider: null } },
+      } as FormlyFieldConfig),
+    ).toBeTrue();
+  });
+});

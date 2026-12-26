@@ -36,17 +36,6 @@ const setUpManualConflict = async (
   const manualClient = manualClientName === 'A' ? clientA : clientB;
   const otherClient = manualClientName === 'A' ? clientB : clientA;
   const settingsDialog = await manualClient.sync.openSuperSyncSettings();
-  const advancedHeader = settingsDialog.locator(
-    'formly-collapsible .collapsible-header:has-text("Advanced")',
-  );
-  const advancedPanel = settingsDialog
-    .locator('formly-collapsible .collapsible-panel')
-    .first();
-  await advancedHeader.waitFor({ state: 'visible', timeout: 5000 });
-  if (!(await advancedPanel.isVisible().catch(() => false))) {
-    await advancedHeader.click();
-  }
-  await advancedPanel.waitFor({ state: 'visible', timeout: 5000 });
   const autoResolveCheckbox = settingsDialog.getByRole('checkbox', {
     name: 'Automatically resolve sync conflicts',
   });

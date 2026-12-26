@@ -226,6 +226,15 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
       },
     },
     {
+      key: 'isAutoConflictResolutionEnabled',
+      type: 'checkbox',
+      hideExpression: (m, v, field) => !field?.parent?.model?.syncProvider,
+      templateOptions: {
+        label: T.F.SYNC.FORM.L_AUTO_RESOLVE_CONFLICTS,
+        description: T.F.SYNC.FORM.AUTO_CONFLICT_RESOLUTION_DESCRIPTION,
+      },
+    },
+    {
       hideExpression: (m, v, field) =>
         isNotSyncProvider(field, 1, SyncProviderId.LocalFile) || IS_ANDROID_WEB_VIEW,
       resetOnHide: false,
@@ -590,14 +599,6 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
           templateOptions: {
             label: T.F.SYNC.FORM.L_MANUAL_SYNC_ONLY,
             description: T.F.SYNC.FORM.MANUAL_SYNC_ONLY_DESCRIPTION,
-          },
-        },
-        {
-          key: 'isAutoConflictResolutionEnabled',
-          type: 'checkbox',
-          templateOptions: {
-            label: T.F.SYNC.FORM.L_AUTO_RESOLVE_CONFLICTS,
-            description: T.F.SYNC.FORM.AUTO_CONFLICT_RESOLUTION_DESCRIPTION,
           },
         },
         {

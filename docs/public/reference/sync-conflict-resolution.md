@@ -15,7 +15,7 @@ The **Automatically resolve sync conflicts** preference controls how this device
 
 ## Preference
 
-**Location:** Advanced section of Configure Sync.[^location]
+**Location:** Configure Sync settings.[^location]
 
 | Value | Default[^default] | Behavior                                                    |
 | ----- | ----------------- | ----------------------------------------------------------- |
@@ -47,7 +47,7 @@ Neither choice merges only the item that caused the conflict.
 
 [^scope]: `src/app/features/config/local-only-sync-settings.util.ts:L3-L36` — the preference is a local-only sync setting.
 
-[^location]: `src/app/features/config/form-cfgs/sync-form.const.ts:L564-L601` — declares the preference in the Advanced sync form.
+[^location]: `src/app/features/config/form-cfgs/sync-form.const.ts:L228-L236` — declares the preference in Configure Sync.
 
 [^existing]: `src/app/imex/sync/sync-wrapper.service.ts:L1093-L1111` — local-data and unsupported conflicts still use the choice dialog.
 
