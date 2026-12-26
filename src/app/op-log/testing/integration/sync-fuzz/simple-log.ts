@@ -21,6 +21,8 @@ import {
 } from '../../../core/operation.types';
 import { OperationLogStoreService } from '../../../persistence/operation-log-store.service';
 import { CURRENT_SCHEMA_VERSION } from '../../../persistence/schema-migration.service';
+import { StateSnapshotService } from '../../../backup/state-snapshot.service';
+import { ValidateStateService } from '../../../validation/validate-state.service';
 import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
 import { createLWWUpdateOp } from '../../../sync/lww-update-op.util';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
@@ -146,8 +148,8 @@ export const changedFields = (before: Entity, after: Entity): string[] =>
 interface Theirs {
   /** When each field got its value, by `TYPE:id.field`. */
   changedAt: Map<string, number>;
-  /** Entries they removed, by `TYPE:id`. */
-  gone: Set<string>;
+  /** Entries they removed, by `TYPE:id`, and when. */
+  gone: Map<string, number>;
 }
 export interface Change {
   type: EntityType;
@@ -177,6 +179,14 @@ const withPayload = (op: Operation, actionPayload: object): Operation =>
     ...op,
     payload: { ...(op.payload as object), actionPayload },
   }) as Operation;
+
+/** `+many`: an account that has seen 30 devices, so that clocks get pruned. */
+const manyDevices = (name: string): VectorClock => {
+  const clock: VectorClock = {};
+  const from = name === 'A' ? 0 : name === 'B' ? 3 : 6;
+  for (let i = from; i < from + 24; i++) clock[`old${i}`] = 100;
+  return clock;
+};
 
 export class SimpleLog {
   private readonly _saved = new Map<string, Saved>();
@@ -210,6 +220,11 @@ export class SimpleLog {
     );
   }
   private async _save(device: string, saved: Saved): Promise<void> {
+    // Ops go out with the whole clock and the server prunes it. Only the kept one is short.
+    const clock = await TestBed.inject(OperationLogStoreService).pruneClockForStorage(
+      saved.clock,
+    );
+    saved = { ...saved, clock };
     await this._host.at('save');
     this._saved.set(device, saved);
     await this._host.at('saved');
@@ -218,6 +233,8 @@ export class SimpleLog {
   /** `isPushing`: false when the server only told the device that there is something new. */
   async sync(device: SimpleDevice, isPushing: boolean): Promise<void> {
     await this._takeFromCapture(device);
+    /** Entries that were pruned from our clock and that the server still compares. */
+    const pruned: VectorClock = {};
     for (let i = 0; ; i++) {
       if (i === 5) {
         this._host.report(device.name, 'gave up after 5 rounds');
@@ -230,7 +247,7 @@ export class SimpleLog {
         await this._save(device.name, { ...before, seq: got.seq });
       await device.client.setLastServerSeq(got.seq);
       if (!isPushing || !this.saved(device.name).queue.length) break;
-      if (await this._upload(device)) break;
+      if (await this._upload(device, pruned)) break;
       // Somebody else was faster. Their change is in the log now: once more.
     }
     await this.show(device);
@@ -246,7 +263,21 @@ export class SimpleLog {
       ...queue,
       ...captured.map((e) => e.op).filter((op) => !isKnown.has(op.id)),
     ]);
+    await this._showRepaired();
     await this._showUnflushedTime();
+  }
+
+  /**
+   * The app's own check and repair, for what is shown only. The base keeps what the log
+   * gives, so nobody has to send a repair, and equal bases look equal.
+   */
+  private async _showRepaired(): Promise<void> {
+    const shown = await TestBed.inject(StateSnapshotService).getStateSnapshotAsync();
+    const { repairedState, wasRepaired } = await TestBed.inject(
+      ValidateStateService,
+    ).validateAndRepair(shown as unknown as Root);
+    if (!wasRepaired || !repairedState) return;
+    await this._load(repairedState as Root, true);
   }
 
   /** New own changes, from where the app stores them, to the queue. */
@@ -368,7 +399,7 @@ export class SimpleLog {
     // The whole queue, also what landed: what a change did depends on those before it.
     const all = theirImport ? [] : await this._did(before, before.queue);
     const did = mine.map((op) => all[before.queue.indexOf(op)] ?? []);
-    let theirs: Theirs = { changedAt: new Map(), gone: new Set() };
+    let theirs: Theirs = { changedAt: new Map(), gone: new Map() };
     if (snapshot) {
       await this._load(snapshot);
     } else {
@@ -381,9 +412,11 @@ export class SimpleLog {
   }
 
   /** Returns whether the queue is in the log now, right after what we know. */
-  private async _upload(device: SimpleDevice): Promise<boolean> {
+  private async _upload(device: SimpleDevice, pruned: VectorClock): Promise<boolean> {
     const saved = this.saved(device.name);
-    let { clock } = saved;
+    let clock = mergeVectorClocks(saved.clock, pruned);
+    if (this.rules.has('many'))
+      clock = mergeVectorClocks(clock, manyDevices(device.name));
     const queue = saved.queue.map((op) => {
       clock = incrementVectorClock(clock, device.clientId);
       return { ...op, clientId: device.clientId, vectorClock: clock };
@@ -433,6 +466,9 @@ export class SimpleLog {
         isInLog = results.every((r, n) => r.accepted && r.serverSeq === seq + n + 1);
         seq += results.length;
       }
+      for (const { existingClock } of results)
+        if (existingClock)
+          Object.assign(pruned, mergeVectorClocks(pruned, existingClock));
       const refused = results.filter(
         (r) =>
           !r.accepted &&
@@ -475,8 +511,9 @@ export class SimpleLog {
     );
   }
 
-  private async _load(snapshot: Root): Promise<void> {
-    await this._goTo({ state: this._pristine, archives: this._emptyArchives });
+  private async _load(snapshot: Root, isOnTop = false): Promise<void> {
+    if (!isOnTop)
+      await this._goTo({ state: this._pristine, archives: this._emptyArchives });
     await this._apply([
       {
         id: 'snapshot',
@@ -528,14 +565,14 @@ export class SimpleLog {
 
   private async _applyNews(news: Operation[]): Promise<Theirs> {
     const changedAt = new Map<string, number>();
-    const gone = new Set<string>();
+    const gone = new Map<string, number>();
     for (const op of news) {
       const before = await this._host.state();
       await this._apply([op]);
       for (const c of changesBetween(before, await this._host.state())) {
         const key = `${c.type}:${c.id}`;
         if (c.after) gone.delete(key);
-        else gone.add(key);
+        else gone.set(key, op.timestamp);
         if (!c.before || !c.after || this._isAutomatic(op)) continue;
         for (const field of changedFields(c.before, c.after))
           for (const f of this._groupOf(field))
@@ -588,7 +625,9 @@ export class SimpleLog {
     };
     for (const [i, op] of mine.entries()) {
       const at = this._isAutomatic(op) ? 0 : op.timestamp;
-      if (this._is('newer') && this._isLost(did[i] ?? [], at, theirs)) continue;
+      if (this._is('newer') && this._isLost(op, did[i] ?? [], at, theirs)) continue;
+      for (const back of this._comesBack(device, did[i] ?? [], at, theirs, done))
+        await run(back);
       const now = await this._host.state();
       const again = await this._again(op, now, theirs);
       if (!again) continue;
@@ -603,7 +642,7 @@ export class SimpleLog {
         const was = entitiesOf(now, FEATURE[type]!)[id];
         const is = entitiesOf(result, FEATURE[type]!)[id];
         if (!before || !after || !was || !is) continue;
-        const fix = this._merge(
+        const fixes = this._merge(
           `${type}:${id}`,
           at,
           before,
@@ -612,28 +651,66 @@ export class SimpleLog {
           is,
           theirs.changedAt,
         );
-        if (!Object.keys(fix.fields).length) continue;
-        await run(
-          createLWWUpdateOp(
-            type,
-            id,
-            fix.fields,
-            device.clientId,
-            {},
-            fix.at,
-            'patch',
-            undefined,
-            true,
-          ),
-        );
+        // One patch per time: a field sent at another field's time could beat a newer one.
+        for (const [time, fields] of fixes)
+          await run(
+            createLWWUpdateOp(
+              type,
+              id,
+              fields,
+              device.clientId,
+              {},
+              time,
+              'patch',
+              undefined,
+              true,
+            ),
+          );
       }
     }
     return done;
   }
 
+  /** The newer change also wins against a delete: the entry comes back for it. */
+  private _comesBack(
+    device: SimpleDevice,
+    did: Change[],
+    at: number,
+    { gone }: Theirs,
+    done: Operation[],
+  ): Operation[] {
+    if (!this._is('newer')) return [];
+    const isGone = (type: string, id: unknown): boolean =>
+      gone.has(`${type}:${id}`) && !done.some((op) => op.entityId === id);
+    return did.flatMap(({ type, id, before, after }) => {
+      if (!before || !after || !isGone(type, id) || gone.get(`${type}:${id}`)! >= at)
+        return [];
+      // Tracked time alone does not bring a task back, nor does it without its home.
+      if (!changedFields(before, after).length) return [];
+      if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
+        return [];
+      const op = createLWWUpdateOp(type, id, before, device.clientId, {}, at, 'replace');
+      return [
+        {
+          ...op,
+          payload: { ...(op.payload as object), recreatesEntityAfterDelete: true },
+        } as Operation,
+      ];
+    });
+  }
+
   /** Others have changed everything it changed, later. */
-  private _isLost(did: Change[], at: number, { changedAt }: Theirs): boolean {
+  private _isLost(
+    op: Operation,
+    did: Change[],
+    at: number,
+    { changedAt }: Theirs,
+  ): boolean {
     let isLost = false;
+    if (op.opType === OpType.Delete && op.entityId) {
+      const key = `${op.entityType}:${op.entityId}.`;
+      return [...changedAt].some(([field, time]) => time > at && field.startsWith(key));
+    }
     for (const { type, id, before, after } of did) {
       if (!before || !after) return false;
       for (const field of changedFields(before, after)) {
@@ -654,9 +731,11 @@ export class SimpleLog {
     theirs: Entity,
     result: Entity,
     changedAt: Map<string, number>,
-  ): { fields: Entity; at: number } {
-    const fields: Entity = {};
-    let newest = at;
+  ): Map<number, Entity> {
+    const patches = new Map<number, Entity>();
+    const set = (time: number, field: string, value: unknown): void => {
+      patches.set(time, { ...patches.get(time), [field]: value });
+    };
     for (const field of changedFields(before, after)) {
       if (field === 'countOnDay' && this._is('sum')) {
         const [b, a, t] = [before, after, theirs].map(
@@ -667,7 +746,7 @@ export class SimpleLog {
           const more = (a[day] ?? 0) - (b[day] ?? 0);
           if (more) sum[day] = Math.max(0, (t[day] ?? 0) + more);
         }
-        if (!same(sum, result[field])) fields[field] = sum;
+        if (!same(sum, result[field])) set(at, field, sum);
         continue;
       }
       if (field === 'tagIds' && this._is('sets')) {
@@ -678,26 +757,24 @@ export class SimpleLog {
           ...t.filter((x) => a.includes(x) || !b.includes(x)),
           ...a.filter((x) => !b.includes(x) && !t.includes(x)),
         ];
-        if (!same(list, result[field])) fields[field] = list;
+        if (!same(list, result[field])) set(at, field, list);
         continue;
       }
       if (!this._is('newer')) continue;
       // Newer wins, also when the older change arrives later.
       const theirsAt = changedAt.get(`${key}.${field}`) ?? 0;
       if (theirsAt <= at) continue;
-      newest = Math.max(newest, theirsAt);
       for (const f of this._groupOf(field))
-        if (!same(theirs[f], result[f])) fields[f] = theirs[f];
+        if (!same(theirs[f], result[f])) set(theirsAt, f, theirs[f]);
     }
     // The change carried a whole entry, but this field only they have changed.
     const own = new Set(changedFields(before, after).flatMap((f) => this._groupOf(f)));
     for (const field of this._is('newer') ? changedFields(theirs, result) : []) {
       const theirsAt = changedAt.get(`${key}.${field}`);
       if (own.has(field) || !theirsAt) continue;
-      fields[field] = theirs[field];
-      newest = Math.max(newest, theirsAt);
+      set(theirsAt, field, theirs[field]);
     }
-    return { fields, at: newest };
+    return patches;
   }
 
   /** The change as it has to be done now, or nothing if there is nothing left to do. */
