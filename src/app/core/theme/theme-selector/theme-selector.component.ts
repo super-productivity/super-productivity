@@ -13,7 +13,7 @@ import {
 } from '@angular/material/button-toggle';
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton, MatButton } from '@angular/material/button';
-import { MatSelect, MatSelectChange } from '@angular/material/select';
+import { MatSelect, MatSelectChange, MatSelectTrigger } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -54,6 +54,7 @@ const valueToRef = (value: string): CustomThemeRef => {
     MatIconButton,
     MatButton,
     MatSelect,
+    MatSelectTrigger,
     MatOption,
     MatFormField,
     MatLabel,
@@ -123,6 +124,9 @@ const valueToRef = (value: string): CustomThemeRef => {
               [value]="activeValue()"
               (selectionChange)="updateCustomTheme($event)"
             >
+              @if (userThemeTriggerLabel(); as label) {
+                <mat-select-trigger>{{ label }}</mat-select-trigger>
+              }
               @for (theme of customThemeService.themes(); track optionValue(theme)) {
                 <mat-option [value]="optionValue(theme)">
                   <span class="theme-option-row">
@@ -393,6 +397,21 @@ export class ThemeSelectorComponent {
   readonly activeRequiredMode = computed(() =>
     getRequiredThemeMode(this.customThemeService.activeRef()),
   );
+
+  /**
+   * An installed theme's option carries a remove button, and without an
+   * explicit trigger Material shows the selected option's whole text content,
+   * icon ligature included ("My Themedelete"). Built-in themes have no such
+   * button, so they keep Material's own rendering.
+   */
+  readonly userThemeTriggerLabel = computed(() => {
+    const ref = this.customThemeService.activeRef();
+    if (ref.kind !== 'user') return null;
+    const theme = this.customThemeService
+      .themes()
+      .find((t) => t.kind === 'user' && t.id === ref.id);
+    return theme?.name ?? null;
+  });
 
   optionValue(theme: CustomTheme): string {
     return refToValue({ kind: theme.kind, id: theme.id });
