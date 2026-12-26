@@ -107,7 +107,7 @@ export const encode = (
 
 /** Cells that `decode` leaves to `project`. */
 const isOwnRule = (cell: string): boolean =>
-  /^(deleted|archived|backlog|day|at|s|e)$|^(pos|remind|gone|arch|s|e)\//.test(cell);
+  /^(deleted|archived|backlog|day|at|s|e)$|^(pos|remind|gone|s|e)\//.test(cell);
 
 export const decode = (type: RowType, id: string, row: Row): Entity => {
   const entity: Entity = { id };
@@ -170,7 +170,8 @@ export const decode = (type: RowType, id: string, row: Row): Entity => {
     if (kind === 'tally') {
       for (let i = 0; i < n; i++) (entity[field] as number[]).push(Number(key));
     } else if (type === 'tt') entity[field] = n;
-    else if (n) (entity[field] as Record<string, number>)[key] = n;
+    // A habit to avoid starts on the first day that has a number, and that is a 0.
+    else if (n || type === 'habit') (entity[field] as Record<string, number>)[key] = n;
   }
   for (const field in entity)
     if (Array.isArray(entity[field]) && ruleOf(type, field)[0] === 'set')
@@ -379,14 +380,10 @@ export const flatten = (snapshot: AppStateSnapshot, against?: AppStateSnapshot):
         cells[`remind/${at ?? day}`] = entity['remindAt'];
     }
     const subTaskIds = (entity['subTaskIds'] as string[]) ?? [];
-    // Only a top-level task has the cell, and it names the subtasks that went with it. A
-    // write on every subtask would bring back one that was deleted elsewhere. Which of the
-    // app's two archives it sits in is not synced: the app moves tasks there by itself.
-    if (isArchived && (!entity['parentId'] || DEFECT.is === 'ownFlag')) {
-      cells['archived'] = true;
-      // One cell per name, so that the names of two devices add up.
-      for (const sub of subTaskIds) cells[`arch/task:${sub}`] = true;
-    }
+    // A subtask names the task it went with, see `isArchived`. Which of the app's two
+    // archives it sits in is not synced: the app moves tasks there by itself.
+    if (isArchived)
+      cells['archived'] = (DEFECT.is !== 'ownFlag' && entity['parentId']) || true;
     if (subTaskIds.length) {
       // The app keeps the sum of the subtasks here. Synced as a value, an old sum survives.
       if (DEFECT.is !== 'ownEstimate') {

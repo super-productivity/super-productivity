@@ -9,6 +9,8 @@ export interface StoredRow {
   base?: number;
   /** 1 while it holds something the server may not have. */
   dirty?: 1;
+  /** The row of the task it is in, to find the subtasks of a task on disk. */
+  parent?: string;
 }
 
 export interface FieldMeta {
@@ -44,7 +46,7 @@ interface FieldDbSchema extends DBSchema {
   /** Everything that is in the app's memory. */
   live: { key: string; value: StoredRow };
   /** Archived tasks: thousands, and only read when something happens to one of them. */
-  archive: { key: string; value: StoredRow };
+  archive: { key: string; value: StoredRow; indexes: { parent: string } };
   meta: { key: 'meta'; value: FieldMeta };
   /** What the rows mean, for a fast start. */
   state: { key: 'state'; value: SavedState };
@@ -68,8 +70,8 @@ export class FieldDb {
   private _open(): Promise<IDBPDatabase<FieldDbSchema>> {
     return (this._db ??= openDB<FieldDbSchema>(FIELD_DB_NAME, 1, {
       upgrade: (db) => {
-        for (const name of ['live', 'archive', 'meta', 'state'] as const)
-          db.createObjectStore(name);
+        for (const name of ['live', 'meta', 'state'] as const) db.createObjectStore(name);
+        db.createObjectStore('archive').createIndex('parent', 'parent');
         db.createObjectStore('diary', { autoIncrement: true });
       },
       terminated: () => (this._db = undefined),
@@ -104,6 +106,14 @@ export class FieldDb {
     const tx = (await this._open()).transaction(store);
     const values = await Promise.all(ids.map((id) => tx.store.get(id)));
     return ids.flatMap((id, i) => (values[i] ? [[id, values[i]]] : []));
+  }
+
+  /** Those of the archived subtasks of these tasks. */
+  async subTasksOf(ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    const { store } = (await this._open()).transaction('archive');
+    const parent = store.index('parent');
+    return (await Promise.all(ids.map((id) => parent.getAllKeys(id)))).flat();
   }
 
   /** One transaction. `isFirst` empties the database before. */

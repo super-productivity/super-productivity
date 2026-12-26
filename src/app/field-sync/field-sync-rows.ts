@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid';
 import { OpLog } from '../core/log';
 import { typeOf } from './core/flatten';
-import { Clock, isDeleted, LocalStore, read } from './core/kernel';
+import { Clock, isArchived, isDeleted, LocalStore, read, Row } from './core/kernel';
 import { pack, unpack } from './core/pack';
 import {
   DiaryEntry,
@@ -11,6 +11,12 @@ import {
   LiveState,
   StoredRow,
 } from './field-sync.db';
+
+/** The row of the task that a row says it is in. */
+export const parentRowOf = (id: string, row?: Row): string | undefined => {
+  const parent = row && typeOf(id) === 'task' && read(row, 'parentId');
+  return parent ? `task:${parent}` : undefined;
+};
 
 /**
  * The rows in memory and on disk. Archived and deleted tasks and old work sessions stay on
@@ -66,7 +72,7 @@ export class FieldRows {
     ]);
     for (const id of ids) this._onDisk.add(id);
     for (const [id, value] of rows) this._remember(id, value);
-    await this.load(this._parents(() => true));
+    await this.load(this._parentsOfLive());
   }
 
   private _remember(id: string, { row, base, dirty }: StoredRow): void {
@@ -81,44 +87,27 @@ export class FieldRows {
     return this._onDisk.has(id);
   }
 
-  /** Brings rows into memory, a task together with its subtasks or its main task. */
+  /** Brings rows into memory, a task together with its subtasks and its main task. */
   async load(ids: Iterable<string> | 'all'): Promise<void> {
     if (ids === 'all') {
       if (!this._onDisk.size) return;
       for (const [id, value] of await this._db.all('archive')) this._remember(id, value);
       return;
     }
-    let next = [...ids];
-    for (const seen = new Set<string>(); next.length; ) {
+    const seen = new Set<string>();
+    for (let next = [...ids]; this._onDisk.size && next.length; ) {
       const missing = next.filter((id) => this._onDisk.has(id));
       for (const [id, value] of await this._db.get('archive', missing))
         this._remember(id, value);
-      const relatives: string[] = [];
-      for (const id of next) {
-        seen.add(id);
-        relatives.push(...this.relativesOf(id));
-      }
-      next = relatives.filter((id) => !seen.has(id));
+      for (const id of next) seen.add(id);
+      const parents = next.map((id) => parentRowOf(id, this.store.rows.get(id)));
+      const subTasks = await this._db.subTasksOf(
+        next.filter((id) => typeOf(id) === 'task'),
+      );
+      next = [...new Set([...parents, ...subTasks])].filter(
+        (id): id is string => !!id && !seen.has(id),
+      );
     }
-  }
-
-  /** The main task and the subtasks that the archive knows together with a task. */
-  relativesOf(id: string): string[] {
-    const row = typeOf(id) === 'task' ? this.store.rows.get(id) : undefined;
-    if (!row) return [];
-    const parent = read(row, 'parentId');
-    const subTasks = Object.keys(row).filter((c) => /^(arch|gone)\/task:/.test(c));
-    return [...(parent ? [`task:${parent}`] : []), ...subTasks.map((c) => c.slice(5))];
-  }
-
-  isArchivedTask(id: string): boolean {
-    const row = this.store.rows.get(id);
-    if (!row || typeOf(id) !== 'task') return false;
-    const parentId = read(row, 'parentId');
-    const parent = parentId ? this.store.rows.get(`task:${parentId}`) : undefined;
-    return parent
-      ? !!read(parent, 'archived') && !!read(parent, `arch/${id}`)
-      : !!read(row, 'archived');
   }
 
   /** Not needed to show the app, and safely on the server. */
@@ -130,7 +119,7 @@ export class FieldRows {
     const row = this.store.rows.get(id)!;
     // The mark of a deleted task also says what went with it.
     if (isDeleted(row)) return !Object.keys(row).some((c) => c.startsWith('gone/'));
-    return this.isArchivedTask(id);
+    return isArchived(row);
   }
 
   /** Entries that never existed for anybody else. */
@@ -156,36 +145,28 @@ export class FieldRows {
     await this.write(undefined, true);
   }
 
-  mayRest(id: string): void {
-    if (this._isAtRest(id)) this._resting.add(id);
-  }
-
   /** Lets go of everything that can stay on disk. */
   rest(): void {
     if (!this._resting.size) return;
     const { rows, base, unsaved } = this.store;
-    // First ask, then let go: a subtask is only known to be archived beside its parent.
-    const ids = new Set(
-      [...this._resting].filter(
-        (id) => !unsaved.has(id) && rows.has(id) && this._isAtRest(id),
-      ),
-    );
-    if (ids.size)
-      for (const id of this._parents((child) => !ids.has(child))) ids.delete(id);
-    for (const id of ids) {
+    const needed = new Set(this._parentsOfLive());
+    for (const id of this._resting) {
+      if (needed.has(id) || unsaved.has(id) || !rows.has(id) || !this._isAtRest(id))
+        continue;
       rows.delete(id);
       base.delete(id);
       this._onDisk.add(id);
     }
     this._resting.clear();
   }
+  /** In memory and also in the archive store. */
   private readonly _resting = new Set<string>();
 
-  /** A subtask that is not archived with its parent still needs it, to know where it is. */
-  private _parents(of: (child: string) => boolean): string[] {
+  /** A task in the list still needs its archived parent, to know its project. */
+  private _parentsOfLive(): string[] {
     return [...this.store.rows].flatMap(([id, row]) => {
-      const parent = typeOf(id) === 'task' && read(row, 'parentId');
-      return parent && of(id) ? [`task:${parent}`] : [];
+      const parent = parentRowOf(id, row);
+      return parent && !this._isAtRest(id) ? [parent] : [];
     });
   }
 
@@ -202,10 +183,13 @@ export class FieldRows {
     const writes = ids.flatMap((id): FieldWrite[] => {
       const store = this._isAtRest(id) ? 'archive' : 'live';
       if (store === 'archive') this._resting.add(id);
+      else this._resting.delete(id);
+      const parent = parentRowOf(id, rows.get(id));
       const value: StoredRow = {
         row: JSON.stringify(pack(rows.get(id)!)),
         ...(base.has(id) ? { base: base.get(id) } : {}),
         ...(dirty.has(id) ? { dirty: 1 as const } : {}),
+        ...(parent ? { parent } : {}),
       };
       const canMove = /^(task|tt)$/.test(typeOf(id));
       return [

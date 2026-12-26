@@ -1,0 +1,205 @@
+seed 101: 204 entries, 6 restarts, 4 bad
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+A addTask t1_ds5k in INBOX_PROJECT today=false backlog=false
+A addTask t2_8dxz in INBOX_PROJECT today=true backlog=false
+A addTask t3_dve4 in INBOX_PROJECT today=false backlog=false
+A addTask t4_1gol in INBOX_PROJECT today=false backlog=false
+A addTask t5_34t3 in INBOX_PROJECT today=false backlog=false
+A addTask t6_kcuo in INBOX_PROJECT today=true backlog=false
+A addTask t7_4pgz in INBOX_PROJECT today=false backlog=false
+A addTask t8_e3x2 in INBOX_PROJECT today=false backlog=false
+  A syncs
+  B syncs
+-- round 0
+A delete t2_8dxz
+  A syncs
+-- round 1
+A spent t6_kcuo 2026-12-25
+A addTask t9_9bde in INBOX_PROJECT today=false backlog=false
+A delete t5_34t3
+B addSub s10_13vt to t4_1gol
+B addSub s11_6jct to t3_dve4
+  B syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+-- round 2
+A deleteTasks t9_9bde
+A done t3_dve4 -> true
+A closed and started
+A killed and started
+B spent s10_13vt 2026-12-25
+  B syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+-- round 3
+A delete t4_1gol
+  A syncs
+-- round 4
+A done t1_ds5k -> true
+A toSub t8_e3x2 -> t3_dve4
+B archive t3_dve4
+B addTask t12_77r2 in INBOX_PROJECT today=true backlog=false
+  A syncs
+-- round 5
+A title t8_e3x2
+B done t7_4pgz -> true
+  A syncs
+  B syncs
+  A syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+-- round 6
+A archive t1_ds5k,t7_4pgz
+B addSub s13_62q3 to t1_ds5k
+  A syncs
+-- round 7
+B done t8_e3x2 -> true
+B archive t1_ds5k,t7_4pgz
+B killed and started
+A editArchived t1_ds5k timeSpentOnDay
+  B syncs
+-- round 8
+B addTask t14_d0a8 in INBOX_PROJECT today=true backlog=false
+B addTask t15_kv8y in INBOX_PROJECT today=true backlog=false
+A deleteTasks t6_kcuo
+  A syncs
+-- round 9
+B addSub s16_f0mp to t8_e3x2
+B archive t8_e3x2
+B title t12_77r2
+B killed and started
+B addSub s17_fbf4 to t6_kcuo
+A done t8_e3x2 -> false
+A done t8_e3x2 -> true
+A addTask t18_cybe in INBOX_PROJECT today=true backlog=false
+  A syncs
+-- round 10
+A addSub s19_e1l to t12_77r2
+B addSub s20_2utu to s16_f0mp
+B addSub s21_5vd0 to t8_e3x2
+B done t12_77r2 -> true
+B addTask t22_i9ol in INBOX_PROJECT today=true backlog=false
+  B syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+-- round 11
+A restore t7_4pgz with 
+A done t12_77r2 -> false
+A addTask t23_axi in INBOX_PROJECT today=false backlog=false
+B delete+undo s20_2utu
+  A syncs
+-- round 12
+A spent t23_axi 2026-12-26
+A closed and started
+A restore t1_ds5k with s13_62q3
+A spent t14_d0a8 2026-12-26
+A toMain s19_e1l
+B delete s21_5vd0
+B addTask t24_j31d in INBOX_PROJECT today=true backlog=false
+B archive t12_77r2,t8_e3x2
+  B syncs
+-- round 13
+  B syncs
+-- round 14
+B addTask t25_6ls3 in INBOX_PROJECT today=false backlog=false
+B done t7_4pgz -> true
+  A syncs
+-- round 15
+A addTask t26_6xad in INBOX_PROJECT today=true backlog=false
+B addSub s27_6092 to t25_6ls3
+B delete t8_e3x2
+B archive t7_4pgz
+B delete t22_i9ol
+  A syncs
+-- round 16
+A addSub s28_e26o to s19_e1l
+  A syncs
+-- round 17
+A archive t8_e3x2
+A moveSub s13_62q3 t1_ds5k -> s20_2utu
+A addTask t29_3wco in INBOX_PROJECT today=true backlog=false
+  A syncs
+  B syncs
+  A syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+-- round 18
+A toMain s27_6092
+A addSub s30_ht6b to t26_6xad
+  A syncs
+-- round 19
+A delete t8_e3x2
+B addSub s31_exex to t8_e3x2
+B restore t12_77r2 with 
+B title s31_exex
+  A syncs
+-- round 20
+B addTask t32_d0va in INBOX_PROJECT today=false backlog=false
+B closed and started
+B addSub s33_awpq to t14_d0a8
+  B syncs
+-- round 21
+A spent s28_e26o 2026-12-25
+A moveSub s28_e26o s19_e1l -> t14_d0a8
+A toMain s30_ht6b
+B done t23_axi -> true
+B delete t14_d0a8
+B addSub s34_j0u3 to t32_d0va
+  B syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  A syncs
+  B syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+A killed and started
+  N syncs
+  C syncs
+  A syncs
+  B syncs
+  C syncs
+  A syncs
+  B syncs
+  N syncs

@@ -204,7 +204,7 @@ describe('field sync (PGlite)', () => {
     const a = await ask({ ...after(start), rows: [['task:1', 0, blob('old key')]] });
     const replaced = await ask({
       ...after(a),
-      isReplaceAll: true,
+      replaces: { life: 'the-next-life-of-it', from: 0, isLast: true },
       rows: [['task:1', 0, blob('new key')]],
     });
     expect(replaced.life).not.toBe(a.life);
@@ -212,6 +212,72 @@ describe('field sync (PGlite)', () => {
     expect(late.landed).toBeNull();
     expect(late.isFromStart).toBe(true);
     expect(late.news).toEqual([['task:1', 2, blob('new key')]]);
+  });
+
+  describe('a replacement in several parts', () => {
+    const part = (
+      from: number,
+      isLast: boolean,
+      life = 'the-next-life-of-it',
+    ): Partial<FieldSyncRequest> => ({
+      replaces: { life, from, isLast },
+      rows: [[`task:new${from}`, 0, blob('new')]],
+    });
+    let old: FieldSyncResponse;
+    beforeEach(async () => {
+      old = await ask({
+        ...after(await ask({})),
+        rows: [['task:1', 0, blob('old')]],
+      });
+    });
+
+    it('leaves the account as it was until the last part is there', async () => {
+      const notify = vi.spyOn(getWsConnectionService(), 'notifyNewOps');
+      notify.mockClear();
+      const first = await ask({ ...after(old), ...part(0, false) });
+      expect(first.landed).toEqual([]);
+      expect(notify).not.toHaveBeenCalled();
+      const between = await ask({
+        ...after(old),
+        rows: [['task:2', 0, blob('meanwhile')]],
+      });
+      expect(between.life).toBe(old.life);
+      expect(between.landed).toEqual([2]);
+      expect((await ask({})).news.map(([id]) => id)).toEqual(['task:1', 'task:2']);
+
+      const last = await ask({ ...after(old), ...part(1, true) });
+      expect(last.landed).toEqual([3, 4]);
+      expect(last.life).not.toBe(old.life);
+      const fresh = await ask({});
+      expect(fresh.news.map(([id, v]) => [id, v])).toEqual([
+        ['task:new0', 3],
+        ['task:new1', 4],
+      ]);
+      const [{ count }] = (
+        await db.query<{ count: number }>(
+          'SELECT count(*)::int AS count FROM field_next_rows WHERE user_id = $1',
+          [userId],
+        )
+      ).rows;
+      expect(count).toBe(0);
+    });
+
+    it('takes the last part twice, if the answer to it was lost', async () => {
+      await ask({ ...after(old), ...part(0, false) });
+      await ask({ ...after(old), ...part(1, true) });
+      const again = await ask({ ...after(old), ...part(1, true) });
+      expect(again.landed).toBeNull();
+      expect(again.isFromStart).toBe(true);
+      expect(again.news.length).toBe(2);
+    });
+
+    it('is refused if another device has begun one meanwhile', async () => {
+      await ask({ ...after(old), ...part(0, false) });
+      await ask({ ...after(old), ...part(0, false, 'the-life-of-another') });
+      const res = await post({ since: 0, ...after(old), ...part(1, true) });
+      expect(res.statusCode).toBe(409);
+      expect((await ask({})).news.map(([id]) => id)).toEqual(['task:1']);
+    });
   });
 
   it('forgets the rows when the account deletes all its data', async () => {

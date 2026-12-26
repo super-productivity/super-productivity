@@ -20,6 +20,7 @@ import { SYNC_ERROR_CODES } from '../sync/sync.types';
 import {
   clearFieldAccount,
   exchangeFieldRows,
+  FieldIncompleteError,
   FieldQuotaError,
 } from './field-sync.store';
 
@@ -47,10 +48,15 @@ const RequestSchema = z.object({
       ]),
     )
     .max(FIELD_MAX_ROWS),
-  isReplaceAll: z.boolean().optional(),
+  replaces: z
+    .object({
+      life: z.string().min(16).max(64),
+      from: z.number().int().min(0).max(10_000_000),
+      isLast: z.boolean(),
+    })
+    .optional(),
 });
 
-/** One request: "this is what I changed, what is new?" */
 /** "Delete all data" of an account means the rows too. */
 export const clearFieldRowsWithAccount = async (
   req: FastifyRequest,
@@ -119,7 +125,7 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
         return reply.status(400).send({ error: 'The same row twice' });
       try {
         const answer = await exchangeFieldRows(userId, exchange);
-        if (answer.landed)
+        if (answer.landed?.length)
           getWsConnectionService().notifyNewOps(
             userId,
             clientId,
@@ -138,6 +144,8 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
             storageUsedBytes: err.used,
             storageQuotaBytes: err.quota,
           });
+        if (err instanceof FieldIncompleteError)
+          return reply.status(409).send({ error: err.message });
         Logger.error(`Field sync error: ${errorMessage(err)}`);
         return reply.status(500).send({ error: 'Internal server error' });
       }

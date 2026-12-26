@@ -33,8 +33,8 @@ export interface AskOptions {
   provider: FieldSyncProvider;
   clientId: string;
   key: string | undefined;
-  /** The rows replace everything the account has, as after a change of the password. */
-  isReplaceAll?: boolean;
+  /** The name of the account's next life, if the rows replace everything it has. */
+  nextLife?: string;
   onUndecryptable?: (count: number) => void;
   onAnswer?: (time: number, askedAt: number, answeredAt: number, head: number) => void;
 }
@@ -44,8 +44,8 @@ export interface AskOptions {
  * inside the encrypted text, so that the server cannot hand out one row as another.
  */
 export const askServer = async (
-  { life, cursor, rows }: Question,
-  { provider, clientId, key, isReplaceAll, onUndecryptable, onAnswer }: AskOptions,
+  { life, cursor, rows, replaces }: Question,
+  { provider, clientId, key, nextLife, onUndecryptable, onAnswer }: AskOptions,
 ): Promise<Answer> => {
   if (!provider.exchangeFieldRows)
     throw new Error('Field sync only works with SuperSync');
@@ -64,7 +64,7 @@ export const askServer = async (
     since,
     ...(mark ? { mark } : {}),
     rows: rows.map(({ id, version }, i) => [id, version, blobs[i]]),
-    ...(isReplaceAll ? { isReplaceAll } : {}),
+    ...(replaces ? { replaces: { ...replaces, life: nextLife } } : {}),
   })) as WireAnswer;
   if (!answer?.life || !Array.isArray(answer.news))
     throw new Error('The server does not know field sync');

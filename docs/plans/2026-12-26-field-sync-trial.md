@@ -95,7 +95,7 @@ The top of each `run.ts` explains the other options.
 ## The rules
 
 Without rules 1 to 14 something goes wrong in the tests, except for rule 8, where
-it was only a choice. Rules 15 and 16 come from measurements. The code is the
+it was only a choice. Rules 15 and 17 come from measurements. The code is the
 exact version; these are the reasons.
 
 **Who wins**
@@ -113,9 +113,11 @@ exact version; these are the reasons.
 
 3. **An archived task reads as done and without a plan,** whatever another device
    changed meanwhile. Subtasks keep their own state (#11754).
-4. **The mark sits on the task or project itself and names what went with it,**
-   one cell per name (`gone/…`, `arch/…`), so that the marks of two devices add
-   up. What was moved out or changed later stays.
+4. **The mark of a deletion sits on the task or project itself and names what went
+   with it,** one cell per name (`gone/…`), so that the marks of two devices add up.
+   What was moved out or changed later stays. **Every archived task says so itself,**
+   a subtask with the name of the task it was archived with. Once it is somewhere
+   else, that mark is not about it any more.
 5. **Links to something deleted are ignored, not cleared.** If the tag comes back,
    so do its links.
 6. **Folding, sorting or archiving never brings something back** (`view/…`, `pos/…`,
@@ -126,8 +128,11 @@ exact version; these are the reasons.
 7. **A place names what it is in:** the section, folder or board. The backlog mark
    names its project.
 8. **Moving a task to a project and putting it under another task are one choice.**
-   The later one counts.
-9. **If two folders are put into each other, the newer move counts.**
+   The later one counts. A task that is shown as a main task becomes one for good
+   when somebody archives or restores it by itself, or gives it a subtask.
+9. **If two folders are put into each other, the newer move counts.** Two tasks that
+   are put into each other are both main tasks: whether a task may have a subtask is
+   looked up one step and no further, as in the plan for nested tasks.
 
 **Plans, numbers and settings**
 
@@ -135,7 +140,8 @@ exact version; these are the reasons.
     day, a reminder only for its time.
 11. **Counting adds to the device's own share** (`time/<day>/<device>`,
     `count/<day>/<device>`). **A number somebody types in sets a new base** for
-    what was shown at that moment.
+    what was shown at that moment. A habit keeps a day with a 0: a habit to avoid
+    starts there.
 12. **Time tracked on a task stays there** when the task gets subtasks, and is
     only shown on the first one.
 13. **Settings are stored one by one,** not as a block.
@@ -145,7 +151,9 @@ exact version; these are the reasons.
 14. **The server keeps one row per entry with a version** and refuses a write that
     is based on an older one. Without that check, devices ended up different.
 15. **A saved state sits beside the rows,** for a fast start.
-16. **Whole rows are sent, not only the changed cells.** The server can't merge
+16. **An account is replaced in one step.** Until the last row has arrived, everybody
+    goes on with what was there.
+17. **Whole rows are sent, not only the changed cells.** The server can't merge
     what it can't read.
 
 ## What the tests told the engine, and the app doesn't yet

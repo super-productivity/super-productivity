@@ -48,6 +48,7 @@ model User {
   fieldAccount                FieldAccount?
   fieldRows                   FieldRow[]
   fieldMarks                  FieldMark[]
+  fieldNextRows               FieldNextRow[]
 
   @@index([verificationToken])
   @@index([resetPasswordToken])
@@ -352,4 +353,19 @@ model FieldMark {
 
   @@id([userId, version])
   @@map("field_marks")
+}
+
+/// What will replace all rows of an account, until the last of them is there.
+model FieldNextRow {
+  userId    Int      @map("user_id")
+  id        String
+  life      String
+  place     Int
+  blob      Bytes
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, id])
+  @@map("field_next_rows")
 }

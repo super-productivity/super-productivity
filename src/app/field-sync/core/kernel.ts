@@ -110,7 +110,7 @@ export const hasContentAfter = (row: Row, stamp: Stamp): boolean => {
       ? /^deleted$/
       : DEFECT.is === 'archiveRevives'
         ? /^(deleted$|pos\/|view\/)/
-        : /^(deleted$|pos\/|view\/|archived$|arch\/)/;
+        : /^(deleted$|pos\/|view\/|archived$)/;
   for (const name in row) {
     if (!ignored.test(name) && row[name][0] > stamp) return true;
   }
@@ -120,6 +120,15 @@ export const hasContentAfter = (row: Row, stamp: Stamp): boolean => {
 /** A delete holds unless a content write is newer. */
 export const isDeleted = (row: Row): boolean =>
   !!read(row, 'deleted') && !hasContentAfter(row, row['deleted'][0]);
+
+/**
+ * An archived task says so itself: `true`, or the task it was archived with. Once it is
+ * nobody's subtask or another's, that second mark is not about it any more.
+ */
+export const isArchived = (row: Row): boolean => {
+  const mark = read(row, 'archived');
+  return mark === true || (!!mark && mark === read(row, 'parentId'));
+};
 
 export interface CounterBase {
   total: number;
@@ -373,6 +382,11 @@ export interface Question {
   life?: string;
   cursor: unknown;
   rows: RemoteRow[];
+  /**
+   * These are all rows of the account from now on, `from` of them came before. The remote
+   * goes on as it was until the last ones are there.
+   */
+  replaces?: { from: number; isLast: boolean };
 }
 
 export interface Answer {
@@ -380,7 +394,10 @@ export interface Answer {
   life: string;
   /** The remote does not know the cursor (a restored backup), so this is the beginning. */
   isFromStart: boolean;
-  /** All rows landed with these versions, or null: somebody else wrote one of them. */
+  /**
+   * All rows landed with these versions, or null: somebody else wrote one of them. After
+   * the last part of a replacement they are the versions of all parts.
+   */
   versions: number[] | null;
   /** What changed since the cursor, without the rows just sent. */
   page: RemoteRow[];
@@ -394,7 +411,7 @@ export interface SyncOptions {
   isOneRowPerId?: boolean;
   /** How many rows one question may carry. */
   maxRows?: number;
-  /** The remote is about to be emptied, so there is nothing to wait for. */
+  /** All rows of this device take the place of what the remote has. */
   isReplacing?: boolean;
 }
 
@@ -413,7 +430,24 @@ export function* syncSteps(
   }: SyncOptions = {},
 ): Generator<Question, Set<string>, Answer> {
   const changed = new Set<string>();
-  let isPulling = store.life === undefined && !isReplacing;
+  if (isReplacing) {
+    const all = [...store.rows].map(([id, row]) => ({ id, version: 0, row }));
+    const { life, cursor } = store;
+    for (let from = 0, isLast = false; !isLast; from += maxRows) {
+      const rows = all.slice(from, from + maxRows);
+      isLast = from + maxRows >= all.length;
+      const answer: Answer = yield { life, cursor, rows, replaces: { from, isLast } };
+      if (!isLast) continue;
+      store.join(answer.life);
+      // Without versions it had landed before, and only the answer was lost. Then everything
+      // is compared.
+      if (answer.versions) {
+        store.pushed(all, answer.versions);
+        store.cursor = answer.cursor;
+      }
+    }
+  }
+  let isPulling = store.life === undefined || (isReplacing && !store.cursor);
   let isRetry = false;
   let isNews = false;
   for (;;) {

@@ -10,12 +10,106 @@
   wrong, a small one. Today's sync got 21 wrong, and 13 once two fixes that are waiting
   are in it (#12927 and #12930). The days were picked so that devices cross more often
   than in real life.
+- **A review then found 11 faults** that those days don't contain, mostly around the
+  archive and around replacing a whole account. 10 are fixed, the other one waits for
+  #12927. See [After the review](#after-the-review).
 - **As fast in everyday use,** and a third of the processor time on the server.
 - **Worse:** setting up a large account, storage on the device and on the server
   for a new account, and starting within seconds of a change with 10,000 tasks.
 - **Neither stop condition of the plan is met.**
 - **Not proven:** real people over weeks. The Android app was built, but never ran
   on a phone.
+
+## After the review
+
+[The review](2026-12-26-field-sync-trial-review.md) looked for lost data in the first
+version (5096569). All numbers in this section are from after the fixes.
+
+### What was behind the faults
+
+- **Whether a subtask is archived was stored on its parent** (1, 3 and 11). Now every
+  archived task says so itself, and a subtask names the task it was archived with. The
+  code that looked it up in another row is gone, on disk and in memory.
+- **Replacing an account took several steps** (5 and 6). Now the server collects the
+  rows and swaps them all at once when the last one is there. Until then, every device
+  goes on with the old account and the old password.
+- **The others had a cause of their own:**
+  - 2: whether a task may have a subtask is looked up one step and no further. That is
+    the rule from the plan for nested tasks.
+  - 4: `check()` marked rows as "on disk" that were somewhere else. It doesn't mark
+    any more.
+  - 7: a habit keeps a day with a 0.
+  - 9: an engine behind the page "App is already open" waits until the first tab is
+    closed. That needs HTTPS or `localhost`.
+  - 10: breaks that are missing in the store don't mean that there were none.
+- **8 is prepared, not fixed.** Only the screen knows whether somebody tapped or typed.
+  #12927 adds that to the action, and the new engine reads it as soon as it is there.
+- **One more fault came up while testing:** a task that had lost its parent was archived
+  and restored by itself, and later went back under that parent. A task that somebody
+  archives, restores or gives a subtask is now a main task for good.
+
+### How it was tested again
+
+| Test                                                                   | Before the fixes        | After              |
+| ---------------------------------------------------------------------- | ----------------------- | ------------------ |
+| The scenes of the review for 1 to 7 and 9, in browsers                 | 1 to 7 failed           | all 8 pass         |
+| New kind of day, "tidy", in the app                                    | 10 of 10 wrong          | 0 of 24            |
+| The same with lost answers, closed tabs, an account from an older copy | not run                 | 1 of 24, see below |
+| The 67 days from below                                                 | 1 wrong                 | the same 1         |
+| 25 days offline each, reviewer's harness                               | 8 of 30 stay different  | 0 of 40            |
+| Random short sequences, reviewer's harness                             | 7 kinds of fault in 150 | 0 of 1,200         |
+| Changes during a sync, save or start, with kills                       | 1 of 30                 | 0 of 40            |
+
+- **Today's end-to-end tests** that check what a person sees, on the new engine: 178 pass,
+  1 is skipped, 4 didn't run, 22 fail. 19 of the 22 failed before too and are explained
+  below. The other 3 expect a certain order when two devices put something in the same
+  place at the same time. Which of these fail changes from run to run; the devices agree
+  with each other.
+- **The normal build:** only the name of a database that it never opens has changed in its
+  code. The server's tests pass.
+- **A "tidy" day** has finished tasks that are archived one by one, restored tasks, tasks
+  that become subtasks, an avoided habit, and an often offline phone. Three days in four
+  begin with a crossing that the review had found: two tasks put into each other, a
+  subtask added to an archived task, a restored task with a subtask.
+- **In the first version, 5 of the 10 days were wrong even without counting the habit.**
+- **Today's sync gets 18 of the 24 wrong,** but that is mainly because of the crossings
+  the script builds on purpose. Of the 6 days without one, it gets 2 wrong.
+- **The wrong day with an older copy:** the server had lost the plan of one device, so the
+  other one moved the task without knowing about it. Both changes are kept. On a single
+  device, the later one clears the plan.
+
+### Speed
+
+With 10,000 tasks and twice as many archived ones, one measurement:
+
+|                                | Today  | First version | Now     |
+| ------------------------------ | ------ | ------------- | ------- |
+| Start                          | 0.99 s | 0.56 s        | 0.68 s  |
+| Start right after a change     | 0.94 s | 2.03 s        | 1.94 s  |
+| Memory                         | 47 MB  | 60 MB         | 60 MB   |
+| Change a title: page busy      | 18 ms  | 24 ms         | 26 ms   |
+| Add a task: page busy          | 28 ms  | 80 ms         | 86 ms   |
+| A tracked second: page busy    | 50 ms  | 69 ms         | 66 ms   |
+| First upload of a full account | 5.2 s  | 20.9 s        | 19.0 s  |
+| Storage on the device          | 2.6 MB | 24.7 MB       | 24.8 MB |
+
+The fixes made nothing noticeably slower. The differences between the last two columns are
+no bigger than those between two runs. "Today" is from the same run as "Now".
+
+### What is still open there
+
+- 8, until #12927 is in.
+- **A subtask that another device added stays in the archive** if it was archived there
+  and its task is restored by somebody who hasn't seen it. Nothing is lost, but it isn't
+  back with the others.
+- **A replaced account needs its space twice** on the server while the new rows arrive.
+  Leftovers of a replacement that broke off are cleared after a day at the earliest.
+- **While a device takes a long time to send its data,** what others write to the old
+  account is thrown away with it, if somebody chose "use this device's data". After a
+  change of the password nothing is lost: they send it again.
+- The harness of the review is in `tools/field-sync/review`. It is not part of any
+  automatic test run.
+- Accounts and data from before the fixes aren't read any more.
 
 ## Right result
 
@@ -151,10 +245,10 @@ Without tests, comments and empty lines:
 
 | Part                                             | Today                              | New engine       |
 | ------------------------------------------------ | ---------------------------------- | ---------------- |
-| Kernel, field rules, capturing, reading          | in the lines below                 | 2,000            |
+| Kernel, field rules, capturing, reading          | in the lines below                 | 2,150            |
 | The rest in the app                              | 32,300 (`op-log`) + 7,100 (`imex`) | 1,800, see below |
 | Shared package (`sync-core`, without encryption) | 2,350                              | 0                |
-| Server                                           | 7,000                              | 310              |
+| Server                                           | 7,000                              | 370              |
 | Providers (`op-log` and package)                 | 9,850                              | uses today's     |
 | Encryption (`op-log` and package)                | 1,100                              | uses today's     |
 | Diary, measuring, checks                         | –                                  | 550              |
@@ -171,7 +265,7 @@ Without tests, comments and empty lines:
 
 ## Rules that had to be added
 
-To the 16 in the plan, each with the case that needed it:
+To the first 16 in the plan, each with the case that needed it:
 
 | Rule                                                                                 | Case                                                                              |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
@@ -182,6 +276,11 @@ To the 16 in the plan, each with the case that needed it:
 | Work sessions go with their project or tag                                           | They came back without it                                                         |
 | Keeping one device's data for the whole account removes what the account had besides | "Keep this device's data" did not reach the other device                          |
 | Archiving brings nothing back, like folding and sorting                              | Travel day 803: a task deleted on one device and archived later on another stayed |
+| An archived task says so itself, a subtask with the name of its task                 | Findings 1, 3 and 11 of the review                                                |
+| Whether a task may have a subtask is looked up one step and no further               | Finding 2                                                                         |
+| What only a main task can do makes it one for good                                   | A restored task went back under a parent it had lost                              |
+| A habit keeps a day with a 0                                                         | Finding 7                                                                         |
+| An account is replaced in one step                                                   | Findings 5 and 6                                                                  |
 
 ## What the running app showed that the simulation didn't
 
@@ -206,8 +305,9 @@ All fixed.
 
 These are 14 faults in an engine that had passed the simulation. Most sit where the
 simulation has nothing: storage, restarts, timing, dialogs and accounts. **The simulated
-days say something about the rules, not about the app around them.** More faults are
-likely.
+days say something about the rules, not about the app around them.** The review found 11
+more, and the days had missed them because nobody in them did these things. More faults
+are likely.
 
 ## What is worse than today
 

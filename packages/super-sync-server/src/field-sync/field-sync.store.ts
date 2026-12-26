@@ -24,15 +24,21 @@ export interface FieldSyncRequest {
   mark?: string;
   /** Id, the version the change is based on, and the new content as base64. */
   rows: [id: string, base: number, blob: string][];
-  /** All rows of the account are replaced by these, and a new life begins. */
-  isReplaceAll?: boolean;
+  /**
+   * A part of what replaces all rows of the account, with `from` rows sent before. Nothing
+   * changes until the last part is there; then the account begins the life named here.
+   */
+  replaces?: { life: string; from: number; isLast: boolean };
 }
 
 export interface FieldSyncResponse {
   life: string;
   /** What the device noted about this account is void: the news begin at the start. */
   isFromStart: boolean;
-  /** The versions of the rows sent. Null: refused, somebody else was faster. */
+  /**
+   * The versions of the rows sent. Null: refused, somebody else was faster. The last part
+   * of a replacement gets those of all parts, the others none.
+   */
   landed: number[] | null;
   news: [id: string, version: number, blob: string][];
   cursor: number;
@@ -51,6 +57,13 @@ export class FieldQuotaError extends Error {
   }
 }
 
+/** A replacement came with fewer rows than it says, so another one has taken its place. */
+export class FieldIncompleteError extends Error {
+  constructor() {
+    super('Some of the rows are missing');
+  }
+}
+
 const token = (): string => randomBytes(9).toString('base64url');
 
 interface Account {
@@ -66,6 +79,7 @@ export const clearFieldAccount = (userId: number): Promise<void> =>
     await tx.$executeRaw`DELETE FROM field_accounts WHERE user_id = ${userId}`;
     await tx.$executeRaw`DELETE FROM field_rows WHERE user_id = ${userId}`;
     await tx.$executeRaw`DELETE FROM field_marks WHERE user_id = ${userId}`;
+    await tx.$executeRaw`DELETE FROM field_next_rows WHERE user_id = ${userId}`;
   });
 
 export const exchangeFieldRows = (
@@ -132,13 +146,51 @@ export const exchangeFieldRows = (
           DO UPDATE SET version = EXCLUDED.version, blob = EXCLUDED.blob`;
       };
 
-      if (request.isReplaceAll) {
+      const { replaces } = request;
+      // The same again after a lost answer: then it is one who starts from the beginning.
+      if (replaces && replaces.life !== life) {
+        const blobs = request.rows.map(([, , blob]) => blob);
+        const places = ids.map((_, i) => replaces.from + i);
+        await tx.$executeRaw`
+          DELETE FROM field_next_rows WHERE user_id = ${userId} AND life <> ${replaces.life}`;
+        await tx.$executeRaw`
+          INSERT INTO field_next_rows (user_id, id, life, place, blob)
+          SELECT ${userId}, r.id, ${replaces.life}, r.place, decode(r.blob, 'base64')
+          FROM unnest(${ids}::text[], ${places}::int[], ${blobs}::text[])
+            AS r(id, place, blob)
+          ON CONFLICT (user_id, id)
+          DO UPDATE SET place = EXCLUDED.place, blob = EXCLUDED.blob`;
+        const [{ count, size }] = await tx.$queryRaw<{ count: bigint; size: bigint }[]>`
+          SELECT count(*) AS count, coalesce(sum(octet_length(blob)), 0)::bigint AS size
+          FROM field_next_rows WHERE user_id = ${userId}`;
+        const total = Number(count);
+        const nextBytes = Number(size) + total * ROW_OVERHEAD;
+        if (nextBytes > Number(account.quota))
+          throw new FieldQuotaError(bytes, Number(account.quota));
+        landed = [];
+        if (!replaces.isLast)
+          return {
+            life,
+            isFromStart: false,
+            landed,
+            news: [],
+            cursor: request.since,
+            mark: request.mark ?? '',
+            more: false,
+            time: Date.now(),
+          };
+        if (total !== replaces.from + ids.length) throw new FieldIncompleteError();
         await tx.$executeRaw`DELETE FROM field_rows WHERE user_id = ${userId}`;
         await tx.$executeRaw`DELETE FROM field_marks WHERE user_id = ${userId}`;
-        life = token();
-        bytes = 0;
-        await write();
-      } else if (ids.length && isKnown) {
+        await tx.$executeRaw`
+          INSERT INTO field_rows (user_id, id, version, blob)
+          SELECT user_id, id, ${BigInt(head)} + 1 + place, blob
+          FROM field_next_rows WHERE user_id = ${userId}`;
+        await tx.$executeRaw`DELETE FROM field_next_rows WHERE user_id = ${userId}`;
+        ({ life } = replaces);
+        bytes = nextBytes;
+        landed = Array.from({ length: total }, () => ++next);
+      } else if (ids.length && isKnown && !replaces) {
         const current = new Map(
           (
             await tx.$queryRaw<{ id: string; version: bigint }[]>`
@@ -151,9 +203,10 @@ export const exchangeFieldRows = (
       }
 
       // The device has what it just sent, so the news end where the account was before.
-      const found = request.isReplaceAll
-        ? []
-        : await tx.$queryRaw<{ id: string; version: bigint; blob: string }[]>`
+      const found =
+        replaces && landed
+          ? []
+          : await tx.$queryRaw<{ id: string; version: bigint; blob: string }[]>`
             SELECT id, version, translate(encode(blob, 'base64'), E'\n', '') AS blob
             FROM field_rows
             WHERE user_id = ${userId} AND version > ${BigInt(since)}
@@ -180,13 +233,18 @@ export const exchangeFieldRows = (
           INSERT INTO field_marks (user_id, version, mark)
           VALUES (${userId}, ${BigInt(next)}, ${fresh})
           ON CONFLICT (user_id, version) DO UPDATE SET mark = EXCLUDED.mark`;
-        if (Math.random() < 0.02)
+        if (Math.random() < 0.02) {
+          // Left by a replacement that never got to its end.
+          await tx.$executeRaw`
+            DELETE FROM field_next_rows
+            WHERE user_id = ${userId} AND created_at < now() - interval '1 day'`;
           await tx.$executeRaw`
             DELETE FROM field_marks WHERE user_id = ${userId} AND version < (
               SELECT min(version) FROM (
                 SELECT version FROM field_marks WHERE user_id = ${userId}
                 ORDER BY version DESC LIMIT ${FIELD_MARKS_KEPT}
               ) AS newest)`;
+        }
         markNow = `${next}:${fresh}`;
       } else {
         const [row] = await tx.$queryRaw<{ version: bigint; mark: string }[]>`

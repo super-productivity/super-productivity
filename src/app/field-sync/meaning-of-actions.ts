@@ -57,7 +57,8 @@ const namedWrites = (action: Action): NamedWrite[] => {
     return [{ entity: `task:${id}`, field: 'parentId', isOnly: true }];
   if (type === removeTimeSpent.type)
     return [{ entity: `task:${id}`, field: 'timeSpentOnDay', number: 'add' }];
-  if (type === setSimpleCounterCounterForDate.type)
+  // A tap says by how much, once #12927 is in: only a typed number replaces what others did.
+  if (type === setSimpleCounterCounterForDate.type && !a['increaseBy'])
     return [{ entity: `habit:${id}`, field: 'countOnDay', number: 'set' }];
   // A plugin names its habit itself, so two devices can create the same one, each with what
   // it found. That is not counted twice.

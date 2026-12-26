@@ -18,7 +18,16 @@ import {
   TTMap,
   typeOf,
 } from './flatten';
-import { comparePos, hasContentAfter, isDeleted, Pos, read, Row, Stamp } from './kernel';
+import {
+  comparePos,
+  hasContentAfter,
+  isArchived,
+  isDeleted,
+  Pos,
+  read,
+  Row,
+  Stamp,
+} from './kernel';
 
 // ------------------------------------------------------------- the rows as state
 
@@ -32,30 +41,26 @@ export const project = (
 ): AppStateSnapshot => {
   const b = base as unknown as Record<string, Record<string, unknown>>;
   const live: Partial<Record<RowType, Map<string, Row>>> = {};
-  /** When something was named by the mark on what it was in. */
-  const nameIn = (row: Row, mark: string, name: string): Stamp | undefined => {
+  /** When something was named by the mark on the deleted thing it was in. */
+  const nameIn = (row: Row, name: string): Stamp | undefined => {
     const [stamp, isNamed] = row[name] ?? [];
     // An earlier version kept the names in the mark, so the newer mark replaced the older.
-    if (!isNamed || (DEFECT.is === 'oneMark' && stamp !== row[mark][0])) return undefined;
+    if (!isNamed || (DEFECT.is === 'oneMark' && stamp !== row['deleted'][0]))
+      return undefined;
     return stamp;
   };
   /**
    * A deleted task or project names what went with it. What has left it since, what was
    * changed later and what the deleting device had not seen stays.
    */
-  const goesWith = (
-    id: string,
-    row: Row,
-    home: string,
-    isInArchive = !!read(row, 'archived'),
-  ): boolean => {
+  const goesWith = (id: string, row: Row, home: string): boolean => {
     const at = rows.get(home);
     if (!at || !isDeleted(at)) return false;
     // Archived tasks go with their project without being named.
     const since =
-      home.startsWith('project:') && isInArchive
+      home.startsWith('project:') && isArchived(row)
         ? at['deleted'][0]
-        : nameIn(at, 'deleted', `gone/${id}`);
+        : nameIn(at, `gone/${id}`);
     return !!since && !hasContentAfter(row, since);
   };
   const isGoneTask = (id: string, row: Row): boolean => {
@@ -63,16 +68,13 @@ export const project = (
     const parent = parentId ? rows.get(`task:${parentId}`) : undefined;
     if (!parent) return goesWith(id, row, `project:${read(row, 'projectId')}`);
     if (goesWith(id, row, `task:${parentId}`)) return true;
-    // With its task into the deleted project's grave, unless it was changed later.
+    // With its task into the deleted project's grave, unless it was changed later. This
+    // looks no further up: two devices can put two tasks into each other.
+    const itsProject = `project:${read(parent, 'projectId')}`;
     return (
       !isDeleted(parent) &&
-      isGoneTask(`task:${parentId}`, parent) &&
-      goesWith(
-        id,
-        row,
-        `project:${read(parent, 'projectId')}`,
-        !!read(parent, 'archived'),
-      )
+      goesWith(`task:${parentId}`, parent, itsProject) &&
+      goesWith(id, row, itsProject)
     );
   };
   for (const [id, row] of rows) {
@@ -111,15 +113,23 @@ export const project = (
   const projects = of('project');
   const tags = of('tag');
   const tasks = of('task');
-  const parentOf = (id: string): Row | undefined => {
-    const parent = tasks.get(read(tasks.get(id)!, 'parentId') as string);
-    return parent && !read(parent, 'parentId') ? parent : undefined;
+  const isInArchive = (id: string): boolean => isArchived(tasks.get(id)!);
+  /** The task it says it is in, if both are in the list or were archived together. */
+  const statedParent = (id: string): string | undefined => {
+    const home = read(tasks.get(id)!, 'parentId') as string | undefined;
+    if (!home || home === id || !tasks.has(home)) return undefined;
+    const isHere = isInArchive(id)
+      ? isInArchive(home) && read(tasks.get(id)!, 'archived') === home
+      : !isInArchive(home);
+    return isHere || DEFECT.is === 'ownFlag' ? home : undefined;
   };
-  /** A subtask is where its parent is, unless the parent was archived without it. */
-  const isArchived = (id: string): boolean => {
-    const parent = DEFECT.is === 'ownFlag' ? undefined : parentOf(id);
-    if (!parent) return !!read(tasks.get(id)!, 'archived');
-    return !!read(parent, 'archived') && !!nameIn(parent, 'archived', `arch/task:${id}`);
+  /**
+   * That one must not be in another itself. This looks one step up and no further, so in
+   * a circle or a chain that several devices made, all of them are main tasks.
+   */
+  const parentOf = (id: string): string | undefined => {
+    const home = statedParent(id);
+    return home && !statedParent(home) ? home : undefined;
   };
   const entities = new Map<string, Entity>();
   const children = new Map<string, string[]>();
@@ -151,23 +161,15 @@ export const project = (
       !of('provider').has(entity['issueProviderId'] as string)
     )
       for (const field in entity) if (field.startsWith('issue')) delete entity[field];
-    const parentId = entity['parentId'] as string | undefined;
-    if (parentId) {
-      const parent = tasks.get(parentId);
-      if (
-        parent &&
-        !read(parent, 'parentId') &&
-        isArchived(parentId) === isArchived(id)
-      ) {
-        children.set(parentId, [...(children.get(parentId) ?? []), id]);
-      } else delete entity['parentId'];
-    }
+    const parentId = parentOf(id);
+    if (parentId) children.set(parentId, [...(children.get(parentId) ?? []), id]);
+    else delete entity['parentId'];
     // An archived task reads the way the app writes it on archiving (mapTasksToArchiveFormat),
     // also when another device reopened or planned it without knowing. Nothing is written back.
-    if (isArchived(id) && DEFECT.is !== 'rawArchive') {
+    if (isArchived(row) && DEFECT.is !== 'rawArchive') {
       for (const name of ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'])
         delete entity[name];
-      if (!entity['parentId']) {
+      if (read(row, 'archived') === true) {
         entity['isDone'] = true;
         entity['doneOn'] ??= parseInt(row['archived'][0].slice(0, 9), 36);
       }
@@ -209,7 +211,7 @@ export const project = (
   }
 
   // ---- lists of tasks
-  const active = [...entities.keys()].filter((id) => !isArchived(id)).sort();
+  const active = [...entities.keys()].filter((id) => !isInArchive(id)).sort();
   const adapter = (ids: string[], from: Map<string, Entity>): Adapter => ({
     ids,
     entities: Object.fromEntries(ids.map((id) => [id, from.get(id)!])),
@@ -428,7 +430,7 @@ export const project = (
   const old = new Set((b['archiveOld']['task'] as Adapter | undefined)?.ids);
   const isOld = (id: string): boolean =>
     old.has((entities.get(id)!['parentId'] as string) ?? id);
-  const archived = [...entities.keys()].filter(isArchived).sort();
+  const archived = [...entities.keys()].filter(isInArchive).sort();
   const archive = (slice: 'archiveYoung' | 'archiveOld'): object => ({
     ...b[slice],
     timeTracking: parts[slice],

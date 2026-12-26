@@ -1,4 +1,5 @@
 import { inject, Injectable, Injector } from '@angular/core';
+import { nanoid } from 'nanoid';
 import { TranslateService } from '@ngx-translate/core';
 import type { SyncCredentialStorePort } from '@sp/sync-providers/credential-store';
 import {
@@ -137,17 +138,16 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
       this._clientId.getOrGenerateClientId(),
     ]);
     await this._refuseProduction(provider);
-    let isReplaceAll = !!replaceWith;
+    const nextLife = nanoid();
     let head = 0;
     const ask = (question: Question): Promise<Answer> =>
       askServer(question, {
         provider,
         clientId,
         key,
-        isReplaceAll,
+        nextLife,
         onUndecryptable: (count) => this._download.noteUnreadable(count),
         onAnswer: (time, askedAt, answeredAt, newest) => {
-          isReplaceAll = false;
           head = newest;
           this._engine.setServerTime(time, askedAt, answeredAt);
         },
@@ -165,7 +165,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
       .sync(ask, {
         isPullOnly: !key,
         maxRows: MAX_ROWS,
-        isReplacing: isReplaceAll,
+        isReplacing: !!replaceWith,
         isOtherAccount: isOtherAccount || isMoving,
         onMeeting: async (exampleTaskIds) => {
           if (isSafeElsewhere) throw new TakesAccountError();

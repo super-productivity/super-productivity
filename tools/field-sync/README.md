@@ -4,6 +4,9 @@ A trial of another sync engine, off in every normal build. What it is and why:
 [the plan](../../docs/plans/2026-12-26-field-sync-trial.md). It only talks to a server of
 your own, keeps its data apart from the real app's, and is for **test accounts only**.
 
+> **Tried it before?** Data from before the fixes to the review isn't read any more: create a
+> new test account. The old data stays in the browser under another name.
+
 ## Two browsers
 
 ```bash

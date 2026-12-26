@@ -6,4 +6,4 @@
 export const IS_FIELD_SYNC = false;
 /** The trial keeps its data apart from the app's own. */
 export const DB_SUFFIX = '';
-export const FIELD_DB_NAME = 'SUP_FIELD';
+export const FIELD_DB_NAME = 'SUP_FIELD_2';

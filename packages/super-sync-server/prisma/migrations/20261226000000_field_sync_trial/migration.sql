@@ -25,3 +25,13 @@ CREATE TABLE "field_marks" (
   "mark" TEXT NOT NULL,
   PRIMARY KEY ("user_id", "version")
 );
+
+CREATE TABLE "field_next_rows" (
+  "user_id" INTEGER NOT NULL REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "id" TEXT NOT NULL,
+  "life" TEXT NOT NULL,
+  "place" INTEGER NOT NULL,
+  "blob" BYTEA NOT NULL,
+  "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY ("user_id", "id")
+);

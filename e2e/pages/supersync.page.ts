@@ -2272,7 +2272,7 @@ export class SuperSyncPage extends BasePage {
     return this.page
       .evaluate(async (isFieldSync) => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open(isFieldSync ? 'SUP_FIELD' : 'SUP_OPS');
+          const request = indexedDB.open(isFieldSync ? 'SUP_FIELD_2' : 'SUP_OPS');
           request.onsuccess = () => resolve(request.result);
           request.onerror = () => reject(request.error);
         });

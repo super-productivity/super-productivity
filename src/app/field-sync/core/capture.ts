@@ -143,6 +143,16 @@ export const capture = (
     if (row && !(current in cells) && read(row, current) !== undefined)
       changed[current] = undefined;
   };
+  /**
+   * What is shown as a main task can still name a parent: that was archived elsewhere, or
+   * two devices put two tasks into each other. It would go back there some day. So with
+   * what only a main task can do, it is one.
+   */
+  const becomesMain = (row: Row | undefined, cells: Cells, changed: Cells): void => {
+    if (!row || !read(row, 'parentId')) return;
+    changed['parentId'] = undefined;
+    changed['projectId'] = cells['projectId'];
+  };
   /** Moved to another project: the mark for the old one is not read any more. */
   const backlogCells = (row: Row | undefined, cells: Cells, changed: Cells): void => {
     if (!('backlog' in changed || 'projectId' in changed) || cells['backlog']) return;
@@ -243,6 +253,7 @@ export const capture = (
         DEFECT.is !== 'twoPlaces'
       )
         changed['parentId'] = undefined;
+      if ('archived' in changed && !cells['parentId']) becomesMain(row, cells, changed);
     }
     numbered(id, changed);
     if (before && !force && only.has(id)) {
@@ -253,6 +264,17 @@ export const capture = (
       for (const c of aside) delete changed[c];
     }
     if (Object.keys(changed).length || !store.rows.has(id)) write(id, changed);
+  }
+
+  // The same for who gets a subtask.
+  for (const [id, cells] of force ? [] : now.cells) {
+    const parent = `task:${cells['parentId']}`;
+    if (!id.startsWith('task:') || !cells['parentId']) continue;
+    if (was.cells.get(id)?.['parentId'] === cells['parentId']) continue;
+    const shown = now.cells.get(parent);
+    const link: Cells = {};
+    if (shown && !shown['parentId']) becomesMain(store.rows.get(parent), shown, link);
+    if ('parentId' in link) write(parent, link);
   }
 
   /** What an entry was in, by the list whose places name it. */
@@ -281,8 +303,7 @@ export const capture = (
     if (!isGone(id) || !/^(task|note):/.test(id)) continue;
     const project = projectOfGone(id);
     // An archived task goes with its project without being named: there can be thousands.
-    const top = was.cells.has(parentOfGone(id)) ? parentOfGone(id) : id;
-    if (project && !was.cells.get(top)!['archived'])
+    if (project && !was.cells.get(id)!['archived'])
       goneWith.set(project, [...(goneWith.get(project) ?? []), id]);
   }
   for (const id of was.cells.keys()) {
@@ -343,6 +364,7 @@ export const capture = (
     }
     return moved;
   };
+  const hasCounter = (row: Row, name: string): boolean => namesIn(row).includes(name);
   const movedBefore = shownElsewhere(was);
   const movedNow = shownElsewhere(now);
   const wrote: [string, Cells][] = [];
@@ -360,6 +382,8 @@ export const capture = (
           ? (before[name] ?? 0) - (m0[name] ?? 0)
           : readCounter(row, name);
       const delta = (counters[name] ?? 0) - (m1[name] ?? 0) - old;
+      // A work session that is in the archive here: no breaks beside it means nothing.
+      if (!before && !force && typeOf(id) === 'tt' && !(name in counters)) continue;
       if (force || DEFECT.is === 'totalTime') {
         if (!force && delta === 0) continue;
         const base: CounterBase = {
@@ -367,7 +391,16 @@ export const capture = (
           seen: sharesOf(row, name),
         };
         changed[name] = base;
-      } else if (delta !== 0) {
+      } else if (delta === 0) {
+        // A day with a 0 is not the same as no day, see `decode`.
+        if (
+          typeOf(id) === 'habit' &&
+          name in counters &&
+          !(name in (before ?? {})) &&
+          !hasCounter(row, name)
+        )
+          changed[`${name}/${store.clock.device}`] = 0;
+      } else {
         // Typed in, or taken away because a task was moved: doing that on two devices must
         // not count twice. What another device tracks meanwhile still comes on top.
         const how =

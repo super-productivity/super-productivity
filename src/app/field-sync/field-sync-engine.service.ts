@@ -19,6 +19,7 @@ import { differences } from './core/jumps';
 import {
   Answer,
   Clock,
+  isArchived,
   isDeleted,
   LocalStore,
   Question,
@@ -32,7 +33,7 @@ import { Task, TaskState } from '../features/tasks/task.model';
 import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
 import { project } from './core/project';
 import { FieldSyncDiary } from './field-sync-diary';
-import { FieldRows } from './field-sync-rows';
+import { FieldRows, parentRowOf } from './field-sync-rows';
 import {
   followTasks,
   liveStateOf,
@@ -45,6 +46,7 @@ import {
   todayOf,
 } from './field-sync-state';
 import { LiveState } from './field-sync.db';
+import { FIELD_DB_NAME } from './is-field-sync.const';
 import { meaningOf } from './meaning-of-actions';
 
 /** Writing the whole state takes a moment with thousands of tasks, so it waits for a pause. */
@@ -96,6 +98,17 @@ const isInUse = (id: string, row: Row): boolean =>
 /** When it was deleted. */
 const timeOf = (row: Row): number => parseInt(row['deleted'][0].slice(0, 9), 36);
 
+/** Resolves when no other tab has the engine running, and keeps it until this one closes. */
+const onlyOne = (): Promise<void> =>
+  new Promise((resolve) => {
+    // Not there on a page without HTTPS, such as a phone's that opens a server at home.
+    if (!navigator.locks) return resolve();
+    void navigator.locks.request(FIELD_DB_NAME, () => {
+      resolve();
+      return new Promise(() => undefined);
+    });
+  });
+
 const NO_ARCHIVES: Archives = { archiveYoung: NO_ARCHIVE, archiveOld: NO_ARCHIVE };
 const archiveWith = (tasks: Adapter): Archives => ({
   ...NO_ARCHIVES,
@@ -143,6 +156,9 @@ export class FieldSyncEngineService implements Observer {
   async start(): Promise<void> {
     if (this._known) await this.flush();
     else {
+      // The page in a second tab only says that the app is open already. What runs behind it
+      // must not write to the same rows.
+      await onlyOne();
       observeStore(this);
       addEventListener('pagehide', this._saveState);
       document.addEventListener('visibilitychange', this._saveState);
@@ -346,6 +362,10 @@ export class FieldSyncEngineService implements Observer {
       const flats = [flatten(was, now), flatten(now, was)] as const;
       if (this._isLoading([...flats[1].cells.keys()])) return false;
       capture(store, ...flats, meaning);
+      // An earlier day edited here: the archive may have the rest of it.
+      const today = todayOf(this._root())[0];
+      for (const id of flats[1].sessions.keys())
+        if (id.slice(id.lastIndexOf(':') + 1) < today) this._rows.toArchive.add(id);
     }
     this._known = change.after;
     return true;
@@ -463,15 +483,12 @@ export class FieldSyncEngineService implements Observer {
     let isNews = false;
     let isReplaced = false;
     const isFirstTime = store.life === undefined;
-    let isMeeting = isFirstTime || !!options.isOtherAccount;
+    let isMeeting = !options.isReplacing && (isFirstTime || !!options.isOtherAccount);
     const lost: LostText[] = [];
     /** What the account has, if it was filled anew since this device was last here. */
     let refilled: { unsent: Set<string>; rows: Map<string, Row> } | undefined;
     try {
-      if (options.isReplacing) {
-        await this._rows.load('all');
-        store.join('');
-      }
+      if (options.isReplacing) await this._rows.load('all');
       const steps = syncSteps(store, options);
       let step = steps.next();
       while (!step.done) {
@@ -518,16 +535,23 @@ export class FieldSyncEngineService implements Observer {
         const changed = ids.filter((id) => store.rows.get(id) !== before.get(id));
         if (changed.some((id) => isWide(id) && before.get(id) && isGone(id))) {
           await this._rows.load('all');
-          for (const id of store.rows.keys())
-            if (this._rows.isArchivedTask(id)) toArchive.add(id);
+          for (const [id, row] of store.rows)
+            if (id.startsWith('task:') && isArchived(row)) toArchive.add(id);
         }
         const today = todayOf(this._root())[0];
         for (const id of changed) {
           const isOld = id.startsWith('tt:') && id.slice(id.lastIndexOf(':') + 1) < today;
           if (id.startsWith('task:') || isOld) toArchive.add(id);
-          // They go to the archive and come back together, and it names them both ways.
-          for (const relative of this._rows.relativesOf(id)) toArchive.add(relative);
+          // The archive names a subtask in its parent and the other way round, and what
+          // was moved out has to leave both.
+          for (const row of [before.get(id), store.rows.get(id)]) {
+            const parent = parentRowOf(id, row);
+            if (parent) toArchive.add(parent);
+          }
         }
+        if (changed.length)
+          for (const [id, row] of store.rows)
+            if (toArchive.has(parentRowOf(id, row) ?? '')) toArchive.add(id);
         isNews ||= changed.length > 0;
         this._isShown = !isNews;
         await this._rows.write(undefined, false, gone);
@@ -790,7 +814,6 @@ export class FieldSyncEngineService implements Observer {
       return differences(now, this._project(now, root));
     } finally {
       this._isSyncing = false;
-      for (const id of this._rows.store.rows.keys()) this._rows.mayRest(id);
       this._rest();
     }
   }

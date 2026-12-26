@@ -27,7 +27,8 @@ describe('field sync rows on disk', () => {
     );
     await rows.write();
   };
-  const PARENT = { archived: true, ['arch/task:sub']: true };
+  const PARENT = { archived: true };
+  const SUB = { archived: 'parent', parentId: 'parent' };
 
   beforeEach(async () => {
     rows = new FieldRows();
@@ -36,8 +37,7 @@ describe('field sync rows on disk', () => {
   });
 
   it('keeps archived tasks on disk only, and brings a family back together', async () => {
-    // The parent first: a subtask is only known to be archived beside it.
-    await land({ ['task:parent']: PARENT, ['task:sub']: { parentId: 'parent' } });
+    await land({ ['task:parent']: PARENT, ['task:sub']: SUB });
     rows.rest();
     expect([...rows.store.rows.keys()]).toEqual([]);
     await rows.load(['task:sub']);
@@ -52,7 +52,7 @@ describe('field sync rows on disk', () => {
   it('keeps an archived parent at hand while a subtask of it is still open', async () => {
     await land({
       ['task:parent']: PARENT,
-      ['task:sub']: { parentId: 'parent' },
+      ['task:sub']: SUB,
       ['task:late']: { parentId: 'parent' },
     });
     rows.rest();
@@ -60,6 +60,17 @@ describe('field sync rows on disk', () => {
     await open();
     expect([...rows.store.rows.keys()]).toContain('task:late');
     expect([...rows.store.rows.keys()]).toContain('task:parent');
+  });
+
+  it('has the subtasks of a restored task again after the next start', async () => {
+    await land({ ['task:parent']: PARENT, ['task:sub']: SUB });
+    rows.rest();
+    await rows.load(['task:parent']);
+    const back = { archived: undefined };
+    await land({ ['task:parent']: back, ['task:sub']: back });
+    rows.rest();
+    await open();
+    expect([...rows.store.rows.keys()].sort()).toEqual(['task:parent', 'task:sub']);
   });
 
   it('knows whether the saved state still says what the rows say', async () => {

@@ -45,7 +45,16 @@ import { AppStateActions } from '../../../../root-store/app-state/app-state.acti
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
 import type { AppStateSnapshot } from '../../../backup/state-snapshot.service';
-import { Act, HABITS, NOTES, PROJECTS, REPEATS, START_TASKS, TAGS } from './days-script';
+import {
+  Act,
+  AVOIDED,
+  HABITS,
+  NOTES,
+  PROJECTS,
+  REPEATS,
+  START_TASKS,
+  TAGS,
+} from './days-script';
 import { ARCHIVED } from './days-jobs';
 
 /**
@@ -459,6 +468,10 @@ export class Player {
         await run(TaskSharedActions.moveToArchive({ tasks }));
         return;
       }
+      case 'unarchive':
+      case 'nest':
+      case 'archiveOne':
+        return this._tidy(act, root, gone);
       case 'delete': {
         const t = task(act.id);
         if (!t) return gone(act.id, () => []);
@@ -536,6 +549,63 @@ export class Player {
     }
   }
 
+  private async _tidy(
+    act: Extract<Act, { k: 'unarchive' | 'nest' | 'archiveOne' }>,
+    root: Root,
+    gone: (id: string) => Promise<void>,
+  ): Promise<void> {
+    const loose = (...ids: string[]): void => {
+      if (this._isIdeal) for (const id of ids) this.ambiguous.add(id).add(`~${id}`);
+    };
+    loose(...(act.loose ?? []).map((id) => this.real(id)));
+    const live = root.tasks.entities;
+    const t = live[act.id];
+    const others = (ids: string[], from: Root['tasks']['entities']): Task[] =>
+      ids.map((id) => from[id]).filter((x): x is Task => !!x);
+    if (act.k === 'archiveOne') {
+      if (!t || t.parentId) {
+        loose(act.id);
+        return gone(act.id);
+      }
+      await this._run(
+        ...[t.id, ...t.subTaskIds]
+          .filter((id) => !live[id]?.isDone)
+          .map((id) =>
+            TaskSharedActions.updateTask({ task: { id, changes: { isDone: true } } }),
+          ),
+      );
+      return this.act({ k: 'archive', ids: [act.id] });
+    }
+    if (act.k === 'nest') {
+      const parent = live[act.parentId];
+      if (!t || !parent || t.parentId || t.subTaskIds.length || parent.parentId) {
+        loose(act.id, act.parentId);
+        return gone(act.id);
+      }
+      return this._run(
+        TaskSharedActions.convertToSubTask({
+          taskId: act.id,
+          targetParentId: act.parentId,
+          afterTaskId: null,
+        }),
+      );
+    }
+    const db = this.harness.inject(ArchiveDbAdapter);
+    for (const part of [await db.loadArchiveYoung(), await db.loadArchiveOld()]) {
+      const from = part?.task.entities as Root['tasks']['entities'] | undefined;
+      const old = from?.[act.id];
+      if (!old || old.parentId) continue;
+      return this._run(
+        TaskSharedActions.restoreTask({
+          task: old,
+          subTasks: others(old.subTaskIds, from!),
+        }),
+      );
+    }
+    loose(act.id);
+    this.skipped.push(`unarchive:${act.id}`);
+  }
+
   /** The new day on one device: only local actions, as TaskDueEffects and the planner do it. */
   async newDay(): Promise<void> {
     const todayStr = this.dayStr(0);
@@ -592,6 +662,19 @@ export class Player {
         }),
       );
     }
+    await run(
+      addSimpleCounter({
+        simpleCounter: {
+          ...EMPTY_SIMPLE_COUNTER,
+          id: AVOIDED,
+          title: AVOIDED,
+          isEnabled: true,
+          type: SimpleCounterType.ClickCounter,
+          streakDirection: 'avoid',
+        },
+      }),
+      setSimpleCounterCounterToday({ id: AVOIDED, newVal: 0, today: this.dayStr(-1) }),
+    );
     for (const [i, id] of NOTES.entries()) {
       await run(
         addNote({
@@ -779,7 +862,12 @@ export const whatIsSeen = (
   }
   for (const id of s.simpleCounter.ids) {
     const h = s.simpleCounter.entities[id];
-    if (h) seen.others[`habit:${id}`] = { title: h.title, count: perDay(h.countOnDay) };
+    if (h)
+      seen.others[`habit:${id}`] = {
+        title: h.title,
+        count: perDay(h.countOnDay),
+        ...(id === AVOIDED ? { start: Object.keys(h.countOnDay).sort()[0] } : {}),
+      };
   }
   for (const id of s.taskRepeatCfg.ids) {
     const r = s.taskRepeatCfg.entities[id];
@@ -808,7 +896,9 @@ export const whatIsSeen = (
   const sortedByUser = new Set(s.tag.entities[TODAY]?.taskIds ?? []);
   seen.lists['sortedToday'] = seen.lists['today'].filter((id) => sortedByUser.has(id));
   for (const [day, ids] of Object.entries(s.planner.days)) {
-    if (day > today && top(ids).length) seen.lists[`plan:${day}`] = top(ids);
+    // The app leaves a task here that was archived and came back without its date.
+    const planned = top(ids).filter((id) => live[id]?.dueDay === day);
+    if (day > today && planned.length) seen.lists[`plan:${day}`] = planned;
   }
   return seen;
 };
@@ -848,7 +938,10 @@ export const compare = (
       // Changed after somebody else archived or deleted it. Where it ends up is a matter
       // of taste, but what somebody wrote into it must not get lost.
       if (y && !x) out.push(['task missing', id]);
-      for (const f of x && y ? ['title', 'notes', 'estimate', 'tags', 'time'] : []) {
+      const fields = ignored.has(`~${id}`)
+        ? ['title', 'notes']
+        : ['title', 'notes', 'estimate', 'tags', 'time'];
+      for (const f of x && y ? fields : []) {
         if (x[f] !== y[f])
           out.push([`task ${f}`, `${id}: ${short(x[f])} | ${short(y[f])}`]);
       }
