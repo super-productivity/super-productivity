@@ -392,5 +392,13 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Medication Log",
+    "shortDescription": "Log medication intakes and notes, compare weekly and monthly totals, and track tablet stock.",
+    "url": "https://github.com/germanfly5/medication-log",
+    "author": "germanfly5",
+    "authorUrl": "https://github.com/germanfly5",
+    "id": "einnahmeprotokoll"
   }
 ]
