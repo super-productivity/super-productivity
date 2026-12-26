@@ -381,11 +381,11 @@
     }
   },
   {
-  "name": "Medication Log",
-  "shortDescription": "Log medication intakes and notes, compare weekly and monthly totals, and track tablet stock.",
-  "url": "https://github.com/germanfly5/medication-log",
-  "author": "germanfly5",
-  "authorUrl": "https://github.com/germanfly5",
-  "id": "einnahmeprotokoll"
+    "name": "Medication Log",
+    "shortDescription": "Log medication intakes and notes, compare weekly and monthly totals, and track tablet stock.",
+    "url": "https://github.com/germanfly5/medication-log",
+    "author": "germanfly5",
+    "authorUrl": "https://github.com/germanfly5",
+    "id": "einnahmeprotokoll"
   }
 ]
