@@ -141,6 +141,7 @@ import {
 import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
 import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
 import { CellCore } from './cells-bridge';
+import { SimpleLog } from './simple-log';
 
 /**
  * Multi-device SuperSync harness on ONE Angular injector and ONE NgRx store.
@@ -606,6 +607,33 @@ export class SyncFuzzHarness {
 
   /** Configures TestBed; call from an `it`/`beforeEach` with a fresh module. */
   cells?: CellCore;
+  /** Experiment: the op log without conflict handling, on the devices `isIn` names. */
+  simple?: SimpleLog;
+
+  useSimpleLog(rules: ReadonlySet<string>, isIn: (device: string) => boolean): void {
+    const none = {
+      task: { ids: [], entities: {} },
+      timeTracking: { project: {}, tag: {} },
+      lastTimeTrackingFlush: 0,
+    };
+    this.simple = new SimpleLog(
+      {
+        state: () => this.state(),
+        setState: (state) =>
+          TestBed.inject(Store).dispatch({ type: FUZZ_SET_STATE, state }),
+        report: (_device, what) =>
+          this.record(
+            this._current!,
+            what.startsWith('refused') ? 'permanent-rejection' : 'sync-error',
+            what,
+          ),
+      },
+      this._pristineState as Record<string, unknown>,
+      [none, none] as never,
+      rules,
+      isIn,
+    );
+  }
 
   static async create(
     fileTransport?: FileTransportOptions,
@@ -940,6 +968,10 @@ export class SyncFuzzHarness {
       await this.as(device, () => this._showCells(device));
       return;
     }
+    if (this.simple?.has(device.name)) {
+      await this.as(device, () => this.simple!.show(device));
+      return;
+    }
     await this.as(device, () =>
       TestBed.inject(OperationLogHydratorService).hydrateStore(),
     );
@@ -1094,6 +1126,10 @@ export class SyncFuzzHarness {
       return true;
     }
     const before = this.events.length;
+    if (this.simple?.has(device.name)) {
+      await this.as(device, () => this.simple!.sync(device, path !== 'download'));
+      return this.events.length === before;
+    }
     await this.as(device, async () => {
       const syncService = TestBed.inject(OperationLogSyncService);
       const session = TestBed.inject(SyncSessionValidationService);

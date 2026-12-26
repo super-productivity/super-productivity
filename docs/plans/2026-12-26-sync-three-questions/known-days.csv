@@ -1,0 +1,446 @@
+kind,seed,today,with archive fix,with both fixes,field sync
+light,1,right,right,right,right
+light,2,right,right,right,right
+light,3,right,right,right,right
+light,4,right,right,right,right
+light,5,right,right,right,right
+light,6,right,right,right,right
+light,7,right,right,right,right
+light,8,right,right,right,right
+light,9,right,right,right,right
+light,10,right,right,right,right
+light,11,right,right,right,right
+light,12,right,right,right,right
+light,13,right,right,right,right
+light,14,right,right,right,right
+light,15,right,right,right,right
+light,16,right,right,right,right
+light,30,right,right,right,right
+light,49,right,right,right,right
+light,52,right,right,right,right
+light,76,right,right,right,right
+light,81,right,right,right,right
+light,107,right,right,right,right
+light,125,habit,habit,right,right
+light,147,right,right,right,right
+light,153,right,right,right,right
+light,160,right,right,right,right
+light,167,right,right,right,right
+light,175,right,right,right,right
+light,176,right,right,right,right
+light,203,right,right,right,right
+light,214,right,right,right,right
+light,221,right,right,right,right
+light,232,right,right,right,right
+light,236,right,right,right,right
+light,241,right,right,right,right
+light,242,right,right,right,right
+light,251,right,right,right,right
+light,265,right,right,right,right
+light,291,task title,right,right,right
+light,293,right,right,right,right
+light,310,right,right,right,right
+light,313,right,right,right,right
+light,328,right,right,right,right
+light,342,right,right,right,right
+light,347,repeat,repeat,repeat,right
+light,357,right,right,right,right
+light,361,right,right,right,right
+light,384,right,right,right,right
+light,387,right,right,right,right
+light,397,right,right,right,right
+light,405,right,right,right,right
+light,410,right,right,right,right
+light,415,repeat,repeat,repeat,right
+light,429,right,right,right,right
+light,441,right,right,right,right
+light,478,right,right,right,right
+light,487,right,right,right,right
+light,490,right,right,right,right
+light,495,right,right,right,right
+light,500,right,right,right,right
+light,528,right,right,right,right
+light,538,right,right,right,right
+light,5000,right,right,right,right
+light,5001,right,right,right,right
+light,5002,right,right,right,right
+light,5003,right,right,right,right
+light,5004,right,right,right,right
+light,5005,right,right,right,right
+light,5006,right,right,right,right
+light,5007,right,right,right,right
+light,5008,right,right,right,right
+light,5009,right,right,right,right
+light,5010,right,right,right,right
+light,5011,right,right,right,right
+light,5012,right,right,right,right
+light,5018,right,right,right,right
+light,5022,habit,habit,right,right
+light,5027,right,right,right,right
+light,5039,right,right,right,right
+light,5046,right,right,right,right
+light,5057,right,right,right,right
+light,5060,right,right,right,right
+light,5061,right,right,right,right
+light,5102,repeat,repeat,repeat,right
+light,5116,right,right,right,right
+light,5118,right,right,right,right
+light,5122,right,right,right,right
+light,5145,right,right,right,right
+light,5150,right,right,right,right
+light,5157,right,right,right,right
+light,5158,right,right,right,right
+light,5177,right,right,right,right
+light,5183,repeat,repeat,repeat,right
+light,5194,right,right,right,right
+light,5202,right,right,right,right
+light,5203,right,right,right,right
+work,1,right,right,right,right
+work,2,habit,habit,right,right
+work,3,right,right,right,right
+work,4,right,right,right,right
+work,5,right,right,right,right
+work,6,right,right,right,right
+work,7,right,right,right,right
+work,8,right,right,right,right
+work,9,right,right,right,right
+work,10,right,right,right,right
+work,11,right,right,right,right
+work,12,task notes,right,right,right
+work,13,right,right,right,right
+work,14,right,right,right,right
+work,15,right,right,right,right
+work,16,right,right,right,right
+work,17,right,right,right,right
+work,18,right,right,right,right
+work,19,right,right,right,right
+work,20,right,right,right,right
+work,21,right,right,right,right
+work,22,right,right,right,right
+work,23,right,right,right,right
+work,24,right,right,right,right
+work,25,right,right,right,right
+work,26,right,right,right,right
+work,27,right,right,right,right
+work,28,right,right,right,right
+work,30,right,right,right,right
+work,32,right,right,right,right
+work,39,right,right,right,right
+work,41,right,right,right,right
+work,47,list,list,list,right
+work,56,right,right,right,right
+work,66,right,right,right,right
+work,71,right,right,right,right
+work,78,task due,task due,task due,right
+work,81,right,right,right,right
+work,82,right,right,right,right
+work,85,right,right,right,right
+work,86,right,right,right,right
+work,88,right,right,right,right
+work,91,right,right,right,right
+work,103,right,right,right,right
+work,105,right,right,right,right
+work,107,right,right,right,right
+work,119,right,right,right,right
+work,122,right,right,right,right
+work,139,right,right,right,right
+work,142,right,right,right,right
+work,146,right,right,right,right
+work,158,right,right,right,right
+work,160,right,right,right,right
+work,175,repeat,repeat,repeat,right
+work,179,right,right,right,right
+work,183,task due + task isDone + task remind + task where,task due + task isDone + task remind + task where,task due + task isDone + task remind + task where,right
+work,201,right,right,right,right
+work,205,right,right,right,right
+work,207,habit,habit,right,right
+work,208,habit,habit,right,right
+work,212,task due,task due,task due,right
+work,221,right,right,right,right
+work,229,right,right,right,right
+work,241,right,right,right,right
+work,242,right,right,right,right
+work,244,right,right,right,right
+work,251,task time,right,right,right
+work,254,right,right,right,right
+work,258,habit,habit,right,right
+work,266,right,right,right,right
+work,268,right,right,right,right
+work,278,habit,habit,right,right
+work,284,right,right,right,right
+work,286,right,right,right,right
+work,289,right,right,right,right
+work,293,right,right,right,right
+work,301,habit,habit,right,right
+work,316,right,right,right,right
+work,338,archived,right,right,right
+work,348,right,right,right,right
+work,5000,right,right,right,right
+work,5001,right,right,right,right
+work,5002,right,right,right,right
+work,5003,right,right,right,right
+work,5004,right,right,right,right
+work,5005,right,right,right,right
+work,5006,right,right,right,right
+work,5007,right,right,right,right
+work,5008,right,right,right,right
+work,5009,right,right,right,right
+work,5010,right,right,right,right
+work,5011,right,right,right,right
+work,5012,right,right,right,right
+work,5013,right,right,right,right
+work,5014,right,right,right,right
+work,5016,right,right,right,right
+work,5018,right,right,right,right
+work,5026,right,right,right,right
+work,5027,right,right,right,right
+work,5034,right,right,right,right
+work,5039,right,right,right,right
+work,5043,right,right,right,right
+work,5046,right,right,right,task estimate
+work,5057,habit,habit,right,right
+work,5060,repeat,repeat,repeat,right
+work,5061,right,right,right,right
+work,5068,right,right,right,right
+work,5073,right,right,right,right
+work,5085,right,right,right,right
+work,5087,task project,task project,task project,right
+work,5088,right,right,right,right
+work,5089,right,right,right,right
+work,5101,right,right,right,right
+work,5102,right,right,right,right
+heavy,1,right,right,right,right
+heavy,2,right,right,right,right
+heavy,3,right,right,right,right
+heavy,4,right,right,right,right
+heavy,5,right,right,right,right
+heavy,6,right,right,right,right
+heavy,7,right,right,right,right
+heavy,8,right,right,right,right
+heavy,9,right,right,right,right
+heavy,10,right,right,right,right
+heavy,11,right,right,right,right
+heavy,12,right,right,right,right
+heavy,13,right,right,right,right
+heavy,14,habit,habit,right,right
+heavy,15,right,right,right,right
+heavy,19,right,right,right,right
+heavy,22,right,right,right,right
+heavy,23,right,right,right,right
+heavy,24,right,right,right,right
+heavy,31,right,right,right,right
+heavy,32,right,right,right,right
+heavy,33,right,right,right,right
+heavy,39,right,right,right,right
+heavy,45,right,right,right,right
+heavy,46,right,right,right,right
+heavy,51,right,right,right,right
+heavy,54,right,right,right,right
+heavy,65,right,right,right,right
+heavy,66,right,right,right,right
+heavy,68,right,right,right,right
+heavy,70,right,right,right,right
+heavy,71,task time,right,right,right
+heavy,74,right,right,right,right
+heavy,81,right,right,right,right
+heavy,86,right,right,right,right
+heavy,90,right,right,right,right
+heavy,93,right,right,right,right
+heavy,94,habit,habit,right,right
+heavy,103,right,right,right,right
+heavy,105,right,right,right,right
+heavy,109,right,right,right,right
+heavy,113,right,right,right,right
+heavy,115,right,right,right,right
+heavy,119,right,right,right,right
+heavy,120,right,right,right,right
+heavy,123,right,right,right,right
+heavy,5000,right,right,right,right
+heavy,5001,right,right,right,right
+heavy,5002,right,right,right,right
+heavy,5003,right,right,right,right
+heavy,5004,right,right,right,right
+heavy,5005,right,right,right,right
+heavy,5006,right,right,right,right
+heavy,5007,right,right,right,right
+heavy,5008,right,right,right,right
+heavy,5009,right,right,right,
+heavy,5010,right,right,right,
+heavy,5011,right,right,right,right
+heavy,5018,right,right,right,right
+heavy,5027,right,right,right,right
+heavy,5030,right,right,right,right
+heavy,5032,right,right,right,right
+heavy,5034,right,right,right,right
+heavy,5040,archived,right,right,right
+heavy,5046,right,right,right,right
+heavy,5048,right,right,right,right
+heavy,5049,right,right,right,right
+heavy,5051,right,right,right,right
+heavy,5056,right,right,right,right
+heavy,5057,right,right,right,right
+travel,1,right,right,right,right
+travel,2,task due,task due,task due,right
+travel,3,right,right,right,right
+travel,4,task due + task estimate + task isDone + task remind + task where,task due + task estimate + task isDone + task remind + task where,task due + task estimate + task isDone + task remind + task where,right
+travel,5,repeat + task notes + task title,repeat + task notes + task title,repeat + task notes + task title,right
+travel,6,right,right,right,right
+travel,7,task estimate,right,right,right
+travel,8,right,right,right,right
+travel,9,right,right,right,right
+travel,10,right,right,right,right
+travel,11,right,right,right,right
+travel,12,habit,habit,right,right
+travel,13,right,right,right,right
+travel,14,right,right,right,right
+travel,15,right,right,right,right
+travel,16,habit + task notes,habit,right,right
+travel,17,task estimate,right,right,right
+travel,18,right,right,right,right
+travel,19,right,right,right,right
+travel,20,habit + task notes,habit,right,right
+travel,21,repeat,repeat,repeat,right
+travel,22,right,right,right,right
+travel,23,right,right,right,right
+travel,24,task isDone,task isDone,task isDone,right
+travel,25,habit,habit,right,right
+travel,26,habit,habit,right,right
+travel,27,right,right,right,right
+travel,28,right,right,right,right
+travel,29,habit,habit,right,right
+travel,30,right,right,right,right
+travel,31,right,right,right,right
+travel,32,right,right,right,right
+travel,33,right,right,right,right
+travel,35,right,right,right,right
+travel,5000,task tags,task tags,task tags,right
+travel,5001,habit,habit,right,right
+travel,5002,right,right,right,right
+travel,5003,right,right,right,right
+travel,5004,task notes,right,right,right
+travel,5005,repeat + task due,repeat + task due,repeat + task due,right
+travel,5006,right,right,right,right
+travel,5007,task estimate + task notes,right,right,right
+travel,5008,right,right,right,right
+travel,5009,right,right,right,right
+travel,5010,right,right,right,right
+travel,5011,task isDone,task isDone,task isDone,right
+travel,5012,right,right,right,right
+travel,5013,repeat,repeat,repeat,right
+travel,5014,right,right,right,right
+week,1,right,right,right,
+week,2,archived + habit + task due,habit + task due,task due,
+week,3,habit,habit,right,
+week,4,habit,habit,right,
+week,5,habit + task time + task title,habit,right,
+week,6,habit,habit,right,
+week,7,task title,right,right,
+week,8,task estimate,task estimate,task estimate,
+week,9,right,right,right,
+week,10,task title,right,right,
+week,11,archived + task time,right,right,
+week,12,right,right,right,
+week,100,archived,right,right,
+week,101,right,right,right,
+week,102,right,right,right,
+week,103,habit + repeat,habit + repeat,repeat,
+week,104,right,right,right,
+week,105,right,right,right,
+week,106,habit,habit,right,
+week,107,right,right,right,
+week,108,right,right,right,
+week,109,task due,task due,task due,
+week,110,habit,habit,right,
+week,111,habit + repeat,habit + repeat,repeat,
+week,112,habit + repeat,habit + repeat,repeat,
+week,113,task due + task where,task due + task where,task due + task where,
+week,114,right,right,right,
+week,115,right,right,right,
+week,200,habit + repeat,habit + repeat,repeat,
+week,201,habit,habit,right,
+week,202,right,right,right,
+week,203,task due + task notes,task due,task due,
+week,204,habit + repeat,habit + repeat,repeat,
+week,205,right,right,right,
+week,206,habit + repeat,habit + repeat,repeat,
+week,207,right,right,right,
+week,208,right,right,right,
+week,209,habit + task notes + task title,habit,right,
+week,210,habit + task time,habit + task time,task time,
+week,211,right,right,right,
+week,212,archived,right,right,
+week,213,task notes + task time,right,right,
+week,214,task isDone,task isDone,task isDone,
+week,215,right,right,right,
+usual,1,right,right,,
+usual,3,right,right,,
+usual,6,right,right,,
+usual,10,right,right,,
+usual,11,right,right,,
+usual,12,right,right,,
+usual,13,right,right,,
+usual,14,right,right,,
+usual,15,right,right,,
+usual,16,right,right,,
+usual,19,task due + task isDone + task remind + task where,task due + task isDone + task remind + task where,task due + task isDone + task remind + task where,
+usual,20,task due + task isDone + task notes + task remind + task where,task due + task isDone + task notes + task remind + task where,task due + task isDone + task notes + task remind + task where,
+usual,22,right,right,,
+usual,25,right,right,,
+usual,26,right,right,,
+usual,28,right,right,,
+usual,29,right,right,,
+usual,32,right,right,,
+usual,33,right,right,,
+usual,34,right,right,,
+usual,36,habit,habit,right,
+usual,38,right,right,,
+usual,39,right,right,,
+usual,41,right,right,,
+usual,200,right,right,,
+usual,205,right,right,,
+usual,206,right,right,,
+usual,208,right,right,,
+usual,209,right,right,,
+usual,212,right,right,,
+usual,213,task time,task time,task time,
+usual,214,right,right,,
+usual,215,right,right,,
+usual,219,right,right,,
+usual,221,right,right,,
+usual,223,right,right,,
+usual,225,right,right,,
+usual,226,right,right,,
+usual,228,archived,right,right,
+usual,229,right,right,,
+usual,230,right,right,,
+usual,231,right,right,,
+usual,233,right,right,,
+usual,236,right,right,,
+usual,238,right,right,,
+usual,239,archived,right,right,
+usual,243,right,right,,
+usual,247,right,right,,
+usual,401,right,right,,
+usual,402,right,right,,
+usual,404,right,right,,
+usual,406,right,right,,
+usual,408,right,right,,
+usual,412,right,right,,
+usual,413,right,right,,
+usual,414,right,right,,
+usual,415,repeat,repeat,repeat,
+usual,416,right,right,,
+usual,417,right,right,,
+usual,418,right,right,,
+usual,420,right,right,,
+usual,424,right,right,,
+usual,426,right,right,,
+usual,427,right,right,,
+usual,428,right,right,,
+usual,430,right,right,,
+usual,431,right,right,,
+usual,432,right,right,,
+usual,434,right,right,,
+usual,438,task time,task time,task time,
+usual,439,right,right,,
+usual,441,right,right,,

@@ -1,0 +1,112 @@
+# Sync and MCP: three questions, one comparison
+
+> **Status: Running since 2026-12-26.** The three questions are the maintainer's. The lead session set the limits before the sessions started. For the simpler log a [first experiment](simple-log.md) existed, for field sync the trial. Only the maintainer changes them. The lead session keeps this file and the page "Sync decisions" up to date.
+
+## The questions
+
+1. **Can a full-access MCP work well on today's operation log,** with reasonable server resources and complexity? This is the maintainer's strongest reason to change anything.
+2. **Can the operation log be simplified so far** that the debt of failing cases goes away?
+3. **Would field sync really solve the problems,** or create new ones?
+
+## Three ways, the same tests
+
+|     | Way          | What it is                                                                                                                                                                                                                                                                                                                      |
+| --- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | **Keep**     | Today's sync with the habit fix ([#12927](https://github.com/super-productivity/super-productivity/pull/12927)), the archive fix ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)) and the limit on further fixes ([#12945](https://github.com/super-productivity/super-productivity/pull/12945)) |
+| B   | **Simplify** | The same log, server and files. The server's order decides, and a device does its own unsent changes again on top of what is new. The conflict code goes                                                                                                                                                                        |
+| C   | **Replace**  | [Field sync](../2026-12-26-field-sync-trial.md): one row per entry, a stamp per field, the newer change wins                                                                                                                                                                                                                    |
+
+The MCP is not a fourth way. Each of the three has to be able to carry it.
+
+## When is it a yes?
+
+**Question 1, MCP on the log.** All five:
+
+| Limit       |                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full access | Reads and changes what a person can in the app: tasks, subtasks, projects, tags, notes, the archive, up to 100 entries at once. No app has to run                |
+| Fast        | 1,000 open and 5,000 archived tasks: 95% of the calls within 1 second, the first one after a restart included. 10,000 open and 20,000 archived: within 5 seconds |
+| Small       | 50 people at once, one call every 10 seconds each, in 2 GB of memory and 2 processor cores of the 32 GB server. Normal sync answers at most 10% slower meanwhile |
+| Right       | Released app versions accept its changes. Nothing is lost and no sync stops that would not also happen if a person made the same changes on one more device      |
+| Simple      | At most 5,000 lines with tests, and the app's own logic, not a copy of it. An app release does not force a server release on the same day                        |
+
+**Question 2, the simpler log.** Both gates:
+
+| Gate                       |                                                                                                                                                                                                                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. In the simulation       | At most 9 of the 445 [known days](known-days.csv) wrong (2%), and at most 2% of new ones. The devices never differ. Lost answers, an app closed in the middle of a sync and a wrong clock lose nothing. Beside a released version in the same account: no worse than today. File providers too |
+| 2. In the running app      | At most 3 of the 67 hard days wrong, none of the 38 ordinary ones, at most 1 of the 33 with faults                                                                                                                                                                                             |
+| Both: it stays simple      | At most 10 rules, each for a kind of field or change, not for one action. At least 10,000 lines fewer in the first version that has it. At least 240 of the past year's 898 sync fixes would not have been needed (field sync: 320)                                                            |
+| Both: nobody is locked out | Released versions keep syncing in the same account, over SuperSync, Dropbox, WebDAV, OneDrive and folders                                                                                                                                                                                      |
+
+**Question 3, field sync.** Both:
+
+- **The faults dry up.** This is [test 1 of the five](../2026-12-26-field-sync-tests.md): after the fixes for the 11 faults, an independent second review finds no everyday case that loses data, and the list stays at 23 rules.
+- **It is worth its price.** The price is locking out old versions, moving every account, and new work for Dropbox, WebDAV, OneDrive, folders and iOS. If B passes, field sync has to beat it clearly in failing cases, in upkeep or for the MCP.
+
+## What the answers lead to
+
+| MCP on the log | Simpler log | Then                                                                                                                  |
+| -------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| Yes            | Yes         | B. The MCP is built on the log, and field sync ends, unless it wins clearly                                           |
+| Yes            | No          | The MCP no longer needs a new sync. Field sync is then only about upkeep: C if question 3 is a clear yes, otherwise A |
+| No             | Yes         | Look at why the MCP failed. If the simpler log cures it, B, otherwise C if question 3 is a yes                        |
+| No             | No          | C if question 3 is a yes. Otherwise A, and an MCP that only reads and adds tasks                                      |
+
+A yes to C means: go on with tests 2 to 5. It switches nobody.
+
+## Who finds out what
+
+|     | Session               | Finds out                                                                                                                                                                                                             | Branch                            |
+| --- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| P1  | MCP on the log        | Question 1. Builds a small real MCP server that takes part in sync like one more device, tries it against the real server and the running app, and measures it. Then the same calls on field sync's rows              | `claude/sync-q1-mcp`              |
+| P2  | Simpler log           | Question 2. Takes over the [experiment](simple-log.md). Gate 1, then a report. Gate 2 only after the lead session's go                                                                                                | `claude/sync-q2-simple-log`       |
+| P3  | Field sync, the trial | Question 3. Finishes the fixes for the 11 faults, then stops. No new features                                                                                                                                         | `claude/field-sync-trial`         |
+| P4  | Referee               | All three. Builds none of the ways. Writes new hard days, also with an assistant in the account, keeps them to itself, and plays the same ones on A, B and C in the running app. Does the second review of field sync | `claude/sync-referee`             |
+| P5  | Upkeep                | Questions 2 and 3. Judges the 898 fixes once more: which would the simpler log have made unnecessary?                                                                                                                 | its own, results to the lead      |
+| P6  | Lead                  | Overview, checkpoints, page. Has a critic who has not seen any of this attack the recommendation before the maintainer gets it                                                                                        | `claude/vibrant-ramanujan-g7hpaz` |
+
+## In which order
+
+1. **Round 1, all at once:** P1, P2 with gate 1, P3, P5. P4 prepares and plays its days on A, then on C once P3 is done.
+2. **Checkpoint 1:** Did the simpler log pass gate 1? Can the log carry the MCP? If B failed, P2 ends here.
+3. **Round 2:** P2 builds B into the running app, behind a switch. P4 plays the same days on it. P1's MCP takes part in the days with an assistant.
+4. **Checkpoint 2:** The table below is full, the critic has had a go, and the maintainer decides.
+
+## The table to fill
+
+|                                            | A: keep                      | B: simplify | C: replace                                  |
+| ------------------------------------------ | ---------------------------- | ----------- | ------------------------------------------- |
+| Wrong, 67 hard days in the running app     | 13 (master without fixes 21) |             | 1                                           |
+| Wrong, 38 ordinary days in the running app | 0 (4)                        |             | 0                                           |
+| Wrong, 33 days with faults                 | (9)                          |             | 0                                           |
+| Wrong, known days in the simulation        | 38 of 381 (83 of 445)        |             | 1 of 327                                    |
+| Wrong, the referee's new days              |                              |             |                                             |
+| Wrong, days with an assistant              |                              |             |                                             |
+| MCP: read 1,000 tasks, change 20           | 70 ms, 70 ms                 |             | 40 ms, 60 ms                                |
+| MCP: 50 people at once                     |                              |             |                                             |
+| Lines of sync code in the end              | 63,100                       |             | about 25,000 (estimate)                     |
+| Special rules                              |                              |             | 23                                          |
+| Of 898 fixes, not needed                   | 0                            |             | 320                                         |
+| Faults of its own, found so far            |                              |             | 25                                          |
+| Old app versions                           | work                         |             | locked out (18% of the devices in November) |
+| Dropbox, WebDAV, OneDrive, folders         | work                         |             | missing                                     |
+
+## Rules for every session
+
+- **One question.** Anything else gets one line in the report: no fix, no issue.
+- **Your own branch only,** started from `claude/vibrant-ramanujan-g7hpaz`. No pull requests, issues or comments. No production server, no real accounts.
+- **Measure, then claim.** Say whether a number is measured, counted or estimated. Plant a fault once to show that a check can fail.
+- **A clear no is as good as a yes.** Stop and report as soon as a limit is clearly missed. Don't polish, and don't move a limit.
+- **The referee's days stay secret.** P1 to P3 don't look at `claude/sync-referee` before checkpoint 2, or the days no longer test anything.
+- **Ask the lead session, not the maintainer.**
+- **Report** in this folder on your branch, two pages at most: the answer first, then the limits one by one, how it was measured, what is not tested, and what would change the answer. Then send the lead a short message.
+
+## What waits
+
+- **Tests 3 to 5 of field sync** (Dropbox and WebDAV, the maintainer's phone, a month of real use). They are only worth it if field sync wins here.
+- The hosted read-only MCP, collaboration, and more fixes for today's sync.
+
+## What we don't know about the server
+
+It has 32 GB now, instead of 4 ([#9780](https://github.com/super-productivity/super-productivity/issues/9780)). [`production-capacity.md`](../../../packages/super-sync-server/docs/production-capacity.md) still describes the old one. Open: how many cores, how fast the disk is, and how much memory Postgres may use. The whole database (14 GB in November) would fit into memory now, so slow reads from disk should matter much less.

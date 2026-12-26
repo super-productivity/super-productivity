@@ -80,7 +80,10 @@ export type EngineName =
   | 'new folder+rules'
   | 'new file+rules'
   | 'new folder'
-  | 'new file';
+  | 'new file'
+  // Experiment: `simple` = every device, `mixed` = one device beside today's version.
+  | `simple server${string}`
+  | `mixed server${string}`;
 
 const DAY_MS = 86_400_000;
 const TODAY = 'TODAY';
@@ -1069,6 +1072,12 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
         : undefined,
       cells,
     );
+    if (engine.startsWith('simple') || engine.startsWith('mixed')) {
+      const one = script.seed % 2 ? 'A' : 'B';
+      harness.useSimpleLog(new Set(engine.split('+').slice(1)), (name) =>
+        engine.startsWith('simple') ? true : name === one,
+      );
+    }
     // The harness starts at noon of the real day; that is the evening before.
     const midnight = new RealDate(RealDate.now());
     midnight.setHours(0, 0, 0, 0);
@@ -1089,7 +1098,8 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
     const join = async (name: string): Promise<FuzzDevice> => {
       const device = await harness.addDevice(name);
       devices.set(name, device);
-      if (engine === 'today server') countOps(device.client as unknown as CountedClient);
+      if (/^(today|simple|mixed) server/.test(engine))
+        countOps(device.client as unknown as CountedClient);
       if (engine.startsWith('new server')) countRows(cells!.of(name));
       return device;
     };
