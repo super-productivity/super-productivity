@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
 import { FileBasedEncryptionService } from './file-based-encryption.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
@@ -16,6 +15,7 @@ import {
   FileSyncProvider,
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
+import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
 import {
   EMPTY_SESSION_KEY_CACHE,
@@ -74,6 +74,7 @@ describe('FileBasedEncryptionService', () => {
       'getActiveProvider',
       'getEncryptAndCompressCfg',
       'setProviderConfig',
+      'setSyncStatus',
     ]);
     mockProviderManager.getActiveProvider.and.returnValue(mockProvider);
     mockProviderManager.getEncryptAndCompressCfg.and.returnValue({
@@ -108,11 +109,10 @@ describe('FileBasedEncryptionService', () => {
       'updateSection',
     ]);
 
-    mockSyncWrapper = jasmine.createSpyObj(
-      'SyncWrapperService',
-      ['sync', 'runWithSyncBlocked'],
-      { afterCurrentSyncDoneOrSyncDisabled$: of(undefined) },
-    );
+    mockSyncWrapper = jasmine.createSpyObj('SyncWrapperService', [
+      'sync',
+      'runWithSyncBlocked',
+    ]);
     mockSyncWrapper.sync.and.resolveTo(SyncStatus.InSync);
     mockSyncWrapper.runWithSyncBlocked.and.callFake(<T>(op: () => Promise<T>) => op());
 
@@ -126,6 +126,10 @@ describe('FileBasedEncryptionService', () => {
         { provide: CLIENT_ID_PROVIDER, useValue: mockClientIdProvider },
         { provide: FileBasedSyncAdapterService, useValue: mockFileBasedAdapter },
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
+        {
+          provide: OperationLogDownloadService,
+          useValue: { hasUnseenRemoteOps: () => false },
+        },
       ],
     });
 
@@ -172,29 +176,106 @@ describe('FileBasedEncryptionService', () => {
       });
     });
 
-    it('should wait for a running sync before starting its own', async () => {
-      const runningSyncDone$ = new Subject<void>();
-      const accessor = Object.getOwnPropertyDescriptor(
-        mockSyncWrapper,
-        'afterCurrentSyncDoneOrSyncDisabled$',
-      )!.get as jasmine.Spy;
-      accessor.and.returnValue(runningSyncDone$);
-
-      const enabling = service.enableEncryption('new-password');
-      await new Promise((resolve) => setTimeout(resolve));
-      expect(mockSyncWrapper.sync).not.toHaveBeenCalled();
-
-      runningSyncDone$.next();
-      await enabling;
-      expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
-    });
-
     it('should leave the remote untouched when that sync ends in a conflict', async () => {
       mockSyncWrapper.sync.and.resolveTo(SyncStatus.Conflict);
 
       await expectAsync(service.enableEncryption('new-password')).toBeRejected();
 
       expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+    });
+  });
+
+  // Another device turned encryption off: this device's sync stops on the
+  // unencrypted remote and its snackbar advises disabling encryption here too.
+  describe('when the sync stops on an unencrypted remote', () => {
+    const calls: string[] = [];
+
+    beforeEach(() => {
+      calls.length = 0;
+      mockSyncWrapper.sync.and.callFake(async () => {
+        calls.push('sync');
+        mockProviderManager.isRemoteRejectedAsUnencrypted = true;
+        return 'HANDLED_ERROR';
+      });
+      mockSyncWrapper.runWithSyncBlocked.and.callFake(
+        async <T>(op: () => Promise<T>): Promise<T> => {
+          calls.push('block sync');
+          const result = await op();
+          calls.push('unblock sync');
+          return result;
+        },
+      );
+      mockProviderManager.setProviderConfig.and.callFake(async () => {
+        calls.push('write config');
+      });
+      mockProviderManager.setSyncStatus.and.callFake((status) => {
+        calls.push(`status ${status}`);
+      });
+    });
+
+    it('should disable without a re-upload or a second sync', async () => {
+      await service.disableEncryption();
+
+      // The next sync merges; one awaited here would hide its errors. The
+      // status reset stays inside the block, so it cannot overwrite the
+      // SYNCING of a sync that starts once the block is released.
+      expect(calls).toEqual([
+        'sync',
+        'block sync',
+        'write config',
+        'status UNKNOWN_OR_CHANGED',
+        'unblock sync',
+      ]);
+      expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+      expect(mockFileBasedAdapter.createAdapter).not.toHaveBeenCalled();
+      expect(mockProviderManager.setProviderConfig).toHaveBeenCalledWith(
+        SyncProviderId.WebDAV,
+        { ...mockExistingCfg, encryptKey: undefined, isEncryptionEnabled: false },
+      );
+      expect(mockGlobalConfigService.updateSection).toHaveBeenCalledWith('sync', {
+        isEncryptionEnabled: false,
+        encryptKey: '',
+      });
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('should clear the derived key cache', async () => {
+      await seedSessionKeyCacheForOldPassword();
+
+      try {
+        await service.disableEncryption();
+
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
+    });
+
+    it('should keep the existing error when this sync failed for another reason', async () => {
+      // Left over from an earlier cycle: cleared before this sync.
+      mockProviderManager.isRemoteRejectedAsUnencrypted = true;
+      mockSyncWrapper.sync.and.resolveTo('HANDLED_ERROR');
+
+      await expectAsync(service.disableEncryption()).toBeRejectedWithError(
+        /Sync did not complete/,
+      );
+
+      expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
+      expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
+    });
+
+    const unchanged: [string, () => Promise<void>][] = [
+      ['enable', () => service.enableEncryption('new-password')],
+      ['change', () => service.changePassword('new-password')],
+    ];
+    unchanged.forEach(([action, run]) => {
+      it(`should keep the existing error for ${action}`, async () => {
+        await expectAsync(run()).toBeRejectedWithError(/Sync did not complete/);
+
+        expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
+        expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+        expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

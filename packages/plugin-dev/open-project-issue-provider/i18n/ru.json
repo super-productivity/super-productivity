@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Хост (например: https://www.openproject.org/)",
+    "TOKEN": "Токен доступа",
+    "HOW_TO_GET_TOKEN": "Как получить токен?",
+    "PROJECT_ID": "Идентификатор проекта",
+    "PROJECT_ID_DESC": "Можно найти как часть URL-адреса при просмотре проекта в браузере.",
+    "SCOPE": "Область",
+    "SCOPE_ALL": "Все",
+    "SCOPE_CREATED": "Создано мной",
+    "SCOPE_ASSIGNED": "Назначено мне",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Показать диалоговое окно отслеживания времени для отчета в OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Требуется включить модуль учета времени для проекта OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Показывать диалоговое окно учета времени после завершения подзадач",
+    "DEFAULT_TIME": "Значение времени по умолчанию для диалога",
+    "DEFAULT_TIME_ALL_TIME": "Заполнить все время, потраченное на задачу",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Укажите все потраченное время за вычетом времени в журнале",
+    "DEFAULT_TIME_TODAY": "Заполните только время, потраченное сегодня",
+    "DEFAULT_TIME_YESTERDAY": "Заполните только время, потраченное вчера",
+    "TRANSITION_ON_START": "Статус при начале задачи",
+    "TRANSITION_ON_DONE": "Статус завершения задачи",
+    "TRANSITION_DO_NOT": "Не изменять",
+    "TRANSITION_ALWAYS_ASK": "Всегда открывать диалог"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Резюме",
+    "TYPE": "Тип",
+    "STATUS": "Статус",
+    "PRIORITY": "ПРИОРИТЕТ",
+    "AUTHOR": "Автор",
+    "ASSIGNEE": "Исполнитель",
+    "TIME_SPENT": "Потраченное время",
+    "DESCRIPTION": "Описание",
+    "ATTACHMENTS": "Вложения"
+  }
+}

@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MetricComponent } from './metric.component';
 import { MetricService } from './metric.service';
 import { ProjectMetricsService } from './project-metrics.service';
@@ -11,12 +11,12 @@ import { SimpleMetrics } from './metric.model';
 import { signal } from '@angular/core';
 import { T } from '../../t.const';
 import { INBOX_PROJECT } from '../project/project.const';
-import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { Router } from '@angular/router';
 import { GlobalConfigService } from '../config/global-config.service';
 import { AppFeaturesConfig } from '../config/global-config.model';
 
 describe('MetricComponent', () => {
+  let fixture: ComponentFixture<MetricComponent>;
   let component: MetricComponent;
   let metricService: jasmine.SpyObj<MetricService>;
   let projectMetricsService: jasmine.SpyObj<ProjectMetricsService>;
@@ -117,10 +117,6 @@ describe('MetricComponent', () => {
         { provide: ProjectMetricsService, useValue: projectMetricsServiceSpy },
         { provide: AllTasksMetricsService, useValue: allTasksMetricsServiceSpy },
         { provide: WorkContextService, useValue: workContextServiceSpy },
-        {
-          provide: DateTimeFormatService,
-          useValue: { currentLocale: signal('en-US') },
-        },
       ],
     }).overrideComponent(MetricComponent, {
       set: {
@@ -128,8 +124,15 @@ describe('MetricComponent', () => {
         template: '<div></div>',
       },
     });
+    // Also replaces the component's own providers.
+    TestBed.overrideProvider(ProjectMetricsService, {
+      useValue: projectMetricsServiceSpy,
+    });
+    TestBed.overrideProvider(AllTasksMetricsService, {
+      useValue: allTasksMetricsServiceSpy,
+    });
 
-    const fixture = TestBed.createComponent(MetricComponent);
+    fixture = TestBed.createComponent(MetricComponent);
     component = fixture.componentInstance;
 
     metricService = TestBed.inject(MetricService) as jasmine.SpyObj<MetricService>;
@@ -150,6 +153,18 @@ describe('MetricComponent', () => {
       expect(component.projectMetricsService).toBe(projectMetricsService);
       expect(component.allTasksMetricsService).toBe(allTasksMetricsService);
       expect(component.workContextService).toBe(workContextService);
+    });
+
+    // As root singletons their subscriptions, and the archive reads on each
+    // work context switch, outlived the page.
+    it('provides its own metrics services, so their loads end with the page', () => {
+      const injector = fixture.debugElement.injector;
+      expect(injector.get(ProjectMetricsService, null, { self: true })).toBe(
+        projectMetricsService,
+      );
+      expect(injector.get(AllTasksMetricsService, null, { self: true })).toBe(
+        allTasksMetricsService,
+      );
     });
   });
 
@@ -384,6 +399,20 @@ describe('MetricComponent', () => {
 
       expect(payload).toBeDefined();
       expect(payload.text).toContain('50'); // completed tasks
+    });
+
+    it('should share only the numbers the page shows', () => {
+      projectMetricsSignal.set(createMockMetrics());
+
+      activeWorkContext$.next(
+        createMockWorkContext('project-1', WorkContextType.PROJECT, 'Test Project'),
+      );
+
+      const text = component.sharePayload().text;
+      expect(text).toContain('Days Worked: 5');
+      expect(text).not.toContain('Time Estimated');
+      expect(text).not.toContain('Avg Tasks/Day');
+      expect(text).not.toContain('Avg Breaks/Day');
     });
   });
 

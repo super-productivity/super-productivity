@@ -91,6 +91,34 @@ describe('ContextMenuComponent', () => {
     expect(openMenuSpy).not.toHaveBeenCalled();
   });
 
+  // A page is transformed while it animates in, and then holds the menu's
+  // `position: fixed` trigger: the menu opened off by the side nav's width.
+  it('opens at the pointer inside a transformed ancestor', () => {
+    setup(true).and.callThrough();
+    const hostEl = fixture.nativeElement as HTMLElement;
+    hostEl.style.cssText =
+      'position: absolute; left: 60px; top: 30px; transform: translateY(8px)';
+    const openAt = (clientX: number, clientY: number): { x: number; y: number } => {
+      host
+        .triggerRef()
+        .nativeElement.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, clientX, clientY }),
+        );
+      fixture.detectChanges();
+      const { x, y } = hostEl
+        .querySelector('context-menu > div')!
+        .getBoundingClientRect();
+      host.contextMenu().contextMenuTriggerEl().closeMenu();
+      return { x, y };
+    };
+
+    expect(openAt(100, 120)).toEqual({ x: 100, y: 120 });
+    // again, now that the trigger has a position
+    expect(openAt(40, 50)).toEqual({ x: 40, y: 50 });
+    hostEl.style.transform = 'none';
+    expect(openAt(40, 50)).toEqual({ x: 40, y: 50 });
+  });
+
   describe('opened from its button by keyboard', () => {
     // Enter or Space on a button fires a click with detail 0 and no position.
     const pressMore = (): HTMLButtonElement => {

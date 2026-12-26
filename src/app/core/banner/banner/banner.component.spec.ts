@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { BannerComponent } from './banner.component';
 import { BannerService } from '../banner.service';
 import { Banner, BannerId } from '../banner.model';
@@ -11,7 +11,8 @@ describe('BannerComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [BannerComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [BannerComponent, NoopAnimationsModule],
+      providers: [provideTranslateService()],
     });
     bannerService = TestBed.inject(BannerService);
     const fixture = TestBed.createComponent(BannerComponent);

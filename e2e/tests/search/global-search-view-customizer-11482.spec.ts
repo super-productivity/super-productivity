@@ -1,5 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * #11482: the reporter saw search results fail to reveal in sorted/grouped
@@ -10,22 +12,13 @@ const sortByName = async (page: Page): Promise<void> => {
   await page.locator('.task-filter-btn').click();
   const sortItem = page.locator('.mat-mdc-menu-item', { hasText: 'Sort' }).first();
   await expect(sortItem).toBeVisible();
+  await waitForMenuSettled(page);
   await sortItem.click();
   const nameOption = page.locator('.mat-mdc-menu-item', { hasText: 'Name' }).last();
   await expect(nameOption).toBeVisible();
+  await waitForMenuSettled(page);
   await nameOption.click();
   await page.keyboard.press('Escape');
-};
-
-// The URL switches to /search once the page's DOM exists, but before its first change
-// detection binds `[formControl]`; a fill in that gap is wiped by the control's initial
-// `writeValue('')`. The page focuses the input only after init, so wait for that.
-const searchFor = async (page: Page, term: string): Promise<void> => {
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  const input = page.locator('search-page .search-field input');
-  await expect(input).toBeFocused();
-  await input.fill(term);
 };
 
 test.describe('Global Search — customized view (#11482)', () => {
@@ -53,9 +46,7 @@ test.describe('Global Search — customized view (#11482)', () => {
     await expect(taskRow).toBeVisible();
 
     await searchFor(page, taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -101,9 +92,7 @@ test.describe('Global Search — customized view (#11482)', () => {
     await expect(taskRow).not.toBeInViewport();
 
     await searchFor(page, taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -164,9 +153,7 @@ test.describe('Global Search — customized view (#11482)', () => {
     await expect(taskRow).toHaveCount(0);
 
     await searchFor(page, taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -212,9 +199,7 @@ test.describe('Global Search — customized view (#11482)', () => {
     await expect(subTaskRow).toHaveCount(0);
 
     await searchFor(page, subTaskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: subTaskName });
+    const result = searchResult(page, subTaskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -257,9 +242,7 @@ test.describe('Global Search — customized view (#11482)', () => {
     await expect(taskRow).toHaveCount(0);
 
     await searchFor(page, taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 

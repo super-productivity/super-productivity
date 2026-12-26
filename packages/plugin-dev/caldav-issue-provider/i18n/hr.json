@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Ime CalDAV resursa (kalendar)",
+    "CALDAV_URL": "CalDAV URL (osnovni URL)",
+    "CALDAV_USER": "Tvoje CalDAV korisničko ime",
+    "CALDAV_PASSWORD": "Tvoja CalDAV lozinka",
+    "CATEGORY_FILTER": "Kategorija za filtriranje zadataka (ostavi prazno ako ne želiš filtrirati)",
+    "IS_ADD_SUB_TASKS": "Kada se zadatak doda također uvezi i podzadatke",
+    "POLL_INTERVAL_MINUTES": "Interval provjere (minute)",
+    "DELETE_ON_SERVER": "Izbriši CalDAV zadatak kad se izbriše povezani zadatak",
+    "DELETE_ON_SERVER_DESC": "Samo zadaci izbrisani u Super Productivityju. Pojedinačni zadatak briše se na serveru nakon isteka razdoblja za poništavanje; više odabranih zadataka odmah nakon potvrde."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sažetak",
+    "START": "Početak",
+    "DUE": "Rok",
+    "DESCRIPTION": "Opis",
+    "STATUS": "Status",
+    "LOCATION": "Lokacija",
+    "LABELS": "Oznake"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: Kalendar \"{{calendarName}}\" nije pronađen",
+    "CALENDAR_READ_ONLY": "CalDAV: Kalendar \"{{calendarName}}\" je samo za čitanje"
+  }
+}

@@ -12,19 +12,25 @@ export class ActionExecutor {
   ) {}
 
   async executeAll(actions: Action[], event: TaskEvent) {
-    for (const action of actions) {
-      await this.executeAction(action, event);
+    for (const [index, action] of actions.entries()) {
+      // The index keeps several "create task" actions of one rule apart.
+      const newTaskId = event.runId && `${event.runId}_${index}`;
+      await this.executeAction(action, event, newTaskId);
     }
   }
 
-  private async executeAction(action: Action, event: TaskEvent) {
+  private async executeAction(action: Action, event: TaskEvent, newTaskId?: string) {
     const actionImpl = this.registry.getAction(action.type);
     if (!actionImpl) {
       this.plugin.log.warn(`[Automation] Unknown action type: ${action.type}`);
       return;
     }
 
-    const context: AutomationContext = { plugin: this.plugin, dataCache: this.dataCache };
+    const context: AutomationContext = {
+      plugin: this.plugin,
+      dataCache: this.dataCache,
+      newTaskId,
+    };
     try {
       await actionImpl.execute(context, event, action.value);
     } catch (e) {

@@ -2,10 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialogRef } from '@angular/material/dialog';
 import {
-  TranslateModule,
   TranslateLoader,
   TranslateService,
   TranslationObject,
+  provideTranslateService,
+  provideTranslateLoader,
 } from '@ngx-translate/core';
 import { Observable, of } from 'rxjs';
 import { DialogServerMigrationConfirmComponent } from './dialog-server-migration-confirm.component';
@@ -41,14 +42,11 @@ describe('DialogServerMigrationConfirmComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogServerMigrationConfirmComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: JsonTranslateLoader },
-        }),
+      imports: [DialogServerMigrationConfirmComponent, NoopAnimationsModule],
+      providers: [
+        provideTranslateService({ loader: provideTranslateLoader(JsonTranslateLoader) }),
+        { provide: MatDialogRef, useValue: mockDialogRef },
       ],
-      providers: [{ provide: MatDialogRef, useValue: mockDialogRef }],
     }).compileComponents();
 
     const translate = TestBed.inject(TranslateService);

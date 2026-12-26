@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import type { ConflictUiPort } from '@sp/sync-core';
 import { of } from 'rxjs';
 import { UserInputWaitStateService } from '../../imex/sync/user-input-wait-state.service';
 import {
@@ -56,31 +55,6 @@ describe('SyncImportConflictDialogService', () => {
       'sync-import-conflict',
     );
     expect(stopWaitingSpy).toHaveBeenCalledOnceWith();
-  });
-
-  it('adapts the generic ConflictUiPort request shape', async () => {
-    const port: ConflictUiPort<SyncImportConflictResolution> = service;
-
-    await expectAsync(
-      port.showConflictDialog({
-        conflictType: 'sync-import',
-        scenario: 'INCOMING_IMPORT',
-        reason: 'SERVER_MIGRATION',
-        counts: { filteredOpCount: 3 },
-        timestamps: { localImportTimestamp: 456 },
-      }),
-    ).toBeResolvedTo('USE_LOCAL');
-
-    expect(matDialogSpy.open).toHaveBeenCalledWith(DialogSyncImportConflictComponent, {
-      data: {
-        filteredOpCount: 3,
-        localImportTimestamp: 456,
-        syncImportReason: 'SERVER_MIGRATION',
-        scenario: 'INCOMING_IMPORT',
-      },
-      disableClose: true,
-      restoreFocus: true,
-    });
   });
 
   it('stops waiting when the dialog closes without a selected resolution', async () => {

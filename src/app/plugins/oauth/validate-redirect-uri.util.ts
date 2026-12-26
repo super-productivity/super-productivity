@@ -5,11 +5,29 @@ import {
 
 export const WEB_OAUTH_CALLBACK_PATH = '/assets/oauth-callback.html';
 
+/**
+ * Path of the OAuth callback page for a document base URI: `/assets/oauth-callback.html`
+ * for an app served at `/`, `/app/assets/oauth-callback.html` for the web app bundled
+ * into a SuperSync server (built with `--base-href /app/`, #9400).
+ */
+export const getWebOAuthCallbackPath = (baseUri: string): string =>
+  new URL(WEB_OAUTH_CALLBACK_PATH.slice(1), baseUri).pathname;
+
+/**
+ * Callback of a plugin that ships no Android/iOS client id of its own. Both apps register
+ * it. Microsoft accepts custom schemes only as `scheme://…`, so the `scheme:/…` form that
+ * Google's platform clients need (see `prepareRedirectUri`) doesn't work for them.
+ */
+export const NATIVE_OAUTH_REDIRECT_URI =
+  'com.super-productivity.app://plugin-oauth-callback';
+
 export interface RedirectUriPlatform {
   isElectron: boolean;
   isNative: boolean;
   /** window.location.origin — passed in for testability */
   origin: string;
+  /** getWebOAuthCallbackPath(document.baseURI); defaults to WEB_OAUTH_CALLBACK_PATH */
+  callbackPath?: string;
 }
 
 /**
@@ -48,6 +66,9 @@ export const validateOAuthRedirectUri = (
   }
 
   if (platform.isNative) {
+    if (redirectUri === NATIVE_OAUTH_REDIRECT_URI) {
+      return;
+    }
     // A native OAuth callback must use the app's fixed custom scheme, so a plugin-supplied
     // redirectUri override is meaningless here. Reject outright — an allowlist of one value
     // that the user can't usefully set — which also closes the incomplete-scheme-check (no
@@ -59,9 +80,10 @@ export const validateOAuthRedirectUri = (
 
   // web — must be the app's built-in OAuth callback page (the only page that resolves the
   // postMessage callback); a same-origin URI with any other path would hang until timeout.
-  if (parsed.origin !== platform.origin || parsed.pathname !== WEB_OAUTH_CALLBACK_PATH) {
+  const callbackPath = platform.callbackPath ?? WEB_OAUTH_CALLBACK_PATH;
+  if (parsed.origin !== platform.origin || parsed.pathname !== callbackPath) {
     throw new Error(
-      `OAuth redirectUri on web must be ${platform.origin}${WEB_OAUTH_CALLBACK_PATH}; got ${redirectUri}`,
+      `OAuth redirectUri on web must be ${platform.origin}${callbackPath}; got ${redirectUri}`,
     );
   }
 };

@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { type Page } from '@playwright/test';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * "Start focus session" in a task's context menu starts the session right away
@@ -54,6 +55,7 @@ test('context menu starts a countdown capped to the task estimate', async ({
   await expect(task).toBeVisible();
 
   await task.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Start Focus Session' }).click();
 
   // the overlay opens on the running session, not the setup screen

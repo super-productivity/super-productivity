@@ -4,10 +4,14 @@
   display: block;
 }
 
+.mark-as-checked {
+  margin-top: var(--s-half);
+}
+
 /* Table styles */
 
 .table-wrapper {
-  padding: var(--s);
+  padding: var(--s-half) 0;
 }
 
 .issue-table {
@@ -20,10 +24,16 @@
     }
   }
 
+  // A value wraps within its column beside the field name; long-form values
+  // (description, full-width fields) take their own line below it.
   td {
+    flex: 1 1 0;
+    min-width: 0;
     vertical-align: top;
 
-    &.full-width {
+    &.full-width,
+    &.markdown {
+      flex-basis: 100%;
       width: 100%;
     }
   }
@@ -41,19 +51,18 @@
 
 .comment {
   display: flex;
-  padding: 12px 0;
-  border-radius: var(--card-border-radius);
-  border-bottom: 1px dashed var(--extra-border-color);
+  padding: var(--s) 0;
+  border-bottom: 1px solid var(--separator-color);
 
   &:last-child {
     border-bottom: none;
   }
 
   .author-avatar {
-    width: 40px;
-    height: 40px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    margin-right: 12px;
+    margin-right: var(--s);
     flex-shrink: 0;
   }
 
@@ -68,11 +77,11 @@
 
     .when {
       color: var(--text-color-muted);
-      font-size: 0.875rem;
+      font-size: var(--font-size-sm);
     }
 
     .markdown {
-      margin-top: var(--s);
+      margin-top: var(--s-half);
 
       ::ng-deep p:last-child {
         margin-bottom: 0;
@@ -81,27 +90,18 @@
   }
 }
 
+// A quiet caption, like the panel's field names.
 .last-comment-headline {
-  margin-top: var(--s3);
-  margin-bottom: 12px;
-  text-align: center;
+  margin: var(--s) 0 0;
+  font-size: var(--font-size-sm);
+  font-weight: normal;
   color: var(--text-color-muted);
 }
 
 .load-comments-and-all-data {
-  margin: var(--s2) 0;
+  margin-top: var(--s-half);
 }
 
 .write-a-comment {
   margin-top: var(--s2);
-}
-
-mat-chip-listbox {
-  margin-top: 0;
-  margin-bottom: 0;
-  vertical-align: baseline;
-
-  mat-chip-option {
-    margin: var(--s-quarter) var(--s-half) var(--s-quarter) 0;
-  }
 }

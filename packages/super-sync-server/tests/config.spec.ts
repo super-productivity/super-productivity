@@ -439,3 +439,44 @@ describe('loadConfigFromEnv - capture reviewer code', () => {
     expect(await reviewWarnings()).toHaveLength(0);
   });
 });
+
+describe('loadConfigFromEnv - PLAINSPACE_URL', () => {
+  beforeEach(() => {
+    resetEnv();
+    delete process.env.PLAINSPACE_URL;
+  });
+
+  afterEach(() => {
+    resetEnv();
+  });
+
+  it('should advertise no Plainspace server by default', async () => {
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBeNull();
+  });
+
+  it('should treat an empty PLAINSPACE_URL as unset', async () => {
+    // compose passes `PLAINSPACE_URL=` when PLAINSPACE_DOMAIN is not set
+    process.env.PLAINSPACE_URL = '';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBeNull();
+  });
+
+  it('should load PLAINSPACE_URL without a trailing slash', async () => {
+    process.env.PLAINSPACE_URL = ' https://team.example.com/ ';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBe('https://team.example.com');
+  });
+
+  it('should reject a PLAINSPACE_URL that is not https', async () => {
+    process.env.PLAINSPACE_URL = 'http://team.example.com';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(() => loadConfigFromEnv()).toThrow(/PLAINSPACE_URL/);
+  });
+
+  it('should reject a PLAINSPACE_URL with a path', async () => {
+    process.env.PLAINSPACE_URL = 'https://example.com/plainspace';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(() => loadConfigFromEnv()).toThrow(/PLAINSPACE_URL/);
+  });
+});

@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Hostitel (např.: https://www.openproject.org/)",
+    "TOKEN": "Přístupový token",
+    "HOW_TO_GET_TOKEN": "Jak získat token?",
+    "PROJECT_ID": "Identifikátor projektu",
+    "PROJECT_ID_DESC": "Lze nalézt jako část adresy URL při zobrazení projektu v prohlížeči.",
+    "SCOPE": "Rozsah",
+    "SCOPE_ALL": "Vše",
+    "SCOPE_CREATED": "Vytvořeno mnou",
+    "SCOPE_ASSIGNED": "Přiřazeno mně",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Zobrazit dialog sledování času pro nahlášení do OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Vyžaduje zapnutý modul sledování času pro projekt v OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zobrazit dialog sledování času při dokončení každého podúkolu",
+    "DEFAULT_TIME": "Výchozí hodnota času pro dialog",
+    "DEFAULT_TIME_ALL_TIME": "Vyplnit všechny strávené časy na úkolu",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Vyplnit všechny strávené časy mínus zaznamenaný čas",
+    "DEFAULT_TIME_TODAY": "Vyplnit pouze čas strávený dnes",
+    "DEFAULT_TIME_YESTERDAY": "Vyplnit pouze čas strávený včera",
+    "TRANSITION_ON_START": "Stav pro spuštění úkolu",
+    "TRANSITION_ON_DONE": "Stav pro dokončení úkolu",
+    "TRANSITION_DO_NOT": "Nepřejít",
+    "TRANSITION_ALWAYS_ASK": "Vždy se ptát"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Shrnutí",
+    "TYPE": "Typ",
+    "STATUS": "Stav",
+    "PRIORITY": "Priorita",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Přiřazený",
+    "TIME_SPENT": "Strávený čas",
+    "DESCRIPTION": "Popis",
+    "ATTACHMENTS": "Přílohy"
+  }
+}

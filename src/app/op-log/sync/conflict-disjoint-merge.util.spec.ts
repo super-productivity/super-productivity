@@ -6,6 +6,7 @@ import {
   isDisjointMergeEligible,
   isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
+  TIMELESS_OPAQUE_TASK_ACTIONS,
   touchesCrossEntityTaskFields,
   writesNoTaskTime,
 } from './conflict-disjoint-merge.util';
@@ -41,6 +42,23 @@ const convertToSubTaskOp = (over: Partial<Operation> = {}): Operation =>
   });
 
 const DAY = '2026-09-12';
+
+/** Production-shaped convertToMainTask op: the whole subtask before it. */
+const promoteOp = (props: Record<string, unknown> = {}): Operation =>
+  op({
+    id: 'promote',
+    actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+    payload: {
+      actionPayload: {
+        task: { id: 'task-1', title: 'Old', parentId: 'P', tagIds: [], timeSpent: 5 },
+        parentTagIds: [],
+        isPlanForToday: false,
+        today: DAY,
+        ...props,
+      },
+      entityChanges: [],
+    },
+  });
 
 /**
  * Production-shaped syncTimeSpent op as a DIRECT write captures it: the
@@ -560,6 +578,50 @@ describe('conflict-disjoint-merge.util', () => {
       expect(touchesCrossEntityTaskFields([move], 'task', 'task-1')).toBe(true);
     });
 
+    it('is true beside a title shortcut unless it types time spent', () => {
+      const typed = (taskChanges: Record<string, unknown>): Operation =>
+        op({
+          actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+          payload: {
+            actionPayload: { task: { id: 'task-1', timeSpent: 5 }, taskChanges },
+            entityChanges: [],
+          },
+        });
+      expect(commutes([syncTimeSpentOp()], [typed({ tagIds: ['t'] })])).toBe(true);
+      expect(commutes([typed({ timeEstimate: 5 })], [syncTimeSpentOp()])).toBe(true);
+      expect(
+        commutes([syncTimeSpentOp()], [typed({ timeSpentOnDay: { ['2026-12-22']: 5 } })]),
+      ).toBe(false);
+    });
+
+    it('is true beside a promoted subtask', () => {
+      expect(commutes([syncTimeSpentOp()], [promoteOp()])).toBe(true);
+      expect(commutes([promoteOp()], [syncTimeSpentOp()])).toBe(true);
+    });
+
+    it('is true beside scheduling for a time, which carries the old task', () => {
+      const schedule = op({
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: {
+              id: 'task-1',
+              title: 'T',
+              timeSpent: 5,
+              timeSpentOnDay: { [DAY]: 5 },
+            },
+            dueWithTime: 1,
+          },
+          entityChanges: [],
+        },
+      });
+      expect(commutes([syncTimeSpentOp()], [schedule])).toBe(true);
+      expect(commutes([schedule], [syncTimeSpentOp()])).toBe(true);
+      // The day of a provider's issue arrives as an ordinary update.
+      const plan = op({ payload: { task: { id: 'task-1', changes: { dueDay: DAY } } } });
+      expect(commutes([schedule, syncTimeSpentOp()], [plan])).toBe(false);
+    });
+
     it('is true beside a readable edit that writes no time field', () => {
       const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'A' } } } });
       expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), rename])).toBe(true);
@@ -655,6 +717,13 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([done, update({ title: 'A' })], [planOp()])).toBe(true);
     });
 
+    it('is true beside a promoted subtask unless that plans it too', () => {
+      expect(commutes([planOp()], [promoteOp()])).toBe(true);
+      expect(commutes([promoteOp()], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [promoteOp({ isPlanForToday: true })])).toBe(false);
+      expect(commutes([planOp()], [promoteOp({ parentTagIds: undefined })])).toBe(false);
+    });
+
     it('is true beside the reminder clears a done emits (#12050)', () => {
       const dismiss = op({
         id: 'dismiss',
@@ -743,16 +812,81 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([planOp({ entityIds: ['task-2'] })], [done])).toBe(false);
     });
 
-    it('is false beside anything but plain updates', () => {
-      const replaceRow = op({
+    it('is true beside a disjoint single-task LWW patch row in both directions (#12280)', () => {
+      const notesPatch = op({
+        id: 'notes-patch',
         actionType: '[TASK] LWW Update' as ActionType,
         payload: {
-          actionPayload: { id: 'task-1', isDone: true },
+          actionPayload: { id: 'task-1', notes: 'B15' },
           entityChanges: [],
           lwwUpdateMode: 'patch',
         },
       });
-      expect(commutes([planOp()], [replaceRow])).toBe(false);
+      const clearedNotesPatch = op({
+        id: 'cleared-notes-patch',
+        actionType: '[TASK] LWW Update' as ActionType,
+        payload: {
+          actionPayload: { id: 'task-1' },
+          clearedFields: ['notes'],
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      expect(commutes([planOp()], [notesPatch])).toBe(true);
+      expect(commutes([notesPatch], [planOp()])).toBe(true);
+      expect(
+        commutes([planOp(), syncTimeSpentOp(), update({ title: 'C17' })], [notesPatch]),
+      ).toBe(true);
+      expect(commutes([planOp()], [clearedNotesPatch])).toBe(true);
+    });
+
+    it('is false for replace, recreate, overlapping, or malformed LWW rows (#12280)', () => {
+      const lww = (
+        actionPayload: unknown,
+        extra: Record<string, unknown> = {},
+      ): Operation =>
+        op({
+          actionType: '[TASK] LWW Update' as ActionType,
+          payload: {
+            actionPayload,
+            entityChanges: [],
+            lwwUpdateMode: 'patch',
+            ...extra,
+          },
+        });
+      expect(
+        commutes(
+          [planOp()],
+          [lww({ id: 'task-1', isDone: true }, { lwwUpdateMode: 'replace' })],
+        ),
+      ).toBe(false);
+      expect(
+        commutes(
+          [planOp()],
+          [lww({ id: 'task-1', notes: 'B15' }, { recreatesEntityAfterDelete: true })],
+        ),
+      ).toBe(false);
+      expect(
+        commutes([planOp()], [lww({ id: 'task-1' }, { clearedFields: ['dueDay'] })]),
+      ).toBe(false);
+      expect(
+        commutes([planOp()], [lww({ id: 'task-1' }, { clearedFields: ['remindAt'] })]),
+      ).toBe(false);
+      expect(
+        commutes([planOp(), syncTimeSpentOp()], [lww({ id: 'task-1', timeSpent: 1000 })]),
+      ).toBe(false);
+      expect(
+        commutes(
+          [planOp(), update({ title: 'C17' })],
+          [lww({ id: 'task-1', title: 'B' })],
+        ),
+      ).toBe(false);
+      expect(commutes([planOp()], [lww({ id: 'task-1', modified: 1 })])).toBe(false);
+      expect(commutes([planOp()], [lww(null)])).toBe(false);
+      expect(commutes([planOp()], [lww(['bad'])])).toBe(false);
+    });
+
+    it('is false beside deletes, opaque moves, or another add to Today', () => {
       expect(commutes([planOp()], [op({ opType: OpType.Delete })])).toBe(false);
       expect(commutes([planOp()], [convertToSubTaskOp()])).toBe(false);
       expect(commutes([planOp()], [planOp({ id: 'other-plan' })])).toBe(false);
@@ -785,6 +919,29 @@ describe('conflict-disjoint-merge.util', () => {
         payload: { actionPayload: {}, entityChanges: [] },
       });
       expect(touches([syncTimeSpentOp(), plannerMove])).toBe(true);
+    });
+
+    it('is true for a timeless opaque action only if it may change the plan', () => {
+      const timeless = (actionType: string, actionPayload = {}): Operation =>
+        op({
+          actionType: actionType as ActionType,
+          payload: { actionPayload, entityChanges: [] },
+        });
+      const planning: string[] = [
+        ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+        ActionType.TASK_SHARED_PLAN_DEADLINE_FOR_TODAY,
+        ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME,
+        ActionType.TASK_SHARED_UNSCHEDULE,
+      ];
+      for (const actionType of TIMELESS_OPAQUE_TASK_ACTIONS) {
+        expect(touches([timeless(actionType)]))
+          .withContext(actionType)
+          .toBe(planning.includes(actionType));
+      }
+      // A deadline today also plans the task.
+      const { TASK_SHARED_SET_DEADLINE: setDeadline } = ActionType;
+      expect(touches([timeless(setDeadline, { autoPlanToday: DAY })])).toBe(true);
     });
   });
 

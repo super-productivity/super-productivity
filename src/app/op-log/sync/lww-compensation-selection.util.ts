@@ -20,8 +20,22 @@ export interface MultiEntityRemoteOpWinners {
   localWinnerKeys: Set<string>;
   resolvedEntityKeys: Set<string>;
   localWinOpIds: Set<string>;
-  remoteWinCompensationIds: Set<string>;
 }
+
+/**
+ * Replacement deletes come in the order of the remote edits they beat. Put them
+ * back in the order the user deleted, which their kept timestamps give: whether
+ * a subtask was the last one decides what time its parent keeps (#12668). Every
+ * other op keeps its place.
+ */
+export const orderReplacementDeletes = (localWinOps: Operation[]): Operation[] => {
+  const isDelete = (op: Operation): boolean => op.opType === OpType.Delete;
+  const deletes = localWinOps
+    .filter(isDelete)
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .values();
+  return localWinOps.map((op) => (isDelete(op) ? deletes.next().value! : op));
+};
 
 /** Collect atomic remote actions whose per-entity winners need compensation. */
 export const collectMultiEntityRemoteOpWinners = (
@@ -40,7 +54,6 @@ export const collectMultiEntityRemoteOpWinners = (
         localWinnerKeys: new Set<string>(),
         resolvedEntityKeys: new Set<string>(),
         localWinOpIds: new Set<string>(),
-        remoteWinCompensationIds: new Set<string>(),
       };
       winners.resolvedEntityKeys.add(
         toEntityKey(resolution.conflict.entityType, resolution.conflict.entityId),

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import { signal } from '@angular/core';
@@ -61,8 +61,9 @@ describe('PluginIndexComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [PluginIndexComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [PluginIndexComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: PluginService, useValue: pluginService },
         { provide: PluginBridgeService, useValue: pluginBridge },
         { provide: PluginCleanupService, useValue: cleanupService },

@@ -175,7 +175,9 @@ test.describe('@supersync Fresh-client example tasks vs incoming import (#7976)'
       });
       const hint = freshClient.page.locator('onboarding-hint');
       // Proves guidance actually started, so its absence below is not vacuous.
-      await expect(hint).toContainText('add your first task');
+      await expect(
+        freshClient.page.getByRole('button', { name: 'Add your first task' }),
+      ).toBeVisible();
 
       await freshClient.sync.setupSuperSync(syncConfig);
       await waitForTask(freshClient.page, realTask);

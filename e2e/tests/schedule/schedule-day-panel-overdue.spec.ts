@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 const TITLE = 'Left over from yesterday';
 // The swipe pager also renders the neighbouring days (inert) once touched.
@@ -88,7 +88,7 @@ const openDesktopPanel = async (
   const taskId = await addOverdueTask(page, workViewPage);
   await page.locator('.e2e-toggle-schedule-day-panel').first().click();
   const dayPanel = page.locator('right-panel schedule-day-panel');
-  await expect(dayPanel.locator('schedule-week')).toBeVisible();
+  await expect(dayPanel.locator(`${CURRENT_PAGE} schedule-week`)).toBeVisible();
   return { dayPanel, taskId };
 };
 
@@ -170,6 +170,7 @@ test.describe('Schedule day panel on a touch phone: overdue tasks', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await page.getByRole('button', { name: 'Panels', exact: true }).tap();
+    await waitForMenuSettled(page);
     await page.locator('.e2e-toggle-schedule-day-panel').tap();
     const dayPanel = page.locator('bottom-panel-container schedule-day-panel');
     await expect(dayPanel.locator(`${CURRENT_PAGE} schedule-week`)).toBeVisible();

@@ -3,7 +3,7 @@ import { formatDate } from '@angular/common';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 
@@ -103,8 +103,9 @@ describe('issue #7383 — NG0701 race on /schedule', () => {
       });
 
       await TestBed.configureTestingModule({
-        imports: [ScheduleComponent, TranslateModule.forRoot()],
+        imports: [ScheduleComponent],
         providers: [
+          provideTranslateService(),
           provideMockStore({
             initialState: { issueProvider: { ids: [], entities: {} } },
             selectors: [{ selector: selectUndoneDeadlineTasksByDay, value: {} }],

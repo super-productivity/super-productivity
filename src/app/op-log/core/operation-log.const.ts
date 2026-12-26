@@ -118,9 +118,9 @@ export const COMPACTION_THRESHOLD = 500;
  * anything ever being pruned — it tracks snapshot staleness, while total count
  * tracks the actual symptom: un-pruned log growth.
  *
- * Note: compaction only prunes *synced* ops past the retention window. A log that
- * has never synced therefore holds nothing prunable, and the trigger skips it
- * outright (hasSyncedOps() gate) instead of paying a pointless full pass every
+ * Note: compaction only prunes *synced* ops past the retention window. A log
+ * without synced ops therefore holds nothing prunable, and the trigger skips it
+ * outright (hasSyncedRows() gate) instead of paying a pointless full pass every
  * boot. The residual case is a client WITH synced history but a large unsynced
  * backlog (offline / sync-stalled): it can stay above the threshold and re-fire
  * every boot. Safe but not free: each re-fire is a full background compaction pass
