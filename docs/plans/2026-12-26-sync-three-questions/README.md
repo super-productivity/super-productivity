@@ -6,7 +6,7 @@
 >
 > **The simpler log, first numbers of its second version, not confirmed yet:** 1 of the 445 known days wrong and none of 300 new ones, with every device on it. Today's sync with both fixes got 38 of 381 wrong. About 13,100 lines could go (18,345 with comments and empty lines), 850 more once released versions are gone, and an estimated 2,000 to 3,500 come in. The old code can only go when every provider uses the new way, so not while it is behind a switch. Going back and doing 500 unsent changes again takes about 6 seconds with 10,000 open tasks, and under 1 second with 20. The session repairs two flaws and repeats everything, then tests accounts with a released version and with file providers.
 >
-> **Field sync:** 10 of the 11 faults are fixed. The last one comes with the habit fix, which is in master now. The fixes needed five more rules, so the list has 28 now. The limit says that it stays at 23, so this part of question 3 is missed. The referee's second review goes ahead all the same, because it shows whether new faults keep turning up. The maintainer decides what the miss means.
+> **Field sync:** 10 of the 11 faults are fixed. The last one comes with the habit fix, which is in master now. The fixes needed four more rules and changed a fifth, so the list has 27 now. The limit says that it stays at 23, so this part of question 3 is missed. The referee's second review goes ahead all the same, because it shows whether new faults keep turning up. The maintainer decides what the miss means.
 
 ## The questions
 
@@ -96,7 +96,7 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 | MCP: read 1,000 tasks, change 20                                   | 70 ms, 70 ms                 |                                             | 40 ms, 60 ms                                |
 | MCP: 50 people at once                                             |                              |                                             |                                             |
 | Lines of sync code in the end                                      | 63,100                       | about 52,000 to 53,500, new code estimated  | about 25,000 (estimate)                     |
-| Special rules                                                      |                              |                                             | 28 (23 before the fixes)                    |
+| Special rules                                                      |                              |                                             | 27 (23 before the fixes)                    |
 | Of 898 fixes, not needed                                           | 0                            | [103](upkeep.md)                            | 320                                         |
 | Faults of its own, found so far                                    |                              |                                             | 26, 25 of them fixed                        |
 | Old app versions                                                   | work                         |                                             | locked out (18% of the devices in November) |
