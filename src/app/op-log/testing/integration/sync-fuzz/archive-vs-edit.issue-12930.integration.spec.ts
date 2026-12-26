@@ -245,6 +245,21 @@ for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
       }, 90_000);
     }
 
+    for (const first of ['archive', 'note'] as const) {
+      // The archive op of ONE task reads as writes of the fields its snapshot has.
+      it(`keeps the first note when the archiving device tracked time, the ${first} syncs first`, async () => {
+        await on(a, () => track('t1', 4));
+        await on(b, () => update('t1', { notes: 'from B' }));
+        await on(a, () => archive('t1'));
+
+        const order = first === 'note' ? [b, a, c] : [a, b, c];
+        await expectOnAll(await settle(order), 't1', {
+          notes: 'from B',
+          timeSpent: 4 * MINUTE,
+        });
+      }, 90_000);
+    }
+
     it('leaves a task that was restored meanwhile active', async () => {
       await on(b, () => update('t1', { notes: 'from B' }));
       await on(a, async () => {

@@ -556,6 +556,10 @@ export const touchesCrossEntityTaskFields = (
  * applying both sides as-is is lossless and convergent. A delta can never be
  * expressed as a merged patch (`isAdditiveTimeOp`), so for such a crossing
  * whole-entity LWW would drop one device's tracked time or edit (#10214).
+ *
+ * Never beside an archive. The snapshot of a one-task archive reads as writes of
+ * the fields it holds, so an edit of a field it lacks (the first note) looks
+ * disjoint, but the archive op sent afterwards drops that edit (#12930).
  */
 export const isCommutingTimeDeltaCrossing = (params: {
   localOps: Operation[];
@@ -563,13 +567,16 @@ export const isCommutingTimeDeltaCrossing = (params: {
   payloadKey: string;
   entityId: string;
 }): boolean =>
-  isTimeDeltaBesideTimelessRow(params) ||
-  isTimeDeltaBesideTimelessOps(params.localOps, params.remoteOps, params) ||
-  isTimeDeltaBesideTimelessOps(params.remoteOps, params.localOps, params) ||
-  ([...params.localOps, ...params.remoteOps].some(
-    (op) => op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+  ![...params.localOps, ...params.remoteOps].some(
+    (op) => op.actionType === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE,
   ) &&
-    isDisjointMergeEligible(params));
+  (isTimeDeltaBesideTimelessRow(params) ||
+    isTimeDeltaBesideTimelessOps(params.localOps, params.remoteOps, params) ||
+    isTimeDeltaBesideTimelessOps(params.remoteOps, params.localOps, params) ||
+    ([...params.localOps, ...params.remoteOps].some(
+      (op) => op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+    ) &&
+      isDisjointMergeEligible(params)));
 
 /**
  * True when every local op is a `syncTimeSpent` delta and every remote op is
