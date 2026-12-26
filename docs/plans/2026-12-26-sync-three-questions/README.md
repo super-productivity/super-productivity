@@ -3,6 +3,8 @@
 > **Status: Running since 2026-12-26.** The three questions are the maintainer's. The lead session set the limits before the sessions started. For the simpler log a [first experiment](simple-log.md) existed, for field sync the trial. Only the maintainer changes them. The lead session keeps this file and the page "Sync decisions" up to date.
 
 > **Where it stands, 2026-12-26 in the evening:** all three questions are open. The simpler log would have saved 103 of the 898 fixes, too few to make field sync unnecessary ([count](upkeep.md)). The lead session first took that as a reason to stop. The maintainer pointed out what was missing: if field sync isn't chosen, the simpler log only has to beat today's sync. So it has [two bars](#when-is-it-a-yes) now.
+>
+> **Field sync:** 10 of the 11 faults are fixed, the last one waits for the habit fix. The fixes needed five more rules, so the list has 28 now. The limit says that it stays at 23, so this part of question 3 is missed. The referee's second review goes ahead all the same, because it shows whether new faults keep turning up. The maintainer decides what the miss means.
 
 ## The questions
 
@@ -92,9 +94,9 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 | MCP: read 1,000 tasks, change 20                                   | 70 ms, 70 ms                 |                      | 40 ms, 60 ms                                |
 | MCP: 50 people at once                                             |                              |                      |                                             |
 | Lines of sync code in the end                                      | 63,100                       |                      | about 25,000 (estimate)                     |
-| Special rules                                                      |                              |                      | 23                                          |
+| Special rules                                                      |                              |                      | 28 (23 before the fixes)                    |
 | Of 898 fixes, not needed                                           | 0                            | [103](upkeep.md)     | 320                                         |
-| Faults of its own, found so far                                    |                              |                      | 25                                          |
+| Faults of its own, found so far                                    |                              |                      | 26, 25 of them fixed                        |
 | Old app versions                                                   | work                         |                      | locked out (18% of the devices in November) |
 | Dropbox, WebDAV, OneDrive, folders                                 | work                         |                      | missing                                     |
 
