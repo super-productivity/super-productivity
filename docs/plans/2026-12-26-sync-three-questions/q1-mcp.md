@@ -36,6 +36,8 @@ Other shapes:
 | **Right** ✓       | Same result as a second device, also with v20.4.0 and v19.1.0 on the phone                                                                                                      |
 | **Simple** (✓)    | 1,830 lines and 1,660 of tests in the trial, without sign-in and settings. An app release forces no server release                                                              |
 
+**Full access** has gaps. The tools can't reorder lists or move a subtask to another parent, change more of a project or tag than its title, or change an archived task without restoring it. Reminders, sections, habits, boards, attachments and settings are missing, too.
+
 **Fast**, in ms, with the server and Postgres on the same machine:
 
 | 95% within                          | 1,000 + 5,000 | 10,000 + 20,000 |
@@ -53,7 +55,7 @@ These are 11 calls of each kind, so 95% is the slowest one. **The very first cal
 
 **Right.**
 
-- **Same as a second device:** the phone was offline while 100 tasks were changed, finished, archived or added; both changed the same task; archiving or deleting what the phone tracks or changes; projects, tags, notes, Today; the day's repeating tasks. A newly signed-in device always agreed with the assistant.
+- **Same as a second device:** the phone was offline while 100 tasks were changed, finished, archived or added; both changed the same task; archiving or deleting what the phone tracks or changes; projects, tags, notes, Today; the day's repeating tasks. A newly signed-in device agreed with the assistant in everything except when an archived task was done, see [the table](#the-24-scenarios).
 - **On the way:** lost answers, the process killed in the middle, somebody faster, two assistants at once, a changed password, a restored server. Nothing was lost or doubled. There the other device was a second copy of the trial, not a browser.
 - **Released versions** ended with exactly the same data after 14 kinds of changes, also after being offline.
 - **The check notices a fault:** a planted one turned the test red.
@@ -82,6 +84,52 @@ The same with an ordinary second device. This is what the other two questions ar
 - **A finished repeating task is open again** if another device added the same day's task later and tracked time on it. The most serious one.
 - **Time is lost** (3 seconds here) if a task is archived elsewhere while it is being tracked.
 - **A deleted task comes back** if another device changed it afterwards. That is today's rule.
+
+## The 24 scenarios
+
+In **13 of 24** the devices differed in something at the end, and the test is red for them. In 12 of these it also happened with the assistant, in all 13 with an ordinary device. Nothing differed only with the assistant. Without the time of finishing, 6 are left: four orders of a list and two planner lists.
+
+"With one person" compares with an account in which one person did the same on one device, by titles and without times. It was the same in 14 of 24, and the other 10 differed in the same way with the assistant and with the ordinary device.
+
+| Scenario                                            | Differ, assistant | Differ, ordinary device | In what                                            | Other than with one person                                   |
+| --------------------------------------------------- | ----------------- | ----------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
+| Everything, one after the other                     | no                | yes                     | done on, under 5 s                                 | no                                                           |
+| 100 tasks changed, the phone changed others         | yes               | yes                     | done on, under 5 s                                 | no                                                           |
+| 100 tasks done, the phone changed ten               | yes               | yes                     | planner (ordinary device: also done on, under 5 s) | no                                                           |
+| 100 tasks archived, the phone changed some          | yes               | yes                     | done on                                            | no ¹                                                         |
+| Same field                                          | no                | no                      |                                                    | no                                                           |
+| Same field, the phone first                         | no                | no                      |                                                    | no                                                           |
+| Other fields of the same task                       | no                | no                      |                                                    | no                                                           |
+| Archives what the phone tracks                      | yes               | yes                     | done on                                            | no ¹                                                         |
+| Deletes what the phone changes                      | yes               | yes                     | order in the project                               | the task is back ¹                                           |
+| Changes what the phone deletes                      | no                | no                      |                                                    | no                                                           |
+| Moves, the phone tags and plans                     | yes               | yes                     | planner                                            | no                                                           |
+| Subtasks of the same parent                         | yes               | yes                     | order of the subtasks (and done on, under 5 s)     | order                                                        |
+| Time on both sides                                  | no                | no                      |                                                    | no                                                           |
+| Deletes a project, the phone adds to it             | no                | no                      |                                                    | the task is in the inbox, alone it keeps the deleted project |
+| Deletes a tag, the phone uses it                    | no                | no                      |                                                    | the tag is gone from the task, alone it stays                |
+| The same note                                       | no                | no                      |                                                    | no                                                           |
+| Plans for today, the phone too                      | yes               | yes                     | order of Today (and done on, under 5 s)            | order                                                        |
+| Restores, the phone archives another                | yes               | yes                     | done on                                            | no                                                           |
+| Deletes 20, the phone changed one                   | no                | no                      |                                                    | two tasks are back ¹                                         |
+| Archives 20, the phone deleted and archived some    | yes               | yes                     | done on                                            | what the phone deleted and archived ¹                        |
+| New day: both add the repeating task                | no                | no                      |                                                    | it is open again                                             |
+| New day: done and archived, the phone adds it later | no                | no                      |                                                    | no                                                           |
+| Adds 100, the phone adds ten                        | yes               | yes                     | order in the project                               | order                                                        |
+| Archives what the phone is tracking right now       | yes               | yes                     | done on                                            | 3 seconds are missing                                        |
+
+¹ One person alone can't do all of it, because the task is gone already. So this column says little there.
+
+"Done on" is when a task counts as finished. If it was archived without being finished, each device enters the time at which it got the news, here 10 to 17 seconds apart. In the control the second device archived it itself, so only two of three devices disagree there.
+
+## If the log were the simpler one
+
+By reading [`simple-log.md`](simple-log.md) and `simple-log.ts` on `claude/sync-q2-simple-log`, nothing built. **The trial would hardly change,** because it already works that way: it keeps no old unsent changes and does a call again on top of what is new. Sync API, encryption, saved state, tools and app services stay.
+
+- **Falls away:** its own way of finishing a half-sent call (`_finish`, `redo` and the code around them), about 70 of 1,830 lines. The shared code for doing changes again would take over.
+- **New:** it would have to replay the log exactly as the apps do: one change at a time and at the change's own time, and without changes that didn't know an import. That also closes the open gap with imports. It could cost speed, since the trial now applies everything new in one go. Not measured.
+- **Faults gone, if every device uses it:** different orders, planner lists and "done on", since all replay the same log. The finished repeating task stays finished, as adding an entry that exists changes nothing. **Probably gone:** the lost seconds, since time for an archived task goes to the archive. That scenario has time that isn't an operation yet, so it has to be played.
+- **Stays:** a deleted task comes back for a newer change. That is a rule there, too. Beside a device with a released version, that device can still show today's faults.
 
 ## Security
 
