@@ -1,4 +1,5 @@
 import {
+  computed,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -8,6 +9,7 @@ import {
   Input,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { WorkContextType } from '../../features/work-context/work-context.model';
@@ -36,7 +38,12 @@ import {
 } from '../../features/project/dialog-complete-resolve-tasks/dialog-complete-resolve-tasks.component';
 import { SectionService } from '../../features/section/section.service';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
-import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
+import {
+  MatMenu,
+  MatMenuContent,
+  MatMenuItem,
+  MatMenuTrigger,
+} from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
@@ -56,6 +63,8 @@ import { PlainspaceShareService } from '../../features/issue/providers/plainspac
 import { selectIsProjectSharedOnPlainspace } from '../../features/issue/store/issue-provider.selectors';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
+import { BoardsService } from '../../features/boards/boards.service';
+import { GlobalConfigService } from '../../features/config/global-config.service';
 
 @Component({
   selector: 'work-context-menu',
@@ -67,6 +76,7 @@ import { WorkContextAppearanceService } from '../../features/work-context/work-c
     MatMenu,
     MatMenuContent,
     MatMenuItem,
+    MatMenuTrigger,
     MatDivider,
     TranslatePipe,
     MatIcon,
@@ -92,6 +102,31 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
   private _dateService = inject(DateService);
   private _plainspaceShareService = inject(PlainspaceShareService);
   private _appearanceService = inject(WorkContextAppearanceService);
+  private _boardsService = inject(BoardsService);
+  private _globalConfigService = inject(GlobalConfigService);
+  private readonly _projectIdForBoardLinks = signal<string | null>(null);
+
+  readonly boardOptions = computed(() => {
+    const projectId = this._projectIdForBoardLinks();
+    return this._boardsService
+      .boards()
+      .filter(
+        (board) =>
+          board.cols > 1 ||
+          (!!projectId && (board.linkedProjectIds ?? []).includes(projectId)),
+      );
+  });
+  readonly linkedBoards = computed(() => {
+    const projectId = this._projectIdForBoardLinks();
+    return projectId
+      ? this.boardOptions().filter((board) =>
+          (board.linkedProjectIds ?? []).includes(projectId),
+        )
+      : [];
+  });
+  readonly isBoardsEnabled = computed(
+    () => this._globalConfigService.appFeatures().isBoardsEnabled,
+  );
 
   /** For a trigger: `[matMenuTriggerFor]="workContextMenu.menu()"`. */
   readonly menu = viewChild.required(MatMenu);
@@ -126,6 +161,9 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
   // state has to follow the inputs. The streams are cold: nothing subscribes
   // until the menu opens.
   ngOnChanges(): void {
+    this._projectIdForBoardLinks.set(
+      this.isForProject && this.contextId !== INBOX_PROJECT.id ? this.contextId : null,
+    );
     if (this.isForProject) {
       this.isArchived$ = this._projectService
         .getByIdLive$(this.contextId)
@@ -143,6 +181,28 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
       this.isSharedOnPlainspace$ = of(false);
       this.inviteUrl$ = of(null);
     }
+  }
+
+  isBoardLinked(boardId: string): boolean {
+    return this.linkedBoards().some((board) => board.id === boardId);
+  }
+
+  toggleBoardLink(boardId: string): void {
+    if (
+      !this.isForProject ||
+      this.contextId === INBOX_PROJECT.id ||
+      !this.isBoardsEnabled()
+    ) {
+      return;
+    }
+    this._boardsService.toggleProjectLink(boardId, this.contextId);
+  }
+
+  openLinkedBoard(boardId: string): void {
+    if (!this.isBoardLinked(boardId) || !this.isBoardsEnabled()) {
+      return;
+    }
+    void this._router.navigate(['/boards', boardId]);
   }
 
   async ngOnInit(): Promise<void> {

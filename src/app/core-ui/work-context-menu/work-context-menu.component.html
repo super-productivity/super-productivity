@@ -28,6 +28,44 @@
       </button>
     }
 
+    @if (isForProject && contextId !== INBOX_PROJECT.id && isBoardsEnabled()) {
+      @for (board of linkedBoards(); track board.id) {
+        <button
+          (click)="openLinkedBoard(board.id)"
+          mat-menu-item
+        >
+          <mat-icon>{{ board.cols > 1 ? 'view_kanban' : 'view_list' }}</mat-icon>
+          <span class="text">{{ board.title | translate }}</span>
+        </button>
+      }
+      @if (boardOptions().length) {
+        <button
+          [matMenuTriggerFor]="linkBoardMenu"
+          mat-menu-item
+        >
+          <mat-icon>link</mat-icon>
+          <span class="text">{{ T.MH.LINK_BOARD | translate }}</span>
+          <mat-icon>arrow_right</mat-icon>
+        </button>
+        <mat-menu #linkBoardMenu="matMenu">
+          @for (board of boardOptions(); track board.id) {
+            <button
+              (click)="toggleBoardLink(board.id)"
+              [attr.aria-checked]="isBoardLinked(board.id)"
+              role="menuitemcheckbox"
+              mat-menu-item
+            >
+              <mat-icon>{{ isBoardLinked(board.id) ? 'check' : 'add' }}</mat-icon>
+              <span class="text">{{ board.title | translate }}</span>
+            </button>
+          }
+        </mat-menu>
+      }
+      @if (linkedBoards().length || boardOptions().length) {
+        <mat-divider></mat-divider>
+      }
+    }
+
     @if (isForProject ? contextId !== INBOX_PROJECT.id : contextId !== TODAY_TAG_ID) {
       <button
         (click)="rename()"

@@ -122,6 +122,7 @@ export class BoardsService {
         board: {
           ...board,
           id,
+          linkedProjectIds: [],
           panels: board.panels.map((panel) => ({
             ...panel,
             id: nanoid(),
@@ -197,6 +198,26 @@ export class BoardsService {
     if (Object.keys(updates).length) {
       this._store.dispatch(BoardsActions.updateBoard({ id: board.id, updates }));
     }
+  }
+
+  /** Toggles a project's quick link on one view with one persistent board update. */
+  toggleProjectLink(boardId: string, projectId: string): void {
+    const board = this.boards().find((item) => item.id === boardId);
+    if (!board) {
+      return;
+    }
+
+    const linkedProjectIds = board.linkedProjectIds ?? [];
+    const nextLinkedProjectIds = linkedProjectIds.includes(projectId)
+      ? linkedProjectIds.filter((id) => id !== projectId)
+      : [...linkedProjectIds, projectId];
+
+    this._store.dispatch(
+      BoardsActions.updateBoard({
+        id: boardId,
+        updates: { linkedProjectIds: nextLinkedProjectIds },
+      }),
+    );
   }
 
   /** The view page leaves a deleted view by itself (it watches the board list). */
