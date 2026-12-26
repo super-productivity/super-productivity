@@ -1,0 +1,39 @@
+# Field sync: the five tests
+
+> **Status: Agreed.** The maintainer agreed to these tests on 2026-12-26, before any of their results were in. They decide whether field sync replaces today's sync. Changing one after its first result needs the maintainer.
+>
+> **Evidence so far:** [evaluation](2026-12-26-field-sync-evaluation/README.md), [trial plan](2026-12-26-field-sync-trial.md), [review of the trial](2026-12-26-field-sync-trial-review.md), [trial results](https://github.com/super-productivity/super-productivity/blob/claude/field-sync-trial/docs/plans/2026-12-26-field-sync-trial-results.md).
+
+A yes needs all five. They run from the cheapest to the most expensive, and each of the first four can end the project before anyone spends a month on it.
+
+| Test                                | Passed when                                                                                                                                                                     | Who                                            | State on 2026-12-26                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1. The faults dry up                | A second independent review, after the 11 faults of the first one are fixed, finds no everyday case that loses data. The list of rules stops growing: it has 23 now, up from 16 | Sessions                                       | Fixes for the 11 faults are being tested                                                            |
+| 2. Old versions can be stopped      | The maintainer can name a day from which old app versions no longer sync                                                                                                        | Maintainer, with `versions.sql`                | 18.3% of the devices were older than v19.2.0 on 11 November. The next reading was due on 6 December |
+| 3. Dropbox and WebDAV can move      | Two devices write at the same moment and nothing is lost, tested with real providers                                                                                            | A session, later with the maintainer's Dropbox | Only simulated                                                                                      |
+| 4. The maintainer's data on a phone | Their own backup goes in and comes out the same, and the app starts as fast as today                                                                                            | Maintainer, a session prepares it              | Never ran on a phone                                                                                |
+| 5. A month of real use              | 30 days on at least two devices, sometimes offline. The diary of the trial app shows nothing unexplained                                                                        | Maintainer                                     | Waits for 1 to 4                                                                                    |
+
+## When to stop
+
+- An everyday case loses data and no simple rule helps.
+- The phone is clearly slower than today.
+- Dropbox and WebDAV can't move. Today's sync would have to stay for them, and most of the gain would be gone.
+
+What counts as an everyday case was not discussed. The strict reading applies until the maintainer says otherwise: two or three devices in normal use, including days offline, an app or tab that closes in the middle of a sync, and a clock that is off. Tampering and developer tools do not count.
+
+## Before anyone else switches
+
+A yes is a decision to go on, not to switch. These have to be written down first:
+
+- the end date for old versions
+- how long both run side by side
+- who deletes today's engine, and when
+- how long an account can go back
+
+The first real account that moves is the step without a way back, so it comes last.
+
+## Decided on the same day
+
+- **The fix for archived tasks** ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)) goes ahead as a draft. If the full suites find a fault in it, it is dropped.
+- **Today's sync** only gets fixes for faults that someone noticed or that a newer version broke ([#12945](https://github.com/super-productivity/super-productivity/pull/12945)). The trial of field sync is exempt, because finding its faults is the point of test 1.

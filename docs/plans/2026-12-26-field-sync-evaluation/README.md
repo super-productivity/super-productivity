@@ -3,7 +3,8 @@
 > **Status, 26 December 2026:** written before the trial was built, kept as evidence. "You" is the maintainer. What has changed since:
 >
 > - **The trial of step 3 exists:** [plan](../2026-12-26-field-sync-trial.md), [results](https://github.com/super-productivity/super-productivity/blob/claude/field-sync-trial/docs/plans/2026-12-26-field-sync-trial-results.md), [review](../2026-12-26-field-sync-trial-review.md). It covers SuperSync only.
-> - **The fixes of step 2:** the one for habit counts is accepted ([#12927](https://github.com/super-productivity/super-productivity/pull/12927)), the one for repeating tasks is dropped (#12928, closed), the one for archived tasks is written and waits for a decision ([#12930](https://github.com/super-productivity/super-productivity/issues/12930)). With habits and archive, 20 of the 48 damaged days are left, now measured.
+> - **What decides now:** [five tests](../2026-12-26-field-sync-tests.md), agreed on 26 December.
+> - **The fixes of step 2:** the one for habit counts is accepted ([#12927](https://github.com/super-productivity/super-productivity/pull/12927)), the one for repeating tasks is dropped (#12928, closed), the one for archived tasks is a draft ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)). With habits and archive, 20 of the 48 damaged days are left, now measured.
 > - **The four safeguards** listed under "Review of the five stages" are in the trial. The one for a changed password still has a fault (finding 6 of the review).
 > - **The server readings of step 1** are ready to run: `versions.sql` and `regular-days.sql` in `src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/`.
 >

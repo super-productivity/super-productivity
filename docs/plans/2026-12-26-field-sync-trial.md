@@ -6,6 +6,8 @@
 > **Owner:** @johannesjo. **Tracking:** sync tracker
 > [#10393](https://github.com/super-productivity/super-productivity/issues/10393).
 >
+> **What decides:** [five tests](2026-12-26-field-sync-tests.md), agreed on 2026-12-26.
+>
 > **Last verified against the code:** 2026-12-26 (master `6104ba7`).
 >
 > **Completion or removal condition:** delete this note once the trial has been
