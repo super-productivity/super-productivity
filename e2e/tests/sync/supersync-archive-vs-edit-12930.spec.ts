@@ -128,6 +128,57 @@ const defineTests = (getBystanderUrl: () => string | undefined): void => {
 test.describe('@supersync change to a concurrently archived task (#12930)', () => {
   defineTests(() => undefined);
 
+  // The archive of ONE task reads as writes of the fields its snapshot has, so a
+  // first note looked compatible with it beside the archiving device's own time.
+  test('a first note is kept when the archiving device has unsent tracked time', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(300000);
+    const config = getSuperSyncConfig(await createTestUser(testRunId));
+    const clients: SimulatedE2EClient[] = [];
+    const join = async (name: string): Promise<SimulatedE2EClient> => {
+      const client = await createSimulatedClient(browser, baseURL!, name, testRunId);
+      clients.push(client);
+      await client.sync.setupSuperSync(config);
+      await client.sync.syncAndWait();
+      return client;
+    };
+    try {
+      const title = `FirstNote-${testRunId}`;
+      const a = await join('A');
+      await a.workView.addTask(title);
+      await a.sync.syncAndWait();
+      const b = await join('B');
+      const taskOnB = getTaskElement(b, title).first();
+      const id = (await taskOnB.getAttribute('data-task-id'))!;
+      for (const client of clients) await blockBackgroundSync(client);
+
+      await startTimeTracking(a, title);
+      await a.page.waitForTimeout(3000); // real tracked time
+      await stopTimeTracking(a, title);
+      await new TaskPage(b.page).openTaskDetail(taskOnB);
+      const panel = b.page.locator('task-detail-panel').first();
+      await fillMarkdownEditor(await openNotesEditor(panel), NOTE);
+      await b.page.keyboard.press('Escape');
+
+      await b.sync.syncAndWait();
+      await archiveTask(a, title);
+      for (const client of [a, b, a, b]) await client.sync.syncAndWait();
+      await join('Late');
+
+      for (const client of clients) {
+        await expectArchivedNotLive(client, [id], client.clientName);
+        const archived = await readArchived(client.page, id);
+        expect(archived?.notes ?? '', client.clientName).toContain(NOTE);
+        expect(archived?.timeSpent, client.clientName).toBeGreaterThan(0);
+      }
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  });
+
   // Each remote op of the copies conflicts, so the archive must still apply
   // after the creation of both, or the second copy comes back on B.
   test('repeat copies both devices created stay archived when one archives them together', async ({
