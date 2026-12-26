@@ -2,9 +2,17 @@
 
 > **Status: Running since 2026-12-26.** The three questions are the maintainer's. The lead session set the limits before the sessions started. For the simpler log a [first experiment](simple-log.md) existed, for field sync the trial. Only the maintainer changes them. The lead session keeps this file and the page "Sync decisions" up to date.
 
-> **Where it stands, 2026-12-26 in the evening:** all three questions are open. The simpler log would have saved 103 of the 898 fixes, too few to make field sync unnecessary ([count](upkeep.md)). The lead session first took that as a reason to stop. The maintainer pointed out what was missing: if field sync isn't chosen, the simpler log only has to beat today's sync. So it has [two bars](#when-is-it-a-yes) now.
+> **Where it stands, 2026-12-26 late in the evening:** question 1 has its answer, except for the size. The other two are open.
 >
-> **The simpler log, first numbers of its second version, not confirmed yet:** 1 of the 445 known days wrong and none of 300 new ones, with every device on it. Today's sync with both fixes got 38 of 381 wrong. About 13,100 lines could go (18,345 with comments and empty lines), 850 more once released versions are gone, and an estimated 2,000 to 3,500 come in. The old code can only go when every provider uses the new way, so not while it is behind a switch. Going back and doing 500 unsent changes again takes about 6 seconds with 10,000 open tasks, and under 1 second with 20. The session repairs two flaws and repeats everything, then tests accounts with a released version and with file providers.
+> **Question 1, the MCP on today's log: yes on four of the five limits** ([report](https://github.com/super-productivity/super-productivity/blob/claude/sync-q1-mcp/docs/plans/2026-12-26-sync-three-questions/q1-mcp.md)). A real trial takes part in sync as one more device and runs the app's own services in Node, with no app open. In 24 scenarios in real browsers, the result was the same as with an ordinary second device in its place. With 50 people at once, 95% of the calls took at most 0.25 seconds, with 0.3 cores and 330 MB. The lead session checked the code and the raw output. The referee still plays its own days against it.
+>
+> - **Open, the size:** the trial has 3,500 lines with tests. A finished product with sign-in, settings and texts would have 6,000 to 7,500 (estimate). The limit doesn't say what the 5,000 cover. For the whole product, it is missed. Any sync would need these extra lines, so they don't decide between the three ways. Whether an MCP is worth them is up to the maintainer.
+> - **New, the password:** the server has to keep the person's encryption password, locked with the assistant's token. A stolen disk opens nothing, but whoever controls the running server could read it. The maintainer has agreed to plain text for a moment, not yet to this. Without it, only a copy that the app uploads is left, for reading.
+> - **It inherits today's clashes,** see below.
+>
+> **The simpler log** would have saved 103 of the 898 fixes, too few to make field sync unnecessary ([count](upkeep.md)). The lead session first took that as a reason to stop. The maintainer pointed out what was missing: if field sync isn't chosen, the simpler log only has to beat today's sync. So it has [two bars](#when-is-it-a-yes) now.
+>
+> Its second version, first numbers, not confirmed yet: 1 of the 445 known days wrong and none of 300 new ones, with every device on it. Today's sync with both fixes got 38 of 381 wrong. About 13,100 lines could go (18,345 with comments and empty lines), 850 more once released versions are gone, and an estimated 2,000 to 3,500 come in. The old code can only go when every provider uses the new way, so not while it is behind a switch. Going back and doing 500 unsent changes again takes about 6 seconds with 10,000 open tasks, and under 1 second with 20. An attack by a second agent then found four ways in which it loses changes without a word and today's sync doesn't. The session has repaired most of them and is repeating everything, also with a released version in the account and with file providers.
 >
 > **Today's sync, as the referee played it** ([report](https://github.com/super-productivity/super-productivity/blob/claude/sync-referee/docs/plans/2026-12-26-sync-three-questions/referee.md)): 20 of 46 new days wrong, and 5 of 15 with an assistant. Nearly all of these days are built so that two devices change the same thing, so this is no rate for real life. The 10 ordinary days were all right. Faults of the network and the clock hardly hurt it any more. An MCP on today's sync would inherit these clashes, although it doesn't cause them.
 >
@@ -80,7 +88,7 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 ## In which order
 
 1. **Round 1, all at once:** P1, P2 with gate 1, P3, P5. P4 prepares and plays its days on A, then on C once P3 is done.
-2. **Checkpoint 1:** Did the simpler log pass gate 1? Can the log carry the MCP? If B failed, P2 ends here.
+2. **Checkpoint 1:** Did the simpler log pass gate 1? Can the log carry the MCP? If B failed, P2 ends here. _Half done: the log can carry the MCP._
 3. **Round 2:** P2 builds B into the running app, behind a switch. P4 plays the same days on it. P1's MCP takes part in the days with an assistant.
 4. **Checkpoint 2:** The table below is full, the critic has had a go, and the maintainer decides.
 
@@ -96,8 +104,8 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 | Wrong, the referee's new days                                      | [20 of 46](https://github.com/super-productivity/super-productivity/blob/claude/sync-referee/docs/plans/2026-12-26-sync-three-questions/referee.md) |                                             |                                             |
 | Wrong, days with an assistant                                      | 5 of 15                                                                                                                                             |                                             |                                             |
 | Of these 61, the devices stay different for good                   | 14                                                                                                                                                  |                                             |                                             |
-| MCP: read 1,000 tasks, change 20                                   | 70 ms, 70 ms                                                                                                                                        |                                             | 40 ms, 60 ms                                |
-| MCP: 50 people at once                                             |                                                                                                                                                     |                                             |                                             |
+| MCP: read 1,000 tasks, change 20, bare                             | 70 ms, 70 ms (the real trial, with sending: 38 ms, 210 ms)                                                                                          |                                             | 40 ms, 60 ms                                |
+| MCP: 50 people at once                                             | 95% of the calls within 0.25 s, 0.3 cores, 330 MB                                                                                                   |                                             | not built                                   |
 | Lines of sync code in the end                                      | 63,100                                                                                                                                              | about 52,000 to 53,500, new code estimated  | about 25,000 (estimate)                     |
 | Special rules                                                      |                                                                                                                                                     |                                             | 28 (23 before the fixes)                    |
 | Of 898 fixes, not needed                                           | 0                                                                                                                                                   | [103](upkeep.md)                            | 320                                         |
@@ -124,6 +132,9 @@ Faults of today's sync that a session came across. They are written down here, n
 - **Dropbox:** if the answer to an upload gets lost after somebody reordered their habits, sync can stop for good on another device ("Reducer checkpoint requires pending remote operation"). Found by the session on the habit fix, happens without the fix too.
 - **Habits:** if one device renames a habit while another one counts it, the devices can keep different titles or icons. The maintainer accepted this with the habit fix.
 - **SuperSync:** if an account goes back to an older copy on the server, the devices stay different. Found by the field sync trial on all 13 days that tried it.
+- **Repeating tasks:** a finished one is open again if another device adds the same day's task later and tracks time on it. Found by the MCP trial, with an ordinary second device too, like the next two.
+- **Time:** if a task is archived elsewhere while it is being tracked, the last seconds are lost (3 in the test).
+- **Lists:** after two devices changed the same project, subtasks or plan, the order and the planner's list for tomorrow can stay different.
 
 ## What waits
 
