@@ -4,13 +4,15 @@
 
 ## Answer
 
-**Yes, if the size limit counts the server itself and not everything around it.** Full access, speed, size on the server and correctness are met on this machine, and no released app has to change. The trial has 3,500 lines with tests. A finished product with settings, permissions and texts would probably pass 5,000 (estimate).
+**Technically yes, but not with this design on a server that we run.** It needs the encryption password in the running process, and the maintainer's condition is that we must never be able to read it. On a person's own computer or own server it is fine, as they run it themselves.
+
+The log itself is not the obstacle. Full access, speed, size on the server and correctness are met on this machine, and no released app has to change. The trial has 3,500 lines with tests. A finished product with settings, permissions and texts would probably pass 5,000 (estimate), and it is open whether the limit counts all of that.
 
 In 24 scenarios with real browsers, the result was the same as with an ordinary second device in the assistant's place.
 
 So the MCP alone is no reason to replace or simplify the log. Three things to know:
 
-1. **The server holds the person's encryption password,** locked with the assistant's token. It sees plain text during a call. The maintainer agreed to this on Dec 26, if the person opts in (passed on by the lead session).
+1. **The server holds the person's encryption password,** locked with the assistant's token. It sees plain text during a call. The lock doesn't keep us out: whoever runs the server can read the password from the running process. So on our server this design is out, with each of the three syncs.
 2. **Today's faults of sync stay.** The assistant is one more device that writes, so more people would run into them.
 3. **Nobody has tried it on the real server** or with Claude or ChatGPT.
 
@@ -135,7 +137,7 @@ By reading [`simple-log.md`](simple-log.md) and `simple-log.ts` on `claude/sync-
 
 - **Kept on the server:** encryption password, sync token, the keys and the last state. All of it locked (AES-256-GCM) with a key made from the assistant's token. Only the token's hash is stored.
 - **A stolen database or disk** opens nothing without that token. **A stolen token** opens the whole account until the person disconnects.
-- **Somebody who controls the running server** can read what passes through, and the password. That is new.
+- **Somebody who controls the running server** can read what passes through, and the password. On our server that is us, and it must not be possible.
 - **In memory** only during a call, plus the password while the process runs.
 - **The person has to agree** that the server can read their data during a call, that the assistant's provider sees what it asks for, and that the synced data includes logins of Jira or CalDAV. The tools never return those.
 - **Changing the password** ends every connection.
@@ -162,13 +164,13 @@ Real sync server and Postgres, real encryption with Argon2id. The trial had 2 of
 - **Not built:** OAuth and settings in the app. The server's connector for adding tasks has OAuth already. With it, permissions, undo and texts, I estimate 2,500 to 4,000 lines on top. **Together that is 6,000 to 7,500 lines.** The maintainer has to say what the 5,000 covers.
 - **Better on our own server:** let it refuse an upload if anything newer exists. Then a call is in the log completely or not at all, and a third of `account.ts` can go.
 
-**What would change the answer:** if most people have far more than 100 changes a day, or accounts with dozens of devices, the first call gets slow. If the 5,000 lines cover the whole product, the answer is no as the limit stands.
+**What would change the answer:** a shape that never needs the password would bring our own server back. Another session tries two. If most people have far more than 100 changes a day, or accounts with dozens of devices, the first call gets slow. If the 5,000 lines cover the whole product, the answer is no as the limit stands.
 
 ## Rows for the plan's table
 
-|                                  | A: keep                                           |
-| -------------------------------- | ------------------------------------------------- |
-| Wrong, days with an assistant    | for the referee. Here: 0 of 24 because of the MCP |
-| MCP: read 1,000 tasks, change 20 | 38 ms, 210 ms (with sending)                      |
-| MCP: 50 people at once           | 95% within 0.25 s, 0.3 cores, 330 MB              |
-| Old app versions                 | work with the MCP (v20.4.0, v19.1.0)              |
+|                                                                     | A: keep                                           |
+| ------------------------------------------------------------------- | ------------------------------------------------- |
+| Wrong, days with an assistant                                       | for the referee. Here: 0 of 24 because of the MCP |
+| MCP: read 1,000 tasks, change 20                                    | 38 ms, 210 ms (with sending)                      |
+| MCP: 50 people at once (not allowed on our server with this design) | 95% within 0.25 s, 0.3 cores, 330 MB              |
+| Old app versions                                                    | work with the MCP (v20.4.0, v19.1.0)              |
