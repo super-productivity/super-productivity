@@ -282,6 +282,9 @@ export class Device {
       dayStart: this.options.dayStart ?? 0,
       ...(carried ? { carried } : {}),
     });
+    // A planted fault, to see that the comparison notices it. Also after a restart.
+    const { defect } = this.options;
+    if (defect) await this.page.evaluate((d) => (fieldSync.defect.is = d), defect);
   }
 
   async restart(afterMs = 0) {

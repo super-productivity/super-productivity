@@ -1,6 +1,7 @@
 # Field sync: build a trial
 
-> **Status: In progress,** as a trial on a branch. It is not a decision to
+> **Status: Measured,** as a trial on a branch
+> ([results](2026-12-26-field-sync-trial-results.md)). It is not a decision to
 > replace today's sync.
 >
 > **Owner:** @johannesjo. **Tracking:** sync tracker
@@ -48,6 +49,10 @@ the [protocol change options](../sync-and-op-log/protocol-change-options.md), an
 They stay as they are until the trial has an answer.
 
 ## What is there already
+
+This was the state before the trial. The kernel, the field rules and the three steps
+in `cells-bridge.ts` have moved to `src/app/field-sync/core/`, where the app and the
+tests share them.
 
 All of it is test code in `src/app/op-log/testing/integration/sync-fuzz/`. It
 runs the app's real reducers.

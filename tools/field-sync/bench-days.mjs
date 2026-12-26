@@ -78,10 +78,9 @@ const play = async (script, engine) => {
       clockError: errorOf(name),
       dayStart,
       isIdeal,
+      defect: engine === 'field' ? defect : '',
     });
     devices.set(name, device);
-    if (defect && engine === 'field')
-      await device.page.evaluate((d) => (fieldSync.defect = d), defect);
     return device;
   };
   const setTime = (device, t) =>

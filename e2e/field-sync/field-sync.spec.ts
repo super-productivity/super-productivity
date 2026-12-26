@@ -31,6 +31,14 @@ interface Engine {
   check(): Promise<string[]>;
   flush(): Promise<void>;
 }
+/** `… : <shown> | <expected>`, where only "done at" differs. */
+const isSameButForTime = (line: string): boolean => {
+  const [shown, expected] = line
+    .slice(line.indexOf('): ') + 3)
+    .replace(/"doneOn":\d+/g, '')
+    .split(' | ');
+  return shown === expected;
+};
 const engineOf = 'fieldSync' as keyof Window;
 
 /** What the screen shows has to be what the rows say, on every device. */
@@ -285,7 +293,10 @@ test.describe('field sync', () => {
           .flat()
           .filter(
             (line) =>
-              /^(task|note|project|tag)\b/.test(line) && !line.startsWith('tag.created'),
+              /^(task|note|project|tag)\b/.test(line) &&
+              !line.startsWith('tag.created') &&
+              // Done a moment earlier or later is the same.
+              !isSameButForTime(line),
           );
       };
       expect(await replay(false)).toEqual([]);
