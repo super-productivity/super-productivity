@@ -1,0 +1,117 @@
+file,lines,delete_now,delete_later,stays,why
+src/app/op-log/sync/superseded-operation-resolver.service.ts,1188,1188,0,0,rewrites refused ops; replaced by start over
+src/app/op-log/sync/conflict-resolution.service.ts,1159,1159,0,0,detects or resolves conflicts; only conflict code imports it
+src/app/op-log/sync/conflict-disjoint-merge.util.ts,890,890,0,0,helper of conflict resolution only
+src/app/op-log/persistence/operation-log-store.service.ts,2990,838,0,2152,"row states, batches go; queue, open, import ring, old data stay"
+src/app/op-log/sync/operation-log-sync.service.ts,1870,833,0,1037,"piggyback, refusals, crash repair go; first-sync and import dialogs stay"
+src/app/op-log/sync/conflict-recreation-ops.service.ts,786,786,0,0,detects or resolves conflicts; only conflict code imports it
+src/app/op-log/sync/section-conflict-commutativity.util.ts,752,752,0,0,helper of conflict resolution only
+src/app/op-log/sync/conflict-field-patch.util.ts,730,730,0,0,helper of conflict resolution only
+src/app/op-log/sync/conflict-local-win-ops.service.ts,653,653,0,0,detects or resolves conflicts; only conflict code imports it
+packages/sync-core/src/conflict-resolution.ts,733,624,0,109,planner goes; deepEqual stays for server-migration
+src/app/op-log/sync/reorder-conflict.util.ts,620,620,0,0,helper of conflict resolution only
+src/app/op-log/sync/conflict-resolution-planner.service.ts,616,616,0,0,detects or resolves conflicts; only conflict code imports it
+src/app/op-log/sync/fold-sync-time-spent.util.ts,530,530,0,0,keeps time deltas through conflict resolution; deltas are redone instead
+src/app/op-log/sync/rejected-ops-handler.service.ts,721,526,0,195,"conflicts and stale repairs go; quota, duplicate, permanent refusals stay"
+src/app/op-log/sync/time-preserving-task-snapshot.util.ts,483,483,0,0,keeps time deltas through conflict resolution; deltas are redone instead
+src/app/op-log/sync/remote-ops-processing.service.ts,1071,412,0,659,"conflicts, row protocol go; migration, blocks, validation stay"
+src/app/op-log/sync/conflict-bulk-preservation.service.ts,412,412,0,0,detects or resolves conflicts; only conflict code imports it
+src/app/op-log/sync/conflict-detection.service.ts,406,406,0,0,detects or resolves conflicts; only conflict code imports it
+src/app/op-log/sync/conflict-resolution.util.ts,397,397,0,0,helper of conflict resolution only
+packages/sync-core/src/remote-apply.ts,373,373,0,0,pending/applied row protocol; replaced by one save
+src/app/op-log/persistence/operation-log-compaction.service.ts,361,361,0,0,prunes synced rows; local-only devices keep the snapshot service
+src/app/op-log/sync/conflict-entity-state.service.ts,354,354,0,0,detects or resolves conflicts; only conflict code imports it
+src/app/op-log/sync/remote-state-rebuild.service.ts,726,301,0,425,"crash resume replaced by one save; preflight, backup, undo stay"
+src/app/op-log/sync/subtask-move-crossing.util.ts,267,267,0,0,repairs crossings after apply; log order decides instead
+src/app/op-log/sync/preserve-partial-bulk-plan.util.ts,213,213,0,0,helper of conflict resolution only
+src/app/op-log/sync/operation-log-upload.service.ts,1124,207,0,917,"piggyback, receipts, reissue go; guards, encryption, snapshots stay"
+src/app/op-log/sync/task-day-crossing.util.ts,191,191,0,0,repairs crossings after apply; log order decides instead
+src/app/op-log/sync/bulk-archive-intent.util.ts,184,184,0,0,helper of conflict resolution only
+src/app/op-log/sync/operation-log-download.service.ts,1015,182,0,833,"re-delivery filter and forced clock rebuild go; paging, decryption stay"
+src/app/op-log/sync/lww-conflict-summary.util.ts,157,157,0,0,helper of conflict resolution only
+src/app/op-log/sync/rowless-catch-up.service.ts,155,155,0,0,avoids one row per remote op; no such rows any more
+src/app/op-log/sync/conflict-resolution-notifier.service.ts,150,150,0,0,tells about conflict outcomes that no longer exist
+src/app/op-log/sync/lww-compensation-selection.util.ts,134,134,0,0,helper of conflict resolution only
+src/app/op-log/persistence/sync-hydration.service.ts,341,133,0,208,"clock merge and row commit go; settings, repair, load stay"
+src/app/op-log/persistence/rebase-pending-local-ops.util.ts,110,110,0,0,re-clocks or matches rebased own ops; clocks set at upload
+src/app/op-log/sync/vector-clock.service.ts,231,107,0,124,frontier and snapshot keys go; clock reads stay
+src/app/op-log/persistence/extract-entity-keys.ts,106,106,0,0,only feeds the conflict frontier
+src/app/op-log/persistence/operation-log-hydrator.service.ts,1197,105,0,1092,retry of failed remote rows goes; start-up and old data stay
+packages/sync-core/src/operation.types.ts,381,102,0,279,conflict types and payload guessing go; op shape stays
+src/app/op-log/sync/stale-local-win-row.util.ts,100,100,0,0,helper of conflict resolution only
+src/app/op-log/core/entity-registry.ts,424,90,0,334,selectors only conflict code reads; adapters stay for apply
+packages/sync-core/src/entity-frontier.ts,86,86,0,0,conflict frontier only
+src/app/op-log/sync/duplicate-counter-create.util.ts,84,84,0,0,helper of conflict resolution only
+packages/sync-core/src/download-planning.ts,198,81,0,117,snapshot-versus-local clock check; gap planning stays
+src/app/imex/sync/sync-wrapper.service.ts,1770,77,0,1693,"re-upload loop goes; status, errors, dialogs stay"
+src/app/op-log/sync/rowless-remote-apply-store.ts,77,77,0,0,avoids one row per remote op; no such rows any more
+src/app/op-log/sync/sync-import-conflict-gate.service.ts,369,74,0,295,repair deferral goes; import dialog check stays
+src/app/op-log/core/operation-log.const.ts,300,74,0,226,re-upload and compaction limits
+src/app/op-log/sync/keep-pending-on-snapshot.util.ts,74,74,0,0,own unsent ops are always redone on a snapshot
+src/app/op-log/sync/lww-snapshot-patch-mode.util.ts,70,70,0,0,only for local-win snapshots; new code sends patches itself
+src/app/op-log/persistence/acknowledge-operations.util.ts,69,69,0,0,re-clocks or matches rebased own ops; clocks set at upload
+src/app/op-log/sync/replay-update-on-recreated-entity.util.ts,66,66,0,0,helper of conflict resolution only
+src/app/op-log/core/types/sync-results.types.ts,371,65,0,306,types for refusals and piggyback go
+packages/sync-core/src/upload-planning.ts,121,63,0,58,piggyback cursor planning; snapshot planning stays
+src/app/op-log/sync/collect-deleted-ids.util.ts,59,59,0,0,helper of conflict resolution only
+src/app/op-log/sync/scope-bulk-archive-payload.util.ts,54,54,0,0,helper of conflict resolution only
+src/app/op-log/persistence/settle-superseded-local-ops.util.ts,52,52,0,0,"part of the file snapshot transaction, now one general save"
+src/app/op-log/sync/immediate-upload.service.ts,443,49,0,394,follow-up upload of local wins goes
+src/app/op-log/sync/ws-triggered-download.service.ts,366,44,0,322,follow-up upload of local wins goes
+src/app/op-log/sync/download-outcome.util.ts,64,40,0,24,result for the rejection handler; kept-prefix check stays
+src/app/op-log/persistence/operation-log-recovery.service.ts,231,30,0,201,pending remote rows cannot exist; legacy recovery stays
+packages/sync-core/src/index.ts,190,24,0,166,exports of what goes
+src/app/op-log/core/entity-registry-host.types.ts,52,24,0,28,selector types only conflict code reads
+src/app/op-log/sync/sync-import-filter.service.ts,276,23,253,0,released devices drop these ops; must agree with them
+packages/sync-core/src/ports.ts,87,21,0,66,reducer-commit port of the row protocol
+src/app/op-log/sync/lww-update-op.util.ts,152,17,0,135,new code still sends LWW patches with it
+src/app/op-log/sync/upload-outcome.util.ts,11,11,0,0,counts refusals for the re-upload loop
+packages/super-sync-server/src/sync/conflict.ts,706,0,540,166,released devices need it; head check and duplicates stay
+src/app/op-log/apply/bulk-archive-filter.util.ts,577,0,490,87,needed while old LWW ops and old local rows replay in bulk
+packages/sync-core/src/sync-import-filter.ts,67,0,67,0,same rule as released devices while they exist
+packages/super-sync-server/src/sync/services/operation-upload.service.ts,584,0,60,524,calls conflict check for released devices
+src/app/op-log/sync/super-sync-rejected-full-state-heal.ts,25,0,25,0,heals local data of versions before v20.1.0
+src/app/root-store/meta/task-shared-meta-reducers/lww-update.meta-reducer.ts,1187,0,0,1187,"applies LWW ops, also the new engine's own"
+src/app/op-log/capture/operation-log.effects.ts,888,0,0,888,compaction trigger may stay for local-only devices
+src/app/op-log/validation/validate-operation-payload.ts,689,0,0,689,checks own captured ops
+packages/super-sync-server/src/sync/services/snapshot-generation.service.ts,542,0,0,542,restore points; server unchanged
+src/app/op-log/sync/verify-decrypted-op-integrity.ts,535,0,0,535,checks ops of a server that may tamper
+packages/super-sync-server/src/sync/sync.routes.snapshot-handler.ts,518,0,0,518,imports and repairs are uploaded here
+src/app/op-log/sync/server-migration.service.ts,458,0,0,458,first upload to an empty server and USE_LOCAL
+src/app/op-log/apply/operation-converter.util.ts,431,0,0,431,turns old and new ops into actions
+packages/super-sync-server/src/sync/op-replay.ts,406,0,0,406,restore points; server unchanged
+src/app/op-log/sync-providers/file-based/file-based-sync-gap.util.ts,396,0,0,396,file may have lost ops; device must notice
+packages/super-sync-server/src/sync/services/snapshot.service.ts,392,0,0,392,restore points; server unchanged
+src/app/op-log/validation/repair-operation.service.ts,301,0,0,301,creates REPAIR ops; also heals old refusals
+src/app/op-log/apply/bulk-hydration.meta-reducer.ts,287,0,0,287,replays ops in the reducers
+packages/sync-core/src/replay-coordinator.ts,270,0,0,270,the applier runs on it
+src/app/op-log/persistence/compact/action-type-codes.ts,253,0,0,253,reads old local rows and file format
+src/app/op-log/sync/operation-decrypt-failure-log.util.ts,227,0,0,227,explains decryption failures
+src/app/op-log/apply/operation-applier.service.ts,218,0,0,218,applies ops and archives
+src/app/op-log/core/operation.types.ts,218,0,0,218,op shape; 121 files import it
+src/app/op-log/core/action-types.enum.ts,216,0,0,216,names of stored actions
+packages/super-sync-server/src/sync/services/request-deduplication.service.ts,210,0,0,210,lost answers; server unchanged
+src/app/op-log/persistence/compact/operation-codec.service.ts,164,0,0,164,reads old local rows and file format
+packages/sync-core/src/vector-clock.ts,154,0,0,154,clocks still filled in; server compares them
+packages/super-sync-server/src/sync/checkpoint-gate.ts,140,0,0,140,server clean-up; server unchanged
+src/app/imex/sync/dialog-restore-point/dialog-restore-point.component.ts,138,0,0,138,restore points stay a feature
+src/app/imex/sync/super-sync-restore.service.ts,134,0,0,134,restore points stay a feature
+src/app/op-log/persistence/operation-log-store-rows.ts,133,0,0,133,reads old local rows
+src/app/op-log/core/recreate-fallback.const.ts,123,0,0,123,LWW apply and data repair use it
+src/app/op-log/persistence/tab-seq-frontier.service.ts,123,0,0,123,two tabs still share one database
+src/app/op-log/sync/remote-op-block.util.ts,108,0,0,108,stops at ops of newer app versions
+src/app/op-log/sync-providers/file-based/file-based-gen-state-file.util.ts,97,0,0,97,file format v3
+src/app/op-log/sync/operation-sync.util.ts,93,0,0,93,op to wire format; 12 importers
+src/app/op-log/persistence/op-log-idb.types.ts,90,0,0,90,database schema
+src/app/imex/sync/dialog-restore-point/dialog-restore-point.component.html,76,0,0,76,restore points stay a feature
+src/app/imex/sync/dialog-restore-point/dialog-restore-point.component.scss,74,0,0,74,restore points stay a feature
+src/app/op-log/persistence/compact/compact-operation.types.ts,73,0,0,73,reads old local rows and file format
+src/app/op-log/core/types/apply.types.ts,71,0,0,71,types of the applier
+src/app/op-log/sync-providers/file-based/file-based-sync-op-codec.util.ts,67,0,0,67,file format
+src/app/op-log/apply/drop-deleted-tags-from-archived-tasks.ts,60,0,0,60,archive side of applying deletes
+src/app/op-log/sync/assert-ops-encryption-expected.ts,60,0,0,60,refuses plain ops when encryption is mandatory
+src/app/op-log/apply/bulk-hydration.action.ts,51,0,0,51,replays ops in the reducers
+src/app/op-log/validation/repair-sync-context.service.ts,47,0,0,47,REPAIR still needs its base cursor on the wire
+packages/sync-core/src/lww-update-action-types.ts,45,0,0,45,recognises LWW ops
+packages/sync-core/src/full-state-op-types.ts,22,0,0,22,recognises imports
+src/app/op-log/core/lww-update-action-types.ts,16,0,0,16,recognises LWW ops

@@ -460,8 +460,10 @@ class FuzzClock {
   }
   /** Regular-day benchmark: how far the active device's own clock is ahead. */
   error = 0;
+  /** Experiment: an op of the simple log is replayed at its own time. */
+  fixed?: number;
   now(): number {
-    return this.trueNow() + this.error;
+    return this.fixed ?? this.trueNow() + this.error;
   }
   trueNow(): number {
     return this._stepBase + this._offset++;
@@ -616,11 +618,27 @@ export class SyncFuzzHarness {
       timeTracking: { project: {}, tag: {} },
       lastTimeTrackingFlush: 0,
     };
+    if (this.fileTransport) {
+      const { provider } = this.fileTransport;
+      provider.uploadFile = this._canHang(
+        provider.uploadFile.bind(provider),
+        (path) => !path.endsWith('.bak'),
+      );
+    }
     this.simple = new SimpleLog(
       {
         state: () => this.state(),
         setState: (state) =>
           TestBed.inject(Store).dispatch({ type: FUZZ_SET_STATE, state }),
+        at: (place) => this._at(place),
+        atTime: async (time, fn) => {
+          this._clock.fixed = time;
+          try {
+            return await fn();
+          } finally {
+            this._clock.fixed = undefined;
+          }
+        },
         report: (_device, what) =>
           this.record(
             this._current!,
@@ -633,6 +651,49 @@ export class SyncFuzzHarness {
       rules,
       isIn,
     );
+  }
+
+  /**
+   * Experiment, what goes wrong in the next sync of a device on the simple log.
+   * close: the app is closed at the n-th place where that matters.
+   * lost: the server has the upload, but its answer never arrives.
+   * late: the upload hangs, and arrives right before the next one of another device.
+   */
+  fault?: { kind: 'close' | 'lost' | 'late'; left: number };
+  readonly faults: Record<string, number> = {};
+  private _late?: { device: string; send: () => Promise<unknown> };
+
+  private async _at(place: string): Promise<void> {
+    const { fault } = this;
+    if (place === 'upload' && this._late && this._late.device !== this._current!.name) {
+      const { send } = this._late;
+      this._late = undefined;
+      const arrived = await send().then(
+        () => 'arrived late',
+        () => 'arrived too late',
+      );
+      this.faults[arrived] = (this.faults[arrived] ?? 0) + 1;
+    }
+    if (!fault || fault.kind === 'late') return;
+    if (fault.kind === 'lost' ? place !== 'answer' : --fault.left > 0) return;
+    this._fail(`${fault.kind} at ${place}`);
+  }
+  private _fail(what: string): never {
+    this.fault = undefined;
+    this.faults[what] = (this.faults[what] ?? 0) + 1;
+    throw new FuzzKillError(what);
+  }
+  /** Holds back an upload if this sync is meant to hang there. */
+  private _canHang<A extends unknown[], T>(
+    send: (...args: A) => Promise<T>,
+    isUpload: (...args: A) => boolean,
+  ): (...args: A) => Promise<T> {
+    return async (...args) => {
+      if (this.fault?.kind !== 'late' || !isUpload(...args)) return send(...args);
+      const sent = args.map((a) => (typeof a === 'object' ? structuredClone(a) : a)) as A;
+      this._late = { device: this._current!.name, send: () => send(...sent) };
+      return this._fail('late');
+    };
   }
 
   static async create(
@@ -871,6 +932,11 @@ export class SyncFuzzHarness {
       db,
       state: this._pristineState,
     };
+    if (this.simple && !this.fileTransport)
+      device.client.uploadOps = this._canHang(
+        device.client.uploadOps.bind(device.client),
+        (ops) => ops.length > 0,
+      );
     this.devices.push(device);
     if (this.cells) {
       await this.as(device, async () =>
@@ -1127,7 +1193,13 @@ export class SyncFuzzHarness {
     }
     const before = this.events.length;
     if (this.simple?.has(device.name)) {
-      await this.as(device, () => this.simple!.sync(device, path !== 'download'));
+      try {
+        await this.as(device, () => this.simple!.sync(device, path !== 'download'));
+      } catch (e) {
+        if (!(e instanceof FuzzKillError)) throw e;
+        if (e.message.startsWith('close')) await this.restart(device);
+        else await this.as(device, () => this.simple!.show(device));
+      }
       return this.events.length === before;
     }
     await this.as(device, async () => {

@@ -56,6 +56,7 @@ import type { RemoteRow, Row, Transport } from './cells-kernel';
 import { RecordServer } from './cells-transports';
 import {
   Act,
+  createRandom,
   DayScript,
   HABITS,
   NOTES,
@@ -82,8 +83,9 @@ export type EngineName =
   | 'new folder'
   | 'new file'
   // Experiment: `simple` = every device, `mixed` = one device beside today's version.
-  | `simple server${string}`
-  | `mixed server${string}`;
+  | `simple ${Transports}${string}`
+  | `mixed ${Transports}${string}`;
+type Transports = 'server' | 'webdav' | 'dropbox';
 
 const DAY_MS = 86_400_000;
 const TODAY = 'TODAY';
@@ -221,6 +223,9 @@ export class Player {
 
   private get _isIdeal(): boolean {
     return this.engine === 'ideal';
+  }
+  private get _isSimple(): boolean {
+    return !!this.harness.simple?.has(this.harness.current!.name);
   }
   private get _isNew(): boolean {
     return this.engine.startsWith('new');
@@ -395,6 +400,8 @@ export class Player {
               today,
               startOfNextDayDiffMs: 0,
               ...(t.parentId ? { parentTaskMap: { [act.id]: t.parentId } } : {}),
+              // One more optional key: older versions ignore it.
+              ...(this._isSimple ? { isAutomatic: true } : {}),
             }),
           );
         }
@@ -1017,6 +1024,9 @@ const filesSize = async (provider: object): Promise<number> => {
 export interface DayResult {
   engine: EngineName;
   final: Record<string, Seen>;
+  /** Simple log only: every synced value in which two devices differ, however small. */
+  strict: string[];
+  faults: Record<string, number>;
   events: string[];
   cost: Cost;
   skipped: string[];
@@ -1062,19 +1072,20 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
     RecordServer.pageSize = 500;
     RecordServer.isTellingHead = true;
     const harness = await SyncFuzzHarness.create(
-      engine.startsWith('today webdav') || engine === 'today dropbox'
+      /^(today|simple|mixed) (webdav|dropbox)/.test(engine)
         ? {
             // 'auto' is what a new folder gets today: one file with everything (v2).
-            split: engine.endsWith('split') ? true : 'auto',
-            providerId:
-              engine === 'today dropbox' ? SyncProviderId.Dropbox : SyncProviderId.WebDAV,
+            split: engine.includes(' split') ? true : 'auto',
+            providerId: / dropbox/.test(engine)
+              ? SyncProviderId.Dropbox
+              : SyncProviderId.WebDAV,
           }
         : undefined,
       cells,
     );
     if (engine.startsWith('simple') || engine.startsWith('mixed')) {
       const one = script.seed % 2 ? 'A' : 'B';
-      harness.useSimpleLog(new Set(engine.split('+').slice(1)), (name) =>
+      harness.useSimpleLog(new Set(engine.split('~')[0].split('+').slice(1)), (name) =>
         engine.startsWith('simple') ? true : name === one,
       );
     }
@@ -1345,6 +1356,18 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
         return getFileRev.apply(provider, args);
       };
     }
+    /** `~close`, `~lost`, `~late`: every third sync goes wrong like that, `~all` mixes. */
+    const faultKind = engine.split('~')[1];
+    const random = createRandom(script.seed);
+    const setFault = (): void => {
+      harness.fault = undefined;
+      if (!faultKind || random() > 0.34) return;
+      const kinds = ['close', 'lost', 'late'] as const;
+      harness.fault = {
+        kind: kinds.find((k) => k === faultKind) ?? kinds[Math.floor(random() * 3)],
+        left: 1 + Math.floor(random() * 6),
+      };
+    };
     let isPristineMoved = false;
     // Somebody else restored a backup: "use the restored data".
     harness.importDialogAnswer = 'USE_REMOTE';
@@ -1413,12 +1436,14 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
       if (event.sync) {
         // Un-flushed time must be on the device's accumulator while remote ops arrive.
         why = event.sync;
+        setFault();
         await syncAs(
           player,
           harness,
           device,
           why === 'change' ? 'upload' : why === 'push' ? 'download' : 'full',
         );
+        harness.fault = undefined;
         // The app only turns to the new day once the first sync is through.
         if (unrepaired.delete(device.name)) {
           await player.as(device, () => player.repairToday());
@@ -1457,6 +1482,16 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
       await player.as(fresh, () => player.newDay());
       await syncAs(player, harness, fresh);
     }
+    const strict: string[] = [];
+    if (harness.simple) {
+      const ours = [...devices.keys()].filter((name) => harness.simple!.has(name));
+      for (const name of ours.slice(1))
+        strict.push(
+          ...harness.simple
+            .differences(ours[0], name)
+            .map((d) => `${ours[0]}${name} ${d}`),
+        );
+    }
     for (const [name, device] of devices) {
       final[name] = whatIsSeen(
         await harness.syncedState(device),
@@ -1477,6 +1512,8 @@ export const runDay = (script: DayScript, engine: EngineName): Promise<DayResult
     return {
       engine,
       final,
+      strict,
+      faults: harness.faults,
       events: harness.events
         .slice(eventsBefore)
         .map((e) => `${e.device} ${e.kind}: ${e.detail.slice(0, 200)}`),

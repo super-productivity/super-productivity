@@ -3,38 +3,70 @@ import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapte
 import {
   incrementVectorClock,
   mergeVectorClocks,
+  VectorClock,
 } from '../../../../core/util/vector-clock';
+import { classifyOpAgainstSyncImport } from '@sp/sync-core';
 import { Task } from '../../../../features/tasks/task.model';
 import { TaskTimeSyncService } from '../../../../features/tasks/task-time-sync.service';
+import { stripLocalOnlySyncSettingsFromAppData } from '../../../../features/config/local-only-sync-settings.util';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { OperationApplierService } from '../../../apply/operation-applier.service';
 import {
   ActionType,
   EntityType,
+  extractFullStateFromPayload,
   Operation,
-  OperationLogEntry,
   OpType,
 } from '../../../core/operation.types';
 import { OperationLogStoreService } from '../../../persistence/operation-log-store.service';
 import { CURRENT_SCHEMA_VERSION } from '../../../persistence/schema-migration.service';
 import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
 import { createLWWUpdateOp } from '../../../sync/lww-update-op.util';
+import { getDbDateStr } from '../../../../util/get-db-date-str';
 import { syncOpToOperation } from '../../../sync/operation-sync.util';
-import { getOpEntityIds } from '../../../util/get-op-entity-ids.util';
 
 /**
  * Experiment: the op log without conflict handling. The server's order decides. A device
- * keeps the state that this order gives (its base), applies what is new, and does its own
- * unsent changes again on top. No winners and no compensating ops. The vector clock is only
- * filled in for the server and for older app versions; nothing here reads it.
+ * keeps the state that this order gives (its base) and a queue of its own unsent changes.
+ * To sync it goes back to the base, applies what is new, and does its own changes again on
+ * top. No winners and no compensating ops. The vector clock is only filled in for the
+ * server and for older app versions; nothing here reads it, except to recognise what a
+ * file snapshot holds already.
+ *
+ * The rules, each for a kind of field or change (`rules` switches them off one by one):
+ *   newer    both changed the same field: the newer change wins
+ *   together some fields only make sense as a group and win or lose together
+ *   sum      counts and times of a day add up
+ *   sets     tags: what one side added and what the other removed both hold
+ *   exists   adding an entry that others added, archived or deleted changes nothing
+ *   fresh    archiving again takes the tasks as they are now
+ *   archived a change to a task that was archived meanwhile goes to the archived task
+ *   automatic what the app did by itself never beats what a person did
+ *   import   an import drops unsent changes that are older than it
  */
 type Root = Record<string, unknown>;
 type Entity = Record<string, unknown>;
+type Entities = Record<string, Entity | undefined>;
 type Archives = Parameters<ArchiveDbAdapter['saveArchivesAtomic']>;
-export interface Base {
+interface Downloaded {
+  news: Operation[];
+  /** Ids that are in the log. */
+  landed: Set<string>;
+  /** A file's whole state, when its list of ops is not enough. */
+  snapshot?: Root;
+  clock: VectorClock;
+  seq: number;
+}
+/** What a device stores, always in one write. */
+export interface Saved {
   state: Root;
   archives: Archives;
   seq: number;
+  clock: VectorClock;
+  /** The last import in the log. */
+  import?: Operation;
+  /** Own changes that are not in the log yet, as far as we know. */
+  queue: Operation[];
 }
 export interface SimpleDevice {
   readonly name: string;
@@ -45,6 +77,10 @@ export interface SimpleHost {
   state(): Promise<Root>;
   setState(state: object): void;
   report(device: string, what: string): void;
+  /** Runs `fn` as if it were `time`: a change done again must not see today's date. */
+  atTime(time: number, fn: () => Promise<unknown>): Promise<unknown>;
+  /** A place where the app can be closed, or an answer lost. Throws if so. */
+  at(place: string): Promise<void>;
 }
 
 /** Parts of the store that belong to one device and never sync. */
@@ -61,7 +97,8 @@ const FEATURE: Partial<Record<EntityType, string>> = {
   METRIC: 'metric',
   ISSUE_PROVIDER: 'issueProvider',
 };
-/** Orders and sums: doing the change again gives the right result already. */
+const FEATURES = Object.entries(FEATURE) as [EntityType, string][];
+/** Orders, and times that are sent as "so much more": done again, they are right. */
 const REDONE_FIELDS = new Set([
   'taskIds',
   'backlogTaskIds',
@@ -69,34 +106,75 @@ const REDONE_FIELDS = new Set([
   'subTaskIds',
   'timeSpent',
   'timeSpentOnDay',
+  'modified',
 ]);
 /** Fields that only make sense together. */
 const TOGETHER = [
   ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'],
   ['isDone', 'doneOn'],
 ];
-const groupOf = (field: string): string[] =>
-  TOGETHER.find((group) => group.includes(field)) ?? [field];
+/** What an archived task keeps. The archive drops the schedule. */
+const ARCHIVED_FIELDS = new Set(['title', 'notes', 'timeEstimate', 'tagIds']);
+const isImport = (op: Operation): boolean =>
+  op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 const changedFields = (before: Entity, after: Entity): string[] =>
   before === after
     ? []
     : [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-        (key) => !REDONE_FIELDS.has(key) && !same(before[key], after[key]),
+        (key) =>
+          !REDONE_FIELDS.has(key) &&
+          // The sum of its subtasks, which the reducers keep.
+          !(key === 'timeEstimate' && (after['subTaskIds'] as unknown[])?.length) &&
+          !same(before[key], after[key]),
       );
 
-/** What one own change did to the entries it names, when it was made. */
-type Did = Map<string, { before?: Entity; after?: Entity }>;
+/** What others did since the base. */
+interface Theirs {
+  /** When each field got its value, by `TYPE:id.field`. */
+  changedAt: Map<string, number>;
+  /** Entries they removed, by `TYPE:id`. */
+  gone: Set<string>;
+}
+interface Change {
+  type: EntityType;
+  id: string;
+  before?: Entity;
+  after?: Entity;
+}
+const entitiesOf = (root: Root, feature: string): Entities =>
+  (root[feature] as { entities?: Entities } | undefined)?.entities ?? {};
+/** Which entries differ. Reducers keep what they don't change, so comparing is cheap. */
+const changesBetween = (a: Root, b: Root): Change[] => {
+  const result: Change[] = [];
+  for (const [type, feature] of FEATURES) {
+    const [x, y] = [entitiesOf(a, feature), entitiesOf(b, feature)];
+    if (x === y) continue;
+    for (const id in y)
+      if (x[id] !== y[id]) result.push({ type, id, before: x[id], after: y[id] });
+    for (const id in x) if (!y[id]) result.push({ type, id, before: x[id] });
+  }
+  return result;
+};
+
+const payloadOf = <T>(op: Operation): T =>
+  ((op.payload as { actionPayload?: unknown })?.actionPayload ?? op.payload) as T;
+const withPayload = (op: Operation, actionPayload: object): Operation =>
+  ({
+    ...op,
+    payload: { ...(op.payload as object), actionPayload },
+  }) as Operation;
 
 export class SimpleLog {
-  private readonly _bases = new Map<string, Base>();
+  private readonly _saved = new Map<string, Saved>();
 
   constructor(
     private readonly _host: SimpleHost,
     private readonly _pristine: Root,
     private readonly _emptyArchives: Archives,
-    /** Rules under test. */
+    /** `-name` switches a rule off. */
     readonly rules: ReadonlySet<string>,
     /** The devices that use it. The others run today's sync. */
     private readonly _isIn: (device: string) => boolean,
@@ -105,57 +183,240 @@ export class SimpleLog {
   has(device: string): boolean {
     return this._isIn(device);
   }
+  private _is(rule: string): boolean {
+    return !this.rules.has(`-${rule}`);
+  }
 
-  base(device: string): Base {
+  saved(device: string): Saved {
     return (
-      this._bases.get(device) ?? {
+      this._saved.get(device) ?? {
         state: this._pristine,
         archives: this._emptyArchives,
         seq: 0,
+        clock: {},
+        queue: [],
       }
     );
+  }
+  private async _save(device: string, saved: Saved): Promise<void> {
+    await this._host.at('save');
+    this._saved.set(device, saved);
+    await this._host.at('saved');
   }
 
   /** `isPushing`: false when the server only told the device that there is something new. */
   async sync(device: SimpleDevice, isPushing: boolean): Promise<void> {
-    const store = TestBed.inject(OperationLogStoreService);
+    await this._takeFromCapture(device);
     for (let i = 0; ; i++) {
-      if (i === 5) return this._host.report(device.name, 'gave up after 5 rounds');
-      const base = this.base(device.name);
-      const { news, seq } = await this._download(device, base.seq);
-      const unsent = await store.getUnsynced();
-      if (!news.length && !(isPushing && unsent.length)) return;
-
-      // An answer that got lost: the server has the change already.
-      const landed = new Set(news.map((op) => op.id));
-      const mine = unsent.filter((e) => !landed.has(e.op.id));
-      const did =
-        this.rules.has('merge') && news.length ? await this._did(base, mine) : [];
-      await this._goTo(base);
-      const changedAt = await this._applyNews(news);
-      await this._keep(device.name, seq);
-      await store.markSynced(unsent.filter((e) => landed.has(e.op.id)).map((e) => e.seq));
-      let clock = (await store.getVectorClock()) ?? {};
-      for (const op of news) clock = mergeVectorClocks(clock, op.vectorClock);
-      const redone = await this._redo(device, mine, did, changedAt);
-      if (!isPushing || !mine.length) {
-        await store.setVectorClock(clock);
+      if (i === 5) {
+        this._host.report(device.name, 'gave up after 5 rounds');
         break;
       }
+      const before = this.saved(device.name);
+      const got = await this._download(device, before);
+      if (got.news.length || got.snapshot) await this._rebase(device, before, got);
+      else if (got.seq !== before.seq)
+        await this._save(device.name, { ...before, seq: got.seq });
+      await device.client.setLastServerSeq(got.seq);
+      if (!isPushing || !this.saved(device.name).queue.length) break;
+      if (await this._upload(device)) break;
+      // Somebody else was faster. Their change is in the log now: once more.
+    }
+    await this.show(device);
+  }
 
-      const sent = redone.map((op) => {
-        clock = incrementVectorClock(clock, device.clientId);
-        return { ...op, vectorClock: clock };
-      });
-      await store.setVectorClock(clock);
-      const results = sent.length
-        ? (await device.client.uploadOps(sent, device.clientId, seq)).results
-        : [];
-      const isAlone = results.every((r, n) => r.accepted && r.serverSeq === seq + n + 1);
-      if (isAlone) {
-        await store.markSynced(mine.map((e) => e.seq));
-        await this._keep(device.name, seq + results.length);
-        break;
+  /** What a person sees: the base, own unsent changes, and time that is not an op yet. */
+  async show(device: SimpleDevice): Promise<void> {
+    const { queue, ...base } = this.saved(device.name);
+    const isKnown = new Set(queue.map((op) => op.id));
+    const captured = await TestBed.inject(OperationLogStoreService).getUnsynced();
+    await this._goTo(base);
+    await this._apply([
+      ...queue,
+      ...captured.map((e) => e.op).filter((op) => !isKnown.has(op.id)),
+    ]);
+    await this._showUnflushedTime();
+  }
+
+  /** New own changes, from where the app stores them, to the queue. */
+  private async _takeFromCapture(device: SimpleDevice): Promise<void> {
+    const store = TestBed.inject(OperationLogStoreService);
+    const captured = await store.getUnsynced();
+    if (!captured.length) return;
+    const saved = this.saved(device.name);
+    const isKnown = new Set(saved.queue.map((op) => op.id));
+    let queue = [
+      ...saved.queue,
+      ...captured.map((e) => e.op).filter((op) => !isKnown.has(op.id)),
+    ];
+    // An own import replaces everything before it.
+    const last = queue.map(isImport).lastIndexOf(true);
+    if (last > 0) queue = queue.slice(last);
+    await this._save(device.name, { ...saved, queue });
+    await store.markSynced(captured.map((e) => e.seq));
+  }
+
+  /** Where two devices differ in anything that is synced, by the path to it. */
+  differences(a: string, b: string): string[] {
+    const found = new Set<string>();
+    const walk = (x: unknown, y: unknown, path: string): void => {
+      if (x === y || found.size > 30) return;
+      const isObject = (v: unknown): v is Root => !!v && typeof v === 'object';
+      if (!isObject(x) || !isObject(y)) {
+        // An undefined field and a missing one are the same on the wire.
+        if ((x ?? null) !== (y ?? null))
+          found.add(`${path}: ${JSON.stringify(x)} | ${JSON.stringify(y)}`.slice(0, 160));
+        return;
+      }
+      for (const k of new Set([...Object.keys(x), ...Object.keys(y)]))
+        walk(x[k], y[k], `${path}.${k}`);
+    };
+    const [x, y] = [this.saved(a), this.saved(b)];
+    if (x.seq !== y.seq || x.queue.length || y.queue.length) found.add('not in sync');
+    for (const k of Object.keys(x.state))
+      if (!LOCAL_PARTS.includes(k)) walk(x.state[k], y.state[k], k);
+    walk(x.archives[0], y.archives[0], 'young');
+    walk(x.archives[1], y.archives[1], 'old');
+    return [...found];
+  }
+
+  // ------------------------------------------------------------------ the log
+
+  private async _download(device: SimpleDevice, saved: Saved): Promise<Downloaded> {
+    const { client } = device;
+    const isFile = client.providerMode === 'fileSnapshotOps';
+    const news: Operation[] = [];
+    for (let seq = saved.seq; ; ) {
+      const page = await client.downloadOps(seq);
+      const file = page as typeof page & { snapshotState?: object };
+      if (page.gapDetected && seq > 0) {
+        if (!isFile) this._host.report(device.name, 'gap');
+        // The file no longer holds everything since: start from its state.
+        news.length = 0;
+        seq = 0;
+        continue;
+      }
+      if (file.snapshotState)
+        return {
+          news: [],
+          snapshot: file.snapshotState as Root,
+          landed: new Set(page.ops.map((o) => o.op.id)),
+          clock: page.snapshotVectorClock ?? {},
+          seq: page.latestSeq,
+        };
+      news.push(
+        ...page.ops
+          .filter((o) => !isFile || o.serverSeq > saved.seq)
+          .map((o) => syncOpToOperation(o.op)),
+      );
+      seq = isFile
+        ? page.latestSeq
+        : (page.ops.at(-1)?.serverSeq ?? Math.max(seq, page.latestSeq));
+      if (!page.hasMore)
+        return { news, landed: new Set(news.map((op) => op.id)), clock: {}, seq };
+    }
+  }
+
+  /** Back to the base, apply what is new, own changes again on top. */
+  private async _rebase(
+    device: SimpleDevice,
+    before: Saved,
+    downloaded: Downloaded,
+  ): Promise<void> {
+    const { landed, snapshot, clock: snapshotClock, seq } = downloaded;
+    let { news } = downloaded;
+    let clock = mergeVectorClocks(before.clock, snapshotClock);
+    for (const op of news) clock = mergeVectorClocks(clock, op.vectorClock);
+
+    // An answer that got lost: the log has the change already.
+    let mine = before.queue.filter(
+      (op) =>
+        !landed.has(op.id) &&
+        !(
+          snapshot &&
+          op.clientId === device.clientId &&
+          (op.vectorClock[device.clientId] ?? 1) <= (snapshotClock[device.clientId] ?? 0)
+        ),
+    );
+    const theirImport = news.filter(isImport).pop();
+    const lastImport = theirImport
+      ? ({ ...theirImport, payload: {} } as Operation)
+      : before.import;
+    // Released versions drop what was sent without knowing the import. So does this one.
+    if (lastImport)
+      news = news.filter(
+        (op, i) =>
+          (theirImport && i <= news.indexOf(theirImport)) ||
+          classifyOpAgainstSyncImport(op, lastImport).shouldKeep,
+      );
+    if (theirImport && this._is('import'))
+      mine = mine.filter((op) => op.timestamp > theirImport.timestamp);
+
+    const did = theirImport ? [] : await this._did(before, mine);
+    let theirs: Theirs = { changedAt: new Map(), gone: new Set() };
+    if (snapshot) {
+      await this._load(snapshot);
+    } else {
+      await this._goTo(before);
+      theirs = await this._applyNews(news);
+    }
+    const base = await this._current();
+    const queue = await this._redo(device, mine, did, theirs);
+    await this._save(device.name, { ...base, seq, clock, queue, import: lastImport });
+  }
+
+  /** Returns whether the queue is in the log now, right after what we know. */
+  private async _upload(device: SimpleDevice): Promise<boolean> {
+    const saved = this.saved(device.name);
+    let { clock } = saved;
+    const queue = saved.queue.map((op) => {
+      clock = incrementVectorClock(clock, device.clientId);
+      return { ...op, clientId: device.clientId, vectorClock: clock };
+    });
+    // For a file, the state that goes along is the one of the log, without what
+    // the queue does not hold.
+    await this._goTo(saved);
+    await this._apply(queue);
+    const base = await this._current();
+    // So that a file snapshot tells us later what it holds.
+    await this._save(device.name, { ...saved, queue });
+
+    const { client } = device;
+    let isInLog = false;
+    let { seq } = saved;
+    await this._host.at('upload');
+    try {
+      let rest = queue;
+      if (isImport(queue[0])) {
+        const [op] = queue;
+        const answer = await client.uploadSnapshot!(
+          stripLocalOnlySyncSettingsFromAppData(extractFullStateFromPayload(op.payload)),
+          op.clientId,
+          'recovery',
+          op.vectorClock,
+          op.schemaVersion,
+          false,
+          op.id,
+          false,
+          op.opType as never,
+          op.syncImportReason,
+        );
+        if (!answer.accepted) {
+          this._host.report(device.name, `refused ${answer.errorCode}`);
+          return true;
+        }
+        seq = answer.serverSeq ?? seq;
+        rest = queue.slice(1);
+      }
+      const answer = await client.uploadOps(rest, device.clientId, seq);
+      await this._host.at('answer');
+      const { results } = answer;
+      if (client.providerMode === 'fileSnapshotOps') {
+        isInLog = results.every((r) => r.accepted);
+        seq = answer.latestSeq;
+      } else {
+        isInLog = results.every((r, n) => r.accepted && r.serverSeq === seq + n + 1);
+        seq += results.length;
       }
       const refused = results.filter(
         (r) =>
@@ -164,35 +425,29 @@ export class SimpleLog {
           r.errorCode !== 'DUPLICATE_OPERATION',
       );
       for (const r of refused) this._host.report(device.name, `refused ${r.errorCode}`);
-      if (refused.length) return;
-      // Somebody else was faster. Their change is in the log now: once more.
+      if (refused.length) return true;
+    } catch (e) {
+      // The file changed since we read it.
+      if ((e as Error).name === 'UploadRevToMatchMismatchAPIError') return false;
+      throw e;
     }
-    await this._showUnflushedTime();
+    if (!isInLog) return false;
+    await this._save(device.name, {
+      ...base,
+      seq,
+      clock,
+      queue: [],
+      import: isImport(queue[0])
+        ? ({ ...queue[0], payload: {} } as Operation)
+        : saved.import,
+    });
+    await client.setLastServerSeq(seq);
+    return true;
   }
 
-  /** After a restart: the base and what was not sent yet. */
-  async show(device: SimpleDevice): Promise<void> {
-    const unsent = await TestBed.inject(OperationLogStoreService).getUnsynced();
-    await this._goTo(this.base(device.name));
-    for (const e of unsent) await this._apply([e.op]);
-    await this._showUnflushedTime();
-  }
+  // ---------------------------------------------------------------- the state
 
-  private async _download(
-    device: SimpleDevice,
-    from: number,
-  ): Promise<{ news: Operation[]; seq: number }> {
-    const news: Operation[] = [];
-    for (let seq = from; ; ) {
-      const page = await device.client.downloadOps(seq);
-      if (page.gapDetected) this._host.report(device.name, 'gap');
-      news.push(...page.ops.map((o) => syncOpToOperation(o.op)));
-      seq = page.ops.at(-1)?.serverSeq ?? Math.max(seq, page.latestSeq);
-      if (!page.hasMore) return { news, seq };
-    }
-  }
-
-  private async _goTo(base: Base): Promise<void> {
+  private async _goTo(base: { state: Root; archives: Archives }): Promise<void> {
     const now = await this._host.state();
     const local = Object.fromEntries(LOCAL_PARTS.map((k) => [k, now[k]]));
     this._host.setState({ ...base.state, ...local });
@@ -201,119 +456,179 @@ export class SimpleLog {
     );
   }
 
-  private async _keep(device: string, seq: number): Promise<void> {
+  private async _load(snapshot: Root): Promise<void> {
+    await this._goTo({ state: this._pristine, archives: this._emptyArchives });
+    await this._apply([
+      {
+        id: 'snapshot',
+        actionType: ActionType.LOAD_ALL_DATA,
+        opType: OpType.BackupImport,
+        entityType: 'ALL',
+        payload: { appDataComplete: snapshot },
+        clientId: 'snapshot',
+        vectorClock: {},
+        timestamp: Date.now(),
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+      } as Operation,
+    ]);
+  }
+
+  private async _current(): Promise<{ state: Root; archives: Archives }> {
     const db = TestBed.inject(ArchiveDbAdapter);
-    this._bases.set(device, {
+    return {
       state: await this._host.state(),
       archives: [
         (await db.loadArchiveYoung()) ?? this._emptyArchives[0],
         (await db.loadArchiveOld()) ?? this._emptyArchives[1],
       ],
-      seq,
-    });
+    };
   }
 
+  /**
+   * One by one and each at its own time, so that every device gets the same result.
+   * (The applier looks at a whole batch when it holds an archive, a delete or an LWW op,
+   * and some reducers read the clock and the current day.)
+   */
   private async _apply(ops: Operation[]): Promise<void> {
-    if (ops.length) await TestBed.inject(OperationApplierService).applyOperations(ops);
+    const applier = TestBed.inject(OperationApplierService);
+    if (!ops.length) return;
+    const { appState } = await this._host.state();
+    for (const op of ops)
+      await this._host.atTime(this._is('clock') ? op.timestamp : Date.now(), async () => {
+        const now = await this._host.state();
+        const todayStr = getDbDateStr(op.timestamp);
+        if (this._is('clock') && (now['appState'] as Entity)['todayStr'] !== todayStr)
+          this._host.setState({
+            ...now,
+            appState: { ...(now['appState'] as object), todayStr },
+          });
+        await applier.applyOperations([op]);
+      });
+    this._host.setState({ ...(await this._host.state()), appState });
   }
 
-  /** Applies what others did. Returns when each field got its value, for `merge`. */
-  private async _applyNews(news: Operation[]): Promise<Map<string, number>> {
+  private async _applyNews(news: Operation[]): Promise<Theirs> {
     const changedAt = new Map<string, number>();
-    // The first download is long, and there is nothing to compare it with.
-    if (!this.rules.has('merge') || news.length > 300) {
-      await this._apply(news);
-      return changedAt;
-    }
+    const gone = new Set<string>();
     for (const op of news) {
-      const before = await this._entries(op);
+      const before = await this._host.state();
       await this._apply([op]);
-      const after = await this._entries(op);
-      for (const [key, was] of before) {
-        const is = after.get(key);
-        if (!was || !is) continue;
-        for (const field of changedFields(was, is)) {
-          for (const f of groupOf(field)) changedAt.set(`${key}.${f}`, op.timestamp);
-        }
+      for (const c of changesBetween(before, await this._host.state())) {
+        const key = `${c.type}:${c.id}`;
+        if (c.after) gone.delete(key);
+        else gone.add(key);
+        if (!c.before || !c.after || this._isAutomatic(op)) continue;
+        for (const field of changedFields(c.before, c.after))
+          for (const f of this._groupOf(field))
+            changedAt.set(`${key}.${f}`, op.timestamp);
       }
     }
-    return changedAt;
+    return { changedAt, gone };
   }
 
-  private async _entries(op: Operation): Promise<Map<string, Entity | undefined>> {
-    const feature = FEATURE[op.entityType];
-    if (!feature) return new Map();
-    const root = (await this._host.state()) as Record<
-      string,
-      { entities: Record<string, Entity | undefined> }
-    >;
-    return new Map(getOpEntityIds(op).map((id) => [id, root[feature].entities[id]]));
+  /** The app did it by itself. It only fills a gap and never beats a person. */
+  private _isAutomatic(op: Operation): boolean {
+    return (
+      this._is('automatic') &&
+      !!payloadOf<{ isAutomatic?: boolean } | undefined>(op)?.isAutomatic
+    );
+  }
+
+  private _groupOf(field: string): string[] {
+    return (
+      (this._is('together') && TOGETHER.find((group) => group.includes(field))) || [field]
+    );
   }
 
   /** What each own unsent change did when it was made. */
-  private async _did(base: Base, mine: OperationLogEntry[]): Promise<Did[]> {
-    const result: Did[] = [];
+  private async _did(base: Saved, mine: Operation[]): Promise<Change[][]> {
+    const result: Change[][] = [];
+    if (!mine.length) return result;
     await this._goTo(base);
-    for (const { op } of mine) {
-      const before = await this._entries(op);
+    for (const op of mine) {
+      const before = await this._host.state();
       await this._apply([op]);
-      const after = await this._entries(op);
-      result.push(
-        new Map([...before].map(([id, b]) => [id, { before: b, after: after.get(id) }])),
-      );
+      result.push(changesBetween(before, await this._host.state()));
     }
     return result;
   }
 
+  // ------------------------------------------------------------ doing it again
+
   /** Own changes again, one by one, so that each sees what the ones before it did. */
   private async _redo(
     device: SimpleDevice,
-    mine: OperationLogEntry[],
-    did: Did[],
-    changedAt: Map<string, number>,
+    mine: Operation[],
+    did: Change[][],
+    theirs: Theirs,
   ): Promise<Operation[]> {
     const done: Operation[] = [];
-    for (const [i, { op }] of mine.entries()) {
-      const again = await this._refresh(op);
+    const run = async (op: Operation): Promise<void> => {
+      await this._apply([op]);
+      done.push(op);
+    };
+    for (const [i, op] of mine.entries()) {
+      const at = this._isAutomatic(op) ? 0 : op.timestamp;
+      if (this._is('newer') && this._isLost(did[i] ?? [], at, theirs)) continue;
+      const now = await this._host.state();
+      const again = await this._again(op, now, theirs);
       if (!again) continue;
-      const now = await this._entries(op);
-      await this._apply([again]);
-      done.push(again);
-      for (const [id, { before, after }] of did[i] ?? []) {
-        const theirs = now.get(id);
-        const result = (await this._entries(op)).get(id);
-        if (!before || !after || !theirs || !result) continue;
+      if (again !== op && again.actionType !== op.actionType) {
+        // It went to the archive.
+        await run(again);
+        continue;
+      }
+      await run(again);
+      const result = await this._host.state();
+      for (const { type, id, before, after } of did[i] ?? []) {
+        const was = entitiesOf(now, FEATURE[type]!)[id];
+        const is = entitiesOf(result, FEATURE[type]!)[id];
+        if (!before || !after || !was || !is) continue;
         const fix = this._merge(
-          id,
-          op.timestamp,
+          `${type}:${id}`,
+          at,
           before,
           after,
-          theirs,
-          result,
-          changedAt,
+          was,
+          is,
+          theirs.changedAt,
         );
         if (!Object.keys(fix.fields).length) continue;
-        const patch = createLWWUpdateOp(
-          op.entityType,
-          id,
-          fix.fields,
-          device.clientId,
-          {},
-          fix.at,
-          'patch',
-          undefined,
-          true,
+        await run(
+          createLWWUpdateOp(
+            type,
+            id,
+            fix.fields,
+            device.clientId,
+            {},
+            fix.at,
+            'patch',
+            undefined,
+            true,
+          ),
         );
-        await this._apply([patch]);
-        done.push(patch);
       }
     }
     return done;
   }
 
+  /** Others have changed everything it changed, later. */
+  private _isLost(did: Change[], at: number, { changedAt }: Theirs): boolean {
+    let isLost = false;
+    for (const { type, id, before, after } of did) {
+      if (!before || !after) return false;
+      for (const field of changedFields(before, after)) {
+        if (field === 'countOnDay' || field === 'tagIds') return false;
+        if ((changedAt.get(`${type}:${id}.${field}`) ?? 0) <= at) return false;
+        isLost = true;
+      }
+    }
+    return isLost;
+  }
+
   /** Fields that both sides changed since the base, where doing it again isn't enough. */
   private _merge(
-    id: string,
+    key: string,
     at: number,
     before: Entity,
     after: Entity,
@@ -324,8 +639,7 @@ export class SimpleLog {
     const fields: Entity = {};
     let newest = at;
     for (const field of changedFields(before, after)) {
-      if (field === 'countOnDay') {
-        // Counts of two devices add up.
+      if (field === 'countOnDay' && this._is('sum')) {
         const [b, a, t] = [before, after, theirs].map(
           (e) => (e[field] ?? {}) as Record<string, number>,
         );
@@ -337,7 +651,7 @@ export class SimpleLog {
         if (!same(sum, result[field])) fields[field] = sum;
         continue;
       }
-      if (field === 'tagIds') {
+      if (field === 'tagIds' && this._is('sets')) {
         const [b, a, t] = [before, after, theirs].map(
           (e) => (e[field] ?? []) as string[],
         );
@@ -348,47 +662,100 @@ export class SimpleLog {
         if (!same(list, result[field])) fields[field] = list;
         continue;
       }
+      if (!this._is('newer')) continue;
       // Newer wins, also when the older change arrives later.
-      const theirsAt = changedAt.get(`${id}.${field}`) ?? 0;
+      const theirsAt = changedAt.get(`${key}.${field}`) ?? 0;
       if (theirsAt <= at) continue;
       newest = Math.max(newest, theirsAt);
-      for (const f of groupOf(field)) {
+      for (const f of this._groupOf(field))
         if (!same(theirs[f], result[f])) fields[f] = theirs[f];
-      }
     }
     return { fields, at: newest };
   }
 
-  /** An archive op carries whole tasks. Done again, it takes them as they are now. */
-  private async _refresh(op: Operation): Promise<Operation | undefined> {
-    if (
-      !this.rules.has('fresh') ||
-      op.actionType !== TaskSharedActions.moveToArchive.type
-    )
-      return op;
-    const { tasks } = (await this._host.state()) as {
-      tasks: { entities: Record<string, Task | undefined> };
-    };
-    const payload = op.payload as {
-      actionPayload: { tasks: (Task & { subTasks?: Task[] })[] };
-    };
-    const db = TestBed.inject(ArchiveDbAdapter);
-    const [young, old] = [await db.loadArchiveYoung(), await db.loadArchiveOld()];
-    const fresh = payload.actionPayload.tasks
-      // Somebody else archived it already: theirs holds everything up to then.
-      .filter(({ id }) => !young?.task.entities[id] && !old?.task.entities[id])
-      .map((sent) => {
-        const t = tasks.entities[sent.id];
-        if (!t) return sent;
-        const subTasks = t.subTaskIds
-          .map((id) => tasks.entities[id])
-          .filter((x): x is Task => !!x);
-        return { ...t, subTasks };
-      });
-    if (!fresh.length) return undefined;
+  /** The change as it has to be done now, or nothing if there is nothing left to do. */
+  private async _again(
+    op: Operation,
+    now: Root,
+    { changedAt, gone }: Theirs,
+  ): Promise<Operation | undefined> {
+    const tasks = entitiesOf(now, 'tasks') as Record<string, Task | undefined>;
+    const archives = await this._current().then((c) => c.archives);
+    const archived = (id: string): Task | undefined =>
+      (archives[0].task.entities[id] ?? archives[1].task.entities[id]) as
+        | Task
+        | undefined;
+
+    if (op.actionType === TaskSharedActions.moveToArchive.type && this._is('fresh')) {
+      const payload = payloadOf<{ tasks: (Task & { subTasks?: Task[] })[] }>(op);
+      const fresh = payload.tasks
+        // Somebody else archived it already: theirs holds everything up to then.
+        .filter(({ id }) => !archived(id))
+        .map((sent) => {
+          const t = tasks[sent.id];
+          if (!t) return sent;
+          const subTasks = t.subTaskIds
+            .map((id) => tasks[id])
+            .filter((x): x is Task => !!x);
+          return { ...t, subTasks };
+        });
+      return fresh.length ? withPayload(op, { ...payload, tasks: fresh }) : undefined;
+    }
+
+    if (op.opType === OpType.Create && this._is('exists')) {
+      const feature = FEATURE[op.entityType];
+      const id = op.entityId;
+      if (feature && id) {
+        if (entitiesOf(now, feature)[id] || gone.has(`${op.entityType}:${id}`))
+          return undefined;
+        if (op.entityType === 'TASK' && archived(id)) return undefined;
+      }
+    }
+
+    if (op.entityType === 'TASK' && op.entityId && this._is('archived')) {
+      const id = op.entityId;
+      const old = tasks[id] ? undefined : archived(id);
+      if (old) return this._inArchive(op, old, changedAt);
+    }
+    return op;
+  }
+
+  private _inArchive(
+    op: Operation,
+    old: Task,
+    changedAt: Map<string, number>,
+  ): Operation | undefined {
+    let changes: Partial<Task> = {};
+    if (op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT) {
+      const { date, duration } = payloadOf<{ date: string; duration: number }>(op);
+      changes = {
+        timeSpentOnDay: {
+          ...old.timeSpentOnDay,
+          [date]: (old.timeSpentOnDay[date] ?? 0) + duration,
+        },
+        timeSpent: old.timeSpent + duration,
+      };
+    } else {
+      const payload = payloadOf<Entity & { task?: { changes?: Entity } }>(op);
+      const sent = op.actionType.endsWith('] LWW Update')
+        ? payload
+        : payload.task?.changes;
+      for (const [field, value] of Object.entries(sent ?? {}))
+        if (
+          ARCHIVED_FIELDS.has(field) &&
+          (changedAt.get(`TASK:${old.id}.${field}`) ?? 0) <= op.timestamp
+        )
+          changes = { ...changes, [field]: value } as Partial<Task>;
+    }
+    if (!Object.keys(changes).length) return undefined;
     return {
       ...op,
-      payload: { ...payload, actionPayload: { ...payload.actionPayload, tasks: fresh } },
+      actionType: TaskSharedActions.updateTask.type as ActionType,
+      opType: OpType.Update,
+      payload: {
+        actionPayload: { task: { id: old.id, changes } },
+        entityChanges: [],
+      },
     } as Operation;
   }
 
