@@ -294,7 +294,7 @@ Modify `src/app/App.css` to customize the appearance.
 ## Resources
 
 - [Super Productivity Plugin API Documentation](https://github.com/super-productivity/super-productivity)
-- [Solid.js Documentation](https://www.solidjs.com/docs/latest)
+- [Solid.js Documentation](https://docs.solidjs.com/)
 - [Vite Documentation](https://vitejs.dev/)
 
 ## License
