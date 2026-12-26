@@ -28,3 +28,4 @@ Coolify
 Dokploy
 Portainer
 Plainspace
+Siri

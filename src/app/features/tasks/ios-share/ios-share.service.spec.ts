@@ -109,6 +109,19 @@ describe('IosShareService', () => {
     expect(plugin.acknowledge).toHaveBeenCalledOnceWith({ id });
   });
 
+  it('imports title-only captures with empty notes', async () => {
+    plugin.getPending.and.resolveTo({ shares: [{ id, title: 'Buy milk', text: '' }] });
+    loaded.next(true);
+    await service.importPending();
+
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        task: jasmine.objectContaining({ id, title: 'Buy milk', notes: '' }),
+      }),
+    );
+    expect(plugin.acknowledge).toHaveBeenCalledOnceWith({ id });
+  });
+
   it('retains the native share until the task write completes', async () => {
     let finish!: () => void;
     flush.flushPendingWrites.and.returnValue(
@@ -243,7 +256,7 @@ describe('IosShareService', () => {
   it('logs a failed import with a content-free reason only', async () => {
     const logErr = spyOn(Log, 'err');
     plugin.getPending.and.resolveTo({
-      shares: [{ id, title: 'Secret title', text: '   ' }],
+      shares: [{ id, title: 'Secret title', text: 'a'.repeat(100_001) }],
     });
     loaded.next(true);
     service.start();
