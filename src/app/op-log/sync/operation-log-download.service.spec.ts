@@ -10,6 +10,8 @@ import { SnackService } from '../../core/snack/snack.service';
 import {
   SyncProviderBase,
   OperationSyncCapable,
+  OpDownloadResponseForMode,
+  ServerSyncOperation,
   SyncOperation,
 } from '../sync-providers/provider.interface';
 import { SyncProviderId } from '../sync-providers/provider.const';
@@ -1782,6 +1784,71 @@ describe('OperationLogDownloadService', () => {
 
         expect(result.newOps.length).toBe(1);
         expect(result.newOps[0].id).toBe('op-2');
+      });
+
+      describe('ops the remote holds twice (#12947)', () => {
+        const serverOp = (
+          serverSeq: number,
+          id: string,
+          title: string,
+        ): ServerSyncOperation => ({
+          serverSeq,
+          receivedAt: Date.now(),
+          op: {
+            id,
+            clientId: 'c1',
+            actionType: '[Task] Add' as ActionType,
+            opType: OpType.Create,
+            entityType: 'TASK',
+            entityId: id,
+            payload: { title },
+            vectorClock: { c1: serverSeq },
+            timestamp: serverSeq,
+            schemaVersion: 1,
+          },
+        });
+        const page = (
+          ops: ServerSyncOperation[],
+          rest: Partial<OpDownloadResponseForMode<'superSyncOps'>> = {},
+        ): Promise<OpDownloadResponseForMode<'superSyncOps'>> =>
+          Promise.resolve({ ops, hasMore: false, latestSeq: 9, ...rest });
+
+        it('returns only the first copy, within a page and across pages', async () => {
+          mockApiProvider.downloadOps.and.returnValues(
+            page(
+              [
+                serverOp(1, 'op-1', 'first'),
+                serverOp(2, 'op-2', 'first'),
+                serverOp(3, 'op-1', 'second'),
+              ],
+              { hasMore: true },
+            ),
+            page([serverOp(4, 'op-2', 'second'), serverOp(5, 'op-3', 'first')]),
+          );
+
+          const { newOps } = await service.downloadRemoteOps(mockApiProvider);
+
+          expect(newOps.map(({ id, payload }) => [id, payload])).toEqual([
+            ['op-1', { title: 'first' }],
+            ['op-2', { title: 'first' }],
+            ['op-3', { title: 'first' }],
+          ]);
+        });
+
+        it('returns an op again that it saw before a gap reset', async () => {
+          mockApiProvider.getLastServerSeq.and.resolveTo(1);
+          mockApiProvider.downloadOps.and.returnValues(
+            page([serverOp(2, 'op-1', 'first')], { hasMore: true }),
+            page([], { gapDetected: true }),
+            page([serverOp(1, 'op-1', 'after reset')]),
+          );
+
+          const { newOps } = await service.downloadRemoteOps(mockApiProvider);
+
+          expect(newOps.map(({ payload }) => payload)).toEqual([
+            { title: 'after reset' },
+          ]);
+        });
       });
 
       it('should return success true for API sync', async () => {
