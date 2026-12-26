@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "allowSyntheticDefaultImports": true,
+    "noEmit": true,
+    "types": ["jasmine", "node"],
+    "skipLibCheck": true
+  },
+  "files": [
+    "src/polyfills.ts",
+    "src/test.ts",
+    "src/app/op-log/testing/integration/sync-fuzz/cells-schema.ts",
+    "src/app/op-log/testing/integration/sync-fuzz/cells-bridge.ts",
+    "src/app/op-log/testing/integration/sync-fuzz/days-engine.ts",
+    "src/app/op-log/testing/integration/sync-fuzz/days-run.benchmark.ts",
+    "src/app/op-log/testing/integration/sync-fuzz/pairs-acts.ts",
+    "src/app/op-log/testing/integration/sync-fuzz/pairs-run.benchmark.ts"
+  ],
+  "include": ["src/**/*.d.ts"]
+}

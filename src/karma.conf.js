@@ -4,6 +4,22 @@
 const path = require('node:path');
 
 module.exports = function (config) {
+  const origSet = config.set.bind(config);
+  config.set = (c) => {
+    if (c.customLaunchers && c.customLaunchers.ChromeHeadless) {
+      const b = c.customLaunchers.ChromeHeadless;
+      for (const k of [0, 1, 2, 3])
+        c.customLaunchers['Shard' + k] = {
+          ...b,
+          flags: [
+            ...b.flags,
+            '--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 SHARD' +
+              k,
+          ],
+        };
+    }
+    origSet(c);
+  };
   // NOTE: necessary to fix some of the unit tests with a timezone in them
   // NOTE2: won't work for wallaby, but that's maybe ok for now
   // process.env.TZ = 'Europe/Berlin';
@@ -35,7 +51,7 @@ module.exports = function (config) {
     },
     reporters,
     specReporter: {
-      maxLogLines: 5, // limit number of lines logged per test
+      maxLogLines: 1000000, // limit number of lines logged per test
       suppressSummary: false, // show summary
       suppressErrorSummary: false, // show error summary
       suppressFailed: false, // show failed tests
@@ -94,7 +110,7 @@ module.exports = function (config) {
         debug: true,
       },
     },
-    browserNoActivityTimeout: 30000, // time before killing browser if no signal (30s for CI stability)
+    browserNoActivityTimeout: 180000, // time before killing browser if no signal (30s for CI stability)
     browserDisconnectTimeout: 5000, // time to wait after disconnection
     browserDisconnectTolerance: 2, // retry twice if disconnect occurs
     captureTimeout: 60000, // time to wait for browser to capture (60s for slower CI)

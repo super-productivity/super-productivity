@@ -139,6 +139,8 @@ import {
   TransportLog,
 } from './sync-fuzz-file-transport';
 import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
+import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
+import { CellCore } from './cells-bridge';
 
 /**
  * Multi-device SuperSync harness on ONE Angular injector and ONE NgRx store.
@@ -455,11 +457,21 @@ class FuzzClock {
   constructor(start: number) {
     this._stepBase = start;
   }
+  /** Regular-day benchmark: how far the active device's own clock is ahead. */
+  error = 0;
   now(): number {
+    return this.trueNow() + this.error;
+  }
+  trueNow(): number {
     return this._stepBase + this._offset++;
   }
   nextStep(): void {
     this._stepBase += 60_000;
+    this._offset = 0;
+  }
+  /** Regular-day benchmark: the script names the time. */
+  set(time: number): void {
+    this._stepBase = Math.max(time, this._stepBase + this._offset);
     this._offset = 0;
   }
 }
@@ -551,7 +563,7 @@ export class SyncFuzzHarness {
       ? (Date.now as jasmine.Spy)
       : spyOn(Date, 'now')
     ).and.callFake(() => this._clock.now());
-    this.server = new FakeSuperSyncServer(() => Date.now());
+    this.server = new FakeSuperSyncServer(() => this._clock.trueNow());
     (jasmine.isSpy(crypto.getRandomValues)
       ? (crypto.getRandomValues as jasmine.Spy)
       : spyOn(crypto, 'getRandomValues')
@@ -593,8 +605,14 @@ export class SyncFuzzHarness {
   }
 
   /** Configures TestBed; call from an `it`/`beforeEach` with a fresh module. */
-  static async create(fileTransport?: FileTransportOptions): Promise<SyncFuzzHarness> {
+  cells?: CellCore;
+
+  static async create(
+    fileTransport?: FileTransportOptions,
+    cells?: CellCore,
+  ): Promise<SyncFuzzHarness> {
     const harness = new SyncFuzzHarness(fileTransport);
+    harness.cells = cells;
     harness._configure();
     await harness._init();
     return harness;
@@ -607,6 +625,18 @@ export class SyncFuzzHarness {
   tick(): void {
     this.step++;
     this._clock.nextStep();
+  }
+
+  setTime(time: number, clockError = 0): void {
+    this.step++;
+    this._clock.set(time);
+    this._clock.error = clockError;
+  }
+
+  /** A cold start on `todayStr`: the app reads the day before it loads its data. */
+  setPristineToday(todayStr: string): void {
+    const state = this._pristineState as { appState: object };
+    this._pristineState = { ...state, appState: { ...state.appState, todayStr } };
   }
 
   record(device: FuzzDevice | undefined, kind: FuzzEventKind, detail: string): void {
@@ -814,6 +844,14 @@ export class SyncFuzzHarness {
       state: this._pristineState,
     };
     this.devices.push(device);
+    if (this.cells) {
+      await this.as(device, async () =>
+        this.cells!.adoptDefaults(
+          device.name,
+          await TestBed.inject(StateSnapshotService).getStateSnapshotAsync(),
+        ),
+      );
+    }
     return device;
   }
 
@@ -897,6 +935,11 @@ export class SyncFuzzHarness {
   async restart(device: FuzzDevice): Promise<void> {
     device.state = this._pristineState;
     device.fields = undefined;
+    if (this.cells) {
+      this.cells.reload(device.name);
+      await this.as(device, () => this._showCells(device));
+      return;
+    }
     await this.as(device, () =>
       TestBed.inject(OperationLogHydratorService).hydrateStore(),
     );
@@ -950,6 +993,7 @@ export class SyncFuzzHarness {
 
   /** Compacts the device's op log: a state-cache snapshot, then pruning. */
   async compact(device: FuzzDevice): Promise<void> {
+    if (this.cells) return;
     await this.as(device, () => TestBed.inject(OperationLogCompactionService).compact());
   }
 
@@ -1037,14 +1081,26 @@ export class SyncFuzzHarness {
    * upload, then the bounded re-upload of local-win / transiently rejected ops.
    * Returns false when sync did not complete cleanly (see `events`).
    */
-  async sync(device: FuzzDevice): Promise<boolean> {
+  async sync(
+    device: FuzzDevice,
+    /** `upload`: ImmediateUploadService. `download`: WsTriggeredDownloadService. */
+    path: 'full' | 'upload' | 'download' = 'full',
+  ): Promise<boolean> {
+    if (this.cells) {
+      await this.as(device, async () => {
+        this.cells!.sync(device.name, path === 'download');
+        await this._showCells(device);
+      });
+      return true;
+    }
     const before = this.events.length;
     await this.as(device, async () => {
       const syncService = TestBed.inject(OperationLogSyncService);
       const session = TestBed.inject(SyncSessionValidationService);
       await session.withSession(async () => {
         try {
-          await this._syncBody(device, syncService, session);
+          if (path === 'full') await this._syncBody(device, syncService, session);
+          else await this._shortPath(device, syncService, session, path);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
           if (e instanceof UnsupportedMultiEntityConflictError) {
@@ -1066,6 +1122,46 @@ export class SyncFuzzHarness {
       });
     });
     return this.events.length === before;
+  }
+
+  /** One upload, or one download, plus the single follow-up upload both services do. */
+  private async _shortPath(
+    device: FuzzDevice,
+    syncService: OperationLogSyncService,
+    session: SyncSessionValidationService,
+    path: 'upload' | 'download',
+  ): Promise<void> {
+    let localWins = 0;
+    if (path === 'download') {
+      const down = await syncService.downloadRemoteOps(device.client, {
+        keepDecryptedPrefix: true,
+      });
+      if (down.kind === 'blocked_incompatible' || down.kind === 'cancelled') {
+        this.record(device, 'sync-halted', `download ${down.kind}`);
+        return;
+      }
+      if (down.kind === 'ops_processed') localWins = down.localWinOpsCreated;
+    }
+    for (let i = 0; i < (path === 'upload' ? 2 : 1); i++) {
+      if ((path === 'download' || i === 1) && localWins === 0) break;
+      const up = await syncService.uploadPendingOps(device.client, {});
+      if (up.kind !== 'completed') {
+        if (up.kind !== 'blocked_fresh_client') {
+          this.record(device, 'sync-halted', `upload ${up.kind}`);
+        }
+        return;
+      }
+      if (up.permanentRejectionCount > 0) {
+        this.record(
+          device,
+          'permanent-rejection',
+          `${up.permanentRejectionCount} op(s): ${up.rejectedOps.map((r) => r.errorCode).join(',')}`,
+        );
+      }
+      localWins = up.localWinOpsCreated;
+    }
+    if (session.hasFailed())
+      this.record(device, 'validation', `state invalid after ${path}`);
   }
 
   private async _syncBody(
@@ -1182,6 +1278,55 @@ export class SyncFuzzHarness {
     }
   }
 
+  /** Prototype: shows the state the device's rows mean. */
+  private async _showCells(device: FuzzDevice): Promise<void> {
+    const base = await TestBed.inject(StateSnapshotService).getStateSnapshotAsync();
+    const root = (await this.state()) as Record<string, Record<string, unknown>>;
+    const view = this.cells!.view(
+      device.name,
+      base,
+      root['appState']['todayStr'] as string,
+    ) as unknown as Record<string, Record<string, unknown>>;
+    const {
+      ids,
+      entities,
+      dismissedCalendarAutoImportEventIdsByProvider = undefined,
+    } = view['task'];
+    TestBed.inject(Store).dispatch({
+      type: FUZZ_SET_STATE,
+      state: {
+        ...root,
+        [TASK_FEATURE_NAME]: {
+          ...root[TASK_FEATURE_NAME],
+          ids,
+          entities,
+          ...(dismissedCalendarAutoImportEventIdsByProvider
+            ? { dismissedCalendarAutoImportEventIdsByProvider }
+            : {}),
+        },
+        [PROJECT_FEATURE_NAME]: view['project'],
+        [TAG_FEATURE_NAME]: view['tag'],
+        [NOTE_FEATURE_NAME]: view['note'],
+        [SIMPLE_COUNTER_FEATURE_NAME]: view['simpleCounter'],
+        [TASK_REPEAT_CFG_FEATURE_NAME]: view['taskRepeatCfg'],
+        [SECTION_FEATURE_NAME]: view['section'],
+        [menuTreeFeatureKey]: view['menuTree'],
+        [CONFIG_FEATURE_NAME]: view['globalConfig'],
+        [METRIC_FEATURE_NAME]: view['metric'],
+        [PLUGIN_USER_DATA_FEATURE_NAME]: view['pluginUserData'],
+        [PLUGIN_METADATA_FEATURE_NAME]: view['pluginMetadata'],
+        [boardsFeature.name]: view['boards'],
+        [issueProvidersFeature.name]: view['issueProvider'],
+        planner: view['planner'],
+        timeTracking: view['timeTracking'],
+      },
+    });
+    await TestBed.inject(ArchiveDbAdapter).saveArchivesAtomic(
+      view['archiveYoung'] as never,
+      view['archiveOld'] as never,
+    );
+  }
+
   /** Synced state (the snapshot sync ships, archives included). */
   async syncedState(device: FuzzDevice): Promise<AppStateSnapshot> {
     return this.as(device, () =>
@@ -1190,6 +1335,7 @@ export class SyncFuzzHarness {
   }
 
   async pendingOpCount(device: FuzzDevice): Promise<number> {
+    if (this.cells) return this.cells.of(device.name).store.dirty.size;
     return this.as(
       device,
       async () => (await TestBed.inject(OperationLogStoreService).getUnsynced()).length,

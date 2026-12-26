@@ -1,5 +1,7 @@
 import { FileTransportOptions } from './sync-fuzz-file-transport';
 import { TestBed } from '@angular/core/testing';
+import { CellCore } from './cells-bridge';
+import { ClientIdService } from '../../../../core/util/client-id.service';
 import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
 import { Note } from '../../../../features/note/note.model';
 import { Project } from '../../../../features/project/project.model';
@@ -67,6 +69,7 @@ export interface FuzzResult {
    * answer drops one side, so a transport with many is judged on less.
    */
   answeredConflicts: number;
+  cellStats?: Record<string, number>;
   ms: number;
   /** With `debug`: server rows, rejections and every device's op log. */
   dump?: string[];
@@ -91,6 +94,8 @@ export interface FuzzOptions {
    * default 0). Drawn from its own stream, so every other step stays the same.
    */
   killProbability?: number;
+  /** Prototype: sync the cells core instead of the op log. */
+  cells?: 'server' | 'folder';
 }
 
 const DEVICES = ['A', 'B', 'C'];
@@ -458,9 +463,18 @@ const WRITTEN_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const lastReplacement = (harness: SyncFuzzHarness): Replacement | undefined => {
-  const row = [...harness.wire.rows]
-    .reverse()
-    .find((r) => r.op.opType === 'SYNC_IMPORT' || r.op.opType === 'BACKUP_IMPORT');
+  const cellRow = harness.cells?.replacements.slice(-1)[0];
+  const row = harness.cells
+    ? cellRow && {
+        op: {
+          payload: cellRow.state,
+          vectorClock: cellRow.clock,
+          clientId: cellRow.clientId,
+        },
+      }
+    : [...harness.wire.rows]
+        .reverse()
+        .find((r) => r.op.opType === 'SYNC_IMPORT' || r.op.opType === 'BACKUP_IMPORT');
   if (!row) return undefined;
   const state = row.op.payload as unknown as Partial<CheckedState>;
   const entities = new Set<string>();
@@ -579,6 +593,9 @@ const diffsWithOrder = (
   });
 };
 
+/** The cells core moves no archive partition over the wire, so when a device last did is its own. */
+const IGNORE_LOCAL_FLUSH = { on: false };
+
 /**
  * The synced state minus what legitimately differs per device:
  * - `modified`: reducers stamp it with the applying device's clock on every
@@ -593,6 +610,7 @@ export const comparable = (state: unknown): unknown =>
     key === 'modified' ||
     key === 'isDataLoaded' ||
     key === 'lastFlush' ||
+    (IGNORE_LOCAL_FLUSH.on && key === 'lastTimeTrackingFlush') ||
     (key !== '' &&
       value !== null &&
       typeof value === 'object' &&
@@ -644,7 +662,12 @@ const pathSignature = (path: string): string =>
 
 export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
   const started = performance.now();
-  const harness = await SyncFuzzHarness.create(options.fileTransport);
+  const harness = await SyncFuzzHarness.create(
+    options.fileTransport,
+    options.cells ? new CellCore(options.cells === 'folder') : undefined,
+  );
+  const cells = harness.cells;
+  IGNORE_LOCAL_FLUSH.on = !!cells;
   const failures: FuzzFailure[] = [];
   const fail = (signature: string, detail: string, orderOnly?: boolean): void => {
     const known = failures.find((f) => f.signature === signature);
@@ -664,15 +687,30 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
   };
   const entries: LedgerEntry[] = [];
   const ownClock = async (): Promise<VectorClock> =>
-    (await TestBed.inject(OperationLogStoreService).getVectorClock()) ?? {};
+    cells
+      ? { ...cells.of(harness.current!.name).vc }
+      : ((await TestBed.inject(OperationLogStoreService).getVectorClock()) ?? {});
   /** Runs the intent on the current device and records it in the ledger. */
   const executeAndNote = async (intent: Intent): Promise<FuzzWrite[] | undefined> => {
     const store = TestBed.inject(OperationLogStoreService);
     const before = await ownClock();
     const seqBefore = await store.getLastSeq();
-    const writes = await executeIntent(harness, intent);
+    const isForced = intent[0] === 'forceUpload' || intent[0] === 'importBackup';
+    const writes =
+      cells && intent[0] === 'forceUpload' ? [] : await executeIntent(harness, intent);
     if (!writes) return undefined;
     const device = harness.current!;
+    if (cells && intent[0] !== 'exportBackup') {
+      await TestBed.inject(ClientIdService).loadClientId();
+      cells.captureIntent(
+        device.name,
+        device.clientId,
+        await TestBed.inject(StateSnapshotService).getStateSnapshotAsync(),
+        isForced,
+        writes,
+        ((await harness.state()) as { appState: { todayStr: string } }).appState.todayStr,
+      );
+    }
     const ownOps = (await store.getOpsAfterSeq(seqBefore)).filter(
       (e) => e.op.clientId === device.clientId,
     );
@@ -685,7 +723,7 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
       counterBefore: before[device.clientId] ?? 0,
       time: Math.max(0, ...ownOps.map((e) => e.op.timestamp)),
       uploadedAt: Infinity,
-      opaque: ownOps.some((e) => OPAQUE_ACTION_TYPES.has(e.op.actionType)),
+      opaque: !cells && ownOps.some((e) => OPAQUE_ACTION_TYPES.has(e.op.actionType)),
     });
     return writes;
   };
@@ -915,13 +953,14 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
   const settle = (device: FuzzDevice): Promise<void> =>
     sync(device, answersImports() ? 'USE_REMOTE' : undefined, settleStopAnswer);
   for (let round = 0; round < SETTLE_ROUNDS; round++) {
-    const seqBefore = harness.wire.latestSeq;
+    const head = (): number => (cells ? cells.head : harness.wire.latestSeq);
+    const seqBefore = head();
     let pending = 0;
     for (const name of DEVICES) {
       await settle(deviceOf(name));
       pending += await harness.pendingOpCount(deviceOf(name));
     }
-    if (harness.wire.latestSeq === seqBefore && pending === 0) break;
+    if (head() === seqBefore && pending === 0) break;
   }
   const observer = await harness.addDevice('F');
   await settle(observer);
@@ -950,6 +989,7 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
     const device = deviceOf(name);
     const pending = await harness.pendingOpCount(device);
     if (pending > 0) fail('pending', `${name} has ${pending} unsynced op(s)`);
+    if (cells) continue;
     const fullState = await harness.as(device, async () =>
       (await TestBed.inject(OperationLogStoreService).getOpsAfterSeq(0)).filter(
         (e) =>
@@ -993,16 +1033,35 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
   }
 
   const replacement = lastReplacement(harness);
-  checkPreservation(
-    reference,
-    new Ledger(
-      entries.filter(
-        (entry) => !entry.discarded && (!replacement || isKeptBy(entry, replacement)),
+  if (cells) {
+    // Oracle: the app's own validator accepts what every device ends up with.
+    for (const device of [...devices.values(), observer]) {
+      const snapshot = await harness.syncedState(device);
+      const validation = await harness.as(device, () =>
+        TestBed.inject(ValidateStateService).validateState(
+          snapshot as unknown as Record<string, unknown>,
+        ),
+      );
+      if (!validation.isValid) {
+        fail(
+          'invalid-state',
+          `${device.name}: ${validation.crossModelError ?? ''} ${shortJson(validation.typiaErrors).slice(0, 220)}`,
+        );
+      }
+    }
+    checkCells(reference, entries, cells, replacement, fail);
+  } else {
+    checkPreservation(
+      reference,
+      new Ledger(
+        entries.filter(
+          (entry) => !entry.discarded && (!replacement || isKeptBy(entry, replacement)),
+        ),
       ),
-    ),
-    replacement,
-    fail,
-  );
+      replacement,
+      fail,
+    );
+  }
 
   // Oracle: a restart (hydration from the device's own database) keeps state.
   for (const name of DEVICES) {
@@ -1044,6 +1103,17 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
     ].sort(),
     answeredConflicts: harness.events.filter((e) => e.kind === 'data-conflict').length,
     ms: Math.round(performance.now() - started),
+    ...(cells
+      ? {
+          cellStats: {
+            ...cells.stats,
+            stale: cells.server.stats.stale,
+            rows: cells.server.rows.size,
+            blobs: cells.server.stats.blobsWritten,
+            bytes: cells.server.stats.bytesWritten,
+          },
+        }
+      : {}),
     ...(options.debug ? { dump } : {}),
   };
 };
@@ -1222,7 +1292,10 @@ export const checkPreservation = (
 ): void => {
   const state = snapshot as unknown as CheckedState;
   const tasks = state.task.entities;
-  const archived = state.archiveYoung.task.entities;
+  // The app moves young archive entries to the old archive by itself.
+  const old = (snapshot as unknown as { archiveOld?: CheckedState['archiveYoung'] })
+    .archiveOld;
+  const archived = { ...old?.task.entities, ...state.archiveYoung.task.entities };
   const entityOf = (entity: string): Record<string, unknown> | undefined => {
     const [type, id] = entity.split(':');
     const found =
@@ -1464,4 +1537,80 @@ const checkLatestWrite = (
     `${entity}.${field}: latest write ${shortJson(latest.value)} by ${latest.entry.device}, ` +
       `converged ${shortJson(actual)}`,
   );
+};
+
+/**
+ * The preservation oracles for the cells prototype. A replacement is an ordinary
+ * write of everything at its time there, so what is later than it counts, seen or
+ * not, and tracked time or a habit count it had not seen is added to it. On top of
+ * the shared checks: every field holds its latest write, without the exceptions
+ * the whole-entity conflict paths need, and habit counts add up.
+ */
+const checkCells = (
+  snapshot: AppStateSnapshot,
+  entries: readonly LedgerEntry[],
+  cells: CellCore,
+  replacement: Replacement | undefined,
+  fail: (signature: string, detail: string) => void,
+): void => {
+  const at = cells.replacements.slice(-1)[0]?.time ?? 0;
+  const isAdditive = (e: LedgerEntry): boolean =>
+    e.intent[0] === 'track' || e.intent[0] === 'countHabit';
+  const kept = entries
+    .filter(
+      (e) =>
+        e.time > at ||
+        (isAdditive(e) && !(replacement && isCausalPastOf(e, replacement))),
+    )
+    .map((e) => (e.time > at && e.intent[0] !== 'countHabit' ? e : { ...e, writes: [] }));
+  const ledger = new Ledger(kept);
+  // Stricter than today: an edit or tracked time that crosses an archive must survive.
+  ledger.crossesArchive = () => false;
+  if (replacement) {
+    for (const key of [...replacement.fields.keys()]) {
+      if (key.includes('|countOnDay')) replacement.fields.delete(key);
+    }
+  }
+  checkPreservation(snapshot, ledger, replacement, fail);
+
+  const state = snapshot as unknown as CheckedState;
+  const entityOf = (entity: string): Record<string, unknown> | undefined => {
+    const [type, id] = entity.split(':');
+    const from =
+      type === 'task'
+        ? (state.task.entities[id] ?? state.archiveYoung.task.entities[id])
+        : type === 'note'
+          ? state.note.entities[id]
+          : type === 'habit'
+            ? state.simpleCounter.entities[id]
+            : state.project.entities[id];
+    return from as unknown as Record<string, unknown> | undefined;
+  };
+  for (const [key, writes] of ledger.writes) {
+    const [entity, field] = key.split('|');
+    const current = entityOf(entity);
+    if (!current) continue;
+    const latest = writes.reduce((a, b) => (b.time > a.time ? b : a));
+    const actual = valueAt(current, field.split('.'));
+    if (!Object.is(actual ?? undefined, latest.value ?? undefined)) {
+      fail(
+        `not-the-latest:${entity.split(':')[0]}.${field}`,
+        `${entity}.${field}: latest ${shortJson(latest.value)} by ${latest.entry.device}, converged ${shortJson(actual)}`,
+      );
+    }
+  }
+  const day = fuzzDay();
+  const lastState = cells.replacements.slice(-1)[0]?.state as unknown as
+    | CheckedState
+    | undefined;
+  for (const id of state.simpleCounter.ids) {
+    const counted = kept.filter(
+      (e) => e.intent[0] === 'countHabit' && e.intent[1] === id,
+    ).length;
+    const expected =
+      (lastState?.simpleCounter.entities[id]?.countOnDay?.[day] ?? 0) + counted;
+    const actual = state.simpleCounter.entities[id]?.countOnDay?.[day] ?? 0;
+    if (actual !== expected)
+      fail('count-wrong:habit', `${id}: counted ${expected}, converged ${actual}`);
+  }
 };
