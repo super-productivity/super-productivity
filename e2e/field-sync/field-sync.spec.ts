@@ -1,5 +1,6 @@
 import { expect, test } from '../fixtures/supersync.fixture';
 import {
+  archiveDoneTasks,
   closeClient,
   createSimulatedClient,
   createTestUser,
@@ -12,6 +13,13 @@ import {
   SUPERSYNC_BASE_URL,
   waitForTask,
 } from '../utils/supersync-helpers';
+import { getArchiveYoungTasks } from '../utils/audit-archive-helpers';
+import {
+  crossDayWithControlSeries,
+  getRepeatSeriesView,
+  openRecurDialog,
+  saveRecurDialog,
+} from '../utils/recurring-task-helpers';
 import { fillMarkdownEditor, openNotesEditor } from '../utils/markdown-editor';
 import { waitForAppReady } from '../utils/waits';
 import { TaskPage } from '../pages/task.page';
@@ -31,6 +39,29 @@ interface Engine {
   check(): Promise<string[]>;
   flush(): Promise<void>;
 }
+const openRecurDialogOf = async (
+  { page }: SimulatedE2EClient,
+  title: string,
+): Promise<void> => {
+  await new TaskPage(page).openTaskDetail(
+    page.locator(`task:has-text("${title}")`).first(),
+  );
+  await openRecurDialog(page);
+};
+
+const markOpenCopyDone = async (
+  { page }: SimulatedE2EClient,
+  title: string,
+): Promise<void> =>
+  new TaskPage(page).markTaskAsDone(
+    page.locator(`task:not(.isDone):has-text("${title}")`).first(),
+  );
+
+const blockBackgroundSync = (): void => {
+  for (const key of ['AUTO_SYNC', 'WS_DOWNLOAD', 'IMMEDIATE_UPLOAD'])
+    Object.assign(globalThis, { [`__SP_E2E_BLOCK_${key}`]: true });
+};
+
 /** `… : <shown> | <expected>`, where only "done at" differs. */
 const isSameButForTime = (line: string): boolean => {
   const [shown, expected] = line
@@ -151,7 +182,7 @@ test.describe('field sync', () => {
       await waitForAppReady(b.page);
       for (const { page } of defect ? [a, b] : [])
         await page.evaluate(
-          ([key, is]) => ((window[key as never] as Engine).defect.is = is),
+          ([key, is]) => ((window[key as never] as unknown as Engine).defect.is = is),
           [engineOf, defect] as const,
         );
       expect(await readTask(b, title)).toMatchObject({
@@ -235,6 +266,67 @@ test.describe('field sync', () => {
       expect((await readTask(a, title)).timeSpent).toBeGreaterThanOrEqual(timeSpent);
       await stopTimeTracking(a, title);
       await expectRowsToAgree(a);
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  });
+
+  // The same copies of repeating tasks come up on both devices, and one archives them
+  // together before the other has ever synced its own.
+  test('archives repeating tasks that both devices created by themselves', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240_000);
+    const config = getSuperSyncConfig(await createTestUser(testRunId));
+    const clients: SimulatedE2EClient[] = [];
+    try {
+      for (const name of ['Desktop', 'Phone'])
+        clients.push(
+          await createSimulatedClient(browser, baseURL!, name, testRunId, {
+            seedBeforeBoot: (page) =>
+              page.clock.setSystemTime(new Date('2026-06-15T15:00:00')),
+          }),
+        );
+      const [desktop, phone] = clients;
+      await desktop.sync.setupSuperSync(config);
+      const titles = ['Water', 'Stretch'].map((t) => `${t}-${testRunId}`);
+      for (const title of titles) {
+        await desktop.workView.addTask(title);
+        await openRecurDialogOf(desktop, title);
+        await saveRecurDialog(desktop.page);
+        await desktop.page.keyboard.press('Escape');
+        await markTaskDone(desktop, title);
+      }
+      await desktop.sync.syncAndWait();
+      await phone.sync.setupSuperSync(config);
+      await phone.sync.syncAndWait();
+      await phone.page.evaluate(blockBackgroundSync);
+
+      for (const { page } of clients)
+        for (const title of titles)
+          await crossDayWithControlSeries(page, title, '2026-06-16T09:00:00');
+      const idsOf = async ({ page }: SimulatedE2EClient): Promise<string[]> =>
+        (await Promise.all(titles.map((t) => getRepeatSeriesView(page, t))))
+          .flatMap(({ tasks }) => tasks.filter(({ isDone }) => !isDone))
+          .map(({ id }) => id)
+          .sort();
+      const copies = await idsOf(desktop);
+      expect(copies.length).toBe(2);
+      expect(await idsOf(phone)).toEqual(copies);
+
+      for (const title of titles) await markOpenCopyDone(desktop, title);
+      await archiveDoneTasks(desktop);
+      await desktop.sync.syncAndWait();
+      for (const client of [phone, desktop, phone]) await client.sync.syncAndWait();
+      for (const client of clients) {
+        const archived = (await getArchiveYoungTasks(client.page)) ?? [];
+        const ids = archived.map(({ id }) => id);
+        expect(ids, client.clientName).toEqual(expect.arrayContaining(copies));
+        expect(await idsOf(client), client.clientName).toEqual([]);
+        await expectRowsToAgree(client);
+      }
     } finally {
       for (const client of clients) await closeClient(client);
     }

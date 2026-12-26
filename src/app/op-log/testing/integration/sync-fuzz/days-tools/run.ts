@@ -174,6 +174,8 @@ if (rows.size !== jobs.length * engines.length) {
 
 /** Order and the start or end of a work session are listed apart, not as damage. */
 const kinds = (r: Row): string[] => [
+  // A day that crashed did not come out right either.
+  ...(r.error ? ['crashed'] : []),
   ...new Set(
     [...Object.values(r.wrong ?? {}), ...Object.values(r.split ?? {})]
       .flat()

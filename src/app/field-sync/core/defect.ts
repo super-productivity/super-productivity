@@ -26,5 +26,6 @@ export const DEFECT: {
     | 'oneMark'
     | 'twoPlaces'
     | 'viewCounts'
+    | 'archiveRevives'
     | 'folderLoop';
 } = {};

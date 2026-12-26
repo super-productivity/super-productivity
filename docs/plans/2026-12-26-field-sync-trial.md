@@ -118,7 +118,8 @@ exact version; these are the reasons.
    up. What was moved out or changed later stays.
 5. **Links to something deleted are ignored, not cleared.** If the tag comes back,
    so do its links.
-6. **Folding or sorting never brings something back** (`view/…`, `pos/…`).
+6. **Folding, sorting or archiving never brings something back** (`view/…`, `pos/…`,
+   `archived`).
 
 **Places**
 

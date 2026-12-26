@@ -172,6 +172,9 @@ describe('field sync kernel', () => {
     expect(isDeleted(deleted)).toBe(true);
     expect(isDeleted({ ...deleted, ['pos/list']: ['3', [1, '']] })).toBe(true);
     expect(isDeleted({ ...deleted, title: ['3', 'y'] })).toBe(false);
+    // Archived on a device that did not know: that is no reason to bring it back either.
+    expect(isDeleted({ deleted: ['5', true], archived: ['6', true] })).toBe(true);
+    expect(isDeleted({ deleted: ['5', true], ['arch/task:b']: ['6', true] })).toBe(true);
   });
 
   it('reads back from its short form what was written', () => {

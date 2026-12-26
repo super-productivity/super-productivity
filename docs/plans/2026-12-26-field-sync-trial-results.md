@@ -6,9 +6,10 @@
 
 ## In short
 
-- **Fewer mistakes.** In 67 scripted days in the running app, the new engine ended
-  with the right result on all 67. Today's sync got 22 of them wrong. The days were
-  picked so that devices cross more often than in real life.
+- **Fewer mistakes.** Of 67 scripted days in the running app, the new engine got 1
+  wrong, a small one. Today's sync got 21 wrong, and 13 once two fixes that are waiting
+  are in it (#12927 and #12930). The days were picked so that devices cross more often
+  than in real life.
 - **As fast in everyday use,** and a third of the processor time on the server.
 - **Worse:** setting up a large account, storage on the device and on the server
   for a new account, and starting within seconds of a change with 10,000 tasks.
@@ -22,36 +23,52 @@ Two or three browsers per day, the real server, real encryption, a real restart
 where the script says so. At the end, every device and a new one are compared with
 the same day done on one device without sync.
 
-"Wrong" means that a task, date, note, count or tracked time is wrong on at least
-one device. The order of lists doesn't count here.
+"Wrong" means that a task, date, note, count or tracked time is wrong on a device, or
+differs between devices. The order of lists and the start and end of work don't count.
+A day that crashed would count as wrong; there was none.
 
-| Day                                                | Today's sync wrong | New engine wrong |
-| -------------------------------------------------- | ------------------ | ---------------- |
-| Light                                              | 1 of 15            | 0 of 15          |
-| Working                                            | 2 of 16            | 0 of 16          |
-| Heavy                                              | 1 of 7             | 0 of 7           |
-| Travel: three devices, bad network                 | 5 of 8             | 0 of 8           |
-| Whole week                                         | 4 of 5             | 0 of 5           |
-| A backup is restored                               | 3 of 4             | 0 of 4           |
-| Next copy of a repeating task finished early       | 0 of 4             | 0 of 4           |
-| Planned offline in the evening, started elsewhere  | 3 of 4             | 0 of 4           |
-| Subtask changed offline, parent archived elsewhere | 3 of 4             | 0 of 4           |
+| Day                                                | Today, on master | Today, with both fixes | New engine |
+| -------------------------------------------------- | ---------------- | ---------------------- | ---------- |
+| Light                                              | 1 of 15          | 0 of 15                | 0 of 15    |
+| Working                                            | 2 of 16          | 0 of 16                | 0 of 16    |
+| Heavy                                              | 1 of 7           | 0 of 7                 | 0 of 7     |
+| Travel: three devices, bad network                 | 4 of 8           | 3 of 8                 | 1 of 8     |
+| Whole week                                         | 4 of 5           | 1 of 5                 | 0 of 5     |
+| A backup is restored                               | 3 of 4           | 3 of 4                 | 0 of 4     |
+| Next copy of a repeating task finished early       | 0 of 4           | 0 of 4                 | 0 of 4     |
+| Planned offline in the evening, started elsewhere  | 3 of 4           | 3 of 4                 | 0 of 4     |
+| Subtask changed offline, parent archived elsewhere | 3 of 4           | 3 of 4                 | 0 of 4     |
 
 - **These are not rates for real life.** 10 of the 15 light days, for example, are
   days on which two devices touched the same thing without knowing. That is 8% of
   the generated light days.
-- Some of the wrong days of today's sync are lost habit counts, which #12927 is
-  about, and tasks around the archive (#12930).
-- On 31 of the 67 days, today's sync left the devices different from each other, on 23
-  of them only in the order of a list. With the new engine this was 1 day: a parent's
-  estimate that the app only sums up again at the next change.
-- On three days both engines keep a reminder that the single device had dropped.
-  That is the same for both and not counted.
+- **The new engine's wrong day:** one device shows an old sum in a parent's estimate
+  until the next change to a subtask. The app works it out itself in both engines.
+- **With both fixes, light, working and heavy days are right with today's sync too.**
+  What stays wrong are bad networks, restored backups, one of the weeks, and two
+  situations that the script builds on purpose.
+- On 31 of the 67 days, today's sync on master left the devices different from each
+  other, on 23 of them only in the order of a list.
+- On three days all engines keep a reminder that the single device had dropped. That
+  is not counted.
 - With a planted fault (whole rows win instead of fields), all 6 of 6 days came out
-  wrong. So the comparison does notice mistakes.
-- **The simulation** on the final code: 0 of 44 days damaged. Of a sample of 110 pairs
-  of actions made at the same time, 4 lose the later change, the same number as in the
-  prototype.
+  wrong. So the comparison does notice mistakes. This fault does more damage than one
+  winner per entry would, so it says nothing about what merging by field is worth.
+
+### Pairs and random rows
+
+The days contain no sections, folders, boards, settings or deleted projects. The
+simulation tests these with every pair of actions at the same time, and with random
+rows of actions:
+
+- **4,322 runs of all pairs:** 80 lose the later change, 34 show time on another task,
+  16 differ in order, 8 lose something with what it was in. The prototype
+  has exactly the same numbers.
+- **120 random rows:** 13 lose the later change, the same as the prototype.
+- **New since the prototype, not a loss:** a project or tag that is deleted on one
+  device and changed later on another comes back with its work sessions. The check
+  expects it to come back without them (14 of the runs; the prototype had 8 such
+  differences).
 
 ### Faults
 
@@ -62,6 +79,7 @@ one device. The order of lists doesn't count here.
 | The account goes back to an older copy at midday  | 13 of 13           | 0 of 13          |
 | One device's clock is 20 minutes ahead            | 3 of 7             | 0 of 7           |
 
+- Measured on master, without the two fixes.
 - The older copy was put back while the server kept running. A real restore also
   restarts it, which wasn't tested.
 - With the wrong clock, the start and end of work are 20 minutes off with both
@@ -129,45 +147,67 @@ archived tasks on top. Times are medians. Differences of a few milliseconds say 
 
 ## How much code
 
-Without comments and empty lines:
+Without tests, comments and empty lines:
 
-- **New engine:** about 3,800 lines in the app, of which the field rules, capturing
-  and reading are half, and about 310 on the server.
-- **Today:** 37,000 in `src/app/op-log`, and 10,000 in `sync-core` and the server's
-  sync folder. This includes the file providers, which the trial left out, and parts
-  that the trial still uses: dialogs, timers, status, the WebSocket.
+| Part                                             | Today                              | New engine       |
+| ------------------------------------------------ | ---------------------------------- | ---------------- |
+| Kernel, field rules, capturing, reading          | in the lines below                 | 2,000            |
+| The rest in the app                              | 32,300 (`op-log`) + 7,100 (`imex`) | 1,800, see below |
+| Shared package (`sync-core`, without encryption) | 2,350                              | 0                |
+| Server                                           | 7,000                              | 310              |
+| Providers (`op-log` and package)                 | 9,850                              | uses today's     |
+| Encryption (`op-log` and package)                | 1,100                              | uses today's     |
+| Diary, measuring, checks                         | –                                  | 550              |
+
+- **The two columns can't be compared directly.** The new engine only does SuperSync,
+  and it still uses today's dialogs, timers, status and WebSocket.
+- **How much could go** was not worked out line by line. The parts that the new engine
+  replaces are mainly `op-log/sync` (17,100), `persistence` (6,100), `validation`
+  (3,700), `apply` (1,600) and `capture` (900). Some of that stays, for example what
+  the file providers need until they have moved too.
 - **Existing files:** 22 were changed, including build settings and the server. In the
-  app, most changes mark what the app does by itself
-  (`automatic-action.ts`). The marks do nothing there.
+  app, most changes mark what the app does by itself (`automatic-action.ts`). The marks
+  do nothing in the normal app.
 
 ## Rules that had to be added
 
-To the 16 in the plan:
+To the 16 in the plan, each with the case that needed it:
 
-1. **What is counted is a person's,** also without a command: tracked seconds and
-   habits. Everything else that changes without a command counts as automatic.
-2. **Before news are shown, the seconds that are being tracked go into the rows.**
-3. **What the app deletes by itself** gets a stamp right after the newest one it has
-   seen, so that a change it doesn't know brings the entry back.
-4. **A habit that is created with a count sets it.** A plugin may create the same one
-   on two devices.
-5. **Work sessions go with their project or tag.**
-6. **Keeping one device's data for the whole account** removes what the account had
-   and that device didn't. What nobody has sent yet stays.
-7. **Stamps are whole milliseconds.** After the clock was set right, they could have a
-   fraction, and then they beat every other stamp.
+| Rule                                                                                 | Case                                                                              |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| What is counted is a person's, also without a command: tracked seconds and habits    | A habit counted up lost against an older deletion                                 |
+| Before news are shown, the seconds that are being tracked go into the rows           | They were gone as soon as something arrived                                       |
+| What the app deletes by itself gets a stamp right after the newest one it has seen   | A change it had not seen has to bring the entry back                              |
+| A habit that is created with a count sets it                                         | A plugin creates the same habit on two devices, and it was counted twice          |
+| Work sessions go with their project or tag                                           | They came back without it                                                         |
+| Keeping one device's data for the whole account removes what the account had besides | "Keep this device's data" did not reach the other device                          |
+| Archiving brings nothing back, like folding and sorting                              | Travel day 803: a task deleted on one device and archived later on another stayed |
 
 ## What the running app showed that the simulation didn't
 
-All fixed: tracked seconds gone when news arrive; a habit
-counted up that lost against an older deletion; stamps with a fraction; subtasks of
-an archived parent in the Inbox, or missing from the archive; work sessions gone after
-a restart; "my day starts at 04:00" ignored when set elsewhere; tracking that stayed on
-the parent after another device added the first subtask; two accounts mixed when
-switching; no check mark after a sync; a password that couldn't be changed on a device
-without the old one; "Recently deleted" without what other devices deleted.
+All fixed.
 
-That is a dozen faults in an engine that had passed the simulation. More are likely.
+| Fault                                                                         | Found by                                      |
+| ----------------------------------------------------------------------------- | --------------------------------------------- |
+| Tracked seconds gone when news arrive                                         | Scripted days in the app                      |
+| Subtasks of an archived parent in the Inbox, or missing from the archive      | Scripted days in the app                      |
+| Work sessions gone after closing the app soon after a change                  | Scripted weeks in the app                     |
+| Slow start after a sync with 10,000 tasks                                     | Speed measurement                             |
+| A habit counted up lost against an older deletion                             | Today's end-to-end tests                      |
+| Stamps with a fraction of a millisecond beat all others, if the clock was off | Today's end-to-end tests, only now and then   |
+| "My day starts at 04:00" ignored when it was set on another device            | Today's end-to-end tests                      |
+| Tracking stayed on the parent when another device added the first subtask     | Today's end-to-end tests                      |
+| Two accounts mixed when switching to one that is in use                       | Today's end-to-end tests                      |
+| "Keep this device's data" did not reach the other device                      | Today's end-to-end tests                      |
+| No check mark after a sync                                                    | Today's end-to-end tests                      |
+| No new password possible on a device without the old one                      | Today's end-to-end tests                      |
+| "Delete all data" left the rows on the server                                 | Today's end-to-end tests                      |
+| "Recently deleted" without what other devices deleted                         | Today's end-to-end tests, overlooked at first |
+
+These are 14 faults in an engine that had passed the simulation. Most sit where the
+simulation has nothing: storage, restarts, timing, dialogs and accounts. **The simulated
+days say something about the rules, not about the app around them.** More faults are
+likely.
 
 ## What is worse than today
 
@@ -211,6 +251,7 @@ Only if it is adopted. Nothing was changed.
 - **An account that goes back to an older copy on the server** left the devices
   different and with wrong data on all 13 days, without a message. See the limit of the
   test above. It needs its own reproduction with a real restore.
-- Lost habit counts and changes around the archive came up again (#12927, #12930).
+- Lost habit counts and changes around the archive came up again. #12927 and #12930 fix
+  most of them: 13 wrong days instead of 21.
 - **"Planned in the evening, started elsewhere":** the app's own plan for today beat the
   date a person had chosen, on 3 of 4 days.

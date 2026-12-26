@@ -103,9 +103,14 @@ export const isAhead = (a: Row, b: Row | undefined): boolean => {
 
 export const read = (row: Row, name: string): unknown => row[name]?.[1];
 
-/** Where it is in a list and what is folded are not content. */
+/** Where it is in a list, what is folded and that it was archived are not content. */
 export const hasContentAfter = (row: Row, stamp: Stamp): boolean => {
-  const ignored = DEFECT.is === 'viewCounts' ? /^deleted$/ : /^(deleted$|pos\/|view\/)/;
+  const ignored =
+    DEFECT.is === 'viewCounts'
+      ? /^deleted$/
+      : DEFECT.is === 'archiveRevives'
+        ? /^(deleted$|pos\/|view\/)/
+        : /^(deleted$|pos\/|view\/|archived$|arch\/)/;
   for (const name in row) {
     if (!ignored.test(name) && row[name][0] > stamp) return true;
   }
