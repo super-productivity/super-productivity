@@ -93,6 +93,22 @@ describe('mergeConcurrentCounts (#12925)', () => {
     expect(mergeConcurrentCounts(conflict([a1, a2], [merge]), days(2))).toEqual(days(3));
   });
 
+  it('ignores a row without counts, which dropped none', () => {
+    const renamed = row({ title: 'New' });
+    const merge = row({ countOnDay: days(2) });
+
+    for (const [remoteOps, expected] of [
+      [[renamed], 1],
+      [[count('B', 1), renamed], 2],
+      [[merge, renamed], 3],
+      [[renamed, merge], 3],
+    ] as const) {
+      expect(
+        mergeConcurrentCounts(conflict([count('A', 1)], [...remoteOps]), days(1)),
+      ).toEqual(days(expected));
+    }
+  });
+
   it('leaves everything else to last-write-wins', () => {
     const rename = op('B', ActionType.COUNTER_UPDATE, {
       simpleCounter: { id: ID, changes: { title: 'New' } },
@@ -105,7 +121,6 @@ describe('mergeConcurrentCounts (#12925)', () => {
       [[count('A', 1), setValue('A', 4)], [count('B', 1)]],
       [[count('A', 1)], [rename]],
       // These rows resolved something else and may have dropped counts already.
-      [[count('A', 1)], [count('B', 1), row({ title: 'New' })]],
       [[count('A', 1)], [row({ id: ID, title: 'New', countOnDay: days(9) })]],
       [[count('A', 1)], [row({ countOnDay: days(9) }, 'replace')]],
       // The remote side has seen the local count, so its total includes it.

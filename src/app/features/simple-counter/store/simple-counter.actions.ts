@@ -90,7 +90,7 @@ export const setSimpleCounterCounterToday = createAction(
     today: string;
     // How much this count added (negative: took away). Only conflict resolution
     // reads it, to add up counts of two devices (#12925). Absent when the user
-    // set a value, in stored ops and in those of older clients.
+    // set a value, for stopwatches, in stored ops and in those of older clients.
     increaseBy?: number;
   }) => ({
     ...counterProps,

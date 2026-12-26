@@ -130,6 +130,36 @@ const SCENARIOS: Scenario[] = [
     ],
     expected: 3,
   },
+  // The rename survives as a row that holds only the title, so it dropped no count.
+  {
+    name: 'counts beside a rename on a third device',
+    steps: [
+      ['B', 'rename'],
+      ['C', 'count'],
+      ['A', 'count'],
+      ['A', 'sync'],
+      ['B', 'sync'],
+      ['C', 'sync'],
+    ],
+    expected: 2,
+  },
+  {
+    name: 'counts beside a merge and a rename on a third device',
+    steps: [
+      ['B', 'rename'],
+      ['C', 'count'],
+      ['C', 'count'],
+      ['C', 'sync'],
+      ['C', 'count'],
+      ['C', 'count'],
+      ['C', 'count'],
+      ['A', 'count'],
+      ['A', 'sync'],
+      ['B', 'sync'],
+      ['C', 'sync'],
+    ],
+    expected: 6,
+  },
   // A row that resolved a rename or a set value by last-write-wins may have dropped
   // counts already. A count beside it is no exception to that rule, or it would
   // bring the lower total back.
@@ -288,7 +318,18 @@ describe('concurrent counts of a habit (#12925)', () => {
           const fresh = await harness.addDevice('N');
           await harness.sync(fresh);
 
+          const habitsOf = (device: FuzzDevice): Promise<unknown> =>
+            harness.as(device, async () =>
+              viewOf(await harness.state()).habits.map(({ title, countOnDay }) => ({
+                title,
+                countOnDay,
+              })),
+            );
+          const habits = await habitsOf(fresh);
           for (const device of [...devices.values(), fresh]) {
+            expect(await habitsOf(device))
+              .withContext(device.name)
+              .toEqual(habits);
             expect(await harness.as(device, () => countOf(harness)))
               .withContext(device.name)
               .toBe(expected);

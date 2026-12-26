@@ -34,26 +34,32 @@ const countOf = (op: Operation): Count | undefined => {
     : undefined;
 };
 
+/** The fields a `'patch'` row writes or clears, or undefined for any other op. */
+const patchedFieldsOf = (op: Operation): string[] | undefined =>
+  op.opType === OpType.Update &&
+  !isMultiEntityOperation(op) &&
+  isLwwUpdatePayload(op.payload) &&
+  op.payload.lwwUpdateMode === 'patch'
+    ? [
+        ...Object.keys(extractActionPayload(op.payload)),
+        ...(op.payload.clearedFields ?? []),
+      ].filter((key) => key !== 'id')
+    : undefined;
+
 /**
  * The days of a row that added up counts (`_tryMergeCounter`), which holds only
- * `countOnDay`. Any other row resolved a rename or a set value by LWW and may have
- * dropped counts of this device already: adding to it would keep that loss.
+ * `countOnDay`. A row that also holds other fields resolved a rename or a set value
+ * by LWW and may have dropped counts of this device already: adding to it would
+ * keep that loss.
  */
-const mergedDaysOf = (op: Operation): CountOnDay | undefined => {
-  if (
-    op.opType !== OpType.Update ||
-    isMultiEntityOperation(op) ||
-    !isLwwUpdatePayload(op.payload) ||
-    op.payload.lwwUpdateMode !== 'patch' ||
-    op.payload.clearedFields?.length
-  ) {
-    return undefined;
-  }
-  const values = extractActionPayload(op.payload);
-  return Object.keys(values).every((key) => key === 'id' || key === 'countOnDay')
-    ? (values['countOnDay'] as CountOnDay | undefined)
+const mergedDaysOf = (op: Operation): CountOnDay | undefined =>
+  patchedFieldsOf(op)?.every((key) => key === 'countOnDay')
+    ? (extractActionPayload(op.payload)['countOnDay'] as CountOnDay | undefined)
     : undefined;
-};
+
+/** A row that writes other fields only, such as a kept rename: it dropped no count. */
+const isRowWithoutCounts = (op: Operation): boolean =>
+  patchedFieldsOf(op)?.includes('countOnDay') === false;
 
 /**
  * #12925: two devices counted the same habit without seeing each other. A count
@@ -63,8 +69,9 @@ const mergedDaysOf = (op: Operation): CountOnDay | undefined => {
  *
  * Only for counts that say how much they added (`increaseBy`) on both sides. The
  * remote side may also hold a third device's merge, which is the total without
- * this device's counts. Every other conflict stays with LWW: a value the user
- * set, a stopwatch, a count of an older client, a rename beside a count.
+ * this device's counts, and rows that leave the counts alone. Every other conflict
+ * stays with LWW: a value the user set, a stopwatch, a count of an older client, a
+ * rename that isn't resolved yet.
  *
  * `localDays` is the state before the remote ops apply. What this device counted
  * is its difference to the value before the first pending count.
@@ -87,7 +94,7 @@ export const mergeConcurrentCounts = (
     localOps.length === 0 ||
     remoteOps.length === 0 ||
     !localOps.every(countOf) ||
-    !remoteOps.every((op) => countOf(op) || mergedDaysOf(op)) ||
+    !remoteOps.every((op) => countOf(op) || mergedDaysOf(op) || isRowWithoutCounts(op)) ||
     // An older remote op may have seen a local count that the newest has not.
     !localOps.every((local) =>
       remoteOps.every(
