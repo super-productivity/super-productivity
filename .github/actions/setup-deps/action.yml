@@ -14,6 +14,7 @@ runs:
     # Node 22 bundles npm 10; match the root packageManager version instead.
     - name: Install pinned npm
       run: npm install --global npm@11.18.0 --no-audit --no-fund
+      shell: bash
 
     # npm ci installs exactly what package-lock.json pins and fails on drift.
     # Prisma's postinstall downloads engine binaries from a CDN; a transient

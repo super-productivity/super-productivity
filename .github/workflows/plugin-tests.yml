@@ -139,6 +139,7 @@ jobs:
       # Node 22 bundles npm 10; match the root packageManager version instead.
       - name: Install pinned npm
         run: npm install --global npm@11.18.0 --no-audit --no-fund
+        shell: bash
 
       # plugin-api's own dependencies only; the starter needs no others.
       # --ignore-scripts skips the root install scripts, whose tools this

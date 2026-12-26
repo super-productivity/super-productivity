@@ -24,6 +24,7 @@ jobs:
       # Node 22 bundles npm 10; match the root packageManager version instead.
       - name: Install pinned npm
         run: npm install --global npm@11.18.0 --no-audit --no-fund
+        shell: bash
 
       # work around for npm installs from git+https://github.com/johannesjo/J2M.git
       - name: Reconfigure git to use HTTP authentication
