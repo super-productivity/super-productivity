@@ -345,6 +345,17 @@
   "overrides": {
     "app-builder-lib": {
       "minimatch": "11.0.12",
+      "dir-compare": {
+        "minimatch": "3.1.5"
+      },
+      "filelist": {
+        "minimatch": "5.1.9"
+      },
+      "temp": {
+        "glob": {
+          "minimatch": "3.1.5"
+        }
+      },
       "semver": "7.8.6"
     },
     "@capacitor/cli": {
