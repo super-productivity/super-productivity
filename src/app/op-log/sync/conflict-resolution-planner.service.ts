@@ -30,6 +30,7 @@ import { ConflictLocalWinOpsService } from './conflict-local-win-ops.service';
 import { ConflictEntityStateService } from './conflict-entity-state.service';
 import { createLWWUpdateOp, mergeAndIncrementClocks } from './lww-update-op.util';
 import {
+  ArchivedTaskEditResolution,
   LWWResolution,
   MergedResolution,
   ResolvedConflicts,
@@ -70,6 +71,7 @@ export class ConflictResolutionPlannerService {
   ): Promise<ResolvedConflicts> {
     const resolutions: LWWResolution[] = [];
     const mergedResolutions: MergedResolution[] = [];
+    const archivedTaskEdits: ArchivedTaskEditResolution[] = [];
 
     const plans = planLwwConflictResolutions(conflicts, LWW_PLANNING_OPTIONS);
     this._assertMultiEntityPlansAreSafe(plans);
@@ -123,6 +125,22 @@ export class ConflictResolutionPlannerService {
       let plan = conflictPlan;
       if (!resolvedTogether.has(entityKey)) {
         const entityPlans = plansByEntity.get(entityKey) ?? [conflictPlan];
+        const archivedTaskEdit = disableDisjointMerge
+          ? undefined
+          : await this.localWinOps._resolveArchivedTaskEdits(
+              entityPlans,
+              nonConflictingOps,
+            );
+        if (archivedTaskEdit) {
+          resolvedTogether.set(entityKey, true);
+          resolutions.push(archivedTaskEdit);
+          archivedTaskEdits.push(archivedTaskEdit);
+          OpLog.normal(
+            `ConflictResolutionService: Archived task ${plan.conflict.entityId} keeps ` +
+              `${archivedTaskEdit.followUpOps.length} edit(s) made beside the archiving`,
+          );
+          continue;
+        }
         const together = disableDisjointMerge
           ? undefined
           : await this.localWinOps._tryCreateFieldPatch(entityPlans, nonConflictingOps);
@@ -227,6 +245,7 @@ export class ConflictResolutionPlannerService {
       lwwResolutions: preserveTaskSnapshotTimes(resolutions, nonConflictingOps),
       mergedResolutions,
       localMultiReconciliationOps,
+      archivedTaskEdits,
     };
   }
 

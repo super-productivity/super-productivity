@@ -11,11 +11,13 @@ import {
   Operation,
   isLwwUpdatePayload,
   OpType,
+  VectorClock,
 } from '../core/operation.types';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { OpLog } from '../../core/log';
 import { toEntityKey } from '../util/entity-key.util';
-import { getOpEntityIds } from '../util/get-op-entity-ids.util';
+import type { Task } from '../../features/tasks/task.model';
+import { getOpEntityIds, isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import { firstValueFrom } from 'rxjs';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { uuidv7 } from '../../util/uuid-v7';
@@ -28,6 +30,13 @@ import {
   MERGED_SNAPSHOT_TYPES,
   mergedSnapshotState,
 } from './conflict-field-patch.util';
+import {
+  ArchivedTaskEditGroup,
+  archivedTaskEditGroups,
+  archivedTaskEditPayload,
+  restoredTaskEditGroups,
+} from './archived-task-edits.util';
+import { createLiveRestoreOp } from './live-restore-op.util';
 import { mergeDuplicateCounterCreate } from './duplicate-counter-create.util';
 import { RECREATE_FALLBACK } from '../core/recreate-fallback.const';
 import { asPatchSnapshotIfTypeShadowed } from './lww-snapshot-patch-mode.util';
@@ -37,6 +46,7 @@ import { ConflictEntityStateService } from './conflict-entity-state.service';
 import { createLWWUpdateOp, mergeAndIncrementClocks } from './lww-update-op.util';
 import { staleLocalWinRowPatches } from './stale-local-win-row.util';
 import {
+  ArchivedTaskEditResolution,
   EntityResolution,
   LWWResolution,
   latestProjectMoveEntityIds,
@@ -201,6 +211,94 @@ export class ConflictLocalWinOpsService {
       );
     });
     return { kind: 'field-patch', merged: { conflict, mergedOps, winner: plan.winner } };
+  }
+
+  /**
+   * #12930: resolves a conflict between edits of a task and its archiving, so
+   * that the archive decides where the task is and the edits stay on it:
+   *
+   * - A remote archive wins. This device's edits follow it as changes to the
+   *   archived task (`archivedTaskEditGroups`).
+   * - Both devices have the task in the archive already: the same, on top of the
+   *   other device's edits. A field patch would need an active entity.
+   * - This device restored the task meanwhile: the restore stays a restore, and
+   *   the other device's edits follow it.
+   *
+   * Undefined for any other conflict.
+   */
+  async _resolveArchivedTaskEdits(
+    plans: LwwConflictResolutionPlan<EntityConflict>[],
+    nonConflictingOps: Operation[],
+  ): Promise<ArchivedTaskEditResolution | undefined> {
+    const conflict = aggregateEntityConflict(plans.map((plan) => plan.conflict));
+    const { entityType, entityId, localOps, remoteOps } = conflict;
+    if (entityType !== 'TASK') return undefined;
+    const isRemoteArchive = plans.some(({ reason }) => reason === 'remote-archive');
+    if (!isRemoteArchive && plans.some((plan) => this._isWholeEntityWinPlan(plan))) {
+      return undefined;
+    }
+    const pendingIds = new Set(await this._withoutSyncedOps(localOps.map((op) => op.id)));
+    const dominated = nonConflictingOps.filter((op) =>
+      getOpEntityIds(op).includes(entityId),
+    );
+    const getTask = (id: string): Promise<unknown> =>
+      this.entityState.getCurrentEntityState('TASK', id);
+    const restoreOp = localOps.find(
+      (op) => op.actionType === ActionType.TASK_SHARED_RESTORE && pendingIds.has(op.id),
+    );
+    let groups: ArchivedTaskEditGroup[] | undefined;
+    let liveTask: Task | undefined;
+    if (isRemoteArchive) {
+      groups = archivedTaskEditGroups(conflict, pendingIds);
+    } else if (restoreOp) {
+      liveTask = (await getTask(entityId)) as Task | undefined;
+      // The restore op is built before this batch applies, so the edits that
+      // don't conflict have to follow it as well.
+      groups =
+        liveTask &&
+        restoredTaskEditGroups(
+          { ...conflict, remoteOps: [...remoteOps, ...dominated] },
+          liveTask,
+        );
+    } else if (![...localOps, ...remoteOps].some(isMultiEntityOperation)) {
+      const archivedTask = await this.entityState.getTaskOnlyInArchive(entityId);
+      // Restored or deleted by the other device: that applies as it is.
+      groups =
+        archivedTask &&
+        (archivedTaskEditGroups(conflict, pendingIds, archivedTask) ?? []);
+    }
+    const clientId = groups && (await this.clientIdProvider.loadClientId());
+    if (!groups || !clientId) return undefined;
+
+    let clock = mergeAndIncrementClocks(
+      [...localOps, ...remoteOps, ...dominated].map((op) => op.vectorClock),
+      clientId,
+    );
+    const nextClock = (): VectorClock => {
+      const current = clock;
+      clock = mergeAndIncrementClocks([clock], clientId);
+      return current;
+    };
+    const localWinOp =
+      liveTask && restoreOp
+        ? await createLiveRestoreOp(restoreOp, liveTask, getTask, nextClock(), clientId)
+        : undefined;
+    const followUpOps = groups.map((group) => ({
+      id: uuidv7(),
+      actionType: ActionType.TASK_SHARED_UPDATE,
+      opType: OpType.Update,
+      entityType,
+      entityId,
+      payload: {
+        actionPayload: archivedTaskEditPayload(entityId, group),
+        entityChanges: [],
+      },
+      clientId,
+      vectorClock: nextClock(),
+      timestamp: group.timestamp,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    }));
+    return { conflict, winner: localWinOp ? 'local' : 'remote', localWinOp, followUpOps };
   }
 
   /**

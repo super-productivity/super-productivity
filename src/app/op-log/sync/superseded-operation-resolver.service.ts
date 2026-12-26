@@ -27,6 +27,7 @@ import { ConflictResolutionService } from './conflict-resolution.service';
 import { getLatestTaskProjectMoveEntityIds } from './conflict-resolution.util';
 import { VectorClockService } from './vector-clock.service';
 import { LockService } from './lock.service';
+import { createLiveRestoreOp } from './live-restore-op.util';
 import { toEntityKey } from '../util/entity-key.util';
 import { LOCK_NAMES } from '../core/operation-log.const';
 import { SnackService } from '../../core/snack/snack.service';
@@ -191,41 +192,6 @@ export class SupersededOperationResolverService {
       timestamp,
       schemaVersion: CURRENT_SCHEMA_VERSION,
     };
-  }
-
-  /**
-   * Re-creates a superseded `restoreTask` as a `restoreTask` projected from live
-   * state (the task and its current subtasks), so remote edits applied since
-   * the restore ride along. An LWW Update would recreate the task on receivers
-   * without the archive cleanup only the semantic restore triggers, leaving a
-   * stale archived copy next to the active task (#10196).
-   */
-  private async _createLiveRestoreOp(
-    sourceOp: Operation,
-    liveTask: Task,
-    vectorClock: VectorClock,
-    clientId: string,
-  ): Promise<Operation> {
-    const subTasks: Task[] = [];
-    for (const subTaskId of liveTask.subTaskIds ?? []) {
-      const subTask = await this.conflictResolutionService.getCurrentEntityState(
-        'TASK',
-        subTaskId,
-      );
-      if (subTask) {
-        subTasks.push(subTask as Task);
-      }
-    }
-    // Scheduling is already materialized in liveTask. Replaying the original
-    // restoreToToday would undo later Planner moves, whose PLANNER ops do not
-    // share this restore's TASK conflict group.
-    const actionPayload = { task: liveTask, subTasks };
-    return this._recreateOpWithMergedClock(
-      { ...sourceOp, payload: { actionPayload, entityChanges: [] } },
-      vectorClock,
-      clientId,
-      sourceOp.timestamp,
-    );
   }
 
   private _getSectionCausalReplayDecision(
@@ -990,9 +956,10 @@ export class SupersededOperationResolverService {
           firstOp.actionType === ActionType.TASK_SHARED_RESTORE &&
           entityType === 'TASK'
         ) {
-          const restoreOp = await this._createLiveRestoreOp(
+          const restoreOp = await createLiveRestoreOp(
             firstOp,
             entityState as Task,
+            (id) => this.conflictResolutionService.getCurrentEntityState('TASK', id),
             mergedClock,
             clientId,
           );

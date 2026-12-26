@@ -327,11 +327,12 @@ describe('bulk archive conflict resolution integration (#9537)', () => {
     return (id) => receiver[TASK_FEATURE_NAME].entities[id] as Task;
   };
 
-  const payloadTaskIds = (op: Operation): string[] => {
-    const actionPayload = (op.payload as { actionPayload: { tasks: Task[] } })
-      .actionPayload;
-    return actionPayload.tasks.map(({ id }) => id);
-  };
+  const payloadTasks = (op: Operation): Task[] =>
+    (op.payload as { actionPayload: { tasks: Task[] } }).actionPayload.tasks;
+  const payloadTaskIds = (op: Operation): string[] =>
+    payloadTasks(op).map(({ id }) => id);
+  const payloadTaskTitles = (op: Operation): string[] =>
+    payloadTasks(op).map(({ title }) => title);
 
   const fullLog = async (): Promise<Operation[]> =>
     (await opLogStore.getOpsAfterSeq(0)).map(({ op }) => op);
@@ -670,12 +671,13 @@ describe('bulk archive conflict resolution integration (#9537)', () => {
     expectDominates(replacement, remoteArchiveOp);
     expectDominates(replacement, remoteEditOp);
 
-    // The remote archive is applied; the losing remote edit and the
-    // upload-only replacement are not.
+    // The remote archive is applied. The losing remote edit reaches this
+    // device's archive inside the replacement (#12930), not on its own.
     const appliedIds = appliedOps().map(({ id }) => id);
     expect(appliedIds).toContain(remoteArchiveOp.id);
     expect(appliedIds).not.toContain(remoteEditOp.id);
-    expect(appliedIds).not.toContain(replacement.id);
+    expect(appliedIds).toContain(replacement.id);
+    expect(payloadTaskTitles(replacement)).toEqual(['Concurrent remote edit']);
   });
 
   it('resolves a winning bulk archive that shares an entity with a decomposable bulk op', async () => {
@@ -2342,7 +2344,8 @@ describe('bulk archive conflict resolution integration (#9537)', () => {
       expect(copies.map(({ id }) => id)).not.toContain(healed.id);
       expect(healed.actionType).toBe(ActionType.TASK_SHARED_MOVE_TO_ARCHIVE);
       expect(healed.entityIds).toEqual(bulkOp.entityIds);
-      expect(healed.payload).toEqual(bulkOp.payload);
+      expect(payloadTaskIds(healed)).toEqual([TASK_A, TASK_B, TASK_C]);
+      expect(payloadTaskTitles(healed)[0]).toBe('Concurrent remote edit');
       expect(healed.timestamp).toBe(bulkOp.timestamp);
       copies.forEach((copy) => expectDominates(healed, copy));
       expectDominates(healed, laterEdit);
@@ -2369,7 +2372,11 @@ describe('bulk archive conflict resolution integration (#9537)', () => {
       const [healed] = pending;
       expect([bulkOp, ...copies].map(({ id }) => id)).not.toContain(healed.id);
       expect(healed.entityIds).toEqual(bulkOp.entityIds);
-      expect(healed.payload).toEqual(bulkOp.payload);
+      expect(payloadTaskIds(healed)).toEqual([TASK_A, TASK_B, TASK_C]);
+      expect(payloadTaskTitles(healed).slice(0, 2)).toEqual([
+        'Concurrent remote edit',
+        'Concurrent remote edit',
+      ]);
       expect(healed.timestamp).toBe(bulkOp.timestamp);
       [bulkOp, ...copies, remoteEditA, remoteEditB].forEach((op) =>
         expectDominates(healed, op),

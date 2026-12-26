@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import {
   convertLocalDeleteRemoteUpdatesToLww,
   getEntityConfig as getEntityConfigFromRegistry,
@@ -22,6 +22,8 @@ import {
 import { toLwwUpdateActionType } from '../core/lww-update-action-types';
 import { TAG_DELETE_WINS_MARKER } from '../../features/tag/store/tag.actions';
 import { OpLog } from '../../core/log';
+import { TaskArchiveService } from '../../features/archive/task-archive.service';
+import type { Task } from '../../features/tasks/task.model';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 import { toEntityKey } from '../util/entity-key.util';
 import { firstValueFrom } from 'rxjs';
@@ -44,6 +46,17 @@ import {
 export class ConflictEntityStateService {
   private entityRegistry = inject(ENTITY_REGISTRY);
   private store = inject(Store);
+  // Lazy: only a conflict on a task without an active entity needs the archive.
+  private injector = inject(Injector);
+
+  /** The archived copy of a task that has no active one (#12930). */
+  async getTaskOnlyInArchive(taskId: string): Promise<Task | undefined> {
+    if ((await this.getCurrentEntityState('TASK', taskId)) !== undefined) {
+      return undefined;
+    }
+    const found = await this.injector.get(TaskArchiveService).getByIdBatch([taskId]);
+    return found.get(taskId);
+  }
 
   /**
    * Extracts entity state from a remote DELETE operation payload.

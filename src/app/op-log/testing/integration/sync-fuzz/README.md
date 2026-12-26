@@ -36,7 +36,8 @@ arbitrary content or to ignore an isolated later edit.
 A causal **creation** starts a new lifetime: preceding field/time obligations
 and imported baseline content can reset to defaults. A **restore** carries an
 archived snapshot and does not excuse earlier content wholesale. Legitimate
-delete absence and concurrent archive precedence remain accepted. Archived
+delete absence and concurrent archive precedence remain accepted, except that
+a title, notes or tracked time must reach the archived task (#12930). Archived
 tasks count as present. Import and USE_REMOTE filtering still run before these
 checks, so intentional replacement can discard old/concurrent work, while
 retained post-import creations/edits remain checked.

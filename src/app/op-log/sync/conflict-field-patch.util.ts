@@ -89,7 +89,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * too: they are read as the fields they write (`shortSyntaxWrites`,
  * `promotionWrites`).
  */
-const isChangesShapedOp = (
+export const isChangesShapedOp = (
   op: Operation,
   payloadKey: string,
   entityId: string,
@@ -113,7 +113,7 @@ export interface FieldPatchSides {
  * another device built). It applies as itself; only which fields it writes is
  * read (`rowFields`), never its values (#10393 decision 5).
  */
-const isEntityRow = (op: Operation, entityId: string): boolean =>
+export const isEntityRow = (op: Operation, entityId: string): boolean =>
   op.opType === OpType.Update &&
   op.entityId === entityId &&
   !isMultiEntityOperation(op) &&
@@ -253,7 +253,7 @@ interface WriteStamp {
 }
 
 /** The planner's order: timestamp, then clientId (`planLwwConflictResolutions`). */
-const isNewer = (a: WriteStamp, b: WriteStamp | undefined): boolean =>
+export const isNewer = (a: WriteStamp, b: WriteStamp | undefined): boolean =>
   !b ||
   a.timestamp > b.timestamp ||
   (a.timestamp === b.timestamp && a.clientId > b.clientId);

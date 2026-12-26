@@ -210,6 +210,9 @@ const WHOLE_ENTITY_INTENTS: ReadonlySet<Intent[0]> = new Set([
   'restoreTask',
 ]);
 
+/** What an edit leaves on a task that another device archives (#12930). */
+const KEPT_ON_ARCHIVED_TASK: ReadonlySet<string> = new Set(['title', 'notes']);
+
 /** The losses a recreate with defaults explains (see checkPreservation). */
 const RECREATE_LOSS = /^(field-reverted|field-unwritten|time-loss|import-field-changed):/;
 
@@ -295,8 +298,9 @@ export class Ledger {
 
   /**
    * Whether `entry` crosses an archive of its entity: the archive wins over a
-   * concurrent edit by design (sync-core's planner), so what the edit wrote
-   * or tracked is not expected to survive.
+   * concurrent edit by design (sync-core's planner), so what the edit wrote is
+   * not expected to survive, except for the task's own content and time
+   * (`KEPT_ON_ARCHIVED_TASK`, #12930).
    */
   crossesArchive(entity: string, entry: LedgerEntry): boolean {
     // Concurrent archives both clear scheduling; neither is a losing edit.
@@ -371,7 +375,7 @@ export class Ledger {
     );
   }
 
-  /** The time tracked on the entity, without what crossed an archive. */
+  /** The time tracked on the entity. */
   trackedTime(entity: string): number | undefined {
     const creation = this.causalCreation(entity);
     const tracks = (this.byEntity.get(entity) ?? []).filter(
@@ -379,9 +383,7 @@ export class Ledger {
         entry.intent[0] === 'track' && (!creation || !this._isBefore(entry, creation)),
     );
     if (tracks.length === 0) return undefined;
-    return tracks
-      .filter((entry) => !this.crossesArchive(entity, entry))
-      .reduce((sum, entry) => sum + (entry.intent[2] as number), 0);
+    return tracks.reduce((sum, entry) => sum + (entry.intent[2] as number), 0);
   }
 
   /**
@@ -1208,8 +1210,8 @@ const checkTodayNotes = (
  * delete came back unexplained: `resurrected:<type>`.
  *
  * Kept out, by design:
- * - what an edit or a tracked delta wrote while crossing an archive of its
- *   task: the archive wins (sync-core's planner);
+ * - what an edit wrote while crossing an archive of its task: the archive wins
+ *   (sync-core's planner), but keeps `KEPT_ON_ARCHIVED_TASK` and tracked time;
  * - in the latest-write check below, the shapes LWW does not promise per
  *   field (see there).
  * Archived tasks are checked in the archive, like live ones.
@@ -1321,7 +1323,9 @@ export const checkPreservation = (
     const current = entityOf(entity);
     if (!current) continue;
     const report = failOn(entity);
-    const writes = allWrites.filter(({ entry }) => !ledger.crossesArchive(entity, entry));
+    const writes = KEPT_ON_ARCHIVED_TASK.has(field)
+      ? allWrites
+      : allWrites.filter(({ entry }) => !ledger.crossesArchive(entity, entry));
     if (writes.length === 0 || writes.every((w) => w.isBaseline)) continue;
     const baseline =
       replacement?.fields.has(key) && !ledger.causalCreation(entity)

@@ -164,13 +164,13 @@ test.describe('@supersync Archive Conflict Resolution', () => {
       await expectArchivedNotLive(clientB, archConflictIds, 'Client B');
 
       // ============ PHASE 8: Verify tasks IN worklog ============
-      // Client A archived with original names — worklog shows original task data
-      await expectTaskInWorklog(clientA, task1Name);
+      // B's concurrent rename stays on the archived task (#12930)
+      await expectTaskInWorklog(clientA, task1Renamed);
       await expectTaskInWorklog(clientA, task2Name);
       console.log('[ArchConflict] Client A: tasks found in worklog');
 
       // Client B should also have tasks in worklog after receiving the archive op
-      await expectTaskInWorklog(clientB, task1Name);
+      await expectTaskInWorklog(clientB, task1Renamed);
       await expectTaskInWorklog(clientB, task2Name);
       console.log('[ArchConflict] Client B: tasks found in worklog');
 
@@ -335,11 +335,11 @@ test.describe('@supersync Archive Conflict Resolution', () => {
    * 4. Client B renames Task-1 (NO sync — rename timestamp is NEWER than archive)
    * 5. Client A syncs (uploads archive)
    * 6. Client B syncs (downloads moveToArchive, has local rename pending)
-   *    → With fix: archive wins, rename discarded
+   *    → With fix: archive wins, the archived task takes the rename (#12930)
    *    → Without fix: rename wins LWW → LWW Update recreates task
    *
    * Expected: Task NOT in the live store on either client, in archive_young on
-   * both, with the original (pre-rename) title.
+   * both, with the renamed title.
    */
   test('LWW Update should not resurrect archived tasks @supersync', async ({
     browser,
@@ -409,7 +409,7 @@ test.describe('@supersync Archive Conflict Resolution', () => {
 
       // ============ PHASE 5: Client B syncs ============
       // Downloads moveToArchive; has local rename pending.
-      // With fix: archive wins, rename is discarded.
+      // With fix: archive wins, the rename follows it into the archive.
       await clientB.sync.syncAndWait();
       console.log('[BugB] Client B synced (downloaded archive + conflict resolution)');
 
@@ -441,8 +441,7 @@ test.describe('@supersync Archive Conflict Resolution', () => {
 
       // ============ PHASE 7: Verify the archived entity on both clients ============
       // The archive wins the conflict, so both clients must hold the task in
-      // archive_young under its ORIGINAL title: Client B's later rename was
-      // discarded, it must not be overlaid onto the archived entity.
+      // archive_young. Client B's rename is kept on the archived task (#12930).
       for (const [label, client] of [
         ['Client A', clientA],
         ['Client B', clientB],
@@ -451,16 +450,9 @@ test.describe('@supersync Archive Conflict Resolution', () => {
         const archived = (await getArchiveYoungTasks(client))?.find(
           (t) => t.id === bugBTaskId,
         );
-        // The harness only prefixes titles with a client marker, so the
-        // archived title must END with the original title: that rules out
-        // the rename and any other overlay.
-        expect(
-          archived?.title.endsWith(taskName),
-          `${label}: archived title must end with the original title`,
-        ).toBe(true);
-        expect(archived?.title, `${label}: archived title`).not.toContain(taskRenamed);
+        expect(archived?.title, `${label}: archived title`).toBe(taskRenamed);
       }
-      console.log('[BugB] Both clients: task archived under its original title');
+      console.log('[BugB] Both clients: task archived under its new title');
 
       console.log('[BugB] ✓ Test B passed: LWW Update did not resurrect archived task');
     } finally {

@@ -330,14 +330,26 @@ describe('sync fuzz preservation oracles', () => {
       ).toEqual(['field-reverted:task.title']);
     });
 
-    it('excuses an edit that crosses the archive, which wins by design', () => {
+    it('expects a title that crosses the archive on the archived task (#12930)', () => {
+      const archive = entry('B', { B: 1 }, ['archiveTask', 't1']);
+      const archived = (title: string): Converged => ({
+        archived: { t1: { id: 't1', title } },
+      });
+      expect(signatures(archived('renamed'), [rename, archive])).toEqual([]);
+      expect(signatures(archived('old'), [rename, archive])).toEqual([
+        'field-reverted:task.title',
+      ]);
+    });
+
+    it('excuses a done state that crosses the archive, which wins by design', () => {
+      const reopen = entry('A', { A: 1 }, ['doneTask', 't1', false]);
       const archive = entry('B', { B: 1 }, ['archiveTask', 't1']);
       expect(
-        signatures({ archived: { t1: { id: 't1', title: 'old' } } }, [rename, archive]),
+        signatures({ archived: { t1: { id: 't1', isDone: true } } }, [reopen, archive]),
       ).toEqual([]);
     });
 
-    it('checks time tracked before the archive, and excuses time that crosses it', () => {
+    it('checks time tracked before the archive and time that crosses it', () => {
       const day = fuzzDay();
       const track = entry('A', { A: 1 }, ['track', 't1', 2000]);
       const archived = (ms: number): Converged => ({
@@ -347,7 +359,8 @@ describe('sync fuzz preservation oracles', () => {
       expect(signatures(archived(2000), [track, after])).toEqual([]);
       expect(signatures(archived(0), [track, after])).toEqual(['time-loss:task']);
       const crossing = entry('B', { B: 1 }, ['archiveTask', 't1']);
-      expect(signatures(archived(0), [track, crossing])).toEqual([]);
+      expect(signatures(archived(2000), [track, crossing])).toEqual([]);
+      expect(signatures(archived(0), [track, crossing])).toEqual(['time-loss:task']);
     });
   });
 
