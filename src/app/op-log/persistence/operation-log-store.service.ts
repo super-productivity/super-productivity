@@ -123,7 +123,7 @@ export type {
  * `knows-import-counter` rescue reads — and the server never re-invents absent
  * entries. A full-state op inside `ops` supersedes `storedImportAuthorId`.
  */
-const calculateRemoteClockMerge = (
+export const calculateRemoteClockMerge = (
   currentClock: VectorClock,
   ops: readonly Operation[],
   opts: {

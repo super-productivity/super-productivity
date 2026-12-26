@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../..",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "esModuleInterop": true,
+    "types": ["node"],
+    "plugins": [],
+    "allowSyntheticDefaultImports": true
+  },
+  "include": [
+    "src/*.ts",
+    "../../src/**/*.d.ts",
+    "../../electron/electronAPI.d.ts",
+    "../../src/app/core/window-ea.d.ts"
+  ]
+}
