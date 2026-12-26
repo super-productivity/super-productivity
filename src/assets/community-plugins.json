@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Fuzzy Search Bar",
+    "shortDescription": "Search tasks by title or notes with fuzzy matching, open results directly, and show completion notifications.",
+    "url": "https://github.com/opensource-soo/SUPER-PRODUCTIVITY-searching",
+    "author": "opensource-soo",
+    "authorUrl": "https://github.com/opensource-soo",
+    "id": "fuzzy-searching-tool-1",
+    "release": {
+      "version": "1.0.2",
+      "downloadUrl": "https://github.com/opensource-soo/SUPER-PRODUCTIVITY-searching/releases/download/v1.0.2/plugin.zip",
+      "sha256": "960fae15ec88fa146af04975d5dcd75144767377e21bf895526cb579a30791e9"
+    }
   }
 ]
