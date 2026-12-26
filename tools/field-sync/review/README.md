@@ -17,5 +17,5 @@ node races.mjs 11                    # changes during a sync, a save or a start
 BATCH=1 node build.mjs               # three rows per request, for faults between the parts
 ```
 
-All findings are fixed except 8, which waits for #12927. In real browsers, 1 to 7 and 9 are
+All findings are fixed. In real browsers, 1 to 9 are
 tested by `e2e/field-sync/review.spec.ts`.

@@ -423,7 +423,7 @@ export class Player {
         const newVal = (h.countOnDay[today] ?? 0) + 1;
         await run(
           increaseSimpleCounterCounterToday({ id: act.id, increaseBy: 1, today }),
-          setSimpleCounterCounterToday({ id: act.id, newVal, today }),
+          setSimpleCounterCounterToday({ id: act.id, newVal, today, increaseBy: 1 }),
         );
         return;
       }

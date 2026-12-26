@@ -305,6 +305,81 @@ test('7 the start of an avoid habit', async ({ browser, baseURL, testRunId }) =>
   await end(clients);
 });
 
+test('8 taps on the habits page on two devices', async ({
+  browser,
+  baseURL,
+  testRunId,
+}) => {
+  test.setTimeout(240000);
+  const { clients, join } = await setUp(
+    { browser: browser as never, baseURL },
+    testRunId,
+    ['A', 'B'],
+  );
+  const [a, b] = clients;
+  const id = `water-${testRunId}`;
+  const all = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, true]));
+  await dispatch(a, {
+    type: '[SimpleCounter] Add SimpleCounter',
+    simpleCounter: {
+      id,
+      title: 'Water',
+      isEnabled: true,
+      icon: 'water_drop',
+      type: 'ClickCounter',
+      isOn: false,
+      isTrackStreaks: true,
+      streakMinValue: 8,
+      streakMode: 'specific-days',
+      streakWeekDays: all,
+      countOnDay: {},
+    },
+    meta: {
+      isPersistent: true,
+      entityType: 'SIMPLE_COUNTER',
+      entityId: id,
+      opType: 'CRT',
+    },
+  });
+  const seen = (c: C): Promise<[string, number]> =>
+    js(
+      c,
+      `(() => { let r; __e2eTestHelpers.store.subscribe((s) => { const h = s.simpleCounter.entities[${JSON.stringify(id)}]; r = h && [h.title, Object.values(h.countOnDay).reduce((x, y) => x + y, 0)]; }).unsubscribe(); return r; })()`,
+    );
+  /** Today is the last day of the week that is shown. */
+  const tap = async (c: C, from: number, times: number): Promise<void> => {
+    await c.page.goto('/#/habits');
+    const row = c.page.locator('.habit-row', { hasText: 'Water' });
+    for (let i = 1; i <= times; i++) {
+      await row.locator('.day-cell').last().click();
+      await expect.poll(async () => (await seen(c))[1]).toBe(from + i);
+    }
+  };
+  await tap(a, 0, 3);
+  await syncAll(a, b);
+  for (const c of [a, b]) await c.context.setOffline(true);
+  await tap(a, 3, 2);
+  await tap(b, 3, 1);
+  // A new name beside it is another field.
+  await dispatch(b, {
+    type: '[SimpleCounter] Update SimpleCounter',
+    simpleCounter: { id, changes: { title: 'Water or tea' } },
+    meta: {
+      isPersistent: true,
+      entityType: 'SIMPLE_COUNTER',
+      entityId: id,
+      opType: 'UPD',
+    },
+  });
+  for (const c of [a, b]) await c.context.setOffline(false);
+  await syncAll(a, b, a);
+  const c = await join('C');
+  await syncAll(c);
+  for (const device of [a, b, c])
+    expect(await seen(device), device.clientName).toEqual(['Water or tea', 6]);
+  await end(clients);
+});
+
 /** Runs once, when the first of several parts is on the server. */
 const afterFirstPart = async (c: C, fn: () => Promise<boolean>): Promise<void> => {
   let state: 'before' | 'after' | 'over' = 'before';

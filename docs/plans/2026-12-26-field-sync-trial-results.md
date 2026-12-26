@@ -11,8 +11,7 @@
   are in it (#12927 and #12930). The days were picked so that devices cross more often
   than in real life.
 - **A review then found 11 faults** that those days don't contain, mostly around the
-  archive and around replacing a whole account. 10 are fixed, the other one waits for
-  #12927. See [After the review](#after-the-review).
+  archive and around replacing a whole account. All are fixed, with five more rules. See [After the review](#after-the-review).
 - **As fast in everyday use,** and a third of the processor time on the server.
 - **Worse:** setting up a large account, storage on the device and on the server
   for a new account, and starting within seconds of a change with 10,000 tasks.
@@ -42,8 +41,9 @@ version (5096569). All numbers in this section are from after the fixes.
   - 9: an engine behind the page "App is already open" waits until the first tab is
     closed. That needs HTTPS or `localhost`.
   - 10: breaks that are missing in the store don't mean that there were none.
-- **8 is prepared, not fixed.** Only the screen knows whether somebody tapped or typed.
-  #12927 adds that to the action, and the new engine reads it as soon as it is there.
+- **8 needed something from the app:** only the screen knows whether somebody tapped or
+  typed. #12927 adds that to the action. It is in master now and was merged into this
+  branch.
 - **One more fault came up while testing:** a task that had lost its parent was archived
   and restored by itself, and later went back under that parent. A task that somebody
   archives, restores or gives a subtask is now a main task for good.
@@ -52,7 +52,7 @@ version (5096569). All numbers in this section are from after the fixes.
 
 | Test                                                        | Before the fixes        | After              |
 | ----------------------------------------------------------- | ----------------------- | ------------------ |
-| The scenes of the review for 1 to 7 and 9, in browsers      | 1 to 7 failed           | all 8 pass         |
+| The scenes of the review for 1 to 9, in browsers            | 1 to 8 failed           | all 9 pass         |
 | New kind of day, "tidy", in the app                         | 10 of 10 wrong          | 0 of 24            |
 | The same with lost answers or an account from an older copy | not run                 | 1 of 16, see below |
 | The 67 days from below                                      | 1 wrong                 | the same 1         |
@@ -98,6 +98,9 @@ no bigger than those between two runs. "Today" is from the same run as "Now".
 
 ### What can't be repeated from the repository alone
 
+- **Everything was measured before #12927 was merged,** except the browser test for 8. The
+  merge changes nothing for the new engine but the taps. The player of the days now counts
+  a habit the way the app does since then.
 - **Raw results** of all days, speed and browser test runs were on the machine of the trial.
 - **"Today, with both fixes":** a local build of master with #12927 and #12930, and a player
   that sends the new field of #12927.
@@ -110,7 +113,6 @@ no bigger than those between two runs. "Today" is from the same run as "Now".
 
 ### What is still open there
 
-- 8, until #12927 is in.
 - **A tab that is closed in the middle of a sync** was not tested in a browser.
 - **A subtask that another device added stays in the archive** if it was archived there
   and its task is restored by somebody who hasn't seen it. Nothing is lost, but it isn't
@@ -289,8 +291,9 @@ Without tests, comments and empty lines:
 ## Rules that had to be added
 
 To the first 16 in the plan, each with the case that needed it. There were 23 rules before
-the review and there are **27** now: the last four are new. The one about archived tasks
-replaces a part of rule 4.
+the review and there are **28** now. The last five are new; the one about archived tasks
+replaces a part of rule 4. The agreed limit was that the list stops growing at 23, so
+**it was missed.**
 
 | Rule                                                                                 | Case                                                                              |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
@@ -377,5 +380,7 @@ Only if it is adopted. Nothing was changed.
   [Faults](#faults).
 - Lost habit counts and changes around the archive came up again. #12927 and #12930 fix
   most of them: 13 wrong days instead of 21.
+- **Known and accepted since #12927:** if a habit is renamed on one device and counted on
+  another, the devices can keep different names. With the new engine both changes arrive.
 - **"Planned in the evening, started elsewhere":** the app's own plan for today beat the
   date a person had chosen, on 3 of 4 days.

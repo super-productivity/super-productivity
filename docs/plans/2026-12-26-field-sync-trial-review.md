@@ -1,6 +1,6 @@
 # Review of the field sync trial
 
-> **Status: Done.** 1 to 7 and 9 to 11 are fixed, 8 waits for #12927. What was changed and
+> **Status: Done.** All 11 are fixed. What was changed and
 > measured again: [the results](2026-12-26-field-sync-trial-results.md#after-the-review).
 > The line numbers below are those of the commit that was reviewed.
 
