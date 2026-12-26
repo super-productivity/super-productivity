@@ -120,6 +120,10 @@ const FEATURE: Partial<Record<EntityType, string>> = {
   SECTION: 'section',
   METRIC: 'metric',
   ISSUE_PROVIDER: 'issueProvider',
+  BOARD: 'boards',
+  PLUGIN_USER_DATA: 'pluginUserData',
+  PLUGIN_METADATA: 'pluginMetadata',
+  GLOBAL_CONFIG: 'globalConfig',
 };
 const FEATURES = Object.entries(FEATURE) as [EntityType, string][];
 /** Orders, and times that are sent as "so much more": done again, they are right. */
@@ -133,10 +137,16 @@ const REDONE_FIELDS = new Set([
   'modified',
 ]);
 /** Fields that only make sense together. */
-const TOGETHER = [
-  ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'],
-  ['isDone', 'doneOn'],
-];
+const DUE = ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'];
+/** A new date brings its reminder. A reminder that is dismissed leaves the date alone. */
+const TOGETHER: Record<string, string[]> = {
+  dueDay: DUE,
+  dueWithTime: DUE,
+  remindAt: ['remindAt', 'reminderId'],
+  reminderId: ['remindAt', 'reminderId'],
+  isDone: ['isDone', 'doneOn'],
+  doneOn: ['isDone', 'doneOn'],
+};
 /** What an archived task keeps. The archive drops the schedule. */
 const ARCHIVED_FIELDS = new Set([
   'title',
@@ -189,20 +199,37 @@ export interface Change {
   before?: Entity;
   after?: Entity;
 }
-const entitiesOf = (root: Root, feature: string): Entities =>
-  (root[feature] as { entities?: Entities } | undefined)?.entities ?? {};
+const entitiesOf = (root: Root, feature: string): Entities => {
+  const part = root[feature] as
+    | (Entities & { entities?: Entities; boardCfgs?: Entity[] })
+    | Entity[]
+    | undefined;
+  // A section of the settings counts as an entry.
+  if (feature === 'globalConfig') return (part ?? {}) as Entities;
+  const list = Array.isArray(part) ? part : part?.boardCfgs;
+  if (list) return Object.fromEntries(list.map((e) => [e['id'] as string, e]));
+  return (part as { entities?: Entities } | undefined)?.entities ?? {};
+};
 /** Which entries differ. Reducers keep what they don't change, so comparing is cheap. */
 export const changesBetween = (a: Root, b: Root): Change[] => {
   const result: Change[] = [];
   for (const [type, feature] of FEATURES) {
+    if (a[feature] === b[feature]) continue;
     const [x, y] = [entitiesOf(a, feature), entitiesOf(b, feature)];
-    if (x === y) continue;
     for (const id in y)
       if (x[id] !== y[id]) result.push({ type, id, before: x[id], after: y[id] });
     for (const id in x) if (!y[id]) result.push({ type, id, before: x[id] });
   }
   return result;
 };
+
+const isEmpty = (x: unknown): boolean =>
+  x === undefined || x === null || x === '' || (Array.isArray(x) && !x.length);
+/** Both sides may have made the entry, such as the evaluation of a day: what it was before. */
+const withoutValues = (e: Entity): Entity =>
+  Object.fromEntries(Object.entries(e).filter(([k, x]) => k === 'id' || isEmpty(x)));
+const isUpsert = (op: Operation): boolean =>
+  op.opType === OpType.Update && !op.actionType.endsWith('] LWW Update');
 
 const payloadOf = <T>(op: Operation): T =>
   ((op.payload as { actionPayload?: unknown })?.actionPayload ?? op.payload) as T;
@@ -480,7 +507,13 @@ export class SimpleLog {
       theirs = await this._applyNews(news);
     }
     const base = await this._current();
-    const queue = await this._redo(device, mine, did, theirs);
+    const queue = await this._redo(
+      device,
+      mine,
+      did,
+      theirs,
+      entitiesOf(before.state, 'tasks'),
+    );
     await this._save(device.name, { ...base, seq, clock, queue, import: lastImport });
   }
 
@@ -652,14 +685,18 @@ export class SimpleLog {
     for (const op of news) {
       const before = await this._host.state();
       await this._apply([op]);
+      if (op.entityType === 'MENU_TREE')
+        changedAt.set(`MENU_TREE:${op.entityId}`, op.timestamp);
       for (const c of changesBetween(before, await this._host.state())) {
         const key = `${c.type}:${c.id}`;
         if (c.after) gone.delete(key);
         // An archived task is not gone. The rule `archived` takes care of it.
         else if (op.actionType !== TaskSharedActions.moveToArchive.type)
           gone.set(key, op.timestamp);
-        if (!c.before || !c.after || this._isAutomatic(op)) continue;
-        for (const field of changedFields(c.before, c.after))
+        if (!c.after || this._isAutomatic(op)) continue;
+        const was = c.before ?? (isUpsert(op) ? withoutValues(c.after) : undefined);
+        if (!was) continue;
+        for (const field of changedFields(was, c.after))
           for (const f of this._groupOf(field))
             changedAt.set(`${key}.${f}`, op.timestamp);
       }
@@ -676,9 +713,7 @@ export class SimpleLog {
   }
 
   private _groupOf(field: string): string[] {
-    return (
-      (this._is('together') && TOGETHER.find((group) => group.includes(field))) || [field]
-    );
+    return (this._is('together') && TOGETHER[field]) || [field];
   }
 
   /** What each own unsent change did when it was made. */
@@ -702,6 +737,7 @@ export class SimpleLog {
     mine: Operation[],
     did: Change[][],
     theirs: Theirs,
+    tasksBefore: Entities,
   ): Promise<Operation[]> {
     const done: Operation[] = [];
     const run = async (op: Operation): Promise<void> => {
@@ -718,6 +754,7 @@ export class SimpleLog {
         theirs,
         done,
         await this._host.state(),
+        tasksBefore,
       ))
         await run(back);
       const now = await this._host.state();
@@ -743,7 +780,9 @@ export class SimpleLog {
       const others = changesBetween(now, result)
         .filter((c) => !own.some((o) => o.type === c.type && o.id === c.id))
         .map((c) => ({ ...c, after: c.after && c.before }));
-      for (const { type, id, before, after } of [...own, ...others]) {
+      for (const { type, id, before: old, after } of [...own, ...others]) {
+        if (type === 'GLOBAL_CONFIG') continue;
+        const before = old ?? (after && isUpsert(op) ? withoutValues(after) : undefined);
         const was = entitiesOf(now, FEATURE[type]!)[id];
         const is = entitiesOf(result, FEATURE[type]!)[id];
         if (!before || !after || !was || !is) continue;
@@ -802,12 +841,17 @@ export class SimpleLog {
     entry: Entity,
     now: Root,
     at: number,
+    parentId?: string,
   ): Operation {
     const isThere = (feature: string, id: unknown): boolean =>
       !!entitiesOf(now, feature)[id as string];
     const fields = { ...entry };
-    if (!isThere('projects', entry['projectId'])) fields['projectId'] = INBOX_PROJECT.id;
-    if (entry['parentId'] && !isThere('tasks', entry['parentId']))
+    if (
+      (type === 'TASK' || entry['projectId']) &&
+      !isThere('projects', entry['projectId'])
+    )
+      fields['projectId'] = INBOX_PROJECT.id;
+    if (entry['parentId'] && !parentId && !isThere('tasks', entry['parentId']))
       delete fields['parentId'];
     if (entry['tagIds'])
       fields['tagIds'] = (entry['tagIds'] as string[]).filter((x) => isThere('tag', x));
@@ -827,6 +871,7 @@ export class SimpleLog {
     { gone }: Theirs,
     done: Operation[],
     now: Root,
+    tasksBefore: Entities,
   ): Operation[] {
     if (!this._is('newer')) return [];
     const isGone = (type: string, id: unknown): boolean =>
@@ -838,7 +883,15 @@ export class SimpleLog {
       if (!changedFields(before, after).length) return [];
       if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
         return [];
-      return [this._homeless(device, type, before, now, at)];
+      const back = this._homeless(device, type, before, now, at);
+      // With the subtasks that went with it.
+      const subs = ((type === 'TASK' && before['subTaskIds']) || []) as string[];
+      return [
+        back,
+        ...subs
+          .filter((x) => isGone('TASK', x) && tasksBefore[x])
+          .map((x) => this._homeless(device, 'TASK', tasksBefore[x]!, now, at, id)),
+      ];
     });
   }
 
@@ -850,6 +903,9 @@ export class SimpleLog {
     { changedAt }: Theirs,
   ): boolean {
     let isLost = false;
+    // Every change to the menu sends the whole tree.
+    if (op.entityType === 'MENU_TREE')
+      return (changedAt.get(`MENU_TREE:${op.entityId}`) ?? 0) > at;
     if (op.opType === OpType.Delete && op.entityId) {
       const key = `${op.entityType}:${op.entityId}.`;
       return [...changedAt].some(([field, time]) => time > at && field.startsWith(key));
@@ -857,7 +913,8 @@ export class SimpleLog {
     for (const { type, id, before, after } of did) {
       if (!before || !after) return false;
       for (const field of changedFields(before, after)) {
-        if (field === 'countOnDay' || field === 'tagIds') return false;
+        if (field === 'countOnDay' || field === 'tagIds' || field === 'focusSessions')
+          return false;
         if ((changedAt.get(`${type}:${id}.${field}`) ?? 0) <= at) return false;
         isLost = true;
       }
@@ -890,6 +947,14 @@ export class SimpleLog {
           if (more) sum[day] = Math.max(0, (t[day] ?? 0) + more);
         }
         if (!same(sum, result[field])) set(at, field, sum);
+        continue;
+      }
+      if (field === 'focusSessions' && this._is('sum')) {
+        const [b, a, t] = [before, after, theirs].map(
+          (e) => (e[field] ?? []) as number[],
+        );
+        const list = [...t, ...a.slice(b.length)];
+        if (!same(list, result[field])) set(at, field, list);
         continue;
       }
       if (field === 'tagIds' && this._is('sets')) {
@@ -979,6 +1044,21 @@ export class SimpleLog {
           op.timestamp,
         ),
       ];
+
+    // A form sends its whole section. Only what was changed there goes in again.
+    if (op.entityType === 'GLOBAL_CONFIG' && op.entityId && this._is('newer')) {
+      const mine = did.find((c) => c.type === 'GLOBAL_CONFIG' && c.id === op.entityId);
+      if (!mine?.before || !mine.after) return op;
+      const { before, after } = mine;
+      const fields = changedFields(before, after).filter(
+        (f) => (changedAt.get(`GLOBAL_CONFIG:${op.entityId}.${f}`) ?? 0) <= op.timestamp,
+      );
+      if (!fields.length) return undefined;
+      return withPayload(op, {
+        ...payloadOf<object>(op),
+        sectionCfg: Object.fromEntries(fields.map((f) => [f, after[f]])),
+      });
+    }
 
     // Taking a task out of the archive is not a change to the archived task.
     if (op.actionType === TaskSharedActions.restoreTask.type) return op;
