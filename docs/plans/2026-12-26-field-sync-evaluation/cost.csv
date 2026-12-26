@@ -1,0 +1,522 @@
+what happens,lines,file
+goes,1188,src/app/op-log/sync/superseded-operation-resolver.service.ts
+goes,1187,src/app/root-store/meta/task-shared-meta-reducers/lww-update.meta-reducer.ts
+goes,1159,src/app/op-log/sync/conflict-resolution.service.ts
+goes,1071,src/app/op-log/sync/remote-ops-processing.service.ts
+goes,890,src/app/op-log/sync/conflict-disjoint-merge.util.ts
+goes,786,src/app/op-log/sync/conflict-recreation-ops.service.ts
+goes,752,src/app/op-log/sync/section-conflict-commutativity.util.ts
+goes,733,packages/sync-core/src/conflict-resolution.ts
+goes,730,src/app/op-log/sync/conflict-field-patch.util.ts
+goes,721,src/app/op-log/sync/rejected-ops-handler.service.ts
+goes,706,packages/super-sync-server/src/sync/conflict.ts
+goes,689,src/app/op-log/validation/validate-operation-payload.ts
+goes,653,src/app/op-log/sync/conflict-local-win-ops.service.ts
+goes,620,src/app/op-log/sync/reorder-conflict.util.ts
+goes,616,src/app/op-log/sync/conflict-resolution-planner.service.ts
+goes,577,src/app/op-log/apply/bulk-archive-filter.util.ts
+goes,542,packages/super-sync-server/src/sync/services/snapshot-generation.service.ts
+goes,535,src/app/op-log/sync/verify-decrypted-op-integrity.ts
+goes,530,src/app/op-log/sync/fold-sync-time-spent.util.ts
+goes,518,packages/super-sync-server/src/sync/sync.routes.snapshot-handler.ts
+goes,483,src/app/op-log/sync/time-preserving-task-snapshot.util.ts
+goes,458,src/app/op-log/sync/server-migration.service.ts
+goes,431,src/app/op-log/apply/operation-converter.util.ts
+goes,412,src/app/op-log/sync/conflict-bulk-preservation.service.ts
+goes,406,packages/super-sync-server/src/sync/op-replay.ts
+goes,406,src/app/op-log/sync/conflict-detection.service.ts
+goes,397,src/app/op-log/sync/conflict-resolution.util.ts
+goes,396,src/app/op-log/sync-providers/file-based/file-based-sync-gap.util.ts
+goes,392,packages/super-sync-server/src/sync/services/snapshot.service.ts
+goes,381,packages/sync-core/src/operation.types.ts
+goes,373,packages/sync-core/src/remote-apply.ts
+goes,361,src/app/op-log/persistence/operation-log-compaction.service.ts
+goes,354,src/app/op-log/sync/conflict-entity-state.service.ts
+goes,341,src/app/op-log/persistence/sync-hydration.service.ts
+goes,301,src/app/op-log/validation/repair-operation.service.ts
+goes,287,src/app/op-log/apply/bulk-hydration.meta-reducer.ts
+goes,276,src/app/op-log/sync/sync-import-filter.service.ts
+goes,270,packages/sync-core/src/replay-coordinator.ts
+goes,267,src/app/op-log/sync/subtask-move-crossing.util.ts
+goes,253,src/app/op-log/persistence/compact/action-type-codes.ts
+goes,231,src/app/op-log/sync/vector-clock.service.ts
+goes,227,src/app/op-log/sync/operation-decrypt-failure-log.util.ts
+goes,218,src/app/op-log/apply/operation-applier.service.ts
+goes,218,src/app/op-log/core/operation.types.ts
+goes,216,src/app/op-log/core/action-types.enum.ts
+goes,213,src/app/op-log/sync/preserve-partial-bulk-plan.util.ts
+goes,210,packages/super-sync-server/src/sync/services/request-deduplication.service.ts
+goes,198,packages/sync-core/src/download-planning.ts
+goes,191,src/app/op-log/sync/task-day-crossing.util.ts
+goes,184,src/app/op-log/sync/bulk-archive-intent.util.ts
+goes,164,src/app/op-log/persistence/compact/operation-codec.service.ts
+goes,157,src/app/op-log/sync/lww-conflict-summary.util.ts
+goes,155,src/app/op-log/sync/rowless-catch-up.service.ts
+goes,154,packages/sync-core/src/vector-clock.ts
+goes,152,src/app/op-log/sync/lww-update-op.util.ts
+goes,150,src/app/op-log/sync/conflict-resolution-notifier.service.ts
+goes,140,packages/super-sync-server/src/sync/checkpoint-gate.ts
+goes,138,src/app/imex/sync/dialog-restore-point/dialog-restore-point.component.ts
+goes,134,src/app/imex/sync/super-sync-restore.service.ts
+goes,134,src/app/op-log/sync/lww-compensation-selection.util.ts
+goes,133,src/app/op-log/persistence/operation-log-store-rows.ts
+goes,123,src/app/op-log/core/recreate-fallback.const.ts
+goes,123,src/app/op-log/persistence/tab-seq-frontier.service.ts
+goes,121,packages/sync-core/src/upload-planning.ts
+goes,110,src/app/op-log/persistence/rebase-pending-local-ops.util.ts
+goes,108,src/app/op-log/sync/remote-op-block.util.ts
+goes,106,src/app/op-log/persistence/extract-entity-keys.ts
+goes,100,src/app/op-log/sync/stale-local-win-row.util.ts
+goes,97,src/app/op-log/sync-providers/file-based/file-based-gen-state-file.util.ts
+goes,93,src/app/op-log/sync/operation-sync.util.ts
+goes,90,src/app/op-log/persistence/op-log-idb.types.ts
+goes,86,packages/sync-core/src/entity-frontier.ts
+goes,84,src/app/op-log/sync/duplicate-counter-create.util.ts
+goes,77,src/app/op-log/sync/rowless-remote-apply-store.ts
+goes,76,src/app/imex/sync/dialog-restore-point/dialog-restore-point.component.html
+goes,74,src/app/imex/sync/dialog-restore-point/dialog-restore-point.component.scss
+goes,74,src/app/op-log/sync/keep-pending-on-snapshot.util.ts
+goes,73,src/app/op-log/persistence/compact/compact-operation.types.ts
+goes,71,src/app/op-log/core/types/apply.types.ts
+goes,70,src/app/op-log/sync/lww-snapshot-patch-mode.util.ts
+goes,69,src/app/op-log/persistence/acknowledge-operations.util.ts
+goes,67,src/app/op-log/sync-providers/file-based/file-based-sync-op-codec.util.ts
+goes,66,src/app/op-log/sync/replay-update-on-recreated-entity.util.ts
+goes,64,src/app/op-log/sync/download-outcome.util.ts
+goes,60,src/app/op-log/apply/drop-deleted-tags-from-archived-tasks.ts
+goes,60,src/app/op-log/sync/assert-ops-encryption-expected.ts
+goes,51,src/app/op-log/apply/bulk-hydration.action.ts
+goes,47,src/app/op-log/validation/repair-sync-context.service.ts
+goes,45,packages/sync-core/src/lww-update-action-types.ts
+goes,22,packages/sync-core/src/full-state-op-types.ts
+goes,16,src/app/op-log/core/lww-update-action-types.ts
+goes,11,src/app/op-log/sync/upload-outcome.util.ts
+written again,3146,src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts
+written again,2990,src/app/op-log/persistence/operation-log-store.service.ts
+written again,1870,src/app/op-log/sync/operation-log-sync.service.ts
+written again,1770,src/app/imex/sync/sync-wrapper.service.ts
+written again,1470,packages/sync-providers/src/super-sync/super-sync.ts
+written again,1197,src/app/op-log/persistence/operation-log-hydrator.service.ts
+written again,1156,packages/super-sync-server/src/sync/services/storage-quota.service.ts
+written again,1124,src/app/op-log/sync/operation-log-upload.service.ts
+written again,1015,src/app/op-log/sync/operation-log-download.service.ts
+written again,1011,packages/super-sync-server/src/sync/sync.service.ts
+written again,888,src/app/op-log/capture/operation-log.effects.ts
+written again,726,src/app/op-log/sync/remote-state-rebuild.service.ts
+written again,620,src/app/op-log/apply/archive-operation-handler.service.ts
+written again,584,packages/super-sync-server/src/sync/services/operation-upload.service.ts
+written again,584,packages/super-sync-server/src/sync/sync.types.ts
+written again,503,src/app/op-log/backup/backup.service.ts
+written again,480,packages/super-sync-server/src/sync/services/operation-download.service.ts
+written again,448,packages/super-sync-server/src/sync/sync.routes.ts
+written again,443,src/app/op-log/sync/immediate-upload.service.ts
+written again,424,src/app/op-log/core/entity-registry.ts
+written again,411,src/app/op-log/sync/sync-local-state.service.ts
+written again,395,packages/shared-schema/src/supersync-http-contract.ts
+written again,387,src/app/imex/sync/snapshot-upload.service.ts
+written again,383,packages/super-sync-server/src/sync/sync.routes.ops-handler.ts
+written again,371,src/app/op-log/core/types/sync-results.types.ts
+written again,369,src/app/op-log/sync/sync-import-conflict-gate.service.ts
+written again,368,src/app/op-log/sync/operation-encryption.service.ts
+written again,366,src/app/op-log/sync/ws-triggered-download.service.ts
+written again,362,packages/super-sync-server/src/sync/sync.routes.quota.ts
+written again,342,src/app/op-log/capture/operation-capture.service.ts
+written again,330,src/app/op-log/capture/operation-capture.meta-reducer.ts
+written again,329,src/app/op-log/persistence/operation-log-snapshot.service.ts
+written again,324,packages/super-sync-server/src/sync/services/validation.service.ts
+written again,303,packages/shared-schema/src/migrate.ts
+written again,300,src/app/op-log/core/operation-log.const.ts
+written again,294,src/app/op-log/persistence/schema-migration.service.ts
+written again,258,src/app/imex/sync/dialog-sync-conflict/dialog-sync-conflict.component.ts
+written again,256,packages/super-sync-server/src/sync/sync.routes.payload.ts
+written again,254,packages/super-sync-server/src/sync/cleanup.ts
+written again,231,packages/sync-providers/src/file-based-sync-data.ts
+written again,231,src/app/op-log/persistence/operation-log-recovery.service.ts
+written again,211,src/app/imex/sync/encryption-password-change.service.ts
+written again,210,src/app/imex/sync/file-based-encryption.service.ts
+written again,208,src/app/op-log/sync-providers/super-sync/response-validators.ts
+written again,201,src/app/imex/sync/import-encryption-handler.service.ts
+written again,197,src/app/op-log/sync/sync-import-conflict-change-summary.util.ts
+written again,193,src/app/op-log/sync/dialog-sync-import-conflict/dialog-sync-import-conflict.component.ts
+written again,190,packages/sync-core/src/index.ts
+written again,180,packages/sync-providers/src/super-sync/super-sync.model.ts
+written again,180,src/app/imex/sync/dialog-sync-conflict/dialog-sync-conflict.component.html
+written again,172,src/app/op-log/sync-providers/file-based/file-based-sync-format.ts
+written again,166,src/app/op-log/persistence/db-upgrade.ts
+written again,161,src/app/op-log/sync/operation-write-flush.service.ts
+written again,158,src/app/op-log/sync/dialog-sync-import-conflict/dialog-sync-import-conflict.component.scss
+written again,155,src/app/op-log/clean-slate/clean-slate.service.ts
+written again,129,src/app/op-log/apply/archive-operation-handler.effects.ts
+written again,125,src/app/op-log/sync/dialog-sync-import-conflict/dialog-sync-import-conflict.component.html
+written again,123,src/app/op-log/sync/sync-import-conflict-coordinator.service.ts
+written again,90,src/app/imex/sync/dialog-sync-conflict/dialog-sync-conflict.component.scss
+written again,87,packages/sync-core/src/ports.ts
+written again,83,packages/sync-core/src/entity-registry.types.ts
+written again,83,src/app/op-log/persistence/op-log-db-schema.ts
+written again,81,packages/super-sync-server/src/sync/sync.const.ts
+written again,59,src/app/op-log/sync/collect-deleted-ids.util.ts
+written again,54,src/app/op-log/sync/scope-bulk-archive-payload.util.ts
+written again,52,src/app/op-log/core/entity-registry-host.types.ts
+written again,51,src/app/op-log/sync/remote-rebuild-baseline.util.ts
+written again,51,src/app/op-log/sync/storage-quota-notice.service.ts
+written again,50,src/app/op-log/core/persistent-action.interface.ts
+written again,48,src/app/op-log/sync/sync-error-utils.ts
+written again,47,src/app/op-log/sync/sync-import-conflict-dialog.service.ts
+written again,41,packages/sync-providers/src/super-sync/response-validators.ts
+written again,39,src/app/op-log/sync/dialog-server-migration-confirm/dialog-server-migration-confirm.component.ts
+written again,37,src/app/op-log/capture/phantom-change-guard.util.ts
+written again,32,packages/sync-providers/src/super-sync/storage.ts
+written again,31,src/app/op-log/sync/process-deferred-actions-flush.util.ts
+written again,25,src/app/op-log/sync/dialog-server-migration-confirm/dialog-server-migration-confirm.component.html
+written again,25,src/app/op-log/sync/super-sync-rejected-full-state-heal.ts
+written again,19,src/app/op-log/sync/partition-snapshot-ops.util.ts
+stays,1649,src/app/op-log/validation/data-repair.ts
+stays,1152,src/app/root-store/meta/task-shared-meta-reducers/task-shared-crud.reducer.ts
+stays,956,src/app/imex/sync/dialog-sync-cfg/dialog-sync-cfg.component.ts
+stays,915,packages/sync-providers/src/file-based/dropbox/dropbox-api.ts
+stays,909,packages/sync-providers/src/file-based/onedrive/onedrive.ts
+stays,888,packages/sync-providers/src/file-based/webdav/webdav-api.ts
+stays,823,src/app/op-log/backup/migrate-legacy-backup.ts
+stays,734,packages/super-sync-server/src/api.ts
+stays,719,packages/super-sync-server/src/passkey.ts
+stays,714,packages/super-sync-server/src/server.ts
+stays,714,packages/super-sync-server/src/sync/services/websocket-connection.service.ts
+stays,691,src/app/root-store/meta/task-shared-meta-reducers/section-shared.reducer.ts
+stays,674,src/app/op-log/validation/is-related-model-data-valid.ts
+stays,658,src/app/root-store/meta/task-shared-meta-reducers/task-shared-helpers.ts
+stays,642,src/app/root-store/meta/task-shared.actions.ts
+stays,609,packages/super-sync-server/src/auth.ts
+stays,565,src/app/op-log/sync-providers/provider-manager.service.ts
+stays,503,packages/super-sync-server/src/config.ts
+stays,500,src/app/imex/sync/sync-config.service.ts
+stays,485,src/app/op-log/core/errors/sync-errors.ts
+stays,470,src/app/op-log/sync/super-sync-websocket.service.ts
+stays,444,src/app/op-log/validation/validate-state.service.ts
+stays,424,src/app/op-log/validation/auto-fix-typia-errors.ts
+stays,415,src/app/root-store/meta/task-shared-meta-reducers/task-shared-scheduling.reducer.ts
+stays,411,packages/sync-core/src/encryption.ts
+stays,405,src/app/root-store/meta/task-shared-meta-reducers/tag-shared.reducer.ts
+stays,399,packages/super-sync-server/src/capture/create-task.tool.ts
+stays,395,src/app/op-log/persistence/operation-log-migration.service.ts
+stays,394,src/app/op-log/persistence/indexed-db-op-log-adapter.ts
+stays,393,src/app/root-store/meta/task-shared-meta-reducers/short-syntax-shared.reducer.ts
+stays,388,packages/sync-providers/src/file-based/dropbox/dropbox.ts
+stays,378,src/app/imex/sync/sync-trigger.service.ts
+stays,375,src/app/root-store/meta/task-shared-meta-reducers/task-batch-update.reducer.ts
+stays,374,src/app/imex/sync/sync.effects.ts
+stays,371,packages/sync-providers/src/file-based/webdav/webdav-http-adapter.ts
+stays,355,src/app/root-store/meta/task-shared-meta-reducers/validate-and-fix-data-consistency-after-batch-update.ts
+stays,345,src/app/root-store/meta/task-shared-meta-reducers/planner-shared.reducer.ts
+stays,343,src/app/op-log/sync-providers/credential-store.service.ts
+stays,333,packages/sync-providers/src/file-based/webdav/webdav-xml-parser.ts
+stays,322,packages/sync-core/src/compression.ts
+stays,319,src/app/imex/sync/super-sync-connect/super-sync-connect.api.ts
+stays,318,packages/super-sync-server/src/private-install/private-install.routes.ts
+stays,313,src/app/op-log/persistence/archive-store.service.ts
+stays,309,packages/super-sync-server/prisma/schema.prisma
+stays,308,packages/sync-providers/src/provider-types.ts
+stays,305,packages/sync-providers/src/errors/index.ts
+stays,303,src/app/op-log/validation/validation-fn.ts
+stays,294,src/app/imex/sync/dialog-sync-setup/dialog-sync-setup.component.ts
+stays,286,packages/super-sync-server/src/capture/capture-oauth.routes.ts
+stays,286,src/app/root-store/meta/task-shared-meta-reducers/project-shared.reducer.ts
+stays,283,packages/super-sync-server/src/capture/capture-oauth.store.ts
+stays,283,src/app/root-store/meta/task-shared-meta-reducers/task-shared-deadline.reducer.ts
+stays,274,packages/sync-core/src/encryption/session-cache.ts
+stays,269,packages/super-sync-server/src/capture/capture-queue.store.ts
+stays,269,src/app/op-log/apply/hydration-state.service.ts
+stays,263,src/app/imex/sync/background-sync-scheduler.service.ts
+stays,252,packages/super-sync-server/src/private-install/private-install.store.ts
+stays,252,packages/sync-providers/src/file-based/webdav/webdav-base-provider.ts
+stays,248,packages/super-sync-server/src/capture/mcp-protocol.ts
+stays,247,src/app/root-store/meta/task-shared-meta-reducers/task-shared-lifecycle.reducer.ts
+stays,241,src/app/root-store/meta/meta-reducer-registry.ts
+stays,240,packages/super-sync-server/src/sync/websocket.routes.ts
+stays,238,src/app/imex/sync/dialog-enable-encryption/dialog-enable-encryption.component.html
+stays,238,src/app/op-log/persistence/import-backup-ring.util.ts
+stays,237,src/app/op-log/sync-providers/wrapped-provider.service.ts
+stays,235,src/app/op-log/backup/state-snapshot.service.ts
+stays,235,src/app/op-log/persistence/op-log-db-adapter.ts
+stays,233,src/app/imex/sync/super-sync-encryption-prompt.service.ts
+stays,226,packages/super-sync-server/src/pages.ts
+stays,223,src/app/imex/sync/dialog-enable-encryption/dialog-enable-encryption.component.ts
+stays,218,packages/sync-providers/src/file-based/local-file/local-file-sync-base.ts
+stays,217,src/app/imex/sync/dialog-sync-setup/dialog-sync-setup.component.html
+stays,217,src/app/op-log/model/model-config.ts
+stays,215,packages/super-sync-server/src/email.ts
+stays,212,packages/super-sync-server/src/capture/capture.routes.ts
+stays,200,src/app/imex/sync/oauth-callback-handler.service.ts
+stays,200,src/app/root-store/meta/undo-task-delete.meta-reducer.ts
+stays,197,packages/super-sync-server/src/connect/connect-request.store.ts
+stays,193,packages/sync-core/src/sync-file-prefix.ts
+stays,193,src/app/op-log/persistence/idb-open-error-message.ts
+stays,189,packages/sync-providers/src/http/native-http-retry.ts
+stays,181,src/app/imex/sync/dialog-change-encryption-password/dialog-change-encryption-password.component.ts
+stays,180,src/app/imex/sync/dialog-get-and-enter-auth-code/dialog-get-and-enter-auth-code.component.ts
+stays,177,packages/super-sync-server/src/capture/capture-rate-limit.ts
+stays,176,packages/super-sync-server/src/sync/compressed-body-parser.ts
+stays,176,src/app/op-log/encryption/encrypt-and-compress-handler.service.ts
+stays,171,packages/sync-core/src/encryption/capture-open.ts
+stays,171,src/app/op-log/core/types/sync.types.ts
+stays,167,packages/super-sync-server/src/capture/capture-grant.store.ts
+stays,167,packages/super-sync-server/src/runtime-secrets.ts
+stays,166,packages/shared-schema/src/migrations/misc-to-tasks-settings-migration-v1-to-v2.ts
+stays,166,src/app/imex/sync/super-sync-connect/super-sync-connect.service.ts
+stays,159,src/app/imex/sync/dialog-change-encryption-password/dialog-change-encryption-password.component.html
+stays,158,src/app/op-log/validation/has-meaningful-state-data.util.ts
+stays,156,src/app/imex/sync/dialog-enter-encryption-password/dialog-enter-encryption-password.component.ts
+stays,153,packages/super-sync-server/src/sync/services/device.service.ts
+stays,153,src/app/op-log/persistence/op-log-errors.const.ts
+stays,152,packages/sync-core/src/encryption/web-crypto.ts
+stays,147,src/app/imex/sync/dialog-sync-devices/dialog-sync-devices.component.ts
+stays,141,src/app/imex/sync/background-exit-sync.service.ts
+stays,138,src/app/imex/sync/super-sync-encryption-migration-banner.service.ts
+stays,136,packages/super-sync-server/src/capture/capture-mcp.routes.ts
+stays,135,packages/super-sync-server/src/sync/ws-ticket.ts
+stays,135,src/app/imex/sync/sync-first-choice/sync-first-choice.component.ts
+stays,135,src/app/op-log/sync/sync-cycle-guard.service.ts
+stays,134,packages/sync-providers/src/file-based/webdav/discover-nextcloud-user-id.ts
+stays,132,src/app/op-log/sync/sync-session-validation.service.ts
+stays,131,src/app/imex/sync/sync-provider-auth.service.ts
+stays,131,src/app/op-log/sync/lock.service.ts
+stays,130,packages/super-sync-server/prisma/migrations/0_init/migration.sql
+stays,130,packages/super-sync-server/src/capture/capture-seal.ts
+stays,124,packages/super-sync-server/prisma/migrations/20260829000000_add_causal_full_state_index/migration.sql
+stays,124,src/app/op-log/sync-providers/super-sync/super-sync.ts
+stays,121,src/app/imex/sync/_dialog-encryption-common.scss
+stays,119,packages/super-sync-server/src/connect/connect.routes.ts
+stays,117,src/app/op-log/sync-providers/file-based/local-file/droid-saf/saf.service.ts
+stays,116,packages/sync-providers/src/pkce.ts
+stays,114,src/app/imex/sync/supersync-encryption-toggle.service.ts
+stays,112,src/app/imex/sync/super-sync-encryption-setup.service.ts
+stays,108,packages/sync-core/src/encryption/argon2.ts
+stays,107,src/app/imex/sync/sync-safety-banner.service.ts
+stays,106,packages/sync-core/src/encryption/legacy.ts
+stays,106,src/app/op-log/validation/repair-menu-tree.ts
+stays,105,src/app/imex/sync/encryption-password-dialog-opener.service.ts
+stays,101,packages/super-sync-server/src/auth-cache.ts
+stays,101,packages/sync-providers/src/file-based/dropbox/dropbox.model.ts
+stays,101,src/app/imex/sync/super-sync-devices.service.ts
+stays,100,packages/sync-providers/src/file-based/webdav/nextcloud.ts
+stays,99,packages/sync-providers/src/super-sync/request-id.ts
+stays,98,src/app/op-log/persistence/db-keys.const.ts
+stays,97,packages/super-sync-server/prisma/migrations/migrate-passkey-credentials.ts
+stays,95,src/app/imex/sync/dialog-import-encryption-warning/dialog-import-encryption-warning.component.html
+stays,95,src/app/op-log/persistence/archive-migration.service.ts
+stays,93,packages/shared-schema/src/supersync-http-constants.ts
+stays,93,packages/super-sync-server/src/capture/capture-retry-window.ts
+stays,92,src/app/op-log/core/errors/indexed-db-open.error.ts
+stays,91,src/app/op-log/sync-providers/sync-target-identity.util.ts
+stays,89,src/app/imex/sync/sync-busy.service.ts
+stays,86,packages/super-sync-server/prisma/migrations/20260828000003_tune_operations_autovacuum/migration.sql
+stays,86,packages/sync-providers/src/file-based/local-file/local-file-sync-electron.ts
+stays,85,src/app/op-log/sync/super-sync-status.service.ts
+stays,84,packages/shared-schema/src/migration.types.ts
+stays,84,packages/super-sync-server/src/logger.ts
+stays,83,packages/super-sync-server/src/sync/services/rate-limit.service.ts
+stays,83,src/app/imex/sync/dialog-sync-devices/dialog-sync-devices.component.html
+stays,83,src/app/imex/sync/dialog-sync-setup/dialog-sync-setup.component.scss
+stays,82,src/app/op-log/sync-providers/sync-providers.factory.ts
+stays,79,packages/super-sync-server/src/migration-status.ts
+stays,79,src/app/imex/sync/dialog-import-encryption-warning/dialog-import-encryption-warning.component.ts
+stays,78,packages/shared-schema/src/index.ts
+stays,78,packages/super-sync-server/src/index.ts
+stays,78,src/app/imex/sync/dialog-handle-decrypt-error/dialog-handle-decrypt-error.component.ts
+stays,78,src/app/root-store/meta/reducer-failure-guard.meta-reducer.ts
+stays,76,src/app/imex/sync/get-sync-error-str.ts
+stays,75,packages/super-sync-server/src/capture/capture-oauth-clients.ts
+stays,75,src/app/op-log/backup/has-recoverable-data.util.ts
+stays,75,src/app/root-store/meta/task-shared-meta-reducers/issue-provider-shared.reducer.ts
+stays,74,packages/sync-providers/src/http/retryable-upload-error.ts
+stays,73,src/app/imex/sync/dialog-enter-encryption-password/dialog-enter-encryption-password.component.html
+stays,73,src/app/imex/sync/super-sync-connect/super-sync-finish.service.ts
+stays,72,src/app/op-log/apply/load-all-data-failure-guard.meta-reducer.ts
+stays,71,src/app/op-log/persistence/dialog-legacy-migration/dialog-legacy-migration.component.ts
+stays,70,packages/sync-core/src/encryption/decrypt-failure.ts
+stays,70,src/app/op-log/sync-providers/provider.interface.ts
+stays,69,packages/super-sync-server/src/capture/capture-key.store.ts
+stays,68,packages/super-sync-server/src/capture/capture-oauth-token.ts
+stays,67,packages/sync-core/src/sync-import-filter.ts
+stays,67,src/app/imex/sync/sync-first-choice/sync-first-choice.component.html
+stays,66,src/app/imex/sync/dialog-import-encryption-warning/dialog-import-encryption-warning.component.scss
+stays,66,src/app/imex/sync/sync-catch-up-dialog.service.ts
+stays,66,src/app/op-log/util/client-id.provider.ts
+stays,64,packages/sync-core/src/sync-logger.ts
+stays,64,src/app/imex/sync/dialog-change-encryption-password/dialog-change-encryption-password.component.scss
+stays,62,src/app/op-log/sync-providers/provider.const.ts
+stays,61,packages/shared-schema/src/migrations/lww-replacement-barrier-v2-to-v3.ts
+stays,61,packages/super-sync-server/prisma/migrations/20260713000000_add_pending_passkey_registrations/migration.sql
+stays,61,src/app/imex/sync/dialog-get-and-enter-auth-code/dialog-get-and-enter-auth-code.component.html
+stays,60,src/app/imex/sync/dialog-handle-decrypt-error/dialog-handle-decrypt-error.component.html
+stays,60,src/app/imex/sync/sync-incompatible-version-notice.service.ts
+stays,58,packages/super-sync-server/src/capture/capture-review.ts
+stays,58,src/app/op-log/sync-exports.ts
+stays,57,packages/super-sync-server/src/capture/capture.const.ts
+stays,57,packages/sync-providers/src/file-based/verify-upload-size.ts
+stays,57,src/app/imex/sync/sync-before-replacing-remote.service.ts
+stays,57,src/app/op-log/util/get-op-entity-ids.util.ts
+stays,56,src/app/imex/sync/sync-upload-rejection-notice.service.ts
+stays,56,src/app/imex/sync/sync.model.ts
+stays,54,src/app/imex/sync/dropbox/store/dropbox.effects.ts
+stays,54,src/app/root-store/meta/task-shared-meta-reducers/task-repeat-cfg-shared.reducer.ts
+stays,53,packages/super-sync-server/src/private-install/setup-code.ts
+stays,53,packages/super-sync-server/src/sync/gzip.ts
+stays,53,src/app/imex/sync/_dialog-list-common.scss
+stays,53,src/app/op-log/sync-providers/file-based/local-file/droid-saf/saf-file-adapter.ts
+stays,53,src/app/op-log/validation/validation-log-meta.ts
+stays,52,src/app/imex/sync/show-setup-hint.ts
+stays,52,src/app/op-log/persistence/settle-superseded-local-ops.util.ts
+stays,52,src/app/root-store/meta/task-shared-meta-reducers/test-helpers.ts
+stays,51,src/app/op-log/sync-providers/file-based/local-file/electron-file-adapter.ts
+stays,50,packages/super-sync-server/prisma/migrations/20261011000000_add_capture_tables/migration.sql
+stays,50,packages/super-sync-server/src/middleware.ts
+stays,50,packages/sync-providers/src/file-based/local-file/local-file-sync-android.ts
+stays,50,src/app/imex/sync/dialog-sync-devices/dialog-sync-devices.component.scss
+stays,50,src/app/op-log/encryption/compression-handler.ts
+stays,50,src/app/op-log/persistence/full-state-ops-meta.ts
+stays,49,packages/sync-core/src/apply.types.ts
+stays,49,packages/sync-providers/src/log/error-meta.ts
+stays,49,src/app/op-log/core/sync-logger.adapter.ts
+stays,49,src/app/op-log/persistence/clear-full-state-ops.util.ts
+stays,47,packages/shared-schema/src/schema-version.ts
+stays,47,packages/super-sync-server/src/capture/capture-token.ts
+stays,47,packages/super-sync-server/src/util/operator-scripts.ts
+stays,46,src/app/op-log/encryption/session-key-store.ts
+stays,46,src/app/op-log/persistence/dialog-legacy-migration/dialog-legacy-migration.component.html
+stays,46,src/app/op-log/sync-providers/file-based/onedrive/onedrive.ts
+stays,45,src/app/op-log/persistence/dialog-legacy-migration/dialog-legacy-migration.component.scss
+stays,45,src/app/op-log/persistence/synced-history.util.ts
+stays,44,packages/sync-providers/src/file-based/webdav/test-connection.ts
+stays,43,packages/shared-schema/src/entity-types.ts
+stays,43,packages/shared-schema/src/migrations/index.ts
+stays,43,packages/sync-providers/src/file-based/webdav/webdav.const.ts
+stays,43,src/app/op-log/util/sync-file-prefix.ts
+stays,42,src/app/op-log/sync-providers/file-based/local-file/local-file-sync-electron.ts
+stays,41,packages/super-sync-server/src/undeliverable-email.ts
+stays,41,packages/super-sync-server/src/util/env.ts
+stays,41,packages/super-sync-server/src/webauthn-config.ts
+stays,41,packages/sync-core/src/error.util.ts
+stays,41,src/app/imex/sync/user-input-wait-state.service.ts
+stays,41,src/app/op-log/sync-providers/file-based/dropbox/dropbox.ts
+stays,40,src/app/imex/sync/pending-capacitor-oauth-url.ts
+stays,40,src/app/op-log/sync-providers/file-based/webdav/capacitor-webdav-http/app-webdav-native-http.ts
+stays,39,src/app/op-log/sync-providers/file-based/file-based-sync.types.ts
+stays,39,src/app/op-log/sync-providers/file-based/webdav/nextcloud.ts
+stays,39,src/app/op-log/sync/sync-catch-up-progress.service.ts
+stays,38,packages/sync-core/src/encryption/transport-shape.ts
+stays,38,src/app/imex/sync/dialog-sync-cfg/dialog-sync-cfg.component.html
+stays,38,src/app/imex/sync/oauth-state.util.ts
+stays,38,src/app/op-log/sync-providers/file-based/webdav/webdav.ts
+stays,37,src/app/imex/sync/dialog-sync-finished/dialog-sync-finished.component.ts
+stays,37,src/app/op-log/apply/bulk-replay-failure-collector.ts
+stays,37,src/app/root-store/meta/reducer-failure-snack.effects.ts
+stays,36,src/app/op-log/validation/repair-summary.util.ts
+stays,35,src/app/op-log/sync-providers/file-based/webdav/capacitor-webdav-http/web.ts
+stays,34,src/app/op-log/persistence/without-reducer-rejected.util.ts
+stays,34,src/app/op-log/sync-providers/platform/capacitor-http-options.ts
+stays,33,packages/super-sync-server/src/sync/services/index.ts
+stays,33,src/app/op-log/persistence/op-log-db-adapter.token.ts
+stays,33,src/app/op-log/util/describe-op-for-log.util.ts
+stays,32,packages/shared-schema/src/migrations/project-delete-wins-barrier-v3-to-v4.ts
+stays,32,packages/super-sync-server/prisma/migrations/20260102000000_add_passkey_support/migration.sql
+stays,32,packages/super-sync-server/src/private-install/private-install-mode.ts
+stays,32,src/app/imex/sync/dialog-sync-finished/dialog-sync-finished.component.html
+stays,31,src/app/op-log/validation/is-example-task-op.util.ts
+stays,30,packages/super-sync-server/prisma/migrations/20261012000000_capture_oauth/migration.sql
+stays,30,packages/super-sync-server/src/email-allowlist.ts
+stays,30,packages/sync-providers/src/file-based/onedrive/onedrive.model.ts
+stays,30,packages/sync-providers/src/file-based/webdav/webdav.ts
+stays,30,src/app/op-log/sync-providers/file-based/file-based-repair-base.util.ts
+stays,28,packages/super-sync-server/src/load-runtime-secrets.ts
+stays,28,packages/sync-providers/src/file-based/local-file/local-file.model.ts
+stays,28,packages/sync-providers/src/platform/provider-platform-info.ts
+stays,28,src/app/op-log/sync-providers/file-based/local-file/local-file-sync-android.ts
+stays,27,packages/sync-providers/tsup.config.ts
+stays,27,src/app/op-log/core/types/backup.types.ts
+stays,26,src/app/imex/sync/dialog-sync-catch-up/dialog-sync-catch-up.component.ts
+stays,26,src/app/imex/sync/sync.const.ts
+stays,25,packages/super-sync-server/prisma/migrations/20261211000000_invites/migration.sql
+stays,25,packages/sync-providers/src/super-sync.ts
+stays,25,src/app/imex/sync/dialog-enable-encryption/dialog-enable-encryption.component.scss
+stays,25,src/app/imex/sync/force-upload-trigger.ts
+stays,25,src/app/op-log/sync-providers/file-based/webdav/capacitor-webdav-http/definitions.ts
+stays,24,packages/super-sync-server/prisma/migrations/20260828000001_add_received_at_covering_index/migration.sql
+stays,24,packages/super-sync-server/src/db.ts
+stays,24,src/app/imex/sync/open-sync-settings-dialog.ts
+stays,24,src/app/op-log/apply/remote-apply-listener.token.ts
+stays,24,src/app/op-log/sync-providers/file-based/assert-sync-file-version.ts
+stays,24,src/app/op-log/sync-providers/file-based/webdav/discover-nextcloud-user-id.ts
+stays,24,src/app/root-store/meta/action-logger.reducer.ts
+stays,23,src/app/imex/sync/dialog-enter-encryption-password/dialog-enter-encryption-password.component.scss
+stays,23,src/app/op-log/sync-providers/file-based/webdav/test-webdav-connection.ts
+stays,22,packages/sync-providers/src/errors.ts
+stays,22,src/app/imex/sync/dialog-get-and-enter-auth-code/dialog-get-and-enter-auth-code.component.scss
+stays,22,src/app/op-log/persistence/archive-write-notifier.service.ts
+stays,22,src/app/op-log/persistence/operation-log-clock.util.ts
+stays,21,packages/super-sync-server/src/match-code.ts
+stays,21,packages/sync-providers/src/file-based/webdav/nextcloud.model.ts
+stays,20,packages/super-sync-server/prisma/migrations/20260613000001_add_operation_entity_ids_gin_index/migration.sql
+stays,20,packages/sync-providers/src/credential-store-port.ts
+stays,20,packages/sync-providers/src/webdav.ts
+stays,18,src/app/imex/sync/dialog-handle-decrypt-error/dialog-handle-decrypt-error.component.scss
+stays,17,packages/super-sync-server/prisma/migrations/20260601000000_add_login_token/migration.sql
+stays,17,packages/super-sync-server/src/print-database-url.ts
+stays,17,src/app/op-log/sync-providers/platform/app-provider-platform-info.ts
+stays,17,src/app/root-store/meta/task-shared-meta-reducers/index.ts
+stays,16,packages/sync-providers/src/file-based/webdav/webdav.model.ts
+stays,16,packages/sync-providers/src/local-file.ts
+stays,16,src/app/imex/sync/sync-first-choice/sync-first-choice.component.scss
+stays,15,packages/super-sync-server/prisma/migrations/20260512000000_add_full_state_sequence_index_drop_redundant_indexes/migration.sql
+stays,15,packages/super-sync-server/prisma/migrations/20260613000000_add_operation_entity_ids/migration.sql
+stays,15,packages/super-sync-server/prisma/migrations/20261103000000_connect_requests/migration.sql
+stays,15,src/app/op-log/validation/is-data-repair-possible.util.ts
+stays,14,packages/super-sync-server/prisma/migrations/20260514000002_add_payload_bytes_unbackfilled_index/migration.sql
+stays,14,packages/sync-providers/src/file-based/webdav/basic-auth-header.ts
+stays,13,packages/sync-core/tsup.config.ts
+stays,13,packages/sync-providers/src/file-based/content-rev.ts
+stays,13,src/app/imex/sync/dialog-sync-finished/dialog-sync-finished.component.scss
+stays,12,packages/shared-schema/tsup.config.ts
+stays,12,packages/super-sync-server/prisma/migrations/20260828000000_drop_unused_operations_user_id_client_id_index/migration.sql
+stays,12,packages/super-sync-server/src/email-field.ts
+stays,12,src/app/imex/sync/get-effective-sync-cfg.util.ts
+stays,12,src/app/op-log/validation/is-valid-entity-id.ts
+stays,11,packages/sync-providers/src/http.ts
+stays,10,packages/super-sync-server/prisma/migrations/20260828000002_drop_user_id_received_at_idx/migration.sql
+stays,10,packages/super-sync-server/prisma/migrations/20260911000000_add_sync_device_app_version/migration.sql
+stays,10,packages/sync-core/src/entity-key.util.ts
+stays,10,packages/sync-providers/src/file-based.ts
+stays,10,src/app/imex/sync/onedrive-auth-mode.const.ts
+stays,10,src/app/op-log/sync-providers/platform/app-web-fetch.ts
+stays,10,src/app/root-store/meta/load-all-data.action.ts
+stays,9,packages/sync-providers/src/onedrive.ts
+stays,9,src/app/imex/sync/dialog-sync-cfg/dialog-sync-cfg.component.scss
+stays,9,src/app/op-log/sync-providers/file-based/webdav/capacitor-webdav-http/index.ts
+stays,8,packages/super-sync-server/prisma/migrations/20251231000000_add_password_reset_token/migration.sql
+stays,8,packages/sync-providers/src/dropbox.ts
+stays,8,packages/sync-providers/src/platform/web-fetch-factory.ts
+stays,8,src/app/imex/sync/dialog-sync-catch-up/dialog-sync-catch-up.component.html
+stays,7,packages/super-sync-server/prisma/migrations/20260511000000_add_entity_sequence_index/migration.sql
+stays,7,packages/sync-core/src/web-crypto-error.ts
+stays,6,packages/super-sync-server/src/capture/index.ts
+stays,6,packages/sync-providers/src/file-adapter.ts
+stays,5,packages/super-sync-server/prisma/migrations/20260727000000_add_state_replacement_seq/migration.sql
+stays,5,packages/super-sync-server/src/sync/index.ts
+stays,5,src/app/op-log/util/entity-key.util.ts
+stays,4,packages/super-sync-server/prisma/migrations/20260514000000_add_encrypted_ops_partial_index/migration.sql
+stays,4,packages/super-sync-server/prisma/migrations/20260720000000_disable_operation_entity_ids_gin_fastupdate/migration.sql
+stays,4,packages/sync-providers/src/credential-store.ts
+stays,4,src/app/op-log/sync-providers/file-based/onedrive/onedrive.model.ts
+stays,3,packages/super-sync-server/prisma/migrations/20251218000000_add_storage_quota/migration.sql
+stays,3,packages/super-sync-server/prisma/migrations/20260513000000_add_full_state_vector_clock/migration.sql
+stays,3,packages/super-sync-server/prisma/migrations/20260720000001_clean_operation_entity_ids_gin_pending_list/migration.sql
+stays,3,src/app/root-store/meta/all-data-was-loaded.actions.ts
+stays,2,packages/super-sync-server/prisma/migrations/20251212000000_add_is_payload_encrypted/migration.sql
+stays,2,packages/super-sync-server/prisma/migrations/20251228000000_remove_parent_op_id/migration.sql
+stays,2,packages/super-sync-server/prisma/migrations/20251228000001_remove_tombstones/migration.sql
+stays,2,packages/super-sync-server/prisma/migrations/20260103000000_add_optype_index/migration.sql
+stays,2,packages/super-sync-server/prisma/migrations/20260329000000_add_sync_import_reason/migration.sql
+stays,2,packages/super-sync-server/prisma/migrations/20260514000001_add_operation_payload_bytes/migration.sql
+stays,2,packages/super-sync-server/prisma/migrations/20260713000000_add_repair_base_server_seq/migration.sql
+stays,2,packages/sync-providers/src/platform.ts
+stays,1,packages/sync-providers/src/log.ts
+stays,1,src/app/imex/sync/dropbox/dropbox.const.ts

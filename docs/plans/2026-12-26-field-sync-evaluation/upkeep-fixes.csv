@@ -1,0 +1,899 @@
+date,commit,verdict,by rule,noticed by users,released,product fix
+2025-12-26,5138b46,"nothing changes, part written again",,no,no,yes
+2025-12-26,9f6bb4e,worse,,no,no,yes
+2025-12-26,39518f1,prevented,,no,no,yes
+2025-12-26,055dabe,"nothing changes, part written again",,no,no,yes
+2025-12-26,dfa8c87,"nothing changes, part written again",,no,no,yes
+2025-12-26,2c19d57,prevented,,no,no,yes
+2025-12-26,3bf1cc3,nothing changes,,no,no,yes
+2025-12-26,dd5741f,prevented,2,no,no,yes
+2025-12-27,a850f8a,nothing changes,,no,no,yes
+2025-12-27,7fc1574,nothing changes,,no,no,yes
+2025-12-27,2d4fb98,"nothing changes, part written again",,no,no,yes
+2025-12-27,04e58fa,prevented,2,no,no,yes
+2025-12-27,cbeb731,prevented,,no,no,yes
+2025-12-27,9e65a70,prevented,2,no,no,yes
+2025-12-27,16d2ba1,prevented,,no,no,yes
+2025-12-27,d9762d2,nothing changes,,no,no,yes
+2025-12-27,435750d,nothing changes,,no,no,no
+2025-12-28,578faaf,nothing changes,,no,no,yes
+2025-12-28,ed061f9,prevented,,no,no,yes
+2025-12-28,5cb75d1,nothing changes,,no,yes,yes
+2025-12-28,80b925e,nothing changes,,no,no,yes
+2025-12-28,f780099,"nothing changes, part written again",,no,no,yes
+2025-12-28,4464755,nothing changes,,no,no,yes
+2025-12-28,140c46d,nothing changes,,no,no,yes
+2025-12-28,b3022c7,nothing changes,,no,no,yes
+2025-12-29,1da7048,"nothing changes, part written again",,no,no,yes
+2025-12-29,8a451f8,nothing changes,,no,no,yes
+2025-12-29,61b8d82,"nothing changes, part written again",,no,no,yes
+2025-12-29,de192ab,prevented,,no,no,yes
+2025-12-29,a7cd442,"nothing changes, part written again",,no,no,yes
+2025-12-29,016e680,prevented,,no,no,yes
+2025-12-29,6865424,prevented,,no,no,yes
+2025-12-29,55484fa,nothing changes,,no,no,no
+2025-12-29,8408ac5,nothing changes,,no,no,no
+2025-12-29,ce58113,nothing changes,,no,no,no
+2025-12-30,431290c,prevented,,no,no,yes
+2025-12-30,8ebf16b,prevented,,no,no,yes
+2025-12-30,06e3136,prevented,"1,2",no,no,yes
+2025-12-31,3307c32,prevented,2,no,no,yes
+2025-12-31,fd6499f,nothing changes,,no,no,yes
+2025-12-31,626ba76,nothing changes,,yes,yes,yes
+2025-12-31,a86df2c,prevented,,no,no,yes
+2025-12-31,c087ffe,prevented,,no,no,yes
+2026-01-01,2a9b84c,nothing changes,,no,no,yes
+2026-01-01,ef8c8c2,"nothing changes, part written again",,no,no,yes
+2026-01-02,8794194,nothing changes,,yes,yes,yes
+2026-01-02,7d474d2,"nothing changes, part written again",,no,no,yes
+2026-01-02,187cbda,"nothing changes, part written again",,no,no,yes
+2026-01-02,1982f69,prevented,2,no,no,yes
+2026-01-02,4e0f5e8,nothing changes,,no,no,no
+2026-01-02,e571d6e,nothing changes,,yes,yes,yes
+2026-01-02,7496b2d,nothing changes,,yes,yes,yes
+2026-01-02,ee98760,"nothing changes, part written again",,yes,yes,yes
+2026-01-02,9f6442b,"nothing changes, part written again",,yes,yes,yes
+2026-01-02,3a179df,prevented,,no,no,yes
+2026-01-02,2ec5e08,"nothing changes, part written again",,no,no,yes
+2026-01-02,795ec42,nothing changes,,no,yes,yes
+2026-01-02,e6b6468,nothing changes,,no,no,no
+2026-01-02,84e8037,nothing changes,,no,no,no
+2026-01-02,73549b7,nothing changes,,no,no,no
+2026-01-02,ab648b2,nothing changes,,no,no,no
+2026-01-02,4843d2a,nothing changes,,no,no,yes
+2026-01-02,f09d7c5,nothing changes,,no,no,yes
+2026-01-02,f143210,nothing changes,,no,no,yes
+2026-01-02,3a7191d,nothing changes,,no,no,yes
+2026-01-03,374ba98,nothing changes,,no,no,yes
+2026-01-03,a57a197,nothing changes,,no,no,yes
+2026-01-03,cbeecfd,prevented,,no,no,yes
+2026-01-04,270eca3,"nothing changes, part written again",,yes,yes,yes
+2026-01-04,ccd4846,nothing changes,,yes,yes,yes
+2026-01-04,f37110b,nothing changes,,no,no,no
+2026-01-04,1057b8e,nothing changes,,no,no,no
+2026-01-04,e046eb9,nothing changes,,no,no,no
+2026-01-05,2e890fc,nothing changes,,no,no,no
+2026-01-05,b893c13,nothing changes,,no,yes,yes
+2026-01-06,b01afbf,prevented,,no,no,yes
+2026-01-06,e80850f,nothing changes,,yes,yes,no
+2026-01-06,89940e2,nothing changes,,yes,yes,yes
+2026-01-07,183bf2c,nothing changes,,no,no,no
+2026-01-07,1896432,"nothing changes, part written again",,no,no,yes
+2026-01-07,dd79f54,nothing changes,,no,no,yes
+2026-01-07,28fd192,"nothing changes, part written again",,no,no,yes
+2026-01-07,40e062d,"nothing changes, part written again",,no,no,yes
+2026-01-07,3461cf8,"nothing changes, part written again",,no,no,yes
+2026-01-07,2ed3800,"nothing changes, part written again",,no,no,yes
+2026-01-07,1520fdf,prevented,,no,no,yes
+2026-01-07,d50dc73,nothing changes,,no,unclear,no
+2026-01-07,c6a9ae1,nothing changes,,no,no,no
+2026-01-08,4cfaf6b,prevented,,no,no,yes
+2026-01-08,40def4a,"nothing changes, part written again",,no,no,yes
+2026-01-08,21547b2,nothing changes,,no,no,yes
+2026-01-08,386c5a2,nothing changes,,no,unclear,no
+2026-01-08,4a3155b,"nothing changes, part written again",,no,no,yes
+2026-01-08,530f341,nothing changes,,no,unclear,no
+2026-01-08,6c3f183,"nothing changes, part written again",,no,no,yes
+2026-01-08,69fb432,worse,,no,no,yes
+2026-01-08,2d26228,prevented,,no,no,yes
+2026-01-08,c5622c4,"nothing changes, part written again",,no,unclear,yes
+2026-01-08,c58e406,nothing changes,,no,no,yes
+2026-01-08,86af186,prevented,,no,yes,yes
+2026-01-09,ae127ff,nothing changes,,no,unclear,yes
+2026-01-09,565f1c8,nothing changes,,no,unclear,no
+2026-01-09,d2a13d2,nothing changes,,no,yes,yes
+2026-01-09,7bf9e93,nothing changes,,no,yes,yes
+2026-01-09,cdf52cc,nothing changes,,no,unclear,no
+2026-01-09,9c7549a,nothing changes,,no,unclear,no
+2026-01-10,52bf171,nothing changes,,no,unclear,no
+2026-01-10,cd22f80,nothing changes,,no,no,yes
+2026-01-10,63d11b3,nothing changes,,no,no,no
+2026-01-10,4780f08,"nothing changes, part written again",,no,no,yes
+2026-01-10,6501950,nothing changes,,no,unclear,no
+2026-01-10,70b8ed1,nothing changes,,no,unclear,no
+2026-01-10,187bfaf,nothing changes,,no,unclear,no
+2026-01-11,44d7057,prevented,,no,no,yes
+2026-01-11,7d56811,nothing changes,,no,unclear,no
+2026-01-11,bc869d3,nothing changes,,no,no,no
+2026-01-11,b987fec,nothing changes,,no,yes,yes
+2026-01-12,c9078fe,nothing changes,,yes,yes,yes
+2026-01-12,085d25a,nothing changes,,yes,yes,yes
+2026-01-12,704f070,nothing changes,,no,unclear,no
+2026-01-13,9431f23,nothing changes,,no,unclear,no
+2026-01-13,e7e693e,nothing changes,,no,yes,yes
+2026-01-13,dcc7bd9,nothing changes,,no,unclear,yes
+2026-01-14,a93f6a7,prevented,,no,yes,yes
+2026-01-14,0fd2618,"nothing changes, part written again",,no,yes,yes
+2026-01-14,df4aa2b,nothing changes,,no,unclear,no
+2026-01-14,f31aa0f,nothing changes,,no,unclear,no
+2026-01-14,3ef232b,"nothing changes, part written again",,no,yes,yes
+2026-01-14,cee12a4,prevented,,no,yes,yes
+2026-01-15,446a051,prevented,,no,yes,yes
+2026-01-15,305372e,nothing changes,,no,unclear,no
+2026-01-15,2f7a003,nothing changes,,no,yes,no
+2026-01-15,2ee2d03,nothing changes,,no,yes,yes
+2026-01-15,e54f39c,nothing changes,,no,unclear,no
+2026-01-17,1c0581b,nothing changes,,yes,yes,yes
+2026-01-18,92d7d4a,nothing changes,,no,no,yes
+2026-01-18,a617ff4,"nothing changes, part written again",,no,no,yes
+2026-01-19,e8d5dff,nothing changes,,no,no,no
+2026-01-19,cf31703,nothing changes,,no,unclear,no
+2026-01-19,222b347,nothing changes,,likely,yes,yes
+2026-01-20,be4b8ba,"nothing changes, part written again",,no,no,yes
+2026-01-20,9ebf98f,prevented,,no,yes,no
+2026-01-20,4de1155,nothing changes,,no,yes,no
+2026-01-20,2b5bf17,nothing changes,,no,yes,yes
+2026-01-21,6dba923,nothing changes,,no,yes,yes
+2026-01-21,0bd1baf,prevented,5,no,yes,yes
+2026-01-21,40b18c4,nothing changes,,no,yes,yes
+2026-01-21,90bdfe5,nothing changes,,no,unclear,no
+2026-01-21,054acbd,"nothing changes, part written again",,no,yes,yes
+2026-01-21,cd5151f,nothing changes,,no,unclear,no
+2026-01-21,86850c7,prevented,4,no,yes,yes
+2026-01-22,70aae24,"nothing changes, part written again",,no,yes,yes
+2026-01-23,7c1869d,"nothing changes, part written again",,no,yes,yes
+2026-01-23,301a8ab,nothing changes,,no,yes,yes
+2026-01-23,0573468,nothing changes,,no,no,no
+2026-01-23,d8f9b73,"nothing changes, part written again",,no,yes,yes
+2026-01-23,f7bf3e5,nothing changes,,no,no,no
+2026-01-23,37b3e76,prevented,4,no,yes,yes
+2026-01-23,68ad2ab,nothing changes,,no,unclear,no
+2026-01-24,6c7d166,nothing changes,,no,no,yes
+2026-01-24,5635c6a,nothing changes,,no,unclear,no
+2026-01-24,300c4ec,nothing changes,,yes,yes,yes
+2026-01-24,d990173,nothing changes,,no,no,yes
+2026-01-24,c75eb2d,nothing changes,,no,yes,yes
+2026-01-24,f293521,"nothing changes, part written again",,no,yes,yes
+2026-01-24,cc31767,prevented,,no,no,yes
+2026-01-24,1466c9a,nothing changes,,no,yes,yes
+2026-01-24,20a6af5,nothing changes,,no,unclear,no
+2026-01-24,be96903,nothing changes,,no,no,no
+2026-01-24,479ba90,nothing changes,,no,no,no
+2026-01-24,788f2de,"nothing changes, part written again",,no,yes,yes
+2026-01-24,2ab8f35,"nothing changes, part written again",,no,no,no
+2026-01-24,d3a7f3a,prevented,,no,yes,yes
+2026-01-24,d982b70,nothing changes,,no,yes,no
+2026-01-24,4ea30b1,"nothing changes, part written again",,no,yes,yes
+2026-01-24,e924b06,nothing changes,,no,yes,no
+2026-01-24,1628760,"nothing changes, part written again",,no,yes,yes
+2026-01-24,d3b85db,nothing changes,,no,yes,yes
+2026-01-24,4c1aac9,nothing changes,,no,yes,yes
+2026-01-24,a7db5e1,nothing changes,,no,yes,yes
+2026-01-24,ec2db19,nothing changes,,no,no,yes
+2026-01-24,ded17e9,nothing changes,,no,no,yes
+2026-01-24,6a74318,nothing changes,,no,no,yes
+2026-01-24,762e92c,nothing changes,,no,no,yes
+2026-01-24,9f74f46,nothing changes,,no,yes,yes
+2026-01-24,f27f1d6,prevented,,no,yes,yes
+2026-01-24,045b722,"nothing changes, part written again",,no,yes,yes
+2026-01-24,c062f0b,prevented,,no,no,yes
+2026-01-24,2380808,prevented,,no,yes,yes
+2026-01-24,035fe0a,"nothing changes, part written again",,no,yes,yes
+2026-01-24,77bb4e9,nothing changes,,no,yes,yes
+2026-01-24,b2e81e7,nothing changes,,yes,yes,yes
+2026-01-24,1f4d6cb,nothing changes,,no,no,no
+2026-01-24,e9a9fb6,nothing changes,,no,no,no
+2026-01-25,feb8604,nothing changes,,yes,yes,yes
+2026-01-25,e48749d,nothing changes,,no,yes,yes
+2026-01-25,fe9db14,nothing changes,,no,yes,yes
+2026-01-25,100b8af,prevented,,no,yes,yes
+2026-01-25,91cab8e,prevented,,no,yes,yes
+2026-01-25,bb7a3ec,nothing changes,,no,yes,yes
+2026-01-25,6ece08c,prevented,,no,yes,yes
+2026-01-25,8963b52,nothing changes,,no,yes,yes
+2026-01-26,f948186,nothing changes,,no,yes,yes
+2026-01-26,e4d2a3a,prevented,,no,yes,yes
+2026-01-26,e8e4ed6,nothing changes,,yes,yes,yes
+2026-01-26,7c1c2cd,nothing changes,,no,unclear,no
+2026-01-26,df3f68c,nothing changes,,yes,yes,yes
+2026-01-26,7c49cc2,nothing changes,,yes,yes,yes
+2026-01-26,ac700b6,"nothing changes, part written again",,no,yes,yes
+2026-01-27,b911546,"nothing changes, part written again",,no,yes,yes
+2026-01-27,48f9967,"nothing changes, part written again",,yes,yes,yes
+2026-01-27,6dc00e4,nothing changes,,no,yes,yes
+2026-01-27,c6cd051,prevented,,yes,yes,yes
+2026-01-27,6f79209,prevented,,no,yes,no
+2026-01-27,e2c585e,nothing changes,,no,yes,yes
+2026-01-27,4acc7d6,"nothing changes, part written again",,no,yes,yes
+2026-01-27,fb759a0,nothing changes,,no,no,no
+2026-01-28,4402575,prevented,,no,yes,yes
+2026-01-28,a37d0ea,nothing changes,,no,unclear,no
+2026-01-28,db6de98,"nothing changes, part written again",,no,yes,yes
+2026-01-28,47050c0,nothing changes,,no,yes,yes
+2026-01-28,07b1e97,"nothing changes, part written again",,no,yes,yes
+2026-01-28,2ed0e59,nothing changes,,no,yes,no
+2026-01-28,04f30d9,prevented,,no,yes,yes
+2026-01-28,edcb2cb,nothing changes,,yes,yes,yes
+2026-01-28,e3b517d,nothing changes,,no,yes,yes
+2026-01-28,7d84a36,nothing changes,,no,yes,yes
+2026-01-28,d7ff5a5,nothing changes,,no,yes,yes
+2026-01-28,cc6f04f,nothing changes,,no,yes,yes
+2026-01-29,f08083a,nothing changes,,yes,yes,yes
+2026-01-29,2a82754,"nothing changes, part written again",,yes,yes,yes
+2026-01-29,1295057,nothing changes,,yes,yes,no
+2026-01-29,27f12c6,nothing changes,,no,unclear,no
+2026-01-30,169f60c,nothing changes,,yes,yes,yes
+2026-01-30,b37f2ed,nothing changes,,yes,yes,yes
+2026-01-30,0702192,prevented,,no,yes,yes
+2026-01-30,a37d232,prevented,,no,no,no
+2026-01-30,d9c55b4,prevented,,no,yes,yes
+2026-01-30,c14fec3,nothing changes,,yes,yes,yes
+2026-01-30,27cb18b,prevented,4,no,yes,yes
+2026-01-30,181665e,prevented,,no,yes,yes
+2026-01-30,40c85b9,nothing changes,,no,unclear,no
+2026-01-30,cddbcd8,"nothing changes, part written again",,no,yes,yes
+2026-01-30,9bf2707,prevented,,no,yes,yes
+2026-01-30,cba5ba3,prevented,,no,no,yes
+2026-01-30,cb36c09,prevented,,no,yes,yes
+2026-01-30,495f0fe,prevented,,no,yes,no
+2026-01-30,288b0f7,nothing changes,,no,unclear,no
+2026-01-30,6d72472,prevented,,no,yes,yes
+2026-01-30,29d211a,prevented,,no,unclear,no
+2026-02-02,78699d2,nothing changes,,yes,yes,yes
+2026-02-02,b6db912,prevented,2,yes,yes,yes
+2026-02-02,9810c32,nothing changes,,yes,yes,yes
+2026-02-02,d74ab29,nothing changes,,yes,yes,no
+2026-02-02,740eec6,nothing changes,,yes,yes,yes
+2026-02-02,6a2b7e3,prevented,4,no,yes,yes
+2026-02-02,2a6de0e,prevented,,no,yes,no
+2026-02-02,0dd49c1,prevented,4,no,yes,yes
+2026-02-02,9ff4d5e,prevented,,no,no,yes
+2026-02-02,e44450c,nothing changes,,no,unclear,no
+2026-02-03,b66b680,nothing changes,,no,yes,yes
+2026-02-03,39eaef7,nothing changes,,yes,yes,yes
+2026-02-03,f6c9714,prevented,,no,yes,yes
+2026-02-03,e69108b,prevented,,yes,yes,yes
+2026-02-03,350e07e,nothing changes,,no,unclear,no
+2026-02-03,b8e448e,nothing changes,,no,unclear,no
+2026-02-04,ca3542a,nothing changes,,no,yes,no
+2026-02-04,dafaa32,nothing changes,,no,yes,yes
+2026-02-04,29eeb80,prevented,2,yes,yes,yes
+2026-02-04,273d1b7,nothing changes,,yes,yes,yes
+2026-02-04,6c0a6b9,nothing changes,,no,unclear,no
+2026-02-04,33fd11f,"nothing changes, part written again",,no,yes,yes
+2026-02-04,fe75a05,nothing changes,,no,no,yes
+2026-02-04,108b72f,prevented,4,no,yes,yes
+2026-02-04,da71917,prevented,,yes,yes,yes
+2026-02-04,8142f8a,prevented,2,yes,yes,yes
+2026-02-05,79988bd,"nothing changes, part written again",,no,yes,yes
+2026-02-06,405812e,prevented,,no,yes,yes
+2026-02-06,43bbd07,prevented,,no,yes,yes
+2026-02-06,5cfe0eb,prevented,,no,yes,yes
+2026-02-06,985e839,nothing changes,,no,unclear,no
+2026-02-07,3c0aa03,nothing changes,,no,yes,yes
+2026-02-07,2e2dad8,nothing changes,,yes,yes,yes
+2026-02-08,b2f57c8,nothing changes,,no,yes,yes
+2026-02-08,14e2993,nothing changes,,no,yes,yes
+2026-02-08,aeb16ec,prevented,2,yes,yes,yes
+2026-02-08,d290673,nothing changes,,no,unclear,no
+2026-02-09,fdc942b,prevented,,no,yes,yes
+2026-02-09,d4cd9a3,prevented,,no,no,no
+2026-02-09,fe74ae3,prevented,,no,yes,yes
+2026-02-09,8937163,prevented,,no,yes,yes
+2026-02-09,b6f0bc1,nothing changes,,yes,yes,yes
+2026-02-09,a774c46,prevented,,no,yes,yes
+2026-02-10,33c831c,"nothing changes, part written again",,no,unclear,no
+2026-02-10,13dc7a9,prevented,,no,yes,yes
+2026-02-10,3eb87a0,prevented,,no,yes,yes
+2026-02-10,2387d8b,prevented,,no,yes,yes
+2026-02-11,dec6335,prevented,,no,yes,yes
+2026-02-11,52ab85f,nothing changes,,no,yes,yes
+2026-02-11,cfa12f8,prevented,,no,yes,yes
+2026-02-12,3f99e37,nothing changes,,no,yes,yes
+2026-02-12,0b73461,prevented,,no,yes,yes
+2026-02-12,77972bf,prevented,,no,no,no
+2026-02-12,4a779a0,prevented,,no,yes,yes
+2026-02-12,26ed8a2,"nothing changes, part written again",,no,yes,yes
+2026-02-12,43b5808,"nothing changes, part written again",,no,unclear,yes
+2026-02-12,1c27223,"nothing changes, part written again",,no,yes,no
+2026-02-12,ab0d979,"nothing changes, part written again",,no,yes,yes
+2026-02-12,534f375,"nothing changes, part written again",,no,yes,yes
+2026-02-12,9e54b47,prevented,,no,yes,yes
+2026-02-12,c595102,nothing changes,,yes,yes,yes
+2026-02-15,b4c9759,prevented,,no,yes,yes
+2026-02-15,d5387b8,"nothing changes, part written again",,no,yes,yes
+2026-02-15,c2dccdd,"nothing changes, part written again",,no,yes,yes
+2026-02-15,9328156,prevented,,likely,yes,yes
+2026-02-16,5e79162,nothing changes,,no,unclear,no
+2026-02-16,d43dc46,nothing changes,,no,yes,yes
+2026-02-16,de03a2d,nothing changes,,yes,yes,yes
+2026-02-16,3d1430b,nothing changes,,no,yes,yes
+2026-02-17,921f573,prevented,,no,yes,yes
+2026-02-17,9425956,nothing changes,,no,no,yes
+2026-02-17,2af5442,prevented,1,yes,yes,yes
+2026-02-21,6f9320e,nothing changes,,yes,yes,yes
+2026-02-23,3cebe90,prevented,,no,yes,yes
+2026-02-24,f2edcf1,nothing changes,,no,yes,no
+2026-02-25,36fc85e,"nothing changes, part written again",,yes,yes,yes
+2026-02-26,9698831,"nothing changes, part written again",,yes,yes,yes
+2026-02-26,fd54a48,"nothing changes, part written again",,no,yes,yes
+2026-03-01,942241f,"nothing changes, part written again",,no,yes,yes
+2026-03-01,faab457,"nothing changes, part written again",,no,yes,yes
+2026-03-01,665e321,nothing changes,,no,yes,yes
+2026-03-01,3c19aa9,prevented,,no,yes,yes
+2026-03-01,cbf699f,prevented,,no,yes,yes
+2026-03-01,34820f2,nothing changes,,no,yes,yes
+2026-03-01,5b47358,"nothing changes, part written again",,no,yes,yes
+2026-03-03,0a1fc28,nothing changes,,no,yes,yes
+2026-03-03,83ae3f0,nothing changes,,no,yes,yes
+2026-03-03,9af48db,nothing changes,,no,yes,no
+2026-03-04,4747df7,nothing changes,,no,yes,yes
+2026-03-04,b83c6be,prevented,2,no,yes,yes
+2026-03-05,49d24bf,nothing changes,,no,yes,yes
+2026-03-06,12d686d,prevented,,no,yes,yes
+2026-03-06,ff05387,nothing changes,,yes,yes,yes
+2026-03-06,8e88703,nothing changes,,no,yes,yes
+2026-03-06,9f38a68,prevented,2,no,yes,yes
+2026-03-10,c909d3c,nothing changes,,yes,yes,yes
+2026-03-10,5a61218,nothing changes,,no,yes,yes
+2026-03-13,baf6124,nothing changes,,no,no,no
+2026-03-14,b1a4d93,prevented,,no,no,yes
+2026-03-14,f1de077,nothing changes,,no,yes,yes
+2026-03-15,3a853e5,"nothing changes, part written again",,no,yes,yes
+2026-03-17,42dc92b,nothing changes,,yes,yes,yes
+2026-03-18,8adba87,nothing changes,,no,yes,no
+2026-03-18,ab5205e,cannot tell,,yes,yes,yes
+2026-03-18,d4f8431,cannot tell,,yes,yes,yes
+2026-03-18,f1396ec,"nothing changes, part written again",,no,yes,yes
+2026-03-18,1907df6,nothing changes,,no,yes,no
+2026-03-18,7c0849e,nothing changes,,no,yes,no
+2026-03-20,a87e9ea,prevented,,no,no,yes
+2026-03-20,6d3006d,"nothing changes, part written again",,no,no,yes
+2026-03-20,f267327,nothing changes,,no,yes,yes
+2026-03-20,6fd0696,prevented,,no,no,yes
+2026-03-21,c13bf03,"nothing changes, part written again",,no,no,yes
+2026-03-22,352c29d,"nothing changes, part written again",,yes,yes,no
+2026-03-22,72b21a3,"nothing changes, part written again",,yes,yes,yes
+2026-03-22,43e04bc,nothing changes,,no,unclear,no
+2026-03-23,2d7656c,nothing changes,,no,yes,no
+2026-03-23,5aff8d0,nothing changes,,no,yes,no
+2026-03-23,c53c8bc,nothing changes,,no,yes,no
+2026-03-23,db30f92,nothing changes,,no,yes,no
+2026-03-23,602b800,nothing changes,,no,yes,no
+2026-03-24,d316a68,prevented,,no,yes,yes
+2026-03-24,83432fb,nothing changes,,no,unclear,no
+2026-03-26,b30b3e0,prevented,5,yes,yes,yes
+2026-03-26,4e6bf73,"nothing changes, part written again",,yes,yes,yes
+2026-03-27,4ee5dd4,nothing changes,,no,yes,no
+2026-03-27,e6b82f9,nothing changes,,no,yes,no
+2026-03-29,3aa3ba3,prevented,2,yes,yes,yes
+2026-03-29,6d29e6c,prevented,,no,yes,yes
+2026-03-30,627a617,nothing changes,,no,yes,no
+2026-04-01,d32f703,prevented,,no,yes,yes
+2026-04-01,31c5cb2,"nothing changes, part written again",,yes,yes,yes
+2026-04-01,de3e374,nothing changes,,yes,yes,yes
+2026-04-01,a0a847e,nothing changes,,no,yes,yes
+2026-04-09,d1b4430,prevented,,yes,yes,no
+2026-04-10,7041414,nothing changes,,likely,yes,yes
+2026-04-13,947ee4b,prevented,,no,yes,yes
+2026-04-13,202ac3d,"nothing changes, part written again",,yes,yes,yes
+2026-04-14,d6880d4,nothing changes,,yes,yes,yes
+2026-04-14,ba68699,nothing changes,,yes,yes,yes
+2026-04-14,46e0fa2,nothing changes,,no,yes,yes
+2026-04-14,309670d,nothing changes,,no,yes,yes
+2026-04-14,1f5184f,"nothing changes, part written again",,yes,yes,yes
+2026-04-14,667a798,nothing changes,,yes,yes,yes
+2026-04-15,f9cb0f9,nothing changes,,no,unclear,no
+2026-04-15,e8a3e15,"nothing changes, part written again",,yes,yes,yes
+2026-04-16,47b5515,nothing changes,,no,no,no
+2026-04-16,09f5ced,prevented,,no,yes,yes
+2026-04-16,ad97930,nothing changes,,yes,yes,yes
+2026-04-16,0e9218b,"nothing changes, part written again",,yes,yes,yes
+2026-04-16,b642415,nothing changes,,yes,yes,yes
+2026-04-16,05cd875,nothing changes,,yes,yes,yes
+2026-04-18,baa97ec,nothing changes,,likely,yes,yes
+2026-04-18,3ed2875,prevented,,yes,yes,yes
+2026-04-19,32dbc95,"nothing changes, part written again",,yes,yes,yes
+2026-04-20,62f9f9c,"nothing changes, part written again",,no,unclear,no
+2026-04-24,9715c69,prevented,16,yes,yes,yes
+2026-04-24,654f4d8,prevented,,yes,yes,yes
+2026-04-24,9488a79,nothing changes,,no,yes,no
+2026-04-24,d47d461,nothing changes,,yes,yes,yes
+2026-04-29,a217206,"nothing changes, part written again",,no,yes,yes
+2026-04-29,82815cf,nothing changes,,no,unclear,no
+2026-04-29,9d3cf64,prevented,,no,yes,yes
+2026-04-29,db329ec,"nothing changes, part written again",,no,yes,yes
+2026-04-29,a27be2a,prevented,2,likely,yes,yes
+2026-05-01,95aa94e,"nothing changes, part written again",,yes,yes,yes
+2026-05-02,206ebc5,prevented,,no,yes,yes
+2026-05-05,c07e8be,nothing changes,,no,yes,no
+2026-05-08,89320f0,nothing changes,,likely,yes,yes
+2026-05-09,d44191b,prevented,,no,no,yes
+2026-05-09,216f870,nothing changes,,likely,yes,yes
+2026-05-11,69e0d25,prevented,,no,yes,yes
+2026-05-11,36f51f6,nothing changes,,no,no,yes
+2026-05-12,6af85b6,nothing changes,,no,no,no
+2026-05-12,86e4abf,"nothing changes, part written again",,likely,yes,yes
+2026-05-12,c429086,"nothing changes, part written again",,no,yes,yes
+2026-05-12,a1dd293,prevented,,no,yes,yes
+2026-05-12,66893e8,prevented,,no,yes,yes
+2026-05-12,99fc98a,prevented,,no,yes,yes
+2026-05-12,b4812a2,prevented,,no,no,yes
+2026-05-12,a2bbe5d,prevented,,no,no,yes
+2026-05-12,9764502,prevented,,no,yes,yes
+2026-05-12,9af17e4,"nothing changes, part written again",,no,yes,yes
+2026-05-12,948d9c7,"nothing changes, part written again",,no,yes,yes
+2026-05-12,5438b87,"nothing changes, part written again",,no,unclear,yes
+2026-05-12,8a8ba77,nothing changes,,no,no,no
+2026-05-12,8896148,nothing changes,,no,unclear,no
+2026-05-13,30da81e,prevented,,no,yes,yes
+2026-05-13,8d7e05c,"nothing changes, part written again",,no,unclear,yes
+2026-05-13,e03a4d4,nothing changes,,no,yes,yes
+2026-05-13,ca660a0,nothing changes,,no,unclear,no
+2026-05-13,25d2407,prevented,,no,no,yes
+2026-05-13,8dd188b,prevented,,no,yes,yes
+2026-05-13,a817a30,nothing changes,,no,no,no
+2026-05-13,40ebce5,prevented,,no,no,yes
+2026-05-13,18cae27,nothing changes,,no,yes,yes
+2026-05-13,3a56d95,"nothing changes, part written again",,no,no,yes
+2026-05-13,85c7543,nothing changes,,no,yes,yes
+2026-05-13,87f092b,nothing changes,,no,yes,yes
+2026-05-14,3628470,"nothing changes, part written again",,no,yes,yes
+2026-05-14,058f92e,nothing changes,,no,yes,yes
+2026-05-15,431bc50,nothing changes,,yes,yes,yes
+2026-05-15,bc64624,nothing changes,,yes,yes,yes
+2026-05-15,3c41be9,nothing changes,,no,unclear,no
+2026-05-15,b83a674,nothing changes,,no,unclear,no
+2026-05-16,1661579,nothing changes,,no,yes,yes
+2026-05-16,6f40ae9,nothing changes,,no,yes,no
+2026-05-16,cc2c1a8,nothing changes,,no,yes,yes
+2026-05-16,805c6f5,"nothing changes, part written again",,yes,yes,yes
+2026-05-18,7da451d,nothing changes,,no,unclear,no
+2026-05-19,bc08cfc,"nothing changes, part written again",,yes,yes,yes
+2026-05-19,57ed3c9,nothing changes,,no,unclear,no
+2026-05-20,042b6d2,prevented,1,yes,yes,yes
+2026-05-21,753e571,"nothing changes, part written again",,yes,yes,yes
+2026-05-21,87bfb60,nothing changes,,no,yes,yes
+2026-05-22,19deddc,"nothing changes, part written again",,no,yes,yes
+2026-05-23,69a0ba0,prevented,,no,yes,yes
+2026-05-23,79a42c1,nothing changes,,no,no,yes
+2026-05-26,923d946,nothing changes,,no,no,yes
+2026-06-01,1118e04,prevented,2,no,yes,yes
+2026-06-01,726d877,nothing changes,,yes,yes,no
+2026-06-01,6bb0308,"nothing changes, part written again",,yes,yes,yes
+2026-06-02,5c3067f,"nothing changes, part written again",,no,yes,yes
+2026-06-03,c971e74,prevented,,likely,yes,yes
+2026-06-03,5aea4b0,nothing changes,,yes,yes,yes
+2026-06-03,c41c18f,prevented,,no,yes,yes
+2026-06-03,524e505,nothing changes,,no,yes,yes
+2026-06-03,3e58b6d,worse,,no,yes,yes
+2026-06-05,d41e0f9,nothing changes,,yes,yes,yes
+2026-06-06,724e1a6,nothing changes,,yes,yes,yes
+2026-06-06,24a691b,nothing changes,,yes,yes,yes
+2026-06-08,e9a7b3e,nothing changes,,no,yes,yes
+2026-06-08,354e600,nothing changes,,no,yes,yes
+2026-06-08,3ff0eeb,worse,,yes,yes,yes
+2026-06-09,62f8141,nothing changes,,no,yes,no
+2026-06-09,7eabbc3,nothing changes,,yes,yes,no
+2026-06-09,c86e369,nothing changes,,no,yes,yes
+2026-06-09,cdadc94,nothing changes,,yes,yes,yes
+2026-06-09,c193659,"nothing changes, part written again",,yes,yes,yes
+2026-06-10,fd44502,prevented,,no,no,yes
+2026-06-10,86bb66b,nothing changes,,no,no,yes
+2026-06-11,29349ea,nothing changes,,yes,yes,yes
+2026-06-13,e1d6174,prevented,,no,yes,yes
+2026-06-13,217796b,prevented,,no,yes,yes
+2026-06-13,5633489,"nothing changes, part written again",,no,yes,yes
+2026-06-13,35b770b,nothing changes,,no,yes,yes
+2026-06-13,e30cf89,"nothing changes, part written again",,no,yes,yes
+2026-06-13,7445f1c,"nothing changes, part written again",,no,yes,yes
+2026-06-13,d30fd5f,prevented,,no,yes,yes
+2026-06-13,490d990,prevented,,no,yes,yes
+2026-06-13,59e2a17,"nothing changes, part written again",,no,yes,yes
+2026-06-13,8a06b75,"nothing changes, part written again",,no,yes,yes
+2026-06-15,b12f728,nothing changes,,yes,yes,yes
+2026-06-15,904d523,nothing changes,,no,yes,yes
+2026-06-18,ccad1f9,"nothing changes, part written again",,no,yes,yes
+2026-06-19,80f1c1e,nothing changes,,no,yes,yes
+2026-06-20,0077eb6,nothing changes,,no,yes,yes
+2026-06-20,12159b4,"nothing changes, part written again",,no,yes,yes
+2026-06-22,f19d78f,"nothing changes, part written again",,yes,yes,yes
+2026-06-22,43f62f7,nothing changes,,likely,yes,yes
+2026-06-24,faa9434,nothing changes,,yes,yes,yes
+2026-06-26,3c82693,"nothing changes, part written again",,no,yes,yes
+2026-06-26,4f94d73,"nothing changes, part written again",,no,yes,yes
+2026-06-29,ae4d9d7,nothing changes,,yes,yes,yes
+2026-07-01,63253f8,"nothing changes, part written again",,no,yes,yes
+2026-07-01,7861d26,"nothing changes, part written again",,no,no,yes
+2026-07-02,6b375db,prevented,,yes,yes,yes
+2026-07-02,2261160,prevented,2,no,yes,yes
+2026-07-03,cbeb7c7,worse,,yes,yes,yes
+2026-07-03,2ddc160,nothing changes,,yes,yes,yes
+2026-07-03,08d13fd,nothing changes,,no,yes,yes
+2026-07-03,cb586f8,"nothing changes, part written again",,no,yes,yes
+2026-07-06,462fb61,"nothing changes, part written again",,no,yes,yes
+2026-07-07,2fd9acb,prevented,,likely,yes,yes
+2026-07-07,cb67809,"nothing changes, part written again",,likely,yes,yes
+2026-07-07,7f953aa,prevented,,likely,yes,yes
+2026-07-07,05f6bd2,nothing changes,,no,yes,yes
+2026-07-07,b7839e9,"nothing changes, part written again",,no,no,no
+2026-07-08,3dc9dc8,prevented,,yes,yes,yes
+2026-07-08,610ca64,"nothing changes, part written again",,no,no,yes
+2026-07-08,5edb659,nothing changes,,no,yes,yes
+2026-07-10,79f91e3,"nothing changes, part written again",,no,yes,yes
+2026-07-10,ec81c22,nothing changes,,yes,yes,yes
+2026-07-10,f38342e,prevented,,no,yes,yes
+2026-07-10,eecf33a,"nothing changes, part written again",,no,no,yes
+2026-07-10,360f95e,"nothing changes, part written again",,no,no,yes
+2026-07-10,a3272ed,nothing changes,,no,yes,yes
+2026-07-10,be0d6e7,prevented,,no,no,yes
+2026-07-10,c6480d1,"nothing changes, part written again",,no,yes,yes
+2026-07-10,ab9e1d3,prevented,1,no,no,yes
+2026-07-10,87353d4,prevented,,no,no,yes
+2026-07-10,3480d74,"nothing changes, part written again",,no,yes,yes
+2026-07-10,0939f5a,"nothing changes, part written again",,no,yes,yes
+2026-07-10,1edcb1b,"nothing changes, part written again",,no,yes,yes
+2026-07-10,e3093a4,prevented,,no,unclear,yes
+2026-07-10,62e9e34,prevented,,no,yes,yes
+2026-07-10,aa6e74b,prevented,,no,unclear,yes
+2026-07-10,8aa0b8c,prevented,,no,no,yes
+2026-07-10,bfdc63e,prevented,,no,no,yes
+2026-07-11,eaa15fe,prevented,1,no,yes,yes
+2026-07-11,f961053,prevented,,no,no,yes
+2026-07-11,f7318b1,prevented,,no,no,yes
+2026-07-11,bdb0fef,prevented,,no,yes,yes
+2026-07-11,ffca0f1,"nothing changes, part written again",,no,yes,yes
+2026-07-11,982f291,"nothing changes, part written again",,no,yes,yes
+2026-07-11,e019ef0,prevented,,no,yes,yes
+2026-07-11,12145ed,prevented,,no,yes,yes
+2026-07-11,307fda3,nothing changes,,no,yes,yes
+2026-07-11,f572b6d,prevented,,no,no,yes
+2026-07-12,9e924e6,prevented,,no,no,yes
+2026-07-13,9a38397,prevented,,no,yes,yes
+2026-07-13,aa75e6f,nothing changes,,no,yes,yes
+2026-07-13,5624f68,prevented,,no,yes,yes
+2026-07-13,6ac06df,prevented,,no,yes,yes
+2026-07-13,5e754d3,prevented,,no,no,yes
+2026-07-13,bd67174,prevented,,no,yes,yes
+2026-07-13,55d3490,prevented,,no,yes,yes
+2026-07-13,24318d1,prevented,,no,yes,yes
+2026-07-13,329da9b,prevented,,no,yes,yes
+2026-07-13,46e98c6,nothing changes,,no,yes,yes
+2026-07-14,5b4200d,prevented,,no,no,yes
+2026-07-14,a7a2658,prevented,,no,no,yes
+2026-07-14,44df8d1,nothing changes,,yes,yes,yes
+2026-07-14,51bf689,prevented,,no,yes,yes
+2026-07-14,2864a39,"nothing changes, part written again",,no,yes,yes
+2026-07-14,7e273a0,prevented,4,no,yes,yes
+2026-07-14,75d3cd3,"nothing changes, part written again",,no,yes,yes
+2026-07-14,29df7e7,"nothing changes, part written again",,no,yes,yes
+2026-07-15,9132ab6,prevented,,no,yes,yes
+2026-07-15,18262eb,prevented,,no,unclear,yes
+2026-07-15,000d472,prevented,,yes,yes,yes
+2026-07-15,a4dee9d,nothing changes,,no,yes,yes
+2026-07-15,cbd0641,prevented,,no,unclear,yes
+2026-07-15,f753466,prevented,,no,yes,yes
+2026-07-15,953d680,nothing changes,,yes,yes,yes
+2026-07-15,6fefd74,prevented,,no,yes,yes
+2026-07-15,6f88775,prevented,,no,no,yes
+2026-07-16,71a9a43,prevented,,no,no,yes
+2026-07-16,542da1e,"nothing changes, part written again",,no,yes,yes
+2026-07-16,afce65d,prevented,,no,yes,yes
+2026-07-16,d1ff796,prevented,,no,yes,yes
+2026-07-16,5a50297,prevented,,no,yes,yes
+2026-07-16,6da578a,nothing changes,,no,yes,yes
+2026-07-16,d11815a,"nothing changes, part written again",,no,yes,yes
+2026-07-16,0238b5a,"nothing changes, part written again",,no,yes,yes
+2026-07-17,b50d5f6,prevented,,no,yes,yes
+2026-07-17,e5a9ff7,prevented,,no,yes,yes
+2026-07-17,a224eb5,prevented,,no,yes,yes
+2026-07-17,f15a20b,nothing changes,,no,unclear,no
+2026-07-17,d0b7bda,"nothing changes, part written again",,likely,yes,yes
+2026-07-17,5ed1f2c,nothing changes,,no,unclear,no
+2026-07-18,b64f398,"nothing changes, part written again",,likely,yes,yes
+2026-07-18,88b5055,nothing changes,,yes,yes,yes
+2026-07-20,7755707,prevented,,likely,yes,yes
+2026-07-21,a275954,nothing changes,,no,no,no
+2026-07-21,45ac82f,nothing changes,,no,yes,yes
+2026-07-21,f91f958,nothing changes,,no,unclear,no
+2026-07-22,a8a2962,nothing changes,,yes,yes,yes
+2026-07-22,d47eef1,"nothing changes, part written again",,yes,yes,yes
+2026-07-23,0b072ff,"nothing changes, part written again",,yes,yes,yes
+2026-07-23,455bd6e,nothing changes,,no,yes,no
+2026-07-24,273a346,nothing changes,,no,yes,yes
+2026-07-24,ca56aa1,nothing changes,,yes,yes,yes
+2026-07-27,76d9836,prevented,2,no,yes,yes
+2026-07-28,2b2a36a,worse,,no,yes,yes
+2026-07-28,d0fb4de,nothing changes,,no,yes,yes
+2026-07-28,dba359d,nothing changes,,no,yes,yes
+2026-07-29,e922f0c,nothing changes,,yes,yes,yes
+2026-07-30,427dcc2,nothing changes,,no,yes,no
+2026-07-30,62680c0,nothing changes,,no,yes,no
+2026-07-30,2c33d53,nothing changes,,no,no,no
+2026-08-01,6753582,prevented,,yes,yes,yes
+2026-08-04,b0a008c,prevented,,no,yes,yes
+2026-08-04,6073c2c,"nothing changes, part written again",,no,yes,yes
+2026-08-04,998a0e1,"nothing changes, part written again",,likely,yes,yes
+2026-08-04,608c815,prevented,,yes,yes,yes
+2026-08-04,4418659,"nothing changes, part written again",,no,yes,no
+2026-08-05,2028356,prevented,2,no,no,yes
+2026-08-07,ad1dc72,"nothing changes, part written again",,no,yes,no
+2026-08-07,0c1f1c8,"nothing changes, part written again",,no,yes,no
+2026-08-07,57f60d8,"nothing changes, part written again",,no,yes,no
+2026-08-13,f31ffc9,prevented,,yes,yes,yes
+2026-08-14,87d1f4c,prevented,,no,yes,yes
+2026-08-14,7059026,nothing changes,,likely,yes,no
+2026-08-14,331749d,prevented,,no,yes,yes
+2026-08-14,1e2d1b6,"nothing changes, part written again",,no,yes,yes
+2026-08-14,6a5f19a,nothing changes,,yes,yes,yes
+2026-08-14,8406985,nothing changes,,yes,yes,no
+2026-08-14,19a4701,"nothing changes, part written again",,no,yes,no
+2026-08-14,50b2f9a,prevented,,yes,yes,yes
+2026-08-15,b16d8a1,nothing changes,,no,yes,yes
+2026-08-15,e13f43f,prevented,,yes,yes,yes
+2026-08-15,715db68,prevented,,no,yes,yes
+2026-08-15,c49ae28,nothing changes,,no,no,no
+2026-08-21,808ce38,"nothing changes, part written again",,no,yes,yes
+2026-08-21,18aa506,prevented,,no,yes,yes
+2026-08-21,462f78b,nothing changes,,no,no,yes
+2026-08-21,83a7e97,prevented,,no,yes,yes
+2026-08-22,7c36248,nothing changes,,yes,yes,no
+2026-08-22,ce2a020,nothing changes,,no,yes,no
+2026-08-23,f9975af,prevented,,no,yes,yes
+2026-08-23,2ff817e,nothing changes,,no,yes,no
+2026-08-23,529c41d,nothing changes,,no,yes,no
+2026-08-23,b04088e,"nothing changes, part written again",,no,yes,yes
+2026-08-23,9110746,nothing changes,,no,yes,no
+2026-08-25,f084cd0,nothing changes,,no,yes,no
+2026-08-26,463d5db,prevented,,no,no,no
+2026-08-26,c57560e,nothing changes,,no,yes,no
+2026-08-27,6244d69,nothing changes,,no,yes,no
+2026-08-27,34debd6,"nothing changes, part written again",,yes,yes,yes
+2026-08-27,8ca6d85,nothing changes,,yes,yes,yes
+2026-08-28,5b85fc1,prevented,,no,unclear,yes
+2026-08-28,3020fca,nothing changes,,yes,yes,yes
+2026-08-28,f38e16b,"nothing changes, part written again",,no,yes,yes
+2026-08-28,577bdbb,prevented,,no,yes,yes
+2026-08-28,9c83e77,prevented,,no,yes,yes
+2026-08-28,1f3af26,nothing changes,,no,unclear,no
+2026-08-29,633a27b,prevented,,no,yes,yes
+2026-08-29,a426bb9,"nothing changes, part written again",,yes,yes,yes
+2026-09-03,a95e148,prevented,,no,yes,yes
+2026-09-03,df16412,nothing changes,,no,unclear,no
+2026-09-05,b1b39f9,prevented,,no,yes,yes
+2026-09-05,eaad99d,prevented,,yes,yes,yes
+2026-09-05,78b31bd,nothing changes,,no,unclear,no
+2026-09-08,ee455be,prevented,,likely,yes,yes
+2026-09-09,188cbc1,prevented,,no,yes,yes
+2026-09-09,6872e76,nothing changes,,no,unclear,no
+2026-09-10,fac0322,prevented,,no,yes,yes
+2026-09-10,664bcfa,worse,,no,no,yes
+2026-09-10,e7ae698,nothing changes,,no,unclear,no
+2026-09-10,d0cd7d9,"nothing changes, part written again",,no,yes,yes
+2026-09-10,95b7ada,nothing changes,,yes,yes,yes
+2026-09-11,82e3c2a,prevented,,no,yes,yes
+2026-09-11,454c811,nothing changes,,no,yes,no
+2026-09-11,f65160c,prevented,,likely,yes,yes
+2026-09-11,d77ac41,prevented,,no,no,yes
+2026-09-18,2196b39,nothing changes,,yes,yes,yes
+2026-09-18,e575b7c,nothing changes,,no,yes,no
+2026-09-18,3b15b77,"nothing changes, part written again",,no,yes,yes
+2026-09-18,355d845,prevented,,yes,yes,yes
+2026-09-20,dcb63c9,"nothing changes, part written again",,no,yes,yes
+2026-09-20,fb23ddd,prevented,"3,4",no,yes,yes
+2026-09-20,fd18fee,nothing changes,,no,yes,yes
+2026-09-23,ad0379f,prevented,,no,yes,yes
+2026-09-24,0115a41,prevented,11,no,yes,yes
+2026-09-25,fdd5729,nothing changes,,no,no,no
+2026-09-25,63cd544,prevented,,yes,yes,yes
+2026-09-25,b9c3c4f,prevented,,yes,yes,yes
+2026-09-25,fc89526,nothing changes,,yes,yes,yes
+2026-09-25,a76c1bc,nothing changes,,yes,yes,yes
+2026-09-25,3035e72,prevented,,no,yes,yes
+2026-09-25,3077fe6,nothing changes,,no,yes,yes
+2026-09-26,7abdefe,nothing changes,,yes,yes,yes
+2026-09-26,592dace,prevented,,no,yes,yes
+2026-09-26,0a909ad,"nothing changes, part written again",,no,yes,yes
+2026-09-26,b194ede,prevented,,no,yes,no
+2026-09-26,532456b,prevented,,no,yes,yes
+2026-09-26,3818399,prevented,,no,yes,yes
+2026-09-26,e674026,prevented,,no,yes,yes
+2026-09-26,1001ded,"nothing changes, part written again",,no,yes,yes
+2026-09-26,db3549b,prevented,,no,yes,yes
+2026-09-26,8861a63,nothing changes,,no,yes,yes
+2026-09-27,f936a3d,prevented,,no,yes,yes
+2026-09-27,e24c155,prevented,,no,yes,yes
+2026-09-27,4043620,nothing changes,,yes,yes,yes
+2026-09-27,9498efc,prevented,2,no,yes,yes
+2026-09-29,0896ca2,prevented,,no,no,yes
+2026-09-30,89dbd0d,prevented,,no,yes,yes
+2026-09-30,1c6e5f0,"nothing changes, part written again",,no,no,yes
+2026-09-30,7955df6,prevented,11,no,no,yes
+2026-09-30,3ba8a7f,prevented,,no,yes,yes
+2026-09-30,68b7af1,prevented,,no,no,yes
+2026-10-01,7fcfe5e,prevented,,no,yes,yes
+2026-10-01,3d4c941,prevented,,no,yes,yes
+2026-10-01,391b5cb,"nothing changes, part written again",,no,no,yes
+2026-10-01,cf20b80,prevented,,no,yes,yes
+2026-10-01,00a8aaf,prevented,11,no,yes,yes
+2026-10-01,9e5309a,prevented,,no,no,yes
+2026-10-02,303d99e,prevented,,no,yes,yes
+2026-10-02,d0e46ee,prevented,4,no,yes,yes
+2026-10-02,cd2757b,prevented,,no,yes,yes
+2026-10-02,e71a06e,prevented,,no,unclear,yes
+2026-10-02,667d53e,prevented,11,no,yes,yes
+2026-10-02,d9cc190,prevented,,no,unclear,yes
+2026-10-03,3eb326a,prevented,,yes,yes,no
+2026-10-04,105dfcc,nothing changes,,no,no,yes
+2026-10-04,df22e55,prevented,,no,yes,yes
+2026-10-04,766aba4,prevented,11,no,no,yes
+2026-10-04,618189a,prevented,11,no,yes,yes
+2026-10-05,0bb6d44,prevented,11,no,unclear,yes
+2026-10-06,dd28cb0,nothing changes,,no,yes,yes
+2026-10-07,3d46ad1,nothing changes,,no,yes,no
+2026-10-09,0beee22,prevented,11,no,no,yes
+2026-10-09,baa8dab,nothing changes,,no,no,no
+2026-10-09,3dbf33b,nothing changes,,no,yes,no
+2026-10-09,5baf162,nothing changes,,no,yes,no
+2026-10-10,c15eab3,nothing changes,,no,yes,no
+2026-10-10,f06c210,prevented,2,no,yes,yes
+2026-10-10,28b118c,prevented,11,no,unclear,yes
+2026-10-11,ebad9eb,prevented,,no,unclear,yes
+2026-10-11,1e96534,nothing changes,,no,yes,yes
+2026-10-15,7bdded8,nothing changes,,yes,yes,yes
+2026-10-16,8eca842,nothing changes,,likely,yes,yes
+2026-10-17,1c6fc67,nothing changes,,no,no,yes
+2026-10-21,b1a010c,nothing changes,,yes,yes,yes
+2026-10-21,0278b1e,prevented,,no,yes,yes
+2026-10-21,10dde0a,prevented,,yes,yes,yes
+2026-10-22,009e3a9,prevented,,no,yes,yes
+2026-10-22,407d2c1,prevented,,no,yes,yes
+2026-10-22,3e4a462,worse,,no,no,yes
+2026-10-22,62cb4ef,nothing changes,,no,yes,yes
+2026-10-24,100850f,nothing changes,,yes,yes,yes
+2026-10-24,29bd1fd,nothing changes,,yes,yes,yes
+2026-10-25,5f12e9e,prevented,,yes,yes,yes
+2026-10-25,25cce3b,"nothing changes, part written again",,yes,yes,yes
+2026-10-26,6bf8e8a,prevented,,no,yes,yes
+2026-10-28,06b30d6,"nothing changes, part written again",,no,yes,yes
+2026-10-28,eb7e56b,prevented,,yes,yes,yes
+2026-10-29,22b6fd9,prevented,,no,no,yes
+2026-10-30,c68b5ea,nothing changes,,no,yes,yes
+2026-10-31,39ba09e,prevented,,no,yes,yes
+2026-10-31,cc275b9,nothing changes,,no,yes,yes
+2026-11-01,1e6153a,prevented,,yes,yes,yes
+2026-11-02,dfcab29,nothing changes,,no,yes,yes
+2026-11-03,065a66e,nothing changes,,no,unclear,no
+2026-11-04,dd62cfe,prevented,2,no,yes,yes
+2026-11-04,55198f6,prevented,5,no,yes,yes
+2026-11-04,b48ef61,prevented,,no,yes,yes
+2026-11-04,aa4f754,prevented,,no,yes,yes
+2026-11-05,30540fb,prevented,5,no,yes,yes
+2026-11-06,89f8953,nothing changes,,no,yes,yes
+2026-11-06,5ffe7a6,prevented,,no,yes,yes
+2026-11-06,da71c39,"nothing changes, part written again",,no,yes,yes
+2026-11-07,08c6052,nothing changes,,no,no,yes
+2026-11-10,3650a66,nothing changes,,yes,yes,yes
+2026-11-10,0fc0906,nothing changes,,likely,yes,no
+2026-11-10,a0c3e72,nothing changes,,no,yes,yes
+2026-11-11,5340654,"nothing changes, part written again",,no,yes,yes
+2026-11-11,5e7258e,prevented,,no,yes,yes
+2026-11-11,c50893d,prevented,,no,yes,yes
+2026-11-11,1edf271,"nothing changes, part written again",,no,no,no
+2026-11-11,ccc3713,prevented,"4,5",no,yes,yes
+2026-11-11,b653fc8,prevented,,no,yes,yes
+2026-11-12,c9a85de,nothing changes,,yes,yes,yes
+2026-11-12,124138e,nothing changes,,no,yes,yes
+2026-11-13,bb605a4,nothing changes,,yes,yes,yes
+2026-11-13,35c50f1,nothing changes,,no,unclear,no
+2026-11-13,4215522,prevented,"2,5",no,yes,yes
+2026-11-17,a972aec,prevented,,yes,yes,yes
+2026-11-17,5c6ed48,nothing changes,,no,yes,yes
+2026-11-17,06f746a,prevented,1,yes,yes,yes
+2026-11-17,fb3cdd1,nothing changes,,no,yes,yes
+2026-11-19,e9fa4f6,prevented,5,no,yes,yes
+2026-11-20,cc492b1,nothing changes,,no,yes,yes
+2026-11-20,6aaf1e6,"nothing changes, part written again",,no,yes,yes
+2026-11-20,ff756e0,prevented,,yes,yes,yes
+2026-11-20,42f4059,nothing changes,,no,no,yes
+2026-11-21,e322761,"nothing changes, part written again",,likely,yes,yes
+2026-11-21,3a36027,prevented,,no,yes,yes
+2026-11-26,64498a7,"nothing changes, part written again",,no,yes,yes
+2026-11-26,2b04017,nothing changes,,likely,yes,yes
+2026-11-26,15ddfae,prevented,,yes,yes,yes
+2026-11-27,c22332b,nothing changes,,no,yes,yes
+2026-11-27,f42ab06,nothing changes,,likely,yes,yes
+2026-11-27,2d7ac63,prevented,,no,yes,yes
+2026-11-27,19a45bf,"nothing changes, part written again",,yes,yes,yes
+2026-11-27,d403e1b,nothing changes,,no,yes,yes
+2026-11-27,0edc603,nothing changes,,no,yes,no
+2026-11-27,a8886d4,nothing changes,,no,yes,yes
+2026-11-27,6d3db54,nothing changes,,yes,yes,yes
+2026-11-27,60814a3,prevented,,no,yes,yes
+2026-11-30,d65f06f,nothing changes,,yes,yes,yes
+2026-12-01,c7b15eb,prevented,,likely,yes,yes
+2026-12-03,b9d468d,"nothing changes, part written again",,no,yes,yes
+2026-12-03,b80fc99,nothing changes,,no,yes,yes
+2026-12-03,fb5f50b,prevented,,no,yes,yes
+2026-12-03,4ed3965,prevented,12,no,yes,yes
+2026-12-03,bfe8593,"nothing changes, part written again",,no,yes,no
+2026-12-04,dccd3b2,nothing changes,,no,yes,yes
+2026-12-04,bdc82ed,prevented,,yes,yes,yes
+2026-12-04,826926e,prevented,,yes,yes,yes
+2026-12-05,90e2d01,"nothing changes, part written again",,no,yes,yes
+2026-12-05,61c68fb,nothing changes,,no,yes,no
+2026-12-05,ada9b89,nothing changes,,yes,yes,yes
+2026-12-05,ef574cb,prevented,,no,yes,yes
+2026-12-08,67000bb,prevented,,no,yes,yes
+2026-12-08,43ab557,"nothing changes, part written again",,no,yes,yes
+2026-12-08,e7a9704,nothing changes,,yes,yes,yes
+2026-12-08,365f72f,prevented,,no,yes,yes
+2026-12-08,d288c9b,"nothing changes, part written again",,no,yes,yes
+2026-12-08,63ff761,nothing changes,,no,yes,yes
+2026-12-08,96a97fe,"nothing changes, part written again",,no,yes,yes
+2026-12-08,6313877,prevented,5,no,yes,yes
+2026-12-08,7a3fda4,prevented,,no,yes,yes
+2026-12-11,5a5a14f,prevented,11,no,yes,yes
+2026-12-12,ee549ac,nothing changes,,no,no,yes
+2026-12-15,63f778d,nothing changes,,yes,yes,no
+2026-12-18,800b6d9,nothing changes,,no,yes,no
+2026-12-18,c2dbb19,nothing changes,,no,yes,yes
+2026-12-19,8343ad8,prevented,,no,yes,yes
+2026-12-20,b7ea6cb,prevented,,no,yes,yes
+2026-12-20,dbdad90,prevented,,no,yes,yes
+2026-12-20,10e4278,prevented,,no,yes,yes
+2026-12-20,c81cdef,prevented,2,no,yes,yes
+2026-12-20,14be52d,prevented,,no,yes,yes
+2026-12-20,2c1f877,prevented,2,no,yes,yes
+2026-12-21,b496a47,prevented,"2,12",no,yes,yes
+2026-12-21,1957dec,prevented,10,no,yes,yes
+2026-12-21,d91d088,prevented,"4,5",no,yes,yes
+2026-12-22,646db83,prevented,,no,yes,yes
+2026-12-22,c44b37d,nothing changes,,no,yes,yes
+2026-12-22,0c847ea,nothing changes,,no,yes,yes
+2026-12-22,b5f0824,prevented,,no,yes,yes
+2026-12-22,2207428,prevented,,no,yes,yes
+2026-12-22,7e97beb,nothing changes,,yes,yes,yes
+2026-12-22,3a011a4,"nothing changes, part written again",,no,yes,yes
+2026-12-22,2caa6d3,"nothing changes, part written again",,no,yes,yes
+2026-12-22,81c077d,nothing changes,,no,yes,yes
+2026-12-22,d41795f,"nothing changes, part written again",,no,yes,yes
+2026-12-22,6d5be3d,"nothing changes, part written again",,no,no,yes
+2026-12-22,ee6ceb0,prevented,,no,yes,yes
+2026-12-22,1cb9b5f,nothing changes,,likely,yes,yes
+2026-12-22,3167a27,nothing changes,,no,yes,yes
+2026-12-22,80fae8f,prevented,,no,yes,yes
+2026-12-22,c96958a,nothing changes,,no,yes,yes
+2026-12-22,8c375ee,nothing changes,,no,yes,yes
+2026-12-22,dbf88e5,nothing changes,,no,yes,yes
+2026-12-22,03c53e2,prevented,,no,yes,yes
+2026-12-22,1601f22,prevented,,no,yes,yes
+2026-12-23,79fe6fa,prevented,,no,yes,yes
+2026-12-23,009cdb8,prevented,,no,yes,yes
+2026-12-23,1181f7a,"nothing changes, part written again",,no,yes,no
+2026-12-23,1f593be,"nothing changes, part written again",,no,yes,yes
+2026-12-23,0806263,nothing changes,,no,yes,yes
+2026-12-23,140bfbc,prevented,,no,yes,yes
+2026-12-23,b7eae1b,nothing changes,,yes,yes,yes
+2026-12-23,5d81d65,prevented,,no,yes,yes
+2026-12-23,7068e6c,nothing changes,,no,yes,yes
+2026-12-23,ca3f6a4,nothing changes,,no,yes,yes
+2026-12-23,4ea45df,prevented,,no,yes,yes
+2026-12-24,8e8b423,nothing changes,,no,yes,yes
+2026-12-24,8228eec,prevented,,no,yes,yes
+2026-12-24,3df7d5b,nothing changes,,no,yes,yes
+2026-12-24,b964c42,prevented,,no,yes,yes
+2026-12-24,3d1d539,"nothing changes, part written again",,no,yes,yes
+2026-12-24,2b630a4,prevented,,no,yes,yes
+2026-12-25,31b6efb,prevented,,no,yes,yes
+2026-12-25,6104ba7,prevented,,no,yes,yes
