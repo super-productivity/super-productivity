@@ -25,6 +25,7 @@ interface WireAnswer {
 
 export type FieldSyncProvider = OperationSyncCapable & {
   exchangeFieldRows?(body: object): Promise<unknown>;
+  isOtherAccount?(): Promise<boolean>;
 };
 
 export interface AskOptions {
@@ -33,6 +34,7 @@ export interface AskOptions {
   key: string | undefined;
   /** The rows replace everything the account has, as after a change of the password. */
   isReplaceAll?: boolean;
+  onUndecryptable?: (count: number) => void;
   onAnswer?: (time: number, askedAt: number, answeredAt: number, head: number) => void;
 }
 
@@ -42,7 +44,7 @@ export interface AskOptions {
  */
 export const askServer = async (
   { life, cursor, rows }: Question,
-  { provider, clientId, key, isReplaceAll, onAnswer }: AskOptions,
+  { provider, clientId, key, isReplaceAll, onUndecryptable, onAnswer }: AskOptions,
 ): Promise<Answer> => {
   if (!provider.exchangeFieldRows)
     throw new Error('Field sync only works with SuperSync');
@@ -75,7 +77,7 @@ export const askServer = async (
     life: answer.life,
     isFromStart: answer.isFromStart,
     versions: answer.landed,
-    page: await open(answer.news, key),
+    page: await open(answer.news, key, onUndecryptable),
     cursor: { since: answer.cursor, mark: answer.mark } satisfies Cursor,
     more: answer.more,
   };
@@ -84,6 +86,7 @@ export const askServer = async (
 const open = async (
   news: WireAnswer['news'],
   key: string | undefined,
+  onUndecryptable?: (count: number) => void,
 ): Promise<Answer['page']> => {
   if (!news.length) return [];
   if (!key) throw new DecryptNoPasswordError('The rows of this account are encrypted');
@@ -94,6 +97,7 @@ const open = async (
       key,
     );
   } catch (e) {
+    onUndecryptable?.(news.length);
     throw new DecryptError('Could not decrypt the rows of this account', e);
   }
   return news.map(([id, version], i) => {

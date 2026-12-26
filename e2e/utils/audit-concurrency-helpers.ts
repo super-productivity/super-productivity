@@ -1,5 +1,6 @@
-import { expect, type Locator, type Route } from '@playwright/test';
+import { expect, type Locator, type Request, type Route } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
+import { gunzipSync } from 'zlib';
 import {
   routeSuperSyncOps,
   SUPERSYNC_BASE_URL,
@@ -222,6 +223,13 @@ export const syncSingleCycle = async (client: SimulatedE2EClient): Promise<numbe
   return getPendingOpCount(client);
 };
 
+const UPLOAD_URL = /\/api\/(sync\/ops|field-sync)(\?|$)/;
+
+const readRequestText = (request: Request): string => {
+  const data = request.postDataBuffer() ?? Buffer.from('{"rows":[]}');
+  return (data[0] === 0x1f && data[1] === 0x8b ? gunzipSync(data) : data).toString();
+};
+
 /** Server results and POST counts per client, from the ops endpoint. */
 export interface SyncTraffic {
   /** `${clientName}:${errorCode}` for every rejected op result. */
@@ -235,18 +243,23 @@ export const recordSyncTraffic = (clients: SimulatedE2EClient[]): SyncTraffic =>
   for (const client of clients) {
     traffic.posts[client.clientName] = 0;
     client.page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().includes('/api/sync/ops')) {
+      if (request.method() === 'POST' && UPLOAD_URL.test(request.url())) {
         traffic.posts[client.clientName]++;
       }
     });
     client.page.on('response', async (response) => {
-      if (
-        response.request().method() !== 'POST' ||
-        !response.url().includes('/api/sync/ops')
-      ) {
+      if (response.request().method() !== 'POST' || !UPLOAD_URL.test(response.url())) {
         return;
       }
       const body: unknown = await response.json().catch(() => null);
+      // Field sync: the server says no to all rows when one of them is newer there.
+      if (isRecord(body) && body.landed === null) {
+        const sent = JSON.parse(readRequestText(response.request())) as {
+          rows: unknown[];
+        };
+        if (sent.rows.length)
+          traffic.rejections.push(`${client.clientName}:CONFLICT_CONCURRENT`);
+      }
       const results = isRecord(body) && Array.isArray(body.results) ? body.results : [];
       for (const result of results) {
         if (isRecord(result) && result.accepted === false) {

@@ -129,10 +129,15 @@ export class FieldRows {
 
   /** Entries that never existed for anybody else. */
   async forget(ids: string[]): Promise<void> {
+    this.drop(ids);
+    await this.write(undefined, false, ids);
+  }
+
+  /** Only in memory: the next `write` has to be told. */
+  drop(ids: string[]): void {
     for (const id of ids)
       for (const part of ['rows', 'base', 'dirty', 'unsaved'] as const)
         this.store[part].delete(id);
-    await this.write(undefined, false, ids);
   }
 
   /** Everything here is replaced by what another store has. */
@@ -226,6 +231,6 @@ export class FieldRows {
   }
 
   written(): Promise<void> {
-    return this.store.unsaved.size ? this.write() : this._writing;
+    return this.store.unsaved.size || this.diary.length ? this.write() : this._writing;
   }
 }

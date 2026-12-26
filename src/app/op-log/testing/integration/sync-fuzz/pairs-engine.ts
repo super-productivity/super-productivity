@@ -9,7 +9,7 @@ import {
 import { ValidateStateService } from '../../../validation/validate-state.service';
 import { meaningOf } from '../../../../field-sync/meaning-of-actions';
 import { CellCore, CellWrite } from './cells-bridge';
-import { EngineName, Player, withSimDate } from './days-engine';
+import { EngineName, Player, playerHost, withSimDate } from './days-engine';
 import { ACTS, makeWorld, PairCtx, PairRoot } from './pairs-acts';
 import { differences, Facts, factsOf, Finding, judge, SOFT } from './pairs-view';
 import { RecordServer } from './cells-transports';
@@ -61,7 +61,7 @@ export const world = async (engine: EngineName): Promise<Side> => {
   next.setHours(0, 0, 0, 0);
   next.setDate(next.getDate() + 1);
   const dayStart = next.getTime();
-  const player = new Player(harness, engine, dayStart);
+  const player = new Player(playerHost(harness), engine, dayStart);
   return {
     player,
     harness,

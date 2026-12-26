@@ -10,6 +10,7 @@ import { SyncBeforeReplacingRemoteService } from '../imex/sync/sync-before-repla
 import { SyncWrapperService } from '../imex/sync/sync-wrapper.service';
 import { SyncProviderManager } from '../op-log/sync-providers/provider-manager.service';
 import { SyncProviderId } from '../op-log/sync-providers/provider.const';
+import { FieldSyncDownloadService } from './field-sync-download.service';
 import { FieldSyncOpLogSyncService } from './field-sync-op-log-sync.service';
 
 /** The first password of an account, from the setup or an imported backup. */
@@ -46,6 +47,7 @@ export class FieldSyncSnapshotUploadService extends SnapshotUploadService {
 @Injectable({ providedIn: 'root' })
 export class FieldSyncPasswordChangeService extends EncryptionPasswordChangeService {
   private readonly _snapshot = inject(FieldSyncSnapshotUploadService);
+  private readonly _download = inject(FieldSyncDownloadService);
   private readonly _wrapper = inject(SyncWrapperService);
   private readonly _syncBefore = inject(SyncBeforeReplacingRemoteService);
 
@@ -53,7 +55,9 @@ export class FieldSyncPasswordChangeService extends EncryptionPasswordChangeServ
     newPassword: string,
     options?: { allowUnsyncedOps?: boolean; skipSync?: boolean },
   ): Promise<void> {
-    if (!options?.skipSync) await this._syncBefore.syncOrThrow();
+    // A device without the right password can only start over, and was asked about that.
+    if (!options?.skipSync && !this._download.getUndecryptableRemoteOps())
+      await this._syncBefore.syncOrThrow();
     await this._wrapper.runWithSyncBlocked(async () => {
       await this._snapshot.deleteAndReuploadWithNewEncryption({
         encryptKey: newPassword,

@@ -58,6 +58,11 @@ export interface Meaning {
    * elsewhere and this device had not seen.
    */
   isAutomatic?: boolean;
+  /**
+   * No command says what this is, such as the seconds that are being tracked or a habit
+   * that is counted up. What is counted is a person's all the same.
+   */
+  isSilent?: boolean;
   writes?: readonly NamedWrite[];
   /** Cells that are no field of the app: notes of this engine about an entry. */
   notes?: ReadonlyMap<string, Cells>;
@@ -76,7 +81,13 @@ export const capture = (
   store: LocalStore,
   was: Flat,
   now: Flat,
-  { isAutomatic = false, writes = [], notes, isReplacement: force = false }: Meaning = {},
+  {
+    isSilent = false,
+    isAutomatic = isSilent,
+    writes = [],
+    notes,
+    isReplacement: force = false,
+  }: Meaning = {},
 ): number => {
   const named = new Map<string, string[]>();
   const only = new Set<string>();
@@ -107,13 +118,15 @@ export const capture = (
     }
     written += store.add(id, mine);
   };
-  const write = (id: string, cells: Cells): void => {
-    if (isAutomatic) return writeAutomatic(id, cells);
+  const writeCounted = (id: string, cells: Cells): void => {
+    if (isAutomatic && !isSilent) return writeAutomatic(id, cells);
     const n = Object.keys(cells).length;
     if (!n) return;
     written += n;
     store.write(id, cells, (ofThisIntent ??= store.clock.next()));
   };
+  const write = (id: string, cells: Cells): void =>
+    isAutomatic ? writeAutomatic(id, cells) : writeCounted(id, cells);
   /** What the plan needs so that reading the row back gives what the device shows. */
   const planCells = (row: Row | undefined, cells: Cells, changed: Cells): void => {
     if (!Object.keys(changed).some((c) => /^(day|at)$|^remind\//.test(c))) return;
@@ -373,7 +386,7 @@ export const capture = (
     }
     wrote.push([id, changed]);
   }
-  for (const [id, changed] of wrote) write(id, changed);
+  for (const [id, changed] of wrote) writeCounted(id, changed);
   // Every device notes when it saw the day start and end; the earliest and the latest
   // count. Only an edit by hand can move a start back or an end forward.
   for (const [id, session] of now.sessions) {
@@ -386,7 +399,7 @@ export const capture = (
       const isPlain = force || !isWider || DEFECT.is === 'newestSession';
       changed[isPlain ? edge : `${edge}/${store.clock.device}`] = value;
     }
-    write(id, changed);
+    writeCounted(id, changed);
   }
 
   if (DEFECT.is === 'noOrder') return written;

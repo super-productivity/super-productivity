@@ -1,3 +1,5 @@
+import { capture } from './capture';
+import { Flat } from './flatten';
 import {
   Answer,
   Clock,
@@ -78,6 +80,31 @@ describe('field sync kernel', () => {
     expect(person > automatic).toBe(true);
     expect(mine.after(automatic) > automatic).toBe(true);
     expect(planned > mine.after(undefined)).toBe(true);
+  });
+
+  it("counts what changed without a command as a person's, but nothing else", () => {
+    const store = device('A');
+    const other = device('B');
+    const habit = (title: string, count: number): Flat => {
+      const cells = new Map([['habit:h', { title }]]);
+      return {
+        has: (id) => cells.has(id),
+        cells,
+        counters: new Map([['habit:h', { ['count/2026-01-02']: count }]]),
+        lists: new Map(),
+        sessions: new Map(),
+        silent: new Map(),
+      };
+    };
+    store.write('habit:h', { title: 'Tea' });
+    other.merge([{ id: 'habit:h', version: 1, row: store.rows.get('habit:h')! }], 1);
+    other.write('habit:h', { deleted: true });
+    const { deleted } = other.rows.get('habit:h')!;
+    // The title changes on its own: nobody chose it. The count is one more cup of tea.
+    capture(store, habit('Tea', 0), habit('TEA', 0), { isSilent: true });
+    expect(isDeleted({ ...store.rows.get('habit:h')!, deleted })).toBe(true);
+    capture(store, habit('TEA', 0), habit('TEA', 1), { isSilent: true });
+    expect(isDeleted({ ...store.rows.get('habit:h')!, deleted })).toBe(false);
   });
 
   it('brings two devices together that changed the same row unseen', () => {

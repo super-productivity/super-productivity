@@ -90,6 +90,34 @@
                 }
               ]
             },
+            "fieldSyncBench": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/is-field-sync.const.ts",
+                  "with": "src/app/field-sync/is-field-sync.const.trial.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/field-sync.providers.ts",
+                  "with": "src/app/field-sync/field-sync.providers.bench.ts"
+                }
+              ]
+            },
+            "todaySyncBench": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
+                },
+                {
+                  "replace": "src/app/field-sync/field-sync.providers.ts",
+                  "with": "src/app/field-sync/field-sync.providers.bench-today.ts"
+                }
+              ]
+            },
             "fieldSyncStage": {
               "fileReplacements": [
                 {

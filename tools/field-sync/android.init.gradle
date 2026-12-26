@@ -1,0 +1,9 @@
+// Only for the field sync trial: an app of its own beside the real one, with its own data.
+allprojects {
+    plugins.withId('com.android.application') {
+        android.buildTypes.debug {
+            applicationIdSuffix '.fieldsync'
+            versionNameSuffix '-field-sync-trial'
+        }
+    }
+}

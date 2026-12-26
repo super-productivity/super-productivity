@@ -287,7 +287,10 @@ export class SuperSyncPage extends BasePage {
     );
     this.firstSyncSubmitBtn = page.locator('sync-first-choice .e2e-first-sync-submit');
     // Sync import conflict dialog elements
-    this.syncImportConflictDialog = page.locator('dialog-sync-import-conflict');
+    // Field sync asks both questions in one dialog.
+    this.syncImportConflictDialog = page.locator(
+      IS_FIELD_SYNC_BUILD ? 'dialog-sync-conflict' : 'dialog-sync-import-conflict',
+    );
     this.syncImportUseLocalBtn = page.locator(
       'dialog-sync-import-conflict button:has-text("Use My Data")',
     );

@@ -10,6 +10,8 @@ import {
   FieldSyncCompactionService,
   FieldSyncOpLogStoreService,
 } from './field-sync-op-log-store.service';
+import { OperationLogDownloadService } from '../op-log/sync/operation-log-download.service';
+import { FieldSyncDownloadService } from './field-sync-download.service';
 import { FieldSyncHydratorService } from './field-sync-hydrator.service';
 import { FieldSyncOpLogSyncService } from './field-sync-op-log-sync.service';
 import {
@@ -23,6 +25,7 @@ export const FIELD_SYNC_PROVIDERS: Provider[] = [
   { provide: OperationLogStoreService, useExisting: FieldSyncOpLogStoreService },
   { provide: OperationLogCompactionService, useExisting: FieldSyncCompactionService },
   { provide: OperationLogHydratorService, useExisting: FieldSyncHydratorService },
+  { provide: OperationLogDownloadService, useExisting: FieldSyncDownloadService },
   { provide: OperationLogSyncService, useExisting: FieldSyncOpLogSyncService },
   { provide: SnapshotUploadService, useExisting: FieldSyncSnapshotUploadService },
   {

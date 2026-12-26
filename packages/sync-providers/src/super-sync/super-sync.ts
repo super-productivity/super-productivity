@@ -403,6 +403,13 @@ export class SuperSyncProvider
     );
   }
 
+  /** Whether this device last synced with another account, known here or not. */
+  async isOtherAccount(): Promise<boolean> {
+    const { account, tokenId } = await this._getServerSeqKeys();
+    const last = this._deps.storage.getLastSyncedAccount();
+    return last !== null && last.account !== account && last.tokenId !== tokenId;
+  }
+
   async uploadSnapshot(
     state: unknown,
     clientId: string,

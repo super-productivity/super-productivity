@@ -27,12 +27,16 @@ import { DownloadOutcome, UploadOutcome } from '../op-log/core/types/sync-result
 import { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
 import { OperationLogSyncService } from '../op-log/sync/operation-log-sync.service';
 import { SuperSyncStatusService } from '../op-log/sync/super-sync-status.service';
+import { FieldSyncDownloadService } from './field-sync-download.service';
 import {
   FieldSyncEngineService,
   LostText,
   SyncResult,
 } from './field-sync-engine.service';
 import { askServer, FieldSyncProvider, MAX_ROWS } from './field-sync-transport';
+
+/** A device moves to an account that is in use, and nothing on it would be lost. */
+class TakesAccountError extends Error {}
 
 /**
  * Stands in for today's engine in the trial build. The sync button, the timers, the
@@ -43,6 +47,7 @@ import { askServer, FieldSyncProvider, MAX_ROWS } from './field-sync-transport';
 export class FieldSyncOpLogSyncService extends OperationLogSyncService {
   private readonly _engine = inject(FieldSyncEngineService);
   private readonly _clientId = inject(ClientIdService);
+  private readonly _download = inject(FieldSyncDownloadService);
   private readonly _status = inject(SuperSyncStatusService);
   private readonly _localState = inject(SyncLocalStateService);
   private readonly _banners = inject(BannerService);
@@ -140,34 +145,48 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
         clientId,
         key,
         isReplaceAll,
+        onUndecryptable: (count) => this._download.noteUnreadable(count),
         onAnswer: (time, askedAt, answeredAt, newest) => {
           isReplaceAll = false;
           head = newest;
           this._engine.setServerTime(time, askedAt, answeredAt);
         },
       });
-    if (isTaking) await this._engine.takeRemote(ask);
+    const isMoving =
+      !isTaking && !isOtherAccount && !!(await provider.isOtherAccount?.());
+    // All of it is in the account it came from.
+    const isSafeElsewhere = isMoving && !this._engine.hasUnsent;
     let copy: ImportBackupMeta | null = null;
-    const result = await this._engine.sync(ask, {
-      isPullOnly: !key,
-      maxRows: MAX_ROWS,
-      isReplacing: isReplaceAll,
-      isOtherAccount,
-      onMeeting: async (exampleTaskIds) => {
-        // As today: a person decides which side to keep.
-        if (await this._localState.hasMeaningfulStoreData(exampleTaskIds))
-          throw new LocalDataConflictError(
-            this._engine.unsentCount,
-            null,
-            undefined,
-            null,
-          );
-      },
-      // Another device replaced everything: a copy of what is here comes first (#8107).
-      beforeReplacement: async () => {
-        copy = await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
-      },
-    });
+    const keepCopy = async (): Promise<void> => {
+      copy ??= await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
+    };
+    if (isTaking) await this._engine.takeRemote(ask);
+    const result = await this._engine
+      .sync(ask, {
+        isPullOnly: !key,
+        maxRows: MAX_ROWS,
+        isReplacing: isReplaceAll,
+        isOtherAccount: isOtherAccount || isMoving,
+        onMeeting: async (exampleTaskIds) => {
+          if (isSafeElsewhere) throw new TakesAccountError();
+          // As today: a person decides which side to keep.
+          if (await this._localState.hasMeaningfulStoreData(exampleTaskIds))
+            throw new LocalDataConflictError(
+              this._engine.unsentCount,
+              null,
+              undefined,
+              null,
+            );
+        },
+        // Another device replaced everything: a copy of what is here comes first (#8107).
+        beforeReplacement: keepCopy,
+      })
+      .catch(async (error: unknown) => {
+        if (!(error instanceof TakesAccountError)) throw error;
+        await keepCopy();
+        return this._exchange(provider, { isTaking: true });
+      });
+    this._download.clearUndecryptableRemoteOps();
     if (copy)
       this._recoveryBanner.showIfShrunk(
         (copy as ImportBackupMeta).taskCount,

@@ -16,7 +16,17 @@ import { fillMarkdownEditor, openNotesEditor } from '../utils/markdown-editor';
 import { waitForAppReady } from '../utils/waits';
 import { TaskPage } from '../pages/task.page';
 
+interface Diary {
+  device: string;
+  entries: unknown[];
+  state: unknown;
+}
 interface Engine {
+  diary: {
+    start(): Promise<void>;
+    read(): Promise<Diary>;
+    replay(diaries: Diary[]): Promise<Record<string, string[]>>;
+  };
   defect: { is?: string };
   check(): Promise<string[]>;
   flush(): Promise<void>;
@@ -182,6 +192,107 @@ test.describe('field sync', () => {
     await expect(
       story({ browser: browser as never, baseURL }, testRunId, 'wholeRow'),
     ).rejects.toThrow(/shows all changes/);
+  });
+
+  // Found by the scripted days in the running app: the seconds since the last save were gone
+  // as soon as something arrived from another device.
+  test('keeps the time that is being tracked while news arrive', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    const config = getSuperSyncConfig(await createTestUser(testRunId));
+    const clients: SimulatedE2EClient[] = [];
+    try {
+      for (const name of ['A', 'B']) {
+        clients.push(await createSimulatedClient(browser, baseURL!, name, testRunId));
+        await clients[clients.length - 1].sync.setupSuperSync(config);
+      }
+      const [a, b] = clients;
+      const title = `Tracked-${testRunId}`;
+      await a.workView.addTask(title);
+      await a.sync.syncAndWait();
+      await b.sync.syncAndWait();
+      await waitForTask(b.page, title);
+      await b.workView.addTask(`News-${testRunId}`);
+      await b.sync.syncAndWait();
+
+      await startTimeTracking(a, title);
+      await expect
+        .poll(async () => (await readTask(a, title)).timeSpent, { timeout: 15_000 })
+        .toBeGreaterThan(3000);
+      const { timeSpent } = await readTask(a, title);
+      await a.sync.triggerSync();
+      await waitForTask(a.page, `News-${testRunId}`);
+      expect((await readTask(a, title)).timeSpent).toBeGreaterThanOrEqual(timeSpent);
+      await stopTimeTracking(a, title);
+      await expectRowsToAgree(a);
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  });
+
+  test('the diaries of two devices say what should have come out', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    const config = getSuperSyncConfig(await createTestUser(testRunId));
+    const clients: SimulatedE2EClient[] = [];
+    const startDiary = ({ page }: SimulatedE2EClient): Promise<void> =>
+      page.evaluate((key) => (window[key] as unknown as Engine).diary.start(), engineOf);
+    try {
+      for (const name of ['A', 'B', 'Judge'])
+        clients.push(await createSimulatedClient(browser, baseURL!, name, testRunId));
+      const [a, b, judge] = clients;
+      await startDiary(a);
+      await a.sync.setupSuperSync(config);
+      await b.sync.setupSuperSync(config);
+      await startDiary(b);
+      const title = `Diary-${testRunId}`;
+      await a.workView.addTask(title);
+      await a.sync.syncAndWait();
+      await b.sync.syncAndWait();
+      await waitForTask(b.page, title);
+      await trackFor(b, title, 3000);
+      await addNote(a, title, 'From the diary');
+      await b.workView.addTask(`Second-${testRunId}`);
+      await markTaskDone(b, title);
+      for (const client of [b, a, b]) await client.sync.syncAndWait();
+
+      const replay = async (isWrong: boolean): Promise<string[]> => {
+        const diaries: Diary[] = [];
+        for (const { page } of [a, b])
+          diaries.push(
+            await page.evaluate(
+              (key) => (window[key] as unknown as Engine).diary.read(),
+              engineOf,
+            ),
+          );
+        // A device that shows something else than what was done has to be noticed.
+        if (isWrong)
+          diaries[1] = JSON.parse(
+            JSON.stringify(diaries[1]).replaceAll('From the diary', 'Something else'),
+          ) as Diary;
+        const found = await judge.page.evaluate(
+          ([key, all]) =>
+            (window[key as never] as unknown as Engine).diary.replay(all as Diary[]),
+          [engineOf, diaries] as const,
+        );
+        // Settings such as the server are different on purpose, and every device made its
+        // own tag for today.
+        return Object.values(found)
+          .flat()
+          .filter(
+            (line) =>
+              /^(task|note|project|tag)\b/.test(line) && !line.startsWith('tag.created'),
+          );
+      };
+      expect(await replay(false)).toEqual([]);
+      expect((await replay(true)).join('\n')).toContain('Something else');
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
   });
 
   test('sends nothing that can be read', async ({ browser, baseURL, testRunId }) => {

@@ -28,6 +28,7 @@ import {
   syncSteps,
 } from './core/kernel';
 import { project } from './core/project';
+import { FieldSyncDiary } from './field-sync-diary';
 import { FieldRows } from './field-sync-rows';
 import {
   liveStateOf,
@@ -39,7 +40,7 @@ import {
   StoreState,
   todayOf,
 } from './field-sync-state';
-import { DiaryEntry, LiveState } from './field-sync.db';
+import { LiveState } from './field-sync.db';
 import { meaningOf } from './meaning-of-actions';
 
 /** Writing the whole state takes a moment with thousands of tasks, so it waits for a pause. */
@@ -226,18 +227,25 @@ export class FieldSyncEngineService implements Observer {
   }
 
   private _keepInDiary(action: Action, root: StoreState): void {
-    if (localStorage.getItem('FIELD_SYNC_DIARY') !== 'on') return;
+    if (!this.diary.isOn) return;
     this._rows.diary.push({
       at: Date.now() + this._clockError,
       day: todayOf(root)[0],
       action,
     });
   }
-  /** Everything that was done here since `localStorage.FIELD_SYNC_DIARY = 'on'`. */
-  async readDiary(): Promise<DiaryEntry[]> {
-    await this.flush();
-    return this._rows.readDiary();
-  }
+  /** Off until `fieldSync.diary.start()`. */
+  readonly diary = new FieldSyncDiary(this._injector, {
+    flush: () => this.flush(),
+    readDiary: async () => {
+      await this.flush();
+      return this._rows.readDiary();
+    },
+    note: (action) => {
+      this._keepInDiary(action, this._root());
+      this._writeSoon();
+    },
+  });
 
   private _add(change: Change): void {
     this._changes.push(change);
@@ -258,6 +266,16 @@ export class FieldSyncEngineService implements Observer {
     return !this._changes.length;
   }
 
+  /**
+   * What changed without a command and waits for the next one: the seconds that are being
+   * tracked. The rows need it before they are shown, or it would be gone.
+   */
+  private _noteSilent(): boolean {
+    const now = liveStateOf(this._root());
+    this._add({ before: now, after: now, meaning: { isSilent: true } });
+    return this._noteChanges();
+  }
+
   private _note(change: Change): boolean {
     const { store } = this._rows;
     const { archive, meaning } = change;
@@ -267,7 +285,7 @@ export class FieldSyncEngineService implements Observer {
       const [was, now] = [known, change.before].map((s) => ({ ...s, ...NO_ARCHIVES }));
       const flats = [flatten(was, now), flatten(now, was)] as const;
       if (this._isLoading([...flats[1].cells.keys()])) return false;
-      capture(store, ...flats, { isAutomatic: true });
+      capture(store, ...flats, { isSilent: true });
       this._known = change.before;
     }
     if (archive && this._isLoading(archive.needs)) return false;
@@ -354,7 +372,7 @@ export class FieldSyncEngineService implements Observer {
     this._isWriteQueued = true;
     queueMicrotask(() => {
       this._isWriteQueued = false;
-      if (this._rows.store.unsaved.size)
+      if (this._rows.store.unsaved.size || this._rows.diary.length)
         void this._rows.write().then(
           () => this._rest(),
           () => undefined,
@@ -431,6 +449,8 @@ export class FieldSyncEngineService implements Observer {
     const isFirstTime = store.life === undefined;
     let isMeeting = isFirstTime || !!options.isOtherAccount;
     const lost: LostText[] = [];
+    /** What the account has, if it was filled anew since this device was last here. */
+    let refilled: { unsent: Set<string>; rows: Map<string, Row> } | undefined;
     try {
       if (options.isReplacing) {
         await this._rows.load('all');
@@ -457,6 +477,9 @@ export class FieldSyncEngineService implements Observer {
           if (examples.length) await this._rows.forget(examples);
         }
         const before = new Map(ids.map((id) => [id, store.rows.get(id)]));
+        if (answer.life !== store.life && !isFirstTime && !options.isReplacing)
+          refilled = { unsent: new Set(store.dirty), rows: new Map() };
+        for (const { id, row } of answer.page) refilled?.rows.set(id, row);
         for (const { id, row } of answer.page)
           lost.push(...this._lostTexts(id, before.get(id), row));
         isReplaced ||= answer.page.some(
@@ -465,6 +488,12 @@ export class FieldSyncEngineService implements Observer {
             row['at'][0] > (before.get(id)?.['at']?.[0] ?? '') &&
             !isFirstTime,
         );
+        const gone =
+          isReplaced && refilled && !answer.more
+            ? this._takeAsItIs(refilled.unsent, refilled.rows)
+            : [];
+        for (const id of gone) if (/^(task|tt):/.test(id)) toArchive.add(id);
+        isNews ||= gone.length > 0;
         step = steps.next(answer);
         const isGone = (id: string): boolean => {
           const [a, b] = [before.get(id), store.rows.get(id)];
@@ -483,7 +512,7 @@ export class FieldSyncEngineService implements Observer {
         }
         isNews ||= changed.length > 0;
         this._isShown = !isNews;
-        await this._rows.write();
+        await this._rows.write(undefined, false, gone);
       }
       if (!store.dirty.size) this._rows.sentUpTo = store.clock.next();
       return { sent, received: step.value.size, lost };
@@ -494,6 +523,23 @@ export class FieldSyncEngineService implements Observer {
       this._isSyncing = false;
       this._rest();
     }
+  }
+
+  /**
+   * Somebody chose to keep the data of another device. What the account had before and
+   * has no longer goes here too. What nobody else has seen yet stays. Returns what went.
+   */
+  private _takeAsItIs(unsent: Set<string>, news: Map<string, Row>): string[] {
+    const { store } = this._rows;
+    const gone: string[] = [];
+    for (const id of [...store.rows.keys()]) {
+      if (unsent.has(id)) continue;
+      const row = news.get(id);
+      if (row) store.rows.set(id, row);
+      else gone.push(id);
+    }
+    this._rows.drop(gone);
+    return gone;
   }
 
   /**
@@ -599,7 +645,7 @@ export class FieldSyncEngineService implements Observer {
     const show = async (): Promise<boolean> => {
       const archives = toArchive.size ? await this._readArchives() : NO_ARCHIVES;
       // To wait in here could be for somebody who waits for the archive.
-      if (!this._noteChanges()) return false;
+      if (!this._noteChanges() || !this._noteSilent()) return false;
       // Nothing else can run from here on, so no change can fall in between.
       const root = this._root();
       const now = liveStateOf(root);
@@ -660,8 +706,13 @@ export class FieldSyncEngineService implements Observer {
         } else {
           const [kind, ctx, day] = rest;
           const data = news[kind]?.[ctx]?.[day];
-          if (!data) continue;
+          if (!data && (this._rows.store.rows.has(id) || !sessions[kind]?.[ctx]?.[day]))
+            continue;
           isChanged = true;
+          if (!data) {
+            delete sessions[kind][ctx][day];
+            continue;
+          }
           ((sessions[kind] ??= {})[ctx] ??= {})[day] = data;
         }
       }
@@ -689,6 +740,7 @@ export class FieldSyncEngineService implements Observer {
     this._isSyncing = true;
     try {
       await this._rows.load('all');
+      this._noteSilent();
       const root = this._root();
       const now = { ...liveStateOf(root), ...(await this._readArchives()) };
       return jumps(now, this._project(now, root));
