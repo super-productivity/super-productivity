@@ -4,7 +4,7 @@ import {
   archivedTaskEditGroups,
   archivedTaskEditPayload,
   foldEditsIntoArchive,
-  isArchiveWithFoldedEdits,
+  foldedPartOfArchive,
 } from './archived-task-edits.util';
 
 const DAY = '2026-07-13';
@@ -90,8 +90,18 @@ describe('foldEditsIntoArchive', () => {
     expect(foldEditsIntoArchive(copy, [conflict([archiveOp, copy], edits)])).toBe(
       payload,
     );
-    expect(isArchiveWithFoldedEdits(copy, [archiveOp])).toBe(true);
-    expect(isArchiveWithFoldedEdits({ ...archiveOp }, [archiveOp])).toBe(false);
+    expect(foldedPartOfArchive(copy, [archiveOp])).toEqual(copy);
+    expect(foldedPartOfArchive({ ...archiveOp }, [archiveOp])).toBeUndefined();
+  });
+
+  it('writes only the tasks that took in edits into the own archive', () => {
+    const archiveOp = archive([task('t'), { ...task('u'), subTasks: [task('v')] }]);
+    const payload = foldEditsIntoArchive(archiveOp, [
+      conflict([archiveOp], [update({ notes: 'kept' })]),
+    ]);
+    expect(tasksOf(payload).map(({ id }) => id)).toEqual(['t', 'u']);
+    const own = foldedPartOfArchive({ ...archiveOp, payload }, [archiveOp]);
+    expect(tasksOf(own?.payload).map(({ id }) => id)).toEqual(['t']);
   });
 
   it("moves a subtask's time into the totals of its parent", () => {
@@ -162,6 +172,21 @@ describe('archivedTaskEditGroups', () => {
       );
       expect(groups?.[0].changes.timeSpentOnDay).toEqual({ [DAY]: 12 });
     }
+  });
+
+  it('ignores a malformed statement of what a total added', () => {
+    const mine = update({ timeSpentOnDay: { [DAY]: 5 } }, { timestamp: 50 });
+    (mine.payload as { actionPayload: object }).actionPayload = {
+      ...(mine.payload as { actionPayload: object }).actionPayload,
+      addedTimeOnDay: { [DAY]: 'x' },
+    };
+    const theirs = update({ timeSpentOnDay: { [DAY]: 7 } }, { clientId: 'third' });
+    const groups = archivedTaskEditGroups(
+      conflict([mine], [theirs]),
+      idsOf(mine),
+      task('t'),
+    );
+    expect(groups?.[0].changes.timeSpentOnDay).toEqual({ [DAY]: 7 });
   });
 
   it('leaves synced edits and a task that was restored alone', () => {

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
 import { ArchiveService } from '../../../../features/archive/archive.service';
+import { TaskArchiveService } from '../../../../features/archive/task-archive.service';
 import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
 import { addSubTask } from '../../../../features/tasks/store/task.actions';
 import {
@@ -259,6 +260,18 @@ for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
         });
       }, 90_000);
     }
+
+    it("leaves this device's later edit of another task of the bulk archive alone", async () => {
+      await on(b, () => update('t1', { notes: 'from B' }));
+      await on(a, () => archive('t1', 't2'));
+      await on(a, () =>
+        TestBed.inject(TaskArchiveService).updateTask('t2', { title: 'worklog' }),
+      );
+      const devices = await settle([b, a, c]);
+      await expectOnAll(devices, 't1', { notes: 'from B' });
+      // The other devices still lose it: their copy comes from the re-sent archive.
+      await expectOnAll([a], 't2', { title: 'worklog' });
+    }, 90_000);
 
     it('leaves a task that was restored meanwhile active', async () => {
       await on(b, () => update('t1', { notes: 'from B' }));

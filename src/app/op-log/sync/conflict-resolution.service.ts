@@ -17,7 +17,7 @@ import {
   OperationLogStoreService,
 } from '../persistence/operation-log-store.service';
 import { OpLog } from '../../core/log';
-import { isArchiveWithFoldedEdits } from './archived-task-edits.util';
+import { foldedPartOfArchive } from './archived-task-edits.util';
 import { toLwwUpdateActionType } from '../core/lww-update-action-types';
 import { toEntityKey } from '../util/entity-key.util';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
@@ -419,9 +419,12 @@ export class ConflictResolutionService {
 
     // #12930: this device's archive needs the edits its re-sent archive op took in.
     const conflictLocalOps = conflicts.flatMap(({ localOps }) => localOps);
+    const ownArchiveParts = new Map<string, Operation>();
     for (const op of newLocalWinOps) {
-      if (isArchiveWithFoldedEdits(op, conflictLocalOps))
-        compensationOpIdsToApply.add(op.id);
+      const ownPart = foldedPartOfArchive(op, conflictLocalOps);
+      if (!ownPart) continue;
+      compensationOpIdsToApply.add(op.id);
+      ownArchiveParts.set(op.id, ownPart);
     }
 
     const newLocalWinOpsById = new Map(newLocalWinOps.map((op) => [op.id, op]));
@@ -740,7 +743,7 @@ export class ConflictResolutionService {
         ...writtenResends,
       ].sort((a, b) => a.seq - b.seq);
       for (const entry of resolutionApplyEntries) {
-        allOpsToApply.push(entry.op);
+        allOpsToApply.push(ownArchiveParts.get(entry.op.id) ?? entry.op);
         applySeqByOpId.set(entry.op.id, entry.seq);
         if (entry.source === 'remote' || resendIds.has(entry.op.id)) {
           allStoredOps.push({

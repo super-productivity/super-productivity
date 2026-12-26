@@ -83,7 +83,10 @@ const addedTimeOf = (op: Operation): TimeSpentOnDay | undefined =>
 
 const addTime = (time: TimeSpentOnDay, added: TimeSpentOnDay): TimeSpentOnDay => {
   const sum: Record<string, number> = { ...time };
-  for (const [day, ms] of Object.entries(added)) sum[day] = (sum[day] || 0) + ms;
+  for (const [day, ms] of Object.entries(added)) {
+    // Remote input: stay total on a malformed payload.
+    if (Number.isFinite(ms)) sum[day] = (sum[day] || 0) + ms;
+  }
   return sum;
 };
 
@@ -216,26 +219,46 @@ export const foldEditsIntoArchive = (
   }
   if (state === initial) return archiveOp.payload;
 
-  const folded = tasks.map((task) => ({
-    ...state.entities[task.id]!,
-    ...(task.subTasks
-      ? { subTasks: task.subTasks.map((sub) => (sub && state.entities[sub.id]) ?? sub) }
-      : {}),
-  }));
-  const { payload } = archiveOp;
-  return isMultiEntityPayload(payload)
-    ? { ...payload, actionPayload: { ...payload.actionPayload, tasks: folded } }
-    : { ...(payload as Record<string, unknown>), tasks: folded };
+  return withTasks(
+    archiveOp,
+    tasks.map((task) => {
+      const { subTasks } = task;
+      const folded = {
+        ...state.entities[task.id]!,
+        ...(subTasks
+          ? { subTasks: subTasks.map((sub) => (sub && state.entities[sub.id]) ?? sub) }
+          : {}),
+      };
+      return isSameFamily(folded, task) ? task : folded;
+    }),
+  );
 };
 
-/** True when the re-sent archive op carries edits its local originals lack. */
-export const isArchiveWithFoldedEdits = (
+/** True when folding left the task and all its subtasks as they were. */
+const isSameFamily = (folded: ArchivedTask, task: ArchivedTask): boolean =>
+  Object.entries(folded).every(
+    ([key, value]) => key === 'subTasks' || value === task[key as keyof Task],
+  ) && (task.subTasks ?? []).every((sub, index) => folded.subTasks?.[index] === sub);
+
+const withTasks = ({ payload }: Operation, tasks: ArchivedTask[]): unknown =>
+  isMultiEntityPayload(payload)
+    ? { ...payload, actionPayload: { ...payload.actionPayload, tasks } }
+    : { ...(payload as Record<string, unknown>), tasks };
+
+/**
+ * What this device still has to write into its own archive of a re-sent archive
+ * op: the tasks that took in edits. The other tasks of a bulk archive stay out,
+ * because this device may have edited their archived copies since. Undefined
+ * when there are none.
+ */
+export const foldedPartOfArchive = (
   op: Operation,
   localOps: readonly Operation[],
-): boolean => {
-  if (!isArchiveOp(op)) return false;
+): Operation | undefined => {
+  if (!isArchiveOp(op)) return undefined;
   const known = new Set(localOps.filter(isArchiveOp).flatMap(archivedTasksOf));
-  return archivedTasksOf(op).some((task) => !known.has(task));
+  const tasks = archivedTasksOf(op).filter((task) => !known.has(task));
+  return tasks.length > 0 ? { ...op, payload: withTasks(op, tasks) } : undefined;
 };
 
 /**
