@@ -20,6 +20,19 @@
 - Counting also what would only have to be right again in new code, it's 213.
 - Sending the changed fields instead of the action could save at most the 62 fixes to recording and replaying that field sync saves. That makes about 165.
 
+**Where the rest comes from:** field sync saves 217 fixes that the simpler log doesn't. They are spread over seven areas, so no single further cut would reach the limit. Each fix is sorted once, by its main fault, and nobody has checked the sorting a second time.
+
+| What it was about                                                                            |   Fixes | Noticed by users | Product, since July | Example                                                                             |
+| -------------------------------------------------------------------------------------------- | ------: | ---------------: | ------------------: | ----------------------------------------------------------------------------------- |
+| Recording and replaying actions                                                              |      56 |               12 |                  22 | `9e54b47`: time added back after idling never reached other devices                 |
+| Replacing or joining whole data sets: imports, first connect, automatic repair, new password |      40 |                2 |                  25 | `c062f0b`: switching encryption on or off lost the archive                          |
+| Vector clocks                                                                                |      34 |                1 |                   7 | `fdc942b`: a shortened clock made the server refuse uploads forever                 |
+| SuperSync server: cleaning up the log, snapshots, storage limit, repeated uploads            |      33 |                0 |                  16 | `83a7e97`: the history of encrypted accounts was never cleaned up                   |
+| Dropbox, WebDAV and folder files                                                             |      24 |                3 |                  17 | `0278b1e`: shortening the file cut a batch in half, so other devices missed changes |
+| Applying the patches that conflict results are sent as                                       |      21 |                2 |                  11 | `c81cdef`: a subtask arrived, but its parent's totals stayed old                    |
+| Storing and shortening the log on the device                                                 |       9 |                3 |                   6 | `715db68`: the local log grew without limit                                         |
+| **Total**                                                                                    | **217** |           **23** |             **104** |                                                                                     |
+
 **What it would solve:** every "sync stopped" over several tasks at once that users reported.
 
 **What it would make worse:** four faults come from doing changes again. An edit to an entry that was deleted elsewhere vanishes, an old deletion beats a newer edit, deleting a parent again takes a subtask with it that was moved there meanwhile, and work from before an import comes back.
