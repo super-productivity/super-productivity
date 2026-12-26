@@ -9,21 +9,30 @@ import {
   getBulkArchiveTopLevelIds,
   getOpEntityIds,
 } from '../util/get-op-entity-ids.util';
-import { incrementVectorClock, mergeVectorClocks } from '../../core/util/vector-clock';
+import {
+  compareVectorClocks,
+  incrementVectorClock,
+  mergeVectorClocks,
+  VectorClockComparison,
+} from '../../core/util/vector-clock';
 import { uuidv7 } from '../../util/uuid-v7';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
 import { scopeBulkArchivePayload } from './scope-bulk-archive-payload.util';
+import { foldEditsIntoArchive } from './archived-task-edits.util';
 
 /**
  * Identity of a `moveToArchive` INTENT, independent of op id, clock and client
  * (#10102). Archive-win recreations copy the source op's timestamp, footprint
- * and payload verbatim, so every copy of one intent shares this key. Clients
+ * and tasks, so every copy of one intent shares this key. A copy may carry
+ * concurrent edits in its task snapshots (#12930), so the key names the tasks
+ * and leaves their content out: a sync that failed after writing the copy must
+ * not take it and its source for two intents. Clients
  * before #10102 emitted one identical recreation per local-win row; those
  * pending copies are one intent, not the archive → restore → re-archive
  * history the multi-archive fail-closed stop exists for — a re-archive is
  * captured later (different timestamp) and so keys differently.
  *
- * Strict by design: any payload difference, even key order, keeps two ops
+ * Strict otherwise: another time or another set of tasks keeps two ops
  * distinct, which errs toward the existing fail-closed stop.
  */
 export const getBulkArchiveIntentKey = (op: Operation): string =>
@@ -31,11 +40,32 @@ export const getBulkArchiveIntentKey = (op: Operation): string =>
     op.actionType,
     op.timestamp,
     [...getOpEntityIds(op)].sort(),
-    op.payload,
+    getBulkArchiveTopLevelIds(op),
   ]);
 
+/**
+ * The newest pending copy of an archive intent. It may carry edits the source
+ * op lacks (#12930), and its clock covers what it carries.
+ */
+const newestCopy = (archiveOp: Operation, localOps: readonly Operation[]): Operation => {
+  const key = getBulkArchiveIntentKey(archiveOp);
+  return localOps
+    .filter(
+      (op) =>
+        op.actionType === archiveOp.actionType && getBulkArchiveIntentKey(op) === key,
+    )
+    .reduce(
+      (newest, op) =>
+        compareVectorClocks(op.vectorClock, newest.vectorClock) ===
+        VectorClockComparison.GREATER_THAN
+          ? op
+          : newest,
+      archiveOp,
+    );
+};
+
 export interface ArchiveWinGroup {
-  /** The archive op the recreation copies (first seen for this intent). */
+  /** The archive op the recreation copies (the newest copy of this intent). */
   archiveOp: Operation;
   /** Every conflict row this archive intent won; all feed the merged clock. */
   conflicts: EntityConflict[];
@@ -63,6 +93,7 @@ export const groupArchiveWinConflicts = (
     )!;
     const key = getBulkArchiveIntentKey(archiveOp);
     const group = groups.get(key) ?? { archiveOp, conflicts: [] };
+    group.archiveOp = newestCopy(group.archiveOp, conflict.localOps);
     group.conflicts.push(conflict);
     groups.set(key, group);
   }
@@ -103,6 +134,7 @@ export const groupArchiveResolutionsByIntent = (
         resolutions: [],
         remoteWinnerIds: new Set<string>(),
       };
+      group.archiveOp = newestCopy(group.archiveOp, [localOp]);
       // A row holding several copies of one intent joins its group once.
       if (group.resolutions.at(-1) !== resolution) {
         group.resolutions.push(resolution);
@@ -151,7 +183,7 @@ export const buildArchiveWinOp = (
     entityType: archiveOp.entityType,
     entityId: archiveOp.entityId,
     entityIds: archiveOp.entityIds,
-    payload: archiveOp.payload,
+    payload: foldEditsIntoArchive(archiveOp, conflicts),
     clientId,
     vectorClock: dominatingClock(conflicts, clientId),
     timestamp: archiveOp.timestamp,
@@ -170,7 +202,10 @@ export const buildScopedArchiveReplacementOp = (
   retainedEntityIds: string[],
   clientId: string,
 ): Operation => {
-  const { payload, entityIds } = scopeBulkArchivePayload(archiveOp, retainedEntityIds);
+  const { payload, entityIds } = scopeBulkArchivePayload(
+    { ...archiveOp, payload: foldEditsIntoArchive(archiveOp, conflicts) },
+    retainedEntityIds,
+  );
   return {
     ...archiveOp,
     id: uuidv7(),

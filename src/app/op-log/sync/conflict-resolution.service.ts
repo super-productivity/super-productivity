@@ -17,6 +17,7 @@ import {
   OperationLogStoreService,
 } from '../persistence/operation-log-store.service';
 import { OpLog } from '../../core/log';
+import { foldedPartOfArchive } from './archived-task-edits.util';
 import { toLwwUpdateActionType } from '../core/lww-update-action-types';
 import { toEntityKey } from '../util/entity-key.util';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
@@ -198,6 +199,7 @@ export class ConflictResolutionService {
       lwwResolutions: resolutions,
       mergedResolutions,
       localMultiReconciliationOps = [],
+      archivedTaskEdits = [],
     } = await this.resolutionPlanner._resolveConflictsWithLWW(
       conflicts,
       options.disableDisjointMerge ?? false,
@@ -244,8 +246,21 @@ export class ConflictResolutionService {
     // A field patch's remote side applies as itself, like a remote winner,
     // so it takes the same server order (#10423); its re-sends go last in the
     // same atomic batch (buildTimeAwareResolutionBatches).
+    // Detection makes one conflict per remote op, in server order. An entity
+    // resolved as a whole lists its ops together, which would put an archive of
+    // several tasks before the creation of one of them and bring it back. A field
+    // patch's ops stay last: a subtask recreated after its parent's estimate was
+    // set would reset that estimate here only.
+    const serverOrder = new Map(
+      uniqueOpsById(conflicts.flatMap(({ remoteOps }) => remoteOps)).map((op, i) => [
+        op.id,
+        i,
+      ]),
+    );
     let remoteWinsOps = uniqueOpsById([
-      ...lwwPartitions.remoteWinsOps,
+      ...lwwPartitions.remoteWinsOps.sort(
+        (a, b) => (serverOrder.get(a.id) ?? 0) - (serverOrder.get(b.id) ?? 0),
+      ),
       ...mergedResolutions.flatMap((merged) => merged.conflict.remoteOps),
     ]);
     let localWinsRemoteOps = uniqueOpsById(lwwPartitions.localWinsRemoteOps);
@@ -254,10 +269,15 @@ export class ConflictResolutionService {
       uniqueOpsById([...lwwPartitions.newLocalWinOps, ...additionalLocalIntentOps]),
     );
     const { remoteWinnerAffectedEntityKeys } = lwwPartitions;
+    // The re-sent edits of an archived task contain its time deltas.
+    const archivedTaskEditOps = archivedTaskEdits.flatMap((edit) => edit.followUpOps);
+    const deltaResolutions = resolutions.filter(
+      (resolution) => !archivedTaskEdits.some((edit) => edit === resolution),
+    );
     // Keep deltas pending beside patched and time-preserving winners (#10378).
     const keptDeltas = keptLocalTimeDeltas([
       ...mergedResolutions.map((m) => m.conflict),
-      ...timeDeltasSurvivingLww(resolutions, 'task', nonConflictingOps),
+      ...timeDeltasSurvivingLww(deltaResolutions, 'task', nonConflictingOps),
     ]);
     const localOpsToReject = [...new Set(lwwPartitions.localOpsToReject)].filter(
       (opId) => !keptDeltas.opIds.has(opId),
@@ -269,7 +289,7 @@ export class ConflictResolutionService {
     let writtenLocalWinOps: Operation[] = [];
     const writtenMergedOpIds = new Set<string>();
     const keptToRebase = options.rebaseKeptTimeDeltas
-      ? keptTimeDeltasToRebase(mergedResolutions, resolutions)
+      ? keptTimeDeltasToRebase(mergedResolutions, deltaResolutions)
       : undefined;
 
     // A multi-entity action cannot be split when different entities pick
@@ -399,6 +419,16 @@ export class ConflictResolutionService {
     )) {
       compensatedRemoteOps.set(remoteOp.id, remoteOp);
       compensationOpIdsToApply.add(localWinOpId);
+    }
+
+    // #12930: this device's archive needs the edits its re-sent archive op took in.
+    const conflictLocalOps = conflicts.flatMap(({ localOps }) => localOps);
+    const ownArchiveParts = new Map<string, Operation>();
+    for (const op of newLocalWinOps) {
+      const ownPart = foldedPartOfArchive(op, conflictLocalOps);
+      if (!ownPart) continue;
+      compensationOpIdsToApply.add(op.id);
+      ownArchiveParts.set(op.id, ownPart);
     }
 
     const newLocalWinOpsById = new Map(newLocalWinOps.map((op) => [op.id, op]));
@@ -631,7 +661,10 @@ export class ConflictResolutionService {
     // remote winners in live-apply order, re-clocking kept deltas. Hydration is
     // status-blind, so durable ordering and no crash gaps are required here.
     // ─────────────────────────────────────────────────────────────────────────
-    const resendOps = mergedResolutions.flatMap((merged) => merged.mergedOps);
+    const resendOps = [
+      ...mergedResolutions.flatMap((merged) => merged.mergedOps),
+      ...archivedTaskEditOps,
+    ];
     const resendIds = new Set(resendOps.map((op) => op.id));
     const hasLocalResolutionOps =
       newLocalWinOps.length > 0 ||
@@ -714,7 +747,7 @@ export class ConflictResolutionService {
         ...writtenResends,
       ].sort((a, b) => a.seq - b.seq);
       for (const entry of resolutionApplyEntries) {
-        allOpsToApply.push(entry.op);
+        allOpsToApply.push(ownArchiveParts.get(entry.op.id) ?? entry.op);
         applySeqByOpId.set(entry.op.id, entry.seq);
         if (entry.source === 'remote' || resendIds.has(entry.op.id)) {
           allStoredOps.push({
@@ -1064,6 +1097,7 @@ export class ConflictResolutionService {
       await this.resolutionNotifier._notifyResolutionOutcome(
         resolutions,
         successfulMergedResolutions,
+        archivedTaskEdits,
       );
     }
 
@@ -1086,6 +1120,7 @@ export class ConflictResolutionService {
     return {
       localWinOpsCreated:
         writtenLocalWinOps.length +
+        archivedTaskEditOps.length +
         successfulMergedResolutions.length +
         reemittedOps.length +
         fallbackLocalWinOpsCreated,

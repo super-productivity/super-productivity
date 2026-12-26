@@ -4,7 +4,7 @@ import {
   findPatchContentConflicts,
   type LwwContentConflict,
 } from './lww-conflict-summary.util';
-import { EntityType } from '../core/operation.types';
+import { ActionType, EntityType } from '../core/operation.types';
 import { BannerService } from '../../core/banner/banner.service';
 import { BannerId } from '../../core/banner/banner.model';
 import { escapeHtml } from '../../util/escape-html';
@@ -41,12 +41,23 @@ export class ConflictResolutionNotifierService {
   async _notifyResolutionOutcome(
     resolutions: LWWResolution[],
     patches: MergedResolution[],
+    archivedTaskEdits: LWWResolution[] = [],
   ): Promise<void> {
     const payloadKeyFor = (entityType: string): string =>
       this.entityState._resolvePayloadKey(entityType as EntityType);
+    // An archived task keeps the other side's content too, like a patch (#12930).
+    const isKept = (resolution: LWWResolution): boolean =>
+      archivedTaskEdits.includes(resolution) ||
+      resolution.localWinOp?.actionType === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE;
     const contentConflicts = [
-      ...findLwwContentConflicts(resolutions, payloadKeyFor),
-      ...findPatchContentConflicts(patches, payloadKeyFor),
+      ...findLwwContentConflicts(
+        resolutions.filter((resolution) => !isKept(resolution)),
+        payloadKeyFor,
+      ),
+      ...findPatchContentConflicts(
+        [...patches, ...resolutions.filter(isKept)],
+        payloadKeyFor,
+      ),
     ];
 
     if (contentConflicts.length === 0) {

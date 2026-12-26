@@ -1218,6 +1218,14 @@ When a `moveToArchive` operation conflicts with a field-level update (e.g., rena
 
 **Rationale:** If Client A archives a task and Client B concurrently renames it, the archive must win — otherwise, the LWW update would "resurrect" the archived task back into the active store by replacing its state.
 
+**The archive decides where the task is, not what it contains (#12930).** A concurrent change to the task's own content (title, notes, estimate, tracked time) ends up on the archived task. Per field the newest write wins, and time deltas add up. Everything else the update wrote is dropped: done state and schedule belong to the archiving, and project, tags and parent have writers that don't declare the task. Attachments and deadlines are dropped too, because their actions can't be read as fields.
+
+- _Local archive:_ the re-sent archive op carries the edits in its task snapshots (`foldEditsIntoArchive()`) and is applied to this device's archive as well.
+- _Remote archive:_ this device re-sends its edits after it as plain `updateTask` ops (`archivedTaskEditGroups()`), which every released client writes into its archive. They must not be LWW Updates: those recreate an absent task. A re-sent time total also states what it added (`addedTimeOnDay`), so two devices' totals can be summed.
+- _Edits of a task that is in the archive on both sides_ resolve the same way.
+- _This device restored the task meanwhile:_ the restore is re-sent as a `restoreTask`, and the other side's edits follow it.
+- **Limits:** a released client that resolves the conflict still drops the change. A restore that reaches the server before the edit's device syncs ends the archiving, and that edit is dropped. An edit of a _subtask_ that crosses both the archiving and a restore of its parent can stay on the restoring device only. Rounding and bulk updates (`updateTasks`) of the task are dropped. If the app dies between persisting a resolution and writing the archive, that device's own archive can miss the edits, because only remote rows are retried at startup. A re-sent bulk archive replaces the other devices' copies of all its tasks, so an edit the archiving device made to another archived task of it meanwhile stays on that device only.
+
 **Implementation:** `ConflictResolutionService` checks whether either the local or remote side contains a `TASK_SHARED_MOVE_TO_ARCHIVE` action. If so, the archive side wins automatically, and a new archive operation is created with a merged vector clock (via `buildArchiveWinOp()`).
 
 - **One op per archive intent (#10102):** a bulk archive that wins several rows emits ONE recreation shared by all of them; pending exact copies of one intent left by pre-fix clients are folded back into one (`bulk-archive-intent.util.ts`).
@@ -1264,6 +1272,7 @@ top-level `tasks` and re-derives the footprint from the scoped tasks
 **Key files:**
 
 - `src/app/op-log/sync/conflict-resolution.service.ts` — Archive-wins check
+- `src/app/op-log/sync/archived-task-edits.util.ts` — which concurrent edits stay on the archived task
 - `src/app/op-log/sync/bulk-archive-intent.util.ts` — `buildArchiveWinOp()`, one recreation per archive intent; `buildScopedArchiveReplacementOp()`, the narrowed re-emit
 - `src/app/op-log/apply/bulk-hydration.meta-reducer.ts` — Pre-scan archive filtering
 

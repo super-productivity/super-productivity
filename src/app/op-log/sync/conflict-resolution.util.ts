@@ -53,11 +53,20 @@ export const taskRelationshipPatch = (
   subTaskIds: taskState['subTaskIds'],
 });
 
+/**
+ * An archived task's conflict in which the edits stay on the task (#12930).
+ * `followUpOps` apply after the winning side.
+ */
+export interface ArchivedTaskEditResolution extends LWWResolution {
+  followUpOps: Operation[];
+}
+
 /** Result of `_resolveConflictsWithLWW`: LWW winners plus disjoint merges. */
 export interface ResolvedConflicts {
   lwwResolutions: LWWResolution[];
   mergedResolutions: MergedResolution[];
   localMultiReconciliationOps: Operation[];
+  archivedTaskEdits: ArchivedTaskEditResolution[];
 }
 const isProjectDeleteWinsOperation = (operation: Operation): boolean => {
   // `!(x >= n)` (not `x < n`) so a malformed op with an undefined schemaVersion
