@@ -17,7 +17,11 @@ import {
 } from '../sync/sync.routes.payload';
 import { getWsConnectionService } from '../sync/services/websocket-connection.service';
 import { SYNC_ERROR_CODES } from '../sync/sync.types';
-import { exchangeFieldRows, FieldQuotaError } from './field-sync.store';
+import {
+  clearFieldAccount,
+  exchangeFieldRows,
+  FieldQuotaError,
+} from './field-sync.store';
 
 export const FIELD_MAX_ROWS = 1000;
 
@@ -47,6 +51,15 @@ const RequestSchema = z.object({
 });
 
 /** One request: "this is what I changed, what is new?" */
+/** "Delete all data" of an account means the rows too. */
+export const clearFieldRowsWithAccount = async (
+  req: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> => {
+  if (req.method !== 'DELETE' || req.routeOptions.url !== '/api/sync/data') return;
+  if (reply.statusCode === 200) await clearFieldAccount(getAuthUser(req).userId);
+};
+
 export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.addContentTypeParser(
     'application/json',

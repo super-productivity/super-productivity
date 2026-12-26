@@ -15,7 +15,7 @@ import { ArchivePart, archivePartOf, Archives } from './archive-of-actions';
 import { capture, Meaning } from './core/capture';
 import { DEFECT } from './core/defect';
 import { Adapter, defaultRows, flatten, INBOX, TTMap } from './core/flatten';
-import { jumps } from './core/jumps';
+import { differences } from './core/jumps';
 import {
   Answer,
   Clock,
@@ -31,6 +31,7 @@ import { project } from './core/project';
 import { FieldSyncDiary } from './field-sync-diary';
 import { FieldRows } from './field-sync-rows';
 import {
+  followTasks,
   liveStateOf,
   NO_ARCHIVE,
   Observer,
@@ -172,6 +173,15 @@ export class FieldSyncEngineService implements Observer {
       const root = this._root();
       const old = { ...liveStateOf(root), ...(await this._rows.oldState()) };
       state = this._project({ ...old, ...NO_ARCHIVES }, root);
+      // Work sessions of a day that has ended meanwhile, and that the old state did not
+      // have yet: they go to the archive, or nobody would show them.
+      const today = todayOf(root)[0];
+      const sessions = state.timeTracking as Record<string, TTMap>;
+      for (const id of this._rows.store.rows.keys()) {
+        const [type, kind, ctx, day] = id.split(':');
+        if (type === 'tt' && day < today && !sessions[kind]?.[ctx]?.[day])
+          this._rows.toArchive.add(id);
+      }
     }
     this._ngrx.dispatch(
       loadAllData({
@@ -650,12 +660,12 @@ export class FieldSyncEngineService implements Observer {
       const root = this._root();
       const now = liveStateOf(root);
       const all = this._project({ ...now, ...archives }, root);
-      const next = reuse(now, all);
+      const next = followTasks(now, reuse(now, all));
       this._isShown = true;
       if (next !== now) {
         this._hydrationState.startApplyingRemoteOps();
         try {
-          this._ngrx.dispatch(showNews({ state: next }));
+          this._ngrx.dispatch(showNews(now, next));
         } finally {
           this._hydrationState.endApplyingRemoteOps();
         }
@@ -743,7 +753,7 @@ export class FieldSyncEngineService implements Observer {
       this._noteSilent();
       const root = this._root();
       const now = { ...liveStateOf(root), ...(await this._readArchives()) };
-      return jumps(now, this._project(now, root));
+      return differences(now, this._project(now, root));
     } finally {
       this._isSyncing = false;
       for (const id of this._rows.store.rows.keys()) this._rows.mayRest(id);

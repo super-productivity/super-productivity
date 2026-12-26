@@ -1,7 +1,13 @@
 // Shared parts of the measurements: a counting proxy, devices in real browsers, a clock.
 import http from 'node:http';
 import net from 'node:net';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { dirname, extname, join } from 'node:path';
@@ -21,12 +27,31 @@ const TYPES = {
   '.wasm': 'application/wasm',
 };
 
+/** Today's server takes 100 uploads a minute from one account. A played day is faster. */
+const uploads = new Map();
+const waitForSlot = async (req) => {
+  if (req.method !== 'POST' || !req.url.startsWith('/api/sync/ops')) return;
+  const times = uploads.get(req.headers.authorization) ?? [];
+  uploads.set(req.headers.authorization, times);
+  while (times.length >= 95) {
+    const wait = times[0] + 61_000 - Date.now();
+    if (wait <= 0) times.shift();
+    else await new Promise((r) => setTimeout(r, wait));
+  }
+  times.push(Date.now());
+};
+
 const listen = (server) =>
   new Promise((done) => server.listen(0, '127.0.0.1', () => done(server.address().port)));
 
 /** The built app of one engine. */
 export const serveApp = async (engine) => {
-  const dir = join(ROOT, '.tmp/bench', BUILDS[engine], 'browser');
+  const dir = join(
+    ROOT,
+    process.env.BENCH_DIR ?? '.tmp/bench',
+    BUILDS[engine],
+    'browser',
+  );
   if (!existsSync(dir))
     throw new Error(`Build it first: npm run field-sync:bench-build (${dir} is missing)`);
   const server = http.createServer((req, res) => {
@@ -59,7 +84,7 @@ export const startProxy = async () => {
   };
   proxy.reset = () => (proxy.count = sum());
   const headerSize = (raw) => raw.reduce((n, h) => n + h.length + 2, 0);
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     if (proxy.isDown) return void req.socket.destroy();
     const isCounted = req.method !== 'OPTIONS';
     if (isCounted) {
@@ -67,6 +92,7 @@ export const startProxy = async () => {
       proxy.count.up += headerSize(req.rawHeaders);
       proxy.onRequest?.(req);
     }
+    await waitForSlot(req);
     req.on('data', (chunk) => (proxy.count.up += isCounted ? chunk.length : 0));
     const out = http.request(
       {
@@ -143,6 +169,34 @@ export const storedOf = (userId) => {
     rows: today[0] + rows[0],
     bytes: today[1] + state[1] + rows[1] + marks[1],
   };
+};
+
+/**
+ * Processor time of the server and its database so far, in ms. Only on Linux, and only of
+ * use while nothing else talks to the server.
+ */
+export const serverCpu = () => {
+  const dir =
+    process.env.FIELD_SYNC_DIR ?? `${process.env.HOME}/.super-productivity-field-sync`;
+  if (!existsSync('/proc/stat') || !existsSync(`${dir}/pid`)) return undefined;
+  const roots = [
+    readFileSync(`${dir}/pid`, 'utf8').trim(),
+    readFileSync(`${dir}/data/postmaster.pid`, 'utf8').split('\n')[0],
+  ].map(Number);
+  const all = readdirSync('/proc').flatMap((pid) => {
+    if (!/^\d+$/.test(pid)) return [];
+    try {
+      // After the name: state, parent, … user time and system time in ticks of 10 ms, and
+      // those of children that have ended.
+      const f = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ');
+      const ms = [11, 12, 13, 14].reduce((sum, i) => sum + Number(f[i]), 0) * 10;
+      return [{ pid: Number(pid), parent: Number(f[1]), ms }];
+    } catch {
+      return [];
+    }
+  });
+  const ours = all.filter((p) => roots.includes(p.pid) || roots.includes(p.parent));
+  return ours.reduce((sum, p) => sum + p.ms, 0);
 };
 
 export const launch = () =>
@@ -276,7 +330,7 @@ export class Device {
     try {
       const result = await Promise.race([
         this.page.evaluate((p) => bench.sync(p), path),
-        new Promise((r) => setTimeout(r, 60_000, 'TIMEOUT')),
+        new Promise((r) => setTimeout(r, 90_000, 'TIMEOUT')),
       ]);
       if (
         !['full', 'upload', 'download', 'InSync', 'UpdateRemote', 'UpdateLocal'].includes(

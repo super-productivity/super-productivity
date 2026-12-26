@@ -1,7 +1,8 @@
 import { decryptBatch, encryptBatch } from '@sp/sync-core';
 import { DecryptError, DecryptNoPasswordError } from '../op-log/core/errors/sync-errors';
 import type { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
-import { Answer, Question, Row } from './core/kernel';
+import { Answer, Question } from './core/kernel';
+import { pack, unpack } from './core/pack';
 
 /** As many rows as the server takes at once. */
 export const MAX_ROWS = 500;
@@ -51,7 +52,7 @@ export const askServer = async (
   if (rows.length && !key) throw new Error('Nothing is sent without encryption');
   const blobs = rows.length
     ? await encryptBatch(
-        rows.map(({ id, row }) => JSON.stringify([id, row])),
+        rows.map(({ id, row }) => JSON.stringify([id, pack(row)])),
         key!,
       )
     : [];
@@ -101,8 +102,8 @@ const open = async (
     throw new DecryptError('Could not decrypt the rows of this account', e);
   }
   return news.map(([id, version], i) => {
-    const [inside, row] = JSON.parse(texts[i]) as [string, Row];
+    const [inside, row] = JSON.parse(texts[i]) as [string, ReturnType<typeof pack>];
     if (inside !== id) throw new DecryptError('A row came under the name of another');
-    return { id, version, row };
+    return { id, version, row: unpack(row) };
   });
 };

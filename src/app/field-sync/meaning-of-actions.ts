@@ -5,7 +5,10 @@ import {
   archiveProject,
   completeProject,
 } from '../features/project/store/project.actions';
-import { setSimpleCounterCounterForDate } from '../features/simple-counter/store/simple-counter.actions';
+import {
+  addSimpleCounter,
+  setSimpleCounterCounterForDate,
+} from '../features/simple-counter/store/simple-counter.actions';
 import { removeTimeSpent } from '../features/tasks/store/task.actions';
 import { Meaning, NamedWrite } from './core/capture';
 
@@ -56,6 +59,12 @@ const namedWrites = (action: Action): NamedWrite[] => {
     return [{ entity: `task:${id}`, field: 'timeSpentOnDay', number: 'add' }];
   if (type === setSimpleCounterCounterForDate.type)
     return [{ entity: `habit:${id}`, field: 'countOnDay', number: 'set' }];
+  // A plugin names its habit itself, so two devices can create the same one, each with what
+  // it found. That is not counted twice.
+  if (type === addSimpleCounter.type) {
+    const { simpleCounter } = action as unknown as { simpleCounter: { id: string } };
+    return [{ entity: `habit:${simpleCounter.id}`, field: 'countOnDay', number: 'set' }];
+  }
   if (type === archiveProject.type)
     return [{ entity: `project:${id}`, field: 'isArchived' }];
   if (type === completeProject.type)

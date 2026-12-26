@@ -11,6 +11,7 @@ import {
   percentile,
   readJsonLines,
   serveApp,
+  serverCpu,
   sql,
   storedOf,
 } from './lib/bench.mjs';
@@ -109,6 +110,7 @@ const play = async (script, engine) => {
       device.errors.length = device.events.length = 0;
 
     // The day.
+    const cpu = serverCpu();
     const acts = [];
     const syncs = [];
     let backup;
@@ -147,6 +149,7 @@ const play = async (script, engine) => {
         syncs.push(performance.now() - from);
       }
     }
+    const serverMs = cpu === undefined ? undefined : serverCpu() - cpu;
     const cost = { requests: 0, up: 0, down: 0, status: {} };
     for (const { proxy } of devices.values()) {
       for (const k of ['requests', 'up', 'down']) cost[k] += proxy.count[k];
@@ -174,6 +177,7 @@ const play = async (script, engine) => {
     return {
       final,
       cost,
+      serverMs,
       faults,
       acts,
       syncs,
@@ -255,6 +259,7 @@ const run = async ({ profile, seed }) => {
           acts: script.userActs,
           cost: result.cost,
           faults: result.faults,
+          serverMs: result.serverMs,
           grown: result.grown,
           actMs: [percentile(result.acts, 50), percentile(result.acts, 95)],
           syncMs: [percentile(result.syncs, 50), percentile(result.syncs, 95)],

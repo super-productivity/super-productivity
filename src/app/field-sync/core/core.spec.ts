@@ -1,3 +1,4 @@
+import { pack, unpack } from './pack';
 import { capture } from './capture';
 import { Flat } from './flatten';
 import {
@@ -171,6 +172,11 @@ describe('field sync kernel', () => {
     expect(isDeleted(deleted)).toBe(true);
     expect(isDeleted({ ...deleted, ['pos/list']: ['3', [1, '']] })).toBe(true);
     expect(isDeleted({ ...deleted, title: ['3', 'y'] })).toBe(false);
+  });
+
+  it('reads back from its short form what was written', () => {
+    const row: Row = { title: ['2', 'a'], at: ['2'], notes: ['1', null], tag: ['1', 0] };
+    expect(unpack(JSON.parse(JSON.stringify(pack(row))))).toEqual(row);
   });
 
   it('always finds a place between two others', () => {

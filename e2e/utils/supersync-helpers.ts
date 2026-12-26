@@ -4,6 +4,7 @@ import {
   type Locator,
   type Page,
   type Request,
+  type Response,
   type Route,
   expect,
   test,
@@ -57,6 +58,43 @@ const SUPERSYNC_OPS_ROUTE = /\/api\/(sync\/ops|field-sync)(\?|$)/;
 export const IS_FIELD_SYNC_BUILD = process.env.FIELD_SYNC_BUILD === 'true';
 
 /** Tests read the app's databases by name. In the trial build they have a suffix. */
+/**
+ * Many tests wait for the answer to an upload or a download. Field sync does both in one
+ * request at another address, so for them its answer looks like either of the two.
+ */
+const answerToOldAddress = (page: Page): void => {
+  if (!IS_FIELD_SYNC_BUILD) return;
+  const waitForResponse = page.waitForResponse.bind(page);
+  const as = (response: Response, method: string): Response =>
+    new Proxy(response, {
+      get: (target, key) => {
+        if (key === 'url')
+          return () => target.url().replace('/api/field-sync', '/api/sync/ops');
+        if (key === 'request')
+          return () =>
+            new Proxy(target.request(), {
+              get: (request, name) => {
+                if (name === 'method') return () => method;
+                const value = Reflect.get(request, name) as unknown;
+                return typeof value === 'function' ? value.bind(request) : value;
+              },
+            });
+        const value = Reflect.get(target, key) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  page.waitForResponse = (wanted, options) =>
+    waitForResponse(
+      typeof wanted !== 'function'
+        ? wanted
+        : async (response) =>
+            (await wanted(response)) ||
+            (response.url().includes('/api/field-sync') &&
+              ((await wanted(as(response, 'GET'))) || wanted(as(response, 'POST')))),
+      options,
+    );
+};
+
 const readTrialDatabases = async (context: BrowserContext): Promise<void> => {
   if (!IS_FIELD_SYNC_BUILD) return;
   await context.addInitScript(() => {
@@ -458,6 +496,7 @@ export const createSimulatedClient = async (
   });
 
   const page = await context.newPage();
+  answerToOldAddress(page);
   const runtimeErrors = attachPageErrorCollector(page, `Client ${clientName}`);
   // Pages a spec opens later in this context (context.newPage() after closing
   // the first) report page errors and devError() into the same list

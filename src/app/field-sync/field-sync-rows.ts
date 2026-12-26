@@ -1,7 +1,8 @@
 import { nanoid } from 'nanoid';
 import { OpLog } from '../core/log';
 import { typeOf } from './core/flatten';
-import { Clock, isDeleted, LocalStore, read, Row } from './core/kernel';
+import { Clock, isDeleted, LocalStore, read } from './core/kernel';
+import { pack, unpack } from './core/pack';
 import {
   DiaryEntry,
   FieldDb,
@@ -70,7 +71,7 @@ export class FieldRows {
   private _remember(id: string, { row, base, dirty }: StoredRow): void {
     if (this._onDisk.delete(id)) this._resting.add(id);
     if (this.store.rows.has(id)) return;
-    this.store.rows.set(id, JSON.parse(row) as Row);
+    this.store.rows.set(id, unpack(JSON.parse(row)));
     if (base) this.store.base.set(id, base);
     if (dirty) this.store.dirty.add(id);
   }
@@ -179,7 +180,7 @@ export class FieldRows {
       const store = this._isAtRest(id) ? 'archive' : 'live';
       if (store === 'archive') this._resting.add(id);
       const value: StoredRow = {
-        row: JSON.stringify(rows.get(id)),
+        row: JSON.stringify(pack(rows.get(id)!)),
         ...(base.has(id) ? { base: base.get(id) } : {}),
         ...(dirty.has(id) ? { dirty: 1 as const } : {}),
       };

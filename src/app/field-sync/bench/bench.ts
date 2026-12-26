@@ -357,11 +357,19 @@ export class Bench {
   async seen(days: number): Promise<Seen> {
     await this.flush();
     const all = Array.from({ length: days }, (_, day) => this._player.dayAt(day));
-    return whatIsSeen(
-      await this._get(StateSnapshotService).getStateSnapshotAsync(),
-      all[days - 1],
-      all,
-    );
+    const state = await this._get(StateSnapshotService).getStateSnapshotAsync();
+    // Work sessions of earlier days move to the archive at some point. Both are shown.
+    type Sessions = Record<string, Record<string, Record<string, object>>>;
+    const timeTracking: Sessions = { project: {}, tag: {} };
+    for (const part of [
+      state.archiveOld.timeTracking,
+      state.archiveYoung.timeTracking,
+      state.timeTracking,
+    ] as unknown as Sessions[])
+      for (const type of ['project', 'tag'])
+        for (const [id, byDay] of Object.entries(part[type] ?? {}))
+          timeTracking[type][id] = { ...timeTracking[type][id], ...byDay };
+    return whatIsSeen({ ...state, timeTracking }, all[days - 1], all);
   }
 
   compare(a: Seen, b: Seen, ignored: string[] = [], isIdeal = false): [string, string][] {

@@ -46,7 +46,10 @@ import {
 } from './sync/services/websocket-connection.service';
 import { testRoutes } from './test-routes';
 import { captureMcpRoutes, captureRoutes } from './capture';
-import { fieldSyncRoutes } from './field-sync/field-sync.routes';
+import {
+  clearFieldRowsWithAccount,
+  fieldSyncRoutes,
+} from './field-sync/field-sync.routes';
 
 // HTML escape to prevent XSS in generated HTML
 export const escapeHtml = (unsafe: string): string => {
@@ -639,6 +642,9 @@ export const createServer = (
           requireTermsConsent: isConsentRequired(fullConfig),
         });
       }
+
+      if (fullConfig.fieldSyncEnabled)
+        fastifyServer.addHook('onSend', clearFieldRowsWithAccount);
 
       // Sync Routes (operation-based sync)
       await fastifyServer.register(syncRoutes, { prefix: '/api/sync' });

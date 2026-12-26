@@ -1,4 +1,4 @@
-import { Action, ActionReducer, createAction, props } from '@ngrx/store';
+import { Action, ActionReducer } from '@ngrx/store';
 import { boardsFeature } from '../features/boards/store/boards.reducer';
 import { CONFIG_FEATURE_NAME } from '../features/config/store/global-config.reducer';
 import { ISSUE_PROVIDER_FEATURE_KEY } from '../features/issue/store/issue-provider.reducer';
@@ -15,6 +15,8 @@ import { TASK_REPEAT_CFG_FEATURE_NAME } from '../features/task-repeat-cfg/store/
 import { TASK_FEATURE_NAME } from '../features/tasks/store/task.reducer';
 import { TIME_TRACKING_FEATURE_KEY } from '../features/time-tracking/store/time-tracking.reducer';
 import { isPersistentAction } from '../op-log/core/persistent-action.interface';
+import { bulkApplyOperations } from '../op-log/apply/bulk-hydration.action';
+import { Operation, OpType } from '../op-log/core/operation.types';
 import { AppStateSnapshot } from '../op-log/core/types/backup.types';
 import { PLUGIN_METADATA_FEATURE_NAME } from '../plugins/store/plugin-metadata.reducer';
 import { PLUGIN_USER_DATA_FEATURE_NAME } from '../plugins/store/plugin-user-data.reducer';
@@ -68,14 +70,36 @@ export const todayOf = (root: StoreState): [todayStr: string, startsAfterMs: num
 
 // ----------------------------------------------------- showing what came from elsewhere
 
+type News = ReturnType<typeof bulkApplyOperations> & { news: LiveState };
+
 /**
- * Puts a state in place. No reducer and no effect knows this action: what another device
- * did has already been thought through there, and here it only has to appear.
+ * Puts a state in place. No reducer sees this: what another device did has already been
+ * thought through there, and here it only has to appear. For the rest of the app it is what
+ * arrives from elsewhere with today's sync too, so that the few places that follow it go on
+ * working: when the day starts, and the shortcuts of the desktop app.
  */
-export const showNews = createAction(
-  '[Field Sync] Show news',
-  props<{ state: LiveState }>(),
-);
+export const showNews = (was: LiveState, news: LiveState): News => {
+  const [before, after] = [was, news].map(
+    (s) => s.globalConfig as Record<string, unknown>,
+  );
+  const sections = Object.keys(after).filter((key) => after[key] !== before[key]);
+  return {
+    ...bulkApplyOperations({
+      operations: sections.map(
+        (entityId) =>
+          ({
+            id: entityId,
+            entityType: 'GLOBAL_CONFIG',
+            entityId,
+            opType: OpType.Update,
+            actionType: '',
+            payload: {},
+          }) as unknown as Operation,
+      ),
+    }),
+    news,
+  };
+};
 
 const isPlain = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -133,6 +157,30 @@ export const reuse = (old: LiveState, next: LiveState): LiveState => {
   return KEYS.every((key) => out[key] === was[key]) ? old : (out as unknown as LiveState);
 };
 
+/**
+ * What is being tracked and what is open belongs to this device and is in no row. It ends
+ * with its task, and moves on to the first subtask that a tracked task gets elsewhere.
+ */
+export const followTasks = (was: LiveState, next: LiveState): LiveState => {
+  const task = next.task as Adapter & Record<string, unknown>;
+  const before = (was.task as Adapter).entities;
+  const subTasksOf = (entity?: Entity): string[] =>
+    (entity?.['subTaskIds'] as string[] | undefined) ?? [];
+  const pointers: Record<string, string | null> = {};
+  for (const key of ['currentTaskId', 'selectedTaskId', 'lastCurrentTaskId']) {
+    const id = task[key] as string | null;
+    const entity = id ? task.entities[id] : undefined;
+    if (id && !entity) pointers[key] = null;
+    else if (id && key === 'currentTaskId') {
+      const [first] = subTasksOf(entity);
+      if (first && !subTasksOf(before[id]).length) pointers[key] = first;
+    }
+  }
+  return Object.keys(pointers).length
+    ? { ...next, task: { ...task, ...pointers } }
+    : next;
+};
+
 // --------------------------------------------------------------- noticing what changes
 
 export interface Observer {
@@ -151,8 +199,8 @@ export const fieldSyncMetaReducer = <S, A extends Action>(
   reducer: ActionReducer<S, A>,
 ): ActionReducer<S, A> => {
   return (state: S | undefined, action: A): S => {
-    if (action.type === showNews.type && state) {
-      const news = (action as unknown as ReturnType<typeof showNews>).state;
+    if (action.type === bulkApplyOperations.type && state) {
+      const { news } = action as unknown as News;
       const next = { ...state } as StoreState;
       for (const key of KEYS) next[SLICES[key]] = news[key];
       return next as S;

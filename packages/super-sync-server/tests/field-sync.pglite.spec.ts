@@ -4,7 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import Fastify, { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PGlite } from '@electric-sql/pglite';
 import * as jwt from 'jsonwebtoken';
-import { FIELD_MAX_ROWS, fieldSyncRoutes } from '../src/field-sync/field-sync.routes';
+import {
+  clearFieldRowsWithAccount,
+  FIELD_MAX_ROWS,
+  fieldSyncRoutes,
+} from '../src/field-sync/field-sync.routes';
 import type {
   FieldSyncRequest,
   FieldSyncResponse,
@@ -208,6 +212,25 @@ describe('field sync (PGlite)', () => {
     expect(late.landed).toBeNull();
     expect(late.isFromStart).toBe(true);
     expect(late.news).toEqual([['task:1', 2, blob('new key')]]);
+  });
+
+  it('forgets the rows when the account deletes all its data', async () => {
+    const start = await ask({});
+    const a = await ask({ ...after(start), rows: [['task:1', 0, blob('a')]] });
+    const server = Fastify();
+    server.addHook('preHandler', async (req) => {
+      Object.assign(req, { user: { userId } });
+    });
+    server.addHook('onSend', clearFieldRowsWithAccount);
+    server.delete('/api/sync/data', async () => ({ success: true }));
+    server.delete('/api/sync/other', async () => ({ success: true }));
+    await server.inject({ method: 'DELETE', url: '/api/sync/other' });
+    expect((await ask({})).news.length).toBe(1);
+    await server.inject({ method: 'DELETE', url: '/api/sync/data' });
+    const next = await ask(after(a));
+    expect(next.news).toEqual([]);
+    expect(next.isFromStart).toBe(true);
+    expect(next.life).not.toBe(a.life);
   });
 
   it('sends long answers in pages that lose nothing', async () => {

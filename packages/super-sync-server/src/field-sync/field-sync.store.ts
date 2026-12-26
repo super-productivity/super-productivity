@@ -60,6 +60,14 @@ interface Account {
   quota: bigint;
 }
 
+/** The next device to ask starts a new life of the account. */
+export const clearFieldAccount = (userId: number): Promise<void> =>
+  prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`DELETE FROM field_accounts WHERE user_id = ${userId}`;
+    await tx.$executeRaw`DELETE FROM field_rows WHERE user_id = ${userId}`;
+    await tx.$executeRaw`DELETE FROM field_marks WHERE user_id = ${userId}`;
+  });
+
 export const exchangeFieldRows = (
   userId: number,
   request: FieldSyncRequest,
