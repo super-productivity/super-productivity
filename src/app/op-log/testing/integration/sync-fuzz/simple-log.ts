@@ -138,7 +138,13 @@ const TOGETHER = [
   ['isDone', 'doneOn'],
 ];
 /** What an archived task keeps. The archive drops the schedule. */
-const ARCHIVED_FIELDS = new Set(['title', 'notes', 'timeEstimate', 'tagIds']);
+const ARCHIVED_FIELDS = new Set([
+  'title',
+  'notes',
+  'timeEstimate',
+  'tagIds',
+  'projectId',
+]);
 const isImport = (op: Operation): boolean =>
   op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
 
@@ -160,6 +166,15 @@ export const changedFields = (before: Entity, after: Entity): string[] =>
           !(key === 'timeEstimate' && (after['subTaskIds'] as unknown[])?.length) &&
           !same(before[key], after[key]),
       );
+
+/** Theirs, with what was added and without what was taken out. */
+const mergedList = (before: unknown, after: unknown, theirs: unknown): string[] => {
+  const [b, a, t] = [before, after, theirs].map((x) => (x ?? []) as string[]);
+  return [
+    ...t.filter((x) => a.includes(x) || !b.includes(x)),
+    ...a.filter((x) => !b.includes(x) && !t.includes(x)),
+  ];
+};
 
 /** What others did since the base. */
 interface Theirs {
@@ -706,7 +721,7 @@ export class SimpleLog {
       ))
         await run(back);
       const now = await this._host.state();
-      const again = await this._again(device, op, now, theirs);
+      const again = await this._again(device, op, did[i] ?? [], now, theirs);
       if (!again) continue;
       if (Array.isArray(again) || again.actionType !== op.actionType) {
         // It went to the archive.
@@ -723,7 +738,12 @@ export class SimpleLog {
       ))
         await run(kept);
       const result = await this._host.state();
-      for (const { type, id, before, after } of did[i] ?? []) {
+      const own = did[i] ?? [];
+      // Entries it did not change then, but does now: planned for a day it was already on.
+      const others = changesBetween(now, result)
+        .filter((c) => !own.some((o) => o.type === c.type && o.id === c.id))
+        .map((c) => ({ ...c, after: c.after && c.before }));
+      for (const { type, id, before, after } of [...own, ...others]) {
         const was = entitiesOf(now, FEATURE[type]!)[id];
         const is = entitiesOf(result, FEATURE[type]!)[id];
         if (!before || !after || !was || !is) continue;
@@ -873,13 +893,7 @@ export class SimpleLog {
         continue;
       }
       if (field === 'tagIds' && this._is('sets')) {
-        const [b, a, t] = [before, after, theirs].map(
-          (e) => (e[field] ?? []) as string[],
-        );
-        const list = [
-          ...t.filter((x) => a.includes(x) || !b.includes(x)),
-          ...a.filter((x) => !b.includes(x) && !t.includes(x)),
-        ];
+        const list = mergedList(before[field], after[field], theirs[field]);
         if (!same(list, result[field])) set(at, field, list);
         continue;
       }
@@ -894,7 +908,7 @@ export class SimpleLog {
     const own = new Set(changedFields(before, after).flatMap((f) => this._groupOf(f)));
     for (const field of this._is('newer') ? changedFields(theirs, result) : []) {
       const theirsAt = changedAt.get(`${key}.${field}`);
-      if (own.has(field) || !theirsAt) continue;
+      if (own.has(field) || !theirsAt || (!own.size && theirsAt <= at)) continue;
       set(theirsAt, field, theirs[field]);
     }
     return patches;
@@ -904,6 +918,7 @@ export class SimpleLog {
   private async _again(
     device: SimpleDevice,
     op: Operation,
+    did: Change[],
     now: Root,
     { changedAt, gone }: Theirs,
   ): Promise<Operation | Operation[] | undefined> {
@@ -1010,50 +1025,68 @@ export class SimpleLog {
       }
     }
 
-    if (op.entityType === 'TASK' && op.entityId && this._is('archived')) {
-      const id = op.entityId;
-      const old = tasks[id] ? undefined : archived(id);
-      if (old) return this._inArchive(op, old, changedAt);
+    if (this._is('archived')) {
+      // Its place in a list no longer matters, and the list would get a task that is gone.
+      const { taskId } = payloadOf<{ taskId?: string } | undefined>(op) ?? {};
+      if (op.opType === OpType.Move && op.entityType !== 'TASK' && taskId)
+        return tasks[taskId] ? op : undefined;
+      if (op.entityType === 'TASK' && op.entityId && !tasks[op.entityId]) {
+        const old = archived(op.entityId);
+        if (old && op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT)
+          return this._timeInArchive(op, old);
+        if (old)
+          return did.flatMap(({ type, id, before, after }) => {
+            const t = type === 'TASK' && !tasks[id] ? archived(id) : undefined;
+            return t && before && after
+              ? this._inArchive(op, t, before, after, changedAt)
+              : [];
+          });
+      }
     }
     return op;
   }
 
+  private _timeInArchive(op: Operation, old: Task): Operation {
+    const { date, duration } = payloadOf<{ date: string; duration: number }>(op);
+    return this._updateInArchive(op, old.id, {
+      timeSpentOnDay: {
+        ...old.timeSpentOnDay,
+        [date]: (old.timeSpentOnDay[date] ?? 0) + duration,
+      },
+      timeSpent: old.timeSpent + duration,
+    });
+  }
+
+  /** What the change did to the task, as far as an archived task still has it. */
   private _inArchive(
     op: Operation,
     old: Task,
+    before: Entity,
+    after: Entity,
     changedAt: Map<string, number>,
-  ): Operation | undefined {
-    let changes: Partial<Task> = {};
-    if (op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT) {
-      const { date, duration } = payloadOf<{ date: string; duration: number }>(op);
-      changes = {
-        timeSpentOnDay: {
-          ...old.timeSpentOnDay,
-          [date]: (old.timeSpentOnDay[date] ?? 0) + duration,
-        },
-        timeSpent: old.timeSpent + duration,
-      };
-    } else {
-      const payload = payloadOf<Entity & { task?: { changes?: Entity } }>(op);
-      const sent = op.actionType.endsWith('] LWW Update')
-        ? payload
-        : payload.task?.changes;
-      for (const [field, value] of Object.entries(sent ?? {}))
-        if (
-          ARCHIVED_FIELDS.has(field) &&
-          (changedAt.get(`TASK:${old.id}.${field}`) ?? 0) <= op.timestamp
-        )
-          changes = { ...changes, [field]: value } as Partial<Task>;
+  ): Operation[] {
+    const changes: Entity = {};
+    for (const field of changedFields(before, after)) {
+      if (!ARCHIVED_FIELDS.has(field)) continue;
+      if (field === 'tagIds' && this._is('sets'))
+        changes[field] = mergedList(before[field], after[field], old.tagIds);
+      else if ((changedAt.get(`TASK:${old.id}.${field}`) ?? 0) <= op.timestamp)
+        changes[field] = after[field];
     }
-    if (!Object.keys(changes).length) return undefined;
+    return Object.keys(changes).length
+      ? [this._updateInArchive(op, old.id, changes)]
+      : [];
+  }
+
+  private _updateInArchive(op: Operation, id: string, changes: object): Operation {
     return {
       ...op,
+      id: id === op.entityId ? op.id : uuidv7(),
+      entityId: id,
+      entityIds: undefined,
       actionType: TaskSharedActions.updateTask.type as ActionType,
       opType: OpType.Update,
-      payload: {
-        actionPayload: { task: { id: old.id, changes } },
-        entityChanges: [],
-      },
+      payload: { actionPayload: { task: { id, changes } }, entityChanges: [] },
     } as Operation;
   }
 
