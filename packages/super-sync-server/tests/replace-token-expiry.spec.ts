@@ -21,7 +21,7 @@ vi.mock('../src/auth', async (importOriginal) => {
 });
 
 // Spy on jwt.sign to capture its arguments
-// Must include JsonWebTokenError/TokenExpiredError since auth.ts destructures them from the jwt namespace
+// Must include JsonWebTokenError since auth.ts destructures it from the jwt namespace
 vi.mock('jsonwebtoken', () => {
   class JsonWebTokenError extends Error {
     constructor(message: string) {
@@ -29,25 +29,15 @@ vi.mock('jsonwebtoken', () => {
       this.name = 'JsonWebTokenError';
     }
   }
-  class TokenExpiredError extends JsonWebTokenError {
-    expiredAt: Date;
-    constructor(message: string, expiredAt: Date) {
-      super(message);
-      this.name = 'TokenExpiredError';
-      this.expiredAt = expiredAt;
-    }
-  }
   return {
     default: {
       sign: (...args: unknown[]) => jwtSignSpy(...args),
       verify: vi.fn(),
       JsonWebTokenError,
-      TokenExpiredError,
     },
     sign: (...args: unknown[]) => jwtSignSpy(...args),
     verify: vi.fn(),
     JsonWebTokenError,
-    TokenExpiredError,
   };
 });
 
@@ -61,7 +51,7 @@ vi.mock('../src/logger', () => ({
   },
 }));
 
-import { replaceToken, JWT_EXPIRY } from '../src/auth';
+import { replaceToken } from '../src/auth';
 import { prisma } from '../src/db';
 
 describe('replaceToken', () => {
@@ -84,13 +74,13 @@ describe('replaceToken', () => {
     );
   });
 
-  it('should use JWT_EXPIRY (365d)', async () => {
+  it('should sign a token without an end date (#12728)', async () => {
     await replaceToken(1, 'user@example.com');
 
     expect(jwtSignSpy).toHaveBeenCalledTimes(1);
-    const [, , options] = jwtSignSpy.mock.calls[0];
-    expect(options.expiresIn).toBe(JWT_EXPIRY);
-    expect(options.expiresIn).toBe('365d');
+    const [payload, , options] = jwtSignSpy.mock.calls[0];
+    expect(payload).not.toHaveProperty('exp');
+    expect(options?.expiresIn).toBeUndefined();
   });
 
   it('should include incremented tokenVersion in JWT payload', async () => {

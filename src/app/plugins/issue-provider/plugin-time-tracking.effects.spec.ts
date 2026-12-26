@@ -173,6 +173,20 @@ describe('PluginTimeTrackingEffects', () => {
     expect(data.issueIcon).toBeUndefined();
   });
 
+  it('loads the activities for the issue the dialog logs time for', async () => {
+    setProviders({
+      ip1: { id: 'ip1', issueProviderKey: 'REDMINE', pluginId: 'p', pluginConfig },
+    });
+    const data = await markDone();
+
+    expect(await firstValueFrom(data.activities$!)).toEqual([{ id: 9, name: 'Dev' }]);
+    expect(timeTracking.getActivities).toHaveBeenCalledWith(
+      pluginConfig,
+      jasmine.anything(),
+      { issueId: '42' },
+    );
+  });
+
   it('falls back to no activities when loading them fails', async () => {
     timeTracking.getActivities.and.rejectWith(new Error('boom'));
     setProviders({

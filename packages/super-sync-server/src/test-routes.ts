@@ -14,15 +14,18 @@ import * as bcrypt from 'bcryptjs';
 import * as jwt from 'jsonwebtoken';
 import { prisma } from './db';
 import { Logger } from './logger';
-import { getJwtSecret, JWT_EXPIRY } from './auth';
+import { getJwtSecret } from './auth';
 import { authCache } from './auth-cache';
 import { computeOpStorageBytes } from './sync/sync.const';
 
 const BCRYPT_ROUNDS = 12;
+const DAY_IN_SECONDS = 24 * 60 * 60;
 
 interface CreateUserBody {
   email: string;
   password: string;
+  /** Return a token signed this many days ago, as servers signed them then. */
+  tokenIssuedDaysAgo?: number;
 }
 
 interface SeedLegacyPlaintextOperationBody {
@@ -44,6 +47,7 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
           properties: {
             email: { type: 'string', format: 'email' },
             password: { type: 'string', minLength: 8 },
+            tokenIssuedDaysAgo: { type: 'integer', minimum: 1 },
           },
         },
       },
@@ -53,7 +57,7 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
       },
     },
     async (request, reply) => {
-      const { email, password } = request.body;
+      const { email, password, tokenIssuedDaysAgo } = request.body;
 
       const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
@@ -100,9 +104,16 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
         }
 
         // Generate JWT token (include tokenVersion for consistency with auth.ts)
-        const token = jwt.sign({ userId, email, tokenVersion }, getJwtSecret(), {
-          expiresIn: JWT_EXPIRY,
-        });
+        // Released servers put a 365-day `exp` on every token (#12728).
+        const iat =
+          Math.floor(Date.now() / 1000) - (tokenIssuedDaysAgo ?? 0) * DAY_IN_SECONDS;
+        const releasedServerDates = tokenIssuedDaysAgo
+          ? { iat, exp: iat + 365 * DAY_IN_SECONDS }
+          : {};
+        const token = jwt.sign(
+          { userId, email, tokenVersion, ...releasedServerDates },
+          getJwtSecret(),
+        );
 
         return reply.status(201).send({
           token,
@@ -462,6 +473,40 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
       });
       Logger.info(`[TEST] Expired ${count} capture leases for user ${userId}`);
       return reply.send({ expired: count });
+    },
+  );
+
+  /**
+   * Sets a user's storage quota, so a test can fill an account without
+   * uploading the 100 MB default.
+   */
+  fastify.post<{ Params: { userId: string }; Body: { storageQuotaBytes: number } }>(
+    '/user/:userId/storage-quota',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['storageQuotaBytes'],
+          properties: { storageQuotaBytes: { type: 'integer', minimum: 0 } },
+        },
+      },
+      config: { rateLimit: false },
+    },
+    async (request, reply) => {
+      const userId = parseInt(request.params.userId, 10);
+      if (isNaN(userId)) {
+        return reply.status(400).send({ error: 'Invalid userId' });
+      }
+      const { storageQuotaBytes } = request.body;
+      const { count } = await prisma.user.updateMany({
+        where: { id: userId },
+        data: { storageQuotaBytes: BigInt(storageQuotaBytes) },
+      });
+      if (count === 0) {
+        return reply.status(404).send({ error: 'User not found' });
+      }
+      Logger.info(`[TEST] Set storage quota of user ${userId} to ${storageQuotaBytes}`);
+      return reply.send({ storageQuotaBytes });
     },
   );
 

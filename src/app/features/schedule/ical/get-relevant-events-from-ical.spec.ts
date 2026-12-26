@@ -2,6 +2,7 @@
 // so the dynamic import() inside loadIcalModule() can resolve it.
 import 'ical.js';
 import { getRelevantEventsForCalendarIntegrationFromIcal } from './get-relevant-events-from-ical';
+import { getCalendarEventIdCandidates } from '../../calendar-integration/get-calendar-event-id-candidates';
 
 describe('getRelevantEventsForCalendarIntegrationFromIcal', () => {
   const calProviderId = 'test-provider';
@@ -790,9 +791,71 @@ END:VCALENDAR`;
       expect(ids).toContain(expectedLateId);
       expect(ids).toContain(expectedEarlyId);
 
-      const modifiedEvents = events.filter((e) => e.title !== 'Standup');
-      modifiedEvents.forEach((ev) => {
-        expect(ev.legacyIds).toEqual(['unique@test']);
+      expect(events.find((e) => e.title === 'Standup (Late)')!.legacyIds).toEqual([
+        'unique@test',
+        'unique@test_2025-01-16T08:00:00Z',
+      ]);
+      expect(events.find((e) => e.title === 'Standup (Early)')!.legacyIds).toEqual([
+        'unique@test',
+        'unique@test_2025-01-17T08:00:00Z',
+      ]);
+    });
+
+    // #12384: Google turns an occurrence into an override when it is edited. A
+    // task auto-imported from the unedited occurrence must still match it.
+    [
+      'RECURRENCE-ID;TZID=America/Phoenix:20250116T100000',
+      'RECURRENCE-ID:20250116T170000Z',
+    ].forEach((recurrenceId) => {
+      it(`should let an edited occurrence match the id it had before the edit (${recurrenceId})`, async () => {
+        const series = `BEGIN:VTIMEZONE
+TZID:America/Phoenix
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:-0700
+TZOFFSETTO:-0700
+TZNAME:MST
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:edited@test
+DTSTART;TZID=America/Phoenix:20250115T100000
+DURATION:PT1H
+RRULE:FREQ=DAILY;COUNT=3
+SUMMARY:Sync
+END:VEVENT
+`;
+        const override = `BEGIN:VEVENT
+UID:edited@test
+${recurrenceId}
+DTSTART;TZID=America/Phoenix:20250116T100000
+DURATION:PT1H
+SUMMARY:Sync (edited)
+END:VEVENT
+`;
+        const feed = (body: string): string =>
+          `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Test//Test//EN\n${body}END:VCALENDAR`;
+        // one day, like the auto-import window
+        const dayStart = new Date('2025-01-16T00:00:00Z').getTime();
+        const dayEnd = new Date('2025-01-17T00:00:00Z').getTime();
+
+        const [before] = await getRelevantEventsForCalendarIntegrationFromIcal(
+          feed(series),
+          calProviderId,
+          dayStart,
+          dayEnd,
+        );
+        const [edited] = await getRelevantEventsForCalendarIntegrationFromIcal(
+          feed(series + override),
+          calProviderId,
+          dayStart,
+          dayEnd,
+        );
+
+        expect(edited.title).toBe('Sync (edited)');
+        expect(edited.start).toBe(before.start);
+        expect(edited.id).not.toBe(before.id);
+        expect(getCalendarEventIdCandidates(edited)).toContain(before.id);
       });
     });
   });

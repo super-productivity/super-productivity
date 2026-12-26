@@ -4,30 +4,25 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
+import { TRANSLATE_HTTP_LOADER_CONFIG } from '@ngx-translate/http-loader';
 import {
-  TRANSLATE_HTTP_LOADER_CONFIG,
-  TranslateHttpLoaderConfig,
-} from '@ngx-translate/http-loader';
-import { TranslateHttpLoaderWithFallback } from './translate-http-loader-with-fallback.class';
+  TRANSLATE_HTTP_LOADER_CFG,
+  TranslateHttpLoaderWithFallback,
+} from './translate-http-loader-with-fallback.class';
 import EN_TRANSLATIONS from '../../../assets/i18n/en.json';
 
 describe('TranslateHttpLoaderWithFallback', () => {
   let loader: TranslateHttpLoaderWithFallback;
   let httpMock: HttpTestingController;
 
-  const CONFIG: TranslateHttpLoaderConfig = {
-    prefix: './assets/i18n/',
-    suffix: '.json',
-    enforceLoading: false,
-    useHttpBackend: false,
-  };
-
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
-        { provide: TRANSLATE_HTTP_LOADER_CONFIG, useValue: CONFIG },
+        // The production config, so a config the stock loader ignores (e.g.
+        // v17's `prefix`/`suffix`) or one without `failOnError` fails here.
+        { provide: TRANSLATE_HTTP_LOADER_CONFIG, useValue: TRANSLATE_HTTP_LOADER_CFG },
         TranslateHttpLoaderWithFallback,
       ],
     });

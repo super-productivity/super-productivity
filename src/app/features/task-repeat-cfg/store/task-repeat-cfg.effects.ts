@@ -28,10 +28,13 @@ import { Update } from '@ngrx/entity';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
+import { unique } from '../../../util/unique';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskArchiveService } from '../../archive/task-archive.service';
 import { AddTasksForTomorrowService } from '../../add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
 import { DateService } from '../../../core/date/date.service';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
+import { getNewestRepeatInstance } from '../get-newest-repeat-instance.util';
 import {
   addSubTask,
   moveSubTask,
@@ -42,7 +45,10 @@ import {
 } from '../../tasks/store/task.actions';
 import { EMPTY, forkJoin, from, Observable, of as rxOf } from 'rxjs';
 import { getEffectiveLastTaskCreationDay } from './get-effective-last-task-creation-day.util';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
+import {
+  getRemindAtForPickedTime,
+  remindOptionToMilliseconds,
+} from '../../tasks/util/remind-option-to-milliseconds';
 import { devError } from '../../../util/dev-error';
 import {
   getFirstRepeatOccurrence,
@@ -129,7 +135,7 @@ export class TaskRepeatCfgEffects {
             return TaskSharedActions.scheduleTaskWithTime({
               task,
               dueWithTime: dateTime,
-              remindAt: remindOptionToMilliseconds(
+              remindAt: getRemindAtForPickedTime(
                 dateTime,
                 remindAt as TaskReminderOptionId,
               ),
@@ -330,7 +336,7 @@ export class TaskRepeatCfgEffects {
         return this._taskRepeatCfgService.getTaskRepeatCfgById$(cfgId).pipe(
           first(),
           switchMap((fullCfg) => {
-            if (fullCfg.isPaused) {
+            if (isRepeatCfgPaused(fullCfg, this._dateService.todayStr())) {
               return EMPTY;
             }
             return this._taskService.getTasksByRepeatCfgId$(cfgId).pipe(
@@ -570,10 +576,11 @@ export class TaskRepeatCfgEffects {
                         if (!liveInstances || liveInstances.length === 0) {
                           return EMPTY;
                         }
-                        const newest = liveInstances.reduce((a, b) =>
-                          a.created > b.created ? a : b,
+                        const newest = getNewestRepeatInstance(
+                          liveInstances,
+                          this._dateService.todayStr(),
                         );
-                        if (newest.id !== parent.id) {
+                        if (newest?.id !== parent.id) {
                           return EMPTY;
                         }
                         // Build templates from newest.subTaskIds order
@@ -650,12 +657,10 @@ export class TaskRepeatCfgEffects {
             return this._taskService.getTasksByRepeatCfgId$(repeatCfgId).pipe(
               first(),
               switchMap((liveInstances) => {
-                let newestLive: Task | null = null;
-                if (liveInstances && liveInstances.length) {
-                  newestLive = liveInstances.reduce((a, b) =>
-                    a.created > b.created ? a : b,
-                  );
-                }
+                const newestLive = getNewestRepeatInstance(
+                  liveInstances ?? [],
+                  this._dateService.todayStr(),
+                );
 
                 if (newestLive) {
                   return this._taskService.getByIdsLive$(newestLive.subTaskIds).pipe(
@@ -671,10 +676,13 @@ export class TaskRepeatCfgEffects {
                   ),
                 ).pipe(
                   switchMap((arch) => {
-                    if (!arch || arch.length === 0) {
+                    const newest = getNewestRepeatInstance(
+                      arch ?? [],
+                      this._dateService.todayStr(),
+                    );
+                    if (!newest) {
                       return rxOf({ cfg, subs: [] as Task[] });
                     }
-                    const newest = arch.reduce((a, b) => (a.created > b.created ? a : b));
                     return from(this._taskArchiveService.load()).pipe(
                       map((archiveState) => {
                         const subs = newest.subTaskIds
@@ -804,7 +812,10 @@ export class TaskRepeatCfgEffects {
               data: {
                 okTxt: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.OK,
                 cancelTxt: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.CANCEL,
-                message: T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG,
+                message:
+                  'notes' in changes
+                    ? T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG_NOTES
+                    : T.F.TASK_REPEAT.D_CONFIRM_UPDATE_INSTANCES.MSG,
                 translateParams: { tasksNr: todayTasks.length + archiveTasks.length },
               },
             })
@@ -820,6 +831,12 @@ export class TaskRepeatCfgEffects {
                   todayTasks.forEach((task) =>
                     this._updateRegularTaskInstance(task, changes, completeCfg),
                   );
+                  if ('notes' in changes) {
+                    this._taskRepeatCfgService.updateNotesOfOpenCopies(
+                      id as string,
+                      changes.notes,
+                    );
+                  }
 
                   const archiveUpdates: Update<TaskCopy>[] = archiveTasks.map((task) => {
                     const changesForArchiveTask: Partial<TaskCopy> = {};
@@ -848,9 +865,6 @@ export class TaskRepeatCfgEffects {
                     if (changes.title) {
                       changesForArchiveTask.title = changes.title;
                     }
-                    if (changes.notes) {
-                      changesForArchiveTask.notes = changes.notes;
-                    }
                     if (
                       typeof changes.defaultEstimate === 'number' &&
                       task.subTaskIds.length === 0
@@ -859,7 +873,10 @@ export class TaskRepeatCfgEffects {
                     }
                     return { id: task.id, changes: changesForArchiveTask };
                   });
-                  this._taskArchiveOrchestrator.updateArchiveTasks(archiveUpdates);
+                  // no op for a change that archived tasks don't take, such as notes
+                  if (archiveUpdates.some((u) => Object.keys(u.changes).length > 0)) {
+                    this._taskArchiveOrchestrator.updateArchiveTasks(archiveUpdates);
+                  }
                 }
               }),
             );
@@ -910,19 +927,15 @@ export class TaskRepeatCfgEffects {
       }
     }
     if (changes.tagIds) {
-      this._taskService.updateTags(task, changes.tagIds);
+      // not updateTags: that is for user edits and would offer them to the series
+      this._taskService.update(task.id, { tagIds: unique(changes.tagIds) });
     }
-    if (changes.title || changes.notes || 'priority' in changes) {
+    if (changes.title || 'priority' in changes) {
       this._taskService.update(task.id, {
         ...('priority' in changes ? { priority: changes.priority ?? null } : {}),
         ...(changes.title
           ? {
               title: changes.title,
-            }
-          : {}),
-        ...(changes.notes
-          ? {
-              notes: changes.notes,
             }
           : {}),
       });

@@ -2,12 +2,12 @@
 
 > **Status: Step 0 shipped in v20.0.0** (#11330, § 5); step 1 does not work
 > on a frozen app as designed (emulator, § 17), so only its ack-after-persist
-> part is built, for the widget queue; step 2 and § 14 stay parked (§ 16)
+> part shipped, for the widget queue (#12069); step 2 and § 14 stay parked (§ 16).
 >
 > **Owner / tracking:** Unassigned; #11365.
 > Each implementation step is a sync PR (AGENTS.md sync rules 15–16).
 >
-> **Last verified against the code:** 2026-11-27 (`43ce2fa442`)
+> **Last verified against the code:** 2026-12-15 (`63f778da81`)
 >
 > **Removal condition:** delete once the steps in § 5 are shipped or declined
 > in an issue; move anything that still matters into

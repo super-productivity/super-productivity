@@ -12,8 +12,10 @@ import { TaskService } from './task.service';
 import { addSubTask } from './store/task.actions';
 import { parseTimeSpentChanges } from './short-syntax';
 import { GlobalConfigService } from '../config/global-config.service';
+import { DateService } from '../../core/date/date.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
 import { Task } from './task.model';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 
 // Anchored at line start: ATX header (#…) or list-item marker (-/* with
 // optional checkbox). One-shot regex that bails before invoking the full
@@ -28,6 +30,7 @@ export class MarkdownPasteService {
   private _taskService = inject(TaskService);
   private _store = inject(Store);
   private _globalConfigService = inject(GlobalConfigService);
+  private _dateService = inject(DateService);
 
   async handleMarkdownPaste(
     pastedText: string,
@@ -177,7 +180,12 @@ export class MarkdownPasteService {
             ...timeProps,
           },
         });
-        this._store.dispatch(addSubTask({ task: subTask, parentId: selectedTaskId }));
+        this._store.dispatch(
+          createAddSubTaskAction(this._store, {
+            task: subTask,
+            parentId: selectedTaskId,
+          }),
+        );
       }
     } else {
       // Create as parent tasks (simple list without nesting).
@@ -219,9 +227,10 @@ export class MarkdownPasteService {
     if (!shortSyntaxConfig.isEnableDue) {
       return { title: originalTitle, timeProps: {} };
     }
-    const { title: cleanedTitle, ...timeProps } = parseTimeSpentChanges({
-      title: originalTitle,
-    });
+    const { title: cleanedTitle, ...timeProps } = parseTimeSpentChanges(
+      { title: originalTitle },
+      this._dateService.todayStr(),
+    );
     return { title: cleanedTitle ?? originalTitle, timeProps };
   }
 }

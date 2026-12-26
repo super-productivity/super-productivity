@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { HelpSectionComponent } from './help-section.component';
 
 describe('HelpSectionComponent', () => {
@@ -10,8 +10,8 @@ describe('HelpSectionComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [HelpSectionComponent, TranslateModule.forRoot()],
-      providers: [provideNoopAnimations()],
+      imports: [HelpSectionComponent],
+      providers: [provideTranslateService(), provideNoopAnimations()],
     });
     fixture = TestBed.createComponent(HelpSectionComponent);
   });

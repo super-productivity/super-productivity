@@ -13,6 +13,7 @@ import { GlobalConfigState } from '../../features/config/global-config.model';
 import { CustomDateAdapter } from './custom-date-adapter';
 import { TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../language/language.service';
+import { formatMonthDay } from '../../util/format-month-day.util';
 
 describe('DateTimeFormatService', () => {
   let service: DateTimeFormatService;
@@ -37,7 +38,7 @@ describe('DateTimeFormatService', () => {
         { provide: DateAdapter, useClass: CustomDateAdapter },
         {
           provide: TranslateService,
-          useValue: { currentLang: 'en', defaultLang: 'en' },
+          useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         },
         provideMockStore({
           initialState: {
@@ -59,7 +60,7 @@ describe('DateTimeFormatService', () => {
         { provide: DateAdapter, useClass: CustomDateAdapter },
         {
           provide: TranslateService,
-          useValue: { currentLang: 'en', defaultLang: 'en' },
+          useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         },
         provideMockStore({
           initialState: {
@@ -264,7 +265,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -307,6 +308,12 @@ describe('DateTimeFormatService', () => {
       expect(service.is24HourFormat()).toBe(true);
     });
 
+    it('shows compact month/day dates month first (#11348)', () => {
+      const christmas = new Date(2026, 11, 25);
+      expect(formatMonthDay(christmas, service.monthDayLocale())).toBe('12/25');
+      expect(formatMonthDay(new Date(2026, 0, 5), service.monthDayLocale())).toBe('1/5');
+    });
+
     it('exposes the UI language as textLocale, tracking language changes', () => {
       // Spelled-out weekday/month names must not render in Swedish under the
       // sv sentinel (#8987 follow-up); textLocale resolves to the UI language.
@@ -332,8 +339,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: 'fr',
-              defaultLang: 'en',
+              getCurrentLang: () => 'fr',
+              getFallbackLang: () => 'en',
             },
           },
           provideMockStore({
@@ -397,7 +404,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang, defaultLang: 'en' },
+            useValue: { getCurrentLang: () => currentLang, getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -478,8 +485,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: opts.uiLang,
-              defaultLang: 'en',
+              getCurrentLang: () => opts.uiLang,
+              getFallbackLang: () => 'en',
               getBrowserCultureLang: () => opts.browserCulture,
             },
           },
@@ -513,8 +520,15 @@ describe('DateTimeFormatService', () => {
       expect(dateAdapter.format(testDate, TIME_FORMAT)).toBe('14:00');
     });
 
+    it('keeps day-first compact dates for a Swedish UI that did not pick ISO (#11348)', () => {
+      const s = setup({ dateTimeLocale: null, uiLang: 'sv', browserCulture: 'en-US' });
+
+      expect(s.currentLocale()).toBe(DateTimeLocales.sv);
+      expect(formatMonthDay(new Date(2026, 11, 25), s.monthDayLocale())).toBe('25/12');
+    });
+
     // English is also the UI LanguageService falls back to for untranslated
-    // (da) and auto-switched (ru, ja) browser languages
+    // browser languages (da), and users of the others (ru, ja) may choose it
     [
       { browserCulture: 'da-DK', locale: 'da-dk' },
       { browserCulture: 'ru-RU', locale: 'ru-ru' },
@@ -608,7 +622,7 @@ describe('DateTimeFormatService', () => {
           { provide: SYSTEM_USES_24H_CLOCK, useValue: isSystem24h },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -661,8 +675,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: 'en',
-              defaultLang: 'en',
+              getCurrentLang: () => 'en',
+              getFallbackLang: () => 'en',
               use: () => {},
               getBrowserCultureLang: () => undefined,
               getBrowserLang: () => undefined,
@@ -707,7 +721,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {

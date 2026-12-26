@@ -7,11 +7,14 @@
 // `mat-icon.icon` under `:host` outranks Material's global menu/option icon
 // rules, including their RTL variants (`[dir=rtl] .mat-mdc-menu-item .mat-icon`).
 :host mat-icon.icon {
-  width: 18px;
-  height: 18px;
+  // hook for hosts whose icon slot is larger (task detail rows use 20px)
+  --_size: var(--task-priority-icon-size, 18px);
+
+  width: var(--_size);
+  height: var(--_size);
   margin: 0;
-  font-size: 18px;
-  line-height: 18px;
+  font-size: var(--_size);
+  line-height: var(--_size);
   color: inherit;
 }
 

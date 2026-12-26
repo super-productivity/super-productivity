@@ -9,7 +9,10 @@ import {
   createErrorResponse,
   createSuccessResponse,
 } from '../../core/electron/local-rest-api-response';
+import { DateService } from '../../core/date/date.service';
 import { TaskRepeatCfgService } from './task-repeat-cfg.service';
+import { TaskRepeatCfg } from './task-repeat-cfg.model';
+import { withPauseAsOf } from './is-repeat-cfg-paused.util';
 import {
   TaskRepeatCfgWriteResult,
   TaskRepeatCfgWriteService,
@@ -28,6 +31,7 @@ const getQueryParam = (
 export class LocalRestApiTaskRepeatCfgRoutesService implements LocalRestApiFeatureRoutes {
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private readonly _writeService = inject(TaskRepeatCfgWriteService);
+  private readonly _dateService = inject(DateService);
 
   async handle(
     request: LocalRestApiRequestPayload,
@@ -76,7 +80,11 @@ export class LocalRestApiTaskRepeatCfgRoutesService implements LocalRestApiFeatu
       cfgs = cfgs.filter((cfg) => cfg.projectId === projectId);
     }
 
-    return createSuccessResponse(requestId, 200, cfgs);
+    return createSuccessResponse(
+      requestId,
+      200,
+      cfgs.map((cfg) => this._asOfToday(cfg)),
+    );
   }
 
   private async _handleGet(
@@ -87,7 +95,7 @@ export class LocalRestApiTaskRepeatCfgRoutesService implements LocalRestApiFeatu
     if (!cfg) {
       return this._cfgNotFound(requestId);
     }
-    return createSuccessResponse(requestId, 200, cfg);
+    return createSuccessResponse(requestId, 200, this._asOfToday(cfg));
   }
 
   private async _handleCreate(
@@ -126,12 +134,21 @@ export class LocalRestApiTaskRepeatCfgRoutesService implements LocalRestApiFeatu
     result: TaskRepeatCfgWriteResult,
   ): LocalRestApiResponsePayload {
     if (result.ok) {
-      return createSuccessResponse(requestId, successStatus, result.value);
+      return createSuccessResponse(
+        requestId,
+        successStatus,
+        result.value && this._asOfToday(result.value),
+      );
     }
     const { code, message, details } = result.error;
     const status =
       code === 'TASK_NOT_FOUND' || code === 'REPEAT_CFG_NOT_FOUND' ? 404 : 400;
     return createErrorResponse(requestId, status, code, message, details);
+  }
+
+  /** `isPaused` as of today: a series paused until a day resumes without a write. */
+  private _asOfToday(cfg: TaskRepeatCfg): TaskRepeatCfg {
+    return withPauseAsOf(cfg, this._dateService.todayStr());
   }
 
   private _cfgNotFound(requestId: string): LocalRestApiResponsePayload {

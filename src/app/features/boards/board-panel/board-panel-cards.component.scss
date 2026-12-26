@@ -1,4 +1,5 @@
 @use '../../../../styles/_globals.scss' as *;
+@use '../../tasks/task/task.component.mixins' as *;
 
 // The column's parts are the panel's flex items.
 :host {
@@ -144,13 +145,18 @@ header {
   }
 
   .time-badge {
-    color: var(--c-warn);
+    @include lateDate();
   }
+}
+
+// same badge placement as task rows (see _task-controls.scss)
+.schedule-btn mat-icon:has(+ .time-badge) {
+  mask-image: linear-gradient(#000 15px, transparent 15px);
 }
 
 .time-badge {
   @include center;
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 12px;
   z-index: 10;
   line-height: 1;

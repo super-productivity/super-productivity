@@ -1,9 +1,7 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  ElementRef,
   inject,
   signal,
 } from '@angular/core';
@@ -71,13 +69,12 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
     LocaleDatePipe,
   ],
 })
-export class DialogTimeEstimateComponent implements AfterViewInit {
+export class DialogTimeEstimateComponent {
   private _matDialogRef = inject<MatDialogRef<DialogTimeEstimateComponent>>(MatDialogRef);
   private _matDialog = inject(MatDialog);
   private _taskService = inject(TaskService);
   private _cd = inject(ChangeDetectorRef);
   readonly isShowHelp = signal(false);
-  private _el = inject(ElementRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _dateService = inject(DateService);
   private _taskEntities = inject(Store).selectSignal(selectTaskEntities);
@@ -117,12 +114,6 @@ export class DialogTimeEstimateComponent implements AfterViewInit {
         takeUntilDestroyed(),
       )
       .subscribe(() => this._matDialogRef.close());
-  }
-
-  ngAfterViewInit(): void {
-    if (this.data.isFocusEstimateOnMousePrimaryDevice) {
-      this._el.nativeElement.querySelectorAll('input')?.[1]?.focus();
-    }
   }
 
   submit(): void {

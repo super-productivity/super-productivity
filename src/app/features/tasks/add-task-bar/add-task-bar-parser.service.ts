@@ -1,9 +1,12 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, OnDestroy } from '@angular/core';
+import { firstValueFrom, Subject } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { AddTaskBarRepeat } from './add-task-bar.const';
 import {
+  SHORT_SYNTAX_PRIORITY_REG_EX,
   SHORT_SYNTAX_REPEAT_REMOVAL_REG_EX,
   SHORT_SYNTAX_TIME_REG_EX,
   shortSyntax,
@@ -13,7 +16,11 @@ import {
 import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DateService } from '../../../core/date/date.service';
-import { getLogicalDayForClockTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import {
+  getLogicalDayForClockTime,
+  getLogicalDayOfTimestamp,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { formatTimeHHmm } from '../../../util/format-time-hhmm';
 import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
 import { millisecondsDiffToRemindOption } from '../util/remind-option-to-milliseconds';
@@ -22,6 +29,7 @@ import {
   DateInputLocale,
   DEFAULT_DATE_INPUT_LOCALE,
 } from '../../../core/date-time-format/date-input-locale';
+import { Log } from '../../../core/log';
 
 interface PreviousParseResult {
   cleanText: string | null;
@@ -41,6 +49,9 @@ interface PreviousParseResult {
   isRepeatFromSyntax: boolean;
   priority: TaskPriority | null;
 }
+
+const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const isSameRepeat = (
   a: AddTaskBarRepeat | null,
@@ -63,7 +74,7 @@ const isSameRepeat = (
 };
 
 @Injectable()
-export class AddTaskBarParserService {
+export class AddTaskBarParserService implements OnDestroy {
   private readonly _stateService = inject(AddTaskBarStateService);
   private readonly _dateService = inject(DateService);
   private _previousParseResult: PreviousParseResult | null = null;
@@ -72,8 +83,34 @@ export class AddTaskBarParserService {
   // "clear"/"pick" can delete a token without a second grammar guessing at its
   // extent. Pinned to the text it was computed for; a mismatch means the parse
   // for the current input has not landed yet and callers fall back.
-  private _lastParsedRanges: { forText: string; ranges: ShortSyntaxRange[] } | null =
-    null;
+  private _lastParsedRanges: {
+    forText: string;
+    ranges: ShortSyntaxRange[];
+    /** Carried over to an edited text, so the state holds the parse of another one. */
+    isCarriedOver?: boolean;
+  } | null = null;
+  private readonly _parseLanded$ = new Subject<void>();
+
+  ngOnDestroy(): void {
+    this._parseLanded$.complete();
+  }
+
+  /**
+   * Whether the last parse that landed was for exactly `text`, so the state
+   * holds that parse's result: the cleaned title and the parsed fields.
+   */
+  isParsed(text: string): boolean {
+    return (
+      this._lastParsedRanges?.forText === text && !this._lastParsedRanges.isCarriedOver
+    );
+  }
+
+  /** Resolves true once the next parse lands, false if the bar goes away first. */
+  nextParseLanded(): Promise<boolean> {
+    return firstValueFrom(this._parseLanded$.pipe(map(() => true)), {
+      defaultValue: false,
+    });
+  }
 
   private _arraysEqual<T>(a: T[], b: T[]): boolean {
     return a.length === b.length && a.every((val, i) => val === b[i]);
@@ -105,6 +142,10 @@ export class AddTaskBarParserService {
       if (this._previousParseResult?.isRepeatFromSyntax) {
         this._stateService.clearRepeatSetting();
       }
+      // A recorded priority always came from the text: picks record null
+      if (this._previousParseResult?.priority) {
+        this._stateService.updatePriority(null);
+      }
       this._stateService.updateSyntaxHighlight(null);
       this._previousParseResult = null;
       this._lastParsedRanges = null;
@@ -118,17 +159,28 @@ export class AddTaskBarParserService {
       return;
     }
 
-    // Get current tags from state to preserve pre-selected tags
-    const parseResult = await shortSyntax(
-      { title: text, tagIds: this._stateService.state().tagIdsFromTxt },
-      config,
-      allTags,
-      allProjects,
-      undefined,
-      'replace',
-      true,
-      dateLocale,
-    );
+    let parseResult: Awaited<ReturnType<typeof shortSyntax>>;
+    try {
+      // tagIdsFromTxt holds only the tags the text names (picked tags live in
+      // tagIds). Parsing from none means a text that names no tag clears them,
+      // even when a whole #word was deleted at once (#12207)
+      parseResult = await shortSyntax(
+        { title: text, tagIds: [] },
+        config,
+        allTags,
+        allProjects,
+        undefined,
+        'replace',
+        true,
+        dateLocale,
+        this._dateService.todayStr(),
+      );
+    } catch (e) {
+      // e.g. the date-parser chunk failed to load. A submit waits for this
+      // parse, so land it as "no syntax" instead of leaving Enter dead.
+      Log.err('Add task bar: short syntax parse failed', e);
+      parseResult = undefined;
+    }
 
     if (parseRunId !== this._parseRunId) {
       return;
@@ -179,7 +231,7 @@ export class AddTaskBarParserService {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
-        tagIds: currentState.tagIdsFromTxt, // Preserve pre-selected tags
+        tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
         timeEstimate: null,
@@ -200,7 +252,7 @@ export class AddTaskBarParserService {
       };
     } else {
       // Extract parsed values
-      const tagIds = parseResult.taskChanges.tagIds || currentState.tagIdsFromTxt;
+      const tagIds = parseResult.taskChanges.tagIds || [];
       const newTagTitles = parseResult.newTagTitles || currentState.newTagTitles;
 
       let dueDate: string | null = null;
@@ -208,7 +260,15 @@ export class AddTaskBarParserService {
 
       if (parseResult.taskChanges.dueWithTime) {
         const dueDateObj = new Date(parseResult.taskChanges.dueWithTime);
-        dueDate = getDbDateStr(dueDateObj);
+        // A bare time ("@3pm", "@midnight") on a bar opened for a future day
+        // (Planner) belongs to that day, not to its next occurrence from now. Only
+        // `defaultDate`: `currentState.date` may hold an earlier parse's day.
+        const isTimeForDefaultDay =
+          parseResult.taskChanges.isDueTimeOnly &&
+          !isDateExplicitlyCleared &&
+          !!defaultDate &&
+          defaultDate > this._dateService.todayStr();
+        dueDate = isTimeForDefaultDay ? defaultDate! : getDbDateStr(dueDateObj);
 
         if (parseResult.taskChanges.hasPlannedTime !== false) {
           const hours = dueDateObj.getHours().toString().padStart(2, '0');
@@ -220,13 +280,15 @@ export class AddTaskBarParserService {
 
           if (timeStr !== '00:00') {
             dueTime = timeStr;
-            // The bar holds logical days: a time before a custom day start
-            // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
-            dueDate = getLogicalDayForClockTime(
-              timeStr,
-              dueDateObj,
-              this._dateService.getStartOfNextDayDiffMs(),
-            );
+            if (!isTimeForDefaultDay) {
+              // The bar holds logical days: a time before a custom day start
+              // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
+              dueDate = getLogicalDayForClockTime(
+                timeStr,
+                dueDateObj,
+                this._dateService.getStartOfNextDayDiffMs(),
+              );
+            }
           }
         }
       } else if (defaultDueDate) {
@@ -242,17 +304,15 @@ export class AddTaskBarParserService {
         parseResult.taskChanges.deadlineDay !== undefined;
 
       if (parseResult.taskChanges.deadlineWithTime) {
-        const deadlineDateObj = new Date(parseResult.taskChanges.deadlineWithTime);
-        deadlineDate = getDbDateStr(deadlineDateObj);
-
-        if (parseResult.taskChanges.hasDeadlineTime !== false) {
-          const hours = deadlineDateObj.getHours().toString().padStart(2, '0');
-          const minutes = deadlineDateObj.getMinutes().toString().padStart(2, '0');
-          const timeStr = `${hours}:${minutes}`;
-
-          if (timeStr !== '00:00') {
-            deadlineTime = timeStr;
-          }
+        const { deadlineWithTime, hasDeadlineTime } = parseResult.taskChanges;
+        if (hasDeadlineTime === false) {
+          deadlineDate = getDbDateStr(deadlineWithTime);
+        } else {
+          deadlineTime = formatTimeHHmm(deadlineWithTime);
+          deadlineDate = getLogicalDayOfTimestamp(
+            deadlineWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          );
         }
 
         if (parseResult.taskChanges.deadlineRemindAt) {
@@ -417,15 +477,19 @@ export class AddTaskBarParserService {
       }
     }
 
+    // Like the estimate: without a previous parse, only a token in the text may
+    // write, so a priority picked on the empty bar survives the first parse.
     if (
-      !this._previousParseResult ||
-      this._previousParseResult.priority !== currentResult.priority
+      (!this._previousParseResult && currentResult.priority !== null) ||
+      (this._previousParseResult &&
+        this._previousParseResult.priority !== currentResult.priority)
     ) {
       this._stateService.updatePriority(currentResult.priority);
     }
 
     // Store current result as previous for next comparison
     this._previousParseResult = currentResult;
+    this._parseLanded$.next();
   }
 
   resetPreviousResult(): void {
@@ -437,8 +501,7 @@ export class AddTaskBarParserService {
    * Applies a value the user picked in one of the add-bar's controls, and takes
    * the syntax that said otherwise out of the input.
    *
-   * All four picks below go through the same three steps, which only work
-   * together:
+   * All picks below go through the same three steps, which only work together:
    *
    * 1. Strip the syntax the pick overrides, so the text cannot keep advertising
    *    a value the task will not get.
@@ -493,6 +556,14 @@ export class AddTaskBarParserService {
     this._stateService.updateDeadlineRemindOption(remindOption);
   }
 
+  applyUserProjectPick(projectId: string): void {
+    const cleanedInput = this._stripSyntaxForUserPick('project');
+    // No ownership flag either: record what a parse of the stripped text reports
+    this._recordUserPick({ projectId: null });
+    this._stateService.updateProjectId(projectId);
+    this._stateService.updateInputTxt(cleanedInput);
+  }
+
   applyUserEstimatePick(estimate: number): void {
     const cleanedInput = this._stripSyntaxForUserPick('estimate');
     // The estimate has no ownership flag — the parse simply reports what the
@@ -502,8 +573,36 @@ export class AddTaskBarParserService {
     this._stateService.updateEstimate(estimate, cleanedInput);
   }
 
+  /** Sets (or with `null` clears) the priority, replacing any typed `p1`-`p3`. */
+  applyUserPriorityPick(priority: TaskPriority | null): void {
+    const cleanedInput = this._stripSyntaxForUserPick('priority');
+    // Same as the estimate: record what a parse of the stripped text reports,
+    // so the queued parse does not reset the pick to null.
+    this._recordUserPick({ priority: null });
+    this._stateService.updatePriority(priority, cleanedInput);
+  }
+
+  /** Deletes a part of the input, keeping track of the syntax in the rest. */
+  removeFromInput(start: number, end: number): void {
+    const text = this._stateService.inputTxt();
+    const cleanedInput = text.slice(0, start) + text.slice(end);
+    if (this._lastParsedRanges?.forText === text) {
+      const offset = end - start;
+      this._lastParsedRanges = {
+        forText: cleanedInput,
+        isCarriedOver: true,
+        ranges: this._lastParsedRanges.ranges
+          .filter((r) => r.end <= start || r.start >= end)
+          .map((r) =>
+            r.start < end ? r : { ...r, start: r.start - offset, end: r.end - offset },
+          ),
+      };
+    }
+    this._stateService.updateInputTxt(cleanedInput);
+  }
+
   private _stripSyntaxForUserPick(
-    type: 'date' | 'deadline' | 'estimate' | 'repeat',
+    type: 'project' | 'date' | 'deadline' | 'estimate' | 'repeat' | 'priority',
   ): string {
     const currentInput = this._stateService.inputTxt();
     const cleanedInput = this.removeShortSyntaxFromInput(currentInput, type);
@@ -574,7 +673,7 @@ export class AddTaskBarParserService {
 
   removeShortSyntaxFromInput(
     currentInput: string,
-    type: 'tags' | 'date' | 'estimate' | 'deadline' | 'repeat',
+    type: 'project' | 'tags' | 'date' | 'estimate' | 'deadline' | 'repeat' | 'priority',
     specificTag?: string,
   ): string {
     if (!currentInput) return currentInput;
@@ -582,11 +681,20 @@ export class AddTaskBarParserService {
     let cleanedInput = currentInput;
 
     switch (type) {
+      case 'project':
+        // Remove project syntax (e.g., +Work). No fallback: only the parser knows
+        // where a title of several words ends.
+        cleanedInput = this._removeParsedRanges(cleanedInput, 'project') ?? cleanedInput;
+        break;
+
       case 'tags':
         if (specificTag) {
           // Remove specific tag (e.g., #tagname). Stays token-based: the ranges
           // record which characters were tags, not which tag they named.
-          const tagRegex = new RegExp(`\\s*#${specificTag}\\b`, 'gi');
+          const tagRegex = new RegExp(
+            `(^|\\s+)#${escapeRegExp(specificTag)}(?=[\\s#@+!]|$)`,
+            'gi',
+          );
           cleanedInput = cleanedInput.replace(tagRegex, '');
         } else {
           // Remove all tags (e.g., #tag1 #tag2)
@@ -623,6 +731,13 @@ export class AddTaskBarParserService {
         cleanedInput =
           this._removeParsedRanges(cleanedInput, 'estimate') ??
           cleanedInput.replace(new RegExp(SHORT_SYNTAX_TIME_REG_EX.source, 'gi'), ' ');
+        break;
+
+      case 'priority':
+        // Remove priority syntax (e.g., p1, p2, p3)
+        cleanedInput =
+          this._removeParsedRanges(cleanedInput, 'priority') ??
+          cleanedInput.replace(new RegExp(SHORT_SYNTAX_PRIORITY_REG_EX.source, 'g'), ' ');
         break;
     }
 

@@ -1,5 +1,6 @@
 import { TaskReminderOptionId } from '../task.model';
 import {
+  getRemindAtForPickedTime,
   millisecondsDiffToRemindOption,
   remindOptionToMilliseconds,
 } from './remind-option-to-milliseconds';
@@ -95,5 +96,46 @@ describe('millisecondsDiffToRemindOption long lead times', () => {
     expect(millisecondsDiffToRemindOption(DUE, DUE + TWO_DAYS)).toBe(
       TaskReminderOptionId.AtStart,
     );
+  });
+});
+
+describe('getRemindAtForPickedTime', () => {
+  const NOW = new Date(2026, 5, 15, 12, 0, 30).getTime();
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(NOW));
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('gives no reminder for a time on a past day', () => {
+    const due = new Date(2026, 5, 10, 14, 0).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.AtStart)).toBeUndefined();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.d1)).toBeUndefined();
+  });
+
+  it('gives no reminder for a time that passed earlier today', () => {
+    const due = new Date(2026, 5, 15, 11, 0).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.AtStart)).toBeUndefined();
+  });
+
+  it('still reminds for the minute that is running', () => {
+    const due = new Date(2026, 5, 15, 12, 0).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.AtStart)).toBe(due);
+  });
+
+  it('still reminds for an upcoming time whose lead has already started', () => {
+    const due = new Date(2026, 5, 15, 12, 30).getTime();
+    expect(getRemindAtForPickedTime(due, TaskReminderOptionId.h1)).toBe(
+      new Date(2026, 5, 15, 11, 30).getTime(),
+    );
+  });
+
+  it('gives no reminder when none was chosen', () => {
+    const due = new Date(2026, 5, 16, 12, 0).getTime();
+    expect(
+      getRemindAtForPickedTime(due, TaskReminderOptionId.DoNotRemind),
+    ).toBeUndefined();
   });
 });

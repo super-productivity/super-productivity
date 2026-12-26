@@ -13,12 +13,9 @@ import {
   TaskCriteriaCtx,
   TaskDateRule,
 } from '../tasks/task-criteria/task-criteria.model';
-import {
-  addDaysToDbDateStr,
-  matchesTaskCriteria,
-  TaskSortKey,
-} from '../tasks/task-criteria/task-criteria';
+import { matchesTaskCriteria, TaskSortKey } from '../tasks/task-criteria/task-criteria';
 import { DEFAULT_BOARD_CFG, DEFAULT_PANEL_CFG } from './boards.const';
+import { INBOX_PROJECT } from '../project/project.const';
 import { T } from '../../t.const';
 
 const VALID_SORT_FIELDS: ReadonlySet<BoardSortField> = new Set([
@@ -41,6 +38,7 @@ const NEW_SORT_KEYS: ReadonlySet<string> = new Set<TaskSortKey>([
   'timeSpent',
   'priority',
   'tag',
+  'project',
 ]);
 
 // Optional string fields Formly writes `null` into; unknown strings are kept,
@@ -499,6 +497,18 @@ export const getPanelSortKey = (
 };
 
 /**
+ * Ranks for the `project` sort, from the side menu's project tree order. The
+ * menu shows the Inbox above the tree, so it ranks first wherever the tree has it.
+ */
+export const getProjectRankById = (
+  projectsInTreeOrder: readonly { id: string }[],
+): Map<string, number> => {
+  const ranks = new Map(projectsInTreeOrder.map((project, index) => [project.id, index]));
+  ranks.set(INBOX_PROJECT.id, -1);
+  return ranks;
+};
+
+/**
  * Stores a sort key: in `sortBy` when it can hold it (released clients keep
  * sorting), else in `sortKey`, deleting the other field. Gap: a released
  * client clearing the sort can't clear a `sortKey`.
@@ -520,22 +530,4 @@ export const withPanelSortKey = (
     out.sortKey = key;
   }
   return out;
-};
-
-/**
- * The calendar date to schedule a task for so that it lands on the logical
- * `day`. Scheduling keeps a timed task's time of day; if that time is before
- * the start of day (01:00 with a 04:00 start), it belongs to the previous
- * logical day, so the calendar date is the day after.
- */
-export const getCalendarDateForDueDay = (
-  task: Pick<TaskCopy, 'dueWithTime'>,
-  day: string,
-  startOfNextDayDiffMs: number,
-): string => {
-  if (!task.dueWithTime || startOfNextDayDiffMs <= 0) {
-    return day;
-  }
-  const msIntoDay = task.dueWithTime - new Date(task.dueWithTime).setHours(0, 0, 0, 0);
-  return msIntoDay < startOfNextDayDiffMs ? addDaysToDbDateStr(day, 1) : day;
 };

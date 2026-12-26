@@ -1,13 +1,20 @@
 package com.superproductivity.superproductivity.service
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 
 class FocusModeForegroundService : Service() {
@@ -25,6 +32,9 @@ class FocusModeForegroundService : Service() {
         const val ACTION_TIMER_COMPLETE = "com.superproductivity.ACTION_TIMER_COMPLETE_FOCUS"
         const val ACTION_UPDATE_TASK = "com.superproductivity.ACTION_UPDATE_FOCUS_TASK"
         const val ACTION_ADJUST_TASK = "com.superproductivity.ACTION_ADJUST_FOCUS_TASK"
+
+        /** Broadcast by the alarm that wakes the device at the countdown end. */
+        const val ACTION_COUNTDOWN_END = "com.superproductivity.ACTION_FOCUS_COUNTDOWN_END"
 
         const val EXTRA_TITLE = "title"
         const val EXTRA_TASK_TITLE = "task_title"
@@ -153,17 +163,17 @@ class FocusModeForegroundService : Service() {
 
     // Fires once at the expected countdown end instead of ticking every second —
     // the notification chronometer renders the live timer without app work (#8243).
-    // Handler delays run on uptime, which stalls in deep sleep, so the runnable
-    // can only fire at wall-clock >= the requested delay (late completion in
-    // Doze, same as the old 1s loop). The re-arm branch below therefore only
-    // triggers when the wall clock moved BACKWARD (manual change/NTP) — re-arming
-    // keeps completion consistent with the wall-clock-based chronometer.
+    // Handler delays run on uptime, which stalls while the device sleeps with
+    // the screen off, so an alarm runs this too (see armWakeUpAlarm). Neither can
+    // fire before the wall-clock end, so the re-arm branch below only triggers
+    // when the wall clock moved BACKWARD (manual change/NTP) — re-arming keeps
+    // completion consistent with the wall-clock-based chronometer.
     private val completionRunnable = object : Runnable {
         override fun run() {
             if (!isRunning || isPaused || durationMs <= 0 || hasNotifiedCompletion) return
             val remaining = liveRemainingMs()
             if (remaining > 0) {
-                handler.postDelayed(this, remaining)
+                scheduleCompletionCheck()
                 return
             }
             remainingMs = 0
@@ -173,19 +183,84 @@ class FocusModeForegroundService : Service() {
     }
 
     private fun scheduleCompletionCheck() {
-        handler.removeCallbacks(completionRunnable)
+        cancelCompletionCheck()
         if (isRunning && !isPaused && durationMs > 0) {
-            handler.postDelayed(completionRunnable, liveRemainingMs())
+            val remaining = liveRemainingMs()
+            handler.postDelayed(completionRunnable, remaining)
+            armWakeUpAlarm(System.currentTimeMillis() + remaining)
         }
     }
+
+    private fun cancelCompletionCheck() {
+        handler.removeCallbacks(completionRunnable)
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(wakeUpIntent)
+        alarmManager.cancel(wakeUpListener)
+    }
+
+    // Registered at runtime: the countdown lives in this instance, so an alarm
+    // that outlives it has nothing left to complete.
+    private val wakeUpReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = completionRunnable.run()
+    }
+
+    private val wakeUpListener = AlarmManager.OnAlarmListener { completionRunnable.run() }
+
+    private val wakeUpIntent: PendingIntent by lazy {
+        PendingIntent.getBroadcast(
+            this,
+            0,
+            Intent(ACTION_COUNTDOWN_END)
+                .setPackage(packageName)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /**
+     * Wakes the device for the countdown end. With only the handler delay, a
+     * sleeping phone let the notification count below zero and rang no alarm
+     * until something else woke it (#10794).
+     */
+    private fun armWakeUpAlarm(triggerAtMs: Long) {
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, wakeUpIntent)
+            } else {
+                // Without the "Alarms & reminders" permission, which new installs
+                // lack. This one can be minutes late, but works in Doze.
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, wakeUpIntent)
+                // Exact, but Doze can hold it back. Android 12 and 13 want the
+                // permission for it too. Whichever comes second finds nothing to do.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, TAG, wakeUpListener, handler)
+                }
+            }
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Failed to schedule the countdown end alarm", e)
+        }
+    }
+
+    // Newest start delivered to this instance; every stop passes it to
+    // stopSelf(startId) so a start queued meanwhile survives (#12047). Also
+    // used outside onStartCommand (focus completion runnable), hence a field.
+    private var lastStartId = 0
 
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "Service created")
         FocusModeNotificationHelper.createChannel(this)
+        ContextCompat.registerReceiver(
+            this,
+            wakeUpReceiver,
+            IntentFilter(ACTION_COUNTDOWN_END),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val isTaskClockAction =
             intent?.action == ACTION_UPDATE_TASK || intent?.action == ACTION_ADJUST_TASK
         if (!isTaskClockAction) {
@@ -240,7 +315,7 @@ class FocusModeForegroundService : Service() {
             ACTION_UPDATE -> {
                 if (!isRunning) {
                     Log.d(TAG, "Ignoring ACTION_UPDATE - service not running")
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                     return START_NOT_STICKY
                 }
                 title = intent.getStringExtra(EXTRA_TITLE) ?: title
@@ -265,7 +340,7 @@ class FocusModeForegroundService : Service() {
             ACTION_PAUSE, ACTION_RESUME -> {
                 if (!isRunning) {
                     Log.d(TAG, "Ignoring ${intent.action} - service not running")
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                     return START_NOT_STICKY
                 }
                 setPausedFromNotification(intent.action == ACTION_PAUSE)
@@ -281,7 +356,7 @@ class FocusModeForegroundService : Service() {
                     )
                     clearPendingTaskUpdate(intent.getLongExtra(EXTRA_TASK_UPDATE_SEQUENCE, -1L))
                 } else {
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                 }
             }
 
@@ -294,7 +369,7 @@ class FocusModeForegroundService : Service() {
                         )
                     }
                 } else {
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                 }
             }
 
@@ -303,13 +378,13 @@ class FocusModeForegroundService : Service() {
                     stopFocusMode()
                 } else {
                     Log.d(TAG, "Ignoring STOP action - service not running")
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                 }
             }
 
             else -> {
                 Log.d(TAG, "Service started without action, stopping")
-                stopForegroundAndSelf()
+                stopForegroundAndSelf(TAG, lastStartId)
             }
         }
 
@@ -353,7 +428,11 @@ class FocusModeForegroundService : Service() {
 
     private fun startFocusMode(): Boolean {
         Log.d(TAG, "Starting focus mode: durationMs=$durationMs, remainingMs=$remainingMs, isBreak=$isBreak, isPaused=$isPaused")
-        FocusModeNotificationHelper.cancelCompletionNotification(this)
+        // Don't clear the completion notification here. The app starts the next
+        // session right after one ends (the break after a work session, the next
+        // work session after a Pomodoro break), and cancelling a notification
+        // also stops its sound: that silenced both alarms (#10794). The next
+        // completion replaces it (same id), and tapping it dismisses it.
 
         isRunning = true
         hasNotifiedCompletion = false
@@ -370,15 +449,10 @@ class FocusModeForegroundService : Service() {
         return true
     }
 
-    private fun stopForegroundAndSelf() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
     private fun stopAfterForegroundFailure(startId: Int) {
         isRunning = false
         taskClock.clear()
-        handler.removeCallbacks(completionRunnable)
+        cancelCompletionCheck()
         title = ""
         taskTitle = null
         durationMs = 0
@@ -403,7 +477,7 @@ class FocusModeForegroundService : Service() {
 
         isRunning = false
         taskClock.clear()
-        handler.removeCallbacks(completionRunnable)
+        cancelCompletionCheck()
 
         // Clear the mirrored state so a stale session can't be recovered after
         // it has legitimately ended (#7855).
@@ -413,8 +487,7 @@ class FocusModeForegroundService : Service() {
         isPaused = false
         lastUpdateTimestamp = 0
 
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopForegroundAndSelf(TAG, lastStartId)
     }
 
     private fun setPausedFromNotification(paused: Boolean) {
@@ -498,7 +571,8 @@ class FocusModeForegroundService : Service() {
         // before onStartCommand cleared it, drop the stale flag so the next cold
         // stop uses stopService() rather than needlessly re-spawning the service.
         clearStartPending()
-        handler.removeCallbacks(completionRunnable)
+        cancelCompletionCheck()
+        unregisterReceiver(wakeUpReceiver)
     }
 
     // Do not override onTaskRemoved — foreground service must survive app swipe (#7818).

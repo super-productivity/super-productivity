@@ -1,0 +1,122 @@
+name: Windows Self-Update
+
+# Installs this branch as version 1.0.0 and lets it update itself to the newest
+# published release (#11932). A broken updater cannot repair itself: every user
+# would have to install by hand, so nothing that it depends on should merge
+# without this.
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'electron/self-update.ts'
+      - 'electron/before-close-holds.ts'
+      - 'electron/main-window.ts'
+      - 'electron-builder.yaml'
+      - 'patches/app-builder-lib*'
+      - 'src/app/core/update-check/**'
+      - 'e2e/electron/windows-self-update.cjs'
+      - '.github/workflows/windows-self-update.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Update an installed app
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Electron build environment
+        uses: ./.github/actions/setup-electron-build
+
+      - name: Install npm packages
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          command: npm install --no-save @nx/nx-win32-x64-msvc && npm i
+
+      - name: Set an old version
+        run: npm version 1.0.0 --no-git-tag-version --ignore-scripts
+
+      - run: npm run env
+
+      - name: Build frontend and main process
+        shell: bash
+        run: npm run buildFrontend:prod:es6 && npm run electron:build
+
+      - name: Package the installer
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          command: npx electron-builder --win nsis --x64 --publish never -c.compression=store
+
+      - name: Prepare downloads and certificates
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = New-Item -ItemType Directory -Force .tmp/self-update
+          $tag = gh release view --repo super-productivity/super-productivity --json tagName --jq .tagName
+          gh release download $tag --repo super-productivity/super-productivity --pattern Super-Productivity-Setup.exe --dir $dir
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          # Trusted by this machine, but not the signer that the app expects.
+          $store = 'Cert:\LocalMachine\My'
+          $other = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Someone Else' -CertStoreLocation $store
+          $ca = New-SelfSignedCertificate -Type Custom -Subject 'CN=Self-update test CA' -KeyUsage CertSign -TextExtension '2.5.29.19={text}CA=true' -CertStoreLocation $store
+          $tls = New-SelfSignedCertificate -DnsName api.github.com, github.com -Signer $ca -CertStoreLocation $store
+          foreach ($cert in $other, $ca) {
+            Export-Certificate -Cert $cert -FilePath "$dir/root.cer" | Out-Null
+            Import-Certificate -FilePath "$dir/root.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          }
+          $password = ConvertTo-SecureString test -AsPlainText -Force
+          Export-PfxCertificate -Cert $tls -FilePath "$dir/tls.pfx" -Password $password -CryptoAlgorithmOption AES256_SHA256 | Out-Null
+
+          Copy-Item .tmp/app-builds/Super-Productivity-Setup.exe "$dir/other-signer.exe"
+          $signed = Set-AuthenticodeSignature "$dir/other-signer.exe" -Certificate $other -HashAlgorithm SHA256
+          if ($signed.Status -ne 'Valid') { Write-Error "Could not sign: $($signed.StatusMessage)"; exit 1 }
+
+          @(
+            "RELEASE_VERSION=$($tag.TrimStart('v'))"
+            "RELEASE_SETUP=$dir\Super-Productivity-Setup.exe"
+            "OTHER_SIGNER_SETUP=$dir\other-signer.exe"
+            "TLS_PFX=$dir\tls.pfx"
+          ) >> $env:GITHUB_ENV
+
+      - name: Install the old version
+        shell: pwsh
+        run: |
+          $setup = Start-Process .tmp/app-builds/Super-Productivity-Setup.exe -ArgumentList '/S', '/currentuser' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { exit $setup.ExitCode }
+
+      - name: Bad downloads leave the old version working
+        run: node e2e/electron/windows-self-update.cjs reject
+
+      - name: Update to the newest release
+        run: node e2e/electron/windows-self-update.cjs update
+
+      - name: Upload the screenshot of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-self-update
+          path: .tmp/windows-self-update.png
+          if-no-files-found: ignore
+          retention-days: 7

@@ -81,3 +81,28 @@ export const deriveKeyFromPassword = async (
   const keyBytes = await deriveKeyBytesArgon(password, actualSalt);
   return { keyBytes, salt: actualSalt };
 };
+
+/** Identifies the current parameters; keys derived under others are unusable. */
+export const getArgon2ParamsId = (): string =>
+  [_argon2Params.parallelism, _argon2Params.iterations, _argon2Params.memorySize].join(
+    ':',
+  );
+
+/**
+ * Cheap one-way fingerprint that tells whether stored keys belong to a password.
+ * Far weaker against guessing than the real KDF, so it may only be stored where
+ * the password itself is stored as well (see SessionKeyStore).
+ */
+export const derivePasswordCheck = (
+  password: string,
+  salt: Uint8Array,
+): Promise<Uint8Array> =>
+  argon2id({
+    password,
+    salt,
+    hashLength: KEY_LENGTH,
+    parallelism: 1,
+    iterations: 1,
+    memorySize: 1024, // 1 MiB: a few milliseconds, also on phones
+    outputType: 'binary',
+  });

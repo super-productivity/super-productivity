@@ -19,6 +19,8 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/redmine-issue-provider',
   'assets/bundled-plugins/nextcloud-deck-issue-provider',
   'assets/bundled-plugins/gitlab-issue-provider',
+  'assets/bundled-plugins/open-project-issue-provider',
+  'assets/bundled-plugins/caldav-issue-provider',
   'assets/bundled-plugins/brain-dump',
   'assets/bundled-plugins/voice-reminder',
   'assets/bundled-plugins/google-calendar-provider',
@@ -31,6 +33,12 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/parallel-code',
   'assets/bundled-plugins/ai-command',
   'assets/bundled-plugins/invoicing',
+  'assets/bundled-plugins/task-dependencies',
+] as const;
+
+export const DISCOVERED_PLUGIN_PATHS = [
+  ...BUNDLED_PLUGIN_PATHS,
+  'assets/bundled-plugins/ai-productivity-prompts', // discover-only
 ] as const;
 
 // Reserved ids: an uploaded plugin may not reuse a bundled plugin's manifest id (it would
@@ -49,6 +57,7 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'azure-devops-issue-provider',
   'brain-dump',
   'caldav-calendar-provider',
+  'caldav-issue-provider',
   'clickup-issue-provider',
   'doc-mode',
   'gitea-issue-provider',
@@ -59,10 +68,12 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'linear-issue-provider',
   'ms-todo-import',
   'nextcloud-deck-issue-provider',
+  'open-project-issue-provider',
   'parallel-code',
   'procrastination-buster',
   'redmine-issue-provider',
   'sync-md',
+  'task-dependencies',
   'ticktick-import',
   'todoist-import',
   'trello-issue-provider',
@@ -74,4 +85,30 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
 // production builds unless they are already enabled. They still ship and load as before.
 export const DEV_ONLY_BUNDLED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'api-test-plugin',
+]);
+
+export type BundledPluginTab = 'features' | 'integrations';
+
+// The Settings → Plugins tab of every bundled plugin that is not an issue provider (those
+// always go to Integrations). Integrations takes the ones that connect to another app or
+// a file. electron/bundled-plugin-ids.test.cjs fails when a bundled plugin is missing
+// here, so each new one is placed on purpose.
+export const BUNDLED_PLUGIN_TABS: ReadonlyMap<string, BundledPluginTab> = new Map([
+  ['ai-command', 'features'],
+  ['ai-productivity-prompts', 'features'],
+  ['api-test-plugin', 'features'],
+  ['app-auto-track', 'features'],
+  ['automations', 'features'],
+  ['brain-dump', 'features'],
+  ['doc-mode', 'features'],
+  ['invoicing', 'features'],
+  ['ms-todo-import', 'integrations'],
+  ['parallel-code', 'integrations'],
+  ['procrastination-buster', 'features'],
+  ['sync-md', 'integrations'],
+  ['task-dependencies', 'features'],
+  ['ticktick-import', 'integrations'],
+  ['todoist-import', 'integrations'],
+  ['voice-reminder', 'features'],
+  ['yesterday-tasks', 'features'],
 ]);

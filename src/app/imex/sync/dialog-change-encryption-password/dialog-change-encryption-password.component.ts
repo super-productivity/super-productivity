@@ -18,7 +18,6 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatDivider } from '@angular/material/divider';
 import { FileBasedEncryptionService } from '../file-based-encryption.service';
-import { SyncWrapperService } from '../sync-wrapper.service';
 import { SyncLocalStateService } from '../../../op-log/sync/sync-local-state.service';
 
 export interface ChangeEncryptionPasswordResult {
@@ -59,7 +58,6 @@ export interface ChangeEncryptionPasswordDialogData {
 export class DialogChangeEncryptionPasswordComponent {
   private _encryptionPasswordChangeService = inject(EncryptionPasswordChangeService);
   private _fileBasedEncryptionService = inject(FileBasedEncryptionService);
-  private _syncWrapperService = inject(SyncWrapperService);
   private _syncLocalStateService = inject(SyncLocalStateService);
   private _snackService = inject(SnackService);
   private _matDialogRef =
@@ -124,9 +122,8 @@ export class DialogChangeEncryptionPasswordComponent {
       }
 
       if (this.providerType === 'file-based') {
-        await this._syncWrapperService.runWithSyncBlocked(() =>
-          this._fileBasedEncryptionService.changePassword(this.newPassword),
-        );
+        // Syncs first, then blocks sync for the re-upload itself.
+        await this._fileBasedEncryptionService.changePassword(this.newPassword);
       } else {
         // Always allow unsynced ops since password change does a clean slate + overwrite anyway
         await this._encryptionPasswordChangeService.changePassword(this.newPassword, {
@@ -163,10 +160,9 @@ export class DialogChangeEncryptionPasswordComponent {
     this.isRemovingEncryption.set(true);
 
     try {
-      // Fails closed for non-file-based providers.
-      await this._syncWrapperService.runWithSyncBlocked(() =>
-        this._fileBasedEncryptionService.disableEncryption(),
-      );
+      // Fails closed for non-file-based providers. Syncs first, then blocks
+      // sync for the re-upload itself.
+      await this._fileBasedEncryptionService.disableEncryption();
       this._snackService.open({
         type: 'SUCCESS',
         msg: this.textKeys.DISABLE_ENCRYPTION_SUCCESS,

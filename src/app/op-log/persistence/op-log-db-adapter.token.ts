@@ -1,6 +1,7 @@
-import { InjectionToken } from '@angular/core';
+import { inject, InjectionToken } from '@angular/core';
 import { OpLogDbAdapter } from './op-log-db-adapter';
 import { IndexedDbOpLogAdapter } from './indexed-db-op-log-adapter';
+import { ArchiveWriteNotifierService } from './archive-write-notifier.service';
 
 /**
  * Factory that produces a fresh {@link OpLogDbAdapter}.
@@ -24,6 +25,9 @@ export const OP_LOG_DB_ADAPTER_FACTORY = new InjectionToken<OpLogDbAdapterFactor
   'OP_LOG_DB_ADAPTER_FACTORY',
   {
     providedIn: 'root',
-    factory: () => () => new IndexedDbOpLogAdapter(),
+    factory: () => {
+      const { written$ } = inject(ArchiveWriteNotifierService);
+      return () => new IndexedDbOpLogAdapter((store) => written$.next(store));
+    },
   },
 );

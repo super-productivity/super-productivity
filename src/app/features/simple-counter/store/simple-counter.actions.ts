@@ -3,6 +3,7 @@ import { Update } from '@ngrx/entity';
 import { SimpleCounter } from '../simple-counter.model';
 import { PersistentActionMeta } from '../../../op-log/core/persistent-action.interface';
 import { OpType } from '../../../op-log/core/operation.types';
+import { clearedFieldsProps } from '../../../util/cleared-update-fields';
 
 export const addSimpleCounter = createAction(
   '[SimpleCounter] Add SimpleCounter',
@@ -21,6 +22,10 @@ export const updateSimpleCounter = createAction(
   '[SimpleCounter] Update SimpleCounter',
   (counterProps: { simpleCounter: Update<SimpleCounter> }) => ({
     ...counterProps,
+    // `changes: { someField: undefined }` loses the key at JSON.stringify on
+    // every sync path; list cleared keys out-of-band so replay restores them
+    // (issue #9776 — turning streak tracking off, #12445).
+    ...clearedFieldsProps(counterProps.simpleCounter.changes),
     meta: {
       isPersistent: true,
       entityType: 'SIMPLE_COUNTER',
@@ -28,12 +33,6 @@ export const updateSimpleCounter = createAction(
       opType: OpType.Update,
     } satisfies PersistentActionMeta,
   }),
-);
-
-// Upsert is typically used for sync/import, so no persistence metadata
-export const upsertSimpleCounter = createAction(
-  '[SimpleCounter] Upsert SimpleCounter',
-  props<{ simpleCounter: SimpleCounter }>(),
 );
 
 export const deleteSimpleCounter = createAction(
@@ -85,7 +84,15 @@ export const updateAllSimpleCounters = createAction(
 
 export const setSimpleCounterCounterToday = createAction(
   '[SimpleCounter] Set SimpleCounter Counter Today',
-  (counterProps: { id: string; newVal: number; today: string }) => ({
+  (counterProps: {
+    id: string;
+    newVal: number;
+    today: string;
+    // How much this count added (negative: took away). Only conflict resolution
+    // reads it, to add up counts of two devices (#12925). Absent when the user
+    // set a value, for stopwatches, in stored ops and in those of older clients.
+    increaseBy?: number;
+  }) => ({
     ...counterProps,
     meta: {
       isPersistent: true,
@@ -98,7 +105,8 @@ export const setSimpleCounterCounterToday = createAction(
 
 export const setSimpleCounterCounterForDate = createAction(
   '[Simple Counter] Set SimpleCounter Counter For Date',
-  (counterProps: { id: string; date: string; newVal: number }) => ({
+  // `increaseBy`: see setSimpleCounterCounterToday
+  (counterProps: { id: string; date: string; newVal: number; increaseBy?: number }) => ({
     ...counterProps,
     meta: {
       isPersistent: true,
@@ -151,6 +159,12 @@ export const setSimpleCounterCounterOn = createAction(
 export const tickSimpleCounterLocal = createAction(
   '[SimpleCounter] Tick Local',
   props<{ id: string; increaseBy: number; today: string }>(),
+);
+
+// Non-persistent local notification when a RepeatedCountdownReminder hits 0
+export const simpleCounterCountdownComplete = createAction(
+  '[SimpleCounter] Countdown Complete',
+  props<{ id: string }>(),
 );
 
 export const updateSimpleCounterOrder = createAction(

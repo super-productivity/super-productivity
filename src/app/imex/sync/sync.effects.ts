@@ -143,28 +143,29 @@ export class SyncEffects {
             this._syncWrapperService.isEnabledAndReady$,
           );
           const syncCfg = await firstValueFrom(this._syncWrapperService.syncCfg$);
-          if (!isEnabled || syncCfg?.isManualSyncOnly) {
-            // Sync off or "Only sync manually": no sync on quit (#11831), but
-            // wait until the time flushed above is written, or the quit drops it.
-            await this._writeFlushService.flushPendingWrites().catch((e: unknown) => {
+          // Skipped when sync is off or "Only sync manually" (#11831).
+          if (isEnabled && !syncCfg?.isManualSyncOnly) {
+            try {
+              await this._syncWrapperService.sync();
+            } catch (e: unknown) {
               SyncLog.err(e);
-            });
-            return;
+              this._snackService.open({
+                msg: T.F.SYNC.S.SYNC_BEFORE_CLOSE_FAILED,
+                type: 'ERROR',
+              });
+              // Quit from the tray can leave the window hidden; the alert
+              // blocks until dismissed, so it must be visible.
+              this._uiHelperService.focusApp();
+              // Inform user but always allow close - sync already failed
+              alertDialog('Sync failed. The app will close.');
+            }
           }
-          try {
-            await this._syncWrapperService.sync();
-          } catch (e: unknown) {
+          // Whether or not a sync ran, wait until the time flushed above is
+          // written, or the quit drops it. sync() returns at once without
+          // waiting for anything when another cycle is already running.
+          await this._writeFlushService.flushPendingWrites().catch((e: unknown) => {
             SyncLog.err(e);
-            this._snackService.open({
-              msg: T.F.SYNC.S.SYNC_BEFORE_CLOSE_FAILED,
-              type: 'ERROR',
-            });
-            // Quit from the tray can leave the window hidden; the alert
-            // blocks until dismissed, so it must be visible.
-            this._uiHelperService.focusApp();
-            // Inform user but always allow close - sync already failed
-            alertDialog('Sync failed. The app will close.');
-          }
+          });
         } finally {
           this._isSyncBeforeQuitRunning = false;
           // Whatever happened, never leave the quit waiting on this id.
@@ -325,9 +326,16 @@ export class SyncEffects {
         // E2E tests set this flag after setup to prevent auto-sync from interfering
         // with controlled, sequential sync via the sync button click
         filter(() => !(globalThis as any).__SP_E2E_BLOCK_AUTO_SYNC),
-        withLatestFrom(this._isOnline$),
+        withLatestFrom(this._isOnline$, this._syncWrapperService.syncCfg$),
         // don't run multiple after each other when dialog is open
-        exhaustMap(([trigger, isOnline]) => {
+        exhaustMap(([trigger, isOnline, cfg]) => {
+          // "Only sync manually" skips both startup triggers (#4565). The
+          // after-enable trigger also fires on every cold start, when
+          // isEnabledAndReady$ flips false -> true.
+          if (cfg.isManualSyncOnly) {
+            this._syncTriggerService.setInitialSyncDone(true);
+            return of(null);
+          }
           if (!isOnline) {
             // this._snackService.open({msg: T.F.DROPBOX.S.OFFLINE, type: 'ERROR'});
             if (

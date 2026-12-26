@@ -20,10 +20,19 @@ export const IMPORTANT_TAG_TITLE = 'important';
 export interface TaskFollowUp {
   tempId: string;
   dueDay?: string;
+  /**
+   * timestamp (ms): scheduled for and reminded at this time, in place of
+   * `dueDay`, when it is still ahead at import time (else `dueDay` applies)
+   */
+  remindAt?: number;
   /** resolved to tag IDs at run time (existing tags are reused by title) */
   tagTitles?: string[];
   /** set up after the due date, which the repeat starts from */
   repeat?: MsTodoTask['repeat'];
+  /** completed tasks and checked steps: when (batch creates set no date) */
+  doneOn?: number;
+  /** when the task or step was created in To Do (batch creates use now) */
+  created?: number;
 }
 
 export interface ProjectImportPlan {
@@ -44,6 +53,12 @@ export interface ImportPlan {
 export interface PlanImportOptions {
   /** tag starred (importance `high`) tasks with SP's `important` tag */
   isTagImportant: boolean;
+  /** leave completed tasks undated: saves one task update each */
+  isSkipDoneOn?: boolean;
+  /** date checked steps: one task update per checked step */
+  isIncludeStepDoneOn?: boolean;
+  /** keep To Do's creation dates: one task update per task and step */
+  isIncludeCreated?: boolean;
   /** omit to import everything */
   selectedProjectExtIds?: ReadonlySet<string>;
 }
@@ -154,6 +169,12 @@ export const planImport = (
     const followUps: TaskFollowUp[] = [];
     for (const t of tasks) {
       const followUp: TaskFollowUp = { tempId: tempId(t.extId) };
+      // the reminder lies on the due day (or there is none), so scheduling the
+      // task at the reminder time keeps the due day; the due day stays as the
+      // fallback for a reminder that passes while the preview is open
+      if (t.remindAt) {
+        followUp.remindAt = t.remindAt;
+      }
       if (t.dueDay) {
         followUp.dueDay = t.dueDay;
       }
@@ -165,7 +186,24 @@ export const planImport = (
       if (t.repeat) {
         followUp.repeat = t.repeat;
       }
-      if (followUp.dueDay || followUp.tagTitles || followUp.repeat) {
+      // all of a task's changes go into its one follow-up update
+      const isDoneOnWanted = t.parentExtId
+        ? options.isIncludeStepDoneOn
+        : !options.isSkipDoneOn;
+      if (t.doneOn && isDoneOnWanted) {
+        followUp.doneOn = t.doneOn;
+      }
+      if (t.createdOn && options.isIncludeCreated) {
+        followUp.created = t.createdOn;
+      }
+      if (
+        followUp.dueDay ||
+        followUp.remindAt ||
+        followUp.tagTitles ||
+        followUp.repeat ||
+        followUp.doneOn ||
+        followUp.created
+      ) {
         followUps.push(followUp);
       }
     }

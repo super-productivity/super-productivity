@@ -32,12 +32,16 @@ import {
   buildDecryptFailureLogArgs,
   readPayloadSaltKey,
 } from './operation-decrypt-failure-log.util';
-import { DecryptNoPasswordError } from '../core/errors/sync-errors';
+import {
+  DecryptNoPasswordError,
+  NetworkUnavailableSPError,
+} from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import { SuperSyncStatusService } from './super-sync-status.service';
 import { DownloadResult } from '../core/types/sync-results.types';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
+import { SyncCatchUpProgressService } from './sync-catch-up-progress.service';
 
 /**
  * True when this client's vector clock already accounts for `op`: an author's
@@ -169,6 +173,7 @@ export class OperationLogDownloadService implements OnDestroy {
   private superSyncStatusService = inject(SuperSyncStatusService);
   private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private providerManager = inject(SyncProviderManager);
+  private catchUpProgress = inject(SyncCatchUpProgressService);
 
   /** Track if we've already warned about clock drift this session */
   private hasWarnedClockDrift = false;
@@ -361,12 +366,10 @@ export class OperationLogDownloadService implements OnDestroy {
       // gate is an allowlist: a future provider mode must opt in explicitly
       // rather than inherit a filter nobody reasoned about for it.
       // Keyed on the CALLER'S intent, never on `forceFromSeq0` alone: that flag
-      // is also set for a provider switch (`SyncWrapperService`), whose whole
-      // point is a fresh state comparison that reaches the conflict gate. A
-      // switch back to a previously-used SuperSync account carries a non-zero
-      // cursor for that provider and a local clock inherited from the other
-      // one, so filtering there would silently drop the server's history, skip
-      // the dialog, and let this device upload its divergent state.
+      // is also set for a switch of provider or account (`SyncWrapperService`). Joining an
+      // account needs its whole history. A return to a previously-used account
+      // discards this result and asks which side to keep, whatever it holds
+      // (`SyncLocalStateService.assertNoReturnToKnownAccount`, #12690).
       //
       // File-based providers (#10119) return their WHOLE op buffer (up to
       // MAX_RECENT_OPS) on every download, so after compaction an old remote op
@@ -433,6 +436,7 @@ export class OperationLogDownloadService implements OnDestroy {
       let sinceSeq = resumeFrom ? resumeFrom.sinceSeq : lastServerSeq;
       let hasResetForGap = false;
       let iterationCount = 0;
+      let isCatchUpReported = false;
       // Run-level password evidence for the failure log: ops decrypted on
       // earlier pages of THIS run prove the key even when nothing in a later
       // failing batch decrypts (e.g. a single corrupt op on the final page).
@@ -698,6 +702,15 @@ export class OperationLogDownloadService implements OnDestroy {
         // Convert to Operation format
         const newOps = syncOps.map((op) => syncOpToOperation(op));
         allNewOps.push(...newOps);
+        if (!isCatchUpReported) {
+          // After decryption, so a device without its password sees only that
+          // prompt. Ends when sync goes idle (SyncCatchUpDialogService).
+          // A server restore can leave millions of unused numbers between the
+          // cursor and the first change (#12710).
+          const seqBeforeFirstNew = Math.max(sinceSeq, response.ops[0].serverSeq - 1);
+          this.catchUpProgress.begin(response.latestSeq - seqBeforeFirstNew);
+          isCatchUpReported = true;
+        }
 
         // Update cursors. A page that claims more data must advance the cursor;
         // otherwise accepting the accumulated prefix would silently skip the
@@ -847,6 +860,16 @@ export class OperationLogDownloadService implements OnDestroy {
             'OperationLogDownloadService: Server migration detected - empty server with synced ops. ' +
               'Full state upload will be required.',
           );
+        } else if (lastServerSeq > 0 && syncProvider.assertStorageAnswers) {
+          // This device has synced here, but its log does not show it, e.g. after a
+          // backup restore. A server that is down can look empty too (#12876), and
+          // starting over from 0 would replace the remote without asking, or have the
+          // next sync ask the user which data to keep.
+          await syncProvider.assertStorageAnswers();
+          const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
+          if (freshCheck.latestSeq !== 0) {
+            throw new NetworkUnavailableSPError('The server came back during this sync.');
+          }
         }
       }
 

@@ -16,7 +16,7 @@ Privacy is never traded away; the others are ranked, and the earlier one wins a 
 2. **Avoid feature creep:** extend existing building blocks; new UI, settings and sync surface must make users faster. A personal deep-work tool, not team management, collaboration (#10830) or reporting. Surface the leaner alternative when scope outgrows the problem.
 3. **Less noise, more depth:** no constant alerts, vanity dashboards, streaks, gamification or dopamine loops; attention-grabbing behavior ships off, reminders stay opt-in. No always-visible explanatory UI (status lines, "what syncs" labels, badges): explain at the moment it matters (an error, a tooltip, the owning setting).
 4. **Fast & keyboard-first:** frequent actions are keyboard-reachable and take few steps (`Call Anna @tomorrow 3pm`, not a form); tighten existing flows rather than add surface.
-5. **Adapt, don't impose:** one calm default; add a setting only when real workflows diverge, never to dodge a decision.
+5. **Adapt, don't impose:** one calm default; add a setting only when real workflows diverge, never to dodge a decision. Change existing behavior only when the change is very clearly an improvement: users' muscle memory is a cost, so a PR that alters how an existing gesture, shortcut or default works needs that bar met, not just "also fine".
 
 ## Required reading per task
 

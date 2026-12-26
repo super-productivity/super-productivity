@@ -15,6 +15,7 @@ const task = (overrides: Partial<MsTodoTask>): MsTodoTask => ({
   isRecurring: false,
   repeat: null,
   hasReminder: false,
+  remindAt: null,
   hasAttachments: false,
   ...overrides,
 });
@@ -34,6 +35,9 @@ const model = (overrides: Partial<MsTodoImportModel> = {}): MsTodoImportModel =>
 });
 
 const NO_TAG = { isTagImportant: false };
+
+/** 2026-12-03 08:30 UTC */
+const REMIND_AT = Date.UTC(2026, 11, 3, 8, 30);
 
 describe('planImport', () => {
   it('creates temp- prefixed IDs and parent references, keeping checked steps done', () => {
@@ -76,7 +80,7 @@ describe('planImport', () => {
     }
   });
 
-  it('emits follow-ups only for tasks with a due day, tags or a repeat', () => {
+  it('emits follow-ups only for tasks with a due day, reminder, tags or a repeat', () => {
     const repeat = {
       schedule: { quickSetting: 'DAILY' as const },
       notesWithRule: 'Repeats: every day',
@@ -87,6 +91,8 @@ describe('planImport', () => {
           task({ extId: 'plain' }),
           task({ extId: 'due', dueDay: '2026-12-01' }),
           task({ extId: 'rep', dueDay: '2026-12-02', repeat }),
+          task({ extId: 'rem', dueDay: '2026-12-03', remindAt: REMIND_AT }),
+          task({ extId: 'rem-only', remindAt: REMIND_AT }),
         ],
       }),
       NO_TAG,
@@ -94,6 +100,9 @@ describe('planImport', () => {
     expect(plan.projects[0].followUps).toEqual([
       { tempId: 'temp-due', dueDay: '2026-12-01' },
       { tempId: 'temp-rep', dueDay: '2026-12-02', repeat },
+      // the due day stays as the fallback for a reminder that passes meanwhile
+      { tempId: 'temp-rem', remindAt: REMIND_AT, dueDay: '2026-12-03' },
+      { tempId: 'temp-rem-only', remindAt: REMIND_AT },
     ]);
   });
 
@@ -166,6 +175,77 @@ describe('planImport', () => {
         'groceries (3)',
         'Groceries (2)',
       ]);
+    });
+  });
+
+  it('creates completed tasks as done and dates them in a follow-up', () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const plan = planImport(
+      model({ tasks: [task({ extId: 'a', isDone: true, doneOn: DONE_ON })] }),
+      NO_TAG,
+    );
+    const [op] = plan.projects[0].batchChunks[0] as BatchTaskCreate[];
+    expect(op.data.isDone).toBe(true);
+    expect(plan.projects[0].followUps).toEqual([{ tempId: 'temp-a', doneOn: DONE_ON }]);
+  });
+
+  it('leaves completed tasks undated, without a follow-up, when dates are skipped', () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const plan = planImport(
+      model({
+        tasks: [
+          task({ extId: 'a', isDone: true, doneOn: DONE_ON }),
+          task({ extId: 'b', isDone: true, doneOn: DONE_ON, dueDay: '2025-03-04' }),
+        ],
+      }),
+      { ...NO_TAG, isSkipDoneOn: true },
+    );
+    const ops = plan.projects[0].batchChunks[0] as BatchTaskCreate[];
+    expect(ops.map((o) => o.data.isDone)).toEqual([true, true]);
+    expect(plan.projects[0].followUps).toEqual([
+      { tempId: 'temp-b', dueDay: '2025-03-04' },
+    ]);
+  });
+
+  describe('optional dates', () => {
+    const CREATED = Date.UTC(2021, 4, 6);
+    const DONE_ON = Date.UTC(2025, 2, 4);
+    const dated = model({
+      tasks: [
+        task({ extId: 'a', isDone: true, doneOn: DONE_ON, createdOn: CREATED }),
+        task({
+          extId: 's',
+          parentExtId: 'a',
+          isDone: true,
+          doneOn: DONE_ON,
+          createdOn: CREATED,
+        }),
+        task({ extId: 'o', parentExtId: 'a', createdOn: CREATED }),
+      ],
+    });
+
+    it('dates checked steps and keeps creation dates only when asked', () => {
+      expect(planImport(dated, NO_TAG).projects[0].followUps).toEqual([
+        { tempId: 'temp-a', doneOn: DONE_ON },
+      ]);
+      expect(
+        planImport(dated, {
+          ...NO_TAG,
+          isIncludeStepDoneOn: true,
+          isIncludeCreated: true,
+        }).projects[0].followUps,
+      ).toEqual([
+        { tempId: 'temp-a', doneOn: DONE_ON, created: CREATED },
+        { tempId: 'temp-s', doneOn: DONE_ON, created: CREATED },
+        { tempId: 'temp-o', created: CREATED },
+      ]);
+    });
+
+    it('keeps step dates apart from skipping completed-task dates', () => {
+      expect(
+        planImport(dated, { ...NO_TAG, isSkipDoneOn: true, isIncludeStepDoneOn: true })
+          .projects[0].followUps,
+      ).toEqual([{ tempId: 'temp-s', doneOn: DONE_ON }]);
     });
   });
 

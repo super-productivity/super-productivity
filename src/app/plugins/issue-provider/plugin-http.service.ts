@@ -1,4 +1,9 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpErrorResponse,
+  HttpHeaders,
+  HttpParams,
+} from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { NativeHttpExecutor } from '@sp/sync-providers/http';
@@ -24,8 +29,8 @@ const MAX_TIMEOUT = 120000;
  * including `PATCH`, keep using the normal `HttpClient` path (it handles JSON +
  * works on every platform).
  *
- * Scoped to the verbs the CalDAV calendar plugin actually uses (discovery +
- * event query). Entries MUST stay within the set the native `WebDavHttp` plugin
+ * Scoped to the verbs the CalDAV plugins (events and todos) actually use
+ * (discovery + query). Entries MUST stay within the set the native `WebDavHttp` plugin
  * implements (e.g. it rejects `MKCALENDAR`). See issues #8558 and #8579.
  */
 const NATIVE_HTTP_METHODS = new Set(['PROPFIND', 'REPORT']);
@@ -96,6 +101,13 @@ const isPrivateIp = (hostname: string): boolean => {
     lower.startsWith('::ffff:')
   );
 };
+
+/** What `PluginAPI.request` rejects with on a non-2xx, on every platform. */
+const createStatusError = (status: number, error: unknown): Error =>
+  Object.assign(new Error(`[PluginHttp] Request failed with status ${status}`), {
+    status,
+    error,
+  });
 
 export interface PluginHttpHelperOpts {
   allowPrivateNetwork?: boolean;
@@ -231,7 +243,15 @@ export class PluginHttpService {
       })
       .pipe(timeout(timeoutMs));
 
-    return firstValueFrom(obs$) as Promise<T>;
+    try {
+      return (await firstValueFrom(obs$)) as T;
+    } catch (e) {
+      // PluginAPI.request on native: an HttpErrorResponse is no `Error`, so the
+      // iframe bridge would pass it on as "Unknown error", without the status.
+      throw blockRedirects && e instanceof HttpErrorResponse
+        ? createStatusError(e.status, e.error)
+        : e;
+    }
   }
 
   /**
@@ -241,8 +261,8 @@ export class PluginHttpService {
    * plugin status checks (e.g. 404 on delete, 429/503 retry) behave identically.
    *
    * Note: `options.timeout` is not honored here — the native executor uses its
-   * own fixed timeout (~30s). Acceptable for the current CalDAV callers, which
-   * set no custom timeout.
+   * own fixed timeout (~30s). The CalDAV todos plugin asks 120 s for its REPORTs,
+   * so a very large calendar on a slow server can still time out on mobile.
    */
   private async _requestViaNativeHttp<T>(
     method: string,
@@ -397,24 +417,22 @@ export class PluginHttpService {
     }
 
     if (res.status < 200 || res.status >= 300) {
-      throw Object.assign(
-        new Error(`[PluginHttp] Request failed with status ${res.status}`),
-        { status: res.status, error: parsed },
-      );
+      throw createStatusError(res.status, parsed);
     }
 
     return parsed as T;
   }
 
   private _validateUrl(url: string, allowPrivateNetwork: boolean): void {
+    // Omit URLs, schemes, and private hosts from errors — log history is exportable.
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
-      throw new Error(`[PluginHttp] Invalid URL: ${url}`);
+      throw new Error('[PluginHttp] Invalid URL');
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      throw new Error(`[PluginHttp] Unsupported URL scheme: ${parsed.protocol}`);
+      throw new Error('[PluginHttp] Unsupported URL scheme');
     }
     // Strip brackets from IPv6 addresses (URL.hostname may include them)
     const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
@@ -429,7 +447,7 @@ export class PluginHttpService {
     if (!allowPrivateNetwork) {
       if (BLOCKED_HOSTNAMES.has(hostname) || isPrivateIp(hostname)) {
         throw new Error(
-          `[PluginHttp] Requests to private/local networks are not allowed: ${hostname}`,
+          '[PluginHttp] Requests to private/local networks are not allowed',
         );
       }
     }

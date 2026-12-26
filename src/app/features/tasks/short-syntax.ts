@@ -1,5 +1,4 @@
 import { Task, TaskCopy, TaskPriority } from './task.model';
-import { getDbDateStr } from '../../util/get-db-date-str';
 import { stringToMs } from '../../ui/duration/string-to-ms.pipe';
 import { Tag } from '../tag/tag.model';
 import { Project } from '../project/project.model';
@@ -19,6 +18,7 @@ import {
   RepeatQuickSetting,
 } from '../task-repeat-cfg/task-repeat-cfg.model';
 import { TextRange, TrackedTitle } from './tracked-title';
+import { calcTotalTimeSpent } from './util/calc-total-time-spent';
 type ProjectChanges = {
   title?: string;
   projectId?: string;
@@ -396,7 +396,7 @@ const parseNthWeekdaySyntax = (
 // title ("Fix P1 incident") than typed as syntax. "p4" is deliberately not a
 // token: in Todoist it means "no priority", which is what a new task already
 // has, and on a title edit it would silently clear a priority the user set.
-const SHORT_SYNTAX_PRIORITY_REG_EX = /(?:^|\s)p([1-3])(?=\s|$)/;
+export const SHORT_SYNTAX_PRIORITY_REG_EX = /(?:^|\s)p([1-3])(?=\s|$)/;
 /* eslint-disable @typescript-eslint/naming-convention */
 const PRIORITY_FOR_TOKEN_NR: Record<string, TaskPriority> = { 1: 3, 2: 2, 3: 1 };
 /* eslint-enable @typescript-eslint/naming-convention */
@@ -432,13 +432,19 @@ interface ShortSyntaxMarkers {
    * would inherit the shift for every later occurrence, where the time exists.
    */
   dueTimeStr?: string;
+  /**
+   * The due syntax was a clock time with no day of its own ("@3pm", "@15",
+   * "@18h"), so dueWithTime holds the next occurrence from now. A caller that
+   * already has a day (the planner's add bar) can put the time on that day.
+   */
+  isDueTimeOnly?: boolean;
 }
 
 export const shortSyntax = async (
   task: Task | Partial<Task>,
   config: ShortSyntaxConfig,
-  allTags?: Tag[],
-  allProjects?: Project[],
+  allTags: Tag[] | undefined,
+  allProjects: Project[] | undefined,
   now = new Date(),
   mode: 'combine' | 'replace' = 'combine',
   // Recurrence syntax ("@every friday") is only meaningful where a repeat cfg
@@ -449,6 +455,9 @@ export const shortSyntax = async (
   // (DateTimeFormatService.dateInputLocale). English-only, month-first when
   // left out.
   dateLocale: DateInputLocale = DEFAULT_DATE_INPUT_LOCALE,
+  // The day typed time spent ("30m/1h") is booked on: DateService.todayStr(), as
+  // for tracked time. Required, so that no caller falls back to the calendar day.
+  todayStr: string,
 ): Promise<
   | {
       taskChanges: Partial<Task> & ShortSyntaxMarkers;
@@ -498,7 +507,7 @@ export const shortSyntax = async (
   }
 
   if (config.isEnableDue) {
-    const timeResult = parseTimeSpentTracked(task, tracked);
+    const timeResult = parseTimeSpentTracked(task, tracked, todayStr);
     if (timeResult) {
       taskChanges = { ...taskChanges, ...timeResult.changes };
       pushRanges('estimate', timeResult.ranges);
@@ -833,9 +842,14 @@ const parseTagChanges = (
         }
       });
 
+      const hasTagTokens =
+        regexTagTitlesTrimmedAndFiltered.length > 0 || multiWordTagIds.length > 0;
+
       if (mode === 'replace') {
-        // Check if arrays arent the same
+        // Only #words parsed as tags replace the tags: a title whose #words are
+        // all skipped (e.g. a leading "#5401") keeps them (#12126)
         if (
+          hasTagTokens &&
           !(
             task.tagIds.length === matchingTagIds.length &&
             task.tagIds.every((val, i) => val === matchingTagIds[i])
@@ -855,7 +869,7 @@ const parseTagChanges = (
         }
       }
 
-      if (regexTagTitlesTrimmedAndFiltered.length || multiWordTagIds.length) {
+      if (hasTagTokens) {
         regexTagTitlesTrimmedAndFiltered.forEach((tagTitle) => {
           const matchedText = `${CH_TAG}${tagTitle}`;
           const start = tracked.text.indexOf(matchedText);
@@ -988,6 +1002,7 @@ const parseShortSyntaxDate = async (
         return null;
       }
       let consumedLength = 1 + hourMatch[0].length;
+      let isTimeOnly = true;
       // A day right after the time sets the day: "@18h demain"
       const rest = rr[0].substring(consumedLength);
       const day = dateParser.parse(rest, now, { forwardDate: true })[0];
@@ -996,12 +1011,13 @@ const parseShortSyntaxDate = async (
         date.setHours(hours, minutes, 0, 0);
         due = date.getTime();
         consumedLength += day.index + day.text.length;
+        isTimeOnly = false;
       }
       const ranges = consume(rr[0].substring(0, consumedLength));
       return {
         changes: isDeadline
           ? { deadlineWithTime: due, deadlineDay: null, hasDeadlineTime: true }
-          : { dueWithTime: due, dueDay: null },
+          : { dueWithTime: due, dueDay: null, isDueTimeOnly: isTimeOnly },
         ranges,
       };
     }
@@ -1042,6 +1058,7 @@ const parseShortSyntaxDate = async (
             dueWithTime: due,
             dueDay: null,
             ...(hasPlannedTime ? {} : { hasPlannedTime: false }),
+            isDueTimeOnly: isTimeOnlyChronoMatch(parsedDateResult),
           },
           ranges,
         };
@@ -1080,7 +1097,7 @@ const parseShortSyntaxDate = async (
           };
         } else {
           return {
-            changes: { dueWithTime: due.getTime(), dueDay: null },
+            changes: { dueWithTime: due.getTime(), dueDay: null, isDueTimeOnly: true },
             ranges,
           };
         }
@@ -1488,6 +1505,7 @@ const parsePriorityTracked = (
 const parseTimeSpentTracked = (
   task: Partial<TaskCopy>,
   tracked: TrackedTitle,
+  todayStr: string,
 ): { changes: Partial<Task>; ranges: TextRange[] } | null => {
   if (!tracked.text) {
     return null;
@@ -1511,9 +1529,7 @@ const parseTimeSpentTracked = (
       ...(typeof timeSpent === 'string' && {
         timeSpentOnDay: {
           ...task.timeSpentOnDay,
-          [getDbDateStr()]: timeSpent
-            .split(/\s+/g)
-            .reduce((ms, s) => ms + stringToMs(s), 0),
+          [todayStr]: timeSpent.split(/\s+/g).reduce((ms, s) => ms + stringToMs(s), 0),
         },
       }),
       ...(typeof timeEstimate === 'string' && {
@@ -1524,13 +1540,28 @@ const parseTimeSpentTracked = (
   };
 };
 
-export const parseTimeSpentChanges = (task: Partial<TaskCopy>): Partial<Task> => {
+export const parseTimeSpentChanges = (
+  task: Partial<TaskCopy>,
+  todayStr: string,
+): Partial<Task> => {
   if (!task.title) {
     return {};
   }
   const tracked = new TrackedTitle(task.title);
-  const result = parseTimeSpentTracked(task, tracked);
-  return result ? { ...result.changes, title: tracked.text } : {};
+  const result = parseTimeSpentTracked(task, tracked, todayStr);
+  if (!result) {
+    return {};
+  }
+  const { changes } = result;
+  // Callers create new tasks from this output; without a matching total the
+  // task keeps timeSpent 0 while its day map has time (#12206).
+  return {
+    ...changes,
+    ...(changes.timeSpentOnDay && {
+      timeSpent: calcTotalTimeSpent(changes.timeSpentOnDay),
+    }),
+    title: tracked.text,
+  };
 };
 
 /**

@@ -4,6 +4,7 @@ import type { Task } from '../../../src/app/features/tasks/task.model';
 import type { RootState } from '../../../src/app/root-store/root-state';
 import { expect, test } from '../../fixtures/test.fixture';
 import { flushPendingWrites } from '../../utils/waits';
+import { openNotesEditor } from '../../utils/markdown-editor';
 
 const URL = 'https://example.com/audit-calendar.ics';
 const NOW = new Date('2026-10-24T08:00:00Z');
@@ -28,8 +29,9 @@ const addFeed = async (page: Page, autoImport = true): Promise<void> => {
   await page.route(URL, (route) =>
     route.fulfill({ status: 200, contentType: 'text/calendar', body: icalBody }),
   );
+  await page.goto('about:blank');
   await page.clock.setFixedTime(NOW);
-  await page.reload();
+  await page.goto('/');
   await page.locator('.e2e-toggle-issue-provider-panel').click();
   await page.locator('mat-tab-group .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'Other (iCal)' }).click();
@@ -86,7 +88,8 @@ test('calendar poll preserves notes added to an imported event', async ({
   await addFeed(page);
   await expect.poll(() => tasks(page)).toHaveLength(1);
   await taskPage.openTaskDetail(taskPage.getTaskByText('Audit calendar meeting'));
-  const editor = page.locator('task-detail-panel inline-markdown .cm-content').first();
+  const notes = await openNotesEditor(page.locator('task-detail-panel'));
+  const editor = notes.locator('.cm-content');
   await editor.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('My synthetic meeting notes');

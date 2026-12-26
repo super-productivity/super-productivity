@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { registerLocaleData } from '@angular/common';
 import localeSv from '@angular/common/locales/sv';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ScheduleWeekComponent } from './schedule-week.component';
@@ -21,8 +21,9 @@ describe('ScheduleWeekComponent', () => {
     registerLocaleData(localeSv, 'sv');
 
     await TestBed.configureTestingModule({
-      imports: [NoopAnimationsModule, ScheduleWeekComponent, TranslateModule.forRoot()],
+      imports: [NoopAnimationsModule, ScheduleWeekComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         {
           provide: DateTimeFormatService,
@@ -137,6 +138,60 @@ describe('ScheduleWeekComponent', () => {
     expect(
       fixture.nativeElement.querySelector('.deadline-count')?.textContent.trim(),
     ).toBe('2');
+  });
+
+  it('should keep the element of a task that starts a minute later', () => {
+    const task = createTaskEvent('task-1', '2026-05-11', false);
+    fixture.componentRef.setInput('daysToShow', ['2026-05-11']);
+    fixture.componentRef.setInput('events', [task]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement.querySelector('schedule-event');
+    expect(el).toBeTruthy();
+
+    // eslint-disable-next-line no-mixed-operators
+    const aMinuteLater = task.startHours + 1 / 60;
+    fixture.componentRef.setInput('events', [{ ...task, startHours: aMinuteLater }]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('schedule-event')).toBe(el);
+  });
+
+  it('should tell apart blocks that share an id and a day by their start', () => {
+    const { trackEventKey } = fixture.componentInstance;
+    const base = createTaskEvent('cfg_2026-05-11', '2026-05-11', false);
+    const events: ScheduleEvent[] = [
+      // Last night's repeat ends in the morning, tonight's starts.
+      { ...base, type: SVEType.RepeatProjectionSplitContinuedLast, startHours: 0 },
+      { ...base, type: SVEType.ScheduledRepeatProjection, startHours: 23 },
+      // What is left of yesterday's repeat and today's, both split on this day.
+      { ...base, type: SVEType.RepeatProjectionSplitContinued, startHours: 13 },
+      { ...base, type: SVEType.RepeatProjectionSplitContinuedLast, startHours: 16 },
+      // A calendar event twice a day.
+      { ...base, type: SVEType.CalendarEvent, startHours: 9 },
+      { ...base, type: SVEType.CalendarEvent, startHours: 15 },
+    ];
+
+    expect(new Set(events.map(trackEventKey)).size).toBe(events.length);
+  });
+
+  it("keeps today's current-time line and column segments in the grid just after midnight", () => {
+    fixture.componentRef.setInput('daysToShow', ['2026-06-15']);
+    fixture.componentRef.setInput('todayDateStr', '2026-06-15');
+    // Between 00:00 and 00:02 the rounded current time is row 0.
+    fixture.componentRef.setInput('currentTimeRow', 0);
+
+    fixture.detectChanges();
+
+    // An invalid grid-row is dropped, and the line would be drawn below 24:00.
+    const el: HTMLElement = fixture.nativeElement;
+    const line = el.querySelector<HTMLElement>('.current-time')!;
+    expect(line.style.gridRowStart).toBe('1');
+    const top = el.querySelector<HTMLElement>('.col:not(.end-of-day)')!;
+    expect(top.style.gridRowStart).toBe('1');
+    expect(top.style.gridRowEnd).toBe('span 1');
+    const endOfDay = el.querySelector<HTMLElement>('.col.end-of-day')!;
+    expect(endOfDay.style.gridRowStart).toBe('2');
+    expect(endOfDay.style.gridRowEnd).toBe('-1');
   });
 });
 

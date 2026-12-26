@@ -319,7 +319,6 @@ describe('restoreTask delete-conflict integration (#9263)', () => {
       entityId: PARENT_ID,
       localOps: [localDelete],
       remoteOps: [remoteRestore],
-      suggestedResolution: 'manual',
     };
 
     await opLogStore.append(localDelete, 'local');
@@ -486,7 +485,6 @@ describe('restoreTask delete-conflict integration (#9263)', () => {
         entityId: PARENT_ID,
         localOps: [localRestore],
         remoteOps: [remoteDelete],
-        suggestedResolution: 'manual',
       },
     ]);
 

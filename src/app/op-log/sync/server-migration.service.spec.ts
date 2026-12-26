@@ -24,6 +24,7 @@ import {
   OperationLogEntry,
   OpType,
 } from '../core/operation.types';
+import { NetworkUnavailableSPError } from '../core/errors/sync-errors';
 import { SYSTEM_TAG_IDS } from '../../features/tag/tag.const';
 import { INBOX_PROJECT } from '../../features/project/project.const';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
@@ -1093,6 +1094,52 @@ describe('ServerMigrationService', () => {
       await service.handleServerMigration(defaultProvider);
 
       expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).toHaveBeenCalled();
+    });
+
+    // A server that is down can look empty: a proxy in front of it answers 404.
+    describe('remote that looks empty because its server is down (#12876)', () => {
+      it('stops without a SYNC_IMPORT when the storage does not answer', async () => {
+        const error = new NetworkUnavailableSPError('down');
+        defaultProvider.assertStorageAnswers = () => Promise.reject(error);
+
+        await expectAsync(
+          service.handleServerMigration(defaultProvider),
+        ).toBeRejectedWith(error);
+
+        expect(opLogStoreSpy.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
+      });
+
+      it('reads the remote again after the storage answered, not before', async () => {
+        let isUp = false;
+        defaultProvider.assertStorageAnswers = async () => {
+          isUp = true;
+        };
+        // The remote was never empty, so it must win once the server is back.
+        (defaultProvider.downloadOps as jasmine.Spy).and.callFake(async () => ({
+          ops: [],
+          latestSeq: isUp ? 5 : 0,
+          hasMore: false,
+        }));
+
+        const outcome = await service.handleServerMigration(defaultProvider);
+
+        expect(outcome).toEqual({ kind: 'skipped', reason: 'server_not_empty' });
+      });
+
+      it('does not ask when the user overwrites the remote on purpose', async () => {
+        const assertStorageAnswers = jasmine
+          .createSpy()
+          .and.rejectWith(new Error('down'));
+        defaultProvider.assertStorageAnswers = assertStorageAnswers;
+
+        const outcome = await service.handleServerMigration(defaultProvider, {
+          skipServerEmptyCheck: true,
+          syncImportReason: 'FORCE_UPLOAD',
+        });
+
+        expect(outcome.kind).toBe('created');
+        expect(assertStorageAnswers).not.toHaveBeenCalled();
+      });
     });
 
     it('should merge all local op clocks into SYNC_IMPORT vector clock', async () => {

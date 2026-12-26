@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "CalDav kaynağının adı (takvim)",
+    "CALDAV_URL": "CalDav URL'si (temel URL)",
+    "CALDAV_USER": "CalDav kullanıcı adınız",
+    "CALDAV_PASSWORD": "CalDav şifreniz",
+    "CATEGORY_FILTER": "Sorunların filtreleneceği kategori (hiçbiri için boş bırakın)",
+    "IS_ADD_SUB_TASKS": "Bir görev eklendiğinde alt görevleri de içe aktar",
+    "POLL_INTERVAL_MINUTES": "Sorgulama aralığı (dakika)",
+    "DELETE_ON_SERVER": "Bağlantılı görev silindiğinde CalDAV görevini sil",
+    "DELETE_ON_SERVER_DESC": "Yalnızca Super Productivity'de silinen görevler. Tek bir görev, geri alma süresi geçtikten sonra sunucuda silinir; seçili birden fazla görev ise onayladıktan hemen sonra."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Özet",
+    "START": "Başla",
+    "DUE": "Son Tarih",
+    "DESCRIPTION": "Açıklama",
+    "STATUS": "Durum",
+    "LOCATION": "Konum",
+    "LABELS": "Etiketler"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: \"{{calendarName}}\" takvimi bulunamadı",
+    "CALENDAR_READ_ONLY": "CalDav: \"{{calendarName}}\" takvimi salt okunur"
+  }
+}

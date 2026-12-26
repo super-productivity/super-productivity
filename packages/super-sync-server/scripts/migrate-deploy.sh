@@ -54,6 +54,14 @@ set -eu
 # Statements must end with `;` at end of line, comments must be full-line `--`,
 # and `;` must not appear inside string literals (true for all index DDL).
 
+# The self-host stack passes the database password as a file (see
+# scripts/with-db-password.sh); resolve it so every path below, including the
+# printed `--prisma` recovery command, gets a complete DATABASE_URL.
+if [ -n "${DATABASE_PASSWORD_FILE:-}" ]; then
+  DATABASE_URL=$(node dist/src/print-database-url.js)
+  export DATABASE_URL
+fi
+
 SCHEMA="prisma/schema.prisma"
 MIGRATIONS_DIR="prisma/migrations"
 # 5 recoverable CONCURRENTLY migrations today (20260512000000, 20260514000000,

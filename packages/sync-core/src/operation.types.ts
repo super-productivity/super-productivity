@@ -175,8 +175,6 @@ export interface EntityConflict<TOperation extends Operation<string> = Operation
   entityId: string;
   localOps: TOperation[];
   remoteOps: TOperation[];
-  suggestedResolution: 'local' | 'remote' | 'merge' | 'manual';
-  mergedPayload?: unknown;
 }
 
 export interface ConflictResult<TOperation extends Operation<string> = Operation> {

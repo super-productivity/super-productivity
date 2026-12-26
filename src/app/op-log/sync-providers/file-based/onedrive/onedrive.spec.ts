@@ -232,6 +232,106 @@ describe('OneDrive', () => {
     );
   });
 
+  describe('account of the sign-in (#12731)', () => {
+    const APP_FOLDER_URL = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
+    const jsonResponse = (body: unknown, status = 200): Response =>
+      new Response(JSON.stringify(body), { status });
+    let stored: OneDrivePrivateCfg;
+    let onAppFolder: () => Response;
+
+    beforeEach(() => {
+      stored = baseCfg;
+      cfgStoreSpy.load.and.callFake(async () => stored);
+      cfgStoreSpy.setComplete.and.callFake(async (cfg) => {
+        stored = cfg;
+      });
+      onAppFolder = () =>
+        jsonResponse({ id: 'folder', parentReference: { driveId: 'drive' } });
+      fetchSpy.and.callFake(async (url: string) => {
+        if (url.includes('/oauth2/v2.0/token')) {
+          return jsonResponse({
+            access_token: 'new-token',
+            refresh_token: 'new-refresh',
+            expires_in: 3600,
+          });
+        }
+        return url === APP_FOLDER_URL
+          ? onAppFolder()
+          : new Response(null, { status: 204 });
+      });
+    });
+
+    const signIn = async (): Promise<OneDrivePrivateCfg> => {
+      const { verifyCodeChallenge } = await provider.getAuthHelper();
+      return (await verifyCodeChallenge!('code')) as unknown as OneDrivePrivateCfg;
+    };
+
+    it('returns the app folder with the tokens, read with the new sign-in', async () => {
+      expect(await signIn()).toEqual(
+        jasmine.objectContaining({
+          refreshToken: 'new-refresh',
+          accountId: 'drive/folder',
+        }),
+      );
+      expect(fetchSpy.calls.mostRecent().args[1].headers.Authorization).toBe(
+        'Bearer new-token',
+      );
+    });
+
+    it('does not keep the previous account when the new one is unknown', async () => {
+      stored = { ...baseCfg, accountId: 'previous' };
+      onAppFolder = () => jsonResponse({}, 404);
+
+      const result = await signIn();
+
+      expect(result.refreshToken).toBe('new-refresh');
+      expect('accountId' in result).toBeTrue();
+      expect(result.accountId).toBeUndefined();
+    });
+
+    it('adds a missing account at a token refresh', async () => {
+      stored = { ...baseCfg, tokenExpiresAt: 0 };
+
+      await provider.removeFile('test.json');
+
+      expect(stored.refreshToken).toBe('new-refresh');
+      expect(stored.accountId).toBe('drive/folder');
+    });
+
+    it('does not ask again when the account is known', async () => {
+      stored = { ...baseCfg, tokenExpiresAt: 0, accountId: 'known' };
+
+      await provider.removeFile('test.json');
+
+      expect(stored.accountId).toBe('known');
+      expect(fetchSpy.calls.allArgs().map(([url]) => url)).not.toContain(APP_FOLDER_URL);
+    });
+
+    it('refreshes the token even if the account request fails', async () => {
+      stored = { ...baseCfg, tokenExpiresAt: 0 };
+      onAppFolder = () => {
+        throw new TypeError('Failed to fetch');
+      };
+
+      await expectAsync(provider.removeFile('test.json')).toBeResolved();
+
+      expect(stored.accessToken).toBe('new-token');
+      expect(stored.accountId).toBeUndefined();
+    });
+
+    it('does not add the account to a sign-in made meanwhile', async () => {
+      stored = { ...baseCfg, tokenExpiresAt: 0 };
+      onAppFolder = () => {
+        stored = { ...baseCfg, accessToken: 'other-account' };
+        return jsonResponse({ id: 'folder' });
+      };
+
+      await provider.removeFile('test.json');
+
+      expect(stored.accountId).toBeUndefined();
+    });
+  });
+
   it('should avoid repeated folder existence checks after first successful upload', async () => {
     cfgStoreSpy.load.and.resolveTo(baseCfg);
 
@@ -753,7 +853,7 @@ describe('OneDrive', () => {
         const authHelper = await nativeProvider.getAuthHelper();
         const result = await authHelper.verifyCodeChallenge!('auth-code-123');
 
-        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(fetchSpy.calls.allArgs().map(([url]) => url)).not.toContain(tokenUrl);
         expect(nativeExecutorSpy).toHaveBeenCalledTimes(1);
         const req = nativeExecutorSpy.calls.mostRecent().args[0];
         expect(req.method).toBe('POST');

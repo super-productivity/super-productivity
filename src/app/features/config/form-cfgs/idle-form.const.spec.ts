@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { FormlyFieldConfig } from '@ngx-formly/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { IDLE_FORM_CFG } from './idle-form.const';
 import { ConfigFormComponent } from '../config-form/config-form.component';
 import { FormlyConfigModule } from '../../../ui/formly-config.module';
@@ -33,8 +33,8 @@ describe('IDLE_FORM_CFG minIdleTime lower bound (#9349)', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ConfigFormComponent, FormlyConfigModule, TranslateModule.forRoot()],
-      providers: [provideNoopAnimations()],
+      imports: [ConfigFormComponent, FormlyConfigModule],
+      providers: [provideTranslateService(), provideNoopAnimations()],
     }).compileComponents();
 
     const translate = TestBed.inject(TranslateService);

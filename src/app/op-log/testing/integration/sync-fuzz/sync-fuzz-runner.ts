@@ -27,6 +27,8 @@ import {
   REPLACEMENT_INTENTS,
   SETUP_INTENTS,
   MOVE_SETUP,
+  NEST_INTENTS,
+  NEST_SETUP,
   viewOf,
 } from './sync-fuzz-actions';
 import {
@@ -779,6 +781,14 @@ export const runFuzz = async (options: FuzzOptions): Promise<FuzzResult> => {
       for (const intent of MOVE_SETUP) await executeAndNote(intent);
     });
   }
+  const nests = options.steps
+    ? options.steps.some((s) => !!s.a && NEST_INTENTS.has(s.a[0]))
+    : (options.weights ?? []).some(([kind]) => NEST_INTENTS.has(kind));
+  if (nests) {
+    await harness.as(deviceOf('A'), async () => {
+      for (const intent of NEST_SETUP) await executeAndNote(intent);
+    });
+  }
   for (const name of DEVICES) await sync(deviceOf(name));
 
   // Only a run that can replace state answers the SYNC_IMPORT conflict
@@ -1179,6 +1189,20 @@ const checkTodayNotes = (
 };
 
 /**
+ * Concurrent counts of a habit add up (#12925), so no intent wrote the result.
+ * Every `countHabit` adds one: a higher count than that counted a tap twice.
+ */
+const isSumOfCounts = (
+  writes: readonly LedgerWrite[],
+  baseline: unknown,
+  actual: unknown,
+): boolean => {
+  const counts = writes.filter((write) => !write.isBaseline).length;
+  const start = typeof baseline === 'number' ? baseline : 0;
+  return typeof actual === 'number' && actual > start && actual <= start + counts;
+};
+
+/**
  * Preservation of what the kept intents and the last replacement wrote.
  *
  * A missing entity is lost when it has no retained delete, a causally later
@@ -1326,7 +1350,10 @@ export const checkPreservation = (
         `field-reverted:${type}.${fieldName}`,
         `${entity}.${field}: only write ${shortJson(values[0])}, converged ${shortJson(actual)}`,
       );
-    } else if (!values.some((v) => Object.is(v, actual))) {
+    } else if (
+      !values.some((v) => Object.is(v, actual)) &&
+      !(field.startsWith('countOnDay.') && isSumOfCounts(writes, baseline?.value, actual))
+    ) {
       report(
         `field-unwritten:${type}.${fieldName}`,
         `${entity}.${field}: writes ${shortJson(values)}, converged ${shortJson(actual)}`,

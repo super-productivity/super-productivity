@@ -1,4 +1,41 @@
 :host {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  min-width: 0;
+  padding: calc(var(--s) * 1.5) 0;
+  line-height: 20px;
+}
+
+:host > mat-icon {
+  flex: none;
+}
+
+.issue-summary {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.identity,
+.metadata {
+  display: block;
+}
+
+.metadata {
+  margin-top: var(--s-quarter);
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+}
+
+.preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: var(--s);
+}
+
+.is-signal {
+  vertical-align: middle;
 }

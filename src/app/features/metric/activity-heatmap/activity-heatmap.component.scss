@@ -1,6 +1,3 @@
-.select-menu {
-  margin-bottom: var(--s2);
-}
 .activity-heatmap {
   margin: var(--s3) 0;
 
@@ -16,6 +13,15 @@
       flex: 0 0 auto;
       width: auto;
       display: inline-block;
+    }
+
+    .year-stepper {
+      display: flex;
+      align-items: center;
+    }
+
+    .year-label {
+      font-size: var(--font-size-lg);
     }
 
     .heatmap-header__actions {

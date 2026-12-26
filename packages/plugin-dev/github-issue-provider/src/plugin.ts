@@ -17,6 +17,9 @@ import {
 } from '../../issue-provider-kit';
 
 const DEFAULT_API_BASE = 'https://api.github.com';
+const PER_PAGE = 100;
+// GitHub's Search API caps results at 1,000 (10 pages of 100).
+const MAX_PAGES = 10;
 
 interface GithubConfig {
   repo: string;
@@ -66,6 +69,7 @@ interface GithubIssueResponse {
 }
 
 interface GithubSearchResponse {
+  total_count?: number;
   items: GithubIssueResponse[];
 }
 
@@ -112,6 +116,48 @@ const isAuthOrNotFoundError = (err: unknown): boolean => {
 // See https://github.com/super-productivity/super-productivity/issues/4913
 const encodeGithubQuery = (query: string): string =>
   encodeURIComponent(query).replace(/\(/g, '%28').replace(/\)/g, '%29');
+
+const getSearchPage = (
+  cfg: GithubConfig,
+  query: string,
+  page: number,
+  http: PluginHttp,
+): Promise<GithubSearchResponse> => {
+  const q = encodeGithubQuery(query);
+  const url = `${getApiBaseUrl(cfg)}/search/issues?q=${q}&per_page=${PER_PAGE}&page=${page}&advanced_search=true`;
+  return http.get<GithubSearchResponse>(url);
+};
+
+const searchFirstPage = async (
+  cfg: GithubConfig,
+  query: string,
+  http: PluginHttp,
+): Promise<PluginSearchResult[]> => {
+  const response = await getSearchPage(cfg, query, 1, http);
+  return (response.items || []).map(mapSearchResult);
+};
+
+const searchAllPages = async (
+  cfg: GithubConfig,
+  query: string,
+  http: PluginHttp,
+): Promise<PluginSearchResult[]> => {
+  const all: GithubIssueResponse[] = [];
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await getSearchPage(cfg, query, page, http);
+    const items = response.items || [];
+    all.push(...items);
+    if (
+      items.length < PER_PAGE ||
+      (typeof response.total_count === 'number' && all.length >= response.total_count)
+    ) {
+      break;
+    }
+  }
+
+  return all.map(mapSearchResult);
+};
 
 registerIssueProvider({
   configFields: [
@@ -179,10 +225,7 @@ registerIssueProvider({
     const hasTypeFilter =
       searchTerm.includes('is:issue') || searchTerm.includes('is:pull-request');
     const typeFilter = hasTypeFilter || cfg.includePullRequests ? '' : ' is:issue';
-    const q = encodeGithubQuery(`repo:${owner}/${repo}${typeFilter} ${searchTerm}`);
-    const url = `${getApiBaseUrl(cfg)}/search/issues?q=${q}&per_page=50&advanced_search=true`;
-    const response = await http.get<GithubSearchResponse>(url);
-    return (response.items || []).map(mapSearchResult);
+    return searchFirstPage(cfg, `repo:${owner}/${repo}${typeFilter} ${searchTerm}`, http);
   },
 
   async getById(
@@ -281,10 +324,7 @@ registerIssueProvider({
       cfg.backlogQuery ||
       (cfg.token ? 'sort:updated state:open assignee:@me' : 'sort:updated state:open');
     const typeFilter = cfg.includePullRequests ? '' : ' is:issue';
-    const q = encodeGithubQuery(`repo:${owner}/${repo}${typeFilter} ${query}`);
-    const url = `${getApiBaseUrl(cfg)}/search/issues?q=${q}&per_page=50&advanced_search=true`;
-    const response = await http.get<GithubSearchResponse>(url);
-    return (response.items || []).map(mapSearchResult);
+    return searchAllPages(cfg, `repo:${owner}/${repo}${typeFilter} ${query}`, http);
   },
 
   issueDisplay: [

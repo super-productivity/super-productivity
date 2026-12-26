@@ -11,6 +11,7 @@ import {
 } from '../../utils/supersync-helpers';
 import { isPageInSyncWindow } from '../../utils/audit-error-paths-helpers';
 import { ProjectPage } from '../../pages/project.page';
+import { TaskPage } from '../../pages/task.page';
 import {
   FakePlainspace,
   installFakePlainspace,
@@ -141,12 +142,7 @@ const trackUpdatePolls = (page: Page): (() => number) => {
 
 const renameTask = async (page: Page, title: string, newTitle: string): Promise<void> => {
   const row = page.locator('task').filter({ hasText: title }).first();
-  const taskId = await row.getAttribute('data-task-id');
-  await row.locator('task-title').click();
-  const textarea = page.locator(`task[data-task-id="${taskId}"] textarea`).first();
-  await expect(textarea).toBeVisible();
-  await textarea.fill(newTitle);
-  await page.keyboard.press('Tab');
+  await new TaskPage(page).editTaskTitle(row, newTitle);
   await expect(page.locator('task').filter({ hasText: newTitle })).toBeVisible();
 };
 

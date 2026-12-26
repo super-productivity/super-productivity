@@ -20,13 +20,13 @@ import { waitForAppReady } from '../../utils/waits';
  *
  * Scenario from ruckusvol's logs (both devices ≥ v18.6.0): a simple counter is
  * deleted on one device while it is concurrently incremented on another. The
- * LWW rule resurrects the counter (update wins over a concurrent delete —
- * `suggestConflictResolution` returns 'remote' for local-delete-vs-remote-
- * update), so the deleting client recreates the entity from its `{id}`-only
- * delete payload. Before the fix that recreated counter was missing required
- * fields — most often `type`, which typia rejects and dataRepair could not
- * heal — so the deleting client dead-ended on a native "Data Cleanup Needed" /
- * "Repair attempted but failed" dialog after every sync.
+ * later edit wins by timestamp (LWW). Here that is the increment, so the
+ * counter comes back and the deleting client recreates the entity from its
+ * `{id}`-only delete payload. Before the fix that recreated counter was
+ * missing required fields — most often `type`, which typia rejects and
+ * dataRepair could not heal — so the deleting client dead-ended on a native
+ * "Data Cleanup Needed" / "Repair attempted but failed" dialog after every
+ * sync.
  *
  * The dialog assertions fail without the RECREATE_FALLBACK +
  * auto-fix-typia-errors changes. The entity comparison (#11465) fails while the
@@ -271,10 +271,10 @@ const runDeleteVsUpdate = async (
     expect(repairDialogsA).toEqual([]);
     expect(repairDialogsB).toEqual([]);
 
-    // Update wins over a concurrent delete, so the counter must exist on both
-    // clients as the same entity: same title, type, enabled state and per-day
-    // counts (#11465). A blank, disabled shell on the deleting client is a
-    // permanent divergence.
+    // The increment is the later edit and wins over the delete, so the counter
+    // must exist on both clients as the same entity: same title, type, enabled
+    // state and per-day counts (#11465). A blank, disabled shell on the
+    // deleting client is a permanent divergence.
     const comparable = (c: StoreCounter | null): Omit<StoreCounter, 'id'> | null =>
       c && {
         title: c.title,

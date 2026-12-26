@@ -263,6 +263,224 @@ describe('conflict-field-patch.util', () => {
       expect(isFieldPatchEligible(sides([opaque], remote))).toBeFalse();
     });
 
+    describe('a title shortcut (applyShortSyntax)', () => {
+      const typed = (
+        props: Record<string, unknown>,
+        taskProps: Record<string, unknown> = {},
+      ): Operation =>
+        op({
+          id: 'typed',
+          timestamp: 2000,
+          actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+          payload: {
+            actionPayload: {
+              // the whole pre-edit task, never read as written fields
+              task: {
+                id: 'task-1',
+                title: 'Old @tomorrow',
+                isDone: false,
+                timeSpent: 0,
+                ...taskProps,
+              },
+              ...props,
+            },
+            entityChanges: [],
+          },
+        });
+      const done = edit({ isDone: true }, { id: 'done', timestamp: 1000 });
+
+      it('keeps a done state from the other device beside a typed day', () => {
+        const local = [
+          typed({ taskChanges: { title: 'Old' }, schedulingInfo: { day: '2026-12-23' } }),
+        ];
+        expect(isFieldPatchEligible(sides(local, [done]))).toBeTrue();
+        expect(localWinningFieldGroups(sides(local, [done]))).toEqual([
+          {
+            timestamp: 2000,
+            changes: { title: 'Old', dueDay: '2026-12-23', dueWithTime: undefined },
+          },
+        ]);
+        const [group] = localWinningFieldGroups(sides([done], local));
+        expect(group.changes['isDone']).toBe(true);
+        expect('title' in group.changes).toBeFalse();
+      });
+
+      it('carries the reminder a typed day clears', () => {
+        const local = [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { day: '2026-12-23' } },
+            { dueWithTime: 9000, remindAt: 8000 },
+          ),
+        ];
+        expect(isFieldPatchEligible(sides(local, [done]))).toBeTrue();
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect('remindAt' in group.changes).toBeTrue();
+        expect(group.changes['remindAt']).toBeUndefined();
+      });
+
+      it('keeps a typed estimate beside a newer time for a task without a reminder', () => {
+        const local = [
+          typed({
+            taskChanges: { title: 'Old', timeEstimate: 5 },
+            schedulingInfo: { day: '2026-12-23' },
+          }),
+        ];
+        const newerTime = edit({ dueWithTime: 9000 }, { timestamp: 3000 });
+        expect(isFieldPatchEligible(sides(local, [newerTime]))).toBeTrue();
+        const [group] = localWinningFieldGroups(sides(local, [newerTime]));
+        expect(group.changes['timeEstimate']).toBe(5);
+        expect('dueWithTime' in group.changes).toBeFalse();
+      });
+
+      it('reads a typed time, project, tag and estimate as the fields they write', () => {
+        const local = [
+          typed({
+            taskChanges: { tagIds: ['t1'], timeEstimate: 5, notes: undefined },
+            targetProjectId: 'P-new',
+            schedulingInfo: { dueWithTime: 9000, remindAt: 8000 },
+          }),
+        ];
+        expect(localWinningFieldGroups(sides(local, [done]))).toEqual([
+          {
+            timestamp: 2000,
+            changes: {
+              tagIds: ['t1'],
+              timeEstimate: 5,
+              projectId: 'P-new',
+              dueWithTime: 9000,
+              dueDay: undefined,
+              remindAt: 8000,
+            },
+          },
+        ]);
+      });
+
+      it('carries the reminder a typed deadline clears', () => {
+        const local = [
+          typed({ taskChanges: { deadlineDay: '2026-12-25', deadlineWithTime: null } }),
+        ];
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect(group.changes).toEqual({
+          deadlineDay: '2026-12-25',
+          deadlineWithTime: null,
+          deadlineRemindAt: undefined,
+        });
+        expect('deadlineRemindAt' in group.changes).toBeTrue();
+      });
+
+      it('stays opaque where the payload does not name every written field', () => {
+        for (const props of [
+          { taskChanges: { timeSpentOnDay: { ['2026-12-22']: 5 } } },
+          { taskChanges: { deadlineDay: '2026-12-22' }, autoPlanToday: '2026-12-22' },
+          { taskChanges: {} },
+          { task: { id: 'task-2' }, taskChanges: { title: 'x' } },
+        ]) {
+          expect(isFieldPatchEligible(sides([typed(props)], [done]))).toBeFalse();
+        }
+      });
+    });
+
+    describe('a promoted subtask (convertToMainTask)', () => {
+      const promote = (
+        props: Record<string, unknown> = {},
+        task: Record<string, unknown> = {},
+      ): Operation =>
+        op({
+          id: 'promote',
+          timestamp: 2000,
+          actionType: ActionType.TASK_SHARED_CONVERT_TO_MAIN,
+          payload: {
+            actionPayload: {
+              // the whole subtask before the promotion, never read as written fields
+              task: {
+                id: 'task-1',
+                title: 'Old',
+                isDone: false,
+                parentId: 'P',
+                tagIds: [],
+                ...task,
+              },
+              parentTagIds: ['t1', 'TODAY'],
+              isPlanForToday: false,
+              today: '2026-12-23',
+              modified: 2000,
+              ...props,
+            },
+            entityChanges: [],
+          },
+        });
+      const done = edit({ isDone: true }, { id: 'done', timestamp: 1000 });
+      const promotedChanges = (promotion: Operation): Record<string, unknown> =>
+        localWinningFieldGroups(sides([promotion], [done]))[0].changes;
+
+      it('keeps a rename and a done state from the other device', () => {
+        const renamed = edit({ title: 'New' }, { id: 'renamed', timestamp: 3000 });
+        for (const other of [done, renamed]) {
+          expect(isFieldPatchEligible(sides([promote()], [other]))).toBeTrue();
+          expect(isFieldPatchEligible(sides([other], [promote()]))).toBeTrue();
+        }
+        expect(localWinningFieldGroups(sides([promote()], [renamed]))).toEqual([
+          { timestamp: 2000, changes: { parentId: undefined, tagIds: ['t1'] } },
+        ]);
+        expect(
+          localWinningFieldGroups(sides([renamed], [promote()]))[0].changes['title'],
+        ).toBe('New');
+      });
+
+      it('keeps the own tags of a tagged subtask', () => {
+        expect(promotedChanges(promote({}, { tagIds: ['own'] }))).toEqual({
+          parentId: undefined,
+          tagIds: ['own'],
+        });
+      });
+
+      it('plans for today unless the subtask has a time', () => {
+        const plan = { isPlanForToday: true };
+        expect(promotedChanges(promote(plan))['dueDay']).toBe('2026-12-23');
+        expect(
+          'dueDay' in promotedChanges(promote(plan, { dueWithTime: 9 })),
+        ).toBeFalse();
+      });
+
+      it('reads a drop on the done and on the open list', () => {
+        const renamed = edit({ title: 'New' }, { id: 'renamed', timestamp: 1000 });
+        const changesOf = (props: Record<string, unknown>): Record<string, unknown> =>
+          localWinningFieldGroups(sides([promote(props)], [renamed]))[0].changes;
+        expect(changesOf({ isDone: true, doneOn: 1900 })).toEqual({
+          parentId: undefined,
+          tagIds: ['t1'],
+          dueDay: '2026-12-23',
+          isDone: true,
+          doneOn: 1900,
+          dueWithTime: undefined,
+        });
+        expect(changesOf({ isDone: false })).toEqual({
+          parentId: undefined,
+          tagIds: ['t1'],
+          isDone: false,
+          doneOn: undefined,
+        });
+      });
+
+      it('refuses beside a tag write, as the reducer keeps stored tags', () => {
+        const tagged = edit({ tagIds: ['t2'] }, { id: 'tagged', timestamp: 1000 });
+        expect(isFieldPatchEligible(sides([promote()], [tagged]))).toBeFalse();
+        expect(isFieldPatchEligible(sides([tagged], [promote()]))).toBeFalse();
+      });
+
+      it('keeps whole-entity LWW where the payload does not name every written field', () => {
+        for (const promotion of [
+          promote({ parentTagIds: undefined }),
+          promote({}, { tagIds: undefined }),
+          promote({ isPlanForToday: true, today: undefined }),
+          promote({ isDone: true }),
+          promote({}, { id: 'task-2' }),
+        ]) {
+          expect(isFieldPatchEligible(sides([promotion], [done]))).toBeFalse();
+        }
+      });
+    });
+
     describe('a project move (#11685)', () => {
       // Its payload is the full PRE-move task plus the target project.
       const move = (target: string, over: Partial<Operation> = {}): Operation =>
@@ -385,6 +603,22 @@ describe('conflict-field-patch.util', () => {
           sides([edit({ title: 'a' }), remove], [edit({ title: 'b' })]),
         ),
       ).toBeFalse();
+    });
+
+    it('refuses scheduling for a time beside a time write, as it carries the old task', () => {
+      const schedule = op({
+        actionType: ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', title: 'a', dueWithTime: 1, timeSpent: 0 },
+            dueWithTime: 2,
+          },
+          entityChanges: [],
+        },
+      });
+      const time = edit({ timeSpentOnDay: { ['2026-01-01']: 5 }, timeSpent: 5 });
+      expect(isFieldPatchEligible(sides([schedule], [time]))).toBeFalse();
+      expect(isFieldPatchEligible(sides([time], [schedule]))).toBeTrue();
     });
 
     it('refuses an overlapping patch that clears a reminder field', () => {
@@ -548,7 +782,6 @@ describe('conflict-field-patch.util', () => {
         entityId: 'task-1',
         localOps: [local],
         remoteOps,
-        suggestedResolution: 'manual',
       });
       const joined = aggregateEntityConflict([conflict([r1]), conflict([r2])]);
       expect(joined.localOps).toEqual([local]);
@@ -565,7 +798,6 @@ describe('conflict-field-patch.util', () => {
         edit({ title: 'b' }, { id: 'r1', vectorClock: { B: 1 } }),
         edit({ notes: 'n' }, { id: 'r2', vectorClock: { B: 2, C: 1 } }),
       ],
-      suggestedResolution: 'manual',
     };
 
     it('keeps only the local deltas', () => {
@@ -592,7 +824,6 @@ describe('conflict-field-patch.util', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
     const tick = [
       plan({ id: 'plan', vectorClock: { A: 1 } }),
@@ -808,7 +1039,6 @@ describe('conflict-field-patch.util', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
 
     it('re-emits only the local fields the winning row left in state', () => {
@@ -845,6 +1075,72 @@ describe('conflict-field-patch.util', () => {
       )
         .withContext('readable edit')
         .toEqual({ isDone: true, doneOn: 5 });
+    });
+
+    describe('a local auto-plan beside the losing edits (#12280)', () => {
+      const plan = op({
+        id: 'plan',
+        actionType: '[Task Shared] planTasksForToday' as ActionType,
+        entityIds: ['task-1'],
+        payload: { taskIds: ['task-1'], today: '2026-11-20' },
+      });
+      const notes = edit({ notes: 'mine' }, { id: 'l' });
+      const state = { id: 'task-1', notes: 'theirs', dueDay: '2026-11-20' };
+
+      it('re-sends the due day from state when no remote op writes it', () => {
+        expect(
+          survivingLocalFields(
+            conflictOf([plan, notes], [edit({ notes: 'theirs' }, { id: 'r' })]),
+            state,
+            'task',
+          ),
+        ).toEqual({ dueDay: '2026-11-20' });
+      });
+
+      it('re-sends nothing when a remote op writes the due day', () => {
+        expect(
+          survivingLocalFields(
+            conflictOf([plan, notes], [edit({ dueDay: '2026-11-21' }, { id: 'r' })]),
+            { ...state, dueDay: '2026-11-21' },
+            'task',
+          ),
+        ).toBeUndefined();
+      });
+
+      const planOf = (taskIds: string[]): Operation =>
+        op({
+          id: 'r',
+          actionType: '[Task Shared] planTasksForToday' as ActionType,
+          entityIds: taskIds,
+          payload: { taskIds, today: '2026-11-20' },
+        });
+      const collidingWinners: [string, Operation][] = [
+        ['plans the task', planOf(['task-1'])],
+        ['plans several tasks', planOf(['task-1', 'task-2'])],
+        ['sets another due day', edit({ dueDay: '2026-11-21' }, { id: 'r' })],
+      ];
+      for (const [winner, remoteOp] of collidingWinners) {
+        it(`re-sends only the surviving edit when the remote side ${winner} (#12609)`, () => {
+          expect(
+            survivingLocalFields(
+              conflictOf([edit({ title: 'mine' }, { id: 'l' }), plan], [remoteOp]),
+              { id: 'task-1', title: 'mine', dueDay: '2026-11-21' },
+              'task',
+            ),
+          ).toEqual({ title: 'mine' });
+        });
+      }
+
+      it('re-sends only the surviving edit beside a local plan of several tasks (#12609)', () => {
+        const bulkPlan = { ...planOf(['task-1', 'task-2']), id: 'p' };
+        expect(
+          survivingLocalFields(
+            conflictOf([edit({ title: 'mine' }, { id: 'l' }), bulkPlan], [notes]),
+            { id: 'task-1', title: 'mine', notes: 'n', dueDay: '2026-11-20' },
+            'task',
+          ),
+        ).toEqual({ title: 'mine' });
+      });
     });
 
     it('leaves a delete winner to the whole-entity path', () => {
