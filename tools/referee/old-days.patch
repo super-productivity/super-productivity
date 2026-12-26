@@ -132,3 +132,17 @@ index 54dad66..86bbd57 100644
    }
  }
  const isDone = new Set(
+diff --git a/tools/field-sync/lib/bench.mjs b/tools/field-sync/lib/bench.mjs
+index 595f3db..26e6370 100644
+--- a/tools/field-sync/lib/bench.mjs
++++ b/tools/field-sync/lib/bench.mjs
+@@ -266,6 +266,9 @@ export class Device {
+     device.page.on('console', (message) => {
+       if (message.type() === 'error') device.errors.push(message.text().slice(0, 200));
+     });
++    // The app asks "are you sure?" with the browser's own window. Without this, the answer
++    // is always no, and the question comes back at every sync.
++    device.page.on('dialog', (d) => d.accept().catch(() => undefined));
+     device.proxy = await startProxy();
+     await device.page.goto(options.app);
+     await device.ready();

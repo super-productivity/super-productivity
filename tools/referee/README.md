@@ -17,8 +17,11 @@ node tools/referee/report.mjs out.jsonl
   `days-held.sha256` belongs to ten more that are kept back.
 - `verbs.js`: what a person or an assistant does, through the app's own services.
 - `lib/player.mjs`: devices, networks, restarts. `lib/view.mjs`: what a device shows.
+- `attacks.mjs` and `random-days.mjs`: the second review, to lose data with. Play them with
+  `--file=$PWD/tools/referee/attacks.mjs`.
 - `--only=alone` plays the days on one device: does what was written down hold there?
 - `--fault=skip` leaves one step out of each day. The check has to notice.
 - `old-days.patch`: for the 67 older days (`tools/field-sync/bench-days.mjs` on
   `claude/field-sync-trial`). It adds the missing `--fault=closed`, counts how often a fault
-  hits, and counts habits the way the app does since #12927.
+  hits, counts habits the way the app does since #12927 (leave that part out for a way
+  without it), and answers the browser's "are you sure?", which it had always refused.

@@ -196,18 +196,22 @@ globalThis.verbs = (() => {
     },
     async move(name, project) {
       const t = await withSubs(name);
+      if (t.parentId || t.projectId === id(project)) throw new Gone(`${name} can't move`);
       await entity('projects', project);
       S('task').moveToProject(t, id(project));
     },
     async toBacklog(name) {
       const t = await task(name);
+      if (t.parentId) throw new Gone(`${name} is a subtask`);
       S('project').moveTaskToBacklog(t.id, t.projectId);
     },
     async toList(name) {
       const t = await task(name);
+      if (t.parentId) throw new Gone(`${name} is a subtask`);
       S('project').moveTaskToTodayList(t.id, t.projectId, true);
     },
     async remove(...names) {
+      referee.lastDeleted(); // only the newest one can be undone
       if (names.length > 1) {
         for (const n of names) await task(n);
         S('task').removeMultipleTasks(names.map(id));
@@ -222,6 +226,13 @@ globalThis.verbs = (() => {
       const tasks = [];
       for (const n of names) tasks.push(await withSubs(n));
       await S('archive').moveToArchive(tasks);
+    },
+    /** Ticks it and puts it away, as from its menu. */
+    async putAway(name) {
+      const t = await task(name);
+      if (t.parentId) throw new Gone(`${name} is a subtask`);
+      if (!t.isDone) S('task').setDone(t.id);
+      await S('archive').moveToArchive(await withSubs(name));
     },
     /** "Finish day": everything that is done goes to the archive. */
     async finishDay() {
@@ -240,6 +251,8 @@ globalThis.verbs = (() => {
       const t = archive.entities[id(name)];
       if (!t || (await referee.state()).tasks.entities[t.id])
         throw new Gone(`archived ${name}`);
+      // Its details offer that only for the task that it belongs to.
+      if (t.parentId) throw new Gone(`${name} is an archived subtask`);
       const subTasks = t.subTaskIds.map((x) => archive.entities[x]).filter(Boolean);
       const restoreToToday = { today: day(0), startOfNextDayDiffMs: 0 };
       referee.dispatch(A.restoreTask({ task: t, subTasks, restoreToToday }));
@@ -565,6 +578,52 @@ globalThis.verbs = (() => {
       if (status >= 400)
         throw new Error(`${method} ${path}: ${status} ${JSON.stringify(answer.body)}`);
       return answer.body?.data?.id;
+    },
+    /** The settings of a project, saved as its dialog does: with every field it shows. */
+    async projectDialog(name, changes) {
+      const p = await entity('projects', name);
+      const { title, icon, isEnableBacklog, theme } = p;
+      S('project').update(
+        p.id,
+        { title, icon, isEnableBacklog, theme: { ...theme }, ...changes },
+        true,
+      );
+    },
+    /** Dragged from the backlog to the open tasks, in the open project. */
+    async dragToList(name) {
+      const t = await task(name);
+      const p = (await referee.state()).projects.entities[t.projectId];
+      if (t.parentId || !p.backlogTaskIds.includes(t.id))
+        throw new Gone(`${name} is not in the backlog`);
+      location.hash = `#/project/${p.id}/tasks`;
+      for (let i = 0; i < 40 && S('context').activeWorkContextId !== p.id; i++)
+        await new Promise((r) => setTimeout(r, 50));
+      S('task').move(t.id, 'BACKLOG', 'UNDONE', [t.id, ...p.taskIds]);
+      await new Promise((r) => setTimeout(r, 200));
+    },
+    async roundUp(name) {
+      await S('task').roundTimeSpentForDayEverywhere({
+        day: day(0),
+        taskIds: [(await task(name)).id],
+        roundTo: 'QUARTER',
+        isRoundUp: true,
+      });
+    },
+    async habitDialog(name, changes) {
+      // What the dialog keeps of a habit, see _extractSettingsModel there.
+      const { countOnDay, isOn, id: _id, ...shown } = await entity('simpleCounter', name);
+      S('counter').updateSimpleCounter(id(name), { ...shown, ...changes });
+    },
+    async backup() {
+      const data = await S('backup').loadCompleteBackup(true);
+      sessionStorage.setItem('__backup', JSON.stringify(data));
+    },
+    async restoreBackup() {
+      const text = sessionStorage.getItem('__backup');
+      await S('backup').importCompleteBackup(JSON.parse(text), false, true, true);
+    },
+    async password(next) {
+      await S('password').changePassword(next);
     },
     async fill(open, archived) {
       await bench.fill(open, archived);

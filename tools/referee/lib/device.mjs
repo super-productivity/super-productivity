@@ -208,6 +208,9 @@ export class Device {
     this.page.on('console', (message) => {
       if (message.type() === 'error') this.errors.push(message.text().slice(0, 200));
     });
+    // The app asks "are you sure?" with the browser's own window. Without this, the answer
+    // is always no, and the question comes back at every sync.
+    this.page.on('dialog', (d) => d.accept().catch(() => undefined));
     await this.page.goto(this.options.app);
     await this.page.waitForFunction(() => !!globalThis.referee, undefined, {
       timeout: 45_000,

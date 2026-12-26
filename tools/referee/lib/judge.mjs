@@ -16,7 +16,7 @@ const matches = (rule, [key, field]) => {
  * @param d.fine    `[key, fields]`, where the day on one device isn't the measure, because two
  *                  results are fine or because one device can't do both. `checks` says what is.
  */
-export const judge = (d, alone, seen) => {
+export const judge = (d, alone, seen, made = []) => {
   const wrong = [];
   const names = Object.keys(seen);
   for (const name of names) {
@@ -24,7 +24,7 @@ export const judge = (d, alone, seen) => {
     see.has = (key) => !!seen[name][key];
     see.keys = () => Object.keys(seen[name]);
     see.all = seen[name];
-    for (const [what, isRight] of d.checks?.(see) ?? [])
+    for (const [what, isRight] of d.checks?.(see, made) ?? [])
       if (!isRight) wrong.push([name, 'expected', what]);
     for (const diff of differ(seen[name], alone))
       if (

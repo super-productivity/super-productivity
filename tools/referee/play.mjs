@@ -101,7 +101,7 @@ const run = async (d) => {
     );
     const o = {
       fault: fault.startsWith('skip') ? `skip:${acts[nr % acts.length]}` : fault,
-      clock: { [skewed]: Number(minutes) },
+      clock: { ...d.clock, [skewed]: Number(minutes) },
     };
     // `--only=alone`: is what was written down right for one device without sync?
     const isOnlyAlone = option('only', '') === 'alone';
@@ -109,7 +109,7 @@ const run = async (d) => {
       playAlone(d),
       isOnlyAlone ? undefined : play(browser, app, d, o),
     ]).then(([i, r]) => [i, r ?? i]);
-    Object.assign(row, judge(d, ideal.seen.A, result.seen), {
+    Object.assign(row, judge(d, ideal.seen.A, result.seen, result.made), {
       couldnt: result.couldnt,
       couldntAlone: ideal.couldnt,
       planted: result.log,

@@ -53,6 +53,8 @@ export const look = (s, ids, firstDay) => {
     }
   const named = (id) => {
     if (nameOf.has(id)) return nameOf.get(id);
+    // In a filled account many have the same title, and which one comes first doesn't count.
+    if (id.startsWith('filled-')) return id;
     const t = all[id];
     const copy = /^rpt_(.+)_(\d{4}-\d\d-\d\d)$/.exec(id);
     if (copy) return `${nameOf.get(copy[1]) ?? '?'} of ${day(copy[2])}`;

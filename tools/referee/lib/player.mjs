@@ -324,6 +324,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
       seen[name] = look(await page.evaluate(() => verbs.snapshot()), ids, zero);
     return {
       seen,
+      made: Object.keys(ids),
       couldnt,
       log,
       hits,
