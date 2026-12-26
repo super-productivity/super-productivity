@@ -2,12 +2,12 @@ import {
   ActionType,
   EntityConflict,
   extractActionPayload,
-  isLwwUpdatePayload,
   Operation,
   OpType,
 } from '../core/operation.types';
 import { compareVectorClocks, VectorClockComparison } from '../../core/util/vector-clock';
 import { isMultiEntityOperation } from '../util/get-op-entity-ids.util';
+import { rowFields } from './conflict-disjoint-merge.util';
 
 type CountOnDay = Record<string, number>;
 
@@ -36,15 +36,7 @@ const countOf = (op: Operation): Count | undefined => {
 
 /** The fields a `'patch'` row writes or clears, or undefined for any other op. */
 const patchedFieldsOf = (op: Operation): string[] | undefined =>
-  op.opType === OpType.Update &&
-  !isMultiEntityOperation(op) &&
-  isLwwUpdatePayload(op.payload) &&
-  op.payload.lwwUpdateMode === 'patch'
-    ? [
-        ...Object.keys(extractActionPayload(op.payload)),
-        ...(op.payload.clearedFields ?? []),
-      ].filter((key) => key !== 'id')
-    : undefined;
+  op.opType === OpType.Update && !isMultiEntityOperation(op) ? rowFields(op) : undefined;
 
 /**
  * The days of a row that added up counts (`_tryMergeCounter`), which holds only

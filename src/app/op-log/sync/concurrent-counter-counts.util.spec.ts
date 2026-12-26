@@ -109,6 +109,15 @@ describe('mergeConcurrentCounts (#12925)', () => {
     }
   });
 
+  it('stays total on a malformed row', () => {
+    const malformed = row({ title: 'New' });
+    (malformed.payload as unknown as Record<string, unknown>)['clearedFields'] = 5;
+
+    expect(
+      mergeConcurrentCounts(conflict([count('A', 1)], [malformed]), days(1)),
+    ).toEqual(days(1));
+  });
+
   it('leaves everything else to last-write-wins', () => {
     const rename = op('B', ActionType.COUNTER_UPDATE, {
       simpleCounter: { id: ID, changes: { title: 'New' } },

@@ -333,8 +333,10 @@ Issue #12925 (accepted by @johannesjo on 2026-12-26, without a user report) narr
 D11 for habit counts: concurrent counts of click counters and countdown habits are
 added up. They carry `increaseBy`, and the merge sends a `countOnDay` patch
 (`concurrent-counter-counts.util.ts`). Stopwatches, typed-in values and counts of
-older clients still follow decision 6. Known residue, accepted with it: on file
-providers, three devices with a rename in between can stay on different counts.
+older clients still follow decision 6. Known residue: beside a rename or another
+settings edit, devices can stay on different counts (file providers) or on different
+settings (all providers) in some sync orders where last-write-wins converged, because
+the merge sends only the counts and no longer resets the other fields.
 
 ## Missing evidence
 
