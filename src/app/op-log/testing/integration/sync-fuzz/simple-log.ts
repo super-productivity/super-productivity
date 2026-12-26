@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Action } from '@ngrx/store';
 import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
 import {
   incrementVectorClock,
@@ -23,6 +24,7 @@ import { CURRENT_SCHEMA_VERSION } from '../../../persistence/schema-migration.se
 import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
 import { createLWWUpdateOp } from '../../../sync/lww-update-op.util';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
+import { uuidv7 } from '../../../../util/uuid-v7';
 import { syncOpToOperation } from '../../../sync/operation-sync.util';
 
 /**
@@ -86,6 +88,15 @@ export interface SimpleHost {
 /** Parts of the store that belong to one device and never sync. */
 const LOCAL_PARTS = ['appState', 'workContext'];
 
+/** The same for the slice with the tasks: what is open or running here. */
+const LOCAL_TASK_FIELDS = [
+  'currentTaskId',
+  'selectedTaskId',
+  'lastCurrentTaskId',
+  'taskDetailTargetPanel',
+  'isDataLoaded',
+];
+
 const FEATURE: Partial<Record<EntityType, string>> = {
   TASK: 'tasks',
   PROJECT: 'projects',
@@ -120,7 +131,7 @@ const isImport = (op: Operation): boolean =>
 
 const same = (a: unknown, b: unknown): boolean =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
-const changedFields = (before: Entity, after: Entity): string[] =>
+export const changedFields = (before: Entity, after: Entity): string[] =>
   before === after
     ? []
     : [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
@@ -138,7 +149,7 @@ interface Theirs {
   /** Entries they removed, by `TYPE:id`. */
   gone: Set<string>;
 }
-interface Change {
+export interface Change {
   type: EntityType;
   id: string;
   before?: Entity;
@@ -147,7 +158,7 @@ interface Change {
 const entitiesOf = (root: Root, feature: string): Entities =>
   (root[feature] as { entities?: Entities } | undefined)?.entities ?? {};
 /** Which entries differ. Reducers keep what they don't change, so comparing is cheap. */
-const changesBetween = (a: Root, b: Root): Change[] => {
+export const changesBetween = (a: Root, b: Root): Change[] => {
   const result: Change[] = [];
   for (const [type, feature] of FEATURES) {
     const [x, y] = [entitiesOf(a, feature), entitiesOf(b, feature)];
@@ -275,6 +286,8 @@ export class SimpleLog {
     if (x.seq !== y.seq || x.queue.length || y.queue.length) found.add('not in sync');
     for (const k of Object.keys(x.state))
       if (!LOCAL_PARTS.includes(k)) walk(x.state[k], y.state[k], k);
+    for (const d of [...found])
+      if (LOCAL_TASK_FIELDS.some((f) => d.startsWith(`tasks.${f}`))) found.delete(d);
     walk(x.archives[0], y.archives[0], 'young');
     walk(x.archives[1], y.archives[1], 'old');
     return [...found];
@@ -352,7 +365,9 @@ export class SimpleLog {
     if (theirImport && this._is('import'))
       mine = mine.filter((op) => op.timestamp > theirImport.timestamp);
 
-    const did = theirImport ? [] : await this._did(before, mine);
+    // The whole queue, also what landed: what a change did depends on those before it.
+    const all = theirImport ? [] : await this._did(before, before.queue);
+    const did = mine.map((op) => all[before.queue.indexOf(op)] ?? []);
     let theirs: Theirs = { changedAt: new Map(), gone: new Set() };
     if (snapshot) {
       await this._load(snapshot);
@@ -450,7 +465,11 @@ export class SimpleLog {
   private async _goTo(base: { state: Root; archives: Archives }): Promise<void> {
     const now = await this._host.state();
     const local = Object.fromEntries(LOCAL_PARTS.map((k) => [k, now[k]]));
-    this._host.setState({ ...base.state, ...local });
+    const tasks = {
+      ...(base.state['tasks'] as object),
+      ...Object.fromEntries(LOCAL_TASK_FIELDS.map((k) => [k, (now['tasks'] as Root)[k]])),
+    };
+    this._host.setState({ ...base.state, ...local, tasks });
     await TestBed.inject(ArchiveDbAdapter).saveArchivesAtomic(
       ...(structuredClone(base.archives) as Archives),
     );
@@ -573,9 +592,9 @@ export class SimpleLog {
       const now = await this._host.state();
       const again = await this._again(op, now, theirs);
       if (!again) continue;
-      if (again !== op && again.actionType !== op.actionType) {
+      if (Array.isArray(again) || again.actionType !== op.actionType) {
         // It went to the archive.
-        await run(again);
+        for (const x of [again].flat()) await run(x);
         continue;
       }
       await run(again);
@@ -670,6 +689,14 @@ export class SimpleLog {
       for (const f of this._groupOf(field))
         if (!same(theirs[f], result[f])) fields[f] = theirs[f];
     }
+    // The change carried a whole entry, but this field only they have changed.
+    const own = new Set(changedFields(before, after).flatMap((f) => this._groupOf(f)));
+    for (const field of this._is('newer') ? changedFields(theirs, result) : []) {
+      const theirsAt = changedAt.get(`${key}.${field}`);
+      if (own.has(field) || !theirsAt) continue;
+      fields[field] = theirs[field];
+      newest = Math.max(newest, theirsAt);
+    }
     return { fields, at: newest };
   }
 
@@ -678,7 +705,7 @@ export class SimpleLog {
     op: Operation,
     now: Root,
     { changedAt, gone }: Theirs,
-  ): Promise<Operation | undefined> {
+  ): Promise<Operation | Operation[] | undefined> {
     const tasks = entitiesOf(now, 'tasks') as Record<string, Task | undefined>;
     const archives = await this._current().then((c) => c.archives);
     const archived = (id: string): Task | undefined =>
@@ -687,7 +714,11 @@ export class SimpleLog {
         | undefined;
 
     if (op.actionType === TaskSharedActions.moveToArchive.type && this._is('fresh')) {
-      const payload = payloadOf<{ tasks: (Task & { subTasks?: Task[] })[] }>(op);
+      const payload = payloadOf<{
+        tasks: (Task & { subTasks?: Task[] })[];
+        isAsItShouldBe?: boolean;
+      }>(op);
+      if (payload.isAsItShouldBe) return op;
       const fresh = payload.tasks
         // Somebody else archived it already: theirs holds everything up to then.
         .filter(({ id }) => !archived(id))
@@ -709,6 +740,48 @@ export class SimpleLog {
         if (entitiesOf(now, feature)[id] || gone.has(`${op.entityType}:${id}`))
           return undefined;
         if (op.entityType === 'TASK' && archived(id)) return undefined;
+      }
+    }
+
+    if (op.entityType === 'TASK' && op.entityId && this._is('archived')) {
+      const sent = payloadOf<{ parentId?: string; task?: Task } | undefined>(op);
+      const isNew = op.opType === OpType.Create;
+      const child = isNew ? sent?.task : archived(op.entityId);
+      const parentId = isNew ? sent?.parentId : child?.parentId;
+      const parent = parentId && !tasks[parentId] ? archived(parentId) : undefined;
+      if (child && parent && (isNew || op.opType === OpType.Delete)) {
+        // A subtask of an archived task came or went: the task comes back and is
+        // archived again as it should be. Released versions know both ops.
+        const subs = parent.subTaskIds.map(archived).filter((x): x is Task => !!x);
+        const others = subs.filter((x) => x.id !== child.id);
+        const subTasks = isNew ? [...subs, { ...child, parentId: parent.id }] : others;
+        const again = (action: Action & { meta?: object }, id: string): Operation => {
+          const { type, meta, ...actionPayload } = action;
+          return {
+            ...op,
+            entityIds: undefined,
+            ...meta,
+            id,
+            actionType: type as ActionType,
+            entityId: parent.id,
+            payload: { actionPayload, entityChanges: [] },
+          } as Operation;
+        };
+        return [
+          again(
+            TaskSharedActions.restoreTask({ task: parent, subTasks: subs }),
+            uuidv7(),
+          ),
+          again(
+            {
+              ...TaskSharedActions.moveToArchive({
+                tasks: [{ ...parent, subTaskIds: subTasks.map((x) => x.id), subTasks }],
+              }),
+              isAsItShouldBe: true,
+            } as Action,
+            op.id,
+          ),
+        ];
       }
     }
 

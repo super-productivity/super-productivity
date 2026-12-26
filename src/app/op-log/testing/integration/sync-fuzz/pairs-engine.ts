@@ -107,6 +107,8 @@ export const world = async (engine: EngineName): Promise<Side> => {
   RecordServer.pageSize = 500;
   RecordServer.isTellingHead = true;
   const harness = await SyncFuzzHarness.create(undefined, cells);
+  if (engine.startsWith('simple'))
+    harness.useSimpleLog(new Set(engine.split('+').slice(1)), () => true);
   const next = new Date();
   next.setHours(0, 0, 0, 0);
   next.setDate(next.getDate() + 1);
