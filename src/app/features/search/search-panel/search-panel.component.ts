@@ -18,11 +18,14 @@ import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialo
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton } from '@angular/material/button';
 import { Router } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { Store } from '@ngrx/store';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { combineLatest, from, Observable, of } from 'rxjs';
-import { catchError, map, startWith } from 'rxjs/operators';
+import { catchError, distinctUntilChanged, map, startWith } from 'rxjs/operators';
 import { T } from '../../../t.const';
 import { Log } from '../../../core/log';
+import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { selectTodayStr } from '../../../root-store/app-state/app-state.selectors';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { isTouchActive } from '../../../util/input-intent';
@@ -39,6 +42,11 @@ import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchest
 import { Task, TaskWithSubTasks } from '../../tasks/task.model';
 import { DialogViewArchivedTaskComponent } from '../../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
 import { RecentlyDeletedService } from '../../tasks/recently-deleted/recently-deleted.service';
+import { selectRepeatCfgIdsWithUndoneInstance } from '../../tasks/store/task.selectors';
+import { getTaskRepeatInfoText } from '../../tasks/task-detail-panel/get-task-repeat-info-text.util';
+import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { selectActiveTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { DialogEditTaskRepeatCfgComponent } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { NoteService } from '../../note/note.service';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
@@ -60,10 +68,14 @@ import {
   mapDeletedEntriesToSearchItems,
   mapNotesToSearchItems,
   mapProjectsToSearchItems,
+  mapRepeatCfgsToSearchItems,
   mapTagsToSearchItems,
   mapTasksToSearchItems,
 } from '../search-items.util';
 import type { SearchPanelResult } from '../search-panel.service';
+import { withProjectDisplayTitle } from '../../../util/get-project-display-title.util';
+import { fastArrayCompare } from '../../../util/fast-array-compare';
+import { isImeKeyEvent } from '../../../util/is-ime-key-event';
 
 type SearchSection = 'goTo' | 'open' | 'done';
 
@@ -116,6 +128,7 @@ const getItemIcon = (item: SearchItem): string => {
   if (item.isTag) return 'label';
   if (item.isNote) return 'comment';
   if (item.deletedEntry) return 'delete_outline';
+  if (item.repeatCfg) return 'repeat';
   if (item.isArchiveTask) return 'archive';
   return item.isDone ? 'check_circle' : 'radio_button_unchecked';
 };
@@ -133,6 +146,7 @@ const toItemRow = (
   isLiveTask: !(
     item.isArchiveTask ||
     item.deletedEntry ||
+    item.repeatCfg ||
     item.isNote ||
     item.isProject ||
     item.isTag
@@ -184,6 +198,9 @@ export class SearchPanelComponent {
   private _tagService = inject(TagService);
   private _menuTreeService = inject(MenuTreeService);
   private _globalConfigService = inject(GlobalConfigService);
+  private readonly _translateService = inject(TranslateService);
+  private readonly _dateTimeFormatService = inject(DateTimeFormatService);
+  private readonly _store = inject(Store);
 
   readonly T = T;
   readonly isXs = this._layoutService.isXs;
@@ -192,7 +209,18 @@ export class SearchPanelComponent {
   readonly queryText = signal('');
   private readonly _query = computed(() => parseSearchQuery(this.queryText()));
 
-  private _projects = toSignal(this._projectService.list$, { initialValue: [] });
+  /** With the default Inbox title translated, so it is shown and found that way. */
+  private readonly _projects$ = this._projectService.list$.pipe(
+    map((projects) =>
+      projects.map((p) => withProjectDisplayTitle(p, this._translateService)),
+    ),
+  );
+  private _projects = toSignal(this._projects$, { initialValue: [] });
+  /** Work in an archived project is found, too, and names it. */
+  private readonly _projectsAndArchived$ = combineLatest([
+    this._projects$,
+    this._projectService.archived$,
+  ]).pipe(map(([projects, archived]) => [...projects, ...archived]));
   private _tags = toSignal(this._tagService.tags$, { initialValue: [] });
   private readonly _contextRoute = getContextRoute(this._router.url);
 
@@ -226,13 +254,16 @@ export class SearchPanelComponent {
     combineLatest([
       this._taskService.allTasks$,
       this._noteService.notes$,
-      this._projectService.list$,
+      this._projectsAndArchived$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
     ]).pipe(
       map(([tasks, notes, projects, tags, projectFolderMap, tagFolderMap]) => [
-        ...mapProjectsToSearchItems(projects, projectFolderMap),
+        ...mapProjectsToSearchItems(
+          projects.filter((project) => !project.isArchived),
+          projectFolderMap,
+        ),
         ...mapTagsToSearchItems(tags, tagFolderMap),
         ...mapTasksToSearchItems(
           false,
@@ -253,7 +284,7 @@ export class SearchPanelComponent {
   private _archiveItems = toSignal(
     combineLatest([
       this._loadArchivedTasks(),
-      this._projectService.list$,
+      this._projectsAndArchived$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
@@ -265,7 +296,7 @@ export class SearchPanelComponent {
     combineLatest([
       from(this._recentlyDeletedService.getEntries()),
       this._taskService.allTasks$,
-      this._projectService.list$,
+      this._projects$,
       this._tagService.tags$,
       this._projectFolderMap$,
       this._tagFolderMap$,
@@ -281,8 +312,35 @@ export class SearchPanelComponent {
     { initialValue: [] },
   );
 
+  // Its own stream too: while a task is tracked, tasks change every second.
+  private _repeatCfgItems = toSignal(
+    combineLatest([
+      this._store.select(selectActiveTaskRepeatCfgs),
+      this._store
+        .select(selectRepeatCfgIdsWithUndoneInstance)
+        .pipe(distinctUntilChanged(fastArrayCompare)),
+      this._store.select(selectTodayStr),
+      this._projects$,
+      this._tagService.tags$,
+      this._projectFolderMap$,
+      this._tagFolderMap$,
+    ]).pipe(
+      map(([repeatCfgs, openIds, todayStr, ...rest]) =>
+        mapRepeatCfgsToSearchItems(
+          repeatCfgs,
+          openIds,
+          todayStr,
+          (cfg) => this._getRepeatRule(cfg),
+          ...rest,
+        ),
+      ),
+    ),
+    { initialValue: [] },
+  );
+
   private readonly _items = computed(() => [
     ...this._liveItems(),
+    ...this._repeatCfgItems(),
     ...this._archiveItems(),
     ...this._deletedItems(),
   ]);
@@ -360,9 +418,7 @@ export class SearchPanelComponent {
   }
 
   onKeydown(ev: KeyboardEvent): void {
-    // 229: the key that commits an IME candidate on WebKit, which reports it
-    // with `isComposing` false.
-    if (ev.isComposing || ev.keyCode === 229) {
+    if (isImeKeyEvent(ev)) {
       return;
     }
     if (this._isContextMenuShortcut(ev)) {
@@ -500,6 +556,12 @@ export class SearchPanelComponent {
     this._dialogRef.close(true);
     if (item.deletedEntry) {
       await this._restoreDeletedItem(item);
+    } else if (item.repeatCfg) {
+      this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
+        restoreFocus: false,
+        // With the date of the row, so the dialog can finish or skip it.
+        data: { repeatCfg: item.repeatCfg, targetDate: item.dueDay ?? undefined },
+      });
     } else if (item.isNote) {
       const path = item.projectId
         ? `/project/${item.projectId}/tasks`
@@ -554,6 +616,16 @@ export class SearchPanelComponent {
       await this._recentlyDeletedService.restore(item.deletedEntry);
     }
     await this._navigateToTaskService.navigate(item.id, false, { isFromSearch: true });
+  }
+
+  private _getRepeatRule(cfg: TaskRepeatCfg): string {
+    const [key, params] = getTaskRepeatInfoText(
+      cfg,
+      this._dateTimeFormatService.currentLocale(),
+      this._dateTimeFormatService,
+      this._translateService,
+    );
+    return this._translateService.instant(key, params);
   }
 
   private _focusInput(): void {

@@ -24,6 +24,14 @@ class TaskListWidgetService : RemoteViewsService() {
     }
 }
 
+/**
+ * The row at [position], or null when there is none. Calls [readRows] only once:
+ * onDestroy() and onDataSetChanged() can replace the list on another thread
+ * between a bounds check and a second read.
+ */
+internal fun <T> rowAt(position: Int, readRows: () -> List<T>): T? =
+    readRows().getOrNull(position)
+
 private class TaskListRemoteViewsFactory(
     private val context: Context,
     private val appWidgetId: Int
@@ -31,25 +39,23 @@ private class TaskListRemoteViewsFactory(
 
     private var tasks: List<WidgetTask> = emptyList()
 
-    /** The project a row tap opens; null on a Today widget. */
-    private var projectIdToOpen: String? = null
+    /** The list this widget shows, or null for Today; also what a row tap opens. */
+    private var source: WidgetSource? = null
 
     override fun onCreate() {}
 
     override fun onDataSetChanged() {
-        projectIdToOpen = null
+        source = null
         val snapshot = try {
             val json = (context.applicationContext as App).keyValStore
                 .get(WidgetData.KEYVAL_KEY, "{}")
-            val selectedProjectId = TaskListWidgetProvider.selectedProjectId(context, appWidgetId)
             // Same check as the header, so rows and header fall back to Today together.
-            projectIdToOpen = selectedProjectId?.takeIf {
-                WidgetData.projectTitle(json, it) != null
-            }
+            source = TaskListWidgetProvider.selectedSource(context, appWidgetId)
+                ?.takeIf { WidgetData.isAvailable(json, it) }
             WidgetData.parse(
                 json,
                 WidgetDoneQueue.peek(context),
-                projectIdToOpen,
+                source,
                 WidgetDoneQueue.peekDoneTapTimes(context)
             )
         } catch (e: Exception) {
@@ -61,7 +67,7 @@ private class TaskListRemoteViewsFactory(
             WidgetData.withPendingCaptures(
                 snapshot,
                 CaptureInbox.forContext(context).pendingJson(),
-                projectIdToOpen
+                source
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read pending quick adds", e)
@@ -78,11 +84,7 @@ private class TaskListRemoteViewsFactory(
     override fun getViewAt(position: Int): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
 
-        if (position >= tasks.size) {
-            return rv
-        }
-
-        val task = tasks[position]
+        val task = rowAt(position) { tasks } ?: return rv
         rv.setTextViewText(R.id.widget_task_title, task.title)
         rv.setTextColor(
             R.id.widget_task_title,
@@ -110,14 +112,15 @@ private class TaskListRemoteViewsFactory(
         }
 
         // Checkbox toggles to the opposite of the DISPLAYED state; anywhere else
-        // on the row opens the widget's list in the app (its project, or Today).
+        // on the row opens the widget's list in the app (its project or tag, or
+        // Today, which also lists the overdue tasks).
         // A pending quick add has no task to toggle yet, so its checkbox opens
         // the list too, and the app imports the task there. The label names the
         // task and the outcome: every row's checkbox would otherwise read the
         // same to a screen reader.
         val openList = Intent().apply {
             putExtra(TaskListWidgetProvider.EXTRA_OPEN_APP, true)
-            projectIdToOpen?.let {
+            WidgetSource.openKey(source)?.let {
                 putExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID, it)
             }
         }

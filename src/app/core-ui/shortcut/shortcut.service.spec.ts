@@ -18,6 +18,11 @@ import { DialogFullscreenMarkdownComponent } from '../../ui/dialog-fullscreen-ma
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { TaskViewCustomizerService } from '../../features/task-view-customizer/task-view-customizer.service';
 import { SearchPanelService } from '../../features/search/search-panel.service';
+import { SnackService } from '../../core/snack/snack.service';
+import { SnackParams } from '../../core/snack/snack.model';
+import { showFocusOverlay } from '../../features/focus-mode/store/focus-mode.actions';
+import { provideTranslateService } from '@ngx-translate/core';
+import { T } from '../../t.const';
 import { signal } from '@angular/core';
 import { Observable, of, Subject } from 'rxjs';
 
@@ -33,6 +38,7 @@ describe('ShortcutService', () => {
   let mockLayoutService: any;
   let mockTaskViewCustomizerService: { requestOpenMenu: jasmine.Spy };
   let mockSearchPanelService: { open: jasmine.Spy };
+  let mockSnackService: { open: jasmine.Spy<(params: SnackParams) => void> };
 
   beforeEach(() => {
     mockMatDialog = {
@@ -53,6 +59,7 @@ describe('ShortcutService', () => {
     mockSearchPanelService = {
       open: jasmine.createSpy('open').and.resolveTo(),
     };
+    mockSnackService = { open: jasmine.createSpy('open') };
     mockRouter = {
       navigate: jasmine.createSpy('navigate'),
       url: '/',
@@ -80,6 +87,7 @@ describe('ShortcutService', () => {
         isSchedulerEnabled: true,
         isSearchEnabled: true,
       }),
+      updateSection: jasmine.createSpy('updateSection'),
     };
 
     TestBed.configureTestingModule({
@@ -90,7 +98,13 @@ describe('ShortcutService', () => {
         { provide: GlobalConfigService, useValue: mockConfigService },
         { provide: LayoutService, useValue: mockLayoutService },
         { provide: MatDialog, useValue: mockMatDialog },
-        { provide: TaskService, useValue: { currentTaskId: signal(null) } },
+        {
+          provide: TaskService,
+          useValue: {
+            currentTaskId: signal(null),
+            focusFirstTaskIfVisible: jasmine.createSpy('focusFirstTaskIfVisible'),
+          },
+        },
         { provide: WorkContextService, useValue: { activeWorkContext$: signal({}) } },
         { provide: ActivatedRoute, useValue: { queryParams: of({}) } },
         { provide: UiHelperService, useValue: {} },
@@ -99,6 +113,8 @@ describe('ShortcutService', () => {
         { provide: PluginBridgeService, useValue: mockPluginBridgeService },
         { provide: TaskViewCustomizerService, useValue: mockTaskViewCustomizerService },
         { provide: SearchPanelService, useValue: mockSearchPanelService },
+        { provide: SnackService, useValue: mockSnackService },
+        provideTranslateService(),
       ],
     });
 
@@ -137,6 +153,50 @@ describe('ShortcutService', () => {
       await service.handleKeyDown(ev);
 
       expect(mockTaskViewCustomizerService.requestOpenMenu).toHaveBeenCalledTimes(1);
+    });
+
+    describe('go to work view (W)', () => {
+      const pressW = (): void => {
+        const ev = new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' });
+        Object.defineProperty(ev, 'target', { value: document.body });
+        service.handleKeyDown(ev);
+      };
+
+      beforeEach(() => {
+        mockConfigService.cfg.set({
+          keyboard: { goToWorkView: 'w' },
+        });
+      });
+
+      it('stays on a view and focuses its first task (#12453)', () => {
+        mockRouter.url = '/boards/abc';
+        const host = document.createElement('boards');
+        host.innerHTML = '<task tabindex="0"></task><task tabindex="0"></task>';
+        document.body.appendChild(host);
+
+        pressW();
+
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(host.querySelector('task'));
+        host.remove();
+      });
+
+      it('does nothing on an empty view', () => {
+        mockRouter.url = '/boards/abc';
+
+        pressW();
+
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+      });
+
+      it('still goes to the work view from other pages', () => {
+        mockRouter.url = '/schedule';
+        mockRouter.navigate.and.returnValue(Promise.resolve(true));
+
+        pressW();
+
+        expect(mockRouter.navigate).toHaveBeenCalledWith(['/active/tasks']);
+      });
     });
 
     it('should NOT navigate to schedule if TaskShortcutService handled Shift+S', () => {
@@ -250,6 +310,106 @@ describe('ShortcutService', () => {
       service.handleKeyDown(ev);
 
       expect(mockSearchPanelService.open).not.toHaveBeenCalled();
+    });
+
+    describe('while the feature is switched off', () => {
+      const press = async (code: string, init: KeyboardEventInit = {}): Promise<void> => {
+        const ev = new KeyboardEvent('keydown', { code, ...init });
+        Object.defineProperty(ev, 'target', { value: document.body });
+        await service.handleKeyDown(ev);
+      };
+
+      beforeEach(() => {
+        mockConfigService.cfg.set({
+          keyboard: { goToFocusMode: 'F', goToScheduledView: 'Shift+S' },
+        });
+        mockConfigService.appFeatures.set({
+          isFocusModeEnabled: false,
+          isSchedulerEnabled: false,
+        });
+      });
+
+      it('should say so and switch on and open Focus mode on request', async () => {
+        await press('KeyF');
+
+        const store = TestBed.inject(Store);
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(mockSnackService.open).toHaveBeenCalledTimes(1);
+        const snack = mockSnackService.open.calls.mostRecent().args[0];
+        expect(snack.msg).toBe(T.MH.FEATURE_OFF_SNACK);
+        expect(snack.translateParams).toEqual({
+          featureName: T.GCF.APP_FEATURES.FOCUS_MODE,
+        });
+
+        snack.actionFn?.();
+
+        expect(mockConfigService.updateSection).toHaveBeenCalledOnceWith(
+          'appFeatures',
+          { isFocusModeEnabled: true },
+          true,
+        );
+        expect(store.dispatch).toHaveBeenCalledOnceWith(showFocusOverlay());
+      });
+
+      it('should offer the Schedule the same way', async () => {
+        await press('KeyS', { shiftKey: true });
+
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+        mockSnackService.open.calls.mostRecent().args[0].actionFn?.();
+
+        expect(mockConfigService.updateSection).toHaveBeenCalledOnceWith(
+          'appFeatures',
+          { isSchedulerEnabled: true },
+          true,
+        );
+        expect(mockRouter.navigate).toHaveBeenCalledOnceWith(['/schedule']);
+      });
+
+      it('should leave the key to another shortcut that uses it', async () => {
+        mockConfigService.cfg.set({
+          keyboard: { goToFocusMode: 'F', addNewTask: 'F' },
+        });
+
+        await press('KeyF');
+
+        expect(mockLayoutService.showAddTaskBar).toHaveBeenCalledTimes(1);
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      });
+
+      it('should leave the key to another feature that uses it and is on', async () => {
+        mockConfigService.cfg.set({
+          keyboard: { goToFocusMode: 'F', showSearchBar: 'F' },
+        });
+        mockConfigService.appFeatures.set({
+          isFocusModeEnabled: false,
+          isSearchEnabled: true,
+        });
+
+        await press('KeyF');
+
+        expect(mockSearchPanelService.open).toHaveBeenCalledTimes(1);
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      });
+
+      it('should leave the key to a plugin that uses it', async () => {
+        mockConfigService.cfg.set({
+          keyboard: { goToFocusMode: 'F', [PLUGIN_SHORTCUT_CFG_KEY]: 'F' },
+        });
+        mockPluginBridgeService.shortcuts.set([
+          { pluginId: 'automations', id: 'r1', label: 'Tag', onExec: () => {} },
+        ]);
+
+        await press('KeyF');
+
+        expect(mockPluginBridgeService.executeShortcut).toHaveBeenCalledTimes(1);
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      });
+
+      it('should not repeat it while the key is held', async () => {
+        await press('KeyF', { repeat: true });
+
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      });
     });
 
     // Ctrl+Shift+U is the combo PLUGIN_SHORTCUT_CFG_KEY is bound to above.

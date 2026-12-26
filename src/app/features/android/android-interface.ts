@@ -132,6 +132,9 @@ export interface AndroidInterface {
   updateFocusTask?(taskId: string | null, timeSpentMs: number, isTracking: boolean): void;
   adjustFocusTaskTime?(taskId: string, timeSpentDeltaMs: number): void;
 
+  // Texts of reminder notifications in the app language, as JSON; native keeps
+  // them for when the WebView is gone. Optional: older APKs stay English.
+  setReminderNotificationTexts?(json: string): void;
   // Native reminder scheduling (snooze handled entirely in background)
   scheduleNativeReminder?(
     notificationId: number,
@@ -176,7 +179,8 @@ export interface AndroidInterface {
   // (legacy online-mode installs load this web app into an older APK).
   getWidgetDoneQueue?(): string | null;
 
-  // Project ID selected by the most recent project-widget tap (header or row)
+  // List key (project id, or `tag:<id>`) of the most recent project/tag widget
+  // tap (header or row); see getWidgetListRoute
   getWidgetProjectToOpen?(): string | null;
 
   // Re-render the home screen widget from the current widget_data snapshot

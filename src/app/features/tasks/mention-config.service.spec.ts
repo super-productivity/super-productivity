@@ -56,28 +56,20 @@ describe('MentionConfigService', () => {
     expect(titlesFor(cfg, '+')).toContain('Hidden');
   });
 
-  it('offers recurrence phrases only for the add task bar due-date trigger', async () => {
-    const titleEditCfg = await firstValueFrom(service.mentionConfig$);
-    const addTaskBarCfg = await firstValueFrom(service.addTaskBarMentionConfig$);
+  it('offers no recurrence phrases', async () => {
+    const cfg = await firstValueFrom(service.mentionConfig$);
 
-    expect(titlesFor(addTaskBarCfg, '@')).toEqual(
-      jasmine.arrayContaining(REPEAT_SUGGESTIONS),
-    );
     for (const phrase of REPEAT_SUGGESTIONS) {
-      expect(titlesFor(titleEditCfg, '@')).not.toContain(phrase);
-      expect(titlesFor(titleEditCfg, '!')).not.toContain(phrase);
-      expect(titlesFor(addTaskBarCfg, '!')).not.toContain(phrase);
+      expect(titlesFor(cfg, '@')).not.toContain(phrase);
+      expect(titlesFor(cfg, '!')).not.toContain(phrase);
     }
   });
 
   // Picking a suggestion only inserts its text; if the parser does not
   // understand it, the text stays in the title and nothing is scheduled.
-  describe('every suggestion is parsed where it is offered', () => {
-    const expectParsed = async (
-      cfg: MentionConfig,
-      triggerChar: '@' | '!',
-      isParseRepeat: boolean,
-    ): Promise<void> => {
+  it('offers only suggestions that are parsed', async () => {
+    const cfg = await firstValueFrom(service.mentionConfig$);
+    for (const triggerChar of ['@', '!'] as const) {
       for (const phrase of titlesFor(cfg, triggerChar)) {
         const r = await shortSyntax(
           { title: `Task ${triggerChar}${phrase}`, tagIds: [] },
@@ -85,16 +77,15 @@ describe('MentionConfigService', () => {
           [],
           [],
           NOW,
-          'combine',
-          isParseRepeat,
+          undefined,
+          undefined,
+          undefined,
+          getDbDateStr(NOW),
         );
         const changes = r?.taskChanges;
         const label = `${triggerChar}${phrase}`;
         expect(changes?.title).withContext(label).toBe('Task');
 
-        if (r?.repeat) {
-          continue;
-        }
         const isDue = triggerChar === '@';
         const withTime = isDue ? changes?.dueWithTime : changes?.deadlineWithTime;
         const day =
@@ -108,18 +99,6 @@ describe('MentionConfigService', () => {
           .withContext(`${label} resolves to ${day}, before today`)
           .toBeTrue();
       }
-    };
-
-    it('in the add task bar', async () => {
-      const cfg = await firstValueFrom(service.addTaskBarMentionConfig$);
-      await expectParsed(cfg, '@', true);
-      await expectParsed(cfg, '!', true);
-    });
-
-    it('in title edits of existing tasks', async () => {
-      const cfg = await firstValueFrom(service.mentionConfig$);
-      await expectParsed(cfg, '@', false);
-      await expectParsed(cfg, '!', false);
-    });
+    }
   });
 });

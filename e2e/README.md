@@ -107,6 +107,14 @@ npm run e2e:electron   # on Linux, inside xvfb-run
 (that workflow's `paths` filter skips docs-only, translation-only and mobile-only
 changes).
 
+### Windows self-update
+
+[electron/windows-self-update.cjs](electron/windows-self-update.cjs) lets an
+installed app update itself to the newest published release. It changes the hosts
+file and the installed app, so it runs only in
+[windows-self-update.yml](../.github/workflows/windows-self-update.yml), on pull
+requests that touch the updater or the installer.
+
 ### WebDAV Sync Tests
 
 ```bash
@@ -114,25 +122,65 @@ changes).
 npm run e2e:webdav
 ```
 
+### Running provider servers with Podman
+
+The `e2e:webdav*` / `e2e:supersync*` scripts, `scripts/wait-for-*.sh` and the
+backup-revert spec run compose through the `COMPOSE` env var, default
+`docker compose`. CI uses the default; the Podman setup below is local only and
+not tested in CI.
+
+```bash
+# Rootless Podman socket, so docker-compose can talk to Podman
+systemctl --user enable --now podman.socket
+export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock
+
+# Local, uncommitted override for two Podman differences
+cat > .tmp/podman-compose.override.yaml <<'EOF'
+services:
+  db:
+    # rootless service inherits oom_score_adj 200; the db healthcheck `exec` then fails
+    oom_score_adj: 300
+  supersync:
+    # Podman's image root is 0555, so mkdir /data needs DAC_OVERRIDE under cap_drop ALL
+    cap_add: [DAC_OVERRIDE]
+EOF
+
+# The override is listed first: the scripts add docker-compose.yaml themselves, and
+# --project-directory keeps relative build paths pointing at the repo root.
+export COMPOSE="docker-compose --project-directory . -f .tmp/podman-compose.override.yaml"
+npm run e2e:supersync:file e2e/tests/sync/supersync-server-backup-revert.spec.ts -- --retries=0
+```
+
+If `podman.socket` reports active but `$XDG_RUNTIME_DIR/podman/podman.sock` is
+missing, run `systemctl --user restart podman.socket`. With a Podman machine
+(macOS), take the host-side socket from
+`podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}'`. The
+override covers the SuperSync scripts only: the WebDAV and `e2e:docker*` scripts
+need their own compose files, so unset `COMPOSE` or adapt it for those.
+
 ### Released-Client Compatibility Tests
 
 Some SuperSync specs run unmodified published app bundles next to the current
 build. They skip unless `COMPAT_OLD_ASSETS` (and `COMPAT_NEW_ASSETS` for the
 upgrade spec) point at extracted bundles. The scheduled workflow's
-`E2E Tests (Released Clients)` job runs them on every nightly and sync-path push
-(and on manual dispatch unless `run_released_clients` is unchecked) and fails on
+`E2E Tests (Released Clients)` job runs them nightly and on sync-path pushes to
+`release/*` (and on manual dispatch unless `run_released_clients` is unchecked) and fails on
 any skipped test. It selects specs by the `@supersync released` title tag, so keep
 that tag on new released-client suites; the upgrade spec runs through its own
 config. Locally, use the same digest-pinned bundles from
 [the fetch script](../scripts/fetch-released-client-assets.sh):
 
 ```bash
-./scripts/fetch-released-client-assets.sh .tmp/released-clients v19.1.0 v19.0.1 v18.14.0
+./scripts/fetch-released-client-assets.sh .tmp/released-clients v20.4.0 v19.1.0 v19.0.1 v18.14.0
 
 # v19.1.0 clients against the current build
 COMPAT_OLD_ASSETS=$PWD/.tmp/released-clients/v19.1.0 npm run e2e:supersync:file \
   e2e/tests/sync/supersync-reorder-conflict-wedge.spec.ts \
   e2e/tests/sync/supersync-issue-provider-reorder-conflict.spec.ts -- --grep "@supersync released"
+
+# Nested subtasks: the job also runs this one with v20.4.0 and v18.14.0
+COMPAT_OLD_ASSETS=$PWD/.tmp/released-clients/v18.14.0 npm run e2e:supersync:file \
+  e2e/tests/sync/supersync-nested-subtasks-released-client.spec.ts
 
 # v18.14.0 -> v19.0.1 upgrade (#9962); needs SuperSync already running on 1901, e.g.
 #   docker compose -f docker-compose.yaml -f docker-compose.supersync.yaml up -d --build supersync && ./scripts/wait-for-supersync.sh

@@ -274,6 +274,20 @@ describe('TagService', () => {
             id: 'tag-1',
             changes: { title: 'Updated Title', color: '#ffffff' },
           },
+          isSkipSnack: undefined,
+        }),
+      );
+    });
+
+    it('should pass isSkipSnack through to the action', () => {
+      const dispatchSpy = spyOn(store, 'dispatch');
+
+      service.updateTag('tag-1', { title: 'Updated Title' }, true);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        updateTag({
+          tag: { id: 'tag-1', changes: { title: 'Updated Title' } },
+          isSkipSnack: true,
         }),
       );
     });

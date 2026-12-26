@@ -22,7 +22,7 @@ import { GlobalConfigService } from './features/config/global-config.service';
 import { TaskWidgetSettingsService } from './features/config/task-widget-settings.service';
 import { LayoutService } from './core-ui/layout/layout.service';
 import { SnackService } from './core/snack/snack.service';
-import { IS_ELECTRON } from './app.constants';
+import { BodyClass, IS_ELECTRON } from './app.constants';
 import { IS_MAC } from './util/is-mac';
 import { handleHomeEndInTextField } from './util/handle-home-end-in-text-field';
 import { handleMenuItemHotkey } from './util/handle-menu-item-hotkey';
@@ -354,6 +354,15 @@ export class AppComponent implements OnDestroy, AfterViewInit {
       });
     });
 
+    // Nav milkglass only over a photo that renders: a synced upload from
+    // another device resolves to null here.
+    effect(() => {
+      this._document?.body.classList.toggle(
+        BodyClass.hasBgImage,
+        !!this.resolvedBgImage(),
+      );
+    });
+
     // Before the initial sync, which is where a long history arrives.
     this._syncCatchUpDialogService.init();
 
@@ -505,9 +514,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     const { taskId } = ev;
     this.layoutService.setPendingFocusTaskId(taskId);
     this.layoutService.scrollToNewTask(taskId);
-    if (this.onboardingHintService.shouldAutoCloseFirstTaskComposer(taskId)) {
-      this.layoutService.hideAddTaskBar(taskId);
-    }
+    this.onboardingHintService.autoCloseFirstTaskComposer(taskId);
   }
 
   // Opacity + blur follow the resolved background source (per-context image or

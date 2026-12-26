@@ -1,3 +1,4 @@
+import { provideTranslateService } from '@ngx-translate/core';
 import { PLAINSPACE_TYPE } from '../../issue/issue.const';
 import { TestBed } from '@angular/core/testing';
 import { defer, of, Subject, take } from 'rxjs';
@@ -18,7 +19,6 @@ import { Task, TaskWithSubTasks } from '../task.model';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { selectProjectById } from '../../project/store/project.selectors';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
-import { LS } from '../../../core/persistence/storage-keys.const';
 import { Action } from '@ngrx/store';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateService } from '../../../core/date/date.service';
@@ -100,6 +100,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -148,7 +149,6 @@ describe('TaskUiEffects', () => {
 
   describe('taskCreatedSnack$ with non-visible task', () => {
     beforeEach(() => {
-      localStorage.setItem(LS.ONBOARDING_HINTS_DONE, 'true');
       actions$ = new Subject<Action>();
       snackServiceMock = jasmine.createSpyObj('SnackService', ['open']);
       taskServiceMock = jasmine.createSpyObj('TaskService', ['setSelectedId']);
@@ -163,6 +163,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -283,8 +284,22 @@ describe('TaskUiEffects', () => {
       }, 10);
     });
 
-    afterEach(() => {
-      localStorage.removeItem(LS.ONBOARDING_HINTS_DONE);
+    it('should NOT show snack for the example tasks of a new install', (done) => {
+      const task = createMockTask({ id: 'new-task-456', projectId: 'project-1' });
+      let emitted = false;
+
+      effects.taskCreatedSnack$.subscribe(() => {
+        emitted = true;
+      });
+
+      const action = { ...createAddTaskAction(task), isExampleTask: true };
+      actions$.next(action);
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        expect(snackServiceMock.open).not.toHaveBeenCalled();
+        done();
+      }, 10);
     });
   });
 
@@ -298,6 +313,7 @@ describe('TaskUiEffects', () => {
       actions$ = new Subject<Action>();
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -384,6 +400,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -532,6 +549,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },
@@ -644,6 +662,7 @@ describe('TaskUiEffects', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          provideTranslateService(),
           {
             provide: TaskMultiSelectService,
             useValue: { isBulkFeedbackSuppressed: () => false },

@@ -107,10 +107,10 @@ export async function pageRoutes(fastify: FastifyInstance) {
         </html>
       `);
       } catch (err) {
+        // Only unexpected errors get here; an invalid or expired link is answered
+        // above. Their text can name the database host, so it stays in the log.
         Logger.error(`Verification error: ${errorMessage(err)}`);
-        // Escape the error message to prevent XSS
-        const safeError = escapeHtml(errorMessage(err));
-        return reply.status(400).send(`Verification failed: ${safeError}`);
+        return reply.status(400).send('Verification failed. Please try again.');
       }
     },
   );

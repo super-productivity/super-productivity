@@ -100,4 +100,11 @@ describe('WorklogWeekComponent', () => {
       .trim();
     expect(workRange).toBe('1:05 PM - 5:30 PM');
   });
+
+  it('shows the day total in hours and minutes, like the task rows', () => {
+    const total = fixture.debugElement
+      .query(By.css('.icon-indicator-bar strong'))
+      .nativeElement.textContent.trim();
+    expect(total).toBe('∑ 1m');
+  });
 });

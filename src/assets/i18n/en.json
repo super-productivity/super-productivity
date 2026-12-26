@@ -24,7 +24,13 @@
     },
     "B_UPDATE_AVAILABLE": {
       "DOWNLOAD": "Download",
-      "MSG": "A new version of Super Productivity is available ({{version}})."
+      "DOWNLOADING": "Downloading version {{version}}…",
+      "FAILED": "The update did not work. You can install it from the download page instead.",
+      "LATER": "Later",
+      "MSG": "A new version of Super Productivity is available ({{version}}).",
+      "READY": "Version {{version}} is ready. Super Productivity closes, installs it and opens again within a minute or two.",
+      "RESTART": "Restart now",
+      "UPDATE": "Update"
     },
     "CONTEXT_MENU": {
       "CHANGE_PROJECT_SETTINGS": "Change Project Settings",
@@ -34,6 +40,7 @@
       "SNACK": "Task created from dropped link",
       "TASK_TITLE": "Check {{url}}"
     },
+    "LOW_DISK_SPACE": "There is only very little storage space available ({{mib}} MiB). This might affect how the app runs.",
     "SKIP_SYNC_WAIT": "Skip waiting for sync",
     "UPDATE_CHECK": {
       "ERROR": "Could not check for updates. Please try again later.",
@@ -85,6 +92,11 @@
     "SHARE_FILE": "Share file",
     "TITLE": "Logs"
   },
+  "DIALOG_SHARE": {
+    "COPY_TEXT": "Copy text",
+    "MASTODON_INSTANCE": "Mastodon instance",
+    "SYSTEM_SHARE": "System share"
+  },
   "DIALOG_UNSPLASH_PICKER": {
     "BY": "by",
     "NO_RESULTS": "No images found. Please try a different search term.",
@@ -100,7 +112,7 @@
   "EXAMPLE_TASKS": {
     "GETTING_STARTED": {
       "TITLE": "Optional: getting started tips",
-      "NOTES": "Nothing here is required. Delete this task whenever you like.\n\n- **Today and Inbox**: Today shows what is planned for today. Tasks without a project of your own stay in Inbox. A task can appear in both lists.\n- **Projects**: group tasks by topic with the **+** next to **Projects** in the sidebar.\n- **Sync**: keep your data on several devices under **Settings → Sync & Backup**.\n- **Coming from Todoist or TickTick?** Import your tasks under **Settings → Sync & Backup → Import/Export**.\n- **Tours**: **Help → Quick tour** in the sidebar menu walks you through the basics on your own task, and **Help → How to** shows short syntax and keyboard navigation step by step. Close a tour whenever you like.\n- **Make it yours**: pick a theme or dark mode, and switch features like views, schedule, habits, focus mode or integrations on or off under **Settings → General**. Plugins add even more."
+      "NOTES": "Nothing here is required. Delete this task whenever you like.\n\n- **Today and Inbox**: Today shows what is planned for today. Tasks without a project of your own stay in Inbox. A task can appear in both lists.\n- **Projects**: group tasks by topic with the **+** next to **Projects** in the sidebar.\n- **Sync**: keep your data on several devices under **Settings → Sync & Backup**.\n- **Coming from Todoist, TickTick or Microsoft To Do?** Import your tasks under **Settings → Sync & Backup → Import/Export**.\n- **Tours**: **Help → Quick tour** in the sidebar menu walks you through the basics on your own task, and **Help → How to** shows short syntax and keyboard navigation step by step. Close a tour whenever you like.\n- **Make it yours**: pick a theme or dark mode, and switch features like views, schedule, habits, focus mode or integrations on or off under **Settings → General**. Plugins add even more."
     }
   },
   "F": {
@@ -117,11 +129,13 @@
       "FOREGROUND_SERVICE_START_FAILED_FOCUS": "Android blocked the persistent focus mode notification. The timer continues in the app, but background alerts may be unavailable. Check notification permission and battery/background restrictions.",
       "FOREGROUND_SERVICE_START_FAILED_TRACKING": "Android blocked the persistent time tracking notification. Time is still tracked in the app, but background recovery may be unavailable. Check notification permission and battery/background restrictions.",
       "OPEN_NOTIFICATION_SETTINGS": "Open settings",
+      "TIME_SAVE_FAILED": "Could not save the tracked time. Please try again.",
       "WIDGET_TASKS_UPDATED": "{{count}} task(s) updated from widget",
       "CAPTURES_IMPORTED": "{{count}} task(s) added from quick add",
       "CAPTURE_IMPORT_ERROR": "Some quick-add tasks could not be added yet. They are kept and will be retried."
     },
     "ATTACHMENT": {
+      "LOADING_IMAGE": "Loading image...",
       "LOCAL_FILE_UNAVAILABLE": "This attachment is only available on the device where it was added.",
       "COMMAND_UNSUPPORTED": "Command attachments can no longer run commands.",
       "DIALOG_EDIT": {
@@ -317,6 +331,7 @@
       "BTN_FEEDBACK": "Give feedback",
       "BTN_LATER": "Maybe later",
       "BTN_RATE_APP_STORE": "Rate on App Store",
+      "BTN_RATE_MICROSOFT_STORE": "Rate on Microsoft Store",
       "BTN_RATE_PLAY_STORE": "Rate on Play Store",
       "BTN_STAR_GITHUB": "Star us on GitHub",
       "FEEDBACK_BACK": "Back",
@@ -544,6 +559,7 @@
         "BOTH": "Both (bidirectional)",
         "DEADLINE_DAY": "Deadline Day",
         "DEADLINE_WITH_TIME": "Deadline Date/Time",
+        "DIRECT_EDIT_PUSH_DESCRIPTION": "Pushing sends only dates you set or remove yourself. It leaves out repeating todos, the schedule of repeating tasks, Planner and board moves, and \"Add to Today\".",
         "DUE_DAY": "Due Day",
         "DUE_WITH_TIME": "Due Date/Time",
         "NOTES": "Notes / Description sync direction",
@@ -602,7 +618,18 @@
     "ISSUE_PANEL": {
       "CALENDAR_AGENDA": {
         "OFFLINE_BANNER_MSG": "Showing cached calendar results. Data may be outdated."
-      }
+      },
+      "CHECK_CONFIG": "Check your config!",
+      "CONNECT_CALENDAR": "Connect calendar",
+      "ICAL_HELP_GOOGLE": "How to get the iCal URL for Google Calendar (view only)?",
+      "ICAL_HELP_OUTLOOK": "How to get the iCal URL for Outlook 365 (ICS)?",
+      "NO_ITEMS": "No items found.",
+      "NO_SEARCH_RESULTS": "No items found (already added ones are not shown)",
+      "OTHER_ICAL": "Other (iCal)",
+      "PIN_SEARCH": "Remember search query",
+      "SEARCH_SYNTAX": "{{provider}} search syntax",
+      "SETUP_PROVIDER": "Set up issue provider",
+      "UNPIN_SEARCH": "Clear pinned search query"
     },
     "JIRA": {
       "BANNER": {
@@ -731,41 +758,48 @@
     },
     "METRIC": {
       "CMP": {
+        "ACTIVITY": "Activity",
         "ACTIVITY_HEATMAP": "Activity Heatmap",
-        "AVG_BREAKS_PER_DAY": "Avg. breaks per day",
-        "AVG_TASKS_PER_DAY_WORKED": "Avg. tasks per day worked",
-        "AVG_TIME_SPENT_ON_BREAKS": "Avg. time spent on breaks",
-        "AVG_TIME_SPENT_PER_DAY": "Avg. time spent per day",
-        "AVG_TIME_SPENT_PER_TASK": "Avg. time spent per task",
-        "COUNTING_SUBTASKS": "(counting subtasks)",
-        "DAYS_WORKED": "Days worked",
+        "CHART_ENERGY": "Energy (1-3)",
+        "CHART_FOCUS_MINUTES": "Focus minutes",
+        "CHART_IMPACT": "Impact (1-4)",
+        "CHART_LOADING": "Loading chart...",
+        "CHART_SAVED_TO_DEVICE": "Chart image saved to device storage",
+        "CHART_SAVED_TO_PATH": "Chart image saved to {{path}}",
+        "CHART_SHARE_TAGLINE": "With the Super Productivity App",
         "ENABLE_DAILY_SUMMARY": "Turn on daily summary",
         "EVALUATION_OVER_TIME": "Impact & energy over time",
         "FOCUS_SESSION_TRENDS": "Focus sessions over time",
-        "GLOBAL_METRICS": "Global Metrics",
         "HEATMAP_SHARE_FAILED": "Failed to share heatmap",
         "HEATMAP_SHARE_TAGLINE": "{{title}} – With the Super Productivity App",
         "HEATMAP_SHARED_TO_DEVICE": "Heatmap saved to device storage",
         "HEATMAP_SHARED_TO_PATH": "Heatmap saved to {{path}}",
         "NO_ADDITIONAL_DATA_YET": "No additional data collected yet. Use the form on the daily summary \"Evaluation\" panel to do so.",
+        "NO_EVALUATION_DATA_YET": "Rate how your day went in the daily summary to see impact and energy over time here.",
         "OPEN_DAILY_SUMMARY": "Open daily summary",
         "SHARE_HEATMAP": "Share heatmap",
         "SHARE_STATS": "Share your productivity stats",
-        "SIMPLE_CLICK_COUNTERS_OVER_TIME": "Click Counters over time",
+        "SIMPLE_CLICK_COUNTERS_OVER_TIME": "Click counters over time",
         "SIMPLE_COUNTERS": "Simple Counters & Habit Tracking",
-        "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "Stopwatch Counters over time",
-        "TASKS_DONE_CREATED": "Tasks (completed/created)",
-        "TIME_ESTIMATED": "Time Estimated",
+        "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "Stopwatch counters over time",
+        "SUMMARY_BREAKS_PER_DAY": "{{time}} of breaks per day",
+        "SUMMARY_LEAD": "<strong>{{timePerDay}}</strong> per day worked · <strong>{{done}} of {{total}}</strong> tasks done",
+        "SUMMARY_PER_TASK": "{{time}} per task",
+        "SUMMARY_TASKS_DONE": "{{done}} of {{total}} tasks done",
+        "SUMMARY_TRACKED": {
+          "ONE": "{{time}} on {{count}} day since {{date}}",
+          "OTHER": "{{time}} on {{count}} days since {{date}}"
+        },
         "TIME_FRAME_1_MONTH": "1 month",
         "TIME_FRAME_2_WEEKS": "2 weeks",
         "TIME_FRAME_LABEL": "Time frame",
-        "TIME_FRAME_MAX": "Max",
-        "TIME_SPENT": "Time Spent",
-        "YEAR": "Year"
+        "TIME_FRAME_MAX": "Max"
       },
       "EVAL_FORM": {
         "ENERGY_LEVEL": "How's your energy?",
         "ENERGY_LEVEL_HINT": "😫 Exhausted – 😐 OK – 😊 Good",
+        "IMPACT_HIGH": "High impact",
+        "IMPACT_LOW": "Low impact",
         "IMPACT_OF_WORK": "How do you rate the impact of your work today?",
         "IMPACT_OF_WORK_HINT": "1: No meaningful progress – 4: Significant impact"
       },
@@ -926,6 +960,7 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "Adjust this value to blur the background image. The default is 0px.",
         "D_BACKGROUND_OVERLAY_OPACITY": "Adjust this value to make the background more or less transparent. The default is 20%.",
+        "LOAD_FROM_UNSPLASH": "Load from Unsplash",
         "L_BACKGROUND_IMAGE_BLUR": "Blur background image",
         "L_BACKGROUND_IMAGE_DARK": "Background Image URL (Dark Theme)",
         "L_BACKGROUND_IMAGE_LIGHT": "Background Image URL (Light Theme)",
@@ -941,9 +976,25 @@
         "BTN_SELECT_IMAGE": "Select",
         "S_BACKGROUND_IMAGE_READ_ERROR": "Could not read selected image file.",
         "S_BACKGROUND_IMAGE_RESELECT_REQUIRED": "Local background image files need to be selected again after a security update.",
-        "S_BACKGROUND_IMAGE_TOO_LARGE": "Selected image is too large. Please choose a file smaller than {{maxSizeKb}} KB.",
         "L_THEME_COLOR": "Theme Color",
-        "TITLE": "Theme"
+        "TITLE": "Theme",
+        "ADVANCED_COLORS": "Advanced colors",
+        "BTN_LINK_IMAGE": "Link",
+        "BTN_REMOVE_IMAGE": "Remove photo",
+        "BTN_RESET": "Reset",
+        "BTN_SAME_IMAGE": "Use one photo for both modes",
+        "BTN_SEPARATE_DARK_IMAGE": "Use a different photo in dark mode",
+        "BTN_UPLOAD_IMAGE": "Upload",
+        "D_APPEARANCE": "Color and background",
+        "IMAGE_NOT_ON_DEVICE": "This photo is on another device",
+        "L_BACKGROUND": "Background",
+        "L_BLUR": "Blur",
+        "L_COLOR": "Color",
+        "L_CUSTOM_COLOR": "Custom color",
+        "L_DARK_MODE": "Dark mode",
+        "L_DIM": "Dim",
+        "L_IMAGE_LINK": "Image link",
+        "L_LIGHT_MODE": "Light mode"
       },
       "S": {
         "ARCHIVED": "Archived Project",
@@ -1000,6 +1051,7 @@
       },
       "EXACT_ALARM_HINT": "Reminders may be delayed because \"Alarms & reminders\" is turned off for this app in Android settings.",
       "EXACT_ALARM_OPEN_SETTINGS": "Open settings",
+      "PERMISSION_MISSING": "Reminders need permission to show notifications. Please allow notifications for the app in your device settings.",
       "S_ACTIVE_TASK_DUE": "The task you are currently working on is now due!<br/> ({{title}})",
       "S_IOS_LIMIT": "iOS limits how many reminders an app can set. Yours are set for the next {{days}} days. Later ones follow as you keep using the app.",
       "S_REMINDER_ERR": "Error for reminder interface"
@@ -1007,6 +1059,7 @@
     "SCHEDULE": {
       "CALENDAR_VISIBILITY": "Calendar visibility",
       "CLICK_TO_CREATE_TASK": "click to create task",
+      "CREATE_TASK_FAILED": "Failed to create or schedule task",
       "DEADLINE_TASKS_TOOLTIP": "{{count}} tasks with deadlines: {{titles}}",
       "DEADLINE_TASKS_TOOLTIP_ONE": "{{count}} task with a deadline: {{titles}}",
       "D_INITIAL": {
@@ -1035,6 +1088,7 @@
       "VIEW_DAY": "View Day",
       "VIEW_MONTH": "View Month",
       "VIEW_WEEK": "View Week",
+      "CALENDAR_WEEK": "Calendar week",
       "NO_TASKS": "Currently there are no tasks. Please add some tasks via the plus (+) button in the top bar.",
       "NOW": "Now",
       "PLAN_END_DAY": "End of {{date}}",
@@ -1073,6 +1127,8 @@
       "TAG": "Tag"
     },
     "SIMPLE_COUNTER": {
+      "COUNTDOWN_FINISHED": "<i>{{title}}</i> is finished!",
+      "COUNT_UP_AND_RESTART": "Count up and restart",
       "D_CONFIRM_REMOVE": {
         "MSG": "Deleting a simple counter, will also delete all past data tracked on it. Are you sure you want to proceed?",
         "OK": "Do it!"
@@ -1081,6 +1137,7 @@
         "CURRENT_STREAK": "Current Streak",
         "DAILY_GOAL": "Daily Goal",
         "DAYS": "Days",
+        "EDIT_FOR": "Edit for {{date}}",
         "L_COUNTER": "Count"
       },
       "FORM": {
@@ -1088,10 +1145,15 @@
         "HELP": "Buttons at the top right that count clicks or run a timer. Turn on 'Track Streaks' to use one for a habit.",
         "L_COUNTDOWN_DURATION": "Countdown duration",
         "L_DAILY_GOAL": "Daily goal for successful streak",
+        "L_DAILY_LIMIT": "Limit",
+        "L_DAILY_LIMIT_DESCRIPTION": "A day is clean while its count stays below the limit (1 = any occurrence breaks the streak). Days without entries count as clean.",
         "L_ICON": "Icon",
         "L_ICON_ON": "Icon when toggled on",
         "L_IS_ENABLED": "Enabled",
         "L_IS_HIDE_BUTTON": "Hide toolbar button",
+        "L_STREAK_DIRECTION": "Direction",
+        "L_STREAK_DIRECTION_AVOID": "Avoid (e.g. not smoking)",
+        "L_STREAK_DIRECTION_BUILD": "Build (do it)",
         "L_STREAK_MODE": "Streak tracking mode",
         "L_STREAK_MODE_SPECIFIC_DAYS": "Specific weekdays",
         "L_STREAK_MODE_WEEKLY_FREQUENCY": "Weekly frequency (e.g. 3 times per week)",
@@ -1111,6 +1173,10 @@
         "NEXT_WEEK": "Next week",
         "PREV_WEEK": "Previous week",
         "TODAY": "Today"
+      },
+      "N": {
+        "COUNTDOWN_COMPLETE": "Countdown finished!",
+        "COUNTDOWN_FALLBACK_TITLE": "Habit Countdown"
       },
       "S": {
         "GOAL_REACHED_1": "You reached your goal for today!",
@@ -1371,6 +1437,9 @@
         "BTN_CHANGE_PASSWORD": "Change Password",
         "BTN_DISABLE_ENCRYPTION": "Disable Encryption",
         "BTN_REAUTHENTICATE": "Re-authenticate",
+        "PROVIDER_LOCAL_FILE": "Local file (experimental & deprecated)",
+        "PROVIDER_ONEDRIVE": "Microsoft 365 / OneDrive (experimental)",
+        "PROVIDER_WEBDAV": "WebDAV (not recommended / no support)",
         "REAUTH_SUCCESS": "Re-authentication successful! Credentials updated.",
         "DROPBOX": {
           "AUTH_SUCCESS": "Dropbox authentication successful! Credentials saved.",
@@ -1446,6 +1515,7 @@
         "L_ENCRYPTION_NOTES": "IMPORTANT NOTES: You will need to set the same password on your other devices <strong>BEFORE</strong> the next sync for everything to work. Please select a password that is secure. Please note that <strong>you will NOT be able to access your data, if you forget this password! There is NO recovery possible</strong>, since only you have the key. The encryption will probably be good enough to thwart most attacks, but <strong>there is no guarantee.</strong>",
         "L_ENCRYPTION_PASSWORD": "Encryption Password (DO NOT FORGET IT!)",
         "L_MANUAL_SYNC_ONLY": "Only sync manually (disable automatic sync)",
+        "MANUAL_SYNC_ONLY_DESCRIPTION": "No sync runs at startup. Press sync before editing to pull changes from other devices first.",
         "L_SYNC_INTERVAL": "Sync interval",
         "L_SYNC_PROVIDER": "Sync provider",
         "L_USE_SPLIT_SYNC_FILES": "Surgical sync – Faster syncing using a split ops/snapshot file layout. Turning it on upgrades this sync folder permanently. Other devices may need to turn it on too; versions before 18.14 cannot sync an upgraded folder.",
@@ -1743,7 +1813,6 @@
         "PLACEHOLDER": "+ Add Tag"
       },
       "FORM_BASIC": {
-        "D_COLOR": "If not set, defaults to the Tag Color.",
         "L_COLOR": "Tag Color",
         "L_ICON": "Icon",
         "L_TITLE": "Tag Name",
@@ -1754,7 +1823,7 @@
         "UPDATED": "Tag settings were updated"
       },
       "TTL": {
-        "ADD_NEW_TAG": "Add new Tag"
+        "ADD_NEW_TAG": "Add new tag"
       }
     },
     "TAG_FOLDER": {
@@ -1781,14 +1850,18 @@
       "ADD_TASK_BAR": {
         "ADD_BACK_VIEW_VALUES": "Add back",
         "ADD_EXISTING_TASK": "Add existing task \"{{taskTitle}}\"",
-        "CREATE_NEW_TAGS": "Create new tags",
+        "ADDS_TO_BOTTOM": "Adds to the end of the list",
+        "ADDS_TO_TOP": "Adds to the top of the list",
         "DEADLINE_BUTTON": "Deadline",
-        "DUE_BUTTON": "Schedule",
         "ESTIMATE_BUTTON": "Estimate",
         "HIDDEN_BY_VIEW": "Hidden by this view",
+        "NEW_TAG": "New tag “{{title}}”",
         "NO_SEARCH_MATCHES": "No matching tasks or issues",
         "NOTE_PLACEHOLDER": "Add a note… (Ctrl+Enter to add task)",
-        "PLACEHOLDER_CREATE": "A task title #tag @16:00 t25m",
+        "OR_TYPE": "or just type",
+        "OTHER_DAY": "Other day",
+        "OTHER_TIME": "Other time",
+        "PLACEHOLDER_CREATE": "Call Anna #family @3pm t15m",
         "PLACEHOLDER_SEARCH": "Add existing task or issues...",
         "REPEAT_BUTTON": "Repeat",
         "SEARCH_INFO": "Search issues and existing tasks to add here",
@@ -1799,9 +1872,7 @@
         "TOMORROW": "Tomorrow",
         "TOOLTIP_ADD_TASK": "Add task",
         "TOOLTIP_ADD_TO_BACKLOG": "Add to backlog",
-        "TOOLTIP_ADD_TO_BOTTOM": "Add to bottom (Ctrl+3)",
         "TOOLTIP_ADD_TO_TODAY": "Add to today",
-        "TOOLTIP_ADD_TO_TOP": "Add to top (Ctrl+3)",
         "TOOLTIP_CLEAR_DATE": "Clear date",
         "TOOLTIP_CLEAR_DEADLINE": "Clear deadline",
         "TOOLTIP_CLEAR_ESTIMATE": "Clear estimate",
@@ -1809,8 +1880,7 @@
         "TOOLTIP_CLEAR_REPEAT": "Clear repeat setting",
         "TOOLTIP_CLEAR_TAGS": "Clear tags",
         "TOOLTIP_DISABLE_SEARCH": "Disable issue search (Ctrl+1)",
-        "TOOLTIP_ENABLE_SEARCH": "Enable issue search (Ctrl+1)",
-        "TOOLTIP_NOTE": "Note (Ctrl+2)"
+        "TOOLTIP_ENABLE_SEARCH": "Enable issue search (Ctrl+1)"
       },
       "ADDITIONAL_INFO": {
         "ADD_ATTACHMENT": "Links & Files",
@@ -1836,6 +1906,7 @@
         "LOCAL_ATTACHMENTS": "Local attachments",
         "NOTES": "Note",
         "PARENT": "Parent",
+        "PROJECT": "Project",
         "REMINDER": "Reminder",
         "REPEAT": "Repeat",
         "SCHEDULE_TASK": "Schedule Task",
@@ -1869,9 +1940,11 @@
         "EDIT_SCHEDULED": "Reschedule",
         "ESTIMATE": "Estimate",
         "FOCUS_SESSION": "Start focus session",
+        "INDENT": "Nest under the task above",
         "MARK_DONE": "Mark as completed",
         "MARK_UNDONE": "Mark as not completed",
         "MARK_WONT_DO": "Won't do",
+        "MORE": "More",
         "MOVE_TO_BACKLOG": "Move to backlog",
         "MOVE_TO_BOTTOM": "Move to bottom",
         "MOVE_TO_OTHER_PROJECT": "Move to project",
@@ -1885,6 +1958,7 @@
         "OPEN_ATTACH": "Attach file or link",
         "OPEN_ISSUE": "Open in browser",
         "OPEN_TIME": "Time tracking",
+        "OUTDENT": "Move out of the nested group",
         "REMOVE_DEADLINE": "Remove deadline",
         "REMOVE_FROM_MY_DAY": "Remove from Today",
         "REORDER": "Reorder",
@@ -2033,12 +2107,12 @@
         "CLEAR": "Clear selection",
         "D_CONFIRM_DELETE": {
           "MSG": {
-            "ONE": "Delete <strong>{{count}}</strong> task? Its subtasks are deleted too.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks are deleted too."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too."
           },
           "MSG_PLAINSPACE": {
-            "ONE": "Delete <strong>{{count}}</strong> task? Its subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
-            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
+            "ONE": "Delete <strong>{{count}}</strong> task? A main task's subtasks are deleted too. It is also deleted in Plainspace for everyone in the Space.",
+            "OTHER": "Delete <strong>{{count}}</strong> tasks? Subtasks of main tasks are deleted too. Plainspace tasks among them are also deleted for everyone in their Space."
           },
           "OK": "Delete"
         },
@@ -2128,9 +2202,12 @@
         "FOUND_RESTORE_FROM_ARCHIVE": "Restored task <strong>\"{{title}}\"</strong> related to issue from archive",
         "GO_TO_TASK": "Go to Task",
         "INPUT_TOO_LONG_VIA_APP_URI": "Task title or notes too long",
+        "INDENT_DEPTH": "Tasks nest up to three levels",
+        "INDENT_FIRST": "There is no subtask above to nest under",
         "MOVED_TO_ARCHIVE": "Moved {{nr}} tasks to archive",
         "MOVED_TO_PROJECT": "Moved task \"{{taskTitle}}\" to project \"{{projectTitle}}\"",
         "NOT_FOUND_VIA_APP_URI": "No matching task found for \"{{title}}\"",
+        "OUTDENT_NOT_NESTED": "This task isn't nested under another subtask",
         "PROJECT_NOT_FOUND_VIA_APP_URI": "Project not found — task \"{{title}}\" was not added",
         "REMINDER_ADDED": "Scheduled <strong>\"{{title}}\"</strong> at <strong>{{date}}</strong>",
         "REMINDER_DELETED": "Deleted reminder for task",
@@ -2197,6 +2274,7 @@
       "D_CONFIRM_UPDATE_INSTANCES": {
         "CANCEL": "Only future tasks",
         "MSG": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks?",
+        "MSG_NOTES": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks? Notes change only on open instances that still have the old default notes.",
         "OK": "Update all instances"
       },
       "D_SKIP_INSTANCE": {
@@ -2294,6 +2372,7 @@
         "QUICK_SETTING": "Repeats",
         "REMIND_AT": "Remind at",
         "REMIND_AT_PLACEHOLDER": "Select when to remind",
+        "COMPLETE_FOR_DATE": "Mark {{date}} done",
         "DETACH_FOR_DATE": "Separate task for {{date}}",
         "DETACH_FOR_DATE_TOOLTIP": "Skips this day in the series and adds a normal task for it that you can move and edit. Later changes to the recurring task don't apply to it.",
         "SKIP_FOR_DATE": "Skip for {{date}}",
@@ -2323,9 +2402,12 @@
         "WEEKDAY": "Weekday",
         "WEEKDAY_REQUIRED": "Select at least one weekday"
       },
+      "PAUSE": "Pause",
       "PAUSE_ALL": "Pause all",
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
+      "RESUME": "Resume",
       "RESUMES_ON": "Resumes on {{date}}",
+      "SNACK_NOTES_THIS_OCCURRENCE": "Only this occurrence's notes changed",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Only this occurrence has a reminder {{reminder}}",
       "SNACK_TAGS_THIS_OCCURRENCE": "Only this occurrence changed: {{tags}}",
@@ -2353,6 +2435,8 @@
         "FILTER_SCHEDULED_DATE": "Planned Date",
         "FILTER_TAG": "Tag",
         "FILTER_TIME_SPENT": "Time Spent",
+        "GROUP_TAG_NONE": "No tag",
+        "GROUP_TAG_UNKNOWN": "Unknown tag",
         "TAG_FILTER_OR": "Any tag (OR)",
         "TAG_FILTER_AND": "All tags (AND)",
         "GROUP_BY": "Group By",
@@ -2448,6 +2532,46 @@
         "UNTRACKED_TIME": "Untracked time:"
       }
     },
+    "TOUR": {
+      "CLOSE_BAR_TITLE": "Close the Add Task Bar",
+      "CLOSE_BAR_TXT": "Press the <kbd>Escape</kbd> key to close the Add Task Bar.",
+      "CREATE_TITLE": "Create a task",
+      "CREATE_TRY": "Try creating a task with a planned date and time estimate:",
+      "CREATE_TRY_ENTER": "Type it into the Add Task Bar and press <kbd>Enter</kbd>.",
+      "CREATE_TRY_EXAMPLE": "Prepare demo",
+      "CREATE_TXT": "Tasks can be created from the Add Task Bar. It also understands short syntax, so you can set useful details while typing the task title.",
+      "END": "End tour",
+      "KB_ADD": "Let's add a couple of tasks. Press {{key}}.",
+      "KB_DETAILS_TITLE": "Open, close and navigate the task details",
+      "KB_DETAILS_TXT": "<p>You can open the task details panel for a task by pressing <kbd>→</kbd> while it is focused.</p><p>You can close it again by pressing <kbd>←</kbd>.</p><p>You can also navigate and activate its items by using the arrow keys <kbd>→</kbd> <kbd>↑</kbd> and <kbd>↓</kbd>.</p><p>You can leave most contexts that open up this way by pressing <kbd>Escape</kbd>.</p>",
+      "KB_DONE_TITLE": "🎉 Congratulations! 🎉",
+      "KB_DONE_TXT": "<p>This concludes the keyboard navigation tour. Remember that you can always start it again via the Help button in the menu.</p><p>The best way to get familiar with the app is to play around with it. Have fun! 😄</p>",
+      "KB_EDIT_TITLE": "Edit the task title",
+      "KB_EDIT_TXT": "You can edit the task by pressing <kbd>Enter</kbd>.",
+      "KB_ENTER_TITLE": "Enter a title!",
+      "KB_ENTER_TXT": "Enter the title you want to give your task and hit the <kbd>Enter</kbd> key. <strong>Do this a couple of times until you have at least 4 tasks with different titles</strong>.",
+      "KB_FOCUSED_TITLE": "A focused task",
+      "KB_FOCUSED_TXT": "Do you see the <span class=\"shepherd-colored-border\">colored border</span> around the first task? This means the task is focused. To unfocus it, click somewhere else.",
+      "KB_INTRO": "<p>The most efficient way to use Super Productivity is with its keyboard shortcuts. Don't worry, there are just a handful of important ones :)</p><p>You can configure most of them under {{path}}, but let's start with something more practical.</p>",
+      "KB_LOST_TITLE": "Focusing tasks",
+      "KB_LOST_TXT": "If you lose focus, you can always use the {{key}} key to go to the main list view and focus the first task.",
+      "KB_MORE_TITLE": "More task shortcuts",
+      "KB_MORE_TXT": "There are more shortcuts for a focused task. You find them all under {{path}}. The most useful are probably:",
+      "KB_MOVE_TITLE": "Moving tasks around",
+      "KB_MOVE_TXT": "You can move the focused task itself around by pressing {{up}} and {{down}}.",
+      "KB_NAVIGATE_TITLE": "Moving around",
+      "KB_NAVIGATE_TXT": "When a task is focused, you can navigate to other tasks by pressing the arrow keys <kbd>↑</kbd> and <kbd>↓</kbd>.",
+      "KB_TITLE": "Keyboard navigation",
+      "OPEN_ADD_TASK_BAR": "Open Add Task Bar",
+      "SYNTAX_ALSO": "You can also use:",
+      "SYNTAX_DEADLINE": "<code>!friday</code> or <code>!14:30</code> to set a deadline",
+      "SYNTAX_PLAN": "<code>@friday</code> or <code>@16:00</code> to plan a task",
+      "SYNTAX_PROJECT": "<code>+project</code> to assign a project",
+      "SYNTAX_RESULT": "The example title is cleaned up automatically. With the default short syntax settings, <code>@tomorrow</code> plans the task for tomorrow and <code>30m</code> sets a 30 minute estimate.",
+      "SYNTAX_SETTINGS_TITLE": "Short syntax settings",
+      "SYNTAX_SETTINGS_TXT": "<p>You can enable or disable the individual short syntax options under {{path}}.</p><p>This how-to stays available from the Help menu whenever you want to try it again.</p>",
+      "SYNTAX_TAG": "<code>#tag</code> to add a tag"
+    },
     "TRACKING_PRESENCE": {
       "CHIP": {
         "FALLBACK_TASK": "a recently started task",
@@ -2477,20 +2601,18 @@
     },
     "WORKLOG": {
       "CMP": {
-        "DAYS_WORKED": "Days, worked:",
+        "DAYS_WORKED_NR": "{{nr}} days worked",
+        "DAYS_WORKED_ONE": "1 day worked",
         "EXPORT_DATA": "Export data",
-        "MONTH_WORKED": "Month worked:",
         "NO_TIME_RECORDED": "No time recorded yet. Start the timer on a task, or add time to a task manually.",
         "REPEATING_TASK": "Recurring task",
         "RESTORE_TASK_FROM_ARCHIVE": "Restore task from archive",
-        "TASKS": "Tasks",
+        "TASKS_NR": "{{nr}} tasks",
+        "TASKS_ONE": "1 task",
         "TOTAL_TIME": "Time spent total:",
         "VIEW_TASK_DETAILS": "View task details",
         "WEEK_NR": "Week {{nr}}",
-        "WEEK_NR_SHORT": "W{{nr}}",
-        "WEEK_RANGE_TOOLTIP": "{{start}}.–{{end}}., days: {{days}}, time: {{time}}",
-        "WORKED": "Worked",
-        "WORK_TIMES": "Working times"
+        "WEEK_NR_SHORT": "W{{nr}}"
       },
       "D_CONFIRM_RESTORE": "Are you sure you want to move the task <strong>\"{{title}}\"</strong> into your Today task list?",
       "D_EXPORT_TITLE": "Worklog Export {{start}}–{{end}}",
@@ -2563,6 +2685,7 @@
     "PRIVACY_EXPORT": "Export Data (anonymized)",
     "PRIVACY_EXPORT_DESCRIPTION": "Export anonymized data (to send to contact@super-productivity.com for debugging)",
     "S_BACKUP_DOWNLOADED": "Backup exported",
+    "S_BACKUP_SAVED_TO": "Backup saved to {{path}}",
     "S_ERR_IMPORT_FAILED": "Importing data failed",
     "S_ERR_IMPORT_UNREPAIRABLE": "Import failed: this backup contains data that can't be repaired. Please try an older backup, and export your logs and report the issue.",
     "S_ERR_INVALID_DATA": "Import failed: Invalid JSON",
@@ -2585,6 +2708,7 @@
     "COMPLETE": "Complete",
     "CONFIRM": "Confirm",
     "CONTINUE": "Continue",
+    "COPY": "Copy",
     "DELETE": "Delete",
     "DISCARD": "Discard",
     "DISMISS": "Dismiss",
@@ -2611,8 +2735,11 @@
     "NO_CON": "You are currently offline. Please reconnect to the internet.",
     "NONE": "None",
     "OK": "Ok",
+    "OPEN_EMOJI_PICKER": "Open system emoji picker",
     "OPEN_IN_BROWSER": "Open in browser",
     "OVERDUE": "From previous days",
+    "PANEL_CLOSE_OR_RESIZE": "Close panel or drag to resize",
+    "PANEL_RESIZE": "Resize panel",
     "PASSWORD_STRENGTH_FAIR": "Fair",
     "PASSWORD_STRENGTH_STRONG": "Strong",
     "PASSWORD_STRENGTH_WEAK": "Weak",
@@ -2634,7 +2761,7 @@
   "GCF": {
     "APP_FEATURES": {
       "BOARDS": "Views",
-      "BOARDS_HINT": "Saved views in the side menu. Each shows tasks from all projects by tag, project, due date or done state, in one or more columns, like a Kanban board.",
+      "BOARDS_HINT": "Saved views in the side menu. Each shows tasks from all projects by tag, project, due date or done state, in one or more columns, like a Kanban board or an Eisenhower matrix.",
       "DONATE_PAGE": "Donate page",
       "DONATE_PAGE_HINT": "Shows a menu entry with ways to support the development of the app.",
       "EXTEND_WITH_PLUGINS": "Find more features in Plugins",
@@ -2644,7 +2771,7 @@
       "FOCUS_MODE_HINT": "A full-screen view for working on one task at a time, with a Pomodoro, Flowtime or countdown timer.",
       "HABITS": "Habits",
       "HABITS_HINT": "Track recurring habits like exercise or reading with simple daily check-ins.",
-      "HELP": "Turn off what you don't use to keep the app simple. Turning a feature off hides it and stops what it does; your data stays.",
+      "HELP": "Switch on what you need and leave the rest off to keep the app simple. Switching a feature off hides it and stops what it does; your data stays.",
       "ISSUES_PANEL": "Issues panel",
       "ISSUES_PANEL_HINT": "A side panel to search and import issues from connected integrations like GitHub, Jira or GitLab.",
       "PLANNER": "Planner",
@@ -2822,11 +2949,14 @@
       "SYSTEM_SHORTCUTS": "Global Shortcuts (system-wide)",
       "TASK_ADD_ATTACHMENT": "Attach file or link",
       "TASK_ADD_SUB_TASK": "Add subtask",
+      "TASK_ADD_SUB_TASK_UNDER": "Add subtask under the focused task",
       "TASK_DELETE": "Delete task",
       "TASK_DUPLICATE": "Duplicate task",
       "TASK_EDIT_TAGS": "Edit tags",
       "TASK_EDIT_TITLE": "Edit title",
+      "TASK_INDENT": "Nest subtask under the one above",
       "TASK_MOVE_TO_PROJECT": "Open move task to project menu",
+      "TASK_OUTDENT": "Move nested subtask out of its group",
       "TASK_OPEN_CONTEXT_MENU": "Open task context menu",
       "TASK_OPEN_ESTIMATION_DIALOG": "Edit estimate/time spent",
       "TASK_SCHEDULE": "Schedule task",
@@ -2864,6 +2994,7 @@
       "FA": "فارسی",
       "FI": "Suomi",
       "FR": "français",
+      "HE": "עברית",
       "HR": "Hrvatski",
       "ID": "Indonesian",
       "IT": "Italiano",
@@ -2998,7 +3129,7 @@
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
       "TITLE": "Reminders",
       "USE_ALARM_STYLE_REMINDERS": "Use alarm-style reminders",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. Recommended for critical reminders."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound repeats until you act on the reminder (for about 10 minutes at most); change the sound in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
     },
     "SCHEDULE": {
       "HELP": "Shows how your planned tasks play out over time. Open it from <a href='#/schedule'>Schedule</a> in the menu.",
@@ -3034,6 +3165,8 @@
       "BREAK_REMINDER_SOUND": "Take a break reminder sound",
       "DING": "Ding",
       "DONE_SOUND": "Task completed sound",
+      "HABIT_GOAL_SOUND": "Habit goal reached sound",
+      "HABIT_GOAL_SOUND_HINT": "Plays when a timed habit reaches its goal or its countdown ends, with a notification while the app is in the background",
       "IS_INCREASE_DONE_PITCH": "Increase pitch for every task completed",
       "SMALL_DING": "Small Ding",
       "SOUND_1": "Sound 1",
@@ -3137,8 +3270,10 @@
     "PERSISTENCE_DISALLOWED_SET_UP_SYNC": "Set up sync",
     "PERSISTENCE_ERROR": "Error when requesting to persist data: {{err}}",
     "SAVE_BLOCKED_DURING_SYNC": "Sync in progress - some changes may need to be re-saved",
+    "SHARED": "Shared successfully!",
     "SHARE_FAILED": "Sharing failed. Please copy manually.",
     "SHARE_FAILED_FALLBACK": "Sharing failed. Copied to clipboard instead.",
+    "SHARE_OPENING": "Opening share window...",
     "SHARE_UNAVAILABLE_FALLBACK": "Copied to clipboard.",
     "UNPLANNED_TODAY_TASKS": "Unplanned all tasks from Today"
   },
@@ -3169,6 +3304,7 @@
     "EML_TOO_LARGE": "That email file is too large to import.",
     "ENTER_FOCUS_MODE": "Enter focus mode",
     "FEATURE_DISABLED_SNACK": "\"{{featureName}}\" disabled. Re-enable in App Features settings.",
+    "FEATURE_OFF_SNACK": "{{featureName}} is switched off.",
     "GO_TO_TASK_LIST": "Go to task list",
     "HABITS": "Habits",
     "HELP": "Help",
@@ -3188,6 +3324,8 @@
     },
     "HISTORY": "History",
     "METRICS": "Metrics",
+    "NAV_COMPACT_MODE": "Switch to compact mode",
+    "NAV_FULL_MODE": "Switch to full mode",
     "NO_PROJECT_INFO": "No projects available. You can create a new project by clicking the 'Create Project' button.",
     "NO_TAG_INFO": "There are currently no tags. You can add tags by entering `#yourTagName` when adding or editing tasks.",
     "NO_TASKS_TO_TRACK": "Add a task first to start tracking time",
@@ -3204,6 +3342,7 @@
     "SETTINGS": "Settings",
     "SHARE_TASK_LIST_MARKDOWN": "Share Task List",
     "SHOW_TRACKED_TASK": "Show tracked task",
+    "SWITCH_FEATURE_ON": "Switch on",
     "SYNC_STATE": {
       "ERROR": "Sync problem — click to retry",
       "IN_SYNC": "In sync — click to sync now",
@@ -3220,7 +3359,8 @@
     "TOGGLE_TRACK_TIME": "Start/stop tracking time",
     "TRIGGER_SYNC": "Sync!",
     "UNPLAN_ALL_TASKS": "Unplan all tasks",
-    "ARCHIVED_PROJECTS": "Archived Projects"
+    "ARCHIVED_PROJECTS": "Archived Projects",
+    "APPEARANCE": "Appearance"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Do you want to download a backup of your legacy data (can be used with older versions of Super Productivity)?",
@@ -3245,8 +3385,6 @@
   },
   "ONBOARDING": {
     "HINTS": {
-      "CREATE_TASK": "Click + to add your first task",
-      "CREATE_TASK_TOUCH": "Tap + to add your first task",
       "DECLINED": "No problem. It's under Help → Quick tour whenever you like.",
       "INBOX_CHIP": "Tasks without a project of your own go to {{inboxIcon}} <b>Inbox</b>. This one is planned for today, so it shows here too.",
       "INBOX_CHIP_PHONE": "Tasks without a project of your own go to {{inboxIcon}} <b>Inbox</b>, under ☰. This one is planned for today, so it shows here too.",
@@ -3276,11 +3414,12 @@
       "DONE": "Done",
       "INTRO": "Switched off for now, to keep things calm:",
       "OPEN_SETTINGS": "Open settings ›",
-      "SYNC": "Your data stays on this device. Sync, backups and import from Todoist or TickTick are in Settings.",
+      "SYNC": "Your data stays on this device. Sync, backups and import from Todoist, TickTick or Microsoft To Do are in Settings.",
       "TITLE": "Want more?"
     }
   },
   "PDS": {
+    "ADD_NOTE": "Add a note about your end-of-day routine",
     "ADD_OPEN_TASKS_FROM_WEEK": "Add open tasks from this week",
     "ADD_TASKS_FROM_TODAY": "Add tasks from today",
     "ARCHIVED_TASKS": {
@@ -3303,6 +3442,7 @@
     "FOCUS_SUMMARY": "Focus Sessions",
     "NO_TASKS": "There are no tasks for this day",
     "PLAN_TOMORROW": "Plan",
+    "REMOVE_NOTE": "Remove the note",
     "REVIEW_TASKS": "Review",
     "ROUND_5M": "Round all tasks to 5 minutes",
     "ROUND_15M": "Round all tasks to 15 minutes",
@@ -3315,14 +3455,14 @@
     "ROUND_UP_30M": "Round UP all tasks to 30 minutes",
     "SAVE_AND_GO_HOME": "Finish the day",
     "SAVE_AND_GO_HOME_TOOLTIP": "Move all completed tasks to the archive (you can find them again in History) and optionally sync all data and close the app.",
+    "SEE_WEEK_IN_HISTORY": "See this week in History",
     "START_END": "Start – End",
     "SUMMARY_FOR": "Daily Summary for {{dayStr}}",
     "TASKS_COMPLETED": "Tasks Completed",
     "THIS_WEEK": "This week",
     "TIME_SPENT_AND_ESTIMATE_LABEL": "Time Spent / Estimated",
     "TIME_SPENT_ESTIMATE_TITLE": "Time Spent: Total time spent today. Archived tasks not included. – Time Estimated: Time estimated for tasks worked on today minus the time already spent on them on other days.",
-    "TIME_SPENT_TODAY_BY_TAG": "Time Spent today by Tag",
-    "WEEK": "Week"
+    "TIME_SPENT_TODAY_BY_TAG": "Time Spent today by Tag"
   },
   "PLAINSPACE": {
     "ADD_UNASSIGNED_TASK": "Add unassigned task",
@@ -3398,8 +3538,8 @@
       "MEMBER_LEFT": "That person is no longer in the Space. Pick someone else.",
       "NO_MEMBERS": "No one else is in this Space yet.",
       "NOT_YOURS": "This task is no longer assigned to you in Plainspace.",
-      "RELEASE": "Release to Space",
-      "RELEASED": "Released to the Space in Plainspace.",
+      "RELEASE": "Make available to claim",
+      "RELEASED": "Task is now available to claim in Plainspace.",
       "SERVER_TOO_OLD": "Plainspace server too old to assign.",
       "UNSYNCED_EDITS": "Not handed off: your latest changes to this task haven't reached Plainspace. See the task's Plainspace section."
     },
@@ -3637,6 +3777,7 @@
     "DIALOG_TITLE": "System Update"
   },
   "PS": {
+    "CHANGELOG": "Changelog",
     "CHECK_FOR_UPDATES": "Check for updates",
     "CLICK_TO_COPY_VERSION": "Click to copy version",
     "FAILED_TO_COPY_TO_CLIPBOARD": "Failed to copy to clipboard",
@@ -3673,7 +3814,7 @@
     "LAST": "Last:",
     "NEXT": "Next",
     "NO_DEADLINES": "There are currently no tasks with deadlines. You can set a deadline via the task's context menu or detail panel.",
-    "NO_REPEATABLE_TASKS": "No recurring tasks yet. To create one, open a task's side panel and choose \"Recur\".",
+    "NO_REPEATABLE_TASKS": "No recurring tasks yet. To create one, open a task's side panel, click its \"Schedule Task\" or \"Planned for\" row and set \"Repeat\".",
     "NO_SCHEDULED": "There are currently no scheduled tasks of this type. You can schedule a task by choosing \"Schedule Task\" in the task's context menu. To open it, right-click (long press on mobile) on a task.",
     "SCHEDULED_TASKS": "Scheduled Tasks",
     "START_TASK": "Start task and remove reminder"
@@ -3704,11 +3845,12 @@
     "E_MAX_LENGTH": "Must be max {{val}} characters long",
     "E_MIN": "Must not be smaller than {{val}}",
     "E_MIN_LENGTH": "Must be at least {{val}} characters long",
+    "E_PATTERN": "Invalid input",
     "E_REQUIRED": "This field is required"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Add your first task",
     "ADD_MORE": "Add more",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Add tasks planned for tomorrow ({{nr}})",
     "ADD_SECTION_TITLE": "Add Section",
     "SECTION_OPTIONS": "Section options",
     "DONE_TASKS": "Completed Tasks",
@@ -3716,7 +3858,9 @@
     "EMPTY_HINT_INBOX": "Note anything on your mind here and sort it into projects later. Tasks added without a project land here too.",
     "EMPTY_HINT_PROJECT": "Tasks you add here belong to this project.",
     "EMPTY_HINT_TAG": "Tasks with this tag appear here. Tasks you add here get this tag automatically.",
-    "EMPTY_HINT_TODAY": "Today shows what you plan to do today. Add a task here, or plan one from your Inbox or the Planner.",
+    "EMPTY_PROJECT_TITLE": "What's the first step?",
+    "EMPTY_TODAY_HINT": "Start with one thing. You can always add more later.",
+    "EMPTY_TODAY_TITLE": "What would you like to get done today?",
     "ESTIMATE_REMAINING": "Estimate remaining:",
     "FINISH_DAY": "Finish Day",
     "FINISH_DAY_TOOLTIP": "Evaluate your day, move all completed tasks to the archive (optionally) and/or plan your next day.",

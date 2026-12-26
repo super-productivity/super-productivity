@@ -3,7 +3,7 @@ import { BannerService } from '../../core/banner/banner.service';
 import { BannerId } from '../../core/banner/banner.model';
 import { take } from 'rxjs/operators';
 import { firstValueFrom } from 'rxjs';
-import { getDbDateStr } from '../../util/get-db-date-str';
+import { DateService } from '../../core/date/date.service';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { devError } from '../../util/dev-error';
 import { T } from '../../t.const';
@@ -18,9 +18,10 @@ interface LastViewedNote {
 export class NoteStartupBannerService {
   private readonly _metricService = inject(MetricService);
   private readonly _bannerService = inject(BannerService);
+  private readonly _dateService = inject(DateService);
 
   async showLastNoteIfNeeded(): Promise<void> {
-    const todayStr = getDbDateStr();
+    const todayStr = this._dateService.todayStr();
     const metric = await firstValueFrom(
       this._metricService.getMetricForDay$(todayStr).pipe(take(1)),
     );

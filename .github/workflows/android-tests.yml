@@ -30,7 +30,8 @@ jobs:
   android-native-tests:
     name: Android Native Tests (JVM + Emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Two minified flavors to assemble and launch; see run-android-checks.sh.
+    timeout-minutes: 55
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
@@ -50,7 +51,7 @@ jobs:
           java-version: 21
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -105,9 +106,9 @@ jobs:
           arch: x86_64
           working-directory: ./android
           # One emulator session for both halves: the instrumented suite on
-          # debug, then a launch smoke against the minified r8Test APK, which is
-          # the only thing in CI that exercises R8. play, not fdroid: play is the
-          # flavor that ships to the Play internal track on every master push.
+          # debug, then a launch smoke against the minified r8Test APK of each
+          # flavor, the only thing in CI that runs a minified build. Both
+          # flavors ship minified, and R8 runs per variant.
           #
           # A script file, not an inline block: this action runs the `script:`
           # input one line per `sh -c`, so variables, `set -u` and multi-line

@@ -52,7 +52,9 @@ test.describe('Mobile nav edge swipe #4464', () => {
     await workViewPage.addTask(title);
     const task = taskPage.getTaskByText(title);
     await page.setViewportSize(PHONE);
-    await expect(task).toBeVisible();
+    // Wait until the row stands still: for a frame it is still laid out for the
+    // wide window, many lines high, and `y` would end up below it.
+    await task.tap({ trial: true });
     const box = await task.boundingBox();
     if (!box) throw new Error('task has no bounding box');
     const halfHeight = box.height / 2;

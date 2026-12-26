@@ -1,4 +1,15 @@
-import { getSyncDirectionMapping } from './plugin-sync-direction.util';
+import { getSyncDirectionMapping, isPushableMapping } from './plugin-sync-direction.util';
+
+describe('isPushableMapping', () => {
+  it('is false only for a pull-only mapping without direct-edit push', () => {
+    const date = { taskField: 'dueDay', issueField: 'dtstart' };
+    expect(isPushableMapping(date)).toBeTrue();
+    expect(isPushableMapping({ ...date, isPullOnly: true })).toBeFalse();
+    expect(
+      isPushableMapping({ ...date, isPullOnly: true, isDirectEditPush: true }),
+    ).toBeTrue();
+  });
+});
 
 describe('getSyncDirectionMapping', () => {
   const time = { taskField: 'dueWithTime', issueField: 'dtstart', isPullOnly: true };
