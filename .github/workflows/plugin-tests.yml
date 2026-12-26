@@ -135,6 +135,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version-file: .nvmrc
+
+      # Node 22 bundles npm 10; match the root packageManager version instead.
+      - name: Install pinned npm
+        run: npm install --global npm@11.18.0 --no-audit --no-fund
+        shell: bash
+
       # plugin-api's own dependencies only; the starter needs no others.
       # --ignore-scripts skips the root install scripts, whose tools this
       # partial install does not include.
