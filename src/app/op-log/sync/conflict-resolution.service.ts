@@ -246,10 +246,19 @@ export class ConflictResolutionService {
     // A field patch's remote side applies as itself, like a remote winner,
     // so it takes the same server order (#10423); its re-sends go last in the
     // same atomic batch (buildTimeAwareResolutionBatches).
+    // Detection makes one conflict per remote op, in server order. An entity
+    // resolved as a whole lists its ops together, which would put an archive of
+    // several tasks before the creation of one of them and bring it back.
+    const serverOrder = new Map(
+      uniqueOpsById(conflicts.flatMap(({ remoteOps }) => remoteOps)).map((op, i) => [
+        op.id,
+        i,
+      ]),
+    );
     let remoteWinsOps = uniqueOpsById([
       ...lwwPartitions.remoteWinsOps,
       ...mergedResolutions.flatMap((merged) => merged.conflict.remoteOps),
-    ]);
+    ]).sort((a, b) => (serverOrder.get(a.id) ?? 0) - (serverOrder.get(b.id) ?? 0));
     let localWinsRemoteOps = uniqueOpsById(lwwPartitions.localWinsRemoteOps);
     let remoteOpsToReject = [...new Set(lwwPartitions.remoteOpsToReject)];
     const newLocalWinOps = orderReplacementDeletes(

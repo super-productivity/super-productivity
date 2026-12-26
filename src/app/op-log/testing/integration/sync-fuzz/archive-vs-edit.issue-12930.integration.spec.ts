@@ -217,6 +217,34 @@ for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
       }, 90_000);
     }
 
+    for (const withEdit of [false, true]) {
+      it(`archives two repeat copies both devices created${withEdit ? ', one of them edited' : ''}`, async () => {
+        const addCopies = async (): Promise<void> => {
+          for (const id of ['rpt_r1', 'rpt_r2', 'rpt_r3']) {
+            await harness.dispatch(
+              TaskSharedActions.addTask({
+                task: newTask(id),
+                workContextId: INBOX,
+                workContextType: WorkContextType.PROJECT,
+                isAddToBacklog: false,
+                isAddToBottom: true,
+              }),
+            );
+          }
+        };
+        await on(b, addCopies);
+        if (withEdit) await on(b, () => update('rpt_r2', { notes: 'from B' }));
+        await on(a, addCopies);
+        await on(a, () => archive('rpt_r1', 'rpt_r2', 'rpt_r3'));
+
+        const devices = await settle([a, b, c]);
+        for (const id of ['rpt_r1', 'rpt_r2', 'rpt_r3']) {
+          await expectOnAll(devices, id, { title: id });
+        }
+        if (withEdit) await expectOnAll(devices, 'rpt_r2', { notes: 'from B' });
+      }, 90_000);
+    }
+
     it('leaves a task that was restored meanwhile active', async () => {
       await on(b, () => update('t1', { notes: 'from B' }));
       await on(a, async () => {
