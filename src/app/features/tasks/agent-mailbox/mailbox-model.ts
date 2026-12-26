@@ -27,6 +27,15 @@ const TASK_FIELDS = [
   'repeatCfgId',
 ] as const;
 
+const OTHER_FIELDS = [
+  'attachments',
+  'remindAt',
+  'reminderId',
+  'deadlineRemindAt',
+  'issueId',
+  'issueProviderId',
+];
+
 export interface MailboxTask extends Entry {
   id: string;
 }
@@ -43,19 +52,51 @@ export interface MailboxCopy {
   tags: Entry[];
   notes: Entry[];
   repeating: Entry[];
+  /** Prints of the archives that belong to this copy: the server can't mix old and new. */
+  archives?: Record<string, string>;
+  /** How many requests the account has carried out so far. */
+  turn?: number;
 }
 /** One call of one tool. The server has filled in ids for what is new, and what was there before. */
 export interface MailboxRequest {
   tool: string;
   args: Entry;
+  /** The `turn` of the copy it was made from: an old request can't be sent a second time. */
+  turn?: number;
+  /** Print of what the assistant asked for, to notice the same call after a lost answer. */
+  call?: string;
 }
 export interface MailboxResult {
-  results: ({ id?: string; error?: string; kept?: string[]; hint?: string } & Entry)[];
+  call?: string;
+  results: ({
+    id?: string;
+    error?: string;
+    kept?: string[];
+    isNothing?: boolean;
+    hint?: string;
+  } & Entry)[];
 }
 export interface MailboxKey {
+  /** 1: our server opens the copy (the first trial). 2: only the assistants' programs do. */
   v: number;
+  /** Opens the copy and the mailbox, and nothing else of the account. */
   key: string;
   url: string;
+  /** Each has a key of its own, which opens the one above until the person cuts it off. */
+  assistants?: { id: string; name: string; key: string; tokenHash: string }[];
+}
+/** What an assistant's program needs. Only the person gets it, never the server. */
+export interface MailboxBox {
+  url: string;
+  token: string;
+  key: string;
+}
+/** Which requests were carried out, for all devices of the account. */
+export interface MailboxLedger {
+  turn: number;
+  /** Requests from a copy as old as this one are no longer known one by one, so they are refused. */
+  floor: number;
+  done: { id: string; turn: number; problems: MailboxResult['results'] }[];
 }
 
 const isEmpty = (v: unknown): boolean =>
@@ -69,15 +110,6 @@ const isEmpty = (v: unknown): boolean =>
 export const tidy = (entry: Entry, fields: readonly string[]): Entry => {
   const out: Entry = {};
   for (const f of fields) if (!isEmpty(entry[f])) out[f] = entry[f];
-  return out;
-};
-
-const PRIORITIES = [undefined, 'low', 'medium', 'high'];
-export const toMailboxTask = (task: object): MailboxTask => {
-  const t = task as Entry;
-  const out = { id: t['id'] as string, ...tidy(t, TASK_FIELDS) } as MailboxTask;
-  if (out['priority'])
-    out['priority'] = PRIORITIES[t['priority'] as number] ?? t['priority'];
   return out;
 };
 
@@ -109,6 +141,19 @@ export const printOf = (entry: Entry, without: string[] = []): string => {
     b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
   }
   return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}.${text.length}`;
+};
+
+const NO_OTHERS = printOf({});
+const PRIORITIES = [undefined, 'low', 'medium', 'high'];
+export const toMailboxTask = (task: object): MailboxTask => {
+  const t = task as Entry;
+  const out = { id: t['id'] as string, ...tidy(t, TASK_FIELDS) } as MailboxTask;
+  // Not for the assistant, but a change of them counts as a change of the task.
+  const others = printOf(tidy(t, OTHER_FIELDS));
+  if (others !== NO_OTHERS) out['others'] = others;
+  if (out['priority'])
+    out['priority'] = PRIORITIES[t['priority'] as number] ?? t['priority'];
+  return out;
 };
 
 // ---------------------------------------------------------------- the lock

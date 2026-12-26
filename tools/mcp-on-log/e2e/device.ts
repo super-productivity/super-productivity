@@ -11,7 +11,7 @@ import { call, connect, dump, SYNC } from '../client.mjs';
 
 export type State = Record<string, any>;
 type Args = Record<string, any>;
-export const APP = 'http://127.0.0.1:4250';
+export const APP = process.env.APP_URL ?? 'http://127.0.0.1:4250';
 export const PASSWORD = 'e2e-default-encryption-pw';
 
 /** Who takes part: a real browser, or the assistant through the trial. */

@@ -4,7 +4,6 @@ import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { handleMcpMessage, McpToolResult } from '../../../electron/mcp/mcp-protocol';
-import { toTaskSummary } from '../../../electron/mcp/mcp-tool-kit';
 import {
   fromBase64,
   lock,
@@ -16,7 +15,8 @@ import {
   unlock,
 } from '../../../src/app/features/tasks/agent-mailbox/mailbox-model';
 import { DEFINITIONS, whatIsWrong } from './definitions';
-import { Seen, ToolError, View } from './view';
+import { readFrom } from './read';
+import { ToolError, View } from './view';
 
 /**
  * A trial of an MCP server that never gets the encryption password. For test accounts only.
@@ -347,7 +347,7 @@ class Call {
       return this.account.alone(async () => ({
         ...(tool === 'waiting_requests'
           ? await this._waiting((args['cancel'] ?? []) as string[])
-          : read(
+          : readFrom(
               tool,
               args,
               await timed('open', () =>
@@ -523,58 +523,6 @@ const latestSeq = (token: string, user: string): Promise<number | undefined> => 
   );
   latest.set(user, { at: Date.now(), seq });
   return seq;
-};
-
-const read = (tool: string, args: Entry, view: View): Entry => {
-  const flags = (t: Seen): Entry => ({
-    ...(t.isWaiting ? { isWaiting: true } : {}),
-    ...(t.isNotAddedYet ? { isNotAddedYet: true } : {}),
-    ...(t.isArchived ? { isArchived: true } : {}),
-  });
-  if (tool === 'get_tasks')
-    return {
-      tasks: (args['ids'] as string[]).map((id) => {
-        const task = view.tasks.get(id) ?? view.archived.get(id);
-        if (!task) throw new ToolError(`TASK_NOT_FOUND: ${id}`);
-        return task;
-      }),
-    };
-  if (tool === 'list_projects_and_tags')
-    return {
-      projects: [...view.projects.values()].filter((p) => !p['isArchived']),
-      tags: [...view.tags.values()],
-    };
-  if (tool === 'notes') return { notes: [...view.notes.values()] };
-  if (tool === 'repeating_tasks') return { repeating: [...view.repeating.values()] };
-
-  const { query, projectId, tagId, includeDone, source } = args;
-  const hidden = new Set(
-    [...view.projects.values()].filter((p) => p['isArchived']).map((p) => p['id']),
-  );
-  let list: Seen[] = [
-    ...(source === 'archived'
-      ? []
-      : [...view.tasks.values()].filter(
-          (t) => source === 'all' || !hidden.has(t['projectId']),
-        )),
-    ...(source === 'archived' || source === 'all' ? view.archived.values() : []),
-  ];
-  if (query) {
-    const q = (query as string).toLowerCase();
-    list = list.filter((t) => ((t['title'] as string) ?? '').toLowerCase().includes(q));
-  }
-  if (projectId) list = list.filter((t) => t['projectId'] === projectId);
-  if (tagId === 'TODAY') list = list.filter((t) => view.isToday(t));
-  else if (tagId)
-    list = list.filter((t) => (t['tagIds'] as string[])?.includes(tagId as string));
-  if (!includeDone) list = list.filter((t) => !t['isDone']);
-  const from = Number(args['offset'] ?? 0);
-  return {
-    total: list.length,
-    tasks: list
-      .slice(from, from + Number(args['limit'] ?? 100))
-      .map((t) => ({ ...toTaskSummary(t), ...flags(t) })),
-  };
 };
 
 // ---------------------------------------------------------------- HTTP

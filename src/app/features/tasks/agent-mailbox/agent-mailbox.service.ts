@@ -1,5 +1,6 @@
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Store } from '@ngrx/store';
 import { nanoid } from 'nanoid';
 import { firstValueFrom } from 'rxjs';
 import { asyncScheduler, filter, pairwise, throttleTime } from 'rxjs';
@@ -24,8 +25,10 @@ import { Task } from '../task.model';
 import {
   fromBase64,
   lock,
+  MailboxBox,
   MailboxCopy,
   MailboxKey,
+  MailboxLedger,
   MailboxRequest,
   MailboxResult,
   MailboxTask,
@@ -34,6 +37,8 @@ import {
   toMailboxTask,
   unlock,
 } from './mailbox-model';
+import { upsertPluginUserData } from '../../../plugins/store/plugin.actions';
+import { PluginUserDataState } from '../../../plugins/plugin-persistence.model';
 import { MailboxToolsService } from './mailbox-tools.service';
 import type { SuperSyncProvider } from '@sp/sync-providers/super-sync';
 
@@ -44,6 +49,10 @@ const RECEIPTS_KEY = 'sp-agent-mailbox-receipts';
 const SENT_KEY = 'sp-agent-mailbox-sent';
 const COPY_INTERVAL_MS = 60_000;
 const UPCOMING_DAYS = 14;
+/** Synced as an entry of its own, so that it can't clash with settings. */
+const LEDGER_ID = 'assistant-mailbox';
+/** More than can wait at the server at once. */
+const LEDGER_SIZE = 150;
 
 interface Waiting {
   id: string;
@@ -72,6 +81,7 @@ export class AgentMailboxService {
   private _repeat = inject(TaskRepeatCfgService);
   private _dates = inject(DateService);
   private _tools = inject(MailboxToolsService);
+  private _store = inject(Store);
   private _destroyRef = inject(DestroyRef);
 
   private _key = computed<MailboxKey | null>(
@@ -111,6 +121,65 @@ export class AgentMailboxService {
     return token;
   }
 
+  /**
+   * A new assistant. What this answers goes into its program, which the person hands over.
+   * The server only gets a hash of the token, and the copy's key locked with the assistant's own.
+   */
+  async addAssistant(url: string, name: string): Promise<MailboxBox> {
+    const token = `sp_box_${await this._userId()}_${nanoid(43)}`;
+    const mine = { id: nanoid(8), name, key: random(), tokenHash: await hex(token) };
+    const now = this._key();
+    const key: MailboxKey = {
+      v: 2,
+      url,
+      key: now?.key ?? random(),
+      assistants: [...(now?.assistants ?? []), mine],
+    };
+    this._config.updateSection('sync', { assistantKey: key }, true);
+    await this._alone(() => this._register(key, !now));
+    await this._syncNow();
+    await this.leaveCopy();
+    return { url, token, key: mine.key };
+  }
+
+  /** Only this one: the others get the new key of the copy and don't notice. */
+  async cutOff(id: string): Promise<void> {
+    // What was asked for with the old key could not be opened any more.
+    await this.carryOut();
+    const now = this._key() as MailboxKey;
+    const key: MailboxKey = {
+      ...now,
+      key: random(),
+      assistants: (now.assistants ?? []).filter((x) => x.id !== id),
+    };
+    this._config.updateSection('sync', { assistantKey: key }, true);
+    await this._alone(() => this._register(key, true));
+    await this._syncNow();
+    await this.leaveCopy();
+  }
+
+  private async _register(key: MailboxKey, isNewKey: boolean): Promise<void> {
+    const slots: Record<string, string> = {};
+    for (const x of key.assistants ?? [])
+      slots[x.id] = toBase64(await lock(x.key, 'slot', key.key));
+    await this._post('/app/connect', {
+      newKeyId: await keyIdOf(key),
+      assistants: (key.assistants ?? []).map((x) => ({
+        id: x.id,
+        tokenHash: x.tokenHash,
+      })),
+      slots,
+      isNewKey,
+    });
+    if (isNewKey) localStorage.removeItem(SENT_KEY);
+  }
+
+  private async _userId(): Promise<string> {
+    const cfg = await this._provider().privateCfg.load();
+    const [, claims] = (cfg?.accessToken ?? '').split('.');
+    return String(JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/'))).userId);
+  }
+
   leaveCopy(): Promise<void> {
     return this._alone(async () => {
       if (this._key() && (await this._hasNothingToSend())) await this._report([]);
@@ -130,19 +199,28 @@ export class AgentMailboxService {
         device: deviceId(),
       });
       if (!requests.length) return;
-      const receipts = readJson<Record<string, MailboxResult>>(RECEIPTS_KEY, {});
+      const receipts = readJson<Record<string, MailboxResult | null>>(RECEIPTS_KEY, {});
+      const ledger = this._ledger();
       const done: { id: string; locked: string }[] = [];
       const start = performance.now();
       for (const request of requests) {
         const { id } = request;
-        receipts[id] ??= await this._carryOutOne(key, request);
-        localStorage.setItem(RECEIPTS_KEY, JSON.stringify(receipts));
+        // Begun here, but nobody knows how far it got: this doesn't rest on the server's word.
+        if (id in receipts) request.isAgain = true;
+        if (!receipts[id]) {
+          localStorage.setItem(RECEIPTS_KEY, JSON.stringify({ ...receipts, [id]: null }));
+          receipts[id] = await this._carryOutOne(key, request, ledger);
+          localStorage.setItem(RECEIPTS_KEY, JSON.stringify(receipts));
+        }
         done.push({
           id,
           locked: toBase64(await lock(key.key, `result ${id}`, receipts[id])),
         });
       }
       this.times['carryOut'] = performance.now() - start;
+      // Travels with the changes themselves, so every device that has them knows this, too.
+      if (key.v === 2) this._saveLedger(ledger);
+      await this._flush.flushPendingWrites();
       const send = performance.now();
       await this._syncNow();
       this.times['syncAfter'] = performance.now() - send;
@@ -155,6 +233,7 @@ export class AgentMailboxService {
   private async _carryOutOne(
     key: MailboxKey,
     { id, locked, isAgain, isElsewhere }: Waiting,
+    ledger: MailboxLedger,
   ): Promise<MailboxResult> {
     let request: MailboxRequest;
     try {
@@ -162,14 +241,50 @@ export class AgentMailboxService {
     } catch {
       return { results: [{ error: 'The app could not open the request' }] };
     }
+    const known = ledger.done.find((d) => d.id === id);
+    if (known)
+      return {
+        call: request.call,
+        results: known.problems.length ? known.problems : [{}],
+      };
+    const turn = request.turn ?? 0;
+    if (key.v === 2 && turn <= ledger.floor)
+      return { results: [{ error: 'Not done: this request is too old. Ask again' }] };
     do {
       await waitUntilOutsideSyncWindow(() => this._hydration.isInSyncWindow());
     } while (this._hydration.isInSyncWindow());
-    const result = await this._tools.run(request, isAgain, isElsewhere);
+    // Whatever goes wrong with one request, the ones behind it must not wait for ever.
+    const result: MailboxResult = await this._tools
+      .run(request, isAgain, isElsewhere)
+      .catch(() => ({
+        results: [
+          { error: 'The app could not do all of this. Look before trying again' },
+        ],
+      }));
     // Changes that follow from it come a moment later, then all has to be on disk.
     await new Promise((r) => setTimeout(r, 0));
     await this._flush.flushPendingWrites();
-    return result;
+    ledger.turn++;
+    const problems = result.results.filter((r) => r.error || r.kept || r.hint);
+    ledger.done.push({ id, turn, problems: problems.slice(0, 20) });
+    for (const old of ledger.done.splice(0, ledger.done.length - LEDGER_SIZE))
+      ledger.floor = Math.max(ledger.floor, old.turn);
+    return { ...result, call: request.call };
+  }
+
+  private _ledger(): MailboxLedger {
+    const all = this._state.getStateSnapshot().pluginUserData as PluginUserDataState;
+    const data = all.find((d) => d.id === LEDGER_ID)?.data;
+    return data ? (JSON.parse(data) as MailboxLedger) : { turn: 1, floor: 0, done: [] };
+  }
+
+  private _saveLedger(ledger: MailboxLedger): void {
+    if (JSON.stringify(ledger) === JSON.stringify(this._ledger())) return;
+    this._store.dispatch(
+      upsertPluginUserData({
+        pluginUserData: { id: LEDGER_ID, data: JSON.stringify(ledger) },
+      }),
+    );
   }
 
   /** Waits at the server for requests. In a product, the socket that sync has open does this. */
@@ -201,13 +316,15 @@ export class AgentMailboxService {
   }
 
   /** The new copy travels with the results, so the assistant never sees one without the other. */
-  private async _report(done: { id: string; locked: string }[]): Promise<void> {
+  private async _report(
+    done: { id: string; locked: string }[],
+    isWhole = false,
+  ): Promise<void> {
+    if (isWhole) localStorage.removeItem(SENT_KEY);
     const key = this._key() as MailboxKey;
     const from = performance.now();
     const seq = await this._provider().getLastServerSeq();
-    const parts: Record<string, string> = {
-      live: toBase64(await lock(key.key, 'live', await this._copy())),
-    };
+    const parts: Record<string, string> = {};
     const sent = readJson<Sent>(SENT_KEY, { seq: 0, prints: {} });
     const last = await this._log.getLastSeq();
     if (!sent.seq || (await this._isArchiveTouched(sent.seq))) {
@@ -215,16 +332,40 @@ export class AgentMailboxService {
       for (const [name, archive] of Object.entries({ archiveYoung, archiveOld })) {
         const tasks = Object.values(
           (archive as { task: { entities: Record<string, Task> } }).task.entities,
-        ).map(toMailboxTask);
-        const print = await hash(tasks);
+        )
+          .map(toMailboxTask)
+          .sort((a, b) => (a.id < b.id ? -1 : 1));
+        // Devices can disagree on when an archived task was done.
+        const print = await hash(tasks.map((t) => ({ ...t, doneOn: 0 })));
         if (sent.prints[name] === print) continue;
         sent.prints[name] = print;
-        parts[name] = toBase64(await lock(key.key, name, tasks));
+        parts[name] = toBase64(
+          await lock(key.key, name, key.v === 2 ? { print, tasks } : tasks),
+        );
       }
     }
+    const copy: MailboxCopy = {
+      ...(await this._copy()),
+      ...(key.v === 2 ? { archives: sent.prints, turn: this._ledger().turn } : {}),
+    };
+    parts['live'] = toBase64(await lock(key.key, 'live', copy));
     this.times['copy'] = performance.now() - from;
     this.times['copyBytes'] = Object.values(parts).reduce((n, p) => n + p.length, 0);
-    await this._post('/app/done', { device: deviceId(), seq, done, parts });
+    const isMissing = await this._post('/app/done', {
+      device: deviceId(),
+      seq,
+      done,
+      parts,
+      prints: sent.prints,
+    }).then(
+      () => false,
+      (e: Error) => {
+        // Another device has left another archive meanwhile.
+        if (isWhole || !e.message.endsWith('428')) throw e;
+        return true;
+      },
+    );
+    if (isMissing) return this._report(done, true);
     localStorage.setItem(SENT_KEY, JSON.stringify({ ...sent, seq: last }));
   }
 
@@ -316,7 +457,7 @@ export class AgentMailboxService {
     return this._providers.getActiveProvider() as SuperSyncProvider;
   }
 
-  private async _post<T>(path: string, body: unknown): Promise<T> {
+  private async _post<T>(path: string, body: object): Promise<T> {
     const cfg = await this._provider().privateCfg.load();
     const response = await fetch(`${(this._key() as MailboxKey).url}${path}`, {
       method: 'POST',
@@ -324,7 +465,10 @@ export class AgentMailboxService {
         ['content-type']: 'application/json',
         authorization: `Bearer ${cfg?.accessToken}`,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        ...body,
+        keyId: await keyIdOf(this._key() as MailboxKey),
+      }),
     });
     if (!response.ok) throw new Error(`Mailbox: ${response.status}`);
     return response.json() as Promise<T>;
@@ -332,6 +476,18 @@ export class AgentMailboxService {
 }
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const random = (): string => toBase64(crypto.getRandomValues(new Uint8Array(32)));
+const hex = async (text: string): Promise<string> =>
+  [
+    ...new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
+    ),
+  ]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+/** So that a device that still has an old key can't put its copy over a newer one. */
+const keyIdOf = async ({ key }: MailboxKey): Promise<string> =>
+  (await hex(`key id ${key}`)).slice(0, 16);
 const readJson = <T>(key: string, or: T): T =>
   JSON.parse(localStorage.getItem(key) ?? 'null') ?? or;
 const hash = async (value: unknown): Promise<string> =>

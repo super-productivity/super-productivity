@@ -269,7 +269,12 @@ export type SyncConfig = Readonly<{
    */
   captureKey?: CaptureKeyConfig | null;
   /** Trial: the key of the assistant's copy and mailbox, for every device. */
-  assistantKey?: { v: number; key: string; url: string } | null;
+  assistantKey?: {
+    v: number;
+    key: string;
+    url: string;
+    assistants?: { id: string; name: string; key: string; tokenHash: string }[];
+  } | null;
 
   /* NOTE: view model for form only*/
   encryptKey?: string | null;

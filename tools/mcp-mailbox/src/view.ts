@@ -24,7 +24,7 @@ const FOLLOWS: Record<string, string[]> = {
   isDone: ['doneOn'],
   dueDay: ['dueWithTime'],
   dueWithTime: ['dueDay'],
-  deadlineDay: ['deadlineWithTime', 'dueDay', 'dueWithTime'],
+  deadlineDay: ['deadlineWithTime'],
   projectId: ['repeatCfgId'],
 };
 const newId = (): string =>
@@ -38,6 +38,8 @@ export class View {
   readonly notes: Map<string, Entry>;
   readonly repeating: Map<string, Entry>;
   readonly today: string;
+  /** Tasks that a waiting request deletes. */
+  readonly goingAway = new Set<string>();
   private readonly _unsure = new Map<string, Set<string>>();
 
   constructor(
@@ -87,7 +89,11 @@ export class View {
     const live = (x: unknown): Seen => some(this.tasks, x, 'TASK') as Seen;
     const check = (t: Entry): void => {
       if (t['projectId'] !== undefined) some(this.projects, t['projectId'], 'PROJECT');
-      for (const tag of (t['tagIds'] ?? []) as string[]) some(this.tags, tag, 'TAG');
+      for (const tag of (t['tagIds'] ?? []) as string[]) {
+        if (tag === 'TODAY')
+          throw new ToolError('TODAY is no tag of a task. Set dueDay to today instead');
+        some(this.tags, tag, 'TAG');
+      }
     };
     const was = (now: Entry, wanted: Entry): Entry =>
       Object.fromEntries(
@@ -95,7 +101,7 @@ export class View {
           .flatMap((f) => [
             f,
             ...(/^(due|deadline)/.test(f)
-              ? FOLLOWS[f].filter((x) => x.slice(0, 3) === f.slice(0, 3))
+              ? (FOLLOWS[f] ?? []).filter((x) => x.slice(0, 3) === f.slice(0, 3))
               : []),
           ])
           .filter((f) => !this._unsure.get(now['id'] as string)?.has(f))
@@ -104,6 +110,7 @@ export class View {
     const prints = (list: Seen[]): Entry =>
       Object.fromEntries(
         list.map((t) => {
+          if (t.isNotAddedYet) return [t.id, { isComing: true }];
           const unsure = [...(this._unsure.get(t.id) ?? [])];
           return [t.id, { print: printOf(plain(t), unsure), unsure }];
         }),
@@ -158,7 +165,18 @@ export class View {
         for (const x of ids)
           if (live(x)['parentId'])
             throw new ToolError('Archive the parent of a subtask instead');
-        return { tool, args: { tasks: ids.map((x) => ({ id: x })) } };
+        return {
+          tool,
+          args: {
+            tasks: ids.map((x) => ({
+              id: x,
+              was: {
+                isDone: !!live(x)['isDone'],
+                subTaskIds: live(x)['subTaskIds'] ?? [],
+              },
+            })),
+          },
+        };
       case 'restore_tasks':
         for (const x of ids)
           if (some(this.archived, x, 'TASK')['parentId'])
@@ -188,14 +206,38 @@ export class View {
         const now = some(from, id, what);
         if (args['isDelete'] && (id === 'INBOX_PROJECT' || id === 'TODAY'))
           throw new ToolError('This one can not be deleted');
-        const isWhole = args['isDelete'] && what === 'PROJECT';
+        const isDelete = !!args['isDelete'];
+        const isWhole = isDelete && what === 'PROJECT';
         return {
           tool,
           args: {
             ...args,
-            was: isWhole
-              ? prints([...this.tasks.values()].filter((t) => t['projectId'] === id))
-              : { title: now['title'] },
+            was: {
+              title: now['title'],
+              ...(isWhole
+                ? {
+                    tasks: prints(
+                      [...this.tasks.values()].filter(
+                        (t) => t['projectId'] === id && !t.isNotAddedYet,
+                      ),
+                    ),
+                    notes: [...this.notes.values()]
+                      .filter((n) => n['projectId'] === id)
+                      .map((n) => n['content']),
+                    repeating: [...this.repeating.values()]
+                      .filter((c) => c['projectId'] === id)
+                      .map((c) => c['title']),
+                  }
+                : isDelete
+                  ? {
+                      usedBy: [...this.tasks.values()]
+                        .filter((t) =>
+                          (t['tagIds'] as string[] | undefined)?.includes(id),
+                        )
+                        .map((t) => t.id),
+                    }
+                  : {}),
+            },
           },
         };
       }
@@ -207,7 +249,17 @@ export class View {
             throw new ToolError('A note needs a projectId or isPinnedToToday: true');
           return { tool, args: { ...args, id: newId(), isNew: true } };
         }
-        return { tool, args: { ...args, was: { ...some(this.notes, id, 'NOTE') } } };
+        return {
+          tool,
+          args: {
+            ...args,
+            was: was(some(this.notes, id, 'NOTE'), {
+              content: 1,
+              projectId: 1,
+              isPinnedToToday: 1,
+            }),
+          },
+        };
       case 'repeating_tasks': {
         if (!id) return { tool, args };
         const now = some(this.repeating, id, 'REPEATING_TASK');
@@ -238,6 +290,7 @@ export class View {
             created: Date.now(),
           });
           this._doubt(t['id'] as string, ['created', 'projectId', 'timeEstimate']);
+          this._planDeadline(t['id'] as string);
         }
         return;
       case 'edit_tasks':
@@ -253,6 +306,7 @@ export class View {
             ...('dueDay' in wanted ? { dueWithTime: undefined } : {}),
             ...wanted,
           });
+          if ('deadlineDay' in wanted) this._planDeadline(task.id);
           if (wanted['projectId'])
             for (const s of (task['subTaskIds'] ?? []) as string[]) {
               const sub = this.tasks.get(s);
@@ -273,6 +327,7 @@ export class View {
           ];
           for (const t of all) {
             this.tasks.delete(t.id);
+            if (tool === 'delete_tasks') this.goingAway.add(t.id);
             if (tool === 'archive_tasks')
               this.archived.set(t.id, { ...t, isArchived: true, isWaiting: true });
           }
@@ -329,7 +384,13 @@ export class View {
       case 'change_project':
         if (args['isDelete'])
           for (const t of [...this.tasks.values()])
-            if (t['projectId'] === id) this.tasks.delete(t.id);
+            if (t['projectId'] === id) {
+              this.tasks.delete(t.id);
+              this.goingAway.add(t.id);
+            }
+        if (args['isDelete'])
+          for (const n of [...this.notes.values()])
+            if (n['projectId'] === id) this.notes.delete(n['id'] as string);
         return this._changeEntry(this.projects, args, ['title']);
       case 'change_tag':
         if (args['isDelete'])
@@ -354,6 +415,15 @@ export class View {
           );
         return;
     }
+  }
+
+  /** A deadline today also plans the task for today, if it isn't planned yet. */
+  private _planDeadline(id: string): void {
+    const task = this.tasks.get(id);
+    if (task?.['deadlineDay'] !== this.today) return;
+    if (!task['dueDay'] && !task['dueWithTime'])
+      this._change(task, { dueDay: this.today });
+    this._doubt(id, ['dueDay', 'dueWithTime']);
   }
 
   private _change(task: Seen, changes: Entry): void {

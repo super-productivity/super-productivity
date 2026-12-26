@@ -28,5 +28,5 @@ roots.forEach((dir, i) => {
       'content-type': types[extname(file).slice(1)] ?? 'application/octet-stream',
     });
     res.end(data);
-  }).listen(4250 + i, '127.0.0.1');
+  }).listen((+process.env.STATIC_PORT || 4250) + i, '127.0.0.1');
 });

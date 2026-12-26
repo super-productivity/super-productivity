@@ -124,6 +124,14 @@ export class MailboxToolsService {
     return task?.id === id ? task : undefined;
   }
 
+  /** A repeating task the assistant saw coming is only added when the app starts the day. */
+  private async _taskOrComing(id: unknown): Promise<TaskWithSubTasks | undefined> {
+    const task = await this._task(id);
+    if (task || !String(id).startsWith('rpt_')) return task;
+    await this._dayStart.addAllDueToday();
+    return this._task(id);
+  }
+
   private async _createTask({ id, ...body }: Entry): Promise<Done> {
     if ((await this._task(id)) || (await this._archive.hasTask(id as string))) return {};
     const hints: string[] = [];
@@ -151,31 +159,30 @@ export class MailboxToolsService {
   }
 
   private async _editTask({ id, was, ...wanted }: Entry): Promise<Done> {
-    let task = await this._task(id);
-    if (!task && String(id).startsWith('rpt_')) {
-      // A repeating task the assistant saw coming; the app adds it when the day starts.
-      await this._dayStart.addAllDueToday();
-      task = await this._task(id);
-    }
+    const task = await this._taskOrComing(id);
     if (!task)
       throw new Refused(
         (await this._archive.hasTask(id as string))
           ? 'The task is in the archive. Restore it first'
           : 'The task is gone',
       );
+    if (wanted['tagIds']) {
+      const tags = new Set(this._tags.tags().map((t) => t.id));
+      wanted['tagIds'] = (wanted['tagIds'] as string[]).filter((t) => tags.has(t));
+    }
     const { changes, kept } = whatToChange(toMailboxTask(task), was as Entry, wanted);
     if (Object.keys(changes).length)
       await this._ask('PATCH', `/tasks/${enc(id)}`, {
         isIgnoreShortSyntax: true,
         ...changes,
       });
-    return kept.length ? { kept } : {};
+    return keptIn(kept, changes);
   }
 
   private async _deleteTasks(list: Entry[]): Promise<MailboxResult> {
     const found: TaskWithSubTasks[] = [];
     const answer = await this._each(list, async ({ id, was }) => {
-      const task = await this._task(id);
+      const task = await this._taskOrComing(id);
       if (!task) return {};
       this._assertSame([task, ...task.subTasks], was as Entry);
       found.push(task);
@@ -188,8 +195,13 @@ export class MailboxToolsService {
 
   private async _archiveTasks(list: Entry[]): Promise<MailboxResult> {
     const found: TaskWithSubTasks[] = [];
-    const answer = await this._each(list, async ({ id }) => {
-      const task = await this._task(id);
+    const answer = await this._each(list, async ({ id, was }) => {
+      const task = await this._taskOrComing(id);
+      const seen = was as { isDone: boolean; subTaskIds: string[] };
+      if (task && seen.isDone && !task.isDone)
+        throw new Refused('Not archived: it was opened again since');
+      if (task?.subTasks.some((t) => !t.isDone && !seen.subTaskIds.includes(t.id)))
+        throw new Refused('Not archived: it has got a new open subtask since');
       if (task?.parentId) throw new Refused('Archive the parent of a subtask instead');
       if (task) found.push(task);
       else if (!(await this._archive.hasTask(id as string)))
@@ -214,7 +226,7 @@ export class MailboxToolsService {
     const before = (was as number) ?? 0;
     if (isSet) {
       if (now === duration) return {};
-      if (now !== before) return { kept: ['time'] };
+      if (now !== before) return { kept: ['time'], isNothing: true };
     } else if (isAgain && (now !== before || isElsewhere)) {
       if (now === before + (duration as number)) return {};
       throw new Refused(
@@ -246,13 +258,22 @@ export class MailboxToolsService {
     if (!isDelete) {
       const { changes, kept } = whatToChange({ ...project }, was as Entry, { title });
       if (Object.keys(changes).length) this._projects.update(project.id, changes);
-      return kept.length ? { kept } : {};
+      return keptIn(kept, changes);
     }
-    const all = await firstValueFrom(this._tasks.allTasks$);
+    const seen = was as Record<string, unknown>;
+    const mine = <X extends { projectId?: string | null }>(list: X[]): X[] =>
+      list.filter((x) => x.projectId === id);
     this._assertSame(
-      all.filter((t) => t.projectId === id),
-      was as Entry,
+      mine(await firstValueFrom(this._tasks.allTasks$)),
+      seen['tasks'] as Entry,
     );
+    const notes = mine(await firstValueFrom(this._notes.notes$)).map((n) => n.content);
+    const repeating = mine(
+      (await this._ask('GET', PATH)) as unknown as { projectId: string; title: string }[],
+    ).map((c) => c.title);
+    assertKnown([project.title], [seen['title'] as string]);
+    assertKnown(notes, seen['notes'] as string[]);
+    assertKnown(repeating, seen['repeating'] as string[]);
     await this._projects.remove(project);
     return {};
   }
@@ -267,11 +288,17 @@ export class MailboxToolsService {
       if (isDelete) return {};
       throw new Refused('The tag is gone');
     }
-    if (isDelete && tag.id !== TODAY_TAG.id) this._tags.deleteTag(tag.id);
+    if (isDelete && tag.id !== TODAY_TAG.id) {
+      const seen = was as { title: string; usedBy: string[] };
+      const all = await firstValueFrom(this._tasks.allTasks$);
+      const used = all.filter((t) => t.tagIds.includes(tag.id)).map((t) => t.id);
+      assertKnown([tag.title, ...used], [seen.title, ...seen.usedBy]);
+      this._tags.deleteTag(tag.id);
+    }
     if (isDelete) return {};
     const { changes, kept } = whatToChange({ ...tag }, was as Entry, { title });
     if (Object.keys(changes).length) this._tags.updateTag(tag.id, changes);
-    return kept.length ? { kept } : {};
+    return keptIn(kept, changes);
   }
 
   private async _changeNote({
@@ -291,14 +318,15 @@ export class MailboxToolsService {
       throw new Refused('The note is gone');
     }
     if (isDelete) {
-      if (!isSame(note.content, (was as Entry)['content'])) return { kept: ['content'] };
+      if (!isSame(note.content, (was as Entry)['content']))
+        return { kept: ['content'], isNothing: true };
       await this._ask('DELETE', `/notes/${enc(id)}`);
       return {};
     }
     const { changes, kept } = whatToChange({ ...note }, was as Entry, wanted);
     if (Object.keys(changes).length)
       await this._ask('PATCH', `/notes/${enc(id)}`, changes);
-    return kept.length ? { kept } : {};
+    return keptIn(kept, changes);
   }
 
   private async _changeRepeating({ id, was, isDelete, settings }: Entry): Promise<Done> {
@@ -309,33 +337,43 @@ export class MailboxToolsService {
     if (!now && isDelete) return {};
     if (!now) throw new Refused('The repeating task is gone');
     if (isDelete) {
-      if (!isSame(now['title'], (was as Entry)['title'])) return { kept: ['title'] };
+      if (!isSame(now['title'], (was as Entry)['title']))
+        return { kept: ['title'], isNothing: true };
       await this._ask('DELETE', `${PATH}/${enc(id)}`);
       return {};
     }
     const { changes, kept } = whatToChange(now, was as Entry, settings as Entry);
     if (Object.keys(changes).length)
       await this._ask('PATCH', `${PATH}/${enc(id)}`, changes);
-    return kept.length ? { kept } : {};
+    return keptIn(kept, changes);
   }
 
   /** Before deleting: nothing the person has added or changed since may go with it. */
   private _assertSame(tasks: object[], was: Entry): void {
     for (const task of tasks) {
       const now = toMailboxTask(task);
-      const seen = was[now.id] as { print: string; unsure?: string[] } | undefined;
-      if (seen?.print !== printOf(now, seen?.unsure))
-        throw new Refused('Not deleted: it was changed in the app since. Look again');
+      const seen = was[now.id] as
+        | { print?: string; unsure?: string[]; isComing?: boolean }
+        | undefined;
+      if (seen?.isComing) continue;
+      if (seen?.print !== printOf(now, seen?.unsure)) throw new Refused(CHANGED);
     }
   }
 }
 
 const PATH = '/task-repeat-cfgs';
+const CHANGED = 'Not deleted: it was changed since. Look again';
+const assertKnown = (now: (string | null)[], seen: (string | null)[]): void => {
+  if (now.some((x) => !seen.includes(x))) throw new Refused(CHANGED);
+};
 const enc = (id: unknown): string => encodeURIComponent(String(id));
 
 const toError = (e: unknown): Done => ({
   error: e instanceof Refused ? e.message : 'The app could not do this',
 });
+
+const keptIn = (kept: string[], changes: Entry): Done =>
+  kept.length ? { kept, isNothing: !Object.keys(changes).length } : {};
 
 const whatToChange = (
   now: Entry,

@@ -8,9 +8,9 @@ import {
   getSuperSyncConfig,
   TestUser,
 } from '../../../e2e/utils/supersync-helpers';
-import { Device, State } from '../../mcp-on-log/e2e/device';
+import { APP, Device, State } from '../../mcp-on-log/e2e/device';
 import { differences, factsOf } from '../../mcp-on-log/e2e/facts';
-import { MailboxAssistant, untilDone, wrongBeliefs } from './assistant';
+import { MailboxAssistant, newAssistant, untilDone, wrongBeliefs } from './assistant';
 
 /** What can go wrong between a request and the moment an app carries it out. */
 
@@ -98,7 +98,7 @@ test('all devices off for a day, then phone and computer at the same moment', as
   });
   await phone.sync();
   await computer.sync();
-  const assistant = await MailboxAssistant.create(phone);
+  const assistant = await newAssistant(phone);
   for (const d of [phone, computer]) await d.offline(true);
   await new Promise((r) => setTimeout(r, 4500));
 
@@ -139,7 +139,7 @@ test('all devices off for a day, then phone and computer at the same moment', as
 test('requests that build on each other', async ({ browser }) => {
   const account = await user();
   const phone = await Device.create(browser, 'phone', account);
-  const assistant = await MailboxAssistant.create(phone);
+  const assistant = await newAssistant(phone);
   await phone.offline(true);
   await new Promise((r) => setTimeout(r, 4500));
   const project = (await assistant.do('change_project', { title: 'P' })).ids[0];
@@ -193,7 +193,7 @@ for (const isOpen of [true, false])
     const phone = await Device.create(browser, 'phone', account);
     const made = await phone.do('create_tasks', { tasks: [{ title: 'one' }] });
     const id = made.results[0].id;
-    const assistant = await MailboxAssistant.create(phone);
+    const assistant = await newAssistant(phone);
     if (!isOpen) {
       await phone.offline(true);
       await new Promise((r) => setTimeout(r, 4500));
@@ -203,7 +203,7 @@ for (const isOpen of [true, false])
       Array.from({ length: 100 }, (_, i) =>
         i % 2
           ? assistant.do('create_tasks', { tasks: [{ title: `t${i}` }] })
-          : assistant.do('track_time', { id, duration: 60_000 }),
+          : assistant.do('track_time', { id, duration: 60_000 + i }),
       ),
     );
     const answered = Date.now() - from;
@@ -216,7 +216,7 @@ for (const isOpen of [true, false])
       heard: [assistant.heard[0], assistant.heard.at(-1)],
     } as any);
     expect(tasksOf(state).filter((t) => /^t\d/.test(t.title)).length).toBe(50);
-    expect(total(state, 'one')).toBe(50 * 60_000);
+    expect(total(state, 'one')).toBe(50 * 60_000 + 49 * 50);
     await close(phone);
   });
 
@@ -224,10 +224,15 @@ test('the only open app is v20.4.0', async ({ browser }) => {
   const account = await user();
   const phone = await Device.create(browser, 'phone', account);
   const made = await phone.do('create_tasks', { tasks: [{ title: 'a' }] });
-  const assistant = await MailboxAssistant.create(phone);
+  const assistant = await newAssistant(phone);
   await phone.offline(true);
   await new Promise((r) => setTimeout(r, 4500));
-  const old = await createSimulatedClient(browser, 'http://127.0.0.1:4251', 'old', 'x');
+  const old = await createSimulatedClient(
+    browser,
+    process.env.OLD_URL ?? 'http://127.0.0.1:4251',
+    'old',
+    'x',
+  );
   await old.sync.setupSuperSync(getSuperSyncConfig(account));
   await old.workView.addTask('from the old app');
   await old.sync.triggerSync();
@@ -254,7 +259,7 @@ test('the only open app is v20.4.0', async ({ browser }) => {
 /** Closes the app at a chosen moment, and opens it again with what it has saved. */
 const reopen = async (device: Device): Promise<Page> => {
   const page = await device.client.context.newPage();
-  await page.goto('http://127.0.0.1:4250/');
+  await page.goto(APP);
   await page.waitForFunction(() => !!(window as any).__e2eTestHelpers);
   return page;
 };
@@ -275,7 +280,7 @@ for (const [moment, stop] of [
       ],
     });
     const [clock, ...ids] = made.results.map((t: any) => t.id);
-    const assistant = await MailboxAssistant.create(phone);
+    const assistant = await newAssistant(phone);
     await phone.sync();
     await computer.sync();
     for (const d of [phone, computer]) await d.offline(true);
@@ -338,7 +343,7 @@ test('the phone did it, could not send it and is off; the computer takes over', 
     tasks: [{ title: 'clock' }, { title: 'a' }, { title: 'b' }],
   });
   const [clock, a, b] = made.results.map((t: any) => t.id);
-  const assistant = await MailboxAssistant.create(phone);
+  const assistant = await newAssistant(phone);
   await phone.sync();
   await computer.sync();
   for (const d of [phone, computer]) await d.offline(true);

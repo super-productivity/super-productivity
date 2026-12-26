@@ -20,9 +20,14 @@ const FIELDS: Schema = {
   projectId: text,
   tagIds: { type: 'array', items: text },
   dueDay: { ...day, type: ['string', 'null'] },
-  dueWithTime: { type: ['number', 'null'], description: 'Unix time in ms' },
+  dueWithTime: {
+    type: ['number', 'null'],
+    minimum: Date.UTC(2000, 0),
+    maximum: Date.UTC(2100, 0),
+    description: 'Unix time in ms',
+  },
   deadlineDay: { ...day, type: ['string', 'null'] },
-  timeEstimate: { ...number, minimum: 0, description: 'ms' },
+  timeEstimate: { ...number, minimum: 0, maximum: 3.6e10, description: 'ms' },
   priority: { enum: ['low', 'medium', 'high'] },
 };
 const listOf = (properties: Schema, required: string[]): Schema => ({
@@ -37,7 +42,7 @@ const listOf = (properties: Schema, required: string[]): Schema => ({
 const WRITE_NOTE =
   "The person's own app does this. If one is open, the answer says `done`. If not, it says " +
   '`waiting`: then it has NOT happened yet, and you must tell the person so. Ids in the answer are ' +
-  'valid at once. What the person changed since you looked is never overwritten: it is listed as `kept`.';
+  'valid at once. What the app sees was changed since you looked is left as it is and listed in `problems`.';
 
 const define = (
   name: string,
@@ -60,7 +65,7 @@ export const DEFINITIONS = [
   define(
     'find_tasks',
     'Find tasks',
-    'Lists tasks. tagId TODAY is the plan for today.',
+    'Lists tasks. tagId TODAY is the plan for today. Done ones only with includeDone, except in the archive.',
     {
       query: text,
       projectId: text,
@@ -168,6 +173,9 @@ export const DEFINITIONS = [
     false,
   ),
 ];
+
+// It can take requests back, so it doesn't only read.
+Object.assign(DEFINITIONS.at(-1)!.annotations, { readOnlyHint: false });
 
 /** The first thing that is wrong with the arguments, so that it isn't found out only in the app. */
 export const whatIsWrong = (

@@ -1,4 +1,8 @@
 /* eslint-disable no-mixed-operators -- Prettier removes the parentheses this rule asks for */
+import { execFile } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Actor, Device, State } from '../../mcp-on-log/e2e/device';
 // @ts-ignore plain JavaScript
 import { call, MCP } from '../../mcp-on-log/client.mjs';
@@ -26,12 +30,16 @@ export class MailboxAssistant implements Actor {
   }
 
   async do(tool: string, args: Args): Promise<any> {
-    const answer = await call(this.token, tool, args).catch((e: Error) => {
+    const answer = await this.ask(tool, args).catch((e: Error) => {
       this.heard.push({ tool, answer: { error: e.message } });
       throw e;
     });
     this.heard.push({ tool, answer });
     return answer;
+  }
+
+  protected ask(tool: string, args: Args): Promise<any> {
+    return call(this.token, tool, args);
   }
 
   /** What the assistant can see, in the shape of the app's state. */
@@ -68,7 +76,7 @@ export class MailboxAssistant implements Actor {
   async close(): Promise<void> {}
 
   private async _quiet(tool: string, args: Args): Promise<any> {
-    const answer = await call(this.token, tool, args);
+    const answer = await this.ask(tool, args);
     if (answer.earlierRequests)
       this.heard.push({ tool, answer: { ...answer, tasks: 0 } });
     return answer;
@@ -147,3 +155,56 @@ export const wrongBeliefs = (seen: State, truth: State): string[] => {
   }
   return out;
 };
+
+export const BOX_URL = process.env.BOX_URL ?? 'http://127.0.0.1:1903';
+
+/** The assistant with its own program: a new process for every command, as in a skill. */
+export class ProgramAssistant extends MailboxAssistant {
+  file = '';
+  id = '';
+
+  static async add(device: Device, name = 'assistant'): Promise<ProgramAssistant> {
+    const box = await device.page.evaluate(
+      ([url, n]) => (window as any).sp.get('AgentMailboxService').addAssistant(url, n),
+      [BOX_URL, name],
+    );
+    const assistant = new ProgramAssistant(box.token);
+    const folder = mkdtempSync(join(tmpdir(), 'sp-skill-'));
+    assistant.file = join(folder, 'sp.mjs');
+    writeFileSync(
+      assistant.file,
+      readFileSync('.tmp/mcp-mailbox/sp.mjs', 'utf8').replace(
+        '__SP_BOX__',
+        JSON.stringify(box),
+      ),
+    );
+    return assistant;
+  }
+
+  protected override ask(tool: string, args: Args): Promise<any> {
+    return new Promise((done, fail) => {
+      const child = execFile(
+        'node',
+        [this.file, tool],
+        { maxBuffer: 1e9 },
+        (error, out) => {
+          let answer: any;
+          try {
+            answer = JSON.parse(out);
+          } catch {
+            return fail(error ?? new Error(`No JSON: ${out.slice(0, 200)}`));
+          }
+          if (answer.error) fail(new Error(answer.error));
+          else done(answer);
+        },
+      );
+      child.stdin!.end(JSON.stringify(args));
+    });
+  }
+}
+
+/** SHAPE=server is the version in which our server opens the copy. */
+export const newAssistant = (device: Device): Promise<MailboxAssistant> =>
+  process.env.SHAPE === 'server'
+    ? MailboxAssistant.create(device)
+    : ProgramAssistant.add(device);

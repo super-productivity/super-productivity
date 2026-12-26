@@ -4,7 +4,7 @@ import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Actor, Device, State } from '../../mcp-on-log/e2e/device';
 import { differences, factsOf } from '../../mcp-on-log/e2e/facts';
 import { Scenario, SCENARIOS } from '../../mcp-on-log/e2e/scenarios';
-import { MailboxAssistant, untilDone, wrongBeliefs } from './assistant';
+import { MailboxAssistant, newAssistant, untilDone, wrongBeliefs } from './assistant';
 import { resolver } from './names';
 
 /**
@@ -47,7 +47,7 @@ const play = async (
       open.push(helper);
     }
     if (who === 'away' || who === 'open')
-      helper = assistant = await MailboxAssistant.create(helper as Device);
+      helper = assistant = await newAssistant(helper as Device);
     for (const [actor, what, args] of steps as [string, any, any][]) {
       if (actor === 'wait') await phone.page.waitForTimeout(what);
       else if (what === 'offline' || what === 'online')
