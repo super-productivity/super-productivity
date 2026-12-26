@@ -265,8 +265,16 @@ export class SimpleCounterService implements OnDestroy {
     }
   }
 
-  setCounterForDate(id: string, date: string, newVal: number): void {
-    this._store$.dispatch(setSimpleCounterCounterForDate({ id, newVal, date }));
+  /** Pass `increaseBy` when the user counted, not when they set a value. */
+  setCounterForDate(id: string, date: string, newVal: number, increaseBy?: number): void {
+    this._store$.dispatch(
+      setSimpleCounterCounterForDate({
+        id,
+        newVal,
+        date,
+        ...(increaseBy === undefined ? {} : { increaseBy }),
+      }),
+    );
   }
 
   /**
@@ -302,7 +310,7 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(increaseSimpleCounterCounterToday({ id, increaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
+    this._syncCount(id, today, newVal, increaseBy);
   }
 
   /**
@@ -326,7 +334,29 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(decreaseSimpleCounterCounterToday({ id, decreaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
+    this._syncCount(id, today, newVal, newVal - currentVal);
+  }
+
+  /**
+   * Says how much was counted, so that a conflict adds up the counts of two
+   * devices (#12925). Not for a stopwatch: its total can hold time that no op
+   * has reported yet, which would be lost or counted twice.
+   */
+  private _syncCount(
+    id: string,
+    today: string,
+    newVal: number,
+    increaseBy: number,
+  ): void {
+    const isStopwatch = this._counterEntities()[id]?.type === SimpleCounterType.StopWatch;
+    this._store$.dispatch(
+      setSimpleCounterCounterToday({
+        id,
+        newVal,
+        today,
+        ...(isStopwatch ? {} : { increaseBy }),
+      }),
+    );
   }
 
   toggleCounter(id: string): void {
