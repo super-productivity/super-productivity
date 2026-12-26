@@ -135,8 +135,8 @@ export class MobileBottomNavComponent {
     ),
     { initialValue: this._router.url },
   );
-  readonly isSlotActive = computed(() => isBottomNavSlotActive(this.slot(), this._url()));
   readonly isShowAddTaskButton = computed(() => !NO_TASKS_VIEW_URL.test(this._url()));
+  readonly isSlotActive = computed(() => isBottomNavSlotActive(this.slot(), this._url()));
   private readonly _slotMenuTrigger = viewChild('slotMenuTrigger', {
     read: MatMenuTrigger,
   });
