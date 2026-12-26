@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { ThemeSelectorComponent } from './theme-selector.component';
 import { GlobalThemeService } from '../global-theme.service';
-import { CustomTheme, CustomThemeService } from '../custom-theme.service';
+import { CustomTheme, CustomThemeRef, CustomThemeService } from '../custom-theme.service';
 import { ThemeStorageService, StoredTheme } from '../theme-storage.service';
 import { SnackService } from '../../snack/snack.service';
-import { TranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 
 const makeFile = (name: string, contents: string): File =>
@@ -188,5 +190,62 @@ describe('ThemeSelectorComponent — install warnings', () => {
     await cmp.onFileSelected(makeFileEvent(makeFile('complete.css', ':root {}')));
 
     expect(snackMock.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('ThemeSelectorComponent — closed select label', () => {
+  const activeRef = signal<CustomThemeRef>({ kind: 'builtin', id: 'default' });
+  const themes = signal<CustomTheme[]>([]);
+
+  /** The text the closed select shows for the active theme. */
+  const getValueText = async (): Promise<string> => {
+    TestBed.configureTestingModule({
+      imports: [ThemeSelectorComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: GlobalThemeService, useValue: { darkMode: signal('system') } },
+        { provide: CustomThemeService, useValue: { activeRef, themes } },
+        { provide: ThemeStorageService, useValue: {} },
+        { provide: SnackService, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(ThemeSelectorComponent);
+    const select =
+      await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
+    return select.getValueText();
+  };
+
+  beforeEach(() => {
+    themes.set([
+      { id: 'default', name: 'Default', kind: 'builtin' },
+      { id: 'arc', name: 'Arc', kind: 'builtin', requiredMode: 'dark' },
+      { id: 'arc', name: 'Arc fork', kind: 'user', requiredMode: 'system' },
+      { id: 'spartan', name: 'Spartan', kind: 'user', requiredMode: 'system' },
+    ]);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  // An installed theme's option carries a remove button. With no explicit
+  // `mat-select-trigger`, Material shows the selected option's whole text
+  // content, icon ligature included, so the closed select read "Spartandelete".
+  it('shows an installed theme by its name alone', async () => {
+    activeRef.set({ kind: 'user', id: 'spartan' });
+
+    expect(await getValueText()).toBe('Spartan');
+  });
+
+  it('names the installed theme when a built-in theme shares its id', async () => {
+    activeRef.set({ kind: 'user', id: 'arc' });
+
+    expect(await getValueText()).toBe('Arc fork');
+  });
+
+  it('leaves a built-in theme, mode indicator included, to Material', async () => {
+    activeRef.set({ kind: 'builtin', id: 'arc' });
+
+    expect(await getValueText()).toBe('Arc (🌙)');
   });
 });
