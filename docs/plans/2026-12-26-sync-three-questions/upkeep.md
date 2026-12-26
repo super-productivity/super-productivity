@@ -2,7 +2,7 @@
 
 > **Status: Counted on 2026-12-26** by the upkeep session. The lead session checked the lists and totals, but not every verdict.
 
-**No. 103 of the past year's 898 sync fixes would not have been needed. The limit is 240.** Field sync has 320, judged by the same standard. The verdicts are in [`upkeep-fixes.csv`](upkeep-fixes.csv).
+**Some of them, but far fewer than field sync. 103 of the past year's 898 sync fixes would not have been needed. To make field sync unnecessary it would have to be 240.** Field sync has 320, judged by the same standard. The verdicts are in [`upkeep-fixes.csv`](upkeep-fixes.csv).
 
 | Not needed with                          | Simpler log | Field sync |
 | ---------------------------------------- | ----------- | ---------- |
@@ -14,7 +14,9 @@
 
 **Why so few:** the simpler log takes away the code that settles clashes. Recording, replaying, storing and cleaning up the log stay, and so do their faults. None of the 101 fixes to recording and replaying would have been saved.
 
-**Would a kinder count change it?** No.
+**Against today's sync it is still a gain,** and that is what counts if field sync isn't chosen.
+
+**Would a kinder count reach 240?** No.
 
 - 48 more fixes are only needed as long as released versions share the account. With them it's 151.
 - Counting also what would only have to be right again in new code, it's 213.

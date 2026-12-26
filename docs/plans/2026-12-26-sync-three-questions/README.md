@@ -2,7 +2,7 @@
 
 > **Status: Running since 2026-12-26.** The three questions are the maintainer's. The lead session set the limits before the sessions started. For the simpler log a [first experiment](simple-log.md) existed, for field sync the trial. Only the maintainer changes them. The lead session keeps this file and the page "Sync decisions" up to date.
 
-> **Where it stands, 2026-12-26 in the evening:** question 2 leans to no. The simpler log would have saved 103 of the 898 fixes, and the limit is 240 ([count](upkeep.md)). So it doesn't get built into the running app. Its session only finishes what is needed to say what it would bring, and what helps the MCP. Questions 1 and 3 go on.
+> **Where it stands, 2026-12-26 in the evening:** all three questions are open. The simpler log would have saved 103 of the 898 fixes, too few to make field sync unnecessary ([count](upkeep.md)). The lead session first took that as a reason to stop. The maintainer pointed out what was missing: if field sync isn't chosen, the simpler log only has to beat today's sync. So it has [two bars](#when-is-it-a-yes) now.
 
 ## The questions
 
@@ -32,7 +32,10 @@ The MCP is not a fourth way. Each of the three has to be able to carry it.
 | Right       | Released app versions accept its changes. Nothing is lost and no sync stops that would not also happen if a person made the same changes on one more device      |
 | Simple      | At most 5,000 lines with tests, and the app's own logic, not a copy of it. An app release does not force a server release on the same day                        |
 
-**Question 2, the simpler log.** Both gates:
+**Question 2, the simpler log.** It has two bars:
+
+- **Better than today's sync.** Then it is what we take if field sync isn't chosen. It needs clearly fewer wrong days than today's sync with both fixes, on the same days and on new ones. It is worse in nothing that matters, has at most 10 rules and at least 10,000 lines fewer in its first version, and locks nobody out.
+- **Good enough to make field sync unnecessary.** That needs everything in this table. The upkeep limit of 240 is already missed.
 
 | Gate                       |                                                                                                                                                                                                                                                                                                |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -48,12 +51,12 @@ The MCP is not a fourth way. Each of the three has to be able to carry it.
 
 ## What the answers lead to
 
-| MCP on the log | Simpler log | Then                                                                                                                  |
-| -------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| Yes            | Yes         | B. The MCP is built on the log, and field sync ends, unless it wins clearly                                           |
-| Yes            | No          | The MCP no longer needs a new sync. Field sync is then only about upkeep: C if question 3 is a clear yes, otherwise A |
-| No             | Yes         | Look at why the MCP failed. If the simpler log cures it, B, otherwise C if question 3 is a yes                        |
-| No             | No          | C if question 3 is a yes. Otherwise A, and an MCP that only reads and adds tasks                                      |
+| MCP on the log | Simpler log beats today's sync | Then                                                                                                                                                     |
+| -------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Yes            | Yes                            | B, and the MCP is built on it. Field sync only if its lower upkeep is worth its price to the maintainer                                                  |
+| Yes            | No                             | A, and the MCP is built on it. Field sync is then only about upkeep: C if question 3 is a clear yes                                                      |
+| No             | Yes                            | Look at why the MCP failed. If the simpler log cures it, B. Otherwise C if question 3 is a yes, and if not, B with an MCP that only reads and adds tasks |
+| No             | No                             | C if question 3 is a yes. Otherwise A, and an MCP that only reads and adds tasks                                                                         |
 
 A yes to C means: go on with tests 2 to 5. It switches nobody.
 
