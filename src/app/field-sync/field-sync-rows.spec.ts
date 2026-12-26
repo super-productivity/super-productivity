@@ -1,0 +1,108 @@
+import { FieldRows } from './field-sync-rows';
+import { Cells } from './core/flatten';
+import { LiveState } from './field-sync.db';
+import { followTasks } from './field-sync-state';
+
+/** On a real IndexedDB, as in the app. */
+describe('field sync rows on disk', () => {
+  let rows: FieldRows;
+  const state = { task: 'as saved' } as unknown as LiveState;
+  const open = async (): Promise<LiveState | undefined> => {
+    rows = new FieldRows();
+    const { saved } = await rows.open(() => Date.now());
+    await rows.readLive();
+    return saved;
+  };
+  /** Written, sent and accepted: from now on it can rest. */
+  const land = async (all: Record<string, Cells>): Promise<void> => {
+    for (const id in all) rows.store.write(id, all[id]);
+    const sent = [...rows.store.dirty].map((id) => ({
+      id,
+      version: 0,
+      row: rows.store.rows.get(id)!,
+    }));
+    rows.store.pushed(
+      sent,
+      sent.map(() => 1),
+    );
+    await rows.write();
+  };
+  const PARENT = { archived: true, ['arch/task:sub']: true };
+
+  beforeEach(async () => {
+    rows = new FieldRows();
+    await rows.open(() => Date.now());
+    await rows.write(undefined, true);
+  });
+
+  it('keeps archived tasks on disk only, and brings a family back together', async () => {
+    // The parent first: a subtask is only known to be archived beside it.
+    await land({ ['task:parent']: PARENT, ['task:sub']: { parentId: 'parent' } });
+    rows.rest();
+    expect([...rows.store.rows.keys()]).toEqual([]);
+    await rows.load(['task:sub']);
+    expect([...rows.store.rows.keys()].sort()).toEqual(['task:parent', 'task:sub']);
+
+    await open();
+    expect([...rows.store.rows.keys()]).toEqual([]);
+    await rows.load(['task:parent']);
+    expect([...rows.store.rows.keys()].sort()).toEqual(['task:parent', 'task:sub']);
+  });
+
+  it('keeps an archived parent at hand while a subtask of it is still open', async () => {
+    await land({
+      ['task:parent']: PARENT,
+      ['task:sub']: { parentId: 'parent' },
+      ['task:late']: { parentId: 'parent' },
+    });
+    rows.rest();
+    expect([...rows.store.rows.keys()].sort()).toEqual(['task:late', 'task:parent']);
+    await open();
+    expect([...rows.store.rows.keys()]).toContain('task:late');
+    expect([...rows.store.rows.keys()]).toContain('task:parent');
+  });
+
+  it('knows whether the saved state still says what the rows say', async () => {
+    rows.store.write('task:a', { title: 'A' });
+    await rows.write(state);
+    expect(await open()).toEqual(state);
+    // Sent: that changes no content.
+    const row = rows.store.rows.get('task:a')!;
+    rows.store.pushed([{ id: 'task:a', version: 0, row }], [1]);
+    await rows.write();
+    expect(await open()).toEqual(state);
+    expect(rows.store.dirty.size).toBe(0);
+    // Changed, and closed before the state was saved again.
+    rows.store.write('task:a', { title: 'B' });
+    await rows.write();
+    expect(await open()).toBeUndefined();
+  });
+});
+
+describe('followTasks', () => {
+  const stateOf = (current: string | null, tasks: Record<string, string[]>): LiveState =>
+    ({
+      task: {
+        ids: Object.keys(tasks),
+        entities: Object.fromEntries(
+          Object.entries(tasks).map(([id, subTaskIds]) => [id, { id, subTaskIds }]),
+        ),
+        currentTaskId: current,
+        selectedTaskId: current,
+      },
+    }) as unknown as LiveState;
+  const currentOf = (state: LiveState): unknown =>
+    (state.task as { currentTaskId: unknown }).currentTaskId;
+
+  it('goes on with the first subtask that another device gave the tracked task', () => {
+    const was = stateOf('a', { a: [] });
+    expect(currentOf(followTasks(was, stateOf('a', { a: ['b'], b: [] })))).toBe('b');
+  });
+
+  it('stops with a task that is gone, and else changes nothing', () => {
+    const was = stateOf('a', { a: [], c: [] });
+    expect(currentOf(followTasks(was, stateOf('a', { c: [] })))).toBeNull();
+    const same = stateOf('a', { a: [], c: [] });
+    expect(followTasks(was, same)).toBe(same);
+  });
+});

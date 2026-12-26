@@ -27,6 +27,9 @@ import {
   SyncOptions,
   syncSteps,
 } from './core/kernel';
+import { RecentlyDeletedService } from '../features/tasks/recently-deleted/recently-deleted.service';
+import { Task, TaskState } from '../features/tasks/task.model';
+import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
 import { project } from './core/project';
 import { FieldSyncDiary } from './field-sync-diary';
 import { FieldRows } from './field-sync-rows';
@@ -89,6 +92,9 @@ const REPLACEMENT_ROW = 'app:replaced';
 const isInUse = (id: string, row: Row): boolean =>
   /^(task|note|project|tag|repeat):/.test(id) &&
   Object.values(row).some(([stamp]) => stamp !== '0');
+
+/** When it was deleted. */
+const timeOf = (row: Row): number => parseInt(row['deleted'][0].slice(0, 9), 36);
 
 const NO_ARCHIVES: Archives = { archiveYoung: NO_ARCHIVE, archiveOld: NO_ARCHIVE };
 const archiveWith = (tasks: Adapter): Archives => ({
@@ -673,6 +679,7 @@ export class FieldSyncEngineService implements Observer {
           this._hydrationState.endApplyingRemoteOps();
         }
         this._known = next;
+        this._keepDeleted(now, next);
         this._saveStateSoon();
       }
       if (!toArchive.size) return true;
@@ -689,6 +696,30 @@ export class FieldSyncEngineService implements Observer {
         ? this._locks.request(LOCK_NAMES.TASK_ARCHIVE, show)
         : show());
     }
+  }
+
+  /** "Recently deleted" also holds what was deleted elsewhere, and lets go of what is back. */
+  private _keepDeleted(was: LiveState, next: LiveState): void {
+    if (was.task === next.task) return;
+    const [before, after] = [was, next].map((s) => (s.task as TaskState).entities);
+    const { rows } = this._rows.store;
+    const trash = this._injector.get(RecentlyDeletedService);
+    const gone = Object.values(before).filter((t): t is Task => !!t && !after[t.id]);
+    const deleted = gone.filter(({ id }) => isDeleted(rows.get(`task:${id}`) ?? {}));
+    if (deleted.length) {
+      const taskIds = deleted.map(({ id }) => id);
+      const at = Math.max(...taskIds.map((id) => timeOf(rows.get(`task:${id}`)!)));
+      void trash.recordAction(
+        TaskSharedActions.deleteTasks({ taskIds, tasks: gone }),
+        at,
+      );
+    }
+    for (const task of Object.values(after))
+      if (task && !before[task.id] && rows.get(`task:${task.id}`)?.['deleted'])
+        void trash.recordAction(
+          TaskSharedActions.restoreTask({ task, subTasks: [] }),
+          Date.now(),
+        );
   }
 
   /** Only these entries: everything else in the archive stays as the app wrote it. */
