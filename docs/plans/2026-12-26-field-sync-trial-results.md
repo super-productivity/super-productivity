@@ -50,15 +50,15 @@ version (5096569). All numbers in this section are from after the fixes.
 
 ### How it was tested again
 
-| Test                                                                   | Before the fixes        | After              |
-| ---------------------------------------------------------------------- | ----------------------- | ------------------ |
-| The scenes of the review for 1 to 7 and 9, in browsers                 | 1 to 7 failed           | all 8 pass         |
-| New kind of day, "tidy", in the app                                    | 10 of 10 wrong          | 0 of 24            |
-| The same with lost answers, closed tabs, an account from an older copy | not run                 | 1 of 24, see below |
-| The 67 days from below                                                 | 1 wrong                 | the same 1         |
-| 25 days offline each, reviewer's harness                               | 8 of 30 stay different  | 0 of 40            |
-| Random short sequences, reviewer's harness                             | 7 kinds of fault in 150 | 0 of 1,200         |
-| Changes during a sync, save or start, with kills                       | 1 of 30                 | 0 of 40            |
+| Test                                                        | Before the fixes        | After              |
+| ----------------------------------------------------------- | ----------------------- | ------------------ |
+| The scenes of the review for 1 to 7 and 9, in browsers      | 1 to 7 failed           | all 8 pass         |
+| New kind of day, "tidy", in the app                         | 10 of 10 wrong          | 0 of 24            |
+| The same with lost answers or an account from an older copy | not run                 | 1 of 16, see below |
+| The 67 days from below                                      | 1 wrong                 | the same 1         |
+| 25 days offline each, reviewer's harness                    | 8 of 30 stay different  | 0 of 40            |
+| Random short sequences, reviewer's harness                  | 7 kinds of fault in 150 | 0 of 1,200         |
+| Changes during a sync, save or start, with kills            | 1 of 30                 | 0 of 40            |
 
 - **Today's end-to-end tests** that check what a person sees, on the new engine: 178 pass,
   1 is skipped, 4 didn't run, 22 fail. 19 of the 22 failed before too and are explained
@@ -96,9 +96,22 @@ With 10,000 tasks and twice as many archived ones, one measurement:
 The fixes made nothing noticeably slower. The differences between the last two columns are
 no bigger than those between two runs. "Today" is from the same run as "Now".
 
+### What can't be repeated from the repository alone
+
+- **Raw results** of all days, speed and browser test runs were on the machine of the trial.
+- **"Today, with both fixes":** a local build of master with #12927 and #12930, and a player
+  that sends the new field of #12927.
+- **What counts as wrong:** the tool also prints the order of lists, the start and end of
+  work and leftover reminders. They were taken out afterwards, by a small script.
+- **The first version on the "tidy" days:** a local build of the old engine with the new
+  days. 12 were started, 2 were cut off by a time limit and are left out.
+- **Lines of code** were counted by hand with shell commands, and **why a browser test fails**
+  was judged by reading.
+
 ### What is still open there
 
 - 8, until #12927 is in.
+- **A tab that is closed in the middle of a sync** was not tested in a browser.
 - **A subtask that another device added stays in the archive** if it was archived there
   and its task is restored by somebody who hasn't seen it. Nothing is lost, but it isn't
   back with the others.
@@ -166,14 +179,24 @@ rows of actions:
 
 ### Faults
 
-| What happens                                      | Today's sync wrong | New engine wrong |
-| ------------------------------------------------- | ------------------ | ---------------- |
-| 15% of the answers get lost                       | 3 of 13            | 0 of 13          |
-| 15% of the syncs: the tab is closed in the middle | 3 of 13            | 0 of 13          |
-| The account goes back to an older copy at midday  | 13 of 13           | 0 of 13          |
-| One device's clock is 20 minutes ahead            | 3 of 7             | 0 of 7           |
+| What happens                                     | Today's sync wrong | New engine wrong |
+| ------------------------------------------------ | ------------------ | ---------------- |
+| 15% of the answers get lost                      | 3 of 13            | 0 of 13          |
+| The tab is closed in the middle of a sync        | not measured       | not measured     |
+| The account goes back to an older copy at midday | 13 of 13           | 0 of 13          |
+| One device's clock is 20 minutes ahead           | 3 of 7             | 0 of 7           |
 
 - Measured on master, without the two fixes.
+- **Corrected:** an earlier version gave 3 of 13 and 0 of 13 for a tab that is closed in
+  the middle of a sync. The code for this fault never got into the tool, so those were
+  ordinary days. The same mistake was in the first count of the "tidy" days with faults
+  (1 of 24, of which 8 were ordinary). What was tested with an app that is killed at any
+  moment is the harness of the review, in Node and not in a browser.
+- **Older copy:** for today's sync this is a [known
+  limitation](../../packages/super-sync-server/docs/backup-and-recovery.md), and there is a
+  step for the operator ("Change counter after either restore"). The 13 of 13 were measured
+  without that step, so they don't show how a restore by the book ends. The new engine
+  needs no such step.
 - The older copy was put back while the server kept running. A real restore also
   restarts it, which wasn't tested.
 - With the wrong clock, the start and end of work are 20 minutes off with both
@@ -265,7 +288,9 @@ Without tests, comments and empty lines:
 
 ## Rules that had to be added
 
-To the first 16 in the plan, each with the case that needed it:
+To the first 16 in the plan, each with the case that needed it. There were 23 rules before
+the review and there are **27** now: the last four are new. The one about archived tasks
+replaces a part of rule 4.
 
 | Rule                                                                                 | Case                                                                              |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
@@ -348,9 +373,8 @@ Only if it is adopted. Nothing was changed.
 
 ## Found in today's sync
 
-- **An account that goes back to an older copy on the server** left the devices
-  different and with wrong data on all 13 days, without a message. See the limit of the
-  test above. It needs its own reproduction with a real restore.
+- An account that goes back to an older copy on the server: a known limitation, see
+  [Faults](#faults).
 - Lost habit counts and changes around the archive came up again. #12927 and #12930 fix
   most of them: 13 wrong days instead of 21.
 - **"Planned in the evening, started elsewhere":** the app's own plan for today beat the

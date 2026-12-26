@@ -2,7 +2,7 @@
 // the real server, and compares what every device shows at the end with the same day done
 // on one device without any sync.
 //   node tools/field-sync/bench-days.mjs <out.jsonl> light:1-10 work:10+5 [--engines=today,field]
-//     [--fault=lost|closed|restored] [--parallel=2] [--clock=B:20 (minutes)] [--defect=wholeRow]
+//     [--fault=lost|restored] [--parallel=2] [--clock=B:20 (minutes)] [--defect=wholeRow]
 import { appendFileSync } from 'node:fs';
 import {
   createAccount,
@@ -26,6 +26,8 @@ const engines = option('engines', 'today,field').split(',');
 const [skewed, minutes] = option('clock', 'B:0').split(':');
 const defect = option('defect', '');
 const fault = option('fault', '');
+// Or ordinary days would be counted as days with a fault.
+if (!['', 'lost', 'restored'].includes(fault)) throw new Error(`No such fault: ${fault}`);
 
 /** The account as it is now, and the way back: what a restored database would hold. */
 const copyAccount = (userId) => {

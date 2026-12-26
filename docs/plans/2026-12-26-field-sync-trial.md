@@ -216,16 +216,16 @@ Each step ends with something that runs.
 
 ## What to measure
 
-| What          | How                                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------- |
-| Right result  | The scripted days in the running app with two or three browsers, both engines, judged like in the simulation  |
-| Faults        | The tab closed in the middle of a sync, answers that get lost, the server restarted or restored from a backup |
-| Speed         | From a change on one device until the other shows it                                                          |
-| Traffic       | Requests and bytes per day, up and down                                                                       |
-| Start         | With 300, 1,000 and 10,000 tasks                                                                              |
-| New device    | From signing in until the data is there, with 1,000 and 10,000 tasks                                          |
-| On the device | Time per action and per tracked second, storage, memory                                                       |
-| On the server | Processor time and database size per account and day                                                          |
+| What          | How                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Right result  | The scripted days in the running app with two or three browsers, both engines, judged like in the simulation                                  |
+| Faults        | The tab closed in the middle of a sync (not measured, see the results), answers that get lost, the server restarted or restored from a backup |
+| Speed         | From a change on one device until the other shows it                                                                                          |
+| Traffic       | Requests and bytes per day, up and down                                                                                                       |
+| Start         | With 300, 1,000 and 10,000 tasks                                                                                                              |
+| New device    | From signing in until the data is there, with 1,000 and 10,000 tasks                                                                          |
+| On the device | Time per action and per tracked second, storage, memory                                                                                       |
+| On the server | Processor time and database size per account and day                                                                                          |
 
 ### What to compare with
 
