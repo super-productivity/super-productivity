@@ -308,7 +308,15 @@ export class Device {
     while (!isOver()) {
       await new Promise((r) => setTimeout(r, 250));
       if (isOver() || this.page.isClosed()) return;
-      const dialog = this.page.locator('mat-dialog-container').last();
+      // Others can lie on top of it, such as a reminder.
+      const dialog = this.page
+        .locator('mat-dialog-container')
+        .filter({
+          has: this.page.locator(
+            'dialog-sync-conflict, dialog-sync-import-conflict, dialog-confirm',
+          ),
+        })
+        .last();
       if (!(await dialog.isVisible().catch(() => false))) continue;
       const kind = await dialog
         .evaluate((e) => e.querySelector('[class], *')?.tagName + ' ' + e.innerText)
@@ -320,7 +328,7 @@ export class Device {
           hasText: /Use Server Data|Keep remote|Continue|OK|Yes|Confirm|Replace/i,
         })
         .last();
-      await choice.click({ timeout: 2000 }).catch(() => undefined);
+      await choice.click({ timeout: 2000, force: true }).catch(() => undefined);
     }
   }
 

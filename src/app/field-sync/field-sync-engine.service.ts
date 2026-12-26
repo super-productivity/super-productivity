@@ -739,7 +739,7 @@ export class FieldSyncEngineService implements Observer {
   /** Sets the clock by the server's, so that a wrong one does not win for days. */
   setServerTime(serverNow: number, askedAt: number, answeredAt: number): void {
     const half = (answeredAt - askedAt) / 2;
-    const error = serverNow - (answeredAt - half);
+    const error = Math.round(serverNow - (answeredAt - half));
     // A few seconds are the network's.
     this._clockError = Math.abs(error) > 5000 ? error : 0;
   }

@@ -6,9 +6,11 @@ import { OperationLogHydratorService } from '../op-log/persistence/operation-log
 import { OperationLogSyncService } from '../op-log/sync/operation-log-sync.service';
 import { OperationLogCompactionService } from '../op-log/persistence/operation-log-compaction.service';
 import { OperationLogStoreService } from '../op-log/persistence/operation-log-store.service';
+import { SuperSyncStatusService } from '../op-log/sync/super-sync-status.service';
 import {
   FieldSyncCompactionService,
   FieldSyncOpLogStoreService,
+  FieldSyncStatusService,
 } from './field-sync-op-log-store.service';
 import { OperationLogDownloadService } from '../op-log/sync/operation-log-download.service';
 import { FieldSyncDownloadService } from './field-sync-download.service';
@@ -24,6 +26,7 @@ import { fieldSyncMetaReducer } from './field-sync-state';
 export const FIELD_SYNC_PROVIDERS: Provider[] = [
   { provide: OperationLogStoreService, useExisting: FieldSyncOpLogStoreService },
   { provide: OperationLogCompactionService, useExisting: FieldSyncCompactionService },
+  { provide: SuperSyncStatusService, useExisting: FieldSyncStatusService },
   { provide: OperationLogHydratorService, useExisting: FieldSyncHydratorService },
   { provide: OperationLogDownloadService, useExisting: FieldSyncDownloadService },
   { provide: OperationLogSyncService, useExisting: FieldSyncOpLogSyncService },

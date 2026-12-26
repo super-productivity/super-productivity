@@ -45,7 +45,8 @@ export class Clock {
     }
   }
   next(): Stamp {
-    const now = this._now();
+    // Whole numbers only: a fraction makes the text longer, and it would sort as newer.
+    const now = Math.floor(this._now());
     if (now > this._ms) {
       this._ms = now;
       this._count = 0;
