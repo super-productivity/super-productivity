@@ -12,7 +12,7 @@
 | Fixes to recording and replaying, 101    | 0           | 62         |
 | It would have made worse                 | 7           | 8          |
 
-**Why so few:** the simpler log takes away the conflict code. But most fixes are about recording, replaying, storing and cleaning up the log, and all of that stays.
+**Why so few:** the simpler log takes away the code that settles clashes. Recording, replaying, storing and cleaning up the log stay, and so do their faults. None of the 101 fixes to recording and replaying would have been saved.
 
 **Would a kinder count change it?** No.
 
