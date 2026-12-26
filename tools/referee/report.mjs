@@ -16,7 +16,10 @@ for (const mark of marks) {
     for (const [device, ...x] of r.wrong) (by[JSON.stringify(x)] ??= []).push(device);
     for (const [k, v] of Object.entries(by).slice(0, 9))
       console.log(`   ${v.join('+')} ${k.slice(0, 230)}`);
-    if (r.split.length) console.log(`   differ in ${r.split.length}: ${JSON.stringify(r.split[0]).slice(0, 160)}`);
+    if (r.split.length)
+      console.log(
+        `   differ in ${r.split.length}: ${JSON.stringify(r.split[0]).slice(0, 160)}`,
+      );
     for (const x of r.couldnt ?? []) console.log(`   couldn't: ${x}`);
     for (const x of r.planted ?? []) console.log(`   ${x}`);
     for (const x of (r.events ?? []).slice(0, 4)) console.log(`   event: ${x}`);

@@ -102,6 +102,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   let isFaulty = false;
+  let where = 'the start';
 
   const account =
     !isAlone &&
@@ -122,6 +123,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
     return device;
   };
   const sync = async (d, path) => {
+    where = `${d.name} syncs (${path}) after: ${where.replace(/^.* after: /, '')}`;
     // The tab is closed while a request is on its way, and opened again.
     if (isFaulty && o.fault === 'closed' && random() < 0.15) {
       let isHit = false;
@@ -181,6 +183,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
     for (const d of open) await settleDay(d);
   };
   const act = async (d, verb, args) => {
+    where = `${d.name} ${verb} ${args.filter((a) => typeof a === 'string').join(', ')}`;
     const result = await d.page.evaluate(
       ([known, v, a]) => verbs.run(known, v, a),
       [ids, verb, args],
@@ -195,7 +198,12 @@ export const play = async (browser, app, dayScript, o = {}) => {
     }
   };
 
-  try {
+  const limit = (o.limit ?? 600) * 1000;
+  let timer;
+  const isStuck = new Promise((_, no) => {
+    timer = setTimeout(() => no(new Error(`stuck for good: ${where}`)), limit);
+  });
+  const go = async () => {
     const first = await make('A');
     for (const [verb, ...args] of dayScript.world ?? WORLD) await act(first, verb, args);
     for (const [verb, ...args] of dayScript.before ?? []) {
@@ -322,7 +330,11 @@ export const play = async (browser, app, dayScript, o = {}) => {
       events: [...devices.values()].flatMap((d) => d.events.map((e) => `${d.name} ${e}`)),
       errors: [...devices.values()].flatMap((d) => d.errors.map((e) => `${d.name} ${e}`)),
     };
+  };
+  try {
+    return await Promise.race([go(), isStuck]);
   } finally {
+    clearTimeout(timer);
     for (const d of devices.values()) await d.close().catch(() => undefined);
   }
 };

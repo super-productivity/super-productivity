@@ -1,0 +1,24 @@
+# The referee's days
+
+Plays the same days on every way that is compared in
+[the plan](../../docs/plans/2026-12-26-sync-three-questions/README.md). Results:
+[`referee.md`](../../docs/plans/2026-12-26-sync-three-questions/referee.md).
+
+```bash
+git worktree add ../way <branch of the way>          # it needs src/app/field-sync/bench
+tools/referee/build.sh ../way today                  # or field; a few minutes
+../way/tools/field-sync/server.sh start
+node tools/referee/play.mjs out.jsonl --app=../way/.tmp/bench/todaySyncBench/browser \
+  --way=A --ideals=.tmp/ideals --parallel=3
+node tools/referee/report.mjs out.jsonl
+```
+
+- `days.mjs`: the days, each with what is right, written before it was played.
+  `days-held.sha256` belongs to ten more that are kept back.
+- `verbs.js`: what a person or an assistant does, through the app's own services.
+- `lib/player.mjs`: devices, networks, restarts. `lib/view.mjs`: what a device shows.
+- `--only=alone` plays the days on one device: does what was written down hold there?
+- `--fault=skip` leaves one step out of each day. The check has to notice.
+- `old-days.patch`: for the 67 older days (`tools/field-sync/bench-days.mjs` on
+  `claude/field-sync-trial`). It adds the missing `--fault=closed`, counts how often a fault
+  hits, and counts habits the way the app does since #12927.

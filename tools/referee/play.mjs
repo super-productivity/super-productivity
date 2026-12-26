@@ -17,7 +17,8 @@ import {
 import { launch, readJsonLines, serveApp } from './lib/device.mjs';
 import { play } from './lib/player.mjs';
 import { judge } from './lib/judge.mjs';
-import { DAYS } from './days.mjs';
+// Other days than the referee's own, to look into something: --file=<path>
+const { DAYS } = await import(process.argv.find((a) => a.startsWith('--file='))?.slice(7) ?? './days.mjs');
 
 process.env.TZ ??= 'Europe/Berlin';
 const args = process.argv.slice(2);
@@ -25,7 +26,7 @@ const option = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const out = args.find((a) => !a.startsWith('--'));
 const held = new URL('./days-held.mjs', import.meta.url);
-const all = [...DAYS, ...(existsSync(held) ? (await import(held.href)).DAYS : [])];
+const all = [...DAYS, ...(existsSync(held) && !process.argv.some((a) => a.startsWith('--file=')) ? (await import(held.href)).DAYS : [])];
 const wanted = option('days', '').split(',').filter(Boolean);
 const kind = option('kind', '');
 const way = option('way', 'A');
@@ -49,10 +50,14 @@ const browser = await launch();
 
 // The day on one device is the same for every way, so it is played once.
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
-const tool = ['verbs.js', 'lib/player.mjs', 'lib/view.mjs', 'lib/device.mjs'].map(read).join();
+const tool = ['verbs.js', 'lib/player.mjs', 'lib/view.mjs', 'lib/device.mjs']
+  .map(read)
+  .join();
 const playAlone = async (d) => {
   const dir = option('ideals', '');
-  const key = createHash('sha256').update(JSON.stringify([d, tool, option('alone', option('app'))])).digest('hex');
+  const key = createHash('sha256')
+    .update(JSON.stringify([d, tool, option('alone', option('app'))]))
+    .digest('hex');
   const file = `${dir}/${d.id}-${key.slice(0, 12)}.json`;
   if (dir && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
   const result = await play(browser, alone, d, { isAlone: true });
