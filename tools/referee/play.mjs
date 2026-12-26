@@ -18,7 +18,9 @@ import { launch, readJsonLines, serveApp } from './lib/device.mjs';
 import { play } from './lib/player.mjs';
 import { judge } from './lib/judge.mjs';
 // Other days than the referee's own, to look into something: --file=<path>
-const { DAYS } = await import(process.argv.find((a) => a.startsWith('--file='))?.slice(7) ?? './days.mjs');
+const { DAYS } = await import(
+  process.argv.find((a) => a.startsWith('--file='))?.slice(7) ?? './days.mjs'
+);
 
 process.env.TZ ??= 'Europe/Berlin';
 const args = process.argv.slice(2);
@@ -26,7 +28,12 @@ const option = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const out = args.find((a) => !a.startsWith('--'));
 const held = new URL('./days-held.mjs', import.meta.url);
-const all = [...DAYS, ...(existsSync(held) && !process.argv.some((a) => a.startsWith('--file=')) ? (await import(held.href)).DAYS : [])];
+const all = [
+  ...DAYS,
+  ...(existsSync(held) && !process.argv.some((a) => a.startsWith('--file='))
+    ? (await import(held.href)).DAYS
+    : []),
+];
 const wanted = option('days', '').split(',').filter(Boolean);
 const kind = option('kind', '');
 const way = option('way', 'A');
