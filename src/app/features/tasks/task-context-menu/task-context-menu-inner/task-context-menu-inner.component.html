@@ -8,7 +8,6 @@
 
 <mat-menu
   #contextMenu="matMenu"
-  cdkDropListGroup
   class="mat-menu-wide mat-menu-grouped"
   yPosition="below"
   xPosition="after"
@@ -17,13 +16,10 @@
   "
   (close)="onClose()"
 >
-  <!-- Date, priority and tags: one-click rows. Each option has a caption
-       under its icon, and the captions name the rows. Every row follows a
-       zero-height menu item, which ArrowUp/Down land on and which passes focus
-       into the row. A click between a row's options stays in the menu, and
-       so do the tag line's chips. The anchors stay direct children of the
-       menu: Material aligns submenus by the first one's offset, and skips
-       items nested in an element. -->
+  <!-- Date, time and priority options are compact rows, and tag chips stay
+       in the menu on click. The date and priority rows follow zero-height
+       focus anchors; Shift+Enter opens and focuses the time row. Anchors stay
+       direct children because Material skips items nested in an element. -->
   <div
     mat-menu-item
     class="quick-row-anchor"
@@ -31,12 +27,12 @@
   ></div>
   <div
     class="quick-access"
-    cdkDropList
-    cdkDropListSortingDisabled
     role="group"
     [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate"
     (click)="keepMenuOpenOnRowClick($event)"
     (keydown)="quickAccessKeydown($event)"
+    (pointerup)="onQuickDatePointerUp()"
+    (pointercancel)="onQuickDatePointerUp()"
   >
     <!-- The day the task is due on is pressed, like the current priority.
          The tooltip names the day, which the caption doesn't. -->
@@ -45,11 +41,8 @@
         class="quick-option"
         type="button"
         matRipple
-        cdkDrag
-        [cdkDragData]="quickDate.item"
-        [cdkDragStartDelay]="dragDelayForTouch()"
-        [attr.aria-controls]="'quick-time-options'"
-        [attr.aria-expanded]="activeQuickTimeDate === quickDate.item"
+        [attr.aria-controls]="'quick-time-options-' + task.id"
+        [attr.aria-expanded]="activeQuickTimeDate() === quickDate.item"
         [attr.aria-keyshortcuts]="'Shift+Enter'"
         [attr.aria-pressed]="activeQuickDate === quickDate.item"
         [matTooltip]="
@@ -58,7 +51,8 @@
           (T.F.TASK.D_SCHEDULE_TASK.QA_HOLD_TO_SET_TIME | translate)
         "
         [matTooltipTouchGestures]="'off'"
-        (cdkDragStarted)="onQuickDateDragStarted(quickDate.item)"
+        (pointerdown)="onQuickDatePointerDown(quickDate.item)"
+        (contextmenu)="$event.preventDefault()"
         (click)="quickAccessBtnClick(quickDate.item)"
         (keydown)="onQuickDateKeydown($event, quickDate.item)"
       >
@@ -100,42 +94,36 @@
     }
   </div>
 
-  @if (activeQuickTimeDate !== null) {
+  @if (activeQuickTimeDate() !== null) {
     <mat-divider class="quick-divider"></mat-divider>
-    <div
-      mat-menu-item
-      class="quick-row-anchor"
-      #quickTimeRowAnchor
-      (focus)="focusQuickAccessRow($event)"
-    ></div>
   }
   <div
-    id="quick-time-options"
+    [attr.id]="'quick-time-options-' + task.id"
     class="quick-access quick-time-access"
+    #quickTimeRow
     role="group"
-    [hidden]="activeQuickTimeDate === null"
+    [hidden]="activeQuickTimeDate() === null"
     [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_TIME | translate"
     (click)="keepMenuOpenOnRowClick($event)"
     (keydown)="quickAccessKeydown($event)"
+    (pointerup)="onQuickDatePointerUp()"
+    (pointercancel)="onQuickDatePointerUp()"
   >
     @for (timeOption of quickTimeOptions; track timeOption.id) {
-      <button
-        class="quick-option"
-        type="button"
-        matRipple
-        cdkDropList
-        cdkDropListSortingDisabled
-        [cdkDropListData]="timeOption.id"
-        [disabled]="isQuickTimeOptionDisabled(timeOption.id)"
-        (cdkDropListDropped)="onQuickTimeOptionDropped($event)"
-        (click)="quickTimeOptionClick(timeOption.id)"
-      >
-        <mat-icon aria-hidden="true">{{ timeOption.icon }}</mat-icon>
-        <span class="quick-option-caption">{{ timeOption.labelKey | translate }}</span>
-      </button>
+      <div class="quick-time-option-target">
+        <button
+          class="quick-option"
+          type="button"
+          matRipple
+          [disabled]="isQuickTimeOptionDisabled(timeOption.id)"
+          (click)="quickTimeOptionClick(timeOption.id)"
+        >
+          <mat-icon aria-hidden="true">{{ timeOption.icon }}</mat-icon>
+          <span class="quick-option-caption">{{ timeOption.labelKey | translate }}</span>
+        </button>
+      </div>
     }
   </div>
-
   <mat-divider class="quick-divider"></mat-divider>
   <div
     mat-menu-item

@@ -2061,7 +2061,7 @@
         "DOES_NOT_REPEAT": "Does not repeat",
         "INFO_OUTSIDE_WORK_HOURS": "Falls outside your configured work hours.",
         "INFO_OVERLAP": "Overlaps with another scheduled task.",
-        "QA_HOLD_TO_SET_TIME": "Hold and drag for time options; Shift+Enter for keyboard access",
+        "QA_HOLD_TO_SET_TIME": "Touch and hold for time options; Shift+Enter for keyboard access",
         "QA_LABEL_PICK_DATE": "Date",
         "QA_LABEL_PICK_TIME": "Time and reminder options",
         "QA_NEXT_MONTH": "Schedule next month",

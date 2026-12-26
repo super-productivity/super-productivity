@@ -637,10 +637,10 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('reveals time choices when a date is dragged and disables unavailable options', fakeAsync(() => {
+    it('reveals time choices for a selected date and disables unavailable options', fakeAsync(() => {
       openMenu();
 
-      component.onQuickDateDragStarted(2);
+      component.activeQuickTimeDate.set(2);
       fixture.detectChanges();
 
       const timeRow = document.querySelector<HTMLElement>(
@@ -685,7 +685,7 @@ describe('TaskContextMenuInnerComponent', () => {
       const timeRow = document.querySelector<HTMLElement>(
         '.cdk-overlay-container .quick-time-access',
       )!;
-      expect(component.activeQuickTimeDate).toBe(2);
+      expect(component.activeQuickTimeDate()).toBe(2);
       expect(document.activeElement).toBe(timeRow.querySelectorAll('button')[2]);
       closeMenus();
     }));
@@ -695,7 +695,7 @@ describe('TaskContextMenuInnerComponent', () => {
       const previousReminder = previousDue - ONE_HOUR_MS;
       openMenu({ dueWithTime: previousDue, remindAt: previousReminder });
       const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
-      component.onQuickDateDragStarted(2);
+      component.activeQuickTimeDate.set(2);
 
       const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
       selectedDay.setDate(selectedDay.getDate() + 1);
@@ -712,7 +712,7 @@ describe('TaskContextMenuInnerComponent', () => {
         TaskReminderOptionId.h1,
         false,
       );
-      expect(component.activeQuickTimeDate).toBeNull();
+      expect(component.activeQuickTimeDate()).toBeNull();
       closeMenus();
     }));
 
@@ -723,7 +723,7 @@ describe('TaskContextMenuInnerComponent', () => {
       it(`schedules ${option} on the selected day`, fakeAsync(() => {
         openMenu();
         const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
-        component.onQuickDateDragStarted(2);
+        component.activeQuickTimeDate.set(2);
 
         const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
         selectedDay.setDate(selectedDay.getDate() + 1);
@@ -750,7 +750,7 @@ describe('TaskContextMenuInnerComponent', () => {
       const previousDue = new Date(2030, 5, 21, 14, 30).getTime();
       openMenu({ dueWithTime: previousDue });
       const scheduleTask = spyOn(TestBed.inject(TaskSchedulingService), 'scheduleTask');
-      component.onQuickDateDragStarted(2);
+      component.activeQuickTimeDate.set(2);
       const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
       selectedDay.setDate(selectedDay.getDate() + 1);
       const expectedDue = combineDateAndTime(
@@ -772,7 +772,7 @@ describe('TaskContextMenuInnerComponent', () => {
     it('opens the scheduler with the chosen day for a custom time', fakeAsync(() => {
       openMenu();
       const dialogOpen = spyOn(TestBed.inject(MatDialog), 'open').and.callThrough();
-      component.onQuickDateDragStarted(2);
+      component.activeQuickTimeDate.set(2);
       const selectedDay = TestBed.inject(DateService).getLogicalTodayDate();
       selectedDay.setDate(selectedDay.getDate() + 1);
 

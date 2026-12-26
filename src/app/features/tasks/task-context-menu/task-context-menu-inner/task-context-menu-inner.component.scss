@@ -29,6 +29,10 @@
   display: none;
 }
 
+.quick-time-option-target > .quick-option {
+  width: 100%;
+}
+
 // The rows sit right against their lines: the lines alone set them apart, and
 // the spacing the menu's other groups get would only add height.
 .quick-divider {
