@@ -550,6 +550,7 @@ export class FieldSyncEngineService implements Observer {
       if (row) store.rows.set(id, row);
       else gone.push(id);
     }
+    store.hasNewContent = true;
     this._rows.drop(gone);
     return gone;
   }

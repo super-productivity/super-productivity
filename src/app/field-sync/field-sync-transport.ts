@@ -5,7 +5,7 @@ import { Answer, Question } from './core/kernel';
 import { pack, unpack } from './core/pack';
 
 /** As many rows as the server takes at once. */
-export const MAX_ROWS = 500;
+export const MAX_ROWS = 1000;
 
 /** Where a device is in an account: the version, and the proof that the server knows it. */
 interface Cursor {

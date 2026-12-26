@@ -19,6 +19,7 @@ const engines = (
 const both = (values) =>
   [percentile(values, 50), percentile(values, 95)].map((n) => Math.round(n * 10) / 10);
 const browser = await launch();
+const idOf = (i) => `filled-${i + 20}`.padEnd(21, 'x');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const memoryOf = async (device) => {
@@ -50,14 +51,21 @@ const measure = async (engine, n) => {
     row.firstUpload = { ...a.proxy.count };
     row.stored = storedOf(account.userId);
 
-    const starts = [];
-    for (let i = 0; i < 7; i++) {
-      await a.page.reload();
-      await a.ready();
-      starts.push(await a.page.evaluate(() => bench.loadedAt));
-      await wait(500);
-    }
-    row.startMs = both(starts);
+    // As in everyday use, and a few moments after a change.
+    const start = async (n) => {
+      const times = [];
+      for (let i = 0; i < n; i++) {
+        await wait(5500);
+        if (n < 7) await a.page.evaluate((x) => bench.rename(x, `start ${x}`), idOf(i));
+        if (n < 7) await wait(300);
+        await a.page.reload();
+        await a.ready();
+        times.push(await a.page.evaluate(() => bench.loadedAt));
+      }
+      return both(times);
+    };
+    row.startMs = await start(7);
+    row.startAfterChangeMs = await start(5);
     row.memoryMb = await memoryOf(a);
     row.storageMb = await a.page.evaluate(
       async () => Math.round((await navigator.storage.estimate()).usage / 1e5) / 10,
@@ -105,7 +113,7 @@ const measure = async (engine, n) => {
     await wait(3000);
     const seen = [];
     for (let i = 0; i < 12; i++) {
-      const id = `filled-${i + 20}`.padEnd(21, 'x');
+      const id = idOf(i);
       const title = `live ${i}`;
       const shown = b.page.evaluate(
         ([x, t]) =>

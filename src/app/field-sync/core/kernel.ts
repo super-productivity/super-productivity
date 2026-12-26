@@ -243,6 +243,8 @@ export class LocalStore {
   /** The version the remote had when this device last saw the row. */
   readonly base = new Map<string, number>();
   readonly unsaved = new Set<string>();
+  /** Whether a row says something else since the host has last saved, not only its version. */
+  hasNewContent = false;
   cursor: unknown;
   /** Which remote `base` and `cursor` are about, see Answer. */
   life?: string;
@@ -253,6 +255,7 @@ export class LocalStore {
   }
 
   private _set(id: string, row: Row): void {
+    this.hasNewContent = true;
     this.rows.set(id, row);
     this.unsaved.add(id);
   }

@@ -195,7 +195,9 @@ export class FieldRows {
    */
   write(state?: LiveState, isFirst = false, gone: readonly string[] = []): Promise<void> {
     const { rows, base, dirty, unsaved, clock, life, cursor } = this.store;
-    if (unsaved.size || gone.length) this.version++;
+    // A saved state stays good when only versions and "sent" were noted.
+    if (this.store.hasNewContent || gone.length || isFirst) this.version++;
+    this.store.hasNewContent = false;
     const ids = [...unsaved];
     const writes = ids.flatMap((id): FieldWrite[] => {
       const store = this._isAtRest(id) ? 'archive' : 'live';

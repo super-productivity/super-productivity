@@ -349,7 +349,7 @@ export class Device {
       return result;
     } finally {
       isOver = true;
-      await answering;
+      answering.catch(() => undefined);
     }
   }
 
