@@ -27,20 +27,16 @@ How many days came out wrong:
 | One device … while the other …                                              | Result with A                                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Puts a task under another one, tracks time on it                            | It stays where it was                                         |
-| Makes a subtask a task of its own, archives the parent                      | The open task is in the archive                               |
 | Moves a subtask, logs 40 minutes on it                                      | 40 minutes missing, different                                 |
 | Corrects yesterday's time, logs 20 minutes today                            | Today's 20 minutes gone                                       |
 | Takes a task from the backlog and plans it, renames it                      | Still in the backlog, different                               |
 | Moves an appointment to tomorrow, dismisses today's bell                    | Still today, no bell, different                               |
-| Deletes a task and undoes it, ticks its subtask                             | Not ticked on one device, different                           |
 | Renames a task in the archive, restores it                                  | Old name                                                      |
 | Attaches a link, attaches another one                                       | One link missing, different                                   |
-| Writes in a note, moves or pins it                                          | Text missing, different                                       |
 | Takes an appointment as a task and adds notes, takes it too                 | Notes missing, different                                      |
 | Skips a day of a repeating task, skips another one                          | One of them comes anyway                                      |
 | Puts a task into one section, into another                                  | It is in both                                                 |
 | Adds a board column or a card, renames the board or adds a card             | Column or card gone                                           |
-| Makes a folder, makes another one                                           | One folder gone                                               |
 | Counts a habit, sets its goal                                               | Today's count missing, different                              |
 | Takes a break, takes one too                                                | One break gone                                                |
 | Changes a setting, another one in the same section; the same for a calendar | One change missing, different                                 |
@@ -53,7 +49,7 @@ Right with A, among others: a phone that was off for two weeks, a new phone, 10,
 
 ## How it was measured
 
-- **Days:** 61, written down with the right result before anything was played (commit `b2e0243`). Ten are kept back; only their hash is pushed. If two results are fine, that was written down first as well. The [list](../../../tools/referee/days.mjs) has each in one line.
+- **Days:** 61, written down with the right result before anything was played (commit `b2e0243`). Ten are kept back; only their hash is pushed, and the table above leaves them out. An earlier version of this page (`c442e63`) named four of them by mistake, after the fixes for C's 11 faults were pushed. If two results are fine, that was written down first as well. The [list](../../../tools/referee/days.mjs) has each in one line.
 - **In the running app:** two to four real browsers, the real server, real encryption. Every step goes through the app's own services, the assistant through the app's own interface for other programs. Devices sign in as the dialog does.
 - **At the end** everybody comes back, a new device joins, all are restarted, and one more change arrives. Then each device is compared with what was written down, with the same day on one device without sync, and with the others. The order of lists and the exact start and end of work don't count.
 - **A** is the trial's branch at `883f651` in its build with today's sync, plus #12927 and #12944.
