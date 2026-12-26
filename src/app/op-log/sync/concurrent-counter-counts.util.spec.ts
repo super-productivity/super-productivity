@@ -74,16 +74,10 @@ describe('mergeConcurrentCounts (#12925)', () => {
     ).toEqual(days(0));
   });
 
-  it('includes stopwatch time that is not in an op yet', () => {
-    const sides = conflict([count('A', 2000, 2000)], [count('B', 3000, 3000)]);
-
-    expect(mergeConcurrentCounts(sides, days(2500))).toEqual(days(5500));
-  });
-
   it("adds to a third device's merge, which has every count but this one", () => {
     const sides = conflict(
       [count('A', 1)],
-      [count('B', 1), row({ countOnDay: days(2) }), row({ title: 'Renamed' })],
+      [count('B', 1), row({ countOnDay: days(2) })],
     );
 
     expect(mergeConcurrentCounts(sides, days(1))).toEqual(days(3));
@@ -99,15 +93,6 @@ describe('mergeConcurrentCounts (#12925)', () => {
     expect(mergeConcurrentCounts(conflict([a1, a2], [merge]), days(2))).toEqual(days(3));
   });
 
-  it('adds to a snapshot', () => {
-    const sides = conflict(
-      [count('A', 5)],
-      [row({ id: ID, countOnDay: days(9, 1) }, 'replace')],
-    );
-
-    expect(mergeConcurrentCounts(sides, days(5))).toEqual(days(10, 1));
-  });
-
   it('leaves everything else to last-write-wins', () => {
     const rename = op('B', ActionType.COUNTER_UPDATE, {
       simpleCounter: { id: ID, changes: { title: 'New' } },
@@ -119,6 +104,10 @@ describe('mergeConcurrentCounts (#12925)', () => {
       [[setValue('A', 4)], [count('B', 1)]],
       [[count('A', 1), setValue('A', 4)], [count('B', 1)]],
       [[count('A', 1)], [rename]],
+      // These rows resolved something else and may have dropped counts already.
+      [[count('A', 1)], [count('B', 1), row({ title: 'New' })]],
+      [[count('A', 1)], [row({ id: ID, title: 'New', countOnDay: days(9) })]],
+      [[count('A', 1)], [row({ countOnDay: days(9) }, 'replace')]],
       // The remote side has seen the local count, so its total includes it.
       [[count('A', 1)], [seen]],
     ]) {

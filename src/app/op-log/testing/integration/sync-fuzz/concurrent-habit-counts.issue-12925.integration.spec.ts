@@ -2,6 +2,7 @@ import {
   increaseSimpleCounterCounterToday,
   setSimpleCounterCounterForDate,
   setSimpleCounterCounterToday,
+  updateSimpleCounter,
 } from '../../../../features/simple-counter/store/simple-counter.actions';
 import { SyncProviderId } from '../../../sync-providers/provider.const';
 import { executeIntent, fuzzDay, SETUP_INTENTS, viewOf } from './sync-fuzz-actions';
@@ -22,6 +23,7 @@ type Step = [
     | 'takeBack'
     | 'countOld'
     | 'setTo5'
+    | 'rename'
     | 'reorder'
     | 'sync'
     | 'syncNoAnswer'
@@ -128,6 +130,36 @@ const SCENARIOS: Scenario[] = [
     ],
     expected: 3,
   },
+  // A row that resolved a rename or a set value by last-write-wins may have dropped
+  // counts already. A count beside it is no exception to that rule, or it would
+  // bring the lower total back.
+  {
+    name: 'a count beside the row of a rename, which wins as before',
+    steps: [
+      ['B', 'count'],
+      ['B', 'count'],
+      ['B', 'count'],
+      ['B', 'sync'],
+      ['A', 'rename'],
+      ['A', 'count'],
+      ['A', 'sync'],
+      ['B', 'count'],
+      ['B', 'sync'],
+    ],
+    expected: 4,
+  },
+  {
+    name: 'a count beside the row of a set value, which wins as before',
+    steps: [
+      ['B', 'setTo5'],
+      ['B', 'sync'],
+      ['A', 'count'],
+      ['A', 'sync'],
+      ['B', 'count'],
+      ['B', 'sync'],
+    ],
+    expected: 6,
+  },
   {
     name: 'a newer value the user set, which wins as before',
     steps: [
@@ -166,6 +198,13 @@ describe('concurrent counts of a habit (#12925)', () => {
     if (what === 'reorder') {
       await executeIntent(harness, ['reorderHabits', 0, 1]);
       return;
+    }
+    if (what === 'rename') {
+      return harness.dispatch(
+        updateSimpleCounter({
+          simpleCounter: { id: HABIT_ID, changes: { title: 'renamed' } },
+        }),
+      );
     }
     if (what === 'setTo5') {
       return harness.dispatch(

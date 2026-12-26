@@ -52,10 +52,8 @@ export class SimpleCounterService implements OnDestroy {
 
   private _stopwatchAccumulator = new BatchedTimeSyncAccumulator(
     SimpleCounterService.SYNC_INTERVAL_MS,
-    (id, date, duration) => this._syncStopwatchAbsoluteValue(id, date, duration),
+    (id, date, _duration) => this._syncStopwatchAbsoluteValue(id, date),
   );
-  // What each stopwatch showed after its last tick
-  private _lastTicked = new Map<string, { date: string; value: number }>();
   private _subscriptions = new Subscription();
   private _counterEntities = this._store$.selectSignal(selectSimpleCounterEntities);
   private _visibilityHandler: (() => void) | null = null;
@@ -165,19 +163,6 @@ export class SimpleCounterService implements OnDestroy {
           );
 
           for (const counter of stopwatchCounters) {
-            // Something else wrote this day since the last tick: a value the
-            // user set, or a merge that holds the unsent time already. The next
-            // `increaseBy` must not count that time again (#12925).
-            const value = counter.countOnDay?.[tick.date] || 0;
-            const last = this._lastTicked.get(counter.id);
-            if (last?.date === tick.date && last.value !== value) {
-              this._stopwatchAccumulator.clearOne(counter.id);
-            }
-            this._lastTicked.set(counter.id, {
-              date: tick.date,
-              value: value + tick.duration,
-            });
-
             // Update local state immediately (non-persistent)
             this._store$.dispatch(
               tickSimpleCounterLocal({
@@ -243,20 +228,15 @@ export class SimpleCounterService implements OnDestroy {
   /**
    * Sync stopwatch counter with absolute value instead of relative duration.
    * This ensures remote clients get the correct value regardless of their current state.
-   * The duration lets a conflict add up the time of two devices (#12925).
    */
-  private _syncStopwatchAbsoluteValue(
-    id: string,
-    date: string,
-    increaseBy: number,
-  ): void {
+  private _syncStopwatchAbsoluteValue(id: string, date: string): void {
     // Read current state via selectSimpleCounterById (O(1) lookup)
     firstValueFrom(this._store$.pipe(select(selectSimpleCounterById, { id })))
       .then((counter) => {
         if (counter) {
           const newVal = counter.countOnDay?.[date] || 0;
           this._store$.dispatch(
-            setSimpleCounterCounterToday({ id, newVal, today: date, increaseBy }),
+            setSimpleCounterCounterToday({ id, newVal, today: date }),
           );
         }
       })
@@ -321,8 +301,6 @@ export class SimpleCounterService implements OnDestroy {
    * before we read the state for syncing.
    */
   async increaseCounterToday(id: string, increaseBy: number): Promise<void> {
-    // The value read below holds a running stopwatch's unsent time
-    this._stopwatchAccumulator.flushOne(id);
     const today = this._dateService.todayStr();
     const currentVal = await this._getCounterValue(id, today);
     if (currentVal === null) return;
@@ -332,9 +310,7 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(increaseSimpleCounterCounterToday({ id, increaseBy, today }));
     // Sync with calculated absolute value (persistent)
-    this._store$.dispatch(
-      setSimpleCounterCounterToday({ id, newVal, today, increaseBy }),
-    );
+    this._syncCount(id, today, newVal, increaseBy);
   }
 
   /**
@@ -349,7 +325,6 @@ export class SimpleCounterService implements OnDestroy {
    * before we read the state for syncing.
    */
   async decreaseCounterToday(id: string, decreaseBy: number): Promise<void> {
-    this._stopwatchAccumulator.flushOne(id);
     const today = this._dateService.todayStr();
     const currentVal = await this._getCounterValue(id, today);
     if (currentVal === null) return;
@@ -359,12 +334,27 @@ export class SimpleCounterService implements OnDestroy {
     // Local UI update (non-persistent)
     this._store$.dispatch(decreaseSimpleCounterCounterToday({ id, decreaseBy, today }));
     // Sync with calculated absolute value (persistent)
+    this._syncCount(id, today, newVal, newVal - currentVal);
+  }
+
+  /**
+   * Says how much was counted, so that a conflict adds up the counts of two
+   * devices (#12925). Not for a stopwatch: its total can hold time that no op
+   * has reported yet, which would be lost or counted twice.
+   */
+  private _syncCount(
+    id: string,
+    today: string,
+    newVal: number,
+    increaseBy: number,
+  ): void {
+    const isStopwatch = this._counterEntities()[id]?.type === SimpleCounterType.StopWatch;
     this._store$.dispatch(
       setSimpleCounterCounterToday({
         id,
         newVal,
         today,
-        increaseBy: newVal - currentVal,
+        ...(isStopwatch ? {} : { increaseBy }),
       }),
     );
   }

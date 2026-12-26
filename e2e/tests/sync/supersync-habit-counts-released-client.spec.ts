@@ -67,7 +67,7 @@ test.describe('@supersync released device beside concurrent habit counts', () =>
           return { page, sync: () => sync.syncAndWait() };
         };
         const a = await join('A', baseURL!);
-        await createHabit(a, `Habit-${testRunId}`, 'Click Counter');
+        await createHabit(a, `Habit-${testRunId}`);
         await a.sync();
         const devices = {
           A: a,

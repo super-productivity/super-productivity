@@ -1,13 +1,10 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { Action, provideStore, Store } from '@ngrx/store';
-import { of, Subject } from 'rxjs';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { SimpleCounterService } from './simple-counter.service';
 import { SimpleCounter, SimpleCounterType } from './simple-counter.model';
 import { EMPTY_SIMPLE_COUNTER } from './simple-counter.const';
 import {
-  addSimpleCounter,
   increaseSimpleCounterCounterToday,
   decreaseSimpleCounterCounterToday,
   setSimpleCounterCounterToday,
@@ -16,13 +13,7 @@ import {
   deleteSimpleCounters,
   updateSimpleCounter,
 } from './store/simple-counter.actions';
-import {
-  selectAllSimpleCounters,
-  SIMPLE_COUNTER_FEATURE_NAME,
-  simpleCounterReducer,
-} from './store/simple-counter.reducer';
-import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
-import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
+import { selectAllSimpleCounters } from './store/simple-counter.reducer';
 import { DateService } from 'src/app/core/date/date.service';
 
 describe('SimpleCounterService', () => {
@@ -505,7 +496,20 @@ describe('SimpleCounterService', () => {
           id: 'stopwatch1',
           newVal: 20000,
           today: '2024-01-15',
-          increaseBy: 5000,
+        }),
+      );
+    }));
+
+    it('does not say how much was taken off a stopwatch (#12925)', fakeAsync(() => {
+      // Its total can hold time that no op has reported yet.
+      service.decreaseCounterToday('stopwatch1', 5000);
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({
+          id: 'stopwatch1',
+          newVal: 15000,
+          today: '2024-01-15',
         }),
       );
     }));
@@ -682,91 +686,4 @@ describe('SimpleCounterService', () => {
       );
     }));
   });
-});
-
-describe('SimpleCounterService: what a running stopwatch says it added (#12925)', () => {
-  const DAY = '2024-01-15';
-  let service: SimpleCounterService;
-  let store: Store;
-  let tick$: Subject<{ duration: number; date: string; timestamp: number }>;
-  let sent: { newVal: number; increaseBy?: number }[];
-
-  const run = (duration: number): void =>
-    tick$.next({ duration, date: DAY, timestamp: 0 });
-  const flush = (): void => {
-    service.flushAccumulatedTime();
-    tick();
-  };
-
-  beforeEach(() => {
-    tick$ = new Subject();
-    TestBed.configureTestingModule({
-      providers: [
-        provideStore({ [SIMPLE_COUNTER_FEATURE_NAME]: simpleCounterReducer }),
-        { provide: DateService, useValue: { todayStr: () => DAY } },
-        { provide: GlobalTrackingIntervalService, useValue: { tick$ } },
-        { provide: ImexViewService, useValue: { isDataImportInProgress$: of(false) } },
-      ],
-    });
-    store = TestBed.inject(Store);
-    service = TestBed.inject(SimpleCounterService);
-    store.dispatch(
-      addSimpleCounter({
-        simpleCounter: {
-          ...EMPTY_SIMPLE_COUNTER,
-          id: 'sw',
-          title: 'sw',
-          isEnabled: true,
-          isOn: true,
-          type: SimpleCounterType.StopWatch,
-        },
-      }),
-    );
-    sent = [];
-    const dispatch = store.dispatch.bind(store) as (action: Action) => void;
-    spyOn(store, 'dispatch').and.callFake(((action: Action) => {
-      if (action.type === setSimpleCounterCounterToday.type) {
-        const { newVal, increaseBy } = action as ReturnType<
-          typeof setSimpleCounterCounterToday
-        >;
-        sent.push({ newVal, increaseBy });
-      }
-      dispatch(action);
-    }) as typeof store.dispatch);
-  });
-
-  it('is the time since the last flush', fakeAsync(() => {
-    run(1000);
-    run(1000);
-    flush();
-    run(500);
-    flush();
-
-    expect(sent).toEqual([
-      { newVal: 2000, increaseBy: 2000 },
-      { newVal: 2500, increaseBy: 500 },
-    ]);
-  }));
-
-  it('leaves out unsent time that a merge or a set value replaced', fakeAsync(() => {
-    run(4000);
-    service.setCounterForDate('sw', DAY, 9000);
-    run(1000);
-    run(1000);
-    flush();
-
-    expect(sent).toEqual([{ newVal: 11000, increaseBy: 2000 }]);
-  }));
-
-  it('sends unsent time before idle time is taken off', fakeAsync(() => {
-    run(4000);
-    service.decreaseCounterToday('sw', 3000);
-    tick();
-    flush();
-
-    expect(sent).toEqual([
-      { newVal: 4000, increaseBy: 4000 },
-      { newVal: 1000, increaseBy: -3000 },
-    ]);
-  }));
 });

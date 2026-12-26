@@ -34,18 +34,25 @@ const countOf = (op: Operation): Count | undefined => {
     : undefined;
 };
 
-const isRow = (op: Operation): boolean =>
-  op.opType === OpType.Update &&
-  !isMultiEntityOperation(op) &&
-  isLwwUpdatePayload(op.payload);
-
-/** The days a resolution row leaves; a patch without `countOnDay` leaves them as they are. */
-const daysAfterRow = (days: CountOnDay, { payload }: Operation): CountOnDay => {
-  const rowDays = extractActionPayload(payload)?.['countOnDay'] as CountOnDay | undefined;
-  return (
-    rowDays ??
-    (isLwwUpdatePayload(payload) && payload.lwwUpdateMode === 'patch' ? days : {})
-  );
+/**
+ * The days of a row that added up counts (`_tryMergeCounter`), which holds only
+ * `countOnDay`. Any other row resolved a rename or a set value by LWW and may have
+ * dropped counts of this device already: adding to it would keep that loss.
+ */
+const mergedDaysOf = (op: Operation): CountOnDay | undefined => {
+  if (
+    op.opType !== OpType.Update ||
+    isMultiEntityOperation(op) ||
+    !isLwwUpdatePayload(op.payload) ||
+    op.payload.lwwUpdateMode !== 'patch' ||
+    op.payload.clearedFields?.length
+  ) {
+    return undefined;
+  }
+  const values = extractActionPayload(op.payload);
+  return Object.keys(values).every((key) => key === 'id' || key === 'countOnDay')
+    ? (values['countOnDay'] as CountOnDay | undefined)
+    : undefined;
 };
 
 /**
@@ -55,13 +62,12 @@ const daysAfterRow = (days: CountOnDay, { payload }: Operation): CountOnDay => {
  * this device counted.
  *
  * Only for counts that say how much they added (`increaseBy`) on both sides. The
- * remote side may also hold resolution rows: a third device's merge is the total
- * without this device's counts. Every other conflict stays with LWW: a value the
- * user set, a count of an older client, a rename beside a count.
+ * remote side may also hold a third device's merge, which is the total without
+ * this device's counts. Every other conflict stays with LWW: a value the user
+ * set, a stopwatch, a count of an older client, a rename beside a count.
  *
- * What this device counted is read from the state, not summed up from the ops:
- * a running stopwatch is ahead of its last op. `localDays` is the state before
- * the remote ops apply.
+ * `localDays` is the state before the remote ops apply. What this device counted
+ * is its difference to the value before the first pending count.
  */
 export const mergeConcurrentCounts = (
   { entityType, localOps: allLocalOps, remoteOps }: EntityConflict,
@@ -81,7 +87,7 @@ export const mergeConcurrentCounts = (
     localOps.length === 0 ||
     remoteOps.length === 0 ||
     !localOps.every(countOf) ||
-    !remoteOps.every((op) => isRow(op) || countOf(op)) ||
+    !remoteOps.every((op) => countOf(op) || mergedDaysOf(op)) ||
     // An older remote op may have seen a local count that the newest has not.
     !localOps.every((local) =>
       remoteOps.every(
@@ -106,7 +112,7 @@ export const mergeConcurrentCounts = (
     const count = countOf(op);
     merged = count
       ? { ...merged, [count.day]: Math.max(0, count.newVal) }
-      : daysAfterRow(merged, op);
+      : (mergedDaysOf(op) ?? merged);
   }
   merged = { ...merged };
   for (const [day, value] of Object.entries(before)) {
