@@ -640,7 +640,9 @@ export class SimpleLog {
       for (const c of changesBetween(before, await this._host.state())) {
         const key = `${c.type}:${c.id}`;
         if (c.after) gone.delete(key);
-        else gone.set(key, op.timestamp);
+        // An archived task is not gone. The rule `archived` takes care of it.
+        else if (op.actionType !== TaskSharedActions.moveToArchive.type)
+          gone.set(key, op.timestamp);
         if (!c.before || !c.after || this._isAutomatic(op)) continue;
         for (const field of changedFields(c.before, c.after))
           for (const f of this._groupOf(field))
