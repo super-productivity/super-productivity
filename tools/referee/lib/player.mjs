@@ -1,5 +1,6 @@
 // Plays one day: once on one device without sync, and once on several with it.
 import { createAccount, Device } from './device.mjs';
+import { McpDevice } from './mcp-device.mjs';
 import { look } from './view.mjs';
 
 const DAY = 86_400_000;
@@ -112,6 +113,11 @@ export const play = async (browser, app, dayScript, o = {}) => {
   const isUp = (d) => d.isOpen && d.isOnline && !d.isAlone;
   let now = -DAY / 6; // eight in the evening before
   const make = async (name) => {
+    if (o.isMcp && /^M/.test(name)) {
+      const d = await McpDevice.make(name, account, real(now));
+      devices.set(name, d);
+      return d;
+    }
     const device = await Device.make(browser, name, {
       app: app.url,
       clockError: isAlone ? 0 : (o.clock?.[name] ?? 0) * M,
@@ -123,6 +129,8 @@ export const play = async (browser, app, dayScript, o = {}) => {
     return device;
   };
   const sync = async (d, path) => {
+    // It takes in what is new with every call, and sends what it did.
+    if (d.isMcp) return;
     where = `${d.name} syncs (${path}) after: ${where.replace(/^.* after: /, '')}`;
     // The tab is closed while a request is on its way, and opened again.
     if (isFaulty && o.fault === 'closed' && random() < 0.15) {
@@ -150,6 +158,7 @@ export const play = async (browser, app, dayScript, o = {}) => {
   };
   /** What a device does by itself on a new day comes about a second later. */
   const settleDay = async (d) => {
+    if (d.isMcp) return;
     const today = dateOf(now + d.error * 1);
     if (d.seenDay === today) return;
     const isNew = d.seenDay !== undefined || now >= 0;
@@ -179,7 +188,9 @@ export const play = async (browser, app, dayScript, o = {}) => {
     now = Math.max(now, t);
     const open = [...devices.values()].filter((d) => d.isOpen);
     await Promise.all(open.map((d) => d.setTime(real(now))));
-    await Promise.all(open.map((d) => d.page.evaluate(() => verbs.tick())));
+    await Promise.all(
+      open.filter((d) => !d.isMcp).map((d) => d.page.evaluate(() => verbs.tick())),
+    );
     for (const d of open) await settleDay(d);
   };
   const act = async (d, verb, args) => {
@@ -225,11 +236,22 @@ export const play = async (browser, app, dayScript, o = {}) => {
         proxy.loseAnswer = (req) =>
           req.method === 'POST' && random() < 0.15 && ++hits > 0;
 
-    for (const [i, { t, d: name, verb, args }] of steps.entries()) {
+    for (const [i, step] of steps.entries()) {
+      const { t, d: name, verb } = step;
+      let { args } = step;
       if (isAlone) {
         await advance(t);
         if (['offline', 'online', 'close', 'open', 'kill', 'sync', 'join'].includes(verb))
           continue;
+        if (verb === 'together')
+          args = Object.values(args[0])
+            .flat()
+            .flatMap((x) => (x[0] === 'batch' ? x[1] : [x]));
+        else if (verb === 'cutOff') args = args[1];
+        if (verb === 'together' || verb === 'cutOff') {
+          for (const [v, ...a] of args) await act(devices.get('A'), v, a);
+          continue;
+        }
         for (const [v, a] of verb === 'batch'
           ? args[0].map(([v, ...a]) => [v, a])
           : [[verb, args]])
@@ -268,6 +290,47 @@ export const play = async (browser, app, dayScript, o = {}) => {
         log.push(`planted: ${name} doesn't ${verb} ${args[0]}`);
       else {
         if (!d.isOpen) throw new Error(`step ${i}: ${name} is closed`);
+        const one = async (x, todo) => {
+          if (x.isMcp) {
+            await x.lookAtTags(todo, ids);
+            couldnt.push(...(await x.run(todo, ids)));
+          } else {
+            for (const [v, ...a] of todo) await act(x, v, a);
+            if (isUp(x)) await sync(x, 'upload');
+          }
+        };
+        // Several devices at the same moment, each with its own steps, and each sends them.
+        if (verb === 'together') {
+          await Promise.all(
+            Object.entries(args[0]).map(async ([n, todo]) => {
+              for (const x of todo)
+                await one(devices.get(n), x[0] === 'batch' ? x[1] : [x]);
+            }),
+          );
+          for (const x of [...devices.values()].filter(isUp)) await sync(x, 'full');
+          continue;
+        }
+        // It ends without a warning so many ms after it began, and is started again.
+        if (verb === 'cutOff') {
+          const running = one(d, args[1]).catch((e) =>
+            couldnt.push(`${name}: ${String(e).slice(0, 90)}`),
+          );
+          await wait(args[0]);
+          await d.kill();
+          await running;
+          await d.open(real(now));
+          await d.firstSync();
+          for (const x of others(d)) await sync(x, 'download');
+          continue;
+        }
+        const list = verb === 'batch' ? args[0] : [[verb, ...args]];
+        if (d.isMcp) {
+          where = `${name} calls the MCP: ${list[0].slice(0, 3).join(' ')}`;
+          await d.lookAtTags(list, ids);
+          couldnt.push(...(await d.run(list, ids)));
+          for (const x of others(d)) await sync(x, 'download');
+          continue;
+        }
         // An assistant does a lot before the app sends it.
         for (const [v, a] of verb === 'batch'
           ? args[0].map(([v, ...a]) => [v, a])
@@ -320,11 +383,18 @@ export const play = async (browser, app, dayScript, o = {}) => {
       for (const d of ['A', ...devices.keys()].map((n) => devices.get(n))) await d.sync();
 
     const seen = {};
-    for (const [name, { page }] of devices)
-      seen[name] = look(await page.evaluate(() => verbs.snapshot()), ids, zero);
+    for (const [name, d] of devices) {
+      const { page } = d;
+      seen[name] = look(
+        await (d.isMcp ? d.snapshot() : page.evaluate(() => verbs.snapshot())),
+        ids,
+        zero,
+      );
+    }
     return {
       seen,
       made: Object.keys(ids),
+      calls: [...devices.values()].flatMap((d) => d.calls ?? []),
       couldnt,
       log,
       hits,

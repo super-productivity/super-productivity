@@ -2,7 +2,7 @@
 //   node tools/referee/play.mjs <out.jsonl> --app=<folder with index.html> --way=A
 //     [--days=d01,d02 | --kind=person|assistant] [--parallel=3] [--fault=lost|closed|skip]
 //     [--clock=B:20] [--alone=<folder>] [--ideals=<folder for the days on one device>]
-//     [--only=alone] [--verbose] [--keep]
+//     [--mcp: the assistant is P1's MCP server, MCP_ROOT is its checkout] [--only=alone] [--verbose] [--keep]
 // A day is wrong if a device shows something else than what was written down before
 // (`right` in days.mjs), if two devices differ, or if it crashes. `--fault=skip` leaves out
 // one step of each day: a check that can fail has to turn these red.
@@ -101,6 +101,7 @@ const run = async (d) => {
     );
     const o = {
       fault: fault.startsWith('skip') ? `skip:${acts[nr % acts.length]}` : fault,
+      isMcp: args.includes('--mcp'),
       clock: { ...d.clock, [skewed]: Number(minutes) },
     };
     // `--only=alone`: is what was written down right for one device without sync?
@@ -114,6 +115,7 @@ const run = async (d) => {
       couldntAlone: ideal.couldnt,
       planted: result.log,
       hits: result.hits,
+      calls: result.calls,
       events: result.events.slice(0, 20),
       errors: [...new Set(result.errors)].slice(0, 12),
     });
