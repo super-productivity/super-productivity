@@ -79,6 +79,7 @@ import {
 import { MobileNotificationEffects } from '../features/mobile/store/mobile-notification.effects';
 import { IS_IOS_NATIVE, IS_NATIVE_PLATFORM } from '../util/is-native-platform';
 import { IosBackgroundTrackingEffects } from '../features/ios/store/ios-background-tracking.effects';
+import { IosLiveActivityEffects } from '../features/ios/store/ios-live-activity.effects';
 import { CalendarIntegrationEffects } from '../features/calendar-integration/store/calendar-integration.effects';
 import { TimeBlockSyncEffects } from '../features/calendar-integration/time-block/time-block-sync.effects';
 import { WorkSessionLogEffects } from '../features/calendar-integration/time-block/work-session-log.effects';
@@ -201,7 +202,9 @@ import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects
         : []),
     ]),
     EffectsModule.forFeature([...(IS_WIDGET_PLATFORM ? [WidgetEffects] : [])]),
-    EffectsModule.forFeature([...(IS_IOS_NATIVE ? [IosBackgroundTrackingEffects] : [])]),
+    EffectsModule.forFeature([
+      ...(IS_IOS_NATIVE ? [IosBackgroundTrackingEffects, IosLiveActivityEffects] : []),
+    ]),
     EffectsModule.forFeature([
       ...(IS_NATIVE_PLATFORM ? [MobileNotificationEffects] : []),
     ]),

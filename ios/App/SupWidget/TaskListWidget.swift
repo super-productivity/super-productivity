@@ -124,6 +124,7 @@ struct TaskListProvider: TimelineProvider {
     }
 }
 
+@available(iOS 17.0, *)
 struct TaskListWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
@@ -214,6 +215,7 @@ struct TaskListWidgetView: View {
     }
 }
 
+@available(iOS 17.0, *)
 private struct TaskRowView: View {
     let task: WidgetTask
     let style: WidgetStyle
@@ -262,6 +264,7 @@ private struct TaskRowView: View {
     }
 }
 
+@available(iOS 17.0, *)
 struct TaskListWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(
@@ -278,7 +281,11 @@ struct TaskListWidget: Widget {
 
 @main
 struct SupWidgetBundle: WidgetBundle {
+    @WidgetBundleBuilder
     var body: some Widget {
-        TaskListWidget()
+        TrackedTaskLiveActivity()
+        if #available(iOS 17.0, *) {
+            TaskListWidget()
+        }
     }
 }

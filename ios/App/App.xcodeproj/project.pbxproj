@@ -26,6 +26,11 @@
 		B63E17B12C5F3D8A00A1B2C3 /* StoreReviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B63E17B02C5F3D8A00A1B2C3 /* StoreReviewPlugin.swift */; };
 		B63E17B32C5F3D8A00A1B2C3 /* StoreReviewPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */; };
 		B63E17A52C5F3D8A00A1B2C3 /* CustomViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B63E17A42C5F3D8A00A1B2C3 /* CustomViewController.swift */; };
+		E8A1B2C30000000000000001 /* TrackedTaskActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8A1B2C30000000000000011 /* TrackedTaskActivityPlugin.swift */; };
+		E8A1B2C30000000000000002 /* TrackedTaskActivityPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = E8A1B2C30000000000000012 /* TrackedTaskActivityPlugin.m */; };
+		E8A1B2C30000000000000003 /* TrackedTaskActivityAttributes.swift in App Sources */ = {isa = PBXBuildFile; fileRef = E8A1B2C30000000000000013 /* TrackedTaskActivityAttributes.swift */; };
+		E8A1B2C30000000000000004 /* TrackedTaskActivityAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = E8A1B2C30000000000000013 /* TrackedTaskActivityAttributes.swift */; };
+		E8A1B2C30000000000000005 /* TrackedTaskLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8A1B2C30000000000000014 /* TrackedTaskLiveActivity.swift */; };
 		DD5CE00000000000000000B1 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD5CE00000000000000000A1 /* SceneDelegate.swift */; };
 		DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */; };
 		DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */; };
@@ -102,6 +107,10 @@
 		B63E17B02C5F3D8A00A1B2C3 /* StoreReviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreReviewPlugin.swift; sourceTree = "<group>"; };
 		B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StoreReviewPlugin.m; sourceTree = "<group>"; };
 		B63E17A42C5F3D8A00A1B2C3 /* CustomViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomViewController.swift; sourceTree = "<group>"; };
+		E8A1B2C30000000000000011 /* TrackedTaskActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/TrackedTaskActivityPlugin.swift; sourceTree = SOURCE_ROOT; };
+		E8A1B2C30000000000000012 /* TrackedTaskActivityPlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = App/TrackedTaskActivityPlugin.m; sourceTree = SOURCE_ROOT; };
+		E8A1B2C30000000000000013 /* TrackedTaskActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/TrackedTaskActivityAttributes.swift; sourceTree = SOURCE_ROOT; };
+		E8A1B2C30000000000000014 /* TrackedTaskLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupWidget/TrackedTaskLiveActivity.swift; sourceTree = SOURCE_ROOT; };
 		DD5CE00000000000000000A1 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 		DDCAFE0000000000000000A1 /* SupWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SupWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -203,6 +212,9 @@
 				B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */,
 				DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */,
 				DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */,
+				E8A1B2C30000000000000011 /* TrackedTaskActivityPlugin.swift */,
+				E8A1B2C30000000000000012 /* TrackedTaskActivityPlugin.m */,
+				E8A1B2C30000000000000013 /* TrackedTaskActivityAttributes.swift */,
 				DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */,
 				DDCAFE0000000000000000A9 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -226,6 +238,8 @@
 				DDCAFE0000000000000000A4 /* WidgetData.swift */,
 				DDCAFE0000000000000000A5 /* ToggleDoneIntent.swift */,
 				DDCAFE0000000000000000A6 /* TaskListWidget.swift */,
+				E8A1B2C30000000000000013 /* TrackedTaskActivityAttributes.swift */,
+				E8A1B2C30000000000000014 /* TrackedTaskLiveActivity.swift */,
 				DD10CA0000000000000000A3 /* WidgetPresentation.swift */,
 				DDCAFE0000000000000000A7 /* Info.plist */,
 				DDCAFE0000000000000000A8 /* SupWidget.entitlements */,
@@ -483,6 +497,9 @@
 				B63E17B32C5F3D8A00A1B2C3 /* StoreReviewPlugin.m in Sources */,
 				DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */,
 				DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */,
+				E8A1B2C30000000000000001 /* TrackedTaskActivityPlugin.swift in Sources */,
+				E8A1B2C30000000000000002 /* TrackedTaskActivityPlugin.m in Sources */,
+				E8A1B2C30000000000000003 /* TrackedTaskActivityAttributes.swift in App Sources */,
 				DDA7F1C00000000000000002 /* HapticFeedbackPlugin.swift in Sources */,
 				DDCAFE0000000000000000B3 /* WidgetShared.swift in Sources */,
 				DDCAFE0000000000000000B4 /* DoneQueue.swift in Sources */,
@@ -498,6 +515,8 @@
 				DDCAFE0000000000000000B7 /* WidgetData.swift in Sources */,
 				DDCAFE0000000000000000B8 /* ToggleDoneIntent.swift in Sources */,
 				DDCAFE0000000000000000B9 /* TaskListWidget.swift in Sources */,
+				E8A1B2C30000000000000004 /* TrackedTaskActivityAttributes.swift in Widget Sources */,
+				E8A1B2C30000000000000005 /* TrackedTaskLiveActivity.swift in Sources */,
 				DD10CA0000000000000000B3 /* WidgetPresentation.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -745,7 +764,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SupWidget/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.super-productivity.app.widget";
@@ -766,7 +785,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SupWidget/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.super-productivity.app.widget";
