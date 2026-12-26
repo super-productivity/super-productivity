@@ -25,6 +25,10 @@
   padding: 0 var(--s-half);
 }
 
+.quick-time-access[hidden] {
+  display: none;
+}
+
 // The rows sit right against their lines: the lines alone set them apart, and
 // the spacing the menu's other groups get would only add height.
 .quick-divider {

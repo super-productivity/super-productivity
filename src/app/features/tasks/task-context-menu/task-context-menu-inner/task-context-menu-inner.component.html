@@ -8,6 +8,7 @@
 
 <mat-menu
   #contextMenu="matMenu"
+  cdkDropListGroup
   class="mat-menu-wide mat-menu-grouped"
   yPosition="below"
   xPosition="after"
@@ -30,6 +31,8 @@
   ></div>
   <div
     class="quick-access"
+    cdkDropList
+    cdkDropListSortingDisabled
     role="group"
     [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate"
     (click)="keepMenuOpenOnRowClick($event)"
@@ -42,9 +45,22 @@
         class="quick-option"
         type="button"
         matRipple
+        cdkDrag
+        [cdkDragData]="quickDate.item"
+        [cdkDragStartDelay]="dragDelayForTouch()"
+        [attr.aria-controls]="'quick-time-options'"
+        [attr.aria-expanded]="activeQuickTimeDate === quickDate.item"
+        [attr.aria-keyshortcuts]="'Shift+Enter'"
         [attr.aria-pressed]="activeQuickDate === quickDate.item"
-        [matTooltip]="quickDate.dayStr"
+        [matTooltip]="
+          quickDate.dayStr +
+          ' — ' +
+          (T.F.TASK.D_SCHEDULE_TASK.QA_HOLD_TO_SET_TIME | translate)
+        "
+        [matTooltipTouchGestures]="'off'"
+        (cdkDragStarted)="onQuickDateDragStarted(quickDate.item)"
         (click)="quickAccessBtnClick(quickDate.item)"
+        (keydown)="onQuickDateKeydown($event, quickDate.item)"
       >
         <mat-icon aria-hidden="true">{{ quickDate.icon }}</mat-icon>
         <span class="quick-option-caption">{{ quickDate.labelKey | translate }}</span>
@@ -80,6 +96,42 @@
       >
         <mat-icon aria-hidden="true">event_busy</mat-icon>
         <span class="quick-option-caption">{{ T.G.CLEAR | translate }}</span>
+      </button>
+    }
+  </div>
+
+  @if (activeQuickTimeDate !== null) {
+    <mat-divider class="quick-divider"></mat-divider>
+    <div
+      mat-menu-item
+      class="quick-row-anchor"
+      #quickTimeRowAnchor
+      (focus)="focusQuickAccessRow($event)"
+    ></div>
+  }
+  <div
+    id="quick-time-options"
+    class="quick-access quick-time-access"
+    role="group"
+    [hidden]="activeQuickTimeDate === null"
+    [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_TIME | translate"
+    (click)="keepMenuOpenOnRowClick($event)"
+    (keydown)="quickAccessKeydown($event)"
+  >
+    @for (timeOption of quickTimeOptions; track timeOption.id) {
+      <button
+        class="quick-option"
+        type="button"
+        matRipple
+        cdkDropList
+        cdkDropListSortingDisabled
+        [cdkDropListData]="timeOption.id"
+        [disabled]="isQuickTimeOptionDisabled(timeOption.id)"
+        (cdkDropListDropped)="onQuickTimeOptionDropped($event)"
+        (click)="quickTimeOptionClick(timeOption.id)"
+      >
+        <mat-icon aria-hidden="true">{{ timeOption.icon }}</mat-icon>
+        <span class="quick-option-caption">{{ timeOption.labelKey | translate }}</span>
       </button>
     }
   </div>

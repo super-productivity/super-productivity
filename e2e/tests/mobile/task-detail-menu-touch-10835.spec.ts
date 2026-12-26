@@ -70,3 +70,89 @@ test.describe('Task detail menu on desktop #10835', () => {
     await expect(page.locator('task-detail-panel .task-detail-more-btn')).toHaveCount(0);
   });
 });
+
+test.describe('Quick time shortcuts on touch', () => {
+  test.use({ viewport: { width: 1024, height: 900 }, hasTouch: true, isMobile: true });
+
+  test('schedules a task by holding a date and dragging to a time', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-Quick time drag`;
+    await workViewPage.addTask(title);
+    const task = taskPage.getTaskByText(title);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() =>
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' })),
+    );
+
+    await task.locator('.title-and-tags-wrapper').first().tap();
+    await expect(page.locator('task-detail-panel .task-title-wrapper')).toBeVisible();
+    await page.locator('task-detail-panel .task-detail-more-btn').tap();
+    await waitForMenuSettled(page);
+
+    const timeRow = page.locator('.mat-mdc-menu-content .quick-time-access');
+    await expect(timeRow).toBeHidden();
+    const tomorrow = page
+      .locator('.mat-mdc-menu-content .quick-access:not(.quick-time-access)')
+      .getByRole('button', { name: 'Tomorrow', exact: true });
+    const sourceBox = (await tomorrow.boundingBox())!;
+    await page.mouse.move(
+      sourceBox.x + Math.floor(sourceBox.width / 2),
+      sourceBox.y + Math.floor(sourceBox.height / 2),
+    );
+    // Moving the mouse sets input intent to mouse; restore touch intent so the
+    // CDK drag uses its 500ms touch hold before starting.
+    await page.evaluate(() =>
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' })),
+    );
+    await expect(page.locator('body')).toHaveClass(/isTouchPrimary/);
+    await page.mouse.down();
+    // cdkDragStartDelay is 500ms for touch; the hold distinguishes a drag from a tap.
+    await page.waitForTimeout(600);
+    await expect(timeRow).toBeVisible();
+
+    const morning = timeRow.getByRole('button', { name: 'Morning', exact: true });
+    const targetBox = (await morning.boundingBox())!;
+    await page.mouse.move(
+      targetBox.x + Math.floor(targetBox.width / 2),
+      targetBox.y + Math.floor(targetBox.height / 2),
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect(timeRow).toBeHidden();
+
+    await page.waitForFunction(
+      () => !!(window as unknown as { __e2eTestHelpers?: unknown }).__e2eTestHelpers,
+    );
+    const readDueWithTime = (): Promise<number | null> =>
+      page.evaluate((taskTitle) => {
+        type Root = {
+          tasks: {
+            entities: Record<string, { title: string; dueWithTime?: number }>;
+          };
+        };
+        const store = (
+          window as unknown as {
+            __e2eTestHelpers: {
+              store: {
+                subscribe: (f: (root: Root) => void) => { unsubscribe: () => void };
+              };
+            };
+          }
+        ).__e2eTestHelpers.store;
+        let root!: Root;
+        store.subscribe((value) => (root = value)).unsubscribe();
+        return (
+          Object.values(root.tasks.entities).find((candidate) =>
+            candidate.title.endsWith(taskTitle),
+          )?.dueWithTime ?? null
+        );
+      }, title);
+    await expect.poll(readDueWithTime).not.toBeNull();
+    expect(new Date((await readDueWithTime())!).getHours()).toBe(9);
+  });
+});

@@ -36,7 +36,8 @@ The Schedule sizes each task by its estimate.
 The task now has a start time, and the app reminds you when it starts.
 A task without an estimate takes 15 minutes on the grid.
 To pick a time while you type, add it to the title with `@`, such as `Call the bank @16:00`.
-On a phone, the grid opens over the list, so pick the time in the task's details with **Schedule Task** instead.
+On a phone, the grid opens over the list. In a task's menu, hold **Today**, **Tomorrow**, or **Next week**,
+then drag to a suggested option; choose **Set time** for a different time.
 
 ## Add a task at a free time
 
