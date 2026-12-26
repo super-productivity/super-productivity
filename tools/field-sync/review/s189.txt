@@ -1,0 +1,26 @@
+A addTask T1 in INBOX_PROJECT
+A addTask T2 in INBOX_PROJECT
+A syncs
+B syncs
+A toSub T1 -> T2
+A archive T2
+B addSub S3 to T1
+A syncs
+B syncs
+A syncs
+A show
+B show
+C syncs
+C show
+A news
+A show
+B show
+C show
+A closed and started
+B closed and started
+A show
+B show
+A news
+A show
+B show
+C show
