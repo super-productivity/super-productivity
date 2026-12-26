@@ -3,7 +3,8 @@
 > **Status, 26 December 2026:** written before the trial was built, kept as evidence. "You" is the maintainer. What has changed since:
 >
 > - **The trial of step 3 exists:** [plan](../2026-12-26-field-sync-trial.md), [results](https://github.com/super-productivity/super-productivity/blob/claude/field-sync-trial/docs/plans/2026-12-26-field-sync-trial-results.md), [review](../2026-12-26-field-sync-trial-review.md). It covers SuperSync only.
-> - **What decides now:** [five tests](../2026-12-26-field-sync-tests.md), agreed on 26 December.
+> - **What decides now:** [three questions, one comparison](../2026-12-26-sync-three-questions/README.md). The [five tests](../2026-12-26-field-sync-tests.md) agreed on 26 December come after it, if field sync wins there.
+> - **Hosted MCP, a correction:** below it says that the new design needs no saved state on the server. That holds while an account's rows are in memory. They lie scattered on the disk, so on a slow disk the first request after a pause would be slow too, and field sync would then also want a saved copy (estimate). With 32 GB instead of 4, the whole database would fit into memory, so this matters less for both.
 > - **The fixes of step 2:** the one for habit counts is accepted ([#12927](https://github.com/super-productivity/super-productivity/pull/12927)), the one for repeating tasks is dropped (#12928, closed), the one for archived tasks is a draft ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)). With habits and archive, 20 of the 48 damaged days are left, now measured.
 > - **The four safeguards** listed under "Review of the five stages" are in the trial. The one for a changed password still has a fault (finding 6 of the review).
 > - **The server readings of step 1** are ready to run: `versions.sql` and `regular-days.sql` in `src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/`.
