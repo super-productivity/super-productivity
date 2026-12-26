@@ -4,6 +4,12 @@ import { EncryptionPasswordChangeService } from '../imex/sync/encryption-passwor
 import { SnapshotUploadService } from '../imex/sync/snapshot-upload.service';
 import { OperationLogHydratorService } from '../op-log/persistence/operation-log-hydrator.service';
 import { OperationLogSyncService } from '../op-log/sync/operation-log-sync.service';
+import { OperationLogCompactionService } from '../op-log/persistence/operation-log-compaction.service';
+import { OperationLogStoreService } from '../op-log/persistence/operation-log-store.service';
+import {
+  FieldSyncCompactionService,
+  FieldSyncOpLogStoreService,
+} from './field-sync-op-log-store.service';
 import { FieldSyncHydratorService } from './field-sync-hydrator.service';
 import { FieldSyncOpLogSyncService } from './field-sync-op-log-sync.service';
 import {
@@ -14,6 +20,8 @@ import { fieldSyncMetaReducer } from './field-sync-state';
 
 /** Replaces `field-sync.providers.ts` in the trial build. */
 export const FIELD_SYNC_PROVIDERS: Provider[] = [
+  { provide: OperationLogStoreService, useExisting: FieldSyncOpLogStoreService },
+  { provide: OperationLogCompactionService, useExisting: FieldSyncCompactionService },
   { provide: OperationLogHydratorService, useExisting: FieldSyncHydratorService },
   { provide: OperationLogSyncService, useExisting: FieldSyncOpLogSyncService },
   { provide: SnapshotUploadService, useExisting: FieldSyncSnapshotUploadService },

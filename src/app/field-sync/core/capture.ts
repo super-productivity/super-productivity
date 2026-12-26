@@ -59,6 +59,8 @@ export interface Meaning {
    */
   isAutomatic?: boolean;
   writes?: readonly NamedWrite[];
+  /** Cells that are no field of the app: notes of this engine about an entry. */
+  notes?: ReadonlyMap<string, Cells>;
   /**
    * A backup is restored, or this device's data shall replace everything: all is written
    * again, so it wins over every older write, seen or not.
@@ -74,7 +76,7 @@ export const capture = (
   store: LocalStore,
   was: Flat,
   now: Flat,
-  { isAutomatic = false, writes = [], isReplacement: force = false }: Meaning = {},
+  { isAutomatic = false, writes = [], notes, isReplacement: force = false }: Meaning = {},
 ): number => {
   const named = new Map<string, string[]>();
   const only = new Set<string>();
@@ -92,8 +94,15 @@ export const capture = (
     // have been finished, planned or deleted elsewhere long before its day (#12913).
     const isNew = !was.has(id);
     const mine: Row = {};
+    // Deleting by itself takes back what this device has seen; what somebody wrote
+    // meanwhile brings the entry back.
+    const newestSeen = cells['deleted']
+      ? [id, ...Object.keys(cells).map((c) => c.slice('gone/'.length))]
+          .flatMap((x) => Object.values(store.rows.get(x) ?? {}))
+          .reduce((max, [stamp]) => (stamp > max ? stamp : max), '')
+      : undefined;
     for (const c in cells) {
-      const stamp = store.clock.after(isNew ? undefined : row?.[c]?.[0]);
+      const stamp = store.clock.after(newestSeen ?? (isNew ? undefined : row?.[c]?.[0]));
       mine[c] = cells[c] === undefined ? [stamp] : [stamp, cells[c]];
     }
     written += store.add(id, mine);
@@ -404,5 +413,6 @@ export const capture = (
       if (now.has(id) && !homes.has(`${list.cell} ${id}`))
         write(id, { [list.cell]: undefined });
   }
+  for (const [id, cells] of notes ?? []) write(id, cells);
   return written;
 };

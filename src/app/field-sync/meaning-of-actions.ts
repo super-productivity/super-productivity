@@ -1,3 +1,4 @@
+import { isAutomatic } from '../util/automatic-action';
 import { Action } from '@ngrx/store';
 import { isAutomaticDayPlanAction } from '../features/calendar-integration/time-block/automatic-day-plan-actions';
 import {
@@ -14,9 +15,24 @@ import { Meaning, NamedWrite } from './core/capture';
  * whether a person did it at all.
  */
 export const meaningOf = (action: Action): Meaning => ({
-  isAutomatic: isAutomaticDayPlanAction(action),
+  isAutomatic:
+    isAutomaticDayPlanAction(action) ||
+    isAutomatic(action) ||
+    !!(action as { isExampleTask?: boolean }).isExampleTask,
   writes: namedWrites(action),
+  notes: notesOn(action),
 });
+
+/** Example tasks of a new install, see `_untouchedExamples` in the engine. */
+const notesOn = (action: Action): Meaning['notes'] => {
+  const { task, isExampleTask } = action as Action & {
+    task?: { id: string };
+    isExampleTask?: boolean;
+  };
+  return isExampleTask && task
+    ? new Map([[`task:${task.id}`, { example: true }]])
+    : undefined;
+};
 
 const UPDATES = [
   ['task', 'task'],

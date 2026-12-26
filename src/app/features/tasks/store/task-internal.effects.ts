@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { Injectable, inject } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -67,12 +68,14 @@ export class TaskInternalEffects {
         return subTasks.every((t) => t.isDone) && subTasks.some(isCompletedTask);
       }),
       map(([action, miscCfg, state]) =>
-        TaskSharedActions.updateTask({
-          task: {
-            id: (state.entities[action.task.id] as Task).parentId as string,
-            changes: { isDone: true },
-          },
-        }),
+        markAutomatic(
+          TaskSharedActions.updateTask({
+            task: {
+              id: (state.entities[action.task.id] as Task).parentId as string,
+              changes: { isDone: true },
+            },
+          }),
+        ),
       ),
     ),
   );
@@ -91,14 +94,16 @@ export class TaskInternalEffects {
       })),
       filter(({ timeEstimate }) => timeEstimate > 0),
       map(({ task, timeEstimate }) =>
-        TaskSharedActions.updateTask({
-          task: {
-            id: task.id,
-            changes: {
-              timeEstimate,
+        markAutomatic(
+          TaskSharedActions.updateTask({
+            task: {
+              id: task.id,
+              changes: {
+                timeEstimate,
+              },
             },
-          },
-        }),
+          }),
+        ),
       ),
     ),
   );
@@ -144,9 +149,11 @@ export class TaskInternalEffects {
           // Old clients wipe tagIds on to-sub; ownTagIds is non-empty here,
           // so the fleets always differ — re-assert unconditionally.
           return of(
-            TaskSharedActions.updateTask({
-              task: { id: taskId, changes: { tagIds: ownTagIds } },
-            }),
+            markAutomatic(
+              TaskSharedActions.updateTask({
+                task: { id: taskId, changes: { tagIds: ownTagIds } },
+              }),
+            ),
           );
         }
         // To-main: an old client's reducer overwrites tagIds with its parent's
@@ -160,9 +167,11 @@ export class TaskInternalEffects {
           return EMPTY;
         }
         return of(
-          TaskSharedActions.updateTask({
-            task: { id: taskId, changes: { tagIds: ownTagIds } },
-          }),
+          markAutomatic(
+            TaskSharedActions.updateTask({
+              task: { id: taskId, changes: { tagIds: ownTagIds } },
+            }),
+          ),
         );
       }),
     ),
@@ -188,9 +197,11 @@ export class TaskInternalEffects {
           return EMPTY;
         }
         return of(
-          TaskSharedActions.updateTask({
-            task: { id: currentTask.id, changes: { isDone: false } },
-          }),
+          markAutomatic(
+            TaskSharedActions.updateTask({
+              task: { id: currentTask.id, changes: { isDone: false } },
+            }),
+          ),
         );
       }),
     ),
@@ -223,12 +234,14 @@ export class TaskInternalEffects {
         }
 
         return of(
-          TaskSharedActions.planTasksForToday({
-            taskIds: [currentTaskId],
-            today: this._dateService.todayStr(),
-            startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
-            parentTaskMap: { [currentTaskId]: currentTask.parentId },
-          }),
+          markAutomatic(
+            TaskSharedActions.planTasksForToday({
+              taskIds: [currentTaskId],
+              today: this._dateService.todayStr(),
+              startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+              parentTaskMap: { [currentTaskId]: currentTask.parentId },
+            }),
+          ),
         );
       }),
     ),

@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { select, Store } from '@ngrx/store';
 import {
@@ -351,7 +352,7 @@ export class TaskRepeatCfgService {
       targetDayDate,
     );
     actionsForRepeatCfg.forEach((act) => {
-      this._store$.dispatch(act);
+      this._store$.dispatch(markAutomatic(act));
     });
   }
 

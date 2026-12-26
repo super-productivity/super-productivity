@@ -1,26 +1,34 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import { Action, Store } from '@ngrx/store';
-import { nanoid } from 'nanoid';
 import { first } from 'rxjs/operators';
 import { OpLog } from '../core/log';
+import { ArchiveDbAdapter } from '../core/persistence/archive-db-adapter.service';
+import { remoteArchiveDataApplied } from '../features/archive/store/archive.actions';
+import { ArchiveOperationHandler } from '../op-log/apply/archive-operation-handler.service';
 import { HydrationStateService } from '../op-log/apply/hydration-state.service';
+import { LOCK_NAMES } from '../op-log/core/operation-log.const';
 import { AppDataComplete } from '../op-log/model/model-config';
 import type { AppStateSnapshot } from '../op-log/core/types/backup.types';
+import { LockService } from '../op-log/sync/lock.service';
 import { loadAllData } from '../root-store/meta/load-all-data.action';
+import { ArchivePart, archivePartOf, Archives } from './archive-of-actions';
 import { capture, Meaning } from './core/capture';
 import { DEFECT } from './core/defect';
-import { defaultRows, flatten } from './core/flatten';
+import { Adapter, defaultRows, flatten, INBOX, TTMap } from './core/flatten';
+import { jumps } from './core/jumps';
 import {
   Answer,
   Clock,
+  isDeleted,
   LocalStore,
   Question,
   Row,
+  Stamp,
   SyncOptions,
   syncSteps,
 } from './core/kernel';
-import { jumps } from './core/jumps';
 import { project } from './core/project';
+import { FieldRows } from './field-sync-rows';
 import {
   liveStateOf,
   NO_ARCHIVE,
@@ -31,7 +39,7 @@ import {
   StoreState,
   todayOf,
 } from './field-sync-state';
-import { FieldDb, FieldWrite, LiveState, SavedState, StoredRow } from './field-sync.db';
+import { DiaryEntry, LiveState } from './field-sync.db';
 import { meaningOf } from './meaning-of-actions';
 
 /** Writing the whole state takes a moment with thousands of tasks, so it waits for a pause. */
@@ -41,13 +49,52 @@ interface Change {
   before: LiveState;
   after: LiveState;
   meaning: Meaning;
+  archive?: ArchivePart;
+  /** The archive as the app has it now, where that is needed. */
+  onDisk?: Archives;
 }
 
-const withoutArchive = (state: LiveState): AppStateSnapshot => ({
-  ...state,
-  archiveYoung: NO_ARCHIVE,
-  archiveOld: NO_ARCHIVE,
+/** A title or a note that this device or another one wrote, and that nobody sees any more. */
+export interface LostText {
+  taskId: string;
+  title: string;
+  /** Set if it was the title. */
+  discardedTitle?: string;
+}
+
+export interface SyncResult {
+  sent: number;
+  received: number;
+  lost: LostText[];
+}
+
+export interface EngineSyncOptions extends SyncOptions {
+  /** Set when the account is another one than last time. */
+  isOtherAccount?: boolean;
+  /**
+   * This device meets an account that is in use. Throws if a person has to say first which
+   * of the two sides to keep. Example tasks that nobody touched do not count.
+   */
+  onMeeting?: (exampleTaskIds: ReadonlySet<string>) => Promise<void>;
+  /** Another device restored a backup, and its data is about to appear. */
+  beforeReplacement?: () => Promise<void>;
+}
+
+/** One row says when all data was last replaced, by a backup for example. */
+const REPLACEMENT_ROW = 'app:replaced';
+
+/** Something a person made, unlike the defaults that every account has. */
+const isInUse = (id: string, row: Row): boolean =>
+  /^(task|note|project|tag|repeat):/.test(id) &&
+  Object.values(row).some(([stamp]) => stamp !== '0');
+
+const NO_ARCHIVES: Archives = { archiveYoung: NO_ARCHIVE, archiveOld: NO_ARCHIVE };
+const archiveWith = (tasks: Adapter): Archives => ({
+  ...NO_ARCHIVES,
+  archiveYoung: { ...NO_ARCHIVE, task: tasks as unknown as typeof NO_ARCHIVE.task },
 });
+/** If one of these goes or comes back, archived tasks that point to it look different. */
+const isWide = (id: string): boolean => /^(project|tag|repeat|provider):/.test(id);
 
 /**
  * Field sync in the running app: notes every change as cells, keeps the rows on disk, and
@@ -57,23 +104,26 @@ const withoutArchive = (state: LiveState): AppStateSnapshot => ({
 export class FieldSyncEngineService implements Observer {
   private readonly _ngrx = inject(Store);
   private readonly _hydrationState = inject(HydrationStateService);
-  private readonly _db = new FieldDb();
+  private readonly _archiveDb = inject(ArchiveDbAdapter);
+  private readonly _locks = inject(LockService);
+  private readonly _injector = inject(Injector);
+  private readonly _rows = new FieldRows();
 
-  private _store!: LocalStore;
   /** The state as the rows have it. Undefined until the app has started. */
   private _known?: LiveState;
-  /** The rows are read after the app has started; until then changes wait here. */
-  private _changes: Change[] = [];
-  private _isReady = false;
+  /** What was done and is not in the rows yet. */
+  private readonly _changes: Change[] = [];
+  /** Rows are being read for the first of them. */
+  private _loading?: Promise<void>;
+  /** The rows are read after the app has started. */
   private _rowsReady!: Promise<void>;
-  private _version = 0;
-  private _writing: Promise<void> = Promise.resolve();
+  private _isReady = false;
   private _isWriteQueued = false;
   private _saveStateTimer?: ReturnType<typeof setTimeout>;
-  private _savedVersion = -1;
-  private _savedState?: LiveState;
+  private _saved?: { version: number; state: LiveState };
   /** False while rows from another device are in, but not on the screen yet. */
   private _isShown = true;
+  private _isSyncing = false;
   /** How far this device's clock is behind the server's. */
   private _clockError = 0;
   /** Tests plant a fault here, to see that they notice it. */
@@ -83,73 +133,60 @@ export class FieldSyncEngineService implements Observer {
 
   /** Fills the app from the saved state, or from the rows if that is older than they are. */
   async start(): Promise<void> {
-    if (this._store) await this.flush();
+    if (this._known) await this.flush();
     else {
       observeStore(this);
-      addEventListener('pagehide', this._saveStateNow);
-      document.addEventListener('visibilitychange', this._saveStateNow);
+      addEventListener('pagehide', this._saveState);
+      document.addEventListener('visibilitychange', this._saveState);
       (globalThis as unknown as { fieldSync: unknown }).fieldSync = this;
     }
     this._known = undefined;
     this._isReady = false;
-    const { meta, saved } = await this._db.start();
-    const clock = new Clock(
-      meta?.device ?? nanoid(6),
-      () => Date.now() + this._clockError,
-    );
-    this._store = new LocalStore(clock);
-    if (!meta) {
-      const state = liveStateOf(this._root());
-      for (const [id, row] of defaultRows(withoutArchive(state))) {
-        this._store.rows.set(id, row);
-        this._store.unsaved.add(id);
-        this._store.dirty.add(id);
-      }
-      this._known = state;
-      this._isReady = true;
-      this._rowsReady = Promise.resolve();
-      await this._write(true);
-    } else {
-      clock.position = meta.clock;
-      this._version = meta.version;
-      this._store.life = meta.life;
-      this._store.cursor = meta.cursor;
-      const readRows = async (): Promise<void> => {
-        for (const [id, value] of await this._db.all('live')) this._remember(id, value);
-      };
-      let state = saved?.state;
-      if (saved?.version === meta.version) {
-        this._savedVersion = saved.version;
-        this._rowsReady = readRows().then(() => this._becomeReady());
-      } else {
-        OpLog.normal('FieldSync: The saved state is behind, starting from the rows');
-        await readRows();
-        const base = withoutArchive({ ...liveStateOf(this._root()), ...saved?.state });
-        state = project(this._store.rows, base, todayOf(this._root()));
-        this._rowsReady = Promise.resolve();
-      }
-      this._ngrx.dispatch(
-        loadAllData({
-          appDataComplete: withoutArchive(state!) as unknown as AppDataComplete,
-        }),
-      );
+    this._saved = undefined;
+    this._rows.isLiveSession = (id) => {
+      const [type, ctx, day] = id.split(':');
+      if (day >= todayOf(this._root())[0]) return true;
+      const sessions = this._known?.timeTracking as Record<string, TTMap> | undefined;
+      return !!sessions?.[type]?.[ctx]?.[day];
+    };
+    const { isNew, saved } = await this._rows.open(() => Date.now() + this._clockError);
+    if (isNew) {
       this._known = liveStateOf(this._root());
-      if (saved?.version !== meta.version) {
-        this._becomeReady();
-        this._saveStateSoon();
+      const { store } = this._rows;
+      for (const [id, row] of defaultRows({ ...this._known, ...NO_ARCHIVES })) {
+        store.rows.set(id, row);
+        store.unsaved.add(id);
+        store.dirty.add(id);
       }
+      this._rowsReady = this._rows.write(this._known, true);
+      this._isReady = true;
+      await this._rowsReady;
+      return;
     }
-  }
-
-  private _remember(id: string, { row, base, dirty }: StoredRow): void {
-    this._store.rows.set(id, JSON.parse(row) as Row);
-    if (base) this._store.base.set(id, base);
-    if (dirty) this._store.dirty.add(id);
-  }
-
-  private _becomeReady(): void {
-    this._isReady = true;
-    this._noteChanges();
+    let state = saved;
+    if (state) this._rowsReady = this._rows.readLive();
+    else {
+      OpLog.normal('FieldSync: The saved state is behind, starting from the rows');
+      await (this._rowsReady = this._rows.readLive());
+      const root = this._root();
+      const old = { ...liveStateOf(root), ...(await this._rows.oldState()) };
+      state = this._project({ ...old, ...NO_ARCHIVES }, root);
+    }
+    this._ngrx.dispatch(
+      loadAllData({
+        appDataComplete: { ...state, ...NO_ARCHIVES } as unknown as AppDataComplete,
+      }),
+    );
+    this._known = liveStateOf(this._root());
+    if (saved) this._saved = { version: this._rows.version, state: this._known };
+    this._rowsReady = this._rowsReady.then(async () => {
+      this._isReady = true;
+      this._noteChanges();
+      if (!saved) this._saveStateSoon();
+      // The app was closed between "it is here" and "it is in the archive".
+      if (this._rows.toArchive.size) await this._show();
+    });
+    this._rowsReady.catch((e) => OpLog.err('FieldSync: Could not read the rows', e));
   }
 
   private _root(): StoreState {
@@ -158,49 +195,156 @@ export class FieldSyncEngineService implements Observer {
     return root;
   }
 
+  private _project(base: AppStateSnapshot, root: StoreState): AppStateSnapshot {
+    return project(this._rows.store.rows, base, ...todayOf(root));
+  }
+
   // ----------------------------------------------------------------- noting changes
 
   changed(action: Action, before: StoreState, after: StoreState): void {
     if (!this._known) return;
-    this._changes.push({
-      before: liveStateOf(before),
+    this._keepInDiary(action, after);
+    const was = liveStateOf(before);
+    this._add({
+      before: was,
       after: liveStateOf(after),
       meaning: meaningOf(action),
+      archive: archivePartOf(action, was),
     });
+  }
+
+  replaced(action: Action, after: StoreState): void {
+    if (!this._known) return;
+    this._keepInDiary(action, after);
+    const state = liveStateOf(after);
+    this._add({
+      before: state,
+      after: state,
+      meaning: { isReplacement: true },
+      archive: archivePartOf(action, state),
+    });
+  }
+
+  private _keepInDiary(action: Action, root: StoreState): void {
+    if (localStorage.getItem('FIELD_SYNC_DIARY') !== 'on') return;
+    this._rows.diary.push({
+      at: Date.now() + this._clockError,
+      day: todayOf(root)[0],
+      action,
+    });
+  }
+  /** Everything that was done here since `localStorage.FIELD_SYNC_DIARY = 'on'`. */
+  async readDiary(): Promise<DiaryEntry[]> {
+    await this.flush();
+    return this._rows.readDiary();
+  }
+
+  private _add(change: Change): void {
+    this._changes.push(change);
     // After the reducers, but before anything else can happen.
     if (this._changes.length === 1) queueMicrotask(() => this._noteChanges());
   }
 
-  replaced(_action: Action, after: StoreState): void {
-    if (!this._known) return;
-    const state = liveStateOf(after);
-    this._changes.push({
-      before: state,
-      after: state,
-      meaning: { isReplacement: true },
-    });
-    queueMicrotask(() => this._noteChanges());
-  }
-
-  private _noteChanges(): void {
-    if (!this._isReady || !this._known || !this._changes.length) return;
+  /** Puts into the rows what was done. False if some of them have to be read first. */
+  private _noteChanges(): boolean {
+    if (!this._isReady || !this._known) return !this._changes.length;
     const was = this._known;
-    for (const { before, after, meaning } of this._changes.splice(0)) {
-      // What changed without a command, such as the seconds that are being tracked.
-      if (!meaning.isReplacement) this._note(before, { isAutomatic: true });
-      this._note(after, meaning);
+    while (this._changes.length && !this._loading) {
+      if (this._note(this._changes[0])) this._changes.shift();
     }
-    if (this._store.unsaved.size) this._writeSoon();
+    if (this._rows.store.unsaved.size) this._writeSoon();
     // Such as which server to use: that stays on the device and is in no row.
-    else if (this._known !== was) this._saveStateNow();
+    else if (this._known !== was) this._saveState();
+    return !this._changes.length;
   }
 
-  private _note(state: LiveState, meaning: Meaning): void {
-    const [was, now] = [withoutArchive(this._known!), withoutArchive(state)];
-    if (meaning.isReplacement) capture(this._store, flatten(was), flatten(now), meaning);
-    else if (state !== this._known)
-      capture(this._store, flatten(was, now), flatten(now, was), meaning);
-    this._known = state;
+  private _note(change: Change): boolean {
+    const { store } = this._rows;
+    const { archive, meaning } = change;
+    const known = this._known!;
+    // What changed without a command, such as the seconds that are being tracked.
+    if (!meaning.isReplacement && change.before !== known) {
+      const [was, now] = [known, change.before].map((s) => ({ ...s, ...NO_ARCHIVES }));
+      const flats = [flatten(was, now), flatten(now, was)] as const;
+      if (this._isLoading([...flats[1].cells.keys()])) return false;
+      capture(store, ...flats, { isAutomatic: true });
+      this._known = change.before;
+    }
+    if (archive && this._isLoading(archive.needs)) return false;
+    if (archive?.whole === 'on disk' && !change.onDisk) {
+      this._loadFor(async () => {
+        // The app is still writing it.
+        await new Promise((resolve) => setTimeout(resolve));
+        await this._injector.get(ArchiveOperationHandler).whenLocalOperationsSettled();
+        change.onDisk = await this._readArchives();
+      });
+      return false;
+    }
+    let [was, now] = [this._known!, change.after].map(
+      (s): AppStateSnapshot => ({ ...s, ...NO_ARCHIVES }),
+    );
+    if (archive) {
+      const after =
+        archive.whole === 'on disk' ? change.onDisk! : (archive.whole ?? undefined);
+      const fromRows = archive.needs.length ? this._project(was, this._root()) : was;
+      if (after) {
+        was = { ...was, archiveYoung: fromRows.archiveYoung };
+        now = {
+          ...now,
+          archiveYoung: after.archiveYoung ?? NO_ARCHIVE,
+          archiveOld: after.archiveOld ?? NO_ARCHIVE,
+        };
+      } else {
+        const { entities } = fromRows.archiveYoung.task as unknown as Adapter;
+        const ids = (archive.needs as string[]).filter((id) => entities[id]);
+        const before = {
+          ids,
+          entities: Object.fromEntries(ids.map((id) => [id, entities[id]])),
+        };
+        was = { ...was, ...archiveWith(before) };
+        now = { ...now, ...archiveWith(archive.after(before)) };
+      }
+    }
+    if (meaning.isReplacement) {
+      capture(store, flatten(was), flatten(now), meaning);
+      store.write(REPLACEMENT_ROW, { at: store.clock.device });
+    } else if (archive || change.after !== this._known) {
+      const flats = [flatten(was, now), flatten(now, was)] as const;
+      if (this._isLoading([...flats[1].cells.keys()])) return false;
+      capture(store, ...flats, meaning);
+    }
+    this._known = change.after;
+    return true;
+  }
+
+  /** Whether some of these are only on disk. Then they are fetched, and noting goes on. */
+  private _isLoading(ids: readonly string[] | 'all'): boolean {
+    const isMissing =
+      ids === 'all'
+        ? !this._isAllLoaded
+        : ids.some((id) => this._rows.isOnDisk(id.includes(':') ? id : `task:${id}`));
+    if (isMissing)
+      this._loadFor(async () => {
+        await this._rows.load(
+          ids === 'all' ? ids : ids.map((id) => (id.includes(':') ? id : `task:${id}`)),
+        );
+        this._isAllLoaded ||= ids === 'all';
+      });
+    return isMissing;
+  }
+  private _isAllLoaded = false;
+
+  private _loadFor(load: () => Promise<void>): void {
+    this._loading = load()
+      .catch((e) => OpLog.err('FieldSync: Could not read archived rows', e))
+      .then(() => {
+        this._loading = undefined;
+        this._noteChanges();
+      });
+  }
+
+  private async _whenNoted(): Promise<void> {
+    while (!this._noteChanges()) await (this._loading ?? this._rowsReady);
   }
 
   // ----------------------------------------------------------------------- the disk
@@ -210,94 +354,64 @@ export class FieldSyncEngineService implements Observer {
     this._isWriteQueued = true;
     queueMicrotask(() => {
       this._isWriteQueued = false;
-      void this._write().catch(() => undefined);
+      if (this._rows.store.unsaved.size)
+        void this._rows.write().then(
+          () => this._rest(),
+          () => undefined,
+        );
+      this._saveStateSoon();
     });
   }
 
-  /** Everything that is not on disk yet, in one transaction. */
-  private _write(isFirst = false, isWithState = isFirst): Promise<void> {
-    const { rows, base, dirty, unsaved, clock, life, cursor } = this._store;
-    if (unsaved.size) this._version++;
-    const writes = [...unsaved].map(
-      (id): FieldWrite => ({
-        store: 'live',
-        id,
-        value: {
-          row: JSON.stringify(rows.get(id)),
-          ...(base.has(id) ? { base: base.get(id) } : {}),
-          ...(dirty.has(id) ? { dirty: 1 as const } : {}),
-        },
-      }),
-    );
-    const ids = [...unsaved];
-    unsaved.clear();
-    const version = this._version;
-    const meta = {
-      version,
-      device: clock.device,
-      clock: clock.position,
-      life,
-      cursor,
-    };
-    const saved: SavedState | undefined = isWithState
-      ? { version, state: this._known! }
-      : undefined;
-    // The browser copies the values when the transaction starts, and they start in order.
-    const write = this._db.write(writes, meta, saved, isFirst).then(
-      () => {
-        if (!saved) return;
-        this._savedVersion = version;
-        this._savedState = saved.state;
-      },
-      (error) => {
-        // Nothing is lost while the app is open: the next write takes these rows along.
-        for (const id of ids) unsaved.add(id);
-        OpLog.err('FieldSync: Could not write to the disk', {
-          name: (error as Error)?.name,
-        });
-        throw error;
-      },
-    );
-    this._writing = Promise.all([this._writing.catch(() => undefined), write]).then(
-      () => undefined,
-    );
-    this._writing.catch(() => undefined);
-    if (!isWithState) this._saveStateSoon();
-    return this._writing;
+  private _rest(): void {
+    if (this._isSyncing || this._loading || this._changes.length) return;
+    this._isAllLoaded = false;
+    this._rows.rest();
   }
 
   private _saveStateSoon(): void {
     clearTimeout(this._saveStateTimer);
-    this._saveStateTimer = setTimeout(this._saveStateNow, SAVE_STATE_AFTER_MS);
+    this._saveStateTimer = setTimeout(this._saveState, SAVE_STATE_AFTER_MS);
   }
 
-  private readonly _saveStateNow = (event?: Event): void => {
+  private readonly _saveState = (event?: Event): void => {
     if (event?.type === 'visibilitychange' && !document.hidden) return;
     if (!this._isReady || !this._known) return;
-    this._noteChanges();
-    if (!this._isShown) return this._saveStateSoon();
-    const isSaved =
-      this._savedVersion === this._version && this._savedState === this._known;
-    if (isSaved && !this._store.unsaved.size) return;
+    if (!this._noteChanges() || !this._isShown) return this._saveStateSoon();
+    const { store, version } = this._rows;
+    const isSaved = this._saved?.version === version && this._saved.state === this._known;
+    if (isSaved && !store.unsaved.size) return;
     clearTimeout(this._saveStateTimer);
-    void this._write(false, true).catch(() => undefined);
+    const state = this._known;
+    const write = this._rows.write(state);
+    const saved = { version: this._rows.version, state };
+    void write.then(
+      () => {
+        this._saved = saved;
+        this._rest();
+      },
+      () => undefined,
+    );
   };
 
   /** Resolves when everything done so far is safely on disk. */
   async flush(): Promise<void> {
     await this._rowsReady;
-    this._noteChanges();
-    await (this._store.unsaved.size ? this._write() : this._writing);
+    await this._whenNoted();
+    await this._rows.written();
   }
 
   // -------------------------------------------------------------------------- sync
 
   get hasUnsent(): boolean {
-    return this._changes.length > 0 || this._store.dirty.size > 0;
+    return this.unsentCount > 0;
+  }
+  get unsentCount(): number {
+    return this._changes.length + (this._rows.store?.dirty.size ?? 0);
   }
   /** Whether this device has met an account. */
   get hasSynced(): boolean {
-    return this._store?.life !== undefined;
+    return this._rows.store?.life !== undefined;
   }
 
   /**
@@ -306,62 +420,264 @@ export class FieldSyncEngineService implements Observer {
    */
   async sync(
     ask: (question: Question) => Promise<Answer>,
-    options: SyncOptions = {},
-  ): Promise<{ sent: number; received: number }> {
+    options: EngineSyncOptions = {},
+  ): Promise<SyncResult> {
     await this.flush();
-    if (options.isReplacing) this._store.join('');
-    const steps = syncSteps(this._store, options);
+    const { store, toArchive } = this._rows;
+    this._isSyncing = true;
     let sent = 0;
     let isNews = false;
-    let step = steps.next();
+    let isReplaced = false;
+    const isFirstTime = store.life === undefined;
+    let isMeeting = isFirstTime || !!options.isOtherAccount;
+    const lost: LostText[] = [];
     try {
+      if (options.isReplacing) {
+        await this._rows.load('all');
+        store.join('');
+      }
+      const steps = syncSteps(store, options);
+      let step = steps.next();
       while (!step.done) {
         const answer = await ask(step.value);
         if (answer.versions) sent += answer.versions.length;
+        const ids = answer.page.map(({ id }) => id);
+        const isStale = step.value.rows.length > 0 && !answer.versions;
+        // Everything is compared: the archive too.
+        const isAll =
+          answer.isFromStart || answer.life !== store.life || (isStale && !ids.length);
+        await this._rows.load(isAll ? 'all' : ids);
         // A change made while the question was on its way belongs before the answer.
-        this._noteChanges();
-        const before = new Map(
-          answer.page.map(({ id }) => [id, this._store.rows.get(id)]),
+        await this._whenNoted();
+        if (isMeeting && answer.page.some(({ id, row }) => isInUse(id, row))) {
+          isMeeting = false;
+          const examples = this._untouchedExamples();
+          await options.onMeeting?.(new Set(examples.map((id) => id.slice(5))));
+          // A new install starts with a few of them. Nobody wants them in a used account.
+          if (examples.length) await this._rows.forget(examples);
+        }
+        const before = new Map(ids.map((id) => [id, store.rows.get(id)]));
+        for (const { id, row } of answer.page)
+          lost.push(...this._lostTexts(id, before.get(id), row));
+        isReplaced ||= answer.page.some(
+          ({ id, row }) =>
+            id === REPLACEMENT_ROW &&
+            row['at'][0] > (before.get(id)?.['at']?.[0] ?? '') &&
+            !isFirstTime,
         );
         step = steps.next(answer);
-        isNews ||= [...before].some(([id, row]) => this._store.rows.get(id) !== row);
+        const isGone = (id: string): boolean => {
+          const [a, b] = [before.get(id), store.rows.get(id)];
+          return !!a !== !!b || (!!a && !!b && isDeleted(a) !== isDeleted(b));
+        };
+        const changed = ids.filter((id) => store.rows.get(id) !== before.get(id));
+        if (changed.some((id) => isWide(id) && before.get(id) && isGone(id))) {
+          await this._rows.load('all');
+          for (const id of store.rows.keys())
+            if (this._rows.isArchivedTask(id)) toArchive.add(id);
+        }
+        const today = todayOf(this._root())[0];
+        for (const id of changed) {
+          const isOld = id.startsWith('tt:') && id.slice(id.lastIndexOf(':') + 1) < today;
+          if (id.startsWith('task:') || isOld) toArchive.add(id);
+        }
+        isNews ||= changed.length > 0;
         this._isShown = !isNews;
-        await this._write();
-        this._noteChanges();
+        await this._rows.write();
       }
+      if (!store.dirty.size) this._rows.sentUpTo = store.clock.next();
+      return { sent, received: step.value.size, lost };
     } finally {
       // Also after a broken connection: what has arrived is there to be seen.
-      if (isNews) this._show();
+      if (isReplaced) await options.beforeReplacement?.();
+      if (isNews) await this._show();
+      this._isSyncing = false;
+      this._rest();
     }
-    return { sent, received: step.done ? step.value.size : 0 };
   }
 
-  /** Puts what the rows say on the screen. */
-  private _show(): void {
-    // Nothing else can run in here, so no change can fall in between.
-    this._noteChanges();
-    const root = this._root();
-    this._isShown = true;
-    const now = liveStateOf(root);
-    const next = reuse(
-      now,
-      project(this._store.rows, withoutArchive(now), todayOf(root)) as LiveState,
-    );
-    if (next === now) return;
-    this._hydrationState.startApplyingRemoteOps();
-    try {
-      this._ngrx.dispatch(showNews({ state: next }));
-    } finally {
-      this._hydrationState.endApplyingRemoteOps();
+  /**
+   * What a newer title or note of another device hid of what this one wrote and nobody has
+   * seen, or the other way round. Fields add up by themselves; two texts cannot.
+   */
+  private _lostTexts(id: string, mine: Row | undefined, theirs: Row): LostText[] {
+    if (!mine || !id.startsWith('task:') || !this._rows.store.dirty.has(id)) return [];
+    const isUnseen = (stamp?: Stamp): boolean =>
+      !!stamp && !stamp.includes('!') && stamp > this._rows.sentUpTo;
+    for (const field of ['title', 'notes']) {
+      const [a, b] = [mine[field], theirs[field]];
+      if (!isUnseen(a?.[0]) || !isUnseen(b?.[0]) || (a[1] ?? '') === (b[1] ?? ''))
+        continue;
+      const isMineGone = b[0] > a[0];
+      const newestTitle = [mine['title'], theirs['title']]
+        .filter(Boolean)
+        .sort((x, y) => (x[0] < y[0] ? 1 : -1))[0]?.[1];
+      return [
+        {
+          taskId: id.slice(5),
+          title: String(newestTitle ?? ''),
+          ...(field === 'title'
+            ? { discardedTitle: String((isMineGone ? a : b)[1] ?? '') }
+            : {}),
+        },
+      ];
     }
-    this._known = next;
-    this._saveStateSoon();
+    return [];
+  }
+
+  private _untouchedExamples(): string[] {
+    return [...this._rows.store.rows].flatMap(([id, row]) => {
+      const at = row['example']?.[0];
+      return at && Object.values(row).every(([stamp]) => stamp <= at) ? [id] : [];
+    });
+  }
+
+  /** Forgets what is here and takes what the server has, as if this device were new. */
+  async takeRemote(ask: (question: Question) => Promise<Answer>): Promise<void> {
+    await this.flush();
+    const { clock } = this._rows.store;
+    const fresh = new LocalStore(
+      new Clock(clock.device, () => Date.now() + this._clockError),
+    );
+    fresh.clock.position = clock.position;
+    const steps = syncSteps(fresh, { isPullOnly: true });
+    for (let step = steps.next(); !step.done; ) step = steps.next(await ask(step.value));
+    if (!fresh.rows.has(`project:${INBOX}`))
+      throw new Error('There is nothing on the server that could replace this data');
+    await this._whenNoted();
+    this._isSyncing = true;
+    try {
+      // The archive is filled again from the rows, so it is emptied first.
+      const { archiveYoung, archiveOld } = await this._readArchives();
+      const today = todayOf(this._root())[0];
+      this._isShown = false;
+      await this._rows.replaceBy(fresh);
+      for (const id of fresh.rows.keys())
+        if (id.startsWith('task:') || (id.startsWith('tt:') && !id.endsWith(today)))
+          this._rows.toArchive.add(id);
+      await this._archiveDb.saveArchivesAtomic(
+        {
+          ...archiveYoung,
+          ...{ task: NO_ARCHIVE.task, timeTracking: NO_ARCHIVE.timeTracking },
+        },
+        {
+          ...archiveOld,
+          ...{ task: NO_ARCHIVE.task, timeTracking: NO_ARCHIVE.timeTracking },
+        },
+      );
+      await this._show();
+    } finally {
+      this._isSyncing = false;
+      this._rest();
+    }
+  }
+
+  /** This device's data is written again as a whole, and wins over everything older. */
+  async claimAll(): Promise<void> {
+    if (!this._known) return;
+    this._add({
+      before: this._known,
+      after: this._known,
+      meaning: { isReplacement: true },
+      archive: { needs: 'all', after: (all) => all, whole: 'on disk' },
+    });
+    await this.flush();
+  }
+
+  private async _readArchives(): Promise<Archives> {
+    const [young, old] = await Promise.all([
+      this._archiveDb.loadArchiveYoung(),
+      this._archiveDb.loadArchiveOld(),
+    ]);
+    return { archiveYoung: young ?? NO_ARCHIVE, archiveOld: old ?? NO_ARCHIVE };
+  }
+
+  /** Puts what the rows say on the screen, and into the archive if that is concerned. */
+  private async _show(): Promise<void> {
+    const { toArchive } = this._rows;
+    await this._rows.load(toArchive);
+    const show = async (): Promise<boolean> => {
+      const archives = toArchive.size ? await this._readArchives() : NO_ARCHIVES;
+      // To wait in here could be for somebody who waits for the archive.
+      if (!this._noteChanges()) return false;
+      // Nothing else can run from here on, so no change can fall in between.
+      const root = this._root();
+      const now = liveStateOf(root);
+      const all = this._project({ ...now, ...archives }, root);
+      const next = reuse(now, all);
+      this._isShown = true;
+      if (next !== now) {
+        this._hydrationState.startApplyingRemoteOps();
+        try {
+          this._ngrx.dispatch(showNews({ state: next }));
+        } finally {
+          this._hydrationState.endApplyingRemoteOps();
+        }
+        this._known = next;
+        this._saveStateSoon();
+      }
+      if (!toArchive.size) return true;
+      const ids = [...toArchive];
+      if (await this._writeArchives(archives, all, ids))
+        this._ngrx.dispatch(remoteArchiveDataApplied());
+      for (const id of ids) toArchive.delete(id);
+      await this._rows.write();
+      return true;
+    };
+    for (let isDone = false; !isDone; ) {
+      await this._whenNoted();
+      isDone = await (toArchive.size
+        ? this._locks.request(LOCK_NAMES.TASK_ARCHIVE, show)
+        : show());
+    }
+  }
+
+  /** Only these entries: everything else in the archive stays as the app wrote it. */
+  private async _writeArchives(
+    was: Archives,
+    all: Archives,
+    ids: string[],
+  ): Promise<boolean> {
+    let isChanged = false;
+    const next = (['archiveYoung', 'archiveOld'] as const).map((part) => {
+      const old = was[part].task as unknown as Adapter;
+      const from = all[part].task as unknown as Adapter;
+      const entities = { ...old.entities };
+      const sessions = structuredClone(was[part].timeTracking) as unknown as Record<
+        string,
+        TTMap
+      >;
+      const news = all[part].timeTracking as unknown as Record<string, TTMap>;
+      for (const id of ids) {
+        const [type, ...rest] = id.split(':');
+        if (type === 'task') {
+          const taskId = rest.join(':');
+          const entity = from.entities[taskId];
+          if (!entity && !entities[taskId]) continue;
+          isChanged = true;
+          if (entity) entities[taskId] = entity;
+          else delete entities[taskId];
+        } else {
+          const [kind, ctx, day] = rest;
+          const data = news[kind]?.[ctx]?.[day];
+          if (!data) continue;
+          isChanged = true;
+          ((sessions[kind] ??= {})[ctx] ??= {})[day] = data;
+        }
+      }
+      return {
+        ...was[part],
+        task: { ...was[part].task, ids: Object.keys(entities).sort(), entities },
+        timeTracking: sessions,
+      } as unknown as typeof NO_ARCHIVE;
+    });
+    if (isChanged) await this._archiveDb.saveArchivesAtomic(next[0], next[1]);
+    return isChanged;
   }
 
   /** Sets the clock by the server's, so that a wrong one does not win for days. */
   setServerTime(serverNow: number, askedAt: number, answeredAt: number): void {
-    const roundTrip = answeredAt - askedAt;
-    const half = roundTrip / 2;
+    const half = (answeredAt - askedAt) / 2;
     const error = serverNow - (answeredAt - half);
     // A few seconds are the network's.
     this._clockError = Math.abs(error) > 5000 ? error : 0;
@@ -370,8 +686,16 @@ export class FieldSyncEngineService implements Observer {
   /** For tests and the console: what would look different if it were read from the rows. */
   async check(): Promise<string[]> {
     await this.flush();
-    const root = this._root();
-    const now = withoutArchive(liveStateOf(root));
-    return jumps(now, project(this._store.rows, now, todayOf(root)));
+    this._isSyncing = true;
+    try {
+      await this._rows.load('all');
+      const root = this._root();
+      const now = { ...liveStateOf(root), ...(await this._readArchives()) };
+      return jumps(now, this._project(now, root));
+    } finally {
+      this._isSyncing = false;
+      for (const id of this._rows.store.rows.keys()) this._rows.mayRest(id);
+      this._rest();
+    }
   }
 }

@@ -27,6 +27,8 @@ export const project = (
   rows: ReadonlyMap<string, Row>,
   base: AppStateSnapshot,
   todayStr: string,
+  /** How long after midnight this person's day starts. */
+  startOfNextDayDiffMs = 0,
 ): AppStateSnapshot => {
   const b = base as unknown as Record<string, Record<string, unknown>>;
   const live: Partial<Record<RowType, Map<string, Row>>> = {};
@@ -214,7 +216,7 @@ export const project = (
   });
   const isToday = (e: Entity): boolean =>
     e['dueWithTime']
-      ? dayOf(e['dueWithTime'] as number) === todayStr
+      ? dayOf((e['dueWithTime'] as number) - startOfNextDayDiffMs) === todayStr
       : e['dueDay'] === todayStr;
   const top = active.filter((id) => !entities.get(id)!['parentId']);
   const inTag = (tagId: string): string[] =>
@@ -398,13 +400,17 @@ export const project = (
       if (seen.length)
         (data as Cells)[edge] = edge === 's' ? Math.min(...seen) : Math.max(...seen);
     }
-    const isIn = (part: 'archiveOld' | 'archiveYoung'): boolean =>
-      !!(b[part]?.['timeTracking'] as Sessions | undefined)?.[type]?.[ctx]?.[day];
-    const part = isIn('archiveOld')
-      ? 'archiveOld'
-      : isIn('archiveYoung')
-        ? 'archiveYoung'
-        : 'timeTracking';
+    const isIn = (part: 'archiveOld' | 'archiveYoung' | 'timeTracking'): boolean => {
+      const slice = b[part] as Record<string, unknown> | undefined;
+      const sessions = (part === 'timeTracking' ? slice : slice?.['timeTracking']) as
+        | Sessions
+        | undefined;
+      return !!sessions?.[type]?.[ctx]?.[day];
+    };
+    // Where this device keeps it; what it never had goes where the app would move it.
+    const part =
+      (['archiveOld', 'archiveYoung', 'timeTracking'] as const).find(isIn) ??
+      (day < todayStr ? 'archiveYoung' : 'timeTracking');
     ((parts[part][type][ctx] ??= {})[day] as unknown) = data;
   }
 

@@ -6,7 +6,9 @@ import {
   type Request,
   type Route,
   expect,
+  test,
 } from '@playwright/test';
+import { appendFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
 import { SuperSyncPage, type SuperSyncConfig } from '../pages/supersync.page';
 import { WorkViewPage } from '../pages/work-view.page';
@@ -558,10 +560,35 @@ export const createSimulatedClient = async (
 };
 
 /**
+ * In the trial build every test ends with a second look: is the screen what the rows
+ * say? What differs goes into a file, because the test itself is about something else.
+ */
+const noteJumps = async (client: SimulatedE2EClient): Promise<void> => {
+  const file = process.env.FIELD_SYNC_JUMPS;
+  if (!IS_FIELD_SYNC_BUILD || !file || client.page.isClosed()) return;
+  const jumps = await Promise.race([
+    client.page
+      .evaluate(() =>
+        (
+          window as unknown as { fieldSync: { check(): Promise<string[]> } }
+        ).fieldSync.check(),
+      )
+      .catch((e) => [`no answer: ${String(e).slice(0, 200)}`]),
+    new Promise<string[]>((resolve) => setTimeout(() => resolve(['no answer']), 5000)),
+  ]);
+  if (jumps.length)
+    appendFileSync(
+      file,
+      `${JSON.stringify({ test: test.info().titlePath.slice(1).join(' › '), client: client.clientName, jumps })}\n`,
+    );
+};
+
+/**
  * Close a simulated client and clean up resources.
  * Safely handles already-closed contexts.
  */
 export const closeClient = async (client: SimulatedE2EClient): Promise<void> => {
+  await noteJumps(client);
   try {
     // Check if page is still open before trying to close context
     if (!client.page.isClosed()) {

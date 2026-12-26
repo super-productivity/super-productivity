@@ -57,8 +57,14 @@ export const NO_ARCHIVE = {
 export const liveStateOf = (root: StoreState): LiveState =>
   Object.fromEntries(KEYS.map((key) => [key, root[SLICES[key]]])) as unknown as LiveState;
 
-export const todayOf = (root: StoreState): string =>
-  (root[appStateFeature.name] as { todayStr: string }).todayStr;
+/** The logical day, and how long after midnight it starts. */
+export const todayOf = (root: StoreState): [todayStr: string, startsAfterMs: number] => {
+  const { todayStr, startOfNextDayDiffMs } = root[appStateFeature.name] as {
+    todayStr: string;
+    startOfNextDayDiffMs: number;
+  };
+  return [todayStr, startOfNextDayDiffMs];
+};
 
 // ----------------------------------------------------- showing what came from elsewhere
 

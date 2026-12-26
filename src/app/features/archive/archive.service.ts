@@ -30,7 +30,7 @@ import { LOCK_NAMES } from '../../op-log/core/operation-log.const';
  *   (undone subtasks keep no doneOn)
  * - Clearing reminder/scheduling fields
  */
-const mapTasksToArchiveFormat = (
+export const mapTasksToArchiveFormat = (
   flatTasks: Task[],
   now: number,
   logPrefix: string,

@@ -19,9 +19,21 @@ export interface FieldMeta {
   clock: [ms: number, count: number];
   life?: string;
   cursor?: unknown;
+  /** The clock when this device last had nothing left to send. */
+  sentUpTo?: string;
+  /** Rows that still have to be put into the app's own archive. */
+  toArchive?: string[];
 }
 
 export type LiveState = Omit<AppStateSnapshot, 'archiveYoung' | 'archiveOld'>;
+
+/** One thing that was done on this device, with everything needed to do it again. */
+export interface DiaryEntry {
+  /** When, by the server's clock. */
+  at: number;
+  day: string;
+  action: object;
+}
 
 export interface SavedState {
   version: number;
@@ -36,6 +48,8 @@ interface FieldDbSchema extends DBSchema {
   meta: { key: 'meta'; value: FieldMeta };
   /** What the rows mean, for a fast start. */
   state: { key: 'state'; value: SavedState };
+  /** Only filled when asked for: what should have come out, see `field-sync-diary.ts`. */
+  diary: { key: number; value: DiaryEntry };
 }
 
 export type FieldStore = 'live' | 'archive';
@@ -56,6 +70,7 @@ export class FieldDb {
       upgrade: (db) => {
         for (const name of ['live', 'archive', 'meta', 'state'] as const)
           db.createObjectStore(name);
+        db.createObjectStore('diary', { autoIncrement: true });
       },
       terminated: () => (this._db = undefined),
     }));
@@ -76,6 +91,14 @@ export class FieldDb {
     return keys.map((id, i) => [id, values[i]]);
   }
 
+  async diary(): Promise<DiaryEntry[]> {
+    return (await this._open()).getAll('diary');
+  }
+
+  async ids(store: FieldStore): Promise<string[]> {
+    return (await this._open()).getAllKeys(store);
+  }
+
   async get(store: FieldStore, ids: string[]): Promise<[string, StoredRow][]> {
     if (!ids.length) return [];
     const tx = (await this._open()).transaction(store);
@@ -89,9 +112,10 @@ export class FieldDb {
     meta: FieldMeta,
     saved?: SavedState,
     isFirst = false,
+    diary: readonly DiaryEntry[] = [],
   ): Promise<void> {
     const tx = (await this._open()).transaction(
-      ['live', 'archive', 'meta', 'state'],
+      ['live', 'archive', 'meta', 'state', 'diary'],
       'readwrite',
     );
     if (isFirst)
@@ -103,6 +127,7 @@ export class FieldDb {
         : tx.objectStore(store).delete(id));
     void tx.objectStore('meta').put(meta, 'meta');
     if (saved) void tx.objectStore('state').put(saved, 'state');
+    for (const entry of diary) void tx.objectStore('diary').add(entry);
     await tx.done;
   }
 }

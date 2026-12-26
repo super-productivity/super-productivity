@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import {
@@ -288,11 +289,13 @@ export class TaskDueEffects {
 
                   if (missingDeadlineTaskIds.length > 0) {
                     actions.push(
-                      TaskSharedActions.planDeadlineTasksForToday({
-                        taskIds: missingDeadlineTaskIds,
-                        today: todayStr,
-                        startOfNextDayDiffMs,
-                      }),
+                      markAutomatic(
+                        TaskSharedActions.planDeadlineTasksForToday({
+                          taskIds: missingDeadlineTaskIds,
+                          today: todayStr,
+                          startOfNextDayDiffMs,
+                        }),
+                      ),
                     );
                   }
 

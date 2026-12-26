@@ -16,6 +16,9 @@ import {
 import { cssSelectors } from '../constants/selectors';
 import { recordSyncAudit } from '../utils/sync-audit';
 
+/** The field sync trial keeps rows instead of an operation log. */
+const IS_FIELD_SYNC_BUILD = process.env.FIELD_SYNC_BUILD === 'true';
+
 export interface SuperSyncConfig {
   baseUrl: string;
   accessToken: string;
@@ -2264,14 +2267,25 @@ export class SuperSyncPage extends BasePage {
 
   private async _getUnsyncedOperationCount(): Promise<number | null> {
     return this.page
-      .evaluate(async () => {
+      .evaluate(async (isFieldSync) => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open('SUP_OPS');
+          const request = indexedDB.open(isFieldSync ? 'SUP_FIELD' : 'SUP_OPS');
           request.onsuccess = () => resolve(request.result);
           request.onerror = () => reject(request.error);
         });
 
         try {
+          if (isFieldSync) {
+            // No operation log there: a row says itself that it is still to be sent.
+            return await new Promise<number>((resolve, reject) => {
+              const request = db.transaction('live').objectStore('live').getAll();
+              request.onsuccess = () =>
+                resolve(
+                  (request.result as { dirty?: 1 }[]).filter((row) => row.dirty).length,
+                );
+              request.onerror = () => reject(request.error);
+            });
+          }
           if (!db.objectStoreNames.contains('ops')) {
             return null;
           }
@@ -2291,7 +2305,7 @@ export class SuperSyncPage extends BasePage {
         } finally {
           db.close();
         }
-      })
+      }, IS_FIELD_SYNC_BUILD)
       .catch((err) => {
         console.log(`[syncAndWait] Could not read SUP_OPS pending state: ${String(err)}`);
         return null;
@@ -2713,7 +2727,7 @@ export class SuperSyncPage extends BasePage {
     const snapshotUploadResponse = this.page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
-        response.url().includes('/api/sync/snapshot'),
+        /\/api\/(sync\/snapshot|field-sync)(\?|$)/.test(response.url()),
       { timeout: 60000 },
     );
     await confirmBtn.click();
