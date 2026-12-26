@@ -880,7 +880,8 @@
       },
       "S": {
         "NOTE_ADDED": "Note saved"
-      }
+      },
+      "LINK_HINT": "{{mod}}+click to open link"
     },
     "PLANNER": {
       "D": {

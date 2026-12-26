@@ -893,6 +893,7 @@ const T = {
       S: {
         NOTE_ADDED: 'F.NOTE.S.NOTE_ADDED',
       },
+      LINK_HINT: 'F.NOTE.LINK_HINT',
     },
     PLANNER: {
       D: {

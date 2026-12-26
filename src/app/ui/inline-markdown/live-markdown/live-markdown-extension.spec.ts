@@ -1,6 +1,7 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { liveMarkdown } from './live-markdown-extension';
+import { IS_MAC } from '../../../util/is-mac';
 
 describe('liveMarkdown interactions', () => {
   let host: HTMLElement;
@@ -87,4 +88,32 @@ describe('liveMarkdown interactions', () => {
       expect(open).not.toHaveBeenCalled();
     });
   }
+
+  //test for tooltip on links while focused
+  it('shows a platform-specific tooltip on links while focused', () => {
+    const linkHint = `${IS_MAC ? 'Cmd' : 'Ctrl'}+click to open link`;
+
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    view = new EditorView({
+      parent: host,
+      state: EditorState.create({
+        doc: '[docs](https://example.com)',
+        extensions: [liveMarkdown({ linkHint })],
+      }),
+    });
+
+    const initialLink = view.contentDOM.querySelector('.cm-md-link');
+    expect(initialLink?.getAttribute('title')).toBeNull();
+
+    view.focus();
+    view.dispatch({
+      selection: { anchor: 1 },
+    });
+
+    expect(view.hasFocus).toBeTrue();
+
+    const focusedLink = view.contentDOM.querySelector('.cm-md-link');
+    expect(focusedLink?.getAttribute('title')).toBe(linkHint);
+  });
 });
