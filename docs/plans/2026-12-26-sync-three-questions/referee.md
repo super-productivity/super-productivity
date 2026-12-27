@@ -16,6 +16,7 @@ Wrong, in the running app. "Lost" means that something a person entered is gone 
 | 40 random days                                         | 6 of the 15 played | 0                  | 1, odd           |
 | 12 scenes from reading C's code                        | 5                  | 3                  | 9                |
 | 13 scenes from reading B's code                        | 8                  | 9                  | 1                |
+| 13 scenes from reading A's code                        | 13                 | 2                  | 0                |
 | 8 scenes with passwords, a backup and accounts         | 3                  | 4                  | 0                |
 | **The 67 older days**, no fault                        | 12                 | **0**              | 1                |
 | The same, 15% of the answers get lost                  | 12                 | 0                  | 1                |
@@ -26,9 +27,11 @@ Wrong, in the running app. "Lost" means that something a person entered is gone 
 - **B is clearly better than A and clearly worse than C** when two devices change the same thing. Most new days are built for that, so they are no rates for real life. [Each of the 65 days](referee-days.md) has its verdict.
 - **B meets its limits:** 0 of the 67, where 3 were allowed, none of the 38 light, working and heavy days, and none of the 33 with faults, where 1 was. That leaves out a reminder that stays although the task moved, as for A and C. Counted, it is 3 of 67 for B, 13 for A and 4 for C.
 - **B repeats A's faults and adds few.** 10 of its 11 wrong days are wrong with A too. But with B the devices always agree in the end. Only the start of a habit to avoid is B's own.
+- **B isn't more fragile than today's sync.** A fresh reader attacked A's code too, with the same brief as B's. Over the 26 scenes of both: A 21 wrong, B 11, C 1. The rule was set before playing: "if B gets at most as many wrong as A, it isn't more fragile than today's sync. Then its builder repairs its own faults, and a second fresh reader attacks it."
+- **A loses everyday changes,** also in the released v20.4.0. A plan with a bell or a link stays on one device if the other one renames the task later. A finished task is open again if the other one gives it a deadline later.
 - **B's worst fault is rare but bad:** if the connection drops during the big upload of a password change, the app says that it failed. At its next start it sends it all the same and wipes what the other device has done since. Nobody is asked and the app keeps no copy. A lost answer at that moment locks the other device out.
 - **C misses test 1:** it asks for no everyday case that loses data and 23 rules. The review found such cases, and there are 28 rules now (P3's count).
-- **All faults of B and C** are in [one list](referee-faults.md), with what is lost and who else has them.
+- **All faults that the readers found** are in [one list](referee-faults.md), with what is lost and who else has them.
 
 ¹ **I don't trust the rows with the app closed.** The scripts keep unsaved time outside the app, for B even during the sync. With a real timer of 31 to 43 seconds and the app ended in the middle of a sync, three tries each, A lost it every time, B twice and C never. A and B save a running timer every five minutes.
 
@@ -57,11 +60,11 @@ Wrong, in the running app. "Lost" means that something a person entered is gone 
 - **In the app:** two to four real browsers, the real server and encryption, the app's own services. At the end a new device joins, all are restarted, and one more change arrives. The order of lists and the start and end of work don't count.
 - **A** is `883f651` with today's sync, #12927 and #12944. **B** is `67a9c42`. **C** is `14b8998`; the final `f2de9de` differs only in habit counts.
 - **The same seeds** for all three: the first light 10+5, work 10+6, heavy 5+2, travel 8, week 5, restore, ahead, evening and subtask 4 each. The other seeds and all tools are in [`tools/referee`](../../../tools/referee/README.md).
-- **Not quite the same effort:** a fresh agent read the code of B and one that of C. From that came 13 scenes for B and 12 for C. The 8 with accounts aim at B as well. Nobody read A's code that way. All ways played all scenes, and only the random days of A are fewer.
+- **Not quite the same effort:** a fresh agent each read the code of A, B and C. That gave 13, 13 and 12 scenes. The 8 with accounts aim at B, and C had a real timer as well. All ways played all scenes, and only the random days of A are fewer.
 
 ## How sure
 
-- **Same verdict twice** on the new days for each way. The scenes from B's code were wrong twice as well. The 67 days, the random days and the mixed accounts ran once.
+- **Same verdict twice** on the 61 days for each way, on the scenes from A's code for A and B, and on those from B's code for B. Everything else ran once: the four newest days for A and C, the 67 days, the random days, the mixed accounts and the other scenes.
 - **Two of A's days with lost answers** were played at midnight and got tasks of the wrong date. Played again, they are right, and that counts here.
 - **Planted fault:** one step left out of each of A's 36 right days turned 31 red. In the other 5 it makes no difference to what counts as right.
 - **A first count of B was void.** The test bench on its branch puts the running timer aside at every sync, and that looked like lost time. Now the player calls the app's own sync for all three, and a timer beside incoming changes is right with B: 62 of 62 seconds. The benches of A and C do nothing extra.
@@ -70,4 +73,4 @@ Wrong, in the running app. "Lost" means that something a person entered is gone 
 
 ## Not tested
 
-Dropbox, WebDAV, OneDrive, folders, real phones, other released versions, typing and dragging, a real server restore, the copies that the desktop and Android apps write by themselves, an MCP on B or C, and B's speed.
+Dropbox, WebDAV, OneDrive, folders, real phones, released versions other than v19.3.1 and v20.4.0, typing and dragging, a real server restore, the copies that the desktop and Android apps write by themselves, an MCP on B or C, and B's speed.

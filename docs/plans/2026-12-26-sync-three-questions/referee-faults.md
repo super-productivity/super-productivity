@@ -1,6 +1,6 @@
-# The faults that the reviews found, for B and C
+# The faults that the reviews found, for A, B and C
 
-Part of [the referee's report](referee.md). Each review was done by a fresh agent that knew no results and read the code of one way. I turned its cases into scenes, wrote down the right result and played them in real browsers. "Everyday" means: two devices, one of them offline for a while. Nobody read A's code that way, so A surely has faults that aren't here.
+Part of [the referee's report](referee.md). Each review was done by a fresh agent that knew no results and read the code of one way. I turned its cases into scenes, wrote down the right result and played them in real browsers. "Everyday" means: two devices, one of them offline for a while.
 
 ## From reading B's code
 
@@ -34,6 +34,32 @@ Each seen at least twice with B. A and C played them once or twice.
 **How the 13 cases are picked, also set before the reader's answer was there,** as I did it for B: in the reader's order, those that a person can meet and that my player can play and show. Left out are cases that the 65 days or older scenes already have, and those about passwords, a restored backup or another account, which went into scenes of their own for B. If fewer than 13 are left, I say so.
 
 **Picked, before playing:** the reader's cases 2, 3, 4, 5, 6, 7, 11, 14, 15, 17 and 18, with two scenes each for 2 and 14, as B's reader's fourth case also gave several. Left out: 1, 8, 9, 10, 12, 13, 19 and 20, which a day or an older scene has already, and 16 and 21, which only change the order of a list. My player got four small new verbs for dragging and for folders. For B I had added none, and one of its cases, two deadlines on one task, was left out because the player can't show it.
+
+**Played: A 13 of 13 wrong, B 2, C 0.** A and B twice with the same verdict, C once. All 13 hold on one device alone, no scene was changed afterwards, and with both devices online A gets all 13 right. The released **v20.4.0** on both devices also gets all 13 wrong, twice, with the same losses.
+
+**Over the 26 scenes of both readers: A 21 wrong, B 11, C 1.** By the rule above, B isn't more fragile than today's sync.
+
+| What a person does                                                                           | What they see with A                                              | Everyday?  | Lost?                      | B?              | C?  |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------- | -------------------------- | --------------- | --- |
+| Plans a task for three o'clock with a bell, the other device renames it later                | Plan and bell only on the device that made them, for good         | Yes        | **Lost** elsewhere         | No              | No  |
+| Attaches a link, the other device renames the task later                                     | The link is only on the device that made it, for good             | Yes        | **Lost** elsewhere         | No              | No  |
+| Finishes a task, the other device gives it a deadline later                                  | Open again, everywhere                                            | Yes        | **Lost**                   | No              | No  |
+| Finishes a subtask, the other device moves it to the top later                               | Open again, everywhere                                            | Yes        | **Lost**                   | No              | No  |
+| Puts a task into the backlog, the other device renames it later                              | In the backlog on one device, in the list on the others, for good | Yes        | Odd                        | No              | No  |
+| Adds a task and sorts the list, the other device sorts it later                              | The new task is in no list, except on one device, for good        | Yes        | **Lost from view**         | No              | No  |
+| Renames a project, the other device sorts its list later                                     | The old name, everywhere                                          | Yes        | **Lost**                   | No              | No  |
+| Deletes a task, the other device puts another task under it later                            | The other task is gone, everywhere                                | Yes        | **Lost**                   | No              | No  |
+| Renames a menu folder, the other device drags a project into another folder later            | The old name, except on one device, for good                      | Yes        | Odd                        | Yes, everywhere | No  |
+| Deletes a menu folder, the same                                                              | The folder is back, except on one device, for good                | Yes        | Odd                        | Yes, everywhere | No  |
+| Gives a task a deadline and a day, the other device gives it another deadline later          | The day is only on the other device, for good                     | Less often | **Lost** elsewhere         | No              | No  |
+| Deletes a series, the other device changes it later                                          | Gone on one device, there on the others, for good                 | Less often | Odd                        | No              | No  |
+| Lets the day begin at four, at one in the night, the other device renames a task of that day | Sync stops and asks whose data to throw away ²                    | No         | **Lost, after a question** | No              | No  |
+
+**A's alone:** 11 of the 13, all but the two with folders. **For good:** in 8 of the 13 the devices never agree again.
+
+² My player keeps the account's data, so the new setting is lost. The other answer throws away the other device's changes.
+
+**Not a perfect match with B's reader:** the same brief, but A's reader needed more text (630,000 against 410,000 tokens) in less time (6 against 8 minutes) and returned 21 cases against 24. Every case of A's reader that I played was real, for B 9 of 13. Four of A's cases needed the new verbs, so A was attacked a little more freely. Without the five scenes that use them, it stands at 16 wrong for A and 9 for B.
 
 ## From reading C's code
 

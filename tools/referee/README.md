@@ -25,7 +25,7 @@ node tools/referee/report.mjs out.jsonl
   `claude/field-sync-trial`). It adds the missing `--fault=closed`, counts how often a fault
   hits, counts habits the way the app does since #12927 (leave that part out for a way
   without it), and answers the browser's "are you sure?", which it had always refused.
-- `attacks-b.mjs`: scenes from reading way B's code. `account.mjs <app>`: passwords, a backup,
+- `attacks-a.mjs` and `attacks-b.mjs`: scenes from reading the code of way A and way B. `account.mjs <app>`: passwords, a backup,
   another account, an app closed while it catches up. `live-timer.mjs <app> 60 6`: a timer in
   real time beside changes that come in. `closed-timer.mjs`: the app ended during a sync.
 - `--mixed=B:<folder>`: device B has another version of the app in the same account.
