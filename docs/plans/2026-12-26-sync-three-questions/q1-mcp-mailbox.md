@@ -12,16 +12,16 @@
 
 ## Three ways
 
-|                    | **The assistant's own program**                                                              | Our server opens the copy                    | The desktop app's own MCP                         |
-| ------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------- |
-| We can read        | Nothing. Only when, how often and how much                                                   | During a call. A changed server: always      | Nothing                                           |
-| The AI company     | What it asks for. On web and phone also the key to the copy                                  | What it asks for                             | What it asks for                                  |
-| Works in           | Claude web and phone (paid), ChatGPT Work, desktop programs. The web was not tried           | Every assistant that takes a connector       | Only on that computer, while the app runs         |
-| All devices off    | Reading works, changes wait                                                                  | The same                                     | Nothing works                                     |
-| Steps (counted)    | Claude web and phone 6, Claude Desktop 4, Claude Code or Codex 3                             | 6, as today's connector                      | 4 to 5, exists                                    |
-| Read 1,000 / find in archive | 0.09 / 0.14 s, large account 0.15 / 0.28 s                                         | 0.01 / 0.03 s, large 0.04 / 0.11 s           | not measured                                      |
-| Finished product   | 6,200 to 8,000 lines                                                                         | 5,500 to 7,500                               | about 800 to 1,500 more for the missing tools     |
-| Our server, 50 people | 0.01 cores, 98 MB                                                                         | 0.06 cores, 169 MB                           | nothing                                           |
+|                              | **The assistant's own program**                                                    | Our server opens the copy               | The desktop app's own MCP                     |
+| ---------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------- |
+| We can read                  | Nothing. Only when, how often and how much                                         | During a call. A changed server: always | Nothing                                       |
+| The AI company               | What it asks for. On web and phone also the key to the copy                        | What it asks for                        | What it asks for                              |
+| Works in                     | Claude web and phone (paid), ChatGPT Work, desktop programs. The web was not tried | Every assistant that takes a connector  | Only on that computer, while the app runs     |
+| All devices off              | Reading works, changes wait                                                        | The same                                | Nothing works                                 |
+| Steps (counted)              | Claude web and phone 6, Claude Desktop 4, Claude Code or Codex 3                   | 6, as today's connector                 | 4 to 5, exists                                |
+| Read 1,000 / find in archive | 0.09 / 0.14 s, large account 0.15 / 0.28 s                                         | 0.01 / 0.03 s, large 0.04 / 0.11 s      | not measured                                  |
+| Finished product             | 6,200 to 8,000 lines                                                               | 5,500 to 7,500                          | about 800 to 1,500 more for the missing tools |
+| Our server, 50 people        | 0.01 cores, 98 MB                                                                  | 0.06 cores, 169 MB                      | nothing                                       |
 
 Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise 1,000 and 5,000.
 
@@ -38,16 +38,16 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 
 ## The limits
 
-| Limit         | Result                                                                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full access   | **Partly.** 14 tools as before, but changes need an app. Missing: order of lists, moving a subtask, more of a project than its title, reminders, attachments, boards |
-| Fast          | **Nearly.** 95% within 0.6 s, large account 1.6 s, app open. Only 100 tasks at once take 1.1 s (slowest 2.1), large 3.1 s (5.3)                                       |
-| Small         | **Yes.** See above. Sync was not measurably slower                                                                                                                  |
-| Right         | **Yes,** see below                                                                                                                                                  |
-| Simple        | **No,** if 5,000 lines cover the whole product. The trial has 2,900 without tests. An app release forces no server release                                           |
-| Private       | **Yes,** and more than asked: not even the tasks                                                                                                                    |
+| Limit       | Result                                                                                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full access | **Partly.** 14 tools as before, but changes need an app. Missing: order of lists, moving a subtask, more of a project than its title, reminders, attachments, boards |
+| Fast        | **Nearly.** 95% within 0.6 s, large account 1.6 s, app open. Only 100 tasks at once take 1.1 s (slowest 2.1), large 3.1 s (5.3)                                      |
+| Small       | **Yes.** See above. Sync was not measurably slower                                                                                                                   |
+| Right       | **Yes,** see below                                                                                                                                                   |
+| Simple      | **No,** if 5,000 lines cover the whole product. The trial has 2,900 without tests. An app release forces no server release                                           |
+| Private     | **Yes,** and more than asked: not even the tasks                                                                                                                     |
 
-**The 24 scenarios,** each command in a new process: no clash that an ordinary second device doesn't have. With only the phone, whose requests waited, the devices agreed in everything except when a task was done. With an ordinary device in the assistant's place, 7 of 24 also differed in the order of lists or in the planner. What the assistant saw was right in all 48 plays.
+**The 24 scenarios,** each command in a new process: no clash that an ordinary second device doesn't have. With only the phone, whose requests waited, the devices agreed in everything except when a task was done. With an ordinary device in the assistant's place, 7 of 24 also differed in the order of lists or in the planner. What the assistant saw was right in all 48 plays. I ran all of it again over the finished code, with the same result. The tests count every difference, so they are red for these known ones, too.
 
 **Also right:** all devices off for a day and then two at once; requests that build on each other; 100 at once; the app closed at three moments of the work; a killed program and the same call again. **Beside v20.4.0 alone,** requests wait, and the assistant hears that older versions don't carry them out and that something newer exists.
 
@@ -55,11 +55,11 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 
 ## What we, or a changed server, could do
 
-|                     | Stored                    | During a call | With changed code                                                                       |
-| ------------------- | ------------------------- | ------------- | --------------------------------------------------------------------------------------- |
-| Password, account   | No                        | No            | No ¹                                                                                    |
-| The copy, a request | Locked                    | Locked        | Locked. It sees times, sizes and how many                                               |
-| Change something    | –                         | –             | It can't invent a request. It can hold things back, or show an old copy with its true date |
+|                     | Stored | During a call | With changed code                                                                          |
+| ------------------- | ------ | ------------- | ------------------------------------------------------------------------------------------ |
+| Password, account   | No     | No            | No ¹                                                                                       |
+| The copy, a request | Locked | Locked        | Locked. It sees times, sizes and how many                                                  |
+| Change something    | –      | –             | It can't invent a request. It can hold things back, or show an old copy with its true date |
 
 ¹ Except by changing the app that we deliver, above all the web version. That is so today, too.
 
@@ -87,12 +87,12 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 
 ## Lines for a product (estimate, with tests)
 
-| Part                                         | Lines          | There already                         |
-| -------------------------------------------- | -------------- | ------------------------------------- |
-| Program and skill                            | 2,300 to 2,700 | trial 1,270                           |
-| App: copy, carrying out, settings, the files | 2,700 to 3,500 | trial 1,180, local API                |
-| Server: storage, limits, cleaning up         | 950 to 1,400   | trial 470, tokens of today's mailbox  |
-| Wiki, privacy text                           | 250 to 400     |                                       |
+| Part                                         | Lines          | There already                        |
+| -------------------------------------------- | -------------- | ------------------------------------ |
+| Program and skill                            | 2,300 to 2,700 | trial 1,270                          |
+| App: copy, carrying out, settings, the files | 2,700 to 3,500 | trial 1,180, local API               |
+| Server: storage, limits, cleaning up         | 950 to 1,400   | trial 470, tokens of today's mailbox |
+| Wiki, privacy text                           | 250 to 400     |                                      |
 
 **Which sync is chosen hardly matters.** About 60 of 2,900 lines touch it: sync now, is all sent, the place in the log, one synced entry.
 
@@ -100,6 +100,6 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 
 Real browsers, the real desktop app, sync server and Postgres on one machine with 4 cores. Without the internet's delay: each command is one request or three. A planted fault (the app forgets what was done) turned the check red: one hour became three. Two attacks by agents that only had the code found 22 faults. The fixes were played again with the attackers' own scripts; what is open is listed above.
 
-**Not tested:** Claude or ChatGPT on the web, real phones, a month of use, accounts with several people's assistants at once, an update of the app while the file stays old.
+**Not tested:** the desktop app with the large account (signing in took longer than my test allows), Claude or ChatGPT on the web, real phones, a month of use, accounts with several people's assistants at once, an update of the app while the file stays old.
 
 **What would change the answer:** if Claude's web workspace can't reach our address or drops the file. That is the first thing to try, by hand, in ten minutes. And if a connector is a must for ordinary people: then only the weaker middle column is left.
