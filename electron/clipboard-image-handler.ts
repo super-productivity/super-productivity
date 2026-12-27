@@ -281,7 +281,11 @@ export const initClipboardImageHandlers = (): void => {
               if (process.platform === 'win32' && filePath.startsWith('/')) {
                 filePath = filePath.substring(1);
               }
-              filePath = decodeURIComponent(filePath);
+              try {
+                filePath = decodeURIComponent(filePath);
+              } catch {
+                // Keep raw path when URI percent-encoding is malformed (e.g. literal '%')
+              }
               if (process.platform === 'win32') {
                 filePath = filePath.replace(/\//g, '\\');
               }
