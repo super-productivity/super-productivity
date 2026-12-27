@@ -143,6 +143,7 @@ export interface SimpleHost {
    */
   sending(ops: Operation[], importId?: string): Promise<void>;
   sentAs(op: Operation): VectorClock;
+  failed(replacement: Operation): Promise<void>;
   /** The last import that this device sent itself. */
   readonly sentImport?: string;
   /** The server will never take these. */
@@ -782,8 +783,12 @@ export class SimpleLog {
       await this._host.sending(queue, op.id);
       await this._save(device.name, { ...saved, queue }, 'queue');
     });
-    if ((await this._sendImport(device.client, op, ifSeq)) === undefined)
-      throw new SomethingNewError('Something new has arrived');
+    const sending = this._sendImport(device.client, op, ifSeq);
+    const at = await sending.catch(async (e: unknown) => {
+      await this._host.failed(op);
+      throw e;
+    });
+    if (at === undefined) throw new SomethingNewError('Something new has arrived');
   }
 
   /** Where it is in the log now, or nothing if another device was faster. */

@@ -1,5 +1,8 @@
 import { Injector } from '@angular/core';
-import { DecryptNoPasswordError } from '../op-log/core/errors/sync-errors';
+import {
+  DecryptNoPasswordError,
+  EncryptNoPasswordError,
+} from '../op-log/core/errors/sync-errors';
 import { ActionType, Operation, OperationLogEntry } from '../op-log/core/operation.types';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -64,6 +67,11 @@ export const simpleTransport = (
     if (!key) throw new DecryptNoPasswordError('This account is encrypted');
     return encryption.decryptOperations(ops, key);
   };
+  /** Without a password nothing leaves this device, whoever asks for it. */
+  const secret = (): string => {
+    if (!key) throw new EncryptNoPasswordError('Nothing is sent without encryption');
+    return key;
+  };
   const inThisVersion = (op: SyncOperation): SyncOperation[] =>
     [migration.migrateOperation(syncOpToOperation(op)) ?? []].flat();
 
@@ -102,7 +110,7 @@ export const simpleTransport = (
         .map((op) => uploads['_entryToSyncOp']({ op } as OperationLogEntry))
         .filter((op): op is SyncOperation => !!op);
       if (!toSend.length) return { results: [], latestSeq: since ?? 0 };
-      const sent = key ? await encryption.encryptOperations(toSend, key) : toSend;
+      const sent = await encryption.encryptOperations(toSend, secret());
       const answer = await noticed(upload(sent, clientId, since));
       const isFull = answer.results.some((r) => r.errorCode === QUOTA);
       if (isFull) await noticed(Promise.reject(new Error(QUOTA)));
@@ -131,12 +139,12 @@ export const simpleTransport = (
       const [, opType, why, base, ifSeq] = more;
       const send = provider.uploadSnapshot.bind(provider) as SendSnapshot;
       const upAll = send(
-        key ? await encryption.encryptPayload(state, key) : state,
+        await encryption.encryptPayload(state, secret()),
         clientId,
         isReplacing(why) || opType !== 'SYNC_IMPORT' ? reason : 'initial',
         clock,
         version,
-        !!key,
+        true,
         opId,
         // An import takes the place of everything that was there.
         opType === 'BACKUP_IMPORT' || isReplacing(why),

@@ -410,7 +410,7 @@ const CHECKS = {
    */
   async replaced(say) {
     const big = (req) => req.url.startsWith('/api/sync/snapshot');
-    for (const how of ['force', 'backup', 'moving', 'password'])
+    for (const how of ['force', 'backup', 'moving', 'password', 'emptied'])
       for (const fault of ['fails', 'lost']) {
         const isNew = how === 'moving';
         const { account, a, b } = await pair(['A', 'B'], { isConnected: !isNew });
@@ -425,6 +425,10 @@ const CHECKS = {
         else await set(a, 't2', { title: 'mine, not sent' });
         const right = how === 'backup' || isNew ? 't1' : 'mine';
         if (isNew) await a.connect(account);
+        if (how === 'emptied')
+          sql(
+            `begin; delete from operations where user_id=${account.userId}; update user_sync_state set snapshot_data=null, last_snapshot_seq=null, latest_full_state_seq=null, latest_state_replacement_seq=null where user_id=${account.userId}; commit`,
+          );
         if (fault === 'lost') a.proxy.loseAnswer = big;
         else
           a.proxy.answer = async (req) => {
@@ -445,6 +449,20 @@ const CHECKS = {
         a.events.length = 0;
         // The app is closed and opened again, as it would be the next day.
         await a.restart();
+        if (how === 'emptied') {
+          // What was there before has to go along with it.
+          await set(a, 't3', { title: 'after it failed' });
+          await a.sync();
+          const c = await Device.open(browser, 'C', { app: app.url });
+          await c.connect(account);
+          await c.sync();
+          for (const [id, title] of [
+            ['t1', 'mine'],
+            ['t2', 'mine, not sent'],
+            ['t3', 'after it failed'],
+          ])
+            if ((await task(c, id))?.title !== title) no(`a new device misses ${title}`);
+        }
         const isOther = how === 'password' && fault === 'lost';
         if (isNew || isOther)
           await b.connect(account, isOther ? 'another one' : undefined);

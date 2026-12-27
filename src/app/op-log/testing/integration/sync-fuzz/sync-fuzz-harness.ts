@@ -664,6 +664,7 @@ export class SyncFuzzHarness {
         allowsNews: async () => undefined,
         sending: async () => undefined,
         sentAs: () => ({}),
+        failed: async () => undefined,
         exclusive: (_isNews, fn) => fn(),
         save: async () => undefined,
         // Shown at the end of the sync: the store is where the log works.

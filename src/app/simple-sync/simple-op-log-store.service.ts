@@ -36,6 +36,8 @@ interface Sending {
   id: typeof SENDING_KEY;
   numbers: Record<string, number>;
   importId?: string;
+  /** It came from another account, or from an emptied one: not all it has is in the queue. */
+  hasLeft?: boolean;
 }
 
 /** What is on the screen, to start from. */
@@ -91,6 +93,9 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
     return { ...base, archives: archives.archives, queue };
   }
 
+  get hasLeft(): boolean {
+    return !!this._sending?.hasLeft;
+  }
   get sentImport(): string | undefined {
     return this._sending?.importId;
   }
@@ -103,19 +108,21 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
     const numbers = Object.fromEntries(
       ops.map((op) => [op.id, op.vectorClock[op.clientId]]),
     );
-    this._sending = { id: SENDING_KEY, numbers, importId };
+    const { hasLeft } = this;
+    this._sending = { id: SENDING_KEY, numbers, importId, hasLeft };
     await this['_adapter'].put(STORE_NAMES.STATE_CACHE, this._sending);
   }
 
   /** Forgets the account. What is on the screen stays. */
   async clearBase(): Promise<void> {
+    const left: Sending = { id: SENDING_KEY, numbers: {}, hasLeft: true };
     await this['_adapter'].transaction([STORE_NAMES.STATE_CACHE], 'readwrite', (tx) =>
       tx
         .delete(STORE_NAMES.STATE_CACHE, BASE_KEY)
         .then(() => tx.delete(STORE_NAMES.STATE_CACHE, BASE_ARCHIVES_KEY))
-        .then(() => tx.delete(STORE_NAMES.STATE_CACHE, SENDING_KEY)),
+        .then(() => tx.put(STORE_NAMES.STATE_CACHE, left)),
     );
-    this._sending = undefined;
+    this._sending = left;
     this._baseArchives = undefined;
     this.hasSynced = false;
   }

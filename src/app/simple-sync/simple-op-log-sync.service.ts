@@ -379,7 +379,8 @@ export class SimpleOpLogSyncService
     await this._flush.flushPendingWrites();
     const rows = await this._rows.getUnsynced();
     log.forget(ME);
-    const ownImport = rows.find((e) => isFullStateOpType(e.op.opType))?.op;
+    const ownImport = rows.find((e) => e.op.opType === OpType.BackupImport)?.op;
+    wasElsewhere ||= this._rows.hasLeft;
     const { latestSeq, ops, hasMore } = await device.client.downloadOps(0);
     const examples = this._examples(rows);
     const isInUse = await this._localState.hasMeaningfulStoreData(examples);
@@ -548,7 +549,12 @@ export class SimpleOpLogSyncService
     const snapshot = (): Promise<object> =>
       this._snapshot.getStateSnapshotForOperationLogAsync();
     const { seq } = log.saved(ME);
-    return log.replaceAll(device, reason, snapshot, isIfNothingNew ? seq : undefined);
+    const ifSeq = isIfNothingNew ? seq : undefined;
+    return log.replaceAll(device, reason, snapshot, ifSeq).catch((e: unknown) => {
+      // Before the account has a password: the app asks for one if something is waiting.
+      const isEarly = e instanceof EncryptNoPasswordError;
+      if (!isEarly || reason !== 'SERVER_MIGRATION') throw e;
+    });
   }
 
   // ----------------------------------------------------- where the log works
@@ -586,6 +592,10 @@ export class SimpleOpLogSyncService
   sentAs(op: Operation): VectorClock {
     return this._rows.sentAs(op);
   }
+  /** Only shows that there is still something to send, see `captured`. */
+  async failed(op: Operation): Promise<void> {
+    if (op.syncImportReason === 'SERVER_MIGRATION') await this._rows.append(op, 'local');
+  }
   get sentImport(): string | undefined {
     return this._rows.sentImport;
   }
@@ -595,9 +605,11 @@ export class SimpleOpLogSyncService
 
   async captured(): Promise<Operation[]> {
     const ops = (await this._rows.getUnsynced()).map((e) => e.op);
-    // A repair is about what this device shows, and some settings are its own.
+    // A repair is about what this device shows, and some settings are its own. What failed
+    // to fill an empty account is made anew.
     const isOwn = (op: Operation): boolean =>
       op.opType === OpType.Repair ||
+      op.opType === OpType.SyncImport ||
       isGenesisEntityType(op.entityType) ||
       isLocalSetting(op, this._env);
     await this._rows.forget(ops.filter(isOwn));
