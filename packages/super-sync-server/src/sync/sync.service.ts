@@ -285,7 +285,18 @@ export class SyncService {
               results.push(...createStateReplacementRequiredResults(ops));
               return;
             }
-            if (isOnlyIfNothingNew && lastKnownServerSeq !== currentServerSeq) {
+            // An account that was emptied keeps its counter, and says 0 all the same.
+            const isStillEmpty = async (): Promise<boolean> =>
+              lastKnownServerSeq === 0 &&
+              !(await tx.operation.findFirst({
+                where: { userId },
+                select: { id: true },
+              }));
+            if (
+              isOnlyIfNothingNew &&
+              lastKnownServerSeq !== currentServerSeq &&
+              !(await isStillEmpty())
+            ) {
               results.push(...createSomethingNewResults(ops));
               return;
             }

@@ -1205,7 +1205,8 @@ export class SimpleLog {
         const sum = { ...t };
         for (const day of new Set([...Object.keys(b), ...Object.keys(a)])) {
           const more = (a[day] ?? 0) - (b[day] ?? 0);
-          const typedAt = day === typed && changedAt.get(`${key}.on.${day}`);
+          const isTyped = day === typed && !isTwice;
+          const typedAt = isTyped && changedAt.get(`${key}.on.${day}`);
           // Both typed a number: the newer one. A zero can be where a habit starts.
           if (typedAt) sum[day] = typedAt > at ? (t[day] ?? 0) : (a[day] ?? 0);
           else if (more || (day in a && !(day in b)))

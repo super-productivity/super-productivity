@@ -500,6 +500,12 @@ vi.mock('../src/db', async () => {
       }),
       operation: {
         findFirst: vi.fn().mockImplementation(async (args: any) => {
+          if (Object.keys(args.where ?? {}).join() === 'userId')
+            return (
+              Array.from(state.operations.values()).find(
+                (op: any) => op.userId === args.where.userId,
+              ) ?? null
+            );
           const freshBelowBoundary = mockOperationFindFirstFreshBelowBoundary(
             state.operations,
             args,
@@ -1087,6 +1093,10 @@ describe('SyncService', () => {
         expect.objectContaining({ accepted: true }),
       ]);
       expect(testState.operations.has(theirs.id)).toBe(false);
+      // Nothing is new since 0 in an account that was emptied and kept its counter.
+      expect(await replace(0)).toEqual([expect.objectContaining({ accepted: false })]);
+      await service.deleteAllUserData(userId);
+      expect(await replace(0)).toEqual([expect.objectContaining({ accepted: true })]);
     });
 
     it('resolves the latest state replacement for cached upload checks', async () => {
