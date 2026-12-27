@@ -58,6 +58,7 @@ import {
   UploadOutcome,
 } from '../op-log/core/types/sync-results.types';
 import type { ImportBackupMeta } from '../op-log/persistence/import-backup-ring.util';
+import { RecentlyDeletedService } from '../features/tasks/recently-deleted/recently-deleted.service';
 import { CURRENT_SCHEMA_VERSION } from '../op-log/persistence/schema-migration.service';
 import { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
 import { LockService } from '../op-log/sync/lock.service';
@@ -141,6 +142,7 @@ export class SimpleOpLogSyncService
   private readonly _locks = inject(LockService);
   private readonly _time = inject(TaskTimeSyncService);
   private readonly _snacks = inject(SnackService);
+  private readonly _deleted = inject(RecentlyDeletedService);
   private readonly _recovery = inject(RecoveryPointBannerService);
   private readonly _dialogs = inject(SyncImportConflictDialogService);
   private readonly _gate = inject(SyncImportConflictGateService);
@@ -153,6 +155,8 @@ export class SimpleOpLogSyncService
   private _toShow?: Shown;
   private _refused: RejectedOpInfo[] = [];
   private _sentBefore = 0;
+  /** What was here before others replaced it. */
+  private _copy: ImportBackupMeta | null = null;
   /** One after the other, whoever asks. */
   private _queue: Promise<unknown> = Promise.resolve();
 
@@ -273,7 +277,7 @@ export class SimpleOpLogSyncService
       this.serverTime(time),
     );
     const device = { name: ME, clientId: this._clientId, client };
-    let copy: ImportBackupMeta | null = null;
+    this._copy = null;
     // The server's position is kept per account: with none, this is another one.
     // Unless a backup was just restored, which puts it back as well.
     const isNew =
@@ -284,8 +288,7 @@ export class SimpleOpLogSyncService
     if (wasElsewhere) await this._forget(log);
     if (replaceFor) await this._startWithAll(log, replaceFor);
     else if (isTaking) await this._startWithNothing(log);
-    else if (!this._rows.hasSynced)
-      copy = await this._meet(log, client, !!wasElsewhere, isNew);
+    else if (!this._rows.hasSynced) await this._meet(log, client, !!wasElsewhere, isNew);
     try {
       const result = await log.sync(device, !!key).catch(async (e: unknown) => {
         if (e instanceof DecidedError) {
@@ -295,13 +298,14 @@ export class SimpleOpLogSyncService
         if (!(e instanceof LogWentBackError)) throw e;
         // The account is another one now. What is here goes there, if nobody else did it.
         await this._forget(log);
-        copy = await this._meet(log, client, true);
+        await this._meet(log, client, true);
         return log.sync(device, !!key);
       });
       this._download.clearUndecryptableRemoteOps();
+      const copy = this._copy as ImportBackupMeta | null;
       if (copy)
         this._recovery.showIfShrunk(
-          (copy as ImportBackupMeta).taskCount,
+          copy.taskCount,
           countAllTasks(await this._snapshot.getStateSnapshotAsync()),
         );
       this._sentBefore += result.sent;
@@ -363,11 +367,11 @@ export class SimpleOpLogSyncService
     client: OperationSyncCapable,
     wasElsewhere: boolean,
     isMoving = false,
-  ): Promise<ImportBackupMeta | null> {
+  ): Promise<void> {
     await this._flush.flushPendingWrites();
     const rows = await this._rows.getUnsynced();
     // It has begun already, and was not sent yet.
-    if (log.saved(ME).queue.length) return null;
+    if (log.saved(ME).queue.length) return;
     const ownImport = rows.find((e) => isFullStateOpType(e.op.opType))?.op;
     const { latestSeq, ops, hasMore } = await client.downloadOps(0);
     const examples = this._examples(rows);
@@ -379,7 +383,7 @@ export class SimpleOpLogSyncService
     if (!latestSeq) {
       if (isInUse && !isAllInRows && !ownImport)
         await this._startWithAll(log, 'SERVER_MIGRATION');
-      return null;
+      return;
     }
     // Everything here is in the account that this device comes from.
     const isSafeElsewhere = isMoving && rows.every((e) => isAboutSync(e.op));
@@ -395,18 +399,22 @@ export class SimpleOpLogSyncService
           log,
           await this._isKeepingOwn(either as Operation, rows, true),
         );
-        return null;
+        return;
       }
       if (!isAllInRows)
         throw new LocalDataConflictError(rows.length, null, undefined, null);
       const isExample = (e: OperationLogEntry): boolean =>
         examples.has(e.op.entityId ?? '');
       await this._rows.forget(rows.filter(isExample).map((e) => e.op));
-      return null;
+      return;
     }
-    const copy = await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
+    await this._keepCopy();
     await this._startWithNothing(log);
-    return copy;
+  }
+
+  private async _keepCopy(): Promise<void> {
+    const backups = this._backup();
+    this._copy = await backups.captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
   }
 
   /** Before somebody is asked: the rest of the log, as far as it can be read. */
@@ -479,7 +487,7 @@ export class SimpleOpLogSyncService
       !(payload as { actionPayload?: { isAutomatic?: boolean } })?.actionPayload
         ?.isAutomatic;
     const work = own ? rows : rows.filter((e) => isWork(e.op));
-    if (!work.length) return;
+    if (!work.length) return theirs && this._keepCopy();
     const isKept = await this._isKeepingOwn(
       theirs ?? own!.op,
       work,
@@ -487,6 +495,7 @@ export class SimpleOpLogSyncService
       theirs ? 0 : news.length,
     );
     if (isKept || own) throw new DecidedError(isKept);
+    await this._keepCopy();
   }
 
   /** A new install starts with a few tasks. If nobody touched them, they don't count. */
@@ -704,7 +713,10 @@ export class SimpleOpLogSyncService
         tasks: { ...(state['tasks'] as object), currentTaskId: heir },
       });
     const news = followTasks(live, reuse(live, liveStateOf(this._scratch.state)));
+    // It looks the deleted tasks up while they are still there.
+    const noteDeleted = this._deleted.beforeRemoteApply(operations);
     if (news !== live) this._ngrx.dispatch(showNews(live, news, operations));
+    noteDeleted(operations);
     this._toShow = undefined;
   }
 

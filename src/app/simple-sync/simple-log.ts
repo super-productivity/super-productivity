@@ -16,6 +16,7 @@ import {
   Operation,
   OpType,
 } from '../op-log/core/operation.types';
+import { OperationIntegrityError } from '../op-log/core/errors/sync-errors';
 import { CURRENT_SCHEMA_VERSION } from '../op-log/persistence/schema-migration.service';
 import {
   OperationSyncCapable,
@@ -473,7 +474,9 @@ export class SimpleLog {
       return { news, landed: new Set(), clock: {}, seq: saved.seq, skew: 0 };
     for (let seq = saved.seq; ; ) {
       const page = await client.downloadOps(seq).catch((failure: unknown) => {
-        if (!news.length) throw failure;
+        // Somebody put something in there: nothing of it is trusted.
+        const isTampered = failure instanceof OperationIntegrityError;
+        if (!news.length || isTampered) throw failure;
         return { failure };
       });
       if ('failure' in page)
@@ -828,6 +831,8 @@ export class SimpleLog {
     tasksBefore: Entities,
   ): Promise<Operation[]> {
     const done: Operation[] = [];
+    /** Counters that a plugin created here and elsewhere: each has all counts of its device. */
+    const twice = new Set<string>();
     const run = async (op: Operation): Promise<void> => {
       await this._apply([op]);
       done.push(op);
@@ -846,6 +851,13 @@ export class SimpleLog {
       ))
         await run(back);
       const now = await this._host.state();
+      for (const c of did[i] ?? [])
+        if (
+          c.type === 'SIMPLE_COUNTER' &&
+          !c.before &&
+          entitiesOf(now, 'simpleCounter')[c.id]
+        )
+          twice.add(c.id);
       const again = await this._again(device, op, did[i] ?? [], now, theirs);
       if (!again) continue;
       if (Array.isArray(again) || again.actionType !== op.actionType) {
@@ -870,7 +882,8 @@ export class SimpleLog {
         .map((c) => ({ ...c, after: c.after && c.before }));
       for (const { type, id, before: old, after } of [...own, ...others]) {
         if (type === 'GLOBAL_CONFIG') continue;
-        const before = old ?? (after && isUpsert(op) ? withoutValues(after) : undefined);
+        const isWhole = isUpsert(op) || twice.has(id);
+        const before = old ?? (after && isWhole ? withoutValues(after) : undefined);
         const was = entitiesOf(now, FEATURE[type]!)[id];
         const is = entitiesOf(result, FEATURE[type]!)[id];
         if (!before || !after || !was || !is) continue;
@@ -882,6 +895,7 @@ export class SimpleLog {
           was,
           is,
           theirs.changedAt,
+          twice.has(id),
         );
         // One patch per time: a field sent at another field's time could beat a newer one.
         for (const [time, fields] of fixes)
@@ -967,6 +981,8 @@ export class SimpleLog {
     return did.flatMap(({ type, id, before, after }) => {
       if (!before || !after || !isGone(type, id) || gone.get(`${type}:${id}`)! >= at)
         return [];
+      // Without its tasks a project would be an empty shell (#9009).
+      if (type === 'PROJECT') return [];
       // Tracked time counts as well (#10380), a new place in a list does not.
       if (!changedFields(before, after).length && !isTimeAdded(op)) return [];
       if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
@@ -994,6 +1010,7 @@ export class SimpleLog {
     // Every change to the menu sends the whole tree.
     if (op.entityType === 'MENU_TREE')
       return (changedAt.get(`MENU_TREE:${op.entityId}`) ?? 0) > at;
+    if (op.opType === OpType.Delete && op.entityType === 'PROJECT') return false;
     if (op.opType === OpType.Delete && op.entityId) {
       const key = `${op.entityType}:${op.entityId}.`;
       return [...changedAt].some(([field, time]) => time > at && field.startsWith(key));
@@ -1019,6 +1036,7 @@ export class SimpleLog {
     theirs: Entity,
     result: Entity,
     changedAt: Map<string, number>,
+    isTwice: boolean,
   ): Map<number, Entity> {
     const patches = new Map<number, Entity>();
     const set = (time: number, field: string, value: unknown): void => {
@@ -1032,7 +1050,10 @@ export class SimpleLog {
         const sum = { ...t };
         for (const day of new Set([...Object.keys(b), ...Object.keys(a)])) {
           const more = (a[day] ?? 0) - (b[day] ?? 0);
-          if (more) sum[day] = Math.max(0, (t[day] ?? 0) + more);
+          if (more)
+            sum[day] = isTwice
+              ? Math.max(t[day] ?? 0, a[day] ?? 0)
+              : Math.max(0, (t[day] ?? 0) + more);
         }
         if (!same(sum, result[field])) set(at, field, sum);
         continue;
@@ -1106,8 +1127,9 @@ export class SimpleLog {
       const feature = FEATURE[op.entityType];
       const id = op.entityId;
       if (feature && id) {
-        if (entitiesOf(now, feature)[id] || gone.has(`${op.entityType}:${id}`))
-          return undefined;
+        const isThere =
+          entitiesOf(now, feature)[id] && op.entityType !== 'SIMPLE_COUNTER';
+        if (isThere || gone.has(`${op.entityType}:${id}`)) return undefined;
         if (op.entityType === 'TASK' && archived(id)) return undefined;
       }
     }

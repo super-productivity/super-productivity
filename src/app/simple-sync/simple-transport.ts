@@ -13,12 +13,15 @@ import { assertOpsEncryptedWhenExpected } from '../op-log/sync/assert-ops-encryp
 import { OperationEncryptionService } from '../op-log/sync/operation-encryption.service';
 import { OperationLogUploadService } from '../op-log/sync/operation-log-upload.service';
 import { getRemoteOpBlockReason } from '../op-log/sync/remote-op-block.util';
+import { StorageQuotaNoticeService } from '../op-log/sync/storage-quota-notice.service';
 import { syncOpToOperation } from '../op-log/sync/operation-sync.util';
 
 import { isReplacing } from './simple-log';
 
 /** The most the server hands out at once. */
 const PAGE = 500;
+
+const QUOTA = 'STORAGE_QUOTA_EXCEEDED';
 
 /** The log holds something that this version of the app does not know. */
 export class NewerVersionError extends Error {}
@@ -43,6 +46,13 @@ export const simpleTransport = (
   const migration = injector.get(SchemaMigrationService);
   const uploads = injector.get(OperationLogUploadService);
   const upload = (provider.uploadOpsIfNothingNew ?? provider.uploadOps).bind(provider);
+
+  /** A full account is no reason to give a change up. A person has to make space. */
+  const noticed = <R>(request: Promise<R>): Promise<R> =>
+    request.catch((e: unknown) => {
+      injector.get(StorageQuotaNoticeService).handle(e);
+      throw e;
+    });
 
   const read = async (ops: SyncOperation[]): Promise<SyncOperation[]> => {
     // Something readable in an encrypted account does not come from the person's devices.
@@ -93,7 +103,9 @@ export const simpleTransport = (
         .filter((op): op is SyncOperation => !!op);
       if (!toSend.length) return { results: [], latestSeq: since ?? 0 };
       const sent = key ? await encryption.encryptOperations(toSend, key) : toSend;
-      const answer = await upload(sent, clientId, since);
+      const answer = await noticed(upload(sent, clientId, since));
+      const isFull = answer.results.some((r) => r.errorCode === QUOTA);
+      if (isFull) await noticed(Promise.reject(new Error(QUOTA)));
       return {
         ...answer,
         results: answer.results.map((r) =>
@@ -115,7 +127,7 @@ export const simpleTransport = (
       ...more
     ) => {
       const [, opType, why, base] = more;
-      return provider.uploadSnapshot(
+      const upAll = provider.uploadSnapshot(
         key ? await encryption.encryptPayload(state, key) : state,
         clientId,
         isReplacing(why) || opType !== 'SYNC_IMPORT' ? reason : 'initial',
@@ -129,6 +141,7 @@ export const simpleTransport = (
         why,
         base,
       );
+      return noticed(upAll);
     },
   } as OperationSyncCapable;
 };

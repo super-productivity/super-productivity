@@ -54,12 +54,10 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
     return this.hasSynced;
   }
 
-  private _reading: Promise<unknown> = Promise.resolve();
-  /** One after the other: two at once put a new row in the cache twice, and it is sent twice. */
-  override getUnsynced(): Promise<OperationLogEntry[]> {
-    const rows = this._reading.then(() => super.getUnsynced());
-    this._reading = rows.catch(() => undefined);
-    return rows;
+  /** A row that is written while these are read gets into the cache twice. */
+  override async getUnsynced(): Promise<OperationLogEntry[]> {
+    const rows = await super.getUnsynced();
+    return [...new Map(rows.map((e) => [e.seq, e])).values()];
   }
 
   async loadBase(): Promise<Saved | undefined> {
