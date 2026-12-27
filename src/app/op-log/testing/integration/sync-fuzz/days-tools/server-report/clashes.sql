@@ -1,5 +1,6 @@
 -- What clashes on real devices, from data the server already has. Read-only, prints totals only.
--- clash-answer.mjs turns the output into an estimate, real-clashes.md explains it.
+-- The estimate built on it MISSED ITS TEST (see real-clashes.md). Don't run it for a decision
+-- unless the maintainer wants the counts of clashes themselves.
 --
 -- Two signs of a clash:
 --   missing: a device numbers its own changes. A missing number is a change that it gave up.

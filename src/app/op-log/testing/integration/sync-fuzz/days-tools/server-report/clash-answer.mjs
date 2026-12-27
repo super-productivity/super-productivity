@@ -1,10 +1,11 @@
 // Turns the output of clashes.sql into: how many of 1,000 shared days go wrong, for three versions?
-// usage: node clash-answer.mjs output.txt [clash-rates.json]
+// It MISSED ITS TEST (a third off allowed, half off measured), so it decides nothing. See real-clashes.md.
+// usage: node clash-answer.mjs output.txt rates.json
 import { readFileSync } from 'node:fs';
 import { chance, createRandom, middle, weightsOf } from './clash-learn.mjs';
 
-/** How far the estimate may be off on kinds of days it hasn't seen: a third, as measured. */
-const MODEL_ERROR = 1 / 3;
+/** How far the estimate was off on kinds of days it hadn't seen, in the worst case. */
+const MODEL_ERROR = 1 / 2;
 const NAMES = ["today's sync with both fixes", 'the simpler sync', 'the new sync'];
 
 export const readReport = (text) =>
@@ -95,13 +96,9 @@ export const answer = (rows, { often, released }) => {
 };
 
 if (process.argv[1]?.endsWith('clash-answer.mjs')) {
-  const rates = JSON.parse(
-    readFileSync(
-      process.argv[3] ?? new URL('./clash-rates.json', import.meta.url),
-      'utf8',
-    ),
-  );
+  const rates = JSON.parse(readFileSync(process.argv[3], 'utf8'));
   const a = answer(readReport(readFileSync(process.argv[2], 'utf8')), rates);
+  console.log('This estimate missed its test, see real-clashes.md. Not for a decision.');
   console.log(`Of 1,000 shared days (counted on ${a.shared}), this many go wrong:`);
   for (const r of [a.released, ...a.results])
     console.log(
