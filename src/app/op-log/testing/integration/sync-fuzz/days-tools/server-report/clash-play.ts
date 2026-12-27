@@ -81,7 +81,9 @@ for (let i = 0; i < jobs.length; i += CHUNK) {
   const n = played.size;
   const crashed = [...played.values()].filter((d) => d.error).length;
   const want = part.reduce((sum, j) => sum + j.engines.length, 0);
-  console.log(`${n} of ${want}, ${crashed} crashed (${i + part.length} of ${jobs.length} days)`);
+  console.log(
+    `${n} of ${want}, ${crashed} crashed (${i + part.length} of ${jobs.length} days)`,
+  );
   if (!n) {
     writeFileSync(`${out}.log`, `${stdout}\n${stderr}`);
     process.exit(1);

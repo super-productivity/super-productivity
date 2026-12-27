@@ -23,7 +23,8 @@ for (let copy = 0; copy < Number(copies); copy++)
     const name = (dev) => `${dev.slice(-1)}_${user}`;
     // The setup of the evening before, in short: only the last number of each device counts.
     const known = {};
-    for (const [dev, clock] of day.base) known[dev] = Math.max(known[dev] ?? 0, clock[dev]);
+    for (const [dev, clock] of day.base)
+      known[dev] = Math.max(known[dev] ?? 0, clock[dev]);
     for (const [dev] of day.rows) known[dev] ??= 0;
     let seq = 0;
     const add = (dev, action, op, type, ids, made, arrived, clock) => {
@@ -31,13 +32,28 @@ for (let copy = 0; copy < Number(copies); copy++)
       const own = Object.fromEntries(Object.entries(clock).map(([d, n]) => [name(d), n]));
       const list = ids.length > 1 ? `{${ids.map((i) => `"${i}"`).join(',')}}` : '{}';
       const cells = [
-        `o${user}_${seq}`, user, name(dev), seq, action, op, type, ids[0], list, '"locked"', 500,
-        JSON.stringify(own), 4, start + made * 1000, start + arrived * 1000,
+        `o${user}_${seq}`,
+        user,
+        name(dev),
+        seq,
+        action,
+        op,
+        type,
+        ids[0],
+        list,
+        '"locked"',
+        500,
+        JSON.stringify(own),
+        4,
+        start + made * 1000,
+        start + arrived * 1000,
       ];
       ops.push(cells.map((c) => String(c).replace(/\\/g, '\\\\')).join('\t'));
     };
     for (const [dev, n] of Object.entries(known))
-      add(dev, '[Task Shared] updateTask', 'UPD', 'TASK', ['s0'], -14400, -14400, { [dev]: n });
+      add(dev, '[Task Shared] updateTask', 'UPD', 'TASK', ['s0'], -14400, -14400, {
+        [dev]: n,
+      });
     for (const row of day.rows) add(...row);
     for (const dev of Object.keys(known))
       devices.push([name(dev), user, today - DAY / 2].join('\t'));

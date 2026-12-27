@@ -62,19 +62,23 @@ if (typeof describe === 'function')
               const start = rows[base]?.receivedAt ?? 0;
               const midnight = new Date(start).setHours(0, 0, 0, 0);
               const t = (time: number): number => Math.round((time - midnight) / 1000);
-              day['base'] = rows.slice(0, base).map((r) => [r.op.clientId, r.op.vectorClock]);
-              day['rows'] = rows.slice(base).map(
-                (r): LogRow => [
-                  r.op.clientId,
-                  r.op.actionType,
-                  r.op.opType,
-                  r.op.entityType,
-                  r.op.entityIds?.length ? r.op.entityIds : [r.op.entityId ?? ''],
-                  t(r.clientTimestamp),
-                  t(r.receivedAt),
-                  r.op.vectorClock,
-                ],
-              );
+              day['base'] = rows
+                .slice(0, base)
+                .map((r) => [r.op.clientId, r.op.vectorClock]);
+              day['rows'] = rows
+                .slice(base)
+                .map(
+                  (r): LogRow => [
+                    r.op.clientId,
+                    r.op.actionType,
+                    r.op.opType,
+                    r.op.entityType,
+                    r.op.entityIds?.length ? r.op.entityIds : [r.op.entityId ?? ''],
+                    t(r.clientTimestamp),
+                    t(r.receivedAt),
+                    r.op.vectorClock,
+                  ],
+                );
               const own: Record<string, OwnRow[]> = {};
               for (const device of harness!.devices) {
                 const all = await harness!.as(device, () =>
