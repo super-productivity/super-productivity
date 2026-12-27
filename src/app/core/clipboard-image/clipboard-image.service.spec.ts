@@ -33,6 +33,18 @@ describe('pathToFileUrl', () => {
       'file:///home/john%20doe/img.png',
     );
   });
+
+  it('percent-encodes parentheses so markdown image links and regexes do not break', () => {
+    expect(
+      pathToFileUrl('C:\\Users\\Alice\\OneDrive (Work)\\clipboard-images\\clip.png'),
+    ).toBe('file:///C:/Users/Alice/OneDrive%20%28Work%29/clipboard-images/clip.png');
+  });
+
+  it('percent-encodes hash and question mark so file URLs are not truncated', () => {
+    expect(pathToFileUrl('/home/user/notes #1/v?2/img.png')).toBe(
+      'file:///home/user/notes%20%231/v%3F2/img.png',
+    );
+  });
 });
 
 describe('isCustomClipboardImageUrl', () => {

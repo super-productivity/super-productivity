@@ -10,13 +10,23 @@ import { Log } from '../log';
 
 // Windows paths (e.g. C:/...) have no leading slash, so file:// + C:/... yields
 // file://C:/... which fails the canonical file:/// check. Always emit file:///<path>.
-// encodeURI encodes spaces (common in Windows usernames) so the markdown parser
-// does not split the URL at the first space character.
+// Encode each path segment with encodeURIComponent (preserving Windows drive letters
+// like C:) plus parentheses so spaces, '#', '?', '(' and ')' do not break file://
+// URLs, markdown image links, or fileClipPattern matching.
 export const pathToFileUrl = (filePath: string): string => {
   const normalized = filePath.replace(/\\/g, '/');
-  return normalized.startsWith('/')
-    ? `file://${encodeURI(normalized)}`
-    : `file:///${encodeURI(normalized)}`;
+  const encoded = normalized
+    .split('/')
+    .map((segment, index) => {
+      if (index === 0 && /^[a-zA-Z]:$/.test(segment)) {
+        return segment;
+      }
+      return encodeURIComponent(segment).replace(/[()]/g, (ch) =>
+        ch === '(' ? '%28' : '%29',
+      );
+    })
+    .join('/');
+  return normalized.startsWith('/') ? `file://${encoded}` : `file:///${encoded}`;
 };
 
 /** Whether a file URL names a direct child of the configured image folder. */
