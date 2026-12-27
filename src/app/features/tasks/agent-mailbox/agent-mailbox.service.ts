@@ -48,10 +48,13 @@ const DEVICE_KEY = 'sp-agent-mailbox-device';
 const RECEIPTS_KEY = 'sp-agent-mailbox-receipts';
 /** What the server has of the archive, so that it is only sent when it has changed. */
 const SENT_KEY = 'sp-agent-mailbox-sent';
+/** Which assistants this device has seen, and which of them are gone for good. */
+const SEEN_KEY = 'sp-agent-mailbox-assistants';
 const COPY_INTERVAL_MS = 60_000;
 const UPCOMING_DAYS = 14;
 /** Synced as an entry of its own, so that it can't clash with settings. */
 const LEDGER_ID = 'assistant-mailbox';
+const LEDGER_KEY = 'sp-agent-mailbox-ledger';
 /** More than can wait at the server at once. */
 const LEDGER_SIZE = 150;
 
@@ -207,6 +210,10 @@ export class AgentMailboxService {
       const start = performance.now();
       for (const request of requests) {
         const { id } = request;
+        const before = receipts[id];
+        // Done here, but the app was closed before the list for all devices was written.
+        if (before && !ledger.done.some((d) => d.id === id))
+          this._enter(ledger, id, before);
         // Begun here, but nobody knows how far it got: this doesn't rest on the server's word.
         if (id in receipts) request.isAgain = true;
         if (!receipts[id]) {
@@ -266,22 +273,48 @@ export class AgentMailboxService {
     // Changes that follow from it come a moment later, then all has to be on disk.
     await new Promise((r) => setTimeout(r, 0));
     await this._flush.flushPendingWrites();
+    const done = { ...result, call: request.call, turn };
+    this._enter(ledger, id, done);
+    return done;
+  }
+
+  private _enter(ledger: MailboxLedger, id: string, result: MailboxResult): void {
     ledger.turn++;
     const problems = result.results.filter((r) => r.error || r.kept || r.hint);
-    ledger.done.push({ id, turn, problems: problems.slice(0, 20) });
+    ledger.done.push({ id, turn: result.turn ?? 0, problems: problems.slice(0, 20) });
     for (const old of ledger.done.splice(0, ledger.done.length - LEDGER_SIZE))
       ledger.floor = Math.max(ledger.floor, old.turn);
-    return { ...result, call: request.call };
+  }
+
+  /**
+   * The list of assistants comes through sync, so a changed server could bring back an old one.
+   * Each device remembers who was cut off, and then leaves nothing for anybody.
+   */
+  private _assertNobodyIsBack({ assistants = [] }: MailboxKey): void {
+    const seen = readJson<Record<string, 'known' | 'cut'>>(SEEN_KEY, {});
+    const now = new Set(assistants.map((a) => a.id));
+    for (const id of Object.keys(seen)) if (!now.has(id)) seen[id] = 'cut';
+    const isBack = [...now].some((id) => seen[id] === 'cut');
+    for (const id of now) seen[id] ??= 'known';
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    if (isBack) throw new Error('An assistant that was cut off is back');
   }
 
   private _ledger(): MailboxLedger {
     const all = this._state.getStateSnapshot().pluginUserData as PluginUserDataState;
     const data = all.find((d) => d.id === LEDGER_ID)?.data;
-    return data ? (JSON.parse(data) as MailboxLedger) : { turn: 1, floor: 0, done: [] };
+    const synced = data
+      ? (JSON.parse(data) as MailboxLedger)
+      : { turn: 1, floor: 0, done: [] };
+    // Sync believes the server which change is newer, so an old list could come back.
+    const own = readJson<MailboxLedger>(LEDGER_KEY, synced);
+    const newest = own.turn > synced.turn ? own : synced;
+    localStorage.setItem(LEDGER_KEY, JSON.stringify(newest));
+    return newest;
   }
 
   private _saveLedger(ledger: MailboxLedger): void {
-    if (JSON.stringify(ledger) === JSON.stringify(this._ledger())) return;
+    localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
     this._store.dispatch(
       upsertPluginUserData({
         pluginUserData: { id: LEDGER_ID, data: JSON.stringify(ledger) },
@@ -338,7 +371,8 @@ export class AgentMailboxService {
           .map(toMailboxTask)
           .sort((a, b) => (a.id < b.id ? -1 : 1));
         // Devices can disagree on when an archived task was done.
-        const print = await hash(tasks.map((t) => ({ ...t, doneOn: 0 })));
+        // With the key in it, or the server could try out titles until the print fits.
+        const print = await hash([key.key, tasks.map((t) => ({ ...t, doneOn: 0 }))]);
         if (sent.prints[name] === print) continue;
         sent.prints[name] = print;
         parts[name] = toBase64(
@@ -462,6 +496,7 @@ export class AgentMailboxService {
   }
 
   private async _post<T>(path: string, body: object): Promise<T> {
+    this._assertNobodyIsBack(this._key() as MailboxKey);
     const cfg = await this._provider().privateCfg.load();
     const response = await fetch(`${(this._key() as MailboxKey).url}${path}`, {
       method: 'POST',

@@ -4,8 +4,6 @@ import { Browser, Page, test } from '@playwright/test';
 import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Device, State } from '../../mcp-on-log/e2e/device';
 import { MailboxAssistant, newAssistant, untilDone, wrongBeliefs } from './assistant';
-// @ts-ignore plain JavaScript
-import { MCP } from '../../mcp-on-log/client.mjs';
 
 /** Attempts to break the trial. They print what happened and assert nothing. */
 const DAY = 86_400_000;

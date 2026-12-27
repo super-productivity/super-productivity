@@ -68,6 +68,8 @@ export interface MailboxRequest {
 }
 export interface MailboxResult {
   call?: string;
+  /** The `turn` of its request. */
+  turn?: number;
   results: ({
     id?: string;
     error?: string;

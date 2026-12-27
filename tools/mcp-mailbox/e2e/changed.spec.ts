@@ -74,6 +74,7 @@ test('it invents requests and sends real ones a second time', async ({ browser }
     for (const d of [phone, computer])
       await d.page.evaluate(() => {
         const s = (window as any).sp.get('AgentMailboxService');
+        localStorage.removeItem('sp-agent-mailbox-ledger');
         s._ledger = () => ({ turn: 1, floor: 0, done: [] });
       });
   for (const d of [phone, computer]) await hand(d.page, [time, edit]);
@@ -157,11 +158,30 @@ test('one assistant is cut off, the other goes on', async ({ browser }) => {
   const one = await ProgramAssistant.add(phone, 'one');
   const two = await ProgramAssistant.add(phone, 'two');
   expect((await one.do('find_tasks', {})).total).toBe(1);
+  const old = await phone.page.evaluate(
+    () => (window as any).sp.get('GlobalConfigService').sync().assistantKey,
+  );
   await phone.page.evaluate(() => {
     const s = (window as any).sp.get('AgentMailboxService');
     return s.cutOff(s._key().assistants[0].id);
   });
   await expect(one.do('find_tasks', {})).rejects.toThrow(/cut off/);
+  // A changed server brings the old list of assistants back through sync.
+  const said = await phone.page.evaluate(async (before) => {
+    const get = (window as any).sp.get;
+    const config = get('GlobalConfigService');
+    const now = config.sync().assistantKey;
+    config.updateSection('sync', { assistantKey: before }, true);
+    const e = await get('AgentMailboxService')
+      .leaveCopy()
+      .then(
+        () => 'a new copy was left',
+        (x: Error) => x.message,
+      );
+    config.updateSection('sync', { assistantKey: now }, true);
+    return e;
+  }, old);
+  expect(said).toMatch(/is back/);
   expect((await two.do('find_tasks', {})).total).toBe(1);
   expect((await two.do('create_tasks', { tasks: [{ title: 'b' }] })).status).toBe('done');
 

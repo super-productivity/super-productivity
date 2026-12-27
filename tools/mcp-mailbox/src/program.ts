@@ -1,3 +1,4 @@
+/* eslint-disable no-mixed-operators -- Prettier removes the parentheses this rule asks for */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -80,6 +81,17 @@ const viaCurl = (url: string, body: string): Promise<string> =>
 
 const post = async <T>(route: string, body: Entry): Promise<T> => {
   const url = `${BOX.url}/box/${route}`;
+  for (let i = 0; i < 20; i++) {
+    const answer = await send<T>(url, body).catch((e: BoxError) => {
+      if (e.code !== 429) throw e;
+    });
+    if (answer) return answer;
+    await new Promise((r) => setTimeout(r, 200 + Math.random() * 100 * i));
+  }
+  throw new BoxError(429);
+};
+
+const send = async <T>(url: string, body: Entry): Promise<T> => {
   const text = JSON.stringify(body);
   const hasProxy = Object.keys(process.env).some((k) => /^https?_proxy$/i.test(k));
   const isLocal = /^http:\/\/(127\.|localhost)/.test(url);
@@ -145,7 +157,13 @@ class Opened {
       const request = await unlock<MailboxRequest>(key, name, fromBase64(locked));
       // What comes back from the archive has to be known before it can be changed further.
       if (request.tool === 'restore_tasks' && !withArchive) return Opened.get(true);
-      opened.waiting.push({ id, isBegun, isLost, request });
+      // Only yes or no: whatever else the server says there would reach the assistant.
+      opened.waiting.push({
+        id,
+        isBegun: isBegun === true,
+        isLost: isLost === true,
+        request,
+      });
       opened.view.expect(request);
     }
     for (const { id, locked } of look.results)
@@ -246,9 +264,11 @@ const run = async (
 
   if (tool === 'waiting_requests') {
     if (args['cancel']) checkCancel(await Opened.get(false), args['cancel'] as string[]);
-    const { cancelled } = args['cancel']
+    const { cancelled: gone } = args['cancel']
       ? await post<{ cancelled: string[] }>('cancel', { ids: args['cancel'] })
       : { cancelled: [] };
+    const wanted = (args['cancel'] ?? []) as string[];
+    const cancelled = wanted.filter((id) => gone.includes(id));
     const box = await Opened.get(false);
     return {
       answer: {

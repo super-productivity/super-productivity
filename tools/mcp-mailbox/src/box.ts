@@ -22,7 +22,10 @@ const LEASE_MS = Number(process.env['MCP_LEASE'] ?? 120_000);
 const POLL_MS = 25_000;
 /** Fewer than the app remembers as done. */
 const MAX_WAITING = 100;
-const MAX_REQUEST = 512 * 1024;
+const MAX_REQUEST = 256 * 1024;
+/** All waiting requests of an account together: every look hands them over. */
+const MAX_WAITING_BYTES = 3 * 1024 * 1024;
+const MAX_LOOKS = 6;
 const RESULT_MS = 14 * 86_400_000;
 /** An open app asks again at once, so one that was here a moment ago is not away. */
 const JUST_NOW_MS = 4000;
@@ -74,6 +77,8 @@ class Account {
   };
   syncToken?: string;
   isCopyWanted = false;
+  /** Answers with a copy that are on their way. */
+  looks = 0;
   readonly polls = new Map<string, () => void>();
   private readonly _listeners = new Set<() => void>();
   private _turn: Promise<unknown>;
@@ -335,7 +340,9 @@ const box: Record<
         return {};
       if (rev !== meta.rev) throw new HttpError(409);
       if (locked.length > MAX_REQUEST) throw new HttpError(413);
-      if (meta.requests.length >= MAX_WAITING) throw new HttpError(507);
+      const waiting = meta.requests.reduce((n, r) => n + r.locked.length, locked.length);
+      if (meta.requests.length >= MAX_WAITING || waiting > MAX_WAITING_BYTES)
+        throw new HttpError(507);
       meta.requests.push({ id, by: me.id, locked, taken: 0 });
       meta.rev++;
       await account.save();
@@ -433,13 +440,18 @@ const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> 
     await account.alone(async () => undefined);
     const me = account.meta.assistants[sha(token)];
     if (!me) {
-      if (!Object.keys(account.meta.assistants).length) accounts.delete(user);
+      if (!Object.keys(account.meta.assistants).length && !account.polls.size)
+        accounts.delete(user);
       return reply(401);
     }
-    return reply(
-      200,
-      await box[route](account, await readBody(req, 2 * MAX_REQUEST), me),
-    );
+    const body = await readBody(req, 2 * MAX_REQUEST);
+    if (route !== 'look') return reply(200, await box[route](account, body, me));
+    if (account.looks >= MAX_LOOKS) return reply(429);
+    account.looks++;
+    res.on('close', () => account.looks--);
+    // Somebody who reads slowly must not keep a place for ever.
+    res.setTimeout(60_000, () => res.destroy());
+    return reply(200, await box[route](account, body, me));
   }
   return reply(404);
 };
