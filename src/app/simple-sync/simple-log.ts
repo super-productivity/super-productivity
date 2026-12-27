@@ -63,6 +63,8 @@ interface Downloaded {
   seq: number;
   /** How far this device's clock is ahead of the server's. */
   skew: number;
+  /** Only what comes before it can be read. That counts, and then somebody has to know. */
+  failure?: unknown;
 }
 /** The server knows less than this device has seen: it was emptied, or put back. */
 export class LogWentBackError extends Error {}
@@ -79,6 +81,8 @@ export interface Saved {
   queue: Operation[];
   /** Those of them that still have the time of this device's own clock. */
   untimed?: string[];
+  /** Those of them that the server will never take. They stay on this device. */
+  refused?: string[];
 }
 /** The base with the queue on top. */
 interface Top {
@@ -117,6 +121,8 @@ export interface SimpleHost {
   /** The base with the own unsent changes on top is what a person should see now. */
   show(device: SimpleDevice): Promise<void>;
   shortClock(clock: VectorClock): Promise<VectorClock>;
+  /** An import would drop unsent changes that are older. Throws if a person wants to keep them. */
+  allowsImport(theirs: Operation): Promise<void>;
   /** The server will never take these. */
   refused(device: SimpleDevice, results: OpUploadResult[]): Promise<void>;
 }
@@ -125,7 +131,7 @@ export interface SimpleHost {
 const LOCAL_PARTS = ['appState', 'workContext'];
 
 /** The same for the slice with the tasks: what is open or running here. */
-const LOCAL_TASK_FIELDS = [
+export const LOCAL_TASK_FIELDS = [
   'currentTaskId',
   'selectedTaskId',
   'lastCurrentTaskId',
@@ -346,6 +352,8 @@ export class SimpleLog {
       if (i === 5) throw new Error('gave up after 5 rounds');
       const got = await this._download(device, this.saved(device.name));
       const isNews = !!got.news.length || !!got.snapshot;
+      const theirImport = got.news.filter(isImport).pop();
+      if (theirImport) await this._host.allowsImport(theirImport);
       await this._host.exclusive(isNews, async () => {
         await this._takeFromCapture(device);
         const before = this._inServerTime(this.saved(device.name), got.skew);
@@ -357,11 +365,16 @@ export class SimpleLog {
       });
       received += got.news.length + (got.snapshot ? 1 : 0);
       await device.client.setLastServerSeq(got.seq);
-      const sent = this.saved(device.name).queue.length;
+      if (got.failure) throw got.failure;
+      const sent = this._toSend(this.saved(device.name)).length;
       if (!isPushing || !sent) return { received, sent: 0 };
       if (await this._upload(device, pruned)) return { received, sent };
       // Somebody else was faster. Their change is in the log now: once more.
     }
+  }
+
+  private _toSend({ queue, refused }: Saved): Operation[] {
+    return refused?.length ? queue.filter((op) => !refused.includes(op.id)) : queue;
   }
 
   /** So that a wrong clock neither wins nor loses, and all devices get the same time. */
@@ -390,8 +403,9 @@ export class SimpleLog {
     }
     await this._apply(more.filter((op) => !isKnown.has(op.id)));
   }
-  /** What the log had for the screen before the news came. */
+  /** What the log had for the screen before the news came, and the news. */
   before?: Root;
+  news: Operation[] = [];
   /** The last result, so that sending doesn't have to do everything once more. */
   private _top?: Top;
   get top(): Top | undefined {
@@ -453,7 +467,19 @@ export class SimpleLog {
     if (isReplacing(saved.queue[0]?.syncImportReason))
       return { news, landed: new Set(), clock: {}, seq: saved.seq, skew: 0 };
     for (let seq = saved.seq; ; ) {
-      const page = await client.downloadOps(seq);
+      const page = await client.downloadOps(seq).catch((failure: unknown) => {
+        if (!news.length) throw failure;
+        return { failure };
+      });
+      if ('failure' in page)
+        return {
+          news,
+          landed: new Set(news.map((op) => op.id)),
+          clock: {},
+          seq,
+          skew: 0,
+          failure: page.failure,
+        };
       const file = page as typeof page & { snapshotState?: object };
       if (page.gapDetected && seq > 0) {
         if (!isFile) throw new LogWentBackError();
@@ -546,6 +572,7 @@ export class SimpleLog {
     } else {
       await this._goTo(before);
       theirs = await this._applyNews(news);
+      this.news = news;
     }
     const base = await this._current();
     const queue = await this._redo(
@@ -556,7 +583,8 @@ export class SimpleLog {
       entitiesOf(before.state, 'tasks'),
     );
     const top = await this._current();
-    const saved = { ...base, seq, clock, queue, import: lastImport };
+    const saved: Saved = { ...base, seq, clock, queue, import: lastImport };
+    if (before.refused) saved.refused = before.refused;
     // Set first: the app stores what is on the screen in the same write.
     this._top = { of: saved, ...top };
     this._top = { of: await this._save(device.name, saved, 'news'), ...top };
@@ -568,17 +596,21 @@ export class SimpleLog {
     let clock = mergeVectorClocks(saved.clock, pruned);
     if (this.rules.has('many'))
       clock = mergeVectorClocks(clock, manyDevices(device.name));
-    const queue = saved.queue.map((op) => {
+    const queue = this._toSend(saved).map((op) => {
       clock = incrementVectorClock(clock, device.clientId);
       return { ...op, clientId: device.clientId, vectorClock: clock };
     });
     // For a file, the state that goes along is the one of the log, without what
     // the queue does not hold.
-    await this.withQueue(device.name);
+    const left = saved.queue.filter((op) => saved.refused?.includes(op.id));
+    if (left.length) {
+      await this._goTo(saved);
+      await this._apply(queue);
+    } else await this.withQueue(device.name);
     const base = await this._current();
     // So that a file snapshot tells us later what it holds.
-    const sending = await this._save(device.name, { ...saved, queue }, 'queue');
-    this._top = { of: sending, ...base };
+    await this._save(device.name, { ...saved, queue: [...queue, ...left] }, 'queue');
+    this._top = undefined;
 
     const { client } = device;
     let isInLog = false;
@@ -634,7 +666,10 @@ export class SimpleLog {
           r.errorCode !== 'DUPLICATE_OPERATION',
       );
       if (refused.length) {
-        await this._drop(device, refused);
+        const now = this.saved(device.name);
+        const ids = [...(now.refused ?? []), ...refused.map((r) => r.opId)];
+        await this._save(device.name, { ...now, refused: ids }, 'queue');
+        await this._host.refused(device, refused);
         return false;
       }
     } catch (e) {
@@ -647,33 +682,21 @@ export class SimpleLog {
       ...base,
       seq,
       clock,
-      queue: [],
+      queue: left,
+      refused: left.map((op) => op.id),
       import: isImport(queue[0])
         ? ({ ...queue[0], payload: {} } as Operation)
         : saved.import,
     };
-    this._top = { of: await this._save(device.name, sent, 'sent'), ...base };
+    await this._apply(left);
+    const top = await this._current();
+    this._top = { of: sent, ...top };
+    this._top = { of: await this._save(device.name, sent, 'sent'), ...top };
     await client.setLastServerSeq(seq);
     return true;
   }
 
   // ---------------------------------------------------------------- the state
-
-  /** They will never be in the log: what they did goes, so that devices stay equal. */
-  private async _drop(device: SimpleDevice, refused: OpUploadResult[]): Promise<void> {
-    const ids = new Set(refused.map((r) => r.opId));
-    await this._host.exclusive(true, async () => {
-      const saved = this.saved(device.name);
-      const rest = { ...saved, queue: saved.queue.filter((op) => !ids.has(op.id)) };
-      await this._goTo(rest);
-      await this._apply(rest.queue);
-      const top = await this._current();
-      this._top = { of: rest, ...top };
-      this._top = { of: await this._save(device.name, rest, 'news'), ...top };
-      await this._host.show(device);
-    });
-    await this._host.refused(device, refused);
-  }
 
   private async _goTo(base: { state: Root; archives: Archives }): Promise<void> {
     const now = await this._host.state();
@@ -722,7 +745,11 @@ export class SimpleLog {
     for (const op of ops)
       await this._host.atTime(this._is('clock') ? op.timestamp : Date.now(), async () => {
         const now = await this._host.state();
-        const todayStr = getDbDateStr(op.timestamp);
+        // The day of the person: maybe it starts at four in the morning.
+        const { startOfNextDayDiffMs = 0 } = appState as {
+          startOfNextDayDiffMs?: number;
+        };
+        const todayStr = getDbDateStr(op.timestamp - startOfNextDayDiffMs);
         if (this._is('clock') && (now['appState'] as Entity)['todayStr'] !== todayStr)
           this._host.setState({
             ...now,

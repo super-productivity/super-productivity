@@ -1,6 +1,7 @@
 // What no scripted day has, in real browsers with the real server:
 //   node tools/simple-sync/checks.mjs [--only=typing,killed] [--engine=simple|today]
 // It needs the build and the server, see tools/simple-sync/README.md.
+import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   createAccount,
   Device,
@@ -107,6 +108,7 @@ const CHECKS = {
     for (let i = 0; i < 60; i++) await set(b, 't2', { notes: `from B ${i}` });
     for (let i = 0; i < 40; i++) await add(b, `b${i}`);
     await b.sync();
+    await a.page.evaluate(() => bench.services.task().setCurrentId('t3'));
     // Types a title letter by letter, and tracks time, while the news come in.
     const typing = a.page.evaluate(async () => {
       let text = '';
@@ -130,6 +132,8 @@ const CHECKS = {
     await a.sync();
     const lost = await typing;
     if (lost) say(lost);
+    if ((await root(a, 'tasks.currentTaskId')) !== 't3')
+      say('t3 is not tracked any more');
     await a.sync();
     await b.sync();
     if ((await task(b, 't1')).title.length !== 120) say('B does not have the title');
@@ -258,6 +262,7 @@ const CHECKS = {
     await a.page.evaluate(() => bench.act({ t: 0, act: { k: 'restore' } }, false));
     await a.sync();
     await b.sync();
+    if (!b.events.length) say('nobody asked B about its change');
     await set(b, 't3', { title: 'new after it' });
     await b.sync();
     await a.sync();
@@ -272,39 +277,31 @@ const CHECKS = {
     await set(a, 't1', { title: 'bad' });
     await set(a, 't2', { title: 'good' });
     let isRefusing = true;
-    await a.page.exposeFunction('refuses', () => isRefusing);
+    let count = 0;
     // The server judges what it can see: here an operation without its entry.
-    await a.page.evaluate(async () => {
-      const real = globalThis.fetch;
-      globalThis.fetch = async (url, init) => {
-        const isUpload = String(url).endsWith('/api/sync/ops') && init?.method === 'POST';
-        if (!isUpload || !(await refuses())) return real(url, init);
-        const packed = new Blob([init.body]).stream();
-        const text = await new Response(
-          packed.pipeThrough(new DecompressionStream('gzip')),
-        ).text();
-        const body = JSON.parse(text);
-        if (body.ops[0]?.entityId === 't1') body.ops[0].entityId = '';
-        const again = new Blob([JSON.stringify(body)]).stream();
-        return real(url, {
-          ...init,
-          body: await new Response(
-            again.pipeThrough(new CompressionStream('gzip')),
-          ).blob(),
-        });
-      };
-    });
+    a.proxy.change = (url, sent) => {
+      if (!url.startsWith('/api/sync/ops')) return sent;
+      const body = JSON.parse(gunzipSync(sent));
+      const bad = body.ops.find((op) => op.entityId === 't1');
+      if (bad) count++;
+      if (bad && isRefusing) bad.entityId = '';
+      return gzipSync(JSON.stringify(body));
+    };
     await a.sync();
     await a.sync();
     await b.sync();
     if ((await task(b, 't2')).title !== 'good') say('the good one did not arrive');
-    if (await waiting(a)) say('it is tried for ever');
+    if ((await task(a, 't1')).title !== 'bad') say('it is gone from A');
     isRefusing = false;
     await set(a, 't3', { title: 'later' });
     await a.sync();
     await b.sync();
     if ((await task(b, 't3')).title !== 'later') say('nothing goes any more');
-    await equal(a, b, say);
+    if (count !== 1) say(`it was sent ${count} times`);
+    if ((await task(b, 't1')).title !== 't1') say('it arrived all the same');
+    await a.restart();
+    await a.sync();
+    if ((await task(a, 't1')).title !== 'bad') say('it is gone from A after a restart');
   },
 
   async restored(say) {

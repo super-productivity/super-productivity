@@ -30,6 +30,8 @@ import {
 import { LiveState } from '../field-sync/field-sync.db';
 import { countAllTasks } from '../imex/local-backup/backup-ring.util';
 import { RecoveryPointBannerService } from '../imex/local-backup/recovery-point-banner.service';
+import { bulkApplyOperations } from '../op-log/apply/bulk-hydration.action';
+import { TaskState } from '../features/tasks/task.model';
 import { HydrationStateService } from '../op-log/apply/hydration-state.service';
 import { BackupService } from '../op-log/backup/backup.service';
 import { StateSnapshotService } from '../op-log/backup/state-snapshot.service';
@@ -42,6 +44,7 @@ import {
 import { LOCK_NAMES } from '../op-log/core/operation-log.const';
 import {
   ActionType,
+  extractFullStateFromPayload,
   isFullStateOpType,
   isGenesisEntityType,
   Operation,
@@ -49,7 +52,11 @@ import {
   OpType,
   SyncImportReason,
 } from '../op-log/core/operation.types';
-import { DownloadOutcome, UploadOutcome } from '../op-log/core/types/sync-results.types';
+import {
+  DownloadOutcome,
+  RejectedOpInfo,
+  UploadOutcome,
+} from '../op-log/core/types/sync-results.types';
 import type { ImportBackupMeta } from '../op-log/persistence/import-backup-ring.util';
 import { CURRENT_SCHEMA_VERSION } from '../op-log/persistence/schema-migration.service';
 import { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
@@ -59,6 +66,8 @@ import { OperationWriteFlushService } from '../op-log/sync/operation-write-flush
 import { processDeferredActions } from '../op-log/sync/process-deferred-actions-flush.util';
 import { SuperSyncStatusService } from '../op-log/sync/super-sync-status.service';
 import { ForceUploadResult } from '../op-log/sync/sync-import-conflict-coordinator.service';
+import { SyncImportConflictGateService } from '../op-log/sync/sync-import-conflict-gate.service';
+import { SyncImportConflictDialogService } from '../op-log/sync/sync-import-conflict-dialog.service';
 import { SyncLocalStateService } from '../op-log/sync/sync-local-state.service';
 import { isExampleTaskCreateOp } from '../op-log/validation/is-example-task-op.util';
 import { ValidateStateService } from '../op-log/validation/validate-state.service';
@@ -73,6 +82,7 @@ import {
   SimpleHost,
   SimpleLog,
   LogWentBackError,
+  LOCAL_TASK_FIELDS,
 } from './simple-log';
 import { Shown, SimpleOpLogStoreService } from './simple-op-log-store.service';
 import { SimpleScratch } from './simple-scratch';
@@ -86,7 +96,20 @@ import {
 const ME = 'me';
 const EMPTY = [NO_ARCHIVE, NO_ARCHIVE] as unknown as Archives;
 
-type Sessions = Record<string, Record<string, Record<string, object>>>;
+/** Somebody was asked, and wants to think about it. */
+class CancelledError extends Error {}
+/** Somebody was asked, and wants to keep what is on this device. */
+class KeepsOwnError extends Error {}
+
+type Session = { s?: number; e?: number };
+type Sessions = Record<string, Record<string, Record<string, Session>>>;
+/** Two devices worked on the same day: from the first start to the last end. */
+const longest = (here: Session, there: Session = {}): Session => ({
+  ...there,
+  ...here,
+  ...(there.s && here.s ? { s: Math.min(here.s, there.s) } : {}),
+  ...(there.e && here.e ? { e: Math.max(here.e, there.e) } : {}),
+});
 
 /**
  * Stands in for today's engine in the trial build of the simpler log. The sync button, the
@@ -114,6 +137,8 @@ export class SimpleOpLogSyncService
   private readonly _time = inject(TaskTimeSyncService);
   private readonly _snacks = inject(SnackService);
   private readonly _recovery = inject(RecoveryPointBannerService);
+  private readonly _dialogs = inject(SyncImportConflictDialogService);
+  private readonly _gate = inject(SyncImportConflictGateService);
   /** It asks for the sync itself, so it cannot be injected at the start. */
   private readonly _backup = lazyInject(this._env, BackupService);
 
@@ -121,7 +146,7 @@ export class SimpleOpLogSyncService
   private _clientId = '';
   private _scratch!: SimpleScratch;
   private _toShow?: Shown;
-  private _refusedCount = 0;
+  private _refused: RejectedOpInfo[] = [];
   private _sentBefore = 0;
   /** One after the other, whoever asks. */
   private _queue: Promise<unknown> = Promise.resolve();
@@ -153,6 +178,7 @@ export class SimpleOpLogSyncService
         : { kind: 'no_new_ops' };
     } catch (e) {
       if (e instanceof NewerVersionError) return { kind: 'blocked_incompatible' };
+      if (e instanceof CancelledError) return { kind: 'cancelled' };
       throw e;
     }
   }
@@ -169,6 +195,7 @@ export class SimpleOpLogSyncService
       if (key && isWaiting) ({ received } = await this.run(provider));
     } catch (e) {
       if (e instanceof NewerVersionError) return { kind: 'blocked_incompatible' };
+      if (e instanceof CancelledError) return { kind: 'cancelled' };
       throw e;
     }
     const outcome: UploadOutcome = {
@@ -176,12 +203,13 @@ export class SimpleOpLogSyncService
       uploadedCount: this._sentBefore,
       piggybackedOpsCount: received,
       localWinOpsCreated: 0,
-      permanentRejectionCount: this._refusedCount,
+      permanentRejectionCount: this._refused.length,
       hasMorePiggyback: false,
-      rejectedOps: [],
+      rejectedOps: this._refused,
       encryptionRequiredKeyMissing: !key && isWaiting,
     };
-    this._sentBefore = this._refusedCount = 0;
+    this._sentBefore = 0;
+    this._refused = [];
     return outcome;
   }
 
@@ -255,6 +283,10 @@ export class SimpleOpLogSyncService
       copy = await this._meet(log, client, !!wasElsewhere, isNew);
     try {
       const result = await log.sync(device, !!key).catch(async (e: unknown) => {
+        if (e instanceof KeepsOwnError) {
+          await this._startWithAll(log, 'FORCE_UPLOAD');
+          return log.sync(device, !!key);
+        }
         if (!(e instanceof LogWentBackError)) throw e;
         // The account is another one now. What is here goes there, if nobody else did it.
         await this._forget(log);
@@ -325,9 +357,9 @@ export class SimpleOpLogSyncService
   ): Promise<ImportBackupMeta | null> {
     await this._flush.flushPendingWrites();
     const rows = await this._rows.getUnsynced();
-    // An import that was not sent yet.
-    if (log.saved(ME).queue.length || rows.some((e) => isFullStateOpType(e.op.opType)))
-      return null;
+    // It has begun already, and was not sent yet.
+    if (log.saved(ME).queue.length) return null;
+    const ownImport = rows.find((e) => isFullStateOpType(e.op.opType))?.op;
     const { latestSeq, ops } = await client.downloadOps(0);
     const examples = this._examples(rows);
     const isInUse = await this._localState.hasMeaningfulStoreData(examples);
@@ -336,14 +368,28 @@ export class SimpleOpLogSyncService
       !!rows.length &&
       !rows.some((e) => isGenesisEntityType(e.op.entityType));
     if (!latestSeq) {
-      if (isInUse && !isAllInRows) await this._startWithAll(log, 'SERVER_MIGRATION');
+      if (isInUse && !isAllInRows && !ownImport)
+        await this._startWithAll(log, 'SERVER_MIGRATION');
       return null;
     }
     // Everything here is in the account that this device comes from.
     const isSafeElsewhere = isMoving && rows.every((e) => isAboutSync(e.op));
     if (isInUse && !isSafeElsewhere) {
       // An import drops what was done before it.
-      if (!isAllInRows || ops.some(({ op }) => isFullStateOpType(op.opType as OpType)))
+      const theirImport = ops.find(({ op }) =>
+        isFullStateOpType(op.opType as OpType),
+      )?.op;
+      const either = theirImport ?? ownImport;
+      if (either) {
+        const isOwn = await this._isKeepingOwn(either as Operation, rows, true);
+        if (isOwn) await this._startWithAll(log, 'FORCE_UPLOAD');
+        else {
+          await this._backup().captureImportBackup('FORCE_DOWNLOAD');
+          await this._startWithNothing(log);
+        }
+        return null;
+      }
+      if (!isAllInRows)
         throw new LocalDataConflictError(rows.length, null, undefined, null);
       const isExample = (e: OperationLogEntry): boolean =>
         examples.has(e.op.entityId ?? '');
@@ -353,6 +399,40 @@ export class SimpleOpLogSyncService
     const copy = await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
     await this._startWithNothing(log);
     return copy;
+  }
+
+  /** The question that the app asks today as well. */
+  private async _isKeepingOwn(
+    either: Operation,
+    rows: OperationLogEntry[],
+    isNeverSynced: boolean,
+  ): Promise<boolean> {
+    const state = extractFullStateFromPayload(either.payload);
+    const answer = await this._dialogs.showConflictDialog({
+      scenario: 'INCOMING_IMPORT',
+      filteredOpCount: rows.length,
+      localImportTimestamp: either.timestamp,
+      syncImportReason: either.syncImportReason,
+      isNeverSynced,
+      ...(await this._gate['_buildLocalChanges'](rows)),
+      accountTaskCount: countAllTasks(state as Parameters<typeof countAllTasks>[0]),
+    });
+    if (answer === 'CANCEL') throw new CancelledError();
+    return answer === 'USE_LOCAL';
+  }
+
+  async allowsImport(theirs: Operation): Promise<void> {
+    if (theirs.syncImportReason === 'PASSWORD_CHANGED') return;
+    await this._flush.flushPendingWrites();
+    const isWork = ({ payload, ...op }: Operation): boolean =>
+      op.timestamp <= theirs.timestamp &&
+      !isAboutSync({ ...op, payload }) &&
+      !(payload as { actionPayload?: { isAutomatic?: boolean } })?.actionPayload
+        ?.isAutomatic;
+    await this.captured();
+    const work = (await this._rows.getUnsynced()).filter((e) => isWork(e.op));
+    if (!work.length) return;
+    if (await this._isKeepingOwn(theirs, work, false)) throw new KeepsOwnError();
   }
 
   /** A new install starts with a few tasks. If nobody touched them, they don't count. */
@@ -478,7 +558,8 @@ export class SimpleOpLogSyncService
   async save(saved: Saved, why: 'queue' | 'news' | 'sent'): Promise<void> {
     if (why === 'queue') return;
     const top = this._log!.top!;
-    const sent = this._log!.saved(ME).queue;
+    const { queue, refused } = this._log!.saved(ME);
+    const sent = queue.filter((op) => !refused?.includes(op.id));
     const shown = { state: liveStateOf(top.state), archives: top.archives };
     if (why === 'sent') return this._rows.saveSent(saved, sent, this._withOwn(shown));
     this._toShow = this._withOwn(await this._repaired(shown));
@@ -529,25 +610,54 @@ export class SimpleOpLogSyncService
     const root = this._root();
     const live = liveStateOf(root);
     const next = this._withUnsaved(live, this._toShow!.state as LiveState);
+    // What is tracked and what is open here.
+    const own = Object.fromEntries(
+      LOCAL_TASK_FIELDS.map((k) => [k, (live.task as unknown as Root)[k]]),
+    );
+    next.task = { ...(next.task as object), ...own } as LiveState['task'];
     this.setState({ ...root, ...storeStateOf(next) });
     const { _accumulator } = this._time as unknown as {
       _accumulator: {
         getPendingEntries(): { id: string; duration: number; date: string }[];
       };
     };
-    for (const { id, date, duration } of _accumulator.getPendingEntries())
-      this._scratch.applyAction(syncTimeSpent({ taskId: id, date, duration }));
+    // A task that got its first subtask hands its time on, see `TaskTimeSyncService`.
+    const operations = this._log!.news;
+    const heirs = new Map<string, string>();
+    const parts = [live, next].map((s) => (s.task as TaskState).entities);
+    for (const { id, date, duration } of _accumulator.getPendingEntries()) {
+      const [had, has] = parts.map((x) => x[id]?.subTaskIds ?? []);
+      const outcome =
+        !had.length && has.length
+          ? this._time['_getFirstSubTaskOutcome'](
+              bulkApplyOperations({ operations }),
+              id,
+              has,
+            )
+          : 'kept';
+      if (typeof outcome === 'object') heirs.set(id, outcome.heirId);
+      const taskId = heirs.get(id) ?? id;
+      if (outcome !== 'dropped')
+        this._scratch.applyAction(syncTimeSpent({ taskId, date, duration }));
+    }
     // What was done since the news came in.
     for (const action of getDeferredActions()) this._scratch.applyAction(action);
+    const { state } = this._scratch;
+    const heir = heirs.get((live.task as TaskState).currentTaskId ?? '');
+    if (heir)
+      this.setState({
+        ...state,
+        tasks: { ...(state['tasks'] as object), currentTaskId: heir },
+      });
     const news = followTasks(live, reuse(live, liveStateOf(this._scratch.state)));
-    if (news !== live) this._ngrx.dispatch(showNews(live, news));
+    if (news !== live) this._ngrx.dispatch(showNews(live, news, operations));
     this._toShow = undefined;
   }
 
   /** What the app only writes now and then: running work sessions and stopwatches. */
   private _withUnsaved(live: LiveState, next: LiveState): LiveState {
     const before = this._log!.before && liveStateOf(this._log!.before);
-    if (!before) return next;
+    if (!before) return { ...next };
     const [was, now, then] = [before, live, next].map(
       (s) => s.timeTracking as unknown as Sessions,
     );
@@ -558,7 +668,10 @@ export class SimpleOpLogSyncService
           if (JSON.stringify(session) !== JSON.stringify(was[type][id]?.[day]))
             timeTracking[type] = {
               ...timeTracking[type],
-              [id]: { ...timeTracking[type][id], [day]: session },
+              [id]: {
+                ...timeTracking[type][id],
+                [day]: longest(session, timeTracking[type][id]?.[day]),
+              },
             };
     const [today] = todayOf(this._root());
     const [had, has, gets] = [before, live, next].map(
@@ -585,11 +698,8 @@ export class SimpleOpLogSyncService
     };
   }
 
-  async refused(
-    _device: SimpleDevice,
-    results: { opId: string; error?: string; errorCode?: string }[],
-  ): Promise<void> {
-    this._refusedCount += results.length;
+  async refused(_device: SimpleDevice, results: RejectedOpInfo[]): Promise<void> {
+    this._refused.push(...results);
     for (const { opId, errorCode } of results)
       OpLog.err('SimpleSync: The server refused a change', { opId, errorCode });
     this._snacks.open({

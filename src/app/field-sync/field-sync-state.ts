@@ -84,24 +84,32 @@ type News = ReturnType<typeof bulkApplyOperations> & { news: LiveState };
  * arrives from elsewhere with today's sync too, so that the few places that follow it go on
  * working: when the day starts, and the shortcuts of the desktop app.
  */
-export const showNews = (was: LiveState, news: LiveState): News => {
+export const showNews = (
+  was: LiveState,
+  news: LiveState,
+  /** What was done, for those who want to know how it came about. */
+  operations: Operation[] = [],
+): News => {
   const [before, after] = [was, news].map(
     (s) => s.globalConfig as Record<string, unknown>,
   );
   const sections = Object.keys(after).filter((key) => after[key] !== before[key]);
   return {
     ...bulkApplyOperations({
-      operations: sections.map(
-        (entityId) =>
-          ({
-            id: entityId,
-            entityType: 'GLOBAL_CONFIG',
-            entityId,
-            opType: OpType.Update,
-            actionType: '',
-            payload: {},
-          }) as unknown as Operation,
-      ),
+      operations: [
+        ...operations,
+        ...sections.map(
+          (entityId) =>
+            ({
+              id: entityId,
+              entityType: 'GLOBAL_CONFIG',
+              entityId,
+              opType: OpType.Update,
+              actionType: '',
+              payload: {},
+            }) as unknown as Operation,
+        ),
+      ],
     }),
     news,
   };

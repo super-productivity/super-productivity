@@ -120,12 +120,13 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
       .map((e) => e.seq);
     this._sentRows += seqs.length;
     const isClearing = this._sentRows > MAX_SENT_ROWS;
+    const kept = new Set(saved.queue.map((op) => op.id));
     await this._write(saved, async (tx, now) => {
       const { OPS, STATE_CACHE } = STORE_NAMES;
       const last = Math.max(0, ...seqs);
       if (isClearing) {
-        await tx.iterate(OPS, {}, (_row, seq) =>
-          Number(seq) <= last ? 'delete' : 'stop',
+        await tx.iterate(OPS, {}, ({ op }: OperationLogEntry, seq) =>
+          Number(seq) > last ? 'stop' : kept.has(op.id) ? 'continue' : 'delete',
         );
         await tx.put(STATE_CACHE, this._current(saved, shown, last, now));
       } else

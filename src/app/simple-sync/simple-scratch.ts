@@ -24,9 +24,8 @@ import { Archives, Root } from './simple-log';
 /** How long the page may be busy before the screen gets a turn. */
 const TURN_MS = 24;
 
-const RealDate = globalThis.Date;
 /** Reducers read the clock: `new Date()` and `Date.now()` answer with the time of the change. */
-const dateAt = (time: number): DateConstructor => {
+const dateAt = (time: number, RealDate: DateConstructor): DateConstructor => {
   class ThenDate extends RealDate {
     constructor(...args: unknown[]) {
       if (args.length) super(...(args as []));
@@ -140,11 +139,12 @@ export class SimpleScratch {
   /** Nothing else runs while the clock is wrong. */
   private _then<T>(fn: () => T): T {
     if (this._time === undefined) return fn();
-    globalThis.Date = dateAt(this._time);
+    const { Date: now } = globalThis;
+    globalThis.Date = dateAt(this._time, now);
     try {
       return fn();
     } finally {
-      globalThis.Date = RealDate;
+      globalThis.Date = now;
     }
   }
 
@@ -173,11 +173,12 @@ export class SimpleScratch {
     // Archiving notes the time after a few promises, but never waits for anything outside.
     if (action.type !== TaskSharedActions.moveToArchive.type || this._time === undefined)
       return this._handler.handleOperation(action);
-    globalThis.Date = dateAt(this._time);
+    const { Date: now } = globalThis;
+    globalThis.Date = dateAt(this._time, now);
     try {
       await this._handler.handleOperation(action);
     } finally {
-      globalThis.Date = RealDate;
+      globalThis.Date = now;
     }
   }
 

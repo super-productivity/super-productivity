@@ -11,6 +11,7 @@ import {
 } from '../op-log/sync-providers/provider.interface';
 import { OperationEncryptionService } from '../op-log/sync/operation-encryption.service';
 import { OperationLogUploadService } from '../op-log/sync/operation-log-upload.service';
+import { getRemoteOpBlockReason } from '../op-log/sync/remote-op-block.util';
 import { syncOpToOperation } from '../op-log/sync/operation-sync.util';
 
 import { isReplacing } from './simple-log';
@@ -47,13 +48,8 @@ export const simpleTransport = (
     if (!key) throw new DecryptNoPasswordError('This account is encrypted');
     return encryption.decryptOperations(ops, key);
   };
-  const inThisVersion = (op: SyncOperation): SyncOperation[] => {
-    if ((op.schemaVersion ?? 1) > CURRENT_SCHEMA_VERSION)
-      throw new NewerVersionError(
-        'A newer version of the app has written to this account',
-      );
-    return [migration.migrateOperation(syncOpToOperation(op)) ?? []].flat();
-  };
+  const inThisVersion = (op: SyncOperation): SyncOperation[] =>
+    [migration.migrateOperation(syncOpToOperation(op)) ?? []].flat();
 
   return {
     supportsOperationSync: true,
@@ -65,10 +61,20 @@ export const simpleTransport = (
     downloadOps: async (since) => {
       const page = await provider.downloadOps(since, undefined, PAGE);
       const ops = await read(page.ops.map(({ op }) => op));
+      // What this version doesn't know stops the log there, not before.
+      const end = ops.findIndex((op) =>
+        getRemoteOpBlockReason(op as Operation, CURRENT_SCHEMA_VERSION),
+      );
+      if (end === 0)
+        throw new NewerVersionError(
+          'A newer version of the app has written to this account',
+        );
+      const rows = end < 0 ? page.ops : page.ops.slice(0, end);
       return {
         ...page,
+        ...(end < 0 ? {} : { hasMore: true }),
         ...(page.serverTime ? { serverTime: serverTime(page.serverTime) } : {}),
-        ops: page.ops.flatMap((row, i) =>
+        ops: rows.flatMap((row, i) =>
           inThisVersion(ops[i]).map((op) => ({ ...row, op })),
         ),
       };

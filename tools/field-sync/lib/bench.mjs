@@ -134,7 +134,13 @@ export const startProxy = async () => {
       },
     );
     out.on('error', () => req.socket.destroy());
-    req.pipe(out);
+    if (!proxy.change || req.method !== 'POST') return void req.pipe(out);
+    // Changes what is sent, as a device would that sends something wrong.
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    const body = await proxy.change(req.url, Buffer.concat(parts));
+    out.setHeader('content-length', body.length);
+    out.end(body);
   });
   // The WebSocket goes straight through.
   server.on('upgrade', (req, socket, head) => {
