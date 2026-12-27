@@ -96,6 +96,17 @@ export const startProxy = async () => {
       proxy.count.up += headerSize(req.rawHeaders);
       proxy.onRequest?.(req);
     }
+    // Answers in the place of the server: what it says to `body`, or nothing.
+    if (isCounted && proxy.answer) {
+      const said = await proxy.answer(req);
+      if (said) {
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        });
+        return void res.end(JSON.stringify(said));
+      }
+    }
     await waitForSlot(req);
     req.on('data', (chunk) => (proxy.count.up += isCounted ? chunk.length : 0));
     const out = http.request(

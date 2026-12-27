@@ -13,6 +13,8 @@ import { OperationEncryptionService } from '../op-log/sync/operation-encryption.
 import { OperationLogUploadService } from '../op-log/sync/operation-log-upload.service';
 import { syncOpToOperation } from '../op-log/sync/operation-sync.util';
 
+import { isReplacing } from './simple-log';
+
 /** The most the server hands out at once. */
 const PAGE = 500;
 
@@ -33,6 +35,7 @@ export const simpleTransport = (
   provider: SimpleProvider,
   key: string | undefined,
   injector: Injector,
+  serverTime: (time: number) => number,
 ): OperationSyncCapable => {
   const encryption = injector.get(OperationEncryptionService);
   const migration = injector.get(SchemaMigrationService);
@@ -64,6 +67,7 @@ export const simpleTransport = (
       const ops = await read(page.ops.map(({ op }) => op));
       return {
         ...page,
+        ...(page.serverTime ? { serverTime: serverTime(page.serverTime) } : {}),
         ops: page.ops.flatMap((row, i) =>
           inThisVersion(ops[i]).map((op) => ({ ...row, op })),
         ),
@@ -75,6 +79,7 @@ export const simpleTransport = (
       const toSend = (ops as Operation[])
         .map((op) => uploads['_entryToSyncOp']({ op } as OperationLogEntry))
         .filter((op): op is SyncOperation => !!op);
+      if (!toSend.length) return { results: [], latestSeq: since ?? 0 };
       const sent = key ? await encryption.encryptOperations(toSend, key) : toSend;
       const answer = await upload(sent, clientId, since);
       return {
@@ -101,13 +106,13 @@ export const simpleTransport = (
       return provider.uploadSnapshot(
         key ? await encryption.encryptPayload(state, key) : state,
         clientId,
-        opType === 'SYNC_IMPORT' && why !== 'FORCE_UPLOAD' ? 'initial' : reason,
+        isReplacing(why) || opType !== 'SYNC_IMPORT' ? reason : 'initial',
         clock,
         version,
         !!key,
         opId,
         // An import takes the place of everything that was there.
-        opType === 'BACKUP_IMPORT' || why === 'FORCE_UPLOAD',
+        opType === 'BACKUP_IMPORT' || isReplacing(why),
         opType,
         why,
         base,

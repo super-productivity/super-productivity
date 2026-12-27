@@ -180,8 +180,8 @@ const ARCHIVED_FIELDS = new Set([
 const isImport = (op: Operation): boolean =>
   op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
 /** Whatever the log holds, it goes. Maybe this device can't even read it. */
-const isReplacing = (op?: Operation): boolean =>
-  !!op && ['FORCE_UPLOAD', 'PASSWORD_CHANGED'].includes(op.syncImportReason ?? '');
+export const isReplacing = (reason?: string): boolean =>
+  reason === 'FORCE_UPLOAD' || reason === 'PASSWORD_CHANGED';
 
 /** The server stamps an import when it arrives. Its id says when it was made. */
 const madeAt = (op: Operation): number =>
@@ -450,7 +450,7 @@ export class SimpleLog {
     const isFile = client.providerMode === 'fileSnapshotOps';
     const news: Operation[] = [];
     let isFromStart = false;
-    if (isReplacing(saved.queue[0]))
+    if (isReplacing(saved.queue[0]?.syncImportReason))
       return { news, landed: new Set(), clock: {}, seq: saved.seq, skew: 0 };
     for (let seq = saved.seq; ; ) {
       const page = await client.downloadOps(seq);

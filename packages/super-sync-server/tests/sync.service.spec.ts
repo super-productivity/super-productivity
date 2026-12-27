@@ -1015,6 +1015,42 @@ describe('SyncService', () => {
       expect(testState.operations.has(op.id)).toBe(true);
     });
 
+    it('takes ops only while nothing is new, if the client asks for that', async () => {
+      const service = new SyncService();
+      testState.userSyncStates.set(userId, {
+        userId,
+        lastSeq: 4,
+        latestStateReplacementSeq: 0,
+      });
+      const op = makeOp({ id: uuidv7(), entityId: 'only-if-nothing-new' });
+      const upload = (
+        since: number,
+        isOnly: boolean,
+      ): ReturnType<SyncService['uploadOps']> =>
+        service.uploadOps(
+          userId,
+          clientId,
+          [op],
+          undefined,
+          undefined,
+          undefined,
+          false,
+          since,
+          isOnly,
+        );
+
+      expect(await upload(3, true)).toEqual([
+        expect.objectContaining({
+          accepted: false,
+          errorCode: SYNC_ERROR_CODES.INTERNAL_ERROR,
+        }),
+      ]);
+      expect(testState.operations.has(op.id)).toBe(false);
+      expect(await upload(4, true)).toEqual([
+        expect.objectContaining({ accepted: true }),
+      ]);
+    });
+
     it('resolves the latest state replacement for cached upload checks', async () => {
       const service = new SyncService();
       const replacement = makeOp({

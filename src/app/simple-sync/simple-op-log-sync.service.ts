@@ -42,6 +42,7 @@ import {
 import { LOCK_NAMES } from '../op-log/core/operation-log.const';
 import {
   ActionType,
+  isFullStateOpType,
   isGenesisEntityType,
   Operation,
   OperationLogEntry,
@@ -222,15 +223,22 @@ export class SimpleOpLogSyncService
     await this._refuseProduction(provider);
     const log = await this._start();
     key ??= await provider.getEncryptKey?.();
-    const client = simpleTransport(provider, key, this._env);
+    const client = simpleTransport(provider, key, this._env, (time) =>
+      this.serverTime(time),
+    );
     const device = { name: ME, clientId: this._clientId, client };
     let copy: ImportBackupMeta | null = null;
     // The server's position is kept per account: with none, this is another one.
-    const isNew = this._rows.hasSynced && !(await provider.getLastServerSeq());
-    if (isOtherAccount || isNew) await this._forget(log);
+    // Unless a backup was just restored, which puts it back as well.
+    const isNew =
+      this._rows.hasSynced &&
+      !(await provider.getLastServerSeq()) &&
+      !(await this._rows.getUnsynced()).some((e) => e.op.opType === OpType.BackupImport);
+    const wasElsewhere = isOtherAccount || isNew;
+    if (wasElsewhere) await this._forget(log);
     if (replaceFor) await this._startWithAll(log, replaceFor);
     else if (isTaking) await this._startWithNothing(log);
-    else if (!this._rows.hasSynced) copy = await this._meet(log, client);
+    else if (!this._rows.hasSynced) copy = await this._meet(log, client, !!wasElsewhere);
     try {
       const result = await log.sync(device, !!key);
       this._download.clearUndecryptableRemoteOps();
@@ -247,6 +255,11 @@ export class SimpleOpLogSyncService
       if (e instanceof DecryptError) this._download.noteUnreadable(1);
       throw e;
     }
+  }
+
+  /** In a played day the server's clock shows another day than the device's. */
+  serverTime(time: number): number {
+    return time;
   }
 
   /** The trial is for test accounts on a server of one's own. */
@@ -280,27 +293,43 @@ export class SimpleOpLogSyncService
     log.forget(ME);
   }
 
-  /** The first time: a person decides if both sides hold something. */
+  /**
+   * The first time. What was done here before goes on top of what the account has, as if
+   * this device had been offline. A person decides only if that isn't possible.
+   */
   private async _meet(
     log: SimpleLog,
     client: OperationSyncCapable,
+    wasElsewhere: boolean,
   ): Promise<ImportBackupMeta | null> {
     await this._flush.flushPendingWrites();
     const rows = await this._rows.getUnsynced();
     // An import that was not sent yet.
-    if (log.saved(ME).queue.length || rows.some((e) => e.op.opType === OpType.SyncImport))
+    if (log.saved(ME).queue.length || rows.some((e) => isFullStateOpType(e.op.opType)))
       return null;
-    const { latestSeq } = await client.downloadOps(0);
-    const isInUse = await this._localState.hasMeaningfulStoreData(this._examples(rows));
-    if (latestSeq && isInUse)
-      throw new LocalDataConflictError(rows.length, null, undefined, null);
-    if (latestSeq) {
-      const copy = await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
-      await this._startWithNothing(log);
-      return copy;
+    const { latestSeq, ops } = await client.downloadOps(0);
+    const examples = this._examples(rows);
+    const isInUse = await this._localState.hasMeaningfulStoreData(examples);
+    const isAllInRows =
+      !wasElsewhere &&
+      !!rows.length &&
+      !rows.some((e) => isGenesisEntityType(e.op.entityType));
+    if (!latestSeq) {
+      if (isInUse && !isAllInRows) await this._startWithAll(log, 'SERVER_MIGRATION');
+      return null;
     }
-    if (isInUse || rows.length) await this._startWithAll(log, 'SERVER_MIGRATION');
-    return null;
+    if (isInUse) {
+      // An import drops what was done before it.
+      if (!isAllInRows || ops.some(({ op }) => isFullStateOpType(op.opType as OpType)))
+        throw new LocalDataConflictError(rows.length, null, undefined, null);
+      const isExample = (e: OperationLogEntry): boolean =>
+        examples.has(e.op.entityId ?? '');
+      await this._rows.forget(rows.filter(isExample).map((e) => e.op));
+      return null;
+    }
+    const copy = await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
+    await this._startWithNothing(log);
+    return copy;
   }
 
   /** A new install starts with a few tasks. If nobody touched them, they don't count. */

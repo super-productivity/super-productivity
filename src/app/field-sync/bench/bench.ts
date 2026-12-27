@@ -11,6 +11,12 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { DateService } from '../../core/date/date.service';
 import { SyncConfig } from '../../features/config/global-config.model';
+import { ProjectService } from '../../features/project/project.service';
+import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archive-orchestrator.service';
+import { TaskService } from '../../features/tasks/task.service';
+import { EncryptionPasswordChangeService } from '../../imex/sync/encryption-password-change.service';
+import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
+import { getLastDeletePayload } from '../../root-store/meta/undo-task-delete.meta-reducer';
 import { SyncConfigService } from '../../imex/sync/sync-config.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { BackupService } from '../../op-log/backup/backup.service';
@@ -34,7 +40,8 @@ import {
   Mode,
 } from '../../op-log/testing/integration/sync-fuzz/days-script';
 import { automatically } from '../../util/automatic-action';
-import { IS_FIELD_SYNC } from '../is-field-sync.const';
+import { SimpleOpLogSyncService } from '../../simple-sync/simple-op-log-sync.service';
+import { IS_FIELD_SYNC, IS_SIMPLE_SYNC } from '../is-field-sync.const';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 
 /** What a device has in memory beside the app, to go on after a restart. */
@@ -67,6 +74,17 @@ export class Bench {
     return this._injector.get(token);
   }
 
+  /** For checks that no scripted day has, see `tools/simple-sync/checks.mjs`. */
+  readonly services = {
+    archive: () => this._get(TaskArchiveOrchestratorService),
+    password: () => this._get(EncryptionPasswordChangeService),
+    project: () => this._get(ProjectService),
+    rows: () => this._get(OperationLogStoreService),
+    store: () => this._get(Store),
+    task: () => this._get(TaskService),
+  };
+  readonly actions = { ...TaskSharedActions, lastDeleted: getLastDeletePayload };
+
   makeDay(seed: number, profile: string, mode: Mode): DayScript {
     return makeDay(seed, profile, mode);
   }
@@ -80,6 +98,9 @@ export class Bench {
     await firstValueFrom(
       this._get(DataInitStateService).isAllDataLoadedInitially$.pipe(filter(Boolean)),
     );
+    if (IS_SIMPLE_SYNC)
+      this._get(SimpleOpLogSyncService).serverTime = () =>
+        Date.now() - ((globalThis as { __error?: number }).__error ?? 0);
     if (IS_FIELD_SYNC) {
       // The server's clock is the real one, the simulated day another: what the device
       // is off by is given, as a server of that day would have told it.
@@ -339,6 +360,10 @@ export class Bench {
 
   /** The same three ways that the app has: a full sync, only up, only down. */
   async sync(path: 'full' | 'upload' | 'download'): Promise<string> {
+    // Time that is not saved yet is with the player between the acts, not in the app.
+    return IS_SIMPLE_SYNC ? this._run(() => this._sync(path)) : this._sync(path);
+  }
+  private async _sync(path: 'full' | 'upload' | 'download'): Promise<string> {
     if (path === 'full') return String(await this._get(SyncWrapperService).sync(true));
     if (path === 'upload') {
       const service = this._get(ImmediateUploadService) as unknown as {

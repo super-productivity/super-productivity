@@ -27,7 +27,8 @@ const [skewed, minutes] = option('clock', 'B:0').split(':');
 const defect = option('defect', '');
 const fault = option('fault', '');
 // Or ordinary days would be counted as days with a fault.
-if (!['', 'lost', 'restored'].includes(fault)) throw new Error(`No such fault: ${fault}`);
+if (!['', 'lost', 'restored', 'closed'].includes(fault))
+  throw new Error(`No such fault: ${fault}`);
 
 /** The account as it is now, and the way back: what a restored database would hold. */
 const copyAccount = (userId) => {
