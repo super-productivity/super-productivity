@@ -78,7 +78,7 @@ Unchanged tests, [each one](q2-e2e.csv) with its reason:
 | Don't run here (older version, WebDAV, switched off)          | 63          | 63      |
 | Skipped because the one before failed                         | 3           | 0       |
 
-Internals are error codes, stored rows, log lines and requests. For the 73 I ran a copy that goes on after such a check. The 30 say nothing about the result. Flaky: 2 of today's. They failed once, when the computer ran out of memory, and passed on their own. Mine ran once in full, but all but 5 failures had also shown in an earlier run.
+Internals are error codes, stored rows, log lines and requests. For the 73 I ran a copy that goes on after such a check. The 30 say nothing about the result. Flaky: 2 of today's. They failed once, when the computer ran out of memory, and passed on their own. Mine ran once in full, but all but 8 failures (4 of them need Docker) had also shown in an earlier run.
 
 ### What it does differently on purpose
 
