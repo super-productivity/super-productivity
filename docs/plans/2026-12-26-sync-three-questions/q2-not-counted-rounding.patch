@@ -1,0 +1,21 @@
+Not in the counted version (67a9c428ec). Open fault: time tracked elsewhere after a
+day was rounded is lost. Today's sync keeps it (#10215).
+
+diff --git a/src/app/simple-sync/simple-log.ts b/src/app/simple-sync/simple-log.ts
+index 7318b1b45f..3bb5be0873 100644
+--- a/src/app/simple-sync/simple-log.ts
++++ b/src/app/simple-sync/simple-log.ts
+@@ -922,6 +922,13 @@ export class SimpleLog {
+           theirs.changedAt,
+           twice.has(id),
+         );
++        // Rounded first, tracked elsewhere afterwards: that comes on top (#10215).
++        const trackedAt = theirs.changedAt.get(`TASK:${id}.timeSpentOnDay`) ?? 0;
++        if (op.actionType === ActionType.TASK_ROUND_TIME_SPENT && trackedAt > at) {
++          const { timeSpentOnDay, timeSpent } = withTheirs(after, before, was);
++          if (!(after['subTaskIds'] as string[]).length)
++            fixes.set(trackedAt, { ...fixes.get(trackedAt), timeSpentOnDay, timeSpent });
++        }
+         // One patch per time: a field sent at another field's time could beat a newer one.
+         for (const [time, fields] of fixes)
+           await run(
