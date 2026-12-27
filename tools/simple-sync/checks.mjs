@@ -404,6 +404,68 @@ const CHECKS = {
     await equal(a, b, say);
   },
 
+  /**
+   * A device replaces the whole account, and that fails or its answer gets lost. Later
+   * another device works on. What it did stays, and nobody is asked without a reason.
+   */
+  async replaced(say) {
+    const big = (req) => req.url.startsWith('/api/sync/snapshot');
+    for (const how of ['force', 'backup', 'moving', 'password'])
+      for (const fault of ['fails', 'lost']) {
+        const isNew = how === 'moving';
+        const { account, a, b } = await pair(['A', 'B'], { isConnected: !isNew });
+        const act = (k) =>
+          a.page.evaluate((x) => bench.act({ t: 0, act: { k: x } }, false), k);
+        const no = (x) => say(`${how}, ${fault}: ${x}`);
+        if (isNew) await add(a, 't1');
+        if (how === 'backup' || isNew) await act('backup');
+        await set(a, 't1', { title: 'mine' });
+        if (!isNew) await a.sync();
+        if (how === 'backup' || isNew) await act('restore');
+        else await set(a, 't2', { title: 'mine, not sent' });
+        const right = how === 'backup' || isNew ? 't1' : 'mine';
+        if (isNew) await a.connect(account);
+        if (fault === 'lost') a.proxy.loseAnswer = big;
+        else
+          a.proxy.answer = async (req) => {
+            if (!big(req)) return undefined;
+            req.socket.destroy();
+            return new Promise(() => undefined);
+          };
+        if (how === 'force')
+          await a.page
+            .evaluate(() => bench.services.sync().forceUpload())
+            .catch(() => undefined);
+        else if (how === 'password')
+          await a.page
+            .evaluate(() => bench.services.password().changePassword('another one'))
+            .catch(() => undefined);
+        else await a.sync();
+        a.proxy.loseAnswer = a.proxy.answer = undefined;
+        a.events.length = 0;
+        // The app is closed and opened again, as it would be the next day.
+        await a.restart();
+        const isOther = how === 'password' && fault === 'lost';
+        if (isNew || isOther)
+          await b.connect(account, isOther ? 'another one' : undefined);
+        await b.sync();
+        await add(b, 'later');
+        await b.sync();
+        if (isOther) await a.connect(account, 'another one');
+        for (const d of [a, b, a]) await d.sync();
+        for (const d of [a, b]) {
+          if (!(await task(d, 'later'))) no(`${d.name} does not have what came later`);
+          const { title } = (await task(d, 't1')) ?? {};
+          // Whoever was asked took what the account has.
+          if (title !== right && !a.events.length) no(`${d.name} shows ${title}`);
+        }
+        const isAsked = a.events.some((e) => /dialog/.test(e));
+        if (isAsked && (fault === 'lost' || how === 'password' || how === 'force'))
+          no(`asked: ${a.events}`);
+        await equal(a, b, no);
+      }
+  },
+
   /** The server lost everything, or was put back to an earlier hour. */
   async emptied(say) {
     for (const from of [0, 2]) {

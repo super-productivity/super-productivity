@@ -1051,6 +1051,44 @@ describe('SyncService', () => {
       ]);
     });
 
+    it('replaces everything only while nothing is new, if the client asks for that', async () => {
+      const service = new SyncService();
+      const theirs = makeOp({ id: uuidv7(), entityId: 'from-another-device' });
+      await service.uploadOps(userId, clientId, [theirs]);
+      const { lastSeq } = testState.userSyncStates.get(userId)!;
+      const all = makeOp({
+        id: uuidv7(),
+        opType: 'SYNC_IMPORT',
+        entityType: 'ALL',
+        entityId: undefined,
+        payload: { task: {} },
+      });
+      const replace = (since: number): ReturnType<SyncService['uploadOps']> =>
+        service.uploadOps(
+          userId,
+          clientId,
+          [all],
+          true,
+          undefined,
+          undefined,
+          false,
+          since,
+          true,
+        );
+
+      expect(await replace(lastSeq - 1)).toEqual([
+        expect.objectContaining({
+          accepted: false,
+          errorCode: SYNC_ERROR_CODES.INTERNAL_ERROR,
+        }),
+      ]);
+      expect(testState.operations.has(theirs.id)).toBe(true);
+      expect(await replace(lastSeq)).toEqual([
+        expect.objectContaining({ accepted: true }),
+      ]);
+      expect(testState.operations.has(theirs.id)).toBe(false);
+    });
+
     it('resolves the latest state replacement for cached upload checks', async () => {
       const service = new SyncService();
       const replacement = makeOp({

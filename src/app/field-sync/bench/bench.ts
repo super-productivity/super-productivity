@@ -81,6 +81,7 @@ export class Bench {
     project: () => this._get(ProjectService),
     rows: () => this._get(OperationLogStoreService),
     store: () => this._get(Store),
+    sync: () => this._get(SyncWrapperService),
     task: () => this._get(TaskService),
   };
   readonly actions = { ...TaskSharedActions, lastDeleted: getLastDeletePayload };

@@ -644,7 +644,10 @@ export class SimpleLog {
       this.news = news;
     }
     const base = await this._current();
-    const queue = await this._redo(device, mine, did, theirs, before.state);
+    const homes = this._homes(device, news, base.state);
+    await this._apply(homes);
+    const own = await this._redo(device, mine, did, theirs, before.state);
+    const queue = [...homes, ...own];
     const top = await this._current();
     const saved: Saved = { ...base, seq, clock, queue, import: lastImport };
     if (before.refused) saved.refused = before.refused;
@@ -874,6 +877,21 @@ export class SimpleLog {
         await this._host.apply(op);
       });
     this._host.setState({ ...(await this._host.state()), appState });
+  }
+
+  /**
+   * A released version sends a new task although its project is gone, and waits for a repair
+   * from another device. Without one, only that device would never get to see it again.
+   */
+  private _homes(device: SimpleDevice, news: Operation[], now: Root): Operation[] {
+    return news.flatMap((op) => {
+      const isNew = op.opType === OpType.Create && op.entityType === 'TASK';
+      const task = isNew ? entitiesOf(now, 'tasks')[op.entityId!] : undefined;
+      const projectId = task?.['projectId'] as string | undefined;
+      return projectId && !entitiesOf(now, 'projects')[projectId]
+        ? [this._homeless(device, 'TASK', task!, now, op.timestamp)]
+        : [];
+    });
   }
 
   private async _applyNews(news: Operation[]): Promise<Theirs> {
