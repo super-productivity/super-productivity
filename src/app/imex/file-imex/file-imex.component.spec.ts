@@ -159,6 +159,20 @@ describe('FileImexComponent', () => {
       });
     });
 
+    it('should show invalid URL error when importFromUrl decodes to an invalid or schemeless URL', async () => {
+      mockActivatedRoute.queryParams = of({ importFromUrl: 'example.com/backup.json' });
+
+      expect(() => component.ngOnInit()).not.toThrow();
+
+      await fixture.whenStable();
+
+      expect(mockSnackService.open).toHaveBeenCalledWith({
+        type: 'ERROR',
+        msg: T.FILE_IMEX.S_ERR_INVALID_URL,
+      });
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
+    });
+
     it('should do nothing when no importFromUrl parameter', async () => {
       mockActivatedRoute.queryParams = of({});
 
