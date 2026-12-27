@@ -125,7 +125,8 @@ export const play = async (browser, app, dayScript, o = {}) => {
       return d;
     }
     const device = await Device.make(browser, name, {
-      app: app.url,
+      // `--mixed=B:<folder>`: this device has another version of the app.
+      app: (o.apps?.[name] ?? app).url,
       clockError: isAlone ? 0 : (o.clock?.[name] ?? 0) * M,
     });
     devices.set(name, device);

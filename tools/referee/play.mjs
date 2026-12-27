@@ -3,7 +3,7 @@
 //     [--days=d01,d02 | --kind=person|assistant] [--parallel=3] [--fault=lost|closed|skip]
 //     [--clock=B:20] [--alone=<folder>] [--ideals=<folder for the days on one device>]
 //     [--mailbox: the assistant is P7's program, MAILBOX_ROOT is its checkout] [--phone]
-//     [--mcp: the assistant is P1's MCP server, MCP_ROOT is its checkout] [--only=alone] [--verbose] [--keep]
+//     [--mixed=B:<folder>: device B has another version of the app] [--mcp: the assistant is P1's MCP server, MCP_ROOT is its checkout] [--only=alone] [--verbose] [--keep]
 // A day is wrong if a device shows something else than what was written down before
 // (`right` in days.mjs), if two devices differ, or if it crashes. `--fault=skip` leaves out
 // one step of each day: a check that can fail has to turn these red.
@@ -85,6 +85,13 @@ const queue = all
   );
 const app = await serveApp(option('app'));
 const alone = option('alone') ? await serveApp(option('alone')) : app;
+// Devices with another version of the app in the same account: --mixed=B:<folder>
+const mixed = args.filter((a) => a.startsWith('--mixed='));
+const apps = {};
+for (const m of mixed) {
+  const [, name, dir] = /^--mixed=(\w+):(.*)$/.exec(m);
+  apps[name] = await serveApp(dir);
+}
 const browser = await launch();
 
 // The day on one device is the same for every way, so it is played once.
@@ -132,6 +139,7 @@ const run = async (d) => {
         [...d.id].reduce((n, c) => n * 7 + c.charCodeAt(0), 0),
     );
     const o = {
+      apps,
       fault: fault.startsWith('skip') ? `skip:${acts[nr % acts.length]}` : fault,
       isMcp: args.includes('--mcp'),
       isMailbox: args.includes('--mailbox'),
@@ -192,7 +200,7 @@ const run = async (d) => {
 };
 await Promise.all(
   Array.from({ length: Number(option('parallel', '3')) }, async () => {
-    for (let d; (d = queue.shift()); ) await run(d);
+    for (let d; (d = queue.shift());) await run(d);
   }),
 );
 await browser.close();
