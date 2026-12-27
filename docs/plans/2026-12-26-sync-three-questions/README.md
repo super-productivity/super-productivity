@@ -256,18 +256,20 @@ Set by the lead session on 2026-12-27, before anyone has seen them. Only the mai
 - **Why this one:** of the 300 new simulated days, today's sync with both fixes gets 13 wrong. All 13 are among the 57 of this kind, about one in four. None of the other 243 is wrong. The simpler log gets 1 of the 57 wrong, and none of the others.
 - **At most 9%: keep today's sync.** That is the value of the simulated heavy days. Then about 1 shared day in 50 goes wrong at most.
 - **More than 9%: simplify,** if the referee finds nothing worse in the simpler log. Days with bad reception have 87%.
+- **Between 6 and 12%: run it again in mid-January before deciding.** The two weeks before 27 December include Christmas, and the number comes from 400 accounts only, so it can be off by two or three points anyway (estimate). Set before anyone had seen the numbers, too.
 - **Row 7 says how many days this is about at all.** What no row can show: whether a person noticed.
 
 > **Changed on 2026-12-27, shortly after the first version, and still before anyone had seen the numbers.** The first version looked at rows 8, 10 and 14 one by one. If one day in ten were a travel day and the others light, all three would have passed, although about 1 day in 36 would be wrong. A fresh session that read only the reports found that.
 
 ### The command for the server
 
-It only reads, and prints totals, never a name or an entry. The database refuses to write in this mode. Best run in the morning, at noon and in the evening, because the last part shows how many people have an app open at that moment.
+It only reads, and prints totals, never a name or an entry. The database refuses to write in this mode, and every query stops itself after 60 seconds. The lead session ran exactly this text against a Postgres 16 with 600,000 made-up changes on 2026-12-27: under a second. Best run in the morning, at noon and in the evening, because the last part shows how many people have an app open at that moment.
 
 ```bash
+curl -fsS https://raw.githubusercontent.com/super-productivity/super-productivity/3e6e546b9abe3baacdf76e92c5caacf46578c6d3/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/{versions,regular-days,open-apps}.sql \
+  | docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' supersync-postgres \
+    psql -U supersync supersync
 nproc; free -h; uptime; docker stats --no-stream
-U=https://raw.githubusercontent.com/super-productivity/super-productivity/6fc63350d4b976c5bfce6946587f687fb2953b9c/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report
-curl -fsS $U/{versions,regular-days,open-apps}.sql | docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' supersync-postgres psql -U supersync supersync
 ```
 
 ### The server itself
