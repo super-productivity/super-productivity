@@ -57,13 +57,13 @@ const args = process.argv.slice(2);
 const option = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const out = args.find((a) => !a.startsWith('--'));
-const held = new URL('./days-held.mjs', import.meta.url);
-const all = [
-  ...DAYS,
-  ...(existsSync(held) && !process.argv.some((a) => a.startsWith('--file='))
-    ? (await import(held.href)).DAYS
-    : []),
-];
+// The days that are kept back lie beside this file, but not in the repository.
+const all = [...DAYS];
+if (!process.argv.some((a) => a.startsWith('--file=')))
+  for (const name of ['./days-held.mjs', './days-held2.mjs']) {
+    const held = new URL(name, import.meta.url);
+    if (existsSync(held)) all.push(...(await import(held.href)).DAYS);
+  }
 const wanted = option('days', '').split(',').filter(Boolean);
 const kind = option('kind', '');
 const way = option('way', 'A');
