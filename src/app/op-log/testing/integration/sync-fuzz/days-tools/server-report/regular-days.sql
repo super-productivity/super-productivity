@@ -5,6 +5,8 @@
 -- The last four columns say what the simulated days would print here. Every
 -- simulated day has two devices that both write. Compare rows 8 to 10 first:
 -- if the real conflicts are half as frequent, halve the simulated damage too.
+-- Rows 13 and 14 are the ones for "keep or simplify": today's sync got 2 of 270
+-- ordinary days wrong, but 26 of 80 with long times without a network.
 SET statement_timeout = '60s';
 WITH span AS (
   SELECT (extract(epoch FROM now()) * 1000)::bigint - 14 * 86400000::bigint AS since
@@ -26,7 +28,8 @@ WITH span AS (
   SELECT user_id, day, count(*) AS n, count(DISTINCT client_id) AS writers,
          bool_or(action_type = '[TimeTracking] Sync time spent') AS tracked,
          count(*) FILTER (WHERE action_type LIKE '%] LWW Update') AS conflicts,
-         bool_or(waited > 60000) AS late
+         bool_or(waited > 60000) AS late, bool_or(waited > 3600000) AS an_hour_late,
+         bool_or(waited > 86400000) AS a_day_late
   FROM changes GROUP BY user_id, day
 ), shared AS (
   SELECT * FROM days WHERE writers > 1
@@ -56,4 +59,8 @@ SELECT nr, what, value, light, work, heavy, travel FROM (
   UNION ALL SELECT 12, 'whole state, bytes, median of the last full uploads',
     (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY payload_bytes) FROM ops
      WHERE op_type IN ('SYNC_IMPORT', 'BACKUP_IMPORT', 'REPAIR'))::numeric, NULL, NULL, NULL, NULL
+  UNION ALL SELECT 13, 'of the days in row 7: a change arrived after more than an hour, %',
+    (SELECT round(100.0 * avg(an_hour_late::int), 1) FROM shared), NULL, NULL, NULL, NULL
+  UNION ALL SELECT 14, 'of the days in row 7: a change arrived after more than a day, %',
+    (SELECT round(100.0 * avg(a_day_late::int), 1) FROM shared), NULL, NULL, NULL, NULL
 ) report ORDER BY nr;

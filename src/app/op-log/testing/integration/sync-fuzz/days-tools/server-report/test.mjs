@@ -1,4 +1,4 @@
-// Checks regular-days.sql on made-up data. usage: node test.mjs
+// Checks regular-days.sql and open-apps.sql on made-up data. usage: node test.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 const db = new PGlite();
@@ -53,6 +53,7 @@ await op(2, 'c', 3, 'x', { opType: 'SYNC_IMPORT', bytes: 90000 });
 await dev(3, 'd');
 await dev(3, 'e');
 await op(3, 'd', 4, 't1', { type: '[TASK] LWW Update' });
+await op(3, 'e', 4, 't5', { wait: 2 * 3600000 });
 await op(3, 'e', 20, 't1');
 // account 4: device not seen for a month
 await dev(4, 'f', 30);
@@ -65,8 +66,8 @@ const [, query] = sql.split(/SET statement_timeout = '60s';/);
 const { rows } = await db.query(query);
 const got = rows.map((r) => Number(r.value));
 for (const r of rows) console.log(String(r.nr).padStart(2), r.what.padEnd(64), r.value);
-//            accounts, 2+dev %, days, median, p90, tracked %, two wrote %, conflict day %, per 1000, late day %, bytes, state
-const want = [3, 66.7, 4, 2, 3.4, 25, 50, 50, 250, 50, 500, 90000];
+//            accounts, 2+dev %, days, median, p90, tracked %, two wrote %, conflict day %, per 1000, late day %, bytes, state, hour late %, day late %
+const want = [3, 66.7, 4, 2, 3.4, 25, 75, 66.7, 333.33, 66.7, 500, 90000, 33.3, 0];
 const bad = want.flatMap((w, i) =>
   Math.abs(w - got[i]) > 0.051 ? [`${rows[i].what}: ${got[i]} instead of ${w}`] : [],
 );
@@ -79,4 +80,34 @@ console.log(
     .map((r) => r['QUERY PLAN'])
     .filter((l) => /operations/.test(l))
     .join('\n'),
+);
+
+// open-apps.sql. Account 1: desktop open now, phone two hours ago. 2: a tab half an hour ago.
+// 3: phone open now. 4: phone three days ago. 5: desktop eight days ago, so not counted.
+await db.exec('DELETE FROM sync_devices');
+for (const [user, client, minutesAgo] of [
+  [1, 'E_a', 1],
+  [1, 'A_b', 120],
+  [2, 'B_c', 30],
+  [3, 'I_d', 2],
+  [4, 'A_e', 3 * 1440],
+  [5, 'E_f', 8 * 1440],
+])
+  await db.query('INSERT INTO sync_devices VALUES ($1,$2,$3)', [
+    client,
+    user,
+    Date.now() - minutesAgo * 60000,
+  ]);
+const [, openApps] = readFileSync(new URL('./open-apps.sql', import.meta.url), 'utf8')
+  .replace(/^--.*$/gm, '')
+  .split(/SET statement_timeout = '60s';/);
+const [open] = (await db.query(openApps)).rows;
+delete open.utc;
+const seen = Object.values(open).map(Number).join(' ');
+//              accounts, open now %, last hour %, last day %, desktop %, browser %, phone %
+const wantSeen = '4 50 75 75 25 0 25';
+console.log(
+  seen === wantSeen
+    ? 'open apps as expected'
+    : `WRONG open apps: ${seen} instead of ${wantSeen}`,
 );
