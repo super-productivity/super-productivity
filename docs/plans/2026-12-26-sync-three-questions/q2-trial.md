@@ -1,6 +1,6 @@
 # Question 2, second gate: the simpler log in the running app
 
-> **Status: Draft, 2026-12-27.** Measured at `67a9c428ec`, which stays as it is from now on. Off in every normal build, and it refuses the production server. The first report is [here](q2-simpler-log.md).
+> **Status: Report, 2026-12-27.** Measured at `67a9c428ec`, which stays as it is from now on. Off in every normal build, and it refuses the production server. The first report is [here](q2-simpler-log.md).
 
 ## The answer
 
@@ -8,7 +8,7 @@
 
 **The price is the many small things around a sync.** Today's own end-to-end tests showed 28 faults that no scripted day, no pair and no attack had shown. 27 are repaired, 1 is open: it loses tracked time, and today's sync doesn't. Nine of them were in the rules themselves.
 
-_Today's build is still being measured._
+**48 of today's 706 end-to-end tests expect something else than the simpler log does on purpose.** Whether that is all right is for the maintainer to decide. The list is below.
 
 ## In the running app
 
@@ -23,7 +23,7 @@ SuperSync with a real server, encryption, one save per sync, and all three ways 
 | Rules                                                                 | 10          | **12, missed**, see below   |
 | [13 checks](../../../tools/simple-sync/checks.mjs) of what no day has |             | all pass                    |
 
-**The 13 checks:** typing while a sync runs, the app killed at 10 places, first sync of a device with data, import and backup, a change the server refuses for good, restore from the archive, undo, deleted projects, two tabs, a new password, an emptied account, and that nothing the app does by itself runs while changes are done again.
+The checks: typing during a sync, the app killed at 10 places, first sync with data, backup, a change refused for good, restore, undo, deleted projects, two tabs, new password, emptied account, no effects while changes are done again.
 
 **The wait,** with 10,000 open and 20,000 archived tasks, in seconds. In brackets a processor four times slower:
 
@@ -61,11 +61,24 @@ Wrong / devices differ. "Fixed" is today's sync with both fixes, "mixed" is one 
 
 - **The days with faults:** nothing was lost in any of the 25. A task had not arrived yet when the person wanted to change it.
 - **Pairs:** 7 more than this morning. A project or tag that was deleted and later changed elsewhere stays deleted. Today's tests ask for that, and today's sync loses the same seven changes.
-- The numbers of the simpler log come from its last version. Raw results: [days](q2-step1-days.csv), [pairs](q2-step1-pairs.csv).
+- The simpler log played at `2e85c93490`. What changed after it is only used in the app. Raw results: [days](q2-step1-days.csv), [pairs](q2-step1-pairs.csv).
 
 ## Today's end-to-end tests
 
-_Today's build is still being measured._
+Unchanged tests, [each one](q2-e2e.csv) with its reason:
+
+|                                                               | Simpler log | Today   |
+| ------------------------------------------------------------- | ----------- | ------- |
+| Pass                                                          | **484**     | **639** |
+| Fail on purpose, see below                                    | 48          | 0       |
+| Fail for looking at internals, the result they check is right | 73          | 0       |
+| Fail for looking at internals, before they see the result     | 30          | 0       |
+| Fail for an open fault                                        | **1**       | 0       |
+| Need Docker, not here                                         | 4           | 4       |
+| Don't run here (older version, WebDAV, switched off)          | 63          | 63      |
+| Skipped because the one before failed                         | 3           | 0       |
+
+Internals are error codes, stored rows, log lines and requests. For the 73 I ran a copy that goes on after such a check. The 30 say nothing about the result. Flaky: 2 of today's. They failed once, when the computer ran out of memory, and passed on their own. Mine ran once in full, but all but 5 failures had also shown in an earlier run.
 
 ### What it does differently on purpose
 
@@ -99,12 +112,12 @@ These need a decision, not a repair. No test was changed.
 - **The two:** the lost change is repaired. The order of cards in a view is no longer compared, as today: the later upload wins.
 - **The one from the unused days:** beside a released version, a file could hold a change twice and time counted twice.
 - **9 of the 28 were in the rules:** time tracked after a deletion (#10380), a deletion between two edits, counters a plugin creates on two devices, deleted projects (#9009) and tags (#11489), what others changed before they deleted a task, half an issue link, time tracked after somebody rounded it (open), and a subtask that lost its parent.
-- **19 were around them:** five times nobody was asked or warned before something was replaced, or was asked without need. Three times something unreadable or tampered was handled wrongly. The rest: tracking stopped when news came, the bin stayed empty, a backup copy or notice was missing, a change went out twice.
+- **19 were around them,** such as nobody being asked before something is replaced, tracking that stopped when news came, or an empty bin.
 - **What this says:** the scripted days were nearly perfect while 28 faults were still there. More of this kind have to be expected, mostly around imports, passwords and moving between accounts.
 
 **The open one:** you round a day's times on the computer. Afterwards you track a minute on the phone, before both have synced. That minute is gone. Today's sync keeps it (#10215). Seven lines repair it, in a [patch](q2-not-counted-rounding.patch) that is not in the counted version.
 
-**One of them is in today's app too.** `getUnsynced()` can put a row in its cache twice if it is written while the rows are read. It then goes out twice, and the server refuses the second one. The simpler log works around it.
+**One of them is in today's code too** (by reading, I only saw it happen in my build)**.** `getUnsynced()` can put a row in its cache twice if it is written while the rows are read. It then goes out twice, and the server refuses the second one. The simpler log works around it.
 
 **Rules: 12, not 10. That misses the limit.** Both new ones are exceptions that today's tests ask for: _stays deleted_ (projects and tags) and _highest count_ (a counter created twice). #10380 needed none, it is rule 2.
 

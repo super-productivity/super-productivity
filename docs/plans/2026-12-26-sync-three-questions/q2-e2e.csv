@@ -1,0 +1,707 @@
+file,line,test,today,simpler log,why it fails
+supersync-account-deletion.spec.ts,46,@supersync SuperSync Account Deletion › Client shows error after account deletion,pass,pass,
+supersync-account-deletion.spec.ts,111,@supersync SuperSync Account Deletion › Client can reconfigure with new account after deletion,pass,pass,
+supersync-account-reset.spec.ts,69,@supersync SuperSync Account Reset › Reset clears server data but keeps account active,pass,pass,
+supersync-account-reset.spec.ts,175,@supersync SuperSync Account Reset › Existing client can re-sync after reset,pass,pass,
+supersync-account-switch-return.spec.ts,155,"@supersync Return to a SuperSync account after another (#12709) › asks, and using the account keeps the devices equal (empty Y, same token)",pass,pass,
+supersync-account-switch-return.spec.ts,155,"@supersync Return to a SuperSync account after another (#12709) › asks, and using the account keeps the devices equal (empty Y, new token)",pass,pass,
+supersync-account-switch-return.spec.ts,155,"@supersync Return to a SuperSync account after another (#12709) › asks, and using the account keeps the devices equal (populated Y, same token)",pass,pass,
+supersync-account-switch-return.spec.ts,155,"@supersync Return to a SuperSync account after another (#12709) › asks, and using the account keeps the devices equal (populated Y, new token)",pass,pass,
+supersync-account-switch-return.spec.ts,177,"@supersync Return to a SuperSync account after another (#12709) › asks, and keeping the device's data reaches the other device",pass,pass,
+supersync-account-switch-return.spec.ts,195,"@supersync Return to a SuperSync account after another (#12709) › cancelling changes neither side, and the next sync asks again",pass,pass,
+supersync-advanced-edge-cases.spec.ts,32,@supersync SuperSync Advanced Edge Cases › Stale client reconnection after many changes,pass,pass,
+supersync-advanced.spec.ts,44,@supersync SuperSync Advanced › Tag Management: Add/Remove tags syncs correctly,pass,pass,
+supersync-advanced.spec.ts,204,@supersync SuperSync Advanced › Concurrent Delete vs. Update (Conflict Handling),pass,pass,
+supersync-agent-capture.spec.ts,389,"@supersync Agent task capture › OAuth consent connects an assistant, refreshes access and imports one literal Inbox task",pass,pass,
+supersync-agent-capture.spec.ts,484,"@supersync Agent task capture › an assistant task reaches the Inbox once, on every device",pass,pass,
+supersync-agent-capture.spec.ts,512,"@supersync Agent task capture › scheduled and recurring tasks keep their day, time and repeat on every device",pass,pass,
+supersync-agent-capture.spec.ts,577,"@supersync Agent task capture › a task for a named project lands there on every device, else in the Inbox",pass,pass,
+supersync-agent-capture.spec.ts,610,@supersync Agent task capture › a restart between creating the task and its ack leaves one task,pass,pass,
+supersync-agent-capture.spec.ts,637,@supersync Agent task capture › a task deleted before its lost ack is retried is not recreated,pass,pass,
+supersync-agent-capture.spec.ts,661,@supersync Agent task capture › a second device takes over an expired lease with a distinct task id,pass,pass,
+supersync-agent-capture.spec.ts,706,@supersync Agent task capture › switching accounts during an import creates nothing,pass,pass,
+supersync-agent-capture.spec.ts,736,@supersync Agent task capture › a stale second device cannot switch capture back on,pass,pass,
+supersync-android-pause-push.spec.ts,37,@supersync Android pause pushes pending ops › a task added just before backgrounding reaches the other device,pass,pass,
+supersync-android-share-capture.spec.ts,174,"@supersync Android share capture › a share sealed on the phone becomes one Inbox task with its link, on every device",pass,pass,
+supersync-android-share-capture.spec.ts,228,"@supersync Android share capture › refuses a share sealed to another key, so the phone keeps it",pass,pass,
+supersync-archive-conflict.spec.ts,59,@supersync Archive Conflict Resolution › moveToArchive should sync after concurrent conflict @supersync,pass,FAIL,on purpose: both changes are kept
+supersync-archive-conflict.spec.ts,207,@supersync Archive Conflict Resolution › bulk archive resolves when both clients archived an overlapping task @supersync,pass,pass,
+supersync-archive-conflict.spec.ts,344,@supersync Archive Conflict Resolution › LWW Update should not resurrect archived tasks @supersync,pass,FAIL,on purpose: both changes are kept
+supersync-archive-conflict.spec.ts,489,@supersync Archive Conflict Resolution › restore survives a pending bulk archive when the remote edit hits T2 (#10220) @supersync,pass,pass,
+supersync-archive-conflict.spec.ts,489,@supersync Archive Conflict Resolution › restore survives a pending bulk archive when the remote edit hits T1 (#10220) @supersync,pass,pass,
+supersync-archive-data-sync.spec.ts,104,@supersync Server Migration Archive Sync › Server migration SYNC_IMPORT should include archived tasks,pass,pass,
+supersync-archive-subtasks.spec.ts,169,@supersync Archive Subtasks Sync › Archive parent task with subtasks syncs without leaving orphans,pass,pass,
+supersync-archive-subtasks.spec.ts,268,@supersync Archive Subtasks Sync › Multiple subtasks archive and sync without orphans,pass,pass,
+supersync-archive-subtasks.spec.ts,369,@supersync Archive Subtasks Sync › Add subtask then immediately archive syncs correctly,pass,pass,
+supersync-backlog-8763.spec.ts,117,@supersync #8763 backlog beyond one download pass › ordinary backlog automatically resumes and applies the final task,pass,pass,
+supersync-backlog-8763.spec.ts,117,@supersync #8763 backlog beyond one download pass › server rewind automatically resumes and applies the final task,pass,FAIL,on purpose: asks which side counts
+supersync-backup-recovery.spec.ts,81,@supersync Backup Recovery with Existing SYNC_IMPORT › Backup restore wins over an existing server SYNC_IMPORT via Use My Data,pass,FAIL,on purpose: asks only if something unknown would be lost
+supersync-board-reorder-11414.spec.ts,144,@supersync board reorder reproduction (#11414) › A newer,pass,FAIL,on purpose: later upload wins for order
+supersync-board-reorder-11414.spec.ts,144,@supersync board reorder reproduction (#11414) › B newer,not run,not run,
+supersync-board-reorder-11414.spec.ts,144,@supersync board reorder reproduction (#11414) › three concurrent operations,not run,not run,
+supersync-browser-sign-in.spec.ts,68,"@supersync SuperSync browser sign-in › signs in through the browser, then syncs with another device",pass,pass,
+supersync-browser-sign-in.spec.ts,107,@supersync SuperSync browser sign-in › confirms sync when an immediate upload runs as the password dialog closes,pass,pass,
+supersync-bulk-duplicate.spec.ts,65,@supersync bulk duplication › replicates menu copies and preserves a concurrent remote edit,pass,pass,
+supersync-bulk-duplicate.spec.ts,65,@supersync bulk duplication › replicates shortcut copies and preserves a concurrent remote edit,pass,pass,
+supersync-cascade-delete.spec.ts,84,@supersync Cross-Entity Cascade Delete › Project deletion cascades correctly across clients,pass,pass,
+supersync-clear-field-9776.spec.ts,77,@supersync Clear field via undefined (#9776) › expanding subtasks on A syncs the cleared _hideSubTasksMode to B,pass,pass,
+supersync-commuting-edit-beside-local-win.spec.ts,309,@supersync remote edit beside a local LWW win › a notes edit that commutes with a pending time delta survives a same-batch local win,pass,pass,
+supersync-commuting-edit-beside-local-win.spec.ts,318,@supersync remote edit beside a local LWW win › a notes edit that commutes with a pending time delta survives a same-batch remote win,pass,pass,
+supersync-commuting-edit-beside-local-win.spec.ts,327,@supersync remote edit beside a local LWW win › an estimate edit between the local win and the notes edit survives a local win,pass,pass,
+supersync-commuting-edit-beside-local-win.spec.ts,336,@supersync remote edit beside a local LWW win › an estimate edit between the remote win and the notes edit survives a remote win,pass,pass,
+supersync-commuting-edit-beside-local-win.spec.ts,345,@supersync remote edit beside a local LWW win › a tag deletion between the local win and the notes edit survives a local win,pass,pass,
+supersync-compaction.spec.ts,102,@supersync Full-State Boundary Resilience › New client receives complete state after full-state replacement,pass,pass,
+supersync-concurrent-delete-reorder.spec.ts,47,@supersync Concurrent Delete and Reorder › Delete on one client + reorder on another converges correctly,pass,pass,
+supersync-concurrent-delete-reorder.spec.ts,158,@supersync Concurrent Delete and Reorder › Multiple deletes + reorder converges correctly,pass,pass,
+supersync-concurrent-delete-reorder.spec.ts,254,@supersync Concurrent Delete and Reorder › Reorder uploaded before a neighbour delete converges correctly,pass,pass,
+supersync-concurrent-habit-counts.spec.ts,19,"@supersync two devices count the same habit, both counts add up › 1 and 1, older syncs first",pass,pass,
+supersync-concurrent-habit-counts.spec.ts,19,"@supersync two devices count the same habit, both counts add up › 2 and 1, older syncs first",pass,pass,
+supersync-concurrent-habit-counts.spec.ts,19,"@supersync two devices count the same habit, both counts add up › 1 and 1, newer syncs first",pass,pass,
+supersync-concurrent-habit-counts.spec.ts,19,"@supersync two devices count the same habit, both counts add up › 2 and 1, newer syncs first",pass,pass,
+supersync-concurrent-import.spec.ts,36,@supersync @concurrent-import Concurrent BACKUP_IMPORT handling › Two concurrent imports converge on the import the user keeps,pass,pass,
+supersync-conflict-dialog-helper.spec.ts,107,"@supersync whole-dataset conflict dialog and syncAndWait() › fails at the multi-entity stop, quotes its diagnostic and leaves the dialog open",pass,FAIL,on purpose: goes on instead of stopping
+supersync-conflict-dialog-helper.spec.ts,140,@supersync whole-dataset conflict dialog and syncAndWait() › answers the stop with { conflictDialog: 'local' } and the other device converges,pass,FAIL,on purpose: goes on instead of stopping
+supersync-conflict-gate-non-task-work.spec.ts,115,@supersync incoming SYNC_IMPORT preserves non-task local work › a pending simple-counter change survives an upload-piggybacked import conflict,pass,pass,
+supersync-cross-batch-archive-lww.spec.ts,205,@supersync Cross-batch archive vs LWW Update › a late LWW Update for an archived subtask must not resurrect it @supersync,pass,pass,
+supersync-daily-summary.spec.ts,30,@supersync Daily Summary Sync › Archived tasks and time tracking appear on Daily Summary,pass,pass,
+supersync-day-change-10291.spec.ts,46,@supersync Day change during remote replay (#10291) › shows the new day in Today after replay finishes without restarting,pass,FAIL,"looks at internals, stops before the result"
+supersync-delete-vs-time-delta.spec.ts,205,@supersync delete vs time delta (#10380) › a newer delta beats a pending local delete: A recreates with the time,pass,pass,
+supersync-delete-vs-time-delta.spec.ts,242,@supersync delete vs time delta (#10380) › two newer deltas and a rename beat a pending local delete: all of them survive,pass,pass,
+supersync-delete-vs-time-delta.spec.ts,282,@supersync delete vs time delta (#10380) › reverse direction: a pending newer delta beats a remote delete,pass,pass,
+supersync-delete-vs-time-delta.spec.ts,325,@supersync delete vs time delta (#10380) › a delete between two edits of another device loses no task (delete uploads second),pass,pass,
+supersync-delete-vs-time-delta.spec.ts,325,@supersync delete vs time delta (#10380) › a delete between two edits of another device loses no task (delete uploads first),pass,pass,
+supersync-delete-vs-time-delta.spec.ts,368,@supersync delete vs time delta (#10380) › a delete between two edits of another device loses no subtask,pass,pass,
+supersync-delete-vs-time-delta.spec.ts,418,@supersync delete vs time delta (#10380) › a newer delete wins over a delta (delete uploads second),pass,pass,
+supersync-delete-vs-time-delta.spec.ts,418,@supersync delete vs time delta (#10380) › a newer delete wins over a delta (delete uploads first),pass,pass,
+supersync-derived-keys-kept-12730.spec.ts,68,@supersync derived encryption keys survive a restart (#12730) › starting the app derives no key that the device already derived,pass,pass,
+supersync-edge-cases.spec.ts,38,@supersync SuperSync Edge Cases › Move task between projects syncs correctly,pass,pass,
+supersync-edge-cases.spec.ts,207,@supersync SuperSync Edge Cases › Offline burst of changes syncs correctly,pass,pass,
+supersync-edge-cases.spec.ts,332,@supersync SuperSync Edge Cases › Undo task delete syncs restored task to other client,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-edge-cases.spec.ts,472,@supersync SuperSync Edge Cases › New task syncs after a resolved conflict,pass,pass,
+supersync-edit-during-upload-12694.spec.ts,47,@supersync Edit during an upload › sends an edit made during a slow upload once that upload is done,pass,pass,
+supersync-encryption-conflict.spec.ts,113,@supersync @encryption Encryption + Conflict Resolution › Concurrent modifications with encryption resolve without infinite loop (regression),pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-encryption-conflict.spec.ts,173,@supersync @encryption Encryption + Conflict Resolution › Multiple tasks with concurrent edits and encryption converge,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-encryption-conflict.spec.ts,240,@supersync @encryption Encryption + Conflict Resolution › Title edit conflict with encryption resolves correctly,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-encryption-conflict.spec.ts,302,@supersync @encryption Encryption + Conflict Resolution › Three clients with encryption converge correctly,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-encryption-on-stale-device.spec.ts,28,@supersync Encryption change on a stale device › Enable Encryption asks for the password of an encrypted account,pass,pass,
+supersync-encryption-on-stale-device.spec.ts,78,@supersync Encryption change on a stale device › Change Password keeps a task that another device synced,pass,pass,
+supersync-encryption-password-change.spec.ts,91,@supersync SuperSync Encryption Password Change › Old password fails after password change,pass,pass,
+supersync-encryption-password-change.spec.ts,179,@supersync SuperSync Encryption Password Change › #8730 rejects an old-key immediate upload after another client changes the password,pass,FAIL,"looks at internals, stops before the result"
+supersync-encryption-password-change.spec.ts,299,@supersync SuperSync Encryption Password Change › Incompatible stale client adopts Client A clean slate and drops pending data,pass,FAIL,on purpose: asks only if something unknown would be lost
+supersync-encryption-password-change.spec.ts,397,@supersync SuperSync Encryption Password Change › Bidirectional sync works after password change,pass,pass,
+supersync-encryption-password-change.spec.ts,488,@supersync SuperSync Encryption Password Change › Multiple password changes work correctly,pass,pass,
+supersync-encryption-password-change.spec.ts,559,@supersync SuperSync Encryption Password Change › Error dialog recovery: entering new password after change works,pass,pass,
+supersync-encryption-password-preservation.spec.ts,58,@supersync @encryption Password Preservation › Encryption password survives form model race condition,pass,pass,
+supersync-encryption-password-preservation.spec.ts,178,@supersync @encryption Password Preservation › Password persists after opening settings without changes,pass,pass,
+supersync-encryption-password-preservation.spec.ts,292,@supersync @encryption Password Preservation › Password preserved after multiple sync cycles,pass,pass,
+supersync-encryption-password-preservation.spec.ts,379,@supersync @encryption Password Preservation › Password change migration works correctly,pass,pass,
+supersync-encryption.spec.ts,35,@supersync SuperSync Encryption › Encrypted data fails to sync with wrong password,pass,pass,
+supersync-encryption.spec.ts,113,@supersync SuperSync Encryption › First-time encrypted setup with pre-existing local data syncs cleanly to a 2nd client,pass,pass,
+supersync-encryption.spec.ts,211,@supersync SuperSync Encryption › Multiple tasks sync correctly with encryption,pass,pass,
+supersync-encryption.spec.ts,267,@supersync SuperSync Encryption › Bidirectional sync works with encryption,pass,pass,
+supersync-encryption.spec.ts,322,@supersync SuperSync Encryption › Long encryption password works correctly,pass,pass,
+supersync-error-scenarios.spec.ts,108,@supersync Error Scenarios › Validation error permanently rejects op and shows error status,pass,FAIL,"looks at internals, stops before the result"
+supersync-error-scenarios.spec.ts,198,@supersync Error Scenarios › Payload too large shows alert dialog,pass,pass,
+supersync-error-scenarios.spec.ts,299,@supersync Error Scenarios › Duplicate operation is silently marked as synced,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-error-scenarios.spec.ts,418,@supersync Error Scenarios › Future-schema operation blocks until a compatible response is available,pass,pass,
+supersync-error-scenarios.spec.ts,514,@supersync Error Scenarios › Mid-batch schemaVersion blocker applies prefix and retries suffix from prior cursor,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-error-scenarios.spec.ts,514,@supersync Error Scenarios › Mid-batch opType blocker applies prefix and retries suffix from prior cursor,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-error-scenarios.spec.ts,514,@supersync Error Scenarios › Mid-batch syncImportReason blocker applies prefix and retries suffix from prior cursor,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-example-task-fresh-client.spec.ts,40,@supersync Fresh-client example tasks vs incoming import (#7976) › import is accepted without an example-task conflict dialog,pass,pass,
+supersync-example-task-fresh-client.spec.ts,150,@supersync Fresh-client example tasks vs incoming import (#7976) › joining an account ends first-run guidance for good,pass,pass,
+supersync-field-patch-timestamp.spec.ts,144,@supersync field patch timestamps (#10422) › a third device's newer notes survive a remote win patch,pass,pass,
+supersync-field-patch-timestamp.spec.ts,144,@supersync field patch timestamps (#10422) › a third device's newer notes survive a local win patch,pass,pass,
+supersync-final-page-decrypt-failure-9256.spec.ts,276,@supersync @encryption #9256 final-page decrypt failure › keeps the pages that decrypted and still reports the undecryptable final op,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-final-page-decrypt-failure-9256.spec.ts,444,@supersync @encryption #9256 final-page decrypt failure › offers no server overwrite from the stuck client and leaves the server copy intact,pass,pass,
+supersync-final-page-decrypt-failure-9256.spec.ts,518,@supersync @encryption #9256 final-page decrypt failure › warns before Force Overwrite deletes the remote ops this device could not decrypt,pass,pass,
+supersync-final-page-decrypt-failure-9256.spec.ts,518,@supersync @encryption #9256 final-page decrypt failure › warns before Force Overwrite deletes the remote ops this device could not decrypt (after signing out other devices),pass,pass,
+supersync-final-page-decrypt-failure-9256.spec.ts,689,"@supersync @encryption #9256 final-page decrypt failure › warns before import-conflict ""Replace my account"" deletes the remote ops this device could not decrypt",pass,pass,
+supersync-finish-day-after-midnight.spec.ts,95,@supersync Finish day after midnight › keeps the start of work when the finishing device continues,pass,pass,
+supersync-finish-day-after-midnight.spec.ts,95,@supersync Finish day after midnight › keeps the start of work when the other device continues,pass,pass,
+supersync-first-subtask-live-time.spec.ts,64,@supersync First subtask added while the parent is tracked › keeps the unsynced time on the subtask when the tracking device adds it,pass,pass,
+supersync-first-subtask-live-time.spec.ts,64,@supersync First subtask added while the parent is tracked › keeps the unsynced time on the subtask when another device adds it,pass,pass,
+supersync-first-subtask-live-time.spec.ts,64,@supersync First subtask added while the parent is tracked › keeps explicit pasted child time separate from pending parent time,pass,pass,
+supersync-first-subtask-live-time.spec.ts,205,@supersync Existing task converted under the tracked task › keeps the parent total equal on both devices,pass,pass,
+supersync-first-subtask-live-time.spec.ts,307,@supersync First subtask added before a deleted sibling comes back › keeps the unsynced time on the inheriting subtask on both devices,pass,pass,
+supersync-first-sync-choice.spec.ts,26,@supersync First-sync choice when joining with local tasks › uses the account's tasks and keeps the device's tasks restorable,pass,pass,
+supersync-first-sync-choice.spec.ts,110,@supersync First-sync choice when joining with local tasks › doesn't warn about the account's tasks when the account has nearly as many,pass,pass,
+supersync-first-sync-choice.spec.ts,153,@supersync First-sync choice when joining with local tasks › warns before using the account's tasks when the device has far more,pass,pass,
+supersync-forced-download-pruned-import.spec.ts,114,@supersync Forced download re-delivering a pruned SYNC_IMPORT › a concurrent-rejection retry does not raise the import conflict dialog for an already-applied import,pass,FAIL,"looks at internals, stops before the result"
+supersync-fresh-client-first-page-stop.spec.ts,160,@supersync @encryption fresh client on an account with more than 500 operations › pages past the first 500 operations and shows all data,pass,pass,
+supersync-fresh-client-first-page-stop.spec.ts,160,@supersync @encryption fresh client on an account with more than 500 operations › stops after the first 500 operations when that page holds a legacy plaintext operation,pass,pass,
+supersync-fresh-client-long-history.spec.ts,202,@supersync @encryption @long-history fresh client on a long-history account › downloads the whole post-import tail and reports where the time goes,not run,not run,
+supersync-global-config-edge-cases.spec.ts,49,@supersync Global Config Sync Edge Cases › Three-client concurrent config changes converge to latest,pass,FAIL,on purpose: both changes are kept
+supersync-global-config-edge-cases.spec.ts,180,@supersync Global Config Sync Edge Cases › Rapid successive config toggles result in final state synced,pass,pass,
+supersync-habit-counts-released-client.spec.ts,54,@supersync released device beside concurrent habit counts › shows the sum of two current devices,not run,not run,
+supersync-habit-counts-released-client.spec.ts,54,@supersync released device beside concurrent habit counts › agrees when it counted last and syncs second,not run,not run,
+supersync-habit-counts-released-client.spec.ts,54,@supersync released device beside concurrent habit counts › agrees when it counted last and syncs first,not run,not run,
+supersync-habit-streak-clear-12445.spec.ts,86,@supersync Habit streak clear (#12445) › turning off streak tracking on A clears streak settings on B,pass,pass,
+supersync-import-clean-server-state.spec.ts,82,@supersync @import SYNC_IMPORT Clean Server State › SYNC_IMPORT clears server state for fresh client joining later,pass,pass,
+supersync-import-clean-server-state.spec.ts,212,@supersync @import SYNC_IMPORT Clean Server State › Multiple SYNC_IMPORTs overwrite each other cleanly,pass,pass,
+supersync-import-clean-server-state.spec.ts,332,@supersync @import SYNC_IMPORT Clean Server State › SYNC_IMPORT properly clears old archived data from server,pass,pass,
+supersync-import-clean-slate.spec.ts,67,@supersync @cleanslate Import Clean Slate Semantics › Import drops ALL concurrent work from both clients (clean slate),pass,pass,
+supersync-import-clean-slate.spec.ts,370,@supersync @cleanslate Import Clean Slate Semantics › Late joiner synced ops are dropped after import (no replay),pass,pass,
+supersync-import-clean-slate.spec.ts,520,@supersync @cleanslate Import Clean Slate Semantics › Import invalidates PENDING (unsynced) operations from other clients,pass,pass,
+supersync-import-clean-slate.spec.ts,736,@supersync @cleanslate Import Clean Slate Semantics › Remote ops concurrent with accepted remote import are silently filtered (D.4),pass,FAIL,"looks at internals, stops before the result"
+supersync-import-conflict-dialog.spec.ts,57,@supersync @import-conflict Sync Import Conflict Dialog › First sync with a local import on a never-synced device shows the first-sync choice,pass,pass,
+supersync-import-conflict-dialog.spec.ts,158,@supersync @import-conflict Sync Import Conflict Dialog › First sync with a local import: replacing the account pushes the imported state,pass,pass,
+supersync-import-conflict-dialog.spec.ts,265,@supersync @import-conflict Sync Import Conflict Dialog › First sync with a local import: using the account discards the import,pass,pass,
+supersync-import-conflict-dialog.spec.ts,367,@supersync @import-conflict Sync Import Conflict Dialog › First sync with a local import: Cancel aborts without changes,pass,pass,
+supersync-import-conflict-dialog.spec.ts,487,@supersync @import-conflict Sync Import Conflict Dialog › Incoming SYNC_IMPORT applies silently when receiver has only synced data,pass,pass,
+supersync-import-conflict-dialog.spec.ts,619,@supersync @import-conflict Sync Import Conflict Dialog › CANCEL of an incoming SYNC_IMPORT (with a local pending op) re-offers it and reconverges,pass,pass,
+supersync-import-encryption-change.spec.ts,19,@supersync @encryption Import preserves mandatory encryption › legacy unencrypted backup keeps SuperSync encrypted and replaces server state,pass,pass,
+supersync-import-encryption-preserve.spec.ts,86,@supersync @encryption Import with Encryption Preservation › Import encrypted backup while encrypted sync is active preserves encryption,pass,pass,
+supersync-import-encryption-preserve.spec.ts,207,@supersync @encryption Import with Encryption Preservation › Bidirectional sync works after importing backup with matching encryption,pass,pass,
+supersync-import-other-client-ops.spec.ts,86,@supersync @pruning Other client post-import ops sync correctly › Other client post-import tasks with bloated clock sync to importing client,pass,FAIL,"looks at internals, stops before the result"
+supersync-import-same-client-ops.spec.ts,40,@supersync Import client post-import ops sync correctly › Import client own post-import tasks sync to other client,pass,pass,
+supersync-import-same-client-ops.spec.ts,197,@supersync Import client post-import ops sync correctly › Import client ops sync correctly across multiple cycles,pass,pass,
+supersync-interrupted-forced-download.spec.ts,82,@supersync Interrupted forced download › a forced download cut off on every sync still completes and uploads the edit,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-order / remote-newer,pass,pass,
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-edit / remote-newer,pass,pass,
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-order / local-newer,pass,pass,
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-edit / local-newer,pass,pass,
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-order / remote-newer / interrupted upload retry,pass,FAIL,"looks at internals, stops before the result"
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-edit / remote-newer / interrupted upload retry,pass,FAIL,"looks at internals, stops before the result"
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-order / remote-newer / compacted missing proof,pass,FAIL,"looks at internals, stops before the result"
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-order / remote-newer / pinned search,pass,pass,
+supersync-issue-provider-reorder-conflict.spec.ts,364,@supersync provider local-edit / local-newer / pinned search,pass,pass,
+supersync-issue-provider-reorder-conflict.spec.ts,776,"@supersync released provider reorder compatibility › old uploads first, new resolves, old receives / old update",not run,not run,
+supersync-issue-provider-reorder-conflict.spec.ts,776,"@supersync released provider reorder compatibility › old uploads first, new resolves, old receives / old order",not run,not run,
+supersync-issue-provider-reorder-conflict.spec.ts,776,@supersync released provider reorder compatibility › old resolves first and retains pending work / old update,not run,not run,
+supersync-issue-provider-reorder-conflict.spec.ts,776,@supersync released provider reorder compatibility › old resolves first and retains pending work / old order,not run,not run,
+supersync-issue-provider-reorder-conflict.spec.ts,776,"@supersync released provider reorder compatibility › old uploads first, new resolves, old receives / old update / GitLab-plugin siblings",not run,not run,
+supersync-issue-provider-reorder-conflict.spec.ts,776,"@supersync released provider reorder compatibility › old uploads first, new resolves, old receives / old order / GitLab-plugin siblings",not run,not run,
+supersync-keep-local-archive-preservation.spec.ts,68,@supersync @archive Sync-import conflict dialog with server archives › Use My Data keeps the import and no server task when the server has archives,pass,pass,
+supersync-keep-local-archive-preservation.spec.ts,228,@supersync @archive Sync-import conflict dialog with server archives › Use Server Data replaces the import with server data including archives,pass,pass,
+supersync-keep-local-archive-preservation.spec.ts,339,@supersync @archive Sync-import conflict dialog with server archives › Use My Data keeps the imported state across a later sync,pass,pass,
+supersync-last-subtask-delete-vs-add-12604.spec.ts,121,@supersync Last subtask deleted while another device adds one (#12604) › time and estimate match on every device (deleting device first),pass,pass,
+supersync-last-subtask-delete-vs-add-12604.spec.ts,121,@supersync Last subtask deleted while another device adds one (#12604) › time and estimate match on every device (adding device first),pass,pass,
+supersync-last-subtask-delete-vs-add-12604.spec.ts,121,"@supersync Last subtask deleted while another device adds one (#12604) › time and estimate match on every device (deleting device first, unseen by the adding one)",pass,pass,
+supersync-lastseq-preservation.spec.ts,46,@supersync lastSeq Preservation After Import › Post-import tasks sync to other clients when lastSeq is preserved,pass,pass,
+supersync-late-join.spec.ts,38,@supersync SuperSync Late Join › Late joiner adopts server data and then contributes new tasks,pass,pass,
+supersync-late-join.spec.ts,135,@supersync SuperSync Late Join › Late joiner keeps local data and replaces server data,pass,pass,
+supersync-legacy-migration-sync.spec.ts,54,@supersync @migration SuperSync Legacy Migration Sync › both clients migrated from legacy - Keep local resolution,pass,pass,
+supersync-legacy-migration-sync.spec.ts,197,@supersync @migration SuperSync Legacy Migration Sync › both clients migrated from legacy - Keep remote resolution,pass,pass,
+supersync-legacy-migration-sync.spec.ts,320,@supersync @migration SuperSync Legacy Migration Sync › both clients migrated with SAME entity IDs - ID collision,pass,pass,
+supersync-legacy-migration-sync.spec.ts,477,@supersync @migration SuperSync Legacy Migration Sync › genesis-only client joining a server with ordinary ops gets the conflict dialog,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-legacy-migration-sync.spec.ts,623,@supersync @migration SuperSync Legacy Migration Sync › archive-only legacy client joining a server with ordinary ops gets the conflict dialog,pass,FAIL,"looks at internals, stops before the result"
+supersync-legacy-migration-sync.spec.ts,711,@supersync @migration SuperSync Legacy Migration Sync › verify archive data is preserved after migration + sync,pass,pass,
+supersync-local-recovery-point.spec.ts,29,@supersync @recovery-point Local recovery point after remote wipe › device wiped by a remote SYNC_IMPORT can restore from the recovery ring,pass,pass,
+supersync-local-write-failure.spec.ts,15,@supersync local storage failure › does not compact an unpersisted edit into durable state or sync it to a peer,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-lww-conflict.spec.ts,56,@supersync SuperSync LWW Conflict Resolution › LWW: Remote wins when remote timestamp is newer,pass,pass,
+supersync-lww-conflict.spec.ts,143,@supersync SuperSync LWW Conflict Resolution › LWW: Equivalent concurrent updates converge,pass,pass,
+supersync-lww-conflict.spec.ts,235,@supersync SuperSync LWW Conflict Resolution › LWW: Three clients converge to same state,pass,pass,
+supersync-lww-conflict.spec.ts,335,"@supersync SuperSync LWW Conflict Resolution › LWW: Local wins when local timestamp is newer, propagates to other clients",pass,pass,
+supersync-lww-conflict.spec.ts,425,@supersync SuperSync LWW Conflict Resolution › LWW: Local-win update op is uploaded in same sync cycle,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-lww-conflict.spec.ts,504,@supersync SuperSync LWW Conflict Resolution › LWW: Later multi-operation batch converges,pass,pass,
+supersync-lww-conflict.spec.ts,647,@supersync SuperSync LWW Conflict Resolution › LWW: Concurrent task move to different projects resolves correctly,pass,pass,
+supersync-lww-conflict.spec.ts,897,@supersync SuperSync LWW Conflict Resolution › LWW: Concurrent tag changes on same task resolves correctly,pass,FAIL,on purpose: both changes are kept
+supersync-lww-conflict.spec.ts,1130,@supersync SuperSync LWW Conflict Resolution › LWW: Delete vs Update race resolves correctly — update wins,pass,pass,
+supersync-lww-conflict.spec.ts,1237,@supersync SuperSync LWW Conflict Resolution › LWW: Task with dueDay=today is preserved when concurrent update has later timestamp,pass,pass,
+supersync-lww-conflict.spec.ts,1348,@supersync SuperSync LWW Conflict Resolution › LWW: Subtask conflicts resolve independently from parent,pass,pass,
+supersync-lww-conflict.spec.ts,1458,@supersync SuperSync LWW Conflict Resolution › LWW: Subtask is deleted when parent is deleted concurrently (cascade delete),pass,pass,
+supersync-lww-field-patch.spec.ts,282,@supersync field patch for a task both devices renamed › a done toggle on the other device survives a local win,pass,pass,
+supersync-lww-field-patch.spec.ts,291,@supersync field patch for a task both devices renamed › a done toggle on the resolving device survives a remote win,pass,pass,
+supersync-lww-field-patch.spec.ts,300,@supersync field patch for a task both devices renamed › time tracked on the other device survives a local win,pass,pass,
+supersync-lww-field-patch.spec.ts,309,@supersync field patch for a task both devices renamed › time tracked on the resolving device survives a remote win,pass,pass,
+supersync-lww-field-patch.spec.ts,380,@supersync field patch when a rename falls between two edits (#12367) › a done toggle survives when the other device resolves the crossing,pass,pass,
+supersync-lww-field-patch.spec.ts,389,@supersync field patch when a rename falls between two edits (#12367) › a done toggle survives when its own device resolves the crossing,pass,pass,
+supersync-lww-singleton.spec.ts,55,@supersync SuperSync LWW Singleton Conflict Resolution › LWW: Global config singleton conflict resolves correctly,pass,FAIL,on purpose: both changes are kept
+supersync-manual-only-from-webdav-12693.spec.ts,49,"@supersync ""Only sync manually"" left over from WebDAV › SuperSync still sends an offline edit when the device is back online",not run,not run,
+supersync-max-retry-rejection.spec.ts,68,@supersync Max Retry Rejection › Op permanently rejected after max concurrent resolution attempts,pass,FAIL,on purpose: tries again instead of giving up
+supersync-models.spec.ts,91,@supersync SuperSync Models › Projects and their tasks sync correctly,pass,pass,
+supersync-models.spec.ts,163,@supersync SuperSync Models › Tags and tagged tasks sync correctly,pass,pass,
+supersync-models.spec.ts,335,@supersync SuperSync Models › Project notes sync correctly,pass,pass,
+supersync-models.spec.ts,465,@supersync SuperSync Models › Tag deletion atomically removes tag from many tasks,pass,pass,
+supersync-multi-select-bulk.spec.ts,50,@supersync SuperSync Multi-Select Bulk Actions › Bulk done and bulk delete propagate to another client,pass,pass,
+supersync-multi-tab.spec.ts,182,@supersync Multi-Tab Same Account › Two tabs sharing IndexedDB converge with external client,pass,pass,
+supersync-multi-tab.spec.ts,311,@supersync Multi-Tab Same Account › late sibling-tab work blocks a downloaded full-state apply atomically,pass,FAIL,on purpose: asks only if something unknown would be lost
+supersync-multi-task-drag.spec.ts,20,@supersync Multi-task drag › multi-task section and project drag converges across clients and reloads,pass,pass,
+supersync-multi-task-drag.spec.ts,136,@supersync Multi-task drag › Today and planner group drags converge across clients and reloads,pass,pass,
+supersync-nested-subtasks-released-client.spec.ts,112,@supersync released device beside nested subtasks › its edits of a nested tree keep every task and the tracked time,not run,not run,
+supersync-nested-subtasks-released-client.spec.ts,185,@supersync released device beside nested subtasks › its title edit crossing a nesting edit survives on every device,not run,not run,
+supersync-nested-subtasks.spec.ts,163,@supersync nested subtasks › a nesting edit uploaded before a crossing edit keeps every task,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-nested-subtasks.spec.ts,163,@supersync nested subtasks › a nesting edit uploaded after a crossing edit keeps every task,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-network-failure.spec.ts,42,@supersync Network Failure Recovery › recovers from upload failure and retries successfully,pass,pass,
+supersync-network-failure.spec.ts,124,@supersync Network Failure Recovery › recovers from download failure,pass,pass,
+supersync-network-failure.spec.ts,204,@supersync Network Failure Recovery › handles server error (500) and retries,pass,pass,
+supersync-network-failure.spec.ts,287,@supersync Network Failure Recovery › syncs all pending operations after network recovery,pass,pass,
+supersync-network-failure.spec.ts,381,@supersync Network Failure Recovery › accepted upload survives response loss and restart without duplicates,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-network-failure.spec.ts,550,@supersync Network Failure Recovery › handles rate limit exceeded (429) and retries after delay,pass,pass,
+supersync-network-failure.spec.ts,644,@supersync Network Failure Recovery › handles server storage quota exceeded gracefully,pass,pass,
+supersync-network-failure.spec.ts,742,@supersync Network Failure Recovery › syncs correctly after simulated long offline period,pass,pass,
+supersync-network-failure.spec.ts,845,@supersync Network Failure Recovery › handles malformed JSON response gracefully,pass,pass,
+supersync-new-token-same-account.spec.ts,152,@supersync New token for the same account (#12689) › device continues at its position without unsynced changes,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-new-token-same-account.spec.ts,152,@supersync New token for the same account (#12689) › device continues at its position with unsynced changes,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-new-token-same-account.spec.ts,245,@supersync New token for the same account (#12689) › device asks again after syncing with another account in between,pass,pass,
+supersync-no-op-sync.spec.ts,35,@supersync No-Op Sync › No-op sync round-trip updates seq without errors,pass,pass,
+supersync-note-delete-edit-recreate.spec.ts,236,@supersync note delete vs edit / edit newer / editor syncs first,pass,pass,
+supersync-note-delete-edit-recreate.spec.ts,236,@supersync note delete vs edit / edit newer / deleter syncs first,pass,pass,
+supersync-note-delete-edit-recreate.spec.ts,236,@supersync note delete vs edit / delete newer / editor syncs first,pass,pass,
+supersync-note-delete-edit-recreate.spec.ts,236,@supersync note delete vs edit / delete newer / deleter syncs first,pass,pass,
+supersync-note-delete-edit-recreate.spec.ts,322,@supersync released editor vs current note delete › a released editor and a current deleter converge / edit newer,not run,not run,
+supersync-note-delete-edit-recreate.spec.ts,322,@supersync released editor vs current note delete › a released editor and a current deleter converge / delete newer,not run,not run,
+supersync-note-move-into-deleted-project.spec.ts,225,@supersync note moved into a concurrently deleted project stays reachable and converges / deleter syncs first,pass,pass,
+supersync-note-move-into-deleted-project.spec.ts,225,@supersync note moved into a concurrently deleted project stays reachable and converges / mover syncs first,pass,pass,
+supersync-note-move-into-deleted-project.spec.ts,333,"@supersync note edited on one device and moved on the other converges in the Inbox / move wins, target deleted",pass,FAIL,on purpose: both changes are kept
+supersync-note-move-into-deleted-project.spec.ts,333,@supersync note edited on one device and moved on the other converges in the Inbox / edit wins,pass,FAIL,on purpose: both changes are kept
+supersync-note-reorder-vs-note-conflict.spec.ts,133,@supersync note reorder vs a note conflict (#11661) › project notes / reorderer syncs last,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-reorder-vs-note-conflict.spec.ts,133,@supersync note reorder vs a note conflict (#11661) › project notes / reorderer syncs first,pass,pass,
+supersync-note-reorder-vs-note-conflict.spec.ts,133,@supersync note reorder vs a note conflict (#11661) › Today notes / reorderer syncs last,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-reorder-vs-note-conflict.spec.ts,133,@supersync note reorder vs a note conflict (#11661) › project notes / reorderer syncs last / B edits older,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-reorder-vs-note-conflict.spec.ts,133,@supersync note reorder vs a note conflict (#11661) › project notes / reorderer syncs last / B edits newer,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-reorder-vs-note-conflict.spec.ts,280,@supersync released device beside a note order reissued over a note row (#11661) › project notes / reorderer syncs last / released resolves,not run,not run,
+supersync-note-reorder-vs-note-conflict.spec.ts,280,@supersync released device beside a note order reissued over a note row (#11661) › project notes / reorderer syncs last / released receives,not run,not run,
+supersync-note-today-pin-reorder.spec.ts,168,@supersync Today pin / local-order / incoming-newer,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-today-pin-reorder.spec.ts,168,@supersync Today pin / local-order / incoming-older,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-today-pin-reorder.spec.ts,168,@supersync Today pin / local-pin / incoming-newer,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-today-pin-reorder.spec.ts,168,@supersync Today pin / local-pin / incoming-older,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-note-today-pin-reorder.spec.ts,168,@supersync Today pin / local-order / incoming-newer / lost upload response,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-old-sign-in-12728.spec.ts,19,@supersync sign-in older than a year › two devices keep syncing with a token whose 365 days are over,pass,pass,
+supersync-op-log-loss-stale-cursor-11099.spec.ts,66,"@supersync Op log lost, sync credentials kept (#11099) › client downloads the account data again despite a stale cursor",pass,pass,
+supersync-password-change-interruption.spec.ts,33,@supersync interrupted encryption password change › retains tasks and archives after reload at local snapshot,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-password-change-interruption.spec.ts,33,@supersync interrupted encryption password change › retains tasks and archives after reload at saved credentials,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-password-change-interruption.spec.ts,33,@supersync interrupted encryption password change › retains tasks and archives after reload at server commit,pass,FAIL,on purpose: asks for the new password
+supersync-plainspace-poll-sync-window-11034.spec.ts,361,@supersync Plainspace poll vs the sync window (#11034) › gap 2: a focus poll whose answer lands after B applied remote ops,pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,475,"@supersync Plainspace poll vs the sync window (#11034) › B pulls a stale title between A's offline rename and its push (B poll: startup, first to sync: A)",pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,475,"@supersync Plainspace poll vs the sync window (#11034) › B pulls a stale title between A's offline rename and its push (B poll: focus, first to sync: A)",pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,475,"@supersync Plainspace poll vs the sync window (#11034) › B pulls a stale title between A's offline rename and its push (B poll: focus, first to sync: B)",pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,585,@supersync Plainspace poll vs the sync window (#11034) › B pulls a stale done between A's offline reopen and its push (first to sync: A),pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,585,@supersync Plainspace poll vs the sync window (#11034) › B pulls a stale done between A's offline completion and its push (first to sync: A),pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,585,@supersync Plainspace poll vs the sync window (#11034) › B pulls a stale done between A's offline reopen and its push (first to sync: B),pass,pass,
+supersync-plainspace-poll-sync-window-11034.spec.ts,678,@supersync Plainspace poll vs the sync window (#11034) › A's older rename reaches Plainspace before B's newer one,pass,FAIL,on purpose: newer name wins
+supersync-plainspace-pull-clears-time.spec.ts,55,@supersync Plainspace: a time removed in Plainspace › is removed on my other devices too,pass,pass,
+supersync-plainspace-update-poll-start.spec.ts,87,@supersync Plainspace update poll on a device that joined via sync › pulls collaborator changes on the timer and on focus while staying on Today,pass,pass,
+supersync-plaintext-history-recovery-9439.spec.ts,306,@supersync @encryption #9439 plaintext history recovery › trusted-client force overwrite restores a fresh client without accepting plaintext,pass,pass,
+supersync-plaintext-history-recovery-9439.spec.ts,428,@supersync @encryption #9439 mixed-history fixture › v18.14.0 exports the seeded data and a current client restores it,not run,not run,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › tracks it: keeps the newest when the plan is newer and syncs first,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › tracks it: keeps the newest when the plan is newer and syncs second,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › tracks it: keeps the newest when the plan is older and syncs first,pass,FAIL,on purpose: plan of a person beats the automatic one
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › tracks it: keeps the newest when the plan is older and syncs second,pass,FAIL,on purpose: plan of a person beats the automatic one
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › sets a time: keeps the newest when the plan is newer and syncs first,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › sets a time: keeps the newest when the plan is newer and syncs second,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › sets a time: keeps the newest when the plan is older and syncs first,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › sets a time: keeps the newest when the plan is older and syncs second,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › clears its plan: keeps the newest when the plan is newer and syncs first,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › clears its plan: keeps the newest when the plan is newer and syncs second,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › clears its plan: keeps the newest when the plan is older and syncs first,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,212,@supersync a task planned for another day while another device › clears its plan: keeps the newest when the plan is older and syncs second,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,249,@supersync a task planned for another day while another device › renames it: keeps the last change when the planning device clears it again,pass,pass,
+supersync-plan-day-vs-tracking.spec.ts,249,@supersync a task planned for another day while another device › renames it: keeps the last change when the planning device sets a time,pass,pass,
+supersync-planner.spec.ts,109,@supersync Planner Sync › Tomorrow short syntax syncs dueDay and planner order,pass,pass,
+supersync-planner.spec.ts,201,@supersync Planner Sync › Today short syntax syncs virtual TODAY membership and order,pass,pass,
+supersync-planner.spec.ts,266,@supersync Planner Sync › A reorder after a delete gives a planned day the same order on both devices,pass,pass,
+supersync-plugin-counter.spec.ts,150,@supersync Plugin counter › keeps the days of both devices: A syncs first,pass,pass,
+supersync-plugin-counter.spec.ts,150,@supersync Plugin counter › keeps the days of both devices: B syncs first,pass,pass,
+supersync-plugin-counter.spec.ts,150,"@supersync Plugin counter › keeps the days of both devices: A syncs first, B only created it",pass,pass,
+supersync-plugin-counter.spec.ts,150,"@supersync Plugin counter › keeps the days of both devices: B syncs first, B only created it",pass,pass,
+supersync-plugin-counter.spec.ts,150,@supersync Plugin counter › keeps the days of both devices: A also sorted the habits and syncs first,pass,pass,
+supersync-plugin-counter.spec.ts,150,@supersync Plugin counter › keeps the days of both devices: A also sorted the habits and syncs last,pass,pass,
+supersync-plugin-counter.spec.ts,198,@supersync Plugin counter › keeps the days of a third device that also created it,pass,pass,
+supersync-plugin-user-data.spec.ts,132,@supersync SuperSync Plugin User Data › plugin data conflict: LWW winner propagates to the losing client,pass,pass,
+supersync-plugin-user-data.spec.ts,211,@supersync SuperSync Plugin User Data › only saves that change the stored plugin data create operations,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-priority-compatibility.spec.ts,88,@supersync restores saved high priority filters after reload,pass,pass,
+supersync-priority-compatibility.spec.ts,88,@supersync restores saved medium priority filters after reload,pass,pass,
+supersync-priority-compatibility.spec.ts,88,@supersync restores saved low priority filters after reload,pass,pass,
+supersync-priority-compatibility.spec.ts,146,"@supersync preserves mixed priority encodings through import, both sync directions and restart",pass,pass,
+supersync-project-delete-conflict.spec.ts,280,@supersync Project delete-wins conflict resolution › remote project delete wins a concurrent edit and survives hydration replay,pass,pass,
+supersync-project-delete-conflict.spec.ts,335,@supersync Project delete-wins conflict resolution › local project delete replaces a newer remote edit and stays deleted after re-sync,pass,pass,
+supersync-project-delete-conflict.spec.ts,384,@supersync Project delete-wins conflict resolution › same-client concurrent tab deletes union their task cascades in the replacement,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-project-delete-vs-archive.spec.ts,52,"@supersync Project delete vs archive › concurrent project delete and archive record the archive outcome (#11486, delete syncs first) @supersync",pass,pass,
+supersync-project-delete-vs-archive.spec.ts,52,"@supersync Project delete vs archive › concurrent project delete and archive record the archive outcome (#11486, archive syncs first) @supersync",pass,pass,
+supersync-promote-subtask-conflict.spec.ts,92,"@supersync a promoted subtask crossing an edit on another device › keeps both, promoted last on the device that syncs first",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-promote-subtask-conflict.spec.ts,92,"@supersync a promoted subtask crossing an edit on another device › keeps both, promoted first on the device that syncs first",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-promote-subtask-conflict.spec.ts,92,"@supersync a promoted subtask crossing an edit on another device › keeps both, promoted last on the device that syncs last",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-promote-subtask-conflict.spec.ts,92,"@supersync a promoted subtask crossing an edit on another device › keeps both, promoted first on the device that syncs last",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-provider-switch-after-compaction.spec.ts,73,@supersync Moving to SuperSync after compaction removed all synced ops › an empty account gets the whole state,not run,not run,
+supersync-provider-switch-after-compaction.spec.ts,118,@supersync Moving to SuperSync after compaction removed all synced ops › an account with other data does not replace the device without asking,not run,not run,
+supersync-provider-switch-return.spec.ts,132,"@supersync Return to SuperSync after using WebDAV (#12690) › asks, and using the account keeps the devices equal (before compaction)",not run,not run,
+supersync-provider-switch-return.spec.ts,151,"@supersync Return to SuperSync after using WebDAV (#12690) › asks, and keeping the device's data reaches the other device (before compaction)",not run,not run,
+supersync-provider-switch-return.spec.ts,132,"@supersync Return to SuperSync after using WebDAV (#12690) › asks, and using the account keeps the devices equal (after compaction)",not run,not run,
+supersync-provider-switch-return.spec.ts,151,"@supersync Return to SuperSync after using WebDAV (#12690) › asks, and keeping the device's data reaches the other device (after compaction)",not run,not run,
+supersync-provider-switch-return.spec.ts,170,"@supersync Return to SuperSync after using WebDAV (#12690) › cancelling changes neither side, and the next sync asks again",not run,not run,
+supersync-provider-switch-to-supersync.spec.ts,62,@supersync Provider Switch WebDAV to SuperSync › Switching from WebDAV to SuperSync migrates data via SYNC_IMPORT,not run,not run,
+supersync-provider-switch.spec.ts,52,@supersync Provider Switch (WebDAV ↔ SuperSync) › Tasks and provider survive switching from SuperSync to WebDAV and restarting,not run,not run,
+supersync-proxy-page-12732.spec.ts,30,@supersync Proxy page instead of the server (#12732) › stays signed in behind a page with status 403,pass,pass,
+supersync-proxy-page-12732.spec.ts,30,@supersync Proxy page instead of the server (#12732) › stays signed in behind a page with status 401,pass,pass,
+supersync-proxy-page-12732.spec.ts,30,@supersync Proxy page instead of the server (#12732) › stays signed in behind a page with status 200,pass,pass,
+supersync-realtime-push.spec.ts,30,@supersync Realtime Push › propagates and persists changes through immediate upload and WebSocket download,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-recently-deleted.spec.ts,61,@supersync Recently deleted › a task deleted on A is restored from B and comes back on A,pass,pass,
+supersync-recently-deleted.spec.ts,122,@supersync Recently deleted › a bulk delete on A reaches B's trash with its subtasks,pass,pass,
+supersync-recreated-task-later-snapshot.spec.ts,91,@supersync recreated task and a later snapshot in one batch › a fresh device and a restart keep the later snapshot of a recreated task,pass,pass,
+supersync-reenable-and-account-switch.spec.ts,41,@supersync Re-enable and Account Switch › Re-enabling sync after disable uploads work done while disabled,pass,pass,
+supersync-reenable-and-account-switch.spec.ts,128,@supersync Re-enable and Account Switch › Switching SuperSync accounts syncs to new server,pass,pass,
+supersync-rejected-ops-transient-download-8331.spec.ts,70,@supersync Rejected-ops transient download (#8331) › a network blip during conflict-resolution download does not drop the pending edit,pass,FAIL,"looks at internals, stops before the result"
+supersync-released-client-compatibility.spec.ts,131,Published-client upgrade requirement (#9962) › returning old client: pending edits survive re-upgrade and a stored checkpoint,not run,not run,
+supersync-released-client-compatibility.spec.ts,131,Published-client upgrade requirement (#9962) › same-ID downgrade: pending edits survive re-upgrade and a stored checkpoint,not run,not run,
+supersync-remote-winner-beside-local-win-snapshot.spec.ts,316,"@supersync remote winner beside a local-win snapshot of its task › a remote rename newer than a local one, beside an older plan, converges (#10438)",pass,pass,
+supersync-remote-winner-beside-local-win-snapshot.spec.ts,325,"@supersync remote winner beside a local-win snapshot of its task › a remote notes edit newer than a local rename, beside an older plan, converges",pass,pass,
+supersync-remote-winner-beside-local-win-snapshot.spec.ts,350,@supersync released receiver of a local-win snapshot with remote-winner fields › a released device takes the snapshot beside a remote title edit,not run,not run,
+supersync-remote-winner-beside-local-win-snapshot.spec.ts,350,@supersync released receiver of a local-win snapshot with remote-winner fields › a released device takes the snapshot beside a remote notes edit,not run,not run,
+supersync-remote-winner-server-order.spec.ts,156,@supersync remote winners in server order (#10423) › a time-writing remote winner applies after the incoming row it dominates,pass,pass,
+supersync-reopen-started-task-9904.spec.ts,41,@supersync Starting a completed task (#9904) › reopening a completed task syncs and survives reload,pass,pass,
+supersync-reopen-started-task-9904.spec.ts,41,@supersync Starting a completed task (#9904) › reopening a completed subtask by starting its parent syncs and survives reload,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: habits / reorderer resolves / B edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: habits / reorderer resolves / A edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: habits / other device resolves / B edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: habits / other device resolves / A edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: habits / reorderer receives the resolution / B edits last,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: project notes / reorderer resolves / B edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: project notes / reorderer resolves / A edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: project notes / other device resolves / B edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: project notes / other device resolves / A edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: Today notes / reorderer resolves / B edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,164,@supersync reorder beside a conflict: Today notes / reorderer resolves / A edits last,pass,pass,
+supersync-reorder-beside-conflict.spec.ts,297,"@supersync reorder beside a conflict: habits / a pending delete beside the order keeps the stop, nothing lost",pass,FAIL,on purpose: goes on instead of stopping
+supersync-reorder-beside-conflict.spec.ts,362,@supersync reorder beside a conflict: habits / a row recreating a habit missing beside the order (pending delete) keeps the stop,pass,FAIL,on purpose: goes on instead of stopping
+supersync-reorder-beside-conflict.spec.ts,362,@supersync reorder beside a conflict: habits / a row recreating a habit missing beside the order (remote delete) keeps the stop,pass,FAIL,on purpose: goes on instead of stopping
+supersync-reorder-beside-conflict.spec.ts,460,"@supersync released reorder beside a conflict (#10420) › released rename first, current resolves beside its pending habit order",not run,not run,
+supersync-reorder-beside-conflict.spec.ts,460,"@supersync released reorder beside a conflict (#10420) › released resolves the rename, current pending habit order receives its row",not run,not run,
+supersync-reorder-beside-conflict.spec.ts,564,@supersync released reorder beside a conflict (#10420) › released deletes the edited note beside the current device's pending note order and edit,not run,not run,
+supersync-reorder-beside-conflict.spec.ts,564,@supersync released reorder beside a conflict (#10420) › released deletes the other note beside the current device's pending note order and edit,not run,not run,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: habits order vs order / incoming-newer,pass,FAIL,on purpose: later upload wins for order
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: habits order vs order / incoming-older,pass,FAIL,on purpose: later upload wins for order
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs order / incoming-newer,pass,FAIL,on purpose: later upload wins for order
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs order / incoming-older,pass,FAIL,on purpose: later upload wins for order
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs Today order / local-order / incoming-newer,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs Today order / local-order / incoming-older,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs Today order / local-Today order / incoming-newer,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs Today order / local-Today order / incoming-older,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs delete / local-order / incoming-newer,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs delete / local-order / incoming-older,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs delete / local-delete / incoming-newer,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: project notes order vs delete / local-delete / incoming-older,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: Today notes order vs delete / local-order / incoming-newer,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: Today notes order vs delete / local-order / incoming-older,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: Today notes order vs delete / local-delete / incoming-newer,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,104,@supersync reorder crossing: Today notes order vs delete / local-delete / incoming-older,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,281,@supersync reorder crossing: a note added before a competing project order stays listed / adding device pending,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,281,@supersync reorder crossing: a note added before a competing project order stays listed / adding device uploads first,pass,pass,
+supersync-reorder-competing-and-delete.spec.ts,364,"@supersync released reorder crossing (#10377) › released order first, current order pending: habits",not run,not run,
+supersync-reorder-competing-and-delete.spec.ts,364,"@supersync released reorder crossing (#10377) › released order first, current order pending: project notes",not run,not run,
+supersync-reorder-competing-and-delete.spec.ts,364,"@supersync released reorder crossing (#10377) › released Today order first, current order pending: project notes",not run,not run,
+supersync-reorder-competing-and-delete.spec.ts,364,"@supersync released reorder crossing (#10377) › released delete first, current order pending: project notes",not run,not run,
+supersync-reorder-competing-and-delete.spec.ts,364,"@supersync released reorder crossing (#10377) › released order first, current delete pending: project notes",not run,not run,
+supersync-reorder-conflict-wedge.spec.ts,369,"@supersync reorder crossing content (#10264) › dated habit grid: today, local reorder",pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,369,"@supersync reorder crossing content (#10264) › dated habit grid: today, remote reorder",pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,369,"@supersync reorder crossing content (#10264) › dated habit grid: past date, local reorder",pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,369,"@supersync reorder crossing content (#10264) › dated habit grid: past date, remote reorder",pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,518,@supersync reorder crossing content (#10264) › habits: recovery leaves a concurrent disabled habit edit independent,pass,pass,
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › project notes: local reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › project notes: remote reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › project notes: keeps the reorder pending after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › Today notes: local reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › Today notes: remote reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › Today notes: keeps the reorder pending after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › habits: local reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › habits: remote reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › habits: keeps the reorder pending after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › habits: reissues the content after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › habits: keeps the dated reorder pending after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › habits: reissues the dated content after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › boards: local reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › boards: remote reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › boards: keeps the reorder pending after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › sections: local reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,593,@supersync reorder crossing content (#10264) › sections: remote reorder preserves content and order,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-reorder-conflict-wedge.spec.ts,699,@supersync reorder crossing content (#10264) › sections: keeps the reorder pending after interrupted sync and compaction,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-conflict-wedge.spec.ts,978,"@supersync released reorder compatibility (#10264) › released dated habits: current resolves reorder, old consumes and reloads",not run,not run,
+supersync-reorder-conflict-wedge.spec.ts,978,"@supersync released reorder compatibility (#10264) › released dated habits: current resolves count, old consumes and reloads",not run,not run,
+supersync-reorder-conflict-wedge.spec.ts,1135,"@supersync released reorder compatibility (#10264) › old uploads first, new resolves reorder, old consumes",not run,not run,
+supersync-reorder-conflict-wedge.spec.ts,1135,"@supersync released reorder compatibility (#10264) › old uploads first, new resolves content, old consumes",not run,not run,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs pin / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs pin / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs pin / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs pin / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs unpin / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs unpin / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs unpin / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs unpin / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs lock / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs lock / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs lock / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: project notes vs lock / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: Today notes vs unlock / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: Today notes vs unlock / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: Today notes vs unlock / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: Today notes vs unlock / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs collapse / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs collapse / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs collapse / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs collapse / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs expand / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs expand / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs expand / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: sections vs expand / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs settings / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs settings / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs settings / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs settings / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs disable / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs disable / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs disable / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: habits vs disable / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: tag notes vs content / local-order / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: tag notes vs content / local-order / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: tag notes vs content / local-edit / incoming-newer,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,693,@supersync reorder rule: tag notes vs content / local-edit / incoming-older,pass,pass,
+supersync-reorder-single-entity-rule.spec.ts,775,"@supersync reorder rule: Today notes vs unpin keeps the stop, nothing lost",pass,FAIL,on purpose: goes on instead of stopping
+supersync-reorder-single-entity-rule.spec.ts,821,@supersync reorder rule: project notes vs pin without causal proof keeps syncing,pass,FAIL,"looks at internals, stops before the result"
+supersync-reorder-single-entity-rule.spec.ts,984,"@supersync released reorder rule (#10364) › current reissues a pin over a project order, released consumes it",not run,not run,
+supersync-reorder-single-entity-rule.spec.ts,984,"@supersync released reorder rule (#10364) › released pin uploads first, current reissues its project order",not run,not run,
+supersync-reorder-single-entity-rule.spec.ts,1094,"@supersync released reorder rule (#10364) › current reissues habit settings over a habit order, released keeps the type",not run,not run,
+supersync-repair-lifecycle.spec.ts,407,"@supersync REPAIR lifecycle › persists repaired archives: originating client, across offline reloads",pass,FAIL,on purpose: repairs are not sent
+supersync-repair-lifecycle.spec.ts,407,"@supersync REPAIR lifecycle › persists repaired archives: cache-write interruption, across offline reloads",pass,not run,
+supersync-repair-lifecycle.spec.ts,407,"@supersync REPAIR lifecycle › persists repaired archives: cache unavailable until reload, across offline reloads",pass,not run,
+supersync-repair-lifecycle.spec.ts,407,"@supersync REPAIR lifecycle › persists repaired archives: empty repair partition, across offline reloads",pass,not run,
+supersync-repair-lifecycle.spec.ts,498,"@supersync REPAIR lifecycle › rebases a stale repair, retries it after reload, and converges all clients",pass,FAIL,on purpose: repairs are not sent
+supersync-repair-lifecycle.spec.ts,756,@supersync REPAIR with an offline client › keeps an offline client’s pending work and does not resurrect what the REPAIR removed,pass,FAIL,on purpose: repairs are not sent
+supersync-repair-lifecycle.spec.ts,860,@supersync REPAIR with an offline client › gives an offline client with pending work the ops uploaded before the REPAIR,pass,FAIL,on purpose: repairs are not sent
+supersync-repair-lifecycle.spec.ts,956,@supersync REPAIR with an offline client › asks an offline client with pending work instead of skipping ops only the REPAIR carries,pass,FAIL,on purpose: repairs are not sent
+supersync-repeat-complete-early.spec.ts,190,"@supersync Finish a recurring occurrence early (#8452) › both devices finish the same day: one done copy, none on the day",pass,pass,
+supersync-repeat-complete-early.spec.ts,209,"@supersync Finish a recurring occurrence early (#8452) › one device finishes the day, the other skips it: the done copy stays (resolver A)",pass,pass,
+supersync-repeat-complete-early.spec.ts,227,"@supersync Finish a recurring occurrence early (#8452) › the day lost from the skip list does not come again, even once archived (resolver A)",pass,pass,
+supersync-repeat-complete-early.spec.ts,209,"@supersync Finish a recurring occurrence early (#8452) › one device finishes the day, the other skips it: the done copy stays (resolver B)",pass,pass,
+supersync-repeat-complete-early.spec.ts,227,"@supersync Finish a recurring occurrence early (#8452) › the day lost from the skip list does not come again, even once archived (resolver B)",pass,pass,
+supersync-repeat-complete-early.spec.ts,267,"@supersync Finish a recurring occurrence early (#8452) › after completion: finished on different days, the count restarts once",pass,pass,
+supersync-repeat-detach-occurrence-11694.spec.ts,225,"@supersync Detach one recurring occurrence (#11694) › detached occurrence converges: skipped on both devices, one normal task, no duplicate on the day",pass,pass,
+supersync-repeat-detach-occurrence-11694.spec.ts,235,"@supersync Detach one recurring occurrence (#11694) › detached occurrence survives a concurrent rule edit (resolver B, later write B)",pass,pass,
+supersync-repeat-detach-occurrence-11694.spec.ts,235,"@supersync Detach one recurring occurrence (#11694) › detached occurrence survives a concurrent rule edit (resolver B, later write A)",pass,pass,
+supersync-repeat-detach-occurrence-11694.spec.ts,235,"@supersync Detach one recurring occurrence (#11694) › detached occurrence survives a concurrent rule edit (resolver A, later write B)",pass,pass,
+supersync-repeat-detach-occurrence-11694.spec.ts,235,"@supersync Detach one recurring occurrence (#11694) › detached occurrence survives a concurrent rule edit (resolver A, later write A)",pass,pass,
+supersync-repeat-instance-time-loss-11645.spec.ts,190,@supersync Repeat instance time loss (#11645) › keeps time tracked on A when B creates the same instance later: A uploads its tracked time first,pass,pass,
+supersync-repeat-instance-time-loss-11645.spec.ts,190,@supersync Repeat instance time loss (#11645) › keeps time tracked on A when B creates the same instance later: B's blank copy reaches the server first,pass,pass,
+supersync-repeat-instance-time-loss-11645.spec.ts,190,"@supersync Repeat instance time loss (#11645) › keeps time tracked on A when B creates the same instance later: timed, A uploads first",pass,pass,
+supersync-repeat-instance-time-loss-11645.spec.ts,190,"@supersync Repeat instance time loss (#11645) › keeps time tracked on A when B creates the same instance later: timed, B's blank copy first",pass,pass,
+supersync-repeat-occurrence-foreign-timezone.spec.ts,47,@supersync Repeat occurrence from a device in another timezone › a device a day ahead still creates its own occurrence,pass,pass,
+supersync-repeat-series-notes.spec.ts,46,"@supersync New default notes of a series against an edited copy › B writes later, A resolves",pass,pass,
+supersync-repeat-series-notes.spec.ts,46,"@supersync New default notes of a series against an edited copy › B writes later, B resolves",pass,pass,
+supersync-repeat-series-notes.spec.ts,46,"@supersync New default notes of a series against an edited copy › A writes later, A resolves",pass,pass,
+supersync-repeat-series-notes.spec.ts,46,"@supersync New default notes of a series against an edited copy › A writes later, B resolves",pass,pass,
+supersync-repeat-skip-overdue-revert-10958.spec.ts,255,"@supersync Recurring skipOverdue survives a concurrent repeat generation (#10958) › skipOverdue stays enabled (resolver B, later write B)",pass,pass,
+supersync-repeat-skip-overdue-revert-10958.spec.ts,255,"@supersync Recurring skipOverdue survives a concurrent repeat generation (#10958) › skipOverdue stays enabled (resolver B, later write A)",pass,pass,
+supersync-repeat-skip-overdue-revert-10958.spec.ts,255,"@supersync Recurring skipOverdue survives a concurrent repeat generation (#10958) › skipOverdue stays enabled (resolver A, later write B)",pass,pass,
+supersync-repeat-skip-overdue-revert-10958.spec.ts,255,"@supersync Recurring skipOverdue survives a concurrent repeat generation (#10958) › skipOverdue stays enabled (resolver A, later write A)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent rule edit (resolver B, later write B)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent rule edit (resolver B, later write A)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent rule edit (resolver A, later write B)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent rule edit (resolver A, later write A)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent other skip (resolver B, later write B)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent other skip (resolver B, later write A)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent other skip (resolver A, later write B)",pass,pass,
+supersync-repeat-skip-vs-series-edit.spec.ts,223,"@supersync Skip for date vs a concurrent series change (#11699) › devices agree after a concurrent other skip (resolver A, later write A)",pass,pass,
+supersync-repeat-subtask-duplication-9728.spec.ts,135,@supersync Recurring subtask duplication (#9728) › creates each inherited subtask once when two devices reach the day change,pass,pass,
+supersync-restored-task-keeps-same-sync-edits.spec.ts,95,@supersync a restored task keeps edits from the same sync › a done toggle that arrives beside a losing delete stays done everywhere,pass,pass,
+supersync-round-time-conflict.spec.ts,65,@supersync Round Time Spent Conflict Resolution › remote multi-task rounding resolves against a concurrent edit @supersync,pass,FAIL,on purpose: both changes are kept
+supersync-round-time-conflict.spec.ts,201,@supersync Round Time Spent Conflict Resolution › remote rounding resolves beside an edited subtask that is gone @supersync,pass,pass,
+supersync-round-time-conflict.spec.ts,277,@supersync Round Time Spent Conflict Resolution › pending local rounding keeps a newer remote timer delta (#10215) @supersync,pass,FAIL,OPEN FAULT: a minute tracked after rounding is lost
+supersync-round-time-conflict.spec.ts,365,@supersync Round Time Spent Conflict Resolution › parent rename conflict preserves a child absolute followed by a timer delta @supersync,pass,pass,
+supersync-round-time-conflict.spec.ts,365,@supersync Round Time Spent Conflict Resolution › parent rename conflict preserves a child remove followed by a timer delta @supersync,pass,pass,
+supersync-round-time-conflict.spec.ts,365,@supersync Round Time Spent Conflict Resolution › parent rename conflict preserves a child round followed by a timer delta @supersync,pass,pass,
+supersync-rowless-catch-up.spec.ts,47,@supersync @encryption rowless catch-up › a new device catches up on a long history and survives a re-download after restart,pass,FAIL,on purpose: no progress window
+supersync-section-convergence.spec.ts,169,"@supersync Section cross-client convergence › concurrent move, removal, reorder, and dependent placements converge and persist",pass,pass,
+supersync-section-delete-released-client.spec.ts,101,"@supersync released receiver of a cross-section move crossing a section delete (#11139) › move S1 → S2 vs delete of the source section S1, released device deletes, released applies the delete first",not run,not run,
+supersync-section-delete-released-client.spec.ts,101,"@supersync released receiver of a cross-section move crossing a section delete (#11139) › move S1 → S2 vs delete of the destination section S2, released device deletes, released applies the delete first",not run,not run,
+supersync-section-delete-released-client.spec.ts,101,"@supersync released receiver of a cross-section move crossing a section delete (#11139) › move S1 → S2 vs delete of the source section S1, current device deletes, released applies the delete first",not run,not run,
+supersync-section-delete-released-client.spec.ts,101,"@supersync released receiver of a cross-section move crossing a section delete (#11139) › move S1 → S2 vs delete of the destination section S2, current device deletes, released applies the delete first",not run,not run,
+supersync-section-delete-released-client.spec.ts,356,"@supersync released mover of a cross-section move crossing a section delete (#11139) › released moves S1 → S2 vs current delete of the source section S1, released mover syncs first",not run,not run,
+supersync-section-delete-released-client.spec.ts,356,"@supersync released mover of a cross-section move crossing a section delete (#11139) › released moves S1 → S2 vs current delete of the source section S1, deleter syncs first",not run,not run,
+supersync-section-delete-released-client.spec.ts,356,"@supersync released mover of a cross-section move crossing a section delete (#11139) › released moves S1 → S2 vs current delete of the destination section S2, released mover syncs first",not run,not run,
+supersync-section-delete-released-client.spec.ts,356,"@supersync released mover of a cross-section move crossing a section delete (#11139) › released moves S1 → S2 vs current delete of the destination section S2, deleter syncs first",not run,not run,
+supersync-section-move-bottom-anchor-delete.spec.ts,101,@supersync Section move to bottom beside a concurrent delete › converges when the last task of the section is deleted concurrently,pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,51,"@supersync Cross-section task move vs concurrent section edit (#10969) › move S1 → S2 vs collapse of the source section, editor syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,51,"@supersync Cross-section task move vs concurrent section edit (#10969) › move S1 → S2 vs collapse of the source section, mover syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,51,"@supersync Cross-section task move vs concurrent section edit (#10969) › move S1 → S2 vs rename of the destination section, editor syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,51,"@supersync Cross-section task move vs concurrent section edit (#10969) › move S1 → S2 vs rename of the destination section, mover syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task moved S3 → S1, other drag syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task moved S3 → S1, mover syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task moved S3 → top of S2, other drag syncs first",pass,FAIL,on purpose: later upload wins for order
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task moved S3 → top of S2, mover syncs first",pass,FAIL,on purpose: later upload wins for order
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task reordered within S2, other drag syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task reordered within S2, mover syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task removed from S1, other drag syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › move S1 → S2 vs another task removed from S1, mover syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › Mover removed from S1 vs another task removed from S1 too, other drag syncs first",pass,FAIL,on purpose: later upload wins for order
+supersync-section-move-vs-section-edit.spec.ts,177,"@supersync Section drag vs concurrent drag of another task (#10969) › Mover removed from S1 vs another task removed from S1 too, mover syncs first",pass,FAIL,on purpose: later upload wins for order
+supersync-section-move-vs-section-edit.spec.ts,355,"@supersync Cross-section task move vs concurrent section delete (#11139) › move S1 → S2 vs delete of the source section S1, deleter syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,355,"@supersync Cross-section task move vs concurrent section delete (#11139) › move S1 → S2 vs delete of the source section S1, mover syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,355,"@supersync Cross-section task move vs concurrent section delete (#11139) › move S1 → S2 vs delete of the destination section S2, deleter syncs first",pass,pass,
+supersync-section-move-vs-section-edit.spec.ts,355,"@supersync Cross-section task move vs concurrent section delete (#11139) › move S1 → S2 vs delete of the destination section S2, mover syncs first",pass,pass,
+supersync-server-backup-revert.spec.ts,235,@supersync SuperSync Server Backup Revert › Single client recovers data after complete server data loss,pass,pass,
+supersync-server-backup-revert.spec.ts,327,@supersync SuperSync Server Backup Revert › Client preserves local data after partial server revert,pass,FAIL,on purpose: asks which side counts
+supersync-server-backup-revert.spec.ts,424,"@supersync SuperSync Server Backup Revert › Accounts-only restore: wipe sync data, two clients re-sync cleanly",pass,pass,
+supersync-server-backup-revert.spec.ts,531,@supersync SuperSync Server Backup Revert › Accounts-only restore via SQL wipe: client re-uploads cleanly,FAIL,FAIL,needs Docker
+supersync-server-backup-revert.spec.ts,606,@supersync SuperSync Server Backup Revert › Full dump restore + Reset Account resolves SYNC_IMPORT conflict,FAIL,FAIL,needs Docker
+supersync-server-backup-revert.spec.ts,704,@supersync SuperSync Server Backup Revert › All clients lost: fresh client downloads from full dump restore,FAIL,FAIL,needs Docker
+supersync-server-backup-revert.spec.ts,786,@supersync SuperSync Server Backup Revert › Device that returns after restore (accounts-only) gets every new change,FAIL,FAIL,needs Docker
+supersync-server-backup-revert.spec.ts,786,@supersync SuperSync Server Backup Revert › Device that returns after restore (full) gets every new change,not run,not run,
+supersync-server-migration.spec.ts,68,"@supersync SuperSync Server Migration › Client A migrates to new server, Client B receives all data",pass,pass,
+supersync-server-migration.spec.ts,165,"@supersync SuperSync Server Migration › Client A migrates with pending local changes, all data syncs",pass,pass,
+supersync-server-migration.spec.ts,252,@supersync SuperSync Server Migration › Client A can migrate multiple times without data loss,pass,pass,
+supersync-simple-counter-delete-update-7330.spec.ts,459,"@supersync Simple Counter delete-vs-update (#7330, #11465) › update reaches the server first: the deleting client adopts the full counter",pass,pass,
+supersync-simple-counter-delete-update-7330.spec.ts,467,"@supersync Simple Counter delete-vs-update (#7330, #11465) › delete reaches the server first: the deleting client adopts the full counter",pass,pass,
+supersync-simple-counter-delete-update-7330.spec.ts,475,"@supersync Simple Counter delete-vs-update (#7330, #11465) › a running stopwatch deleted while renamed elsewhere is restored stopped and identical everywhere",pass,pass,
+supersync-simple-counter-delete-update-7330.spec.ts,483,"@supersync Simple Counter delete-vs-update (#7330, #11465) › a running stopwatch deleted while renamed elsewhere, delete first: identical everywhere",pass,pass,
+supersync-simple-counter-lww-type.spec.ts,187,@supersync Simple Counter local-win LWW keeps type › a receiver keeps a Stopwatch habit type after a local-win habit edit,pass,pass,
+supersync-simple-counter-lww-type.spec.ts,230,@supersync Simple Counter local-win LWW keeps type › both devices converge on the winner's type when the losing edit changed it,pass,FAIL,on purpose: both changes are kept
+supersync-simple-counter-lww-type.spec.ts,230,@supersync Simple Counter local-win LWW keeps type › both devices converge on the winner's type when the winning edit changed it,pass,FAIL,on purpose: both changes are kept
+supersync-simple-counter-lww-type.spec.ts,300,@supersync released receiver keeps habit type › a released receiver keeps a Stopwatch habit after a current local-win edit,not run,not run,
+supersync-simple-counter.spec.ts,137,@supersync Simple Counter Sync › Click counter syncs correctly between clients,pass,pass,
+supersync-simple-counter.spec.ts,208,@supersync Simple Counter Sync › Concurrent click counter increments add up,pass,pass,
+supersync-snapshot-upload-error-recovery.spec.ts,63,@supersync a failed snapshot upload does not stop SuperSync for good › uploads the snapshot on the next sync after a 401 for the stored token,pass,pass,
+supersync-snapshot-upload-error-recovery.spec.ts,63,@supersync a failed snapshot upload does not stop SuperSync for good › uploads the snapshot on the next sync after a 413 from a reverse proxy,pass,pass,
+supersync-snapshot-vector-clock.spec.ts,162,@supersync SuperSync Snapshot Vector Clock › Fresh client syncs correctly after snapshot optimization (no infinite loop),pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-snapshot-vector-clock.spec.ts,365,@supersync SuperSync Snapshot Vector Clock › Multiple fresh clients join and sync correctly after snapshot,pass,pass,
+supersync-stale-issue-provider.spec.ts,211,local restore clears a deleted issue provider before persistence and replay,pass,pass,
+supersync-stale-issue-provider.spec.ts,259,@supersync Stale issue provider references (#8147) › single delete unlinks known tasks and restore drops archived links,pass,pass,
+supersync-stale-issue-provider.spec.ts,259,@supersync Stale issue provider references (#8147) › bulk delete unlinks known tasks and restore drops archived links,pass,pass,
+supersync-stale-issue-provider.spec.ts,348,@supersync Stale issue provider references (#8147) › concurrent provider delete vs peer link converge unlinked (delete syncs first),pass,FAIL,on purpose: repairs are not sent
+supersync-stale-issue-provider.spec.ts,348,@supersync Stale issue provider references (#8147) › concurrent provider delete vs peer link converge unlinked (link syncs first),pass,FAIL,on purpose: repairs are not sent
+supersync-stale-issue-provider.spec.ts,429,@supersync Stale issue provider references (#8147) › concurrent provider deletion preserves a replacement link (delete uploads first),pass,pass,
+supersync-stale-issue-provider.spec.ts,429,@supersync Stale issue provider references (#8147) › concurrent provider deletion preserves a replacement link (relink uploads first),pass,pass,
+supersync-storage-quota-recovery.spec.ts,138,@supersync Storage quota recovery › Free up space from the storage-full notice frees the account,pass,pass,
+supersync-storage-quota-recovery.spec.ts,237,@supersync Storage quota recovery › Free up space works while a REPAIR is stuck on the full account,pass,FAIL,on purpose: repairs are not sent
+supersync-stress.spec.ts,60,@supersync SuperSync Stress Tests › Bulk sync: Many operations download in one sync,pass,pass,
+supersync-stress.spec.ts,183,@supersync SuperSync Stress Tests › High volume sync: 197 operations sync correctly,pass,pass,
+supersync-stuck-rejected-snapshot-11671.spec.ts,153,@supersync #11671 a client stuck on a pre-v20.1.0 rejected snapshot › syncs again when it has to seed a wiped account,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-stuck-rejected-snapshot-11671.spec.ts,207,@supersync #11671 a client stuck on a pre-v20.1.0 rejected snapshot › syncs again when its rejected REPAIR blocks uploads to a seeded account,pass,FAIL,on purpose: repairs are not sent
+supersync-subtask-move-into-deleted-task.spec.ts,160,@supersync subtask moved into a concurrently deleted task survives / mover syncs first,pass,pass,
+supersync-subtask-move-into-deleted-task.spec.ts,160,@supersync subtask moved into a concurrently deleted task survives / deleter syncs first,pass,pass,
+supersync-subtasks-deleted-beside-two-edits-12668.spec.ts,29,@supersync Subtasks deleted in a row beside edits of two of them (#12668) › the parent keeps the last subtask's time (editing device first),pass,pass,
+supersync-subtasks-deleted-in-a-row-12666.spec.ts,29,@supersync Subtasks deleted in a row beside an edit of the last one (#12666) › the parent keeps the last subtask's time (deleting device first),pass,pass,
+supersync-subtasks-deleted-in-a-row-12666.spec.ts,29,@supersync Subtasks deleted in a row beside an edit of the last one (#12666) › the parent keeps the last subtask's time (editing device first),pass,pass,
+supersync-superseded-covered-clock.spec.ts,106,@supersync Superseded edit with covered server clock › resolves without a forced download and uploads the edit,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-tag-delete-rename-race-11489.spec.ts,223,@supersync Tag delete vs rename race (#11489) › tag delete wins when it reaches the server before a concurrent rename (#11489) @supersync,pass,pass,
+supersync-tag-delete-rename-race-11489.spec.ts,231,@supersync Tag delete vs rename race (#11489) › tag delete wins when a concurrent rename reaches the server first (#11489) @supersync,pass,pass,
+supersync-tag-delete-vs-archive-11466.spec.ts,48,@supersync Tag delete vs archive (#11466) › concurrent tag delete and archive converge without the tag (delete syncs first) @supersync,pass,pass,
+supersync-tag-delete-vs-archive-11466.spec.ts,48,@supersync Tag delete vs archive (#11466) › concurrent tag delete and archive converge without the tag (archive syncs first) @supersync,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › a rename keeps a move made before it on the other device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › a rename keeps a move made after it on the other device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › a rename keeps a move made before it on the resolving device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › a rename keeps a move made after it on the resolving device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › tracked time keeps a move made before it on the other device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › tracked time keeps a move made after it on the other device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › tracked time keeps a move made before it on the resolving device,pass,pass,
+supersync-task-move-conflict.spec.ts,295,@supersync a task move crossing an edit on another device › tracked time keeps a move made after it on the resolving device,pass,pass,
+supersync-task-move-conflict.spec.ts,357,@supersync a task deleted after its move travelled as a field row › leaves no dead task id in a project list on any device,pass,pass,
+supersync-task-ordering.spec.ts,38,@supersync Task Ordering Sync › Initial task order replicates to other client,pass,pass,
+supersync-task-ordering.spec.ts,123,@supersync Task Ordering Sync › Subtask ordering syncs to other client,pass,pass,
+supersync-task-ordering.spec.ts,231,@supersync Task Ordering Sync › Concurrent reordering resolves consistently,pass,FAIL,on purpose: later upload wins for order
+supersync-time-delta-auto-plan-crossing.spec.ts,238,"@supersync time tracked concurrently on an unscheduled task (#10378) › both devices' time survives when the pending loses, also after a restart",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,238,"@supersync time tracked concurrently on an unscheduled task (#10378) › both devices' time survives when the pending wins, also after a restart",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,238,"@supersync time tracked concurrently on an unscheduled task (#10378) › both devices' time survives when the no-pending crossing, also after a restart",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,360,@supersync rename beside time tracked concurrently on an unscheduled task (#12609) › the new title and both times reach every device when the renamer tracks first and syncs last,pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,360,@supersync rename beside time tracked concurrently on an unscheduled task (#12609) › the new title and both times reach every device when the renamer tracks first and syncs first,pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,360,@supersync rename beside time tracked concurrently on an unscheduled task (#12609) › the new title and both times reach every device when the renamer tracks last and syncs last,pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,360,@supersync rename beside time tracked concurrently on an unscheduled task (#12609) › the new title and both times reach every device when the renamer tracks last and syncs first,pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,460,"@supersync parent totals of a subtask tracked on two devices (#12609) › every device has the same parent totals when one tracks and renames a subtask, the other tracks it last and syncs last",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,460,"@supersync parent totals of a subtask tracked on two devices (#12609) › every device has the same parent totals when one tracks and renames a subtask, the other tracks it last and syncs first",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,460,"@supersync parent totals of a subtask tracked on two devices (#12609) › every device has the same parent totals when one tracks and renames a subtask, the other tracks it first and syncs last",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,460,"@supersync parent totals of a subtask tracked on two devices (#12609) › every device has the same parent totals when one tracks and renames a subtask, the other tracks it first and syncs first",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,460,"@supersync parent totals of a subtask tracked on two devices (#12609) › every device has the same parent totals when one tracks and renames a subtask, the other completes it last and syncs last",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,460,"@supersync parent totals of a subtask tracked on two devices (#12609) › every device has the same parent totals when one tracks and renames a subtask, the other completes it last and syncs first",pass,pass,
+supersync-time-delta-auto-plan-crossing.spec.ts,614,@supersync released time tracked concurrently on an unscheduled task (#10378) › a released tracker's and the current device's time both survive when the current pending loses,not run,not run,
+supersync-time-delta-auto-plan-crossing.spec.ts,614,@supersync released time tracked concurrently on an unscheduled task (#10378) › a released tracker's and the current device's time both survive when the current pending wins,not run,not run,
+supersync-time-delta-beside-resolution-row.spec.ts,246,@supersync tracked time beside another device resolution row › a delta tracked after the row keeps the done toggle and notes everywhere,pass,pass,
+supersync-time-delta-beside-resolution-row.spec.ts,255,@supersync tracked time beside another device resolution row › a delta tracked before the row reaches every device,pass,pass,
+supersync-time-delta-rejected-upload-new-delta.spec.ts,71,@supersync time delta tracked while its crossing upload is rejected › control: all tracked time survives the rejected crossing,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rejected-upload-new-delta.spec.ts,71,@supersync time delta tracked while its crossing upload is rejected › delta during upload: all tracked time survives the rejected crossing,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rejected-upload-new-delta.spec.ts,71,@supersync time delta tracked while its crossing upload is rejected › rename rejected: all tracked time survives the rejected crossing,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,98,@supersync time delta reload mid remote apply › a stored delta survives a reload before the reducer checkpoint,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,98,@supersync time delta reload mid remote apply › a rejected delta survives a reload before the reducer checkpoint,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,98,@supersync time delta reload mid remote apply › a stored delta survives a reload before the markApplied,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,98,@supersync time delta reload mid remote apply › a rejected delta survives a reload before the markApplied,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,98,@supersync time delta reload mid remote apply › a stored delta survives a reload before the kept-delta re-clock,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,98,@supersync time delta reload mid remote apply › a rejected delta survives a reload before the kept-delta re-clock,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-reload-mid-apply.spec.ts,204,@supersync time delta reload mid remote apply › a kept delta survives a reload before the remote-wins-only re-clock,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rename-crossing.spec.ts,215,@supersync time delta crossing a concurrent task edit › pending delta crossing keeps time additive without a full re-download,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rename-crossing.spec.ts,215,@supersync time delta crossing a concurrent task edit › pending rename crossing keeps time additive without a full re-download,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rename-crossing.spec.ts,317,@supersync time delta crossing a concurrent task edit › time tracked after a reload follows a rebased delta the state cache covers,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rename-crossing.spec.ts,392,@supersync time delta crossing a concurrent task edit › a rejected rename does not overtake a later rename the server accepted,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rename-crossing.spec.ts,451,@supersync time delta crossing a concurrent task edit › a rejected task op is not moved past this device's tag deletion,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-rename-crossing.spec.ts,451,@supersync time delta crossing a concurrent task edit › a rejected task op is not moved past this device's planner move,pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-time-delta-upload-retry.spec.ts,44,@supersync time delta upload identity › an acknowledged successor patch keeps a later concurrent delta additive,pass,pass,
+supersync-time-delta-upload-retry.spec.ts,44,@supersync time delta upload identity › a pending delta receives an acknowledged patch and delta separately,pass,FAIL,"looks at internals, stops before the result"
+supersync-time-delta-upload-retry.spec.ts,168,@supersync time delta upload identity › a stored delta retries after its response is lost,pass,FAIL,"looks at internals, stops before the result"
+supersync-time-delta-upload-retry.spec.ts,168,@supersync time delta upload identity › a rejected delta retries after its response is lost,pass,FAIL,"looks at internals, stops before the result"
+supersync-time-preserving-frozen-traces.spec.ts,188,@supersync original frozen time and restart traces (#10499) › #,pass,pass,
+supersync-time-preserving-frozen-traces.spec.ts,188,@supersync original frozen time and restart traces (#10499) › #-done-False,pass,pass,
+supersync-time-preserving-frozen-traces.spec.ts,188,@supersync original frozen time and restart traces (#10499) › #-done-True,pass,pass,
+supersync-time-preserving-frozen-traces.spec.ts,188,@supersync original frozen time and restart traces (#10499) › #-notes-order,pass,pass,
+supersync-time-preserving-frozen-traces.spec.ts,188,@supersync original frozen time and restart traces (#10499) › #-delta-order,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,43,@supersync time-preserving conflict resolution › A-first three trackers preserve all 9000 ms,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,55,@supersync time-preserving conflict resolution › A-first three trackers preserve child and parent totals,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,68,@supersync time-preserving conflict resolution › A-first a winning plan clears scheduled time and reminder everywhere,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,43,@supersync time-preserving conflict resolution › B-first three trackers preserve all 9000 ms,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,55,@supersync time-preserving conflict resolution › B-first three trackers preserve child and parent totals,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,68,@supersync time-preserving conflict resolution › B-first a winning plan clears scheduled time and reminder everywhere,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,78,@supersync time-preserving conflict resolution › simultaneous resolvers preserve all three tracker contributions,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,90,@supersync time-preserving conflict resolution › conflict resolution preserves concurrent downloaded notes,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,102,"@supersync time-preserving conflict resolution › done older: done, tracked add to Today and time all survive",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,115,"@supersync time-preserving conflict resolution › A-first, done older: a completed task with a reminder keeps the time of another device",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,115,"@supersync time-preserving conflict resolution › B-first, done older: a completed task with a reminder keeps the time of another device",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,102,"@supersync time-preserving conflict resolution › done newer: done, tracked add to Today and time all survive",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,115,"@supersync time-preserving conflict resolution › A-first, done newer: a completed task with a reminder keeps the time of another device",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,115,"@supersync time-preserving conflict resolution › B-first, done newer: a completed task with a reminder keeps the time of another device",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,132,@supersync time-preserving conflict resolution › A-first a task scheduled for a time keeps the time tracked on another device,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,132,@supersync time-preserving conflict resolution › B-first a task scheduled for a time keeps the time tracked on another device,pass,pass,
+supersync-time-preserving-resolutions.spec.ts,147,"@supersync time-preserving conflict resolution › a task scheduled anew, tracked and completed keeps the time that another device goes on tracking",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,163,"@supersync time-preserving conflict resolution › B-first a done, a cleared day and tracked time of three devices end the same everywhere",pass,FAIL,on purpose: both changes are kept
+supersync-time-preserving-resolutions.spec.ts,163,"@supersync time-preserving conflict resolution › C-first a done, a cleared day and tracked time of three devices end the same everywhere",pass,pass,
+supersync-time-preserving-resolutions.spec.ts,176,@supersync time-preserving conflict resolution › a task deleted after two devices edited it stays deleted beside tracked time,pass,pass,
+supersync-time-sheet-after-finish-day.spec.ts,44,@supersync Time sheet after a finished day › the receiving device keeps start and end of earlier days,pass,pass,
+supersync-time-tracking-advanced.spec.ts,162,@supersync Time Tracking Advanced Sync › Time tracking data persists after archive,pass,pass,
+supersync-time-tracking-advanced.spec.ts,278,@supersync Time Tracking Advanced Sync › Task with large time estimate syncs correctly,pass,pass,
+supersync-time-tracking-advanced.spec.ts,318,@supersync Time Tracking Advanced Sync › Concurrent task-time deltas survive snapshot hydration and restart,pass,pass,
+supersync-time-tracking-advanced.spec.ts,425,"@supersync Time Tracking Advanced Sync › Crossing timer delta keeps both deltas and a rename (delta uploads first, #10214)",pass,pass,
+supersync-time-tracking-advanced.spec.ts,425,"@supersync Time Tracking Advanced Sync › Crossing timer delta keeps both deltas and a rename (delta+rename uploads first, #10214)",pass,pass,
+supersync-timed-task-on-old-planner-day-12072.spec.ts,105,@supersync #12072 timed task on its old planner day › keeps its time and reminder when the old day starts and the rename syncs first,pass,pass,
+supersync-timed-task-on-old-planner-day-12072.spec.ts,105,@supersync #12072 timed task on its old planner day › keeps its time and reminder when the old day starts and the rename syncs second,pass,pass,
+supersync-title-shortcut-conflict.spec.ts,149,"@supersync a title shortcut crossing an edit on another device › keeps both, typed last on the device that syncs first",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-title-shortcut-conflict.spec.ts,149,"@supersync a title shortcut crossing an edit on another device › keeps both, typed first on the device that syncs first",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-title-shortcut-conflict.spec.ts,149,"@supersync a title shortcut crossing an edit on another device › keeps both, typed last on the device that syncs last",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-title-shortcut-conflict.spec.ts,149,"@supersync a title shortcut crossing an edit on another device › keeps both, typed first on the device that syncs last",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-today-plan-mixed-winner.spec.ts,123,@supersync Today-plan mixed-winner convergence › keeps the local winner in its future planner position across replay and a fresh client,pass,FAIL,on purpose: both changes are kept
+supersync-token-expiry.spec.ts,65,@supersync Token Expiry Recovery › recovers from 401 on upload and retries successfully,pass,pass,
+supersync-token-expiry.spec.ts,154,@supersync Token Expiry Recovery › recovers from 401 on download and retries successfully,pass,pass,
+supersync-tracking-presence.spec.ts,23,@supersync Tracking Presence › mirrors tracking to another client and stops it remotely,pass,pass,
+supersync-undo-subtask-delete-times-12641.spec.ts,37,"@supersync Undo a subtask delete while another device changes the siblings (#12641) › the main task's time and estimate match everywhere (other device adds one, undoing device first)",pass,pass,
+supersync-undo-subtask-delete-times-12641.spec.ts,37,"@supersync Undo a subtask delete while another device changes the siblings (#12641) › the main task's time and estimate match everywhere (other device adds one, other device first)",pass,pass,
+supersync-undo-subtask-delete-times-12641.spec.ts,37,"@supersync Undo a subtask delete while another device changes the siblings (#12641) › the main task's time and estimate match everywhere (other device deletes one, undoing device first)",pass,pass,
+supersync-undo-subtask-delete-times-12641.spec.ts,37,"@supersync Undo a subtask delete while another device changes the siblings (#12641) › the main task's time and estimate match everywhere (other device deletes one, other device first)",pass,pass,
+supersync-use-remote-app-features-10399.spec.ts,190,"@supersync #10399 ""use remote"" keeps the app features through a restart › SYNC_IMPORT dialog, backup with new-install features: use remote, then restart",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-use-remote-app-features-10399.spec.ts,190,"@supersync #10399 ""use remote"" keeps the app features through a restart › SYNC_IMPORT dialog, backup with all-on features: use remote, then restart",pass,FAIL,"looks at internals, all it checks of the result is right"
+supersync-use-remote-app-features-10399.spec.ts,268,"@supersync #10399 ""use remote"" keeps the app features through a restart › crash after the baseline commits: reload, resume, then restart",pass,FAIL,"looks at internals, stops before the result"
+supersync-use-remote-app-features-10399.spec.ts,376,"@supersync #10399 ""use remote"" keeps the app features through a restart › whole-dataset dialog after a sync stop: use remote, then restart",pass,FAIL,"looks at internals, stops before the result"
+supersync-use-remote-crash-resume.spec.ts,38,@supersync USE_REMOTE interrupted rebuild recovery › resumes after reload and preserves the original Undo backup,pass,FAIL,"looks at internals, stops before the result"
+supersync-vector-clock-max-size.spec.ts,51,@supersync Concurrent Batch and Multi-Client Convergence › Equivalent concurrent task batches sync without hanging,pass,pass,
+supersync-vector-clock-max-size.spec.ts,166,@supersync Concurrent Batch and Multi-Client Convergence › Concurrent done toggle and new TODAY task both survive,pass,pass,
+supersync-vector-clock-max-size.spec.ts,275,@supersync Concurrent Batch and Multi-Client Convergence › Multiple clients creating many tasks converge after sync,pass,pass,
+supersync-vector-clock-pruning.spec.ts,52,@supersync Post-Import Operation Flow › Tasks created after receiving SYNC_IMPORT sync correctly,pass,pass,
+supersync-vector-clock-pruning.spec.ts,204,@supersync Post-Import Operation Flow › Multiple sync cycles after SYNC_IMPORT maintain task consistency,pass,pass,
+supersync-view-reorder-vs-view-edit.spec.ts,79,@supersync view manual order vs view edit (#11388) › a reorder and a concurrent section edit both survive (reordering client syncs first),pass,pass,
+supersync-view-reorder-vs-view-edit.spec.ts,79,@supersync view manual order vs view edit (#11388) › a reorder and a concurrent section edit both survive (editing client syncs first),pass,pass,
+supersync-views-released-client.spec.ts,169,@supersync released views compatibility › a released board form keeps the rules and list mode of views,not run,not run,
+supersync-websocket-closed-when-disabled.spec.ts,26,@supersync WebSocket after sync is turned off › closes the WebSocket when sync is turned off with SuperSync still selected,pass,pass,
+supersync-websocket-ticket.spec.ts,21,"@supersync WebSocket ticket › opens the socket with a ticket, not the account token",pass,pass,
+supersync-wont-do-convergence.spec.ts,92,@supersync Won't do vs un-done convergence › converges when the undone edit is newer and the wontDo client syncs first,pass,pass,
+supersync-wont-do-convergence.spec.ts,92,@supersync Won't do vs un-done convergence › converges when the undone edit is newer and the undone client syncs first,pass,pass,
+supersync-wont-do-convergence.spec.ts,92,@supersync Won't do vs un-done convergence › converges when the wontDo edit is newer and the wontDo client syncs first,pass,pass,
+supersync-wont-do-convergence.spec.ts,92,@supersync Won't do vs un-done convergence › converges when the wontDo edit is newer and the undone client syncs first,pass,pass,
+supersync-wont-do-convergence.spec.ts,192,@supersync Won't do vs un-done convergence › converges on a newer completion when the wontDo client syncs first,pass,pass,
+supersync-wont-do-convergence.spec.ts,192,@supersync Won't do vs un-done convergence › converges on a newer completion when the completed client syncs first,pass,pass,
+supersync-wont-do-released-client.spec.ts,142,@supersync released device beside a reopened won't-do task › a released device's resolution row keeps a re-completed task completed,not run,not run,
+supersync-worklog.spec.ts,38,@supersync Worklog Sync › Archived tasks appear in worklog on synced client,pass,pass,
+supersync-worklog.spec.ts,137,@supersync Worklog Sync › Multiple archive operations sync correctly,pass,pass,
+supersync-wrong-password-error.spec.ts,53,@supersync @encryption Wrong Password Error Handling › Wrong password shows error dialog and allows password correction,pass,pass,
+supersync-wrong-password-error.spec.ts,208,@supersync @encryption Wrong Password Error Handling › Decrypt dialog offers no overwrite; Change Password in Settings replaces the server,pass,pass,
+supersync.spec.ts,71,"@supersync SuperSync E2E › 2.1 Client A creates task, Client B downloads it",pass,pass,
+supersync.spec.ts,129,@supersync SuperSync E2E › 2.2 Both clients create different tasks,pass,pass,
+supersync.spec.ts,203,@supersync SuperSync E2E › 1.3 Update propagates between clients,pass,pass,
+supersync.spec.ts,260,@supersync SuperSync E2E › 1.4 Delete propagates between clients,pass,pass,
+supersync.spec.ts,322,@supersync SuperSync E2E › 3.1 Concurrent disjoint task edits merge without field loss,pass,pass,
+supersync.spec.ts,390,"@supersync SuperSync E2E › 2.3 Client A creates parent, Client B creates subtask",pass,pass,
+supersync.spec.ts,473,@supersync SuperSync E2E › 4.1 Complex chain of actions syncs correctly,pass,pass,
+supersync.spec.ts,611,@supersync SuperSync E2E › 5.1 Archived tasks appear in worklog on both clients,pass,pass,
+supersync.spec.ts,792,@supersync SuperSync E2E › 6.1 Time tracking syncs between clients,pass,pass,
+supersync.spec.ts,915,@supersync SuperSync E2E › 7.1 Three clients achieve eventual consistency,pass,pass,
