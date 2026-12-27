@@ -186,6 +186,8 @@ const ARCHIVED_FIELDS = new Set([
 ]);
 const isImport = (op: Operation): boolean =>
   op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
+const isTimeAdded = (op: Operation): boolean =>
+  op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT;
 /** Whatever the log holds, it goes. Maybe this device can't even read it. */
 export const isReplacing = (reason?: string): boolean =>
   reason === 'FORCE_UPLOAD' || reason === 'PASSWORD_CHANGED';
@@ -767,6 +769,8 @@ export class SimpleLog {
     for (const op of news) {
       const before = await this._host.state();
       await this._apply([op]);
+      if (isTimeAdded(op))
+        changedAt.set(`TASK:${op.entityId}.timeSpentOnDay`, op.timestamp);
       if (op.entityType === 'MENU_TREE')
         changedAt.set(`MENU_TREE:${op.entityId}`, op.timestamp);
       for (const c of changesBetween(before, await this._host.state())) {
@@ -830,6 +834,7 @@ export class SimpleLog {
       if (this._is('newer') && this._isLost(op, did[i] ?? [], at, theirs)) continue;
       for (const back of this._comesBack(
         device,
+        op,
         did[i] ?? [],
         at,
         theirs,
@@ -947,6 +952,7 @@ export class SimpleLog {
   /** The newer change also wins against a delete: the entry comes back for it. */
   private _comesBack(
     device: SimpleDevice,
+    op: Operation,
     did: Change[],
     at: number,
     { gone }: Theirs,
@@ -956,12 +962,12 @@ export class SimpleLog {
   ): Operation[] {
     if (!this._is('newer')) return [];
     const isGone = (type: string, id: unknown): boolean =>
-      gone.has(`${type}:${id}`) && !done.some((op) => op.entityId === id);
+      gone.has(`${type}:${id}`) && !done.some((x) => x.entityId === id);
     return did.flatMap(({ type, id, before, after }) => {
       if (!before || !after || !isGone(type, id) || gone.get(`${type}:${id}`)! >= at)
         return [];
-      // Tracked time alone does not bring a task back, nor does it without its home.
-      if (!changedFields(before, after).length) return [];
+      // Tracked time counts as well (#10380), a new place in a list does not.
+      if (!changedFields(before, after).length && !isTimeAdded(op)) return [];
       if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
         return [];
       const back = this._homeless(device, type, before, now, at);

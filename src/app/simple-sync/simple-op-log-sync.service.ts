@@ -380,7 +380,7 @@ export class SimpleOpLogSyncService
         isFullStateOpType(op.opType as OpType),
       )?.op;
       const either = theirImport ?? ownImport;
-      if (either) {
+      if (either && !wasElsewhere) {
         const isOwn = await this._isKeepingOwn(either as Operation, rows, true);
         if (isOwn) await this._startWithAll(log, 'FORCE_UPLOAD');
         else {
