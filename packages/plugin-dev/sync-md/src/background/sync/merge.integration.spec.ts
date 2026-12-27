@@ -27,7 +27,7 @@ describe('Changes in the app and in the file', () => {
   const lines = (...rows: string[]): string => rows.join('\n');
   const row = (title: string, parentTitle?: string): string =>
     `- [ ] <!--${app.find(title, parentTitle)!.id}--> ${title}`;
-  const rowsOf = (text: string): string => text.replace(/<!--\w+--> /g, '');
+  const rowsOf = (text: string): string => text.replace(/<!--id\d+--> /g, '');
 
   const start = async (): Promise<void> => {
     initSyncManager(config);
@@ -78,8 +78,8 @@ describe('Changes in the app and in the file', () => {
   describe('the app changed without the plugin noticing', () => {
     it('keeps a task from another device when the file is imported', async () => {
       await startWith('- [ ] A', '- [ ] B');
-      app.addTask({ id: 'remote', title: 'Remote', notes: 'text' });
-      app.addTask({ id: 'remoteSub', title: 'Remote sub', parentId: app.find('A')!.id });
+      app.addTask({ id: 'id901', title: 'Remote', notes: 'text' });
+      app.addTask({ id: 'id902', title: 'Remote sub', parentId: app.find('A')!.id });
 
       await syncFile((file) => file.replace('> B', '> B edited'));
 
@@ -93,7 +93,7 @@ describe('Changes in the app and in the file', () => {
         ),
       );
       expect(app.getTasks()).toHaveLength(4);
-      expect(app.find('Remote sub', 'A')!.id).toBe('remoteSub');
+      expect(app.find('Remote sub', 'A')!.id).toBe('id902');
     });
 
     it('keeps edits, order and structure from another device', async () => {
@@ -145,7 +145,7 @@ describe('Changes in the app and in the file', () => {
 
     it('writes them into the file on their own', async () => {
       await startWith('- [ ] A', '- [ ] B');
-      app.addTask({ id: 'remote', title: 'Remote' });
+      app.addTask({ id: 'id901', title: 'Remote' });
       app.removeTask(app.find('A')!.id);
 
       await syncApp();
@@ -155,7 +155,7 @@ describe('Changes in the app and in the file', () => {
 
     it('writes them into the file on the next start', async () => {
       await startWith('- [ ] A', '- [ ] B');
-      app.addTask({ id: 'remote', title: 'Remote' });
+      app.addTask({ id: 'id901', title: 'Remote' });
       app.removeTask(app.find('A')!.id);
 
       await start();
@@ -181,8 +181,8 @@ describe('Changes in the app and in the file', () => {
     it('keeps new tasks and the order of both sides', async () => {
       await startWith('- [ ] A', '- [ ] B', '- [ ] C');
       const [a, b, c] = ['A', 'B', 'C'].map((title) => app.find(title)!.id);
-      app.addTask({ id: 'remote', title: 'Remote' });
-      app.setRootOrder([a, 'remote', b, c]);
+      app.addTask({ id: 'id901', title: 'Remote' });
+      app.setRootOrder([a, 'id901', b, c]);
 
       await syncFile(() => lines(row('C'), row('A'), '- [ ] New', row('B')));
 
@@ -203,7 +203,7 @@ describe('Changes in the app and in the file', () => {
 
     it('keeps the notes of two new tasks with the same title', async () => {
       await startWith('- [ ] A');
-      app.addTask({ id: 'remote', title: 'Call', notes: 'office number' });
+      app.addTask({ id: 'id901', title: 'Call', notes: 'office number' });
 
       await syncFile((file) => file + '\n- [ ] Call\n  mobile number');
 
@@ -219,7 +219,7 @@ describe('Changes in the app and in the file', () => {
 
     it('takes a new task with the same title and notes on both sides for one', async () => {
       await startWith('- [ ] A');
-      app.addTask({ id: 'remote', title: 'Call', notes: 'number' });
+      app.addTask({ id: 'id901', title: 'Call', notes: 'number' });
 
       await syncFile((file) => file + '\n- [ ] Call\n  number');
 
@@ -294,7 +294,7 @@ describe('Changes in the app and in the file', () => {
       const batchUpdate = PluginAPI.batchUpdateForProject;
       PluginAPI.batchUpdateForProject = jest.fn(async (request) => {
         const result = await batchUpdate(request);
-        app.addTask({ id: 'remote', title: 'Remote' });
+        app.addTask({ id: 'id901', title: 'Remote' });
         reportChange();
         return result;
       });
@@ -339,8 +339,8 @@ describe('Changes in the app and in the file', () => {
 
   describe('without a record of the last sync', () => {
     it('keeps the tasks of a project that is connected to an existing file', async () => {
-      app.addTask({ id: 'x', title: 'Only in the app', notes: 'text' });
-      app.addTask({ id: 'y', title: 'In both', notes: 'app note' });
+      app.addTask({ id: 'id903', title: 'Only in the app', notes: 'text' });
+      app.addTask({ id: 'id904', title: 'In both', notes: 'app note' });
 
       await startWith('- [ ] In both', '- [ ] Only in the file');
 
@@ -354,16 +354,16 @@ describe('Changes in the app and in the file', () => {
           '- [ ] Only in the file',
         ),
       );
-      expect(app.find('In both')!.id).toBe('y');
+      expect(app.find('In both')!.id).toBe('id904');
     });
 
     it('keeps blank lines in notes that an older version left out of the file', async () => {
-      app.addTask({ id: 'x', title: 'A', notes: 'one\n\ntwo' });
+      app.addTask({ id: 'id903', title: 'A', notes: 'one\n\ntwo' });
 
-      await startWith('- [ ] <!--x--> A', '  one', '  two');
+      await startWith('- [ ] <!--id903--> A', '  one', '  two');
 
       expect(app.find('A')!.notes).toBe('one\n\ntwo');
-      expect(app.file).toBe(lines('- [ ] <!--x--> A', '  one', '', '  two'));
+      expect(app.file).toBe(lines('- [ ] <!--id903--> A', '  one', '', '  two'));
     });
 
     it('starts over when another file is connected', async () => {
@@ -581,7 +581,7 @@ describe('Changes in the app and in the file', () => {
   it.each([
     [
       'another project has tasks',
-      () => app.addTask({ id: 'x', title: 'X', projectId: 'p2' }),
+      () => app.addTask({ id: 'id903', title: 'X', projectId: 'p2' }),
     ],
     ['the backlog has tasks', () => app.moveToBacklog(app.find('B')!.id)],
     [
