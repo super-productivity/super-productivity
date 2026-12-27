@@ -8,7 +8,7 @@
 
 **The price is the many small things around a sync.** Today's own end-to-end tests showed 28 faults that no scripted day, no pair and no attack had shown. 27 are repaired, 1 is open: it loses tracked time, and today's sync doesn't. Nine of them were in the rules themselves.
 
-**48 of today's 706 end-to-end tests expect something else than the simpler log does on purpose.** Whether that is all right is for the maintainer to decide. The list is below.
+**49 of today's 706 end-to-end tests expect something else than the simpler log does on purpose.** Whether that is all right is for the maintainer to decide. The list is below.
 
 ## In the running app
 
@@ -67,18 +67,20 @@ Wrong / devices differ. "Fixed" is today's sync with both fixes, "mixed" is one 
 
 Unchanged tests, [each one](q2-e2e.csv) with its reason:
 
-|                                                               | Simpler log | Today   |
-| ------------------------------------------------------------- | ----------- | ------- |
-| Pass                                                          | **484**     | **639** |
-| Fail on purpose, see below                                    | 48          | 0       |
-| Fail for looking at internals, the result they check is right | 73          | 0       |
-| Fail for looking at internals, before they see the result     | 30          | 0       |
-| Fail for an open fault                                        | **1**       | 0       |
-| Need Docker, not here                                         | 4           | 4       |
-| Don't run here (older version, WebDAV, switched off)          | 63          | 63      |
-| Skipped because the one before failed                         | 3           | 0       |
+|                                                                                   | Simpler log | Today   |
+| --------------------------------------------------------------------------------- | ----------- | ------- |
+| Pass                                                                              | **484**     | **639** |
+| Fail on purpose, see below                                                        | 49          | 0       |
+| Fail for looking at internals, the result is right                                | 50          | 0       |
+| Same, but today's situation did not come up, the end is right                     | 21          | 0       |
+| Same, but the edit waits and sync shows an error until the test stops refusing it | 2           | 0       |
+| Fail for looking at internals, before they see the result                         | 29          | 0       |
+| Fail for an open fault                                                            | **1**       | 0       |
+| Need Docker, not here                                                             | 4           | 4       |
+| Don't run here (older version, WebDAV, switched off)                              | 63          | 63      |
+| Skipped because the one before failed                                             | 3           | 0       |
 
-Internals are error codes, stored rows, log lines and requests. For the 73 I ran a copy that goes on after such a check. The 30 say nothing about the result. Flaky: 2 of today's. They failed once, when the computer ran out of memory, and passed on their own. Mine ran once in full, but all but 8 failures (4 of them need Docker) had also shown in an earlier run.
+Internals are error codes, stored rows, log lines and requests. For the 73 in the middle I ran a copy that goes on after such a check. **[Every failed check](q2-e2e-checks.csv) was read:** none is about a title, a time, an order or a list. Most of these copies ran on slightly earlier versions, but the counted one fails at the same first check. The 21 prove less: a kill at a log line of today's sync, or an upload that it would have to refuse, never happened. The 29 say nothing about the result. Flaky: 2 of today's. They failed once, when the computer ran out of memory, and passed on their own. Mine ran once in full, but all but 8 failures (4 of them need Docker) had also shown in an earlier run.
 
 ### What it does differently on purpose
 
@@ -89,7 +91,7 @@ These need a decision, not a repair. No test was changed.
 | Two devices change different fields of one thing                                | the newer device's whole version wins                 | both changes are kept                                     | 12    |
 | Two devices sort the same list                                                  | lists: the first upload wins. Views: the newer change | the later upload wins, everywhere                         | 10    |
 | The stored data is damaged                                                      | one device repairs it for all                         | each device repairs what it shows, the log stays as it is | 9     |
-| A change today's sync cannot settle                                             | it stops and asks                                     | it goes on, nothing to ask                                | 6     |
+| A change today's sync cannot settle                                             | it stops and asks                                     | it goes on, nothing to ask                                | 7     |
 | An import, a restored backup or a new password                                  | always asks                                           | asks only if something unknown would be lost              | 3     |
 | Tracking adds a task to today that was planned for tomorrow before              | the tracking wins                                     | the plan wins, as the app added it by itself (rule 8)     | 2     |
 | The server was put back to an older state                                       | goes on, and the server lacks the rest                | asks which side counts                                    | 2     |
