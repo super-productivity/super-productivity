@@ -1,114 +1,72 @@
 # The referee: the same days for every way
 
-> **Status, 2026-12-27: A and C are played, the 67 older days too. Test 1 of field sync has not passed.** B isn't built into the app.
+> **Status, 2026-12-27: A, B and C are played.** B stays within its limits for the running app. C has not passed its test 1.
 
 ## Results
 
-Wrong, in the running app. "Lost" means that something a person entered is gone where it should be, and nothing brings it back. The others are odd: something comes back, or a number or place is wrong.
+Wrong, in the running app. "Lost" means that something a person entered is gone where it should be. The others are odd: something comes back, or a number or place is wrong.
 
-|                                                    | A: keep            | C: replace       |
-| -------------------------------------------------- | ------------------ | ---------------- |
-| 46 new days of people                              | **20**, lost in 18 | **2**, lost in 2 |
-| 15 new days with an assistant                      | **5**, lost in 2   | **0**            |
-| Of these 61: devices stay different for good       | 14                 | 0                |
-| Review: 17 scenes from what people do              | 9, lost in 8       | 0                |
-| Review: 12 scenes from reading C's code, favours A | 5, lost in 3       | 9, lost in 5     |
-| Review: random days                                | 6 of 15            | 1 of 40, odd     |
-| 13 days of the older kind, new seeds, no fault     | 1                  | 0                |
-| The same 13, 15% of the answers get lost           | 1                  | 0                |
-| The same 13, app closed in 15% of the syncs        | 2                  | 0, see below     |
-| 7 of them, the phone's clock 20 minutes ahead      | 1                  | 0                |
+|                                                        | A: keep            | B: simplify        | C: replace       |
+| ------------------------------------------------------ | ------------------ | ------------------ | ---------------- |
+| 46 new days of people                                  | **20**, lost in 18 | **11**, lost in 10 | **2**, lost in 2 |
+| 15 new days with an assistant                          | **5**, lost in 2   | **0**              | **0**            |
+| 4 more days, written before B was read                 | 3                  | 0                  | 0                |
+| Of these 65: devices stay different for good           | 15                 | 0                  | 0                |
+| 17 scenes from what people do                          | 9                  | 4                  | 0                |
+| 40 random days                                         | 6 of the 15 played | 0                  | 1, odd           |
+| 12 scenes from reading C's code                        | 5                  | 3                  | 9                |
+| 13 scenes from reading B's code                        | 8                  | 9                  | 1                |
+| 8 scenes with passwords, a backup and accounts         | 3                  | 4                  | 0                |
+| **The 67 older days**, no fault                        | 12                 | **0**              | 1                |
+| The same, 15% of the answers get lost                  | 12                 | 0                  | 1                |
+| The same, app closed in 15% of the syncs ¹             | 13                 | 1                  | 5                |
+| 13 older days with new seeds, and 7 with a wrong clock | 1 and 1            | 0 and 0            | 0 and 0          |
+| The 13 with lost answers, and with the app closed ¹    | 1 and 2            | 0 and 0            | 0 and 0          |
 
-- **C is much better when two devices change the same thing.** Most of these days are built for that, so they are not rates for real life. Without a fault, both get the 10 light, working and heavy days right.
-- **C misses test 1 all the same.** It asks for no everyday case that loses data and a list that stays at 23 rules. The review found such cases, and there are 28 rules now (P3's count).
-- **Closing the app in the middle of a sync:** in the scripted days, 2 to 4 minutes of tracked time are missing on 4 of C's 67 days and 2 on one of A's, and seconds on many more of C's. I don't trust that comparison. The script books time in chunks of minutes, and after a restart it gives A back what A hadn't saved. In real time, three tries each with a timer running for 31 to 44 seconds, A lost all of it and C nothing. A saves a running timer every five minutes. The app was ended without a warning; I did not test an ordinary close.
+- **B is clearly better than A and clearly worse than C** when two devices change the same thing. Most new days are built for that, so they are no rates for real life. [Each of the 65 days](referee-days.md) has its verdict.
+- **B meets its limits:** 0 of the 67, where 3 were allowed, none of the 38 light, working and heavy days, and none of the 33 with faults, where 1 was. That leaves out a reminder that stays although the task moved, as for A and C. Counted, it is 3 of 67 for B, 13 for A and 4 for C.
+- **B repeats A's faults and adds few.** 10 of its 11 wrong days are wrong with A too. But with B the devices always agree in the end. Only the start of a habit to avoid is B's own.
+- **B's worst fault is rare but bad:** if the connection drops during the big upload of a password change, the app says that it failed. At its next start it sends it all the same and wipes what the other device has done since. Nobody is asked and the app keeps no copy. A lost answer at that moment locks the other device out.
+- **C misses test 1:** it asks for no everyday case that loses data and 23 rules. The review found such cases, and there are 28 rules now (P3's count).
+- **All faults of B and C** are in [one list](referee-faults.md), with what is lost and who else has them.
 
-## The 67 older days, repeated
+¹ **I don't trust the rows with the app closed.** The scripts keep unsaved time outside the app, for B even during the sync. With a real timer of 31 to 43 seconds and the app ended in the middle of a sync, three tries each, A lost it every time, B twice and C never. A and B save a running timer every five minutes.
 
-The same seeds for both, one run each. No fault: A **12** wrong, C **1**, and neither gets one of the 38 light, working and heavy days wrong.
+## B beside an app of today, in one account
 
-| Wrong of 67                    | A: keep | C: replace   |
-| ------------------------------ | ------- | ------------ |
-| No fault                       | 12      | 1            |
-| 15% of the answers get lost    | 12      | 1            |
-| App closed in 15% of the syncs | 13      | 5, see above |
+| 46 days                                              | Wrong    | More than A alone                                 | Devices differ, of 50 |
+| ---------------------------------------------------- | -------- | ------------------------------------------------- | --------------------- |
+| A alone                                              | 20       |                                                   | 11                    |
+| B on the computer, A on the phone                    | 22       | p04, p38                                          | 12                    |
+| A on the computer, B on the phone                    | 10       | none                                              | 0                     |
+| B on the computer, **released v19.3.1** on the phone | 25 of 45 | p04, p38 and four that v19 also gets wrong with A | 14                    |
+| A on the computer, v19.3.1 on the phone              | 25 of 45 |                                                   | 12                    |
 
-- **The trial's numbers hold:** it had 13 and 1. A has one fewer since the tool answers "are you sure?" with yes.
-- **C's one day** (travel 5) shows an old sum in a parent's estimate on one device.
-- **Not counted, as in the trial:** a reminder that both keep and the single device drops. With it, A has 13 and C 4 without a fault.
-- **Two days of A with lost answers were played at midnight** and came out wrong with tasks of the wrong date. Played again, they are right, and that is what counts here.
-- **Seeds:** the first light 10+5, work 10+6, heavy 5+2, travel 8, week 5, restore, ahead, evening and subtask 4 each, as `bench-days.mjs` picks them.
-
-## Faults of C that the second review found
-
-All seen in real browsers, at least twice. Everyday way in: two devices, one of them offline for a while, except where noted.
-
-| What a person does                                                                               | What they see                                   | Lost?          | A too? | Cure, my guess                                  |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------- | -------------- | ------ | ----------------------------------------------- |
-| Deletes a task whose timer runs on the other device, both online                                 | It comes back, every time (6 of 6)              | Odd            | No     | Perhaps a rule of its own                       |
-| Changes a series that counts from the day it is done, ticks its task elsewhere                   | The old rhythm                                  | Lost           | No     | A missing mark for rule 1                       |
-| Rounds the same task's time up on both                                                           | 68 minutes, not 60                              | Wrong number   | No     | A missing entry for rule 11                     |
-| Makes a subtask a task while its parent is archived elsewhere, restores the parent, puts it back | In no list on one device, archived on the other | Lost from view | No     | Clear an old mark. A long way in, five steps    |
-| Renames a project, changes something else in its settings elsewhere                              | The old name                                    | Lost           | Yes    | Send only what changed                          |
-| Ticks a task in the backlog, drags it to the list elsewhere                                      | Open again                                      | Lost           | Yes    | A missing mark for rule 1                       |
-| Starts the phone offline with a clock an hour ahead, renames a task on both                      | The older name                                  | Lost           | Yes    | Remember how far the clock is off               |
-| Deletes a series, ticks its task elsewhere                                                       | The series is back                              | Odd            | Yes    | The same missing mark                           |
-| Deletes a finished task, finishes the day elsewhere                                              | Back in the archive                             | Odd            | Yes    | Extend an existing rule                         |
-| Puts cards on the same board on both                                                             | One card gone                                   | Lost           | Yes    | Store the card, not the list: a rule for boards |
-| Takes an appointment as a task with notes, takes it elsewhere too                                | Notes gone                                      | Lost           | Yes    | A missing mark for rule 1                       |
-
-**Only in Node:** discarded tasks come back if a download is cut off after one device replaced an account of more than 1,000 rows; the archive stays empty if the app closes at one moment of taking the server's data; a time is lost between two time zones. **Only read:** an upload of more than 10 MB blocks sync.
-
-**Do the faults dry up?** 14 while it was built, 11 in the first review, 1 while its fixes were tested, 15 in the second review. No. But they got milder: no sync stopped, no app failed to start, and the devices agreed except in one scene and one random day. Most are places that nobody had marked yet, not holes in the idea. There may be more of these: every action the app takes by itself can be one.
-
-**The 11 fixes:** 1 to 7 and 9 pass their browser scenes. The fourth row gets around 1 and 3, and the cut-off download gets around 5. I didn't check 8, 10 and 11.
-
-## What goes wrong with A
-
-"Different" means that the devices never agree again. C gets all of it right, except boards and appointments.
-
-- **Tasks:** a move under another task, 20 or 40 minutes of time, a plan, a link, a new name in the archive or a skipped day is gone if the other device changed the same task or series. Often different. A subtask that was moved to another task ends up in the archive with the old one. A new task or subtask is lost if the other device deletes or archives what it was in.
-- **Others:** a board column, a card, a break, a habit's count, a setting, or a calendar's colour is gone.
-- **With an assistant:** a person's tag or later date loses. A task moved to a new project is in no list on the phone.
+- **It works and is about as good as today.** Nothing stopped or crashed, and all changes were accepted.
+- **One day is worse:** the computer with B deletes a project while the phone adds a task to it. The task then stays on the phone only, for good. The same with v19.3.1 and with A as the older app.
+- **v19.3.1** is the released source with my test hook. One day needs a function that it doesn't have.
+- **The new device at the end always ran the computer's app.** The phone is offline more often, which is why the direction matters.
 
 ## The MCP that can't read (P7's mailbox)
 
-**It is no worse than one more ordinary device, and our server can't read a task.** Played on A with both fixes, on 2026-12-27, program and app from `d659a6b71a`.
-
-| 15 days with an assistant       | Wrong                         | An ordinary device instead |
-| ------------------------------- | ----------------------------- | -------------------------- |
-| Computer open                   | 5, the same ones, and one gap | 5                          |
-| Only a phone, closed or offline | 0, and the same gap           | 1, and the same gap ¹      |
-
-- **The gap:** it can't rename a repeating task, or change one before an app has made it. With the computer open, it was told so.
-- **Only the phone is better** because no second device changes things at the same moment. The requests wait and are then done on top of what the person did.
-- **My ten scenes** (requests that wait past midnight, for three days or beside a running timer; a repeating task; a task archived or worked on since; two assistants; a deleted new task): all right, also with an ordinary device.
-- **The app killed in the middle of the work:** 10 times while it had 60 new tasks, changes and logged time in hand, 6 times just after it had reported. In half of them a second device took over. Nothing was lost or doubled. But that second device had to wait, up to two minutes, until the server gave the work away again.
-- **Was the assistant told the truth?** Yes, in everything I looked at. It heard "waiting" and later "done", or what was not done and why. What it believed at the end about titles, notes, done and archived matched the app in every run.
-- **What our server sees:** I planted six texts, let the assistant read and change them, and searched all traffic, the files and 209 MB of memory in six encodings. None of them was there, nor the password or a key. Planted plain texts were found in all three places. It does see the assistant's token and the account's sign-in for sync, but not the ids of tasks.
-- **Time per change with an app open:** 0.3 s or about 2.1 s, even with nothing else running. P7 has about half a second. I don't know if the 2 seconds come from my player.
-
-**Not counted:** a new task without a date stays without one, while the app's own interface puts it into today. Nobody had asked for either. **Repaired in my player:** it closed the phone faster than the app could leave a copy, and the first 14 kills came before the work had begun.
-
-**Not reached:** the moment between "sent" and "reported" on its own, a large account, a real assistant, real phones, cutting an assistant off.
-
-¹ There my stand-in could rename the series, but the phone couldn't finish a copy that it didn't have yet.
+**It is no worse than one more ordinary device, and our server can't read a task.** Played on A: 5 of 15 days wrong with the computer open, the same as with an ordinary device, and 0 with only a phone. One gap: it can't change a repeating task before an app has made it. [Details](referee-mailbox.md).
 
 ## How it was measured
 
-- **61 days, written down with the right result before anything was played** (`b2e0243`). Ten are kept back. An earlier version of this page named four of them by mistake, after C's fixes were pushed.
+- **65 days, written down with the right result before anything was played** (`b2e0243`, `b00619d`). 14 are kept back. An earlier version of this page named four of them by mistake, so I wrote four new ones.
 - **In the app:** two to four real browsers, the real server and encryption, the app's own services. At the end a new device joins, all are restarted, and one more change arrives. The order of lists and the start and end of work don't count.
-- **A** is `883f651` with today's sync, #12927 and #12944. **C** is `14b8998`; the final `f2de9de` differs only in habit counts, and the timer scene was played on it.
-- **Review:** I wrote 17 scenes and the random days from what people do. A fresh agent that knew no results read C's code and ran its engine in Node. I turned 12 of its cases into scenes. Nobody read A's code that way.
-- **Seeds:** light 5000, 5001, 5018, 5022; work 5000, 5001, 5011, 5013; heavy 5000, 5004; travel 5000, 5001; week 5000. Clock: light 5000, 5001; work 5000, 5001, 5011; heavy 5000; travel 5000. Everything is in [`tools/referee`](../../../tools/referee/README.md).
+- **A** is `883f651` with today's sync, #12927 and #12944. **B** is `67a9c42`. **C** is `14b8998`; the final `f2de9de` differs only in habit counts.
+- **The same seeds** for all three: the first light 10+5, work 10+6, heavy 5+2, travel 8, week 5, restore, ahead, evening and subtask 4 each. The other seeds and all tools are in [`tools/referee`](../../../tools/referee/README.md).
+- **Not quite the same effort:** a fresh agent read the code of B and one that of C. From that came 13 scenes for B and 12 for C. The 8 with accounts aim at B as well. Nobody read A's code that way. All ways played all scenes, and only the random days of A are fewer.
 
 ## How sure
 
-- **Same verdict twice** on the 61 days for each way, after three mistakes of mine were repaired. One day hung once with A.
+- **Same verdict twice** on the new days for each way. The scenes from B's code were wrong twice as well. The 67 days, the random days and the mixed accounts ran once.
 - **Planted fault:** one step left out of each of A's 36 right days turned 31 red. In the other 5 it makes no difference to what counts as right.
-- **Not blind:** I knew the first review and A's known weaknesses when I invented the days.
-- **Wrong in the older tools:** `--fault=closed` did nothing. "Are you sure?" was always answered with no when a backup was restored; repaired, A gets 2 of 4 such days wrong, not 3, and C none.
+- **A first count of B was void.** The test bench on its branch puts the running timer aside at every sync, and that looked like lost time. Now the player calls the app's own sync for all three, and a timer beside incoming changes is right with B: 62 of 62 seconds. The benches of A and C do nothing extra.
+- **Three account scenes were changed after a first try.** p5 first asked that the phone is always asked about a restored backup. C keeps its work without a question, which is no worse, so now only silent loss counts. In p1 and p2, whoever is asked tries both passwords on both devices. A and C gained by that, B's verdicts stayed.
+- **Not blind:** I knew the first review and A's weaknesses when I invented the days, but nothing about B.
 
 ## Not tested
 
-Dropbox, WebDAV, OneDrive, folders, real phones, released versions in the same account, typing and dragging, a real server restore, an MCP on C.
+Dropbox, WebDAV, OneDrive, folders, real phones, other released versions, typing and dragging, a real server restore, the copies that the desktop and Android apps write by themselves, an MCP on B or C, and B's speed.

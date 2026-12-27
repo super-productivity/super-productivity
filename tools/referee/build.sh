@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts the referee's hook into a checkout of one way and builds it.
-#   tools/referee/build.sh <checkout> today|field
+#   tools/referee/build.sh <checkout> today|field|simple
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$1"

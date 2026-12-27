@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 const S = `${process.argv[2]}/`;
 const counts = (k) => !/^(order|session|list|task remind)/.test(k);
-for (const w of ['A', 'C']) {
+for (const w of ['A', 'B', 'C']) {
   const rows = new Map(
     readFileSync(`${S}${w}-67.jsonl`, 'utf8')
       .trim()

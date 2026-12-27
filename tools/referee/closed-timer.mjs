@@ -47,7 +47,7 @@ const jobs = [];
 for (let i = 0; i < 3; i++) {
   jobs.push(
     one('A', process.argv[2], i, 31000 + i * 6000),
-    one('C', process.argv[3], i, 31000 + i * 6000),
+    one(process.argv[4] ?? 'C', process.argv[3], i, 31000 + i * 6000),
   );
 }
 for (const r of await Promise.allSettled(jobs))
