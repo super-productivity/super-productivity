@@ -1,6 +1,6 @@
 # The referee: the same days for every way
 
-> **Status, 2026-12-26: A and C are played. Test 1 of field sync has not passed.** The 67 older days are being repeated on both. B isn't built into the app.
+> **Status, 2026-12-27: A and C are played, the 67 older days too. Test 1 of field sync has not passed.** B isn't built into the app.
 
 ## Results
 
@@ -21,7 +21,23 @@ Wrong, in the running app. "Lost" means that something a person entered is gone 
 
 - **C is much better when two devices change the same thing.** Most of these days are built for that, so they are not rates for real life. Without a fault, both get the 10 light, working and heavy days right.
 - **C misses test 1 all the same.** It asks for no everyday case that loses data and a list that stays at 23 rules. The review found such cases, and there are 28 rules now (P3's count).
-- **Closing the app costs C 2 to 10 seconds** of tracked time on 9 of the 13 days. I count minutes, as in the new days, but settled that for the older days only after I saw this. A lost 3 minutes on one day.
+- **Closing the app in the middle of a sync:** in the scripted days, 2 to 4 minutes of tracked time are missing on 4 of C's 67 days and 2 on one of A's, and seconds on many more of C's. I don't trust that comparison. The script books time in chunks of minutes, and after a restart it gives A back what A hadn't saved. In real time, three tries each with a timer running for 31 to 44 seconds, A lost all of it and C nothing. A saves a running timer every five minutes. The app was ended without a warning; I did not test an ordinary close.
+
+## The 67 older days, repeated
+
+The same seeds for both, one run each. No fault: A **12** wrong, C **1**, and neither gets one of the 38 light, working and heavy days wrong.
+
+| Wrong of 67                    | A: keep | C: replace   |
+| ------------------------------ | ------- | ------------ |
+| No fault                       | 12      | 1            |
+| 15% of the answers get lost    | 12      | 1            |
+| App closed in 15% of the syncs | 13      | 5, see above |
+
+- **The trial's numbers hold:** it had 13 and 1. A has one fewer since the tool answers "are you sure?" with yes.
+- **C's one day** (travel 5) shows an old sum in a parent's estimate on one device.
+- **Not counted, as in the trial:** a reminder that both keep and the single device drops. With it, A has 13 and C 4 without a fault.
+- **Two days of A with lost answers were played at midnight** and came out wrong with tasks of the wrong date. Played again, they are right, and that is what counts here.
+- **Seeds:** the first light 10+5, work 10+6, heavy 5+2, travel 8, week 5, restore, ahead, evening and subtask 4 each, as `bench-days.mjs` picks them.
 
 ## Faults of C that the second review found
 
