@@ -62,6 +62,7 @@ Wrong, in the running app. "Lost" means that something a person entered is gone 
 ## How sure
 
 - **Same verdict twice** on the new days for each way. The scenes from B's code were wrong twice as well. The 67 days, the random days and the mixed accounts ran once.
+- **Two of A's days with lost answers** were played at midnight and got tasks of the wrong date. Played again, they are right, and that counts here.
 - **Planted fault:** one step left out of each of A's 36 right days turned 31 red. In the other 5 it makes no difference to what counts as right.
 - **A first count of B was void.** The test bench on its branch puts the running timer aside at every sync, and that looked like lost time. Now the player calls the app's own sync for all three, and a timer beside incoming changes is right with B: 62 of 62 seconds. The benches of A and C do nothing extra.
 - **Three account scenes were changed after a first try.** p5 first asked that the phone is always asked about a restored backup. C keeps its work without a question, which is no worse, so now only silent loss counts. In p1 and p2, whoever is asked tries both passwords on both devices. A and C gained by that, B's verdicts stayed.
