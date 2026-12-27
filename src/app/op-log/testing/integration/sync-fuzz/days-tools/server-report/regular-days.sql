@@ -3,10 +3,12 @@
 -- operations_user_id_received_at_server_seq_idx. Prints totals only, no ids.
 --
 -- The last four columns say what the simulated days would print here. Every
--- simulated day has two devices that both write. Compare rows 8 to 10 first:
--- if the real conflicts are half as frequent, halve the simulated damage too.
--- Rows 13 and 14 are the ones for "keep or simplify": today's sync got 2 of 270
--- ordinary days wrong, but 26 of 80 with long times without a network.
+-- simulated day has two devices that both write.
+--
+-- Row 15 is the one for "keep or simplify". Of 300 new simulated days, today's sync
+-- with both fixes got 13 wrong. All 13 are among the 57 on which a change arrived
+-- over an hour late and there was a conflict, so about one in four of those. None of
+-- the other 243 went wrong. A quarter of row 15 is roughly the share of damaged days.
 SET statement_timeout = '60s';
 WITH span AS (
   SELECT (extract(epoch FROM now()) * 1000)::bigint - 14 * 86400000::bigint AS since
@@ -60,7 +62,9 @@ SELECT nr, what, value, light, work, heavy, travel FROM (
     (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY payload_bytes) FROM ops
      WHERE op_type IN ('SYNC_IMPORT', 'BACKUP_IMPORT', 'REPAIR'))::numeric, NULL, NULL, NULL, NULL
   UNION ALL SELECT 13, 'of the days in row 7: a change arrived after more than an hour, %',
-    (SELECT round(100.0 * avg(an_hour_late::int), 1) FROM shared), NULL, NULL, NULL, NULL
+    (SELECT round(100.0 * avg(an_hour_late::int), 1) FROM shared), 12, 17, 17, 96
   UNION ALL SELECT 14, 'of the days in row 7: a change arrived after more than a day, %',
-    (SELECT round(100.0 * avg(a_day_late::int), 1) FROM shared), NULL, NULL, NULL, NULL
+    (SELECT round(100.0 * avg(a_day_late::int), 1) FROM shared), 0, 0, 0, 0
+  UNION ALL SELECT 15, 'of the days in row 7: rows 8 and 13 on the same day, %',
+    (SELECT round(100.0 * avg((an_hour_late AND conflicts > 0)::int), 1) FROM shared), 3, 6, 9, 87
 ) report ORDER BY nr;

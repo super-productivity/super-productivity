@@ -66,8 +66,8 @@ const [, query] = sql.split(/SET statement_timeout = '60s';/);
 const { rows } = await db.query(query);
 const got = rows.map((r) => Number(r.value));
 for (const r of rows) console.log(String(r.nr).padStart(2), r.what.padEnd(64), r.value);
-//            accounts, 2+dev %, days, median, p90, tracked %, two wrote %, conflict day %, per 1000, late day %, bytes, state, hour late %, day late %
-const want = [3, 66.7, 4, 2, 3.4, 25, 75, 66.7, 333.33, 66.7, 500, 90000, 33.3, 0];
+//            accounts, 2+dev %, days, median, p90, tracked %, two wrote %, conflict day %, per 1000, late day %, bytes, state, hour late %, day late %, hour late and conflict %
+const want = [3, 66.7, 4, 2, 3.4, 25, 75, 66.7, 333.33, 66.7, 500, 90000, 33.3, 0, 33.3];
 const bad = want.flatMap((w, i) =>
   Math.abs(w - got[i]) > 0.051 ? [`${rows[i].what}: ${got[i]} instead of ${w}`] : [],
 );
