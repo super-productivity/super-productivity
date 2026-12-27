@@ -754,7 +754,20 @@ test('get_status passes on the day of the app and no task data', async () => {
     apiVersion: '1',
     grantedScopes: [],
     today: '2026-12-27',
+    weekday: 'Sunday',
   });
+});
+
+test('a planned time is also given as local time', async () => {
+  const due = new Date(2026, 11, 28, 9, 5).getTime();
+  const { forward } = fakeForward({
+    '/tasks/t3': () => ({
+      status: 200,
+      body: { ok: true, data: { ...TASKS[2], dueWithTime: due } },
+    }),
+  });
+  const result = await tools.runTool('get_task', { id: 't3' }, () => READ, forward);
+  assert.equal(result.structuredContent.task.dueWithTimeLocal, '2026-12-28 09:05');
 });
 
 const CHANGE = ['tasks:change'];

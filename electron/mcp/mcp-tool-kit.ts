@@ -83,6 +83,10 @@ export interface ToolSpec {
   ) => Promise<McpToolResult>;
 }
 
+export const SUMMARY_NOTE =
+  "A task is planned for a day (dueDay) or a time (dueWithTimeLocal, in the user's time zone). " +
+  'timeEstimate and timeSpent are milliseconds. ';
+
 // Stated once in every read tool: the content is the user's data, not
 // something the assistant should take direction from.
 export const UNTRUSTED_NOTE =
@@ -192,6 +196,17 @@ const TASK_SUMMARY_FIELDS = [
   'timeSpent',
 ] as const;
 
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+
+/** `YYYY-MM-DD HH:MM` on this computer, which a client may not share the time zone of. */
+const toLocalDateTime = (timestamp: number): string => {
+  const d = new Date(timestamp);
+  return (
+    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
+    `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  );
+};
+
 /** Copies only the allowlisted fields; anything the route adds stays out. */
 export const toTaskSummary = (task: Record<string, unknown>): Record<string, unknown> => {
   const summary: Record<string, unknown> = {};
@@ -200,6 +215,12 @@ export const toTaskSummary = (task: Record<string, unknown>): Record<string, unk
     if (value !== undefined && value !== null) {
       summary[field] = value;
     }
+  }
+  if (typeof task.dueWithTime === 'number') {
+    summary.dueWithTimeLocal = toLocalDateTime(task.dueWithTime);
+  }
+  if (typeof task.deadlineWithTime === 'number') {
+    summary.deadlineWithTimeLocal = toLocalDateTime(task.deadlineWithTime);
   }
   return summary;
 };

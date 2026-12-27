@@ -232,7 +232,8 @@ describe('AssistantChangeService', () => {
       expect(getTask('a').dueDay).toBe(TOMORROW);
       expect(await change({ id: 'a', dueDate: TODAY })).toEqual(['dueDate']);
       expect(getTask('a').dueDay).toBe(TODAY);
-      await change({ id: 'a', dueDate: TOMORROW, dueTime: '15:00' });
+      const timed = { id: 'a', dueDate: TOMORROW, dueTime: '15:00' };
+      expect(await change(timed)).toEqual(['dueDate', 'dueTime']);
       expect(getTask('a').dueWithTime).toBe(at(28, 15));
       await change({ id: 'a', dueDate: null });
       expect(getTask('a').dueWithTime).toBeFalsy();
@@ -252,7 +253,8 @@ describe('AssistantChangeService', () => {
 
       TestBed.resetTestingModule();
       setup([{ id: 'a', dueWithTime: at(28, 9) }]);
-      await change({ id: 'a', dueDate: TOMORROW, dueTime: '10:00' });
+      const later = { id: 'a', dueDate: TOMORROW, dueTime: '10:00' };
+      expect(await change(later)).toEqual(['dueTime']);
       expect(getTask('a').remindAt).toBeFalsy();
     });
 

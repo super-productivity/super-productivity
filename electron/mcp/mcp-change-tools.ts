@@ -117,7 +117,8 @@ export const updateTask: ToolSpec = {
     description:
       'Changes one existing task; only the fields you pass change. Use it to rename a task, ' +
       'plan it for a day or time, estimate it, add or remove tags, or move it to another ' +
-      'project. To finish a task use set_task_done. Notes and deadlines cannot be changed. ' +
+      'project. To finish a task use set_task_done. Notes and deadlines cannot be ' +
+      'changed, and tasks cannot be deleted. ' +
       'Call it once per task. Returns the fields that changed; one that is missing there ' +
       `was already as asked. There is no undo. ${REFUSED_NOTE}`,
     inputSchema: {
@@ -135,7 +136,7 @@ export const updateTask: ToolSpec = {
           pattern: DUE_DATE_PATTERN,
           description:
             "The day to work on the task, as YYYY-MM-DD in the user's local calendar " +
-            '(get_status returns today). A task that has a time keeps it on the new day. ' +
+            '(get_status returns today and its weekday). A task that has a time keeps it on the new day. ' +
             'null removes the planned day and time.',
         },
         dueTime: {
@@ -158,7 +159,9 @@ export const updateTask: ToolSpec = {
           minItems: 1,
           maxItems: MAX_NAMED_ENTITIES,
           uniqueItems: true,
-          description: 'Ids of existing tags to add, from list_tags. Other tags stay.',
+          description:
+            'Ids of existing tags to add, from list_tags, never TODAY (set dueDate instead). ' +
+            'Other tags stay.',
         },
         removeTagIds: {
           type: 'array',
@@ -172,7 +175,8 @@ export const updateTask: ToolSpec = {
           type: 'string',
           description:
             'Id of the project to move the task to, from list_projects, together with ' +
-            'its subtasks. Not for a subtask or a repeating task.',
+            'its subtasks. Not for a subtask or a repeating task, nor into a project ' +
+            'shared with other people.',
         },
       },
       required: ['id'],

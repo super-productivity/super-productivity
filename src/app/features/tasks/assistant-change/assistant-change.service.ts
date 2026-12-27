@@ -31,9 +31,9 @@ import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskService } from '../task.service';
 import { AssistantChange } from './assistant-change.model';
 
-/** One thing a person would do in the app: the field it changes, and doing it. */
+/** One thing a person would do in the app: the fields it changes, and doing it. */
 interface Step {
-  field: string;
+  fields: string[];
   run: (task: Task) => void;
 }
 
@@ -89,7 +89,10 @@ export class AssistantChangeService {
     }
 
     this._countChange();
-    TaskLog.log('assistantChange', { id: task.id, fields: steps.map((s) => s.field) });
+    TaskLog.log('assistantChange', {
+      id: task.id,
+      fields: steps.flatMap((s) => s.fields),
+    });
     let changed: string[];
     try {
       // Read anew for each step: actions carry the task as it is at that moment.
@@ -97,8 +100,10 @@ export class AssistantChangeService {
       steps.forEach(({ run }) => run(getCurrent()));
       // The app can have a reason to change nothing: a subtask is not planned for
       // today on its own while its parent is.
-      const open = this._getSteps(getCurrent(), change).map(({ field }) => field);
-      changed = steps.map(({ field }) => field).filter((field) => !open.includes(field));
+      const open = this._getSteps(getCurrent(), change).flatMap(({ fields }) => fields);
+      changed = steps
+        .flatMap(({ fields }) => fields)
+        .filter((field) => !open.includes(field));
       await this._writeFlush.flushPendingWrites();
     } catch {
       return { status: 'OUTCOME_UNKNOWN' };
@@ -125,14 +130,14 @@ export class AssistantChangeService {
     if (title && title !== task.title) {
       // Literal, like a captured title: it is untrusted input.
       steps.push({
-        field: 'title',
+        fields: ['title'],
         run: ({ id }) => this._taskService.update(id, { title }, true),
       });
     }
     const minutes = change.estimateMinutes;
     if (minutes && minutes * 60000 !== task.timeEstimate) {
       steps.push({
-        field: 'estimateMinutes',
+        fields: ['estimateMinutes'],
         run: ({ id }) => this._taskService.update(id, { timeEstimate: minutes * 60000 }),
       });
     }
@@ -147,14 +152,14 @@ export class AssistantChangeService {
       tagIds.some((id) => !task.tagIds.includes(id))
     ) {
       steps.push({
-        field: 'tags',
+        fields: ['tags'],
         run: (current) => this._taskService.updateTags(current, tagIds),
       });
     }
     const { projectId } = change;
     if (projectId && projectId !== task.projectId) {
       steps.push({
-        field: 'projectId',
+        fields: ['projectId'],
         run: (current) =>
           this._taskService.moveToProject(
             { ...current, subTasks: this._getSubTasks(current) },
@@ -169,7 +174,7 @@ export class AssistantChangeService {
     const { isDone } = change;
     if (isDone !== undefined && isDone !== task.isDone) {
       steps.push({
-        field: 'isDone',
+        fields: ['isDone'],
         run: ({ id }) =>
           isDone ? this._taskService.setDone(id) : this._taskService.setUnDone(id),
       });
@@ -187,34 +192,36 @@ export class AssistantChangeService {
     if (dueDate === null) {
       return task.dueDay || task.dueWithTime
         ? {
-            field: 'dueDate',
+            fields: ['dueDate'],
             run: ({ id }) =>
               this._store.dispatch(TaskSharedActions.unscheduleTask({ id })),
           }
         : undefined;
     }
     const day = dateStrToUtcDate(dueDate);
-    if (dueTime) {
-      return this._taskScheduling.getDueForDayAndTime(day, dueTime) === task.dueWithTime
-        ? undefined
-        : {
-            field: 'dueTime',
-            run: (current) =>
-              this._taskScheduling.scheduleForDayAndTime(current, day, dueTime),
-          };
-    }
     const plannedDay = task.dueWithTime
       ? getDbDateStrWithOffset(
           task.dueWithTime,
           this._dateService.getStartOfNextDayDiffMs(),
         )
       : task.dueDay;
-    return plannedDay === dueDate
-      ? undefined
-      : {
-          field: 'dueDate',
+    const dateField = plannedDay === dueDate ? [] : ['dueDate'];
+    if (dueTime) {
+      const due = this._taskScheduling.getDueForDayAndTime(day, dueTime);
+      return due === task.dueWithTime
+        ? undefined
+        : {
+            fields: [...dateField, 'dueTime'],
+            run: (current) =>
+              this._taskScheduling.scheduleForDayAndTime(current, day, dueTime),
+          };
+    }
+    return dateField.length
+      ? {
+          fields: dateField,
           run: (current) => this._taskScheduling.planForDay(current, day),
-        };
+        }
+      : undefined;
   }
 
   private _getRefusal(
@@ -222,7 +229,8 @@ export class AssistantChangeService {
     change: AssistantChange,
     steps: Step[],
   ): AssistantChangeRefusal | undefined {
-    const has = (field: string): boolean => steps.some((step) => step.field === field);
+    const has = (field: string): boolean =>
+      steps.some(({ fields }) => fields.includes(field));
 
     const affected = this._getAffectedTasks(task, change, has('projectId'));
     if (affected.some(({ issueId }) => !!issueId)) {

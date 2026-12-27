@@ -27,6 +27,7 @@ import {
   ForwardToRenderer,
   RendererReply,
   ToolSpec,
+  SUMMARY_NOTE,
   UNTRUSTED_NOTE,
   READ_ONLY_HINTS,
   describeTool,
@@ -63,6 +64,12 @@ export const MCP_API_VERSION = '1';
 
 // --- tools -----------------------------------------------------------------------
 
+const getWeekday = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  });
+
 const getStatus: ToolSpec = {
   definition: {
     name: 'get_status',
@@ -86,7 +93,7 @@ const getStatus: ToolSpec = {
       isReady,
       apiVersion: MCP_API_VERSION,
       grantedScopes: [...scopes],
-      ...(typeof today === 'string' ? { today } : {}),
+      ...(typeof today === 'string' ? { today, weekday: getWeekday(today) } : {}),
     });
   },
 };
@@ -101,6 +108,7 @@ const listTasks: ToolSpec = {
       'Filter by a title search, a project id or a tag id (use tagId "TODAY" for today\'s tasks), ' +
       'or set overdue for open tasks planned for an earlier day. ' +
       `Returns at most ${MAX_LIST_LIMIT} tasks; "truncated" means there are more, so narrow the filter. ` +
+      SUMMARY_NOTE +
       UNTRUSTED_NOTE,
     inputSchema: {
       type: 'object',
@@ -200,6 +208,7 @@ const getTask: ToolSpec = {
     description:
       'Returns one active task by id, including its subtask ids. Notes are only included when ' +
       `includeNotes is set and this connection may read notes; they are cut at ${MAX_NOTES_CHARS} characters. ` +
+      SUMMARY_NOTE +
       UNTRUSTED_NOTE,
     inputSchema: {
       type: 'object',
