@@ -121,8 +121,11 @@ export interface SimpleHost {
   /** The base with the own unsent changes on top is what a person should see now. */
   show(device: SimpleDevice): Promise<void>;
   shortClock(clock: VectorClock): Promise<VectorClock>;
-  /** An import would drop unsent changes that are older. Throws if a person wants to keep them. */
-  allowsImport(theirs: Operation): Promise<void>;
+  /**
+   * An import would drop unsent changes that are older, or an own one what is new. Throws if
+   * a person decides otherwise.
+   */
+  allowsNews(news: Operation[], theirImport?: Operation): Promise<void>;
   /** The server will never take these. */
   refused(device: SimpleDevice, results: OpUploadResult[]): Promise<void>;
 }
@@ -354,8 +357,8 @@ export class SimpleLog {
       if (i === 5) throw new Error('gave up after 5 rounds');
       const got = await this._download(device, this.saved(device.name));
       const isNews = !!got.news.length || !!got.snapshot;
-      const theirImport = got.news.filter(isImport).pop();
-      if (theirImport) await this._host.allowsImport(theirImport);
+      if (got.news.length)
+        await this._host.allowsNews(got.news, got.news.filter(isImport).pop());
       await this._host.exclusive(isNews, async () => {
         await this._takeFromCapture(device);
         const before = this._inServerTime(this.saved(device.name), got.skew);
@@ -838,7 +841,6 @@ export class SimpleLog {
         did[i] ?? [],
         at,
         theirs,
-        done,
         await this._host.state(),
         tasksBefore,
       ))
@@ -956,13 +958,12 @@ export class SimpleLog {
     did: Change[],
     at: number,
     { gone }: Theirs,
-    done: Operation[],
     now: Root,
     tasksBefore: Entities,
   ): Operation[] {
     if (!this._is('newer')) return [];
     const isGone = (type: string, id: unknown): boolean =>
-      gone.has(`${type}:${id}`) && !done.some((x) => x.entityId === id);
+      gone.has(`${type}:${id}`) && !entitiesOf(now, FEATURE[type]!)[id as string];
     return did.flatMap(({ type, id, before, after }) => {
       if (!before || !after || !isGone(type, id) || gone.get(`${type}:${id}`)! >= at)
         return [];

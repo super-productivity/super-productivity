@@ -98,9 +98,14 @@ const EMPTY = [NO_ARCHIVE, NO_ARCHIVE] as unknown as Archives;
 
 /** Somebody was asked, and wants to think about it. */
 class CancelledError extends Error {}
-/** Somebody was asked, and wants to keep what is on this device. */
-class KeepsOwnError extends Error {}
+/** Somebody was asked, and wants only what is on this device, or only the account's. */
+class DecidedError extends Error {
+  constructor(readonly isOwn: boolean) {
+    super();
+  }
+}
 
+type ServerOps = Awaited<ReturnType<OperationSyncCapable['downloadOps']>>['ops'];
 type Session = { s?: number; e?: number };
 type Sessions = Record<string, Record<string, Record<string, Session>>>;
 /** Two devices worked on the same day: from the first start to the last end. */
@@ -283,8 +288,8 @@ export class SimpleOpLogSyncService
       copy = await this._meet(log, client, !!wasElsewhere, isNew);
     try {
       const result = await log.sync(device, !!key).catch(async (e: unknown) => {
-        if (e instanceof KeepsOwnError) {
-          await this._startWithAll(log, 'FORCE_UPLOAD');
+        if (e instanceof DecidedError) {
+          await this._startAs(log, e.isOwn);
           return log.sync(device, !!key);
         }
         if (!(e instanceof LogWentBackError)) throw e;
@@ -300,7 +305,11 @@ export class SimpleOpLogSyncService
           countAllTasks(await this._snapshot.getStateSnapshotAsync()),
         );
       this._sentBefore += result.sent;
-      this._status.updatePendingOpsStatus(!!(await this._rows.getUnsynced()).length);
+      // What the server refuses for good is no longer waiting.
+      const { refused = [] } = log.saved(ME);
+      this._status.updatePendingOpsStatus(
+        (await this._rows.getUnsynced()).some((e) => !refused.includes(e.op.id)),
+      );
       if (key) this._status.markRemoteChecked();
       return result;
     } catch (e) {
@@ -360,7 +369,7 @@ export class SimpleOpLogSyncService
     // It has begun already, and was not sent yet.
     if (log.saved(ME).queue.length) return null;
     const ownImport = rows.find((e) => isFullStateOpType(e.op.opType))?.op;
-    const { latestSeq, ops } = await client.downloadOps(0);
+    const { latestSeq, ops, hasMore } = await client.downloadOps(0);
     const examples = this._examples(rows);
     const isInUse = await this._localState.hasMeaningfulStoreData(examples);
     const isAllInRows =
@@ -376,17 +385,16 @@ export class SimpleOpLogSyncService
     const isSafeElsewhere = isMoving && rows.every((e) => isAboutSync(e.op));
     if (isInUse && !isSafeElsewhere) {
       // An import drops what was done before it.
-      const theirImport = ops.find(({ op }) =>
-        isFullStateOpType(op.opType as OpType),
-      )?.op;
+      const theirImport = [
+        ...ops,
+        ...(await this._furtherOps(client, hasMore, ops)),
+      ].find(({ op }) => isFullStateOpType(op.opType as OpType))?.op;
       const either = theirImport ?? ownImport;
       if (either && !wasElsewhere) {
-        const isOwn = await this._isKeepingOwn(either as Operation, rows, true);
-        if (isOwn) await this._startWithAll(log, 'FORCE_UPLOAD');
-        else {
-          await this._backup().captureImportBackup('FORCE_DOWNLOAD');
-          await this._startWithNothing(log);
-        }
+        await this._startAs(
+          log,
+          await this._isKeepingOwn(either as Operation, rows, true),
+        );
         return null;
       }
       if (!isAllInRows)
@@ -401,38 +409,84 @@ export class SimpleOpLogSyncService
     return copy;
   }
 
+  /** Before somebody is asked: the rest of the log, as far as it can be read. */
+  private async _furtherOps(
+    client: OperationSyncCapable,
+    hasMore: boolean,
+    ops: ServerOps,
+  ): Promise<ServerOps> {
+    const further: ServerOps = [];
+    try {
+      for (let last = ops.at(-1); hasMore && last; last = further.at(-1)) {
+        const page = await client.downloadOps(last.serverSeq);
+        further.push(...page.ops);
+        hasMore = page.hasMore && !!page.ops.length;
+      }
+    } catch (e) {
+      if (!(e instanceof DecryptError)) throw e;
+      this._download.noteUnreadable(1);
+    }
+    return further;
+  }
+
   /** The question that the app asks today as well. */
   private async _isKeepingOwn(
     either: Operation,
     rows: OperationLogEntry[],
     isNeverSynced: boolean,
+    /** So many changes that a backup restored here doesn't know. */
+    unknown = 0,
   ): Promise<boolean> {
     const state = extractFullStateFromPayload(either.payload);
     const answer = await this._dialogs.showConflictDialog({
-      scenario: 'INCOMING_IMPORT',
-      filteredOpCount: rows.length,
+      scenario: unknown ? 'LOCAL_IMPORT_FILTERS_REMOTE' : 'INCOMING_IMPORT',
+      filteredOpCount: unknown || rows.length,
       localImportTimestamp: either.timestamp,
       syncImportReason: either.syncImportReason,
-      isNeverSynced,
-      ...(await this._gate['_buildLocalChanges'](rows)),
-      accountTaskCount: countAllTasks(state as Parameters<typeof countAllTasks>[0]),
+      ...(unknown
+        ? {}
+        : {
+            isNeverSynced,
+            ...(await this._gate['_buildLocalChanges'](rows)),
+            accountTaskCount: countAllTasks(state as Parameters<typeof countAllTasks>[0]),
+          }),
     });
     if (answer === 'CANCEL') throw new CancelledError();
     return answer === 'USE_LOCAL';
   }
 
-  async allowsImport(theirs: Operation): Promise<void> {
-    if (theirs.syncImportReason === 'PASSWORD_CHANGED') return;
+  /** What somebody decided: everything as it is here, or as it is in the account. */
+  private async _startAs(log: SimpleLog, isOwn: boolean): Promise<void> {
+    if (isOwn) {
+      if (!this._localState.confirmOverwriteOfUndecryptableRemoteOps())
+        throw new CancelledError();
+      return this._startWithAll(log, 'FORCE_UPLOAD');
+    }
+    await this._backup().captureImportBackup('FORCE_DOWNLOAD');
+    await this._startWithNothing(log);
+  }
+
+  async allowsNews(news: Operation[], theirs?: Operation): Promise<void> {
+    if (theirs?.syncImportReason === 'PASSWORD_CHANGED') return;
     await this._flush.flushPendingWrites();
+    await this.captured();
+    const rows = await this._rows.getUnsynced();
+    // A backup was restored here, and it doesn't know what is new in the account.
+    const own = rows.find((e) => e.op.opType === OpType.BackupImport);
     const isWork = ({ payload, ...op }: Operation): boolean =>
-      op.timestamp <= theirs.timestamp &&
+      op.timestamp <= (theirs?.timestamp ?? 0) &&
       !isAboutSync({ ...op, payload }) &&
       !(payload as { actionPayload?: { isAutomatic?: boolean } })?.actionPayload
         ?.isAutomatic;
-    await this.captured();
-    const work = (await this._rows.getUnsynced()).filter((e) => isWork(e.op));
+    const work = own ? rows : rows.filter((e) => isWork(e.op));
     if (!work.length) return;
-    if (await this._isKeepingOwn(theirs, work, false)) throw new KeepsOwnError();
+    const isKept = await this._isKeepingOwn(
+      theirs ?? own!.op,
+      work,
+      false,
+      theirs ? 0 : news.length,
+    );
+    if (isKept || own) throw new DecidedError(isKept);
   }
 
   /** A new install starts with a few tasks. If nobody touched them, they don't count. */

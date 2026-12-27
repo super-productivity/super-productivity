@@ -9,6 +9,7 @@ import {
   OperationSyncCapable,
   SyncOperation,
 } from '../op-log/sync-providers/provider.interface';
+import { assertOpsEncryptedWhenExpected } from '../op-log/sync/assert-ops-encryption-expected';
 import { OperationEncryptionService } from '../op-log/sync/operation-encryption.service';
 import { OperationLogUploadService } from '../op-log/sync/operation-log-upload.service';
 import { getRemoteOpBlockReason } from '../op-log/sync/remote-op-block.util';
@@ -44,6 +45,11 @@ export const simpleTransport = (
   const upload = (provider.uploadOpsIfNothingNew ?? provider.uploadOps).bind(provider);
 
   const read = async (ops: SyncOperation[]): Promise<SyncOperation[]> => {
+    // Something readable in an encrypted account does not come from the person's devices.
+    assertOpsEncryptedWhenExpected(
+      ops,
+      !!provider.isEncryptionMandatory && !!(await provider.isEncryptionEnabled?.()),
+    );
     if (!ops.some((op) => op.isPayloadEncrypted)) return ops;
     if (!key) throw new DecryptNoPasswordError('This account is encrypted');
     return encryption.decryptOperations(ops, key);
