@@ -78,7 +78,7 @@ await accounts(10, async (u) => {
   await op(u, 'b', 4, 't3', undefined, 2, 60);
   await op(u, 'b', 2, 'rpt_x_2026-12-28', LWW, 2, 61);
 });
-// 10 accounts: numbers are missing because somebody imported a backup in between. Not covered.
+// 10 accounts: numbers are missing because somebody imported a backup the day before. Left out.
 await accounts(10, async (u) => {
   await op(u, 'b', 1, 't9', undefined, 3);
   await op(
@@ -92,9 +92,35 @@ await accounts(10, async (u) => {
     'BACKUP_IMPORT',
     'ALL',
   );
-  await op(u, 'b', 9, 't3', undefined, 2, 60);
+  await op(u, 'b', 9, 't3', undefined, 1);
 });
-// 3 accounts settle a board: a new kind, and too few accounts to print.
+// 10 accounts settle the settings: a kind that the simulated days don't have.
+await accounts(10, async (u) => {
+  await op(u, 'a', 1, 'misc', undefined, 2, 0, 'UPD', 'GLOBAL_CONFIG');
+  await op(
+    u,
+    'b',
+    1,
+    'misc',
+    '[GLOBAL_CONFIG] LWW Update',
+    2,
+    60,
+    'UPD',
+    'GLOBAL_CONFIG',
+  );
+});
+// 10 accounts settle the order of Today only: listed apart.
+await accounts(10, async (u) => {
+  await op(u, 'a', 1, 'TODAY', undefined, 2, 0, 'UPD', 'TAG');
+  await op(u, 'b', 1, 'TODAY', '[TAG] LWW Update', 2, 60, 'UPD', 'TAG');
+});
+// 10 accounts have a missing number and nothing settled.
+await accounts(10, async (u) => {
+  await op(u, 'a', 1, 't1');
+  await op(u, 'b', 1, 't2');
+  await op(u, 'b', 3, 't3');
+});
+// 3 accounts settle a board: too few accounts to print.
 await accounts(3, async (u) => {
   await op(u, 'a', 1, 'b1', undefined, 2, 0, 'UPD', 'BOARD');
   await op(u, 'b', 1, 'b1', '[BOARD] LWW Update', 2, 60, 'UPD', 'BOARD');
@@ -117,28 +143,25 @@ const sql = readFileSync(new URL('./clashes.sql', import.meta.url), 'utf8').repl
 const [, query] = sql.split(/SET statement_timeout = '60s';/);
 const { rows } = await db.query(query);
 const got = rows.map((r) =>
-  [r.what, r.accounts, r.n, r.tasks, r.repeats, r.missing]
-    .map((v) => v ?? '')
-    .join(' | '),
+  [r.what, r.accounts, r.days, r.percent_of_counted].map((v) => v ?? '').join(' | '),
 );
 const want = [
-  'accounts | 58 | 58 |  |  | ',
-  // 12 x 2, 11 x 2, 10 x 2, 10 x 2, 3, 11. The account with changes older than 28 days has none.
-  'days with changes | 57 | 100 |  |  | ',
-  'shared days, all | 57 | 57 |  |  | ',
-  'left out for an old app | 11 | 11 |  |  | ',
-  'left out for an import or repair | 10 | 10 |  |  | ',
-  // Missing: 11 x 3 and 10 x 1. The board is a clash, but not covered.
-  'shared days, counted | 36 | 36 | 11 | 10 | 43',
-  'days t0 m0 | 15 | 15 | 0 | 0 | 0',
-  'days t1 m1 | 11 | 11 | 11 | 0 | 33',
-  'days the rest | 10 | 10 | 0 | 10 | 10',
-  'clashes | 24 | 24 | 11 | 10 | 43',
-  'clashes not covered | under 10 |  |  |  | ',
-  'of those: over 100 missing | under 10 |  |  |  | ',
-  'covered clashes with something new, too | under 10 |  |  |  | ',
-  'clashes with missing numbers only | under 10 |  |  |  | ',
-  'task settled, before that the other device: tracked time | 11 | 22 |  |  | ',
+  'accounts | 88 | 88 | ',
+  // 12 x 2, 11 x 2, 10 x 2, 10 x 3 and one each for the other 44. Changes older than 28 days don't count.
+  'days with changes | 87 | 140 | ',
+  'shared days | 87 | 87 | ',
+  'left out: an old app | 11 | 11 | ',
+  'left out: an import or repair | 10 | 10 | ',
+  'shared days, counted | 66 | 66 | ',
+  // 11 + 10 + 10 settings + 10 missing + 3 boards
+  'ANY SIGN OF A CLASH | 44 | 44 | 66.7',
+  'of those: an ordinary task settled | 11 | 11 | 16.7',
+  'of those: a copy of a repeating task settled | 10 | 10 | 15.2',
+  'of those: missing numbers only | 10 | 10 | 15.2',
+  'of those: settled, hardly simulated: GLOBAL_CONFIG | 10 | 10 | 15.2',
+  'of those: settled, hardly simulated: BOARD | under 10 |  | ',
+  'no sign, but Today, counters, notes, repeat settings or time settled | 10 | 10 | 15.2',
+  'tasks settled, before that the other device: tracked time | 11 | 22 | ',
 ];
 const missingLines = want.filter((w) => !got.includes(w));
 const extra = got.filter((g) => !want.includes(g));

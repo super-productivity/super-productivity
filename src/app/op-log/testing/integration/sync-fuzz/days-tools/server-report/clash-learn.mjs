@@ -1,7 +1,7 @@
 // Learns from played days how often a day with clashes ends wrong. See real-clashes.md.
-// usage: node clash-learn.mjs clash-days.csv <first seed> <last seed> [rates.json]
-// Prints the test on kinds of days that it hasn't seen, and writes the weights for clash-answer.mjs.
-import { readFileSync, writeFileSync } from 'node:fs';
+// usage: node clash-learn.mjs clash-days.csv <first seed> <last seed>
+// Prints the test on kinds of days that it hasn't seen.
+import { readFileSync } from 'node:fs';
 
 export const ENGINES = ['both fixes', 'simpler', 'new'];
 
@@ -88,7 +88,7 @@ export const load = (file, from, to, isReleased = false) =>
     }));
 
 if (process.argv[1]?.endsWith('clash-learn.mjs')) {
-  const [file, from, to, out] = process.argv.slice(2);
+  const [file, from, to] = process.argv.slice(2);
   const days = load(file, Number(from), Number(to));
   const count = (list, e) => list.filter((d) => d.wrong[e]).length;
   const test = (name, known, unseen) => {
@@ -137,14 +137,4 @@ if (process.argv[1]?.endsWith('clash-learn.mjs')) {
     '| shares of the other two:',
     often[0].shares.map((s) => s.toFixed(3)).join(' '),
   );
-  if (out)
-    writeFileSync(
-      out,
-      JSON.stringify({
-        days: days.length,
-        wrong: ENGINES.map((_, e) => count(days, e)),
-        often,
-        released: learnOften(load(file, Number(from), Number(to), true), 400),
-      }),
-    );
 }

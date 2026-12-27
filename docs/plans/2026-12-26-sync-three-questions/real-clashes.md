@@ -1,6 +1,6 @@
 # What really clashes on people's devices?
 
-> **Status: Report, 2026-12-27.** The estimate missed its test, so there is no new number and nothing to run on the server. The first report ([`regular-days.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/regular-days.sql)) stays.
+> **Status: Report, 2026-12-27.** The estimate missed its test, so there is no estimate for real life. What's left for the server is a plain count of days with a clash ([how to read it](#the-count-on-the-server)). The first report ([`regular-days.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/regular-days.sql)) stays.
 
 ## The answer
 
@@ -30,10 +30,26 @@ Nobody knows the mix of real days, so it has to work both ways. The true numbers
 
    This is no rate for real life. Travel days and weeks are 300 of the 770 days.
 
-4. **Dates cause most of it.** On 44 of the 68 wrong days, a task has the wrong date or reminder. On 24 of the 44, it's the day's copy of a repeating task: one device planned it for later, the other was offline and made the same copy again. The rest is mostly "done", the project, tags, or a task that is archived on one device only. Whether that is so in real life, too, is exactly what stays unknown.
+4. **Dates cause most of it.** On 44 of the 68 wrong days, a task has the wrong date or reminder. On 24 of the 44, it's the day's copy of a repeating task, see below. The rest is mostly "done", the project, tags, or a task that is archived on one device only. Whether that is so in real life, too, is exactly what stays unknown.
 5. **The app's version hardly matters for what the server sees.** With the code for settling clashes from v20.4.0, the three numbers below differ on 3 of 92 days from the version that I learned from.
 
 **For the version that people have today, the same method was within a third both ways** (−7% and +8%). I had set the test for the version with both fixes, so this doesn't count as passed. It would need a test of its own on new days.
+
+### The copy of a repeating task
+
+It is [#12926](https://github.com/super-productivity/super-productivity/issues/12926): one device plans the day's copy for later, and another one that hasn't seen this makes the same copy again and wins. Four designs of a fix didn't hold up ([#12928](https://github.com/super-productivity/super-productivity/pull/12928), closed). I compared the rows of all 24 days with the issue:
+
+- **22 days fit:** the plan reached the server first, then the other device's copy replaced it. On some of them all devices end on the same wrong date, while the issue describes devices that stay different.
+- **`travel 30036` is the other way round:** the other copy got there first, and the plan lost anyway. The issue says that this order ends right.
+- **`travel 30011` has another cause:** one device finished the copy, the other gave it a time. The task ends up open, with that time.
+
+## The count on the server
+
+`clashes.sql` counts the shared days with any sign of a clash. The reading was set on 27 December, before anybody had seen a number:
+
+> Under 1 in 100 counted shared days with any sign: today's sync is good enough, because no simulated day without a sign went wrong (421 of 421). More: no verdict, it only shows how often and at what devices clash.
+
+**A limit of this reading:** 421 days without a wrong one still allow for up to about 7 in 1,000 wrong (95% sure). So together with just under 1 in 100 days with a sign, more than 1 in 100 could be wrong. And real days can have damage that the simulated ones don't.
 
 ## How it was measured
 
@@ -46,8 +62,8 @@ The chance that a day goes wrong grows with three numbers that the server can se
 
 ## What a real server can't show
 
-- **Gaps without a clash.** An import, "use the other device's data" and a change that the server refuses as invalid also leave gaps. None of them is in the simulated days. Only the import can be told apart.
-- **Whether the kinds are the same.** Settings, boards, projects and folders clash in real life, too, and no simulated day has that.
+- **Gaps without a clash.** An import, "use the other device's data" and a change that the server refuses as invalid also leave gaps. None of them is in the simulated days. Only the import can be told apart, and those days are left out.
+- **Whether the kinds are the same.** Settings, boards and folders clash in real life, too, and no simulated day has that. A clash over a project was settled on 2 of the 770 days. The count lists such kinds by name.
 - **Whether anybody noticed.**
 
 ## Not tested
@@ -56,17 +72,11 @@ The chance that a day goes wrong grows with three numbers that the server can se
 - The numbers of real accounts. Nothing ran on the production server.
 - No fresh reader has attacked the estimate. It failed without one.
 
-## What could come next, for the maintainer to decide
-
-- **Leave it.** The line for the first report stays as it is.
-- **Only count.** `clashes.sql` can still say on how many shared days there is any sign of a clash. In the simulation, no other day went wrong with today's sync. So if that is under 1 in 100, it would speak for today's sync. If it's more, it says nothing. Real days can have damage that the simulated ones don't.
-- **A new test for the released version,** on days that nobody has played yet.
-
 ## The files and how to repeat it
 
 In [`days-tools/server-report/`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/):
 
 - `clash-days.csv`: the 770 days with their three numbers and the four verdicts. This repeats the test in seconds: `node clash-learn.mjs clash-days.csv 30000 39999`
+- `clash-wrong.csv`: what was wrong on each wrong day, as released and with both fixes. At most 12 differences a day, each cut after 90 characters.
 - `clash-play.ts` plays days, `clash-csv.mjs` turns them into the CSV, `archive-fix-12944.patch` is the fix for the verdicts.
-- `clashes.sql` counts on the server. It took 1 second on 959,000 made-up rows and reads one account at a time through the index. `clashes.test.mjs` checks it. I had built it before the test was through.
-- `clash-answer.mjs` would turn its output into the estimate. It says itself that the estimate missed its test.
+- `clashes.sql` counts on the server. It took 1 second on 906,000 made-up rows and reads one account at a time through the index. On 680 played days, it finds the same signs as the CSV, except for one day that it leaves out because of a repair. `clashes.test.mjs` checks it.

@@ -1,19 +1,20 @@
--- What clashes on real devices, from data the server already has. Read-only, prints totals only.
--- The estimate built on it MISSED ITS TEST (see real-clashes.md). Don't run it for a decision
--- unless the maintainer wants the counts of clashes themselves.
+-- On how many days do devices clash? From data the server already has. Read-only, prints totals only.
 --
--- Two signs of a clash:
+-- How to read it, set on 2026-12-27, before anyone had seen a number:
+-- "Under 1 in 100 counted shared days with any sign: today's sync is good enough, because no simulated
+-- day without a sign went wrong (421 of 421). More: no verdict, it only shows how often and at what
+-- devices clash."
+--
+-- Signs of a clash:
 --   missing: a device numbers its own changes. A missing number is a change that it gave up.
 --   settled: "[X] LWW Update". The device that settled a clash sent what it kept of its own.
--- What a device uploaded within 10 seconds is one return. A return with a sign is a clash.
--- "Not covered" are clashes of a kind that the simulated days don't have.
---
--- Left out are the shared days of accounts with an app older than 20.0.0 on any device in use
--- (18.22.0 and older never report a version), and the days of an import or a repair.
+-- A shared day has changes from two devices, or a clash. Left out are accounts with an app older than
+-- 20.0.0 on any device in use (18.22.0 and older never report a version), and days of an import or a
+-- repair. Whatever stands for fewer than 10 accounts is printed as "under 10". Days are in UTC.
 --
 -- Reads 28 days of 400 accounts with two or more devices through the index
 -- operations_user_id_received_at_server_seq_idx, one account at a time.
--- If it stops itself after 60 seconds, change LIMIT 400 to LIMIT 100: fewer accounts, a wider range.
+-- If it stops itself after 60 seconds, change LIMIT 400 to LIMIT 100.
 SET statement_timeout = '60s';
 WITH span AS (
   SELECT (extract(epoch FROM now()) * 1000)::bigint - 28 * 86400000::bigint AS since
@@ -28,106 +29,79 @@ WITH span AS (
 ), ops AS MATERIALIZED (
   SELECT p.user_id, p.is_old, o.*
   FROM picked p, span, LATERAL (
-    SELECT x.client_id, x.server_seq, x.action_type, x.entity_type, x.entity_id, x.received_at,
-           (x.vector_clock ->> x.client_id)::bigint AS n,
+    SELECT x.client_id, x.server_seq, x.action_type, x.entity_type, x.entity_id,
+           x.received_at / 86400000 AS day, (x.vector_clock ->> x.client_id)::bigint AS n,
            x.op_type IN ('SYNC_IMPORT', 'BACKUP_IMPORT', 'REPAIR') AS is_full,
            CASE WHEN x.action_type NOT LIKE '%] LWW Update' THEN NULL
                 WHEN x.entity_type = 'TASK' AND x.entity_id LIKE 'rpt\_%' THEN 'repeat'
                 WHEN x.entity_type = 'TASK' THEN 'task'
                 WHEN x.entity_type IN ('TASK_REPEAT_CFG', 'TIME_TRACKING', 'SIMPLE_COUNTER', 'NOTE')
                   OR (x.entity_type = 'TAG' AND x.entity_id = 'TODAY') THEN 'other'
-                ELSE 'new' END AS settled
+                ELSE x.entity_type END AS settled
     FROM operations x
     WHERE x.user_id = p.user_id AND x.received_at >= span.since
     OFFSET 0 -- keeps Postgres on the index, one account at a time. Without it, it may read the whole table
   ) o
 ), numbered AS (
+  -- No joins from here on: Postgres guesses their size wrong and gets slow.
   SELECT *, sum(is_full::int) OVER (PARTITION BY user_id ORDER BY server_seq) AS fulls,
          n - 1 - max(n) OVER (PARTITION BY user_id, client_id ORDER BY n, server_seq
-                              ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS gap,
+                              ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) > 0 AS is_gap,
          CASE WHEN lag(client_id) OVER item <> client_id THEN lag(action_type) OVER item END AS before
   FROM ops WINDOW item AS (PARTITION BY user_id, entity_type, entity_id ORDER BY server_seq)
 ), stepped AS (
-  -- `changed_hands` counts how often another device took over an item; `before` stands on the first row after that.
-  SELECT *, count(before) OVER (PARTITION BY user_id, entity_type, entity_id ORDER BY server_seq) AS changed_hands, coalesce(received_at - lag(received_at) OVER sent > 10000, true) AS is_new,
-         fulls <> lag(fulls) OVER sent AS after_full
-  FROM numbered WINDOW sent AS (PARTITION BY user_id, client_id ORDER BY server_seq)
-), sent AS (
-  SELECT *, sum(is_new::int) OVER (PARTITION BY user_id, client_id ORDER BY server_seq) AS batch,
-         max(before) OVER (PARTITION BY user_id, entity_type, entity_id, changed_hands) AS other_did FROM stepped
-), returned AS (
-  SELECT user_id, client_id, is_old, min(received_at) / 86400000 AS day,
-         array_agg(other_did) FILTER (WHERE settled = 'task') AS others_did,
-         count(DISTINCT entity_id) FILTER (WHERE settled = 'task') AS tasks,
-         count(DISTINCT entity_id) FILTER (WHERE settled = 'repeat') AS repeats,
-         count(*) FILTER (WHERE settled = 'other') AS others,
-         count(*) FILTER (WHERE settled = 'new') AS news,
-         coalesce(sum(gap) FILTER (WHERE gap > 0), 0) AS missing,
-         coalesce(bool_or(after_full AND gap > 0), false) AS is_import, bool_or(is_full) AS has_full
-  FROM sent GROUP BY user_id, client_id, is_old, batch
-), judged AS (
-  SELECT *, tasks + repeats + others + news + missing > 0 AS is_clash,
-         missing > 100 OR (news > 0 AND tasks + repeats + others = 0) AS is_new
-  FROM returned
-), placed AS (
-  -- What the whole day of the account was like, on each of its returns. No joins: Postgres guesses their size wrong.
-  SELECT *, min(client_id) OVER day_of <> max(client_id) OVER day_of OR bool_or(is_clash) OVER day_of AS is_shared,
-         CASE WHEN is_old THEN 'an old app'
-              WHEN bool_or(is_import OR has_full) OVER day_of THEN 'an import or repair' END AS out
-  FROM judged WINDOW day_of AS (PARTITION BY user_id, day)
+  -- `before` stands on the first row after another device had the item. `turn` counts these.
+  SELECT *, fulls <> lag(fulls) OVER (PARTITION BY user_id, client_id ORDER BY server_seq) AS after_full,
+         count(before) OVER (PARTITION BY user_id, entity_type, entity_id ORDER BY server_seq) AS turn
+  FROM numbered
+), told AS (
+  SELECT *, max(before) OVER (PARTITION BY user_id, entity_type, entity_id, turn) AS other_did FROM stepped
 ), days AS (
-  SELECT user_id, day, is_shared, out,
-         coalesce(sum(tasks) FILTER (WHERE NOT is_new), 0) AS tasks,
-         coalesce(sum(repeats) FILTER (WHERE NOT is_new), 0) AS repeats,
-         coalesce(sum(missing) FILTER (WHERE NOT is_new), 0) AS missing
-  FROM placed GROUP BY user_id, day, is_shared, out
-), shared AS (
-  SELECT *, least(tasks, 3) AS t,
-         CASE WHEN missing = 0 THEN 0 WHEN missing < 4 THEN 1 WHEN missing < 11 THEN 4
-              WHEN missing < 31 THEN 11 ELSE 31 END AS m
-  FROM days WHERE is_shared AND out IS NULL
+  SELECT user_id, day, count(DISTINCT client_id) > 1 OR coalesce(bool_or(is_gap OR settled IS NOT NULL), false) AS is_shared,
+         CASE WHEN bool_or(is_old) THEN 'an old app'
+              WHEN bool_or(is_full OR (is_gap AND after_full)) THEN 'an import or repair' END AS out,
+         coalesce(bool_or(settled = 'task'), false) AS task,
+         coalesce(bool_or(settled = 'repeat'), false) AS repeat,
+         coalesce(bool_or(settled = 'other'), false) AS other,
+         coalesce(bool_or(is_gap), false) AS missing,
+         array_agg(DISTINCT settled) FILTER (WHERE settled NOT IN ('task', 'repeat', 'other')) AS new_kinds,
+         array_agg(other_did) FILTER (WHERE settled = 'task') AS others_did
+  FROM told GROUP BY user_id, day
 ), counted AS (
-  SELECT * FROM placed WHERE is_clash AND out IS NULL
-), cells AS (
-  SELECT t, m, count(DISTINCT user_id) AS accounts FROM shared GROUP BY t, m
-), sorted AS (
-  -- Groups of fewer than 10 accounts are printed together, with the next bigger one, so nobody can work them out.
-  SELECT s.user_id, s.tasks, s.repeats, s.missing,
-         CASE WHEN c.accounts >= 10 AND (c.accounts, c.t, c.m) > (
-                SELECT accounts, t, m FROM cells WHERE accounts >= 10 ORDER BY accounts, t, m LIMIT 1)
-              THEN 't' || t || ' m' || m ELSE 'the rest' END AS cell
-  FROM shared s JOIN cells c USING (t, m)
+  SELECT *, task OR repeat OR missing OR new_kinds IS NOT NULL AS has_sign
+  FROM days WHERE is_shared AND out IS NULL
+), kinds AS (
+  SELECT user_id, unnest(new_kinds) AS kind FROM counted
 ), partners AS (
-  SELECT user_id, unnest(others_did) AS action_type FROM counted
-), grouped AS (
-  SELECT user_id, CASE
-    WHEN action_type = '[TimeTracking] Sync time spent' THEN 'tracked time'
-    WHEN action_type ILIKE '%archive%' OR action_type ILIKE '%delete%' THEN 'archived or deleted it'
-    WHEN action_type ILIKE '%plan%' OR action_type ILIKE '%schedule%' THEN 'gave it a date'
-    WHEN action_type LIKE '%] LWW Update' THEN 'settled a clash itself'
-    WHEN action_type IN ('[Task Shared] updateTask', '[Task Shared] addTask') THEN 'changed or added it'
-    ELSE 'something else' END AS did
-  FROM partners WHERE action_type IS NOT NULL
+  SELECT user_id, unnest(others_did) AS did FROM counted
 ), report AS (
-  SELECT 1 AS nr, 'accounts' AS what, count(*) AS accounts, count(*) AS n,
-         NULL::numeric AS tasks, NULL::numeric AS repeats, NULL::numeric AS missing FROM picked
-  UNION ALL SELECT 2, 'days with changes', count(DISTINCT user_id), count(*), NULL, NULL, NULL FROM days
-  UNION ALL SELECT 3, 'shared days, all', count(DISTINCT user_id), count(*), NULL, NULL, NULL FROM days WHERE is_shared
-  UNION ALL SELECT 4, 'left out for ' || out, count(DISTINCT user_id), count(*), NULL, NULL, NULL
-            FROM days WHERE is_shared AND out IS NOT NULL GROUP BY out
-  UNION ALL SELECT 5, 'shared days, counted', count(DISTINCT user_id), count(*), sum(tasks), sum(repeats), sum(missing) FROM shared
-  UNION ALL SELECT 10, 'days ' || cell, count(DISTINCT user_id), count(*), sum(tasks), sum(repeats), sum(missing)
-            FROM sorted GROUP BY cell
-  UNION ALL SELECT 40, 'clashes', count(DISTINCT user_id), count(*), sum(tasks), sum(repeats), sum(missing) FROM counted
-  UNION ALL SELECT 41, 'clashes not covered', count(DISTINCT user_id), count(*), NULL, NULL, NULL FROM counted WHERE is_new
-  UNION ALL SELECT 43, 'of those: over 100 missing', count(DISTINCT user_id), count(*), NULL, NULL, NULL FROM counted WHERE missing > 100
-  UNION ALL SELECT 44, 'covered clashes with something new, too', count(DISTINCT user_id), count(*), NULL, NULL, NULL FROM counted WHERE news > 0 AND NOT is_new
-  UNION ALL SELECT 45, 'clashes with missing numbers only', count(DISTINCT user_id), count(*), NULL, NULL, sum(missing)
-            FROM counted WHERE NOT is_new AND tasks + repeats + others + news = 0
-  UNION ALL SELECT 50, 'task settled, before that the other device: ' || did, count(DISTINCT user_id), count(*), NULL, NULL, NULL
-            FROM grouped GROUP BY did
+  SELECT 1 AS nr, 'accounts' AS what, user_id FROM picked
+  UNION ALL SELECT 2, 'days with changes', user_id FROM days
+  UNION ALL SELECT 3, 'shared days', user_id FROM days WHERE is_shared
+  UNION ALL SELECT 4, 'left out: ' || out, user_id FROM days WHERE is_shared AND out IS NOT NULL
+  UNION ALL SELECT 5, 'shared days, counted', user_id FROM counted
+  UNION ALL SELECT 6, 'ANY SIGN OF A CLASH', user_id FROM counted WHERE has_sign
+  UNION ALL SELECT 7, 'of those: an ordinary task settled', user_id FROM counted WHERE task
+  UNION ALL SELECT 8, 'of those: a copy of a repeating task settled', user_id FROM counted WHERE repeat
+  UNION ALL SELECT 9, 'of those: missing numbers only', user_id FROM counted
+            WHERE missing AND NOT task AND NOT repeat AND new_kinds IS NULL
+  UNION ALL SELECT 10, 'of those: settled, hardly simulated: ' || kind, user_id FROM kinds
+  UNION ALL SELECT 11, 'no sign, but Today, counters, notes, repeat settings or time settled', user_id
+            FROM counted WHERE other AND NOT has_sign
+  UNION ALL SELECT 12, 'tasks settled, before that the other device: ' || CASE
+              WHEN did = '[TimeTracking] Sync time spent' THEN 'tracked time'
+              WHEN did ILIKE '%archive%' OR did ILIKE '%delete%' THEN 'archived or deleted it'
+              WHEN did ILIKE '%plan%' OR did ILIKE '%schedule%' THEN 'gave it a date'
+              WHEN did LIKE '%] LWW Update' THEN 'settled a clash itself'
+              WHEN did IN ('[Task Shared] updateTask', '[Task Shared] addTask') THEN 'changed or added it'
+              ELSE 'something else' END, user_id
+            FROM partners WHERE did IS NOT NULL
+), totals AS (
+  SELECT nr, what, count(DISTINCT user_id) AS accounts, count(*) AS days FROM report GROUP BY nr, what
+), counts AS (
+  SELECT *, max(days) FILTER (WHERE nr = 5) OVER () AS counted FROM totals
 )
 SELECT nr, what, CASE WHEN accounts < 10 THEN 'under 10' ELSE accounts::text END AS accounts,
-       CASE WHEN accounts >= 10 THEN n END AS n, CASE WHEN accounts >= 10 THEN tasks END AS tasks,
-       CASE WHEN accounts >= 10 THEN repeats END AS repeats, CASE WHEN accounts >= 10 THEN missing END AS missing
-FROM report ORDER BY nr, what;
+       CASE WHEN accounts >= 10 THEN days END AS days,
+       CASE WHEN accounts >= 10 AND nr BETWEEN 6 AND 11 THEN round(100.0 * days / counted, 1) END AS percent_of_counted
+FROM counts ORDER BY nr, what;
