@@ -623,9 +623,10 @@ export class SimpleOpLogSyncService
     const top = this._log!.top!;
     const { queue, refused } = this._log!.saved(ME);
     const sent = queue.filter((op) => !refused?.includes(op.id));
-    const shown = { state: liveStateOf(top.state), archives: top.archives };
-    if (why === 'sent') return this._rows.saveSent(saved, sent, this._withOwn(shown));
-    this._toShow = this._withOwn(await this._repaired(shown));
+    const result = { state: liveStateOf(top.state), archives: top.archives };
+    const shown = this._withOwn(await this._repaired(result));
+    if (why === 'sent') return this._rows.saveSent(saved, sent, shown);
+    this._toShow = shown;
     await this._rows.saveNews(saved, this._toShow);
   }
 

@@ -169,14 +169,20 @@ const REDONE_FIELDS = new Set([
   'timeSpentOnDay',
   'modified',
 ]);
+/** Without the tasks in it, one that comes back is an empty shell (#9009, #11489). */
+const STAYS_DELETED = new Set<string>(['PROJECT', 'TAG']);
 /** Fields that only make sense together. */
 const DUE = ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'];
+/** Which issue of which provider a task belongs to. */
+const ISSUE = ['issueProviderId', 'issueId', 'issueType', 'issueLastSyncedValues'];
 /** A new date brings its reminder. A reminder that is dismissed leaves the date alone. */
 const TOGETHER: Record<string, string[]> = {
   dueDay: DUE,
   dueWithTime: DUE,
   remindAt: ['remindAt', 'reminderId'],
   reminderId: ['remindAt', 'reminderId'],
+  issueProviderId: ISSUE,
+  issueId: ISSUE,
   isDone: ['isDone', 'doneOn'],
   doneOn: ['isDone', 'doneOn'],
 };
@@ -885,6 +891,7 @@ export class SimpleLog {
         did[i] ?? [],
         now,
         await this._host.state(),
+        base,
       ))
         await run(kept);
       const result = await this._host.state();
@@ -940,13 +947,20 @@ export class SimpleLog {
     did: Change[],
     now: Root,
     result: Root,
+    base: Root,
   ): Operation[] {
     if (op.opType !== OpType.Delete || !this._is('unseen')) return [];
     const seen = new Set(did.filter((c) => !c.after).map((c) => `${c.type}:${c.id}`));
     return changesBetween(now, result)
       .filter((c) => !c.after && c.before && !seen.has(`${c.type}:${c.id}`))
       .filter((c) => (c.type === 'TASK' || c.type === 'NOTE') && c.id !== op.entityId)
-      .map((c) => this._homeless(device, c.type, c.before!, result, op.timestamp));
+      .map((c) => {
+        // A subtask goes back to where it came from, if it can.
+        const from = entitiesOf(base, 'tasks')[c.id]?.['parentId'] as string | undefined;
+        const isBack = c.before!['parentId'] && from && entitiesOf(result, 'tasks')[from];
+        const entry = isBack ? { ...c.before!, parentId: from } : c.before!;
+        return this._homeless(device, c.type, entry, result, op.timestamp);
+      });
   }
 
   /** The entry again, without what it was in if that is gone. */
@@ -994,8 +1008,7 @@ export class SimpleLog {
     return did.flatMap(({ type, id, before, after }) => {
       const { goneAt, was } = gone.get(`${type}:${id}`) ?? {};
       if (!before || !after || !was || !isGone(type, id) || goneAt! >= at) return [];
-      // Without its tasks a project would be an empty shell (#9009).
-      if (type === 'PROJECT') return [];
+      if (STAYS_DELETED.has(type)) return [];
       // Tracked time counts as well (#10380), a new place in a list does not.
       if (!changedFields(before, after).length && !isTimeAdded(op)) return [];
       if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
@@ -1026,8 +1039,8 @@ export class SimpleLog {
     // Every change to the menu sends the whole tree.
     if (op.entityType === 'MENU_TREE')
       return (changedAt.get(`MENU_TREE:${op.entityId}`) ?? 0) > at;
-    if (op.opType === OpType.Delete && op.entityType === 'PROJECT') return false;
     if (op.opType === OpType.Delete && op.entityId) {
+      if (STAYS_DELETED.has(op.entityType)) return false;
       const key = `${op.entityType}:${op.entityId}.`;
       return [...changedAt].some(([field, time]) => time > at && field.startsWith(key));
     }
