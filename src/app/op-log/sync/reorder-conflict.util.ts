@@ -107,12 +107,19 @@ const dayCount = (day: 'today' | 'date'): PatchShape => ({
     typeof p[day] === 'string' && typeof p['newVal'] === 'number'
       ? { id: p['id'], changes: { countOnDay: p['newVal'] } }
       : undefined,
-  write: (p, entity) => ({
-    ...p,
-    newVal:
-      (entity['countOnDay'] as Record<string, number> | undefined)?.[p[day] as string] ??
-      0,
-  }),
+  write: (p, entity) => {
+    const days = entity['countOnDay'] as Record<string, number> | undefined;
+    const newVal = days?.[p[day] as string] ?? 0;
+    return {
+      ...p,
+      newVal,
+      // Keep the value the count started from, so that a later conflict still
+      // adds up what this device counted (#12925).
+      ...(typeof p['increaseBy'] === 'number'
+        ? { increaseBy: p['increaseBy'] + newVal - (p['newVal'] as number) }
+        : {}),
+    };
+  },
 });
 
 /**

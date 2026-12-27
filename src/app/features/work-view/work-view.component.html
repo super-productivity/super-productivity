@@ -843,8 +843,11 @@
                 </ng-container>
                 <div class="repeat-cfg-list">
                   @defer (on immediate) {
-                    @for (repeatCfg of repeatCfgsForContext(); track repeatCfg.id) {
-                      <repeat-cfg-preview [repeatCfg]="repeatCfg"></repeat-cfg-preview>
+                    @for (row of repeatCfgRows(); track row.repeatCfg.id) {
+                      <repeat-cfg-preview
+                        [repeatCfg]="row.repeatCfg"
+                        [nextDay]="row.nextDay"
+                      ></repeat-cfg-preview>
                     }
                   }
                 </div>

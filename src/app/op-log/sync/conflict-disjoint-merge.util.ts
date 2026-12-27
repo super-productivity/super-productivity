@@ -227,6 +227,19 @@ export const promotionWrites = (
   };
 };
 
+export const isScheduleForTimeOp = ({ actionType }: Operation): boolean =>
+  actionType === ActionType.TASK_SHARED_SCHEDULE_WITH_TIME ||
+  actionType === ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME;
+
+/**
+ * Scheduling for a time carries the task as it was before the edit. Read as a
+ * change, its old time would replace what another device tracked.
+ */
+const withoutTime = (changes: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(changes).filter(([field]) => !SYNC_TIME_SPENT_FIELDS.includes(field)),
+  );
+
 const extractOpChanges = (
   op: Operation,
   payloadKey: string,
@@ -305,7 +318,7 @@ const extractOpChanges = (
       readClearedFields(op.payload),
     );
     if (Object.keys(restored).length > 0) {
-      return restored;
+      return isScheduleForTimeOp(op) ? withoutTime(restored) : restored;
     }
   }
   return capturedChanges;
@@ -403,6 +416,9 @@ export const isAdditiveTimeOp = (op: Operation): boolean =>
   op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT ||
   op.actionType === ActionType.TASK_REMOVE_TIME_SPENT;
 
+/** The task fields scheduling for a time writes; the old task it carries may lack them. */
+const SCHEDULE_FIELDS: readonly string[] = ['dueDay', 'dueWithTime', 'remindAt'];
+
 /** The task fields a `syncTimeSpent` delta mutates once applied. */
 export const SYNC_TIME_SPENT_FIELDS: readonly string[] = ['timeSpent', 'timeSpentOnDay'];
 
@@ -421,7 +437,8 @@ export const SYNC_TIME_SPENT_FIELDS: readonly string[] = ['timeSpent', 'timeSpen
  * (#10146) or opaque. The mapping lives here rather than in the captured
  * payload so the wire shape stays what released clients already read, and it is
  * deliberately NOT surfaced through `mergeChangedFields`: the delta's values
- * must never be applied as a field patch.
+ * must never be applied as a field patch. The fields of a scheduling op are added
+ * the same way.
  */
 export const sideNonNoiseKeys = (
   ops: Operation[],
@@ -441,6 +458,9 @@ export const sideNonNoiseKeys = (
     nonNoiseKeys(extractOpChanges(op, payloadKey, entityId)).forEach((field) =>
       absolute.add(field),
     );
+    if (isScheduleForTimeOp(op)) {
+      SCHEDULE_FIELDS.forEach((field) => absolute.add(field));
+    }
   }
   return { absolute, additive };
 };
@@ -515,14 +535,19 @@ const CROSS_ENTITY_TASK_FIELDS: readonly string[] = [
 /**
  * True when these ops may write a task field that ops of other entity types
  * also write, or when an op's fields cannot be told (opaque, e.g. a planner op
- * that declares the task). A `syncTimeSpent` delta only touches time fields.
+ * that declares the task). A `syncTimeSpent` delta only touches time fields,
+ * and of the timeless opaque actions only a plan change (`isTimelessPlanOp`)
+ * touches one.
  */
 export const touchesCrossEntityTaskFields = (
   ops: Operation[],
   payloadKey: string,
   entityId: string,
 ): boolean => {
-  const side = sideNonNoiseKeys(ops, payloadKey, entityId);
+  const unproven = ops.filter(
+    (op) => !TIMELESS_OPAQUE_TASK_ACTIONS.has(op.actionType) || isTimelessPlanOp(op),
+  );
+  const side = sideNonNoiseKeys(unproven, payloadKey, entityId);
   return !side || CROSS_ENTITY_TASK_FIELDS.some((field) => side.absolute.has(field));
 };
 
@@ -595,14 +620,40 @@ const isTimeDeltaBesideTimelessRow = ({
 
 /**
  * Opaque single-task actions admitted as writing no time field of the task
- * they declare (#10378). `planTasksForToday` writes `dueDay`, `remindAt`,
- * `dueWithTime`, the Today order and planner days; its spec runs the reducer
- * to prove it. Every other opaque op may write time (`roundTimeSpentForDay`
- * does) and keeps whole-entity LWW.
+ * they declare (#10378): a time delta commutes with them.
+ * tracked-time-beside-timeless-action.integration.spec.ts runs each to prove it.
+ *
+ * Every other opaque op keeps whole-entity LWW, as it may write time
+ * (`roundTimeSpentForDay` does). Moving a subtask or a backlog task writes none
+ * of that task, but the list of its parent or project. The whole-task row sent
+ * for a rejected op does not carry that list, so moves are not admitted.
  */
 export const TIMELESS_OPAQUE_TASK_ACTIONS: ReadonlySet<string> = new Set<string>([
   ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+  ActionType.TASK_SHARED_PLAN_DEADLINE_FOR_TODAY,
+  ActionType.TASK_SHARED_UNSCHEDULE,
+  ActionType.TASK_SHARED_DISMISS_REMINDER,
+  ActionType.TASK_SHARED_SET_DEADLINE,
+  ActionType.TASK_SHARED_REMOVE_DEADLINE,
+  ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+  ActionType.ATTACHMENT_ADD,
+  ActionType.ATTACHMENT_UPDATE,
+  ActionType.ATTACHMENT_DELETE,
 ]);
+
+/**
+ * True for scheduling and for a timeless opaque op that may plan the task or clear
+ * its plan: it writes its day or time, the Today order and the planner days, as
+ * ops of other entity types do. The other timeless actions write nothing but
+ * their own task fields. The same spec proves both.
+ */
+export const isTimelessPlanOp = (op: Operation): boolean =>
+  op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY ||
+  op.actionType === ActionType.TASK_SHARED_PLAN_DEADLINE_FOR_TODAY ||
+  op.actionType === ActionType.TASK_SHARED_UNSCHEDULE ||
+  isScheduleForTimeOp(op) ||
+  (op.actionType === ActionType.TASK_SHARED_SET_DEADLINE &&
+    !!extractActionPayload(op.payload)?.['autoPlanToday']);
 
 /**
  * True when `op` provably writes no time field of task `entityId`: a

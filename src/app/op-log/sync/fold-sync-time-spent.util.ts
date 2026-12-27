@@ -232,6 +232,33 @@ export const remoteWinsInServerOrder = (
 };
 
 /**
+ * Leaves out each delete that lost: a newer remote edit brings its entities back.
+ * Such a delete also has a win, because detection makes one conflict per remote op
+ * and it beats every older edit of the entity. Sent again, it would delete the
+ * entity on the other devices (#10861). One that carries only the id (a board, a
+ * section) brings back a stub at most, so it stays.
+ */
+const withoutLostDeletes = (
+  localWins: Operation[],
+  remoteWinners: Operation[],
+): Operation[] => {
+  const recreatedKeys = new Set(
+    remoteWinners
+      .filter(
+        ({ payload }) =>
+          isLwwUpdatePayload(payload) && payload.recreatesEntityAfterDelete === true,
+      )
+      .flatMap(declaredKeys),
+  );
+  return localWins.filter(
+    (op) =>
+      op.opType !== OpType.Delete ||
+      Object.keys(extractActionPayload(op.payload)).every((key) => key === 'id') ||
+      !declaredKeys(op).every((key) => recreatedKeys.has(key)),
+  );
+};
+
+/**
  * A local winner can share an entity with incoming nonconflicting time edits
  * (including edits to its children). Project those edits in their received
  * order and persist the incoming prefix BEFORE the snapshot. Hoisting only a
@@ -426,7 +453,9 @@ export const buildTimeAwareResolutionBatches = async ({
   );
   // A winner beside a local win of its entity stays after it: it must
   // override the snapshot, here and on replay. A subtask's delete is no
-  // snapshot of the parent, so its parent does not count here (#12666).
+  // snapshot of the parent, so its parent does not count here (#12666). A lost
+  // delete still counts: its winner has to bring the entity back before the
+  // incoming ops that need it, e.g. a new subtask (#10861).
   const localWinKeys = new Set(newLocalWinOps.flatMap(declaredKeys));
   const { ordered, precedingOps, moved } = orderIncomingPrefix(
     nonConflictingOps,
@@ -472,7 +501,10 @@ export const buildTimeAwareResolutionBatches = async ({
       source: 'remote',
       options: { pendingApply: true },
     },
-    { ops: localWins, source: 'local' },
+    {
+      ops: withoutLostDeletes(localWins, [...compensatedRemoteOps, ...remoteWinsOps]),
+      source: 'local',
+    },
     {
       ops: remainingWinners,
       source: 'remote',

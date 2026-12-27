@@ -32,7 +32,10 @@ import {
   buildDecryptFailureLogArgs,
   readPayloadSaltKey,
 } from './operation-decrypt-failure-log.util';
-import { DecryptNoPasswordError } from '../core/errors/sync-errors';
+import {
+  DecryptNoPasswordError,
+  NetworkUnavailableSPError,
+} from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import { SuperSyncStatusService } from './super-sync-status.service';
 import { DownloadResult } from '../core/types/sync-results.types';
@@ -857,6 +860,16 @@ export class OperationLogDownloadService implements OnDestroy {
             'OperationLogDownloadService: Server migration detected - empty server with synced ops. ' +
               'Full state upload will be required.',
           );
+        } else if (lastServerSeq > 0 && syncProvider.assertStorageAnswers) {
+          // This device has synced here, but its log does not show it, e.g. after a
+          // backup restore. A server that is down can look empty too (#12876), and
+          // starting over from 0 would replace the remote without asking, or have the
+          // next sync ask the user which data to keep.
+          await syncProvider.assertStorageAnswers();
+          const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
+          if (freshCheck.latestSeq !== 0) {
+            throw new NetworkUnavailableSPError('The server came back during this sync.');
+          }
         }
       }
 

@@ -15,6 +15,7 @@ import {
   InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
+  PotentialCorsError,
   RemoteFileChangedUnexpectedly,
   RemoteFileNotFoundAPIError,
   WebDavNativeRequestError,
@@ -337,47 +338,15 @@ describe('WebdavApi', () => {
       ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);
     });
 
-    // #12876: a 404 for the sync file means "missing" only if the WebDAV server
-    // itself still answers. A reverse proxy whose backend is down 404s every path,
-    // so the base-address probe (testConnection) tells a real deletion from an
-    // outage: a real deletion still surfaces RemoteFileNotFoundAPIError (reset),
-    // an outage becomes a retryable NetworkUnavailableSPError (no reset).
-    describe('transient 404 vs. a genuine reset (#12876)', () => {
-      it('rethrows RemoteFileNotFoundAPIError when the base address still answers', async () => {
-        const adapter = makeAdapter();
-        adapter.request.mockImplementation(async (raw: unknown) => {
-          const { method } = raw as DavRequest;
-          if (method === 'PROPFIND') return okResponse(propfindXml('"t"'), 207);
-          throw new RemoteFileNotFoundAPIError('op-1.json');
-        });
-        await expect(
-          makeApi(adapter).download({ path: 'op-1.json' }),
-        ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);
-      });
-
-      it('throws NetworkUnavailableSPError when the base address is also unreachable', async () => {
-        const adapter = makeAdapter();
-        // The proxy backend is down, so every path 404s — the file and the base.
-        adapter.request.mockImplementation(async (raw: unknown) => {
-          const { method } = raw as DavRequest;
-          throw new RemoteFileNotFoundAPIError(method === 'PROPFIND' ? '/' : 'op-1.json');
-        });
-        await expect(
-          makeApi(adapter).download({ path: 'op-1.json' }),
-        ).rejects.toBeInstanceOf(NetworkUnavailableSPError);
-      });
-
-      it('does not probe the base address for a non-404 download error', async () => {
-        const adapter = makeAdapter();
-        adapter.request.mockImplementation(async () => {
-          throw new HttpNotOkAPIError(new Response('', { status: 500 }));
-        });
-        await expect(
-          makeApi(adapter).download({ path: 'op-1.json' }),
-        ).rejects.toBeInstanceOf(HttpNotOkAPIError);
-        expect(adapter.request).toHaveBeenCalledTimes(1);
-        expect((adapter.request.mock.calls[0]?.[0] as DavRequest).method).toBe('GET');
-      });
+    // A missing file is an ordinary answer: format discovery meets one on every app
+    // start. Whether the server is down is asked elsewhere (assertServerAnswers).
+    it('reports a missing file without a second request (#12876)', async () => {
+      const adapter = makeAdapter();
+      adapter.request.mockRejectedValue(new RemoteFileNotFoundAPIError('op-1.json'));
+      await expect(
+        makeApi(adapter).download({ path: 'op-1.json' }),
+      ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);
+      expect(adapter.request).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1062,6 +1031,115 @@ describe('WebdavApi', () => {
       await makeApi(adapter).remove('op-1.json');
       const call = adapter.request.mock.calls[0]?.[0] as { method: string };
       expect(call.method).toBe('DELETE');
+    });
+  });
+
+  describe('assertServerAnswers (#12876)', () => {
+    const requestsOf = (adapter: MockAdapter): string[] =>
+      adapter.request.mock.calls.map(([raw]) => {
+        const { method, url } = raw as DavRequest & { url: string };
+        return `${method} ${new URL(url).pathname}`;
+      });
+    const httpError = (status: number): HttpNotOkAPIError =>
+      new HttpNotOkAPIError(new Response('', { status }));
+
+    it('asks the base address for its properties', async () => {
+      const adapter = makeAdapter();
+      adapter.request.mockResolvedValue(okResponse(sampleListing, 207));
+      await makeApi(adapter).assertServerAnswers('/sp/DEV/');
+      expect(requestsOf(adapter)).toEqual(['PROPFIND /dav/']);
+      const request = adapter.request.mock.calls[0]?.[0] as DavRequest;
+      expect(request.headers?.[WebDavHttpHeader.DEPTH]).toBe('0');
+    });
+
+    // Sync does not need PROPFIND, so a server may refuse it and still work.
+    it.each([
+      ['401', new AuthFailSPError('Authentication failed (HTTP 401)')],
+      ['403', httpError(403)],
+      ['405', httpError(405)],
+      ['501', httpError(501)],
+      ['an answer that CORS hides', new PotentialCorsError('dav.example.com')],
+    ])('counts a refusal with %s as an answer', async (_refusal, error) => {
+      const adapter = makeAdapter();
+      adapter.request.mockRejectedValue(error);
+      await makeApi(adapter).assertServerAnswers('sp');
+      expect(requestsOf(adapter)).toEqual([
+        'PROPFIND /dav/',
+        'PROPFIND /dav/sp/',
+        'GET /dav/sp/',
+      ]);
+    });
+
+    it('looks for a server that only starts below the base address', async () => {
+      const adapter = makeAdapter();
+      adapter.request.mockImplementation(async (raw: unknown) => {
+        if ((raw as { url: string }).url.endsWith('/dav/files/alice/sp/')) {
+          return okResponse(sampleListing, 207);
+        }
+        throw new RemoteFileNotFoundAPIError('dav.example.com');
+      });
+      await makeApi(adapter).assertServerAnswers('files/alice/sp');
+      expect(requestsOf(adapter)).toEqual([
+        'PROPFIND /dav/',
+        'PROPFIND /dav/files/alice/sp/',
+      ]);
+    });
+
+    it('counts it as an answer that the server creates the missing sync folder', async () => {
+      const adapter = makeAdapter();
+      adapter.request.mockImplementation(async (raw: unknown) => {
+        if ((raw as DavRequest).method === 'MKCOL') return okResponse('', 201);
+        throw new RemoteFileNotFoundAPIError('dav.example.com');
+      });
+      await makeApi(adapter).assertServerAnswers('/');
+      expect(requestsOf(adapter).slice(-2)).toEqual(['GET /dav/', 'MKCOL /dav/']);
+    });
+
+    it('counts it as an answer that the server misses a folder above', async () => {
+      const adapter = makeAdapter();
+      adapter.request.mockImplementation(async (raw: unknown) => {
+        if ((raw as DavRequest).method === 'MKCOL') throw httpError(409);
+        throw new RemoteFileNotFoundAPIError('dav.example.com');
+      });
+      await makeApi(adapter).assertServerAnswers('sp');
+      expect(requestsOf(adapter).at(-1)).toBe('MKCOL /dav/sp/');
+    });
+
+    // It has a home page at the base address, but not the sync folder.
+    it.each([
+      ['refuses WebDAV methods', true],
+      ['ignores the method', false],
+    ])('is not satisfied by a website that %s', async (_name, isRefusing) => {
+      const adapter = makeAdapter();
+      adapter.request.mockImplementation(async (raw: unknown) => {
+        const { method, url } = raw as DavRequest & { url: string };
+        if (isRefusing && method !== 'GET') throw httpError(405);
+        if (url.endsWith('/dav/')) return okResponse('<html>Welcome</html>');
+        throw new RemoteFileNotFoundAPIError('dav.example.com');
+      });
+      await expect(makeApi(adapter).assertServerAnswers('sp')).rejects.toBeInstanceOf(
+        NetworkUnavailableSPError,
+      );
+    });
+
+    it.each([
+      ['404', new RemoteFileNotFoundAPIError('dav.example.com')],
+      ['502', httpError(502)],
+      ['503', httpError(503)],
+      ['no response', new NetworkUnavailableSPError('Network request failed.')],
+    ])('throws when every request gets %s', async (_answer, error) => {
+      const adapter = makeAdapter();
+      adapter.request.mockRejectedValue(error);
+      const result = makeApi(adapter).assertServerAnswers('sp');
+      await expect(result).rejects.toBeInstanceOf(NetworkUnavailableSPError);
+      // Logged, so it must not carry the user's server or folder.
+      await expect(result).rejects.toThrow(/^[^/]*WebDAV server is not available[^/]*$/);
+      expect(requestsOf(adapter)).toEqual([
+        'PROPFIND /dav/',
+        'PROPFIND /dav/sp/',
+        'GET /dav/sp/',
+        'MKCOL /dav/sp/',
+      ]);
     });
   });
 

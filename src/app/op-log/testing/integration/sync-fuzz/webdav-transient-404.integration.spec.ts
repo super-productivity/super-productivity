@@ -1,22 +1,30 @@
 /*
- * Regression (providers-native): a transient WebDAV 404 must not reset the remote.
+ * Regression: a transient WebDAV 404 must not reset the remote (#12876), and a
+ * healthy server must not be mistaken for one that is down.
  *
  * A reverse proxy whose backend is down (e.g. Traefik, for up to a minute after a
- * restart) answers every request with a plain `404 page not found`. The provider
- * must not read that as "the remote file is gone" and let the next sync overwrite a
- * peer's data; it must treat it as a transient outage and retry. #12876; the probe
- * lives in webdav-api.ts `download()`. #12691/#12702 fixed the 200 + web-page form.
+ * restart) answers every request with a plain `404 page not found`. A device that
+ * has synced before read that as "the remote was reset" and prepared a full import
+ * that overwrote its peer's data on the next sync. ServerMigrationService now asks
+ * the provider for a real answer first (WebdavApi.assertServerAnswers), and so does
+ * OperationLogDownloadService before a device forgets its place.
+ * #12691/#12702 fixed the 200 + web-page form.
  *
  * Real: WebDAV provider (package class, web fetch path), FileBasedSyncAdapterService,
  * download/upload/migration/conflict services, op log, reducers (SyncFuzzHarness).
  * Fake: the HTTP server only. It behaves like a compliant WebDAV server (strong
  * ETags, If-Match, If-None-Match, 409 for a missing parent); while `outage` is on,
- * every request (the base PROPFIND included) gets the proxy's 404/503.
+ * every request (PROPFIND included) gets the proxy's 404/503.
  */
+import { EnvironmentInjector } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { NOOP_SYNC_LOGGER } from '@sp/sync-core';
 import { Webdav, type WebdavPrivateCfg } from '@sp/sync-providers/webdav';
 import { Log } from '../../../../core/log';
+import { BackupService } from '../../../backup/backup.service';
+import { OperationLogStoreService } from '../../../persistence/operation-log-store.service';
 import { SyncProviderId } from '../../../sync-providers/provider.const';
+import { FileSyncProvider } from '../../../sync-providers/provider.interface';
 import { executeIntent, Intent, SETUP_INTENTS, viewOf } from './sync-fuzz-actions';
 import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 
@@ -34,6 +42,12 @@ class FakeDav {
   private _etag = 0;
   /** Returns the status to answer instead of the real one, or 0. */
   outage: (nr: number, method: string, path: string) => number = () => 0;
+  /** Status a healthy server refuses a PROPFIND of `path` with, or 0. */
+  refusedPropfind: (path: string) => number = () => 0;
+  /** nginx and Apache without a directory listing; Tomcat says 404. */
+  folderGetStatus = 403;
+  /** Like nginx with `create_full_put_path on`. */
+  createsFoldersOnPut = false;
   private _nr = 0;
 
   resetCount(): void {
@@ -75,10 +89,17 @@ class FakeDav {
     const parent = path.replace(/\/[^/]*$/, '');
     switch (method) {
       case 'GET':
+        if (this.dirs.has(path.replace(/\/$/, ''))) {
+          return new Response('', { status: this.folderGetStatus });
+        }
         return file
           ? new Response(file.body, { status: 200, headers: { etag: file.etag } })
           : new Response('Not Found', { status: 404 });
       case 'PUT': {
+        for (let dir = parent; dir && this.createsFoldersOnPut; ) {
+          this.dirs.add(dir);
+          dir = dir.replace(/\/[^/]*$/, '');
+        }
         if (!this.dirs.has(parent)) return new Response('', { status: 409 });
         const ifMatch = headers.get('if-match');
         if (headers.get('if-none-match') === '*' && file) {
@@ -89,17 +110,24 @@ class FakeDav {
         this.files.set(path, { body, etag });
         return new Response(null, { status: file ? 204 : 201, headers: { etag } });
       }
-      case 'MKCOL':
-        if (this.dirs.has(path)) return new Response('', { status: 405 });
-        if (!this.dirs.has(parent)) return new Response('', { status: 409 });
-        this.dirs.add(path);
+      case 'MKCOL': {
+        // nginx needs the trailing slash, Apache takes both.
+        const dir = path.replace(/\/$/, '');
+        if (this.dirs.has(dir)) return new Response('', { status: 405 });
+        if (!this.dirs.has(dir.replace(/\/[^/]*$/, ''))) {
+          return new Response('', { status: 409 });
+        }
+        this.dirs.add(dir);
         return new Response('', { status: 201 });
+      }
       case 'DELETE':
         if (!file) return new Response('', { status: 404 });
         this.files.delete(path);
         return new Response(null, { status: 204 });
       case 'PROPFIND':
-        // A folder (used by "Test connection" and by the fix prototype only).
+        if (this.refusedPropfind(path)) {
+          return new Response('', { status: this.refusedPropfind(path) });
+        }
         if (this.dirs.has(path.replace(/\/$/, ''))) {
           return new Response(
             `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>${path}</D:href>` +
@@ -122,7 +150,7 @@ class FakeDav {
   }
 }
 
-const installRealWebdav = (h: SyncFuzzHarness, dav: FakeDav): void => {
+const installRealWebdav = (h: SyncFuzzHarness, dav: FakeDav, cfg = CFG): void => {
   const real = new Webdav({
     logger: NOOP_SYNC_LOGGER,
     platformInfo: {
@@ -136,19 +164,20 @@ const installRealWebdav = (h: SyncFuzzHarness, dav: FakeDav): void => {
       throw new Error('not native');
     },
     credentialStore: {
-      load: async () => CFG,
+      load: async () => cfg,
       setComplete: async () => undefined,
       updatePartial: async () => undefined,
       upsertPartial: async () => undefined,
       clear: async () => undefined,
     },
   });
-  const p = h.fileTransport!.provider;
+  const p: FileSyncProvider<SyncProviderId> = h.fileTransport!.provider;
   p.downloadFile = (path) => real.downloadFile(path);
   p.getFileRev = (path, rev) => real.getFileRev(path, rev);
   p.uploadFile = (path, data, rev, isForce) =>
     real.uploadFile(path, data, rev as string, isForce);
   p.removeFile = (path) => real.removeFile(path);
+  p.assertStorageAnswers = () => real.assertStorageAnswers();
 };
 
 const taskIds = (h: SyncFuzzHarness, d: FuzzDevice): Promise<string[]> =>
@@ -178,11 +207,19 @@ const decisions = (): string =>
     .map((m) => m.slice(0, 170))
     .join(' || ');
 
+type Split = boolean | 'auto';
+
 /** A and B share one folder; A has uploaded x1, which B has not downloaded yet. */
-const setup = async (split: boolean, isAAhead = true): Promise<Setup> => {
+const setup = async (
+  split: Split,
+  isAAhead = true,
+  refusedPropfind: FakeDav['refusedPropfind'] = () => 0,
+  cfg = CFG,
+): Promise<Setup> => {
   const h = await SyncFuzzHarness.create({ split, providerId: SyncProviderId.WebDAV });
   const dav = new FakeDav();
-  installRealWebdav(h, dav);
+  dav.refusedPropfind = refusedPropfind;
+  installRealWebdav(h, dav, cfg);
   const run = (d: FuzzDevice, i: Intent): Promise<unknown> =>
     h.as(d, () => executeIntent(h, i));
   const a = await h.addDevice('A');
@@ -217,7 +254,7 @@ const setup = async (split: boolean, isAAhead = true): Promise<Setup> => {
   return { h, dav, a, b, run };
 };
 
-for (const split of [false, true]) {
+for (const split of [false, true, 'auto'] as const) {
   describe(`WebDAV: a transient 404 (proxy backend down) must not reset the remote (split=${split})`, () => {
     beforeEach(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000));
     afterEach(() => SyncFuzzHarness.dispose());
@@ -415,28 +452,298 @@ for (const split of [false, true]) {
       });
     }
 
+    it('P8 a device new to the folder does not replace it after an outage either', async () => {
+      const { h, dav, a, b } = await setup(split);
+      // B has synced before, but not with this folder, e.g. it just moved to it.
+      b.client = h.fileTransport!.createClient(TestBed.inject(EnvironmentInjector));
+      dav.outage = () => 404;
+      expect(await h.sync(b)).toBe(false);
+      dav.outage = () => 0;
+      h.events.length = 0;
+      for (const d of [b, a]) {
+        h.tick();
+        await h.sync(d);
+      }
+      const trace =
+        `${JSON.stringify(h.events)} [${dav.requests.join(' | ')}] ` +
+        `A=${await taskIds(h, a)} B=${await taskIds(h, b)}`;
+      expect(h.events).withContext(trace).toEqual([]);
+      for (const d of [a, b]) {
+        expect(await taskIds(h, d))
+          .withContext(trace)
+          .toContain('x1');
+      }
+    });
+
+    // Such a website has a home page, but not the sync folder.
+    const websites: Record<string, FakeDav['outage']> = {
+      ['refuses WebDAV methods']: (_, method, path) =>
+        method !== 'GET' ? 405 : path === '/' ? 200 : 404,
+      ['ignores the method, like many PHP sites']: (_, __, path) =>
+        path === '/' ? 200 : 404,
+    };
+    for (const [name, website] of Object.entries(websites)) {
+      it(`P9 does not take a website in its place for the server (${name})`, async () => {
+        const { h, dav, a, b } = await setup(split, true, undefined, {
+          ...CFG,
+          baseUrl: 'https://cloud.example.com/',
+          syncFolderPath: 'dav/sp',
+        });
+        dav.outage = website;
+        expect(await h.sync(b))
+          .withContext(dav.requests.join(' | '))
+          .toBe(false);
+        dav.outage = () => 0;
+        h.events.length = 0;
+        for (const d of [b, a]) {
+          h.tick();
+          await h.sync(d);
+        }
+        const trace = `${JSON.stringify(h.events)} [${dav.requests.join(' | ')}]`;
+        expect(h.events).withContext(trace).toEqual([]);
+        for (const d of [a, b]) {
+          expect(await taskIds(h, d))
+            .withContext(trace)
+            .toContain('x1');
+        }
+      });
+    }
+
+    it('P10 a device that has only received a full snapshot so far keeps its place', async () => {
+      const h = await SyncFuzzHarness.create({
+        split,
+        providerId: SyncProviderId.WebDAV,
+      });
+      const dav = new FakeDav();
+      installRealWebdav(h, dav);
+      const a = await h.addDevice('A');
+      const b = await h.addDevice('B');
+      const run = (d: FuzzDevice, i: Intent): Promise<unknown> =>
+        h.as(d, () => executeIntent(h, i));
+      for (const i of SETUP_INTENTS) await run(a, i);
+      expect(await h.sync(a)).toBe(true);
+      // A moves to a new folder, which it fills with a full snapshot. B joins there.
+      dav.files.clear();
+      a.client = h.fileTransport!.createClient(TestBed.inject(EnvironmentInjector));
+      for (const d of [a, b]) {
+        h.tick();
+        expect(await h.sync(d)).toBe(true);
+      }
+      await run(a, ['addTask', 'x1', 'P']);
+      h.tick();
+      expect(await h.sync(a)).toBe(true);
+
+      await run(b, ['addTask', 'y1', 'P']);
+      dav.outage = () => 404;
+      expect(await h.sync(b)).toBe(false);
+      dav.outage = () => 0;
+      h.events.length = 0;
+      for (const d of [b, a]) {
+        h.tick();
+        await h.sync(d);
+      }
+      expect(h.events).toEqual([]);
+      for (const d of [a, b]) {
+        expect(await taskIds(h, d)).toEqual(jasmine.arrayContaining(['x1', 'y1']));
+      }
+    });
+
+    it('P11 a device keeps its place after compaction removed all its synced ops', async () => {
+      const wrong: string[] = [];
+      // The server is back after the k-th answer, or only after the whole sync.
+      for (const k of [1, 2, 3, 4, 5, 6, 7, 8, Infinity]) {
+        const { h, dav, a, b, run } = await setup(split, false);
+        // A works offline for longer than synced ops are kept.
+        for (let minute = 0; minute < 8 * 24 * 60; minute++) h.tick();
+        await run(b, ['addTask', 'y1', 'P']);
+        expect(await h.sync(b)).toBe(true);
+        await run(a, ['addTask', 'x1', 'P']);
+        await h.compact(a);
+        const hasSyncedRows = await h.as(a, () =>
+          TestBed.inject(OperationLogStoreService).hasSyncedRows(),
+        );
+        expect(hasSyncedRows).toBe(false);
+
+        dav.resetCount();
+        dav.outage = (nr) => (nr <= k ? 404 : 0);
+        await h.sync(a);
+        const requests = dav.requests.join(' | ');
+        dav.outage = () => 0;
+        h.events.length = 0;
+        for (const d of [a, b]) {
+          h.tick();
+          await h.sync(d);
+        }
+        const ids = [await taskIds(h, a), await taskIds(h, b)];
+        const isKept = ids.every((own) => own.includes('x1') && own.includes('y1'));
+        if (!isKept || h.events.length) {
+          wrong.push(
+            `k=${k} ${JSON.stringify(h.events)} [${requests}] A|B=${ids.join('|')}`,
+          );
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it('P12 a restored backup never replaces unseen changes without asking', async () => {
+      const wrong: string[] = [];
+      for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, Infinity]) {
+        const { h, dav, a, b } = await setup(split);
+        // Not the `importBackup` intent: it also resets the cursor, which the app
+        // does for SuperSync only.
+        await h.as(b, async () => {
+          const backupService = TestBed.inject(BackupService);
+          const backup = await backupService.loadCompleteBackup(true);
+          await backupService.importCompleteBackup(
+            structuredClone(backup),
+            false,
+            true,
+            true,
+          );
+        });
+
+        dav.outage = (nr) => (nr <= k ? 404 : 0);
+        await h.sync(b);
+        const requests = dav.requests.join(' | ');
+        dav.outage = () => 0;
+        // The harness cancels every question.
+        for (const d of [b, a]) {
+          h.tick();
+          await h.sync(d);
+        }
+        const isAsked = h.events.some(({ kind, detail }) =>
+          /dialog|DataConflict/.test(kind + detail),
+        );
+        const ids = await taskIds(h, a);
+        if (!isAsked || !ids.includes('x1')) {
+          wrong.push(`k=${k} ${JSON.stringify(h.events)} [${requests}] A=${ids}`);
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
     it('P2 sweep: the proxy recovers after the k-th answer of the same sync', async () => {
-      const lost: string[] = [];
+      const wrong: string[] = [];
       for (let k = 1; k <= 14; k++) {
         const { h, dav, a, b } = await setup(split);
         dav.outage = (nr) => (nr <= k ? 404 : 0);
-        const during = await h.sync(b);
+        await h.sync(b);
         const requests = dav.requests.join(' | ');
-        const events = JSON.stringify(h.events);
         dav.outage = () => 0;
-        h.tick();
-        h.events.length = 0;
-        const aClean = await h.sync(a);
-        h.tick();
-        const aTasks = await taskIds(h, a);
-        const bTasks = await taskIds(h, b);
-        const isLost = !aTasks.includes('x1') && !bTasks.includes('x1');
-        const line =
-          `k=${k} B clean=${during} ${events} [${requests}] then A clean=${aClean} ` +
-          `${JSON.stringify(h.events)} A=${aTasks} B=${bTasks}`;
-        if (isLost) lost.push(line);
+        for (const d of [a, b]) {
+          h.tick();
+          await h.sync(d);
+        }
+        const ids = [await taskIds(h, a), await taskIds(h, b)];
+        const isKept = ids.every((deviceIds) => deviceIds.includes('x1'));
+        // The outage may fail B's first sync, but nobody is asked what to keep.
+        const isAsked = h.events.some(({ kind, detail }) =>
+          /dialog|DataConflict/.test(kind + detail),
+        );
+        if (!isKept || isAsked) {
+          wrong.push(
+            `k=${k} ${JSON.stringify(h.events)} [${requests}] A|B=${ids.join('|')}`,
+          );
+        }
       }
-      expect(lost).withContext('x1 is gone on both devices').toEqual([]);
+      expect(wrong).toEqual([]);
     });
+  });
+
+  // Sync itself only needs GET, PUT, DELETE and MKCOL, and these servers work.
+  describe(`WebDAV: a healthy server that limits PROPFIND keeps syncing (split=${split})`, () => {
+    beforeEach(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000));
+    afterEach(() => SyncFuzzHarness.dispose());
+
+    const onBaseAddress = (status: number) => (path: string) =>
+      path === '/dav/' ? status : 0;
+    const servers: [string, FakeDav['refusedPropfind'], number?][] = [
+      ['405 everywhere (nginx built-in DAV module)', () => 405],
+      ['501 everywhere', () => 501],
+      ['401 on the base address', onBaseAddress(401)],
+      ['403 on the base address', onBaseAddress(403)],
+      // The base address is above the DAV folder and belongs to another site.
+      ['404 on the base address', onBaseAddress(404)],
+      ['404 on the base address and for a GET of a folder', onBaseAddress(404), 404],
+    ];
+    for (const [name, refusedPropfind, folderGetStatus = 403] of servers) {
+      it(`N1 first syncs, an app start and a real reset all work with ${name}`, async () => {
+        const { h, dav, a, b, run } = await setup(split, true, refusedPropfind);
+        dav.folderGetStatus = folderGetStatus;
+        await h.restart(b);
+        b.client = h.fileTransport!.reloadClient(b.client);
+        expect(await h.sync(b))
+          .withContext(`after an app start: ${dav.requests.join(' | ')}`)
+          .toBe(true);
+        expect(await taskIds(h, b)).toContain('x1');
+
+        for (const isFolderGone of [false, true]) {
+          dav.resetCount();
+          dav.files.clear();
+          if (isFolderGone) dav.dirs.delete('/dav/sp');
+          h.tick();
+          expect(await h.sync(b))
+            .withContext(`after a real reset: ${dav.requests.join(' | ')}`)
+            .toBe(true);
+          expect(dav.files.size).toBeGreaterThan(0);
+        }
+        h.tick();
+        await run(b, ['addTask', 'y9', 'P']);
+        for (const d of [b, a]) {
+          h.tick();
+          await h.sync(d);
+        }
+        expect(await taskIds(h, a)).toContain('y9');
+      });
+    }
+
+    it('N2 ordinary syncs do not ask for the folders at all', async () => {
+      const h = await SyncFuzzHarness.create({
+        split,
+        providerId: SyncProviderId.WebDAV,
+      });
+      const dav = new FakeDav();
+      installRealWebdav(h, dav);
+      const a = await h.addDevice('A');
+      const b = await h.addDevice('B');
+      for (const i of SETUP_INTENTS) await h.as(a, () => executeIntent(h, i));
+      for (const d of [a, b, a]) {
+        expect(await h.sync(d)).toBe(true);
+        h.tick();
+      }
+      await h.restart(b);
+      b.client = h.fileTransport!.reloadClient(b.client);
+      await h.as(b, () => executeIntent(h, ['addTask', 'b1', 'P']));
+      expect(await h.sync(b)).toBe(true);
+      expect(dav.requests.length).toBeGreaterThan(0);
+      // Folder paths end in a slash, so the logged file name is empty.
+      expect(dav.requests.filter((r) => r.includes(':PROPFIND  '))).toEqual([]);
+    });
+
+    const deletedFolders: [string, string[], WebdavPrivateCfg][] = [
+      [
+        'the sync folder, which is the base address itself',
+        ['/dav/sp'],
+        { ...CFG, baseUrl: `${CFG.baseUrl}sp/`, syncFolderPath: '/' },
+      ],
+      ['the base address with the sync folder in it', ['/dav', '/dav/sp'], CFG],
+    ];
+    for (const [name, folders, cfg] of deletedFolders) {
+      it(`N3 starts over after someone deleted ${name}`, async () => {
+        const { h, dav, a, b, run } = await setup(split, true, undefined, cfg);
+        dav.files.clear();
+        for (const folder of folders) dav.dirs.delete(folder);
+        dav.createsFoldersOnPut = folders.length > 1;
+        await run(b, ['addTask', 'y9', 'P']);
+        for (const d of [b, a]) {
+          expect(await h.sync(d))
+            .withContext(dav.requests.join(' | '))
+            .toBe(true);
+          h.tick();
+        }
+        expect(dav.files.size).toBeGreaterThan(0);
+        expect(await taskIds(h, a)).toContain('y9');
+      });
+    }
   });
 }

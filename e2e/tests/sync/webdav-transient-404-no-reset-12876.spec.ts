@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test';
 import { test, expect } from '../../fixtures/webdav.fixture';
 import { SyncPage } from '../../pages/sync.page';
 import { WorkViewPage } from '../../pages/work-view.page';
@@ -19,17 +20,26 @@ import {
  * local data; the next healthy sync then force-uploaded that stale snapshot over
  * the peer's data. (#12691/#12702 fixed the sibling 200 + web-page form.)
  *
- * Unlike #12691, the whole WebDAV origin is unreachable here, so the fix's base-
- * address probe must see the outage too — the route intercepts the origin, not
- * just the sync folder.
+ * Unlike #12691, the whole WebDAV origin is unreachable here, folders included, and
+ * the app asks for those before it replaces a remote. So the route intercepts the
+ * origin, not just the sync folder.
  */
 const WEBDAV_ORIGIN = /127\.0\.0\.1:2345/;
-const PROXY_404_BODY = '404 page not found\n';
+/** The CORS header lets the web app read the answer, as the other apps always can. */
+const answerFor = (status: number, body: string): Parameters<Route['fulfill']>[0] => ({
+  status,
+  contentType: 'text/plain; charset=utf-8',
+  headers: { ['access-control-allow-origin']: '*' },
+  body,
+});
+const PROXY_404 = answerFor(404, '404 page not found\n');
 
 test.describe('@webdav WebDAV server answers 404 during an outage (#12876)', () => {
-  for (const { name, hasUnsyncedTask = false } of [
+  for (const { name, hasUnsyncedTask = false, isWebsiteAnswering = false } of [
     { name: 'nothing unsynced on B' },
     { name: 'an unsynced task on B', hasUnsyncedTask: true },
+    // The proxy may also send B to another site at that address, e.g. a homepage.
+    { name: 'a website answering instead', isWebsiteAnswering: true },
   ]) {
     test(`a transient 404 does not reset the remote, with ${name}`, async ({
       browser,
@@ -88,20 +98,19 @@ test.describe('@webdav WebDAV server answers 404 during an outage (#12876)', () 
         }
 
         // Every WebDAV request from B gets the proxy's plain 404, as if the proxy
-        // backend were restarting. The CORS header lets the web app read the body,
-        // as the desktop and mobile apps always can; OPTIONS reaches the real
-        // server so the browser can deliver the faked 404.
+        // backend were restarting. A website has none of these files either, but
+        // refuses the WebDAV methods. OPTIONS reaches the real server so the browser
+        // can deliver the faked answer.
         const methodsDuringOutage: string[] = [];
         await pageB.route(WEBDAV_ORIGIN, async (route) => {
           const method = route.request().method();
           if (method === 'OPTIONS') return route.continue();
           methodsDuringOutage.push(method);
-          await route.fulfill({
-            status: 404,
-            contentType: 'text/plain; charset=utf-8',
-            headers: { ['access-control-allow-origin']: '*' },
-            body: PROXY_404_BODY,
-          });
+          await route.fulfill(
+            isWebsiteAnswering && method !== 'GET'
+              ? answerFor(405, 'Method Not Allowed\n')
+              : PROXY_404,
+          );
         });
 
         await syncB.triggerSync();
@@ -144,6 +153,29 @@ test.describe('@webdav WebDAV server answers 404 during an outage (#12876)', () 
         }
         await expect(pageA.locator('task')).toHaveCount(titles.length);
         await expect(pageB.locator('task')).toHaveCount(titles.length);
+
+        // The next outage ends during B's sync, right after the sync file looked
+        // missing. B must not offer to replace the data on the server.
+        await workA.addTask('A-later');
+        await waitForStatePersistence(pageA);
+        await syncA.triggerSync();
+        expect(await waitForSyncComplete(pageA, syncA)).toBe('success');
+        let isServerBack = false;
+        await pageB.route(WEBDAV_ORIGIN, async (route) => {
+          const method = route.request().method();
+          isServerBack ||= method !== 'GET' && method !== 'OPTIONS';
+          if (isServerBack || method === 'OPTIONS') return route.continue();
+          await route.fulfill(PROXY_404);
+        });
+        await syncB.triggerSync();
+        await syncB.waitForTriggeredSyncResponse(20000);
+        await expect(syncB.syncSpinner).toBeHidden({ timeout: 20000 });
+        await expect(pageB.locator('mat-dialog-container')).toHaveCount(0);
+        expect(isServerBack).toBe(true);
+        await pageB.unroute(WEBDAV_ORIGIN);
+        await syncB.triggerSync();
+        expect(await waitForSyncComplete(pageB, syncB)).toBe('success');
+        await expect(taskOnB('A-later')).toBeVisible();
       } finally {
         await closeContextsSafely(contextA, contextB);
       }

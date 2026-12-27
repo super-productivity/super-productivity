@@ -2274,6 +2274,7 @@
       "D_CONFIRM_UPDATE_INSTANCES": {
         "CANCEL": "Only future tasks",
         "MSG": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks?",
+        "MSG_NOTES": "There are {{tasksNr}} instances created for this recurring task. Do you want to update all of them with the new defaults or only update future tasks? Notes change only on open instances that still have the old default notes.",
         "OK": "Update all instances"
       },
       "D_SKIP_INSTANCE": {
@@ -2371,6 +2372,7 @@
         "QUICK_SETTING": "Repeats",
         "REMIND_AT": "Remind at",
         "REMIND_AT_PLACEHOLDER": "Select when to remind",
+        "COMPLETE_FOR_DATE": "Mark {{date}} done",
         "DETACH_FOR_DATE": "Separate task for {{date}}",
         "DETACH_FOR_DATE_TOOLTIP": "Skips this day in the series and adds a normal task for it that you can move and edit. Later changes to the recurring task don't apply to it.",
         "SKIP_FOR_DATE": "Skip for {{date}}",
@@ -2405,6 +2407,7 @@
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
       "RESUME": "Resume",
       "RESUMES_ON": "Resumes on {{date}}",
+      "SNACK_NOTES_THIS_OCCURRENCE": "Only this occurrence's notes changed",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Only this occurrence has a reminder {{reminder}}",
       "SNACK_TAGS_THIS_OCCURRENCE": "Only this occurrence changed: {{tags}}",

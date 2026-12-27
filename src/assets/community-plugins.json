@@ -316,6 +316,19 @@
     }
   },
   {
+    "name": "Year Unwrapped",
+    "shortDescription": "Experimental: your year in tasks as a pile of presents, from your biggest estimating lie to your best day, plus a gift receipt to share. Only reads your current and archived tasks.",
+    "url": "https://github.com/super-productivity/ridonculous/tree/main/plugins/year-unwrapped",
+    "author": "super-productivity",
+    "authorUrl": "https://github.com/super-productivity",
+    "id": "ridonculous-year-unwrapped",
+    "release": {
+      "version": "0.1.1",
+      "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/year-unwrapped-v0.1.1/ridonculous-year-unwrapped-0.1.1.zip",
+      "sha256": "a39c302d4368cabd54e13ca8b09916cdb66baa8e25b82851b503187a2434ffb3"
+    }
+  },
+  {
     "name": "Deadlines",
     "shortDescription": "List, Calendar, and Timeline views for deadlines and fixed dates in Super Productivity.",
     "url": "https://github.com/Jontata/deadlines-plugin",

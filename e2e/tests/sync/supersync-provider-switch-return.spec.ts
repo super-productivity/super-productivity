@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/supersync.fixture';
 import {
   createTestUser,
@@ -8,8 +7,8 @@ import {
   waitForTask,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
-import { countLocalFullStateOps } from '../../utils/audit-error-paths-helpers';
 import { getStoreTaskTitles } from '../../utils/audit-winners-helpers';
+import { compactSyncedOps } from '../../utils/compaction-helpers';
 import {
   WEBDAV_CONFIG_TEMPLATE,
   createSyncFolder,
@@ -33,43 +32,6 @@ import { waitForAppReady } from '../../utils/waits';
 
 const sortedTitles = (client: SimulatedE2EClient): Promise<string[]> =>
   getStoreTaskTitles(client.page);
-
-/** Back-dates the synced ops past the retention window, then compacts for real. */
-const compactSyncedOps = async (page: Page): Promise<void> => {
-  await page.evaluate(async () => {
-    const AGE = 8 * 24 * 60 * 60 * 1000;
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('SUP_OPS');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('ops', 'readwrite');
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        const request = tx.objectStore('ops').openCursor();
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return;
-          const entry = cursor.value as { syncedAt?: number; appliedAt: number };
-          if (entry.syncedAt !== undefined) {
-            entry.syncedAt -= AGE;
-            entry.appliedAt -= AGE;
-            cursor.update(entry);
-          }
-          cursor.continue();
-        };
-      });
-      await (
-        window as unknown as { __e2eTestHelpers: { compact: () => Promise<boolean> } }
-      ).__e2eTestHelpers.compact();
-    } finally {
-      db.close();
-    }
-  });
-  expect(await countLocalFullStateOps(page)).toBe(0);
-};
 
 interface Scenario {
   a: SimulatedE2EClient;

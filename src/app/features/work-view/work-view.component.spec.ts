@@ -45,9 +45,11 @@ import { AddSubtaskInputService } from '../tasks/add-subtask-input/add-subtask-i
 import { PLAINSPACE_PROJECT_ROWS } from '../plainspace/plainspace-shared-task.model';
 import { T } from '../../t.const';
 import { DEFAULT_OPTIONS } from '../task-view-customizer/types';
+import { DEFAULT_TASK_REPEAT_CFG } from '../task-repeat-cfg/task-repeat-cfg.model';
 import {
   selectLaterTodayTasksWithSubTasks,
   selectOverdueTasksWithSubTasks,
+  selectRepeatCfgIdsWithUndoneInstance,
 } from '../tasks/store/task.selectors';
 import {
   selectTaskRepeatCfgsByProjectId,
@@ -293,6 +295,7 @@ const overrideDefaultSelectors = (store: MockStore): void => {
   store.overrideSelector(selectLaterTodayTasksWithSubTasks, []);
   store.overrideSelector(selectTaskRepeatCfgsByProjectId, []);
   store.overrideSelector(selectTaskRepeatCfgsByTagId, []);
+  store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, []);
   // real today: the component re-applies the later-today cutoff against the
   // live clock, so a frozen day would put every fixture in the past
   store.overrideSelector(selectTodayStr, getDbDateStr());
@@ -2078,6 +2081,35 @@ describe('WorkViewComponent', () => {
     it('stays hidden while the overdue panel shows tasks', async () => {
       const component = await setup({ isTodayList: true, overdue: [buildTask('o1')] });
       expect(component.emptyStateHint()).toBeNull();
+    });
+  });
+
+  describe('recurring tasks panel', () => {
+    const isPanelShown = async (customizerService: ServiceStub): Promise<boolean> => {
+      configureWorkViewTestBed({ customizerService });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      store.overrideSelector(selectTaskRepeatCfgsByProjectId, [
+        { ...DEFAULT_TASK_REPEAT_CFG, id: 'cfg' },
+      ]);
+
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.detectChanges();
+      return fixture.componentInstance.isShowRepeatCfgsPanel();
+    };
+
+    it('stays while the list is sorted or grouped', async () => {
+      expect(await isPanelShown({ isCustomized: signal(true) })).toBeTrue();
+    });
+
+    it('is hidden while the list is filtered', async () => {
+      expect(
+        await isPanelShown({
+          isCustomized: signal(true),
+          selectedFilter: signal({ type: 'tag' }),
+        }),
+      ).toBeFalse();
     });
   });
 });
