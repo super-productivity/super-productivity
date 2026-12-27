@@ -320,7 +320,7 @@ export class SimpleLog {
 
   constructor(
     private readonly _host: SimpleHost,
-    private readonly _pristine: Root,
+    private _pristine: Root,
     private readonly _emptyArchives: Archives,
     /** `-name` switches a rule off. */
     readonly rules: ReadonlySet<string>,
@@ -350,6 +350,11 @@ export class SimpleLog {
   start(device: string, saved: Saved): void {
     this._saved.set(device, saved);
   }
+  /** What an empty log means, from now on. */
+  beginWith(change: (pristine: Root) => Root): void {
+    this._pristine = change(this._pristine);
+  }
+
   forget(device: string): void {
     this._saved.delete(device);
     this._top = this.before = undefined;

@@ -286,10 +286,11 @@ export class SimpleOpLogSyncService
       !(await this._rows.getUnsynced()).some((e) => e.op.opType === OpType.BackupImport);
     const wasElsewhere = isOtherAccount || isNew;
     if (wasElsewhere) await this._forget(log);
-    if (replaceFor) await this._startWithAll(log, replaceFor);
-    else if (isTaking) await this._startWithNothing(log);
-    else if (!this._rows.hasSynced) await this._meet(log, client, !!wasElsewhere, isNew);
     try {
+      if (replaceFor) await this._startWithAll(log, replaceFor);
+      else if (isTaking) await this._startWithNothing(log);
+      else if (!this._rows.hasSynced)
+        await this._meet(log, client, !!wasElsewhere, isNew);
       const result = await log.sync(device, !!key).catch(async (e: unknown) => {
         if (e instanceof DecidedError) {
           await this._startAs(log, e.isOwn);
@@ -510,6 +511,12 @@ export class SimpleOpLogSyncService
 
   private async _startWithNothing(log: SimpleLog): Promise<void> {
     await this._forget(log);
+    // Which parts of the app are on stays, unless the log says something about it.
+    const { appFeatures } = this._root()['globalConfig'] as { appFeatures: unknown };
+    log.beginWith((s) => ({
+      ...s,
+      globalConfig: { ...(s['globalConfig'] as object), appFeatures },
+    }));
     await this.exclusive(false, async () =>
       this._rows.forget((await this._rows.getUnsynced()).map((e) => e.op)),
     );
