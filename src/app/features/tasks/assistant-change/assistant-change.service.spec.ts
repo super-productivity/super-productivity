@@ -414,6 +414,23 @@ describe('AssistantChangeService', () => {
       await expectRefused({ id: 'a', projectId: 'constructor' }, 'PROJECT_NOT_FOUND');
     });
 
+    // Its issue may just be created, with the title the task has by then.
+    [
+      { issueProviderKey: 'PLAINSPACE' },
+      { issueProviderKey: 'GITHUB', pluginConfig: { isAutoCreateIssues: true } },
+    ].forEach((provider) => {
+      it(`renaming or moving where ${provider.issueProviderKey} gets new tasks`, async () => {
+        const bound = { id: 'p', isEnabled: true, defaultProjectId: 'project1' };
+        setup([{ id: 'a' }, { id: 'b', projectId: 'project2' }], {
+          providers: [{ ...bound, ...provider }],
+        });
+        await expectRefused({ id: 'a', title: 'x' }, 'PROJECT_SHARED');
+        await expectRefused({ id: 'a', projectId: 'project2' }, 'PROJECT_SHARED');
+        await expectRefused({ id: 'b', projectId: 'project1' }, 'PROJECT_SHARED');
+        expect(await change({ id: 'a', dueDate: TOMORROW })).toEqual(['dueDate']);
+      });
+    });
+
     it('tasks and tags that are not there, all or nothing', async () => {
       setup([{ id: 'a' }, { id: 'hidden', projectId: 'old' }]);
       await expectRefused({ id: 'constructor', title: 'x' }, 'TASK_NOT_FOUND');

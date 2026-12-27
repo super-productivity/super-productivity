@@ -58,8 +58,9 @@ const CHANGE_MESSAGES: Record<Exclude<AssistantChangeResult['status'], 'ok'>, st
     'The user has the app write tasks to a calendar, and this change would show there, so ' +
     'assistants may not make it. Nothing was changed; the user can do it in the app.',
   PROJECT_SHARED:
-    'This project is shared with other people, so assistants may not move tasks there. ' +
-    'Nothing was changed; the user can do it in the app.',
+    'New tasks of this project are sent to an issue tracker or a shared space, so assistants may ' +
+    'not rename its tasks or move tasks into or out of it. Nothing was changed; the user can do ' +
+    'it in the app.',
   HAS_SUBTASKS:
     'The estimate of a task with subtasks is their sum. Nothing was changed; estimate the subtasks instead.',
   IS_SUBTASK:
@@ -106,19 +107,21 @@ const sendChange = async (
 };
 
 const REFUSED_NOTE =
-  'Tasks linked to an issue tracker or shown in a calendar are refused, and so are ' +
-  'most changes of a subtask whose parent is linked. Changing a subtask of a repeating task ' +
+  'Tasks linked to an issue tracker or shown in a calendar are refused, and for ' +
+  'a subtask of a linked task only day, time and tags can change. Changing a subtask of a repeating task ' +
   'can also change its later repetitions.';
 
 export const updateTask: ToolSpec = {
   scope: 'tasks:change',
   definition: {
     name: 'update_task',
-    // Closed-world: whatever would reach a tracker or calendar is refused.
+    // Whatever would reach a tracker or calendar is refused. Open-world still, for
+    // the user's plugins and automations, which see the change.
     ...describeTool('Change task', {
       readOnly: false,
       destructive: true,
       idempotent: true,
+      openWorld: true,
     }),
     description:
       'Changes one existing task; only the fields you pass change. Use it to rename a task, ' +
@@ -144,14 +147,14 @@ export const updateTask: ToolSpec = {
           description:
             "The day to work on the task, as YYYY-MM-DD in the user's local calendar " +
             '(get_status returns today and its weekday). A task that has a time keeps it on the new day. ' +
-            'null removes the planned day and time.',
+            'null removes the planned day and time, and so takes the task off Today. Not a deadline.',
         },
         dueTime: {
           type: 'string',
           pattern: DUE_TIME_PATTERN,
           description:
             "Start time on dueDate, as 24-hour HH:MM in the user's local time zone. " +
-            'Requires dueDate. If the day in the app starts later than midnight, a time ' +
+            'Requires dueDate; to change only the time, repeat the planned day. If the day in the app starts later than midnight, a time ' +
             'before that start falls in the night after dueDate.',
         },
         estimateMinutes: {
@@ -183,8 +186,8 @@ export const updateTask: ToolSpec = {
           type: 'string',
           description:
             'Id of the project to move the task to, from list_projects, together with ' +
-            'its subtasks. Not for a subtask or a repeating task, nor into a project ' +
-            'shared with other people.',
+            'its subtasks. Not for a subtask or a repeating task, nor into or out of a ' +
+            'project whose tasks are sent to an issue tracker or shared space.',
         },
       },
       required: ['id'],

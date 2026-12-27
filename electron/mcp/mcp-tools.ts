@@ -116,7 +116,8 @@ const listTasks: ToolSpec = {
         query: {
           type: 'string',
           maxLength: MAX_FILTER_CHARS,
-          description: 'Case-insensitive text that must appear in the title.',
+          description:
+            'Case-insensitive text that must appear in the title exactly like this; a single word works best.',
         },
         projectId: { type: 'string', description: 'Only tasks of this project.' },
         tagId: { type: 'string', description: 'Only tasks with this tag, or "TODAY".' },
@@ -388,7 +389,7 @@ const createTask: ToolSpec = {
     description:
       "Adds a new task to the user's Inbox with the given title and optional notes, exactly as written. " +
       'It gets the same defaults as a task the user adds to the Inbox by hand; no project comes from ' +
-      'the request, and #tags, +projects and dates in the title or notes are not parsed. ' +
+      'the request (update_task can move it afterwards, if available), and #tags, +projects and dates in the title or notes are not parsed. ' +
       'Pass tagIds (ids from list_tags) to add existing tags. ' +
       'Pass dueDate (and optionally dueTime) to schedule the task, and repeat to make it recurring. ' +
       'Pass deadlineDate (and optionally deadlineTime) when the work is due, and estimateMinutes ' +

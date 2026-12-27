@@ -256,7 +256,7 @@ test('every tool has a title and explicit behaviour hints', () => {
     }
     assert.equal(
       tool.annotations.openWorldHint,
-      ['set_current_task', 'set_task_done'].includes(tool.name),
+      ['set_current_task', 'update_task', 'set_task_done'].includes(tool.name),
     );
     if (tool.annotations.readOnlyHint) {
       assert.equal(tool.annotations.destructiveHint, false);

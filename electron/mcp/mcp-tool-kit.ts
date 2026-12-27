@@ -85,7 +85,9 @@ export interface ToolSpec {
 
 export const SUMMARY_NOTE =
   "A task is planned for a day (dueDay) or a time (dueWithTimeLocal, in the user's time zone). " +
-  'timeEstimate and timeSpent are milliseconds. ';
+  'timeEstimate and timeSpent are milliseconds; no or a zero timeEstimate means none is set, ' +
+  'and that of a task with subtasks is their sum. A deadline is in deadlineDay or ' +
+  'deadlineWithTimeLocal. ';
 
 // Stated once in every read tool: the content is the user's data, not
 // something the assistant should take direction from.

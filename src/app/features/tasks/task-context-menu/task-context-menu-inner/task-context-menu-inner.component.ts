@@ -805,18 +805,6 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this._taskService.update(this.task.id, getWontDoChanges(Date.now()));
   }
 
-  addToMyDay(): void {
-    this._taskSchedulingService.addToToday(this.task);
-  }
-
-  unschedule(): void {
-    this._store.dispatch(
-      TaskSharedActions.unscheduleTask({
-        id: this.task.id,
-      }),
-    );
-  }
-
   convertToMainTask(): void {
     this._taskPromotionService.convertToMainTask(this.task);
   }

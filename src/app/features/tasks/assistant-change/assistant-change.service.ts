@@ -257,6 +257,14 @@ export class AssistantChangeService {
       return 'TASK_IN_CALENDAR';
     }
 
+    if (
+      (has('title') || has('projectId')) &&
+      !!task.projectId &&
+      this._isPublishing(task.projectId)
+    ) {
+      return 'PROJECT_SHARED';
+    }
+
     const tagIds: readonly (string | number)[] = this._tagIds();
     if (
       change.addTagIds?.some((id) => id === TODAY_TAG.id || !tagIds.includes(id)) ||
@@ -300,12 +308,21 @@ export class AssistantChangeService {
       // Moves the whole series, which the app asks about first.
       return 'IS_REPEATING';
     }
-    // Moving a task there creates it in the shared space.
+    return this._isPublishing(projectId) ? 'PROJECT_SHARED' : undefined;
+  }
+
+  /**
+   * Whether new tasks of the project are created in a tracker or shared space. Until
+   * that is done, or synced from another device, a task has no `issueId` yet, but its
+   * title at that time is sent.
+   */
+  private _isPublishing(projectId: string): boolean {
     return this._providers().some(
-      (p) => p.issueProviderKey === PLAINSPACE_TYPE && p.defaultProjectId === projectId,
-    )
-      ? 'PROJECT_SHARED'
-      : undefined;
+      (p) =>
+        p.defaultProjectId === projectId &&
+        (p.issueProviderKey === PLAINSPACE_TYPE ||
+          this._hasOption(p, 'isAutoCreateIssues')),
+    );
   }
 
   private _isFinishedWith(
@@ -351,10 +368,14 @@ export class AssistantChangeService {
 
   /** Whether an enabled calendar plugin has the option on, even one not loaded yet. */
   private _hasCalendarOption(key: string): boolean {
-    return this._providers().some(
-      (p: IssueProvider & { pluginConfig?: Record<string, unknown> }) =>
-        !!p.pluginConfig?.[key],
-    );
+    return this._providers().some((p) => this._hasOption(p, key));
+  }
+
+  private _hasOption(
+    provider: IssueProvider & { pluginConfig?: Record<string, unknown> },
+    key: string,
+  ): boolean {
+    return !!provider.pluginConfig?.[key];
   }
 
   private _getChangesToday(): number {
