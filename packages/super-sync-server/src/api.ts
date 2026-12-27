@@ -1,6 +1,11 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isEmailAllowed } from './email-allowlist';
+import { EmailField } from './email-field';
+import {
+  getUndeliverableRegistrationError,
+  withDeliveryWarning,
+} from './undeliverable-email';
 import * as jwt from 'jsonwebtoken';
 import {
   verifyEmail,
@@ -64,7 +69,7 @@ export const buildRegisterBodySchema = (
   requireConsent: boolean,
 ): z.ZodType<{ email: string; termsAccepted?: boolean; r?: string }> =>
   z.object({
-    email: z.string().email('Invalid email format'),
+    email: EmailField,
     termsAccepted: requireConsent
       ? z.literal(true, { message: TERMS_REQUIRED_MESSAGE })
       : z.boolean().optional(),
@@ -72,24 +77,24 @@ export const buildRegisterBodySchema = (
   });
 
 const PasskeyRegisterVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   credential: z.object({}).passthrough(), // WebAuthn credential response
   r: ConnectRequestIdField,
 });
 
 const PasskeyLoginOptionsSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
 });
 
 const PasskeyLoginVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   credential: z.object({}).passthrough(), // WebAuthn credential response
 });
 
 // Servers without SMTP (#10591) only: login also takes an account name. Passkey
 // login finds the account by credential; this only keys the challenge.
 const LoginIdentifierSchema = z.union([
-  z.string().email('Invalid email format'),
+  EmailField,
   z.string().trim().toLowerCase().regex(ACCOUNT_NAME_PATTERN),
 ]);
 const PrivateLoginOptionsSchema = z.object({ email: LoginIdentifierSchema });
@@ -98,7 +103,7 @@ const PrivateLoginVerifySchema = PasskeyLoginVerifySchema.extend({
 });
 
 const PasskeyRecoveryRequestSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
 });
 
 const PasskeyRecoveryOptionsSchema = z.object({
@@ -112,7 +117,7 @@ const PasskeyRecoveryCompleteSchema = z.object({
 
 // Magic Link Schemas
 const MagicLinkRequestSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   r: ConnectRequestIdField,
 });
 
@@ -341,6 +346,10 @@ export const apiRoutes = async (
             .status(403)
             .send({ error: 'Registration is not allowed for this email address.' });
         }
+        const undeliverableError = getUndeliverableRegistrationError(email);
+        if (undeliverableError) {
+          return reply.status(422).send({ error: undeliverableError });
+        }
 
         const options = await generateRegistrationOptions(email);
         return reply.send(options);
@@ -381,6 +390,10 @@ export const apiRoutes = async (
           return reply
             .status(403)
             .send({ error: 'Registration is not allowed for this email address.' });
+        }
+        const undeliverableError = getUndeliverableRegistrationError(email);
+        if (undeliverableError) {
+          return reply.status(422).send({ error: undeliverableError });
         }
 
         const result = await verifyRegistration(email, credential as any, {
@@ -514,7 +527,7 @@ export const apiRoutes = async (
         const { email } = parseResult.data;
 
         const result = await requestPasskeyRecovery(email);
-        return reply.send(result);
+        return reply.send(withDeliveryWarning(result, email));
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
         Logger.error(`Passkey recovery request error: ${errMsg}`);
@@ -625,6 +638,10 @@ export const apiRoutes = async (
             .status(403)
             .send({ error: 'Registration is not allowed for this email address.' });
         }
+        const undeliverableError = getUndeliverableRegistrationError(email);
+        if (undeliverableError) {
+          return reply.status(422).send({ error: undeliverableError });
+        }
 
         const result = await registerWithMagicLink(
           email,
@@ -669,7 +686,7 @@ export const apiRoutes = async (
           email,
           await pendingConnectRequestId(r),
         );
-        return reply.send(result);
+        return reply.send(withDeliveryWarning(result, email));
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
         Logger.error(`Magic link request error: ${errMsg}`);

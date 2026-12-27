@@ -604,18 +604,20 @@ export class DialogSyncCfgComponent implements AfterViewInit {
         | undefined;
       const formOneDriveCfg = this._tmpUpdatedCfg.oneDrive || {};
 
+      // An empty Tenant ID means the documented default, as in the provider.
+      const tenantId = (formOneDriveCfg.tenantId ?? existingCfg?.tenantId) || 'common';
+
       // If useCustomApp / clientId / tenantId changed, existing tokens are
       // bound to the old identity — clear them to force a fresh OAuth flow.
       let identityChanged = !existingCfg;
       if (existingCfg && !identityChanged) {
         const formClientId = formOneDriveCfg.clientId ?? existingCfg.clientId;
-        const formTenantId = formOneDriveCfg.tenantId ?? existingCfg.tenantId;
         const formUseCustomApp = formOneDriveCfg.useCustomApp ?? existingCfg.useCustomApp;
 
         identityChanged =
           formUseCustomApp !== existingCfg.useCustomApp ||
           formClientId !== existingCfg.clientId ||
-          formTenantId !== existingCfg.tenantId;
+          tenantId !== (existingCfg.tenantId || 'common');
       }
 
       // Build the merged cfg explicitly so TS structurally validates the
@@ -624,11 +626,10 @@ export class DialogSyncCfgComponent implements AfterViewInit {
       // NOTE: any new field added to OneDrivePrivateCfg must be added here
       // — the explicit literal will not silently pick it up via spread.
       const clientId = formOneDriveCfg.clientId ?? existingCfg?.clientId;
-      const tenantId = formOneDriveCfg.tenantId ?? existingCfg?.tenantId;
-      if (!clientId || !tenantId) {
+      if (!clientId) {
         // Form validators normally prevent this; surface a snack instead of
         // a silent no-op save if we ever reach it.
-        SyncLog.err('OneDrive cfg save: missing required clientId/tenantId');
+        SyncLog.err('OneDrive cfg save: missing required clientId');
         this._snackService.open({
           type: 'ERROR',
           msg: T.F.SYNC.S.INCOMPLETE_CFG,

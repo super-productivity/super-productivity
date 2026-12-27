@@ -1,9 +1,10 @@
 # PR #8950 — iOS Widget Finalization Checklist
 
-**Created:** 2026-08-06 · **Last updated:** 2026-12-03
+**Created:** 2026-08-06 · **Last updated:** 2026-12-15
 
 PR: <https://github.com/super-productivity/super-productivity/pull/12212>
-(rebased continuation of
+(merged in `ba469f8a4a`; follow-up dark widget/launch screen polish in #12345;
+rebased continuation of
 [#8950](https://github.com/super-productivity/super-productivity/pull/8950),
 branch `feat/ios-home-screen-widget`)
 
@@ -35,7 +36,7 @@ Code and CI side:
 - [x] Signed export verified end to end via a TestFlight build.
 - [x] Tested on real devices by several people through the TestFlight build:
       the widget works fully, including the checkbox.
-- [ ] Review approval and merge.
+- [x] Review approval and merge (merged in #12212, `ba469f8a4a`).
 
 Sections 1–5 below are kept as the reference for how the signing setup was
 done. They need no further action unless a profile expires or is regenerated.

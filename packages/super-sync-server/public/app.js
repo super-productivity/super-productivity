@@ -121,15 +121,17 @@ lostPasskeyForm?.addEventListener('submit', async (e) => {
   hideMessage();
 
   try {
-    await fetch(`${API_BASE}/recover/passkey`, {
+    const res = await fetch(`${API_BASE}/recover/passkey`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
 
     // Always show success (security: don't reveal if email exists)
+    const data = res.ok ? await res.json() : {};
     showMessage(
-      'If an account exists with that email, you will receive a passkey recovery link.',
+      data.message ||
+        'If an account exists with that email, you will receive a passkey recovery link.',
       'success',
     );
 

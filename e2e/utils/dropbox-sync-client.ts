@@ -58,13 +58,26 @@ const syncAfter = async (
 export const syncDropboxNow = (c: DropboxClient): Promise<void> =>
   syncAfter(c, () => c.sync.syncBtn.click());
 
-export const setupDropbox = async (c: DropboxClient, account: string): Promise<void> => {
+/** Stops at the encryption question: signed in, but the provider is not saved yet. */
+export const signInForDropboxSetup = async (
+  c: DropboxClient,
+  account: string,
+): Promise<void> => {
   await c.sync.syncBtn.click();
   await passSyncSignInDialog(c.page);
   await c.sync.providerSelect.click();
   await c.page.locator('mat-option', { hasText: 'Dropbox' }).click();
   await c.sync.saveBtn.click();
   await enterDropboxAuthCode(c.page, account);
+  await expect(c.page.locator('.e2e-setup-encrypt-skip')).toBeVisible();
+};
+
+export const skipDropboxSetupEncryption = async (c: DropboxClient): Promise<void> => {
   await syncAfter(c, () => c.page.locator('.e2e-setup-encrypt-skip').click());
   await expect(c.page.locator('dialog-sync-cfg')).toBeHidden();
+};
+
+export const setupDropbox = async (c: DropboxClient, account: string): Promise<void> => {
+  await signInForDropboxSetup(c, account);
+  await skipDropboxSetupEncryption(c);
 };

@@ -5,26 +5,37 @@
 -->
 <div
   #row
+  class="focus-ring"
+  role="button"
+  tabindex="0"
   (click)="editTaskRepeatCfg()"
-  [matTooltip]="nextDueTooltip()"
+  (keydown.enter)="editTaskRepeatCfg()"
+  (keydown.space)="$event.preventDefault(); editTaskRepeatCfg()"
+  [matTooltip]="tooltip()"
   matTooltipTouchGestures="off"
 >
   <mat-icon>repeat</mat-icon>
   <div class="wrap">
     <div class="title">{{ repeatCfg().title }}</div>
-    <tag-list
-      class="planner-tag-list-shared"
-      [task]="repeatCfg()"
-    ></tag-list>
+    <div class="details">
+      <span class="rule">{{ repeatInfoText() }}</span>
+      <tag-list [task]="repeatCfg()"></tag-list>
+    </div>
   </div>
-  <div class="info">
-    @if (isPausedToday()) {
+  @if (isPausedToday()) {
+    <div class="date">
       <mat-icon class="paused-icon">pause</mat-icon>
-    }
-    {{ repeatInfoText() }}
-  </div>
+      {{ repeatCfg().resumeOnDay | localDateStr }}
+    </div>
+  } @else if (nextDay()) {
+    <div class="date">
+      <mat-icon>today</mat-icon>
+      {{ nextDay() | localDateStr }}
+    </div>
+  }
 </div>
 <repeat-cfg-context-menu
   [repeatCfg]="repeatCfg()"
   [triggerEl]="row"
+  [targetDate]="nextDay() ?? undefined"
 ></repeat-cfg-context-menu>

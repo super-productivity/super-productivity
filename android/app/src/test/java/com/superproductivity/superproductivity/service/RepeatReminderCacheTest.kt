@@ -1,6 +1,7 @@
 package com.superproductivity.superproductivity.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,5 +28,27 @@ class RepeatReminderCacheTest {
     fun `malformed snapshots keep the cache`() {
         assertNull(RepeatReminderCache.parseAppSnapshot("not json"))
         assertNull(RepeatReminderCache.parseAppSnapshot("""{"archivedProjectIds":[]}"""))
+    }
+
+    @Test
+    fun `only a snapshot that says so counts as sync off`() {
+        assertTrue(RepeatReminderCache.isSyncOffSnapshot("""{"cfgs":[],"isSyncOff":true}"""))
+        assertFalse(RepeatReminderCache.isSyncOffSnapshot("""{"cfgs":[],"isSyncOff":false}"""))
+        assertFalse(RepeatReminderCache.isSyncOffSnapshot("""{"cfgs":[]}"""))
+        assertFalse(RepeatReminderCache.isSyncOffSnapshot("not json"))
+    }
+
+    @Test
+    fun `the refill leaves occurrences of waiting and paused configs to the app`() {
+        val state = RepeatCfgSyncState(
+            listOf(RepeatCfg("a", waitForCompletion = true), RepeatCfg("b"), RepeatCfg("c", isPaused = true)),
+        )
+        assertEquals(
+            setOf("rpt_a_2026-12-24", "rpt_c_2026-12-24"),
+            appOwnedRepeatSlots(
+                setOf("rpt_a_2026-12-24", "rpt_b_2026-12-24", "rpt_c_2026-12-24", "rpt_gone_2026-12-24"),
+                state,
+            ),
+        )
     }
 }

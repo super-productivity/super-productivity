@@ -661,9 +661,9 @@ export class FileBasedSyncAdapterService {
         );
       },
 
-      deleteAllData: async (): Promise<{ success: boolean }> => {
-        return this._deleteAllData(provider);
-      },
+      deleteAllData: () => this._deleteAllData(provider),
+
+      assertStorageAnswers: async () => provider.assertStorageAnswers?.(),
 
       // GHSA-9544-hjjr-fg8h: file-based encryption happens inside this adapter
       // (the key is never handed to the upload service via getEncryptKey), so

@@ -540,6 +540,9 @@ export const TaskSharedActions = createActionGroup({
       } satisfies PersistentActionMeta,
     }),
 
+    // Replay only, do not dispatch or remove: a drag in the Planner now writes
+    // moveTaskInTodayList, but stored op logs hold this op and released clients
+    // still send it.
     moveTaskInTodayTagList: (taskProps: { toTaskId: string; fromTaskId: string }) => ({
       ...taskProps,
       meta: {
@@ -621,6 +624,11 @@ export const TaskSharedActions = createActionGroup({
       autoPlanStartOfNextDayDiffMs?: number;
       /** Read from an imported title, not typed: issue sync doesn't push the dates. */
       isIndirectDateChange?: boolean;
+      /**
+       * Where a new task was added, so it gets the same position in the lists its
+       * title puts it into. Not set for a title edit.
+       */
+      isAddToBottom?: boolean;
     }) => ({
       ...props,
       meta: {

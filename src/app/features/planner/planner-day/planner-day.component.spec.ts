@@ -2,11 +2,26 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
+import { Action } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { PlannerDayComponent } from './planner-day.component';
-import { PlannerDay, ScheduleItem } from '../planner.model';
+import { OVERDUE_LIST_ID, PlannerDay, ScheduleItem } from '../planner.model';
 import { PlannerActions } from '../store/planner.actions';
+import {
+  plannerFeatureKey,
+  plannerInitialState,
+  plannerReducer,
+} from '../store/planner.reducer';
+import { selectPlannerState } from '../store/planner.selectors';
+import { TAG_FEATURE_NAME, tagReducer } from '../../tag/store/tag.reducer';
+import { TODAY_TAG } from '../../tag/tag.const';
+import { RootState } from '../../../root-store/root-state';
+import { plannerSharedMetaReducer } from '../../../root-store/meta/task-shared-meta-reducers/planner-shared.reducer';
+import {
+  createMockTask,
+  createStateWithExistingTasks,
+} from '../../../root-store/meta/task-shared-meta-reducers/test-utils';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { DateService } from '../../../core/date/date.service';
@@ -15,9 +30,8 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { CdkDragDrop, CdkDragStart, DragRef } from '@angular/cdk/drag-drop';
 import { of } from 'rxjs';
-import { TaskCopy, TaskWithSubTasks } from '../../tasks/task.model';
+import { Task, TaskCopy, TaskWithSubTasks } from '../../tasks/task.model';
 import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedule-external-drag.service';
-import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { TaskMultiDragService } from '../../tasks/task-multi-drag.service';
 import { PlannerGroupDropService } from '../planner-group-drop.service';
 
@@ -242,16 +256,14 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
     expect(externalDragService.isCancelNextDrop()).toBe(false);
   });
 
-  it('reorders within today when no external drop happened', () => {
+  it('changes nothing when the card is released where it was', () => {
     component.drop('TODO', [task], sameListDrop());
 
-    expect(store.dispatch).toHaveBeenCalledWith(
-      TaskSharedActions.moveTaskInTodayTagList({ toTaskId: 't1', fromTaskId: 't1' }),
-    );
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 
   it('leaves the card where it was when the system takes the touch over', () => {
-    const ev = { ...sameListDrop(), event: new Event('touchcancel') };
+    const ev = { ...sameListDrop(), currentIndex: 1, event: new Event('touchcancel') };
     component.drop('TODO', [task], ev as CdkDragDrop<string, string, TaskCopy>);
 
     expect(store.dispatch).not.toHaveBeenCalled();
@@ -342,6 +354,128 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
   });
 });
 
+describe('PlannerDayComponent place of a dropped card', () => {
+  const DAY = '2026-05-11';
+  const OTHER_DAY = '2026-05-12';
+  const cards = ['a', 'b', 'c'].map((id) => ({ id })) as TaskCopy[];
+  // The stored order also has tasks that don't show among the cards.
+  const storedIds = ['timed', 'a', 'hidden', 'b', 'c'];
+  const container = {
+    data: DAY,
+    element: { nativeElement: document.createElement('div') },
+  };
+  const reducer = plannerSharedMetaReducer(
+    (state: RootState, action: Action): RootState => ({
+      ...state,
+      [TAG_FEATURE_NAME]: tagReducer(state[TAG_FEATURE_NAME], action),
+      [plannerFeatureKey]: plannerReducer(state[plannerFeatureKey], action),
+    }),
+  );
+  let component: PlannerDayComponent;
+  let state: RootState;
+
+  const setup = (isToday: boolean): void => {
+    TestBed.configureTestingModule({
+      imports: [PlannerDayComponent],
+      providers: [
+        provideMockStore(),
+        { provide: TaskMultiDragService, useValue: createMultiDragStub() },
+        { provide: PlannerGroupDropService, useValue: createGroupDropStub() },
+        { provide: MatDialog, useValue: {} },
+        { provide: TaskService, useValue: {} },
+        {
+          provide: DateService,
+          useValue: { todayStr: () => (isToday ? DAY : '2026-05-10') },
+        },
+        { provide: LayoutService, useValue: { isXs: signal(false) } },
+        { provide: DateTimeFormatService, useValue: {} },
+      ],
+    });
+    TestBed.overrideComponent(PlannerDayComponent, { set: { template: '' } });
+    component = TestBed.createComponent(PlannerDayComponent).componentInstance;
+    component.day = {
+      dayDate: DAY,
+      isToday,
+      scheduledIItems: [],
+    } as unknown as PlannerDay;
+    const dispatch: jasmine.Spy = spyOn(TestBed.inject(MockStore), 'dispatch');
+    dispatch.and.callFake((action: Action) => {
+      state = reducer(state, action);
+    });
+  };
+
+  /** The day's cards after a drop at an index, from this list or from another one. */
+  const drop = (task: Task, currentIndex: number, prevDay?: string): string => {
+    const isToday = component.day.isToday;
+    state = createStateWithExistingTasks([], [], [], isToday ? storedIds : []);
+    state = {
+      ...state,
+      [plannerFeatureKey]: {
+        ...plannerInitialState,
+        days: isToday ? {} : { [DAY]: storedIds },
+      },
+    };
+    TestBed.inject(MockStore).setState(state);
+
+    component.drop('TODO', cards, {
+      container,
+      previousContainer: prevDay ? { data: prevDay } : container,
+      item: { data: task },
+      previousIndex: cards.findIndex(({ id }) => id === task.id),
+      currentIndex,
+    } as unknown as CdkDragDrop<string, string, TaskCopy>);
+
+    const ids = isToday
+      ? state[TAG_FEATURE_NAME].entities[TODAY_TAG.id]!.taskIds
+      : state[plannerFeatureKey].days[DAY];
+    return ids
+      .filter((id) => id === task.id || cards.some((card) => card.id === id))
+      .join(' ');
+  };
+
+  for (const isToday of [true, false]) {
+    describe(isToday ? 'today' : 'on another day', () => {
+      beforeEach(() => setup(isToday));
+
+      it('is where a card of the same list is released', () => {
+        for (const [from, to, expected] of [
+          [0, 1, 'b a c'],
+          [0, 2, 'b c a'],
+          [1, 2, 'a c b'],
+          [1, 0, 'b a c'],
+          [2, 0, 'c a b'],
+          [2, 1, 'a c b'],
+        ] as const) {
+          expect(drop(cards[from], to)).withContext(`${from} to ${to}`).toBe(expected);
+        }
+      });
+
+      const fromOtherLists: [string, Partial<Task>, string][] = [
+        ['a card of another day', { id: 'new' }, OTHER_DAY],
+        ['a card with a time of the same day', { id: 'timed', dueWithTime: 1 }, DAY],
+      ];
+      if (isToday) {
+        // The order can still have tasks of the day before.
+        fromOtherLists.push(['an overdue card', { id: 'timed' }, OVERDUE_LIST_ID]);
+      }
+      for (const [name, task, prevDay] of fromOtherLists) {
+        it(`is where ${name} is released`, () => {
+          for (const [index, expected] of [
+            `${task.id} a b c`,
+            `a ${task.id} b c`,
+            `a b ${task.id} c`,
+            `a b c ${task.id}`,
+          ].entries()) {
+            expect(drop(createMockTask(task), index, prevDay))
+              .withContext(`index ${index}`)
+              .toBe(expected);
+          }
+        });
+      }
+    });
+  }
+});
+
 describe('PlannerDayComponent drop of a task with a time', () => {
   const ADD_BTN_TOP = 200;
   const task = {
@@ -357,7 +491,9 @@ describe('PlannerDayComponent drop of a task with a time', () => {
     TestBed.configureTestingModule({
       imports: [PlannerDayComponent],
       providers: [
-        provideMockStore(),
+        provideMockStore({
+          selectors: [{ selector: selectPlannerState, value: plannerInitialState }],
+        }),
         { provide: TaskMultiDragService, useValue: createMultiDragStub() },
         { provide: PlannerGroupDropService, useValue: createGroupDropStub() },
         { provide: MatDialog, useValue: {} },
@@ -380,6 +516,8 @@ describe('PlannerDayComponent drop of a task with a time', () => {
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch');
   });
+
+  afterEach(() => store.resetSelectors());
 
   const dropAt = (y: number): void => {
     const nativeElement = document.createElement('div');
@@ -406,7 +544,6 @@ describe('PlannerDayComponent drop of a task with a time', () => {
         newDay: '2026-05-11',
         targetIndex: 0,
         today: '2026-05-10',
-        targetTaskId: undefined,
       }),
     );
   };

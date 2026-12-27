@@ -440,6 +440,34 @@ describe('Email Verification Page', () => {
     expect(response.body).toContain('Verification failed');
   });
 
+  it('should not leak internal error detail when the preview lookup throws', async () => {
+    vi.doMock('../src/auth', () => ({
+      getVerificationPreview: vi
+        .fn()
+        .mockRejectedValue(
+          new Error(
+            'PrismaClientValidationError: Invalid `prisma.user.findUnique()` host=internal-db.example',
+          ),
+        ),
+      verifyEmail: vi.fn(),
+    }));
+
+    const { pageRoutes } = await import('../src/pages');
+
+    app = Fastify();
+    await app.register(pageRoutes, { prefix: '/' });
+    await app.ready();
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/verify-email?token=sometoken',
+    });
+
+    expect(response.statusCode).toBe(400);
+    // Nothing of the thrown error, and no claim that the link itself is bad.
+    expect(response.body).toBe('Verification failed. Please try again.');
+  });
+
   it('should return 400 when token is missing', async () => {
     const { pageRoutes } = await import('../src/pages');
 

@@ -2,13 +2,10 @@
 # Pre-Electron argv wrapper for Super Productivity on Linux.
 #
 # Forces --ozone-platform=x11 when launched inside *our* Snap sandbox on a
-# Wayland session. This is load-bearing: the programmatic
-# app.commandLine.appendSwitch('ozone-platform','x11') in electron/start-app.ts
-# is not enough in practice — field reports on issue #7270 show Chromium's
-# Ozone init dlopens libEGL/libgbm on the core22 Mesa path before
-# appendSwitch is honored, which segfaults under host-vs-snap Mesa ABI
-# drift. Putting the flag into argv before Electron's argv parser runs
-# bypasses that.
+# Wayland session, where Chromium's EGL/GBM init fails under host-vs-snap Mesa
+# ABI drift. Only argv works: Electron picks the platform before the app's code
+# runs. A switch appended there only reaches the child processes, and the window
+# never appears (#7270).
 #
 # Same mechanism used by Signal Desktop and Mattermost Desktop snaps
 # (snapcrafters/signal-desktop, snapcrafters/mattermost-desktop).

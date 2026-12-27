@@ -127,7 +127,7 @@ describe('DialogEnterEncryptionPasswordComponent', () => {
 
       expect(mockEncryptionPasswordChangeService.changePassword).toHaveBeenCalledWith(
         'password123',
-        { allowUnsyncedOps: true },
+        { allowUnsyncedOps: true, skipSync: true },
       );
       expect(mockDialogRef.close).toHaveBeenCalledWith({ forceOverwrite: true });
       expect(component.isLoading()).toBe(false);

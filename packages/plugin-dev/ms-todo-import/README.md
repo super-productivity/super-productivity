@@ -9,9 +9,14 @@ live Microsoft To Do integration.
 - The user signs in with Microsoft (OAuth 2.0 authorization code + PKCE via
   `PluginAPI.startOAuthFlow`, public client, no secret) and grants only the
   delegated `Tasks.Read` scope. No `offline_access`: there is no refresh token.
-- The plugin reads `https://graph.microsoft.com/v1.0/me/todo/lists` and each
-  list's open tasks with `$expand=checklistItems`, following `@odata.nextLink`
-  only while it stays on `graph.microsoft.com`.
+- The plugin reads `https://graph.microsoft.com/v1.0/me/todo/lists/delta`
+  (or `/me/todo/lists` if delta is refused with 403: Microsoft documents delta
+  with `Tasks.ReadWrite`; that endpoint can stop early, so the preview then
+  says lists may be missing), each list's open tasks (all tasks, when the user
+  opts in to completed ones) with `$expand=checklistItems`, and the attachment
+  list (names, not contents) of tasks that have any, until one such listing
+  runs out of retries, following `@odata.nextLink` only while it stays on
+  `graph.microsoft.com`.
 - The token is cleared right after loading. The manifest therefore declares
   `http` and exactly `allowedHosts: ["graph.microsoft.com"]`; the token
   exchange with `login.microsoftonline.com` is done by the host.
@@ -63,9 +68,19 @@ The day match uses calendar days, not the app's start-of-next-day offset, so
 with a late day start a reminder just after midnight can land on the evening
 before.
 
-File attachments, completed tasks, My Day and linked emails/files are not
-imported; the preview lists the counts. Collision detection sees
-active projects only, so an archived prior import may not be recognized.
+File attachments, completed tasks, My Day, linked emails/files and list groups
+(Graph has no group or order field on lists) are not imported; the preview
+lists the counts and names the affected lists, tasks and files. Completed
+tasks are imported on opt-in (sign-in step): created done, then dated with
+`doneOn` from `completedDateTime` (UTC only; a midnight value is that local
+day, as with due days), without reminders or repeats. Dating costs one
+`updateTask` per completed task; with "Skip their completion dates" they stay
+undated until archiving stamps them with that day. Two more opt-ins set
+checked steps' `doneOn` (`checkedDateTime`) and every task's and step's
+`created` (`createdDateTime`). Everything a task needs after the batch create
+goes into its single `updateTask` follow-up; only a repeat needs a separate
+`addTaskRepeatCfg` call. Collision detection sees active projects only, so an
+archived prior import may not be recognized.
 
 ## Batch invariants
 

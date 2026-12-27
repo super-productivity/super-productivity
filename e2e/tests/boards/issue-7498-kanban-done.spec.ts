@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { createMissingTags } from '../../utils/view-helpers';
 
 /**
  * Regression for #7498 (Kanban path): the default Kanban DONE column used to
@@ -22,9 +23,7 @@ test.describe('Boards #7498 — Kanban', () => {
     // On a fresh profile the Kanban panels reference KANBAN_IN_PROGRESS which
     // doesn't exist yet — the board shows a "Create Tag" prompt above the
     // columns, and the In Progress column takes no new tasks until it exists.
-    const createTagBtn = page.getByRole('button', { name: 'Create Tag', exact: true });
-    await createTagBtn.waitFor({ state: 'visible', timeout: 10000 });
-    await createTagBtn.click();
+    await createMissingTags(page);
 
     const inProgressPanel = page
       .locator('board-panel')

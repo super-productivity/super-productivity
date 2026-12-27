@@ -23,6 +23,9 @@ for (const field of ['spent', 'estimate']) {
     await page.locator('task').focus();
     await page.keyboard.press('t');
     const dialog = page.locator('dialog-time-estimate');
+    // The fields exist a moment before Angular first draws them, and drawing them
+    // drops what was typed until then. The dialog takes the focus right after it.
+    await expect(dialog.getByRole('textbox', { name: 'Estimate' })).toBeFocused();
     const slider = dialog.locator('input-duration-slider').nth(field === 'spent' ? 0 : 1);
     const input = slider.locator('input');
     await input.fill('1h');
@@ -54,15 +57,27 @@ for (const view of ['task list', 'Planner']) {
     workViewPage,
     plannerPage,
   }) => {
+    // Install before the app bootstraps so its timers use the fake clock;
+    // the fixture already loaded the app, so leave it first.
+    await page.goto('about:blank');
+    await page.clock.install();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Estimate by keyboard');
     if (view === 'Planner') await plannerPage.navigateToPlanner();
     await page.locator(view === 'Planner' ? 'planner-task' : 'task').focus();
+
+    // Stop the clock before the opening animation (150ms) can end: what is typed
+    // right after T must not get lost.
+    const pageNow = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(pageNow + 1000);
     await page.keyboard.press('t');
+    await page.clock.runFor(50);
     const dialog = page.locator('dialog-time-estimate');
     await expect(dialog.getByRole('textbox', { name: 'Estimate' })).toBeFocused();
-
     await page.keyboard.type('30m');
+    await page.clock.resume();
+
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
     await expect.poll(() => readTaskTime(page, 'timeEstimate')).toBe(1800000);

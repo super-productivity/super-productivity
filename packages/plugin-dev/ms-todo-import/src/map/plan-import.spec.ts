@@ -178,6 +178,77 @@ describe('planImport', () => {
     });
   });
 
+  it('creates completed tasks as done and dates them in a follow-up', () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const plan = planImport(
+      model({ tasks: [task({ extId: 'a', isDone: true, doneOn: DONE_ON })] }),
+      NO_TAG,
+    );
+    const [op] = plan.projects[0].batchChunks[0] as BatchTaskCreate[];
+    expect(op.data.isDone).toBe(true);
+    expect(plan.projects[0].followUps).toEqual([{ tempId: 'temp-a', doneOn: DONE_ON }]);
+  });
+
+  it('leaves completed tasks undated, without a follow-up, when dates are skipped', () => {
+    const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
+    const plan = planImport(
+      model({
+        tasks: [
+          task({ extId: 'a', isDone: true, doneOn: DONE_ON }),
+          task({ extId: 'b', isDone: true, doneOn: DONE_ON, dueDay: '2025-03-04' }),
+        ],
+      }),
+      { ...NO_TAG, isSkipDoneOn: true },
+    );
+    const ops = plan.projects[0].batchChunks[0] as BatchTaskCreate[];
+    expect(ops.map((o) => o.data.isDone)).toEqual([true, true]);
+    expect(plan.projects[0].followUps).toEqual([
+      { tempId: 'temp-b', dueDay: '2025-03-04' },
+    ]);
+  });
+
+  describe('optional dates', () => {
+    const CREATED = Date.UTC(2021, 4, 6);
+    const DONE_ON = Date.UTC(2025, 2, 4);
+    const dated = model({
+      tasks: [
+        task({ extId: 'a', isDone: true, doneOn: DONE_ON, createdOn: CREATED }),
+        task({
+          extId: 's',
+          parentExtId: 'a',
+          isDone: true,
+          doneOn: DONE_ON,
+          createdOn: CREATED,
+        }),
+        task({ extId: 'o', parentExtId: 'a', createdOn: CREATED }),
+      ],
+    });
+
+    it('dates checked steps and keeps creation dates only when asked', () => {
+      expect(planImport(dated, NO_TAG).projects[0].followUps).toEqual([
+        { tempId: 'temp-a', doneOn: DONE_ON },
+      ]);
+      expect(
+        planImport(dated, {
+          ...NO_TAG,
+          isIncludeStepDoneOn: true,
+          isIncludeCreated: true,
+        }).projects[0].followUps,
+      ).toEqual([
+        { tempId: 'temp-a', doneOn: DONE_ON, created: CREATED },
+        { tempId: 'temp-s', doneOn: DONE_ON, created: CREATED },
+        { tempId: 'temp-o', created: CREATED },
+      ]);
+    });
+
+    it('keeps step dates apart from skipping completed-task dates', () => {
+      expect(
+        planImport(dated, { ...NO_TAG, isSkipDoneOn: true, isIncludeStepDoneOn: true })
+          .projects[0].followUps,
+      ).toEqual([{ tempId: 'temp-s', doneOn: DONE_ON }]);
+    });
+  });
+
   it('reports task and sub-task counts per project', () => {
     const plan = planImport(
       model({

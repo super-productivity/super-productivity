@@ -215,6 +215,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     doneSound: 'ding-small-bell.mp3',
     breakReminderSound: null,
     trackTimeSound: null,
+    habitGoalSound: null,
   },
   timeTracking: {
     defaultEstimate: 0,

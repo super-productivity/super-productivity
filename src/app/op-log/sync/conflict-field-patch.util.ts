@@ -37,6 +37,7 @@ import {
   promotionWrites,
   shortSyntaxWrites,
   isOpaqueChangeOp,
+  isScheduleForTimeOp,
   isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
   NOISE_FIELDS,
@@ -193,6 +194,14 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
   if (
     isPromotionBesideTagWrite(localOps, remoteOps, sides) ||
     isPromotionBesideTagWrite(remoteOps, localOps, sides)
+  ) {
+    return false;
+  }
+  // Scheduling reads as the task from before it: beside a time write, the merge
+  // would send the old appointment again.
+  if (
+    localOps.some(isScheduleForTimeOp) &&
+    SYNC_TIME_SPENT_FIELDS.some((field) => remote.absolute.has(field))
   ) {
     return false;
   }

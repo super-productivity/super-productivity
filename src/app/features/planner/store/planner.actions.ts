@@ -20,10 +20,7 @@ export const PlannerActions = createActionGroup({
     }),
 
     // Internal cleanup action - no persistence
-    'Cleanup Old And Undefined Planner Tasks': (plannerProps: {
-      today: string;
-      allTaskIds: string[];
-    }) => ({
+    'Cleanup Old Planner Days': (plannerProps: { today: string }) => ({
       ...plannerProps,
     }),
 
@@ -32,6 +29,7 @@ export const PlannerActions = createActionGroup({
       prevDay: string | typeof ADD_TASK_PANEL_ID;
       newDay: string | typeof ADD_TASK_PANEL_ID;
       targetIndex: number;
+      /** Only in stored ops and those of released clients, for a place in today's order. */
       targetTaskId?: string;
       today: string;
     }) => ({

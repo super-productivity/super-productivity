@@ -237,9 +237,20 @@
   }
   <mat-divider class="quick-divider"></mat-divider>
 
-  @if (!isTouchActive() && !isAdvancedControls()) {
+  <!-- On touch the done box of the task being tracked pauses it instead
+  (task.component isTouchPauseToggle), so its menu offers completing it. -->
+  @if (
+    (!isTouchActive() && !isAdvancedControls()) ||
+    (isAdvancedControls() &&
+      isTouchActive() &&
+      isTimeTrackingEnabled() &&
+      isCurrent &&
+      !task.isDone &&
+      !task.subTaskIds.length)
+  ) {
     <button
       (click)="toggleTaskDone()"
+      class="e2e-toggle-done-btn"
       mat-menu-item
     >
       <span class="menuItemLeft">

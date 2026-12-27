@@ -89,7 +89,7 @@
     "name": "shortSyntaxDayOnly",
     "expectSchedule": [],
     "expectCancel": [],
-    "expectCancelReminders": [],
+    "expectCancelReminders": ["task-ss-day"],
     "op": {
       "actionType": "[Task Shared] applyShortSyntax",
       "opType": "UPD",

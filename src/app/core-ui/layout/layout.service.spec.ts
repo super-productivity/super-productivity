@@ -500,19 +500,69 @@ describe('LayoutService', () => {
       }, 400);
     });
 
-    it('should invoke onFailure (and not onSuccess) once the retries are exhausted', fakeAsync(() => {
+    it('should drop an older pending reveal when another task is focused directly', fakeAsync(() => {
       const onSuccess = jasmine.createSpy('onSuccess');
-      const onFailure = jasmine.createSpy('onFailure');
+      service.focusTaskInViewWhenReady('late', onSuccess);
+
+      service.focusTaskInViewIfPossible('other');
+      const lateRow = document.createElement('div');
+      lateRow.id = 't-late';
+      lateRow.style.height = '20px';
+      document.body.appendChild(lateRow);
+      tick(5000);
+      lateRow.remove();
+
+      expect(onSuccess).not.toHaveBeenCalled();
+    }));
+
+    describe('with a text field focused when the row appears', () => {
+      let input: HTMLInputElement;
+      let lateRow: HTMLElement;
+
+      beforeEach(() => {
+        input = document.createElement('input');
+        lateRow = document.createElement('div');
+        lateRow.id = 't-late';
+        lateRow.tabIndex = 0;
+        lateRow.style.height = '20px';
+        document.body.appendChild(input);
+      });
+
+      afterEach(() => {
+        input.remove();
+        lateRow.remove();
+      });
+
+      it('should leave the focus in a field opened since the jump', fakeAsync(() => {
+        service.focusTaskInViewWhenReady('late');
+        input.focus();
+        document.body.appendChild(lateRow);
+        tick(5000);
+
+        expect(document.activeElement).toBe(input);
+      }));
+
+      it('should take the focus from the field the jump started in', fakeAsync(() => {
+        input.focus();
+        service.focusTaskInViewWhenReady('late');
+        document.body.appendChild(lateRow);
+        tick(5000);
+
+        expect(document.activeElement).toBe(lateRow);
+      }));
+    });
+
+    it('should stop without calling onSuccess once the retries are exhausted', fakeAsync(() => {
+      const onSuccess = jasmine.createSpy('onSuccess');
 
       // No element with id `t-never-rendered` exists, so the task never becomes
       // focusable. Use a small retry budget so the loop exhausts quickly.
-      service.focusTaskInViewWhenReady('never-rendered', onSuccess, onFailure, 2);
+      service.focusTaskInViewWhenReady('never-rendered', onSuccess, 2);
 
-      // 2 retries * 250ms delay; tick generously to drain every scheduled retry.
-      tick(1000);
+      // 2 retries * 250ms delay; fakeAsync fails the spec if a timer is left over.
+      tick(500);
 
       expect(onSuccess).not.toHaveBeenCalled();
-      expect(onFailure).toHaveBeenCalledTimes(1);
     }));
   });
 

@@ -1,6 +1,6 @@
 # Multi-select & bulk actions for tasks — concept
 
-**Status:** Revision 2 after an adversarial and a normal review (2026-09-04). Phase 1 shipped in #9929; deviations from the plan are listed at the end of §9.
+**Status:** Revision 2 after an adversarial and a normal review (2026-09-04). Phase 1 shipped in #9929; deviations from the plan are listed at the end of §9. Follow-up phases also merged on `master` (checked 2026-12-15, `63f778da81`): Planner keyboard navigation & multiselect (#10086), Boards keyboard navigation & multiselect (`dade017361`), multi-select drag between sections and projects (#10505), `X` / `Cmd+A` shortcuts, and context-menu/touch fixes (#11870, #11957). Schedule week-grid multi-select and plugin API exposure remain out of scope / unbuilt.
 
 **Closes / consolidates:** #4645 (27 👍, "Select and change multiple tasks"), #7058 (19 👍, "multi-select / batch operations + recurring tasks"), #6352 ("Deleting multiple tasks at once"). Duplicates already closed in favour of #4645: #5685 (11 👍), #9022. Related: #6486 (delete all instances of a recurring task), #8273 (move tasks to backlog from tag view), #6551 (focused vs. selected task, plugin API). Existing attempt: PR #7146 (far behind master, see §10).
 
