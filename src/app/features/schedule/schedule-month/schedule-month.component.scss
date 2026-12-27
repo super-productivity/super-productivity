@@ -120,6 +120,54 @@
     padding: var(--s-half);
   }
 
+  // Covers the header beside the deadline badge, padding included: the number
+  // alone is too small to tap.
+  .month-day-open {
+    appearance: none;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin: calc(-1 * var(--s));
+    padding: var(--s);
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    line-height: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    // The cell clips what sticks out of it.
+    &:focus-visible {
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+
+    &:not(:disabled) {
+      @include interactiveHighlight {
+        background: var(--state-hover);
+      }
+    }
+
+    @include mq(xs, max) {
+      margin: calc(-1 * var(--s-half));
+      padding: var(--s-half);
+    }
+  }
+
+  // Keeps the button's outer margin off the badge.
+  .month-day-open + .deadline-badge {
+    margin-inline-start: var(--s);
+
+    @include mq(xs, max) {
+      margin-inline-start: var(--s-half);
+    }
+  }
+
   .month-day-number {
     font-weight: 600;
     font-size: 14px;
@@ -224,11 +272,28 @@
 
   .month-more-events {
     display: block;
-    padding: 0 var(--s-quarter);
+    appearance: none;
+    width: 100%;
+    // The space below only makes it easier to tap.
+    padding: 0 var(--s-quarter) var(--s);
+    border: 0;
+    background: none;
+    font-family: inherit;
+    line-height: inherit;
+    text-align: start;
     color: var(--text-color-muted);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
     white-space: nowrap;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    &:disabled {
+      cursor: default;
+    }
   }
 
   // A phone column is ~50px wide: the title gets all of it.

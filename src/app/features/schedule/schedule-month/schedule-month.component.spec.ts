@@ -34,6 +34,7 @@ describe('ScheduleMonthComponent', () => {
     mockDateTimeFormatService = jasmine.createSpyObj('DateTimeFormatService', ['-'], {
       currentLocale: () => 'sv',
       isoTextLocale: () => 'de',
+      textLocale: () => 'de',
     });
 
     registerLocaleData(localeSv, 'sv');
@@ -306,6 +307,82 @@ describe('ScheduleMonthComponent', () => {
       fixture.detectChanges();
 
       expect(fixture.nativeElement.querySelector('.month-more-events')).toBeNull();
+    });
+  });
+
+  describe('opening a day', () => {
+    const TODAY = '2026-01-15';
+    let openedDays: string[];
+
+    beforeEach(() => {
+      openedDays = [];
+      component.openDay.subscribe((day) => openedDays.push(day));
+      fixture.componentRef.setInput('daysToShow', [
+        '2026-01-14',
+        '2026-01-15',
+        '2026-01-16',
+      ]);
+      fixture.componentRef.setInput('todayDateStr', TODAY);
+    });
+
+    const getInDay = (day: string, selector: string): HTMLElement | null =>
+      fixture.nativeElement.querySelector(`[data-day="${day}"] ${selector}`);
+
+    const setTwoEventsPerDay = (): void => {
+      mockScheduleService.getEventsForDay.and.callFake((day) => [
+        createTaskScheduleEvent(`${day}-1`, day),
+        createTaskScheduleEvent(`${day}-2`, day),
+      ]);
+    };
+
+    it('should open today and later days from the day number', () => {
+      fixture.detectChanges();
+
+      getInDay('2026-01-15', 'button.month-day-open')!.click();
+      getInDay('2026-01-16', 'button.month-day-open')!.click();
+
+      expect(openedDays).toEqual(['2026-01-15', '2026-01-16']);
+    });
+
+    it('should name the day button with its full date in the text locale', () => {
+      registerLocaleData(localeDe, 'de');
+      fixture.detectChanges();
+
+      const label = getInDay('2026-01-16', 'button.month-day-open')!.getAttribute(
+        'aria-label',
+      );
+
+      expect(label).toBe('Freitag, 16. Januar 2026');
+    });
+
+    it('should open the day from the hidden-event count', () => {
+      setTwoEventsPerDay();
+      fixture.detectChanges();
+
+      getInDay('2026-01-16', 'button.month-more-events')!.click();
+
+      expect(openedDays).toEqual(['2026-01-16']);
+    });
+
+    it('should not open past days, which the day view cannot show', () => {
+      setTwoEventsPerDay();
+      fixture.detectChanges();
+
+      const isDisabled = (day: string, selector: string): boolean =>
+        (getInDay(day, selector) as HTMLButtonElement).disabled;
+      expect(isDisabled('2026-01-14', '.month-day-open')).toBe(true);
+      expect(isDisabled('2026-01-14', '.month-more-events')).toBe(true);
+      expect(isDisabled('2026-01-15', '.month-day-open')).toBe(false);
+      expect(isDisabled('2026-01-15', '.month-more-events')).toBe(false);
+    });
+
+    it('should not open the day when an event is clicked', () => {
+      setTwoEventsPerDay();
+      fixture.detectChanges();
+
+      getInDay('2026-01-16', 'schedule-event')!.click();
+
+      expect(openedDays).toEqual([]);
     });
   });
 
@@ -625,7 +702,11 @@ describe('ScheduleMonthComponent dayNumberByDay (SPAP-26)', () => {
         { provide: ScheduleService, useValue: scheduleServiceStub },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: localeSig, isoTextLocale: () => null },
+          useValue: {
+            currentLocale: localeSig,
+            isoTextLocale: () => null,
+            textLocale: localeSig,
+          },
         },
       ],
     })
@@ -733,6 +814,7 @@ describe('ScheduleMonthComponent deadline badges', () => {
     mockDateTimeFormatService = jasmine.createSpyObj('DateTimeFormatService', ['-'], {
       currentLocale: () => 'sv',
       isoTextLocale: () => 'de',
+      textLocale: () => 'de',
     });
 
     await TestBed.configureTestingModule({

@@ -163,6 +163,8 @@
       [weeksToShow]="weeksToShow()"
       [firstDayOfWeek]="firstDayOfWeek()"
       [deadlineTasksByDay]="deadlineTasksByDay()"
+      [todayDateStr]="_todayDateStr()"
+      (openDay)="openDayView($event)"
     ></schedule-month>
   } @else if (isDayView()) {
     @if (currentDayPage(); as current) {
