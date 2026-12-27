@@ -100,6 +100,49 @@ class World {
       );
     });
   }
+  /** Is what is gone still in a copy that the app kept, and does the app say so? */
+  async copies(list, names) {
+    for (const d of list) {
+      const found = await d.page.evaluate(async (wanted) => {
+        const rows = [];
+        for (const { name } of await indexedDB.databases()) {
+          const db = await new Promise((yes, no) => {
+            const r = indexedDB.open(name);
+            r.onsuccess = () => yes(r.result);
+            r.onerror = () => no(r.error);
+          });
+          if (db.objectStoreNames.contains('import_backup'))
+            rows.push(
+              ...(await new Promise((yes) => {
+                const r = db
+                  .transaction('import_backup')
+                  .objectStore('import_backup')
+                  .getAll();
+                r.onsuccess = () => yes(r.result);
+              })),
+            );
+          db.close();
+        }
+        const said = [
+          ...document.querySelectorAll(
+            'banner, snack-custom, .mat-mdc-snack-bar-container',
+          ),
+        ]
+          .map((x) => x.innerText.replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
+        return {
+          copies: rows.filter((r) => r.state ?? r.data).length,
+          has: wanted.filter((n) =>
+            rows.some((r) => JSON.stringify(r).includes(`"${n}"`)),
+          ),
+          said: [...new Set(said)],
+        };
+      }, names);
+      this.notes.push(
+        `${d.name} keeps ${found.copies} copies, with [${found.has}], and shows "${found.said.join(' / ')}"`,
+      );
+    }
+  }
   async two() {
     const account = await createAccount(
       `acc-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
@@ -149,6 +192,7 @@ const SCENES = {
     await a.firstSync();
     await w.sync(a);
     await w.sync(b);
+    await w.copies([a, b], ['Tuesday 1', 'Tuesday 2']);
     await w.tryBoth([a, b], ['Old', 'Tuesday 1', 'Tuesday 2']);
     return all(w, [a, b], ['Old', 'Tuesday 1', 'Tuesday 2']);
   },
@@ -169,6 +213,7 @@ const SCENES = {
     await w.sync(a);
     await w.run(b, 'add', 'Phone', 'Work');
     await w.tryBoth([a, b], ['Old', 'After', 'Phone']);
+    await w.copies([a, b], ['After', 'Phone']);
     return all(w, [a, b], ['Old', 'After', 'Phone']);
   },
   async p3(w) {
@@ -184,6 +229,7 @@ const SCENES = {
     await w.enter(b, 'second-password');
     await w.sync(b);
     await w.sync(a);
+    await w.copies([a, b], ['Unsent']);
     const seen = await all(w, [a, b], ['Old', 'After', 'Unsent']);
     for (const [i, d] of [a, b].entries())
       if ((await w.tasks(d)).Old !== 30)
@@ -226,6 +272,7 @@ const SCENES = {
     await w.run(b, 'add', 'Later', 'Work');
     await w.sync(b);
     await w.sync(a);
+    await w.copies([a, b], ['Unsent']);
     const [x, y] = [await w.tasks(a), await w.tasks(b)];
     const seen = await all(w, [a, b], ['Old', 'Later']);
     if (JSON.stringify(Object.keys(x).sort()) !== JSON.stringify(Object.keys(y).sort()))
@@ -285,6 +332,7 @@ const SCENES = {
     await w.sync(b);
     await w.sync(a);
     await w.sync(b);
+    await w.copies([a, b], ['Meanwhile']);
     return all(w, [a, b], ['Old', 'Meanwhile']);
   },
   async p8(w) {
