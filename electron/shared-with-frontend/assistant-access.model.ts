@@ -72,6 +72,6 @@ export type AssistantChangeRefusal =
   | 'IS_REPEATING';
 
 export type AssistantChangeResult =
-  // Without `changed` entries, everything was already as asked.
-  | { status: 'ok'; changed: string[] }
+  // `notChanged`: the app kept these. What is in neither list was already as asked.
+  | { status: 'ok'; changed: string[]; notChanged?: string[] }
   | { status: AssistantChangeRefusal | 'OUTCOME_UNKNOWN' };

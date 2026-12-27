@@ -92,7 +92,11 @@ const sendChange = async (
       ? (reply.body.data as unknown as AssistantChangeResult)
       : undefined;
   if (result?.status === 'ok' && Array.isArray(result.changed)) {
-    return ok({ id: change.id, changed: result.changed });
+    return ok({
+      id: change.id,
+      changed: result.changed,
+      ...(result.notChanged?.length ? { notChanged: result.notChanged } : {}),
+    });
   }
   const code =
     result && Object.prototype.hasOwnProperty.call(CHANGE_MESSAGES, result.status)
@@ -102,7 +106,9 @@ const sendChange = async (
 };
 
 const REFUSED_NOTE =
-  'Tasks linked to an issue tracker or shown in a calendar are refused.';
+  'Tasks linked to an issue tracker or shown in a calendar are refused, and so are ' +
+  'most changes of a subtask whose parent is linked. Changing a subtask of a repeating task ' +
+  'can also change its later repetitions.';
 
 export const updateTask: ToolSpec = {
   scope: 'tasks:change',
@@ -120,7 +126,8 @@ export const updateTask: ToolSpec = {
       'project. To finish a task use set_task_done. Notes and deadlines cannot be ' +
       'changed, and tasks cannot be deleted. ' +
       'Call it once per task. Returns the fields that changed; one that is missing there ' +
-      `was already as asked. There is no undo. ${REFUSED_NOTE}`,
+      `was already as asked, unless notChanged lists it: the app kept that, for example the ` +
+      `day of a subtask whose parent is planned for today. There is no undo. ${REFUSED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -144,7 +151,8 @@ export const updateTask: ToolSpec = {
           pattern: DUE_TIME_PATTERN,
           description:
             "Start time on dueDate, as 24-hour HH:MM in the user's local time zone. " +
-            'Requires dueDate.',
+            'Requires dueDate. If the day in the app starts later than midnight, a time ' +
+            'before that start falls in the night after dueDate.',
         },
         estimateMinutes: {
           type: 'integer',
@@ -260,6 +268,7 @@ export const setTaskDone: ToolSpec = {
       'Marks one task as done, or opens it again with done: false. Works like the checkbox in ' +
       'the app: finishing the task being tracked stops tracking or starts the next task, and ' +
       'finishing the last open subtask can finish its parent, depending on the settings. ' +
+      'Finishing a repeating task can bring up its next repetition. ' +
       `Finishing a task does not finish its subtasks. ${REFUSED_NOTE}`,
     inputSchema: {
       type: 'object',

@@ -93,24 +93,26 @@ export class AssistantChangeService {
       id: task.id,
       fields: steps.flatMap((s) => s.fields),
     });
-    let changed: string[];
+    const fields = steps.flatMap((step) => step.fields);
+    let notChanged: string[];
     try {
       // Read anew for each step: actions carry the task as it is at that moment.
       const getCurrent = (): Task => this._tasks()[task.id] as Task;
       steps.forEach(({ run }) => run(getCurrent()));
       // The app can have a reason to change nothing: a subtask is not planned for
       // today on its own while its parent is.
-      const open = this._getSteps(getCurrent(), change).flatMap(({ fields }) => fields);
-      changed = steps
-        .flatMap(({ fields }) => fields)
-        .filter((field) => !open.includes(field));
+      notChanged = this._getSteps(getCurrent(), change).flatMap((step) => step.fields);
       await this._writeFlush.flushPendingWrites();
     } catch {
       return { status: 'OUTCOME_UNKNOWN' };
     }
     return this._operationCapture.hasUnrecoveredPersistFailure()
       ? { status: 'OUTCOME_UNKNOWN' }
-      : { status: 'ok', changed };
+      : {
+          status: 'ok',
+          changed: fields.filter((field) => !notChanged.includes(field)),
+          ...(notChanged.length ? { notChanged } : {}),
+        };
   }
 
   /** The id check rejects prototype names such as 'constructor'. */
@@ -232,8 +234,20 @@ export class AssistantChangeService {
     const has = (field: string): boolean =>
       steps.some(({ fields }) => fields.includes(field));
 
-    const affected = this._getAffectedTasks(task, change, has('projectId'));
-    if (affected.some(({ issueId }) => !!issueId)) {
+    const parent = task.parentId ? this._tasks()[task.parentId] : undefined;
+    // They change with it: moved along, or finished with their last subtask.
+    const affected = [
+      task,
+      ...(has('projectId') ? this._getSubTasks(task) : []),
+      ...(parent && this._isFinishedWith(parent, task, change) ? [parent] : []),
+    ];
+    // The worklog of an issue can take over a finished subtask's title as its comment,
+    // and the estimate of a parent is the sum of its subtasks.
+    const isParentConcerned = has('title') || has('estimateMinutes') || has('isDone');
+    if (
+      affected.some(({ issueId }) => !!issueId) ||
+      (isParentConcerned && !!parent?.issueId)
+    ) {
       return 'TASK_LINKED';
     }
     if (
@@ -294,23 +308,16 @@ export class AssistantChangeService {
       : undefined;
   }
 
-  /** The task and those that change along with it. */
-  private _getAffectedTasks(
+  private _isFinishedWith(
+    parent: Task,
     task: Task,
     { isDone }: AssistantChange,
-    isMove: boolean,
-  ): Task[] {
-    const parent = task.parentId ? this._tasks()[task.parentId] : undefined;
-    const isParentFinishedToo =
+  ): boolean {
+    return (
       !!isDone &&
-      !!parent &&
       !!this._tasksConfig()?.isAutoMarkParentAsDone &&
-      this._getSubTasks(parent).every((t) => t.isDone || t.id === task.id);
-    return [
-      task,
-      ...(isParentFinishedToo && parent ? [parent] : []),
-      ...(isMove ? this._getSubTasks(task) : []),
-    ];
+      this._getSubTasks(parent).every((t) => t.isDone || t.id === task.id)
+    );
   }
 
   private _getSubTasks(task: Task): Task[] {

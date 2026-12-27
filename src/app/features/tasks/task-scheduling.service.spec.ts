@@ -6,6 +6,7 @@ import { TaskService } from './task.service';
 import { DEFAULT_TASK, Task, TaskReminderOptionId } from './task.model';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../planner/store/planner.actions';
+import { DateService } from '../../core/date/date.service';
 import { GlobalConfigService } from '../config/global-config.service';
 
 describe('TaskSchedulingService', () => {
@@ -114,6 +115,14 @@ describe('TaskSchedulingService', () => {
         DUE - M15_MS,
       );
       expect(remindAtFor({ dueWithTime: old })).toBeUndefined();
+    });
+
+    it('puts a time before the day start in the night after the day', () => {
+      const diff = 4 * 60 * 60 * 1000;
+      spyOn(TestBed.inject(DateService), 'getStartOfNextDayDiffMs').and.returnValue(diff);
+      expect(service.getDueForDayAndTime(new Date(2026, 10, 25), '01:30')).toBe(
+        new Date(2026, 10, 26, 1, 30).getTime(),
+      );
     });
 
     it('uses the default reminder for a task that had no time', () => {

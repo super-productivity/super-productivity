@@ -293,9 +293,10 @@ describe('AssistantChangeService', () => {
     it('does not report a subtask as planned that shows in Today with its parent', async () => {
       setup([
         { id: 'a', subTaskIds: ['s'], dueDay: TODAY },
-        { id: 's', parentId: 'a' },
+        { id: 's', parentId: 'a', dueDay: '2026-12-26' },
       ]);
-      expect(await change({ id: 's', dueDate: TODAY })).toEqual([]);
+      const result = { status: 'ok' as const, changed: [], notChanged: ['dueDate'] };
+      expect(await service.change({ id: 's', dueDate: TODAY })).toEqual(result);
     });
   });
 
@@ -353,17 +354,31 @@ describe('AssistantChangeService', () => {
       expect(await change({ id: 'b', title: 'x' })).toEqual(['title']);
     });
 
-    it('finishing the subtask that finishes a linked parent', async () => {
-      const tasks = [
+    // Its title could end up as the prefilled comment of the issue's worklog.
+    it('a new title, estimate or done state for a subtask of a linked task', async () => {
+      setup([
         { id: 'a', issueId: '1', subTaskIds: ['s1', 's2'] },
         { id: 's1', parentId: 'a' },
         { id: 's2', parentId: 'a' },
+      ]);
+      await expectRefused({ id: 's1', title: 'x' }, 'TASK_LINKED');
+      await expectRefused({ id: 's1', estimateMinutes: 5 }, 'TASK_LINKED');
+      await expectRefused({ id: 's1', isDone: true }, 'TASK_LINKED');
+      const harmless = { id: 's1', dueDate: TOMORROW, addTagIds: ['tag1'] };
+      expect(await change(harmless)).toEqual(['tags', 'dueDate']);
+    });
+
+    it('finishing the subtask that finishes a parent with a calendar event', async () => {
+      const tasks = [
+        { id: 'a', dueWithTime: at(27, 12), subTaskIds: ['s1', 's2'] },
+        { id: 's1', parentId: 'a' },
+        { id: 's2', parentId: 'a' },
       ];
-      setup(tasks, { isAutoMarkParentAsDone: true });
+      const providers = calendar({ isAutoTimeBlock: true });
+      setup(tasks, { isAutoMarkParentAsDone: true, providers });
       expect(await change({ id: 's1', isDone: true })).toEqual(['isDone']);
       dispatched = [];
-      await expectRefused({ id: 's2', isDone: true }, 'TASK_LINKED');
-      expect(await change({ id: 's2', title: 'x' })).toEqual(['title']);
+      await expectRefused({ id: 's2', isDone: true }, 'TASK_IN_CALENDAR');
     });
 
     it('moving a linked subtask along with its parent', async () => {
