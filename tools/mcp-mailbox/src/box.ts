@@ -118,6 +118,8 @@ class Account {
     for (const f of [...this._listeners]) f();
   }
   wakeApps(): void {
+    // They stop waiting to do something, and are still there.
+    if (this.polls.size) this.meta.seenAt = Date.now();
     for (const wake of [...this.polls.values()]) wake();
   }
   /** Until an app has reported something, or for this long. */

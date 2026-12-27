@@ -57,7 +57,10 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 
 **Corrected on Dec 27:** I had only measured with one open app. The referee found about 2 seconds with two. **The 2 seconds are the app's own pause after it has taken in changes from elsewhere.** I tried it without: if the assistant then plans a subtask whose parent is already in Today, both stay in the list, because the app skips tidying it during the pause and doesn't catch up. So the pause stays. Now an app with news rests before it takes the work, and one that is up to date goes first. With 1.5 seconds between the calls, that made it 0.6 s instead of 2.2 s at the median. If every open app has just had news, nothing is gained.
 
-**The first read after a change** took the referee 2.1 s, once on each of three days, right after all apps had been reopened. I replayed that order six times and always got about 0.1 s, so it is **not explained**. What I did find: if the app was closed right after a change, a read waited 4 s for a copy that couldn't come. Now it is at most 1.5 s, and the answer says that something newer exists.
+**The first read after a change** took the referee 2.1 s, once on each of three days, right after all apps had been reopened. I replayed that order six times and always got about 0.1 s, so it is **not explained**. The length fits the server waiting in steps of a second for a copy that doesn't come. While looking for it I found and fixed two faults in the server:
+
+- If an app had been open and quiet for more than 4 seconds, a read right after a change didn't wait for the new copy. It showed the old one, with the note that something newer exists. Now it takes 0.1 s and is up to date.
+- If the app was closed right after a change, a read waited 4.1 s in vain. Now it is 2.1 s, then comes the old copy with that note.
 
 **The 24 scenarios,** each command in a new process: no clash that an ordinary second device doesn't have. With only the phone, whose requests waited, the devices agreed in everything except when a task was done. With an ordinary device in the assistant's place, 7 of 24 also differed in the order of lists or in the planner. What the assistant saw was right in all 48 plays. I ran all of it again over the finished code, with the same result. The tests count every difference, so they are red for these known ones, too.
 
