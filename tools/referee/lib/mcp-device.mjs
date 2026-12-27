@@ -22,6 +22,7 @@ const TOOL_OF = {
   remove: ['delete_tasks', (list) => ({ ids: list })],
 };
 
+/** How steps become calls. Who carries them out is up to the class. */
 export class McpDevice {
   isOpen = true;
   isOnline = true;
@@ -192,6 +193,8 @@ export class McpDevice {
           () => ({ settings: { taskId: idOf(args[1]), quickSetting: 'DAILY' } }),
           args[0],
         );
+      else if (verb === 'editRepeat')
+        await single('repeating_tasks', () => ({ id: idOf(args[0]), settings: args[1] }));
       else throw new Error(`the MCP can't ${verb}`);
     }
     await send();

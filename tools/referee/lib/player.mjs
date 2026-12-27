@@ -1,5 +1,6 @@
 // Plays one day: once on one device without sync, and once on several with it.
 import { createAccount, Device } from './device.mjs';
+import { MailboxDevice, reachBox } from './mailbox-device.mjs';
 import { McpDevice } from './mcp-device.mjs';
 import { look } from './view.mjs';
 
@@ -113,6 +114,11 @@ export const play = async (browser, app, dayScript, o = {}) => {
   const isUp = (d) => d.isOpen && d.isOnline && !d.isAlone;
   let now = -DAY / 6; // eight in the evening before
   const make = async (name) => {
+    if (o.isMailbox && !isAlone && /^M/.test(name)) {
+      const d = await MailboxDevice.add(name, devices.get('A'), real(now));
+      devices.set(name, d);
+      return d;
+    }
     if (o.isMcp && /^M/.test(name)) {
       const d = await McpDevice.make(name, account, real(now));
       devices.set(name, d);
@@ -123,14 +129,26 @@ export const play = async (browser, app, dayScript, o = {}) => {
       clockError: isAlone ? 0 : (o.clock?.[name] ?? 0) * M,
     });
     devices.set(name, device);
+    if (o.isMailbox && !isAlone) await reachBox(device);
     device.seenDay = undefined;
     await device.open(real(now));
     if (!isAlone && name !== 'A') await device.connect(account);
     return device;
   };
-  const sync = async (d, path) => {
+  const sync = async (d, path = 'full') => {
     // It takes in what is new with every call, and sends what it did.
     if (d.isMcp) return;
+    if (o.isMailbox && !isAlone) {
+      // The app also syncs by itself for the assistant. One at a time.
+      for (let i = 0; i < 12; i++) {
+        await d.page.evaluate(() => referee.get('mailbox')._busy).catch(() => undefined);
+        if ((await d.sync(path)) !== 'HANDLED_ERROR' || !d.isOnline) return;
+        d.events.pop();
+        await wait(300);
+      }
+      d.events.push('sync stayed busy');
+      return;
+    }
     where = `${d.name} syncs (${path}) after: ${where.replace(/^.* after: /, '')}`;
     // The tab is closed while a request is on its way, and opened again.
     if (isFaulty && o.fault === 'closed' && random() < 0.15) {
@@ -157,6 +175,20 @@ export const play = async (browser, app, dayScript, o = {}) => {
     await d.sync(path);
   };
   /** What a device does by itself on a new day comes about a second later. */
+  /** Whoever opens the app or gets a network back lets it finish what waits for it. */
+  const letMailboxWork = async () => {
+    const assistants = [...devices.values()].filter((d) => d.isMailbox);
+    if (!assistants.length || ![...devices.values()].some((d) => !d.isMcp && isUp(d)))
+      return;
+    for (let i = 0; i < 80; i++) {
+      if (!(await assistants[0].waiting()).length) break;
+      if (i === 79)
+        assistants[0].errors.push('requests still wait although an app is open');
+      await wait(400);
+    }
+    for (const d of [...devices.values()].filter((x) => !x.isMcp && isUp(x)))
+      await sync(d, 'full');
+  };
   const settleDay = async (d) => {
     if (d.isMcp) return;
     const today = dateOf(now + d.error * 1);
@@ -224,10 +256,11 @@ export const play = async (browser, app, dayScript, o = {}) => {
     }
     if (!isAlone) {
       await first.connect(account, true);
-      await first.sync();
+      await sync(first);
       for (const name of names.filter((n) => n !== 'A' && !dayScript.later?.includes(n)))
-        await (await make(name)).sync();
-      await first.sync();
+        await sync(await make(name));
+      await sync(first);
+      if (o.isMailbox) for (const d of devices.values()) await sync(d, 'full');
     }
     for (const d of devices.values()) d.errors.length = d.events.length = 0;
     isFaulty = true;
@@ -241,7 +274,18 @@ export const play = async (browser, app, dayScript, o = {}) => {
       let { args } = step;
       if (isAlone) {
         await advance(t);
-        if (['offline', 'online', 'close', 'open', 'kill', 'sync', 'join'].includes(verb))
+        if (
+          [
+            'offline',
+            'online',
+            'close',
+            'open',
+            'kill',
+            'openAndKill',
+            'sync',
+            'join',
+          ].includes(verb)
+        )
           continue;
         if (verb === 'together')
           args = Object.values(args[0])
@@ -260,22 +304,24 @@ export const play = async (browser, app, dayScript, o = {}) => {
       }
       if (verb === 'join') {
         await advance(t);
-        await (await make(name)).sync();
+        await sync(await make(name));
         await settleDay(devices.get(name));
         for (const x of others(devices.get(name))) await sync(x, 'download');
         continue;
       }
       const d = devices.get(name);
       if (!d) throw new Error(`no device ${name}`);
-      if (verb === 'open') now = Math.max(now, t);
+      if (verb === 'open' || verb === 'openAndKill') now = Math.max(now, t);
       else await advance(t);
       if (verb === 'offline') {
         d.isOnline = false;
         d.proxy.isDown = true;
+        d.cutBox?.();
       } else if (verb === 'online') {
         d.isOnline = true;
         d.proxy.isDown = false;
         if (d.isOpen) await sync(d, 'full');
+        await letMailboxWork();
         for (const x of others(d)) await sync(x, 'download');
       } else if (verb === 'close') await d.shut();
       else if (verb === 'kill') await d.kill();
@@ -284,7 +330,15 @@ export const play = async (browser, app, dayScript, o = {}) => {
         // Without a network the app tries, too.
         await d.firstSync();
         await settleDay(d);
+        await letMailboxWork();
         for (const x of isUp(d) ? others(d) : []) await sync(x, 'download');
+      } else if (verb === 'openAndKill') {
+        // It starts, syncs, carries out what waits, and loses its power so many ms later.
+        await d.open(real(now));
+        const running = d.firstSync().catch(() => undefined);
+        await wait(args[0]);
+        await d.kill();
+        await running;
       } else if (verb === 'sync') await sync(d, 'full');
       else if (o.fault === `skip:${i}`)
         log.push(`planted: ${name} doesn't ${verb} ${args[0]}`);
@@ -357,10 +411,10 @@ export const play = async (browser, app, dayScript, o = {}) => {
         }
       await advance(now);
       const all = [...devices.values()];
-      for (const d of [...all, ...all]) await d.sync();
+      for (const d of [...all, ...all]) await sync(d);
       now += M;
-      await (await make('New')).sync();
-      for (const d of all) await d.sync();
+      await sync(await make('New'));
+      for (const d of all) await sync(d);
       now += M;
       all.push(devices.get('New'));
       await Promise.all(
@@ -370,20 +424,22 @@ export const play = async (browser, app, dayScript, o = {}) => {
         }),
       );
       for (const d of all) await d.firstSync();
-      for (const d of [...all, ...all]) await d.sync();
+      for (const d of [...all, ...all]) await sync(d);
     } else {
       await advance(now + 7 * M);
       await first.shut();
       await first.open(real(now));
     }
+    await letMailboxWork();
     now += M;
     await advance(now);
     await act(devices.get('A'), 'add', ['Last word', 'INBOX']);
     if (!isAlone)
-      for (const d of ['A', ...devices.keys()].map((n) => devices.get(n))) await d.sync();
+      for (const d of ['A', ...devices.keys()].map((n) => devices.get(n))) await sync(d);
 
     const seen = {};
     for (const [name, d] of devices) {
+      if (d.isMailbox) continue;
       const { page } = d;
       seen[name] = look(
         await (d.isMcp ? d.snapshot() : page.evaluate(() => verbs.snapshot())),
@@ -394,6 +450,14 @@ export const play = async (browser, app, dayScript, o = {}) => {
     return {
       seen,
       made: Object.keys(ids),
+      told: [...devices.values()].flatMap((d) => d.told ?? []),
+      beliefs: Object.fromEntries(
+        await Promise.all(
+          [...devices.values()]
+            .filter((d) => d.isMailbox)
+            .map(async (d) => [d.name, await d.believes(ids)]),
+        ),
+      ),
       calls: [...devices.values()].flatMap((d) => d.calls ?? []),
       couldnt,
       log,
@@ -406,6 +470,9 @@ export const play = async (browser, app, dayScript, o = {}) => {
     return await Promise.race([go(), isStuck]);
   } finally {
     clearTimeout(timer);
-    for (const d of devices.values()) await d.close().catch(() => undefined);
+    for (const d of devices.values()) {
+      d.closeBox?.();
+      await d.close().catch(() => undefined);
+    }
   }
 };

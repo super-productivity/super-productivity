@@ -2,6 +2,7 @@
 //   node tools/referee/play.mjs <out.jsonl> --app=<folder with index.html> --way=A
 //     [--days=d01,d02 | --kind=person|assistant] [--parallel=3] [--fault=lost|closed|skip]
 //     [--clock=B:20] [--alone=<folder>] [--ideals=<folder for the days on one device>]
+//     [--mailbox: the assistant is P7's program, MAILBOX_ROOT is its checkout] [--phone]
 //     [--mcp: the assistant is P1's MCP server, MCP_ROOT is its checkout] [--only=alone] [--verbose] [--keep]
 // A day is wrong if a device shows something else than what was written down before
 // (`right` in days.mjs), if two devices differ, or if it crashes. `--fault=skip` leaves out
@@ -18,6 +19,35 @@ import { launch, readJsonLines, serveApp } from './lib/device.mjs';
 import { play } from './lib/player.mjs';
 import { judge } from './lib/judge.mjs';
 // Other days than the referee's own, to look into something: --file=<path>
+/**
+ * The same day with one phone and no computer. Its app is closed whenever the assistant asks
+ * for something, or without a network while a timer runs, until the person does the next thing.
+ */
+const onlyPhone = (d) => {
+  const steps = [];
+  let away = '';
+  let isTimerOn = false;
+  for (const [t, who, verb, ...rest] of d.steps) {
+    if (/^M/.test(who)) {
+      if (!away) steps.push([t, 'A', (away = isTimerOn ? 'offline' : 'close')]);
+      steps.push([t, who, verb, ...rest]);
+      continue;
+    }
+    if (['offline', 'online', 'close', 'open'].includes(verb)) {
+      continue;
+    }
+    if (away) steps.push([t, 'A', away === 'close' ? 'open' : 'online']);
+    away = '';
+    if (verb === 'start') isTimerOn = true;
+    if (verb === 'stop') isTimerOn = false;
+    steps.push([t, 'A', verb, ...rest]);
+  }
+  return {
+    ...d,
+    steps,
+    devices: ['A', ...(d.devices ?? []).filter((n) => /^M/.test(n))],
+  };
+};
 const { DAYS } = await import(
   process.argv.find((a) => a.startsWith('--file='))?.slice(7) ?? './days.mjs'
 );
@@ -45,12 +75,14 @@ const isDone = new Set(
     .filter((r) => r.mark === mark && !r.error)
     .map((r) => r.id),
 );
-const queue = all.filter(
-  (d) =>
-    (!wanted.length || wanted.includes(d.id)) &&
-    (!kind || d.kind === kind) &&
-    !isDone.has(d.id),
-);
+const queue = all
+  .map(args.includes('--phone') ? onlyPhone : (d) => d)
+  .filter(
+    (d) =>
+      (!wanted.length || wanted.includes(d.id)) &&
+      (!kind || d.kind === kind) &&
+      !isDone.has(d.id),
+  );
 const app = await serveApp(option('app'));
 const alone = option('alone') ? await serveApp(option('alone')) : app;
 const browser = await launch();
@@ -102,6 +134,7 @@ const run = async (d) => {
     const o = {
       fault: fault.startsWith('skip') ? `skip:${acts[nr % acts.length]}` : fault,
       isMcp: args.includes('--mcp'),
+      isMailbox: args.includes('--mailbox'),
       clock: { ...d.clock, [skewed]: Number(minutes) },
     };
     // `--only=alone`: is what was written down right for one device without sync?
@@ -116,6 +149,21 @@ const run = async (d) => {
       planted: result.log,
       hits: result.hits,
       calls: result.calls,
+      told: result.told,
+      wrongBeliefs: Object.entries(result.beliefs ?? {}).flatMap(([who, b]) =>
+        Object.entries(b).flatMap(([key, x]) => {
+          const y = result.seen.A[key];
+          if (!y) return [[who, key, 'is only believed']];
+          return ['title', 'isDone', 'notes']
+            .filter((f) => x[f] !== y[f])
+            .map((f) => [who, key, f, x[f], y[f]])
+            .concat(
+              x.isArchived !== (y.place === 'archive')
+                ? [[who, key, 'archive', x.isArchived, y.place]]
+                : [],
+            );
+        }),
+      ),
       events: result.events.slice(0, 20),
       errors: [...new Set(result.errors)].slice(0, 12),
     });
