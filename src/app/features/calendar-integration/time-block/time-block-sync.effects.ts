@@ -150,14 +150,18 @@ export class TimeBlockSyncEffects {
           }
           if (action.type === TaskSharedActions.addTask.type) {
             const a = action as ReturnType<typeof TaskSharedActions.addTask>;
-            // A new task with a time gets no block on add (unchanged); one created
-            // on a day (e.g. in Today) gets its all-day block. Repeat instances
-            // (repeatCfgId) and tasks created from an issue or a calendar import
-            // (issueId) are created automatically, so they get none.
-            const isAutoCreated = !!a.task.repeatCfgId || !!a.task.issueId;
-            return a.task.dueDay && !a.task.dueWithTime && !isAutoCreated
-              ? [{ taskId: a.task.id, operation: 'resync' }]
-              : [];
+            // Repeat instances (repeatCfgId) and tasks created from an issue or a
+            // calendar import (issueId) are created automatically, so they get none.
+            if (a.task.repeatCfgId || a.task.issueId) {
+              return [];
+            }
+            // Captures and API calls set the time in the addTask itself, without a
+            // scheduleTaskWithTime (#12510).
+            if (a.task.dueWithTime) {
+              return [{ taskId: a.task.id, operation: 'upsert' }];
+            }
+            // One created on a day (e.g. in Today) gets its all-day block.
+            return a.task.dueDay ? [{ taskId: a.task.id, operation: 'resync' }] : [];
           }
           const request = this._toQueueRequest(action);
           return request ? [request] : [];

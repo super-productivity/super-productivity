@@ -218,6 +218,51 @@ describe('TimeBlockSyncEffects', () => {
     }));
   }
 
+  describe('a new task added with a time (#12510)', () => {
+    const addTimedTask = (partial: Partial<Task> = {}): void => {
+      const task = createTask('task-1', partial);
+      getByIdOnce$Spy.and.returnValue(of(task));
+      actions$.next(
+        TaskSharedActions.addTask({
+          task,
+          workContextId: 'INBOX_PROJECT',
+          workContextType: WorkContextType.PROJECT,
+          isAddToBacklog: false,
+          isAddToBottom: false,
+          isIgnoreShortSyntax: true,
+        }),
+      );
+      tick(COALESCE_MS);
+    };
+
+    it('gets a block without a separate schedule action', fakeAsync(() => {
+      addTimedTask();
+
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('task-1');
+      flush();
+    }));
+
+    it('gets no block when it is a repeat instance', fakeAsync(() => {
+      addTimedTask({ repeatCfgId: 'cfg-1' });
+
+      expect(upsertEventSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+
+    it('gets no block when it was created from an issue', fakeAsync(() => {
+      isCalendarPlugin = false;
+      addTimedTask({
+        issueId: '12',
+        issueProviderId: 'github-1',
+        issueType: 'GITHUB',
+      });
+
+      expect(upsertEventSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+  });
+
   it('coalesces a burst of changes for one task into a single upsert', fakeAsync(() => {
     const task = createTask('task-1');
     actions$.next(
@@ -803,7 +848,7 @@ describe('TimeBlockSyncEffects', () => {
       flush();
     }));
 
-    it('writes an all-day block for a new task created on a day, not one with a time', fakeAsync(() => {
+    it('writes an all-day block for a new task created on a day and a timed one for a task with a time', fakeAsync(() => {
       const dayTask = createDayTask('day-task', dayStr(0));
       const timedTask = createTask('timed-task');
       getByIdOnce$Spy.and.callFake((id: string) =>
@@ -826,7 +871,8 @@ describe('TimeBlockSyncEffects', () => {
 
       expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
       expect(upsertAllDayEventSpy.calls.mostRecent().args[0]).toBe('day-task');
-      expect(upsertEventSpy).not.toHaveBeenCalled();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('timed-task');
       flush();
     }));
 
