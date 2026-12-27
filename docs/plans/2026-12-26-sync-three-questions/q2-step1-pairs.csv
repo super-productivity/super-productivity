@@ -1,0 +1,4323 @@
+first,second,sent first,today with both fixes,simpler log,mixed
+addSub,addSub,first,,,
+addSub,addSub,second,,,
+addSub,mArchive,first,WRONG gone,,WRONG gone
+addSub,mArchive,second,WRONG gone,,
+addSub,mDelete,first,gone with what it was in,,gone with what it was in
+addSub,mDelete,second,gone with what it was in,,
+addSub,mTitle,first,,,
+addSub,mTitle,second,,,
+addSub,mToProject,first,,,
+addSub,mToProject,second,,,
+addSub,mToday,first,,,
+addSub,mToday,second,,,
+addSub,pDelete,first,gone with what it was in,,gone with what it was in
+addSub,pDelete,second,gone with what it was in,,
+addSub,subDelete,first,,,
+addSub,subDelete,second,,,
+addSub,subDone,first,,,
+addSub,subDone,second,,,
+addSub,subEstimate,first,,,
+addSub,subEstimate,second,,,
+addSub,subOrder,first,,,
+addSub,subOrder,second,,,
+addSub,subTitle,first,,,
+addSub,subTitle,second,,,
+addSub,subToE,first,,,
+addSub,subToE,second,,,
+addSub,subToMain,first,,,
+addSub,subToMain,second,,,
+addSub,subTrack,first,,,
+addSub,subTrack,second,,,
+addSub,subTrack2,first,,,
+addSub,subTrack2,second,,,
+addSub,underM,first,,,
+addSub,underM,second,,,
+archive,archive,first,,,
+archive,archive,second,,,
+archive,attach,first,,,
+archive,attach,second,,,
+archive,attachDelete,first,,,
+archive,attachDelete,second,,,
+archive,attachEdit,first,,,
+archive,attachEdit,second,,,
+archive,cToday,first,,,
+archive,cToday,second,,,
+archive,card,first,,,
+archive,card,second,,,
+archive,delete,first,,,
+archive,delete,second,,,
+archive,done,first,,,
+archive,done,second,,,
+archive,estimate,first,,,
+archive,estimate,second,,,
+archive,firstSub,first,WRONG gone,WRONG invalid,WRONG gone
+archive,firstSub,second,WRONG gone,,
+archive,gDelete,first,,,
+archive,gDelete,second,,,
+archive,iDelete,first,,,
+archive,iDelete,second,,,
+archive,notes,first,,,
+archive,notes,second,,,
+archive,orderToday,first,,,
+archive,orderToday,second,,,
+archive,pDelete,first,WRONG DIFFER,,WRONG DIFFER
+archive,pDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+archive,planLater,first,,,
+archive,planLater,second,,,
+archive,section2,first,,,
+archive,section2,second,,,
+archive,section3,first,,,
+archive,section3,second,,,
+archive,sectionOut,first,WRONG invalid/wrong,WRONG invalid/wrong,WRONG DIFFER/invalid/wrong
+archive,sectionOut,second,WRONG invalid/wrong,,
+archive,tag,first,,,
+archive,tag,second,,,
+archive,timeByHand,first,,,
+archive,timeByHand,second,,,
+archive,timeLess,first,,,
+archive,timeLess,second,,,
+archive,timeToday,first,,,
+archive,timeToday,second,,,
+archive,title,first,,,
+archive,title,second,,,
+archive,toBacklog,first,,,
+archive,toBacklog,second,,,
+archive,toProject,first,,,
+archive,toProject,second,,,
+archive,track,first,,,
+archive,track,second,,,
+archive,underM,first,WRONG invalid,,WRONG invalid
+archive,underM,second,WRONG invalid,WRONG invalid/order,WRONG DIFFER/invalid
+archive,untag,first,,,
+archive,untag,second,,,
+attach,archive,first,WRONG wrong,,WRONG wrong
+attach,archive,second,WRONG wrong,WRONG wrong,WRONG wrong
+attach,attach,first,WRONG wrong,,WRONG wrong
+attach,attach,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+attach,attachDelete,first,WRONG wrong,,WRONG wrong
+attach,attachDelete,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+attach,attachEdit,first,WRONG wrong,,WRONG wrong
+attach,attachEdit,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+attach,cToday,first,,,
+attach,cToday,second,,,
+attach,card,first,,,
+attach,card,second,,,
+attach,delete,first,,,
+attach,delete,second,,,
+attach,done,first,WRONG wrong,,WRONG wrong
+attach,done,second,WRONG DIFFER/wrong,,
+attach,estimate,first,WRONG wrong,,WRONG wrong
+attach,estimate,second,WRONG DIFFER/wrong,,
+attach,firstSub,first,,,
+attach,firstSub,second,,,
+attach,gDelete,first,,,
+attach,gDelete,second,,,
+attach,iDelete,first,,,
+attach,iDelete,second,,,
+attach,notes,first,WRONG wrong,,WRONG wrong
+attach,notes,second,WRONG DIFFER/wrong,,
+attach,orderToday,first,,,
+attach,orderToday,second,,,
+attach,pDelete,first,,,
+attach,pDelete,second,,,
+attach,planLater,first,,,
+attach,planLater,second,,,
+attach,section2,first,,,
+attach,section2,second,,,
+attach,section3,first,,,
+attach,section3,second,,,
+attach,sectionOut,first,,,
+attach,sectionOut,second,,,
+attach,tag,first,WRONG wrong,,WRONG wrong
+attach,tag,second,WRONG DIFFER/wrong,,
+attach,timeByHand,first,WRONG wrong,,WRONG wrong
+attach,timeByHand,second,WRONG DIFFER/wrong,,
+attach,timeLess,first,WRONG wrong,,WRONG wrong
+attach,timeLess,second,WRONG DIFFER/wrong,,
+attach,timeToday,first,WRONG wrong,,WRONG wrong
+attach,timeToday,second,WRONG DIFFER/wrong,,
+attach,title,first,WRONG wrong,,WRONG wrong
+attach,title,second,WRONG DIFFER/wrong,,
+attach,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+attach,toBacklog,second,WRONG DIFFER/wrong,,
+attach,toProject,first,WRONG wrong,,WRONG wrong
+attach,toProject,second,WRONG DIFFER/wrong,,
+attach,track,first,,,
+attach,track,second,,,
+attach,underM,first,WRONG order/wrong,,WRONG order/wrong
+attach,underM,second,WRONG DIFFER/wrong,,
+attach,untag,first,WRONG wrong,,WRONG wrong
+attach,untag,second,WRONG DIFFER/wrong,,
+attachDelete,archive,first,WRONG wrong,,WRONG wrong
+attachDelete,archive,second,WRONG wrong,WRONG wrong,WRONG wrong
+attachDelete,attach,first,WRONG wrong,,WRONG wrong
+attachDelete,attach,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+attachDelete,attachDelete,first,,,
+attachDelete,attachDelete,second,,,
+attachDelete,attachEdit,first,,,
+attachDelete,attachEdit,second,WRONG DIFFER,,
+attachDelete,cToday,first,,,
+attachDelete,cToday,second,,,
+attachDelete,card,first,,,
+attachDelete,card,second,,,
+attachDelete,delete,first,,,
+attachDelete,delete,second,,,
+attachDelete,done,first,WRONG wrong,,WRONG wrong
+attachDelete,done,second,WRONG DIFFER/wrong,,
+attachDelete,estimate,first,WRONG wrong,,WRONG wrong
+attachDelete,estimate,second,WRONG DIFFER/wrong,,
+attachDelete,firstSub,first,,,
+attachDelete,firstSub,second,,,
+attachDelete,gDelete,first,,,
+attachDelete,gDelete,second,,,
+attachDelete,iDelete,first,,,
+attachDelete,iDelete,second,,,
+attachDelete,notes,first,WRONG wrong,,WRONG wrong
+attachDelete,notes,second,WRONG DIFFER/wrong,,
+attachDelete,orderToday,first,,,
+attachDelete,orderToday,second,,,
+attachDelete,pDelete,first,,,
+attachDelete,pDelete,second,,,
+attachDelete,planLater,first,,,
+attachDelete,planLater,second,,,
+attachDelete,section2,first,,,
+attachDelete,section2,second,,,
+attachDelete,section3,first,,,
+attachDelete,section3,second,,,
+attachDelete,sectionOut,first,,,
+attachDelete,sectionOut,second,,,
+attachDelete,tag,first,WRONG wrong,,WRONG wrong
+attachDelete,tag,second,WRONG DIFFER/wrong,,
+attachDelete,timeByHand,first,WRONG wrong,,WRONG wrong
+attachDelete,timeByHand,second,WRONG DIFFER/wrong,,
+attachDelete,timeLess,first,WRONG wrong,,WRONG wrong
+attachDelete,timeLess,second,WRONG DIFFER/wrong,,
+attachDelete,timeToday,first,WRONG wrong,,WRONG wrong
+attachDelete,timeToday,second,WRONG DIFFER/wrong,,
+attachDelete,title,first,WRONG wrong,,WRONG wrong
+attachDelete,title,second,WRONG DIFFER/wrong,,
+attachDelete,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+attachDelete,toBacklog,second,WRONG DIFFER/wrong,,
+attachDelete,toProject,first,WRONG wrong,,WRONG wrong
+attachDelete,toProject,second,WRONG DIFFER/wrong,,
+attachDelete,track,first,,,
+attachDelete,track,second,,,
+attachDelete,underM,first,WRONG order/wrong,,WRONG order/wrong
+attachDelete,underM,second,WRONG DIFFER/wrong,,
+attachDelete,untag,first,WRONG wrong,,WRONG wrong
+attachDelete,untag,second,WRONG DIFFER/wrong,,
+attachEdit,archive,first,WRONG wrong,,WRONG wrong
+attachEdit,archive,second,WRONG wrong,WRONG wrong,WRONG wrong
+attachEdit,attach,first,WRONG wrong,,WRONG wrong
+attachEdit,attach,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+attachEdit,attachDelete,first,,,
+attachEdit,attachDelete,second,,,
+attachEdit,attachEdit,first,,,
+attachEdit,attachEdit,second,,,
+attachEdit,cToday,first,,,
+attachEdit,cToday,second,,,
+attachEdit,card,first,,,
+attachEdit,card,second,,,
+attachEdit,delete,first,,,
+attachEdit,delete,second,,,
+attachEdit,done,first,WRONG wrong,,WRONG wrong
+attachEdit,done,second,WRONG DIFFER/wrong,,
+attachEdit,estimate,first,WRONG wrong,,WRONG wrong
+attachEdit,estimate,second,WRONG DIFFER/wrong,,
+attachEdit,firstSub,first,,,
+attachEdit,firstSub,second,,,
+attachEdit,gDelete,first,,,
+attachEdit,gDelete,second,,,
+attachEdit,iDelete,first,,,
+attachEdit,iDelete,second,,,
+attachEdit,notes,first,WRONG wrong,,WRONG wrong
+attachEdit,notes,second,WRONG DIFFER/wrong,,
+attachEdit,orderToday,first,,,
+attachEdit,orderToday,second,,,
+attachEdit,pDelete,first,,,
+attachEdit,pDelete,second,,,
+attachEdit,planLater,first,,,
+attachEdit,planLater,second,,,
+attachEdit,section2,first,,,
+attachEdit,section2,second,,,
+attachEdit,section3,first,,,
+attachEdit,section3,second,,,
+attachEdit,sectionOut,first,,,
+attachEdit,sectionOut,second,,,
+attachEdit,tag,first,WRONG wrong,,WRONG wrong
+attachEdit,tag,second,WRONG DIFFER/wrong,,
+attachEdit,timeByHand,first,WRONG wrong,,WRONG wrong
+attachEdit,timeByHand,second,WRONG DIFFER/wrong,,
+attachEdit,timeLess,first,WRONG wrong,,WRONG wrong
+attachEdit,timeLess,second,WRONG DIFFER/wrong,,
+attachEdit,timeToday,first,WRONG wrong,,WRONG wrong
+attachEdit,timeToday,second,WRONG DIFFER/wrong,,
+attachEdit,title,first,WRONG wrong,,WRONG wrong
+attachEdit,title,second,WRONG DIFFER/wrong,,
+attachEdit,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+attachEdit,toBacklog,second,WRONG DIFFER/wrong,,
+attachEdit,toProject,first,WRONG wrong,,WRONG wrong
+attachEdit,toProject,second,WRONG DIFFER/wrong,,
+attachEdit,track,first,,,
+attachEdit,track,second,,,
+attachEdit,underM,first,WRONG order/wrong,,WRONG order/wrong
+attachEdit,underM,second,WRONG DIFFER/wrong,,
+attachEdit,untag,first,WRONG wrong,,WRONG wrong
+attachEdit,untag,second,WRONG DIFFER/wrong,,
+bAdd,bAdd,first,,,
+bAdd,bAdd,second,,,
+bAdd,bCard2,first,,,
+bAdd,bCard2,second,,,
+bAdd,bCols,first,,,
+bAdd,bCols,second,,,
+bAdd,bDelete,first,,,
+bAdd,bDelete,second,,,
+bAdd,bOrder,first,,,
+bAdd,bOrder,second,,,
+bAdd,bPanelAdd,first,,,
+bAdd,bPanelAdd,second,,,
+bAdd,bPanelDelete,first,,,
+bAdd,bPanelDelete,second,,,
+bAdd,bPanelOrder,first,,,
+bAdd,bPanelOrder,second,,,
+bAdd,bPanelTags,first,,,
+bAdd,bPanelTags,second,,,
+bAdd,bPanelTitle,first,,,
+bAdd,bPanelTitle,second,,,
+bAdd,bTitle,first,,,
+bAdd,bTitle,second,,,
+bAdd,card,first,,,
+bAdd,card,second,,,
+bCard2,bAdd,first,,,
+bCard2,bAdd,second,,,
+bCard2,bCard2,first,,,
+bCard2,bCard2,second,,,
+bCard2,bCols,first,,,
+bCard2,bCols,second,,,
+bCard2,bDelete,first,,,
+bCard2,bDelete,second,,,
+bCard2,bOrder,first,,,
+bCard2,bOrder,second,,,
+bCard2,bPanelAdd,first,,,
+bCard2,bPanelAdd,second,,,
+bCard2,bPanelDelete,first,,,
+bCard2,bPanelDelete,second,,,
+bCard2,bPanelOrder,first,,,
+bCard2,bPanelOrder,second,,,
+bCard2,bPanelTags,first,,,
+bCard2,bPanelTags,second,,,
+bCard2,bPanelTitle,first,,,
+bCard2,bPanelTitle,second,,,
+bCard2,bTitle,first,,,
+bCard2,bTitle,second,,,
+bCard2,card,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+bCard2,card,second,order,order,order
+bCols,bAdd,first,,,
+bCols,bAdd,second,,,
+bCols,bCard2,first,,,
+bCols,bCard2,second,,,
+bCols,bCols,first,,,
+bCols,bCols,second,,,
+bCols,bDelete,first,,,
+bCols,bDelete,second,,,
+bCols,bOrder,first,,,
+bCols,bOrder,second,,,
+bCols,bPanelAdd,first,WRONG wrong,,WRONG wrong
+bCols,bPanelAdd,second,WRONG wrong,,
+bCols,bPanelDelete,first,WRONG wrong,,WRONG wrong
+bCols,bPanelDelete,second,WRONG wrong,,
+bCols,bPanelOrder,first,WRONG wrong,,WRONG wrong
+bCols,bPanelOrder,second,WRONG wrong,,
+bCols,bPanelTags,first,WRONG wrong,,WRONG wrong
+bCols,bPanelTags,second,WRONG wrong,,
+bCols,bPanelTitle,first,WRONG wrong,,WRONG wrong
+bCols,bPanelTitle,second,WRONG wrong,,
+bCols,bTitle,first,WRONG wrong,,WRONG wrong
+bCols,bTitle,second,WRONG wrong,,
+bCols,card,first,,,
+bCols,card,second,,,
+bDelete,bAdd,first,,,
+bDelete,bAdd,second,,,
+bDelete,bCard2,first,,,
+bDelete,bCard2,second,,,
+bDelete,bCols,first,order,order,order
+bDelete,bCols,second,WRONG error,,
+bDelete,bDelete,first,,,
+bDelete,bDelete,second,,,
+bDelete,bOrder,first,WRONG DIFFER/STOP,,WRONG DIFFER/STOP
+bDelete,bOrder,second,"WRONG DIFFER/STOP/deleted, but back/order",,
+bDelete,bPanelAdd,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelAdd,second,WRONG error,"WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelDelete,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelDelete,second,WRONG error,"WRONG deleted, but back","WRONG deleted, but back"
+bDelete,bPanelOrder,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelOrder,second,WRONG error,"WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelTags,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelTags,second,WRONG error,"WRONG deleted, but back","WRONG deleted, but back"
+bDelete,bPanelTitle,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bDelete,bPanelTitle,second,WRONG error,"WRONG deleted, but back","WRONG deleted, but back"
+bDelete,bTitle,first,order,order,order
+bDelete,bTitle,second,WRONG error,,
+bDelete,card,first,,,
+bDelete,card,second,,,
+bOrder,bAdd,first,,,
+bOrder,bAdd,second,,,
+bOrder,bCard2,first,,,
+bOrder,bCard2,second,,,
+bOrder,bCols,first,,,
+bOrder,bCols,second,,,
+bOrder,bDelete,first,"WRONG DIFFER/STOP/deleted, but back/order",,"WRONG DIFFER/STOP/deleted, but back/order"
+bOrder,bDelete,second,WRONG DIFFER/STOP,,
+bOrder,bOrder,first,WRONG STOP,,WRONG STOP
+bOrder,bOrder,second,WRONG STOP,,
+bOrder,bPanelAdd,first,,,
+bOrder,bPanelAdd,second,,,
+bOrder,bPanelDelete,first,,,
+bOrder,bPanelDelete,second,,,
+bOrder,bPanelOrder,first,,,
+bOrder,bPanelOrder,second,,,
+bOrder,bPanelTags,first,,,
+bOrder,bPanelTags,second,,,
+bOrder,bPanelTitle,first,,,
+bOrder,bPanelTitle,second,,,
+bOrder,bTitle,first,,,
+bOrder,bTitle,second,,,
+bOrder,card,first,,,
+bOrder,card,second,,,
+bPanelAdd,bAdd,first,,,
+bPanelAdd,bAdd,second,,,
+bPanelAdd,bCard2,first,,,
+bPanelAdd,bCard2,second,,,
+bPanelAdd,bCols,first,WRONG gone,,WRONG gone
+bPanelAdd,bCols,second,WRONG gone,,
+bPanelAdd,bDelete,first,gone with what it was in,gone with what it was in,gone with what it was in
+bPanelAdd,bDelete,second,gone with what it was in,gone with what it was in,gone with what it was in
+bPanelAdd,bOrder,first,,,
+bPanelAdd,bOrder,second,,,
+bPanelAdd,bPanelAdd,first,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelAdd,second,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelDelete,first,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelDelete,second,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelOrder,first,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelOrder,second,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelTags,first,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelTags,second,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelTitle,first,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bPanelTitle,second,WRONG gone,WRONG gone,WRONG gone
+bPanelAdd,bTitle,first,WRONG gone,,WRONG gone
+bPanelAdd,bTitle,second,WRONG gone,,
+bPanelAdd,card,first,,,
+bPanelAdd,card,second,,,
+bPanelDelete,bAdd,first,,,
+bPanelDelete,bAdd,second,,,
+bPanelDelete,bCard2,first,,,
+bPanelDelete,bCard2,second,,,
+bPanelDelete,bCols,first,"WRONG deleted, but back/order",,"WRONG deleted, but back/order"
+bPanelDelete,bCols,second,"WRONG deleted, but back/order",,
+bPanelDelete,bDelete,first,,,
+bPanelDelete,bDelete,second,,,
+bPanelDelete,bOrder,first,,,
+bPanelDelete,bOrder,second,,,
+bPanelDelete,bPanelAdd,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bPanelDelete,bPanelAdd,second,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bPanelDelete,bPanelDelete,first,,,
+bPanelDelete,bPanelDelete,second,,,
+bPanelDelete,bPanelOrder,first,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bPanelDelete,bPanelOrder,second,"WRONG deleted, but back/order","WRONG deleted, but back/order","WRONG deleted, but back/order"
+bPanelDelete,bPanelTags,first,,,
+bPanelDelete,bPanelTags,second,,,
+bPanelDelete,bPanelTitle,first,,,
+bPanelDelete,bPanelTitle,second,,,
+bPanelDelete,bTitle,first,"WRONG deleted, but back/order",,"WRONG deleted, but back/order"
+bPanelDelete,bTitle,second,"WRONG deleted, but back/order",,
+bPanelDelete,card,first,,,
+bPanelDelete,card,second,,,
+bPanelOrder,bAdd,first,,,
+bPanelOrder,bAdd,second,,,
+bPanelOrder,bCard2,first,,,
+bPanelOrder,bCard2,second,,,
+bPanelOrder,bCols,first,order,,order
+bPanelOrder,bCols,second,order,,
+bPanelOrder,bDelete,first,,,
+bPanelOrder,bDelete,second,,,
+bPanelOrder,bOrder,first,,,
+bPanelOrder,bOrder,second,,,
+bPanelOrder,bPanelAdd,first,order,order,order
+bPanelOrder,bPanelAdd,second,order,order,order
+bPanelOrder,bPanelDelete,first,,,
+bPanelOrder,bPanelDelete,second,,,
+bPanelOrder,bPanelOrder,first,,,
+bPanelOrder,bPanelOrder,second,,,
+bPanelOrder,bPanelTags,first,order,order,order
+bPanelOrder,bPanelTags,second,order,order,order
+bPanelOrder,bPanelTitle,first,order,order,order
+bPanelOrder,bPanelTitle,second,order,order,order
+bPanelOrder,bTitle,first,order,,order
+bPanelOrder,bTitle,second,order,,
+bPanelOrder,card,first,,,
+bPanelOrder,card,second,,,
+bPanelTags,bAdd,first,,,
+bPanelTags,bAdd,second,,,
+bPanelTags,bCard2,first,,,
+bPanelTags,bCard2,second,,,
+bPanelTags,bCols,first,WRONG wrong,,WRONG wrong
+bPanelTags,bCols,second,WRONG wrong,,
+bPanelTags,bDelete,first,,,
+bPanelTags,bDelete,second,,,
+bPanelTags,bOrder,first,,,
+bPanelTags,bOrder,second,,,
+bPanelTags,bPanelAdd,first,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTags,bPanelAdd,second,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTags,bPanelDelete,first,,,
+bPanelTags,bPanelDelete,second,,,
+bPanelTags,bPanelOrder,first,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTags,bPanelOrder,second,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTags,bPanelTags,first,,,
+bPanelTags,bPanelTags,second,,,
+bPanelTags,bPanelTitle,first,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTags,bPanelTitle,second,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTags,bTitle,first,WRONG wrong,,WRONG wrong
+bPanelTags,bTitle,second,WRONG wrong,,
+bPanelTags,card,first,,,
+bPanelTags,card,second,,,
+bPanelTags,gDelete2,first,,,
+bPanelTags,gDelete2,second,,,
+bPanelTags,gToX,first,,,
+bPanelTags,gToX,second,,,
+bPanelTags,iTags,first,,,
+bPanelTags,iTags,second,,,
+bPanelTags,rTag,first,,,
+bPanelTags,rTag,second,,,
+bPanelTags,tag,first,,,
+bPanelTags,tag,second,,,
+bPanelTitle,bAdd,first,,,
+bPanelTitle,bAdd,second,,,
+bPanelTitle,bCard2,first,,,
+bPanelTitle,bCard2,second,,,
+bPanelTitle,bCols,first,WRONG wrong,,WRONG wrong
+bPanelTitle,bCols,second,WRONG wrong,,
+bPanelTitle,bDelete,first,,,
+bPanelTitle,bDelete,second,,,
+bPanelTitle,bOrder,first,,,
+bPanelTitle,bOrder,second,,,
+bPanelTitle,bPanelAdd,first,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTitle,bPanelAdd,second,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTitle,bPanelDelete,first,,,
+bPanelTitle,bPanelDelete,second,,,
+bPanelTitle,bPanelOrder,first,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTitle,bPanelOrder,second,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTitle,bPanelTags,first,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTitle,bPanelTags,second,WRONG wrong,WRONG wrong,WRONG wrong
+bPanelTitle,bPanelTitle,first,,,
+bPanelTitle,bPanelTitle,second,,,
+bPanelTitle,bTitle,first,WRONG wrong,,WRONG wrong
+bPanelTitle,bTitle,second,WRONG wrong,,
+bPanelTitle,card,first,,,
+bPanelTitle,card,second,,,
+bTitle,bAdd,first,,,
+bTitle,bAdd,second,,,
+bTitle,bCard2,first,,,
+bTitle,bCard2,second,,,
+bTitle,bCols,first,WRONG wrong,,WRONG wrong
+bTitle,bCols,second,WRONG wrong,,
+bTitle,bDelete,first,,,
+bTitle,bDelete,second,,,
+bTitle,bOrder,first,,,
+bTitle,bOrder,second,,,
+bTitle,bPanelAdd,first,WRONG wrong,,WRONG wrong
+bTitle,bPanelAdd,second,WRONG wrong,,
+bTitle,bPanelDelete,first,WRONG wrong,,WRONG wrong
+bTitle,bPanelDelete,second,WRONG wrong,,
+bTitle,bPanelOrder,first,WRONG wrong,,WRONG wrong
+bTitle,bPanelOrder,second,WRONG wrong,,
+bTitle,bPanelTags,first,WRONG wrong,,WRONG wrong
+bTitle,bPanelTags,second,WRONG wrong,,
+bTitle,bPanelTitle,first,WRONG wrong,,WRONG wrong
+bTitle,bPanelTitle,second,WRONG wrong,,
+bTitle,bTitle,first,,,
+bTitle,bTitle,second,,,
+bTitle,card,first,,,
+bTitle,card,second,,,
+cAdd,cAdd,first,,,
+cAdd,cAdd,second,,,
+cAdd,cDelete,first,,,
+cAdd,cDelete,second,,,
+cAdd,cFold,first,,,
+cAdd,cFold,second,,,
+cAdd,cOrder,first,,,
+cAdd,cOrder,second,,,
+cAdd,cTaskV,first,,,
+cAdd,cTaskV,second,,,
+cAdd,cTitle,first,,,
+cAdd,cTitle,second,,,
+cAdd,pDelete,first,WRONG DIFFER/gone with what it was in,gone with what it was in,WRONG DIFFER/gone with what it was in
+cAdd,pDelete,second,WRONG DIFFER,,
+cAdd,sectionOut,first,,,
+cAdd,sectionOut,second,,,
+cDelete2,cDelete2,first,,,
+cDelete2,cDelete2,second,,,
+cDelete2,cOrder,first,WRONG DIFFER/STOP/order,,WRONG DIFFER/STOP/order
+cDelete2,cOrder,second,"WRONG DIFFER/STOP/deleted, but back",,
+cDelete2,cTaskV,first,,,
+cDelete2,cTaskV,second,,,
+cDelete2,section2,first,,,
+cDelete2,section2,second,,,
+cDelete,cAdd,first,,,
+cDelete,cAdd,second,,,
+cDelete,cDelete,first,,,
+cDelete,cDelete,second,,,
+cDelete,cFold,first,order,order,order
+cDelete,cFold,second,later change gone,,
+cDelete,cOrder,first,WRONG DIFFER/STOP/order,,WRONG DIFFER/STOP/order
+cDelete,cOrder,second,"WRONG DIFFER/STOP/deleted, but back/list",,
+cDelete,cTaskV,first,,,
+cDelete,cTaskV,second,,,
+cDelete,cTitle,first,WRONG DIFFER/changed by nobody/order,order,WRONG DIFFER/changed by nobody/order
+cDelete,cTitle,second,later change gone,,
+cDelete,pDelete,first,,,
+cDelete,pDelete,second,,,
+cDelete,sectionOut,first,"WRONG DIFFER/deleted, but back/list/order",,"WRONG DIFFER/deleted, but back/list/order"
+cDelete,sectionOut,second,,,
+cFold,cAdd,first,,,
+cFold,cAdd,second,,,
+cFold,cDelete,first,,,
+cFold,cDelete,second,,,
+cFold,cFold,first,,,
+cFold,cFold,second,,,
+cFold,cOrder,first,,,
+cFold,cOrder,second,,,
+cFold,cTaskV,first,,,
+cFold,cTaskV,second,,,
+cFold,cTitle,first,WRONG DIFFER/changed by nobody,,WRONG DIFFER/changed by nobody
+cFold,cTitle,second,,,
+cFold,pDelete,first,,,
+cFold,pDelete,second,,,
+cFold,sectionOut,first,,,
+cFold,sectionOut,second,,,
+cOrder,cAdd,first,,,
+cOrder,cAdd,second,,,
+cOrder,cDelete,first,"WRONG DIFFER/STOP/deleted, but back/list",,"WRONG DIFFER/STOP/deleted, but back/list"
+cOrder,cDelete,second,WRONG DIFFER/STOP,,
+cOrder,cDelete2,first,"WRONG DIFFER/STOP/deleted, but back",,"WRONG DIFFER/STOP/deleted, but back"
+cOrder,cDelete2,second,WRONG DIFFER/STOP,,
+cOrder,cFold,first,,,
+cOrder,cFold,second,,,
+cOrder,cOrder,first,WRONG STOP/order,order,WRONG STOP/order
+cOrder,cOrder,second,WRONG STOP/order,order,order
+cOrder,cTaskV,first,,,
+cOrder,cTaskV,second,,,
+cOrder,cTitle,first,,,
+cOrder,cTitle,second,,,
+cOrder,pDelete,first,,,
+cOrder,pDelete,second,,,
+cOrder,section2,first,,,
+cOrder,section2,second,,,
+cOrder,sectionOut,first,,,
+cOrder,sectionOut,second,,,
+cTaskV,cAdd,first,,,
+cTaskV,cAdd,second,,,
+cTaskV,cDelete,first,,,
+cTaskV,cDelete,second,,,
+cTaskV,cDelete2,first,,,
+cTaskV,cDelete2,second,,,
+cTaskV,cFold,first,,,
+cTaskV,cFold,second,,,
+cTaskV,cOrder,first,,,
+cTaskV,cOrder,second,,,
+cTaskV,cTaskV,first,WRONG STOP,,WRONG STOP
+cTaskV,cTaskV,second,WRONG STOP,,
+cTaskV,cTitle,first,,,
+cTaskV,cTitle,second,,,
+cTaskV,pDelete,first,,,
+cTaskV,pDelete,second,,,
+cTaskV,section2,first,,,
+cTaskV,section2,second,,,
+cTaskV,sectionOut,first,,,
+cTaskV,sectionOut,second,,,
+cTitle,cAdd,first,,,
+cTitle,cAdd,second,,,
+cTitle,cDelete,first,,,
+cTitle,cDelete,second,,,
+cTitle,cFold,first,WRONG wrong,,WRONG wrong
+cTitle,cFold,second,WRONG DIFFER/wrong,,
+cTitle,cOrder,first,,,
+cTitle,cOrder,second,,,
+cTitle,cTaskV,first,,,
+cTitle,cTaskV,second,,,
+cTitle,cTitle,first,WRONG DIFFER/changed by nobody,,WRONG DIFFER/changed by nobody
+cTitle,cTitle,second,,,
+cTitle,pDelete,first,,,
+cTitle,pDelete,second,,,
+cTitle,sectionOut,first,,,
+cTitle,sectionOut,second,,,
+cToday,archive,first,,,
+cToday,archive,second,,,
+cToday,attach,first,,,
+cToday,attach,second,,,
+cToday,attachDelete,first,,,
+cToday,attachDelete,second,,,
+cToday,attachEdit,first,,,
+cToday,attachEdit,second,,,
+cToday,cToday,first,WRONG DIFFER/changed by nobody,,WRONG DIFFER/changed by nobody
+cToday,cToday,second,,,
+cToday,cTodayDelete,first,,,
+cToday,cTodayDelete,second,,,
+cToday,card,first,,,
+cToday,card,second,,,
+cToday,delete,first,,,
+cToday,delete,second,,,
+cToday,done,first,,,
+cToday,done,second,,,
+cToday,estimate,first,,,
+cToday,estimate,second,,,
+cToday,firstSub,first,,,
+cToday,firstSub,second,,,
+cToday,gDelete,first,,,
+cToday,gDelete,second,,,
+cToday,iDelete,first,,,
+cToday,iDelete,second,,,
+cToday,notes,first,,,
+cToday,notes,second,,,
+cToday,orderToday,first,,,
+cToday,orderToday,second,,,
+cToday,pDelete,first,,,
+cToday,pDelete,second,,,
+cToday,planLater,first,,,
+cToday,planLater,second,,,
+cToday,section2,first,,,
+cToday,section2,second,,,
+cToday,section3,first,,,
+cToday,section3,second,,,
+cToday,sectionOut,first,,,
+cToday,sectionOut,second,,,
+cToday,tag,first,,,
+cToday,tag,second,,,
+cToday,timeByHand,first,,,
+cToday,timeByHand,second,,,
+cToday,timeLess,first,,,
+cToday,timeLess,second,,,
+cToday,timeToday,first,,,
+cToday,timeToday,second,,,
+cToday,title,first,,,
+cToday,title,second,,,
+cToday,toBacklog,first,,,
+cToday,toBacklog,second,,,
+cToday,toProject,first,,,
+cToday,toProject,second,,,
+cToday,track,first,,,
+cToday,track,second,,,
+cToday,underM,first,,,
+cToday,underM,second,,,
+cToday,untag,first,,,
+cToday,untag,second,,,
+cTodayDelete,cToday,first,"WRONG DIFFER/deleted, but back/list",,"WRONG DIFFER/deleted, but back/list"
+cTodayDelete,cToday,second,"WRONG DIFFER/deleted, but back/list",,
+cTodayDelete,cTodayDelete,first,,,
+cTodayDelete,cTodayDelete,second,,,
+card,archive,first,,,
+card,archive,second,,,
+card,attach,first,,,
+card,attach,second,,,
+card,attachDelete,first,,,
+card,attachDelete,second,,,
+card,attachEdit,first,,,
+card,attachEdit,second,,,
+card,bAdd,first,,,
+card,bAdd,second,,,
+card,bCard2,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+card,bCard2,second,order,order,order
+card,bCols,first,,,
+card,bCols,second,,,
+card,bDelete,first,,,
+card,bDelete,second,,,
+card,bOrder,first,,,
+card,bOrder,second,,,
+card,bPanelAdd,first,,,
+card,bPanelAdd,second,,,
+card,bPanelDelete,first,,,
+card,bPanelDelete,second,,,
+card,bPanelOrder,first,,,
+card,bPanelOrder,second,,,
+card,bPanelTags,first,,,
+card,bPanelTags,second,,,
+card,bPanelTitle,first,,,
+card,bPanelTitle,second,,,
+card,bTitle,first,,,
+card,bTitle,second,,,
+card,cToday,first,,,
+card,cToday,second,,,
+card,card,first,order,,order
+card,card,second,,order,order
+card,delete,first,,,
+card,delete,second,,,
+card,done,first,,,
+card,done,second,,,
+card,estimate,first,,,
+card,estimate,second,,,
+card,firstSub,first,,,
+card,firstSub,second,,,
+card,gDelete,first,,,
+card,gDelete,second,,,
+card,iDelete,first,,,
+card,iDelete,second,,,
+card,notes,first,,,
+card,notes,second,,,
+card,orderToday,first,,,
+card,orderToday,second,,,
+card,pDelete,first,,,
+card,pDelete,second,,,
+card,planLater,first,,,
+card,planLater,second,,,
+card,section2,first,,,
+card,section2,second,,,
+card,section3,first,,,
+card,section3,second,,,
+card,sectionOut,first,,,
+card,sectionOut,second,,,
+card,tag,first,,,
+card,tag,second,,,
+card,timeByHand,first,,,
+card,timeByHand,second,,,
+card,timeLess,first,,,
+card,timeLess,second,,,
+card,timeToday,first,,,
+card,timeToday,second,,,
+card,title,first,,,
+card,title,second,,,
+card,toBacklog,first,,,
+card,toBacklog,second,,,
+card,toProject,first,,,
+card,toProject,second,,,
+card,track,first,,,
+card,track,second,,,
+card,underM,first,,,
+card,underM,second,,,
+card,untag,first,,,
+card,untag,second,,,
+dOff,dOff,first,,,
+dOff,dOff,second,,,
+dOff,dOther,first,,,
+dOff,dOther,second,,,
+dOff,dWrite,first,,,
+dOff,dWrite,second,,,
+dOther,dOff,first,,,
+dOther,dOff,second,,,
+dOther,dOther,first,,,
+dOther,dOther,second,,,
+dOther,dWrite,first,,,
+dOther,dWrite,second,,,
+dWrite,dOff,first,,,
+dWrite,dOff,second,,,
+dWrite,dOther,first,,,
+dWrite,dOther,second,,,
+dWrite,dWrite,first,,,
+dWrite,dWrite,second,,,
+delete,archive,first,,,
+delete,archive,second,,,
+delete,attach,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,attach,second,WRONG DIFFER,,
+delete,attachDelete,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,attachDelete,second,WRONG DIFFER,,
+delete,attachEdit,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,attachEdit,second,WRONG DIFFER,,
+delete,cToday,first,later change gone,later change gone,later change gone
+delete,cToday,second,later change gone,later change gone,later change gone
+delete,card,first,,,
+delete,card,second,,,
+delete,delete,first,,,
+delete,delete,second,,,
+delete,done,first,order,order,order
+delete,done,second,,,
+delete,estimate,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,estimate,second,WRONG DIFFER,,
+delete,firstSub,first,"WRONG added later, but gone/later change gone",later change gone,"WRONG added later, but gone/later change gone"
+delete,firstSub,second,"WRONG added later, but gone/later change gone",later change gone,later change gone
+delete,gDelete,first,later change gone,order,later change gone
+delete,gDelete,second,later change gone,,
+delete,iDelete,first,,,
+delete,iDelete,second,,,
+delete,notes,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,notes,second,WRONG DIFFER,,
+delete,orderToday,first,,,
+delete,orderToday,second,,,
+delete,pDelete,first,,,
+delete,pDelete,second,,,
+delete,planLater,first,WRONG later change lost,order,WRONG later change lost
+delete,planLater,second,WRONG later change lost,,
+delete,section2,first,later change gone,later change gone,later change gone
+delete,section2,second,later change gone,later change gone,later change gone
+delete,section3,first,later change gone,later change gone,later change gone
+delete,section3,second,later change gone,later change gone,later change gone
+delete,sectionOut,first,later change gone,later change gone,later change gone
+delete,sectionOut,second,later change gone,later change gone,later change gone
+delete,tag,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,tag,second,WRONG DIFFER,,
+delete,timeByHand,first,WRONG DIFFER/order,later change gone,WRONG DIFFER/order
+delete,timeByHand,second,WRONG DIFFER,later change gone,later change gone
+delete,timeLess,first,WRONG DIFFER/order,later change gone,WRONG DIFFER/order
+delete,timeLess,second,WRONG DIFFER,later change gone,later change gone
+delete,timeToday,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,timeToday,second,WRONG DIFFER,,
+delete,title,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,title,second,WRONG DIFFER,,
+delete,toBacklog,first,WRONG DIFFER/order,later change gone,WRONG DIFFER/order
+delete,toBacklog,second,later change gone,later change gone,later change gone
+delete,toProject,first,order,order,order
+delete,toProject,second,WRONG DIFFER,,
+delete,track,first,WRONG DIFFER/order,later change gone,WRONG DIFFER/order
+delete,track,second,WRONG DIFFER,later change gone,later change gone
+delete,underM,first,order,order,order
+delete,underM,second,WRONG DIFFER,,
+delete,untag,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,untag,second,WRONG DIFFER,,
+done,archive,first,,,
+done,archive,second,,,
+done,attach,first,WRONG wrong,,WRONG wrong
+done,attach,second,,,
+done,attachDelete,first,WRONG wrong,,WRONG wrong
+done,attachDelete,second,,,
+done,attachEdit,first,WRONG wrong,,WRONG wrong
+done,attachEdit,second,,,
+done,cToday,first,,,
+done,cToday,second,,,
+done,card,first,,,
+done,card,second,,,
+done,delete,first,,,
+done,delete,second,,,
+done,done,first,,,
+done,done,second,,,
+done,estimate,first,,,
+done,estimate,second,,,
+done,firstSub,first,,,
+done,firstSub,second,,,
+done,gDelete,first,,,
+done,gDelete,second,,,
+done,iDelete,first,,,
+done,iDelete,second,,,
+done,notes,first,,,
+done,notes,second,,,
+done,orderToday,first,,,
+done,orderToday,second,,,
+done,pDelete,first,,,
+done,pDelete,second,,,
+done,planLater,first,,,
+done,planLater,second,,,
+done,section2,first,,,
+done,section2,second,,,
+done,section3,first,,,
+done,section3,second,,,
+done,sectionOut,first,,,
+done,sectionOut,second,,,
+done,tag,first,,,
+done,tag,second,,,
+done,timeByHand,first,WRONG invalid,,WRONG invalid
+done,timeByHand,second,,,
+done,timeLess,first,WRONG wrong,,WRONG wrong
+done,timeLess,second,,,
+done,timeToday,first,WRONG wrong,,WRONG wrong
+done,timeToday,second,WRONG DIFFER/wrong,,
+done,title,first,,,
+done,title,second,,,
+done,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+done,toBacklog,second,,,
+done,toProject,first,,,
+done,toProject,second,,,
+done,track,first,,,
+done,track,second,,,
+done,underM,first,WRONG order/wrong,,WRONG order/wrong
+done,underM,second,,,
+done,untag,first,,,
+done,untag,second,,,
+eEnergy,eEnergy,first,,,
+eEnergy,eEnergy,second,,,
+eEnergy,eFocus,first,WRONG wrong,,WRONG wrong
+eEnergy,eFocus,second,WRONG DIFFER/wrong,,
+eEnergy,eFocus2,first,WRONG wrong,,WRONG wrong
+eEnergy,eFocus2,second,WRONG DIFFER/wrong,,
+eEnergy,eImpact,first,WRONG wrong,,WRONG wrong
+eEnergy,eImpact,second,WRONG DIFFER/wrong,,
+eEnergy,eNotes,first,WRONG wrong,,WRONG wrong
+eEnergy,eNotes,second,WRONG DIFFER/wrong,,
+eEnergy,eReflect,first,WRONG wrong,,WRONG wrong
+eEnergy,eReflect,second,WRONG DIFFER/wrong,,
+eFocus2,eEnergy,first,WRONG wrong,,WRONG wrong
+eFocus2,eEnergy,second,WRONG wrong,,
+eFocus2,eFocus,first,WRONG wrong,,WRONG wrong
+eFocus2,eFocus,second,WRONG DIFFER/wrong,,
+eFocus2,eFocus2,first,WRONG wrong,,WRONG wrong
+eFocus2,eFocus2,second,WRONG DIFFER/wrong,,
+eFocus2,eImpact,first,WRONG wrong,,WRONG wrong
+eFocus2,eImpact,second,WRONG wrong,,
+eFocus2,eNotes,first,WRONG wrong,,WRONG wrong
+eFocus2,eNotes,second,WRONG wrong,,
+eFocus2,eReflect,first,WRONG wrong,,WRONG wrong
+eFocus2,eReflect,second,WRONG wrong,,
+eFocus,eEnergy,first,WRONG wrong,,WRONG wrong
+eFocus,eEnergy,second,WRONG wrong,,
+eFocus,eFocus,first,WRONG wrong,,WRONG wrong
+eFocus,eFocus,second,WRONG DIFFER/wrong,,
+eFocus,eFocus2,first,WRONG wrong,,WRONG wrong
+eFocus,eFocus2,second,WRONG DIFFER/wrong,,
+eFocus,eImpact,first,WRONG wrong,,WRONG wrong
+eFocus,eImpact,second,WRONG wrong,,
+eFocus,eNotes,first,WRONG wrong,,WRONG wrong
+eFocus,eNotes,second,WRONG wrong,,
+eFocus,eReflect,first,WRONG wrong,,WRONG wrong
+eFocus,eReflect,second,WRONG wrong,,
+eImpact,eEnergy,first,WRONG wrong,,WRONG wrong
+eImpact,eEnergy,second,WRONG DIFFER/wrong,,
+eImpact,eFocus,first,WRONG wrong,,WRONG wrong
+eImpact,eFocus,second,WRONG DIFFER/wrong,,
+eImpact,eFocus2,first,WRONG wrong,,WRONG wrong
+eImpact,eFocus2,second,WRONG DIFFER/wrong,,
+eImpact,eImpact,first,,,
+eImpact,eImpact,second,,,
+eImpact,eNotes,first,WRONG wrong,,WRONG wrong
+eImpact,eNotes,second,WRONG DIFFER/wrong,,
+eImpact,eReflect,first,WRONG wrong,,WRONG wrong
+eImpact,eReflect,second,WRONG DIFFER/wrong,,
+eNotes,eEnergy,first,WRONG wrong,,WRONG wrong
+eNotes,eEnergy,second,WRONG DIFFER/wrong,,
+eNotes,eFocus,first,WRONG wrong,,WRONG wrong
+eNotes,eFocus,second,WRONG DIFFER/wrong,,
+eNotes,eFocus2,first,WRONG wrong,,WRONG wrong
+eNotes,eFocus2,second,WRONG DIFFER/wrong,,
+eNotes,eImpact,first,WRONG wrong,,WRONG wrong
+eNotes,eImpact,second,WRONG DIFFER/wrong,,
+eNotes,eNotes,first,,,
+eNotes,eNotes,second,,,
+eNotes,eReflect,first,WRONG wrong,,WRONG wrong
+eNotes,eReflect,second,WRONG DIFFER/wrong,,
+eReflect,eEnergy,first,WRONG wrong,,WRONG wrong
+eReflect,eEnergy,second,WRONG wrong,,
+eReflect,eFocus,first,WRONG wrong,,WRONG wrong
+eReflect,eFocus,second,WRONG DIFFER/wrong,,
+eReflect,eFocus2,first,WRONG wrong,,WRONG wrong
+eReflect,eFocus2,second,WRONG DIFFER/wrong,,
+eReflect,eImpact,first,WRONG wrong,,WRONG wrong
+eReflect,eImpact,second,WRONG wrong,,
+eReflect,eNotes,first,WRONG wrong,,WRONG wrong
+eReflect,eNotes,second,WRONG wrong,,
+eReflect,eReflect,first,,,
+eReflect,eReflect,second,,,
+eSub,eSub,first,WRONG DIFFER,,WRONG DIFFER
+eSub,eSub,second,WRONG DIFFER,,
+eSub,eTrack,first,WRONG DIFFER,,WRONG DIFFER
+eSub,eTrack,second,WRONG DIFFER/time on another task,time on another task,time on another task
+eSub,subToE,first,WRONG DIFFER,,WRONG DIFFER
+eSub,subToE,second,WRONG DIFFER,,
+eTrack,eSub,first,WRONG DIFFER,,WRONG DIFFER
+eTrack,eSub,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+eTrack,eTrack,first,,,
+eTrack,eTrack,second,,work session,work session
+eTrack,subToE,first,WRONG DIFFER,,WRONG DIFFER
+eTrack,subToE,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+estimate,archive,first,,,
+estimate,archive,second,,,
+estimate,attach,first,WRONG wrong,,WRONG wrong
+estimate,attach,second,,,
+estimate,attachDelete,first,WRONG wrong,,WRONG wrong
+estimate,attachDelete,second,,,
+estimate,attachEdit,first,WRONG wrong,,WRONG wrong
+estimate,attachEdit,second,,,
+estimate,cToday,first,,,
+estimate,cToday,second,,,
+estimate,card,first,,,
+estimate,card,second,,,
+estimate,delete,first,,,
+estimate,delete,second,,,
+estimate,done,first,,,
+estimate,done,second,,,
+estimate,estimate,first,,,
+estimate,estimate,second,,,
+estimate,firstSub,first,WRONG DIFFER,,WRONG DIFFER
+estimate,firstSub,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+estimate,gDelete,first,,,
+estimate,gDelete,second,,,
+estimate,iDelete,first,,,
+estimate,iDelete,second,,,
+estimate,notes,first,,,
+estimate,notes,second,,,
+estimate,orderToday,first,,,
+estimate,orderToday,second,,,
+estimate,pDelete,first,,,
+estimate,pDelete,second,,,
+estimate,planLater,first,,,
+estimate,planLater,second,,,
+estimate,section2,first,,,
+estimate,section2,second,,,
+estimate,section3,first,,,
+estimate,section3,second,,,
+estimate,sectionOut,first,,,
+estimate,sectionOut,second,,,
+estimate,tag,first,,,
+estimate,tag,second,,,
+estimate,timeByHand,first,WRONG invalid,,WRONG invalid
+estimate,timeByHand,second,,,
+estimate,timeLess,first,WRONG wrong,,WRONG wrong
+estimate,timeLess,second,,,
+estimate,timeToday,first,WRONG wrong,,WRONG wrong
+estimate,timeToday,second,,,
+estimate,title,first,,,
+estimate,title,second,,,
+estimate,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+estimate,toBacklog,second,,,
+estimate,toProject,first,,,
+estimate,toProject,second,,,
+estimate,track,first,,,
+estimate,track,second,,,
+estimate,underM,first,WRONG order/wrong,,WRONG order/wrong
+estimate,underM,second,,,
+estimate,untag,first,,,
+estimate,untag,second,,,
+fDelete,fDelete,first,,,
+fDelete,fDelete,second,,,
+fDelete,fFirst,first,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG DIFFER/deleted, but back"
+fDelete,fFirst,second,WRONG DIFFER,,
+fDelete,fFold,first,WRONG DIFFER,,WRONG DIFFER
+fDelete,fFold,second,WRONG DIFFER/later change gone,later change gone,later change gone
+fDelete,fIn,first,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG DIFFER/deleted, but back"
+fDelete,fIn,second,WRONG DIFFER,,
+fDelete,fNest,first,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG DIFFER/deleted, but back"
+fDelete,fNest,second,WRONG DIFFER/gone with what it was in,gone with what it was in,gone with what it was in
+fDelete,fNestBack,first,WRONG DIFFER,,WRONG DIFFER
+fDelete,fNestBack,second,WRONG DIFFER/later change gone,later change gone,later change gone
+fDelete,fNew,first,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG DIFFER/deleted, but back"
+fDelete,fNew,second,WRONG DIFFER,,
+fDelete,fOut,first,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG DIFFER/deleted, but back"
+fDelete,fOut,second,WRONG DIFFER,,
+fDelete,fOut2,first,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG DIFFER/deleted, but back"
+fDelete,fOut2,second,WRONG DIFFER,,
+fDelete,fTitle,first,,WRONG later change lost,
+fDelete,fTitle,second,WRONG DIFFER,,
+fDelete,pAdd,first,,,
+fDelete,pAdd,second,,,
+fDelete,pBDelete,first,,,
+fDelete,pBDelete,second,,,
+fDelete,pDelete,first,,,
+fDelete,pDelete,second,,,
+fFirst,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fFirst,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fFirst,fFirst,first,,,
+fFirst,fFirst,second,,,
+fFirst,fFold,first,order,order,order
+fFirst,fFold,second,order,order,order
+fFirst,fIn,first,order,order,order
+fFirst,fIn,second,order,order,order
+fFirst,fNest,first,order,order,order
+fFirst,fNest,second,order,order,order
+fFirst,fNestBack,first,order,order,order
+fFirst,fNestBack,second,order,order,order
+fFirst,fNew,first,,,
+fFirst,fNew,second,,,
+fFirst,fOut,first,order,order,order
+fFirst,fOut,second,order,order,order
+fFirst,fOut2,first,order,order,order
+fFirst,fOut2,second,order,order,order
+fFirst,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fFirst,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fFirst,pAdd,first,,,
+fFirst,pAdd,second,,,
+fFirst,pBDelete,first,,,
+fFirst,pBDelete,second,,,
+fFirst,pDelete,first,,,
+fFirst,pDelete,second,,,
+fFold,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fFold,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fFold,fFirst,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fFirst,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fFold,first,,,
+fFold,fFold,second,,,
+fFold,fIn,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fIn,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fNest,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fNest,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fNestBack,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fNestBack,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fNew,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fNew,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fOut,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fOut,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fOut2,first,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fOut2,second,WRONG wrong,WRONG wrong,WRONG wrong
+fFold,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fFold,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fFold,pAdd,first,,,
+fFold,pAdd,second,,,
+fFold,pBDelete,first,,,
+fFold,pBDelete,second,,,
+fFold,pDelete,first,,,
+fFold,pDelete,second,,,
+fIn,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fIn,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fIn,fFirst,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fFirst,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fFold,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fFold,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fIn,first,,,
+fIn,fIn,second,,,
+fIn,fNest,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fNest,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fNestBack,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fNestBack,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fNew,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fNew,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fOut,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fOut,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fOut2,first,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fOut2,second,WRONG wrong,WRONG wrong,WRONG wrong
+fIn,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fIn,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fIn,pAdd,first,,,
+fIn,pAdd,second,,,
+fIn,pBDelete,first,,,
+fIn,pBDelete,second,,,
+fIn,pDelete,first,,,
+fIn,pDelete,second,,,
+fNest,fDelete,first,WRONG DIFFER/gone with what it was in,gone with what it was in,WRONG DIFFER/gone with what it was in
+fNest,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fNest,fFirst,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fFirst,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fFold,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fFold,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fIn,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fIn,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fNest,first,,,
+fNest,fNest,second,,,
+fNest,fNestBack,first,,,
+fNest,fNestBack,second,,,
+fNest,fNew,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fNew,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fOut,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fOut,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fOut2,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fOut2,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNest,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fNest,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fNest,pAdd,first,,,
+fNest,pAdd,second,,,
+fNest,pBDelete,first,,,
+fNest,pBDelete,second,,,
+fNest,pDelete,first,,,
+fNest,pDelete,second,,,
+fNestBack,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fNestBack,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fNestBack,fFirst,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fFirst,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fFold,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fFold,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fIn,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fIn,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fNest,first,,,
+fNestBack,fNest,second,,,
+fNestBack,fNestBack,first,,,
+fNestBack,fNestBack,second,,,
+fNestBack,fNew,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fNew,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fOut,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fOut,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fOut2,first,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fOut2,second,WRONG wrong,WRONG wrong,WRONG wrong
+fNestBack,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fNestBack,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fNestBack,pAdd,first,,,
+fNestBack,pAdd,second,,,
+fNestBack,pBDelete,first,,,
+fNestBack,pBDelete,second,,,
+fNestBack,pDelete,first,,,
+fNestBack,pDelete,second,,,
+fNew,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fNew,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fNew,fFirst,first,WRONG gone,WRONG gone,WRONG gone
+fNew,fFirst,second,WRONG gone,WRONG gone,WRONG gone
+fNew,fFold,first,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fFold,second,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fIn,first,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fIn,second,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fNest,first,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fNest,second,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fNestBack,first,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fNestBack,second,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fNew,first,WRONG gone,WRONG gone,WRONG gone
+fNew,fNew,second,WRONG gone,WRONG gone,WRONG gone
+fNew,fOut,first,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fOut,second,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fOut2,first,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fOut2,second,WRONG gone/wrong,WRONG gone/wrong,WRONG gone/wrong
+fNew,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fNew,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fNew,pAdd,first,,,
+fNew,pAdd,second,,,
+fNew,pBDelete,first,,,
+fNew,pBDelete,second,,,
+fNew,pDelete,first,,,
+fNew,pDelete,second,,,
+fOut2,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fOut2,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fOut2,fFirst,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fFirst,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fFold,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fFold,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fIn,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fIn,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fNest,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fNest,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fNestBack,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fNestBack,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fNew,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fNew,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut2,fOut,first,,,
+fOut2,fOut,second,,,
+fOut2,fOut2,first,,,
+fOut2,fOut2,second,,,
+fOut2,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fOut2,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fOut2,pAdd,first,,,
+fOut2,pAdd,second,,,
+fOut2,pBDelete,first,,,
+fOut2,pBDelete,second,,,
+fOut2,pDelete,first,,,
+fOut2,pDelete,second,,,
+fOut,fDelete,first,WRONG DIFFER,,WRONG DIFFER
+fOut,fDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+fOut,fFirst,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fFirst,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fFold,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fFold,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fIn,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fIn,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fNest,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fNest,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fNestBack,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fNestBack,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fNew,first,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fNew,second,WRONG wrong,WRONG wrong,WRONG wrong
+fOut,fOut,first,,,
+fOut,fOut,second,,,
+fOut,fOut2,first,,,
+fOut,fOut2,second,,,
+fOut,fTitle,first,WRONG DIFFER,,WRONG DIFFER
+fOut,fTitle,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+fOut,pAdd,first,,,
+fOut,pAdd,second,,,
+fOut,pBDelete,first,,,
+fOut,pBDelete,second,,,
+fOut,pDelete,first,,,
+fOut,pDelete,second,,,
+fTitle,fDelete,first,,,
+fTitle,fDelete,second,,,
+fTitle,fFirst,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fFirst,second,WRONG DIFFER,,
+fTitle,fFold,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fFold,second,WRONG DIFFER,,
+fTitle,fIn,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fIn,second,WRONG DIFFER,,
+fTitle,fNest,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fNest,second,WRONG DIFFER,,
+fTitle,fNestBack,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fNestBack,second,WRONG DIFFER,,
+fTitle,fNew,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fNew,second,WRONG DIFFER,,
+fTitle,fOut,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fOut,second,WRONG DIFFER,,
+fTitle,fOut2,first,WRONG DIFFER/wrong,WRONG wrong,WRONG DIFFER/wrong
+fTitle,fOut2,second,WRONG DIFFER,,
+fTitle,fTitle,first,,,
+fTitle,fTitle,second,,,
+fTitle,pAdd,first,,,
+fTitle,pAdd,second,,,
+fTitle,pBDelete,first,,,
+fTitle,pBDelete,second,,,
+fTitle,pDelete,first,,,
+fTitle,pDelete,second,,,
+firstSub,archive,first,WRONG gone,,WRONG gone
+firstSub,archive,second,WRONG gone,WRONG invalid/wrong,WRONG invalid/wrong
+firstSub,attach,first,,,
+firstSub,attach,second,,,
+firstSub,attachDelete,first,,,
+firstSub,attachDelete,second,,,
+firstSub,attachEdit,first,,,
+firstSub,attachEdit,second,,,
+firstSub,cToday,first,,,
+firstSub,cToday,second,,,
+firstSub,card,first,,,
+firstSub,card,second,,,
+firstSub,delete,first,gone with what it was in,,gone with what it was in
+firstSub,delete,second,gone with what it was in,,
+firstSub,done,first,,,
+firstSub,done,second,,,
+firstSub,estimate,first,WRONG DIFFER,,WRONG DIFFER
+firstSub,estimate,second,WRONG DIFFER,,
+firstSub,firstSub,first,WRONG DIFFER,,WRONG DIFFER
+firstSub,firstSub,second,WRONG DIFFER,,
+firstSub,gDelete,first,,,
+firstSub,gDelete,second,,,
+firstSub,iDelete,first,,,
+firstSub,iDelete,second,,,
+firstSub,notes,first,,,
+firstSub,notes,second,,,
+firstSub,orderToday,first,,,
+firstSub,orderToday,second,,,
+firstSub,pDelete,first,gone with what it was in,,gone with what it was in
+firstSub,pDelete,second,gone with what it was in,,
+firstSub,planLater,first,,,
+firstSub,planLater,second,,,
+firstSub,section2,first,,,
+firstSub,section2,second,,,
+firstSub,section3,first,,,
+firstSub,section3,second,,,
+firstSub,sectionOut,first,,,
+firstSub,sectionOut,second,,,
+firstSub,tag,first,,,
+firstSub,tag,second,,,
+firstSub,timeByHand,first,WRONG DIFFER,,WRONG DIFFER
+firstSub,timeByHand,second,WRONG DIFFER/time on another task,time on another task,time on another task
+firstSub,timeLess,first,WRONG DIFFER,,WRONG DIFFER
+firstSub,timeLess,second,WRONG DIFFER/time on another task,time on another task,time on another task
+firstSub,timeToday,first,,,
+firstSub,timeToday,second,,,
+firstSub,title,first,,,
+firstSub,title,second,,,
+firstSub,toBacklog,first,,,
+firstSub,toBacklog,second,,,
+firstSub,toProject,first,,,
+firstSub,toProject,second,,,
+firstSub,track,first,WRONG DIFFER,,WRONG DIFFER
+firstSub,track,second,WRONG DIFFER/time on another task,time on another task,time on another task
+firstSub,underM,first,WRONG DIFFER,,WRONG DIFFER
+firstSub,underM,second,WRONG DIFFER,,
+firstSub,untag,first,,,
+firstSub,untag,second,,,
+gColor,gColor,first,,,
+gColor,gColor,second,,,
+gColor,gDelete,first,,,
+gColor,gDelete,second,,,
+gColor,gTitle,first,,,
+gColor,gTitle,second,,,
+gColor,untag,first,,,
+gColor,untag,second,,,
+gDelete2,bPanelTags,first,,,
+gDelete2,bPanelTags,second,,,
+gDelete2,gDelete2,first,,,
+gDelete2,gDelete2,second,,,
+gDelete2,gToX,first,,,
+gDelete2,gToX,second,,,
+gDelete2,iTags,first,WRONG DIFFER,,WRONG DIFFER
+gDelete2,iTags,second,WRONG DIFFER,,
+gDelete2,rTag,first,WRONG DIFFER,,WRONG DIFFER
+gDelete2,rTag,second,WRONG DIFFER,,
+gDelete2,tag,first,,,
+gDelete2,tag,second,,,
+gDelete,archive,first,,,
+gDelete,archive,second,,,
+gDelete,attach,first,,,
+gDelete,attach,second,,,
+gDelete,attachDelete,first,,,
+gDelete,attachDelete,second,,,
+gDelete,attachEdit,first,,,
+gDelete,attachEdit,second,,,
+gDelete,cToday,first,,,
+gDelete,cToday,second,,,
+gDelete,card,first,,,
+gDelete,card,second,,,
+gDelete,delete,first,,,
+gDelete,delete,second,,,
+gDelete,done,first,,,
+gDelete,done,second,,,
+gDelete,estimate,first,,,
+gDelete,estimate,second,,,
+gDelete,firstSub,first,,,
+gDelete,firstSub,second,,,
+gDelete,gColor,first,WRONG later change lost,WRONG link gone/order,WRONG later change lost
+gDelete,gColor,second,WRONG later change lost,work session,work session
+gDelete,gDelete,first,,,
+gDelete,gDelete,second,,,
+gDelete,gTitle,first,WRONG later change lost,WRONG link gone/order,WRONG later change lost
+gDelete,gTitle,second,WRONG later change lost,work session,work session
+gDelete,gToX,first,,,
+gDelete,gToX,second,,,
+gDelete,iDelete,first,,,
+gDelete,iDelete,second,,,
+gDelete,notes,first,,,
+gDelete,notes,second,,,
+gDelete,orderToday,first,,,
+gDelete,orderToday,second,,,
+gDelete,pDelete,first,,,
+gDelete,pDelete,second,,,
+gDelete,planLater,first,,,
+gDelete,planLater,second,,,
+gDelete,rCycle,first,,,
+gDelete,rCycle,second,,,
+gDelete,rDelete,first,,,
+gDelete,rDelete,second,,,
+gDelete,rPause,first,,,
+gDelete,rPause,second,,,
+gDelete,rSkip,first,,,
+gDelete,rSkip,second,,,
+gDelete,rTag,first,WRONG DIFFER/wrong,,WRONG DIFFER/wrong
+gDelete,rTag,second,WRONG DIFFER,,
+gDelete,rTaskDone,first,,,
+gDelete,rTaskDone,second,,,
+gDelete,rTime,first,,,
+gDelete,rTime,second,,,
+gDelete,rTitle,first,,,
+gDelete,rTitle,second,,,
+gDelete,section2,first,,,
+gDelete,section2,second,,,
+gDelete,section3,first,,,
+gDelete,section3,second,,,
+gDelete,sectionOut,first,,,
+gDelete,sectionOut,second,,,
+gDelete,tag,first,,,
+gDelete,tag,second,,,
+gDelete,timeByHand,first,,,
+gDelete,timeByHand,second,,,
+gDelete,timeLess,first,,,
+gDelete,timeLess,second,,,
+gDelete,timeToday,first,,,
+gDelete,timeToday,second,,,
+gDelete,title,first,,,
+gDelete,title,second,,,
+gDelete,toBacklog,first,,,
+gDelete,toBacklog,second,,,
+gDelete,toProject,first,,,
+gDelete,toProject,second,,,
+gDelete,track,first,work session,work session,work session
+gDelete,track,second,,,
+gDelete,underM,first,,,
+gDelete,underM,second,,,
+gDelete,untag,first,,,
+gDelete,untag,second,,,
+gDelete,xArchive,first,,,
+gDelete,xArchive,second,,,
+gDelete,xTitle,first,,,
+gDelete,xTitle,second,,,
+gDelete,xUndone,first,,,
+gDelete,xUndone,second,,,
+gTitle,gColor,first,,,
+gTitle,gColor,second,,,
+gTitle,gDelete,first,,,
+gTitle,gDelete,second,,,
+gTitle,gTitle,first,,,
+gTitle,gTitle,second,,,
+gTitle,untag,first,,,
+gTitle,untag,second,,,
+gToX,bPanelTags,first,,,
+gToX,bPanelTags,second,,,
+gToX,gDelete,first,,,
+gToX,gDelete,second,,,
+gToX,gDelete2,first,,,
+gToX,gDelete2,second,,,
+gToX,gToX,first,,,
+gToX,gToX,second,,,
+gToX,iTags,first,,,
+gToX,iTags,second,,,
+gToX,rTag,first,,,
+gToX,rTag,second,,,
+gToX,tag,first,,,
+gToX,tag,second,,,
+gToX,xArchive,first,WRONG wrong,,WRONG wrong
+gToX,xArchive,second,WRONG wrong,,
+gToX,xTitle,first,,,
+gToX,xTitle,second,,,
+gToX,xUndone,first,,,
+gToX,xUndone,second,,,
+hCount,hCount,first,,,
+hCount,hCount,second,,,
+hCount,hDelete,first,,,
+hCount,hDelete,second,,,
+hCount,hGoal,first,WRONG wrong,,WRONG wrong
+hCount,hGoal,second,WRONG DIFFER/wrong,,
+hCount,hOrder,first,,,
+hCount,hOrder,second,,,
+hCount,hSet,first,WRONG wrong,,WRONG wrong
+hCount,hSet,second,WRONG DIFFER/wrong,,
+hCount,hTitle,first,WRONG wrong,,WRONG wrong
+hCount,hTitle,second,WRONG DIFFER/wrong,,
+hDelete,hCount,first,order,order,order
+hDelete,hCount,second,,,
+hDelete,hDelete,first,,,
+hDelete,hDelete,second,,,
+hDelete,hGoal,first,order,order,order
+hDelete,hGoal,second,,,
+hDelete,hOrder,first,WRONG DIFFER/STOP,,WRONG DIFFER/STOP
+hDelete,hOrder,second,"WRONG DIFFER/STOP/deleted, but back",,
+hDelete,hSet,first,order,order,order
+hDelete,hSet,second,,,
+hDelete,hTitle,first,order,order,order
+hDelete,hTitle,second,,,
+hGoal,hCount,first,WRONG wrong,,WRONG wrong
+hGoal,hCount,second,,,
+hGoal,hDelete,first,,,
+hGoal,hDelete,second,,,
+hGoal,hGoal,first,,,
+hGoal,hGoal,second,,,
+hGoal,hOrder,first,,,
+hGoal,hOrder,second,,,
+hGoal,hSet,first,WRONG wrong,,WRONG wrong
+hGoal,hSet,second,,,
+hGoal,hTitle,first,,,
+hGoal,hTitle,second,,,
+hOrder,hCount,first,,,
+hOrder,hCount,second,,,
+hOrder,hDelete,first,"WRONG DIFFER/STOP/deleted, but back",,"WRONG DIFFER/STOP/deleted, but back"
+hOrder,hDelete,second,WRONG DIFFER/STOP,,
+hOrder,hGoal,first,,,
+hOrder,hGoal,second,,,
+hOrder,hOrder,first,order,,order
+hOrder,hOrder,second,,order,order
+hOrder,hSet,first,,,
+hOrder,hSet,second,,,
+hOrder,hTitle,first,,,
+hOrder,hTitle,second,,,
+hSet,hCount,first,WRONG typed in,,WRONG typed in
+hSet,hCount,second,WRONG DIFFER/typed in,,
+hSet,hDelete,first,,,
+hSet,hDelete,second,,,
+hSet,hGoal,first,WRONG typed in,,WRONG typed in
+hSet,hGoal,second,WRONG DIFFER/typed in,,
+hSet,hOrder,first,,,
+hSet,hOrder,second,,,
+hSet,hSet,first,,WRONG typed in,
+hSet,hSet,second,,WRONG typed in,WRONG typed in
+hSet,hTitle,first,WRONG typed in,,WRONG typed in
+hSet,hTitle,second,WRONG DIFFER/typed in,,
+hTitle,hCount,first,WRONG wrong,,WRONG wrong
+hTitle,hCount,second,,,
+hTitle,hDelete,first,,,
+hTitle,hDelete,second,,,
+hTitle,hGoal,first,,,
+hTitle,hGoal,second,,,
+hTitle,hOrder,first,,,
+hTitle,hOrder,second,,,
+hTitle,hSet,first,WRONG wrong,,WRONG wrong
+hTitle,hSet,second,,,
+hTitle,hTitle,first,,,
+hTitle,hTitle,second,,,
+iAdd,iAdd,first,,,
+iAdd,iAdd,second,,,
+iAdd,iDelete,first,,,
+iAdd,iDelete,second,,,
+iAdd,iOff,first,,,
+iAdd,iOff,second,,,
+iAdd,iOrder,first,,,
+iAdd,iOrder,second,,,
+iAdd,iTags,first,,,
+iAdd,iTags,second,,,
+iAdd,iTask,first,,,
+iAdd,iTask,second,,,
+iAdd,iTaskDelete,first,,,
+iAdd,iTaskDelete,second,,,
+iAdd,iUrl,first,,,
+iAdd,iUrl,second,,,
+iAdd,pDelete,first,,,
+iAdd,pDelete,second,,,
+iDelete,archive,first,,,
+iDelete,archive,second,,,
+iDelete,attach,first,,,
+iDelete,attach,second,,,
+iDelete,attachDelete,first,,,
+iDelete,attachDelete,second,,,
+iDelete,attachEdit,first,,,
+iDelete,attachEdit,second,,,
+iDelete,cToday,first,,,
+iDelete,cToday,second,,,
+iDelete,card,first,,,
+iDelete,card,second,,,
+iDelete,delete,first,,,
+iDelete,delete,second,,,
+iDelete,done,first,,,
+iDelete,done,second,,,
+iDelete,estimate,first,,,
+iDelete,estimate,second,,,
+iDelete,firstSub,first,,,
+iDelete,firstSub,second,,,
+iDelete,gDelete,first,,,
+iDelete,gDelete,second,,,
+iDelete,iAdd,first,,,
+iDelete,iAdd,second,,,
+iDelete,iDelete,first,,,
+iDelete,iDelete,second,,,
+iDelete,iOff,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+iDelete,iOff,second,WRONG DIFFER,,
+iDelete,iOrder,first,WRONG DIFFER/STOP,WRONG invalid,WRONG DIFFER/STOP
+iDelete,iOrder,second,"WRONG DIFFER/STOP/deleted, but back/wrong",,
+iDelete,iTags,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+iDelete,iTags,second,WRONG DIFFER,,
+iDelete,iTask,first,WRONG DIFFER,,WRONG DIFFER
+iDelete,iTask,second,WRONG DIFFER,,
+iDelete,iTaskDelete,first,,,
+iDelete,iTaskDelete,second,,,
+iDelete,iUrl,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+iDelete,iUrl,second,WRONG DIFFER,,
+iDelete,notes,first,,,
+iDelete,notes,second,,,
+iDelete,orderToday,first,,,
+iDelete,orderToday,second,,,
+iDelete,pDelete,first,later change gone,order,later change gone
+iDelete,pDelete,second,later change gone,,
+iDelete,planLater,first,,,
+iDelete,planLater,second,,,
+iDelete,section2,first,,,
+iDelete,section2,second,,,
+iDelete,section3,first,,,
+iDelete,section3,second,,,
+iDelete,sectionOut,first,,,
+iDelete,sectionOut,second,,,
+iDelete,tag,first,,,
+iDelete,tag,second,,,
+iDelete,timeByHand,first,,,
+iDelete,timeByHand,second,,,
+iDelete,timeLess,first,,,
+iDelete,timeLess,second,,,
+iDelete,timeToday,first,,,
+iDelete,timeToday,second,,,
+iDelete,title,first,,,
+iDelete,title,second,,,
+iDelete,toBacklog,first,,,
+iDelete,toBacklog,second,,,
+iDelete,toProject,first,,,
+iDelete,toProject,second,,,
+iDelete,track,first,,,
+iDelete,track,second,,,
+iDelete,underM,first,,,
+iDelete,underM,second,,,
+iDelete,untag,first,,,
+iDelete,untag,second,,,
+iOff,iAdd,first,,,
+iOff,iAdd,second,,,
+iOff,iDelete,first,,,
+iOff,iDelete,second,,,
+iOff,iOff,first,,,
+iOff,iOff,second,,,
+iOff,iOrder,first,,,
+iOff,iOrder,second,,,
+iOff,iTags,first,WRONG wrong,,WRONG wrong
+iOff,iTags,second,WRONG DIFFER/wrong,,
+iOff,iTask,first,,,
+iOff,iTask,second,,,
+iOff,iTaskDelete,first,,,
+iOff,iTaskDelete,second,,,
+iOff,iUrl,first,WRONG wrong,,WRONG wrong
+iOff,iUrl,second,WRONG DIFFER/wrong,,
+iOff,pDelete,first,,,
+iOff,pDelete,second,,,
+iOrder,iAdd,first,,,
+iOrder,iAdd,second,,,
+iOrder,iDelete,first,"WRONG DIFFER/STOP/deleted, but back/wrong",,"WRONG DIFFER/STOP/deleted, but back/wrong"
+iOrder,iDelete,second,WRONG DIFFER/STOP,WRONG invalid,WRONG invalid
+iOrder,iOff,first,,,
+iOrder,iOff,second,,,
+iOrder,iOrder,first,WRONG STOP,,WRONG STOP
+iOrder,iOrder,second,WRONG STOP,,
+iOrder,iTags,first,,,
+iOrder,iTags,second,,,
+iOrder,iTask,first,,,
+iOrder,iTask,second,,,
+iOrder,iTaskDelete,first,,,
+iOrder,iTaskDelete,second,,,
+iOrder,iUrl,first,,,
+iOrder,iUrl,second,,,
+iOrder,pDelete,first,,,
+iOrder,pDelete,second,,,
+iTags,bPanelTags,first,,,
+iTags,bPanelTags,second,,,
+iTags,gDelete2,first,WRONG DIFFER,,WRONG DIFFER
+iTags,gDelete2,second,WRONG DIFFER,,
+iTags,gToX,first,,,
+iTags,gToX,second,,,
+iTags,iAdd,first,,,
+iTags,iAdd,second,,,
+iTags,iDelete,first,,,
+iTags,iDelete,second,,,
+iTags,iOff,first,WRONG wrong,,WRONG wrong
+iTags,iOff,second,WRONG DIFFER/wrong,,
+iTags,iOrder,first,,,
+iTags,iOrder,second,,,
+iTags,iTags,first,,,
+iTags,iTags,second,,,
+iTags,iTask,first,,,
+iTags,iTask,second,,,
+iTags,iTaskDelete,first,,,
+iTags,iTaskDelete,second,,,
+iTags,iUrl,first,WRONG wrong,,WRONG wrong
+iTags,iUrl,second,WRONG DIFFER/wrong,,
+iTags,pDelete,first,,,
+iTags,pDelete,second,,,
+iTags,rTag,first,,,
+iTags,rTag,second,,,
+iTags,tag,first,,,
+iTags,tag,second,,,
+iTask,iAdd,first,,,
+iTask,iAdd,second,,,
+iTask,iDelete,first,WRONG DIFFER,,WRONG DIFFER
+iTask,iDelete,second,WRONG DIFFER,,
+iTask,iOff,first,,,
+iTask,iOff,second,,,
+iTask,iOrder,first,,,
+iTask,iOrder,second,,,
+iTask,iTags,first,,,
+iTask,iTags,second,,,
+iTask,iTask,first,,,
+iTask,iTask,second,,,
+iTask,iTaskDelete,first,,,
+iTask,iTaskDelete,second,,,
+iTask,iUrl,first,,,
+iTask,iUrl,second,,,
+iTask,pDelete,first,,,
+iTask,pDelete,second,,,
+iTaskDelete,iAdd,first,,,
+iTaskDelete,iAdd,second,,,
+iTaskDelete,iDelete,first,later change gone,order,later change gone
+iTaskDelete,iDelete,second,later change gone,,
+iTaskDelete,iOff,first,,,
+iTaskDelete,iOff,second,,,
+iTaskDelete,iOrder,first,,,
+iTaskDelete,iOrder,second,,,
+iTaskDelete,iTags,first,,,
+iTaskDelete,iTags,second,,,
+iTaskDelete,iTask,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+iTaskDelete,iTask,second,WRONG DIFFER,,
+iTaskDelete,iTaskDelete,first,,,
+iTaskDelete,iTaskDelete,second,,,
+iTaskDelete,iUrl,first,,,
+iTaskDelete,iUrl,second,,,
+iTaskDelete,pDelete,first,,,
+iTaskDelete,pDelete,second,,,
+iUrl,iAdd,first,,,
+iUrl,iAdd,second,,,
+iUrl,iDelete,first,,,
+iUrl,iDelete,second,,,
+iUrl,iOff,first,WRONG wrong,,WRONG wrong
+iUrl,iOff,second,WRONG DIFFER/wrong,,
+iUrl,iOrder,first,,,
+iUrl,iOrder,second,,,
+iUrl,iTags,first,WRONG wrong,,WRONG wrong
+iUrl,iTags,second,WRONG DIFFER/wrong,,
+iUrl,iTask,first,,,
+iUrl,iTask,second,,,
+iUrl,iTaskDelete,first,,,
+iUrl,iTaskDelete,second,,,
+iUrl,iUrl,first,,,
+iUrl,iUrl,second,,,
+iUrl,pDelete,first,,,
+iUrl,pDelete,second,,,
+kRegular,kRegular,first,,,
+kRegular,kRegular,second,,,
+kRegular,kTitle,first,WRONG DIFFER,,WRONG DIFFER
+kRegular,kTitle,second,WRONG DIFFER/list,,
+kRegular,kToday,first,WRONG DIFFER/order,,WRONG DIFFER/order
+kRegular,kToday,second,WRONG DIFFER/list,,
+kRegular,pDelete,first,,,
+kRegular,pDelete,second,,,
+kTitle,kRegular,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+kTitle,kRegular,second,,,
+kTitle,kTitle,first,,,
+kTitle,kTitle,second,,,
+kTitle,kToday,first,,,
+kTitle,kToday,second,,,
+kTitle,pDelete,first,,,
+kTitle,pDelete,second,,,
+kToday,kRegular,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+kToday,kRegular,second,WRONG DIFFER/wrong,,
+kToday,kTitle,first,,,
+kToday,kTitle,second,,,
+kToday,kToday,first,,,
+kToday,kToday,second,,,
+kToday,pDelete,first,,,
+kToday,pDelete,second,,,
+mArchive,addSub,first,WRONG gone,,WRONG gone
+mArchive,addSub,second,WRONG gone,,
+mArchive,mArchive,first,,,
+mArchive,mArchive,second,,,
+mArchive,mDelete,first,,,
+mArchive,mDelete,second,,,
+mArchive,mTitle,first,,,
+mArchive,mTitle,second,,,
+mArchive,mToProject,first,,,
+mArchive,mToProject,second,,,
+mArchive,mToday,first,,,
+mArchive,mToday,second,,,
+mArchive,pDelete,first,WRONG DIFFER,,WRONG DIFFER
+mArchive,pDelete,second,"WRONG DIFFER/deleted, but back","WRONG deleted, but back","WRONG deleted, but back"
+mArchive,subDelete,first,,WRONG invalid,
+mArchive,subDelete,second,,,
+mArchive,subDone,first,,,
+mArchive,subDone,second,,,
+mArchive,subEstimate,first,,,
+mArchive,subEstimate,second,,,
+mArchive,subOrder,first,,,
+mArchive,subOrder,second,,,
+mArchive,subTitle,first,,,
+mArchive,subTitle,second,,,
+mArchive,subToE,first,,,
+mArchive,subToE,second,,,
+mArchive,subToMain,first,,,
+mArchive,subToMain,second,,,
+mArchive,subTrack,first,,,
+mArchive,subTrack,second,,,
+mArchive,subTrack2,first,,,
+mArchive,subTrack2,second,,,
+mArchive,underM,first,WRONG DIFFER,,WRONG DIFFER
+mArchive,underM,second,WRONG DIFFER/gone,,
+mDelete,addSub,first,"WRONG added later, but gone",,"WRONG added later, but gone"
+mDelete,addSub,second,"WRONG added later, but gone",,
+mDelete,mArchive,first,,,
+mDelete,mArchive,second,,,
+mDelete,mDelete,first,,,
+mDelete,mDelete,second,,,
+mDelete,mTitle,first,order,order,order
+mDelete,mTitle,second,,,
+mDelete,mToProject,first,,,
+mDelete,mToProject,second,WRONG DIFFER,,
+mDelete,mToday,first,order,order,order
+mDelete,mToday,second,WRONG DIFFER,,
+mDelete,pDelete,first,,,
+mDelete,pDelete,second,,,
+mDelete,subDelete,first,later change gone,later change gone,later change gone
+mDelete,subDelete,second,later change gone,later change gone,later change gone
+mDelete,subDone,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+mDelete,subDone,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+mDelete,subEstimate,first,later change gone,later change gone,later change gone
+mDelete,subEstimate,second,later change gone,later change gone,later change gone
+mDelete,subOrder,first,,,
+mDelete,subOrder,second,,,
+mDelete,subTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+mDelete,subTitle,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+mDelete,subToE,first,later change gone,later change gone,later change gone
+mDelete,subToE,second,later change gone,later change gone,later change gone
+mDelete,subToMain,first,later change gone,later change gone,later change gone
+mDelete,subToMain,second,later change gone,later change gone,later change gone
+mDelete,subTrack,first,later change gone,later change gone,later change gone
+mDelete,subTrack,second,later change gone,later change gone,later change gone
+mDelete,subTrack2,first,later change gone,later change gone,later change gone
+mDelete,subTrack2,second,later change gone,later change gone,later change gone
+mDelete,underM,first,WRONG gone/later change gone,later change gone,WRONG gone/later change gone
+mDelete,underM,second,WRONG gone/later change gone,later change gone/order,later change gone/order
+mTitle,addSub,first,,,
+mTitle,addSub,second,,,
+mTitle,mArchive,first,,,
+mTitle,mArchive,second,,,
+mTitle,mDelete,first,,,
+mTitle,mDelete,second,,,
+mTitle,mTitle,first,,,
+mTitle,mTitle,second,,,
+mTitle,mToProject,first,,,
+mTitle,mToProject,second,,,
+mTitle,mToday,first,,,
+mTitle,mToday,second,,,
+mTitle,pDelete,first,,,
+mTitle,pDelete,second,,,
+mTitle,subDelete,first,,,
+mTitle,subDelete,second,,,
+mTitle,subDone,first,,,
+mTitle,subDone,second,,,
+mTitle,subEstimate,first,,,
+mTitle,subEstimate,second,,,
+mTitle,subOrder,first,,,
+mTitle,subOrder,second,,,
+mTitle,subTitle,first,,,
+mTitle,subTitle,second,,,
+mTitle,subToE,first,,,
+mTitle,subToE,second,,,
+mTitle,subToMain,first,,,
+mTitle,subToMain,second,,,
+mTitle,subTrack,first,,,
+mTitle,subTrack,second,,,
+mTitle,subTrack2,first,,,
+mTitle,subTrack2,second,,,
+mTitle,underM,first,,,
+mTitle,underM,second,,,
+mToProject,addSub,first,,,
+mToProject,addSub,second,,,
+mToProject,mArchive,first,WRONG wrong,,WRONG wrong
+mToProject,mArchive,second,WRONG wrong,WRONG wrong,WRONG wrong
+mToProject,mDelete,first,,,
+mToProject,mDelete,second,,,
+mToProject,mTitle,first,,,
+mToProject,mTitle,second,,,
+mToProject,mToProject,first,,,
+mToProject,mToProject,second,,,
+mToProject,mToday,first,WRONG order/wrong,,WRONG order/wrong
+mToProject,mToday,second,,,
+mToProject,nMove,first,,,
+mToProject,nMove,second,,,
+mToProject,pBDelete,first,,,
+mToProject,pBDelete,second,,,
+mToProject,pDelete,first,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+mToProject,pDelete,second,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+mToProject,subDelete,first,,,
+mToProject,subDelete,second,,,
+mToProject,subDone,first,,,
+mToProject,subDone,second,,,
+mToProject,subEstimate,first,,,
+mToProject,subEstimate,second,,,
+mToProject,subOrder,first,,,
+mToProject,subOrder,second,,,
+mToProject,subTitle,first,,,
+mToProject,subTitle,second,,,
+mToProject,subToE,first,WRONG DIFFER,,WRONG DIFFER
+mToProject,subToE,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+mToProject,subToMain,first,,,WRONG DIFFER
+mToProject,subToMain,second,,WRONG invalid,WRONG invalid
+mToProject,subTrack,first,,,
+mToProject,subTrack,second,,,
+mToProject,subTrack2,first,,,
+mToProject,subTrack2,second,,,
+mToProject,toProject,first,,,
+mToProject,toProject,second,,,
+mToProject,underM,first,,,
+mToProject,underM,second,,,
+mToday,addSub,first,,,
+mToday,addSub,second,,,
+mToday,mArchive,first,,,
+mToday,mArchive,second,,,
+mToday,mDelete,first,,,
+mToday,mDelete,second,,,
+mToday,mTitle,first,,,
+mToday,mTitle,second,,,
+mToday,mToProject,first,WRONG wrong,,WRONG wrong
+mToday,mToProject,second,WRONG DIFFER/wrong,,
+mToday,mToday,first,,,
+mToday,mToday,second,,,
+mToday,pDelete,first,,,
+mToday,pDelete,second,,,
+mToday,subDelete,first,,,
+mToday,subDelete,second,,,
+mToday,subDone,first,,,
+mToday,subDone,second,,,
+mToday,subEstimate,first,,,
+mToday,subEstimate,second,,,
+mToday,subOrder,first,,,
+mToday,subOrder,second,,,
+mToday,subTitle,first,,,
+mToday,subTitle,second,,,
+mToday,subToE,first,,,
+mToday,subToE,second,,,
+mToday,subToMain,first,,,
+mToday,subToMain,second,,,
+mToday,subTrack,first,,,
+mToday,subTrack,second,,,
+mToday,subTrack2,first,,,
+mToday,subTrack2,second,,,
+mToday,underM,first,,,
+mToday,underM,second,,,
+nAdd,nAdd,first,,,
+nAdd,nAdd,second,,,
+nAdd,nDelete,first,,,
+nAdd,nDelete,second,,,
+nAdd,nMove,first,,,
+nAdd,nMove,second,,,
+nAdd,nOrder,first,,,
+nAdd,nOrder,second,,,
+nAdd,nOrderToday,first,,,
+nAdd,nOrderToday,second,,,
+nAdd,nPin,first,,,
+nAdd,nPin,second,,,
+nAdd,nText,first,,,
+nAdd,nText,second,,,
+nAdd,pDelete,first,WRONG DIFFER,,WRONG DIFFER
+nAdd,pDelete,second,WRONG DIFFER/gone with what it was in,gone with what it was in,gone with what it was in
+nDelete,nAdd,first,,,
+nDelete,nAdd,second,,,
+nDelete,nDelete,first,,,
+nDelete,nDelete,second,,,
+nDelete,nMove,first,,,
+nDelete,nMove,second,WRONG DIFFER,,
+nDelete,nOrder,first,,,
+nDelete,nOrder,second,,,
+nDelete,nOrderToday,first,,,
+nDelete,nOrderToday,second,,,
+nDelete,nPin,first,order,,order
+nDelete,nPin,second,,,
+nDelete,nText,first,,,
+nDelete,nText,second,,,
+nDelete,pDelete,first,,,
+nDelete,pDelete,second,,,
+nMove,mToProject,first,,,
+nMove,mToProject,second,,,
+nMove,nAdd,first,,,
+nMove,nAdd,second,,,
+nMove,nDelete,first,,,
+nMove,nDelete,second,,,
+nMove,nMove,first,,,
+nMove,nMove,second,,,
+nMove,nOrder,first,WRONG DIFFER/STOP,,WRONG DIFFER/STOP
+nMove,nOrder,second,WRONG DIFFER/STOP/wrong,,
+nMove,nOrderToday,first,,,
+nMove,nOrderToday,second,,,
+nMove,nPin,first,WRONG wrong,,WRONG wrong
+nMove,nPin,second,WRONG DIFFER/wrong,,
+nMove,nText,first,WRONG wrong,,WRONG wrong
+nMove,nText,second,WRONG DIFFER/wrong,,
+nMove,pBDelete,first,,,
+nMove,pBDelete,second,,,
+nMove,pDelete,first,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+nMove,pDelete,second,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+nMove,toProject,first,,,
+nMove,toProject,second,,,
+nOrder,nAdd,first,,,
+nOrder,nAdd,second,,,
+nOrder,nDelete,first,,,
+nOrder,nDelete,second,,,
+nOrder,nMove,first,WRONG DIFFER/STOP/wrong,,WRONG DIFFER/STOP/wrong
+nOrder,nMove,second,WRONG DIFFER/STOP,,
+nOrder,nOrder,first,,,
+nOrder,nOrder,second,,,
+nOrder,nOrderToday,first,,,
+nOrder,nOrderToday,second,,,
+nOrder,nPin,first,,,
+nOrder,nPin,second,,,
+nOrder,nText,first,,,
+nOrder,nText,second,,,
+nOrder,pDelete,first,,,
+nOrder,pDelete,second,,,
+nOrderToday,nAdd,first,,,
+nOrderToday,nAdd,second,,,
+nOrderToday,nDelete,first,,,
+nOrderToday,nDelete,second,,,
+nOrderToday,nMove,first,,,
+nOrderToday,nMove,second,,,
+nOrderToday,nOrder,first,,,
+nOrderToday,nOrder,second,,,
+nOrderToday,nOrderToday,first,,,
+nOrderToday,nOrderToday,second,,,
+nOrderToday,nPin,first,,,
+nOrderToday,nPin,second,,,
+nOrderToday,nText,first,,,
+nOrderToday,nText,second,,,
+nOrderToday,pDelete,first,,,
+nOrderToday,pDelete,second,,,
+nPin,nAdd,first,,,
+nPin,nAdd,second,,,
+nPin,nDelete,first,,,
+nPin,nDelete,second,,,
+nPin,nMove,first,WRONG wrong,,WRONG wrong
+nPin,nMove,second,WRONG DIFFER/wrong,,
+nPin,nOrder,first,,,
+nPin,nOrder,second,,,
+nPin,nOrderToday,first,,,
+nPin,nOrderToday,second,,,
+nPin,nPin,first,,,
+nPin,nPin,second,,,
+nPin,nText,first,WRONG wrong,,WRONG wrong
+nPin,nText,second,WRONG DIFFER/wrong,,
+nPin,pDelete,first,,,
+nPin,pDelete,second,,,
+nText,nAdd,first,,,
+nText,nAdd,second,,,
+nText,nDelete,first,,,
+nText,nDelete,second,,,
+nText,nMove,first,WRONG wrong,,WRONG wrong
+nText,nMove,second,WRONG DIFFER/wrong,,
+nText,nOrder,first,,,
+nText,nOrder,second,,,
+nText,nOrderToday,first,,,
+nText,nOrderToday,second,,,
+nText,nPin,first,WRONG wrong,,WRONG wrong
+nText,nPin,second,WRONG DIFFER/wrong,,
+nText,nText,first,,,
+nText,nText,second,,,
+nText,pDelete,first,,,
+nText,pDelete,second,,,
+notes,archive,first,,,
+notes,archive,second,,,
+notes,attach,first,WRONG wrong,,WRONG wrong
+notes,attach,second,,,
+notes,attachDelete,first,WRONG wrong,,WRONG wrong
+notes,attachDelete,second,,,
+notes,attachEdit,first,WRONG wrong,,WRONG wrong
+notes,attachEdit,second,,,
+notes,cToday,first,,,
+notes,cToday,second,,,
+notes,card,first,,,
+notes,card,second,,,
+notes,delete,first,,,
+notes,delete,second,,,
+notes,done,first,,,
+notes,done,second,,,
+notes,estimate,first,,,
+notes,estimate,second,,,
+notes,firstSub,first,,,
+notes,firstSub,second,,,
+notes,gDelete,first,,,
+notes,gDelete,second,,,
+notes,iDelete,first,,,
+notes,iDelete,second,,,
+notes,notes,first,,,
+notes,notes,second,,,
+notes,orderToday,first,,,
+notes,orderToday,second,,,
+notes,pDelete,first,,,
+notes,pDelete,second,,,
+notes,planLater,first,,,
+notes,planLater,second,,,
+notes,section2,first,,,
+notes,section2,second,,,
+notes,section3,first,,,
+notes,section3,second,,,
+notes,sectionOut,first,,,
+notes,sectionOut,second,,,
+notes,tag,first,,,
+notes,tag,second,,,
+notes,timeByHand,first,WRONG invalid,,WRONG invalid
+notes,timeByHand,second,,,
+notes,timeLess,first,WRONG wrong,,WRONG wrong
+notes,timeLess,second,,,
+notes,timeToday,first,WRONG wrong,,WRONG wrong
+notes,timeToday,second,,,
+notes,title,first,,,
+notes,title,second,,,
+notes,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+notes,toBacklog,second,,,
+notes,toProject,first,,,
+notes,toProject,second,,,
+notes,track,first,,,
+notes,track,second,,,
+notes,underM,first,WRONG order/wrong,,WRONG order/wrong
+notes,underM,second,,,
+notes,untag,first,,,
+notes,untag,second,,,
+oKeys2,oKeys,first,WRONG wrong,,WRONG wrong
+oKeys2,oKeys,second,WRONG wrong,,
+oKeys2,oKeys2,first,,,
+oKeys2,oKeys2,second,,,
+oKeys2,oMisc,first,,,
+oKeys2,oMisc,second,,,
+oKeys2,oMisc2,first,,,
+oKeys2,oMisc2,second,,,
+oKeys2,oSync,first,,,
+oKeys2,oSync,second,,,
+oKeys,oKeys,first,,,
+oKeys,oKeys,second,,,
+oKeys,oKeys2,first,WRONG wrong,,WRONG wrong
+oKeys,oKeys2,second,WRONG wrong,,
+oKeys,oMisc,first,,,
+oKeys,oMisc,second,,,
+oKeys,oMisc2,first,,,
+oKeys,oMisc2,second,,,
+oKeys,oSync,first,,,
+oKeys,oSync,second,,,
+oMisc2,oKeys,first,,,
+oMisc2,oKeys,second,,,
+oMisc2,oKeys2,first,,,
+oMisc2,oKeys2,second,,,
+oMisc2,oMisc,first,WRONG wrong,,WRONG wrong
+oMisc2,oMisc,second,WRONG wrong,,
+oMisc2,oMisc2,first,,,
+oMisc2,oMisc2,second,,,
+oMisc2,oSync,first,,,
+oMisc2,oSync,second,,,
+oMisc,oKeys,first,,,
+oMisc,oKeys,second,,,
+oMisc,oKeys2,first,,,
+oMisc,oKeys2,second,,,
+oMisc,oMisc,first,,,
+oMisc,oMisc,second,,,
+oMisc,oMisc2,first,WRONG wrong,,WRONG wrong
+oMisc,oMisc2,second,WRONG wrong,,
+oMisc,oSync,first,,,
+oMisc,oSync,second,,,
+oSync,oKeys,first,,,
+oSync,oKeys,second,,,
+oSync,oKeys2,first,,,
+oSync,oKeys2,second,,,
+oSync,oMisc,first,,,
+oSync,oMisc,second,,,
+oSync,oMisc2,first,,,
+oSync,oMisc2,second,,,
+oSync,oSync,first,,,
+oSync,oSync,second,,,
+orderToday,archive,first,,,
+orderToday,archive,second,,,
+orderToday,attach,first,,,
+orderToday,attach,second,,,
+orderToday,attachDelete,first,,,
+orderToday,attachDelete,second,,,
+orderToday,attachEdit,first,,,
+orderToday,attachEdit,second,,,
+orderToday,cToday,first,,,
+orderToday,cToday,second,,,
+orderToday,card,first,,,
+orderToday,card,second,,,
+orderToday,delete,first,,,
+orderToday,delete,second,,,
+orderToday,done,first,,,
+orderToday,done,second,,,
+orderToday,estimate,first,,,
+orderToday,estimate,second,,,
+orderToday,firstSub,first,,,
+orderToday,firstSub,second,,,
+orderToday,gDelete,first,,,
+orderToday,gDelete,second,,,
+orderToday,iDelete,first,,,
+orderToday,iDelete,second,,,
+orderToday,notes,first,,,
+orderToday,notes,second,,,
+orderToday,orderToday,first,,,
+orderToday,orderToday,second,,order,order
+orderToday,pDelete,first,,,
+orderToday,pDelete,second,,,
+orderToday,planLater,first,,,
+orderToday,planLater,second,,,
+orderToday,section2,first,,,
+orderToday,section2,second,,,
+orderToday,section3,first,,,
+orderToday,section3,second,,,
+orderToday,sectionOut,first,,,
+orderToday,sectionOut,second,,,
+orderToday,tag,first,,,
+orderToday,tag,second,,,
+orderToday,timeByHand,first,,,
+orderToday,timeByHand,second,,,
+orderToday,timeLess,first,,,
+orderToday,timeLess,second,,,
+orderToday,timeToday,first,,,
+orderToday,timeToday,second,,,
+orderToday,title,first,,,
+orderToday,title,second,,,
+orderToday,toBacklog,first,,,
+orderToday,toBacklog,second,,,
+orderToday,toProject,first,,,
+orderToday,toProject,second,,,
+orderToday,track,first,,,
+orderToday,track,second,,,
+orderToday,underM,first,,,
+orderToday,underM,second,,,
+orderToday,untag,first,,,
+orderToday,untag,second,,,
+pAdd,fDelete,first,,,
+pAdd,fDelete,second,,,
+pAdd,fFirst,first,,,
+pAdd,fFirst,second,,,
+pAdd,fFold,first,,,
+pAdd,fFold,second,,,
+pAdd,fIn,first,,,
+pAdd,fIn,second,,,
+pAdd,fNest,first,,,
+pAdd,fNest,second,,,
+pAdd,fNestBack,first,,,
+pAdd,fNestBack,second,,,
+pAdd,fNew,first,,,
+pAdd,fNew,second,,,
+pAdd,fOut,first,,,
+pAdd,fOut,second,,,
+pAdd,fOut2,first,,,
+pAdd,fOut2,second,,,
+pAdd,fTitle,first,,,
+pAdd,fTitle,second,,,
+pAdd,pAdd,first,,,
+pAdd,pAdd,second,,,
+pAdd,pArchive,first,,,
+pAdd,pArchive,second,,,
+pAdd,pBDelete,first,,,
+pAdd,pBDelete,second,,,
+pAdd,pDelete,first,,,
+pAdd,pDelete,second,,,
+pAdd,pDone,first,,,
+pAdd,pDone,second,,,
+pAdd,pExport,first,,,
+pAdd,pExport,second,,,
+pAdd,pTask,first,,,
+pAdd,pTask,second,,,
+pAdd,pTheme,first,,,
+pAdd,pTheme,second,,,
+pAdd,pTitle,first,,,
+pAdd,pTitle,second,,,
+pArchive,pAdd,first,,,
+pArchive,pAdd,second,,,
+pArchive,pArchive,first,,,
+pArchive,pArchive,second,,,
+pArchive,pDelete,first,,,
+pArchive,pDelete,second,,,
+pArchive,pDone,first,,,
+pArchive,pDone,second,,,
+pArchive,pExport,first,WRONG wrong,,WRONG wrong
+pArchive,pExport,second,WRONG DIFFER/wrong,,
+pArchive,pTask,first,,,
+pArchive,pTask,second,,,
+pArchive,pTheme,first,WRONG wrong,,WRONG wrong
+pArchive,pTheme,second,WRONG DIFFER/wrong,,
+pArchive,pTitle,first,WRONG wrong,,WRONG wrong
+pArchive,pTitle,second,WRONG DIFFER/wrong,,
+pBDelete,fDelete,first,,,
+pBDelete,fDelete,second,,,
+pBDelete,fFirst,first,,,
+pBDelete,fFirst,second,,,
+pBDelete,fFold,first,,,
+pBDelete,fFold,second,,,
+pBDelete,fIn,first,,,
+pBDelete,fIn,second,,,
+pBDelete,fNest,first,,,
+pBDelete,fNest,second,,,
+pBDelete,fNestBack,first,,,
+pBDelete,fNestBack,second,,,
+pBDelete,fNew,first,,,
+pBDelete,fNew,second,,,
+pBDelete,fOut,first,,,
+pBDelete,fOut,second,,,
+pBDelete,fOut2,first,,,
+pBDelete,fOut2,second,,,
+pBDelete,fTitle,first,,,
+pBDelete,fTitle,second,,,
+pBDelete,mToProject,first,,,WRONG DIFFER
+pBDelete,mToProject,second,,,
+pBDelete,nMove,first,,,
+pBDelete,nMove,second,,,
+pBDelete,pAdd,first,,,
+pBDelete,pAdd,second,,,
+pBDelete,pBDelete,first,,,
+pBDelete,pBDelete,second,,,
+pBDelete,pDelete,first,,,
+pBDelete,pDelete,second,,,
+pBDelete,toProject,first,,,WRONG DIFFER
+pBDelete,toProject,second,,order,order
+pDelete,addSub,first,"WRONG added later, but gone",,"WRONG added later, but gone"
+pDelete,addSub,second,"WRONG added later, but gone",,
+pDelete,archive,first,WRONG DIFFER,,WRONG DIFFER
+pDelete,archive,second,WRONG DIFFER/later change lost,WRONG later change lost,WRONG later change lost
+pDelete,attach,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,attach,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,attachDelete,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,attachDelete,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,attachEdit,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,attachEdit,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,cAdd,first,WRONG DIFFER,,WRONG DIFFER
+pDelete,cAdd,second,WRONG DIFFER/gone with what it was in,gone with what it was in,gone with what it was in
+pDelete,cDelete,first,later change gone,later change gone,later change gone
+pDelete,cDelete,second,later change gone,later change gone,later change gone
+pDelete,cFold,first,later change gone,order,later change gone
+pDelete,cFold,second,later change gone,later change gone,later change gone
+pDelete,cOrder,first,,,
+pDelete,cOrder,second,,,
+pDelete,cTaskV,first,later change gone,later change gone,later change gone
+pDelete,cTaskV,second,later change gone,later change gone,later change gone
+pDelete,cTitle,first,later change gone,order,later change gone
+pDelete,cTitle,second,later change gone,later change gone,later change gone
+pDelete,cToday,first,later change gone,later change gone,later change gone
+pDelete,cToday,second,later change gone,later change gone,later change gone
+pDelete,card,first,,,
+pDelete,card,second,,,
+pDelete,delete,first,,,
+pDelete,delete,second,,,
+pDelete,done,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,done,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,estimate,first,later change gone,later change gone,later change gone
+pDelete,estimate,second,later change gone,later change gone,later change gone
+pDelete,fDelete,first,,,
+pDelete,fDelete,second,,,
+pDelete,fFirst,first,,,
+pDelete,fFirst,second,,,
+pDelete,fFold,first,,,
+pDelete,fFold,second,,,
+pDelete,fIn,first,,,
+pDelete,fIn,second,,,
+pDelete,fNest,first,,,
+pDelete,fNest,second,,,
+pDelete,fNestBack,first,,,
+pDelete,fNestBack,second,,,
+pDelete,fNew,first,,,
+pDelete,fNew,second,,,
+pDelete,fOut,first,,,
+pDelete,fOut,second,,,
+pDelete,fOut2,first,,,
+pDelete,fOut2,second,,,
+pDelete,fTitle,first,,,
+pDelete,fTitle,second,,,
+pDelete,firstSub,first,"WRONG added later, but gone/later change gone",later change gone,"WRONG added later, but gone/later change gone"
+pDelete,firstSub,second,"WRONG added later, but gone/later change gone",later change gone,later change gone
+pDelete,gDelete,first,later change gone,later change gone,later change gone
+pDelete,gDelete,second,later change gone,later change gone,later change gone
+pDelete,iAdd,first,,,
+pDelete,iAdd,second,,,
+pDelete,iDelete,first,later change gone,later change gone,later change gone
+pDelete,iDelete,second,later change gone,later change gone,later change gone
+pDelete,iOff,first,,,
+pDelete,iOff,second,,,
+pDelete,iOrder,first,,,
+pDelete,iOrder,second,,,
+pDelete,iTags,first,,,
+pDelete,iTags,second,,,
+pDelete,iTask,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,iTask,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,iTaskDelete,first,,,
+pDelete,iTaskDelete,second,,,
+pDelete,iUrl,first,,,
+pDelete,iUrl,second,,,
+pDelete,kRegular,first,later change gone,later change gone,later change gone
+pDelete,kRegular,second,later change gone,later change gone,later change gone
+pDelete,kTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,kTitle,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,kToday,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,kToday,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,mArchive,first,WRONG DIFFER,,WRONG DIFFER
+pDelete,mArchive,second,WRONG DIFFER/later change gone/later change lost,WRONG later change gone/later change lost,WRONG later change gone/later change lost
+pDelete,mDelete,first,,,
+pDelete,mDelete,second,,,
+pDelete,mTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,mTitle,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,mToProject,first,later change gone,later change gone,later change gone
+pDelete,mToProject,second,later change gone,later change gone,later change gone
+pDelete,mToday,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,mToday,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,nAdd,first,"WRONG DIFFER/added later, but gone","WRONG added later, but gone","WRONG DIFFER/added later, but gone"
+pDelete,nAdd,second,WRONG DIFFER,,
+pDelete,nDelete,first,,,
+pDelete,nDelete,second,,,
+pDelete,nMove,first,later change gone,later change gone,later change gone
+pDelete,nMove,second,later change gone,later change gone,later change gone
+pDelete,nOrder,first,,,
+pDelete,nOrder,second,,,
+pDelete,nOrderToday,first,,,
+pDelete,nOrderToday,second,,,
+pDelete,nPin,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,nPin,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,nText,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,nText,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,notes,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,notes,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,orderToday,first,,,
+pDelete,orderToday,second,,,
+pDelete,pAdd,first,,,
+pDelete,pAdd,second,,,
+pDelete,pArchive,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
+pDelete,pArchive,second,WRONG later change lost,work session,work session
+pDelete,pBDelete,first,,,
+pDelete,pBDelete,second,,,
+pDelete,pDelete,first,,,
+pDelete,pDelete,second,,,
+pDelete,pDone,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
+pDelete,pDone,second,WRONG later change lost,work session,work session
+pDelete,pExport,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
+pDelete,pExport,second,WRONG later change lost,work session,work session
+pDelete,pTask,first,,,WRONG DIFFER
+pDelete,pTask,second,,,
+pDelete,pTheme,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
+pDelete,pTheme,second,WRONG later change lost,work session,work session
+pDelete,pTitle,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
+pDelete,pTitle,second,WRONG later change lost,work session,work session
+pDelete,planLater,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,planLater,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rCycle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rCycle,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rDelete,first,later change gone,later change gone,later change gone
+pDelete,rDelete,second,later change gone,later change gone,later change gone
+pDelete,rPause,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rPause,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rSkip,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rSkip,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTag,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTag,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTaskDone,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTaskDone,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTime,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTime,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,rTitle,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,section2,first,later change gone,later change gone,later change gone
+pDelete,section2,second,later change gone,later change gone,later change gone
+pDelete,section3,first,later change gone,later change gone,later change gone
+pDelete,section3,second,later change gone,later change gone,later change gone
+pDelete,sectionOut,first,later change gone,later change gone,later change gone
+pDelete,sectionOut,second,later change gone,later change gone,later change gone
+pDelete,subDelete,first,later change gone,later change gone,later change gone
+pDelete,subDelete,second,later change gone,later change gone,later change gone
+pDelete,subDone,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,subDone,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,subEstimate,first,later change gone,later change gone,later change gone
+pDelete,subEstimate,second,later change gone,later change gone,later change gone
+pDelete,subOrder,first,,,
+pDelete,subOrder,second,,,
+pDelete,subTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,subTitle,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,subToE,first,later change gone,later change gone,later change gone
+pDelete,subToE,second,later change gone,later change gone,later change gone
+pDelete,subToMain,first,later change gone,later change gone,later change gone
+pDelete,subToMain,second,later change gone,later change gone,later change gone
+pDelete,subTrack,first,later change gone,later change gone/work session,later change gone
+pDelete,subTrack,second,later change gone,later change gone,later change gone
+pDelete,subTrack2,first,later change gone,later change gone/work session,later change gone
+pDelete,subTrack2,second,later change gone,later change gone,later change gone
+pDelete,tag,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,tag,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,timeByHand,first,later change gone,later change gone,later change gone
+pDelete,timeByHand,second,later change gone,later change gone,later change gone
+pDelete,timeLess,first,later change gone,later change gone,later change gone
+pDelete,timeLess,second,later change gone,later change gone,later change gone
+pDelete,timeToday,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,timeToday,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,title,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,title,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,toBacklog,first,later change gone,later change gone,later change gone
+pDelete,toBacklog,second,later change gone,later change gone,later change gone
+pDelete,toProject,first,later change gone,later change gone,later change gone
+pDelete,toProject,second,later change gone,later change gone,later change gone
+pDelete,track,first,later change gone,later change gone/work session,later change gone
+pDelete,track,second,later change gone,later change gone,later change gone
+pDelete,underM,first,WRONG later change gone/later change lost,WRONG later change gone/later change lost,WRONG later change gone/later change lost
+pDelete,underM,second,WRONG later change gone/later change lost,WRONG later change gone/later change lost,WRONG later change gone/later change lost
+pDelete,untag,first,later change gone,later change gone,later change gone
+pDelete,untag,second,later change gone,later change gone,later change gone
+pDone,pAdd,first,,,
+pDone,pAdd,second,,,
+pDone,pArchive,first,WRONG wrong,,WRONG wrong
+pDone,pArchive,second,WRONG DIFFER/wrong,,
+pDone,pDelete,first,,,
+pDone,pDelete,second,,,
+pDone,pDone,first,,,
+pDone,pDone,second,,,
+pDone,pExport,first,WRONG wrong,,WRONG wrong
+pDone,pExport,second,WRONG DIFFER/wrong,,
+pDone,pTask,first,,,
+pDone,pTask,second,,,
+pDone,pTheme,first,WRONG wrong,,WRONG wrong
+pDone,pTheme,second,WRONG DIFFER/wrong,,
+pDone,pTitle,first,WRONG wrong,,WRONG wrong
+pDone,pTitle,second,WRONG DIFFER/wrong,,
+pExport,pAdd,first,,,
+pExport,pAdd,second,,,
+pExport,pArchive,first,WRONG wrong,,WRONG wrong
+pExport,pArchive,second,WRONG DIFFER/wrong,,
+pExport,pDelete,first,,,
+pExport,pDelete,second,,,
+pExport,pDone,first,WRONG wrong,,WRONG wrong
+pExport,pDone,second,WRONG DIFFER/wrong,,
+pExport,pExport,first,WRONG wrong,WRONG wrong,WRONG wrong
+pExport,pExport,second,WRONG wrong,WRONG wrong,WRONG wrong
+pExport,pTask,first,,,
+pExport,pTask,second,,,
+pExport,pTheme,first,WRONG wrong,,WRONG wrong
+pExport,pTheme,second,WRONG DIFFER/wrong,,
+pExport,pTitle,first,WRONG wrong,,WRONG wrong
+pExport,pTitle,second,WRONG DIFFER/wrong,,
+pTask,pAdd,first,,,
+pTask,pAdd,second,,,
+pTask,pArchive,first,,,
+pTask,pArchive,second,,,
+pTask,pDelete,first,,,
+pTask,pDelete,second,,,
+pTask,pDone,first,,,
+pTask,pDone,second,,,
+pTask,pExport,first,,,
+pTask,pExport,second,,,
+pTask,pTask,first,,,
+pTask,pTask,second,,,
+pTask,pTheme,first,,,
+pTask,pTheme,second,,,
+pTask,pTitle,first,,,
+pTask,pTitle,second,,,
+pTheme,pAdd,first,,,
+pTheme,pAdd,second,,,
+pTheme,pArchive,first,WRONG wrong,,WRONG wrong
+pTheme,pArchive,second,,,
+pTheme,pDelete,first,,,
+pTheme,pDelete,second,,,
+pTheme,pDone,first,WRONG wrong,,WRONG wrong
+pTheme,pDone,second,,,
+pTheme,pExport,first,WRONG wrong,,WRONG wrong
+pTheme,pExport,second,,,
+pTheme,pTask,first,,,
+pTheme,pTask,second,,,
+pTheme,pTheme,first,WRONG wrong,WRONG wrong,WRONG wrong
+pTheme,pTheme,second,WRONG wrong,WRONG wrong,WRONG wrong
+pTheme,pTitle,first,,,
+pTheme,pTitle,second,,,
+pTitle,pAdd,first,,,
+pTitle,pAdd,second,,,
+pTitle,pArchive,first,WRONG wrong,,WRONG wrong
+pTitle,pArchive,second,,,
+pTitle,pDelete,first,,,
+pTitle,pDelete,second,,,
+pTitle,pDone,first,WRONG wrong,,WRONG wrong
+pTitle,pDone,second,,,
+pTitle,pExport,first,WRONG wrong,,WRONG wrong
+pTitle,pExport,second,,,
+pTitle,pTask,first,,,
+pTitle,pTask,second,,,
+pTitle,pTheme,first,,,
+pTitle,pTheme,second,,,
+pTitle,pTitle,first,,,
+pTitle,pTitle,second,,,
+planLater,archive,first,,,
+planLater,archive,second,,,
+planLater,attach,first,,,
+planLater,attach,second,,,
+planLater,attachDelete,first,,,
+planLater,attachDelete,second,,,
+planLater,attachEdit,first,,,
+planLater,attachEdit,second,,,
+planLater,cToday,first,,,
+planLater,cToday,second,,,
+planLater,card,first,,,
+planLater,card,second,,,
+planLater,delete,first,,,
+planLater,delete,second,,,
+planLater,done,first,,,
+planLater,done,second,,,
+planLater,estimate,first,,,
+planLater,estimate,second,,,
+planLater,firstSub,first,,,
+planLater,firstSub,second,,,
+planLater,gDelete,first,,,
+planLater,gDelete,second,,,
+planLater,iDelete,first,,,
+planLater,iDelete,second,,,
+planLater,notes,first,,,
+planLater,notes,second,,,
+planLater,orderToday,first,,,
+planLater,orderToday,second,,,
+planLater,pDelete,first,,,
+planLater,pDelete,second,,,
+planLater,planLater,first,,,
+planLater,planLater,second,,,
+planLater,section2,first,,,
+planLater,section2,second,,,
+planLater,section3,first,,,
+planLater,section3,second,,,
+planLater,sectionOut,first,,,
+planLater,sectionOut,second,,,
+planLater,tag,first,,,
+planLater,tag,second,,,
+planLater,timeByHand,first,,,
+planLater,timeByHand,second,,,
+planLater,timeLess,first,,,
+planLater,timeLess,second,,,
+planLater,timeToday,first,,,
+planLater,timeToday,second,,,
+planLater,title,first,,,
+planLater,title,second,,,
+planLater,toBacklog,first,,,
+planLater,toBacklog,second,,,
+planLater,toProject,first,,,
+planLater,toProject,second,,,
+planLater,track,first,,,
+planLater,track,second,,,
+planLater,underM,first,WRONG DIFFER,,WRONG DIFFER
+planLater,underM,second,WRONG DIFFER,,
+planLater,untag,first,,,
+planLater,untag,second,,,
+rCycle,gDelete,first,,,
+rCycle,gDelete,second,,,
+rCycle,pDelete,first,,,
+rCycle,pDelete,second,,,
+rCycle,rCycle,first,,,
+rCycle,rCycle,second,,,
+rCycle,rDelete,first,,,
+rCycle,rDelete,second,,,
+rCycle,rPause,first,,,
+rCycle,rPause,second,,,
+rCycle,rSkip,first,WRONG wrong,,WRONG wrong
+rCycle,rSkip,second,WRONG DIFFER/wrong,,
+rCycle,rTag,first,,,
+rCycle,rTag,second,,,
+rCycle,rTaskDone,first,,,
+rCycle,rTaskDone,second,,,
+rCycle,rTime,first,,,
+rCycle,rTime,second,,,
+rCycle,rTitle,first,,,
+rCycle,rTitle,second,,,
+rDelete,gDelete,first,later change gone,WRONG link gone,later change gone
+rDelete,gDelete,second,later change gone,,
+rDelete,pDelete,first,,,
+rDelete,pDelete,second,,,
+rDelete,rCycle,first,WRONG DIFFER/link gone,WRONG link gone,WRONG DIFFER/link gone
+rDelete,rCycle,second,WRONG DIFFER,,
+rDelete,rDelete,first,,,
+rDelete,rDelete,second,,,
+rDelete,rPause,first,WRONG DIFFER/link gone,WRONG link gone,WRONG DIFFER/link gone
+rDelete,rPause,second,WRONG DIFFER,,
+rDelete,rSkip,first,WRONG DIFFER/link gone,WRONG link gone,WRONG DIFFER/link gone
+rDelete,rSkip,second,WRONG DIFFER,,
+rDelete,rTag,first,WRONG DIFFER/link gone,WRONG link gone,WRONG DIFFER/link gone
+rDelete,rTag,second,WRONG DIFFER,,
+rDelete,rTaskDone,first,,,
+rDelete,rTaskDone,second,,,
+rDelete,rTime,first,WRONG DIFFER/link gone,WRONG link gone,WRONG DIFFER/link gone
+rDelete,rTime,second,WRONG DIFFER,,
+rDelete,rTitle,first,WRONG DIFFER/link gone,WRONG link gone,WRONG DIFFER/link gone
+rDelete,rTitle,second,WRONG DIFFER,,
+rPause,gDelete,first,,,
+rPause,gDelete,second,,,
+rPause,pDelete,first,,,
+rPause,pDelete,second,,,
+rPause,rCycle,first,,,
+rPause,rCycle,second,,,
+rPause,rDelete,first,,,
+rPause,rDelete,second,,,
+rPause,rPause,first,,,
+rPause,rPause,second,,,
+rPause,rSkip,first,WRONG wrong,,WRONG wrong
+rPause,rSkip,second,WRONG DIFFER/wrong,,
+rPause,rTag,first,,,
+rPause,rTag,second,,,
+rPause,rTaskDone,first,,,
+rPause,rTaskDone,second,,,
+rPause,rTime,first,,,
+rPause,rTime,second,,,
+rPause,rTitle,first,,,
+rPause,rTitle,second,,,
+rSkip,gDelete,first,,,
+rSkip,gDelete,second,,,
+rSkip,pDelete,first,,,
+rSkip,pDelete,second,,,
+rSkip,rCycle,first,,,
+rSkip,rCycle,second,WRONG DIFFER,,
+rSkip,rDelete,first,,,
+rSkip,rDelete,second,,,
+rSkip,rPause,first,,,
+rSkip,rPause,second,WRONG DIFFER,,
+rSkip,rSkip,first,,,
+rSkip,rSkip,second,WRONG DIFFER,,
+rSkip,rTag,first,,,
+rSkip,rTag,second,WRONG DIFFER,,
+rSkip,rTaskDone,first,,,
+rSkip,rTaskDone,second,,,
+rSkip,rTime,first,,,
+rSkip,rTime,second,WRONG DIFFER,,
+rSkip,rTitle,first,,,
+rSkip,rTitle,second,WRONG DIFFER,,
+rTag,bPanelTags,first,,,
+rTag,bPanelTags,second,,,
+rTag,gDelete,first,WRONG DIFFER,,WRONG DIFFER
+rTag,gDelete,second,WRONG DIFFER/wrong,,
+rTag,gDelete2,first,WRONG DIFFER,,WRONG DIFFER
+rTag,gDelete2,second,WRONG DIFFER,,
+rTag,gToX,first,,,
+rTag,gToX,second,,,
+rTag,iTags,first,,,
+rTag,iTags,second,,,
+rTag,pDelete,first,,,
+rTag,pDelete,second,,,
+rTag,rCycle,first,,,
+rTag,rCycle,second,,,
+rTag,rDelete,first,,,
+rTag,rDelete,second,,,
+rTag,rPause,first,,,
+rTag,rPause,second,,,
+rTag,rSkip,first,WRONG wrong,,WRONG wrong
+rTag,rSkip,second,WRONG DIFFER/wrong,,
+rTag,rTag,first,,,
+rTag,rTag,second,,,
+rTag,rTaskDone,first,,,
+rTag,rTaskDone,second,,,
+rTag,rTime,first,,,
+rTag,rTime,second,,,
+rTag,rTitle,first,,,
+rTag,rTitle,second,,,
+rTag,tag,first,,,
+rTag,tag,second,,,
+rTaskDone,gDelete,first,,,
+rTaskDone,gDelete,second,,,
+rTaskDone,pDelete,first,,,
+rTaskDone,pDelete,second,,,
+rTaskDone,rCycle,first,,,
+rTaskDone,rCycle,second,,,
+rTaskDone,rDelete,first,,,
+rTaskDone,rDelete,second,,,
+rTaskDone,rPause,first,,,
+rTaskDone,rPause,second,,,
+rTaskDone,rSkip,first,,,
+rTaskDone,rSkip,second,,,
+rTaskDone,rTag,first,,,
+rTaskDone,rTag,second,,,
+rTaskDone,rTaskDone,first,,,
+rTaskDone,rTaskDone,second,,,
+rTaskDone,rTime,first,,,
+rTaskDone,rTime,second,,,
+rTaskDone,rTitle,first,,,
+rTaskDone,rTitle,second,,,
+rTime,gDelete,first,,,
+rTime,gDelete,second,,,
+rTime,pDelete,first,,,
+rTime,pDelete,second,,,
+rTime,rCycle,first,,,
+rTime,rCycle,second,,,
+rTime,rDelete,first,,,
+rTime,rDelete,second,,,
+rTime,rPause,first,,,
+rTime,rPause,second,,,
+rTime,rSkip,first,WRONG wrong,,WRONG wrong
+rTime,rSkip,second,WRONG DIFFER/wrong,,
+rTime,rTag,first,,,
+rTime,rTag,second,,,
+rTime,rTaskDone,first,,,
+rTime,rTaskDone,second,,,
+rTime,rTime,first,,,
+rTime,rTime,second,,,
+rTime,rTitle,first,,,
+rTime,rTitle,second,,,
+rTitle,gDelete,first,,,
+rTitle,gDelete,second,,,
+rTitle,pDelete,first,,,
+rTitle,pDelete,second,,,
+rTitle,rCycle,first,,,
+rTitle,rCycle,second,,,
+rTitle,rDelete,first,,,
+rTitle,rDelete,second,,,
+rTitle,rPause,first,,,
+rTitle,rPause,second,,,
+rTitle,rSkip,first,WRONG wrong,,WRONG wrong
+rTitle,rSkip,second,WRONG DIFFER/wrong,,
+rTitle,rTag,first,,,
+rTitle,rTag,second,,,
+rTitle,rTaskDone,first,,,
+rTitle,rTaskDone,second,,,
+rTitle,rTime,first,,,
+rTitle,rTime,second,,,
+rTitle,rTitle,first,,,
+rTitle,rTitle,second,,,
+sArchive,sArchive,first,,,
+sArchive,sArchive,second,,,
+sArchive,sDeadline,first,,,
+sArchive,sDeadline,second,,,
+sArchive,sDismiss,first,,,
+sArchive,sDismiss,second,,,
+sArchive,sDone,first,,,
+sArchive,sDone,second,,,
+sArchive,sLater,first,,,
+sArchive,sLater,second,,,
+sArchive,sNoDeadline,first,,,
+sArchive,sNoDeadline,second,,,
+sArchive,sTimeToday,first,,,
+sArchive,sTimeToday,second,,,
+sArchive,sTimeTomorrow,first,,,
+sArchive,sTimeTomorrow,second,,,
+sArchive,sTitle,first,,,
+sArchive,sTitle,second,,,
+sArchive,sToday,first,,,
+sArchive,sToday,second,,,
+sArchive,sTomorrow,first,,,
+sArchive,sTomorrow,second,,,
+sArchive,sUnplan,first,,,
+sArchive,sUnplan,second,,,
+sDeadline,sArchive,first,WRONG wrong,,WRONG wrong
+sDeadline,sArchive,second,WRONG wrong,WRONG wrong,WRONG wrong
+sDeadline,sDeadline,first,,,
+sDeadline,sDeadline,second,,,
+sDeadline,sDismiss,first,WRONG wrong,,WRONG wrong
+sDeadline,sDismiss,second,WRONG DIFFER/wrong,,
+sDeadline,sDone,first,WRONG wrong,,WRONG wrong
+sDeadline,sDone,second,WRONG DIFFER/wrong,,
+sDeadline,sLater,first,,,
+sDeadline,sLater,second,,,
+sDeadline,sNoDeadline,first,,,
+sDeadline,sNoDeadline,second,,,
+sDeadline,sTimeToday,first,WRONG order/wrong,,WRONG order/wrong
+sDeadline,sTimeToday,second,WRONG DIFFER/wrong,,
+sDeadline,sTimeTomorrow,first,WRONG wrong,,WRONG wrong
+sDeadline,sTimeTomorrow,second,WRONG DIFFER/wrong,,
+sDeadline,sTitle,first,WRONG wrong,,WRONG wrong
+sDeadline,sTitle,second,WRONG DIFFER/wrong,,
+sDeadline,sToday,first,WRONG order/wrong,,WRONG order/wrong
+sDeadline,sToday,second,WRONG DIFFER/wrong,,
+sDeadline,sTomorrow,first,,,
+sDeadline,sTomorrow,second,,,
+sDeadline,sUnplan,first,WRONG wrong,,WRONG wrong
+sDeadline,sUnplan,second,WRONG DIFFER/wrong,,
+sDismiss,sArchive,first,,,
+sDismiss,sArchive,second,,,
+sDismiss,sDeadline,first,WRONG wrong,,WRONG wrong
+sDismiss,sDeadline,second,WRONG DIFFER/wrong,,
+sDismiss,sDismiss,first,,,
+sDismiss,sDismiss,second,,,
+sDismiss,sDone,first,WRONG wrong,,WRONG wrong
+sDismiss,sDone,second,WRONG DIFFER/wrong,,
+sDismiss,sLater,first,,,
+sDismiss,sLater,second,,,
+sDismiss,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sDismiss,sNoDeadline,second,WRONG DIFFER/wrong,,
+sDismiss,sTimeToday,first,order,,order
+sDismiss,sTimeToday,second,,,
+sDismiss,sTimeTomorrow,first,,,
+sDismiss,sTimeTomorrow,second,,,
+sDismiss,sTitle,first,WRONG wrong,,WRONG wrong
+sDismiss,sTitle,second,WRONG DIFFER/wrong,,
+sDismiss,sToday,first,,,
+sDismiss,sToday,second,,,
+sDismiss,sTomorrow,first,,,
+sDismiss,sTomorrow,second,,,
+sDismiss,sUnplan,first,,,
+sDismiss,sUnplan,second,,,
+sDone,sArchive,first,,,
+sDone,sArchive,second,,,
+sDone,sDeadline,first,WRONG wrong,,WRONG wrong
+sDone,sDeadline,second,,,
+sDone,sDismiss,first,WRONG wrong,,WRONG wrong
+sDone,sDismiss,second,,,
+sDone,sDone,first,,,
+sDone,sDone,second,,,
+sDone,sLater,first,,,
+sDone,sLater,second,,,
+sDone,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sDone,sNoDeadline,second,,,
+sDone,sTimeToday,first,WRONG order/wrong,,WRONG order/wrong
+sDone,sTimeToday,second,WRONG DIFFER/wrong,,
+sDone,sTimeTomorrow,first,WRONG wrong,,WRONG wrong
+sDone,sTimeTomorrow,second,WRONG DIFFER/wrong,,
+sDone,sTitle,first,,,
+sDone,sTitle,second,,,
+sDone,sToday,first,,,
+sDone,sToday,second,,,
+sDone,sTomorrow,first,,,
+sDone,sTomorrow,second,,,
+sDone,sUnplan,first,WRONG wrong,,WRONG wrong
+sDone,sUnplan,second,,,
+sLater,sArchive,first,,,
+sLater,sArchive,second,,,
+sLater,sDeadline,first,,,
+sLater,sDeadline,second,,,
+sLater,sDismiss,first,,,
+sLater,sDismiss,second,,,
+sLater,sDone,first,,,
+sLater,sDone,second,,,
+sLater,sLater,first,,,
+sLater,sLater,second,,,
+sLater,sNoDeadline,first,,,
+sLater,sNoDeadline,second,,,
+sLater,sTimeToday,first,,,
+sLater,sTimeToday,second,,,
+sLater,sTimeTomorrow,first,,,
+sLater,sTimeTomorrow,second,,,
+sLater,sTitle,first,,,
+sLater,sTitle,second,,,
+sLater,sToday,first,,,
+sLater,sToday,second,,,
+sLater,sTomorrow,first,WRONG DIFFER/wrong,,WRONG DIFFER/wrong
+sLater,sTomorrow,second,,,
+sLater,sUnplan,first,,,
+sLater,sUnplan,second,,,
+sNoDeadline,sArchive,first,WRONG wrong,,WRONG wrong
+sNoDeadline,sArchive,second,WRONG wrong,WRONG wrong,WRONG wrong
+sNoDeadline,sDeadline,first,,,
+sNoDeadline,sDeadline,second,,,
+sNoDeadline,sDismiss,first,WRONG wrong,,WRONG wrong
+sNoDeadline,sDismiss,second,WRONG DIFFER/wrong,,
+sNoDeadline,sDone,first,WRONG wrong,,WRONG wrong
+sNoDeadline,sDone,second,WRONG DIFFER/wrong,,
+sNoDeadline,sLater,first,,,
+sNoDeadline,sLater,second,,,
+sNoDeadline,sNoDeadline,first,,,
+sNoDeadline,sNoDeadline,second,,,
+sNoDeadline,sTimeToday,first,WRONG order/wrong,,WRONG order/wrong
+sNoDeadline,sTimeToday,second,WRONG DIFFER/wrong,,
+sNoDeadline,sTimeTomorrow,first,WRONG wrong,,WRONG wrong
+sNoDeadline,sTimeTomorrow,second,WRONG DIFFER/wrong,,
+sNoDeadline,sTitle,first,WRONG wrong,,WRONG wrong
+sNoDeadline,sTitle,second,WRONG DIFFER/wrong,,
+sNoDeadline,sToday,first,WRONG order/wrong,,WRONG order/wrong
+sNoDeadline,sToday,second,WRONG DIFFER/wrong,,
+sNoDeadline,sTomorrow,first,,,
+sNoDeadline,sTomorrow,second,,,
+sNoDeadline,sUnplan,first,WRONG wrong,,WRONG wrong
+sNoDeadline,sUnplan,second,WRONG DIFFER/wrong,,
+sTimeToday,sArchive,first,,,
+sTimeToday,sArchive,second,,,
+sTimeToday,sDeadline,first,WRONG wrong,,WRONG wrong
+sTimeToday,sDeadline,second,WRONG DIFFER/wrong,,
+sTimeToday,sDismiss,first,WRONG wrong,,WRONG wrong
+sTimeToday,sDismiss,second,WRONG DIFFER/wrong,,
+sTimeToday,sDone,first,,,
+sTimeToday,sDone,second,WRONG DIFFER/wrong,,
+sTimeToday,sLater,first,,,
+sTimeToday,sLater,second,,,
+sTimeToday,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sTimeToday,sNoDeadline,second,WRONG DIFFER/wrong,,
+sTimeToday,sTimeToday,first,,,
+sTimeToday,sTimeToday,second,,,
+sTimeToday,sTimeTomorrow,first,,,
+sTimeToday,sTimeTomorrow,second,,,
+sTimeToday,sTitle,first,,,
+sTimeToday,sTitle,second,WRONG DIFFER/wrong,,
+sTimeToday,sToday,first,,,
+sTimeToday,sToday,second,WRONG DIFFER,,
+sTimeToday,sTomorrow,first,,,
+sTimeToday,sTomorrow,second,,,
+sTimeToday,sUnplan,first,,,
+sTimeToday,sUnplan,second,,,
+sTimeTomorrow,sArchive,first,,,
+sTimeTomorrow,sArchive,second,,,
+sTimeTomorrow,sDeadline,first,WRONG wrong,,WRONG wrong
+sTimeTomorrow,sDeadline,second,WRONG DIFFER/wrong,,
+sTimeTomorrow,sDismiss,first,WRONG wrong,,WRONG wrong
+sTimeTomorrow,sDismiss,second,WRONG DIFFER/wrong,,
+sTimeTomorrow,sDone,first,,,
+sTimeTomorrow,sDone,second,WRONG DIFFER/wrong,,
+sTimeTomorrow,sLater,first,,,
+sTimeTomorrow,sLater,second,,,
+sTimeTomorrow,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sTimeTomorrow,sNoDeadline,second,WRONG DIFFER/wrong,,
+sTimeTomorrow,sTimeToday,first,order,,order
+sTimeTomorrow,sTimeToday,second,,,
+sTimeTomorrow,sTimeTomorrow,first,,,
+sTimeTomorrow,sTimeTomorrow,second,,,
+sTimeTomorrow,sTitle,first,,,
+sTimeTomorrow,sTitle,second,WRONG DIFFER/wrong,,
+sTimeTomorrow,sToday,first,order,,order
+sTimeTomorrow,sToday,second,,,
+sTimeTomorrow,sTomorrow,first,,,
+sTimeTomorrow,sTomorrow,second,,,
+sTimeTomorrow,sUnplan,first,,,
+sTimeTomorrow,sUnplan,second,,,
+sTitle,sArchive,first,,,
+sTitle,sArchive,second,,,
+sTitle,sDeadline,first,WRONG wrong,,WRONG wrong
+sTitle,sDeadline,second,,,
+sTitle,sDismiss,first,WRONG wrong,,WRONG wrong
+sTitle,sDismiss,second,,,
+sTitle,sDone,first,,,
+sTitle,sDone,second,,,
+sTitle,sLater,first,,,
+sTitle,sLater,second,,,
+sTitle,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sTitle,sNoDeadline,second,,,
+sTitle,sTimeToday,first,WRONG order/wrong,,WRONG order/wrong
+sTitle,sTimeToday,second,,,
+sTitle,sTimeTomorrow,first,WRONG wrong,,WRONG wrong
+sTitle,sTimeTomorrow,second,,,
+sTitle,sTitle,first,,,
+sTitle,sTitle,second,,,
+sTitle,sToday,first,,,
+sTitle,sToday,second,,,
+sTitle,sTomorrow,first,,,
+sTitle,sTomorrow,second,,,
+sTitle,sUnplan,first,WRONG wrong,,WRONG wrong
+sTitle,sUnplan,second,,,
+sToday,sArchive,first,,,
+sToday,sArchive,second,,,
+sToday,sDeadline,first,WRONG wrong,,WRONG wrong
+sToday,sDeadline,second,WRONG DIFFER/wrong,,
+sToday,sDismiss,first,,,
+sToday,sDismiss,second,,,
+sToday,sDone,first,,,
+sToday,sDone,second,,,
+sToday,sLater,first,,,
+sToday,sLater,second,,,
+sToday,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sToday,sNoDeadline,second,WRONG DIFFER/wrong,,
+sToday,sTimeToday,first,,,
+sToday,sTimeToday,second,,,
+sToday,sTimeTomorrow,first,,,
+sToday,sTimeTomorrow,second,,,
+sToday,sTitle,first,,,
+sToday,sTitle,second,,,
+sToday,sToday,first,,,
+sToday,sToday,second,,,
+sToday,sTomorrow,first,,,
+sToday,sTomorrow,second,,,
+sToday,sUnplan,first,,,
+sToday,sUnplan,second,,,
+sTomorrow,sArchive,first,,,
+sTomorrow,sArchive,second,,,
+sTomorrow,sDeadline,first,,,
+sTomorrow,sDeadline,second,,,
+sTomorrow,sDismiss,first,,,
+sTomorrow,sDismiss,second,,,
+sTomorrow,sDone,first,,,
+sTomorrow,sDone,second,,,
+sTomorrow,sLater,first,WRONG DIFFER/wrong,,WRONG DIFFER/wrong
+sTomorrow,sLater,second,,,
+sTomorrow,sNoDeadline,first,,,
+sTomorrow,sNoDeadline,second,,,
+sTomorrow,sTimeToday,first,,,
+sTomorrow,sTimeToday,second,,,
+sTomorrow,sTimeTomorrow,first,,,
+sTomorrow,sTimeTomorrow,second,,,
+sTomorrow,sTitle,first,,,
+sTomorrow,sTitle,second,,,
+sTomorrow,sToday,first,,,
+sTomorrow,sToday,second,,,
+sTomorrow,sTomorrow,first,,,
+sTomorrow,sTomorrow,second,,,
+sTomorrow,sUnplan,first,,,
+sTomorrow,sUnplan,second,,,
+sUnplan,sArchive,first,,,
+sUnplan,sArchive,second,,,
+sUnplan,sDeadline,first,WRONG wrong,,WRONG wrong
+sUnplan,sDeadline,second,WRONG DIFFER/wrong,,
+sUnplan,sDismiss,first,WRONG wrong,,WRONG wrong
+sUnplan,sDismiss,second,WRONG DIFFER/wrong,,
+sUnplan,sDone,first,WRONG wrong,,WRONG wrong
+sUnplan,sDone,second,WRONG DIFFER/wrong,,
+sUnplan,sLater,first,,,
+sUnplan,sLater,second,,,
+sUnplan,sNoDeadline,first,WRONG wrong,,WRONG wrong
+sUnplan,sNoDeadline,second,WRONG DIFFER/wrong,,
+sUnplan,sTimeToday,first,order,,order
+sUnplan,sTimeToday,second,,,
+sUnplan,sTimeTomorrow,first,,,
+sUnplan,sTimeTomorrow,second,,,
+sUnplan,sTitle,first,WRONG wrong,,WRONG wrong
+sUnplan,sTitle,second,WRONG DIFFER/wrong,,
+sUnplan,sToday,first,order,,order
+sUnplan,sToday,second,,,
+sUnplan,sTomorrow,first,,,
+sUnplan,sTomorrow,second,,,
+sUnplan,sUnplan,first,,,
+sUnplan,sUnplan,second,,,
+section2,archive,first,,,
+section2,archive,second,,,
+section2,attach,first,,,
+section2,attach,second,,,
+section2,attachDelete,first,,,
+section2,attachDelete,second,,,
+section2,attachEdit,first,,,
+section2,attachEdit,second,,,
+section2,cDelete2,first,,,
+section2,cDelete2,second,,,
+section2,cOrder,first,,,
+section2,cOrder,second,,,
+section2,cTaskV,first,,,
+section2,cTaskV,second,,,
+section2,cToday,first,,,
+section2,cToday,second,,,
+section2,card,first,,,
+section2,card,second,,,
+section2,delete,first,,,
+section2,delete,second,,,
+section2,done,first,,,
+section2,done,second,,,
+section2,estimate,first,,,
+section2,estimate,second,,,
+section2,firstSub,first,,,
+section2,firstSub,second,,,
+section2,gDelete,first,,,
+section2,gDelete,second,,,
+section2,iDelete,first,,,
+section2,iDelete,second,,,
+section2,notes,first,,,
+section2,notes,second,,,
+section2,orderToday,first,,,
+section2,orderToday,second,,,
+section2,pDelete,first,,,
+section2,pDelete,second,,,
+section2,planLater,first,,,
+section2,planLater,second,,,
+section2,section2,first,WRONG STOP,,WRONG STOP
+section2,section2,second,WRONG STOP,,
+section2,section3,first,WRONG DIFFER/STOP,,WRONG DIFFER/STOP
+section2,section3,second,WRONG DIFFER/STOP,,
+section2,sectionOut,first,,,
+section2,sectionOut,second,,,
+section2,tag,first,,,
+section2,tag,second,,,
+section2,timeByHand,first,,,
+section2,timeByHand,second,,,
+section2,timeLess,first,,,
+section2,timeLess,second,,,
+section2,timeToday,first,,,
+section2,timeToday,second,,,
+section2,title,first,,,
+section2,title,second,,,
+section2,toBacklog,first,,,
+section2,toBacklog,second,,,
+section2,toProject,first,WRONG DIFFER,,WRONG DIFFER
+section2,toProject,second,WRONG DIFFER,,
+section2,track,first,,,
+section2,track,second,,,
+section2,underM,first,WRONG DIFFER,,WRONG DIFFER
+section2,underM,second,WRONG DIFFER,,
+section2,untag,first,,,
+section2,untag,second,,,
+section3,archive,first,,,
+section3,archive,second,,,
+section3,attach,first,,,
+section3,attach,second,,,
+section3,attachDelete,first,,,
+section3,attachDelete,second,,,
+section3,attachEdit,first,,,
+section3,attachEdit,second,,,
+section3,cToday,first,,,
+section3,cToday,second,,,
+section3,card,first,,,
+section3,card,second,,,
+section3,delete,first,,,
+section3,delete,second,,,
+section3,done,first,,,
+section3,done,second,,,
+section3,estimate,first,,,
+section3,estimate,second,,,
+section3,firstSub,first,,,
+section3,firstSub,second,,,
+section3,gDelete,first,,,
+section3,gDelete,second,,,
+section3,iDelete,first,,,
+section3,iDelete,second,,,
+section3,notes,first,,,
+section3,notes,second,,,
+section3,orderToday,first,,,
+section3,orderToday,second,,,
+section3,pDelete,first,,,
+section3,pDelete,second,,,
+section3,planLater,first,,,
+section3,planLater,second,,,
+section3,section2,first,WRONG DIFFER/STOP,,WRONG DIFFER/STOP
+section3,section2,second,WRONG DIFFER/STOP,,
+section3,section3,first,WRONG STOP,,WRONG STOP
+section3,section3,second,WRONG STOP,,
+section3,sectionOut,first,,,
+section3,sectionOut,second,,,
+section3,tag,first,,,
+section3,tag,second,,,
+section3,timeByHand,first,,,
+section3,timeByHand,second,,,
+section3,timeLess,first,,,
+section3,timeLess,second,,,
+section3,timeToday,first,,,
+section3,timeToday,second,,,
+section3,title,first,,,
+section3,title,second,,,
+section3,toBacklog,first,,,
+section3,toBacklog,second,,,
+section3,toProject,first,WRONG DIFFER,,WRONG DIFFER
+section3,toProject,second,WRONG DIFFER,,
+section3,track,first,,,
+section3,track,second,,,
+section3,underM,first,WRONG DIFFER,,WRONG DIFFER
+section3,underM,second,WRONG DIFFER,,
+section3,untag,first,,,
+section3,untag,second,,,
+sectionOut,archive,first,WRONG invalid/wrong,,WRONG invalid/wrong
+sectionOut,archive,second,WRONG invalid/wrong,WRONG invalid/wrong,WRONG invalid/wrong
+sectionOut,attach,first,,,
+sectionOut,attach,second,,,
+sectionOut,attachDelete,first,,,
+sectionOut,attachDelete,second,,,
+sectionOut,attachEdit,first,,,
+sectionOut,attachEdit,second,,,
+sectionOut,cAdd,first,,,
+sectionOut,cAdd,second,,,
+sectionOut,cDelete,first,,,
+sectionOut,cDelete,second,,,
+sectionOut,cFold,first,,,
+sectionOut,cFold,second,,,
+sectionOut,cOrder,first,,,
+sectionOut,cOrder,second,,,
+sectionOut,cTaskV,first,,,
+sectionOut,cTaskV,second,,,
+sectionOut,cTitle,first,,,
+sectionOut,cTitle,second,,,
+sectionOut,cToday,first,,,
+sectionOut,cToday,second,,,
+sectionOut,card,first,,,
+sectionOut,card,second,,,
+sectionOut,delete,first,,,
+sectionOut,delete,second,,,
+sectionOut,done,first,,,
+sectionOut,done,second,,,
+sectionOut,estimate,first,,,
+sectionOut,estimate,second,,,
+sectionOut,firstSub,first,,,
+sectionOut,firstSub,second,,,
+sectionOut,gDelete,first,,,
+sectionOut,gDelete,second,,,
+sectionOut,iDelete,first,,,
+sectionOut,iDelete,second,,,
+sectionOut,notes,first,,,
+sectionOut,notes,second,,,
+sectionOut,orderToday,first,,,
+sectionOut,orderToday,second,,,
+sectionOut,pDelete,first,,,
+sectionOut,pDelete,second,,,
+sectionOut,planLater,first,,,
+sectionOut,planLater,second,,,
+sectionOut,section2,first,,,
+sectionOut,section2,second,,,
+sectionOut,section3,first,,,
+sectionOut,section3,second,,,
+sectionOut,sectionOut,first,WRONG DIFFER/changed by nobody,,WRONG DIFFER/changed by nobody
+sectionOut,sectionOut,second,,,
+sectionOut,tag,first,,,
+sectionOut,tag,second,,,
+sectionOut,timeByHand,first,,,
+sectionOut,timeByHand,second,,,
+sectionOut,timeLess,first,,,
+sectionOut,timeLess,second,,,
+sectionOut,timeToday,first,,,
+sectionOut,timeToday,second,,,
+sectionOut,title,first,,,
+sectionOut,title,second,,,
+sectionOut,toBacklog,first,WRONG DIFFER,,WRONG DIFFER
+sectionOut,toBacklog,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+sectionOut,toProject,first,,,
+sectionOut,toProject,second,,,
+sectionOut,track,first,,,
+sectionOut,track,second,,,
+sectionOut,underM,first,WRONG DIFFER,,WRONG DIFFER
+sectionOut,underM,second,WRONG DIFFER,,
+sectionOut,untag,first,,,
+sectionOut,untag,second,,,
+subDelete,addSub,first,,,
+subDelete,addSub,second,,,
+subDelete,mArchive,first,time on another task,later change gone,time on another task
+subDelete,mArchive,second,time on another task,WRONG invalid/later change gone/time on another task,WRONG invalid/later change gone/time on another task
+subDelete,mDelete,first,,,
+subDelete,mDelete,second,,,
+subDelete,mTitle,first,,,
+subDelete,mTitle,second,,,
+subDelete,mToProject,first,later change gone,order/time on another task,later change gone
+subDelete,mToProject,second,later change gone,time on another task,time on another task
+subDelete,mToday,first,,,
+subDelete,mToday,second,,,
+subDelete,pDelete,first,,,
+subDelete,pDelete,second,,,
+subDelete,subDelete,first,,,
+subDelete,subDelete,second,,,
+subDelete,subDone,first,order/time on another task,order/time on another task,order/time on another task
+subDelete,subDone,second,time on another task,time on another task,time on another task
+subDelete,subEstimate,first,order/time on another task,order/time on another task,order/time on another task
+subDelete,subEstimate,second,time on another task,time on another task,time on another task
+subDelete,subOrder,first,"WRONG deleted, but back/time on another task",,"WRONG deleted, but back/time on another task"
+subDelete,subOrder,second,,,
+subDelete,subTitle,first,order/time on another task,order/time on another task,order/time on another task
+subDelete,subTitle,second,time on another task,time on another task,time on another task
+subDelete,subToE,first,,,
+subDelete,subToE,second,later change gone/time on another task,,
+subDelete,subToMain,first,order,,order
+subDelete,subToMain,second,WRONG DIFFER,,
+subDelete,subTrack,first,order/time on another task,later change gone,order/time on another task
+subDelete,subTrack,second,time on another task,later change gone,later change gone
+subDelete,subTrack2,first,,,
+subDelete,subTrack2,second,,,
+subDelete,underM,first,,,
+subDelete,underM,second,,,
+subDone,addSub,first,,,
+subDone,addSub,second,,,
+subDone,mArchive,first,WRONG wrong,,WRONG wrong
+subDone,mArchive,second,WRONG wrong,WRONG wrong,WRONG wrong
+subDone,mDelete,first,,,
+subDone,mDelete,second,,,
+subDone,mTitle,first,,,
+subDone,mTitle,second,,,
+subDone,mToProject,first,,,
+subDone,mToProject,second,,,
+subDone,mToday,first,,,
+subDone,mToday,second,,,
+subDone,pDelete,first,,,
+subDone,pDelete,second,,,
+subDone,subDelete,first,,,
+subDone,subDelete,second,,,
+subDone,subDone,first,,,
+subDone,subDone,second,,,
+subDone,subEstimate,first,,,
+subDone,subEstimate,second,,,
+subDone,subOrder,first,WRONG order/wrong,,WRONG order/wrong
+subDone,subOrder,second,,,
+subDone,subTitle,first,,,
+subDone,subTitle,second,,,
+subDone,subToE,first,WRONG wrong,,WRONG wrong
+subDone,subToE,second,,,
+subDone,subToMain,first,order,,order
+subDone,subToMain,second,,,
+subDone,subTrack,first,,,
+subDone,subTrack,second,,,
+subDone,subTrack2,first,,,
+subDone,subTrack2,second,,,
+subDone,underM,first,,,
+subDone,underM,second,,,
+subEstimate,addSub,first,,,
+subEstimate,addSub,second,,,
+subEstimate,mArchive,first,,,
+subEstimate,mArchive,second,,,
+subEstimate,mDelete,first,,,
+subEstimate,mDelete,second,,,
+subEstimate,mTitle,first,,,
+subEstimate,mTitle,second,,,
+subEstimate,mToProject,first,,,
+subEstimate,mToProject,second,,,
+subEstimate,mToday,first,,,
+subEstimate,mToday,second,,,
+subEstimate,pDelete,first,,,
+subEstimate,pDelete,second,,,
+subEstimate,subDelete,first,,,
+subEstimate,subDelete,second,,,
+subEstimate,subDone,first,,,
+subEstimate,subDone,second,,,
+subEstimate,subEstimate,first,,,
+subEstimate,subEstimate,second,,,
+subEstimate,subOrder,first,WRONG order/wrong,,WRONG order/wrong
+subEstimate,subOrder,second,,,
+subEstimate,subTitle,first,,,
+subEstimate,subTitle,second,,,
+subEstimate,subToE,first,WRONG wrong,,WRONG wrong
+subEstimate,subToE,second,,,
+subEstimate,subToMain,first,order,,order
+subEstimate,subToMain,second,,,
+subEstimate,subTrack,first,,,
+subEstimate,subTrack,second,,,
+subEstimate,subTrack2,first,,,
+subEstimate,subTrack2,second,,,
+subEstimate,underM,first,,,
+subEstimate,underM,second,,,
+subOrder,addSub,first,,,
+subOrder,addSub,second,,,
+subOrder,mArchive,first,order,,order
+subOrder,mArchive,second,order,order,order
+subOrder,mDelete,first,,,
+subOrder,mDelete,second,,,
+subOrder,mTitle,first,,,
+subOrder,mTitle,second,,,
+subOrder,mToProject,first,,,
+subOrder,mToProject,second,,,
+subOrder,mToday,first,,,
+subOrder,mToday,second,,,
+subOrder,pDelete,first,,,
+subOrder,pDelete,second,,,
+subOrder,subDelete,first,,,
+subOrder,subDelete,second,,,
+subOrder,subDone,first,,,
+subOrder,subDone,second,order,,
+subOrder,subEstimate,first,,,
+subOrder,subEstimate,second,order,,
+subOrder,subOrder,first,,,
+subOrder,subOrder,second,,,
+subOrder,subTitle,first,,,
+subOrder,subTitle,second,order,,
+subOrder,subToE,first,,,
+subOrder,subToE,second,,,
+subOrder,subToMain,first,order,,order
+subOrder,subToMain,second,,,
+subOrder,subTrack,first,,,
+subOrder,subTrack,second,order,,
+subOrder,subTrack2,first,,,
+subOrder,subTrack2,second,,,
+subOrder,underM,first,,,
+subOrder,underM,second,,,
+subTitle,addSub,first,,,
+subTitle,addSub,second,,,
+subTitle,mArchive,first,,,
+subTitle,mArchive,second,,,
+subTitle,mDelete,first,,,
+subTitle,mDelete,second,,,
+subTitle,mTitle,first,,,
+subTitle,mTitle,second,,,
+subTitle,mToProject,first,,,
+subTitle,mToProject,second,,,
+subTitle,mToday,first,,,
+subTitle,mToday,second,,,
+subTitle,pDelete,first,,,
+subTitle,pDelete,second,,,
+subTitle,subDelete,first,,,
+subTitle,subDelete,second,,,
+subTitle,subDone,first,,,
+subTitle,subDone,second,,,
+subTitle,subEstimate,first,,,
+subTitle,subEstimate,second,,,
+subTitle,subOrder,first,WRONG order/wrong,,WRONG order/wrong
+subTitle,subOrder,second,,,
+subTitle,subTitle,first,,,
+subTitle,subTitle,second,,,
+subTitle,subToE,first,WRONG wrong,,WRONG wrong
+subTitle,subToE,second,,,
+subTitle,subToMain,first,order,,order
+subTitle,subToMain,second,,,
+subTitle,subTrack,first,,,
+subTitle,subTrack,second,,,
+subTitle,subTrack2,first,,,
+subTitle,subTrack2,second,,,
+subTitle,underM,first,,,
+subTitle,underM,second,,,
+subToE,addSub,first,,,
+subToE,addSub,second,,,
+subToE,eSub,first,WRONG DIFFER,,WRONG DIFFER
+subToE,eSub,second,WRONG DIFFER/time on another task,time on another task,time on another task
+subToE,eTrack,first,WRONG DIFFER,,WRONG DIFFER
+subToE,eTrack,second,WRONG DIFFER/time on another task,time on another task,time on another task
+subToE,mArchive,first,WRONG time on another task/wrong,,WRONG time on another task/wrong
+subToE,mArchive,second,WRONG time on another task/wrong,WRONG time on another task/wrong,WRONG time on another task/wrong
+subToE,mDelete,first,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+subToE,mDelete,second,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+subToE,mTitle,first,,,
+subToE,mTitle,second,,,
+subToE,mToProject,first,WRONG DIFFER/invalid,WRONG invalid,WRONG DIFFER/invalid
+subToE,mToProject,second,WRONG DIFFER,,
+subToE,mToday,first,,,
+subToE,mToday,second,,,
+subToE,pDelete,first,,,
+subToE,pDelete,second,,,
+subToE,subDelete,first,,,
+subToE,subDelete,second,,,
+subToE,subDone,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+subToE,subDone,second,WRONG DIFFER/time on another task/wrong,,
+subToE,subEstimate,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+subToE,subEstimate,second,WRONG DIFFER/time on another task/wrong,,
+subToE,subOrder,first,WRONG DIFFER/time on another task/wrong,WRONG time on another task/wrong,WRONG DIFFER/time on another task/wrong
+subToE,subOrder,second,WRONG DIFFER/time on another task/wrong,,
+subToE,subTitle,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+subToE,subTitle,second,WRONG DIFFER/time on another task/wrong,,
+subToE,subToE,first,,,
+subToE,subToE,second,,,
+subToE,subToMain,first,WRONG DIFFER/order,,WRONG DIFFER/order
+subToE,subToMain,second,WRONG DIFFER,,
+subToE,subTrack,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+subToE,subTrack,second,WRONG DIFFER/time on another task/wrong,,
+subToE,subTrack2,first,,,
+subToE,subTrack2,second,,,
+subToE,underM,first,,,
+subToE,underM,second,,,
+subToMain,addSub,first,,,
+subToMain,addSub,second,,,
+subToMain,mArchive,first,time on another task,,time on another task
+subToMain,mArchive,second,time on another task,time on another task,time on another task
+subToMain,mDelete,first,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+subToMain,mDelete,second,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+subToMain,mTitle,first,,,
+subToMain,mTitle,second,,,
+subToMain,mToProject,first,,WRONG invalid,
+subToMain,mToProject,second,,,
+subToMain,mToday,first,,,
+subToMain,mToday,second,,,
+subToMain,pDelete,first,,,
+subToMain,pDelete,second,,,
+subToMain,subDelete,first,,,
+subToMain,subDelete,second,,,
+subToMain,subDone,first,,,
+subToMain,subDone,second,order,,
+subToMain,subEstimate,first,,,
+subToMain,subEstimate,second,order,,
+subToMain,subOrder,first,time on another task,time on another task,time on another task
+subToMain,subOrder,second,WRONG DIFFER/time on another task,,
+subToMain,subTitle,first,,,
+subToMain,subTitle,second,order,,
+subToMain,subToE,first,,,
+subToMain,subToE,second,WRONG DIFFER,,
+subToMain,subToMain,first,,,
+subToMain,subToMain,second,,,
+subToMain,subTrack,first,,,
+subToMain,subTrack,second,order,,
+subToMain,subTrack2,first,,,
+subToMain,subTrack2,second,,,
+subToMain,underM,first,,,
+subToMain,underM,second,,,
+subTrack2,addSub,first,,,
+subTrack2,addSub,second,,,
+subTrack2,mArchive,first,,,
+subTrack2,mArchive,second,,,
+subTrack2,mDelete,first,,,
+subTrack2,mDelete,second,,,
+subTrack2,mTitle,first,,,
+subTrack2,mTitle,second,,,
+subTrack2,mToProject,first,,,
+subTrack2,mToProject,second,,,
+subTrack2,mToday,first,,,
+subTrack2,mToday,second,,,
+subTrack2,pDelete,first,,,
+subTrack2,pDelete,second,,work session,
+subTrack2,subDelete,first,,,
+subTrack2,subDelete,second,,,
+subTrack2,subDone,first,,,
+subTrack2,subDone,second,,,
+subTrack2,subEstimate,first,,,
+subTrack2,subEstimate,second,,,
+subTrack2,subOrder,first,,,
+subTrack2,subOrder,second,,,
+subTrack2,subTitle,first,,,
+subTrack2,subTitle,second,,,
+subTrack2,subToE,first,,,
+subTrack2,subToE,second,,,
+subTrack2,subToMain,first,,,
+subTrack2,subToMain,second,,,
+subTrack2,subTrack,first,,,
+subTrack2,subTrack,second,,work session,work session
+subTrack2,subTrack2,first,,,
+subTrack2,subTrack2,second,,work session,work session
+subTrack2,underM,first,,,
+subTrack2,underM,second,,,
+subTrack,addSub,first,,,
+subTrack,addSub,second,,,
+subTrack,mArchive,first,,,
+subTrack,mArchive,second,,,
+subTrack,mDelete,first,,,
+subTrack,mDelete,second,,,
+subTrack,mTitle,first,,,
+subTrack,mTitle,second,,,
+subTrack,mToProject,first,,,
+subTrack,mToProject,second,,,
+subTrack,mToday,first,,,
+subTrack,mToday,second,,,
+subTrack,pDelete,first,,,
+subTrack,pDelete,second,,work session,
+subTrack,subDelete,first,,,
+subTrack,subDelete,second,,,
+subTrack,subDone,first,,,
+subTrack,subDone,second,,,
+subTrack,subEstimate,first,,,
+subTrack,subEstimate,second,,,
+subTrack,subOrder,first,WRONG order/wrong,,WRONG order/wrong
+subTrack,subOrder,second,WRONG DIFFER/wrong,,
+subTrack,subTitle,first,,,
+subTrack,subTitle,second,,,
+subTrack,subToE,first,WRONG wrong,,WRONG wrong
+subTrack,subToE,second,WRONG DIFFER/wrong,WRONG invalid,WRONG invalid
+subTrack,subToMain,first,order,,order
+subTrack,subToMain,second,,,
+subTrack,subTrack,first,,,
+subTrack,subTrack,second,,work session,work session
+subTrack,subTrack2,first,,,
+subTrack,subTrack2,second,,work session,work session
+subTrack,underM,first,,,
+subTrack,underM,second,,,
+tag,archive,first,WRONG wrong,,WRONG wrong
+tag,archive,second,WRONG wrong,,
+tag,attach,first,WRONG wrong,,WRONG wrong
+tag,attach,second,,,
+tag,attachDelete,first,WRONG wrong,,WRONG wrong
+tag,attachDelete,second,,,
+tag,attachEdit,first,WRONG wrong,,WRONG wrong
+tag,attachEdit,second,,,
+tag,bPanelTags,first,,,
+tag,bPanelTags,second,,,
+tag,cToday,first,,,
+tag,cToday,second,,,
+tag,card,first,,,
+tag,card,second,,,
+tag,delete,first,,,
+tag,delete,second,,,
+tag,done,first,,,
+tag,done,second,,,
+tag,estimate,first,,,
+tag,estimate,second,,,
+tag,firstSub,first,,,
+tag,firstSub,second,,,
+tag,gDelete,first,,,
+tag,gDelete,second,,,
+tag,gDelete2,first,,,
+tag,gDelete2,second,,,
+tag,gToX,first,,,
+tag,gToX,second,,,
+tag,iDelete,first,,,
+tag,iDelete,second,,,
+tag,iTags,first,,,
+tag,iTags,second,,,
+tag,notes,first,,,
+tag,notes,second,,,
+tag,orderToday,first,,,
+tag,orderToday,second,,,
+tag,pDelete,first,,,
+tag,pDelete,second,,,
+tag,planLater,first,,,
+tag,planLater,second,,,
+tag,rTag,first,,,
+tag,rTag,second,,,
+tag,section2,first,,,
+tag,section2,second,,,
+tag,section3,first,,,
+tag,section3,second,,,
+tag,sectionOut,first,,,
+tag,sectionOut,second,,,
+tag,tag,first,WRONG wrong,,WRONG wrong
+tag,tag,second,WRONG wrong,,
+tag,timeByHand,first,WRONG invalid,,WRONG invalid
+tag,timeByHand,second,,,
+tag,timeLess,first,WRONG wrong,,WRONG wrong
+tag,timeLess,second,,,
+tag,timeToday,first,WRONG wrong,,WRONG wrong
+tag,timeToday,second,,,
+tag,title,first,,,
+tag,title,second,,,
+tag,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+tag,toBacklog,second,,,
+tag,toProject,first,,,
+tag,toProject,second,,,
+tag,track,first,,,
+tag,track,second,,,
+tag,underM,first,WRONG order/wrong,,WRONG order/wrong
+tag,underM,second,,,
+tag,untag,first,WRONG wrong,,WRONG wrong
+tag,untag,second,WRONG wrong,,
+timeByHand,archive,first,,,
+timeByHand,archive,second,,WRONG typed in,WRONG typed in
+timeByHand,attach,first,WRONG typed in,,WRONG typed in
+timeByHand,attach,second,WRONG invalid,,
+timeByHand,attachDelete,first,WRONG typed in,,WRONG typed in
+timeByHand,attachDelete,second,WRONG invalid,,
+timeByHand,attachEdit,first,WRONG typed in,,WRONG typed in
+timeByHand,attachEdit,second,WRONG invalid,,
+timeByHand,cToday,first,,,
+timeByHand,cToday,second,,,
+timeByHand,card,first,,,
+timeByHand,card,second,,,
+timeByHand,delete,first,,,
+timeByHand,delete,second,,,
+timeByHand,done,first,,,
+timeByHand,done,second,WRONG invalid,,
+timeByHand,estimate,first,,,
+timeByHand,estimate,second,WRONG invalid,,
+timeByHand,firstSub,first,WRONG DIFFER,,WRONG DIFFER
+timeByHand,firstSub,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+timeByHand,gDelete,first,,,
+timeByHand,gDelete,second,,,
+timeByHand,iDelete,first,,,
+timeByHand,iDelete,second,,,
+timeByHand,notes,first,,,
+timeByHand,notes,second,WRONG invalid,,
+timeByHand,orderToday,first,,,
+timeByHand,orderToday,second,,,
+timeByHand,pDelete,first,,,
+timeByHand,pDelete,second,,,
+timeByHand,planLater,first,,,
+timeByHand,planLater,second,,,
+timeByHand,section2,first,,,
+timeByHand,section2,second,,,
+timeByHand,section3,first,,,
+timeByHand,section3,second,,,
+timeByHand,sectionOut,first,,,
+timeByHand,sectionOut,second,,,
+timeByHand,tag,first,,,
+timeByHand,tag,second,WRONG invalid,,
+timeByHand,timeByHand,first,WRONG invalid,,WRONG invalid
+timeByHand,timeByHand,second,,WRONG typed in,WRONG typed in
+timeByHand,timeLess,first,WRONG typed in,,WRONG typed in
+timeByHand,timeLess,second,WRONG DIFFER/typed in,WRONG typed in,WRONG typed in
+timeByHand,timeToday,first,WRONG typed in,,WRONG typed in
+timeByHand,timeToday,second,WRONG invalid,,
+timeByHand,title,first,,,
+timeByHand,title,second,WRONG invalid,,
+timeByHand,toBacklog,first,WRONG DIFFER/list/typed in,,WRONG DIFFER/list/typed in
+timeByHand,toBacklog,second,WRONG invalid,,
+timeByHand,toProject,first,,,
+timeByHand,toProject,second,WRONG invalid,,
+timeByHand,track,first,WRONG typed in,,WRONG typed in
+timeByHand,track,second,WRONG DIFFER/typed in,WRONG typed in,WRONG typed in
+timeByHand,underM,first,WRONG order/typed in,,WRONG order/typed in
+timeByHand,underM,second,WRONG invalid,,
+timeByHand,untag,first,,,
+timeByHand,untag,second,WRONG invalid,,
+timeLess,archive,first,time on another task,,time on another task
+timeLess,archive,second,time on another task,time on another task,time on another task
+timeLess,attach,first,time on another task,,time on another task
+timeLess,attach,second,WRONG DIFFER/time on another task,,
+timeLess,attachDelete,first,time on another task,,time on another task
+timeLess,attachDelete,second,WRONG DIFFER/time on another task,,
+timeLess,attachEdit,first,time on another task,,time on another task
+timeLess,attachEdit,second,WRONG DIFFER/time on another task,,
+timeLess,cToday,first,,,
+timeLess,cToday,second,,,
+timeLess,card,first,,,
+timeLess,card,second,,,
+timeLess,delete,first,,,
+timeLess,delete,second,,,
+timeLess,done,first,time on another task,,time on another task
+timeLess,done,second,WRONG DIFFER/time on another task,,
+timeLess,estimate,first,time on another task,,time on another task
+timeLess,estimate,second,WRONG DIFFER/time on another task,,
+timeLess,firstSub,first,WRONG DIFFER,,WRONG DIFFER
+timeLess,firstSub,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+timeLess,gDelete,first,,,
+timeLess,gDelete,second,,,
+timeLess,iDelete,first,,,
+timeLess,iDelete,second,,,
+timeLess,notes,first,time on another task,,time on another task
+timeLess,notes,second,WRONG DIFFER/time on another task,,
+timeLess,orderToday,first,,,
+timeLess,orderToday,second,,,
+timeLess,pDelete,first,,,
+timeLess,pDelete,second,,,
+timeLess,planLater,first,,,
+timeLess,planLater,second,,,
+timeLess,section2,first,,,
+timeLess,section2,second,,,
+timeLess,section3,first,,,
+timeLess,section3,second,,,
+timeLess,sectionOut,first,,,
+timeLess,sectionOut,second,,,
+timeLess,tag,first,time on another task,,time on another task
+timeLess,tag,second,WRONG DIFFER/time on another task,,
+timeLess,timeByHand,first,,,
+timeLess,timeByHand,second,,,
+timeLess,timeLess,first,time on another task,,time on another task
+timeLess,timeLess,second,WRONG DIFFER/time on another task,,
+timeLess,timeToday,first,time on another task,,time on another task
+timeLess,timeToday,second,WRONG DIFFER/time on another task,,
+timeLess,title,first,time on another task,,time on another task
+timeLess,title,second,WRONG DIFFER/time on another task,,
+timeLess,toBacklog,first,WRONG DIFFER/list/time on another task,,WRONG DIFFER/list/time on another task
+timeLess,toBacklog,second,WRONG DIFFER/time on another task,,
+timeLess,toProject,first,time on another task,,time on another task
+timeLess,toProject,second,WRONG DIFFER/time on another task,,
+timeLess,track,first,time on another task,,time on another task
+timeLess,track,second,WRONG DIFFER/time on another task,,
+timeLess,underM,first,order/time on another task,,order/time on another task
+timeLess,underM,second,WRONG DIFFER/time on another task,,
+timeLess,untag,first,time on another task,,time on another task
+timeLess,untag,second,WRONG DIFFER/time on another task,,
+timeToday,archive,first,,,
+timeToday,archive,second,,,
+timeToday,attach,first,WRONG wrong,,WRONG wrong
+timeToday,attach,second,WRONG DIFFER/wrong,,
+timeToday,attachDelete,first,WRONG wrong,,WRONG wrong
+timeToday,attachDelete,second,WRONG DIFFER/wrong,,
+timeToday,attachEdit,first,WRONG wrong,,WRONG wrong
+timeToday,attachEdit,second,WRONG DIFFER/wrong,,
+timeToday,cToday,first,,,
+timeToday,cToday,second,,,
+timeToday,card,first,,,
+timeToday,card,second,,,
+timeToday,delete,first,,,
+timeToday,delete,second,,,
+timeToday,done,first,,,
+timeToday,done,second,WRONG DIFFER/wrong,,
+timeToday,estimate,first,,,
+timeToday,estimate,second,WRONG DIFFER/wrong,,
+timeToday,firstSub,first,,,
+timeToday,firstSub,second,,,
+timeToday,gDelete,first,,,
+timeToday,gDelete,second,,,
+timeToday,iDelete,first,,,
+timeToday,iDelete,second,,,
+timeToday,notes,first,,,
+timeToday,notes,second,WRONG DIFFER/wrong,,
+timeToday,orderToday,first,,,
+timeToday,orderToday,second,,,
+timeToday,pDelete,first,,,
+timeToday,pDelete,second,,,
+timeToday,planLater,first,,,
+timeToday,planLater,second,,,
+timeToday,section2,first,,,
+timeToday,section2,second,,,
+timeToday,section3,first,,,
+timeToday,section3,second,,,
+timeToday,sectionOut,first,,,
+timeToday,sectionOut,second,,,
+timeToday,tag,first,,,
+timeToday,tag,second,WRONG DIFFER/wrong,,
+timeToday,timeByHand,first,WRONG invalid,,WRONG invalid
+timeToday,timeByHand,second,WRONG DIFFER/wrong,,
+timeToday,timeLess,first,WRONG wrong,,WRONG wrong
+timeToday,timeLess,second,WRONG DIFFER/wrong,,
+timeToday,timeToday,first,,,
+timeToday,timeToday,second,,,
+timeToday,title,first,,,
+timeToday,title,second,WRONG DIFFER/wrong,,
+timeToday,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+timeToday,toBacklog,second,WRONG DIFFER/wrong,,
+timeToday,toProject,first,,,
+timeToday,toProject,second,WRONG DIFFER/wrong,,
+timeToday,track,first,,,
+timeToday,track,second,,,
+timeToday,underM,first,WRONG order/wrong,,WRONG order/wrong
+timeToday,underM,second,WRONG DIFFER/wrong,WRONG wrong,WRONG wrong
+timeToday,untag,first,,,
+timeToday,untag,second,WRONG DIFFER/wrong,,
+title,archive,first,,,
+title,archive,second,,,
+title,attach,first,WRONG wrong,,WRONG wrong
+title,attach,second,,,
+title,attachDelete,first,WRONG wrong,,WRONG wrong
+title,attachDelete,second,,,
+title,attachEdit,first,WRONG wrong,,WRONG wrong
+title,attachEdit,second,,,
+title,cToday,first,,,
+title,cToday,second,,,
+title,card,first,,,
+title,card,second,,,
+title,delete,first,,,
+title,delete,second,,,
+title,done,first,,,
+title,done,second,,,
+title,estimate,first,,,
+title,estimate,second,,,
+title,firstSub,first,,,
+title,firstSub,second,,,
+title,gDelete,first,,,
+title,gDelete,second,,,
+title,iDelete,first,,,
+title,iDelete,second,,,
+title,notes,first,,,
+title,notes,second,,,
+title,orderToday,first,,,
+title,orderToday,second,,,
+title,pDelete,first,,,
+title,pDelete,second,,,
+title,planLater,first,,,
+title,planLater,second,,,
+title,section2,first,,,
+title,section2,second,,,
+title,section3,first,,,
+title,section3,second,,,
+title,sectionOut,first,,,
+title,sectionOut,second,,,
+title,tag,first,,,
+title,tag,second,,,
+title,timeByHand,first,WRONG invalid,,WRONG invalid
+title,timeByHand,second,,,
+title,timeLess,first,WRONG wrong,,WRONG wrong
+title,timeLess,second,,,
+title,timeToday,first,WRONG wrong,,WRONG wrong
+title,timeToday,second,,,
+title,title,first,,,
+title,title,second,,,
+title,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+title,toBacklog,second,,,
+title,toProject,first,,,
+title,toProject,second,,,
+title,track,first,,,
+title,track,second,,,
+title,underM,first,WRONG order/wrong,,WRONG order/wrong
+title,underM,second,,,
+title,untag,first,,,
+title,untag,second,,,
+toBacklog,archive,first,,,
+toBacklog,archive,second,,,
+toBacklog,attach,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,attach,second,WRONG DIFFER/list,,
+toBacklog,attachDelete,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,attachDelete,second,WRONG DIFFER/list,,
+toBacklog,attachEdit,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,attachEdit,second,WRONG DIFFER/list,,
+toBacklog,cToday,first,,,
+toBacklog,cToday,second,,,
+toBacklog,card,first,,,
+toBacklog,card,second,,,
+toBacklog,delete,first,,,
+toBacklog,delete,second,,,
+toBacklog,done,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,done,second,WRONG DIFFER/list,,
+toBacklog,estimate,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,estimate,second,WRONG DIFFER/list,,
+toBacklog,firstSub,first,,,
+toBacklog,firstSub,second,,,
+toBacklog,gDelete,first,,,
+toBacklog,gDelete,second,,,
+toBacklog,iDelete,first,,,
+toBacklog,iDelete,second,,,
+toBacklog,notes,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,notes,second,WRONG DIFFER/list,,
+toBacklog,orderToday,first,,,
+toBacklog,orderToday,second,,,
+toBacklog,pDelete,first,,,
+toBacklog,pDelete,second,,,
+toBacklog,planLater,first,,,
+toBacklog,planLater,second,,,
+toBacklog,section2,first,,,
+toBacklog,section2,second,,,
+toBacklog,section3,first,,,
+toBacklog,section3,second,,,
+toBacklog,sectionOut,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,sectionOut,second,WRONG DIFFER,,
+toBacklog,tag,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,tag,second,WRONG DIFFER/list,,
+toBacklog,timeByHand,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,timeByHand,second,WRONG DIFFER/list,,
+toBacklog,timeLess,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,timeLess,second,WRONG DIFFER/list,,
+toBacklog,timeToday,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,timeToday,second,WRONG DIFFER/list,,
+toBacklog,title,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,title,second,WRONG DIFFER/list,,
+toBacklog,toBacklog,first,,,
+toBacklog,toBacklog,second,,,
+toBacklog,toProject,first,,,
+toBacklog,toProject,second,,,
+toBacklog,track,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,track,second,WRONG DIFFER/list,,
+toBacklog,underM,first,order,,order
+toBacklog,underM,second,,,
+toBacklog,untag,first,WRONG DIFFER,,WRONG DIFFER
+toBacklog,untag,second,WRONG DIFFER/list,,
+toProject,archive,first,WRONG wrong,,WRONG wrong
+toProject,archive,second,WRONG wrong,WRONG wrong,WRONG wrong
+toProject,attach,first,WRONG DIFFER/order/wrong,,WRONG DIFFER/order/wrong
+toProject,attach,second,,,
+toProject,attachDelete,first,WRONG DIFFER/order/wrong,,WRONG DIFFER/order/wrong
+toProject,attachDelete,second,,,
+toProject,attachEdit,first,WRONG DIFFER/order/wrong,,WRONG DIFFER/order/wrong
+toProject,attachEdit,second,,,
+toProject,cToday,first,,,
+toProject,cToday,second,,,
+toProject,card,first,,,
+toProject,card,second,,,
+toProject,delete,first,,,
+toProject,delete,second,,,
+toProject,done,first,,,
+toProject,done,second,,,
+toProject,estimate,first,,,
+toProject,estimate,second,,,
+toProject,firstSub,first,,,
+toProject,firstSub,second,,,
+toProject,gDelete,first,,,
+toProject,gDelete,second,,,
+toProject,iDelete,first,,,
+toProject,iDelete,second,,,
+toProject,mToProject,first,,,
+toProject,mToProject,second,,,
+toProject,nMove,first,,,
+toProject,nMove,second,,,
+toProject,notes,first,,,
+toProject,notes,second,,,
+toProject,orderToday,first,,,
+toProject,orderToday,second,,,
+toProject,pBDelete,first,,order,
+toProject,pBDelete,second,,,
+toProject,pDelete,first,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+toProject,pDelete,second,"WRONG moved out, but gone","WRONG moved out, but gone","WRONG moved out, but gone"
+toProject,planLater,first,,,
+toProject,planLater,second,,,
+toProject,section2,first,WRONG DIFFER,,WRONG DIFFER
+toProject,section2,second,WRONG DIFFER,,
+toProject,section3,first,WRONG DIFFER,,WRONG DIFFER
+toProject,section3,second,WRONG DIFFER,,
+toProject,sectionOut,first,,,
+toProject,sectionOut,second,,,
+toProject,tag,first,,,
+toProject,tag,second,,,
+toProject,timeByHand,first,WRONG invalid,,WRONG invalid
+toProject,timeByHand,second,,,
+toProject,timeLess,first,WRONG DIFFER/order/wrong,,WRONG DIFFER/order/wrong
+toProject,timeLess,second,,,
+toProject,timeToday,first,WRONG DIFFER/order/wrong,,WRONG DIFFER/order/wrong
+toProject,timeToday,second,,,
+toProject,title,first,,,
+toProject,title,second,,,
+toProject,toBacklog,first,WRONG DIFFER/order/wrong,,WRONG DIFFER/order/wrong
+toProject,toBacklog,second,,,
+toProject,toProject,first,,,
+toProject,toProject,second,,,
+toProject,track,first,,,
+toProject,track,second,,,
+toProject,underM,first,order,,order
+toProject,underM,second,,WRONG invalid,WRONG invalid
+toProject,untag,first,,,
+toProject,untag,second,,,
+track,archive,first,,,
+track,archive,second,,,
+track,attach,first,,,
+track,attach,second,,,
+track,attachDelete,first,,,
+track,attachDelete,second,,,
+track,attachEdit,first,,,
+track,attachEdit,second,,,
+track,cToday,first,,,
+track,cToday,second,,,
+track,card,first,,,
+track,card,second,,,
+track,delete,first,,,
+track,delete,second,,,
+track,done,first,,,
+track,done,second,,,
+track,estimate,first,,,
+track,estimate,second,,,
+track,firstSub,first,WRONG DIFFER,,WRONG DIFFER
+track,firstSub,second,WRONG DIFFER/invalid,WRONG invalid,WRONG invalid
+track,gDelete,first,,,
+track,gDelete,second,work session,work session,work session
+track,iDelete,first,,,
+track,iDelete,second,,,
+track,notes,first,,,
+track,notes,second,,,
+track,orderToday,first,,,
+track,orderToday,second,,,
+track,pDelete,first,,,
+track,pDelete,second,,work session,
+track,planLater,first,,,
+track,planLater,second,,,
+track,section2,first,,,
+track,section2,second,,,
+track,section3,first,,,
+track,section3,second,,,
+track,sectionOut,first,,,
+track,sectionOut,second,,,
+track,tag,first,,,
+track,tag,second,,,
+track,timeByHand,first,,,
+track,timeByHand,second,,,
+track,timeLess,first,WRONG wrong,,WRONG wrong
+track,timeLess,second,WRONG DIFFER/wrong,,
+track,timeToday,first,,,
+track,timeToday,second,,,
+track,title,first,,,
+track,title,second,,,
+track,toBacklog,first,WRONG DIFFER/list/wrong,,WRONG DIFFER/list/wrong
+track,toBacklog,second,WRONG DIFFER/wrong,,
+track,toProject,first,,,
+track,toProject,second,,,
+track,track,first,,,
+track,track,second,,work session,work session
+track,underM,first,WRONG order/wrong,,WRONG order/wrong
+track,underM,second,WRONG DIFFER/wrong,,
+track,untag,first,,,
+track,untag,second,,,
+underM,addSub,first,,,
+underM,addSub,second,,,
+underM,archive,first,WRONG invalid,WRONG invalid/order,WRONG DIFFER/invalid
+underM,archive,second,WRONG invalid,,
+underM,attach,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,attach,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,attachDelete,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,attachDelete,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,attachEdit,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,attachEdit,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,cToday,first,,,
+underM,cToday,second,,,
+underM,card,first,,,
+underM,card,second,,,
+underM,delete,first,WRONG invalid,WRONG invalid,WRONG DIFFER/invalid
+underM,delete,second,WRONG invalid,,
+underM,done,first,WRONG order/time on another task/wrong,,WRONG order/time on another task/wrong
+underM,done,second,WRONG DIFFER/time on another task/wrong,,
+underM,estimate,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,estimate,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,firstSub,first,WRONG DIFFER,,WRONG DIFFER
+underM,firstSub,second,WRONG DIFFER/list/time on another task/wrong,WRONG list/time on another task/wrong,WRONG list/time on another task/wrong
+underM,gDelete,first,,,
+underM,gDelete,second,,,
+underM,iDelete,first,,,
+underM,iDelete,second,,,
+underM,mArchive,first,WRONG DIFFER/gone/wrong,,WRONG DIFFER/gone/wrong
+underM,mArchive,second,WRONG DIFFER/list/time on another task/wrong,WRONG list/time on another task/wrong,WRONG list/time on another task/wrong
+underM,mDelete,first,gone with what it was in,order,WRONG DIFFER/gone with what it was in
+underM,mDelete,second,gone with what it was in,WRONG list/wrong,WRONG list/wrong
+underM,mTitle,first,,,
+underM,mTitle,second,,,
+underM,mToProject,first,,,
+underM,mToProject,second,,,
+underM,mToday,first,,,
+underM,mToday,second,,,
+underM,notes,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,notes,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,orderToday,first,,,
+underM,orderToday,second,,,
+underM,pDelete,first,,,
+underM,pDelete,second,,,
+underM,planLater,first,WRONG DIFFER,,WRONG DIFFER
+underM,planLater,second,WRONG DIFFER/wrong,,
+underM,section2,first,WRONG DIFFER,,WRONG DIFFER
+underM,section2,second,WRONG DIFFER,,
+underM,section3,first,WRONG DIFFER,,WRONG DIFFER
+underM,section3,second,WRONG DIFFER,,
+underM,sectionOut,first,WRONG DIFFER,,WRONG DIFFER
+underM,sectionOut,second,WRONG DIFFER,,
+underM,subDelete,first,,,
+underM,subDelete,second,,,
+underM,subDone,first,,,
+underM,subDone,second,,,
+underM,subEstimate,first,,,
+underM,subEstimate,second,,,
+underM,subOrder,first,,,
+underM,subOrder,second,,,
+underM,subTitle,first,,,
+underM,subTitle,second,,,
+underM,subToE,first,,,
+underM,subToE,second,,,
+underM,subToMain,first,,,
+underM,subToMain,second,,,
+underM,subTrack,first,,,
+underM,subTrack,second,,,
+underM,subTrack2,first,,,
+underM,subTrack2,second,,,
+underM,tag,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,tag,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,timeByHand,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,timeByHand,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,timeLess,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,timeLess,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,timeToday,first,WRONG DIFFER/order,,WRONG DIFFER/order
+underM,timeToday,second,WRONG DIFFER,,
+underM,title,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,title,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,toBacklog,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,toBacklog,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,toProject,first,WRONG order/time on another task/wrong,,WRONG order/time on another task/wrong
+underM,toProject,second,WRONG DIFFER/time on another task/wrong,,
+underM,track,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,track,second,WRONG DIFFER/list/time on another task/wrong,,
+underM,underM,first,,,
+underM,underM,second,,,
+underM,untag,first,WRONG DIFFER/order/time on another task/wrong,,WRONG DIFFER/order/time on another task/wrong
+underM,untag,second,WRONG DIFFER/list/time on another task/wrong,,
+untag,archive,first,WRONG wrong,,WRONG wrong
+untag,archive,second,WRONG wrong,,
+untag,attach,first,WRONG order/wrong,,WRONG order/wrong
+untag,attach,second,,,
+untag,attachDelete,first,WRONG order/wrong,,WRONG order/wrong
+untag,attachDelete,second,,,
+untag,attachEdit,first,WRONG order/wrong,,WRONG order/wrong
+untag,attachEdit,second,,,
+untag,cToday,first,,,
+untag,cToday,second,,,
+untag,card,first,,,
+untag,card,second,,,
+untag,delete,first,,,
+untag,delete,second,,,
+untag,done,first,,,
+untag,done,second,,,
+untag,estimate,first,,,
+untag,estimate,second,,,
+untag,firstSub,first,,,
+untag,firstSub,second,,,
+untag,gColor,first,,,
+untag,gColor,second,,,
+untag,gDelete,first,,,
+untag,gDelete,second,,,
+untag,gTitle,first,,,
+untag,gTitle,second,,,
+untag,iDelete,first,,,
+untag,iDelete,second,,,
+untag,notes,first,,,
+untag,notes,second,,,
+untag,orderToday,first,,,
+untag,orderToday,second,,,
+untag,pDelete,first,,,
+untag,pDelete,second,,,
+untag,planLater,first,,,
+untag,planLater,second,,,
+untag,section2,first,,,
+untag,section2,second,,,
+untag,section3,first,,,
+untag,section3,second,,,
+untag,sectionOut,first,,,
+untag,sectionOut,second,,,
+untag,tag,first,WRONG order/wrong,,WRONG order/wrong
+untag,tag,second,WRONG wrong,,
+untag,timeByHand,first,WRONG invalid,,WRONG invalid
+untag,timeByHand,second,,,
+untag,timeLess,first,WRONG order/wrong,,WRONG order/wrong
+untag,timeLess,second,,,
+untag,timeToday,first,WRONG order/wrong,,WRONG order/wrong
+untag,timeToday,second,,,
+untag,title,first,,,
+untag,title,second,,,
+untag,toBacklog,first,WRONG DIFFER/list/order/wrong,,WRONG DIFFER/list/order/wrong
+untag,toBacklog,second,,,
+untag,toProject,first,,,
+untag,toProject,second,,,
+untag,track,first,,,
+untag,track,second,,,
+untag,underM,first,WRONG order/wrong,,WRONG order/wrong
+untag,underM,second,,,
+untag,untag,first,,,
+untag,untag,second,,,
+xArchive,gDelete,first,,,
+xArchive,gDelete,second,,,
+xArchive,gToX,first,,,
+xArchive,gToX,second,,,
+xArchive,xArchive,first,,,
+xArchive,xArchive,second,,,
+xArchive,xTitle,first,,,
+xArchive,xTitle,second,,,
+xArchive,xUndone,first,,,
+xArchive,xUndone,second,,,WRONG DIFFER/wrong
+xTitle,gDelete,first,,,
+xTitle,gDelete,second,,,
+xTitle,gToX,first,,,
+xTitle,gToX,second,,,
+xTitle,xArchive,first,,,
+xTitle,xArchive,second,,,
+xTitle,xTitle,first,,,
+xTitle,xTitle,second,,,
+xTitle,xUndone,first,,,
+xTitle,xUndone,second,,,
+xUndone,gDelete,first,,,
+xUndone,gDelete,second,,,
+xUndone,gToX,first,,,
+xUndone,gToX,second,,,
+xUndone,xArchive,first,,,
+xUndone,xArchive,second,,,
+xUndone,xTitle,first,,,
+xUndone,xTitle,second,,,
+xUndone,xUndone,first,,,
+xUndone,xUndone,second,,,
+yRestore,yRestore,first,,,
+yRestore,yRestore,second,,,
+zRestore,zRestore,first,,,
+zRestore,zRestore,second,,,
