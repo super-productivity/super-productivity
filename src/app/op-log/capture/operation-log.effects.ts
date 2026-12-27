@@ -1,3 +1,5 @@
+import { IS_SIMPLE_SYNC } from '../../field-sync/is-field-sync.const';
+import { isAutomatic } from '../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import type { DeferredLocalActionsPort } from '@sp/sync-core';
@@ -312,7 +314,10 @@ export class OperationLogEffects implements DeferredLocalActionsPort {
 
         // Create multi-entity payload with action payload and computed changes
         const multiEntityPayload: MultiEntityPayload = {
-          actionPayload: actionPayload as Record<string, unknown>,
+          actionPayload:
+            IS_SIMPLE_SYNC && isAutomatic(action)
+              ? { ...actionPayload, isAutomatic: true }
+              : (actionPayload as Record<string, unknown>),
           entityChanges,
         };
         const currentClock = await this.vectorClockService.getCurrentVectorClock();

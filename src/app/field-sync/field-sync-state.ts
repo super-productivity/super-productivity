@@ -22,6 +22,7 @@ import { PLUGIN_METADATA_FEATURE_NAME } from '../plugins/store/plugin-metadata.r
 import { PLUGIN_USER_DATA_FEATURE_NAME } from '../plugins/store/plugin-user-data.reducer';
 import { appStateFeature } from '../root-store/app-state/app-state.reducer';
 import { loadAllData } from '../root-store/meta/load-all-data.action';
+import { isAutomatic, markAutomatic } from '../util/automatic-action';
 import { Adapter, Entity } from './core/flatten';
 import { LiveState } from './field-sync.db';
 
@@ -58,6 +59,10 @@ export const NO_ARCHIVE = {
 
 export const liveStateOf = (root: StoreState): LiveState =>
   Object.fromEntries(KEYS.map((key) => [key, root[SLICES[key]]])) as unknown as LiveState;
+
+/** The other way round. */
+export const storeStateOf = (live: LiveState): StoreState =>
+  Object.fromEntries(KEYS.map((key) => [SLICES[key], live[key]]));
 
 /** The logical day, and how long after midnight it starts. */
 export const todayOf = (root: StoreState): [todayStr: string, startsAfterMs: number] => {
@@ -193,6 +198,20 @@ export interface Observer {
 let observer: Observer | undefined;
 /** Meta-reducers cannot inject anything, see `operation-capture.meta-reducer.ts`. */
 export const observeStore = (by: Observer | undefined): void => void (observer = by);
+
+/** Notes in time that the app did it by itself. Only for the simpler log. */
+export const showsNewsMetaReducer = <S, A extends Action>(
+  reducer: ActionReducer<S, A>,
+): ActionReducer<S, A> => {
+  const show = fieldSyncMetaReducer(reducer);
+  return (state, action) => {
+    if (isAutomatic(action)) markAutomatic(action);
+    // What the log does again comes in the same form, but has no news to show.
+    return (action as unknown as News).news
+      ? show(state, action)
+      : reducer(state, action);
+  };
+};
 
 /** The outermost one: it sees the state before and after everything else. */
 export const fieldSyncMetaReducer = <S, A extends Action>(

@@ -385,6 +385,17 @@ export const createStateReplacementRequiredResults = (
     errorCode: SYNC_ERROR_CODES.INTERNAL_ERROR,
   }));
 
+/** Another device was faster. Transient like the one above, so it is not cached either. */
+export const createSomethingNewResults = (
+  ops: ReadonlyArray<Pick<Operation, 'id'>>,
+): UploadResult[] =>
+  ops.map((op) => ({
+    opId: op.id,
+    accepted: false,
+    error: 'Something new has arrived',
+    errorCode: SYNC_ERROR_CODES.INTERNAL_ERROR,
+  }));
+
 /**
  * Internal return of the serial-path `processOperation`: the client-facing
  * `UploadResult` plus the op's storage size, computed once at the persist site,

@@ -77,6 +77,11 @@ import {
 import { AppStateActions } from '../../../../root-store/app-state/app-state.actions';
 import { appStateFeature } from '../../../../root-store/app-state/app-state.reducer';
 import { META_REDUCERS } from '../../../../root-store/meta/meta-reducer-registry';
+import { TaskTimeSyncService } from '../../../../features/tasks/task-time-sync.service';
+import { OperationApplierService } from '../../../apply/operation-applier.service';
+import { ValidateStateService } from '../../../validation/validate-state.service';
+import { CURRENT_SCHEMA_VERSION } from '../../../persistence/schema-migration.service';
+import { ActionType, Operation, OpType } from '../../../core/operation.types';
 import { ArchiveOperationHandlerEffects } from '../../../apply/archive-operation-handler.effects';
 import { ArchiveOperationHandler } from '../../../apply/archive-operation-handler.service';
 import { HydrationStateService } from '../../../apply/hydration-state.service';
@@ -141,7 +146,7 @@ import {
 import { OperationSyncCapable } from '../../../sync-providers/provider.interface';
 import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
 import { CellCore } from './cells-bridge';
-import { SimpleLog } from './simple-log';
+import { Archives, SimpleLog } from '../../../../simple-sync/simple-log';
 
 /**
  * Multi-device SuperSync harness on ONE Angular injector and ONE NgRx store.
@@ -630,6 +635,46 @@ export class SyncFuzzHarness {
         state: () => this.state(),
         setState: (state) =>
           TestBed.inject(Store).dispatch({ type: FUZZ_SET_STATE, state }),
+        archives: async () => {
+          const db = TestBed.inject(ArchiveDbAdapter);
+          return [
+            (await db.loadArchiveYoung()) ?? structuredClone(none),
+            (await db.loadArchiveOld()) ?? structuredClone(none),
+          ] as Archives;
+        },
+        setArchives: (archives) =>
+          TestBed.inject(ArchiveDbAdapter).saveArchivesAtomic(
+            ...structuredClone(archives),
+          ),
+        apply: async (op) => {
+          const { failedOp } = await TestBed.inject(
+            OperationApplierService,
+          ).applyOperations([op]);
+          if (failedOp)
+            throw new Error(`could not write the archive for ${op.actionType}`);
+        },
+        captured: async () =>
+          (await TestBed.inject(OperationLogStoreService).getUnsynced()).map((e) => e.op),
+        taken: async (ops) => {
+          const store = TestBed.inject(OperationLogStoreService);
+          const ids = new Set(ops.map((op) => op.id));
+          const rows = await store.getUnsynced();
+          await store.markSynced(rows.filter((e) => ids.has(e.op.id)).map((e) => e.seq));
+        },
+        exclusive: (_isNews, fn) => fn(),
+        save: async () => undefined,
+        // Shown at the end of the sync: the store is where the log works.
+        show: async () => undefined,
+        shortClock: (clock) =>
+          TestBed.inject(OperationLogStoreService).pruneClockForStorage(clock),
+        refused: async (_device, results) => {
+          for (const r of results)
+            this.record(
+              this._current!,
+              'permanent-rejection',
+              `refused ${r.errorCode}: ${r.error}`,
+            );
+        },
         at: (place) => this._at(place),
         atTime: async (time, fn) => {
           this._clock.fixed = time;
@@ -639,18 +684,61 @@ export class SyncFuzzHarness {
             this._clock.fixed = undefined;
           }
         },
-        report: (_device, what) =>
-          this.record(
-            this._current!,
-            what.startsWith('refused') ? 'permanent-rejection' : 'sync-error',
-            what,
-          ),
       },
       this._pristineState as Record<string, unknown>,
       [none, none] as never,
       rules,
       isIn,
     );
+  }
+
+  /**
+   * What a person sees: the base, own unsent changes, and time that is not an op yet. The
+   * app's own check and repair are for this only. The base keeps what the log gives, so
+   * nobody has to send a repair, and equal bases look equal.
+   */
+  private async _showSimple(device: FuzzDevice): Promise<void> {
+    const rows = await TestBed.inject(OperationLogStoreService).getUnsynced();
+    await this.simple!.withQueue(
+      device.name,
+      rows.map((e) => e.op),
+    );
+    const shown = await TestBed.inject(StateSnapshotService).getStateSnapshotAsync();
+    const { repairedState, wasRepaired } = await TestBed.inject(
+      ValidateStateService,
+    ).validateAndRepair(shown as unknown as Record<string, unknown>);
+    const show = (op: Partial<Operation>): Promise<unknown> =>
+      TestBed.inject(OperationApplierService).applyOperations([
+        {
+          clientId: 'shown',
+          vectorClock: {},
+          timestamp: Date.now(),
+          schemaVersion: CURRENT_SCHEMA_VERSION,
+          ...op,
+        } as Operation,
+      ]);
+    if (wasRepaired && repairedState)
+      await show({
+        id: 'repaired',
+        actionType: ActionType.LOAD_ALL_DATA,
+        opType: OpType.BackupImport,
+        entityType: 'ALL',
+        payload: { appDataComplete: repairedState },
+      });
+    const { _accumulator } = TestBed.inject(TaskTimeSyncService) as unknown as {
+      _accumulator: {
+        getPendingEntries(): { id: string; duration: number; date: string }[];
+      };
+    };
+    for (const { id, date, duration } of _accumulator.getPendingEntries())
+      await show({
+        id: 'unflushed',
+        actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: id,
+        payload: { actionPayload: { taskId: id, date, duration }, entityChanges: [] },
+      });
   }
 
   /**
@@ -1117,7 +1205,7 @@ export class SyncFuzzHarness {
       return;
     }
     if (this.simple?.has(device.name)) {
-      await this.as(device, () => this.simple!.show(device));
+      await this.as(device, () => this._showSimple(device));
       return;
     }
     await this.as(device, () =>
@@ -1284,11 +1372,19 @@ export class SyncFuzzHarness {
     }
     if (this.simple?.has(device.name)) {
       try {
-        await this.as(device, () => this.simple!.sync(device, path !== 'download'));
+        await this.as(device, async () => {
+          try {
+            await this.simple!.sync(device, path !== 'download');
+          } catch (e) {
+            if (e instanceof FuzzKillError) throw e;
+            this.record(device, 'sync-error', (e as Error).message);
+          }
+          await this._showSimple(device);
+        });
       } catch (e) {
         if (!(e instanceof FuzzKillError)) throw e;
         if (e.message.startsWith('close')) await this.restart(device);
-        else await this.as(device, () => this.simple!.show(device));
+        else await this.as(device, () => this._showSimple(device));
       }
       return this.events.length === before;
     }

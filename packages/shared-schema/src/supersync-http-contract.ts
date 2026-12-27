@@ -100,6 +100,8 @@ export const SuperSyncUploadOpsRequestSchema = z.object({
   ops: z.array(SuperSyncUploadOperationSchema).min(1).max(SUPER_SYNC_MAX_OPS_PER_UPLOAD),
   clientId: SuperSyncClientIdSchema,
   lastKnownServerSeq: z.number().optional(),
+  /** Take the ops only if nothing has arrived since `lastKnownServerSeq`. */
+  isOnlyIfNothingNew: z.boolean().optional(),
   requestId: SuperSyncRequestIdSchema.optional(),
 });
 

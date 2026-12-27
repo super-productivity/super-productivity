@@ -271,10 +271,21 @@ export class SuperSyncProvider
 
   // === Operation Sync Implementation ===
 
+  /** As `uploadOps`, but only if nothing has arrived since `lastKnownServerSeq`. */
+  uploadOpsIfNothingNew(
+    ops: SyncOperation[],
+    clientId: string,
+    lastKnownServerSeq?: number,
+  ): Promise<OpUploadResponse> {
+    return this.uploadOps(ops, clientId, lastKnownServerSeq, undefined, true);
+  }
+
   async uploadOps(
     ops: SyncOperation[],
     clientId: string,
     lastKnownServerSeq?: number,
+    _localStateSnapshot?: unknown,
+    isOnlyIfNothingNew?: boolean,
   ): Promise<OpUploadResponse> {
     this._deps.logger.debug(`${this._logLabel}: uploadOps`, {
       opsCount: ops.length,
@@ -286,6 +297,7 @@ export class SuperSyncProvider
       ops,
       clientId,
       lastKnownServerSeq,
+      ...(isOnlyIfNothingNew ? { isOnlyIfNothingNew } : {}),
       requestId: createOpsUploadRequestId(ops, clientId),
     });
 

@@ -1,37 +1,31 @@
-import { TestBed } from '@angular/core/testing';
 import { Action } from '@ngrx/store';
-import { ArchiveDbAdapter } from '../../../../core/persistence/archive-db-adapter.service';
+import { classifyOpAgainstSyncImport } from '@sp/sync-core';
+import type { ArchiveModel } from '../features/archive/archive.model';
 import {
   incrementVectorClock,
   mergeVectorClocks,
   VectorClock,
-} from '../../../../core/util/vector-clock';
-import { classifyOpAgainstSyncImport } from '@sp/sync-core';
-import { Task } from '../../../../features/tasks/task.model';
-import { TaskTimeSyncService } from '../../../../features/tasks/task-time-sync.service';
-import { stripLocalOnlySyncSettingsFromAppData } from '../../../../features/config/local-only-sync-settings.util';
-import { INBOX_PROJECT } from '../../../../features/project/project.const';
-import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
-import { OperationApplierService } from '../../../apply/operation-applier.service';
+} from '../core/util/vector-clock';
+import { stripLocalOnlySyncSettingsFromAppData } from '../features/config/local-only-sync-settings.util';
+import { INBOX_PROJECT } from '../features/project/project.const';
+import { Task } from '../features/tasks/task.model';
 import {
   ActionType,
   EntityType,
   extractFullStateFromPayload,
   Operation,
   OpType,
-} from '../../../core/operation.types';
-import { OperationLogStoreService } from '../../../persistence/operation-log-store.service';
-import { CURRENT_SCHEMA_VERSION } from '../../../persistence/schema-migration.service';
-import { StateSnapshotService } from '../../../backup/state-snapshot.service';
-import { ValidateStateService } from '../../../validation/validate-state.service';
+} from '../op-log/core/operation.types';
+import { CURRENT_SCHEMA_VERSION } from '../op-log/persistence/schema-migration.service';
 import {
   OperationSyncCapable,
   OpUploadResult,
-} from '../../../sync-providers/provider.interface';
-import { createLWWUpdateOp } from '../../../sync/lww-update-op.util';
-import { getDbDateStr } from '../../../../util/get-db-date-str';
-import { uuidv7 } from '../../../../util/uuid-v7';
-import { syncOpToOperation } from '../../../sync/operation-sync.util';
+} from '../op-log/sync-providers/provider.interface';
+import { createLWWUpdateOp } from '../op-log/sync/lww-update-op.util';
+import { syncOpToOperation } from '../op-log/sync/operation-sync.util';
+import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
+import { getDbDateStr } from '../util/get-db-date-str';
+import { uuidv7 } from '../util/uuid-v7';
 
 /**
  * Experiment: the op log without conflict handling. The server's order decides. A device
@@ -55,10 +49,10 @@ import { syncOpToOperation } from '../../../sync/operation-sync.util';
  *             versions all that were sent without knowing it
  *   unseen    a delete only takes what its device had seen
  */
-type Root = Record<string, unknown>;
+export type Root = Record<string, unknown>;
 type Entity = Record<string, unknown>;
 type Entities = Record<string, Entity | undefined>;
-type Archives = Parameters<ArchiveDbAdapter['saveArchivesAtomic']>;
+export type Archives = [young: ArchiveModel, old: ArchiveModel];
 interface Downloaded {
   news: Operation[];
   /** Ids that are in the log. */
@@ -69,6 +63,8 @@ interface Downloaded {
   seq: number;
   /** How far this device's clock is ahead of the server's. */
   skew: number;
+  /** The log is another one than last time: everything in it is news. */
+  isFromStart?: boolean;
 }
 /** What a device stores, always in one write. */
 export interface Saved {
@@ -83,19 +79,45 @@ export interface Saved {
   /** Those of them that still have the time of this device's own clock. */
   untimed?: string[];
 }
+/** The base with the queue on top. */
+interface Top {
+  of: Saved;
+  state: Root;
+  archives: Archives;
+}
 export interface SimpleDevice {
   readonly name: string;
   clientId: string;
   client: OperationSyncCapable;
 }
+/**
+ * Where the log works: a state and an archive that it can take back to any earlier point.
+ * In the app this is a copy that nobody sees, in the simulation the app itself.
+ */
 export interface SimpleHost {
   state(): Promise<Root>;
   setState(state: object): void;
-  report(device: string, what: string): void;
+  archives(): Promise<Archives | undefined>;
+  setArchives(archives: Archives): Promise<void>;
+  /** Does it, also in the archive. Throws if that can't be written. */
+  apply(op: Operation): Promise<void>;
   /** Runs `fn` as if it were `time`: a change done again must not see today's date. */
   atTime(time: number, fn: () => Promise<unknown>): Promise<unknown>;
   /** A place where the app can be closed, or an answer lost. Throws if so. */
   at(place: string): Promise<void>;
+  /** What was done on this device and is not in the log yet, as far as the app knows. */
+  captured(): Promise<Operation[]>;
+  /** These are in the queue now. */
+  taken(ops: Operation[]): Promise<void>;
+  /** While `fn` runs, nothing new gets into what was `captured`. `isNews`: it will show. */
+  exclusive<T>(isNews: boolean, fn: () => Promise<T>): Promise<T>;
+  /** `news`: others changed something, `sent`: only own changes went into the log. */
+  save(saved: Saved, why: 'queue' | 'news' | 'sent'): Promise<void>;
+  /** The base with the own unsent changes on top is what a person should see now. */
+  show(device: SimpleDevice): Promise<void>;
+  shortClock(clock: VectorClock): Promise<VectorClock>;
+  /** The server will never take these. */
+  refused(device: SimpleDevice, results: OpUploadResult[]): Promise<void>;
 }
 
 /** Parts of the store that belong to one device and never sync. */
@@ -157,6 +179,9 @@ const ARCHIVED_FIELDS = new Set([
 ]);
 const isImport = (op: Operation): boolean =>
   op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
+/** Whatever the log holds, it goes. Maybe this device can't even read it. */
+const isReplacing = (op?: Operation): boolean =>
+  !!op && ['FORCE_UPLOAD', 'PASSWORD_CHANGED'].includes(op.syncImportReason ?? '');
 
 /** The server stamps an import when it arrives. Its id says when it was made. */
 const madeAt = (op: Operation): number =>
@@ -283,45 +308,57 @@ export class SimpleLog {
       }
     );
   }
-  private async _save(device: string, saved: Saved): Promise<void> {
+  /** What the app had stored when it started. */
+  start(device: string, saved: Saved): void {
+    this._saved.set(device, saved);
+  }
+  forget(device: string): void {
+    this._saved.delete(device);
+    this._top = this.before = undefined;
+  }
+  private async _save(
+    device: string,
+    saved: Saved,
+    why: 'queue' | 'news' | 'sent',
+  ): Promise<Saved> {
     // Ops go out with the whole clock and the server prunes it. Only the kept one is short.
-    const clock = await TestBed.inject(OperationLogStoreService).pruneClockForStorage(
-      saved.clock,
-    );
-    saved = { ...saved, clock };
+    saved = { ...saved, clock: await this._host.shortClock(saved.clock) };
     await this._host.at('save');
+    await this._host.save(saved, why);
     this._saved.set(device, saved);
     await this._host.at('saved');
+    return saved;
   }
 
-  /** `isPushing`: false when the server only told the device that there is something new. */
-  async sync(device: SimpleDevice, isPushing: boolean): Promise<void> {
-    try {
-      await this._syncAll(device, isPushing);
-    } catch (e) {
-      if ((e as Error).name === 'FuzzKillError') throw e;
-      this._host.report(device.name, (e as Error).message);
-    }
-    await this.show(device);
-  }
-
-  private async _syncAll(device: SimpleDevice, isPushing: boolean): Promise<void> {
-    await this._takeFromCapture(device);
+  /**
+   * `isPushing`: false when the server only told the device that there is something new.
+   * Returns how many changes came in and went out.
+   */
+  async sync(
+    device: SimpleDevice,
+    isPushing: boolean,
+  ): Promise<{ received: number; sent: number }> {
     /** Entries that were pruned from our clock and that the server still compares. */
     const pruned: VectorClock = {};
+    let received = 0;
     for (let i = 0; ; i++) {
-      if (i === 5) {
-        this._host.report(device.name, 'gave up after 5 rounds');
-        break;
-      }
+      if (i === 5) throw new Error('gave up after 5 rounds');
       const got = await this._download(device, this.saved(device.name));
-      const before = this._inServerTime(this.saved(device.name), got.skew);
-      if (got.news.length || got.snapshot) await this._rebase(device, before, got);
-      else if (got.seq !== before.seq || before !== this.saved(device.name))
-        await this._save(device.name, { ...before, seq: got.seq });
+      const isNews = !!got.news.length || !!got.snapshot || !!got.isFromStart;
+      await this._host.exclusive(isNews, async () => {
+        await this._takeFromCapture(device);
+        const before = this._inServerTime(this.saved(device.name), got.skew);
+        if (isNews) {
+          await this._rebase(device, before, got);
+          await this._host.show(device);
+        } else if (got.seq !== before.seq || before !== this.saved(device.name))
+          await this._save(device.name, { ...before, seq: got.seq }, 'queue');
+      });
+      received += got.news.length + (got.snapshot ? 1 : 0);
       await device.client.setLastServerSeq(got.seq);
-      if (!isPushing || !this.saved(device.name).queue.length) break;
-      if (await this._upload(device, pruned)) break;
+      const sent = this.saved(device.name).queue.length;
+      if (!isPushing || !sent) return { received, sent: 0 };
+      if (await this._upload(device, pruned)) return { received, sent };
       // Somebody else was faster. Their change is in the log now: once more.
     }
   }
@@ -340,57 +377,44 @@ export class SimpleLog {
     };
   }
 
-  /** What a person sees: the base, own unsent changes, and time that is not an op yet. */
-  async show(device: SimpleDevice): Promise<void> {
-    const { queue, ...base } = this.saved(device.name);
-    const isKnown = new Set(queue.map((op) => op.id));
-    const captured = await TestBed.inject(OperationLogStoreService).getUnsynced();
-    await this._goTo(base);
-    await this._apply([
-      ...queue,
-      ...captured.map((e) => e.op).filter((op) => !isKnown.has(op.id)),
-    ]);
-    await this._showRepaired();
-    await this._showUnflushedTime();
+  /** The base with own unsent changes on top. */
+  async withQueue(name: string, more: Operation[] = []): Promise<void> {
+    const saved = this.saved(name);
+    const isKnown = new Set(saved.queue.map((op) => op.id));
+    if (this._top?.of === saved) await this._goTo(this._top);
+    else {
+      await this._goTo(saved);
+      await this._apply(saved.queue);
+      this._top = { of: saved, ...(await this._current()) };
+    }
+    await this._apply(more.filter((op) => !isKnown.has(op.id)));
   }
-
-  /**
-   * The app's own check and repair, for what is shown only. The base keeps what the log
-   * gives, so nobody has to send a repair, and equal bases look equal.
-   */
-  private async _showRepaired(): Promise<void> {
-    const shown = await TestBed.inject(StateSnapshotService).getStateSnapshotAsync();
-    const { repairedState, wasRepaired } = await TestBed.inject(
-      ValidateStateService,
-    ).validateAndRepair(shown as unknown as Root);
-    if (!wasRepaired || !repairedState) return;
-    await this._load(repairedState as Root, true);
+  /** What the log had for the screen before the news came. */
+  before?: Root;
+  /** The last result, so that sending doesn't have to do everything once more. */
+  private _top?: Top;
+  get top(): Top | undefined {
+    return this._top;
   }
 
   /** New own changes, from where the app stores them, to the queue. */
   private async _takeFromCapture(device: SimpleDevice): Promise<void> {
-    const store = TestBed.inject(OperationLogStoreService);
-    const captured = await store.getUnsynced();
+    const captured = await this._host.captured();
     if (!captured.length) return;
     const saved = this.saved(device.name);
     const isKnown = new Set(saved.queue.map((op) => op.id));
-    let queue = [
-      ...saved.queue,
-      ...captured
-        .filter(({ op }) => !isKnown.has(op.id))
-        // The clock of the capture counts differently. This one gets its own when it is
-        // sent, and until then it can't be in the log.
-        .map(({ op }) => ({ ...op, vectorClock: {} })),
-    ];
-    const untimed = [
-      ...(saved.untimed ?? []),
-      ...captured.filter(({ op }) => !isKnown.has(op.id)).map(({ op }) => op.id),
-    ];
-    // An own import replaces everything before it.
-    const last = queue.map(isImport).lastIndexOf(true);
-    if (last > 0) queue = queue.slice(last);
-    await this._save(device.name, { ...saved, queue, untimed });
-    await store.markSynced(captured.map((e) => e.seq));
+    const fresh = captured.filter((op) => !isKnown.has(op.id));
+    if (fresh.length) {
+      // The clock of the capture counts differently. This one gets its own when it is
+      // sent, and until then it can't be in the log.
+      let queue = [...saved.queue, ...fresh.map((op) => ({ ...op, vectorClock: {} }))];
+      const untimed = [...(saved.untimed ?? []), ...fresh.map((op) => op.id)];
+      // An own import replaces everything before it.
+      const last = queue.map(isImport).lastIndexOf(true);
+      if (last > 0) queue = queue.slice(last);
+      await this._save(device.name, { ...saved, queue, untimed }, 'queue');
+    }
+    await this._host.taken(captured);
   }
 
   /** Where two devices differ in anything that is synced, by the path to it. */
@@ -425,12 +449,16 @@ export class SimpleLog {
     const { client } = device;
     const isFile = client.providerMode === 'fileSnapshotOps';
     const news: Operation[] = [];
+    let isFromStart = false;
+    if (isReplacing(saved.queue[0]))
+      return { news, landed: new Set(), clock: {}, seq: saved.seq, skew: 0 };
     for (let seq = saved.seq; ; ) {
       const page = await client.downloadOps(seq);
       const file = page as typeof page & { snapshotState?: object };
       if (page.gapDetected && seq > 0) {
-        if (!isFile) this._host.report(device.name, 'gap');
-        // The file no longer holds everything since: start from its state.
+        // The file no longer holds everything since: start from its state. Or the server
+        // was put back to an earlier day.
+        isFromStart = !isFile;
         news.length = 0;
         seq = 0;
         continue;
@@ -455,6 +483,7 @@ export class SimpleLog {
       if (!page.hasMore)
         return {
           news,
+          isFromStart,
           landed: new Set(news.map((op) => op.id)),
           clock: {},
           seq,
@@ -488,6 +517,8 @@ export class SimpleLog {
         ),
     );
     const theirImport = news.filter(isImport).pop();
+    // Another password: the same data, encrypted again.
+    const isReplaced = theirImport && theirImport.syncImportReason !== 'PASSWORD_CHANGED';
     const lastImport = theirImport
       ? ({ ...theirImport, payload: {} } as Operation)
       : before.import;
@@ -498,17 +529,22 @@ export class SimpleLog {
           (theirImport && i <= news.indexOf(theirImport)) ||
           classifyOpAgainstSyncImport(op, lastImport).shouldKeep,
       );
-    if (theirImport && this._is('import'))
+    if (isReplaced && this._is('import'))
       mine = mine.filter((op) => op.timestamp > madeAt(theirImport));
 
     // The whole queue, also what landed: what a change did depends on those before it.
-    const all = theirImport ? [] : await this._did(before, before.queue);
+    const all = isReplaced ? [] : await this._did(before, before.queue);
+    this.before = isReplaced ? undefined : await this._host.state();
     const did = mine.map((op) => all[before.queue.indexOf(op)] ?? []);
     let theirs: Theirs = { changedAt: new Map(), gone: new Map() };
     if (snapshot) {
       await this._load(snapshot);
     } else {
-      await this._goTo(before);
+      await this._goTo(
+        downloaded.isFromStart
+          ? { state: this._pristine, archives: this._emptyArchives }
+          : before,
+      );
       theirs = await this._applyNews(news);
     }
     const base = await this._current();
@@ -519,7 +555,11 @@ export class SimpleLog {
       theirs,
       entitiesOf(before.state, 'tasks'),
     );
-    await this._save(device.name, { ...base, seq, clock, queue, import: lastImport });
+    const top = await this._current();
+    const saved = { ...base, seq, clock, queue, import: lastImport };
+    // Set first: the app stores what is on the screen in the same write.
+    this._top = { of: saved, ...top };
+    this._top = { of: await this._save(device.name, saved, 'news'), ...top };
   }
 
   /** Returns whether the queue is in the log now, right after what we know. */
@@ -534,11 +574,11 @@ export class SimpleLog {
     });
     // For a file, the state that goes along is the one of the log, without what
     // the queue does not hold.
-    await this._goTo(saved);
-    await this._apply(queue);
+    await this.withQueue(device.name);
     const base = await this._current();
     // So that a file snapshot tells us later what it holds.
-    await this._save(device.name, { ...saved, queue });
+    const sending = await this._save(device.name, { ...saved, queue }, 'queue');
+    this._top = { of: sending, ...base };
 
     const { client } = device;
     let isInLog = false;
@@ -561,8 +601,7 @@ export class SimpleLog {
           op.syncImportReason,
         );
         if (!answer.accepted) {
-          this._host.report(device.name, `refused ${answer.errorCode}`);
-          return true;
+          throw new Error(`refused ${answer.errorCode}: ${answer.error}`);
         }
         seq = answer.serverSeq ?? seq;
         rest = queue.slice(1);
@@ -594,15 +633,17 @@ export class SimpleLog {
           !r.errorCode?.startsWith('CONFLICT') &&
           r.errorCode !== 'DUPLICATE_OPERATION',
       );
-      for (const r of refused) this._host.report(device.name, `refused ${r.errorCode}`);
-      if (refused.length) return true;
+      if (refused.length) {
+        await this._drop(device, refused);
+        return false;
+      }
     } catch (e) {
       // The file changed since we read it.
       if ((e as Error).name === 'UploadRevToMatchMismatchAPIError') return false;
       throw e;
     }
     if (!isInLog) return false;
-    await this._save(device.name, {
+    const sent: Saved = {
       ...base,
       seq,
       clock,
@@ -610,12 +651,29 @@ export class SimpleLog {
       import: isImport(queue[0])
         ? ({ ...queue[0], payload: {} } as Operation)
         : saved.import,
-    });
+    };
+    this._top = { of: await this._save(device.name, sent, 'sent'), ...base };
     await client.setLastServerSeq(seq);
     return true;
   }
 
   // ---------------------------------------------------------------- the state
+
+  /** They will never be in the log: what they did goes, so that devices stay equal. */
+  private async _drop(device: SimpleDevice, refused: OpUploadResult[]): Promise<void> {
+    const ids = new Set(refused.map((r) => r.opId));
+    await this._host.exclusive(true, async () => {
+      const saved = this.saved(device.name);
+      const rest = { ...saved, queue: saved.queue.filter((op) => !ids.has(op.id)) };
+      await this._goTo(rest);
+      await this._apply(rest.queue);
+      const top = await this._current();
+      this._top = { of: rest, ...top };
+      this._top = { of: await this._save(device.name, rest, 'news'), ...top };
+      await this._host.show(device);
+    });
+    await this._host.refused(device, refused);
+  }
 
   private async _goTo(base: { state: Root; archives: Archives }): Promise<void> {
     const now = await this._host.state();
@@ -625,9 +683,7 @@ export class SimpleLog {
       ...Object.fromEntries(LOCAL_TASK_FIELDS.map((k) => [k, (now['tasks'] as Root)[k]])),
     };
     this._host.setState({ ...base.state, ...local, tasks });
-    await TestBed.inject(ArchiveDbAdapter).saveArchivesAtomic(
-      ...(structuredClone(base.archives) as Archives),
-    );
+    await this._host.setArchives(base.archives);
   }
 
   private async _load(snapshot: Root, isOnTop = false): Promise<void> {
@@ -649,13 +705,9 @@ export class SimpleLog {
   }
 
   private async _current(): Promise<{ state: Root; archives: Archives }> {
-    const db = TestBed.inject(ArchiveDbAdapter);
     return {
       state: await this._host.state(),
-      archives: [
-        (await db.loadArchiveYoung()) ?? this._emptyArchives[0],
-        (await db.loadArchiveOld()) ?? this._emptyArchives[1],
-      ],
+      archives: (await this._host.archives()) ?? this._emptyArchives,
     };
   }
 
@@ -665,7 +717,6 @@ export class SimpleLog {
    * and some reducers read the clock and the current day.)
    */
   private async _apply(ops: Operation[]): Promise<void> {
-    const applier = TestBed.inject(OperationApplierService);
     if (!ops.length) return;
     const { appState } = await this._host.state();
     for (const op of ops)
@@ -677,9 +728,8 @@ export class SimpleLog {
             ...now,
             appState: { ...(now['appState'] as object), todayStr },
           });
-        const { failedOp } = await applier.applyOperations([op]);
-        // Nothing is saved, so the next sync does it again.
-        if (failedOp) throw new Error(`could not write the archive for ${op.actionType}`);
+        // If it throws, nothing is saved, and the next sync does it again.
+        await this._host.apply(op);
       });
     this._host.setState({ ...(await this._host.state()), appState });
   }
@@ -724,7 +774,6 @@ export class SimpleLog {
   /** What each own unsent change did when it was made. */
   private async _did(base: Saved, mine: Operation[]): Promise<Change[][]> {
     const result: Change[][] = [];
-    if (!mine.length) return result;
     await this._goTo(base);
     for (const op of mine) {
       const before = await this._host.state();
@@ -1175,34 +1224,5 @@ export class SimpleLog {
       opType: OpType.Update,
       payload: { actionPayload: { task: { id, changes } }, entityChanges: [] },
     } as Operation;
-  }
-
-  /** Tracked time that is not an op yet: on the screen, not in the base. */
-  private async _showUnflushedTime(): Promise<void> {
-    const { _accumulator } = TestBed.inject(TaskTimeSyncService) as unknown as {
-      _accumulator: {
-        getPendingEntries(): { id: string; duration: number; date: string }[];
-      };
-    };
-    await this._apply(
-      _accumulator.getPendingEntries().map(
-        (e, i) =>
-          ({
-            id: `unflushed-${i}`,
-            actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
-            opType: OpType.Update,
-            entityType: 'TASK',
-            entityId: e.id,
-            payload: {
-              actionPayload: { taskId: e.id, date: e.date, duration: e.duration },
-              entityChanges: [],
-            },
-            clientId: 'unflushed',
-            vectorClock: {},
-            timestamp: Date.now(),
-            schemaVersion: CURRENT_SCHEMA_VERSION,
-          }) as unknown as Operation,
-      ),
-    );
   }
 }

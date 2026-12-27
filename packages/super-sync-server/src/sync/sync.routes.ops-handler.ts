@@ -99,7 +99,8 @@ export const uploadOpsHandler = async (
         .send(createValidationErrorResponse(parseResult.error.issues));
     }
 
-    const { ops, clientId, lastKnownServerSeq, requestId } = parseResult.data;
+    const { ops, clientId, lastKnownServerSeq, isOnlyIfNothingNew, requestId } =
+      parseResult.data;
     const syncService = getSyncService();
 
     Logger.info(
@@ -287,6 +288,7 @@ export const uploadOpsHandler = async (
           undefined,
           false,
           lastKnownServerSeq,
+          isOnlyIfNothingNew,
         );
 
         return uploadResults;

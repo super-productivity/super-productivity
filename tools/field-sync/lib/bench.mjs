@@ -16,7 +16,11 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 export const SERVER = process.env.SUPERSYNC_URL ?? 'http://localhost:1901';
-const BUILDS = { today: 'todaySyncBench', field: 'fieldSyncBench' };
+const BUILDS = {
+  today: 'todaySyncBench',
+  field: 'fieldSyncBench',
+  simple: 'simpleSyncBench',
+};
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -266,6 +270,9 @@ export class Device {
     device.page.on('console', (message) => {
       if (message.type() === 'error') device.errors.push(message.text().slice(0, 200));
     });
+    // The app asks "are you sure?" with the browser's own window. Without this, the answer
+    // is always no, and the question comes back at every sync.
+    device.page.on('dialog', (d) => d.accept().catch(() => undefined));
     device.proxy = await startProxy();
     await device.page.goto(options.app);
     await device.ready();

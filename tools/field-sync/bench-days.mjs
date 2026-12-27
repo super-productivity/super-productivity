@@ -54,7 +54,11 @@ const randomOf = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-const apps = { today: await serveApp('today'), field: await serveApp('field') };
+// Only the builds that are asked for.
+const apps = {};
+for (const engine of engines) apps[engine] = await serveApp(engine);
+// The device without any sync can run any of them.
+apps.today ??= Object.values(apps)[0];
 const browser = await launch();
 
 const play = async (script, engine) => {
@@ -116,12 +120,12 @@ const play = async (script, engine) => {
     const syncs = [];
     let backup;
     const random = randomOf(script.seed);
+    let faults = 0;
     const isHit = () => random() < 0.15;
     if (!isIdeal && fault === 'lost')
       for (const { proxy } of devices.values())
-        proxy.loseAnswer = (req) => req.method === 'POST' && isHit();
+        proxy.loseAnswer = (req) => req.method === 'POST' && isHit() && ++faults > 0;
     let restore;
-    let faults = 0;
     for (const [i, event] of script.events.entries()) {
       if (!isIdeal && fault === 'restored') {
         if (i === Math.floor(script.events.length * 0.5))
@@ -146,6 +150,35 @@ const play = async (script, engine) => {
         backup = await device.page.evaluate(() => bench.backup);
       if (event.sync && !isIdeal) {
         const from = performance.now();
+        // The referee's: the tab is closed while a sync request is under way, 15% of the
+        // syncs. The original says it has `--fault=closed`, but nothing did it.
+        if (fault === 'closed' && isHit()) {
+          let hasBegun = false;
+          const underWay = new Promise((r) => {
+            device.proxy.onRequest = () => ((hasBegun = true), r());
+          });
+          const carried = await device.page.evaluate(() => [
+            bench.carried(),
+            bench.backup,
+          ]);
+          const running = device
+            .sync({ change: 'upload', push: 'download' }[event.sync] ?? 'full')
+            .catch(() => undefined);
+          await Promise.race([underWay, running]);
+          device.proxy.onRequest = undefined;
+          if (hasBegun) {
+            faults++;
+            await new Promise((r) => setTimeout(r, random() * 60));
+            await device.page.reload();
+            await running;
+            await device.ready(carried[0]);
+            if (carried[1])
+              await device.page.evaluate((text) => (bench.backup = text), carried[1]);
+            // As at every start of the app.
+            await device.sync();
+          } else await running;
+          continue;
+        }
         await device.sync({ change: 'upload', push: 'download' }[event.sync] ?? 'full');
         syncs.push(performance.now() - from);
       }
@@ -171,6 +204,10 @@ const play = async (script, engine) => {
       // Not only what is shown now: also after the next start.
       await first.restart();
     }
+    // The referee's: is a wrong clock really wrong?
+    const clocks = {};
+    for (const [name, { page }] of devices)
+      clocks[name] = await page.evaluate(() => Date.now());
     const final = {};
     for (const [name, { page }] of devices)
       final[name] = await page.evaluate((n) => bench.seen(n), nDays);
@@ -180,6 +217,7 @@ const play = async (script, engine) => {
       cost,
       serverMs,
       faults,
+      ahead: Math.round((clocks.B - clocks.A) / 60_000),
       acts,
       syncs,
       ambiguous,
@@ -220,7 +258,10 @@ const run = async ({ profile, seed }) => {
   );
   // A run that was stopped goes on where it was.
   const missing = engines.filter(
-    (engine) => !isDone.has(`${profile} ${seed} ${engine} ${defect || fault}`),
+    (engine) =>
+      !isDone.has(
+        `${profile} ${seed} ${engine} ${defect || fault || (Number(minutes) ? `clock ${skewed}:${minutes}` : '')}`,
+      ),
   );
   if (!missing.length) return;
   const ideal = await play(script, 'ideal');
@@ -231,7 +272,7 @@ const run = async ({ profile, seed }) => {
         profile,
         seed,
         engine,
-        defect: defect || fault,
+        defect: defect || fault || (Number(minutes) ? `clock ${skewed}:${minutes}` : ''),
         crossings: script.crossings.length,
       };
       try {
@@ -260,6 +301,7 @@ const run = async ({ profile, seed }) => {
           acts: script.userActs,
           cost: result.cost,
           faults: result.faults,
+          ahead: result.ahead,
           serverMs: result.serverMs,
           grown: result.grown,
           actMs: [percentile(result.acts, 50), percentile(result.acts, 95)],
@@ -298,8 +340,10 @@ for (const part of profiles) {
     );
     queue.push(...seeds.map((seed) => ({ profile, seed })));
   } else {
-    const [from, to = from] = range.split('-').map(Number);
-    for (let seed = from; seed <= to; seed++) queue.push({ profile, seed });
+    for (const one of range.split(',')) {
+      const [from, to = from] = one.split('-').map(Number);
+      for (let seed = from; seed <= to; seed++) queue.push({ profile, seed });
+    }
   }
 }
 const isDone = new Set(

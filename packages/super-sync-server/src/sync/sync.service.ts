@@ -7,6 +7,7 @@ import {
   DEFAULT_SYNC_CONFIG,
   VectorClock,
   SYNC_ERROR_CODES,
+  createSomethingNewResults,
   createStateReplacementRequiredResults,
   SyncDeviceInfo,
 } from './sync.types';
@@ -162,6 +163,7 @@ export class SyncService {
     repairBaseServerSeq?: number,
     allowLegacyRepairWithoutBase: boolean = false,
     lastKnownServerSeq?: number,
+    isOnlyIfNothingNew: boolean = false,
   ): Promise<UploadResult[]> {
     if (isCleanSlate && ops.length === 0) {
       return [];
@@ -281,6 +283,10 @@ export class SyncService {
                   `(client=${lastKnownServerSeq}, required=${latestStateReplacementSeq})`,
               );
               results.push(...createStateReplacementRequiredResults(ops));
+              return;
+            }
+            if (isOnlyIfNothingNew && lastKnownServerSeq !== currentServerSeq) {
+              results.push(...createSomethingNewResults(ops));
               return;
             }
           }

@@ -1,0 +1,549 @@
+import { EnvironmentInjector, inject, Injectable } from '@angular/core';
+import { ActionReducer, ReducerManager, Store } from '@ngrx/store';
+import { first } from 'rxjs/operators';
+import type { SyncCredentialStorePort } from '@sp/sync-providers/credential-store';
+import {
+  SUPER_SYNC_DEFAULT_BASE_URL,
+  type SuperSyncPrivateCfg,
+} from '@sp/sync-providers/super-sync';
+import { OpLog } from '../core/log';
+import { SnackService } from '../core/snack/snack.service';
+import { ClientIdService } from '../core/util/client-id.service';
+import { applyLocalOnlySyncSettingsToAppData } from '../features/config/local-only-sync-settings.util';
+import { SyncConfig } from '../features/config/global-config.model';
+import {
+  SimpleCounterState,
+  SimpleCounterType,
+} from '../features/simple-counter/simple-counter.model';
+import { TaskTimeSyncService } from '../features/tasks/task-time-sync.service';
+import { syncTimeSpent } from '../features/time-tracking/store/time-tracking.actions';
+import { FieldSyncDownloadService } from '../field-sync/field-sync-download.service';
+import {
+  followTasks,
+  liveStateOf,
+  NO_ARCHIVE,
+  reuse,
+  showNews,
+  storeStateOf,
+  todayOf,
+} from '../field-sync/field-sync-state';
+import { LiveState } from '../field-sync/field-sync.db';
+import { countAllTasks } from '../imex/local-backup/backup-ring.util';
+import { RecoveryPointBannerService } from '../imex/local-backup/recovery-point-banner.service';
+import { HydrationStateService } from '../op-log/apply/hydration-state.service';
+import { BackupService } from '../op-log/backup/backup.service';
+import { StateSnapshotService } from '../op-log/backup/state-snapshot.service';
+import { getDeferredActions } from '../op-log/capture/operation-capture.meta-reducer';
+import {
+  DecryptError,
+  EncryptNoPasswordError,
+  LocalDataConflictError,
+} from '../op-log/core/errors/sync-errors';
+import { LOCK_NAMES } from '../op-log/core/operation-log.const';
+import {
+  ActionType,
+  isGenesisEntityType,
+  Operation,
+  OperationLogEntry,
+  OpType,
+  SyncImportReason,
+} from '../op-log/core/operation.types';
+import { DownloadOutcome, UploadOutcome } from '../op-log/core/types/sync-results.types';
+import type { ImportBackupMeta } from '../op-log/persistence/import-backup-ring.util';
+import { CURRENT_SCHEMA_VERSION } from '../op-log/persistence/schema-migration.service';
+import { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
+import { LockService } from '../op-log/sync/lock.service';
+import { OperationLogSyncService } from '../op-log/sync/operation-log-sync.service';
+import { OperationWriteFlushService } from '../op-log/sync/operation-write-flush.service';
+import { processDeferredActions } from '../op-log/sync/process-deferred-actions-flush.util';
+import { SuperSyncStatusService } from '../op-log/sync/super-sync-status.service';
+import { ForceUploadResult } from '../op-log/sync/sync-import-conflict-coordinator.service';
+import { SyncLocalStateService } from '../op-log/sync/sync-local-state.service';
+import { isExampleTaskCreateOp } from '../op-log/validation/is-example-task-op.util';
+import { ValidateStateService } from '../op-log/validation/validate-state.service';
+import { T } from '../t.const';
+import { lazyInject } from '../util/lazy-inject';
+import { uuidv7 } from '../util/uuid-v7';
+import { Archives, Root, Saved, SimpleDevice, SimpleHost, SimpleLog } from './simple-log';
+import { Shown, SimpleOpLogStoreService } from './simple-op-log-store.service';
+import { SimpleScratch } from './simple-scratch';
+import { isLocalSetting, NewerVersionError, simpleTransport } from './simple-transport';
+
+const ME = 'me';
+const EMPTY = [NO_ARCHIVE, NO_ARCHIVE] as unknown as Archives;
+
+type Sessions = Record<string, Record<string, Record<string, object>>>;
+
+/**
+ * Stands in for today's engine in the trial build of the simpler log. The sync button, the
+ * timers, the WebSocket and the dialogs stay as they are, and so does how changes are noted.
+ * What a sync does is in `simple-log.ts`, here it gets a place to work and to store.
+ */
+@Injectable({ providedIn: 'root' })
+export class SimpleOpLogSyncService
+  extends OperationLogSyncService
+  implements SimpleHost
+{
+  private readonly _env = inject(EnvironmentInjector);
+  private readonly _ngrx = inject(Store);
+  private readonly _reducers = inject(ReducerManager);
+  private readonly _rows = inject(SimpleOpLogStoreService);
+  private readonly _clientIds = inject(ClientIdService);
+  private readonly _download = inject(FieldSyncDownloadService);
+  private readonly _status = inject(SuperSyncStatusService);
+  private readonly _localState = inject(SyncLocalStateService);
+  private readonly _snapshot = inject(StateSnapshotService);
+  private readonly _validate = inject(ValidateStateService);
+  private readonly _hydration = inject(HydrationStateService);
+  private readonly _flush = inject(OperationWriteFlushService);
+  private readonly _locks = inject(LockService);
+  private readonly _time = inject(TaskTimeSyncService);
+  private readonly _snacks = inject(SnackService);
+  private readonly _recovery = inject(RecoveryPointBannerService);
+  /** It asks for the sync itself, so it cannot be injected at the start. */
+  private readonly _backup = lazyInject(this._env, BackupService);
+
+  private _log?: SimpleLog;
+  private _clientId = '';
+  private _scratch!: SimpleScratch;
+  private _toShow?: Shown;
+  private _refusedCount = 0;
+  private _sentBefore = 0;
+  /** One after the other, whoever asks. */
+  private _queue: Promise<unknown> = Promise.resolve();
+
+  // ------------------------------------------------------- what the app asks for
+
+  override async hasSyncedOps(): Promise<boolean> {
+    await this._start();
+    return this._rows.hasSynced;
+  }
+  override async isWhollyFreshClient(): Promise<boolean> {
+    return false;
+  }
+  override async offerInterruptedRebuildRecovery(): Promise<void> {
+    // Nothing is ever rebuilt step by step.
+  }
+
+  /** Goes both ways at once. Without a password it only gets. */
+  override async downloadRemoteOps(
+    provider: OperationSyncCapable,
+    options?: { forceFromSeq0?: boolean },
+  ): Promise<DownloadOutcome> {
+    try {
+      const { received } = await this.run(provider, {
+        isOtherAccount: options?.forceFromSeq0,
+      });
+      return received
+        ? { kind: 'ops_processed', newOpsCount: received, localWinOpsCreated: 0 }
+        : { kind: 'no_new_ops' };
+    } catch (e) {
+      if (e instanceof NewerVersionError) return { kind: 'blocked_incompatible' };
+      throw e;
+    }
+  }
+
+  override async uploadPendingOps(
+    provider: OperationSyncCapable,
+  ): Promise<UploadOutcome> {
+    await this._flush.flushPendingWrites();
+    const key = await provider.getEncryptKey?.();
+    const isWaiting = !!(await this._rows.getUnsynced()).length;
+    let received = 0;
+    try {
+      // What went out on the way down is not sent again: usually nothing is left.
+      if (key && isWaiting) ({ received } = await this.run(provider));
+    } catch (e) {
+      if (e instanceof NewerVersionError) return { kind: 'blocked_incompatible' };
+      throw e;
+    }
+    const outcome: UploadOutcome = {
+      kind: 'completed',
+      uploadedCount: this._sentBefore,
+      piggybackedOpsCount: received,
+      localWinOpsCreated: 0,
+      permanentRejectionCount: this._refusedCount,
+      hasMorePiggyback: false,
+      rejectedOps: [],
+      encryptionRequiredKeyMissing: !key && isWaiting,
+    };
+    this._sentBefore = this._refusedCount = 0;
+    return outcome;
+  }
+
+  /** "Use this device's data": it takes the place of everything in the account. */
+  override async forceUploadLocalState(
+    provider: OperationSyncCapable,
+  ): Promise<ForceUploadResult> {
+    const key = await provider.getEncryptKey?.();
+    if (!key) throw new EncryptNoPasswordError('Nothing is sent without encryption');
+    await this.replaceRemote(provider, key, 'FORCE_UPLOAD');
+    return { hasUnresolvedOps: false };
+  }
+
+  /** "Use the server's data": what is here goes, after a copy of it was kept. */
+  override async forceDownloadRemoteState(provider: OperationSyncCapable): Promise<void> {
+    await this._backup().captureImportBackup('FORCE_DOWNLOAD');
+    await this.run(provider, { isTaking: true });
+  }
+
+  /** Fills the account with what is here. `key` may be a new one. */
+  async replaceRemote(
+    provider: OperationSyncCapable,
+    key: string,
+    reason: SyncImportReason,
+  ): Promise<void> {
+    await this.run(provider, { key, replaceFor: reason });
+  }
+
+  run(
+    provider: OperationSyncCapable,
+    options: {
+      key?: string;
+      replaceFor?: SyncImportReason;
+      isTaking?: boolean;
+      isOtherAccount?: boolean;
+    } = {},
+  ): Promise<{ received: number; sent: number }> {
+    const result = this._queue.then(() => this._run(provider, options));
+    this._queue = result.catch(() => undefined);
+    return result;
+  }
+
+  private async _run(
+    provider: OperationSyncCapable,
+    {
+      key,
+      replaceFor,
+      isTaking,
+      isOtherAccount,
+    }: Parameters<SimpleOpLogSyncService['run']>[1] & object,
+  ): Promise<{ received: number; sent: number }> {
+    await this._refuseProduction(provider);
+    const log = await this._start();
+    key ??= await provider.getEncryptKey?.();
+    const client = simpleTransport(provider, key, this._env);
+    const device = { name: ME, clientId: this._clientId, client };
+    let copy: ImportBackupMeta | null = null;
+    // The server's position is kept per account: with none, this is another one.
+    const isNew = this._rows.hasSynced && !(await provider.getLastServerSeq());
+    if (isOtherAccount || isNew) await this._forget(log);
+    if (replaceFor) await this._startWithAll(log, replaceFor);
+    else if (isTaking) await this._startWithNothing(log);
+    else if (!this._rows.hasSynced) copy = await this._meet(log, client);
+    try {
+      const result = await log.sync(device, !!key);
+      this._download.clearUndecryptableRemoteOps();
+      if (copy)
+        this._recovery.showIfShrunk(
+          copy.taskCount,
+          countAllTasks(await this._snapshot.getStateSnapshotAsync()),
+        );
+      this._sentBefore += result.sent;
+      this._status.updatePendingOpsStatus(!!(await this._rows.getUnsynced()).length);
+      if (key) this._status.markRemoteChecked();
+      return result;
+    } catch (e) {
+      if (e instanceof DecryptError) this._download.noteUnreadable(1);
+      throw e;
+    }
+  }
+
+  /** The trial is for test accounts on a server of one's own. */
+  private async _refuseProduction(provider: OperationSyncCapable): Promise<void> {
+    const { privateCfg } = provider as unknown as {
+      privateCfg: SyncCredentialStorePort<string, SuperSyncPrivateCfg>;
+    };
+    const url = (await privateCfg.load())?.baseUrl || SUPER_SYNC_DEFAULT_BASE_URL;
+    if (/(^|\.)super-productivity\.com$/i.test(new URL(url).hostname))
+      throw new Error('This trial does not talk to the production server');
+  }
+
+  // ------------------------------------------------------------ meeting an account
+
+  private async _start(): Promise<SimpleLog> {
+    this._clientId = await this._clientIds.getOrGenerateClientId();
+    if (this._log) return this._log;
+    const reducer = (): ActionReducer<Root> =>
+      this._reducers.value as unknown as ActionReducer<Root>;
+    const pristine = reducer()(undefined, { type: '@ngrx/store/init' });
+    this._scratch = new SimpleScratch(this._env, reducer, () => this._clientId);
+    this._scratch.setState(pristine);
+    const log = new SimpleLog(this, pristine, EMPTY, new Set(), () => true);
+    const saved = await this._rows.loadBase();
+    if (saved) log.start(ME, saved);
+    return (this._log = log);
+  }
+
+  private async _forget(log: SimpleLog): Promise<void> {
+    await this._rows.clearBase();
+    log.forget(ME);
+  }
+
+  /** The first time: a person decides if both sides hold something. */
+  private async _meet(
+    log: SimpleLog,
+    client: OperationSyncCapable,
+  ): Promise<ImportBackupMeta | null> {
+    await this._flush.flushPendingWrites();
+    const rows = await this._rows.getUnsynced();
+    // An import that was not sent yet.
+    if (log.saved(ME).queue.length || rows.some((e) => e.op.opType === OpType.SyncImport))
+      return null;
+    const { latestSeq } = await client.downloadOps(0);
+    const isInUse = await this._localState.hasMeaningfulStoreData(this._examples(rows));
+    if (latestSeq && isInUse)
+      throw new LocalDataConflictError(rows.length, null, undefined, null);
+    if (latestSeq) {
+      const copy = await this._backup().captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
+      await this._startWithNothing(log);
+      return copy;
+    }
+    if (isInUse || rows.length) await this._startWithAll(log, 'SERVER_MIGRATION');
+    return null;
+  }
+
+  /** A new install starts with a few tasks. If nobody touched them, they don't count. */
+  private _examples(rows: OperationLogEntry[]): Set<string> {
+    const examples = new Set(
+      rows.filter(isExampleTaskCreateOp).map((e) => e.op.entityId!),
+    );
+    for (const e of rows)
+      if (!isExampleTaskCreateOp(e)) examples.delete(e.op.entityId ?? '');
+    return examples;
+  }
+
+  private async _startWithNothing(log: SimpleLog): Promise<void> {
+    await this._forget(log);
+    await this.exclusive(false, async () =>
+      this._rows.forget((await this._rows.getUnsynced()).map((e) => e.op)),
+    );
+  }
+
+  /** Everything that is here becomes one change: the first or the only one in the log. */
+  private async _startWithAll(log: SimpleLog, reason: SyncImportReason): Promise<void> {
+    await this.exclusive(false, async () => {
+      const state = await this._snapshot.getStateSnapshotForOperationLogAsync();
+      const { archiveYoung, archiveOld, ...live } = state;
+      const now = log.saved(ME);
+      const saved: Saved = {
+        ...now,
+        seq: reason === 'SERVER_MIGRATION' ? 0 : now.seq,
+        import: undefined,
+        untimed: [],
+        queue: [
+          {
+            id: uuidv7(),
+            actionType: ActionType.LOAD_ALL_DATA,
+            opType: OpType.SyncImport,
+            entityType: 'ALL',
+            payload: state,
+            clientId: this._clientId,
+            vectorClock: {},
+            timestamp: Date.now(),
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            syncImportReason: reason,
+          },
+        ],
+      };
+      await this._rows.saveNews(saved, {
+        state: live,
+        archives: [archiveYoung, archiveOld],
+      });
+      log.start(ME, saved);
+    });
+  }
+
+  // ----------------------------------------------------- where the log works
+
+  async state(): Promise<Root> {
+    return this._scratch.state;
+  }
+  setState(state: object): void {
+    this._scratch.setState(state as Root);
+  }
+  async archives(): Promise<Archives | undefined> {
+    return this._scratch.archives;
+  }
+  async setArchives(archives: Archives): Promise<void> {
+    this._scratch.setArchives(archives);
+  }
+  apply(op: Operation): Promise<void> {
+    return this._scratch.apply(op);
+  }
+  atTime(time: number, fn: () => Promise<unknown>): Promise<unknown> {
+    return this._scratch.atTime(time, fn);
+  }
+  /** Only for tests, which close the app there. */
+  async at(place: string): Promise<void> {
+    await (
+      globalThis as { simpleSyncAt?: (place: string) => Promise<void> }
+    ).simpleSyncAt?.(place);
+  }
+  shortClock(clock: Record<string, number>): Promise<Record<string, number>> {
+    return this._rows.pruneClockForStorage(clock);
+  }
+  async taken(): Promise<void> {
+    // They stay where the app wrote them until they are in the log.
+  }
+
+  async captured(): Promise<Operation[]> {
+    const ops = (await this._rows.getUnsynced()).map((e) => e.op);
+    // A repair is about what this device shows, and some settings are its own.
+    const isOwn = (op: Operation): boolean =>
+      op.opType === OpType.Repair ||
+      isGenesisEntityType(op.entityType) ||
+      isLocalSetting(op, this._env);
+    await this._rows.forget(ops.filter(isOwn));
+    return ops.filter((op) => !isOwn(op));
+  }
+
+  /**
+   * The app goes on noting what a person does, and shows it. If news are coming it is only
+   * written afterwards, so that nothing gets in between.
+   */
+  exclusive<T>(isNews: boolean, fn: () => Promise<T>): Promise<T> {
+    return this._flush.flushThenRunExclusive(async () => {
+      const release = isNews
+        ? this._hydration.acquireApplyingRemoteOpsHold()
+        : () => undefined;
+      try {
+        return await this._locks.request(LOCK_NAMES.TASK_ARCHIVE, () => {
+          const { appState, workContext } = this._root();
+          this.setState({ ...this._scratch.state, appState, workContext });
+          return fn();
+        });
+      } finally {
+        release();
+        if (isNews) {
+          this._hydration.startPostSyncCooldown();
+          await processDeferredActions(this._env, true);
+        }
+      }
+    });
+  }
+
+  async save(saved: Saved, why: 'queue' | 'news' | 'sent'): Promise<void> {
+    if (why === 'queue') return;
+    const top = this._log!.top!;
+    const sent = this._log!.saved(ME).queue;
+    const shown = { state: liveStateOf(top.state), archives: top.archives };
+    if (why === 'sent') return this._rows.saveSent(saved, sent, this._withOwn(shown));
+    this._toShow = this._withOwn(await this._repaired(shown));
+    await this._rows.saveNews(saved, this._toShow);
+  }
+
+  /** The app's own check. Nobody has to know of a repair: the base stays what the log says. */
+  private async _repaired(shown: Shown): Promise<Shown> {
+    const [archiveYoung, archiveOld] = shown.archives;
+    const { repairedState, wasRepaired } = await this._validate.validateAndRepair({
+      ...shown.state,
+      archiveYoung,
+      archiveOld,
+    });
+    if (!wasRepaired || !repairedState) return shown;
+    const { archiveYoung: young, archiveOld: old, ...state } = repairedState as Root;
+    return { state, archives: [young, old] as Archives };
+  }
+
+  /** How this device syncs is its own business. */
+  private _withOwn(shown: Shown): Shown {
+    const { globalConfig } = liveStateOf(this._root()) as unknown as {
+      globalConfig: { sync: SyncConfig };
+    };
+    const { syncProvider, isEnabled, isEncryptionEnabled, syncInterval } =
+      globalConfig.sync;
+    const { isManualSyncOnly } = globalConfig.sync;
+    return {
+      ...shown,
+      state: applyLocalOnlySyncSettingsToAppData(shown.state, {
+        syncProvider,
+        isEnabled,
+        isEncryptionEnabled,
+        syncInterval,
+        isManualSyncOnly,
+      }),
+    };
+  }
+
+  private _root(): Root {
+    let root: Root = {};
+    this._ngrx.pipe(first()).subscribe((state) => (root = state as Root));
+    return root;
+  }
+
+  /** All in one go, so that nobody can do anything in between. */
+  async show(): Promise<void> {
+    const root = this._root();
+    const live = liveStateOf(root);
+    const next = this._withUnsaved(live, this._toShow!.state as LiveState);
+    this.setState({ ...root, ...storeStateOf(next) });
+    const { _accumulator } = this._time as unknown as {
+      _accumulator: {
+        getPendingEntries(): { id: string; duration: number; date: string }[];
+      };
+    };
+    for (const { id, date, duration } of _accumulator.getPendingEntries())
+      this._scratch.applyAction(syncTimeSpent({ taskId: id, date, duration }));
+    // What was done since the news came in.
+    for (const action of getDeferredActions()) this._scratch.applyAction(action);
+    const news = followTasks(live, reuse(live, liveStateOf(this._scratch.state)));
+    if (news !== live) this._ngrx.dispatch(showNews(live, news));
+    this._toShow = undefined;
+  }
+
+  /** What the app only writes now and then: running work sessions and stopwatches. */
+  private _withUnsaved(live: LiveState, next: LiveState): LiveState {
+    const before = this._log!.before && liveStateOf(this._log!.before);
+    if (!before) return next;
+    const [was, now, then] = [before, live, next].map(
+      (s) => s.timeTracking as unknown as Sessions,
+    );
+    const timeTracking: Sessions = { ...then };
+    for (const type of ['project', 'tag'])
+      for (const [id, days] of Object.entries(now[type]))
+        for (const [day, session] of Object.entries(days))
+          if (JSON.stringify(session) !== JSON.stringify(was[type][id]?.[day]))
+            timeTracking[type] = {
+              ...timeTracking[type],
+              [id]: { ...timeTracking[type][id], [day]: session },
+            };
+    const [today] = todayOf(this._root());
+    const [had, has, gets] = [before, live, next].map(
+      (s) => s.simpleCounter as SimpleCounterState,
+    );
+    const entities = { ...gets.entities };
+    for (const [id, counter] of Object.entries(entities)) {
+      const more =
+        (has.entities[id]?.countOnDay[today] ?? 0) -
+        (had.entities[id]?.countOnDay[today] ?? 0);
+      if (counter?.type === SimpleCounterType.StopWatch && more > 0)
+        entities[id] = {
+          ...counter,
+          countOnDay: {
+            ...counter.countOnDay,
+            [today]: (counter.countOnDay[today] ?? 0) + more,
+          },
+        };
+    }
+    return {
+      ...next,
+      timeTracking: timeTracking as unknown as LiveState['timeTracking'],
+      simpleCounter: { ...gets, entities },
+    };
+  }
+
+  async refused(
+    _device: SimpleDevice,
+    results: { opId: string; error?: string; errorCode?: string }[],
+  ): Promise<void> {
+    this._refusedCount += results.length;
+    for (const { opId, errorCode } of results)
+      OpLog.err('SimpleSync: The server refused a change', { opId, errorCode });
+    this._snacks.open({
+      type: 'ERROR',
+      msg: T.F.SYNC.S.UPLOAD_OPS_REJECTED,
+      translateParams: { count: results.length },
+    });
+  }
+}

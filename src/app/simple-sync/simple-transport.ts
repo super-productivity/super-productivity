@@ -1,0 +1,121 @@
+import { Injector } from '@angular/core';
+import { DecryptNoPasswordError } from '../op-log/core/errors/sync-errors';
+import { ActionType, Operation, OperationLogEntry } from '../op-log/core/operation.types';
+import {
+  CURRENT_SCHEMA_VERSION,
+  SchemaMigrationService,
+} from '../op-log/persistence/schema-migration.service';
+import {
+  OperationSyncCapable,
+  SyncOperation,
+} from '../op-log/sync-providers/provider.interface';
+import { OperationEncryptionService } from '../op-log/sync/operation-encryption.service';
+import { OperationLogUploadService } from '../op-log/sync/operation-log-upload.service';
+import { syncOpToOperation } from '../op-log/sync/operation-sync.util';
+
+/** The most the server hands out at once. */
+const PAGE = 500;
+
+/** The log holds something that this version of the app does not know. */
+export class NewerVersionError extends Error {}
+
+/** Only some of the provider's methods: what the simpler log asks of a server. */
+export type SimpleProvider = OperationSyncCapable & {
+  /** The small addition: take these only if nothing has arrived since `seq`. */
+  uploadOpsIfNothingNew?: OperationSyncCapable['uploadOps'];
+};
+
+/**
+ * What the log sends and gets, as the log knows it: readable, and in the form of this
+ * version of the app.
+ */
+export const simpleTransport = (
+  provider: SimpleProvider,
+  key: string | undefined,
+  injector: Injector,
+): OperationSyncCapable => {
+  const encryption = injector.get(OperationEncryptionService);
+  const migration = injector.get(SchemaMigrationService);
+  const uploads = injector.get(OperationLogUploadService);
+  const upload = (provider.uploadOpsIfNothingNew ?? provider.uploadOps).bind(provider);
+
+  const read = async (ops: SyncOperation[]): Promise<SyncOperation[]> => {
+    if (!ops.some((op) => op.isPayloadEncrypted)) return ops;
+    if (!key) throw new DecryptNoPasswordError('This account is encrypted');
+    return encryption.decryptOperations(ops, key);
+  };
+  const inThisVersion = (op: SyncOperation): SyncOperation[] => {
+    if ((op.schemaVersion ?? 1) > CURRENT_SCHEMA_VERSION)
+      throw new NewerVersionError(
+        'A newer version of the app has written to this account',
+      );
+    return [migration.migrateOperation(syncOpToOperation(op)) ?? []].flat();
+  };
+
+  return {
+    supportsOperationSync: true,
+    providerMode: 'superSyncOps',
+    getLastServerSeq: () => provider.getLastServerSeq(),
+    setLastServerSeq: (seq) => provider.setLastServerSeq(seq),
+    deleteAllData: () => provider.deleteAllData(),
+
+    downloadOps: async (since) => {
+      const page = await provider.downloadOps(since, undefined, PAGE);
+      const ops = await read(page.ops.map(({ op }) => op));
+      return {
+        ...page,
+        ops: page.ops.flatMap((row, i) =>
+          inThisVersion(ops[i]).map((op) => ({ ...row, op })),
+        ),
+      };
+    },
+
+    uploadOps: async (ops, clientId, since) => {
+      // Settings that belong to this device are left out.
+      const toSend = (ops as Operation[])
+        .map((op) => uploads['_entryToSyncOp']({ op } as OperationLogEntry))
+        .filter((op): op is SyncOperation => !!op);
+      const sent = key ? await encryption.encryptOperations(toSend, key) : toSend;
+      const answer = await upload(sent, clientId, since);
+      return {
+        ...answer,
+        results: answer.results.map((r) =>
+          r.errorCode === 'INTERNAL_ERROR'
+            ? { ...r, errorCode: 'CONFLICT_CONCURRENT' }
+            : r,
+        ),
+      };
+    },
+
+    uploadSnapshot: async (
+      state,
+      clientId,
+      reason,
+      clock,
+      version,
+      _is,
+      opId,
+      ...more
+    ) => {
+      const [, opType, why, base] = more;
+      return provider.uploadSnapshot(
+        key ? await encryption.encryptPayload(state, key) : state,
+        clientId,
+        opType === 'SYNC_IMPORT' && why !== 'FORCE_UPLOAD' ? 'initial' : reason,
+        clock,
+        version,
+        !!key,
+        opId,
+        // An import takes the place of everything that was there.
+        opType === 'BACKUP_IMPORT' || why === 'FORCE_UPLOAD',
+        opType,
+        why,
+        base,
+      );
+    },
+  } as OperationSyncCapable;
+};
+
+export const isLocalSetting = (op: Operation, injector: Injector): boolean =>
+  op.actionType === ActionType.GLOBAL_CONFIG_UPDATE_SECTION &&
+  !injector.get(OperationLogUploadService)['_entryToSyncOp']({ op } as OperationLogEntry);
