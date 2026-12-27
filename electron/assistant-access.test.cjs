@@ -216,6 +216,11 @@ test('only granted tools are listed', () => {
     'set_current_task',
     'stop_tracking',
   ]);
+  assert.deepEqual(names(['tasks:change']), [
+    'get_status',
+    'update_task',
+    'set_task_done',
+  ]);
   assert.deepEqual(names(READ), [
     'get_status',
     'list_tasks',
@@ -236,6 +241,7 @@ test('every tool has a title and explicit behaviour hints', () => {
     'tasks:read_notes',
     'tasks:capture',
     'tasks:track',
+    'tasks:change',
   ]);
   for (const tool of all) {
     assert.ok(tool.title, `${tool.name} needs a title`);
@@ -248,7 +254,10 @@ test('every tool has a title and explicit behaviour hints', () => {
     ]) {
       assert.equal(typeof tool.annotations[hint], 'boolean', `${tool.name}.${hint}`);
     }
-    assert.equal(tool.annotations.openWorldHint, tool.name === 'set_current_task');
+    assert.equal(
+      tool.annotations.openWorldHint,
+      ['set_current_task', 'set_task_done'].includes(tool.name),
+    );
     if (tool.annotations.readOnlyHint) {
       assert.equal(tool.annotations.destructiveHint, false);
     }
@@ -716,6 +725,124 @@ test('tracking writes never claim nothing happened when the renderer fails', asy
     failingPost,
   );
   assert.match(stopped.content[0].text, /^OUTCOME_UNKNOWN/);
+});
+
+test('list_tasks asks for overdue tasks on their own', async () => {
+  const { forward, calls } = fakeForward({
+    '/assistant/overdue': () => ({ status: 200, body: { ok: true, data: [TASKS[0]] } }),
+  });
+  const list = (args) => tools.runTool('list_tasks', args, () => READ, forward);
+  const result = await list({ overdue: true });
+  assert.equal(result.structuredContent.tasks[0].id, 't1');
+  assert.doesNotMatch(result.content[0].text, /SECRET/);
+  assert.deepEqual(calls, [{ method: 'GET', path: '/assistant/overdue', source: 'mcp' }]);
+  assert.match((await list({ overdue: true, query: 'x' })).content[0].text, /^INVALID/);
+  await list({ overdue: false });
+  assert.equal(calls[1].path, '/tasks');
+});
+
+test('get_status passes on the day of the app and no task data', async () => {
+  const { forward } = fakeForward({
+    '/status': () => ({
+      status: 200,
+      body: { ok: true, data: { todayStr: '2026-12-27', currentTask: TASKS[0] } },
+    }),
+  });
+  const result = await tools.runTool('get_status', {}, () => [], forward);
+  assert.deepEqual(result.structuredContent, {
+    isReady: true,
+    apiVersion: '1',
+    grantedScopes: [],
+    today: '2026-12-27',
+  });
+});
+
+const CHANGE = ['tasks:change'];
+const changeForward = (data) =>
+  fakeForward({
+    '/assistant/change': () => ({ status: 200, body: { ok: true, data } }),
+  });
+
+test('update_task and set_task_done forward only what was asked', async () => {
+  const { forward, calls } = changeForward({ status: 'ok', changed: ['title'] });
+  const args = {
+    id: 't1',
+    title: 'New',
+    dueDate: '2026-12-28',
+    dueTime: '15:00',
+    estimateMinutes: 30,
+    addTagIds: ['a'],
+    removeTagIds: ['b'],
+    projectId: 'p2',
+  };
+  const result = await tools.runTool('update_task', args, () => CHANGE, forward);
+  assert.deepEqual(result.structuredContent, { id: 't1', changed: ['title'] });
+  assert.deepEqual(calls[0], {
+    method: 'POST',
+    path: '/assistant/change',
+    body: args,
+    source: 'mcp',
+    timeoutMs: 45000,
+  });
+  await tools.runTool('update_task', { id: 't1', dueDate: null }, () => CHANGE, forward);
+  assert.deepEqual(calls[1].body, { id: 't1', dueDate: null });
+  await tools.runTool('set_task_done', { id: 't1', done: true }, () => CHANGE, forward);
+  assert.deepEqual(calls[2].body, { id: 't1', isDone: true });
+});
+
+test('changes with invalid arguments or without the permission are not forwarded', async () => {
+  const { forward, calls } = changeForward({ status: 'ok', changed: [] });
+  const invalidArgs = [
+    {},
+    { id: 't1' },
+    { id: 'a/b', title: 'x' },
+    { id: 't1', notes: 'x' },
+    { id: 't1', isDone: true },
+    { id: 't1', deadlineDate: '2026-12-28' },
+    { id: 't1', title: '  ' },
+    { id: 't1', title: 'x'.repeat(501) },
+    { id: 't1', dueDate: '2026-02-30' },
+    { id: 't1', dueTime: '10:00' },
+    { id: 't1', dueDate: null, dueTime: '10:00' },
+    { id: 't1', estimateMinutes: 0 },
+    { id: 't1', addTagIds: ['a', 'a'] },
+    { id: 't1', removeTagIds: 'a' },
+    { id: 't1', projectId: null },
+  ];
+  for (const args of invalidArgs) {
+    const result = await tools.runTool('update_task', args, () => CHANGE, forward);
+    assert.match(result.content[0].text, /^INVALID_ARGUMENTS/, JSON.stringify(args));
+  }
+  for (const args of [{ id: 't1' }, { id: 't1', done: 'yes' }, { done: true }]) {
+    const result = await tools.runTool('set_task_done', args, () => CHANGE, forward);
+    assert.match(result.content[0].text, /^INVALID_ARGUMENTS/, JSON.stringify(args));
+  }
+  const all = ['tasks:read', 'tasks:read_notes', 'tasks:capture', 'tasks:track'];
+  const args = { id: 't1', title: 'x' };
+  const denied = await tools.runTool('update_task', args, () => all, forward);
+  assert.match(denied.content[0].text, /^NOT_PERMITTED/);
+  assert.equal(calls.length, 0);
+});
+
+test('a change is never reported as failed or done when nobody knows', async () => {
+  const run = (forward) =>
+    tools.runTool('set_task_done', { id: 't1', done: true }, () => CHANGE, forward);
+  const timeout = async () => {
+    throw new tools.RendererTimeoutError();
+  };
+  assert.match((await run(timeout)).content[0].text, /^OUTCOME_UNKNOWN/);
+  const reply = (status, body) => async () => ({ status, body });
+  const error = (code) => ({ ok: false, error: { code, message: 'SECRET' } });
+  const crashed = await run(reply(500, error('INTERNAL_ERROR')));
+  assert.match(crashed.content[0].text, /^OUTCOME_UNKNOWN/);
+  assert.doesNotMatch(crashed.content[0].text, /SECRET/);
+  const odd = await run(reply(200, { ok: true, data: { status: 'constructor' } }));
+  assert.match(odd.content[0].text, /^OUTCOME_UNKNOWN/);
+  const loading = await run(reply(503, error('APP_NOT_READY')));
+  assert.match(loading.content[0].text, /^APP_NOT_READY/);
+  const linked = await run(reply(200, { ok: true, data: { status: 'TASK_LINKED' } }));
+  assert.equal(linked.isError, true);
+  assert.match(linked.content[0].text, /^TASK_LINKED: .*Nothing was changed/);
 });
 
 test('stop_tracking stops tracking', async () => {

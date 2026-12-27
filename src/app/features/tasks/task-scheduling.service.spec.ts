@@ -5,6 +5,7 @@ import { TaskSchedulingService } from './task-scheduling.service';
 import { TaskService } from './task.service';
 import { DEFAULT_TASK, Task, TaskReminderOptionId } from './task.model';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
+import { PlannerActions } from '../planner/store/planner.actions';
 import { GlobalConfigService } from '../config/global-config.service';
 
 describe('TaskSchedulingService', () => {
@@ -27,7 +28,7 @@ describe('TaskSchedulingService', () => {
           provide: TaskService,
           useValue: { add: () => task.id, getByIdOnce$: () => of(task) },
         },
-        { provide: GlobalConfigService, useValue: {} },
+        { provide: GlobalConfigService, useValue: { cfg: () => undefined } },
       ],
     });
     service = TestBed.inject(TaskSchedulingService);
@@ -60,6 +61,63 @@ describe('TaskSchedulingService', () => {
       expect(store.dispatch).toHaveBeenCalledOnceWith(
         jasmine.objectContaining({ dueWithTime: DUE, isIndirectDateChange: true }),
       );
+    });
+  });
+
+  describe('planForDay', () => {
+    const DAY = new Date(2026, 10, 25, 9);
+    const dispatchedAction = (): unknown =>
+      (store.dispatch as jasmine.Spy).calls.mostRecent().args[0];
+
+    it('plans a task without a time for the day', () => {
+      expect(service.planForDay(task, DAY)).toBeTrue();
+      expect(dispatchedAction()).toEqual(
+        PlannerActions.planTaskForDay({ task, day: '2026-11-25', isShowSnack: true }),
+      );
+    });
+
+    it('adds a task to Today', () => {
+      expect(service.planForDay(task, new Date())).toBeTrue();
+      expect(dispatchedAction()).toEqual(
+        jasmine.objectContaining({
+          type: TaskSharedActions.planTasksForToday.type,
+          taskIds: [task.id],
+          today: '2026-11-24',
+        }),
+      );
+    });
+
+    it('keeps the time of a timed task', () => {
+      const timed = { ...task, dueWithTime: new Date(2026, 10, 20, 14, 0).getTime() };
+      expect(service.planForDay(timed, DAY)).toBeTrue();
+      expect(dispatchedAction()).toEqual(jasmine.objectContaining({ dueWithTime: DUE }));
+    });
+
+    it('changes nothing for the day it is planned for', () => {
+      expect(service.planForDay({ ...task, dueDay: '2026-11-25' }, DAY)).toBeFalse();
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('scheduleForDayAndTime', () => {
+    const remindAtFor = (additional: Partial<Task>): number | undefined => {
+      const day = new Date(2026, 10, 25);
+      service.scheduleForDayAndTime({ ...task, ...additional }, day, '14:00');
+      const action = (store.dispatch as jasmine.Spy).calls.mostRecent().args[0];
+      expect(action.dueWithTime).toBe(DUE);
+      return action.remindAt;
+    };
+
+    it('keeps the lead of a reminder, and having none', () => {
+      const old = new Date(2026, 10, 24, 12, 0).getTime();
+      expect(remindAtFor({ dueWithTime: old, remindAt: old - M15_MS })).toBe(
+        DUE - M15_MS,
+      );
+      expect(remindAtFor({ dueWithTime: old })).toBeUndefined();
+    });
+
+    it('uses the default reminder for a task that had no time', () => {
+      expect(remindAtFor({})).toBe(DUE);
     });
   });
 
