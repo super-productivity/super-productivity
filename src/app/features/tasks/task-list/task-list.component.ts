@@ -1010,22 +1010,27 @@ export class TaskListComponent implements OnDestroy {
     ) {
       return;
     }
-    if (
-      source.listId === 'SUB'
-        ? task.parentId !== source.listModelId
-        : !canDropTaskIntoSubTaskList(task)
-    ) {
+    if (source.listId === 'SUB') {
+      const displayParentId = source.isNestedList
+        ? this._nestedTaskService.targetById()[task.id]
+        : task.parentId;
+      if (!task.parentId || displayParentId !== source.listModelId) {
+        return;
+      }
+    } else if (!canDropTaskIntoSubTaskList(task)) {
       return;
     }
     this.dropListService.blockAniTrigger$.next();
-    this._move(
-      task.id,
-      source.listModelId,
-      parent.id,
-      source.listId,
-      'SUB',
-      [task.id],
+    this._moveIntoSubTaskList(
       task,
+      source,
+      {
+        listId: 'SUB',
+        listModelId: parent.id,
+        filteredTasks: [],
+        isNestedList: false,
+      },
+      [task.id],
     );
     this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
   }

@@ -1377,6 +1377,42 @@ describe('TaskListComponent', () => {
       );
     });
 
+    it('moves a nested first-child drop from the stored parent and clears its link', async () => {
+      const dragged = { id: 'child', parentId: 'root', nestedUnderId: 'middle' };
+      const source = {
+        listId: 'SUB' as const,
+        listModelId: 'middle',
+        isNestedList: true,
+        filteredTasks: [dragged],
+      };
+      const target = {
+        listId: 'PARENT' as const,
+        listModelId: 'UNDONE',
+        filteredTasks: [{ id: 'new-parent' }],
+      };
+      nest.targetById.set({ child: 'middle' });
+      dropListServiceMock.dropLists.next([{ data: target } as CdkDropList]);
+      const drop = dropEvent({ previous: source, target, dragged, currentIndex: 0 });
+      drop.event = new MouseEvent('mouseup');
+      dropListServiceMock.firstSubtaskHit = {
+        event: drop.event,
+        session: { sourceId: 'child' },
+        parentId: 'new-parent',
+      };
+
+      await component.drop(drop);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        moveSubTask({
+          taskId: 'child',
+          srcTaskId: 'root',
+          targetTaskId: 'new-parent',
+          afterTaskId: null,
+        }),
+      );
+      expect(nest.setNestTarget).toHaveBeenCalledOnceWith('child', null);
+    });
+
     it('changes nothing when the system cancels the touch', async () => {
       const list: ListData = {
         listId: 'SUB',
