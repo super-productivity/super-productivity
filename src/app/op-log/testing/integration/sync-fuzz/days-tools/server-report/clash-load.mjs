@@ -56,11 +56,13 @@ for (let copy = 0; copy < Number(copies); copy++)
       });
     for (const row of day.rows) add(...row);
     for (const dev of Object.keys(known))
-      devices.push([name(dev), user, today - DAY / 2].join('\t'));
+      devices.push([name(dev), user, today - DAY / 2, '20.4.0'].join('\t'));
   }
 console.log(
   'COPY operations (id, user_id, client_id, server_seq, action_type, op_type, entity_type, entity_id, entity_ids, payload, payload_bytes, vector_clock, schema_version, client_timestamp, received_at) FROM STDIN;',
 );
 console.log(ops.join('\n') + '\n\\.');
-console.log('COPY sync_devices (client_id, user_id, last_seen_at) FROM STDIN;');
+console.log(
+  'COPY sync_devices (client_id, user_id, last_seen_at, app_version) FROM STDIN;',
+);
 console.log(devices.join('\n') + '\n\\.\nANALYZE;');

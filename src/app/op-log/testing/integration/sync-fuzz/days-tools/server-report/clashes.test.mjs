@@ -7,7 +7,7 @@ await db.exec(`
     action_type text NOT NULL, op_type text NOT NULL, entity_type text NOT NULL, entity_id text, vector_clock jsonb NOT NULL,
     received_at bigint NOT NULL);
   CREATE INDEX operations_user_id_received_at_server_seq_idx ON operations (user_id, received_at, server_seq);
-  CREATE TABLE sync_devices (client_id text, user_id integer, last_seen_at bigint NOT NULL, PRIMARY KEY (user_id, client_id));
+  CREATE TABLE sync_devices (client_id text, user_id integer, last_seen_at bigint NOT NULL, app_version text, PRIMARY KEY (user_id, client_id));
 `);
 const D = 86400000;
 const today = Math.floor(Date.now() / D) * D;
@@ -40,14 +40,20 @@ const op = (
 const LWW = '[TASK] LWW Update';
 /** `n` accounts of the same kind, each with two devices. */
 let user = 0;
-const accounts = async (n, fill, devices = ['a', 'b']) => {
+const accounts = async (
+  n,
+  fill,
+  devices = ['a', 'b'],
+  versions = ['20.4.0', '20.0.0-x'],
+) => {
   for (let i = 0; i < n; i++) {
     user++;
-    for (const dev of devices)
-      await db.query('INSERT INTO sync_devices VALUES ($1,$2,$3)', [
+    for (const [k, dev] of devices.entries())
+      await db.query('INSERT INTO sync_devices VALUES ($1,$2,$3,$4)', [
         `${dev}_secret`,
         user,
         today - D,
+        versions[k],
       ]);
     await fill(user);
   }
@@ -93,6 +99,13 @@ await accounts(3, async (u) => {
   await op(u, 'a', 1, 'b1', undefined, 2, 0, 'UPD', 'BOARD');
   await op(u, 'b', 1, 'b1', '[BOARD] LWW Update', 2, 60, 'UPD', 'BOARD');
 });
+// 10 + 1 accounts with a clash, but one device has an old app or never said which. Left out.
+const old = async (u) => {
+  await op(u, 'a', 1, 't1');
+  await op(u, 'b', 1, 't1', LWW, 2, 60);
+};
+await accounts(10, old, undefined, ['20.4.0', '19.3.1']);
+await accounts(1, old, undefined, ['20.4.0', null]);
 // 20 accounts with one device, and changes older than 28 days: neither counts.
 await accounts(20, (u) => op(u, 'a', 1, 't1'), ['a']);
 await accounts(1, (u) => op(u, 'a', 1, 't1', undefined, 40));
@@ -109,18 +122,19 @@ const got = rows.map((r) =>
     .join(' | '),
 );
 const want = [
-  'accounts | 47 | 47 |  |  | ',
-  // 12 x 2, 11 x 2, 10 x 2, 10 x 2, 3
-  'days with changes | 46 | 89 |  |  | ',
-  // Missing: 11 x 3 and 10 x 1. The 10 x 7 around the import only count as clashes.
-  'shared days | 46 | 46 | 11 | 10 | 43',
-  // Without a clash, the board or the import: 12 + 3 + 10. The other two kinds are the smallest and the next one.
-  'days t0 m0 | 25 | 25 | 0 | 0 | 0',
+  'accounts | 58 | 58 |  |  | ',
+  // 12 x 2, 11 x 2, 10 x 2, 10 x 2, 3, 11. The account with changes older than 28 days has none.
+  'days with changes | 57 | 100 |  |  | ',
+  'shared days, all | 57 | 57 |  |  | ',
+  'left out for an old app | 11 | 11 |  |  | ',
+  'left out for an import or repair | 10 | 10 |  |  | ',
+  // Missing: 11 x 3 and 10 x 1. The board is a clash, but not covered.
+  'shared days, counted | 36 | 36 | 11 | 10 | 43',
+  'days t0 m0 | 15 | 15 | 0 | 0 | 0',
   'days t1 m1 | 11 | 11 | 11 | 0 | 33',
   'days the rest | 10 | 10 | 0 | 10 | 10',
-  'clashes | 34 | 34 | 11 | 10 | 113',
-  'clashes not covered | 13 | 13 |  |  | ',
-  'of those: around an import | 10 | 10 |  |  | ',
+  'clashes | 24 | 24 | 11 | 10 | 43',
+  'clashes not covered | under 10 |  |  |  | ',
   'of those: over 100 missing | under 10 |  |  |  | ',
   'covered clashes with something new, too | under 10 |  |  |  | ',
   'clashes with missing numbers only | under 10 |  |  |  | ',

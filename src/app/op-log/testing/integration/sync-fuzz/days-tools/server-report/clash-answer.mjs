@@ -105,6 +105,12 @@ if (process.argv[1]?.endsWith('clash-answer.mjs')) {
     console.log(
       `  ${r.name.padEnd(30)} ${r.wrong.toFixed(1)}  (${r.low.toFixed(1)} to ${r.high.toFixed(1)})`,
     );
+  const report = readReport(readFileSync(process.argv[2], 'utf8'));
+  const all = report.find((r) => r.what === 'shared days, all')?.n;
+  for (const r of report.filter((x) => x.what.startsWith('left out')))
+    console.log(
+      `  ${r.what}: ${r.isHidden ? 'under 10 accounts' : `${Math.round((100 * r.n) / all)}% of the shared days`}`,
+    );
   const today = a.results[0];
   console.log(
     `Line 1, more than 10 of 1,000 with today's sync: ${today.wrong > 10 ? 'yes, not good enough' : 'no'}${today.low < 10 && today.high > 10 ? ', but the range contains the line' : ''}`,
