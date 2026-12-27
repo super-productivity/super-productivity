@@ -229,12 +229,31 @@ const mergedList = (before: unknown, after: unknown, theirs: unknown): string[] 
   ];
 };
 
+/** An entry with own changes, and what others changed in it before they deleted it. */
+const withTheirs = (own: Entity, base: Entity, was: Entity): Entity => {
+  const result = { ...own };
+  for (const field of changedFields(base, was))
+    if (same(own[field], base[field])) result[field] = was[field];
+  const [mine, first, theirs] = [own, base, was].map(
+    (e) => e['timeSpentOnDay'] as Record<string, number> | undefined,
+  );
+  if (!mine || !theirs || (was['subTaskIds'] as string[])?.length) return result;
+  const days = { ...mine };
+  for (const [day, time] of Object.entries(theirs)) {
+    const more = time - (first?.[day] ?? 0);
+    if (more) days[day] = (days[day] ?? 0) + more;
+  }
+  result['timeSpentOnDay'] = days;
+  result['timeSpent'] = Object.values(days).reduce((sum, time) => sum + time, 0);
+  return result;
+};
+
 /** What others did since the base. */
 interface Theirs {
   /** When each field got its value, by `TYPE:id.field`. */
   changedAt: Map<string, number>;
-  /** Entries they removed, by `TYPE:id`, and when. */
-  gone: Map<string, number>;
+  /** Entries they removed, by `TYPE:id`: when, and how they were until then. */
+  gone: Map<string, { goneAt: number; was: Entity }>;
 }
 export interface Change {
   type: EntityType;
@@ -583,13 +602,7 @@ export class SimpleLog {
       this.news = news;
     }
     const base = await this._current();
-    const queue = await this._redo(
-      device,
-      mine,
-      did,
-      theirs,
-      entitiesOf(before.state, 'tasks'),
-    );
+    const queue = await this._redo(device, mine, did, theirs, before.state);
     const top = await this._current();
     const saved: Saved = { ...base, seq, clock, queue, import: lastImport };
     if (before.refused) saved.refused = before.refused;
@@ -771,7 +784,7 @@ export class SimpleLog {
 
   private async _applyNews(news: Operation[]): Promise<Theirs> {
     const changedAt = new Map<string, number>();
-    const gone = new Map<string, number>();
+    const gone: Theirs['gone'] = new Map();
     for (const op of news) {
       const before = await this._host.state();
       await this._apply([op]);
@@ -784,7 +797,7 @@ export class SimpleLog {
         if (c.after) gone.delete(key);
         // An archived task is not gone. The rule `archived` takes care of it.
         else if (op.actionType !== TaskSharedActions.moveToArchive.type)
-          gone.set(key, op.timestamp);
+          gone.set(key, { goneAt: op.timestamp, was: c.before! });
         if (!c.after || this._isAutomatic(op)) continue;
         const was = c.before ?? (isUpsert(op) ? withoutValues(c.after) : undefined);
         if (!was) continue;
@@ -828,7 +841,7 @@ export class SimpleLog {
     mine: Operation[],
     did: Change[][],
     theirs: Theirs,
-    tasksBefore: Entities,
+    base: Root,
   ): Promise<Operation[]> {
     const done: Operation[] = [];
     /** Counters that a plugin created here and elsewhere: each has all counts of its device. */
@@ -847,7 +860,7 @@ export class SimpleLog {
         at,
         theirs,
         await this._host.state(),
-        tasksBefore,
+        base,
       ))
         await run(back);
       const now = await this._host.state();
@@ -973,28 +986,31 @@ export class SimpleLog {
     at: number,
     { gone }: Theirs,
     now: Root,
-    tasksBefore: Entities,
+    base: Root,
   ): Operation[] {
     if (!this._is('newer')) return [];
     const isGone = (type: string, id: unknown): boolean =>
       gone.has(`${type}:${id}`) && !entitiesOf(now, FEATURE[type]!)[id as string];
     return did.flatMap(({ type, id, before, after }) => {
-      if (!before || !after || !isGone(type, id) || gone.get(`${type}:${id}`)! >= at)
-        return [];
+      const { goneAt, was } = gone.get(`${type}:${id}`) ?? {};
+      if (!before || !after || !was || !isGone(type, id) || goneAt! >= at) return [];
       // Without its tasks a project would be an empty shell (#9009).
       if (type === 'PROJECT') return [];
       // Tracked time counts as well (#10380), a new place in a list does not.
       if (!changedFields(before, after).length && !isTimeAdded(op)) return [];
       if (isGone('PROJECT', before['projectId']) || isGone('TASK', before['parentId']))
         return [];
-      const back = this._homeless(device, type, before, now, at);
+      const first = entitiesOf(base, FEATURE[type]!)[id] ?? before;
+      const back = this._homeless(device, type, withTheirs(before, first, was), now, at);
       // With the subtasks that went with it.
       const subs = ((type === 'TASK' && before['subTaskIds']) || []) as string[];
       return [
         back,
         ...subs
-          .filter((x) => isGone('TASK', x) && tasksBefore[x])
-          .map((x) => this._homeless(device, 'TASK', tasksBefore[x]!, now, at, id)),
+          .filter((x) => isGone('TASK', x))
+          .map((x) =>
+            this._homeless(device, 'TASK', gone.get(`TASK:${x}`)!.was, now, at, id),
+          ),
       ];
     });
   }
