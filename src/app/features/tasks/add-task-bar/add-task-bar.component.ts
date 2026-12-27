@@ -203,9 +203,15 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   done = output<void>();
 
   // Local UI state
-  isAddToBottom = signal(
-    JSON.parse(localStorage.getItem(LS.IS_ADD_TO_BOTTOM) || 'false'),
-  );
+  isAddToBottom = signal(this._readIsAddToBottom());
+
+  private _readIsAddToBottom(): boolean {
+    try {
+      return JSON.parse(localStorage.getItem(LS.IS_ADD_TO_BOTTOM) || 'false') === true;
+    } catch {
+      return false;
+    }
+  }
   isAddToBacklog = signal(false);
   isSearchMode = signal(false);
   isSearchLoading = signal(false);

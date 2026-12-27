@@ -97,6 +97,24 @@ describe('NativeCaptureImporter', () => {
     expect(source.createTask).not.toHaveBeenCalled();
   });
 
+  it('recovers from corrupted JSON in receipts localStorage', async () => {
+    localStorage.setItem(KEY, '{corrupted-json');
+    pending = [{ id: 'a', ok: true }];
+    expect(await importer.importPending(source)).toEqual({ created: 1, invalid: 0 });
+    expect(source.createTask).toHaveBeenCalledOnceWith(pending[0]);
+    expect(source.acknowledge).toHaveBeenCalledOnceWith('a');
+    expect(receipts()).toEqual([]);
+  });
+
+  it('recovers from non-array JSON in receipts localStorage', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ not: 'an-array' }));
+    pending = [{ id: 'a', ok: true }];
+    expect(await importer.importPending(source)).toEqual({ created: 1, invalid: 0 });
+    expect(source.createTask).toHaveBeenCalledOnceWith(pending[0]);
+    expect(source.acknowledge).toHaveBeenCalledOnceWith('a');
+    expect(receipts()).toEqual([]);
+  });
+
   it('keeps the receipt when acknowledgement fails, so a retry only acknowledges', async () => {
     pending = [{ id: 'a', ok: true }];
     source.acknowledge.and.rejectWith(new Error(CAPTURE_IMPORT_ERR.ACK));

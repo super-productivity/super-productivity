@@ -40,7 +40,7 @@ import { DEFAULT_LOCALE } from 'src/app/core/locale.constants';
 import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
-import { SS } from '../../../core/persistence/storage-keys.const';
+import { LS, SS } from '../../../core/persistence/storage-keys.const';
 import { BodyClass } from '../../../app.constants';
 import { IosKeyboardService } from '../../../core/theme/ios-keyboard.service';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
@@ -2385,6 +2385,24 @@ describe('AddTaskBarComponent', () => {
         expect(document.activeElement).toBe(input);
         flush();
       }));
+    });
+  });
+
+  describe('corrupted localStorage IS_ADD_TO_BOTTOM', () => {
+    afterEach(() => {
+      localStorage.removeItem(LS.IS_ADD_TO_BOTTOM);
+    });
+
+    it('falls back to false when IS_ADD_TO_BOTTOM contains invalid JSON', () => {
+      localStorage.setItem(LS.IS_ADD_TO_BOTTOM, '{invalid-json');
+      const localFixture = TestBed.createComponent(AddTaskBarComponent);
+      expect(localFixture.componentInstance.isAddToBottom()).toBe(false);
+    });
+
+    it('falls back to false when IS_ADD_TO_BOTTOM contains a non-boolean JSON value', () => {
+      localStorage.setItem(LS.IS_ADD_TO_BOTTOM, '"not-a-boolean"');
+      const localFixture = TestBed.createComponent(AddTaskBarComponent);
+      expect(localFixture.componentInstance.isAddToBottom()).toBe(false);
     });
   });
 });

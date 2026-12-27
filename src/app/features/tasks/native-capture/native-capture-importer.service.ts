@@ -123,7 +123,17 @@ export class NativeCaptureImporter {
   }
 
   private _loadPrunedReceipts(key: string, captures: { id: string }[]): Set<string> {
-    const receipts = new Set<string>(JSON.parse(localStorage.getItem(key) || '[]'));
+    let parsed: unknown = [];
+    try {
+      parsed = JSON.parse(localStorage.getItem(key) || '[]');
+    } catch {
+      parsed = [];
+    }
+    const receipts = new Set<string>(
+      Array.isArray(parsed)
+        ? parsed.filter((id): id is string => typeof id === 'string')
+        : [],
+    );
     const pendingIds = new Set(captures.map((c) => c.id));
     for (const id of receipts) {
       if (!pendingIds.has(id)) {
