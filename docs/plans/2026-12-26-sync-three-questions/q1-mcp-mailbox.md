@@ -6,7 +6,7 @@
 
 **Yes. An assistant can read and change nearly everything without our server ever being able to read a task.** The way is a small program on the assistant's side that holds the key. Our server only keeps locked bytes.
 
-- **Changes need an app.** If one is open anywhere, they are done in about half a second. If not, they wait, and the assistant says so. Reading always works. So "no app has to run" is met for reading only.
+- **Changes need an app.** If one is open anywhere, they are done in about half a second, with a very large account in 1 to 2. If not, they wait, and the assistant says so. Reading always works. So "no app has to run" is met for reading only.
 - **The price moves to the assistant's side.** On the web and the phone, the AI company holds the file with the key, and the person sets up a skill instead of a connector.
 - **A finished product is more than 5,000 lines** (estimate: 6,200 to 8,000, of them 950 to 1,400 on the server).
 
@@ -38,14 +38,26 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 
 ## The limits
 
-| Limit       | Result                                                                                                                                                               |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full access | **Partly.** 14 tools as before, but changes need an app. Missing: order of lists, moving a subtask, more of a project than its title, reminders, attachments, boards |
-| Fast        | **Nearly.** 95% within 0.6 s, large account 1.6 s, app open. Only 100 tasks at once take 1.1 s (slowest 2.1), large 3.1 s (5.3)                                      |
-| Small       | **Yes.** See above. Sync was not measurably slower                                                                                                                   |
-| Right       | **Yes,** see below                                                                                                                                                   |
-| Simple      | **No,** if 5,000 lines cover the whole product. The trial has 2,900 without tests. An app release forces no server release                                           |
-| Private     | **Yes,** and more than asked: not even the tasks                                                                                                                     |
+| Limit       | Result                                                                                                                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full access | **Partly.** 14 tools as before, but changes need an app. Missing: order of lists, moving a subtask, more of a project than its title, reminders, attachments, boards                                                          |
+| Fast        | **Yes at an everyday pace, with two exceptions.** See the next table. Over the limit: 100 tasks at once (1.1 s, slowest 2.1; large 3.1 and 5.3), and a change within 2 seconds of news on every open app (1.9 s, slowest 2.1) |
+| Small       | **Yes.** See above. Sync was not measurably slower                                                                                                                                                                            |
+| Right       | **Yes,** see below                                                                                                                                                                                                            |
+| Simple      | **No,** if 5,000 lines cover the whole product. The trial has 2,900 without tests. An app release forces no server release                                                                                                    |
+| Private     | **Yes,** and more than asked: not even the tasks                                                                                                                                                                              |
+
+**How long a change takes,** as 95% of 11 calls each, about 2 seconds apart:
+
+|                                                  | 1,000 + 5,000, one app | Two apps | 10,000 + 20,000, one app | Two apps |
+| ------------------------------------------------ | ---------------------- | -------- | ------------------------ | -------- |
+| Add one                                          | 0.45 s                 | 0.63 s   | 1.2 s                    | 1.4 s    |
+| Change 20                                        | 0.50 s                 | 0.55 s   | 1.6 s                    | 1.7 s    |
+| Add one right after the person changed something | 0.47 s                 | 0.53 s   | 1.6 s                    | 2.1 s    |
+
+**Corrected on Dec 27:** I had only measured with one open app. The referee found about 2 seconds with two. **The 2 seconds are the app's own pause after it has taken in changes from elsewhere.** I tried it without: if the assistant then plans a subtask whose parent is already in Today, both stay in the list, because the app skips tidying it during the pause and doesn't catch up. So the pause stays. Now an app with news rests before it takes the work, and one that is up to date goes first. With 1.5 seconds between the calls, that made it 0.6 s instead of 2.2 s at the median. If every open app has just had news, nothing is gained.
+
+**The first read after a change** took the referee 2.1 s, once on each of three days, right after all apps had been reopened. I replayed that order six times and always got about 0.1 s, so it is **not explained**. What I did find: if the app was closed right after a change, a read waited 4 s for a copy that couldn't come. Now it is at most 1.5 s, and the answer says that something newer exists.
 
 **The 24 scenarios,** each command in a new process: no clash that an ordinary second device doesn't have. With only the phone, whose requests waited, the devices agreed in everything except when a task was done. With an ordinary device in the assistant's place, 7 of 24 also differed in the order of lists or in the planner. What the assistant saw was right in all 48 plays. I ran all of it again over the finished code, with the same result. The tests count every difference, so they are red for these known ones, too.
 
@@ -72,7 +84,8 @@ Lines are estimates. "Large" is 10,000 open and 20,000 archived tasks, otherwise
 - **A device that was offline** loses its older change to the assistant's newer one, or a task it changed is deleted. An ordinary second device does the same today.
 - **Many calls in a row** can reach the limit of 100 uploads a minute. Then they wait.
 - **Uploading:** 51 KB per copy, 550 KB for the large account, at most once a minute after changes. With 50 a day that is 2.5 or 27 MB (estimate), so on a phone rather less often.
-- A task that two devices created for the same request can keep two creation times. A repeating task can't be changed before an app has made it.
+- **If an app is killed** after it took requests, another app waits up to two minutes before it takes them over. The same app goes on at once.
+- **A repeating task** can't be renamed, and not be changed before an app has made it. A task that two devices created for the same request can keep two creation times.
 
 ## On the person's own computer
 

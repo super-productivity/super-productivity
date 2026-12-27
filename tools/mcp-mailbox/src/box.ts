@@ -29,6 +29,8 @@ const MAX_LOOKS = 6;
 const RESULT_MS = 14 * 86_400_000;
 /** An open app asks again at once, so one that was here a moment ago is not away. */
 const JUST_NOW_MS = 4000;
+/** A read doesn't wait that long for a new copy: it can say that there is something newer. */
+const JUST_NOW_TO_READ_MS = 1500;
 
 type Entry = Record<string, unknown>;
 interface Request {
@@ -109,8 +111,8 @@ class Account {
     const { lease } = this.meta;
     return !lease || lease.device === device || lease.until < Date.now();
   }
-  isAppThere(): boolean {
-    return this.polls.size > 0 || (this.meta.seenAt ?? 0) > Date.now() - JUST_NOW_MS;
+  isAppThere(justNow = JUST_NOW_MS): boolean {
+    return this.polls.size > 0 || (this.meta.seenAt ?? 0) > Date.now() - justNow;
   }
   tell(): void {
     for (const f of [...this._listeners]) f();
@@ -299,10 +301,14 @@ const box: Record<
   look: async (account, { parts }, me) => {
     let latest = await isBehind(account);
     const until = Date.now() + COPY_PATIENCE_MS;
-    if (latest && account.isAppThere()) {
+    if (latest && account.isAppThere(JUST_NOW_TO_READ_MS)) {
       account.isCopyWanted = true;
       account.wakeApps();
-      while (account.meta.seq < latest && account.isAppThere() && Date.now() < until)
+      while (
+        account.meta.seq < latest &&
+        account.isAppThere(JUST_NOW_TO_READ_MS) &&
+        Date.now() < until
+      )
         await account.news(until - Date.now());
       if (account.meta.seq >= latest) latest = 0;
     }

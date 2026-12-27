@@ -198,7 +198,13 @@ export class AgentMailboxService {
       if (!key) return;
       const from = performance.now();
       // First what the others did, so that `was` is compared with the newest state.
-      await this._syncNow();
+      // An app that took in news then rests for two seconds, in which nobody tidies the list of
+      // Today after a change. It rests before it takes the work, so one that is up to date gets it.
+      for (let i = 0; i < 3; i++) {
+        await this._syncNow();
+        if (!this._hydration.isInSyncWindow()) break;
+        await waitUntilOutsideSyncWindow(() => this._hydration.isInSyncWindow());
+      }
       this.times['syncBefore'] = performance.now() - from;
       const { requests } = await this._post<{ requests: Waiting[] }>('/app/claim', {
         device: deviceId(),
