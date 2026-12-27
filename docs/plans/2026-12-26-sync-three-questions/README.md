@@ -170,7 +170,7 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 
 Faults of today's sync that a session came across. They are written down here, not fixed: nobody has reported them.
 
-- **Dropbox:** if the answer to an upload gets lost after somebody reordered their habits, sync can stop for good on another device ("Reducer checkpoint requires pending remote operation"). Found by the session on the habit fix, happens without the fix too.
+- **Dropbox, WebDAV and other files:** if the answer to an upload gets lost, another device with a change of its own can stop syncing ("Reducer checkpoint requires pending remote operation"). Found by the session on the habit fix. Now [#12947](https://github.com/super-productivity/super-productivity/issues/12947), with a small fix as a draft ([#12952](https://github.com/super-productivity/super-productivity/pull/12952)). Any kind of change can set it off, not only reordered habits.
 - **Habits:** if one device renames a habit while another one counts it, the devices can keep different titles or icons. The maintainer accepted this with the habit fix.
 - **SuperSync:** if an account goes back to an older copy on the server, the devices stay different. Found by the field sync trial on all 13 days that tried it.
 - **Repeating tasks:** a finished one is open again if another device adds the same day's task later and tracks time on it. Found by the MCP trial, with an ordinary second device too, like the next two.
