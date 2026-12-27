@@ -21,8 +21,10 @@ WITH span AS (
   SELECT p.user_id, o.received_at / 86400000 AS day, o.client_id, o.action_type, o.op_type,
          o.payload_bytes, o.received_at - o.client_timestamp AS waited
   FROM picked p, span, LATERAL (
-    SELECT * FROM operations x
+    SELECT x.client_id, x.action_type, x.op_type, x.payload_bytes, x.received_at, x.client_timestamp
+    FROM operations x
     WHERE x.user_id = p.user_id AND x.received_at >= span.since
+    OFFSET 0 -- keeps Postgres on the index, one account at a time. Without it, it may read the whole table
   ) o
 ), changes AS (
   SELECT * FROM ops WHERE op_type NOT IN ('SYNC_IMPORT', 'BACKUP_IMPORT', 'REPAIR')
