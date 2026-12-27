@@ -21,6 +21,7 @@ import { Archives, Saved } from './simple-log';
 /** Beside the app's own `current`, which is what is on the screen. */
 const BASE_KEY = 'simple_base';
 const BASE_ARCHIVES_KEY = 'simple_base_archives';
+const SENDING_KEY = 'simple_sending';
 /** So many sent changes may be done again when the app starts, before they are cleared. */
 const MAX_SENT_ROWS = 200;
 
@@ -29,6 +30,13 @@ type StoredBase = Omit<Saved, 'queue' | 'archives'> & {
   /** Which of the operations on disk are in the queue. The others are newer. */
   queued: string[];
 };
+
+/** What left last, and under which number of this device's clock. */
+interface Sending {
+  id: typeof SENDING_KEY;
+  numbers: Record<string, number>;
+  importId?: string;
+}
 
 /** What is on the screen, to start from. */
 export interface Shown {
@@ -47,6 +55,7 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
   private readonly _frontier = inject(TabSeqFrontierService);
   private _baseArchives?: Archives;
   private _sentRows = 0;
+  private _sending?: Sending;
   /** Whether this device has met the account. */
   hasSynced = false;
 
@@ -62,20 +71,40 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
 
   async loadBase(): Promise<Saved | undefined> {
     await this.init();
-    const [base, archives] = await Promise.all([
+    const [base, archives, sending] = await Promise.all([
       this['_adapter'].get<StoredBase>(STORE_NAMES.STATE_CACHE, BASE_KEY),
       this['_adapter'].get<{ archives: Archives }>(
         STORE_NAMES.STATE_CACHE,
         BASE_ARCHIVES_KEY,
       ),
+      this['_adapter'].get<Sending>(STORE_NAMES.STATE_CACHE, SENDING_KEY),
     ]);
+    this._sending = sending;
     if (!base || !archives) return undefined;
     this._baseArchives = archives.archives;
     const queued = new Set(base.queued);
     const rows = await this.getUnsynced();
-    const queue = rows.map((e) => e.op).filter((op) => queued.has(op.id));
+    const queue = rows
+      .map(({ op }) => ({ ...op, vectorClock: this.sentAs(op, op.vectorClock) }))
+      .filter((op) => queued.has(op.id));
     this.hasSynced = base.seq > 0;
     return { ...base, archives: archives.archives, queue };
+  }
+
+  get sentImport(): string | undefined {
+    return this._sending?.importId;
+  }
+  sentAs(op: Operation, otherwise: VectorClock = {}): VectorClock {
+    const number = this._sending?.numbers[op.id];
+    return number ? { [op.clientId]: number } : otherwise;
+  }
+  /** Before they leave, so that it is known if the app is closed before the answer. */
+  async saveSending(ops: Operation[], importId?: string): Promise<void> {
+    const numbers = Object.fromEntries(
+      ops.map((op) => [op.id, op.vectorClock[op.clientId]]),
+    );
+    this._sending = { id: SENDING_KEY, numbers, importId };
+    await this['_adapter'].put(STORE_NAMES.STATE_CACHE, this._sending);
   }
 
   /** Forgets the account. What is on the screen stays. */
@@ -83,8 +112,10 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
     await this['_adapter'].transaction([STORE_NAMES.STATE_CACHE], 'readwrite', (tx) =>
       tx
         .delete(STORE_NAMES.STATE_CACHE, BASE_KEY)
-        .then(() => tx.delete(STORE_NAMES.STATE_CACHE, BASE_ARCHIVES_KEY)),
+        .then(() => tx.delete(STORE_NAMES.STATE_CACHE, BASE_ARCHIVES_KEY))
+        .then(() => tx.delete(STORE_NAMES.STATE_CACHE, SENDING_KEY)),
     );
+    this._sending = undefined;
     this._baseArchives = undefined;
     this.hasSynced = false;
   }

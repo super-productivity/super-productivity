@@ -662,6 +662,8 @@ export class SyncFuzzHarness {
           await store.markSynced(rows.filter((e) => ids.has(e.op.id)).map((e) => e.seq));
         },
         allowsNews: async () => undefined,
+        sending: async () => undefined,
+        sentAs: () => ({}),
         exclusive: (_isNews, fn) => fn(),
         save: async () => undefined,
         // Shown at the end of the sync: the store is where the log works.

@@ -99,6 +99,7 @@ export const uploadSnapshotHandler = async (
     const snapshotRequest = parseResult.data as typeof parseResult.data & {
       requestId?: string;
       repairBaseServerSeq?: number;
+      onlyIfServerSeq?: number;
     };
     const {
       state,
@@ -112,6 +113,7 @@ export const uploadSnapshotHandler = async (
       snapshotOpType,
       syncImportReason,
       repairBaseServerSeq,
+      onlyIfServerSeq,
       requestId,
     } = snapshotRequest;
     const shouldCleanSlate = snapshotOpType === 'REPAIR' ? false : isCleanSlate;
@@ -406,6 +408,8 @@ export const uploadSnapshotHandler = async (
           undefined,
           repairBaseServerSeq,
           isLegacyRepairUpload,
+          onlyIfServerSeq,
+          onlyIfServerSeq !== undefined,
         );
         const uploadResult = results[0];
 

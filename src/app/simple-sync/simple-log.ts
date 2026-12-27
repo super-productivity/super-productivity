@@ -8,6 +8,7 @@ import {
 } from '../core/util/vector-clock';
 import { stripLocalOnlySyncSettingsFromAppData } from '../features/config/local-only-sync-settings.util';
 import { INBOX_PROJECT } from '../features/project/project.const';
+import { SimpleCounterType } from '../features/simple-counter/simple-counter.model';
 import { Task } from '../features/tasks/task.model';
 import {
   ActionType,
@@ -67,8 +68,17 @@ interface Downloaded {
   /** Only what comes before it can be read. That counts, and then somebody has to know. */
   failure?: unknown;
 }
+type Upload = NonNullable<OperationSyncCapable['uploadSnapshot']>;
+/** With one more argument: take it only if nothing has arrived since then. */
+export type SendSnapshot = (
+  ...args: [...Parameters<Upload>, ifSeq?: number]
+) => ReturnType<Upload>;
+
 /** The server knows less than this device has seen: it was emptied, or put back. */
 export class LogWentBackError extends Error {}
+
+/** Another device was faster than an upload that replaces everything. */
+export class SomethingNewError extends Error {}
 
 /** What a device stores, always in one write. */
 export interface Saved {
@@ -127,6 +137,14 @@ export interface SimpleHost {
    * a person decides otherwise.
    */
   allowsNews(news: Operation[], theirImport?: Operation): Promise<void>;
+  /**
+   * These leave now, under these numbers, maybe as part of an import. Kept until the next
+   * time: if the answer is lost, an import that holds them is recognised by the numbers.
+   */
+  sending(ops: Operation[], importId?: string): Promise<void>;
+  sentAs(op: Operation): VectorClock;
+  /** The last import that this device sent itself. */
+  readonly sentImport?: string;
   /** The server will never take these. */
   refused(device: SimpleDevice, results: OpUploadResult[]): Promise<void>;
 }
@@ -193,11 +211,21 @@ const ARCHIVED_FIELDS = new Set([
   'timeEstimate',
   'tagIds',
   'projectId',
+  'attachments',
 ]);
 const isImport = (op: Operation): boolean =>
   op.opType === OpType.SyncImport || op.opType === OpType.BackupImport;
 const isTimeAdded = (op: Operation): boolean =>
   op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT;
+/** The day for which somebody typed a number, instead of counting one more. */
+const typedDay = (op: Operation, counter?: Entity): string | undefined => {
+  const isSet =
+    op.actionType === ActionType.COUNTER_SET_FOR_DATE ||
+    op.actionType === ActionType.COUNTER_SET_TODAY;
+  if (!isSet || counter?.['type'] === SimpleCounterType.StopWatch) return undefined;
+  const { date, today, increaseBy } = payloadOf<Record<string, string | undefined>>(op);
+  return increaseBy === undefined ? (date ?? today) : undefined;
+};
 /** Whatever the log holds, it goes. Maybe this device can't even read it. */
 export const isReplacing = (reason?: string): boolean =>
   reason === 'FORCE_UPLOAD' || reason === 'PASSWORD_CHANGED';
@@ -458,7 +486,10 @@ export class SimpleLog {
     if (fresh.length) {
       // The clock of the capture counts differently. This one gets its own when it is
       // sent, and until then it can't be in the log.
-      let queue = [...saved.queue, ...fresh.map((op) => ({ ...op, vectorClock: {} }))];
+      let queue = [
+        ...saved.queue,
+        ...fresh.map((op) => ({ ...op, vectorClock: this._host.sentAs(op) })),
+      ];
       const untimed = [...(saved.untimed ?? []), ...fresh.map((op) => op.id)];
       // An own import replaces everything before it.
       const last = queue.map(isImport).lastIndexOf(true);
@@ -500,8 +531,6 @@ export class SimpleLog {
     const { client } = device;
     const isFile = client.providerMode === 'fileSnapshotOps';
     const news: Operation[] = [];
-    if (isReplacing(saved.queue[0]?.syncImportReason))
-      return { news, landed: new Set(), clock: {}, seq: saved.seq, skew: 0 };
     for (let seq = saved.seq; ; ) {
       const page = await client.downloadOps(seq).catch((failure: unknown) => {
         // Somebody put something in there: nothing of it is trusted.
@@ -574,19 +603,21 @@ export class SimpleLog {
     for (const op of news) clock = mergeVectorClocks(clock, op.vectorClock);
 
     // An answer that got lost: the log has the change already.
+    const theirImport = news.filter(isImport).pop();
+    // Another password: the same data, encrypted again. Or this device sent it itself.
+    const isReplaced =
+      theirImport &&
+      theirImport.syncImportReason !== 'PASSWORD_CHANGED' &&
+      theirImport.id !== this._host.sentImport;
+    const holds = snapshot ? snapshotClock : isReplaced ? {} : theirImport?.vectorClock;
     let mine = before.queue.filter(
       (op) =>
         !landed.has(op.id) &&
         !(
-          snapshot &&
           op.clientId === device.clientId &&
-          (op.vectorClock[device.clientId] ?? Infinity) <=
-            (snapshotClock[device.clientId] ?? 0)
+          (op.vectorClock[device.clientId] ?? Infinity) <= (holds?.[device.clientId] ?? 0)
         ),
     );
-    const theirImport = news.filter(isImport).pop();
-    // Another password: the same data, encrypted again.
-    const isReplaced = theirImport && theirImport.syncImportReason !== 'PASSWORD_CHANGED';
     const lastImport = theirImport
       ? ({ ...theirImport, payload: {} } as Operation)
       : before.import;
@@ -632,6 +663,7 @@ export class SimpleLog {
       clock = incrementVectorClock(clock, device.clientId);
       return { ...op, clientId: device.clientId, vectorClock: clock };
     });
+    await this._host.sending(queue, isImport(queue[0]) ? queue[0].id : undefined);
     // For a file, the state that goes along is the one of the log, without what
     // the queue does not hold.
     const left = saved.queue.filter((op) => saved.refused?.includes(op.id));
@@ -651,23 +683,9 @@ export class SimpleLog {
     try {
       let rest = queue;
       if (isImport(queue[0])) {
-        const [op] = queue;
-        const answer = await client.uploadSnapshot!(
-          stripLocalOnlySyncSettingsFromAppData(extractFullStateFromPayload(op.payload)),
-          op.clientId,
-          'recovery',
-          op.vectorClock,
-          op.schemaVersion,
-          false,
-          op.id,
-          false,
-          op.opType as never,
-          op.syncImportReason,
-        );
-        if (!answer.accepted) {
-          throw new Error(`refused ${answer.errorCode}: ${answer.error}`);
-        }
-        seq = answer.serverSeq ?? seq;
+        const at = await this._sendImport(client, queue[0], seq);
+        if (at === undefined) return false;
+        seq = at || seq;
         rest = queue.slice(1);
       }
       const isFile = client.providerMode === 'fileSnapshotOps';
@@ -726,6 +744,71 @@ export class SimpleLog {
     this._top = { of: await this._save(device.name, sent, 'sent'), ...top };
     await client.setLastServerSeq(seq);
     return true;
+  }
+
+  /**
+   * Everything that is here takes the place of what the account has. It is not stored as a
+   * change: if it fails, nothing has happened, and if the answer is lost, the next sync finds
+   * it in the log like any other news. `ifSeq`: only if nothing has arrived since.
+   */
+  async replaceAll(
+    device: SimpleDevice,
+    syncImportReason: Operation['syncImportReason'],
+    snapshot: () => Promise<object>,
+    ifSeq?: number,
+  ): Promise<void> {
+    let op!: Operation;
+    await this._host.exclusive(false, async () => {
+      await this._takeFromCapture(device);
+      const saved = this.saved(device.name);
+      let { clock } = saved;
+      const queue = saved.queue.map((own) => {
+        clock = incrementVectorClock(clock, device.clientId);
+        return { ...own, vectorClock: clock };
+      });
+      op = {
+        id: uuidv7(),
+        actionType: ActionType.LOAD_ALL_DATA,
+        opType: OpType.SyncImport,
+        entityType: 'ALL',
+        payload: await snapshot(),
+        clientId: device.clientId,
+        vectorClock: incrementVectorClock(clock, device.clientId),
+        timestamp: Date.now(),
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        syncImportReason,
+      };
+      await this._host.sending(queue, op.id);
+      await this._save(device.name, { ...saved, queue }, 'queue');
+    });
+    if ((await this._sendImport(device.client, op, ifSeq)) === undefined)
+      throw new SomethingNewError('Something new has arrived');
+  }
+
+  /** Where it is in the log now, or nothing if another device was faster. */
+  private async _sendImport(
+    client: OperationSyncCapable,
+    op: Operation,
+    ifSeq?: number,
+  ): Promise<number | undefined> {
+    const upload = client.uploadSnapshot as SendSnapshot;
+    const { accepted, serverSeq, error, errorCode } = await upload(
+      stripLocalOnlySyncSettingsFromAppData(extractFullStateFromPayload(op.payload)),
+      op.clientId,
+      'recovery',
+      op.vectorClock,
+      op.schemaVersion,
+      false,
+      op.id,
+      false,
+      op.opType as Parameters<SendSnapshot>[8],
+      op.syncImportReason,
+      undefined,
+      ifSeq,
+    );
+    if (accepted) return serverSeq ?? 0;
+    if (errorCode === 'INTERNAL_ERROR') return undefined;
+    throw new Error(`refused ${errorCode}: ${error}`);
   }
 
   // ---------------------------------------------------------------- the state
@@ -799,8 +882,19 @@ export class SimpleLog {
     for (const op of news) {
       const before = await this._host.state();
       await this._apply([op]);
+      // It holds nothing that others have done.
+      if (op.id === this._host.sentImport) continue;
       if (isTimeAdded(op))
         changedAt.set(`TASK:${op.entityId}.timeSpentOnDay`, op.timestamp);
+      if (op.entityType === 'SIMPLE_COUNTER' && op.entityId) {
+        const counter = entitiesOf(before, 'simpleCounter')[op.entityId];
+        const { date, today } = payloadOf<Record<string, string>>(op) ?? {};
+        const isTyped = !!typedDay(op, counter);
+        changedAt.set(
+          `SIMPLE_COUNTER:${op.entityId}.on.${date ?? today}`,
+          isTyped ? op.timestamp : 0,
+        );
+      }
       if (op.entityType === 'MENU_TREE')
         changedAt.set(`MENU_TREE:${op.entityId}`, op.timestamp);
       for (const c of changesBetween(before, await this._host.state())) {
@@ -921,7 +1015,15 @@ export class SimpleLog {
           is,
           theirs.changedAt,
           twice.has(id),
+          typedDay(op, after),
         );
+        // Rounded first, tracked elsewhere afterwards: that comes on top (#10215).
+        const trackedAt = theirs.changedAt.get(`TASK:${id}.timeSpentOnDay`) ?? 0;
+        if (op.actionType === ActionType.TASK_ROUND_TIME_SPENT && trackedAt > at) {
+          const { timeSpentOnDay, timeSpent } = withTheirs(after, before, was);
+          if (!(after['subTaskIds'] as string[]).length)
+            fixes.set(trackedAt, { ...fixes.get(trackedAt), timeSpentOnDay, timeSpent });
+        }
         // One patch per time: a field sent at another field's time could beat a newer one.
         for (const [time, fields] of fixes)
           await run(
@@ -1071,6 +1173,7 @@ export class SimpleLog {
     result: Entity,
     changedAt: Map<string, number>,
     isTwice: boolean,
+    typed?: string,
   ): Map<number, Entity> {
     const patches = new Map<number, Entity>();
     const set = (time: number, field: string, value: unknown): void => {
@@ -1084,7 +1187,10 @@ export class SimpleLog {
         const sum = { ...t };
         for (const day of new Set([...Object.keys(b), ...Object.keys(a)])) {
           const more = (a[day] ?? 0) - (b[day] ?? 0);
-          if (more)
+          const typedAt = day === typed && changedAt.get(`${key}.on.${day}`);
+          // Both typed a number: the newer one. A zero can be where a habit starts.
+          if (typedAt) sum[day] = typedAt > at ? (t[day] ?? 0) : (a[day] ?? 0);
+          else if (more || (day in a && !(day in b)))
             sum[day] = isTwice
               ? Math.max(t[day] ?? 0, a[day] ?? 0)
               : Math.max(0, (t[day] ?? 0) + more);
@@ -1298,6 +1404,14 @@ export class SimpleLog {
         changes[field] = mergedList(before[field], after[field], old.tagIds);
       else if ((changedAt.get(`TASK:${old.id}.${field}`) ?? 0) <= op.timestamp)
         changes[field] = after[field];
+    }
+    // A corrected time, with what others tracked before they archived it.
+    if (
+      !same(before['timeSpentOnDay'], after['timeSpentOnDay']) &&
+      !old.subTaskIds.length
+    ) {
+      const { timeSpentOnDay, timeSpent } = withTheirs(after, before, old as Entity);
+      Object.assign(changes, { timeSpentOnDay, timeSpent });
     }
     return Object.keys(changes).length
       ? [this._updateInArchive(op, old.id, changes)]

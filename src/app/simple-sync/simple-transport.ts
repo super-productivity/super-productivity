@@ -16,7 +16,7 @@ import { getRemoteOpBlockReason } from '../op-log/sync/remote-op-block.util';
 import { StorageQuotaNoticeService } from '../op-log/sync/storage-quota-notice.service';
 import { syncOpToOperation } from '../op-log/sync/operation-sync.util';
 
-import { isReplacing } from './simple-log';
+import { isReplacing, SendSnapshot } from './simple-log';
 
 /** The most the server hands out at once. */
 const PAGE = 500;
@@ -117,17 +117,20 @@ export const simpleTransport = (
     },
 
     uploadSnapshot: async (
-      state,
-      clientId,
-      reason,
-      clock,
-      version,
-      _is,
-      opId,
-      ...more
+      ...[
+        state,
+        clientId,
+        reason,
+        clock,
+        version,
+        ,
+        opId,
+        ...more
+      ]: Parameters<SendSnapshot>
     ) => {
-      const [, opType, why, base] = more;
-      const upAll = provider.uploadSnapshot(
+      const [, opType, why, base, ifSeq] = more;
+      const send = provider.uploadSnapshot.bind(provider) as SendSnapshot;
+      const upAll = send(
         key ? await encryption.encryptPayload(state, key) : state,
         clientId,
         isReplacing(why) || opType !== 'SYNC_IMPORT' ? reason : 'initial',
@@ -140,6 +143,7 @@ export const simpleTransport = (
         opType,
         why,
         base,
+        ifSeq,
       );
       return noticed(upAll);
     },

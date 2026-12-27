@@ -434,6 +434,8 @@ export class SuperSyncProvider
     snapshotOpType?: string,
     syncImportReason?: string,
     repairBaseServerSeq?: number,
+    /** Take it only if nothing has arrived since then. */
+    onlyIfServerSeq?: number,
   ): Promise<SnapshotUploadResponse> {
     this._deps.logger.normal(`${this._logLabel}: uploadSnapshot: Starting...`, {
       clientId,
@@ -460,6 +462,7 @@ export class SuperSyncProvider
       snapshotOpType,
       ...(syncImportReason ? { syncImportReason } : {}),
       ...(repairBaseServerSeq !== undefined ? { repairBaseServerSeq } : {}),
+      ...(onlyIfServerSeq !== undefined ? { onlyIfServerSeq } : {}),
       requestId,
     });
 

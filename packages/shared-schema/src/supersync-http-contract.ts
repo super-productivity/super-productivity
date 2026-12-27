@@ -132,6 +132,8 @@ export const SuperSyncUploadSnapshotRequestSchema = z
     isCleanSlate: z.boolean().optional(),
     snapshotOpType: z.enum(SUPER_SYNC_SNAPSHOT_OP_TYPES).optional(),
     repairBaseServerSeq: z.number().int().min(0).optional(),
+    /** Take it only if nothing has arrived since then. */
+    onlyIfServerSeq: z.number().int().min(0).optional(),
     requestId: SuperSyncRequestIdSchema.optional(),
   })
   .superRefine((request, context) => {

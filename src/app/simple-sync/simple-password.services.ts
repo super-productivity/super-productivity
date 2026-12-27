@@ -11,6 +11,7 @@ import { SyncWrapperService } from '../imex/sync/sync-wrapper.service';
 import { SyncProviderManager } from '../op-log/sync-providers/provider-manager.service';
 import { SyncProviderId } from '../op-log/sync-providers/provider.const';
 import { FieldSyncDownloadService } from '../field-sync/field-sync-download.service';
+import { SomethingNewError } from './simple-log';
 import { SimpleOpLogSyncService } from './simple-op-log-sync.service';
 
 /** The first password of an account, from the setup or an imported backup. */
@@ -55,8 +56,18 @@ export class SimplePasswordChangeService extends EncryptionPasswordChangeService
     newPassword: string,
     options?: { allowUnsyncedOps?: boolean; skipSync?: boolean },
   ): Promise<void> {
+    for (let i = 0; ; i++)
+      try {
+        return await this._change(newPassword, options?.skipSync);
+      } catch (e) {
+        // Another device sent something meanwhile: it is fetched, and then once more.
+        if (!(e instanceof SomethingNewError) || i === 3) throw e;
+      }
+  }
+
+  private async _change(newPassword: string, isSkippingSync?: boolean): Promise<void> {
     // A device without the right password can only start over, and was asked about that.
-    if (!options?.skipSync && !this._download.getUndecryptableRemoteOps())
+    if (!isSkippingSync && !this._download.getUndecryptableRemoteOps())
       await this._syncBefore.syncOrThrow();
     await this._wrapper.runWithSyncBlocked(async () => {
       await this._snapshot.deleteAndReuploadWithNewEncryption({

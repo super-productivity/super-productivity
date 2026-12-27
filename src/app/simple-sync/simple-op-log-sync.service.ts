@@ -43,7 +43,6 @@ import {
 } from '../op-log/core/errors/sync-errors';
 import { LOCK_NAMES } from '../op-log/core/operation-log.const';
 import {
-  ActionType,
   extractFullStateFromPayload,
   isFullStateOpType,
   isGenesisEntityType,
@@ -59,7 +58,6 @@ import {
 } from '../op-log/core/types/sync-results.types';
 import type { ImportBackupMeta } from '../op-log/persistence/import-backup-ring.util';
 import { RecentlyDeletedService } from '../features/tasks/recently-deleted/recently-deleted.service';
-import { CURRENT_SCHEMA_VERSION } from '../op-log/persistence/schema-migration.service';
 import { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
 import { LockService } from '../op-log/sync/lock.service';
 import { OperationLogSyncService } from '../op-log/sync/operation-log-sync.service';
@@ -74,7 +72,7 @@ import { isExampleTaskCreateOp } from '../op-log/validation/is-example-task-op.u
 import { ValidateStateService } from '../op-log/validation/validate-state.service';
 import { T } from '../t.const';
 import { lazyInject } from '../util/lazy-inject';
-import { uuidv7 } from '../util/uuid-v7';
+import { VectorClock } from '../core/util/vector-clock';
 import {
   Archives,
   Root,
@@ -287,19 +285,28 @@ export class SimpleOpLogSyncService
     const wasElsewhere = isOtherAccount || isNew;
     if (wasElsewhere) await this._forget(log);
     try {
-      if (replaceFor) await this._startWithAll(log, replaceFor);
-      else if (isTaking) await this._startWithNothing(log);
+      if (replaceFor) {
+        // Whoever can't read the account starts over, and was asked. Everybody else has to
+        // know what is in it.
+        const isKnown =
+          this._rows.hasSynced &&
+          replaceFor === 'PASSWORD_CHANGED' &&
+          !this._download.getUndecryptableRemoteOps();
+        await this._replaceAll(log, device, replaceFor, isKnown);
+      } else if (isTaking) await this._startWithNothing(log);
       else if (!this._rows.hasSynced)
-        await this._meet(log, client, !!wasElsewhere, isNew);
+        await this._meet(log, device, !!wasElsewhere, isNew);
       const result = await log.sync(device, !!key).catch(async (e: unknown) => {
         if (e instanceof DecidedError) {
-          await this._startAs(log, e.isOwn);
+          await this._startAs(log, device, e.isOwn);
           return log.sync(device, !!key);
         }
+        // It got through. What comes back can wait until the next sync.
+        if (replaceFor) return { received: 0, sent: 1 };
         if (!(e instanceof LogWentBackError)) throw e;
         // The account is another one now. What is here goes there, if nobody else did it.
         await this._forget(log);
-        await this._meet(log, client, true);
+        await this._meet(log, device, true);
         return log.sync(device, !!key);
       });
       this._download.clearUndecryptableRemoteOps();
@@ -365,16 +372,15 @@ export class SimpleOpLogSyncService
    */
   private async _meet(
     log: SimpleLog,
-    client: OperationSyncCapable,
+    device: SimpleDevice,
     wasElsewhere: boolean,
     isMoving = false,
   ): Promise<void> {
     await this._flush.flushPendingWrites();
     const rows = await this._rows.getUnsynced();
-    // It has begun already, and was not sent yet.
-    if (log.saved(ME).queue.length) return;
+    log.forget(ME);
     const ownImport = rows.find((e) => isFullStateOpType(e.op.opType))?.op;
-    const { latestSeq, ops, hasMore } = await client.downloadOps(0);
+    const { latestSeq, ops, hasMore } = await device.client.downloadOps(0);
     const examples = this._examples(rows);
     const isInUse = await this._localState.hasMeaningfulStoreData(examples);
     const isAllInRows =
@@ -383,7 +389,7 @@ export class SimpleOpLogSyncService
       !rows.some((e) => isGenesisEntityType(e.op.entityType));
     if (!latestSeq) {
       if (isInUse && !isAllInRows && !ownImport)
-        await this._startWithAll(log, 'SERVER_MIGRATION');
+        await this._replaceAll(log, device, 'SERVER_MIGRATION', true);
       return;
     }
     // Everything here is in the account that this device comes from.
@@ -392,12 +398,15 @@ export class SimpleOpLogSyncService
       // An import drops what was done before it.
       const theirImport = [
         ...ops,
-        ...(await this._furtherOps(client, hasMore, ops)),
+        ...(await this._furtherOps(device.client, hasMore, ops)),
       ].find(({ op }) => isFullStateOpType(op.opType as OpType))?.op;
+      // Sent before, and only the answer got lost.
+      if (theirImport?.id && theirImport.id === this._rows.sentImport) return;
       const either = theirImport ?? ownImport;
       if (either && !wasElsewhere) {
         await this._startAs(
           log,
+          device,
           await this._isKeepingOwn(either as Operation, rows, true),
         );
         return;
@@ -465,11 +474,15 @@ export class SimpleOpLogSyncService
   }
 
   /** What somebody decided: everything as it is here, or as it is in the account. */
-  private async _startAs(log: SimpleLog, isOwn: boolean): Promise<void> {
+  private async _startAs(
+    log: SimpleLog,
+    device: SimpleDevice,
+    isOwn: boolean,
+  ): Promise<void> {
     if (isOwn) {
       if (!this._localState.confirmOverwriteOfUndecryptableRemoteOps())
         throw new CancelledError();
-      return this._startWithAll(log, 'FORCE_UPLOAD');
+      return this._replaceAll(log, device, 'FORCE_UPLOAD');
     }
     await this._backup().captureImportBackup('FORCE_DOWNLOAD');
     await this._startWithNothing(log);
@@ -480,8 +493,11 @@ export class SimpleOpLogSyncService
     await this._flush.flushPendingWrites();
     await this.captured();
     const rows = await this._rows.getUnsynced();
+    // Sent by this device, and only the answer got lost.
+    const isKnown = ({ id }: Operation): boolean => news.some((op) => op.id === id);
+    if (theirs?.id && theirs.id === this._rows.sentImport) return;
     // A backup was restored here, and it doesn't know what is new in the account.
-    const own = rows.find((e) => e.op.opType === OpType.BackupImport);
+    const own = rows.find(({ op }) => op.opType === OpType.BackupImport && !isKnown(op));
     const isWork = ({ payload, ...op }: Operation): boolean =>
       op.timestamp <= (theirs?.timestamp ?? 0) &&
       !isAboutSync({ ...op, payload }) &&
@@ -523,37 +539,16 @@ export class SimpleOpLogSyncService
   }
 
   /** Everything that is here becomes one change: the first or the only one in the log. */
-  private async _startWithAll(log: SimpleLog, reason: SyncImportReason): Promise<void> {
-    await this.exclusive(false, async () => {
-      const state = await this._snapshot.getStateSnapshotForOperationLogAsync();
-      const { archiveYoung, archiveOld, ...live } = state;
-      const now = log.saved(ME);
-      const saved: Saved = {
-        ...now,
-        seq: reason === 'SERVER_MIGRATION' ? 0 : now.seq,
-        import: undefined,
-        untimed: [],
-        queue: [
-          {
-            id: uuidv7(),
-            actionType: ActionType.LOAD_ALL_DATA,
-            opType: OpType.SyncImport,
-            entityType: 'ALL',
-            payload: state,
-            clientId: this._clientId,
-            vectorClock: {},
-            timestamp: Date.now(),
-            schemaVersion: CURRENT_SCHEMA_VERSION,
-            syncImportReason: reason,
-          },
-        ],
-      };
-      await this._rows.saveNews(saved, {
-        state: live,
-        archives: [archiveYoung, archiveOld],
-      });
-      log.start(ME, saved);
-    });
+  private _replaceAll(
+    log: SimpleLog,
+    device: SimpleDevice,
+    reason: SyncImportReason,
+    isIfNothingNew = false,
+  ): Promise<void> {
+    const snapshot = (): Promise<object> =>
+      this._snapshot.getStateSnapshotForOperationLogAsync();
+    const { seq } = log.saved(ME);
+    return log.replaceAll(device, reason, snapshot, isIfNothingNew ? seq : undefined);
   }
 
   // ----------------------------------------------------- where the log works
@@ -584,6 +579,15 @@ export class SimpleOpLogSyncService
   }
   shortClock(clock: Record<string, number>): Promise<Record<string, number>> {
     return this._rows.pruneClockForStorage(clock);
+  }
+  sending(ops: Operation[], importId?: string): Promise<void> {
+    return this._rows.saveSending(ops, importId);
+  }
+  sentAs(op: Operation): VectorClock {
+    return this._rows.sentAs(op);
+  }
+  get sentImport(): string | undefined {
+    return this._rows.sentImport;
   }
   async taken(): Promise<void> {
     // They stay where the app wrote them until they are in the log.
