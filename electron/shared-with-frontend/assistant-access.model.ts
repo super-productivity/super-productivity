@@ -11,6 +11,7 @@ export const ASSISTANT_ACCESS_SCOPES = [
   'tasks:read_notes',
   'tasks:capture',
   'tasks:track',
+  'tasks:change',
 ] as const;
 
 export type AssistantAccessScope = (typeof ASSISTANT_ACCESS_SCOPES)[number];
@@ -47,3 +48,30 @@ export type AssistantCaptureResult =
       status: 'APP_BUSY' | 'PERSIST_DEGRADED' | 'OUTCOME_UNKNOWN' | 'TAG_NOT_FOUND';
       id?: string;
     };
+
+/** Internal renderer routes like the one above, for the same reasons. */
+export const ASSISTANT_CHANGE_PATH = '/assistant/change';
+export const ASSISTANT_OVERDUE_PATH = '/assistant/overdue';
+
+/** Tasks an assistant may change per day; there is no undo for most edits. */
+export const ASSISTANT_CHANGES_PER_DAY = 200;
+
+/** Why nothing was changed. */
+export type AssistantChangeRefusal =
+  | 'APP_BUSY'
+  | 'PERSIST_DEGRADED'
+  | 'DAILY_LIMIT'
+  | 'TASK_NOT_FOUND'
+  | 'TAG_NOT_FOUND'
+  | 'PROJECT_NOT_FOUND'
+  | 'TASK_LINKED'
+  | 'TASK_IN_CALENDAR'
+  | 'PROJECT_SHARED'
+  | 'HAS_SUBTASKS'
+  | 'IS_SUBTASK'
+  | 'IS_REPEATING';
+
+export type AssistantChangeResult =
+  // Without `changed` entries, everything was already as asked.
+  | { status: 'ok'; changed: string[] }
+  | { status: AssistantChangeRefusal | 'OUTCOME_UNKNOWN' };

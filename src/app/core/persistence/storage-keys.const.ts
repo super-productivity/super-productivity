@@ -160,6 +160,9 @@ export enum LS {
   // Tracked work sessions not yet added to the calendar. Device-local, never
   // synced: only the device that tracked the time adds the event.
   WORK_SESSION_LOG = 'SUP_WORK_SESSION_LOG',
+
+  // How many tasks an assistant changed today, for its daily limit. Device-local.
+  ASSISTANT_CHANGES = 'SUP_ASSISTANT_CHANGES',
 }
 
 // Prefix for device-local, never-synced note drafts (see LocalDraftService).

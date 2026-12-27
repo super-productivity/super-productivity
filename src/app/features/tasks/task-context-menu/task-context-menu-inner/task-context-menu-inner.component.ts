@@ -77,8 +77,6 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { getDbDateStr, getDbDateStrWithOffset } from '../../../../util/get-db-date-str';
 import { formatDayMonthStr } from '../../../../util/format-day-month-str';
 import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
-import { PlannerActions } from '../../../planner/store/planner.actions';
-import { combineDateAndTime } from '../../../../util/combine-date-and-time';
 import { getNextWeekDayOffset } from '../../../../util/get-next-week-day-offset';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../../issue/issue.const';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
@@ -93,11 +91,9 @@ import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actio
 import { selectTodayTaskIds } from '../../../work-context/store/work-context.selectors';
 import { DateService } from '../../../../core/date/date.service';
 import { MenuTouchFixDirective } from '../menu-touch-fix.directive';
-import { TaskLog } from '../../../../core/log';
 import { toFixedPosition } from '../../../../util/to-fixed-position';
 import { isTouchEventInstance } from '../../../../util/is-touch-event.util';
 import { TaskFocusService } from '../../task-focus.service';
-import { DEFAULT_GLOBAL_CONFIG } from 'src/app/features/config/default-global-config.const';
 import { MenuTreeService } from '../../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../../ui/select-option-row/select-option-row.component';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
@@ -810,15 +806,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   }
 
   addToMyDay(): void {
-    this._store.dispatch(
-      TaskSharedActions.planTasksForToday({
-        taskIds: [this.task.id],
-        today: this._dateService.todayStr(),
-        startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
-        parentTaskMap: { [this.task.id]: this.task.parentId },
-        isShowSnack: true,
-      }),
-    );
+    this._taskSchedulingService.addToToday(this.task);
   }
 
   unschedule(): void {
@@ -962,67 +950,21 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     );
   }
 
-  private async _schedule(selectedDate: Date, isRemoveFromToday = false): Promise<void> {
-    if (!selectedDate) {
-      TaskLog.err('no selected date');
+  private _schedule(day: Date): void {
+    if (this._taskSchedulingService.planForDay(this.task, day)) {
       return;
     }
-
-    const newDayDate = new Date(selectedDate);
-    const newDay = getDbDateStr(newDayDate);
-
-    // If task is already scheduled for today with time and we're planning for today,
-    // just add to my day (which clears the reminder) instead of rescheduling
-    if (
-      this.task.dueWithTime &&
-      this._dateService.isToday(this.task.dueWithTime) &&
+    const newDay = getDbDateStr(day);
+    const formattedDate =
       newDay === this._dateService.todayStr()
-    ) {
-      this.addToMyDay();
-      return;
-    }
-
-    if (isRemoveFromToday) {
-      this.unschedule();
-    } else if (this.task.dueDay === newDay) {
-      const formattedDate =
-        newDay === this._dateService.todayStr()
-          ? this._translateService.instant(T.G.TODAY_TAG_TITLE)
-          : (this._datePipe.transform(newDay, 'shortDate') as string);
-      this._snackService.open({
-        type: 'CUSTOM',
-        ico: 'info',
-        msg: T.F.PLANNER.S.TASK_ALREADY_PLANNED,
-        translateParams: { date: formattedDate },
-      });
-      return;
-    } else if (this.task.dueWithTime) {
-      const task = this.task;
-      const newDate = combineDateAndTime(
-        newDayDate,
-        new Date(this.task.dueWithTime),
-        this._dateService.getStartOfNextDayDiffMs(),
-      );
-      this._taskSchedulingService.scheduleTask(
-        task,
-        newDate.getTime(),
-        this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
-          DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
-        false,
-      );
-    } else {
-      if (newDay === this._dateService.todayStr()) {
-        this.addToMyDay();
-      } else {
-        this._store.dispatch(
-          PlannerActions.planTaskForDay({
-            task: this.task,
-            day: newDay,
-            isShowSnack: true,
-          }),
-        );
-      }
-    }
+        ? this._translateService.instant(T.G.TODAY_TAG_TITLE)
+        : (this._datePipe.transform(newDay, 'shortDate') as string);
+    this._snackService.open({
+      type: 'CUSTOM',
+      ico: 'info',
+      msg: T.F.PLANNER.S.TASK_ALREADY_PLANNED,
+      translateParams: { date: formattedDate },
+    });
   }
 
   unscheduleTask(): void {

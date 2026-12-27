@@ -62,6 +62,13 @@
       (change)="setScope('tasks:track', $event.checked, $event.source)"
       >{{ T.GCF.MISC.ASSISTANT_ACCESS_SCOPE_TRACK | translate }}</mat-checkbox
     >
+    <mat-checkbox
+      class="scope"
+      [checked]="hasScope('tasks:change')"
+      [disabled]="isBusy()"
+      (change)="setScope('tasks:change', $event.checked, $event.source)"
+      >{{ T.GCF.MISC.ASSISTANT_ACCESS_SCOPE_CHANGE | translate }}</mat-checkbox
+    >
 
     <h3 class="sub-section-heading">
       {{ T.GCF.MISC.ASSISTANT_ACCESS_KEY | translate }}
