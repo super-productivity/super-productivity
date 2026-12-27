@@ -99,6 +99,12 @@ globalThis.verbs = (() => {
     return found;
   };
 
+  const openProject = async (projectId) => {
+    location.hash = `#/project/${projectId}/tasks`;
+    for (let i = 0; i < 40 && S('context').activeWorkContextId !== projectId; i++)
+      await new Promise((r) => setTimeout(r, 50));
+  };
+
   const V = {
     // ---- tasks
     async add(name, project, o) {
@@ -595,11 +601,30 @@ globalThis.verbs = (() => {
       const p = (await referee.state()).projects.entities[t.projectId];
       if (t.parentId || !p.backlogTaskIds.includes(t.id))
         throw new Gone(`${name} is not in the backlog`);
-      location.hash = `#/project/${p.id}/tasks`;
-      for (let i = 0; i < 40 && S('context').activeWorkContextId !== p.id; i++)
-        await new Promise((r) => setTimeout(r, 50));
+      await openProject(p.id);
       S('task').move(t.id, 'BACKLOG', 'UNDONE', [t.id, ...p.taskIds]);
       await new Promise((r) => setTimeout(r, 200));
+    },
+    /** Dragged to the top of the open project's list. */
+    async drag(name) {
+      const t = await task(name);
+      const p = (await referee.state()).projects.entities[t.projectId];
+      if (!p.taskIds.includes(t.id)) throw new Gone(`${name} is not in the list`);
+      await openProject(p.id);
+      const others = p.taskIds.filter((x) => x !== t.id);
+      S('task').move(t.id, 'UNDONE', 'UNDONE', [t.id, ...others]);
+      await new Promise((r) => setTimeout(r, 200));
+    },
+    async subToTop(name) {
+      const t = await task(name);
+      if (!t.parentId) throw new Gone(`${name} is no subtask`);
+      S('task').moveToTop(t.id, t.parentId, false);
+    },
+    async renameFolder(name, title) {
+      S('menu').updateFolderInProject(await folderId(name), title);
+    },
+    async removeFolder(name) {
+      S('menu').deleteFolderFromProject(await folderId(name));
     },
     async roundUp(name) {
       await S('task').roundTimeSpentForDayEverywhere({

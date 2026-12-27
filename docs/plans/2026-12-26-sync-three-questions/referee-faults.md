@@ -33,6 +33,8 @@ Each seen at least twice with B. A and C played them once or twice.
 
 **How the 13 cases are picked, also set before the reader's answer was there,** as I did it for B: in the reader's order, those that a person can meet and that my player can play and show. Left out are cases that the 65 days or older scenes already have, and those about passwords, a restored backup or another account, which went into scenes of their own for B. If fewer than 13 are left, I say so.
 
+**Picked, before playing:** the reader's cases 2, 3, 4, 5, 6, 7, 11, 14, 15, 17 and 18, with two scenes each for 2 and 14, as B's reader's fourth case also gave several. Left out: 1, 8, 9, 10, 12, 13, 19 and 20, which a day or an older scene has already, and 16 and 21, which only change the order of a list. My player got four small new verbs for dragging and for folders. For B I had added none, and one of its cases, two deadlines on one task, was left out because the player can't show it.
+
 ## From reading C's code
 
 All seen at least twice with C. B played them once.
