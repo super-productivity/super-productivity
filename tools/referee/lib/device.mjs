@@ -305,7 +305,9 @@ export class Device {
     let timer;
     try {
       const result = await Promise.race([
-        this.page.evaluate((p) => bench.sync(p), path),
+        // One bench puts the app's timer aside for its own days before it syncs. A person's
+        // timer goes on, so that is left out here.
+        this.page.evaluate((p) => (bench._sync ?? bench.sync).call(bench, p), path),
         new Promise((r) => (timer = setTimeout(r, 90_000, 'TIMEOUT'))),
       ]);
       if (
