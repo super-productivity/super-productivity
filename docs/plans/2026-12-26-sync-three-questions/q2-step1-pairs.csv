@@ -865,8 +865,8 @@ delete,toBacklog,first,WRONG DIFFER/order,later change gone,WRONG DIFFER/order
 delete,toBacklog,second,later change gone,later change gone,later change gone
 delete,toProject,first,order,order,order
 delete,toProject,second,WRONG DIFFER,,
-delete,track,first,WRONG DIFFER/order,later change gone,WRONG DIFFER/order
-delete,track,second,WRONG DIFFER,later change gone,later change gone
+delete,track,first,WRONG DIFFER/order,order,WRONG DIFFER/order
+delete,track,second,WRONG DIFFER,,later change gone
 delete,underM,first,order,order,order
 delete,underM,second,WRONG DIFFER,,
 delete,untag,first,WRONG DIFFER/order,order,WRONG DIFFER/order
@@ -1429,12 +1429,12 @@ gDelete,estimate,first,,,
 gDelete,estimate,second,,,
 gDelete,firstSub,first,,,
 gDelete,firstSub,second,,,
-gDelete,gColor,first,WRONG later change lost,WRONG link gone/order,WRONG later change lost
-gDelete,gColor,second,WRONG later change lost,work session,work session
+gDelete,gColor,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+gDelete,gColor,second,WRONG later change lost,WRONG later change lost,work session
 gDelete,gDelete,first,,,
 gDelete,gDelete,second,,,
-gDelete,gTitle,first,WRONG later change lost,WRONG link gone/order,WRONG later change lost
-gDelete,gTitle,second,WRONG later change lost,work session,work session
+gDelete,gTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+gDelete,gTitle,second,WRONG later change lost,WRONG later change lost,work session
 gDelete,gToX,first,,,
 gDelete,gToX,second,,,
 gDelete,iDelete,first,,,
@@ -1889,9 +1889,9 @@ mDelete,subToE,first,later change gone,later change gone,later change gone
 mDelete,subToE,second,later change gone,later change gone,later change gone
 mDelete,subToMain,first,later change gone,later change gone,later change gone
 mDelete,subToMain,second,later change gone,later change gone,later change gone
-mDelete,subTrack,first,later change gone,later change gone,later change gone
+mDelete,subTrack,first,later change gone,order,later change gone
 mDelete,subTrack,second,later change gone,later change gone,later change gone
-mDelete,subTrack2,first,later change gone,later change gone,later change gone
+mDelete,subTrack2,first,later change gone,order,later change gone
 mDelete,subTrack2,second,later change gone,later change gone,later change gone
 mDelete,underM,first,WRONG gone/later change gone,later change gone,WRONG gone/later change gone
 mDelete,underM,second,WRONG gone/later change gone,later change gone/order,later change gone/order
@@ -2481,22 +2481,22 @@ pDelete,orderToday,first,,,
 pDelete,orderToday,second,,,
 pDelete,pAdd,first,,,
 pDelete,pAdd,second,,,
-pDelete,pArchive,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
-pDelete,pArchive,second,WRONG later change lost,work session,work session
+pDelete,pArchive,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,pArchive,second,WRONG later change lost,WRONG later change lost,work session
 pDelete,pBDelete,first,,,
 pDelete,pBDelete,second,,,
 pDelete,pDelete,first,,,
 pDelete,pDelete,second,,,
-pDelete,pDone,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
-pDelete,pDone,second,WRONG later change lost,work session,work session
-pDelete,pExport,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
-pDelete,pExport,second,WRONG later change lost,work session,work session
+pDelete,pDone,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,pDone,second,WRONG later change lost,WRONG later change lost,work session
+pDelete,pExport,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,pExport,second,WRONG later change lost,WRONG later change lost,work session
 pDelete,pTask,first,,,WRONG DIFFER
 pDelete,pTask,second,,,
-pDelete,pTheme,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
-pDelete,pTheme,second,WRONG later change lost,work session,work session
-pDelete,pTitle,first,WRONG later change lost,WRONG back without what was in it/link gone/order,WRONG later change lost
-pDelete,pTitle,second,WRONG later change lost,work session,work session
+pDelete,pTheme,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,pTheme,second,WRONG later change lost,WRONG later change lost,work session
+pDelete,pTitle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
+pDelete,pTitle,second,WRONG later change lost,WRONG later change lost,work session
 pDelete,planLater,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
 pDelete,planLater,second,WRONG later change lost,WRONG later change lost,WRONG later change lost
 pDelete,rCycle,first,WRONG later change lost,WRONG later change lost,WRONG later change lost
@@ -3375,8 +3375,8 @@ subDelete,subToE,first,,,
 subDelete,subToE,second,later change gone/time on another task,,
 subDelete,subToMain,first,order,,order
 subDelete,subToMain,second,WRONG DIFFER,,
-subDelete,subTrack,first,order/time on another task,later change gone,order/time on another task
-subDelete,subTrack,second,time on another task,later change gone,later change gone
+subDelete,subTrack,first,order/time on another task,order/time on another task,order/time on another task
+subDelete,subTrack,second,time on another task,time on another task,later change gone
 subDelete,subTrack2,first,,,
 subDelete,subTrack2,second,,,
 subDelete,underM,first,,,
