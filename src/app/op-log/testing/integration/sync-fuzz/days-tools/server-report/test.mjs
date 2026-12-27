@@ -1,4 +1,4 @@
-// Checks regular-days.sql and open-apps.sql on made-up data. usage: node test.mjs
+// Checks regular-days.sql, open-apps.sql and assistants.sql on made-up data. usage: node test.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 const db = new PGlite();
@@ -110,4 +110,36 @@ console.log(
   seen === wantSeen
     ? 'open apps as expected'
     : `WRONG open apps: ${seen} instead of ${wantSeen}`,
+);
+
+// assistants.sql. The five accounts above were all seen within 30 days. 1: two connections, one used
+// two days ago. 2: connected 100 days ago, last used 40 days ago. 3: connected five days ago, never used.
+await db.exec(
+  'CREATE TABLE capture_grants (user_id integer NOT NULL, created_at bigint NOT NULL, last_used_at bigint)',
+);
+const [, assistants] = readFileSync(new URL('./assistants.sql', import.meta.url), 'utf8')
+  .replace(/^--.*$/gm, '')
+  .split(/SET statement_timeout = '60s';/);
+const users = async () =>
+  Object.values((await db.query(assistants)).rows[0])
+    .map(Number)
+    .join(' ');
+const nobody = await users();
+for (const [user, connected, used] of [
+  [1, 10, 2],
+  [1, 9, null],
+  [2, 100, 40],
+  [3, 5, null],
+])
+  await db.query('INSERT INTO capture_grants VALUES ($1,$2,$3)', [
+    user,
+    Date.now() - connected * D,
+    used === null ? null : Date.now() - used * D,
+  ]);
+const some = await users();
+//                      accounts, with an assistant, new, used
+console.log(
+  nobody === '5 0 0 0' && some === '5 3 2 1'
+    ? 'assistants as expected'
+    : `WRONG assistants: ${nobody} instead of 5 0 0 0, ${some} instead of 5 3 2 1`,
 );

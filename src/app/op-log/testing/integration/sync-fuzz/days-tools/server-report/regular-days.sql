@@ -5,10 +5,13 @@
 -- The last four columns say what the simulated days would print here. Every
 -- simulated day has two devices that both write.
 --
--- Row 15 is the one for "keep or simplify". Of 300 new simulated days, today's sync
--- with both fixes got 13 wrong. All 13 are among the 57 on which a change arrived
--- over an hour late and there was a conflict, so about one in four of those. None of
--- the other 243 went wrong. A quarter of row 15 is roughly the share of damaged days.
+-- Row 15 is the one for "go on with the simpler sync or not". Of 300 new simulated days,
+-- today's sync with both fixes got 13 wrong, all of them among the 57 on which a change
+-- arrived over an hour late and there was a conflict. But 12 of the 13 are travel days (of
+-- 43), and of the 14 others only 1 went wrong. So the damaged days are somewhere between a
+-- fourteenth and a quarter of row 15.
+-- A low value proves little. Of 38 older wrong days, 4 had no change later than 20 minutes.
+-- And a change that the uploading device gave up itself never reaches the server.
 SET statement_timeout = '60s';
 WITH span AS (
   SELECT (extract(epoch FROM now()) * 1000)::bigint - 14 * 86400000::bigint AS since
