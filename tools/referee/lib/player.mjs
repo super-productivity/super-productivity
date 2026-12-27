@@ -340,7 +340,29 @@ export const play = async (browser, app, dayScript, o = {}) => {
         // It starts, syncs, carries out what waits, and loses its power so many ms later.
         await d.open(real(now));
         const running = d.firstSync().catch(() => undefined);
-        await wait(args[0]);
+        // A number: ms after its start. 'claim:80': 80 ms after it took the requests.
+        if (typeof args[0] === 'string') {
+          const [what, ms] = args[0].split(':');
+          const isThere = await Promise.race([
+            new Promise((done) => {
+              // 'report': the first report after it took the requests, not the copy before.
+              let hasTaken = false;
+              d.onBox = (url) => {
+                if (url.endsWith('claim')) hasTaken = true;
+                if (
+                  what === 'report'
+                    ? hasTaken && url.endsWith('done')
+                    : url.endsWith(what)
+                )
+                  done(true);
+              };
+            }),
+            wait(25_000),
+          ]);
+          d.onBox = undefined;
+          if (!isThere) log.push(`never came to ${what}`);
+          await wait(Number(ms));
+        } else await wait(args[0]);
         await d.kill();
         await running;
         const m = [...devices.values()].find((x) => x.isMailbox);

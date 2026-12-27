@@ -267,11 +267,21 @@ export const DAYS = [
       ['+3 18:10', 'A', 'done', 'Buy paint'],
     ],
   ),
-  // Later: with proof that the kill hits, and with a second device that takes over.
-  ...[100, 300, 500, 700, 900, 1100, 1300].flatMap((ms) => [
-    { ...interrupted(ms), id: `x1-${ms}` },
+  // Later: the kill hits the work itself, and a second device takes over. The log says so.
+  ...[
+    'claim:0',
+    'claim:60',
+    'claim:150',
+    'claim:300',
+    'claim:600',
+    'claim:1000',
+    'report:0',
+    'report:15',
+    'report:40',
+  ].flatMap((ms) => [
+    { ...interrupted(ms), id: `x1-${String(ms).replace(':', '-')}` },
     scene(
-      `x2-${ms}`,
+      `x2-${String(ms).replace(':', '-')}`,
       `The phone is killed ${ms} ms after its start while it carries out requests, a tablet takes over, later the phone comes back`,
       'All 60 are there, each once, and the changes and the 30 minutes, each once.',
       [

@@ -19,6 +19,7 @@ export const reachBox = async (device) => {
   const target = new URL(BOX);
   const server = http.createServer((req, res) => {
     if (device.proxy.isDown) return void req.socket.destroy();
+    device.onBox?.(req.url);
     const out = http.request(
       {
         host: target.hostname,
