@@ -407,6 +407,26 @@ const CHECKS = {
     await equal(a, b, say);
   },
 
+  /** The server lost everything, or was put back to an earlier hour. */
+  async emptied(say) {
+    for (const from of [0, 2]) {
+      const { account, a, b } = await pair();
+      const user = `where user_id=${account.userId}`;
+      sql(
+        `begin; delete from operations ${user} and server_seq>${from}; update user_sync_state set last_seq=${from}, snapshot_data=null, last_snapshot_seq=null, latest_full_state_seq=null, latest_state_replacement_seq=null ${user}; commit`,
+      );
+      await set(a, 't2', { title: 'after it' });
+      await a.sync();
+      await a.sync();
+      await b.sync();
+      const [onA, onB] = [await task(a, 't2'), await task(b, 't2')];
+      if (from === 0 && onA?.title !== 'after it') say('A lost what was on the screen');
+      if (from && !a.events.length) say('nobody was asked');
+      if (onA?.title !== onB?.title) say(`${from}: ${onA?.title}, ${onB?.title}`);
+      await equal(a, b, (x) => say(`${from}: ${x}`));
+    }
+  },
+
   /** Nothing is done twice, and nobody answers what the other one did. */
   async quiet(say) {
     const { account, a, b } = await pair();

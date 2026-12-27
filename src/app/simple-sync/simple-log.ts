@@ -63,9 +63,10 @@ interface Downloaded {
   seq: number;
   /** How far this device's clock is ahead of the server's. */
   skew: number;
-  /** The log is another one than last time: everything in it is news. */
-  isFromStart?: boolean;
 }
+/** The server knows less than this device has seen: it was emptied, or put back. */
+export class LogWentBackError extends Error {}
+
 /** What a device stores, always in one write. */
 export interface Saved {
   state: Root;
@@ -344,7 +345,7 @@ export class SimpleLog {
     for (let i = 0; ; i++) {
       if (i === 5) throw new Error('gave up after 5 rounds');
       const got = await this._download(device, this.saved(device.name));
-      const isNews = !!got.news.length || !!got.snapshot || !!got.isFromStart;
+      const isNews = !!got.news.length || !!got.snapshot;
       await this._host.exclusive(isNews, async () => {
         await this._takeFromCapture(device);
         const before = this._inServerTime(this.saved(device.name), got.skew);
@@ -449,16 +450,14 @@ export class SimpleLog {
     const { client } = device;
     const isFile = client.providerMode === 'fileSnapshotOps';
     const news: Operation[] = [];
-    let isFromStart = false;
     if (isReplacing(saved.queue[0]?.syncImportReason))
       return { news, landed: new Set(), clock: {}, seq: saved.seq, skew: 0 };
     for (let seq = saved.seq; ; ) {
       const page = await client.downloadOps(seq);
       const file = page as typeof page & { snapshotState?: object };
       if (page.gapDetected && seq > 0) {
-        // The file no longer holds everything since: start from its state. Or the server
-        // was put back to an earlier day.
-        isFromStart = !isFile;
+        if (!isFile) throw new LogWentBackError();
+        // The file no longer holds everything since: start from its state.
         news.length = 0;
         seq = 0;
         continue;
@@ -474,7 +473,13 @@ export class SimpleLog {
         };
       news.push(
         ...page.ops
-          .filter((o) => !isFile || o.serverSeq > saved.seq)
+          .filter(
+            // Released versions send a change again if the answer got lost.
+            (o, i) =>
+              !isFile ||
+              (o.serverSeq > saved.seq &&
+                page.ops.findIndex((x) => x.op.id === o.op.id) === i),
+          )
           .map((o) => syncOpToOperation(o.op)),
       );
       seq = isFile
@@ -483,7 +488,6 @@ export class SimpleLog {
       if (!page.hasMore)
         return {
           news,
-          isFromStart,
           landed: new Set(news.map((op) => op.id)),
           clock: {},
           seq,
@@ -540,11 +544,7 @@ export class SimpleLog {
     if (snapshot) {
       await this._load(snapshot);
     } else {
-      await this._goTo(
-        downloaded.isFromStart
-          ? { state: this._pristine, archives: this._emptyArchives }
-          : before,
-      );
+      await this._goTo(before);
       theirs = await this._applyNews(news);
     }
     const base = await this._current();

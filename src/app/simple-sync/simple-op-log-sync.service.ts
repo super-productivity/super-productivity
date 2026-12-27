@@ -65,10 +65,23 @@ import { ValidateStateService } from '../op-log/validation/validate-state.servic
 import { T } from '../t.const';
 import { lazyInject } from '../util/lazy-inject';
 import { uuidv7 } from '../util/uuid-v7';
-import { Archives, Root, Saved, SimpleDevice, SimpleHost, SimpleLog } from './simple-log';
+import {
+  Archives,
+  Root,
+  Saved,
+  SimpleDevice,
+  SimpleHost,
+  SimpleLog,
+  LogWentBackError,
+} from './simple-log';
 import { Shown, SimpleOpLogStoreService } from './simple-op-log-store.service';
 import { SimpleScratch } from './simple-scratch';
-import { isLocalSetting, NewerVersionError, simpleTransport } from './simple-transport';
+import {
+  isAboutSync,
+  isLocalSetting,
+  NewerVersionError,
+  simpleTransport,
+} from './simple-transport';
 
 const ME = 'me';
 const EMPTY = [NO_ARCHIVE, NO_ARCHIVE] as unknown as Archives;
@@ -238,13 +251,20 @@ export class SimpleOpLogSyncService
     if (wasElsewhere) await this._forget(log);
     if (replaceFor) await this._startWithAll(log, replaceFor);
     else if (isTaking) await this._startWithNothing(log);
-    else if (!this._rows.hasSynced) copy = await this._meet(log, client, !!wasElsewhere);
+    else if (!this._rows.hasSynced)
+      copy = await this._meet(log, client, !!wasElsewhere, isNew);
     try {
-      const result = await log.sync(device, !!key);
+      const result = await log.sync(device, !!key).catch(async (e: unknown) => {
+        if (!(e instanceof LogWentBackError)) throw e;
+        // The account is another one now. What is here goes there, if nobody else did it.
+        await this._forget(log);
+        copy = await this._meet(log, client, true);
+        return log.sync(device, !!key);
+      });
       this._download.clearUndecryptableRemoteOps();
       if (copy)
         this._recovery.showIfShrunk(
-          copy.taskCount,
+          (copy as ImportBackupMeta).taskCount,
           countAllTasks(await this._snapshot.getStateSnapshotAsync()),
         );
       this._sentBefore += result.sent;
@@ -301,6 +321,7 @@ export class SimpleOpLogSyncService
     log: SimpleLog,
     client: OperationSyncCapable,
     wasElsewhere: boolean,
+    isMoving = false,
   ): Promise<ImportBackupMeta | null> {
     await this._flush.flushPendingWrites();
     const rows = await this._rows.getUnsynced();
@@ -318,7 +339,9 @@ export class SimpleOpLogSyncService
       if (isInUse && !isAllInRows) await this._startWithAll(log, 'SERVER_MIGRATION');
       return null;
     }
-    if (isInUse) {
+    // Everything here is in the account that this device comes from.
+    const isSafeElsewhere = isMoving && rows.every((e) => isAboutSync(e.op));
+    if (isInUse && !isSafeElsewhere) {
       // An import drops what was done before it.
       if (!isAllInRows || ops.some(({ op }) => isFullStateOpType(op.opType as OpType)))
         throw new LocalDataConflictError(rows.length, null, undefined, null);

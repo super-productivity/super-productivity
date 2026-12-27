@@ -124,3 +124,9 @@ export const simpleTransport = (
 export const isLocalSetting = (op: Operation, injector: Injector): boolean =>
   op.actionType === ActionType.GLOBAL_CONFIG_UPDATE_SECTION &&
   !injector.get(OperationLogUploadService)['_entryToSyncOp']({ op } as OperationLogEntry);
+
+/** Which account, which server: such a change is no work that could be lost. */
+export const isAboutSync = (op: Operation): boolean =>
+  op.actionType === ActionType.GLOBAL_CONFIG_UPDATE_SECTION &&
+  (op.payload as { actionPayload?: { sectionKey?: string } })?.actionPayload
+    ?.sectionKey === 'sync';
