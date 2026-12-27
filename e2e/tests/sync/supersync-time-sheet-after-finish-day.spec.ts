@@ -61,6 +61,8 @@ test.describe('@supersync Time sheet after a finished day', () => {
       const [a, b] = clients;
 
       await a.workView.addTask('Write report');
+      // The clock kept running during the setup, which can take over a minute.
+      await setTime(a, `${DAY_1}T09:00:00`);
       await trackUntil(a, 'Write report', `${DAY_1}T11:00:00`);
       await a.sync.syncAndWait();
       await b.sync.syncAndWait();

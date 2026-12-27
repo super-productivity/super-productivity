@@ -3,11 +3,16 @@ import { Project } from '../project/project.model';
 import { Tag } from '../tag/tag.model';
 import { Note } from '../note/note.model';
 import { TODAY_TAG } from '../tag/tag.const';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TaskRepeatCfg,
+} from '../task-repeat-cfg/task-repeat-cfg.model';
 import { RecentlyDeletedEntry } from '../tasks/recently-deleted/recently-deleted.util';
 import {
   mapDeletedEntriesToSearchItems,
   mapNotesToSearchItems,
   mapProjectsToSearchItems,
+  mapRepeatCfgsToSearchItems,
   mapTagsToSearchItems,
   mapTasksToSearchItems,
 } from './search-items.util';
@@ -320,5 +325,64 @@ describe('search-items.util', () => {
       expect(item.tagId).toBe('tag-x');
       expect(item.contextPath).toBe('');
     });
+  });
+});
+
+describe('mapRepeatCfgsToSearchItems', () => {
+  const TODAY = '2026-12-10';
+
+  const createCfg = (overrides: Partial<TaskRepeatCfg> = {}): TaskRepeatCfg => ({
+    ...DEFAULT_TASK_REPEAT_CFG,
+    id: 'cfg-1',
+    title: 'Réunion',
+    projectId: 'proj-1',
+    repeatCycle: 'DAILY',
+    repeatEvery: 7,
+    startDate: '2026-12-03',
+    lastTaskCreationDay: TODAY,
+    ...overrides,
+  });
+
+  const mapCfgs = (
+    cfgs: TaskRepeatCfg[],
+    openIds: string[] = [],
+  ): ReturnType<typeof mapRepeatCfgsToSearchItems> =>
+    mapRepeatCfgsToSearchItems(
+      cfgs,
+      openIds,
+      TODAY,
+      (cfg) => `rule of ${cfg.id}`,
+      [createProject()],
+      [createTag()],
+      NO_FOLDERS,
+      NO_FOLDERS,
+    );
+
+  it('maps a series with its rule, next day, notes and project', () => {
+    const cfg = createCfg({ notes: 'Room 5' });
+    expect(mapCfgs([cfg])).toEqual([
+      jasmine.objectContaining({
+        id: 'cfg-1',
+        title: 'Réunion',
+        normTitle: 'reunion',
+        normBody: 'room 5',
+        projectId: 'proj-1',
+        contextPath: 'Test Project',
+        isDone: false,
+        dueDay: '2026-12-17',
+        repeatCfg: cfg,
+        repeatRule: 'rule of cfg-1',
+      }),
+    ]);
+  });
+
+  it('leaves out a series that has an open copy', () => {
+    const cfgs = [createCfg(), createCfg({ id: 'cfg-2' })];
+    expect(mapCfgs(cfgs, ['cfg-1']).map((item) => item.id)).toEqual(['cfg-2']);
+  });
+
+  it('names no day for a paused or ended series', () => {
+    const cfgs = [createCfg({ isPaused: true }), createCfg({ repeatUntilDay: TODAY })];
+    expect(mapCfgs(cfgs).map((item) => item.dueDay)).toEqual([null, null]);
   });
 });

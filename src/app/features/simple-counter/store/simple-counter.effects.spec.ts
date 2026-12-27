@@ -12,6 +12,7 @@ import { CapacitorPlatformService } from '../../../core/platform/capacitor-platf
 import { T } from '../../../t.const';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { SoundConfig } from '../../config/global-config.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
@@ -30,7 +31,7 @@ describe('SimpleCounterEffects', () => {
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
   let notifyServiceSpy: jasmine.SpyObj<NotifyService>;
   let confettiServiceSpy: jasmine.SpyObj<ConfettiService>;
-  let playDoneSoundSpy: jasmine.Spy;
+  let playSoundSpy: jasmine.Spy;
   let hasFocusSpy: jasmine.Spy;
   let soundSignal: ReturnType<typeof signal<SoundConfig | undefined>>;
   let todayStrValue: string;
@@ -82,6 +83,7 @@ describe('SimpleCounterEffects', () => {
       doneSound: 'ding-small-bell.mp3',
       breakReminderSound: null,
       trackTimeSound: null,
+      habitGoalSound: 'positive.mp3',
     });
 
     TestBed.configureTestingModule({
@@ -131,9 +133,9 @@ describe('SimpleCounterEffects', () => {
 
     store = TestBed.inject(MockStore);
     effects = TestBed.inject(SimpleCounterEffects);
-    playDoneSoundSpy = spyOn(
-      effects as unknown as { _playDoneSound: (soundCfg: SoundConfig) => void },
-      '_playDoneSound',
+    playSoundSpy = spyOn(
+      effects as unknown as { _playSound: (sound: string, volume: number) => void },
+      '_playSound',
     );
   });
 
@@ -159,7 +161,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playDoneSoundSpy).toHaveBeenCalledOnceWith(soundSignal());
+      expect(playSoundSpy).toHaveBeenCalledOnceWith('positive.mp3', 75);
       expect(notifyServiceSpy.notify).toHaveBeenCalledOnceWith({
         title: 'Standing Desk',
         body: T.F.SIMPLE_COUNTER.S.GOAL_REACHED_1,
@@ -180,7 +182,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playDoneSoundSpy).not.toHaveBeenCalled();
+      expect(playSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
       expect(snackServiceSpy.open).not.toHaveBeenCalled();
     });
@@ -197,7 +199,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playDoneSoundSpy).not.toHaveBeenCalled();
+      expect(playSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
       expect(snackServiceSpy.open).not.toHaveBeenCalled();
     });
@@ -227,18 +229,12 @@ describe('SimpleCounterEffects', () => {
         }),
       );
 
-      expect(playDoneSoundSpy).not.toHaveBeenCalled();
+      expect(playSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
     });
 
-    it('should not play a sound when doneSound is disabled but still notify', () => {
-      soundSignal.set({
-        volume: 75,
-        isIncreaseDoneSoundPitch: false,
-        doneSound: null,
-        breakReminderSound: null,
-        trackTimeSound: null,
-      });
+    it('should neither play a sound nor notify until a habit goal sound is picked', () => {
+      soundSignal.set(DEFAULT_GLOBAL_CONFIG.sound);
       setCounters([
         createCounter('sw1', {
           streakMinValue: 60000,
@@ -250,9 +246,10 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playDoneSoundSpy).not.toHaveBeenCalled();
-      expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(1);
+      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
       expect(snackServiceSpy.open).toHaveBeenCalledTimes(1);
+      expect(confettiServiceSpy.createConfetti).toHaveBeenCalledTimes(1);
     });
 
     it('should not notify when the app is focused', () => {
@@ -287,7 +284,7 @@ describe('SimpleCounterEffects', () => {
       todayStrValue = day2;
       actions$.next(tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: day2 }));
 
-      expect(playDoneSoundSpy).toHaveBeenCalledTimes(2);
+      expect(playSoundSpy).toHaveBeenCalledTimes(2);
       expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(2);
     });
 
@@ -312,7 +309,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw2', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playDoneSoundSpy).toHaveBeenCalledTimes(2);
+      expect(playSoundSpy).toHaveBeenCalledTimes(2);
       expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(2);
     });
   });
@@ -333,7 +330,7 @@ describe('SimpleCounterEffects', () => {
 
       actions$.next(simpleCounterCountdownComplete({ id: 'cd1' }));
 
-      expect(playDoneSoundSpy).toHaveBeenCalledOnceWith(soundSignal());
+      expect(playSoundSpy).toHaveBeenCalledOnceWith('positive.mp3', 75);
       expect(notifyServiceSpy.notify).toHaveBeenCalledOnceWith({
         title: 'Stretch',
         body: T.F.SIMPLE_COUNTER.N.COUNTDOWN_COMPLETE,
@@ -357,14 +354,8 @@ describe('SimpleCounterEffects', () => {
       });
     });
 
-    it('should not play a sound when doneSound is disabled but still notify', () => {
-      soundSignal.set({
-        volume: 75,
-        isIncreaseDoneSoundPitch: false,
-        doneSound: null,
-        breakReminderSound: null,
-        trackTimeSound: null,
-      });
+    it('should neither play a sound nor notify until a habit goal sound is picked', () => {
+      soundSignal.set(DEFAULT_GLOBAL_CONFIG.sound);
       setCounters([
         createCounter('cd1', {
           title: 'Stretch',
@@ -375,8 +366,8 @@ describe('SimpleCounterEffects', () => {
 
       actions$.next(simpleCounterCountdownComplete({ id: 'cd1' }));
 
-      expect(playDoneSoundSpy).not.toHaveBeenCalled();
-      expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(1);
+      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
     });
 
     it('should not notify when the app is focused', () => {
@@ -392,7 +383,7 @@ describe('SimpleCounterEffects', () => {
       actions$.next(simpleCounterCountdownComplete({ id: 'cd1' }));
 
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
-      expect(playDoneSoundSpy).toHaveBeenCalledOnceWith(soundSignal());
+      expect(playSoundSpy).toHaveBeenCalledOnceWith('positive.mp3', 75);
     });
 
     it('should ignore completion for an unknown counter id', () => {
@@ -400,7 +391,7 @@ describe('SimpleCounterEffects', () => {
 
       actions$.next(simpleCounterCountdownComplete({ id: 'missing' }));
 
-      expect(playDoneSoundSpy).not.toHaveBeenCalled();
+      expect(playSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
     });
   });

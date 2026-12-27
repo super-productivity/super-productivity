@@ -13,6 +13,10 @@ import { TaskFocusService } from './task-focus.service';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { DEFAULT_TASK, Task, TaskWithSubTasks } from './task.model';
 import { WorkContextType } from '../work-context/work-context.model';
+import {
+  moveTaskDownInTodayList,
+  moveTaskUpInTodayList,
+} from '../work-context/store/work-context-meta.actions';
 import { of, Subject } from 'rxjs';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import {
@@ -132,6 +136,7 @@ describe('TaskService', () => {
 
     repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
       'offerTagChange',
+      'offerNotesChange',
     ]);
 
     TestBed.configureTestingModule({
@@ -591,6 +596,24 @@ describe('TaskService', () => {
     });
   });
 
+  describe('updateNotes', () => {
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerNotesChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateNotes(task, 'New');
+
+      expect(repeatSeriesOfferSpy.offerNotesChange).toHaveBeenCalledOnceWith(task, 'New');
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { notes: 'New' } },
+        }),
+      );
+    });
+  });
+
   describe('moveToCurrentWorkContext', () => {
     // a move, not a tag edit of the occurrence
     it('should retag without offering to the repeat series', () => {
@@ -841,6 +864,50 @@ describe('TaskService', () => {
       expect(store.dispatch).toHaveBeenCalledWith(
         TaskSharedActions.updateTask({
           task: { id: 'task-1', changes: { issueWasUpdated: false } },
+        }),
+      );
+    });
+  });
+
+  describe('moveUp and moveDown', () => {
+    const workContext = { workContextId: 'test-project' };
+    let list: HTMLElement;
+    let row: HTMLElement;
+
+    beforeEach(() => {
+      // A section shows `IN_SECTION`, so the main list has no row for it.
+      const ctxService = TestBed.inject(WorkContextService);
+      (
+        Object.getOwnPropertyDescriptor(ctxService, 'undoneTaskIds$')!.get as jasmine.Spy
+      ).and.returnValue(of(['A', 'IN_SECTION', 'B']));
+      list = document.createElement('task-list');
+      list.innerHTML = '<task id="t-A"></task><task id="t-B"></task>';
+      row = list.querySelector<HTMLElement>('#t-A')!;
+    });
+
+    it('should pass only tasks that the list of the row shows', async () => {
+      await service.moveDown('A', undefined, false, row);
+      await service.moveUp('A', undefined, false, row);
+
+      const expected = {
+        ...workContext,
+        taskId: 'A',
+        workContextType: WorkContextType.PROJECT,
+        doneTaskIds: ['A', 'B'],
+      };
+      expect(store.dispatch).toHaveBeenCalledWith(moveTaskDownInTodayList(expected));
+      expect(store.dispatch).toHaveBeenCalledWith(moveTaskUpInTodayList(expected));
+    });
+
+    it('should pass any open task without a row on screen', async () => {
+      await service.moveDown('A', undefined, false);
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        moveTaskDownInTodayList({
+          ...workContext,
+          taskId: 'A',
+          workContextType: WorkContextType.PROJECT,
+          doneTaskIds: ['A', 'IN_SECTION', 'B'],
         }),
       );
     });

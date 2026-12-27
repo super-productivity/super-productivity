@@ -1139,6 +1139,28 @@ describe('TaskComponent shortcut handling', () => {
     });
   });
 
+  it('says which row a move by one starts from, so it passes only rows beside it', () => {
+    fixture.componentRef.setInput('task', createTopLevelTask('In a section'));
+    fixture.componentRef.setInput('isInSubTaskList', false);
+    const row = fixture.nativeElement as HTMLElement;
+
+    component.moveTaskUp();
+    component.moveTaskDown();
+
+    expect(taskServiceSpy.moveUp).toHaveBeenCalledOnceWith(
+      'top-1',
+      undefined,
+      false,
+      row,
+    );
+    expect(taskServiceSpy.moveDown).toHaveBeenCalledOnceWith(
+      'top-1',
+      undefined,
+      false,
+      row,
+    );
+  });
+
   describe('inside a view (VIEW_TASK_LIST)', () => {
     const createInView = (
       host: Partial<ViewTaskListHost>,

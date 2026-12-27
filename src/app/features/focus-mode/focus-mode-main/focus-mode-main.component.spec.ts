@@ -102,7 +102,7 @@ describe('FocusModeMainComponent', () => {
     currentTaskSubject = new BehaviorSubject<TaskCopy | null>(mockTask);
     const taskServiceSpy = jasmine.createSpyObj(
       'TaskService',
-      ['currentTaskId', 'update'],
+      ['currentTaskId', 'update', 'updateNotes'],
       {
         currentTask$: currentTaskSubject.asObservable(),
       },
@@ -411,9 +411,7 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('New notes');
 
-      expect(mockTaskService.update).toHaveBeenCalledWith(mockTask.id, {
-        notes: 'New notes',
-      });
+      expect(mockTaskService.updateNotes).toHaveBeenCalledWith(mockTask, 'New notes');
     });
 
     it('should not update when notes match default template', () => {
@@ -421,15 +419,13 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('Default template');
 
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
 
     it('should update when notes are empty', () => {
       component.changeTaskNotes('');
 
-      expect(mockTaskService.update).toHaveBeenCalledWith(mockTask.id, {
-        notes: '',
-      });
+      expect(mockTaskService.updateNotes).toHaveBeenCalledWith(mockTask, '');
     });
 
     it('should not update and not throw when no task loaded', () => {
@@ -437,7 +433,7 @@ describe('FocusModeMainComponent', () => {
       fixture.detectChanges();
 
       expect(() => component.changeTaskNotes('New notes')).not.toThrow();
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
 
     it('should handle whitespace differences in comparison', () => {
@@ -445,7 +441,7 @@ describe('FocusModeMainComponent', () => {
 
       component.changeTaskNotes('Default template');
 
-      expect(mockTaskService.update).not.toHaveBeenCalled();
+      expect(mockTaskService.updateNotes).not.toHaveBeenCalled();
     });
   });
 

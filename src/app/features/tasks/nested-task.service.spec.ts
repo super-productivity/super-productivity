@@ -240,7 +240,7 @@ describe('NestedTaskService', () => {
 
   it('moves the stored parent at the edge of the displayed rows', () => {
     expect(move('X', 'down', { isBacklog: true })).toBe('MOVED');
-    expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, true);
+    expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, true, null);
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
@@ -274,14 +274,24 @@ describe('NestedTaskService', () => {
       list.innerHTML =
         '<task id="t-R"><div class="sub-tasks"><task id="t-M"></task></div></task>';
       expect(move('M', 'down')).toBe('MOVED');
-      expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, false);
+      expect(taskService.moveDown).toHaveBeenCalledOnceWith(
+        'R',
+        undefined,
+        false,
+        rowIn(list, 'R'),
+      );
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
     it('moves a middle task shown on its own in that list, not among hidden siblings', () => {
       showMiddleTaskIn('');
       expect(move('G', 'down')).toBe('MOVED');
-      expect(taskService.moveDown).toHaveBeenCalledOnceWith('M', undefined, false);
+      expect(taskService.moveDown).toHaveBeenCalledOnceWith(
+        'M',
+        undefined,
+        false,
+        rowIn(list, 'M'),
+      );
       expect(store.dispatch).not.toHaveBeenCalled();
     });
   });
@@ -315,7 +325,7 @@ describe('NestedTaskService', () => {
       );
       // Only the hidden Y is below X.
       expect(move('X', 'down')).toBe('MOVED');
-      expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, false);
+      expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, false, null);
     });
 
     it('still counts a done middle task that holds an open one', () => {

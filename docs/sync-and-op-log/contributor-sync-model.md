@@ -296,22 +296,36 @@ largest sync fixes between the op-log merge (2026-01-11) and 2026-09-26, 27
 everything an analysis can find keeps the fix rate high without evidence that
 users are harmed.
 
+Until 2026-12-26, data loss, a sync stop or permanent divergence that we had
+only reproduced ourselves also qualified for a fix. That kept the rate high:
+from 2026-11-12 to 2026-12-25, 98 sync fixes to the app landed, and users had
+noticed 15 to 20 of the faults (counted 2026-12). The maintainer dropped it.
+
 A sync fix lands only for one of:
 
-- **A user report** of the problem.
-- **A regression on unreleased master** (`git tag --contains <commit>` prints
-  nothing). Revert the change that introduced it first, unless the revert
-  brings back a bug that a released version has; then fix forward with the
-  narrowest change.
-- **Data loss, a sync stop, or permanent content divergence** on a path that
-  released clients or default settings take, shown by a reproduction: an E2E,
-  or a fuzz seed that fails on every replay. Order-only differences, and
-  disagreement that the next sync repairs, do not qualify.
+- **Someone noticed the fault in real use:** a user, the maintainer, or the
+  hosted server in operation. Link the report in the PR, or say who noticed it.
+- **A newer version broke it.** It worked in the release before the latest one
+  and fails in the latest one or on master. While the change that broke it is
+  unreleased (`git tag --contains <commit>` prints nothing), revert it first,
+  unless the revert brings back a bug that a released version has; then fix
+  forward with the narrowest change.
 
-Everything else found by audits, reviews, fuzzing or reading code becomes an
-issue with the reproduction and the affected path, not a PR. Among fixes that
-qualify, prefer the one that removes a special case or adds the least ongoing
-machinery, and say in the PR which category the fix meets.
+Everything else that audits, reviews, fuzzing, simulations or reading code turn
+up becomes an issue with the reproduction and the affected path, not a PR. That
+includes reproduced data loss. Label the issue `parked` and say that it waits
+until someone notices the fault, so that nobody starts on a fix.
+
+This leaves known faults in, also silent ones that users rarely report
+([severity triage](./sync-severity-triage.md), rule 4). So:
+
+- **Exceptions** are the maintainer's, one issue at a time, and the PR links the
+  decision. Ask for one only if the fault can wipe or break a whole account.
+- **Security and privacy faults** are exempt. Report vulnerabilities as
+  [SECURITY.md](../../SECURITY.md) says, not in a public issue.
+
+Among fixes that qualify, prefer the one that removes a special case or adds the
+least ongoing machinery, and say in the PR which category the fix meets.
 
 **Flow limit.** At most five sync PRs are open at a time (raised from three
 by the maintainer on 2026-09-30, #10393), so the next fix is not built on a

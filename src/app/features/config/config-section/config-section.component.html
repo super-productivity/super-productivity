@@ -1,4 +1,5 @@
 <collapsible
+  #panel
   (isExpandedChange)="isExpandedChange.emit($event)"
   [isExpanded]="isExpanded"
   [isIconBefore]="true"
@@ -27,7 +28,7 @@
       <!-- Users look here when reminders arrive late (#10424); no hint once they opted out -->
       <exact-alarm-hint />
     }
-    @if (section?.items && !section?.customSection) {
+    @if (panel.wasExpanded() && section?.items && !section?.customSection) {
       <config-form
         (save)="onSave($event)"
         [cfg]="cfg"

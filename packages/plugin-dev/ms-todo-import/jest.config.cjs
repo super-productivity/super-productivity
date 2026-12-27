@@ -1,3 +1,6 @@
+// Off UTC, so tests can tell a local day from a UTC one (CI runs in UTC).
+process.env.TZ = 'America/Los_Angeles';
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: 'ts-jest',

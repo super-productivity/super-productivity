@@ -175,13 +175,25 @@ export const setRecurSkipOverdue = async (
   await expect(fallBehind).toContainText(choice);
 };
 
-/** Click Save in the recurring-config dialog and wait for it to close. */
-export const saveRecurDialog = async (page: Page): Promise<void> => {
+/**
+ * Click Save in the recurring-config dialog and wait for it to close. After a
+ * change that asks "Update all instances?", pass the `answer`.
+ */
+export const saveRecurDialog = async (
+  page: Page,
+  answer?: 'Update all instances' | 'Only future tasks',
+): Promise<void> => {
   const dialog = page.locator(DIALOG_CONTAINER);
   const saveBtn = dialog.getByRole('button', { name: /Save/i });
   await expect(saveBtn).toBeEnabled({ timeout: 5000 });
   await saveBtn.click();
   await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+  if (answer) {
+    // it opens above the schedule dialog
+    const confirmDialog = page.locator('dialog-confirm');
+    await confirmDialog.getByRole('button', { name: answer }).click();
+    await confirmDialog.waitFor({ state: 'hidden', timeout: 10000 });
+  }
 
   const scheduleDialog = page.locator(SCHEDULE_DIALOG);
   if (await scheduleDialog.isVisible()) {
@@ -189,6 +201,53 @@ export const saveRecurDialog = async (page: Page): Promise<void> => {
     await scheduleDialog.waitFor({ state: 'hidden', timeout: 5000 });
   }
 };
+
+/** Change the series' "Default notes", with the detail panel of a copy open. */
+export const setRecurDefaultNotes = async (
+  page: Page,
+  notes: string,
+  answer: Parameters<typeof saveRecurDialog>[1],
+): Promise<void> => {
+  const dialog = await openRecurDialog(page);
+  const field = dialog.getByLabel('Default notes');
+  if (!(await field.isVisible())) {
+    await dialog.locator('.collapsible-header', { hasText: 'Options' }).click();
+  }
+  await field.fill(notes);
+  await saveRecurDialog(page, answer);
+};
+
+/** The notes of the series `title` and of its copies by due day, from the store. */
+export const getRepeatNotes = (
+  page: Page,
+  title: string,
+): Promise<{ series: string | null; copies: string[] }> =>
+  page.evaluate((name: string) => {
+    type Item = {
+      title?: string | null;
+      notes?: string | null;
+      dueDay?: string | null;
+      parentId?: string | null;
+    };
+    type State = Record<'tasks' | 'taskRepeatCfg', { entities: Record<string, Item> }>;
+    type StoreLike = {
+      subscribe: (next: (s: State) => void) => { unsubscribe: () => void };
+    };
+    const { store } = (window as unknown as { __e2eTestHelpers: { store: StoreLike } })
+      .__e2eTestHelpers;
+    let state!: State;
+    store.subscribe((s) => (state = s)).unsubscribe();
+    const named = (slice: keyof State): Item[] =>
+      Object.values(state[slice].entities).filter(
+        (item) => !item.parentId && item.title?.includes(name),
+      );
+    return {
+      series: named('taskRepeatCfg')[0]?.notes ?? null,
+      copies: named('tasks')
+        .sort((a, b) => (a.dueDay ?? '').localeCompare(b.dueDay ?? ''))
+        .map((task) => task.notes ?? ''),
+    };
+  }, title);
 
 /**
  * Navigate to a SPA hash route reliably. Playwright's page.goto only mutates the
@@ -316,3 +375,58 @@ export const getRepeatSeriesView = (
       tasks,
     };
   }, title);
+
+/**
+ * The copies of the series titled `title` as "<repeat day> done|open". The
+ * first copy is the task the series was made from, without a day in its id.
+ */
+export const getRepeatCopies = async (page: Page, title: string): Promise<string[]> =>
+  (await getRepeatSeriesView(page, title)).tasks
+    .filter((task) => !!task.repeatCfgId)
+    .map(
+      (task) =>
+        `${task.id.startsWith('rpt_') ? task.id.slice(-10) : task.dueDay} ` +
+        (task.isDone ? 'done' : 'open'),
+    )
+    .sort();
+
+/**
+ * Move a device's clock to `isoTime` (a later day) and let its day-change
+ * handling run the repeat generation; the control series' cursor reaching that
+ * day shows it ran (a skipped day leaves the cursor of its own series alone).
+ * setSystemTime (not setFixedTime) keeps Date.now() advancing for the
+ * debounced day-change chain (#6230).
+ *
+ * The control series is Daily, so skipOverdue is on and the reaper
+ * (TaskRepeatCleanupEffects, 3s debounce after the day change) deletes its
+ * empty overdue instance. Wait for that too: its deleteTasks op would otherwise
+ * land just after the next syncAndWait() uploaded, and the pending op keeps the
+ * sync icon from confirming. One reaper pass covers every series, so the
+ * control series stands in for the tested one.
+ */
+export const crossDayWithControlSeries = async (
+  page: Page,
+  controlTitle: string,
+  isoTime: string,
+): Promise<void> => {
+  const day = isoTime.slice(0, 10);
+  await page.clock.setSystemTime(new Date(isoTime));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect
+    .poll(
+      async () =>
+        (await getRepeatSeriesView(page, controlTitle)).cfg?.lastTaskCreationDay,
+      { timeout: 60000 },
+    )
+    .toBe(day);
+  await expect
+    .poll(
+      async () =>
+        (await getRepeatSeriesView(page, controlTitle)).tasks.filter(
+          (task) =>
+            !!task.repeatCfgId && !task.isDone && !!task.dueDay && task.dueDay < day,
+        ).length,
+      { timeout: 30000, message: `overdue control instance reaped on ${isoTime}` },
+    )
+    .toBe(0);
+};

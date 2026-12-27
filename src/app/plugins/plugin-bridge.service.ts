@@ -98,6 +98,7 @@ import {
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
 import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
+import { PluginBridgeTaskUpdateService } from './plugin-bridge-task-update.service';
 import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
@@ -179,6 +180,7 @@ export class PluginBridgeService implements OnDestroy {
   private _taskContextMenuRegistry = inject(PluginTaskContextMenuRegistryService);
   private _contextBridge = inject(PluginBridgeContextService);
   private _repeatCfgBridge = inject(PluginBridgeRepeatCfgService);
+  private _taskUpdateBridge = inject(PluginBridgeTaskUpdateService);
   readonly #nodeExecutionGrantTokens = new Map<string, string>();
   readonly #nodeExecutionApi = this._consumeNodeExecutionApi();
 
@@ -866,9 +868,7 @@ export class PluginBridgeService implements OnDestroy {
     PluginLog.log('PluginBridge: Re-initializing app data');
     await this._dataInitService.reInit();
   }
-  /**
-   * Update a task
-   */
+  /** Update a task */
   async updateTask(
     taskId: string,
     updates: Partial<TaskCopy>,
@@ -930,7 +930,7 @@ export class PluginBridgeService implements OnDestroy {
     }
 
     if (Object.keys(otherUpdates).length > 0) {
-      this._taskService.update(taskId, otherUpdates, !!options?.isIgnoreShortSyntax);
+      this._taskUpdateBridge.update(taskId, otherUpdates, !!options?.isIgnoreShortSyntax);
     }
 
     PluginLog.log('PluginBridge: Task updated successfully', { taskId });

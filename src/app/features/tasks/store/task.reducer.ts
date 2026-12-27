@@ -731,6 +731,7 @@ export const taskReducer = createReducer<TaskState>(
         changes: {
           dueDay: targetTask.dueDay,
           dueWithTime: undefined,
+          remindAt: undefined,
         },
       },
       state,

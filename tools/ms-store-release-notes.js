@@ -9,9 +9,9 @@
 
 const {
   dropEmptyHeadings,
+  fitWholeLines,
   stripEmoji,
   toPlainText,
-  truncateToMaxChars,
 } = require('./prepare-appstore-release-notes');
 
 const MAX_CHARS = 1500;
@@ -35,11 +35,6 @@ const NON_WINDOWS_PATTERNS = [
 ];
 
 const isHeading = (line) => /^\s*#{1,6}\s/.test(line);
-
-// After toPlainText, a heading is a non-bullet line that starts a block (first
-// line or after a blank line). Only applied to the last line left by a cut.
-const isPlainHeading = (lines, i) =>
-  !lines[i].startsWith('• ') && (i === 0 || lines[i - 1].trim() === '');
 
 const mentionsOnlyOtherPlatforms = (line) =>
   !/\bwindows\b/i.test(line) && NON_WINDOWS_PATTERNS.some((re) => re.test(line));
@@ -69,29 +64,6 @@ const dropIrrelevantLines = (lines) => {
   return dropEmptyHeadings(kept);
 };
 
-// Keeps whole lines while they fit, then drops a heading the cut left bare; a
-// lone over-long first line is hard-cut. Counts UTF-16 units (.length) because
-// that is what the textarea's maxlength counts.
-const fitWholeLines = (text, maxChars = MAX_CHARS) => {
-  if (text.length <= maxChars) {
-    return text;
-  }
-  const kept = [];
-  for (const line of text.split('\n')) {
-    if ([...kept, line].join('\n').length > maxChars) {
-      break;
-    }
-    kept.push(line);
-  }
-  while (
-    kept.length &&
-    (kept.at(-1).trim() === '' || isPlainHeading(kept, kept.length - 1))
-  ) {
-    kept.pop();
-  }
-  return kept.join('\n').trim() || truncateToMaxChars(text, maxChars);
-};
-
 /**
  * Converts release notes markdown to Partner Center "What's new" text.
  * @param {string} markdown
@@ -103,7 +75,7 @@ const buildMsStoreReleaseNotes = (markdown) => {
   const normalized = stripEmoji(markdown.replace(/\r\n?/g, '\n'));
   const lines = dropIrrelevantLines(normalized.split('\n'));
   // Backticks render literally in the plain-text Store field.
-  return fitWholeLines(toPlainText(lines.join('\n')).replace(/`/g, ''));
+  return fitWholeLines(toPlainText(lines.join('\n')).replace(/`/g, ''), MAX_CHARS);
 };
 
-module.exports = { buildMsStoreReleaseNotes, fitWholeLines };
+module.exports = { buildMsStoreReleaseNotes };

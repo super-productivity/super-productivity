@@ -132,6 +132,7 @@ export class DialogEnterEncryptionPasswordComponent {
 
       await this._encryptionPasswordChangeService.changePassword(this.passwordVal, {
         allowUnsyncedOps: true,
+        skipSync: true,
       });
       this._matDialogRef.close({ forceOverwrite: true });
     } catch (error) {
