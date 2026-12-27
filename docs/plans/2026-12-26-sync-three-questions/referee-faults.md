@@ -27,6 +27,12 @@ Each seen at least twice with B. A and C played them once or twice.
 
 **B's other faults, from my own days:** cards on one board, skipped days of a series, links, breaks, an appointment moved and rung elsewhere, a new name in the archive, folders, the start of a habit to avoid. A has all of them but the last. See [the days one by one](referee-days.md).
 
+## From reading A's code
+
+**How it will be read, set by the lead before anything was played:** "Over the 26 scenes from both readers together: if B gets at most as many wrong as A, it isn't more fragile than today's sync. Then its builder repairs its own faults, and a second fresh reader attacks it. If B gets more wrong, it stays on its branch, and the advice is not to finish it." Without the new scenes it stands at 8 for A and 9 for B.
+
+**How the 13 cases are picked, also set before the reader's answer was there,** as I did it for B: in the reader's order, those that a person can meet and that my player can play and show. Left out are cases that the 65 days or older scenes already have, and those about passwords, a restored backup or another account, which went into scenes of their own for B. If fewer than 13 are left, I say so.
+
 ## From reading C's code
 
 All seen at least twice with C. B played them once.
