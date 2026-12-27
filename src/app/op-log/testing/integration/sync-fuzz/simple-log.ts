@@ -166,6 +166,11 @@ const madeAt = (op: Operation): number =>
 
 const same = (a: unknown, b: unknown): boolean =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
+/** The cards of a board are an order too, inside of its panels. */
+const withoutOrder = (key: string, value: unknown): unknown =>
+  key === 'panels' && Array.isArray(value)
+    ? value.map((panel: Entity) => ({ ...panel, taskIds: undefined }))
+    : value;
 export const changedFields = (before: Entity, after: Entity): string[] =>
   before === after
     ? []
@@ -174,7 +179,7 @@ export const changedFields = (before: Entity, after: Entity): string[] =>
           !REDONE_FIELDS.has(key) &&
           // The sum of its subtasks, which the reducers keep.
           !(key === 'timeEstimate' && (after['subTaskIds'] as unknown[])?.length) &&
-          !same(before[key], after[key]),
+          !same(withoutOrder(key, before[key]), withoutOrder(key, after[key])),
       );
 
 /** Theirs, with what was added and without what was taken out. */
@@ -1114,6 +1119,8 @@ export class SimpleLog {
         const old = archived(op.entityId);
         if (old && op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT)
           return this._timeInArchive(op, old);
+        // It went to the archive the last time already, but could not be sent.
+        if (old && !did.length) return op;
         if (old)
           return did.flatMap(({ type, id, before, after }) => {
             const t = type === 'TASK' && !tasks[id] ? archived(id) : undefined;

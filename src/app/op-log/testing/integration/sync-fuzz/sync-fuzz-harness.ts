@@ -662,6 +662,7 @@ export class SyncFuzzHarness {
   fault?: { kind: 'close' | 'lost' | 'late'; left: number };
   readonly faults: Record<string, number> = {};
   private _late?: { device: string; send: () => Promise<unknown> };
+  private _isFaulty = false;
 
   private async _at(place: string): Promise<void> {
     const { fault } = this;
@@ -694,6 +695,72 @@ export class SyncFuzzHarness {
       this._late = { device: this._current!.name, send: () => send(...sent) };
       return this._fail('late');
     };
+  }
+
+  /**
+   * The same three faults for a device on today's sync. `close` counts durable writes
+   * here: read-write transactions and uploads, an upload before and after it landed.
+   */
+  private async _withFault(device: FuzzDevice, sync: () => Promise<void>): Promise<void> {
+    const { fault } = this;
+    this.fault = undefined;
+    const transport = this.fileTransport;
+    type Upload = (...args: unknown[]) => Promise<unknown>;
+    const target = (transport?.provider ?? device.client) as unknown as Record<
+      string,
+      Upload
+    >;
+    const method = transport ? 'uploadFile' : 'uploadOps';
+    const upload = target[method];
+    const eventCount = this.events.length;
+    let left = fault?.kind === 'close' ? fault.left : Infinity;
+    let what = '';
+    const fail = (message: string): never => {
+      what = message;
+      throw new FuzzKillError(message);
+    };
+    const gate = (): void => void (--left <= 0 && fail('today closed'));
+    target[method] = async (...args) => {
+      if (String(args[0]).endsWith('.bak')) return upload.apply(target, args);
+      if (this._late && this._late.device !== device.name) {
+        const { send } = this._late;
+        this._late = undefined;
+        await send().catch(() => undefined);
+      }
+      if (fault?.kind === 'late' && !what) {
+        const sent = structuredClone(args);
+        this._late = { device: device.name, send: () => upload.apply(target, sent) };
+        fail('today late');
+      }
+      gate();
+      const answer = await upload.apply(target, args);
+      if (fault?.kind === 'lost' && !what) fail('today lost');
+      gate();
+      return answer;
+    };
+    const { transaction } = IDBDatabase.prototype;
+    IDBDatabase.prototype.transaction = function (
+      this: IDBDatabase,
+      ...args: Parameters<IDBDatabase['transaction']>
+    ): IDBTransaction {
+      if (args[1] === 'readwrite') gate();
+      return transaction.apply(this, args);
+    };
+    try {
+      await sync();
+    } finally {
+      IDBDatabase.prototype.transaction = transaction;
+      target[method] = upload;
+    }
+    if (!what) return;
+    this.faults[what] = (this.faults[what] ?? 0) + 1;
+    // Only what the fault itself caused: a network error is no failure of the sync.
+    const kept = this.events.slice(eventCount).filter((e) => e.kind !== 'sync-error');
+    this.events.length = eventCount;
+    this.events.push(...kept);
+    if (fault?.kind !== 'close') return;
+    if (transport) device.client = transport.reloadClient(device.client);
+    await this.restart(device);
   }
 
   static async create(
@@ -1207,6 +1274,14 @@ export class SyncFuzzHarness {
       return true;
     }
     const before = this.events.length;
+    if (!this._isFaulty && !this.simple?.has(device.name) && (this.fault || this._late)) {
+      this._isFaulty = true;
+      let isClean = true;
+      await this._withFault(device, async () => {
+        isClean = await this.sync(device, path);
+      }).finally(() => (this._isFaulty = false));
+      return isClean;
+    }
     if (this.simple?.has(device.name)) {
       try {
         await this.as(device, () => this.simple!.sync(device, path !== 'download'));
