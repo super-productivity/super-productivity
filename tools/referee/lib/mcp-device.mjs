@@ -158,7 +158,15 @@ export class McpDevice {
     };
     const single = async (tool, args, name) => {
       await send();
-      const answer = await this.call(tool, args());
+      let filled;
+      try {
+        filled = args();
+      } catch (e) {
+        // It was never told an id for this, so it can't ask for more.
+        gone.push(`${this.name} ${tool}: ${e.message}`);
+        return;
+      }
+      const answer = await this.call(tool, filled);
       if (answer.failed) gone.push(`${this.name} ${tool}: ${answer.failed}`);
       else if (name) ids[name] ??= answer.id;
     };

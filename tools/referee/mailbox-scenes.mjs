@@ -80,7 +80,10 @@ export const DAYS = [
       ['09:30', 'A', 'stop'],
       ['09:40', 'A', 'online'],
     ],
-    { fine: [['task Report', 'due']] },
+    {
+      fine: [['task Report', 'due,time']],
+      checks: (see) => [['30 minutes', see('task Report').time === 'day 0: 30']],
+    },
   ),
   scene(
     'w3',
@@ -264,4 +267,38 @@ export const DAYS = [
       ['+3 18:10', 'A', 'done', 'Buy paint'],
     ],
   ),
+  // Later: with proof that the kill hits, and with a second device that takes over.
+  ...[100, 300, 500, 700, 900, 1100, 1300].flatMap((ms) => [
+    { ...interrupted(ms), id: `x1-${ms}` },
+    scene(
+      `x2-${ms}`,
+      `The phone is killed ${ms} ms after its start while it carries out requests, a tablet takes over, later the phone comes back`,
+      'All 60 are there, each once, and the changes and the 30 minutes, each once.',
+      [
+        ['09:00', 'A', 'close'],
+        ['09:00', 'B', 'close'],
+        [
+          '09:10',
+          'M',
+          'batch',
+          [
+            ...range(60, (n) => post(`Point ${n}`)),
+            patch('Report', { notes: 'about it' }),
+            [
+              'api',
+              'POST',
+              '/tasks/{Seeds}/time',
+              { duration: 1_800_000, date: '$day0' },
+            ],
+          ],
+        ],
+        ['09:20', 'A', 'openAndKill', ms],
+        ['09:30', 'B', 'open'],
+        ['09:40', 'B', 'done', 'Groceries'],
+        ['10:00', 'A', 'open'],
+        ['10:10', 'A', 'done', 'Slides'],
+      ],
+      { devices: ['A', 'B', 'M'] },
+    ),
+  ]),
 ];

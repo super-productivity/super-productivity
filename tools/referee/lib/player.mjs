@@ -313,6 +313,10 @@ export const play = async (browser, app, dayScript, o = {}) => {
       if (!d) throw new Error(`no device ${name}`);
       if (verb === 'open' || verb === 'openAndKill') now = Math.max(now, t);
       else await advance(t);
+      // The app leaves a new copy at most once a minute. In the day that is played minutes have
+      // passed since the last change, in real time only a moment.
+      if (o.isMailbox && ['offline', 'close'].includes(verb) && !d.isMcp && isUp(d))
+        await d.page.evaluate(() => referee.get('mailbox').leaveCopy());
       if (verb === 'offline') {
         d.isOnline = false;
         d.proxy.isDown = true;
@@ -339,6 +343,11 @@ export const play = async (browser, app, dayScript, o = {}) => {
         await wait(args[0]);
         await d.kill();
         await running;
+        const m = [...devices.values()].find((x) => x.isMailbox);
+        if (m)
+          log.push(
+            `after the kill: ${(await m.waiting()).map((w) => `${w.tool}${w.isBegun ? ' begun' : ''}`).join(', ') || 'nothing waits'}`,
+          );
       } else if (verb === 'sync') await sync(d, 'full');
       else if (o.fault === `skip:${i}`)
         log.push(`planted: ${name} doesn't ${verb} ${args[0]}`);
