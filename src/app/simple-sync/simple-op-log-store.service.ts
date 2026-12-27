@@ -123,16 +123,19 @@ export class SimpleOpLogStoreService extends OperationLogStoreService {
   /**
    * Others changed something: the new base, the queue as it was done again, and what is on
    * the screen now. Only while nothing else is written to the log.
+   * `sent`: an import of this device that came back.
    */
-  async saveNews(saved: Saved, shown: Shown): Promise<void> {
+  async saveNews(saved: Saved, shown: Shown, sent?: Operation): Promise<void> {
     const before = await this.getLastSeq();
     await this._write(saved, async (tx, now) => {
       const { OPS, STATE_CACHE, META, ARCHIVE_OLD, ARCHIVE_YOUNG } = STORE_NAMES;
       await tx.clear(OPS);
       const imports: { opId: string; seq: number }[] = [];
       let lastAppliedOpSeq = before;
-      for (const op of saved.queue) {
-        lastAppliedOpSeq = await tx.add(OPS, this['_buildStoredEntry'](op, 'local'));
+      for (const op of sent ? [sent, ...saved.queue] : saved.queue) {
+        const row = this['_buildStoredEntry'](op, 'local');
+        if (op === sent) row.syncedAt = now;
+        lastAppliedOpSeq = await tx.add(OPS, row);
         if (isFullStateOpType(op.opType))
           imports.push({ opId: op.id, seq: lastAppliedOpSeq });
       }

@@ -638,7 +638,8 @@ export class SimpleOpLogSyncService
     const shown = this._withOwn(await this._repaired(result));
     if (why === 'sent') return this._rows.saveSent(saved, sent, shown);
     this._toShow = shown;
-    await this._rows.saveNews(saved, this._toShow);
+    const back = this._log!.news.find((op) => op.id === this.sentImport);
+    await this._rows.saveNews(saved, this._toShow, back);
   }
 
   /** The app's own check. Nobody has to know of a repair: the base stays what the log says. */

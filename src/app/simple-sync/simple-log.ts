@@ -219,12 +219,10 @@ const isTimeAdded = (op: Operation): boolean =>
   op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT;
 /** The day for which somebody typed a number, instead of counting one more. */
 const typedDay = (op: Operation, counter?: Entity): string | undefined => {
-  const isSet =
-    op.actionType === ActionType.COUNTER_SET_FOR_DATE ||
-    op.actionType === ActionType.COUNTER_SET_TODAY;
-  if (!isSet || counter?.['type'] === SimpleCounterType.StopWatch) return undefined;
-  const { date, today, increaseBy } = payloadOf<Record<string, string | undefined>>(op);
-  return increaseBy === undefined ? (date ?? today) : undefined;
+  if (op.actionType !== ActionType.COUNTER_SET_FOR_DATE) return undefined;
+  const { date, increaseBy } = payloadOf<{ date: string; increaseBy?: number }>(op);
+  const isStopWatch = counter?.['type'] === SimpleCounterType.StopWatch;
+  return increaseBy === undefined && !isStopWatch ? date : undefined;
 };
 /** Whatever the log holds, it goes. Maybe this device can't even read it. */
 export const isReplacing = (reason?: string): boolean =>
