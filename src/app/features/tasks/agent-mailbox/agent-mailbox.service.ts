@@ -8,6 +8,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { DateService } from '../../../core/date/date.service';
 import { Log } from '../../../core/log';
 import { SyncWrapperService } from '../../../imex/sync/sync-wrapper.service';
+import { SyncBusyService } from '../../../imex/sync/sync-busy.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { isArchiveAffectingAction } from '../../../op-log/apply/archive-operation-handler.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
@@ -72,6 +73,7 @@ export class AgentMailboxService {
   private _config = inject(GlobalConfigService);
   private _providers = inject(SyncProviderManager);
   private _sync = inject(SyncWrapperService);
+  private _syncBusy = inject(SyncBusyService);
   private _syncTrigger = inject(SyncTriggerService);
   private _dataInit = inject(DataInitStateService);
   private _hydration = inject(HydrationStateService);
@@ -426,10 +428,12 @@ export class AgentMailboxService {
   }
 
   private async _syncNow(): Promise<void> {
-    for (let i = 0; i < 40; i++) {
+    // The server has a limit: asking faster makes it worse.
+    for (let pause = 500; pause < 20_000; pause *= 1.6) {
+      while (this._syncBusy.isBusy) await wait(50);
       const result = await this._sync.sync();
       if (result !== 'HANDLED_ERROR' && (await this._hasNothingToSend())) return;
-      await wait(100);
+      await wait(pause);
     }
     throw new Error('Sync did not finish');
   }

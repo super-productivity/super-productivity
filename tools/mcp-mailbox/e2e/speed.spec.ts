@@ -43,13 +43,17 @@ for (const file of (process.env.ACCOUNTS ?? '').split(',').filter(Boolean))
       time: (i) => assistant.do('track_time', { id: ids[150 + i], duration: 60_000 }),
       read: () => assistant.do('find_tasks', { limit: 1000 }),
     };
+    const only = process.env.ONLY?.split(',');
     for (const [name, run] of Object.entries(TOOLS)) {
+      if (only && !only.includes(name)) continue;
       const ms: number[] = [];
       const answers: string[] = [];
       for (let i = 0; i < 11; i++) {
         const start = performance.now();
         answers.push((await run(i)).status ?? 'read');
         ms.push(performance.now() - start);
+        // The sync server takes only so many uploads a minute.
+        await phone.page.waitForTimeout(name === 'read' ? 100 : 2000);
       }
       const last = Object.fromEntries(
         Object.entries(await times()).map(([k, v]) => [k, Math.round(v as number)]),

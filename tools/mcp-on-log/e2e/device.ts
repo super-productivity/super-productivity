@@ -176,6 +176,10 @@ export class Device implements Actor {
     return new Device(name, client, !!user);
   }
 
+  /** Again after a reload. */
+  install(): Promise<void> {
+    return install(this.page);
+  }
   get page(): Page {
     return this.client.page;
   }

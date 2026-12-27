@@ -1,16 +1,26 @@
 // Speed and size of the mailbox server, with people's apps played by this script.
 //   node tools/mcp-mailbox/bench.mjs calls <open> <archived>    each kind of call alone
 //   node tools/mcp-mailbox/bench.mjs load <people> <seconds>    and ordinary sync beside it
+//   node tools/mcp-mailbox/bench.mjs box <people> <seconds>     the same for the server without a key
+//   node tools/mcp-mailbox/bench.mjs program <open> <archived>  the program, a new process each time
 // The server gets processor 0 and 1, everything else 2 and 3, as in the trial before.
 import { spawn } from 'node:child_process';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { call as callAt, createUser, SYNC } from '../mcp-on-log/client.mjs';
 
 const [what, a, b] = process.argv.slice(2);
+const isBox = what === 'box' || what === 'program';
 const PORT = 1933;
 const MCP = `http://127.0.0.1:${PORT}`;
 const dir = mkdtempSync(path.join(tmpdir(), 'mailbox-bench-'));
@@ -29,7 +39,13 @@ let server;
 const start = async () => {
   server = spawn(
     'taskset',
-    ['-c', '0,1', 'node', '--max-old-space-size=1400', '.tmp/mcp-mailbox/server.cjs'],
+    [
+      '-c',
+      '0,1',
+      'node',
+      '--max-old-space-size=1400',
+      `.tmp/mcp-mailbox/${isBox ? 'box' : 'server'}.cjs`,
+    ],
     {
       env: { ...process.env, MCP_PORT: PORT, MCP_DIR: dir },
       stdio: ['ignore', 'ignore', 'inherit'],
@@ -99,6 +115,7 @@ const makeCopy = (open, archived) => ({
   tasks: makeTasks(open, false),
   old: makeTasks(archived, true),
 });
+const PRINTS = { archiveYoung: 'archiveYoung', archiveOld: 'archiveOld' };
 const person = async ({ tasks, old }) => {
   const user = await createUser(`bench-${randomUUID()}`);
   const key = randomBytes(32);
@@ -107,10 +124,19 @@ const person = async ({ tasks, old }) => {
       await fetch(`${MCP}/app/${route}`, {
         method: 'POST',
         headers: { authorization: `Bearer ${user.token}` },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ keyId: 'k', ...body }),
       })
     ).json();
-  const { token } = await post('connect', { key: key.toString('base64') });
+  const mine = randomBytes(32);
+  const userId = JSON.parse(Buffer.from(user.token.split('.')[1], 'base64url')).userId;
+  const own = `sp_box_${userId}_${randomBytes(32).toString('base64url')}`;
+  const { token = own } = await post('connect', {
+    key: key.toString('base64'),
+    newKeyId: 'k',
+    isNewKey: true,
+    assistants: [{ id: 'a', tokenHash: createHash('sha256').update(own).digest('hex') }],
+    slots: { a: lock(mine, 'slot', key.toString('base64')) },
+  });
   const live = lock(key, 'live', {
     v: 1,
     timeZone: 'Europe/Berlin',
@@ -122,14 +148,18 @@ const person = async ({ tasks, old }) => {
     tags: Array.from({ length: 11 }, (_, i) => ({ id: `t${i}`, title: `t${i}` })),
     notes: [],
     repeating: [],
+    archives: PRINTS,
+    turn: 1,
   });
   const tenth = Math.floor(old.length / 10);
+  const archive = (name, tasks) =>
+    lock(key, name, isBox ? { print: name, tasks } : tasks);
   const parts = {
     live,
-    archiveYoung: lock(key, 'archiveYoung', old.slice(0, tenth)),
-    archiveOld: lock(key, 'archiveOld', old.slice(tenth)),
+    archiveYoung: archive('archiveYoung', old.slice(0, tenth)),
+    archiveOld: archive('archiveOld', old.slice(tenth)),
   };
-  await post('done', { device: 'd', seq: 0, done: [], parts });
+  await post('done', { device: 'd', seq: 0, done: [], parts, prints: PRINTS });
   let isOpen = true;
   /** Does what is asked at once and sends a whole new copy, as the app would. */
   const app = async () => {
@@ -146,16 +176,71 @@ const person = async ({ tasks, old }) => {
           }),
         };
       });
-      await post('done', { device: 'd', seq: 0, done, parts: { live } });
+      await post('done', { device: 'd', seq: 0, done, parts: { live }, prints: PRINTS });
     }
   };
   const size = Object.fromEntries(
     Object.entries(parts).map(([k, v]) => [k, Math.round((v.length * 0.75) / 1024)]),
   );
-  return { token, ids: tasks.map((t) => t.id), app, close: () => (isOpen = false), size };
+  const box = { url: MCP, token, key: mine.toString('base64') };
+  return {
+    token,
+    box,
+    ids: tasks.map((t) => t.id),
+    app,
+    close: () => (isOpen = false),
+    size,
+  };
 };
 
-const call = (p, tool, args) => callAt(p.token, tool, args, MCP);
+/** The program: one file for each person, with their box in it. */
+const fileOf = (p) => {
+  if (!p.file) {
+    p.file = path.join(dir, `sp-${randomUUID()}.mjs`);
+    const text = readFileSync('.tmp/mcp-mailbox/sp.mjs', 'utf8');
+    writeFileSync(p.file, text.replace('__SP_BOX__', JSON.stringify(p.box)));
+  }
+  return p.file;
+};
+/** For the load it stays open as an MCP server, or this script would mostly start processes. */
+const viaMcp = (p, name, args) => {
+  if (!p.child) {
+    p.child = spawn('taskset', ['-c', '2,3', 'node', fileOf(p), 'mcp'], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    p.open = new Map();
+    createInterface({ input: p.child.stdout }).on('line', (line) => {
+      const m = JSON.parse(line);
+      p.open.get(m.id)(m.result);
+      p.open.delete(m.id);
+    });
+  }
+  const id = (p.next = (p.next ?? 0) + 1);
+  return new Promise((done, fail) => {
+    p.open.set(id, (r) =>
+      r.isError ? fail(new Error(r.content[0].text)) : done(r.structuredContent),
+    );
+    p.child.stdin.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })}\n`,
+    );
+  });
+};
+const viaProcess = (p, name, args) =>
+  new Promise((done, fail) => {
+    const child = spawn('node', [fileOf(p), name], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.on('close', (code) => (code ? fail(new Error(out)) : done(JSON.parse(out))));
+    child.stdin.end(JSON.stringify(args));
+  });
+const call = (p, tool, args) =>
+  what === 'box'
+    ? viaMcp(p, tool, args)
+    : what === 'program'
+      ? viaProcess(p, tool, args)
+      : callAt(p.token, tool, args, MCP);
 const TOOLS = {
   readAll: (p) => call(p, 'find_tasks', { limit: 1000 }),
   today: (p) => call(p, 'find_tasks', { tagId: 'TODAY' }),
@@ -344,6 +429,6 @@ const load = async () => {
   });
 };
 
-await (what === 'calls' ? calls() : load());
+await (what === 'calls' || what === 'program' ? calls() : load());
 await stop();
 process.exit(0);

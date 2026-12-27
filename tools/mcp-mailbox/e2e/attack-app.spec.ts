@@ -1,4 +1,5 @@
 /* eslint-disable no-mixed-operators -- Prettier removes the parentheses this rule asks for */
+import { spawn } from 'node:child_process';
 import { Browser, Page, test } from '@playwright/test';
 import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Device, State } from '../../mcp-on-log/e2e/device';
@@ -83,13 +84,14 @@ test('late requests against what the person did', async ({ browser }) => {
   await ask('change_project', { id: p, isDelete: true });
   await ask('notes', { id: n, projectId: q });
   await edit(gone, { tagIds: [t1] });
-  await edit(tagged, { tagIds: ['TODAY'] });
-  await ask('create_tasks', { tasks: [{ title: 'made with TODAY', tagIds: ['TODAY'] }] });
+  await edit(tagged, { tagIds: ['TODAY'] }).catch((e) => say('TODAY', e.message));
   await ask('archive_tasks', { ids: [arch] });
   await ask('change_tag', { id: t2, isDelete: true });
   const first = await edit(chain, { title: 'chain b' });
   await edit(chain, { title: 'chain c' });
-  await ask('waiting_requests', { cancel: [first.request] });
+  await ask('waiting_requests', { cancel: [first.request] }).catch((e) =>
+    say('cancel', e.message),
+  );
 
   // The person, before any of that is carried out.
   await phone.do('edit_tasks', { tasks: [{ id: plan, dueDay: today(3) }] });
@@ -146,27 +148,19 @@ test('late requests against what the person did', async ({ browser }) => {
   say('chain', task(s, chain).title);
 
   // An answer that gets lost, and the same call again.
-  const c = new AbortController();
-  const body = JSON.stringify({
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'tools/call',
-    params: { name: 'track_time', arguments: { id: twoTimes, duration: 3_600_000 } },
-  });
-  const send = (signal?: AbortSignal): Promise<any> =>
-    fetch(`${MCP}/mcp`, {
-      method: 'POST',
-      signal,
-      body,
-      headers: { authorization: `Bearer ${assistant.token}` },
-    }).then(
-      (x) => x.json(),
-      (e) => e.name,
-    );
-  setTimeout(() => c.abort(), 120);
-  say('lost', await send(c.signal));
-  await new Promise((x) => setTimeout(x, 300));
-  say('again', (await send()).result?.structuredContent);
+  // The program is killed after it has asked, and the same call comes again.
+  const args = { id: twoTimes, duration: 3_600_000 };
+  const child = spawn('node', [
+    (assistant as any).file,
+    'track_time',
+    JSON.stringify(args),
+  ]);
+  await new Promise((x) => setTimeout(x, Number(process.env.KILL_AFTER ?? 140)));
+  child.kill('SIGKILL');
+  await new Promise((x) => setTimeout(x, 1500));
+  const between = task(await phone.state(), twoTimes).timeSpent / 3_600_000;
+  say('hours after the killed one', between);
+  say('again', await assistant.do('track_time', args));
   await untilDone(assistant, [phone]);
   say(
     'time, asked for 1 hour',

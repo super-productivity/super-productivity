@@ -34,7 +34,9 @@ END
 | `waiting_requests`                               | what no app has done yet; `cancel`: ids of requests to take back                                                                                                             |
 
 - Up to 100 tasks go into one command. Use one command for many tasks, not one each.
-- Days are `YYYY-MM-DD`, `dueWithTime` is Unix time in ms, durations are ms. Every answer has `today`, which is the person's own day. Count from it, not from the clock of this computer.
+- `find_tasks` leaves out done tasks unless `includeDone` is true, and gives 100 unless `limit` says more (`total` is how many there are). `query` also finds parts of words: check the titles before you change or delete.
+- `notes` replaces the old notes: read them first with `get_tasks`. `track_time` doesn't finish a task: for that, also set `isDone`.
+- Days are `YYYY-MM-DD`, `dueWithTime` is Unix time in ms, durations are ms. Every answer has `today` and `weekday`, which is the person's own day. Count from it, not from the clock of this computer.
 - **The person's own app makes the changes.** `"status":"done"` means it happened. `"status":"waiting"` means that no app is open: it has NOT happened yet and will happen when they open the app. Say so. Don't ask again, or it happens twice. Ids in the answer can be used at once.
 - `partly` or `refused` come with `problems`. Tell the person about them. What was changed in the app in the meantime is never overwritten.
 - `hasNewerChanges` means that a device has changed something that you can't see yet. `asOf` is how old your view is.

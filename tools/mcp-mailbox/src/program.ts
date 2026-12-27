@@ -161,6 +161,10 @@ class Opened {
     return {
       asOf: new Date(this.copy.at).toISOString(),
       today: this.view.today,
+      weekday: new Date(`${this.view.today}T12:00:00Z`).toLocaleDateString('en', {
+        weekday: 'long',
+        timeZone: 'UTC',
+      }),
       ...(this.look.isBehind ? { hasNewerChanges: BEHIND } : {}),
       ...(this.look.isBehind === undefined
         ? { hasNewerChanges: 'Unknown. It could not be checked.' }
@@ -357,11 +361,22 @@ const inWords = (error: unknown): string => {
   return `Could not open what the server sent (${(error as Error)?.name}). Look before trying again.`;
 };
 
-const readInput = async (): Promise<string> => {
-  const parts: Buffer[] = [];
-  for await (const part of process.stdin as AsyncIterable<Buffer>) parts.push(part);
-  return Buffer.concat(parts).toString();
-};
+/** Some shells leave the input open without ever sending anything: then there is none. */
+const readInput = (): Promise<string> =>
+  new Promise((done) => {
+    const parts: Buffer[] = [];
+    const end = (): void => {
+      clearTimeout(timer);
+      process.stdin.destroy();
+      done(Buffer.concat(parts).toString());
+    };
+    const timer = setTimeout(end, 1000);
+    process.stdin.on('data', (part: Buffer) => {
+      clearTimeout(timer);
+      parts.push(part);
+    });
+    process.stdin.on('end', end).on('error', end);
+  });
 
 const asCommand = async (tool: string, given?: string): Promise<void> => {
   let args: Entry;

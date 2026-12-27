@@ -1,13 +1,14 @@
 // The desktop app in the background: memory, and time until its own MCP answers.
-//   xvfb-run -a node tools/mcp-mailbox/desktop.mjs [<token file>]   with a synced account in it
+//   xvfb-run -a node tools/mcp-mailbox/desktop.mjs [<token file> [<sp.mjs>]]   with a synced account
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { _electron } = createRequire(import.meta.url)('playwright');
 
-const [file] = process.argv.slice(2);
+const [file, program] = process.argv.slice(2);
 const dir = mkdtempSync(path.join(tmpdir(), 'sp-desktop-'));
 const CREDENTIAL = `sp_mcp_${'a'.repeat(43)}`;
 mkdirSync(dir, { recursive: true });
@@ -42,10 +43,15 @@ const ask = async (name, args = {}) => {
   if (error || result.isError) throw new Error(JSON.stringify(error ?? result));
   return result.structuredContent;
 };
-const launch = async () => {
+const launch = async (isMinimized = true) => {
   const from = performance.now();
   const app = await _electron.launch({
-    args: ['.', '--no-sandbox', `--user-data-dir=${dir}`, '--start-minimized'],
+    args: [
+      '.',
+      '--no-sandbox',
+      `--user-data-dir=${dir}`,
+      ...(isMinimized ? ['--start-minimized'] : []),
+    ],
     env: { ...process.env, NODE_ENV: 'PROD' },
   });
   let last;
@@ -58,6 +64,13 @@ const launch = async () => {
     await wait(50);
   }
   throw new Error(`No answer: ${last}`);
+};
+/** The app may want to ask something before it closes. */
+const close = async (app) => {
+  const child = app.process();
+  await Promise.race([app.close(), wait(4000)]);
+  child.kill('SIGKILL');
+  await wait(500);
 };
 const memory = async (app) => {
   const all = await app.evaluate(({ app: a }) =>
@@ -81,13 +94,16 @@ const memory = async (app) => {
 
 let { app, ms, n } = await launch();
 console.log(JSON.stringify({ what: 'empty', firstAnswerMs: ms, n }));
-await wait(15_000);
+await wait(file ? 0 : 15_000);
 console.log(JSON.stringify({ what: 'empty, 15 s later', ...(await memory(app)) }));
 if (file) {
-  const { SuperSyncPage } = await import('../../.tmp/supersync-page.cjs').then(
+  await close(app);
+  ({ app } = await launch(false));
+  const { SuperSyncPage } = await import('../../.tmp/page/supersync-page.cjs').then(
     (m) => m.default ?? m,
   );
   const page = await app.firstWindow();
+  setTimeout(() => page.screenshot({ path: '.tmp/desktop.png' }).catch(() => 0), 30_000);
   await new SuperSyncPage(page).setupSuperSync({
     baseUrl: 'http://127.0.0.1:1901',
     accessToken: readFileSync(file, 'utf8').trim(),
@@ -95,12 +111,13 @@ if (file) {
     isEncryptionEnabled: true,
   });
   await wait(5000);
-  await app.close();
+  console.log(JSON.stringify({ what: 'signed in' }));
+  await close(app);
   const all = [];
   for (let i = 0; i < 4; i++) {
     ({ app, ms, n } = await launch());
     all.push(ms);
-    if (i < 3) await app.close();
+    if (i < 3) await close(app);
   }
   console.log(JSON.stringify({ what: 'with the account', firstAnswerMs: all, n }));
   await wait(20_000);
@@ -108,5 +125,35 @@ if (file) {
     JSON.stringify({ what: 'with the account, 20 s later', ...(await memory(app)) }),
   );
 }
-await app.close();
+// An assistant somewhere else, while only this minimized app is running.
+if (program) {
+  const run = (tool, args) =>
+    new Promise((done) => {
+      const child = spawn('node', [program, tool, JSON.stringify(args)]);
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      child.on('close', () => done(JSON.parse(out)));
+    });
+  const times = [];
+  const answers = [];
+  for (let i = 0; i < 11; i++) {
+    const from = performance.now();
+    const { status } = await run('create_tasks', {
+      tasks: [{ title: `from outside ${i}` }],
+    });
+    times.push(Math.round(performance.now() - from));
+    answers.push(status);
+    await wait(1500);
+  }
+  times.sort((a, b) => a - b);
+  console.log(
+    JSON.stringify({
+      what: 'asked from outside',
+      p50: times[5],
+      max: times[10],
+      answers,
+    }),
+  );
+}
+await close(app);
 process.exit(0);
