@@ -1,5 +1,6 @@
 import { Action, ActionReducer } from '@ngrx/store';
 import { boardsFeature } from '../features/boards/store/boards.reducer';
+import { isAutomaticDayPlanAction } from '../features/calendar-integration/time-block/automatic-day-plan-actions';
 import { CONFIG_FEATURE_NAME } from '../features/config/store/global-config.reducer';
 import { ISSUE_PROVIDER_FEATURE_KEY } from '../features/issue/store/issue-provider.reducer';
 import { menuTreeFeatureKey } from '../features/menu-tree/store/menu-tree.reducer';
@@ -205,7 +206,7 @@ export const showsNewsMetaReducer = <S, A extends Action>(
 ): ActionReducer<S, A> => {
   const show = fieldSyncMetaReducer(reducer);
   return (state, action) => {
-    if (isAutomatic(action)) markAutomatic(action);
+    if (isAutomatic(action) || isAutomaticDayPlanAction(action)) markAutomatic(action);
     // What the log does again comes in the same form, but has no news to show.
     return (action as unknown as News).news
       ? show(state, action)

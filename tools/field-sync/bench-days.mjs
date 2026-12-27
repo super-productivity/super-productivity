@@ -209,6 +209,11 @@ const play = async (script, engine) => {
     const clocks = {};
     for (const [name, { page }] of devices)
       clocks[name] = await page.evaluate(() => Date.now());
+    // What could not be done because the task was not there: yet, or any more.
+    const missed = {};
+    if (!isIdeal)
+      for (const [name, { page }] of devices)
+        missed[name] = await page.evaluate(() => bench.carried().skipped);
     const final = {};
     for (const [name, { page }] of devices)
       final[name] = await page.evaluate((n) => bench.seen(n), nDays);
@@ -221,6 +226,7 @@ const play = async (script, engine) => {
       ahead: Math.round((clocks.B - clocks.A) / 60_000),
       acts,
       syncs,
+      missed,
       ambiguous,
       skipped,
       grown: after && {
@@ -302,6 +308,7 @@ const run = async ({ profile, seed }) => {
           acts: script.userActs,
           cost: result.cost,
           faults: result.faults,
+          missed: result.missed,
           ahead: result.ahead,
           serverMs: result.serverMs,
           grown: result.grown,
