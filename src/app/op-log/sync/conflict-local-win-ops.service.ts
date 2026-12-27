@@ -38,6 +38,7 @@ import {
 } from './archived-task-edits.util';
 import { createLiveRestoreOp } from './live-restore-op.util';
 import { mergeDuplicateCounterCreate } from './duplicate-counter-create.util';
+import { mergeConcurrentCounts } from './concurrent-counter-counts.util';
 import { RECREATE_FALLBACK } from '../core/recreate-fallback.const';
 import { asPatchSnapshotIfTypeShadowed } from './lww-snapshot-patch-mode.util';
 import { type MultiEntityRemoteOpWinners } from './lww-compensation-selection.util';
@@ -132,7 +133,7 @@ export class ConflictLocalWinOpsService {
     if ([...entityPlans, plan].some((p) => this._isWholeEntityWinPlan(p))) {
       return undefined;
     }
-    const counterMerge = await this._tryMergeDuplicateCounter(
+    const counterMerge = await this._tryMergeCounter(
       conflict,
       plan.winner,
       nonConflictingOps,
@@ -302,12 +303,13 @@ export class ConflictLocalWinOpsService {
   }
 
   /**
-   * One snapshot with both sides' days for a counter that two devices created
-   * with the same id (`mergeDuplicateCounterCreate`). It applies after the
-   * remote ops, like the snapshot of `MERGED_SNAPSHOT_TYPES`. It carries both
-   * sides, so it is stamped with the newest write of either.
+   * One row with both sides' days, for a counter that two devices created with
+   * the same id (a snapshot, `mergeDuplicateCounterCreate`) or both counted (a
+   * patch of the days, `mergeConcurrentCounts`). It applies after the remote
+   * ops, like the snapshot of `MERGED_SNAPSHOT_TYPES`. It carries both sides,
+   * so it is stamped with the newest write of either.
    */
-  private async _tryMergeDuplicateCounter(
+  private async _tryMergeCounter(
     conflict: EntityConflict,
     winner: 'local' | 'remote',
     nonConflictingOps: Operation[],
@@ -315,9 +317,15 @@ export class ConflictLocalWinOpsService {
     const { entityType, entityId, localOps, remoteOps } = conflict;
     if (entityType !== 'SIMPLE_COUNTER') return undefined;
     const current = await this.entityState.getCurrentEntityState(entityType, entityId);
-    const merged =
-      current &&
-      mergeDuplicateCounterCreate(conflict, current as Record<string, unknown>, winner);
+    if (!current) return undefined;
+    const counter = current as Record<string, unknown>;
+    const countOnDay = mergeConcurrentCounts(
+      conflict,
+      counter['countOnDay'] as Record<string, number> | undefined,
+    );
+    const merged = countOnDay
+      ? { countOnDay }
+      : mergeDuplicateCounterCreate(conflict, counter, winner);
     // Nothing pending (#9073): the device with the pending side sends the merge.
     if (
       !merged ||
@@ -333,7 +341,7 @@ export class ConflictLocalWinOpsService {
     const commuting = nonConflictingOps.filter(
       (op) => op.entityType === entityType && getOpEntityIds(op).includes(entityId),
     );
-    const snapshot = createLWWUpdateOp(
+    const row = createLWWUpdateOp(
       entityType,
       entityId,
       merged,
@@ -343,11 +351,11 @@ export class ConflictLocalWinOpsService {
         clientId,
       ),
       Math.max(...allOps.map((op) => op.timestamp)),
-      'replace',
+      countOnDay ? 'patch' : 'replace',
     );
     return {
       kind: 'field-patch',
-      merged: { conflict, mergedOps: [asPatchSnapshotIfTypeShadowed(snapshot)], winner },
+      merged: { conflict, mergedOps: [asPatchSnapshotIfTypeShadowed(row)], winner },
     };
   }
 
