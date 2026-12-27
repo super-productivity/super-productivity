@@ -67,6 +67,10 @@ import { provideRouter, withHashLocation, withPreloading } from '@angular/router
 import { APP_ROUTES } from './app/app.routes';
 import { StoreModule, Store } from '@ngrx/store';
 import { META_REDUCERS } from './app/root-store/meta/meta-reducer-registry';
+import {
+  FIELD_SYNC_META_REDUCERS,
+  FIELD_SYNC_PROVIDERS,
+} from './app/field-sync/field-sync.providers';
 import { setOperationCaptureService } from './app/root-store/meta/task-shared-meta-reducers';
 import { OperationCaptureService } from './app/op-log/capture/operation-capture.service';
 import { LocalDraftService } from './app/core/draft/local-draft.service';
@@ -198,7 +202,7 @@ bootstrapApplication(AppComponent, {
       // NOTE: both need to be present to use forFeature stores
       // Meta-reducers are defined in meta-reducer-registry.ts with detailed phase documentation
       StoreModule.forRoot(undefined, {
-        metaReducers: META_REDUCERS,
+        metaReducers: [...FIELD_SYNC_META_REDUCERS, ...META_REDUCERS],
         ...(environment.production
           ? {
               runtimeChecks: {
@@ -335,6 +339,8 @@ bootstrapApplication(AppComponent, {
     },
     provideRouter(APP_ROUTES, withHashLocation(), withPreloading(IdlePreloadingStrategy)),
     PLUGIN_INITIALIZER_PROVIDER,
+    // Empty except in the field sync trial build.
+    ...FIELD_SYNC_PROVIDERS,
     provideZonelessChangeDetection(),
     // Initialize operation capture service for synchronous state change capture
     // This must run before any persistent actions are dispatched

@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
@@ -358,10 +359,12 @@ export class TaskRepeatCleanupEffects {
                 );
                 taskSnapshots.forEach((task) => this._taskTimeSync.clearOne(task.id));
                 this._store.dispatch(
-                  TaskSharedActions.deleteTasks({
-                    taskIds: deleteTaskIds,
-                    tasks: taskSnapshots,
-                  }),
+                  markAutomatic(
+                    TaskSharedActions.deleteTasks({
+                      taskIds: deleteTaskIds,
+                      tasks: taskSnapshots,
+                    }),
+                  ),
                 );
               }
 

@@ -43,6 +43,12 @@ export type Act =
   | { k: 'note'; id: string; content: string }
   /** `unseen`: subtasks added elsewhere. Staying open and going along are both fine. */
   | { k: 'archive'; ids: string[]; unseen?: string[] }
+  /** Back from the archive, with its subtasks. */
+  | { k: 'unarchive'; id: string; loose?: string[] }
+  /** Dragged into another task. */
+  | { k: 'nest'; id: string; parentId: string; loose?: string[] }
+  /** One finished task by itself, such as a subtask whose task is archived already. */
+  | { k: 'archiveOne'; id: string; loose?: string[] }
   | { k: 'delete'; id: string }
   /** The evening before: finish the next copy of a repeating task (#12913). */
   | { k: 'ahead'; id: string }
@@ -111,6 +117,8 @@ export interface Profile {
   days?: number;
   /** For how many of them the phone has no network. It is still used. */
   phoneGone?: [number, number];
+  /** What every device does beside the usual. */
+  extra?: [kind: string, weight: number][];
 }
 
 const H = 3_600_000;
@@ -160,6 +168,26 @@ export const PROFILES: Record<string, Profile> = {
     desktopActs: [5, 11],
     phoneOpens: [3, 7],
     phoneActs: [0, 2],
+  },
+  /**
+   * Light, but a lot goes to the archive and comes back, tasks become subtasks, and the
+   * phone is often offline. Every fourth day starts with one of the crossings that a review
+   * of the trial found.
+   */
+  tidy: {
+    ...BASE,
+    pPhoneOffline: 0.6,
+    trackedMin: [0, 0],
+    desktopActs: [12, 20],
+    phoneOpens: [5, 9],
+    phoneActs: [1, 4],
+    extra: [
+      ['archiveOne', 25],
+      ['unarchive', 18],
+      ['nest', 18],
+      ['sub', 12],
+      ['slip', 4],
+    ],
   },
   /** Tracks two hours or so, plans and ticks off. */
   work: {
@@ -238,6 +266,8 @@ export interface StartTask {
 export const PROJECTS = ['INBOX_PROJECT', 'pWork', 'pHome', 'pSide'];
 export const TAGS = ['gCalls', 'gErrand', 'gWait', 'gIdea', 'gRead'];
 export const HABITS = ['hWater', 'hWalk', 'hStretch'];
+/** One to avoid: it starts on the first day that has a number, even a 0. */
+export const AVOIDED = 'hAvoided';
 export const NOTES = ['nWork', 'nHome', 'nList', 'nIdeas'];
 export const REPEATS = ['rMail', 'rStandup', 'rReview'];
 
@@ -502,12 +532,25 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
     flush(d, id);
   };
 
+  /** Finished, or not in the list any more, unless it came back from the archive since. */
+  const isSo = (d: Dev, evs: Ev[] | undefined): boolean => {
+    const last = evs?.filter((e) => sees(d, e)).pop();
+    return !!last && last.kind !== 'unarchive';
+  };
+  const isArchivedFor = (d: Dev, w: W): boolean =>
+    w.gone?.filter((e) => sees(d, e)).pop()?.kind === 'archive';
+  /** What another device did to these without this one knowing. */
+  const looseOf = (d: Dev, ...ws: W[]): string[] =>
+    ws
+      .flatMap((w) => [w, ...w.subs.map((s) => tasks.get(s)!)])
+      .filter((w) => log.get(`task:${w.id}`)?.some((e) => !sees(d, e)))
+      .map((w) => w.id);
+  /** What the crossings of a `tidy` day are about: the day itself knows nothing of them. */
+  const isStaged = (w: W): boolean =>
+    profileName === 'tidy' && /^s2[0-3](_|$)/.test(w.id);
   const openTasks = (d: Dev): W[] =>
     [...tasks.values()].filter(
-      (w) =>
-        sees(d, w.created) &&
-        !w.dones?.some((e) => sees(d, e)) &&
-        !w.gone?.some((e) => sees(d, e)),
+      (w) => sees(d, w.created) && !isStaged(w) && !isSo(d, w.dones) && !isSo(d, w.gone),
     );
   const isLeaf = (w: W): boolean => w.subs.length === 0;
   const target = (d: Dev, isOk: (w: W) => boolean = () => true): W | undefined => {
@@ -733,6 +776,67 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
         changed(d);
         return true;
       }
+      case 'archiveOne': {
+        // A subtask whose task is not in the list shows as a task of its own.
+        const isMain = (x: W): boolean =>
+          !x.parentId || isSo(d, tasks.get(x.parentId)!.gone);
+        const w = pick(
+          [...tasks.values()].filter(
+            (x) =>
+              sees(d, x.created) &&
+              !isStaged(x) &&
+              !isSo(d, x.gone) &&
+              isMain(x) &&
+              !x.id.startsWith('rpt_') &&
+              !trackedBySomebody(x.id) &&
+              x.subs.every((s) => isSo(d, tasks.get(s)!.dones)),
+          ),
+        );
+        if (!w) return false;
+        const loose = looseOf(d, w);
+        if (!isSo(d, w.dones)) {
+          write(w, 'done', { k: 'done', id: w.id, isDone: true });
+          (w.dones ??= []).push(log.get(`task:${w.id}`)!.slice(-1)[0]);
+        }
+        emit(d, { k: 'archiveOne', id: w.id, loose });
+        for (const x of [w, ...w.subs.map((s) => tasks.get(s)!)])
+          if (sees(d, x.created))
+            (x.gone ??= []).push(touch(d, `task:${x.id}`, 'archive'));
+        changed(d);
+        return true;
+      }
+      case 'unarchive': {
+        const w = pick(
+          [...tasks.values()].filter(
+            (x) =>
+              isArchivedFor(d, x) &&
+              (!x.parentId || !isArchivedFor(d, tasks.get(x.parentId)!)),
+          ),
+        );
+        if (!w) return false;
+        emit(d, { k: 'unarchive', id: w.id, loose: looseOf(d, w) });
+        for (const x of [w, ...w.subs.map((s) => tasks.get(s)!)])
+          if (sees(d, x.created))
+            (x.gone ??= []).push(touch(d, `task:${x.id}`, 'unarchive'));
+        (w.dones ??= []).push(w.gone!.slice(-1)[0]);
+        changed(d);
+        return true;
+      }
+      case 'nest': {
+        const isFree = (x: W): boolean =>
+          !x.parentId && !x.id.startsWith('rpt_') && !trackedBySomebody(x.id);
+        const w = choose((x) => isFree(x) && !x.subs.length);
+        const into = choose((x) => isFree(x) && x !== w);
+        if (!w || !into) return false;
+        nest(d, w, into);
+        return true;
+      }
+      case 'slip': {
+        emit(d, { k: 'habit', id: AVOIDED });
+        touch(d, `habit:${AVOIDED}`, 'count');
+        changed(d);
+        return true;
+      }
       case 'delete': {
         const w = choose(
           (x) => !x.parentId && !x.subs.length && !trackedBySomebody(x.id),
@@ -744,6 +848,19 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
       }
     }
     return false;
+  };
+  const nest = (d: Dev, w: W, into: W): void => {
+    emit(d, {
+      k: 'nest',
+      id: w.id,
+      parentId: into.id,
+      loose: looseOf(d, w, into),
+    });
+    touch(d, `task:${w.id}`, 'nest');
+    touch(d, `task:${into.id}`, 'nest');
+    w.parentId = into.id;
+    into.subs.push(w.id);
+    changed(d);
   };
   const trackedBySomebody = (id: string): boolean =>
     [...devs.values()].some((x) => x.tracking?.id === id);
@@ -917,7 +1034,7 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
           if (atDesk(t)) break;
           t = 0;
         }
-        if (t) at(t, () => userAct('A', DESKTOP));
+        if (t) at(t, () => userAct('A', [...DESKTOP, ...(profile.extra ?? [])]));
       }
 
       // Tracking sessions on the desktop.
@@ -967,7 +1084,9 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
           i === 0 && isQuick
             ? s.from + between([600, 2600])
             : between([s.from + 3000, Math.max(s.from + 3500, s.to - 1000)]);
-        at(t, () => userAct(s.d, s.d === 'B' ? PHONE : DESKTOP));
+        at(t, () =>
+          userAct(s.d, [...(s.d === 'B' ? PHONE : DESKTOP), ...(profile.extra ?? [])]),
+        );
       }
       // One phone session in fifteen tracks something, if nothing else does.
       if (profile.trackedMin[1] > 0 && random() < 1 / 15) {
@@ -984,8 +1103,7 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
     // Wrapping up: archive what is done, plan a little for tomorrow.
     at(deskEnd - 60_000, () => {
       stopTracking('A');
-      const isDoneHere = (w: W): boolean =>
-        !!w.dones?.some((e) => sees('A', e)) && !w.gone?.some((e) => sees('A', e));
+      const isDoneHere = (w: W): boolean => isSo('A', w.dones) && !isSo('A', w.gone);
       const done = [...tasks.values()].filter(
         (w) =>
           !w.parentId && isDoneHere(w) && w.subs.every((s) => isDoneHere(tasks.get(s)!)),
@@ -1054,6 +1172,38 @@ export const makeDay = (seed: number, profileName: string, mode: Mode): DayScrip
     events.splice(next, 0, ...acts, { t: t + 5000, d: 'A', sync: 'change' });
     events.unshift({ t: -H, d: 'B', act: evening });
   };
+  if (profileName === 'tidy') {
+    const [x, y] = ['s22', 's23'];
+    const loose = [x, y];
+    if (seed % 4 === 0)
+      eveningThenMorning(
+        { k: 'nest', id: x, parentId: y },
+        { k: 'nest', id: y, parentId: x, loose },
+      );
+    if (seed % 4 === 1) {
+      const id = 'n_sub';
+      eveningThenMorning(
+        { k: 'sub', id, title: 'new subtask', parentId: x },
+        { k: 'archiveOne', id: x, loose: [x, id] },
+      );
+      events.push(
+        { t: night - 60_000, d: 'B', sync: 'end' },
+        { t: night - 50_000, d: 'B', act: { k: 'archiveOne', id, loose: [x, id] } },
+      );
+    }
+    if (seed % 4 === 2) {
+      eveningThenMorning(
+        { k: 'set', id: 's20_1', what: 'title', value: 'renamed offline' },
+        { k: 'archiveOne', id: 's20', loose: [] },
+      );
+      events.push(
+        { t: night - 60_000, d: 'B', sync: 'end' },
+        { t: night - 50_000, d: 'B', act: { k: 'unarchive', id: 's20', loose: [] } },
+      );
+    }
+    events.sort((a, b) => a.t - b.t);
+    for (const e of events) if (e.t > night - H) delete e.idle;
+  }
   if (profileName === 'evening') {
     const id = `s${22 + (seed % 12)}`;
     eveningThenMorning({ k: 'plan', id, day: 3 }, { k: 'start', id });

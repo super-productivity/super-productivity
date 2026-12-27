@@ -1,23 +1,20 @@
-import { BoardCfg, BoardPanelCfg } from '../../../../features/boards/boards.model';
-import { LOCAL_ONLY_SYNC_KEYS } from '../../../../features/config/local-only-sync-settings.util';
-import { GlobalConfigState } from '../../../../features/config/global-config.model';
-import { MenuTreeFolderNode } from '../../../../features/menu-tree/store/menu-tree.model';
-import { MetricCopy } from '../../../../features/metric/metric.model';
-import { Note, NoteState } from '../../../../features/note/note.model';
-import { PlannerState } from '../../../../features/planner/store/planner.reducer';
-import { ProjectCopy } from '../../../../features/project/project.model';
-import { Section } from '../../../../features/section/section.model';
-import { SimpleCounterCopy } from '../../../../features/simple-counter/simple-counter.model';
-import { TagCopy } from '../../../../features/tag/tag.model';
-import { TaskRepeatCfgCopy } from '../../../../features/task-repeat-cfg/task-repeat-cfg.model';
-import { TaskCopy, TaskState } from '../../../../features/tasks/task.model';
-import { ArchiveModel } from '../../../../features/archive/archive.model';
-import { TTWorkContextData } from '../../../../features/time-tracking/time-tracking.model';
-import {
-  PluginMetadata,
-  PluginUserData,
-} from '../../../../plugins/plugin-persistence.model';
-import { AppStateSnapshot } from '../../../core/types/backup.types';
+import { BoardCfg, BoardPanelCfg } from '../../features/boards/boards.model';
+import { LOCAL_ONLY_SYNC_KEYS } from '../../features/config/local-only-sync-settings.util';
+import { GlobalConfigState } from '../../features/config/global-config.model';
+import { MenuTreeFolderNode } from '../../features/menu-tree/store/menu-tree.model';
+import { MetricCopy } from '../../features/metric/metric.model';
+import { Note, NoteState } from '../../features/note/note.model';
+import { PlannerState } from '../../features/planner/store/planner.reducer';
+import { ProjectCopy } from '../../features/project/project.model';
+import { Section } from '../../features/section/section.model';
+import { SimpleCounterCopy } from '../../features/simple-counter/simple-counter.model';
+import { TagCopy } from '../../features/tag/tag.model';
+import { TaskRepeatCfgCopy } from '../../features/task-repeat-cfg/task-repeat-cfg.model';
+import { TaskCopy, TaskState } from '../../features/tasks/task.model';
+import { ArchiveModel } from '../../features/archive/archive.model';
+import { TTWorkContextData } from '../../features/time-tracking/time-tracking.model';
+import { PluginMetadata, PluginUserData } from '../../plugins/plugin-persistence.model';
+import { AppStateSnapshot } from '../../op-log/core/types/backup.types';
 
 /**
  * How each field of each synced type is stored. The compiler refuses a model whose field

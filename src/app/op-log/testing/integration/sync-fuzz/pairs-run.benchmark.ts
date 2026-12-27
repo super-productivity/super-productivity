@@ -1,5 +1,5 @@
-import { DEFECT } from './cells-defect';
-import { UNDECLARED } from './cells-bridge';
+import { DEFECT } from '../../../../field-sync/core/defect';
+import { UNDECLARED } from '../../../../field-sync/core/flatten';
 import { runMix } from './mix-engine';
 import { runPair } from './pairs-engine';
 import { PAIR_ENGINES, PAIR_RUN, PAIRS } from './pairs-jobs';

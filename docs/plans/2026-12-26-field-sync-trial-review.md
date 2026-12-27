@@ -1,5 +1,9 @@
 # Review of the field sync trial
 
+> **Status: Done.** All 11 are fixed. What was changed and
+> measured again: [the results](2026-12-26-field-sync-trial-results.md#after-the-review).
+> The line numbers below are those of the commit that was reviewed.
+
 **What:** [the trial](https://github.com/super-productivity/super-productivity/tree/claude/field-sync-trial)
 at commit `5096569b83`, 2026-12-26. An agent that hadn't built it looked for lost and wrong data.
 **Result:** 11 faults. The idea, newest per field wins, held. The faults are in what surrounds
@@ -9,7 +13,7 @@ Fix 1 to 7 before anybody uses it daily.
 ## Checked in the running app
 
 Findings 1 to 7 were done again in real browsers with the real server
-(`tools/field-sync/review/scenes.spec.ts`), and 1, 2, 3 and 7 also with today's sync.
+(`e2e/field-sync/review.spec.ts`), and 1, 2, 3 and 7 also with today's sync.
 8 to 11 were only seen in the reviewer's harness.
 
 | Scene                                                                              | Field sync                                                                                       | Today's sync                        |
@@ -242,7 +246,7 @@ It also happens on one device: after finding 3, restore "Trip" and drag it under
 
 ## What helped in my own copy
 
-These are rough patches to look for further faults, not finished fixes. They are in `build.mjs` under `FIXED`.
+These were rough patches to look for further faults. The fixes in the branch are different.
 
 - **1:** Load all rows at the start and keep them in memory.
 - **2:** Don't look further up in `isGoneTask` if the parent has a parent itself.

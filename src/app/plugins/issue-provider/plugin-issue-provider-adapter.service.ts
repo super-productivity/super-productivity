@@ -1,3 +1,4 @@
+import { automatically } from '../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -735,7 +736,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
           actionFn: () => this._removeIfIssueStillMatches(currentTask),
         });
       } else {
-        this._taskService.removeMultipleTasks([currentTask.id]);
+        automatically(() => this._taskService.removeMultipleTasks([currentTask.id]));
         this._snackService.open({
           type: 'CUSTOM',
           msg: T.F.ISSUE.S.REMOTE_ISSUE_DELETED,

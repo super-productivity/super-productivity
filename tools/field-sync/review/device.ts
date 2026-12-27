@@ -1,3 +1,4 @@
+/* eslint-disable -- a stand-in for the app in Node, kept as the reviewer wrote it */
 import '@angular/compiler';
 import {
   createEnvironmentInjector,

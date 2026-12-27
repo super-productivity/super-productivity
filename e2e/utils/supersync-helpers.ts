@@ -4,9 +4,12 @@ import {
   type Locator,
   type Page,
   type Request,
+  type Response,
   type Route,
   expect,
+  test,
 } from '@playwright/test';
+import { appendFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
 import { SuperSyncPage, type SuperSyncConfig } from '../pages/supersync.page';
 import { WorkViewPage } from '../pages/work-view.page';
@@ -46,7 +49,64 @@ export const SUPERSYNC_BASE_URL =
  * `appVersion`), so a glob without the trailing `*` matches nothing.
  * Do not add a trailing slash: the production endpoint has none.
  */
-const SUPERSYNC_OPS_ROUTE = '**/api/sync/ops*';
+const SUPERSYNC_OPS_ROUTE = /\/api\/(sync\/ops|field-sync)(\?|$)/;
+
+/**
+ * The build under test is the field sync trial: it has one request of its own, and keeps
+ * its data apart (docs/plans/2026-12-26-field-sync-trial.md).
+ */
+export const IS_FIELD_SYNC_BUILD = process.env.FIELD_SYNC_BUILD === 'true';
+
+/** Tests read the app's databases by name. In the trial build they have a suffix. */
+/**
+ * Many tests wait for the answer to an upload or a download. Field sync does both in one
+ * request at another address, so for them its answer looks like either of the two.
+ */
+const answerToOldAddress = (page: Page): void => {
+  if (!IS_FIELD_SYNC_BUILD) return;
+  const waitForResponse = page.waitForResponse.bind(page);
+  const as = (response: Response, method: string): Response =>
+    new Proxy(response, {
+      get: (target, key) => {
+        if (key === 'url')
+          return () => target.url().replace('/api/field-sync', '/api/sync/ops');
+        if (key === 'request')
+          return () =>
+            new Proxy(target.request(), {
+              get: (request, name) => {
+                if (name === 'method') return () => method;
+                const value = Reflect.get(request, name) as unknown;
+                return typeof value === 'function' ? value.bind(request) : value;
+              },
+            });
+        const value = Reflect.get(target, key) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  page.waitForResponse = (wanted, options) =>
+    waitForResponse(
+      typeof wanted !== 'function'
+        ? wanted
+        : async (response) =>
+            (await wanted(response)) ||
+            (response.url().includes('/api/field-sync') &&
+              ((await wanted(as(response, 'GET'))) || wanted(as(response, 'POST')))),
+      options,
+    );
+};
+
+const readTrialDatabases = async (context: BrowserContext): Promise<void> => {
+  if (!IS_FIELD_SYNC_BUILD) return;
+  await context.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name: string, version?: number) {
+      const real = ['SUP_OPS', 'sup-sync'].includes(name) ? `${name}_FIELD_TRIAL` : name;
+      return version === undefined
+        ? open.call(this, real)
+        : open.call(this, real, version);
+    };
+  });
+};
 
 /** Matches `/api/sync/snapshot` uploads, query parameters included. */
 export const SUPERSYNC_SNAPSHOT_ROUTE = '**/api/sync/snapshot*';
@@ -422,6 +482,8 @@ export const createSimulatedClient = async (
     serviceWorkers: options.serviceWorkers,
   });
 
+  await readTrialDatabases(context);
+
   // Install the devError/beforeunload fallback on EVERY page this context ever
   // creates, not just the first one: several import specs close the page and
   // re-open it via `context.newPage()`. On such a listener-less page Playwright
@@ -434,6 +496,7 @@ export const createSimulatedClient = async (
   });
 
   const page = await context.newPage();
+  answerToOldAddress(page);
   const runtimeErrors = attachPageErrorCollector(page, `Client ${clientName}`);
   // Pages a spec opens later in this context (context.newPage() after closing
   // the first) report page errors and devError() into the same list
@@ -536,10 +599,35 @@ export const createSimulatedClient = async (
 };
 
 /**
+ * In the trial build every test ends with a second look: is the screen what the rows
+ * say? What differs goes into a file, because the test itself is about something else.
+ */
+const noteJumps = async (client: SimulatedE2EClient): Promise<void> => {
+  const file = process.env.FIELD_SYNC_JUMPS;
+  if (!IS_FIELD_SYNC_BUILD || !file || client.page.isClosed()) return;
+  const jumps = await Promise.race([
+    client.page
+      .evaluate(() =>
+        (
+          window as unknown as { fieldSync: { check(): Promise<string[]> } }
+        ).fieldSync.check(),
+      )
+      .catch((e) => [`no answer: ${String(e).slice(0, 200)}`]),
+    new Promise<string[]>((resolve) => setTimeout(() => resolve(['no answer']), 5000)),
+  ]);
+  if (jumps.length)
+    appendFileSync(
+      file,
+      `${JSON.stringify({ test: test.info().titlePath.slice(1).join(' › '), client: client.clientName, jumps })}\n`,
+    );
+};
+
+/**
  * Close a simulated client and clean up resources.
  * Safely handles already-closed contexts.
  */
 export const closeClient = async (client: SimulatedE2EClient): Promise<void> => {
+  await noteJumps(client);
   try {
     // Check if page is still open before trying to close context
     if (!client.page.isClosed()) {

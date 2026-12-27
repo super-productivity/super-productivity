@@ -1,3 +1,4 @@
+import { automatically } from '../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { unique } from '../../util/unique';
 import { generateCalendarTaskId } from '../calendar-integration/generate-calendar-task-id';
@@ -1083,12 +1084,14 @@ export class IssueService {
       this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
         DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
     );
-    this._taskService.update(task.id, changes);
-    if (isClearRemindAt) {
-      this._store.dispatch(
-        TaskSharedActions.dismissReminderOnly({ id: task.id, isSkipSnack: true }),
-      );
-    }
+    automatically(() => {
+      this._taskService.update(task.id, changes);
+      if (isClearRemindAt) {
+        this._store.dispatch(
+          TaskSharedActions.dismissReminderOnly({ id: task.id, isSkipSnack: true }),
+        );
+      }
+    });
   }
 
   private _getService(key: IssueProviderKey): IssueServiceInterface | undefined {

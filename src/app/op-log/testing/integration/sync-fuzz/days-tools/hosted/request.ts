@@ -82,7 +82,7 @@ import { runWithBulkReplayFailureCollector } from '../../../../../apply/bulk-rep
 import { AppStateSnapshot } from '../../../../../core/types/backup.types';
 import { Operation } from '../../../../../core/operation.types';
 import { capture, flatten, project } from '../../cells-bridge';
-import { Clock, LocalStore, Row } from '../../cells-kernel';
+import { Clock, LocalStore, Row } from '../../../../../../field-sync/core/kernel';
 import { id21, makeRows, rng, words } from '../start/page';
 
 const TODAY = '2023-11-14';

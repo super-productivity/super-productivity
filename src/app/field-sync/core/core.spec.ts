@@ -1,0 +1,371 @@
+import { pack, unpack } from './pack';
+import { capture } from './capture';
+import { Flat, flatten } from './flatten';
+import { project } from './project';
+import { Action } from '@ngrx/store';
+import { setSimpleCounterCounterForDate } from '../../features/simple-counter/store/simple-counter.actions';
+import type { AppStateSnapshot } from '../../op-log/core/types/backup.types';
+import type { AppDataComplete } from '../../op-log/model/model-config';
+import { meaningOf } from '../meaning-of-actions';
+import {
+  Answer,
+  Clock,
+  isDeleted,
+  LocalStore,
+  mergeRow,
+  posBetween,
+  comparePos,
+  Question,
+  readCounter,
+  Row,
+  syncSteps,
+} from './kernel';
+
+/** The smallest server: one version per row, as in `field-sync.store.ts`. */
+class Server {
+  head = 0;
+  life = 'a';
+  isRestored = false;
+  rows = new Map<string, { version: number; row: Row }>();
+  ask({ life, cursor, rows }: Question): Answer {
+    const isKnown = life === this.life && !this.isRestored;
+    const since = isKnown ? ((cursor as number) ?? 0) : 0;
+    const before = this.head;
+    const page = [...this.rows]
+      .filter(([, r]) => r.version > since)
+      .map(([id, r]) => ({ id, ...r }));
+    let versions: number[] | null = null;
+    if (
+      rows.length &&
+      isKnown &&
+      rows.every((r) => (this.rows.get(r.id)?.version ?? 0) === r.version)
+    )
+      versions = rows.map(({ id, row }) => {
+        this.rows.set(id, { version: ++this.head, row });
+        return this.head;
+      });
+    this.isRestored = false;
+    return {
+      life: this.life,
+      isFromStart: !isKnown,
+      versions,
+      page,
+      cursor: versions ? this.head : before,
+      more: false,
+    };
+  }
+}
+
+const syncAll = (store: LocalStore, server: Server, maxRows?: number): number => {
+  const steps = syncSteps(store, { maxRows });
+  let questions = 0;
+  for (let step = steps.next(); !step.done; step = steps.next(server.ask(step.value)))
+    if (++questions > 50) throw new Error('It never ends');
+  return questions;
+};
+
+describe('field sync kernel', () => {
+  let time = 1000;
+  const device = (name: string): LocalStore =>
+    new LocalStore(new Clock(name, () => ++time));
+
+  it('merges field by field, in any order', () => {
+    const a: Row = { title: ['1', 'old'], notes: ['3', 'a'] };
+    const b: Row = { title: ['2', 'new'], notes: ['1', 'b'] };
+    expect(mergeRow(a, b)).toEqual({ title: ['2', 'new'], notes: ['3', 'a'] });
+    expect(mergeRow(b, a)).toEqual(mergeRow(a, b));
+    expect(mergeRow(a, a)).toBe(a);
+  });
+
+  it('never lets what the app wrote by itself beat a person', () => {
+    const [mine, theirs] = [new Clock('M', () => 5000), new Clock('T', () => 1000)];
+    const planned = theirs.next();
+    const person = theirs.next();
+    // Written by the app much later, but it had only seen the first plan.
+    const automatic = mine.after(planned);
+    expect(automatic > planned).toBe(true);
+    expect(person > automatic).toBe(true);
+    expect(mine.after(automatic) > automatic).toBe(true);
+    expect(planned > mine.after(undefined)).toBe(true);
+  });
+
+  it("counts what changed without a command as a person's, but nothing else", () => {
+    const store = device('A');
+    const other = device('B');
+    const habit = (title: string, count: number): Flat => {
+      const cells = new Map([['habit:h', { title }]]);
+      return {
+        has: (id) => cells.has(id),
+        cells,
+        counters: new Map([['habit:h', { ['count/2026-01-02']: count }]]),
+        lists: new Map(),
+        sessions: new Map(),
+        silent: new Map(),
+      };
+    };
+    store.write('habit:h', { title: 'Tea' });
+    other.merge([{ id: 'habit:h', version: 1, row: store.rows.get('habit:h')! }], 1);
+    other.write('habit:h', { deleted: true });
+    const { deleted } = other.rows.get('habit:h')!;
+    // The title changes on its own: nobody chose it. The count is one more cup of tea.
+    capture(store, habit('Tea', 0), habit('TEA', 0), { isSilent: true });
+    expect(isDeleted({ ...store.rows.get('habit:h')!, deleted })).toBe(true);
+    capture(store, habit('TEA', 0), habit('TEA', 1), { isSilent: true });
+    expect(isDeleted({ ...store.rows.get('habit:h')!, deleted })).toBe(false);
+  });
+
+  it('brings two devices together that changed the same row unseen', () => {
+    const server = new Server();
+    const [a, b] = [device('A'), device('B')];
+    a.write('task:1', { title: 'x', notes: 'x' });
+    syncAll(a, server);
+    syncAll(b, server);
+    a.write('task:1', { title: 'from A' });
+    b.write('task:1', { notes: 'from B' });
+    syncAll(a, server);
+    syncAll(b, server);
+    syncAll(a, server);
+    expect(a.rows.get('task:1')).toEqual(b.rows.get('task:1'));
+    expect(a.rows.get('task:1')!['title'][1]).toBe('from A');
+    expect(a.rows.get('task:1')!['notes'][1]).toBe('from B');
+    expect(a.dirty.size + b.dirty.size).toBe(0);
+  });
+
+  it('sends many rows in several questions', () => {
+    const server = new Server();
+    const a = device('A');
+    for (let i = 0; i < 25; i++) a.write(`task:${i}`, { title: i });
+    syncAll(a, server, 10);
+    expect(server.rows.size).toBe(25);
+  });
+
+  describe('a replacement in several questions', () => {
+    const begin = (n: number): { a: LocalStore; server: Server } => {
+      const server = new Server();
+      const a = device('A');
+      for (let i = 0; i < n; i++) a.write(`task:${i}`, { title: i });
+      syncAll(a, server);
+      return { a, server };
+    };
+
+    it('changes nothing here before the last answer', () => {
+      const { a } = begin(25);
+      const { life, cursor } = a;
+      const steps = syncSteps(a, { maxRows: 10, isReplacing: true });
+      const ask = (): Question => steps.next().value as Question;
+      expect(ask().replaces).toEqual({ from: 0, isLast: false });
+      const waiting: Answer = {
+        life: life!,
+        isFromStart: false,
+        versions: [],
+        page: [],
+        cursor,
+        more: false,
+      };
+      const second = steps.next(waiting).value as Question;
+      expect(second.replaces).toEqual({ from: 10, isLast: false });
+      // The connection breaks here.
+      expect([a.life, a.cursor, a.dirty.size]).toEqual([life, cursor, 0]);
+    });
+
+    it('sends what was changed meanwhile, and nothing twice', () => {
+      const { a } = begin(15);
+      const steps = syncSteps(a, { maxRows: 10, isReplacing: true });
+      steps.next();
+      a.write('task:1', { title: 'meanwhile' });
+      const answer = { isFromStart: false, page: [], more: false };
+      steps.next({ ...answer, life: 'a', versions: [], cursor: 15 });
+      const versions = Array.from({ length: 15 }, (_, i) => 16 + i);
+      const next = steps.next({ ...answer, life: 'b', versions, cursor: 30 });
+      const { rows, life, replaces } = next.value as Question;
+      expect(replaces).toBeUndefined();
+      expect(life).toBe('b');
+      expect(rows.map(({ id, version }) => [id, version])).toEqual([['task:1', 17]]);
+    });
+  });
+
+  it('gives back to a restored server what it lost', () => {
+    const server = new Server();
+    const a = device('A');
+    a.write('task:1', { title: 'old' });
+    syncAll(a, server);
+    const backup = new Map(server.rows);
+    a.write('task:2', { title: 'after the backup' });
+    syncAll(a, server);
+    server.rows = backup;
+    server.head = 1;
+    server.isRestored = true;
+    syncAll(a, server);
+    expect([...server.rows.keys()]).toEqual(['task:1', 'task:2']);
+  });
+
+  it('asks once when there is nothing new', () => {
+    const server = new Server();
+    const a = device('A');
+    a.write('task:1', { title: 'x' });
+    syncAll(a, server);
+    expect(syncAll(a, server)).toBe(1);
+    a.write('task:1', { title: 'y' });
+    expect(syncAll(a, server)).toBe(1);
+  });
+
+  it('adds up what devices counted, on top of what somebody typed in', () => {
+    const row: Row = {
+      ['time/d/A']: ['1', 10],
+      ['time/d/B']: ['2', 5],
+      ['time/d']: ['3', { total: 100, seen: { A: 4 } }],
+    };
+    expect(readCounter(row, 'time/d')).toBe(100 + 6 + 5);
+  });
+
+  it('keeps an entry that was changed after it was deleted, but not one that was moved', () => {
+    const deleted: Row = { title: ['1', 'x'], deleted: ['2', true] };
+    expect(isDeleted(deleted)).toBe(true);
+    expect(isDeleted({ ...deleted, ['pos/list']: ['3', [1, '']] })).toBe(true);
+    expect(isDeleted({ ...deleted, title: ['3', 'y'] })).toBe(false);
+    // Archived on a device that did not know: that is no reason to bring it back either.
+    expect(isDeleted({ deleted: ['5', true], archived: ['6', true] })).toBe(true);
+  });
+
+  it('reads back from its short form what was written', () => {
+    const row: Row = { title: ['2', 'a'], at: ['2'], notes: ['1', null], tag: ['1', 0] };
+    expect(unpack(JSON.parse(JSON.stringify(pack(row))))).toEqual(row);
+  });
+
+  it('always finds a place between two others', () => {
+    let [low, high] = [posBetween(undefined, undefined), posBetween([0, ''], undefined)];
+    for (let i = 0; i < 200; i++) {
+      const mid = posBetween(low, high);
+      expect(comparePos(low, mid)).toBeLessThan(0);
+      expect(comparePos(mid, high)).toBeLessThan(0);
+      if (i % 3) low = mid;
+      else high = mid;
+    }
+  });
+});
+
+describe('field sync in the app state', () => {
+  const day = '2026-01-05';
+  const empty = {
+    ids: [],
+    entities: {},
+  };
+  const slices = [
+    'task',
+    'tag',
+    'note',
+    'simpleCounter',
+    'taskRepeatCfg',
+    'section',
+    'issueProvider',
+    'metric',
+  ];
+  const TT = { project: {}, tag: {} };
+  const none = {
+    ...Object.fromEntries(slices.map((s) => [s, empty])),
+    note: { ...empty, todayOrder: [] },
+    project: {
+      ids: ['INBOX_PROJECT'],
+      entities: { INBOX_PROJECT: { id: 'INBOX_PROJECT', title: 'Inbox', taskIds: [] } },
+    },
+    timeTracking: TT,
+    archiveYoung: { task: empty, timeTracking: TT },
+    archiveOld: { task: empty, timeTracking: TT },
+    planner: { days: {} },
+    boards: { boardCfgs: [] },
+    menuTree: { projectTree: [], tagTree: [] },
+    globalConfig: {},
+    pluginUserData: [],
+    pluginMetadata: [],
+    reminders: [],
+  } as unknown as AppStateSnapshot;
+  const shown = (rows: ReadonlyMap<string, Row>): AppDataComplete =>
+    project(
+      new Map([['project:INBOX_PROJECT', PROJECT], ...rows]),
+      none,
+      day,
+    ) as AppDataComplete;
+  type Tasks = Record<string, { parentId?: string; subTaskIds: string[] }>;
+  const read = (rows: Record<string, Row>): Record<'list' | 'archive', Tasks> => {
+    const state = shown(new Map(Object.entries(rows)));
+    return {
+      list: state.task.entities as unknown as Tasks,
+      archive: state.archiveYoung.task.entities as unknown as Tasks,
+    };
+  };
+  const PROJECT: Row = { title: ['1', 'Inbox'] };
+  const task = (title: string, cells: Row = {}): Row => ({
+    title: ['1', title],
+    created: ['1', 1],
+    projectId: ['1', 'INBOX_PROJECT'],
+    ...cells,
+  });
+
+  it('shows two tasks that were put into each other as two tasks', () => {
+    const { list } = read({
+      ['task:a']: task('A', { parentId: ['2', 'b'] }),
+      ['task:b']: task('B', { parentId: ['2', 'a'] }),
+    });
+    expect(Object.values(list).map((t) => t.parentId)).toEqual([undefined, undefined]);
+  });
+
+  it('archives a subtask by itself if its task is not beside it', () => {
+    const late = { parentId: ['2', 'trip'] } as Row;
+    const trip = task('Trip', { archived: ['3', true] });
+    const open = read({ ['task:trip']: trip, ['task:late']: task('Tickets', late) });
+    expect(Object.keys(open.list)).toEqual(['late']);
+    const done = task('Tickets', { ...late, archived: ['4', true] });
+    const both = read({ ['task:trip']: trip, ['task:late']: done });
+    expect(Object.keys(both.list)).toEqual([]);
+    expect(both.archive['trip'].subTaskIds).toEqual([]);
+    expect(both.archive['late'].parentId).toBeUndefined();
+  });
+
+  it('leaves in the list what was moved out while its task was archived', () => {
+    const { list, archive } = read({
+      ['task:trip']: task('Trip', { archived: ['3', true] }),
+      ['task:pack']: task('Pack', { parentId: ['1', 'trip'], archived: ['3', 'trip'] }),
+      ['task:moved']: task('Moved', { parentId: ['2'], archived: ['3', 'trip'] }),
+    });
+    expect(Object.keys(list)).toEqual(['moved']);
+    expect(archive['trip'].subTaskIds).toEqual(['pack']);
+  });
+
+  const write = (store: LocalStore, was: object, now: object): void => {
+    const [a, b] = [was, now].map((x) => ({ ...none, ...x }) as AppStateSnapshot);
+    capture(store, flatten(a, b), flatten(b, a));
+  };
+
+  it('keeps the day a habit to avoid starts on, which has a 0', () => {
+    const store = new LocalStore(new Clock('A', () => 1000));
+    const habit = { id: 'h', title: 'No smoking', countOnDay: { [day]: 0 } };
+    write(store, {}, { simpleCounter: { ids: ['h'], entities: { h: habit } } });
+    const { simpleCounter } = shown(store.rows);
+    expect(simpleCounter.entities['h']!.countOnDay).toEqual({ [day]: 0 });
+  });
+
+  it('takes nothing out of a work session that is in the archive here', () => {
+    const store = new LocalStore(new Clock('A', () => 1000));
+    const id = `tt:project:INBOX_PROJECT:${day}`;
+    const session = (data: object): object => ({
+      timeTracking: { project: { INBOX_PROJECT: { [day]: data } }, tag: {} },
+    });
+    write(store, {}, session({ b: 1, bt: 600_000 }));
+    // Only the start is typed in: the store does not have the rest.
+    write(store, {}, session({ s: 5 }));
+    const { timeTracking } = shown(store.rows);
+    expect(store.rows.has(id)).toBe(true);
+    expect(timeTracking.project['INBOX_PROJECT'][day]).toEqual({
+      b: 1,
+      bt: 600_000,
+      s: 5,
+    });
+  });
+
+  it('counts a tap on the habits page, and takes over what is typed in', () => {
+    const type = setSimpleCounterCounterForDate.type;
+    const set = { type, id: 'h', newVal: 4, date: day };
+    expect(meaningOf(set).writes!.length).toBe(1);
+    expect(meaningOf({ ...set, increaseBy: 1 } as Action).writes).toEqual([]);
+  });
+});

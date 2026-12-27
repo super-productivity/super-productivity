@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -213,7 +214,9 @@ export class GlobalConfigEffects {
             .map((t) => ({ id: t.id, changes: { dueDay: newTodayStr } }));
 
           if (taskUpdates.length > 0) {
-            actions.push(TaskSharedActions.updateTasks({ tasks: taskUpdates }));
+            actions.push(
+              markAutomatic(TaskSharedActions.updateTasks({ tasks: taskUpdates })),
+            );
           }
         }
 

@@ -222,6 +222,8 @@ export const archiveAndRestore = async (
 
 /** A nested tree must never look corrupt to any device. */
 export const expectNoRepair = async (client: Client): Promise<void> => {
+  // Field sync keeps no log, and repairs nothing: it reads the rows as they are.
+  if (process.env.FIELD_SYNC_BUILD === 'true') return;
   const ops = await getLocalOpLogSummary(client.page);
   expect(ops.length).toBeGreaterThan(0);
   expect(ops.filter((op) => op.opType === 'REPAIR')).toEqual([]);

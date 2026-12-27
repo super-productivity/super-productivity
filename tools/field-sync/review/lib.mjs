@@ -101,16 +101,41 @@ export class Server {
         a.rows.set(id, { version: landed[i], blob }),
       );
     };
-    if (request.isReplaceAll) {
+    const r = request.replaces;
+    const isReplacing = !!r && r.life !== a.life;
+    if (isReplacing) {
+      if (a.next?.life !== r.life) a.next = { life: r.life, rows: [] };
+      request.rows.forEach(([id, , blob], i) => (a.next.rows[r.from + i] = [id, blob]));
+      landed = [];
+      if (!r.isLast) {
+        this.log.push(`${request.clientId}: ${ids.length} rows REPLACE, waiting`);
+        const { since: cursor, mark: at = '' } = request;
+        return {
+          life: a.life,
+          isFromStart: false,
+          landed,
+          news: [],
+          cursor,
+          mark: at,
+          more: false,
+          time: Date.now(),
+        };
+      }
+      const all = a.next.rows;
+      if (all.filter(Boolean).length !== r.from + ids.length) throw new Error('409');
       a.rows.clear();
       a.marks.clear();
-      a.life = token();
-      write();
-    } else if (ids.length && isKnown) {
+      a.life = r.life;
+      a.next = undefined;
+      landed = all.map(([id, blob]) => {
+        a.rows.set(id, { version: ++next, blob });
+        return next;
+      });
+    } else if (ids.length && isKnown && !r) {
       if (request.rows.every(([id, base]) => (a.rows.get(id)?.version ?? 0) === base))
         write();
     }
-    const found = request.isReplaceAll
+    const found = isReplacing
       ? []
       : [...a.rows]
           .filter(([, r]) => r.version > since && r.version <= head)
@@ -138,7 +163,7 @@ export class Server {
       time: Date.now(),
     };
     this.log.push(
-      `${request.clientId}: ${ids.length} rows${request.isReplaceAll ? ' REPLACE' : ''} -> ${landed ? 'landed' : 'refused/none'}, news ${news.length}${more ? '+' : ''}`,
+      `${request.clientId}: ${ids.length} rows${isReplacing ? ' REPLACE' : ''} -> ${landed ? 'landed' : 'refused/none'}, news ${news.length}${more ? '+' : ''}`,
     );
     return answer;
   }

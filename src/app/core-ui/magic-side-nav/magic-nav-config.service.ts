@@ -1,3 +1,4 @@
+import { automatically } from '../../util/automatic-action';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
@@ -140,7 +141,7 @@ export class MagicNavConfigService {
     effect(() => {
       const projects = this._visibleProjects();
       if (projects.length && !this._menuTreeService.hasProjectTree()) {
-        this._menuTreeService.initializeProjectTree(projects);
+        automatically(() => this._menuTreeService.initializeProjectTree(projects));
       }
     });
 
@@ -148,7 +149,7 @@ export class MagicNavConfigService {
     effect(() => {
       const tags = this._tags();
       if (tags.length && !this._menuTreeService.hasTagTree()) {
-        this._menuTreeService.initializeTagTree(tags);
+        automatically(() => this._menuTreeService.initializeTagTree(tags));
       }
     });
   }

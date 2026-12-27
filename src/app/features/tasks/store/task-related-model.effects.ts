@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -66,11 +67,13 @@ export class TaskRelatedModelEffects {
                 (!action.task.parentId || !todayTaskIds.includes(action.task.parentId)),
             ),
             map(() =>
-              TaskSharedActions.planTasksForToday({
-                taskIds: [action.task.id],
-                today: this._dateService.todayStr(),
-                startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
-              }),
+              markAutomatic(
+                TaskSharedActions.planTasksForToday({
+                  taskIds: [action.task.id],
+                  today: this._dateService.todayStr(),
+                  startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+                }),
+              ),
             ),
           ),
         ),

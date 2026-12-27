@@ -12,7 +12,10 @@ node show.mjs p1x.txt                # a list of steps, and what every device sh
 node fuzz2.mjs 7                     # random steps, the number is the seed
 node campaign.mjs 1 200              # many short random sequences
 node shrink.mjs log101.txt           # makes a failing list of steps shorter
-FIXED=1 node build.mjs device.ts device-fixed.mjs   # with the reviewer's rough patches
+node days.mjs 2 25 off               # 25 days, both devices offline during the day
+node races.mjs 11                    # changes during a sync, a save or a start
+BATCH=1 node build.mjs               # three rows per request, for faults between the parts
 ```
 
-`scenes.spec.ts` does findings 1 to 7 in real browsers.
+All findings are fixed. In real browsers, 1 to 9 are
+tested by `e2e/field-sync/review.spec.ts`.

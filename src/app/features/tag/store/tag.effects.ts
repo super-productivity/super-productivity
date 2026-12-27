@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -221,15 +222,17 @@ export class TagEffects {
           });
 
           return of(
-            updateTag({
-              tag: {
-                id: TODAY_TAG.id,
-                changes: {
-                  taskIds: newTaskIds,
+            markAutomatic(
+              updateTag({
+                tag: {
+                  id: TODAY_TAG.id,
+                  changes: {
+                    taskIds: newTaskIds,
+                  },
                 },
-              },
-              isSkipSnack: true,
-            }),
+                isSkipSnack: true,
+              }),
+            ),
           );
         }
 
@@ -264,15 +267,17 @@ export class TagEffects {
         });
       }),
       map((repair) =>
-        updateTag({
-          tag: {
-            id: TODAY_TAG.id,
-            changes: {
-              taskIds: repair.repairedTaskIds,
+        markAutomatic(
+          updateTag({
+            tag: {
+              id: TODAY_TAG.id,
+              changes: {
+                taskIds: repair.repairedTaskIds,
+              },
             },
-          },
-          isSkipSnack: true,
-        }),
+            isSkipSnack: true,
+          }),
+        ),
       ),
     ),
   );

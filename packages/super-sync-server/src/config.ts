@@ -202,6 +202,11 @@ export interface ServerConfig {
    * in. Set CAPTURE_CONNECTOR_ENABLED=true.
    */
   captureConnectorEnabled: boolean;
+  /**
+   * Trial of field sync: `/api/field-sync`. Off by default, never on a production
+   * server (docs/plans/2026-12-26-field-sync-trial.md). Set FIELD_SYNC_ENABLED=true.
+   */
+  fieldSyncEnabled: boolean;
   captureOAuthClients: CaptureOAuthClient[];
   /**
    * A reusable consent-page code for connector directory reviewers, bound to
@@ -245,6 +250,7 @@ const DEFAULT_CONFIG: ServerConfig = {
   },
   trustProxy: SERVER_TRUST_PROXY,
   captureConnectorEnabled: false,
+  fieldSyncEnabled: false,
   captureOAuthClients: DEFAULT_CAPTURE_OAUTH_CLIENTS,
 };
 
@@ -344,6 +350,9 @@ export const loadConfigFromEnv = (
   }
   if (process.env.CAPTURE_CONNECTOR_ENABLED !== undefined) {
     config.captureConnectorEnabled = process.env.CAPTURE_CONNECTOR_ENABLED === 'true';
+  }
+  if (process.env.FIELD_SYNC_ENABLED !== undefined) {
+    config.fieldSyncEnabled = process.env.FIELD_SYNC_ENABLED === 'true';
   }
   const captureReview = parseCaptureReviewAccess(
     process.env.CAPTURE_REVIEW_EMAIL,

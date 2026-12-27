@@ -26,7 +26,7 @@ const holdNextUpload = async (
   const started = new Promise<void>((resolve) => (markStarted = resolve));
   let isHeld = false;
   await page.route(
-    (url) => url.pathname === '/api/sync/ops',
+    (url) => /^\/api\/(sync\/ops|field-sync)$/.test(url.pathname),
     async (route) => {
       if (route.request().method() === 'POST' && !isHeld) {
         isHeld = true;

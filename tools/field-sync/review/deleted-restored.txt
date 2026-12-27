@@ -1,0 +1,12 @@
+A addTask T1 in INBOX_PROJECT
+A addSub S3 to T1
+A syncs
+B syncs
+A delete T1
+B archive T1
+B restore T1
+A syncs
+B syncs
+A syncs
+B syncs
+C syncs

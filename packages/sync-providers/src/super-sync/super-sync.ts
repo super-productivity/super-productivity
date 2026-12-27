@@ -349,6 +349,23 @@ export class SuperSyncProvider
     return validated;
   }
 
+  /**
+   * The one request of the field sync trial (docs/plans/2026-12-26-field-sync-trial.md).
+   * No released app calls it, and a server without the trial answers 404.
+   */
+  async exchangeFieldRows(body: object): Promise<unknown> {
+    const cfg = await this._cfgOrError();
+    const path = '/api/field-sync';
+    const jsonPayload = JSON.stringify(body);
+    if (this.isNativePlatform) {
+      return this._fetchApiCompressedNative<unknown>(cfg, path, jsonPayload);
+    }
+    const compressed = await compressWithGzip(jsonPayload, {
+      logger: this._deps.logger,
+    });
+    return this._fetchApiCompressed<unknown>(cfg, path, compressed);
+  }
+
   supportsCausalRepairSnapshots(): boolean {
     return this._causalRepairSnapshotsSupported;
   }
@@ -384,6 +401,13 @@ export class SuperSyncProvider
       last.tokenId !== tokenId &&
       (this._deps.storage.getLastServerSeq(account) ?? 0) > 0
     );
+  }
+
+  /** Whether this device last synced with another account, known here or not. */
+  async isOtherAccount(): Promise<boolean> {
+    const { account, tokenId } = await this._getServerSeqKeys();
+    const last = this._deps.storage.getLastSyncedAccount();
+    return last !== null && last.account !== account && last.tokenId !== tokenId;
   }
 
   async uploadSnapshot(
