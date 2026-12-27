@@ -1,7 +1,7 @@
 // Turns the output of clashes.sql into: how many of 1,000 shared days go wrong, for three versions?
 // usage: node clash-answer.mjs output.txt [clash-rates.json]
 import { readFileSync } from 'node:fs';
-import { chance, createRandom, ENGINES, middle, weightsOf } from './clash-learn.mjs';
+import { chance, createRandom, middle, weightsOf } from './clash-learn.mjs';
 
 /** How far the estimate may be off on kinds of days it hasn't seen: a third, as measured. */
 const MODEL_ERROR = 1 / 3;
@@ -21,7 +21,7 @@ export const readReport = (text) =>
       missing: Number(missing || 0),
     }));
 
-export const answer = (rows, { often }) => {
+export const answer = (rows, { often, released }) => {
   const get = (what) => rows.find((r) => r.what === what) ?? { n: 0, isHidden: true };
   const cells = rows.filter(
     (r) =>
@@ -51,18 +51,19 @@ export const answer = (rows, { often }) => {
       Math.exp((normal() * Math.log(1 + MODEL_ERROR)) / 1.96)
     );
   };
-  const results = ENGINES.map((_, e) => {
-    const all = often
+  const range = (name, draws, e) => {
+    const all = draws
       .slice(1)
       .map((o) => rate(weightsOf(o, e)) * noise())
-      .sort((a, b) => a - b);
+      .sort((x, y) => x - y);
     return {
-      name: NAMES[e],
-      wrong: rate(weightsOf(often[0], e)),
+      name,
+      wrong: rate(weightsOf(draws[0], e)),
       low: middle(all, 0.025),
       high: middle(all, 0.975),
     };
-  });
+  };
+  const results = NAMES.map((name, e) => range(name, often, e));
   const ratio = often
     .slice(1)
     .map((o) => o.shares[0])
@@ -85,6 +86,7 @@ export const answer = (rows, { often }) => {
   return {
     shared,
     results,
+    released: range("today's sync as released", released, 0),
     shareOfSimpler: [middle(ratio, 0.025), often[0].shares[0], middle(ratio, 0.975)],
     parts: parts.map(([name, x]) => [name, (100 * x) / sum]),
     notCovered:
@@ -101,7 +103,7 @@ if (process.argv[1]?.endsWith('clash-answer.mjs')) {
   );
   const a = answer(readReport(readFileSync(process.argv[2], 'utf8')), rates);
   console.log(`Of 1,000 shared days (counted on ${a.shared}), this many go wrong:`);
-  for (const r of a.results)
+  for (const r of [a.released, ...a.results])
     console.log(
       `  ${r.name.padEnd(30)} ${r.wrong.toFixed(1)}  (${r.low.toFixed(1)} to ${r.high.toFixed(1)})`,
     );

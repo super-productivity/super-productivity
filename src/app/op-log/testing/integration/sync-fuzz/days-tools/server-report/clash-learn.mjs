@@ -1,41 +1,9 @@
 // Learns from played days how often a day with clashes ends wrong. See real-clashes.md.
-// usage: node clash-learn.mjs days.jsonl <first seed> <last seed> [rates.json]
+// usage: node clash-learn.mjs clash-days.csv <first seed> <last seed> [rates.json]
 // Prints the test on kinds of days that it hasn't seen, and writes the weights for clash-answer.mjs.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-export const ENGINES = ['today server', 'simple server', 'new server+rules'];
-const HOUSE = ['TASK_REPEAT_CFG', 'TIME_TRACKING', 'SIMPLE_COUNTER', 'NOTE'];
-
-/** The same signs as clashes.sql, for one played day: [tasks, repeats, missing / 10]. */
-export const signsOf = (day) => {
-  const known = {};
-  for (const [dev, clock] of day.base) known[dev] = Math.max(known[dev] ?? 0, clock[dev]);
-  const numbers = {};
-  for (const r of day.rows) (numbers[r[0]] ??= [known[r[0]] ?? 0]).push(r[7][r[0]]);
-  let missing = 0;
-  for (const ns of Object.values(numbers)) {
-    ns.sort((a, b) => a - b);
-    ns.forEach((n, i) => (missing += i ? Math.max(0, n - ns[i - 1] - 1) : 0));
-  }
-  const last = {};
-  const batch = {};
-  const seen = new Set();
-  let tasks = 0;
-  let repeats = 0;
-  for (const [dev, action, , type, ids, , arrived] of day.rows) {
-    if (last[dev] === undefined || arrived - last[dev] > 10)
-      batch[dev] = (batch[dev] ?? 0) + 1;
-    last[dev] = arrived;
-    if (!action.endsWith('] LWW Update') || HOUSE.includes(type) || type === 'TAG')
-      continue;
-    const key = `${dev} ${batch[dev]} ${ids[0]}`;
-    if (type !== 'TASK' || seen.has(key)) continue;
-    seen.add(key);
-    if (ids[0].startsWith('rpt_')) repeats++;
-    else tasks++;
-  }
-  return [tasks, repeats, missing / 10];
-};
+export const ENGINES = ['both fixes', 'simpler', 'new'];
 
 /** Chance that something goes wrong. */
 export const chance = (weights, signs) =>
@@ -105,22 +73,19 @@ export const weightsOf = ({ today, shares }, e) =>
 export const middle = (sorted, q) =>
   sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 
-export const load = (file, from, to) => {
-  const all = new Map();
-  for (const line of readFileSync(file, 'utf8').trim().split('\n')) {
-    const d = JSON.parse(line);
-    if (d.error || d.seed < from || d.seed > to) continue;
-    const key = `${d.p}:${d.seed}`;
-    all.set(key, { ...all.get(key), [d.e]: d });
-  }
-  return [...all.values()]
-    .filter((d) => ENGINES.every((e) => d[e]))
-    .map((d) => ({
-      p: d[ENGINES[0]].p,
-      signs: signsOf(d[ENGINES[0]]),
-      wrong: ENGINES.map((e) => d[e].wrong.length > 0),
+/** clash-days.csv. `wrong`: today's sync (with both fixes, or as released), the simpler one, the new one. */
+export const load = (file, from, to, isReleased = false) =>
+  readFileSync(file, 'utf8')
+    .trim()
+    .split('\n')
+    .slice(1)
+    .map((l) => l.split(','))
+    .filter(([, seed]) => Number(seed) >= from && Number(seed) <= to)
+    .map(([p, , tasks, repeats, missing, released, fixed, simpler, field]) => ({
+      p,
+      signs: [Number(tasks), Number(repeats), Number(missing) / 10],
+      wrong: [isReleased ? released : fixed, simpler, field].map((x) => x === '1'),
     }));
-};
 
 if (process.argv[1]?.endsWith('clash-learn.mjs')) {
   const [file, from, to, out] = process.argv.slice(2);
@@ -179,6 +144,7 @@ if (process.argv[1]?.endsWith('clash-learn.mjs')) {
         days: days.length,
         wrong: ENGINES.map((_, e) => count(days, e)),
         often,
+        released: learnOften(load(file, Number(from), Number(to), true), 400),
       }),
     );
 }
