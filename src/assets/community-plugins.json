@@ -392,5 +392,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "OKR",
+    "shortDescription": "Manage objectives and key results in fixed two-month periods, with reordering, carry-over, and self-reviews for past objectives.",
+    "url": "https://github.com/x850044053wwt/super-productivity-okr",
+    "author": "dave",
+    "authorUrl": "https://github.com/x850044053wwt",
+    "id": "okr",
+    "release": {
+      "version": "1.2.0",
+      "downloadUrl": "https://github.com/x850044053wwt/super-productivity-okr/releases/download/v1.2.0/okr-1.2.0.zip",
+      "sha256": "19fbafea1fa8c6bfac02005d4925f3c407024b2fefbb7141b1b8f103ffaad293"
+    }
   }
 ]
