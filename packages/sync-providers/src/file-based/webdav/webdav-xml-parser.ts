@@ -243,7 +243,7 @@ export class WebdavXmlParser {
         const href = hrefEl?.textContent?.trim();
         if (!href) continue;
 
-        const decodedHref = decodeURIComponent(href);
+        const decodedHref = this._safeDecodeURIComponent(href);
 
         // For single file queries (when we're looking for a specific file),
         // we should NOT skip the base path itself
@@ -285,7 +285,7 @@ export class WebdavXmlParser {
     if (!href) return null;
 
     // Decode the href for processing
-    const decodedHref = decodeURIComponent(href);
+    const decodedHref = this._safeDecodeURIComponent(href);
 
     const propstat = firstChild(response, 'propstat');
     if (!propstat) return null;
@@ -329,5 +329,13 @@ export class WebdavXmlParser {
       },
       path: decodedHref,
     };
+  }
+
+  private _safeDecodeURIComponent(value: string): string {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
   }
 }

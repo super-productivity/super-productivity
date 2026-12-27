@@ -366,6 +366,58 @@ describe('WebdavXmlParser', () => {
       // Only the 200-status entry is included
       expect(r.map((m) => m.path)).toEqual(['/ok/file']);
     });
+
+    it('falls back to raw href when an entry contains malformed percent-encoding', () => {
+      const xml = `<?xml version="1.0"?>
+<D:multistatus xmlns:D="DAV:">
+  <D:response>
+    <D:href>/sync/</D:href>
+    <D:propstat>
+      <D:prop><D:displayname>sync</D:displayname><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+      <D:status>HTTP/1.1 200 OK</D:status>
+    </D:propstat>
+  </D:response>
+  <D:response>
+    <D:href>/sync/100% done.txt</D:href>
+    <D:propstat>
+      <D:prop><D:getcontentlength>12</D:getcontentlength><D:resourcetype/></D:prop>
+      <D:status>HTTP/1.1 200 OK</D:status>
+    </D:propstat>
+  </D:response>
+  <D:response>
+    <D:href>/sync/valid%20file.txt</D:href>
+    <D:propstat>
+      <D:prop><D:getcontentlength>34</D:getcontentlength><D:resourcetype/></D:prop>
+      <D:status>HTTP/1.1 200 OK</D:status>
+    </D:propstat>
+  </D:response>
+</D:multistatus>`;
+      const r = parser.parseMultiplePropsFromXml(xml, '/sync/');
+      expect(r).toHaveLength(2);
+      expect(r[0].path).toBe('/sync/100% done.txt');
+      expect(r[0].filename).toBe('100% done.txt');
+      expect(r[1].path).toBe('/sync/valid file.txt');
+      expect(r[1].filename).toBe('valid file.txt');
+    });
+
+    it('handles malformed percent-encoding in parseXmlResponseElement without throwing', () => {
+      const xml = `<?xml version="1.0"?>
+<D:multistatus xmlns:D="DAV:">
+  <D:response>
+    <D:href>/sync/bad%ZZname.txt</D:href>
+    <D:propstat>
+      <D:prop><D:getcontentlength>7</D:getcontentlength><D:resourcetype/></D:prop>
+      <D:status>HTTP/1.1 200 OK</D:status>
+    </D:propstat>
+  </D:response>
+</D:multistatus>`;
+      const doc = new DOMParser().parseFromString(xml, 'text/xml');
+      const response = doc.getElementsByTagName('D:response')[0];
+      const meta = parser.parseXmlResponseElement(response);
+      expect(meta).not.toBeNull();
+      expect(meta?.path).toBe('/sync/bad%ZZname.txt');
+      expect(meta?.filename).toBe('bad%ZZname.txt');
+    });
   });
 
   describe('parseXmlResponseElement — null returns', () => {
