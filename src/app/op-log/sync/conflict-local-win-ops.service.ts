@@ -28,6 +28,8 @@ import {
   MERGED_SNAPSHOT_TYPES,
   mergedSnapshotState,
 } from './conflict-field-patch.util';
+import { mergeDuplicateCounterCreate } from './duplicate-counter-create.util';
+import { mergeConcurrentCounts } from './concurrent-counter-counts.util';
 import { RECREATE_FALLBACK } from '../core/recreate-fallback.const';
 import { asPatchSnapshotIfTypeShadowed } from './lww-snapshot-patch-mode.util';
 import { type MultiEntityRemoteOpWinners } from './lww-compensation-selection.util';
@@ -121,6 +123,12 @@ export class ConflictLocalWinOpsService {
     if ([...entityPlans, plan].some((p) => this._isWholeEntityWinPlan(p))) {
       return undefined;
     }
+    const counterMerge = await this._tryMergeCounter(
+      conflict,
+      plan.winner,
+      nonConflictingOps,
+    );
+    if (counterMerge) return counterMerge;
     if (!groups) {
       // #12367: a later remote write beat every field the local side wrote.
       // Planned one by one, a conflict whose remote op predates the local
@@ -194,6 +202,63 @@ export class ConflictLocalWinOpsService {
       );
     });
     return { kind: 'field-patch', merged: { conflict, mergedOps, winner: plan.winner } };
+  }
+
+  /**
+   * One row with both sides' days, for a counter that two devices created with
+   * the same id (a snapshot, `mergeDuplicateCounterCreate`) or both counted (a
+   * patch of the days, `mergeConcurrentCounts`). It applies after the remote
+   * ops, like the snapshot of `MERGED_SNAPSHOT_TYPES`. It carries both sides,
+   * so it is stamped with the newest write of either.
+   */
+  private async _tryMergeCounter(
+    conflict: EntityConflict,
+    winner: 'local' | 'remote',
+    nonConflictingOps: Operation[],
+  ): Promise<EntityResolution | undefined> {
+    const { entityType, entityId, localOps, remoteOps } = conflict;
+    if (entityType !== 'SIMPLE_COUNTER') return undefined;
+    const current = await this.entityState.getCurrentEntityState(entityType, entityId);
+    if (!current) return undefined;
+    const counter = current as Record<string, unknown>;
+    const countOnDay = mergeConcurrentCounts(
+      conflict,
+      counter['countOnDay'] as Record<string, number> | undefined,
+    );
+    const merged = countOnDay
+      ? { countOnDay }
+      : mergeDuplicateCounterCreate(conflict, counter, winner);
+    // Nothing pending (#9073): the device with the pending side sends the merge.
+    if (
+      !merged ||
+      (await this._withoutSyncedOps(localOps.map((op) => op.id))).length === 0
+    ) {
+      return undefined;
+    }
+    const clientId = await this.clientIdProvider.loadClientId();
+    if (!clientId) return undefined;
+    const allOps = [...localOps, ...remoteOps];
+    // Also dominates ops of the batch that commute with the counter's (a habit
+    // reorder), or the server rejects the snapshot as concurrent with them.
+    const commuting = nonConflictingOps.filter(
+      (op) => op.entityType === entityType && getOpEntityIds(op).includes(entityId),
+    );
+    const row = createLWWUpdateOp(
+      entityType,
+      entityId,
+      merged,
+      clientId,
+      mergeAndIncrementClocks(
+        [...allOps, ...commuting].map((op) => op.vectorClock),
+        clientId,
+      ),
+      Math.max(...allOps.map((op) => op.timestamp)),
+      countOnDay ? 'patch' : 'replace',
+    );
+    return {
+      kind: 'field-patch',
+      merged: { conflict, mergedOps: [asPatchSnapshotIfTypeShadowed(row)], winner },
+    };
   }
 
   /** `survivingLocalFields` patches, built from post-apply state (no apply). */
@@ -410,8 +475,8 @@ export class ConflictLocalWinOpsService {
    * unrelated placement that reached the server before this compensation.
    *
    * Each transfer must be a pure ordering restore — its replay force-writes
-   * `dueDay` and clears `dueWithTime` — so a placement whose day disagrees
-   * with the winning snapshot is skipped rather than re-imposed.
+   * `dueDay` and clears `dueWithTime` and `remindAt` — so a placement whose day
+   * disagrees with the winning snapshot is skipped rather than re-imposed.
    *
    * `Transfer Task` is an existing wire action understood by released clients,
    * so this needs neither a schema bump nor a new payload contract.
@@ -473,8 +538,8 @@ export class ConflictLocalWinOpsService {
           const task = extractActionPayload(winner.localWinOp.payload);
           if (typeof today !== 'string' || task['id'] !== taskId) return [];
           // Ordering-only restore: the transfer replay force-writes dueDay and
-          // clears dueWithTime, so a stale planner.days entry that disagrees
-          // with the winning snapshot (e.g. left by an earlier LWW snapshot
+          // clears dueWithTime and remindAt, so a stale planner.days entry that
+          // disagrees with the winning snapshot (e.g. left by an earlier LWW snapshot
           // that moved scheduling without touching planner state) must not be
           // re-imposed — it would revert the winner's schedule on every
           // client. Skip it; that winner keeps the pre-existing bounded gap.

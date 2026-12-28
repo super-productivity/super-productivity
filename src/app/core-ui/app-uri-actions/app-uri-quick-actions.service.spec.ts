@@ -1,5 +1,6 @@
 import { TestBed, fakeAsync, flushMicrotasks } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { Router, Routes } from '@angular/router';
 import { ReplaySubject, Subject } from 'rxjs';
 import { take } from 'rxjs/operators';
@@ -13,11 +14,14 @@ import { DataInitStateService } from '../../core/data-init/data-init-state.servi
 import { LayoutService } from '../layout/layout.service';
 import { TODAY_TAG } from '../../features/tag/tag.const';
 import { INBOX_PROJECT } from '../../features/project/project.const';
+import { DialogFullscreenMarkdownComponent } from '../../ui/dialog-fullscreen-markdown/dialog-fullscreen-markdown.component';
 import { APP_ROUTES } from '../../app.routes';
 import { PROJECT_CHILD_ROUTES, TAG_CHILD_ROUTES } from '../../routes/context.routes';
 import { NavigateToTaskService } from '../navigate-to-task/navigate-to-task.service';
 import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
 import { setSelectedTask } from '../../features/tasks/store/task.actions';
+import { hideFocusOverlay } from '../../features/focus-mode/store/focus-mode.actions';
+import { selectIsOverlayShown } from '../../features/focus-mode/store/focus-mode.selectors';
 import { Task, TaskDetailTargetPanel } from '../../features/tasks/task.model';
 
 describe('AppUriQuickActionsService', () => {
@@ -29,6 +33,7 @@ describe('AppUriQuickActionsService', () => {
   let isAllDataLoadedInitially$: ReplaySubject<boolean>;
   let navigateToTaskService: jasmine.SpyObj<NavigateToTaskService>;
   let store: MockStore;
+  let openDialogs: MatDialogRef<unknown>[];
 
   const setUp = (): void => {
     navigateToTaskService = jasmine.createSpyObj('NavigateToTaskService', ['navigate']);
@@ -38,6 +43,7 @@ describe('AppUriQuickActionsService', () => {
     layoutService = jasmine.createSpyObj('LayoutService', ['showAddTaskBar']);
     pendingAction$ = new Subject<AppUriQuickAction>();
     openTask$ = new Subject<string>();
+    openDialogs = [];
     // A ReplaySubject, not `of(true)`: the cold-launch tests below need to
     // control *when* data init completes relative to the incoming action.
     isAllDataLoadedInitially$ = new ReplaySubject<boolean>(1);
@@ -47,6 +53,7 @@ describe('AppUriQuickActionsService', () => {
         AppUriQuickActionsService,
         { provide: Router, useValue: router },
         { provide: LayoutService, useValue: layoutService },
+        { provide: MatDialog, useValue: { openDialogs } },
         {
           provide: DataInitStateService,
           useValue: {
@@ -65,6 +72,7 @@ describe('AppUriQuickActionsService', () => {
               selector: selectTaskEntities,
               value: { live1: { id: 'live1' } as Task },
             },
+            { selector: selectIsOverlayShown, value: false },
           ],
         }),
       ],
@@ -135,6 +143,97 @@ describe('AppUriQuickActionsService', () => {
       expect(navigateToTaskService.navigate).toHaveBeenCalledOnceWith('live1', false);
       expect(store.dispatch).toHaveBeenCalledOnceWith(openPanelAction);
       expect(router.navigateByUrl).not.toHaveBeenCalled();
+    }));
+
+    describe('while a dialog is open', () => {
+      let afterClosed$: Subject<unknown>;
+      beforeEach(() => {
+        afterClosed$ = new Subject<unknown>();
+      });
+
+      const addDialog = (
+        componentInstance: object,
+        state = MatDialogState.OPEN,
+      ): jasmine.Spy => {
+        const close = jasmine.createSpy('close');
+        openDialogs.push({
+          componentInstance: Object.assign(componentInstance, { close }),
+          getState: () => state,
+          afterClosed: () => afterClosed$,
+        } as unknown as MatDialogRef<unknown>);
+        return close;
+      };
+      const fullscreenEditor = (isDiscardConfirmOpen = false): object =>
+        Object.assign(Object.create(DialogFullscreenMarkdownComponent.prototype), {
+          isDiscardConfirmOpen,
+        });
+
+      // Otherwise the task opens behind the editor the link was clicked in.
+      it('should save and close a fullscreen note editor', () => {
+        const close = addDialog(fullscreenEditor());
+
+        openTask$.next('live1');
+
+        // No argument: `close(true)` would be the discard path.
+        expect(close).toHaveBeenCalledOnceWith();
+      });
+
+      // Whoever opened the editor saves and takes focus back in afterClosed; a
+      // task row doing that after the jump would switch the panel back to itself.
+      it('should jump only once the editor has closed', fakeAsync(() => {
+        addDialog(fullscreenEditor());
+
+        openTask$.next('live1');
+        flushMicrotasks();
+        expect(navigateToTaskService.navigate).not.toHaveBeenCalled();
+
+        afterClosed$.next('saved');
+        flushMicrotasks();
+        expect(store.dispatch).toHaveBeenCalledOnceWith(openPanelAction);
+      }));
+
+      it('should not save an editor whose discard confirmation is open', () => {
+        const close = addDialog(fullscreenEditor(true));
+
+        openTask$.next('live1');
+
+        expect(close).not.toHaveBeenCalled();
+      });
+
+      it('should not close an editor again that is already closing', () => {
+        const close = addDialog(fullscreenEditor(), MatDialogState.CLOSING);
+
+        openTask$.next('live1');
+
+        expect(close).not.toHaveBeenCalled();
+      });
+
+      it('should leave other dialogs open', () => {
+        const close = addDialog({});
+
+        openTask$.next('live1');
+
+        expect(close).not.toHaveBeenCalled();
+      });
+    });
+
+    // FocusOverlayOpenGuard cancels route changes while the overlay is shown.
+    it('should leave the focus mode overlay before navigating', fakeAsync(() => {
+      store.overrideSelector(selectIsOverlayShown, true);
+      store.refreshState();
+
+      let dispatchedBeforeNavigation: unknown[] = [];
+      navigateToTaskService.navigate.and.callFake(async () => {
+        dispatchedBeforeNavigation = (store.dispatch as jasmine.Spy).calls
+          .allArgs()
+          .flat();
+        return true;
+      });
+
+      openTask$.next('live1');
+      flushMicrotasks();
+
+      expect(dispatchedBeforeNavigation).toEqual([hideFocusOverlay()]);
     }));
 
     it('should open the panel only after navigation finished', fakeAsync(() => {

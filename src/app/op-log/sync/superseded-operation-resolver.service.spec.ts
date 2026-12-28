@@ -370,31 +370,23 @@ describe('SupersededOperationResolverService', () => {
           actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
           payload: { taskId: 'task-1', date: '2026-10-04', duration: 1000 },
         };
-        const snapshot = preserveTaskSnapshotTime(
-          {
-            ...delta,
-            id: 'own-snapshot',
-            timestamp: 20,
-            vectorClock: { [TEST_CLIENT_ID]: 2 },
-            actionType: '[TASK] LWW Update' as ActionType,
-            payload: {
-              entityChanges: [],
-              lwwUpdateMode: 'replace',
-              actionPayload: {
-                ...DEFAULT_TASK,
-                id: 'task-1',
-                projectId: '',
-                parentId: 'parent',
-              },
+        const snapshot = preserveTaskSnapshotTime({
+          ...delta,
+          id: 'own-snapshot',
+          timestamp: 20,
+          vectorClock: { [TEST_CLIENT_ID]: 2 },
+          actionType: '[TASK] LWW Update' as ActionType,
+          payload: {
+            entityChanges: [],
+            lwwUpdateMode: 'replace',
+            actionPayload: {
+              ...DEFAULT_TASK,
+              id: 'task-1',
+              projectId: '',
+              parentId: 'parent',
             },
           },
-          {
-            entityType: 'TASK',
-            entityId: 'task-1',
-            localOps: [delta],
-            remoteOps: [delta],
-          },
-        );
+        });
         const rejectedSnapshot = { ...snapshot };
         const remote: Operation = {
           ...snapshot,
@@ -942,6 +934,65 @@ describe('SupersededOperationResolverService', () => {
     }
   });
 
+  describe('rejected timeless edit beside a remote time delta', () => {
+    for (const [name, actionType, isPlannedLater, isMoved] of [
+      ['a dismissed reminder', ActionType.TASK_SHARED_DISMISS_REMINDER, false, true],
+      [
+        'a dismissed reminder before a planner op',
+        ActionType.TASK_SHARED_DISMISS_REMINDER,
+        true,
+        true,
+      ],
+      ['a cleared plan', ActionType.TASK_SHARED_UNSCHEDULE, false, true],
+      // Both write the day, so the plan must not move behind the planner op.
+      [
+        'a cleared plan before a planner op',
+        ActionType.TASK_SHARED_UNSCHEDULE,
+        true,
+        false,
+      ],
+    ] as const) {
+      it(`${isMoved ? 'rebases' : 'does not rebase'} ${name} in place`, async () => {
+        const edit: Operation = {
+          ...createMockOperation('edit', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 1 }),
+          clientId: TEST_CLIENT_ID,
+          actionType,
+          payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+        };
+        const delta: Operation = {
+          ...createMockOperation('delta', 'TASK', 'task-1', { remote: 1 }),
+          actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+          payload: { taskId: 'task-1', date: '2026-10-03', duration: 3000 },
+        };
+        // Writes the task's dueDay without declaring it.
+        const plannerOp: Operation = {
+          ...createMockOperation('planner', 'PLANNER', '2026-10-09', { remote: 2 }),
+          payload: { actionPayload: {}, entityChanges: [] },
+        };
+        mockOpLogStore.getUnsynced.and.resolveTo([
+          { seq: 1, op: edit, source: 'local', appliedAt: 1 },
+        ]);
+        mockOpLogStore.getOpsAfterSeq.and.resolveTo(
+          (isPlannedLater ? [delta, plannerOp] : [delta]).map((op, index) => ({
+            seq: index + 2,
+            op,
+            source: 'remote',
+            appliedAt: index + 2,
+            syncedAt: index + 2,
+            applicationStatus: 'applied',
+          })),
+        );
+        mockOpLogStore.rebasePendingLocalOps.and.resolveTo([edit]);
+
+        const result = await service.rebaseCommutingTimeDeltaRejections([
+          { opId: edit.id, op: edit, existingClock: delta.vectorClock },
+        ]);
+
+        expect([...result]).toEqual(isMoved ? [edit.id] : []);
+      });
+    }
+  });
+
   describe('kept delta rejected against own timeless snapshot loser (#12280)', () => {
     for (const variant of [
       'accepted own timeless snapshot',
@@ -984,12 +1035,7 @@ describe('SupersededOperationResolverService', () => {
             },
           };
           if (asReplace) return baseSnap;
-          return preserveTaskSnapshotTime(baseSnap, {
-            entityType: 'TASK',
-            entityId: 'task-1',
-            localOps: [delta],
-            remoteOps: [loserOp],
-          });
+          return preserveTaskSnapshotTime(baseSnap);
         };
         const earlierSnap = makeTimelessSnap('own-snap-1', {
           [TEST_CLIENT_ID]: 14,

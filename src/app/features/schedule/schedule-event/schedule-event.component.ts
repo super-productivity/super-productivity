@@ -41,6 +41,7 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { TaskService } from '../../tasks/task.service';
 import { DialogTimeEstimateComponent } from '../../tasks/dialog-time-estimate/dialog-time-estimate.component';
 import { TaskContextMenuComponent } from '../../tasks/task-context-menu/task-context-menu.component';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { FH } from '../schedule.const';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
@@ -63,6 +64,7 @@ const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
     MatIcon,
     TranslatePipe,
     TaskContextMenuComponent,
+    RepeatCfgContextMenuComponent,
     RenderLinksPipe,
     MatMenu,
     MatMenuItem,
@@ -123,6 +125,20 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   readonly isMonthView = input<boolean>(false);
   readonly isResizeDisabled = input<boolean>(false);
   readonly event = input.required<ScheduleEvent>();
+
+  protected readonly hostEl: HTMLElement = this._elRef.nativeElement;
+
+  // Repeat previews have no task, so they get the series' own menu.
+  readonly repeatCfg = computed<TaskRepeatCfg | undefined>(() => {
+    const evt = this.se();
+    return REPEAT_PROJECTION_TYPES.has(evt.type)
+      ? (evt.data as TaskRepeatCfg)
+      : undefined;
+  });
+  readonly repeatTargetDate = computed<string | undefined>(() => {
+    const evt = this.se();
+    return evt.sourceOccurrenceDate ?? evt.plannedForDay;
+  });
 
   readonly taskContextMenu = viewChild('taskContextMenu', {
     read: TaskContextMenuComponent,
@@ -229,7 +245,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       REPEAT_PROJECTION_TYPES.has(evt.type) &&
       isRepeatPreviewSeparable(
         evt.data as TaskRepeatCfg,
-        evt.sourceOccurrenceDate ?? evt.plannedForDay,
+        this.repeatTargetDate(),
         this._dateService.todayStr(),
       )
     ) {
@@ -430,7 +446,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
         data: {
           repeatCfg,
-          targetDate: evt.sourceOccurrenceDate ?? evt.plannedForDay,
+          targetDate: this.repeatTargetDate(),
         },
       });
     } else if (evt.type === SVEType.CalendarEvent) {
@@ -560,7 +576,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (!t) return;
 
     this._matDialog.open(DialogTimeEstimateComponent, {
-      data: { task: t, isFocusEstimateOnMousePrimaryDevice: true },
+      data: { task: t },
     });
   }
 
@@ -678,7 +694,10 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       const rowHeight = gridHeight / (24 * FH);
       const rowsChanged = Math.round(deltaY / rowHeight);
       const snappedDelta = rowsChanged * rowHeight;
-      const newHeight = Math.max(rowHeight, this._startHeight + snappedDelta);
+      // One row is the minimum. A one-row block is a gap smaller than its row,
+      // which must not count as growing it.
+      const minHeight = Math.min(rowHeight, this._startHeight);
+      const newHeight = Math.max(minHeight, this._startHeight + snappedDelta);
 
       // Update the element height temporarily for visual feedback
       this._heightDelta = newHeight - this._startHeight;
@@ -696,12 +715,6 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     this._endResizeGesture?.();
 
-    // Set cooldown flag to prevent immediate click events
-    this._justFinishedResizing.set(true);
-    setTimeout(() => {
-      this._justFinishedResizing.set(false);
-    }, 200); // 200ms cooldown
-
     // Convert height change to time change (based on grid row height)
     // Each row represents a time slice (FH rows per hour)
     const timeChangeInMs = this._calculateTimeFromHeightDelta(this._heightDelta);
@@ -716,6 +729,13 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       );
 
       if (roundedEstimate !== t.timeEstimate) {
+        // Set cooldown flag to prevent immediate click events. Without a change it
+        // was a click: on a 5 minute task the handle is a good part of the block.
+        this._justFinishedResizing.set(true);
+        setTimeout(() => {
+          this._justFinishedResizing.set(false);
+        }, 200); // 200ms cooldown
+
         this._store.dispatch(
           TaskSharedActions.updateTask({
             task: {

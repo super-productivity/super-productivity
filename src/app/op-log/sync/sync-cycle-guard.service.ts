@@ -42,6 +42,8 @@ import {
  * bounded timeout to drain an in-flight side-channel cycle before mutating the
  * epoch's remote state. Such callers must have blocked new cycles first (the
  * encryption-operation flag), or the wait result is stale immediately.
+ * A caller that only wants its `sync()` not to be skipped may wait without
+ * blocking: if another cycle claims first, that sync is skipped as usual.
  *
  * {@link isActive$} does NOT weaken that: it reports activity, it does not grant
  * it. A subscriber may use it to retry `tryBegin()` at a moment when the claim

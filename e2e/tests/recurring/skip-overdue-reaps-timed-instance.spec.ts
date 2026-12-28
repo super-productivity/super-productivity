@@ -118,8 +118,9 @@ const createTimedDailyRepeat = async (
   taskPage: TaskPage,
   title: string,
 ): Promise<void> => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date(DAY_X));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
 
   await workViewPage.addTask(title);

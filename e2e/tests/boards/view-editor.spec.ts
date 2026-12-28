@@ -13,6 +13,7 @@ import {
   viewEditorSection,
   viewRuleChip,
 } from '../../utils/view-helpers';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * The view editor: layout, sections with only the rules that are set, a live
@@ -120,9 +121,11 @@ test.describe('View editor', () => {
     const sectionMenu = (i: number): Locator =>
       viewEditorSection(dialog, i).getByRole('button', { name: 'More actions' });
     await sectionMenu(1).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Move up' }).click();
     await expect.poll(() => sectionTitles(dialog)).toEqual(['Beta', 'Alpha']);
     await sectionMenu(0).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Duplicate' }).click();
     await expect
       .poll(() => sectionTitles(dialog))
@@ -371,6 +374,7 @@ test.describe('View editor', () => {
     await fillViewEditor(page, dialog, { title: `${testPrefix}-Tagged` });
     const section = viewEditorSection(dialog, 0);
     await section.getByRole('button', { name: 'Add rule', exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Required Tags', exact: true }).click();
 
     // The rule's menu opens with its filter focused (not on touch).
@@ -379,6 +383,7 @@ test.describe('View editor', () => {
     const tag = `${testPrefix}-errands`;
     await filter.pressSequentially(tag);
     await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0);
+    await waitForMenuSettled(page);
     await page
       .getByRole('menuitem', { name: `Create tag “${tag}”`, exact: true })
       .click();

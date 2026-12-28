@@ -61,7 +61,10 @@ import { MatIcon } from '@angular/material/icon';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
-import { getSyncDirectionMapping } from '../../../plugins/issue-provider/plugin-sync-direction.util';
+import {
+  getSyncDirectionMapping,
+  isPushableMapping,
+} from '../../../plugins/issue-provider/plugin-sync-direction.util';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { PluginService } from '../../../plugins/plugin.service';
 import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
@@ -81,6 +84,7 @@ import { unique } from '../../../util/unique';
 import { getErrorTxt } from '../../../util/get-error-text';
 import { mergeIssueProviderModelUpdates } from './issue-provider-model-merge.util';
 import { CertTrustService } from '../cert-trust.service';
+import { withPluginOptionLabels } from '../mapping-helper/plugin-option-labels';
 import {
   PLUGIN_OAUTH_TOKEN_KEY_CFG_KEY,
   shouldScopePluginOAuth,
@@ -255,6 +259,7 @@ export class DialogEditIssueProviderComponent {
 
   submit(isSkipClose = false): void {
     if (this.form.valid) {
+      this.model = this._withSelectedOptionLabels(this.model);
       if (this.isEdit) {
         this._store.dispatch(
           IssueProviderActions.updateIssueProvider({
@@ -573,6 +578,33 @@ export class DialogEditIssueProviderComponent {
     }
   }
 
+  private _withSelectedOptionLabels(
+    model: Partial<IssueProvider>,
+  ): Partial<IssueProvider> {
+    const pluginConfig = (model as { pluginConfig?: Record<string, unknown> })
+      .pluginConfig;
+    if (!pluginConfig) {
+      return model;
+    }
+    const loadedSelects = this._pluginRegistry
+      .getConfigFields(this.issueProviderKey)
+      .filter((f) => f.type === 'select' && typeof f.loadOptions === 'function')
+      .map((f) => ({
+        key: f.key,
+        options: this._findFormlyField(
+          this.fields as FormlyFieldConfig[],
+          'pluginConfig.' + f.key,
+        )?.templateOptions?.options,
+      }));
+    if (!loadedSelects.length) {
+      return model;
+    }
+    return {
+      ...model,
+      pluginConfig: withPluginOptionLabels(pluginConfig, loadedSelects),
+    } as Partial<IssueProvider>;
+  }
+
   private _findFormlyField(
     fields: FormlyFieldConfig[],
     key: string,
@@ -622,7 +654,7 @@ export class DialogEditIssueProviderComponent {
         (migrated['twoWaySync'] as Record<string, PluginSyncDirection> | undefined) ?? {};
       const pullOnlyFields = new Set(
         (provider?.definition.fieldMappings ?? [])
-          .filter((m) => m.isPullOnly)
+          .filter((m) => !isPushableMapping(m))
           .map((m) => m.taskField as string),
       );
       const normalizedCurrentTwoWaySync = Object.fromEntries(
@@ -656,7 +688,7 @@ export class DialogEditIssueProviderComponent {
     for (const m of fieldMappings) {
       twoWaySync[m.taskField] = this._normalizeSyncDirectionForCapabilities(
         m.defaultDirection as PluginSyncDirection,
-        isPushSupported && !m.isPullOnly,
+        isPushSupported && isPushableMapping(m),
       );
     }
     return { twoWaySync };
@@ -786,6 +818,7 @@ export class DialogEditIssueProviderComponent {
       issueField: string;
       defaultDirection: string;
       isPullOnly?: boolean;
+      isDirectEditPush?: boolean;
     }[],
   ): unknown {
     const provider = this._pluginRegistry.getProvider(pluginKey);
@@ -823,7 +856,10 @@ export class DialogEditIssueProviderComponent {
       type: 'select' as const,
       props: {
         label: TASK_FIELD_LABELS[m.taskField] ?? m.taskField,
-        options: m.isPullOnly ? pullDirectionOptions : syncDirectionOptions,
+        options: isPushableMapping(m) ? syncDirectionOptions : pullDirectionOptions,
+        ...(m.isDirectEditPush && isPushSupported
+          ? { description: T.F.ISSUE.TWO_WAY_SYNC.DIRECT_EDIT_PUSH_DESCRIPTION }
+          : {}),
       },
     }));
     if (provider?.definition.createIssue) {

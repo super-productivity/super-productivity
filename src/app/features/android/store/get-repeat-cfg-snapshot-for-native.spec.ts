@@ -19,7 +19,7 @@ describe('getRepeatCfgSnapshotForNative', () => {
 
   it('keeps schedule fields and drops notes and subtask templates', () => {
     const parsed = JSON.parse(
-      getRepeatCfgSnapshotForNative([cfg], new Set(), '2026-06-15'),
+      getRepeatCfgSnapshotForNative([cfg], new Set(), '2026-06-15', false),
     );
     expect(parsed.cfgs[0]).toEqual(
       jasmine.objectContaining({
@@ -36,11 +36,23 @@ describe('getRepeatCfgSnapshotForNative', () => {
     expect(parsed.cfgs[0].order).toBeUndefined();
   });
 
+  it('tells native whether sync is off', () => {
+    const isSyncOff = (value: boolean): boolean =>
+      JSON.parse(getRepeatCfgSnapshotForNative([], new Set(), '2026-06-15', value))
+        .isSyncOff;
+    expect(isSyncOff(true)).toBe(true);
+    expect(isSyncOff(false)).toBe(false);
+  });
+
   it('lists archived project ids in a stable order', () => {
     const parsed = JSON.parse(
-      getRepeatCfgSnapshotForNative([], new Set(['b', 'a']), '2026-06-15'),
+      getRepeatCfgSnapshotForNative([], new Set(['b', 'a']), '2026-06-15', false),
     );
-    expect(parsed).toEqual({ cfgs: [], archivedProjectIds: ['a', 'b'] });
+    expect(parsed).toEqual({
+      cfgs: [],
+      archivedProjectIds: ['a', 'b'],
+      isSyncOff: false,
+    });
   });
 
   it('sends a series paused until a day as paused only before that day (#4865)', () => {
@@ -50,10 +62,10 @@ describe('getRepeatCfgSnapshotForNative', () => {
       resumeOnDay: '2026-06-20',
     };
     const before = JSON.parse(
-      getRepeatCfgSnapshotForNative([pausedUntil], new Set(), '2026-06-19'),
+      getRepeatCfgSnapshotForNative([pausedUntil], new Set(), '2026-06-19', false),
     );
     const onDay = JSON.parse(
-      getRepeatCfgSnapshotForNative([pausedUntil], new Set(), '2026-06-20'),
+      getRepeatCfgSnapshotForNative([pausedUntil], new Set(), '2026-06-20', false),
     );
     expect(before.cfgs[0].isPaused).toBe(true);
     expect(onDay.cfgs[0].isPaused).toBe(false);

@@ -173,6 +173,8 @@ const LOGGED_ROUTES = [
   '/task-repeat-cfgs/:id',
   '/notes',
   '/notes/:id',
+  '/sections',
+  '/sections/:id',
   '/simple-counters',
   '/simple-counters/:id',
   '/simple-counters/:id/value',

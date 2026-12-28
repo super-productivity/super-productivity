@@ -10,6 +10,7 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { expandAnimation } from '../animations/expand.ani';
 import { MatIcon } from '@angular/material/icon';
@@ -55,7 +56,27 @@ export class CollapsibleComponent implements OnInit, OnDestroy {
 
   // TODO: Skipped for migration because:
   //  Your application code writes to the input. This prevents migration.
-  @HostBinding('class.isExpanded') @Input() isExpanded: boolean = false;
+  @HostBinding('class.isExpanded')
+  @Input()
+  get isExpanded(): boolean {
+    return this._isExpanded;
+  }
+  set isExpanded(isExpanded: boolean) {
+    this._isExpanded = isExpanded;
+    if (isExpanded) {
+      this.wasExpanded.set(true);
+    }
+  }
+  private _isExpanded = false;
+
+  /**
+   * Whether the panel is or has been open. Projected content is built even while
+   * the panel is closed, so wrap content that is costly to build (task rows,
+   * forms) in `@if (panel.wasExpanded())`, with `#panel` on the `<collapsible>`:
+   * it is then created on first expand only. It is kept afterwards, so collapsing
+   * animates it out and re-expanding is free.
+   */
+  readonly wasExpanded = signal(false);
   // TODO: Skipped for migration because:
   //  This input is used in combination with `@HostBinding` and migrating would
   //  break.

@@ -6,6 +6,7 @@ import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.
 import { WorkContextType } from '../../work-context/work-context.model';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { unique } from '../../../util/unique';
+import { getPlannerDayIndex } from './get-planner-day-index';
 
 /** Where a selected planner card sits: a day column (or Overdue), and which list. */
 export interface PlannerGroupSource {
@@ -104,7 +105,7 @@ export const getPlannerGroupDropActions = ({
     } else {
       // Mirror transferTask's planner.days update to index the next card.
       const without = dayIds.filter((dayId) => dayId !== id);
-      const targetIndex = afterTaskId === null ? 0 : without.indexOf(afterTaskId) + 1;
+      const targetIndex = getPlannerDayIndex(without, id, afterTaskId);
       actions.push(
         PlannerActions.transferTask({
           task,

@@ -274,6 +274,7 @@ export class WorklogService {
         // Calendar, not logical, today: untracked tasks are placed on calendar days.
         // Between midnight and a later start of the next day, this lets a recurring
         // task due on the new calendar day show up a few hours early.
+        // eslint-disable-next-line local-rules/no-calendar-today -- see above
         getDbDateStr(),
       );
       return {

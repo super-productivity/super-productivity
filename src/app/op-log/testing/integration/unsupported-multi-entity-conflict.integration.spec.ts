@@ -165,23 +165,23 @@ describe('unsupported archive multi-entity conflict integration (#9405)', () => 
   });
 
   /**
-   * Races the pending local operation against one concurrent remote edit of
-   * `targetTaskId` and returns whatever `autoResolveConflictsLWW` threw.
+   * Races the pending local operation against one concurrent remote action and
+   * returns whatever `autoResolveConflictsLWW` threw.
    */
-  const raceConcurrentRemoteEdit = async (
-    targetTaskId: string,
+  const raceConcurrentRemoteAction = async (
+    remoteAction: PersistentAction,
     localOperation: Operation,
   ): Promise<unknown> => {
-    const remoteAction = TaskSharedActions.updateTask({
-      task: { id: targetTaskId, changes: { title: 'Concurrent remote occurrence' } },
-    }) as PersistentAction;
     const { type, meta, ...actionPayload } = remoteAction;
+    const entityId = meta.entityId ?? meta.entityIds?.[0];
+    if (!entityId) throw new Error('Expected a remote action on a known entity');
     const remoteOperation = {
       ...new TestClient(REMOTE_CLIENT_ID).createOperation({
         actionType: type,
         opType: meta.opType,
         entityType: meta.entityType,
-        entityId: targetTaskId,
+        entityId,
+        entityIds: meta.entityIds,
         payload: {
           actionPayload,
           entityChanges: capture.extractEntityChanges(remoteAction),
@@ -206,6 +206,18 @@ describe('unsupported archive multi-entity conflict integration (#9405)', () => 
       return error;
     }
   };
+
+  const editTask = (id: string, changes: Partial<Task>): PersistentAction =>
+    TaskSharedActions.updateTask({ task: { id, changes } }) as PersistentAction;
+
+  const raceConcurrentRemoteEdit = (
+    targetTaskId: string,
+    localOperation: Operation,
+  ): Promise<unknown> =>
+    raceConcurrentRemoteAction(
+      editTask(targetTaskId, { title: 'Concurrent remote occurrence' }),
+      localOperation,
+    );
 
   const pendingLocalOperation = async (): Promise<Operation> => {
     await writeFlush.flushPendingWrites();
@@ -242,6 +254,57 @@ describe('unsupported archive multi-entity conflict integration (#9405)', () => 
       localOperation.id,
     ]);
     expect(operationApplier.applyOperations).not.toHaveBeenCalled();
+  });
+
+  // Indent and outdent are one single-task edit (nested subtasks plan §6.6):
+  // where a title edit meets this stop, they meet the same one, and no other.
+  describe('a nesting edit crossing updateTasks stops like a title edit', () => {
+    const EDITS: { name: string; changes: Partial<Task> }[] = [
+      { name: 'title edit', changes: { title: 'Renamed' } },
+      { name: 'indent', changes: { nestedUnderId: OLD_TASK_ID } },
+      { name: 'outdent', changes: { nestedUnderId: null } },
+    ];
+    const bulkUpdate = (): PersistentAction =>
+      TaskSharedActions.updateTasks({
+        tasks: [
+          { id: YOUNG_TASK_ID, changes: { dueDay: '2026-07-31' } },
+          { id: OLD_TASK_ID, changes: { dueDay: '2026-07-31' } },
+        ],
+      }) as PersistentAction;
+
+    EDITS.forEach(({ name, changes }) => {
+      it(`stops a local updateTasks crossing a remote ${name}`, async () => {
+        store.dispatch(bulkUpdate());
+
+        const thrown = await raceConcurrentRemoteAction(
+          editTask(YOUNG_TASK_ID, changes),
+          await pendingLocalOperation(),
+        );
+
+        expect(thrown).toBeInstanceOf(UnsupportedMultiEntityConflictError);
+        expect((thrown as Error).message).toBe(
+          'SYNC_MULTI_ENTITY_UNSUPPORTED side=local ' +
+            `actionType=${ActionType.TASK_SHARED_UPDATE_MULTIPLE} entityCount=2`,
+        );
+        expect(operationApplier.applyOperations).not.toHaveBeenCalled();
+      });
+
+      it(`stops a local ${name} crossing a remote updateTasks`, async () => {
+        store.dispatch(editTask(YOUNG_TASK_ID, changes));
+
+        const thrown = await raceConcurrentRemoteAction(
+          bulkUpdate(),
+          await pendingLocalOperation(),
+        );
+
+        expect(thrown).toBeInstanceOf(UnsupportedMultiEntityConflictError);
+        expect((thrown as Error).message).toBe(
+          'SYNC_MULTI_ENTITY_UNSUPPORTED side=remote ' +
+            `actionType=${ActionType.TASK_SHARED_UPDATE_MULTIPLE} entityCount=2`,
+        );
+        expect(operationApplier.applyOperations).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('reachability of the guard beyond bulk actions', () => {

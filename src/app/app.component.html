@@ -26,8 +26,8 @@
   ></add-task-bar>
 }
 @if (layoutService.isShowAddTaskBar()) {
+  <!-- A click here is one outside the bar, which closes itself -->
   <div
-    (click)="layoutService.hideAddTaskBar()"
     @fade
     class="backdrop"
   ></div>

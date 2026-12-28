@@ -84,6 +84,7 @@ describe('DialogWorkContextSettingsComponent', () => {
     expect(tagService.updateTag).toHaveBeenCalledWith(
       'TODAY',
       jasmine.objectContaining({ theme: TODAY_TAG.theme }),
+      true,
     );
   });
 
@@ -114,6 +115,7 @@ describe('DialogWorkContextSettingsComponent', () => {
     expect(tagService.updateTag).toHaveBeenCalledWith(
       't1',
       jasmine.objectContaining({ theme: DEFAULT_TAG.theme }),
+      true,
     );
   });
 
@@ -150,6 +152,7 @@ describe('DialogWorkContextSettingsComponent', () => {
     expect(tagService.updateTag).toHaveBeenCalledWith(
       't1',
       jasmine.objectContaining({ theme: DEFAULT_TAG.theme }),
+      true,
     );
   });
 
@@ -182,7 +185,7 @@ describe('DialogWorkContextSettingsComponent', () => {
       expect(projectService.update).toHaveBeenCalledWith(
         'p1',
         jasmine.objectContaining({ title: 'Renamed', theme: pickerTheme }),
-        undefined,
+        true,
       );
     });
 

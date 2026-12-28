@@ -151,13 +151,14 @@ object BackgroundSyncCredentialStore {
 
     @Synchronized
     fun clear(context: Context) {
+        val hadCredentials = hasAnyCredentials(context)
         getPrefs(context).edit()
             .remove(KEY_BASE_URL)
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_ENCRYPTION_PASSWORD)
             .remove(KEY_DERIVED_KEY_CACHE)
             .commit()
-        if (!hasAnyCredentials(context)) RepeatReminderCache.clear(context)
+        dropRepeatCacheAfterLogout(context, hadCredentials)
     }
 
     /**
@@ -196,10 +197,19 @@ object BackgroundSyncCredentialStore {
 
     @Synchronized
     fun clearFileSync(context: Context) {
+        val hadCredentials = hasAnyCredentials(context)
         val editor = getPrefs(context).edit()
         FILE_KEYS.forEach { editor.remove(it) }
         editor.commit()
-        if (!hasAnyCredentials(context)) RepeatReminderCache.clear(context)
+        dropRepeatCacheAfterLogout(context, hadCredentials)
+    }
+
+    /**
+     * Only a real logout: with sync off the app clears the (absent) credentials
+     * on every start, and the cache then belongs to [LocalRepeatReminderRefill].
+     */
+    private fun dropRepeatCacheAfterLogout(context: Context, hadCredentials: Boolean) {
+        if (hadCredentials && !hasAnyCredentials(context)) RepeatReminderCache.clear(context)
     }
 
     /** True when either provider kind is configured, i.e. the worker has work to do. */

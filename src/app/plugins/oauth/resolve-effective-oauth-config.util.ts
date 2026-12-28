@@ -1,4 +1,5 @@
 import { OAuthFlowConfig } from '@super-productivity/plugin-api';
+import { NATIVE_OAUTH_REDIRECT_URI } from './validate-redirect-uri.util';
 
 export interface OAuthPlatform {
   isElectron: boolean;
@@ -15,10 +16,11 @@ export interface OAuthPlatform {
  *   mobileClientId / iosClientId).
  * - clientSecret: dropped on every non-desktop platform (public clients only).
  * - redirectUri: a plugin-declared redirectUri is the desktop loopback override and is
- *   honored ONLY on Electron; it is stripped on every other path so prepareRedirectUri
+ *   honored ONLY on Electron; it is dropped on every other path so prepareRedirectUri
  *   produces the platform default (web callback page / native app scheme). Otherwise a
  *   web/native-capable plugin that also sets a desktop redirectUri would throw at
- *   connect time when that loopback URI fails web/native validation.
+ *   connect time when that loopback URI fails web/native validation. A native platform
+ *   without its own client id uses NATIVE_OAUTH_REDIRECT_URI.
  *
  * Throws if the web build has no webClientId (the plugin isn't web-capable).
  *
@@ -62,12 +64,15 @@ export const resolveEffectiveOAuthConfig = (
     };
   }
   // Desktop (Electron) is the only flow that honors a plugin-declared clientSecret or
-  // redirectUri. Any other fall-through — e.g. a native platform where the plugin ships
-  // no matching mobile/iOS client id — is a public client on a non-desktop platform, so
-  // strip both: the secret must not be sent, and the desktop loopback redirectUri would
-  // be rejected by native/web validation. Keeps clientSecret + redirectUri desktop-only.
+  // redirectUri. The remaining fall-through is a native platform where the plugin ships
+  // no matching mobile/iOS client id: a public client, so the secret must not be sent,
+  // and the desktop loopback redirectUri would be rejected by native validation.
   if (!platform.isElectron) {
-    return { ...config, clientSecret: undefined, redirectUri: undefined };
+    return {
+      ...config,
+      clientSecret: undefined,
+      redirectUri: NATIVE_OAUTH_REDIRECT_URI,
+    };
   }
   return config;
 };

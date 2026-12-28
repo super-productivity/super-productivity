@@ -1,3 +1,4 @@
+import { provideTranslateService } from '@ngx-translate/core';
 import { TestBed } from '@angular/core/testing';
 import { EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { Location } from '@angular/common';
@@ -75,6 +76,7 @@ describe('NoteComponent draft lifecycle', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        provideTranslateService(),
         { provide: MatDialog, useValue: matDialog },
         { provide: Location, useValue: { subscribe: () => ({ unsubscribe: () => {} }) } },
         { provide: NoteService, useValue: noteService },

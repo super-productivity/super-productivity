@@ -25,6 +25,7 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { Log } from '../../../core/log';
 import { T } from '../../../t.const';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
+import { waitUntilOutsideSyncWindow } from '../../../util/wait-until-outside-sync-window';
 import { selectWidgetData } from './widget.selectors';
 import { selectTaskEntities } from '../../tasks/store/task.selectors';
 import { Dictionary } from '@ngrx/entity';
@@ -151,23 +152,6 @@ export const drainWidgetDoneQueue = async (
   }
   await dependencies.acknowledgeQueue(lease);
   return changes.length;
-};
-
-const SYNC_WINDOW_POLL_MS = 100;
-
-/**
- * Resolves once the sync window is closed. Polls the live signal instead of
- * `isInSyncWindow$`: toObservable() replays a stale `false` right after
- * openSyncWindow() (e.g. on Android resume), which turned the drain loops'
- * re-check into a microtask spin that froze the WebView, and it emits nothing
- * for an open/close round trip inside one task, which would stall the wait.
- */
-export const waitUntilOutsideSyncWindow = async (
-  isInSyncWindow: () => boolean,
-): Promise<void> => {
-  while (isInSyncWindow()) {
-    await new Promise((resolve) => setTimeout(resolve, SYNC_WINDOW_POLL_MS));
-  }
 };
 
 export type WidgetDoneAckDeps = {

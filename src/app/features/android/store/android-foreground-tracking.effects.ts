@@ -41,6 +41,7 @@ import { BackgroundExitSyncService } from '../../../imex/sync/background-exit-sy
 import { CapacitorReminderService } from '../../../core/platform/capacitor-reminder.service';
 import { AndroidNotificationActionService } from '../android-notification-action.service';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { T } from '../../../t.const';
 
 export type NativeTrackingData = {
   taskId: string;
@@ -299,7 +300,7 @@ export const syncNativeElapsedTimeForTask = async (
     }
     if (!task) {
       DroidLog.err('Task not found for sync - data may be corrupted', { taskId });
-      deps.showWarning('Time tracking sync failed - task not found');
+      deps.showWarning(T.F.ANDROID.TIME_RECOVERY_FAILED);
       return false;
     }
 
@@ -347,7 +348,7 @@ export const syncNativeElapsedTimeForTask = async (
     return true;
   } catch (e) {
     DroidLog.err('Failed to sync elapsed time', e);
-    deps.showWarning('Time tracking sync failed - please check your tracked time');
+    deps.showWarning(T.F.ANDROID.TIME_RECOVERY_FAILED);
     return false;
   }
 };
@@ -847,7 +848,7 @@ export class AndroidForegroundTrackingEffects {
     } catch (e) {
       DroidLog.err('Failed to flush pending operations', e);
       this._snackService.open({
-        msg: 'Failed to save time tracking data - please try again',
+        msg: T.F.ANDROID.TIME_SAVE_FAILED,
         type: 'ERROR',
       });
       throw e;

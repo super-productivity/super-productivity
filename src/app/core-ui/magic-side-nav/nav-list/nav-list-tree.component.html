@@ -19,6 +19,7 @@
               #visibilityBtn
               class="additional-btn"
               mat-icon-button
+              [attr.aria-label]="btn.tooltip | translate"
               [matTooltip]="btn.tooltip | translate"
               [matMenuTriggerFor]="visibilityMenu"
             >
@@ -29,6 +30,7 @@
               class="additional-btn"
               mat-icon-button
               [attr.data-nav-btn]="btn.id"
+              [attr.aria-label]="btn.tooltip | translate"
               [matTooltip]="btn.tooltip | translate"
               (click)="btn.action?.()"
             >

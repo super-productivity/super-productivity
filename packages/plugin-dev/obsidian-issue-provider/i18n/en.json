@@ -1,0 +1,23 @@
+{
+  "CFG": {
+    "VAULT": "Vault folder",
+    "VAULT_HINT": "The full path of your vault, or of a folder in it. In Obsidian, \"Manage vaults\" shows where it is.",
+    "TAG": "Tag",
+    "TAG_HINT": "Only tasks with this tag are used: #sp if this is empty. Enter * for every open task in the folder. Each task that is used gets a short ID in its line, as a comment.",
+    "HOW_TO_SET_UP": "How to set up Obsidian Vault"
+  },
+  "DISPLAY": {
+    "NOTE": "Note",
+    "PLANNED": "Planned",
+    "DUE": "Due",
+    "TAGS": "Tags"
+  },
+  "ERROR": {
+    "FOLDER_MISSING": "The vault folder was not found. Check the path.",
+    "FOLDER_READ_ONLY": "Super Productivity may not write to the vault folder.",
+    "NO_VAULT": "This folder is not part of an Obsidian vault. Choose the vault, or a folder in it.",
+    "NO_ACCESS": "The notes could not be read or changed. Check that this folder may be written to.",
+    "REPEATING": "This task repeats. Tick it in Obsidian, so that the next one is created.",
+    "IN_USE": "The note is being changed right now. Try again in a moment."
+  }
+}

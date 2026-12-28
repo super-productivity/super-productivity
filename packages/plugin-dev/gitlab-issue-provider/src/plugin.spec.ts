@@ -72,6 +72,15 @@ describe('GitLab Plugin - manifest-facing config', () => {
     expect(field('isSubmitWorklogOnFinishDay').type).toBe('checkbox');
   });
 
+  // The host keeps "Save" and "Test Connection" disabled while a required field is
+  // empty, and advanced fields start hidden in a collapsed section.
+  it('needs no advanced field for a new setup', () => {
+    const requiredAdvanced = definition.configFields.filter(
+      (f) => f.required && f.advanced,
+    );
+    expect(requiredAdvanced.map((f) => f.key)).toEqual([]);
+  });
+
   it('sends the token as PRIVATE-TOKEN and nothing without a token', () => {
     expect(definition.getHeaders({ token: 'abc' })).toEqual({ 'PRIVATE-TOKEN': 'abc' });
     expect(definition.getHeaders({})).toEqual({});

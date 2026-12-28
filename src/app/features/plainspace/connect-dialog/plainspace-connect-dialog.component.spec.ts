@@ -328,6 +328,21 @@ describe('PlainspaceConnectDialogComponent', () => {
       expect(dialogRef.close).toHaveBeenCalledWith({ createdSpaceId: 'space-1' });
     });
 
+    it('creates it on Enter, but not on the Enter that confirms an IME candidate', async () => {
+      await setup();
+      await toNameStep();
+      fixture.detectChanges();
+      const createAccount = spyOn(component, 'createAccount').and.resolveTo();
+      const input: HTMLInputElement =
+        fixture.nativeElement.querySelector('.e2e-plainspace-name');
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+      expect(createAccount).not.toHaveBeenCalled();
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(createAccount).toHaveBeenCalledTimes(1);
+    });
+
     it('names it after the user when nothing is being shared', async () => {
       await setup();
       await toNameStep();

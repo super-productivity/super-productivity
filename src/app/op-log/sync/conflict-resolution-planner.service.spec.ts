@@ -141,6 +141,61 @@ describe('ConflictResolutionPlannerService', () => {
     });
   });
 
+  describe('an entity whose remote delete wins (#10861)', () => {
+    const deleteOnA = edit(
+      {},
+      {
+        id: 'r-delete',
+        actionType: ActionType.TASK_SHARED_DELETE,
+        opType: OpType.Delete,
+        payload: { task: { id: 'task-1', title: 'A title' } },
+        vectorClock: { clientA: 3 },
+        timestamp: 3000,
+      },
+    );
+    /** Winner, remote op and the type of the op that answers it, per conflict. */
+    const resolve = async (localOps: Operation[]): Promise<unknown[]> => {
+      const { lwwResolutions } = await service._resolveConflictsWithLWW(
+        conflictsOf(localOps, [doneOnA, deleteOnA]),
+      );
+      return lwwResolutions.map(({ winner, conflict, localWinOp }) => [
+        winner,
+        conflict.remoteOps[0].id,
+        localWinOp?.opType,
+      ]);
+    };
+
+    it('sends no copy for a local edit that beat only an older edit', async () => {
+      expect(await resolve([renameOnB])).toEqual([
+        ['local', 'r-done', undefined],
+        ['remote', 'r-delete', undefined],
+      ]);
+    });
+
+    it('sends the copy of a local edit that beats the delete', async () => {
+      expect(await resolve([{ ...renameOnB, timestamp: 4000 }])).toEqual([
+        ['local', 'r-done', OpType.Update],
+        ['local', 'r-delete', OpType.Update],
+      ]);
+    });
+
+    it('still answers the older edit with a local delete', async () => {
+      mockStore.select.and.returnValue(of(undefined));
+      const deleteOnB = {
+        ...deleteOnA,
+        id: 'l-delete',
+        clientId: 'clientB',
+        vectorClock: { clientB: 1 },
+        timestamp: 2000,
+      };
+
+      expect(await resolve([deleteOnB])).toEqual([
+        ['local', 'r-done', OpType.Delete],
+        ['remote', 'r-delete', undefined],
+      ]);
+    });
+  });
+
   it('keeps one field patch per entity when a local field won', async () => {
     // B's rename is the newest write of the title, so it is re-sent; A's done
     // toggle applies as itself.

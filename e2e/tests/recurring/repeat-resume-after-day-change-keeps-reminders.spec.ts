@@ -133,8 +133,9 @@ test.describe('Recurring task - resumed right after a day change', () => {
     const repeatTitle = `${testPrefix}-Daily`;
     const timedTitle = `${testPrefix}-Timed`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(EVENING);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // A paused daily series whose only copy is done.

@@ -229,7 +229,7 @@ test.describe('@screenshot play-e2', () => {
     // Show the issue providers the caption names, not the calendar section.
     await page
       .locator('issue-provider-setup-overview')
-      .getByText('Setup Issue Provider')
+      .getByText('Set up issue provider')
       .evaluate((el: HTMLElement) => el.scrollIntoView({ block: 'start' }));
     await shoot(page, '05-integrations', CAPTIONS.integrations);
 

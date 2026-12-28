@@ -19,6 +19,7 @@ import { selectNoteTodayOrder } from '../../note/store/note.reducer';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { Log } from '../../../core/log';
 import { isTodayWithOffset } from '../../../util/is-today.util';
+import { getNestTarget } from '../../../util/nested-task';
 import { Tag } from '../../tag/tag.model';
 import {
   selectStartOfNextDayDiffMs,
@@ -312,7 +313,7 @@ export const selectUndoneTaskIdsForActiveContext = createSelector(
   selectActiveWorkContext,
   selectTaskEntities,
   (activeContext, entities): string[] => {
-    return activeContext.taskIds.filter((id: string) => {
+    const undoneIds = activeContext.taskIds.filter((id: string) => {
       const task: Task | undefined = entities[id];
       if (!task) {
         // NOTE: there is the rare chance that activeWorkContext$ and selectTaskEntities
@@ -321,6 +322,12 @@ export const selectUndoneTaskIdsForActiveContext = createSelector(
         devError('Task not found');
       }
       return !task?.isDone;
+    });
+    // A nested subtask shown under a listed one has no row a move could pass.
+    return undoneIds.filter((id) => {
+      const task = entities[id];
+      const targetId = task && getNestTarget(task, entities);
+      return !targetId || !undoneIds.includes(targetId);
     });
   },
 );

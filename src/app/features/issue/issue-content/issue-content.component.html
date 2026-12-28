@@ -1,13 +1,10 @@
 <ng-container>
   @if (currentTask()?.issueWasUpdated) {
-    <div
-      @expand
-      style="text-align: center"
-    >
+    <div @expand>
       <button
+        class="mark-as-checked"
         (click)="hideUpdates()"
-        color="accent"
-        mat-raised-button
+        mat-stroked-button
       >
         {{ T.F.ISSUE.ISSUE_CONTENT.MARK_AS_CHECKED | translate }}
       </button>
@@ -41,13 +38,13 @@
                   }
                 }
                 @case (IssueFieldType.CHIPS) {
-                  <mat-chip-listbox [selectable]="false">
-                    @for (chip of getFieldValue(field, currentIssue()); track $index) {
-                      <mat-chip-option [title]="chip.description || ''">
-                        {{ chip.name || chip }}
-                      </mat-chip-option>
-                    }
-                  </mat-chip-listbox>
+                  <!-- plain values like the panel's tags, not outlined chips -->
+                  @for (chip of getFieldValue(field, currentIssue()); track $index) {
+                    <!-- separator in the text so copied values keep it -->
+                    <span [attr.title]="chip.description || null"
+                      >{{ chip.name || chip }}{{ $last ? '' : ', ' }}</span
+                    >
+                  }
                 }
                 @case (IssueFieldType.MARKDOWN) {
                   <div
@@ -77,19 +74,6 @@
       @if (hasComments()) {
         <div>
           @if (isCollapsedIssueComments() && cfg.hasCollapsingComments) {
-            <div style="text-align: center">
-              <button
-                mat-stroked-button
-                class="load-comments-and-all-data"
-                (click)="showAllContent()"
-              >
-                <mat-icon>download</mat-icon>
-                {{
-                  T.F.ISSUE.ISSUE_CONTENT.LOAD_ALL_COMMENTS
-                    | translate: { nr: commentsLength() }
-                }}
-              </button>
-            </div>
             @if (lastComment()) {
               <h3 class="last-comment-headline">
                 {{ T.F.ISSUE.ISSUE_CONTENT.LAST_COMMENT | translate }}
@@ -130,6 +114,17 @@
                 </div>
               </div>
             }
+            <button
+              mat-button
+              class="load-comments-and-all-data"
+              (click)="showAllContent()"
+            >
+              <mat-icon>expand_more</mat-icon>
+              {{
+                T.F.ISSUE.ISSUE_CONTENT.LOAD_ALL_COMMENTS
+                  | translate: { nr: commentsLength() }
+              }}
+            </button>
           } @else {
             @for (
               comment of comments()

@@ -24,7 +24,7 @@ export interface SyncDeviceListEntry extends SuperSyncDeviceInfo {
  * The devices syncing this SuperSync account, and the account-wide sign-out.
  *
  * There is deliberately no "remove device" action: a SuperSync JWT is
- * account-wide (single `tokenVersion`, 365-day expiry) and nothing authorises
+ * account-wide (single `tokenVersion`) and nothing authorises
  * against the device table, so deleting a row would revoke no access while
  * telling the user it had. The server's only revocation primitive is
  * `POST /api/replace-token` (`signOutAllOtherDevices()` here), which

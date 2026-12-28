@@ -183,11 +183,9 @@ export class SyncHydrationService {
         });
       }
 
-      // Store-owned pruning (#9096): preserves the current client and — for
-      // the file-snapshot bootstrap branch, where no SYNC_IMPORT is created
-      // and a previously stored full-state op stays the filter baseline — the
-      // latest full-state author. Must run after getOrGenerateClientId() so
-      // the id is persisted for the store's lookup.
+      // Store-owned pruning (#9096): preserves the current client and the latest
+      // full-state author. Must run after getOrGenerateClientId() so the id is
+      // persisted for the store's lookup.
       const newClock = await this.opLogStore.pruneClockForStorage(
         incrementVectorClock(mergedClock, clientId),
       );

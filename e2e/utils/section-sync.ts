@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { waitForAppReady } from './waits';
+import { waitForAppReady, waitForMenuSettled } from './waits';
 
 /**
  * Store readers and section actions, dispatched as the UI dispatches them, for
@@ -66,6 +66,34 @@ export const dispatch = async (
   expect(ok).toBe(true);
 };
 
+/** Sends a request to the Local REST API routes, without Electron's HTTP server. */
+export const callLocalRestApi = async <T>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: Record<string, unknown>,
+): Promise<T> => {
+  type Response = { status: number; body: { ok: boolean; data?: unknown } };
+  const response = await page.evaluate(
+    async (request) => {
+      const helpers = (
+        window as unknown as {
+          __e2eTestHelpers?: {
+            handleLocalRestApiRequest?: (r: unknown) => Promise<Response | undefined>;
+          };
+        }
+      ).__e2eTestHelpers;
+      if (!helpers?.handleLocalRestApiRequest) {
+        throw new Error('__e2eTestHelpers.handleLocalRestApiRequest missing');
+      }
+      return helpers.handleLocalRestApiRequest(request);
+    },
+    { requestId: 'e2e', method, path, query: {}, body },
+  );
+  expect(response?.body.ok, `${method} ${path}: ${JSON.stringify(response)}`).toBe(true);
+  return response?.body.data as T;
+};
+
 export const getTaskId = async (page: Page, title: string): Promise<string> => {
   const id = await page.evaluate((taskTitle) => {
     type TaskLike = { id: string; title: string };
@@ -115,6 +143,20 @@ export const moveTask = (
       ? { entityIds: [sourceSectionId, sectionId] }
       : { entityId: sectionId }),
     opType: 'MOV',
+  },
+});
+
+/** The action a drag of a section in Today dispatches. */
+export const orderSections = (ids: string[]): Record<string, unknown> => ({
+  type: '[Section] Update Section Order',
+  contextId: 'TODAY',
+  ids,
+  meta: {
+    isPersistent: true,
+    entityType: 'SECTION',
+    entityIds: ids,
+    opType: 'MOV',
+    isBulk: true,
   },
 });
 
@@ -236,6 +278,7 @@ export const deleteSectionInUi = async (page: Page, title: string): Promise<void
   const header = section.locator('.collapsible-header');
   await header.hover();
   await header.locator('button:has(mat-icon:has-text("more_vert"))').click();
+  await waitForMenuSettled(page);
   await page
     .getByRole('menuitem')
     .filter({ has: page.locator('mat-icon', { hasText: /^delete$/ }) })

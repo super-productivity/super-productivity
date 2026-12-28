@@ -1,5 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, input, NO_ERRORS_SCHEMA } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
 import { provideTranslateService } from '@ngx-translate/core';
@@ -16,6 +17,20 @@ import { isTouchActive } from '../../../util/input-intent';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
+
+// The real menu pulls in the whole repeat-cfg service tree; it has its own spec.
+@Component({ selector: 'repeat-cfg-context-menu', template: '' })
+class RepeatCfgContextMenuStubComponent {
+  readonly repeatCfg = input<TaskRepeatCfg>();
+  readonly triggerEl = input<HTMLElement>();
+  readonly targetDate = input<string>();
+}
+
+const MENU_STUB_OVERRIDE = {
+  remove: { imports: [RepeatCfgContextMenuComponent] },
+  add: { imports: [RepeatCfgContextMenuStubComponent] },
+};
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -80,7 +95,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
-    }).compileComponents();
+    })
+      .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+      .compileComponents();
 
     fixture = TestBed.createComponent(ScheduleEventComponent);
     component = fixture.componentInstance;
@@ -204,6 +221,37 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
       }
     });
 
+    it("attaches the series' menu to a preview, for the preview's day", () => {
+      const repeatCfg = { id: 'rc1' } as TaskRepeatCfg;
+      fixture.componentRef.setInput('event', {
+        id: 'rc1_2026-07-30',
+        type: SVEType.RepeatProjectionSplitContinued,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay: '2026-07-30',
+        sourceOccurrenceDate: '2026-07-29',
+        data: repeatCfg,
+      } as ScheduleEvent);
+      fixture.detectChanges();
+
+      const menu = fixture.debugElement.query(
+        By.directive(RepeatCfgContextMenuStubComponent),
+      ).componentInstance as RepeatCfgContextMenuStubComponent;
+      expect(menu.repeatCfg()).toBe(repeatCfg);
+      expect(menu.triggerEl()).toBe(fixture.nativeElement);
+      expect(menu.targetDate()).toBe('2026-07-29');
+    });
+
+    it('attaches no series menu to a task', () => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+
+      expect(
+        fixture.debugElement.query(By.directive(RepeatCfgContextMenuStubComponent)),
+      ).toBeNull();
+    });
+
     const setProjection = (
       repeatCfg: Partial<TaskRepeatCfg>,
       plannedForDay = '2026-07-30',
@@ -316,6 +364,20 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY }),
         );
 
+      // rows of 10px, each 5 minutes
+      const placeOnGrid = (): void => {
+        const gridContainer = document.createElement('div');
+        gridContainer.classList.add('grid-container');
+        spyOn(gridContainer, 'getBoundingClientRect').and.returnValue({
+          height: 24 * 12 * 10,
+        } as DOMRect);
+        fixture.nativeElement.parentElement?.insertBefore(
+          gridContainer,
+          fixture.nativeElement,
+        );
+        gridContainer.appendChild(fixture.nativeElement);
+      };
+
       afterEach(() => {
         // release any gesture a failing expectation left armed
         document.dispatchEvent(new MouseEvent('mouseup'));
@@ -356,18 +418,32 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component._resizeHeight()).toBe('');
       });
 
-      it('should save the dragged duration even before the new height is rendered', () => {
-        const gridContainer = document.createElement('div');
-        gridContainer.classList.add('grid-container');
-        spyOn(gridContainer, 'getBoundingClientRect').and.returnValue({
-          height: 24 * 12 * 10,
-        } as DOMRect);
-        fixture.nativeElement.parentElement?.insertBefore(
-          gridContainer,
-          fixture.nativeElement,
-        );
-        gridContainer.appendChild(fixture.nativeElement);
+      // On a 5 minute task the handle is a good part of the block.
+      it('should open the task when the handle is clicked without resizing', () => {
+        const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+        const handle = getHandle();
+        mouseDownOnHandle(100);
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 101 }));
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        handle.click();
 
+        expect(taskService.setSelectedId).toHaveBeenCalledOnceWith('task-1');
+      });
+
+      it('should not count the gap below a one-row block as a resize', () => {
+        placeOnGrid();
+        const handle = getHandle();
+        spyOnProperty(fixture.nativeElement, 'offsetHeight').and.returnValue(9);
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 101 }));
+
+        expect(component._resizeHeight()).toBe('9px');
+      });
+
+      it('should save the dragged duration even before the new height is rendered', () => {
+        placeOnGrid();
         const store = TestBed.inject(MockStore);
         spyOn(store, 'dispatch');
         const handle = getHandle();
@@ -385,6 +461,11 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
             },
           }),
         );
+
+        // The click that ends the drag must not open the task.
+        const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+        handle.click();
+        expect(taskService.setSelectedId).not.toHaveBeenCalled();
       });
     });
   });
@@ -599,7 +680,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           },
         ],
         schemas: [NO_ERRORS_SCHEMA],
-      }).compileComponents();
+      })
+        .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+        .compileComponents();
 
       const f = TestBed.createComponent(ScheduleEventComponent);
       const event = { ...makeTaskScheduleEvent(), startHours: 14 };
@@ -660,7 +743,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
         ],
         schemas: [NO_ERRORS_SCHEMA],
-      }).compileComponents();
+      })
+        .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+        .compileComponents();
 
       const f = TestBed.createComponent(ScheduleEventComponent);
       f.componentRef.setInput('event', event);
@@ -762,7 +847,9 @@ describe('ScheduleEventComponent – clickable affordance', () => {
         },
       ],
       schemas: [NO_ERRORS_SCHEMA],
-    }).compileComponents();
+    })
+      .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+      .compileComponents();
   });
 
   const cursorFor = (type: SVEType): string => {

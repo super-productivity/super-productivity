@@ -243,9 +243,8 @@ export class WorklogExportComponent implements OnInit, OnDestroy {
       });
     } catch (err) {
       this._snackService.open({
-        msg: 'Failed to copy to clipboard',
+        msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD,
         type: 'ERROR',
-        isSkipTranslate: true,
       });
     }
   }

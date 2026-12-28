@@ -98,15 +98,19 @@ describe('WorkContextAppearanceComponent', () => {
     );
   });
 
-  it('should write a tag color to both the tag and its theme', () => {
+  it('should write a tag color to both the tag and its theme, with no snack', () => {
     setup({ ...DEFAULT_TAG, id: 't1', color: '#111111' } as Tag, false);
 
     component.selectColor('#ff0000');
 
-    expect(tagService.updateTag).toHaveBeenCalledOnceWith('t1', {
-      theme: { ...DEFAULT_TAG.theme, primary: '#ff0000' },
-      color: '#ff0000',
-    });
+    expect(tagService.updateTag).toHaveBeenCalledOnceWith(
+      't1',
+      {
+        theme: { ...DEFAULT_TAG.theme, primary: '#ff0000' },
+        color: '#ff0000',
+      },
+      true,
+    );
   });
 
   it("should show a tag's own color while its theme keeps the default", () => {
@@ -134,6 +138,7 @@ describe('WorkContextAppearanceComponent', () => {
     expect(tagService.updateTag.calls.mostRecent().args).toEqual([
       't1',
       { theme: DEFAULT_TAG.theme, color: null },
+      true,
     ]);
     expect(component.hasEdited()).toBe(false);
   });
