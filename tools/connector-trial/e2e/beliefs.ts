@@ -156,3 +156,23 @@ export const asks = (all: Map<string, Set<string>>, tool: string, args: any): vo
 };
 export const isAskedFor = (all: Map<string, Set<string>>, d: Drift): boolean =>
   !!all.get(d.id)?.has(d.field);
+
+/**
+ * The app removes an untouched copy of a repeating task from an earlier day once a newer one is
+ * there (task-repeat-cleanup.effects.ts). It does so with an ordinary second device, too.
+ */
+export const isCleanedUp = (d: Drift, told: State, real: State): boolean => {
+  if (d.kind !== 'task' || d.field !== 'only told') return false;
+  const old = told.task.entities[d.id];
+  return (
+    !!old.repeatCfgId &&
+    !old.isDone &&
+    !old.timeSpent &&
+    !old.isWaiting &&
+    [real.task.entities, real.archiveYoung.task.entities].some((list) =>
+      Object.values<any>(list).some(
+        (t) => t.repeatCfgId === old.repeatCfgId && t.created > old.created,
+      ),
+    )
+  );
+};

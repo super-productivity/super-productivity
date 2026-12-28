@@ -3,7 +3,15 @@ import { homedir } from 'node:os';
 import { Browser, expect, test } from '@playwright/test';
 import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Assistant, leaveCopy, open, shut, untilDone } from './assistant';
-import { asks, drift, Drift, isAskedFor, missing, problemIds } from './beliefs';
+import {
+  asks,
+  drift,
+  Drift,
+  isAskedFor,
+  isCleanedUp,
+  missing,
+  problemIds,
+} from './beliefs';
 import { dayOf } from './days';
 import { Device, State } from './device';
 import { differences, factsOf, isOnlyTheClock } from './facts';
@@ -150,6 +158,7 @@ const play = async (browser: Browser, seed: number): Promise<object> => {
       const told = problemIds(heard);
       for (const d of drift(belief, states[0][1])) {
         if (told.has(d.id) || told.has(d.projectId ?? '')) continue;
+        if (isCleanedUp(d, belief, states[0][1])) continue;
         if (!mine.has(d.id) || isAskedFor(asked, d)) drifted.push(d);
       }
     }

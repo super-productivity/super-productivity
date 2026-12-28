@@ -5,7 +5,15 @@ import { Actor, Device, State } from './device';
 import { differences, factsOf, isOnlyTheClock } from './facts';
 import { Scenario, SCENARIOS } from './scenarios';
 import { Assistant, leaveCopy, open, shut, untilDone } from './assistant';
-import { asks, drift, Drift, isAskedFor, missing, problemIds } from './beliefs';
+import {
+  asks,
+  drift,
+  Drift,
+  isAskedFor,
+  isCleanedUp,
+  missing,
+  problemIds,
+} from './beliefs';
 import { resolver } from './names';
 
 /**
@@ -151,10 +159,12 @@ const play = async (
     if (first && belief && !isLastOpen) {
       const mine = new Set(touched ? drift(before, touched).map((d) => d.id) : []);
       const told = problemIds(first.heard);
-      for (const d of drift(belief, states[0][1]))
+      for (const d of drift(belief, states[0][1])) {
         // What was refused stays as it was, and so does everything in a project that stays.
         if (told.has(d.id) || told.has(d.projectId ?? '')) continue;
-        else if (!mine.has(d.id) || isAskedFor(asked, d)) drifted.push(d);
+        if (isCleanedUp(d, belief, states[0][1])) continue;
+        if (!mine.has(d.id) || isAskedFor(asked, d)) drifted.push(d);
+      }
     }
     return { states, errors, heard: first?.heard ?? [], forgotten, drifted };
   } finally {
