@@ -496,11 +496,12 @@ It's from [round 6](#in-which-order), and the lines are there. [`lost-plans.sql`
 
 The lead session recounted the list and ran the question on 17 kinds of cases of its own. On 2 million made-up changes, it takes about 4 seconds.
 
+**It also holds on what the running app wrote.** Of [the 23 runs](https://github.com/super-productivity/super-productivity/blob/663e3dfe6d/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-wake.csv) in which a device woke up later, it names all 7 that lost the plan, and none of the 16 that kept it. For that, the evening before had to move back by a day: a new test account starts with an import, and the question leaves out the day of an import. The lead session has checked the raw rows.
+
 - **Line 5 is the one that counts.** Its last column says how many of 1,000 shared days it was.
 - **Line 7 stands apart.** There, only a time got lost, and that can be a reminder that somebody just snoozed. The simulated days never have one, so this line is only checked on the cases written by hand.
 - **It rarely names a day too many:** if the other device had fetched the copy but sent nothing since, if both had moved their own copy, or if it knows more than 20 devices.
 - **It can't see** lost time, notes and "finished", or tasks that don't repeat.
-- **Still to come:** the same check on entries that the running app wrote when it lost the plan. The simulated days run the app's own sync code, but not the whole app.
 
 ```bash
 curl -fsS https://raw.githubusercontent.com/super-productivity/super-productivity/d4743711c4504b4f504bce32438a9792e94898df/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans.sql \
