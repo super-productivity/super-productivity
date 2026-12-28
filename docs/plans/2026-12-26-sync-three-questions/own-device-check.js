@@ -3,7 +3,6 @@
 // prettier-ignore
 (async () => {
   const MIN = 60_000;
-  const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   const into = (map, key, x) => (map.has(key) ? map.get(key).push(x) : map.set(key, [x]));
   const pairs = (text) => Object.fromEntries(text.split(', ').map((x) => x.split(': ')));
   let lastBreak = performance.now();
@@ -112,12 +111,12 @@
       const out = cellsOf(e, { ...cleared, ...p });
       return op.p?.lwwUpdateMode === 'patch' ? out : [...out, { e, isWhole: true }];
     }
-    const own = Object.values(p).find((x) => isObject(x) && x.id === op.d);
+    const own = Object.values(p).find((x) => x?.id === op.d);
     if (!own?.changes) learn(own);
     const one = (f, v, more) => ({ e, f, v, ...more });
     const touch = (key) => ({ e: key, f: 'touched', v: op.d });
     if (is('HX')) return p.tasks.flatMap((t) => [t, ...(t.subTasks ?? [])])
-      .map((t) => ({ e: task(t.id), f: 'exists', v: 'put away', ...learn(t) }));
+      .map((t) => ({ e: task(t.id), f: 'exists', v: 'archived', ...learn(t) }));
     if (op.e === 'MENU_TREE' && (op.o === 'DEL' || p.name))
       return [{ e: 'MENU_TREE:projectTree', f: `folder ${p.folderId ?? op.d}`, v: p.name }];
     if (op.o === 'DEL') {
@@ -142,7 +141,7 @@
     const link = p.taskAttachment?.changes ?? p.taskAttachment;
     if (is('XA XU XD')) return [one(`link ${p.taskAttachment?.id ?? p.id}`, link && (link.title || link.path || 'link'))];
     if (is('HPT HDT LU LT LP HRT')) return each('dueDay', is('HRT') ? undefined : day, { isAuto: is('HPT HDT') });
-    if (is('HDL HXD')) return ['deadlineDay', 'deadlineWithTime'].map((f) => one(f, p[f]));
+    if (is('HDL HXD')) return ['deadlineDay', 'deadlineWithTime'].filter((f) => p[f] || is('HXD')).map((f) => one(f, p[f]));
     if (is('HS HSR HSX HRX')) return ['dueWithTime', 'remindAt'].slice(is('HRX')).map((f) => one(f, p[f]));
     if (is('PAB PRB PAR PBR')) return [{ e: `PROJECT:${p.projectId ?? p.workContextId}`,
       f: `backlog ${p.taskId}`, v: is('PAB PRB') ? p.taskId : undefined }];
@@ -151,7 +150,7 @@
     if (op.e === 'MENU_TREE' && p.tree) return cellsOf(e, p);
     if (op.o === 'MOV') return [one('taskIds', undefined, { isOrder: true })];
     const lists = Object.values(p).filter(Array.isArray).flat();
-    const parts = [own, ...lists].filter((x) => isObject(x) && ids.includes(x.id));
+    const parts = [own, ...lists].filter((x) => x?.id && ids.includes(x.id));
     if (p.updates ?? p.taskChanges) parts.push({ id: op.d, changes: p.updates ?? p.taskChanges });
     const out = parts.flatMap((x) =>
       cellsOf(`${op.e}:${x.id}`, { ...cleared, ...(x.changes ?? (op.e === 'TASK' ? {} : x)) }));
@@ -173,7 +172,7 @@
   const dayOf = (t) => new Date(t).toLocaleDateString('sv');
   let [replaced, notRead, first] = [0, 0, Infinity];
   for (const [i, row] of rows.entries()) {
-    await breathe();
+    if (i % 50 === 0) await breathe();
     const op = { ...row.op, isMine: row.source === 'local', isRejected: !!row.rejectedAt, isAll: /IMPORT|REPAIR/.test(row.op.o) };
     if (op.isAll && op.o !== 'REPAIR') replaced++;
     if (!op.a && ++notRead) continue; // the long form of old versions
@@ -231,7 +230,7 @@
     if (f !== 'exists' && end && end.v !== 'there') {
       if (saw(end.op, op) || saw(op, end.op)) return LATER;
       const kept = cellsOf(e, archives.map((a) => a[e.slice(5)]).find(Boolean)).find((x) => x.f === f)?.v;
-      return end.v === 'put away' && f !== 'touched' && same(kept, w.v ?? w.add) ? KEPT : { is: 'lost', end };
+      return end.v === 'archived' && f !== 'touched' && same(kept, w.v ?? w.add) ? KEPT : { is: 'lost', end };
     }
     if (f === 'touched') return KEPT;
     const last = all.at(-1).op;
@@ -300,18 +299,18 @@
       }
     for (const o of crossed) into(clashes, find(o), o);
     for (const all of clashes.values()) {
-      const [members, kinds, lost, people] = [new Set(all), new Set(), [], all.filter((o) => o.isPerson)];
+      const [members, kinds, lost, rest, people] = [new Set(all), new Set(), [], [], all.filter((o) => o.isPerson)];
       for (const [f, writes] of fields) {
         await breathe();
         const own = writes.filter((w) => members.has(w.op) && isMeant(w, writes));
         const verdicts = own.map((w) => ({ w, ...judge(w, writes) }));
-        verdicts.forEach((x) => kinds.add(x.is));
+        verdicts.forEach((x) => kinds.add(x.is) && rest.push({ f, w: x.w }));
         const bad = verdicts.filter((x) => /^(lost|unknown)$/.test(x.is));
         const others = writes.filter((w) => members.has(w.op) && w.op.isRow && !w.op.isMine);
         if (bad.length) lost.push({ f, bad, said: [...own, ...others] });
       }
       const isCopy = e.startsWith('TASK:rpt_') && people.every((o) => o.o === 'CRT');
-      if (lost.length) found.push({ e, people, lost });
+      if (lost.length) found.push({ e, people, lost, rest });
       else if (!people.length) count(leftOut, 'settled elsewhere, nothing of here');
       else count(leftOut, isCopy ? 'same copy of a repeating task' : (KINDS.find((k) => kinds.has(k)) ?? 'both kept'));
     }
@@ -323,30 +322,30 @@
     'exists: Deleted or new, touched: Put into it, listed: In the list, other: Something, notes: Notes, time: Time, ' +
     'count: Count, link: Link, folder: Folder, column: Column, backlog: Backlog, deadlineDay: Deadline, deadlineWithTime: Deadline, ' +
     'workStart: Work start, workEnd: Work end, breaks: Breaks, breakTime: Break time');
-  const labelOf = (f) => LABELS[f.split(' ')[0]] ?? f.replace(/([A-Z])/g, ' $1').toLowerCase();
+  const labelOf = (f) => {
+    const on = /^(time|count) /.test(f) && new Date(`${f.split(' ')[1]}T12:00`);
+    const day = on ? ` on ${on.toLocaleDateString([], { day: 'numeric', month: 'short' })}` : '';
+    return (LABELS[f.split(' ')[0]] ?? f.replace(/([A-Z])/g, ' $1').toLowerCase()) + day;
+  };
   const clock = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   const nameOf = (id) => `"${(names.get(id) ?? 'name unknown').slice(0, 80)}"`;
   const show = (f, v) => {
     if (/^(time|breakTime)/.test(f)) return `${Math.round((v ?? 0) / MIN)} min`;
-    if (f.startsWith('count ')) return `${v ?? 0}`;
-    if (isEmpty(v)) return f === 'isDone' ? 'no' : 'none';
+    if (isEmpty(v)) return { isDone: 'no', count: '0' }[f.split(' ')[0]] ?? 'none';
     if (v === true) return 'yes';
     if (v > 1e12) return clock(v);
     if (/^(projectId|parentId|touched|listed|backlog|place)/.test(f)) return nameOf(v);
     if (f === 'tagIds') return v.map(nameOf).join(', ');
-    const text = typeof v === 'string' ? v : JSON.stringify(v);
-    return text.slice(0, 200) + (text.length > 200 ? '…' : '');
+    return (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 200);
   };
   const TYPES = pairs('SIMPLE_COUNTER: habit, TASK_REPEAT_CFG: repeating task, MENU_TREE: menu, GLOBAL_CONFIG: settings, TIME_TRACKING: hours for, METRIC: evaluation of');
-  const table = found.map(({ e, people, lost }) => {
+  const table = found.map(({ e, people, lost, rest }) => {
     const [mine, theirs, kept, gone] = [new Set(), new Set(), new Set(), new Set()];
-    const tell = (o, text) => (o.isMine ? mine : theirs).add(`${clock(o.t)}  ${text}`);
     let isSure = false;
+    const tell = (o, text) => (o.isMine ? mine : theirs).add(`${clock(o.t)}  ${text}`);
+    const textOf = (f, w) => (f === 'exists' ? w.v : `${labelOf(f)}: ${w.add ? '+' : ''}${show(f, w.add ?? w.v)}`);
     for (const { f, bad, said } of lost) {
-      const on = /^(time|count) /.test(f) && new Date(`${f.split(' ')[1]}T12:00`);
-      const label = labelOf(f) + (on ? ` on ${on.toLocaleDateString([], { day: 'numeric', month: 'short' })}` : '');
-      const text = (w) => (f === 'exists' ? w.v : `${label}: ${w.add ? '+' : ''}${show(f, w.add ?? w.v)}`);
-      for (const w of said) tell(w.op, text(w));
+      const [label, text] = [labelOf(f), (w) => textOf(f, w), said.map((w) => tell(w.op, textOf(f, w)))];
       for (const { w, is, end, now, minus, isOnlyHere } of bad) {
         if (is === 'unknown' && gone.add(`${label}: can't tell here, look on the other device`)) continue;
         isSure = true;
@@ -358,8 +357,11 @@
         else gone.add(minus ? `${label}: ${show(f, minus)}` : text(w));
       }
     }
+    // A side that didn't touch what was lost: say what it changed instead.
+    const silent = [mine, theirs].map((x) => !x.size);
+    for (const { f, w } of rest) if (silent[w.op.isMine ? 0 : 1] && !w.isOrder) tell(w.op, textOf(f, w));
     count(shown, isSure ? (LABELS[lost[0].f.split(' ')[0]] ?? 'Other field') : "can't tell");
-    const [type, id] = [e.split(':')[0], e.slice(e.indexOf(':') + 1)];
+    const [, type, id] = /^(\w+):(.*)$/s.exec(e);
     const name = { MENU_TREE: 'folders', GLOBAL_CONFIG: id, METRIC: id, TIME_TRACKING: nameOf(id.split(':')[1]) }[type] ?? nameOf(id);
     const at = Math.max(...people.map((o) => o.t));
     return { at, isSure, rank: isSure + (isSure && type !== 'TIME_TRACKING'), cols: [clock(at), `${(TYPES[type] ?? type).toLowerCase()} ${name}`, mine, theirs, kept, gone] };
@@ -374,8 +376,8 @@
     `${found.length + sum(leftOut)} clashes`,
     `left out ${sum(leftOut)} (${list(leftOut)})`,
     `rows ${found.length} (${list(shown)})`,
-    `all data replaced ${replaced} times`,
-    `this device's data replaced by the server's: ${rebuilt ? dayOf(rebuilt.completedAt) : 'no'}`,
+    `uploads of all data ${replaced}`,
+    `this device took the server's data instead of its own: ${rebuilt ? dayOf(rebuilt.completedAt) : 'no'}`,
     ...(notRead ? [`changes not read ${notRead}`] : []),
   ].join('; ');
   const el = (parent, tag, text, style = '') => {
@@ -387,14 +389,12 @@
     'background:#fff;color:#111;font:14px/1.4 sans-serif;box-shadow:0 0 0 99px #0008;user-select:text');
   box.id = 'own-device-check';
   el(box, 'button', 'Close', 'float:right;padding:8px 16px;background:#ddd;color:#111').onclick = () => box.remove();
-  el(box, 'h2', 'What sync threw away on this device', 'margin:0 0 8px;font-size:20px');
-  el(box, 'p', line);
-  if (!found.length) el(box, 'p', 'No rows: this device knows of nothing that was thrown away.');
-  const grid = el(box, 'table', '', 'border-collapse:collapse;width:100%');
+  for (const [tag, text] of [['h2', 'What sync threw away on this device'], ['p', line]]) el(box, tag, text);
+  const grid = el(box, 'table', found.length ? '' : 'No rows: this device knows of nothing that was thrown away.', 'border-collapse:collapse;width:100%');
   const add = (cols, tag, color, tr = el(grid, 'tr', '')) => cols.forEach((x, n) =>
-    el(tr, tag, typeof x === 'string' ? x : [...x].join('\n') || '–', 'border:1px solid #bbb;padding:6px;vertical-align:top;' +
+    el(tr, tag, typeof x === 'string' ? x : [...x].join('\n') || 'not known here', 'border:1px solid #bbb;padding:6px;vertical-align:top;' +
       `text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:${n === 5 ? color : '#fff'}`));
-  if (found.length) add(['Last change', 'What', 'This device', 'The other one', 'Kept', 'Thrown away'], 'th', '#fff');
+  if (found.length) add(['When', 'What', 'This device', 'The other one', 'Kept', 'Thrown away'], 'th', '#fff');
   for (const { cols, isSure } of table) add(cols, 'td', isSure ? '#fdd' : '#eee');
   console.log(line);
 })();
