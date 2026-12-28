@@ -1,3 +1,4 @@
+/* eslint-disable no-mixed-operators, no-console */
 import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/supersync.fixture';
@@ -15,14 +16,14 @@ import { openTaskDetailPanel } from '../../utils/schedule-task-helper';
 // Two running apps cross midnight, and nobody touches them. What does the server get?
 // Run it against tools/field-sync/server.sh, see real-clashes.md.
 
-const serverRows = (): string[] =>
+const serverRows = (user: number): string[] =>
   execFileSync(
     'tools/field-sync/server.sh',
     [
       'sql',
       `SELECT right(client_id, 4) || ' ' || action_type || ' ' || coalesce(entity_id, '') || ' ' ||
               (vector_clock ->> client_id) || ' ' || received_at
-       FROM operations WHERE user_id = (SELECT max(user_id) FROM operations) ORDER BY server_seq`,
+       FROM operations WHERE user_id = ${user} ORDER BY server_seq`,
     ],
     { encoding: 'utf8' },
   )
@@ -50,7 +51,8 @@ const copies = (page: Page): Promise<string[]> =>
   });
 
 test.describe('@supersync two apps cross midnight', () => {
-  for (const lateBy of [0, 1, 6])
+  test.describe.configure({ mode: 'parallel' });
+  for (const lateBy of [0, 1, 2, 4, 8])
     test(`B is ${lateBy} seconds late`, async ({ browser, baseURL, testRunId }) => {
       const clients: SimulatedE2EClient[] = [];
       try {
@@ -74,8 +76,27 @@ test.describe('@supersync two apps cross midnight', () => {
           await client.sync.syncAndWait();
         }
         const [a, b] = clients;
-        await a.page.waitForTimeout(5000);
-        const before = serverRows().length;
+        // The page objects switch the app's automatic sync off. This check is about nothing else.
+        for (const c of clients)
+          await c.page.evaluate(() => {
+            const flags = globalThis as unknown as Record<string, unknown>;
+            flags['__SP_E2E_BLOCK_IMMEDIATE_UPLOAD'] = false;
+            flags['__SP_E2E_BLOCK_AUTO_SYNC'] = false;
+            flags['__SP_E2E_BLOCK_WS_DOWNLOAD'] = false;
+            flags['isSamePage'] = true;
+          });
+        await a.page.waitForTimeout(3000);
+        const user = Number(
+          execFileSync(
+            'tools/field-sync/server.sh',
+            [
+              'sql',
+              `SELECT id FROM users WHERE email LIKE '%${testRunId.toLowerCase()}%' ORDER BY id DESC LIMIT 1`,
+            ],
+            { encoding: 'utf8' },
+          ),
+        );
+        const before = serverRows(user).length;
         await Promise.all([
           a.page.clock.setSystemTime(new Date('2030-06-15T23:59:55')),
           b.page.clock.setSystemTime(
@@ -83,7 +104,7 @@ test.describe('@supersync two apps cross midnight', () => {
           ),
         ]);
         await a.page.waitForTimeout(20_000 + lateBy * 1000);
-        const rows = serverRows().slice(before);
+        const rows = serverRows(user).slice(before);
         const start = Number(rows[0]?.split(' ').pop());
         console.log(
           `B late by ${lateBy}s\n` +
@@ -92,6 +113,13 @@ test.describe('@supersync two apps cross midnight', () => {
               .join('\n') +
             `\nA has ${(await copies(a.page)).join(' ')}, B has ${(await copies(b.page)).join(' ')}`,
         );
+        // A reload syncs at once and would explain everything by itself.
+        for (const c of clients)
+          expect(
+            await c.page.evaluate(
+              () => (globalThis as unknown as Record<string, unknown>)['isSamePage'],
+            ),
+          ).toBe(true);
         expect(await copies(a.page)).toEqual(await copies(b.page));
       } finally {
         for (const c of clients) await closeClient(c);
