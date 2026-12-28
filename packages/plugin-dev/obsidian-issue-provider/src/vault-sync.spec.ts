@@ -140,7 +140,7 @@ describe('a tick in the app', () => {
     expect(app.messages).toEqual(['ERROR.REPEATING']);
     expect(vault.read('Work.md')).toBe(before);
     // Obsidian Tasks adds the next one above, a copy with everything but the block ID.
-    const done = before.replace('[ ]', '[x]').replace('\n', ' ✅ 2026-12-23\n');
+    const done = `${before.replace('[ ]', '[x]').trimEnd()} ✅ 2026-12-23\n`;
     vault.write('Work.md', before.replace('2026-12-23', '2026-12-30') + done);
     await app.poll();
     expect(app.list()).toEqual(['[x] Water plants', '[ ] Water plants']);

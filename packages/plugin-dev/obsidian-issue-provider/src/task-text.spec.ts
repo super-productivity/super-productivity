@@ -124,6 +124,7 @@ describe('getTags', () => {
     ['- [ ] #home Draft #big plan #SP #work/urgent', ['home', 'big', 'work/urgent']],
     ['- [ ] Fix #123 #sp #a1', ['a1']],
     ['- [ ] Draft #work %%#hidden #hidden2%% #work #sp', ['work']],
+    ['- [ ] Draft%%ask Dana%%#work #sp', ['work']],
   ])('of %j', (text, tags) => {
     expect(getTags(parse(text), 'sp')).toEqual(tags);
   });

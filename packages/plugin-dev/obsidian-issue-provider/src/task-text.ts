@@ -27,6 +27,9 @@ export const toMarker = (setting: string | undefined): Marker =>
 const isMarkerTag = (tag: string, marker: Marker): boolean =>
   tag.toLowerCase() === `#${marker}`;
 
+/** Leaves a space, so that a tag right behind a comment still starts a word. */
+const removeComments = (text: string): string => text.replace(COMMENTS, ' ');
+
 const getAllTags = (text: string): string[] =>
   [...text.matchAll(TAGS)].map(([, , tag]) => tag);
 
@@ -54,7 +57,7 @@ export const withoutMarker = (line: TaskLine, marker: Marker): TaskLine =>
 
 /** Tags without `#`, each once and without the marker. */
 export const getTags = (line: TaskLine, marker: Marker): string[] => {
-  const tags = getAllTags(line.text.replace(COMMENTS, ''));
+  const tags = getAllTags(removeComments(line.text));
   const others = tags.filter((tag) => !isMarkerTag(tag, marker));
   return [...new Set(others.map((tag) => tag.slice(1)))];
 };
@@ -68,8 +71,7 @@ const toLinkText = (_link: string, target: string, alias?: string): string =>
  * for every unknown tag whether to create it.
  */
 export const getTitle = (line: TaskLine, marker: Marker): string => {
-  const text = line.text
-    .replace(COMMENTS, ' ')
+  const text = removeComments(line.text)
     .replace(TITLE_FIELDS, ' ')
     .replace(WIKI_LINKS, toLinkText);
   const title = removeTag(text, marker)
