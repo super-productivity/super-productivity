@@ -433,6 +433,19 @@
     }
   },
   {
+    "name": "Todoist Sync",
+    "shortDescription": "Two-way sync of tasks, projects and tags between Super Productivity and Todoist, including due dates, notes and completions; requires Super Productivity 20.0.0.",
+    "url": "https://github.com/leibert/superTodoist",
+    "author": "leibert",
+    "authorUrl": "https://github.com/leibert",
+    "id": "todoist-sync",
+    "release": {
+      "version": "1.4.1",
+      "downloadUrl": "https://github.com/leibert/superTodoist/releases/download/v1.4.1/todoist-sync-plugin.zip",
+      "sha256": "7a7ce162fa9c51e17745a54ad92894e0960a25b310d9bdf5f5375d1cc642ac85"
+    }
+  },
+  {
     "name": "Medication Log",
     "shortDescription": "Log medication intakes and notes, compare weekly and monthly totals, and track tablet stock.",
     "url": "https://github.com/germanfly5/medication-log",
