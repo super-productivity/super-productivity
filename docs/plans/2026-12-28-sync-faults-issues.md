@@ -6,7 +6,7 @@ Every issue ends with this:
 
 > **Parked:** found by our own tests, and I found no user report. It waits until somebody notices it ([fix intake](https://github.com/super-productivity/super-productivity/blob/master/docs/sync-and-op-log/contributor-sync-model.md#fix-intake--evidence-before-a-fix)).
 
-"Simulation" is the sync fuzz harness (`src/app/op-log/testing/integration/sync-fuzz/`) on `master` f75370e, with SuperSync and Dropbox. "In the app" is the evaluation's browser run, also with v20.4.0 on both devices. Its scenes are [here](https://github.com/super-productivity/super-productivity/blob/claude/sync-referee/tools/referee/attacks-a.mjs).
+"Simulation" is the sync fuzz harness (`src/app/op-log/testing/integration/sync-fuzz/`) on `master` f75370e, with SuperSync and Dropbox. "In the app" is our own browser test, also with v20.4.0 on both devices. Its scenes are [here](https://github.com/super-productivity/super-productivity/blob/877a3917a1f120571e6d3f094c90e41d908acf05/tools/referee/attacks-a.mjs).
 
 ---
 
@@ -120,7 +120,7 @@ Two devices change different things about the same task while they can't sync. O
 
 Sorting a project's notes while another device moves one of them to another project stops, too ¹.
 
-**Evidence:** simulation (SuperSync and Dropbox, both sync orders). ¹ Only in the evaluation's own simulation, not repeated. Not played in the app.
+**Evidence:** simulation (SuperSync and Dropbox, both sync orders). ¹ Only in another simulation of ours, not repeated. Not played in the app.
 
 **Affected path:** `_assertMultiEntityPlansAreSafe` in `conflict-resolution-planner.service.ts`. #10407 let note and habit orders through and left these out on purpose.
 
@@ -158,7 +158,7 @@ Sorting a project's notes while another device moves one of them to another proj
 **Expected:** done, with B's time.
 **Actual:** open on every device, with B's time. If B syncs first, it is right.
 
-**Evidence:** simulation (SuperSync and Dropbox), and the hosted MCP trial, with an ordinary second device.
+**Evidence:** simulation (SuperSync and Dropbox), and our own test with an ordinary second device.
 
 **Affected path:** both devices create the same task id. `editedSideOfDuplicateCreate` in `packages/sync-core/src/conflict-resolution.ts` prefers the copy that was edited (#11645). Here both were, so the newer one wins as a whole.
 
@@ -176,7 +176,7 @@ Sorting a project's notes while another device moves one of them to another proj
 **Expected:** only the parent stays in Today's list.
 **Actual:** both are in the list until it changes again.
 
-**Evidence:** played once, by the hosted MCP trial, where an assistant did the planning. That a click does the same is only read from the code.
+**Evidence:** played once, in our own test, where an AI assistant did the planning. That a click does the same is only read from the code.
 
 **Affected path:** `preventParentAndSubTaskInTodayList$` in `tag.effects.ts` cleans up. `skipDuringSyncWindow()` drops everything within two seconds after a sync (`POST_SYNC_COOLDOWN_MS`), and nothing repeats it later.
 
@@ -194,7 +194,7 @@ Sorting a project's notes while another device moves one of them to another proj
 **Expected:** work from 8 to 15 on that day, with one break of 10 minutes.
 **Actual:** 13 to 15 and no break, on every device. Nothing tells the user. This is about the day's start, end and breaks, not about the time on the tasks.
 
-**Evidence:** simulation (SuperSync and Dropbox, both sync orders), with the two days' values written directly. Another session saw it with v20.4.0, too.
+**Evidence:** simulation (SuperSync and Dropbox, both sync orders), with the two days' values written directly. Also seen in our own browser test with v20.4.0.
 
 **Affected path:** `syncTimeTracking` in `time-tracking.actions.ts` sends start, end, number and length of breaks of a project or tag for one day as one value. The newer one wins, and the reducer replaces the whole day (`time-tracking.reducer.ts`).
 
