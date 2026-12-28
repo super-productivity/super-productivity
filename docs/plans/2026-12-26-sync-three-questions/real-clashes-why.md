@@ -108,7 +108,10 @@ Today, B makes its own copy 3 seconds after waking up. The network first has to 
 
 - **What doesn't fit exactly:** in those two, one of the notes is empty. Two different texts came up on 3 of 30 days. The days have three devices, the report has two. A scene with only a checklist, two old tasks and two devices ended equal in all 120 runs, on each provider.
 - **My own situations fit less:** with copies that both devices had made, the dates stay different, but not the notes at the same time (0 of 100 runs on each provider).
-- **A fault found on the way:** the device without a network had made its copy first and wrote a note on it. The other one made its own later, and finished it or tracked time. Then the note stays on the first device only, for good, over the server and over files.
+- **A fault found on the way.** The device without a network makes its copy first and finishes it or writes a note on it. The other one makes its own later and uses it, too. What happens then depends on who syncs first:
+  - _The other device, as usual:_ "finished" or the note stays on the first device only, for good. The other one and a new device never get it.
+  - _The device that was offline:_ the note is gone everywhere, or the task is open again everywhere.
+  - It's the same over SuperSync, Dropbox and WebDAV, with one file and with several. This was replayed in the session that sorted the faults ([table](https://github.com/super-productivity/super-productivity/blob/2852a4f813/docs/plans/2026-12-28-sync-faults-issues.md), draft 7), and corrects what stood here before.
 
 ## Two more questions for the server
 

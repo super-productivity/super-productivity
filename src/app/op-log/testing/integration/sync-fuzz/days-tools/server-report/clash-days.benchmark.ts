@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { Action } from '@ngrx/store';
+import { TaskSharedActions } from '../../../../../../root-store/meta/task-shared.actions';
 import { OperationLogStoreService } from '../../../../../persistence/operation-log-store.service';
 import { compare, DayResult, EngineName, runDay } from '../../days-engine';
 import { DAYS, RUN } from '../../days-jobs';
+import { Player } from '../../days-player';
 import { makeDay, REPEATS } from '../../days-script';
 import { SyncFuzzHarness } from '../../sync-fuzz-harness';
 import { keepKarmaAlive } from '../../sync-fuzz-shrink';
@@ -26,6 +29,30 @@ type LogRow = [
 ];
 /** One change that a device made itself: its number, and whether the device gave it up. */
 type OwnRow = [n: number, isGivenUp: number, action: string, type: string, ids: string[]];
+
+/**
+ * Copies of repeating tasks as `_getTaskFromRepeatCfg` builds them: with empty notes, or with the
+ * unticked list of the series. The player leaves the notes out. `created` is noon on every device, in
+ * the app too (`getRepeatScanDates`); a name that ends with `+own` gives every device its own.
+ */
+const list = Array.from({ length: 10 }, (_, i) => `- [ ] line ${i + 1}`).join('\n');
+let variant = '';
+interface Runs {
+  _run(...actions: Action[]): Promise<void>;
+}
+const playerRuns = Player.prototype as unknown as Runs;
+const plainRun = playerRuns._run;
+playerRuns._run = function (this: Runs, ...actions): Promise<void> {
+  const asApp = actions.map((action) => {
+    if (action.type !== TaskSharedActions.addTask.type) return action;
+    const add = action as ReturnType<typeof TaskSharedActions.addTask>;
+    if (!add.task.repeatCfgId || variant === 'old') return action;
+    const notes = variant === 'list' && add.task.repeatCfgId === 'rMail' ? list : '';
+    const own = variant === 'own' ? { created: Date.now() } : {};
+    return { ...add, task: { ...add.task, notes, ...own } };
+  });
+  return plainRun.apply(this, asApp);
+};
 
 const kindsOf = (result: DayResult, ideal: DayResult, kept: string[] = []): string[] => {
   const names = Object.keys(result.final);
@@ -53,11 +80,13 @@ if (typeof describe === 'function')
         REPEATS.splice(0, REPEATS.length, ...(isWithout ? [] : THREE));
         if (job.p.includes('nightmany'))
           REPEATS.push(...Array.from({ length: 7 }, (_, r) => `rMore${r}`));
+        const [name, wanted = ''] = job.p.split('+');
+        variant = wanted;
         const script = job.p.startsWith('scene-')
-          ? makeScene(job.p, job.seed)
+          ? makeScene(name, job.seed)
           : job.p.startsWith('real-')
-            ? makeRealDay(job.p, job.seed)
-            : makeDay(job.seed, job.p, job.mode);
+            ? makeRealDay(name, job.seed)
+            : makeDay(job.seed, name, job.mode);
         keepKarmaAlive(job.seed);
         const ideal = await runDay(script, 'ideal');
         for (const engine of job.engines) {
