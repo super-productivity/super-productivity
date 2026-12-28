@@ -29,7 +29,7 @@ export interface TaskFollowUp {
   tagTitles?: string[];
   /** set up after the due date, which the repeat starts from */
   repeat?: MsTodoTask['repeat'];
-  /** completed tasks and checked steps: when (batch creates set no date) */
+  /** completed tasks and checked steps: when (batch creates use now) */
   doneOn?: number;
   /** when the task or step was created in To Do (batch creates use now) */
   created?: number;
@@ -53,7 +53,7 @@ export interface ImportPlan {
 export interface PlanImportOptions {
   /** tag starred (importance `high`) tasks with SP's `important` tag */
   isTagImportant: boolean;
-  /** leave completed tasks undated: saves one task update each */
+  /** date completed tasks with the import: saves one task update each */
   isSkipDoneOn?: boolean;
   /** date checked steps: one task update per checked step */
   isIncludeStepDoneOn?: boolean;
