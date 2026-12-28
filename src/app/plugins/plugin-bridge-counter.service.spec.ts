@@ -34,6 +34,7 @@ import { SimpleCounterService } from '../features/simple-counter/simple-counter.
 import { GlobalConfigService } from '../features/config/global-config.service';
 import { signal } from '@angular/core';
 import { DEFAULT_GLOBAL_CONFIG } from '../features/config/default-global-config.const';
+import { PluginProjectTreeService } from './plugin-project-tree.service';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 describe('PluginBridgeService.setCounter()', () => {
@@ -74,6 +75,7 @@ describe('PluginBridgeService.setCounter()', () => {
         },
         PluginBridgeService,
         { provide: Store, useValue: storeSpy },
+        { provide: PluginProjectTreeService, useValue: {} },
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: ProjectService, useValue: projectServiceSpy },
         { provide: TagService, useValue: tagServiceSpy },
