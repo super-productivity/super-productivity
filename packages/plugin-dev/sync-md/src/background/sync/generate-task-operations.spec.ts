@@ -3,6 +3,9 @@ import { addKeptRows } from './match-rows';
 import { ParsedTask, parseMarkdown, parseMarkdownWithErrors } from './markdown-parser';
 import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
+/** The fixtures hold only the task fields the generator reads. */
+const asTasks = (tasks: Partial<Task>[]): Task[] => tasks as Task[];
+
 describe('generateTaskOperations', () => {
   it('links subtasks to a parent that has no ID in the file yet (#4751)', () => {
     const spTasks = [
@@ -30,7 +33,7 @@ describe('generateTaskOperations', () => {
   describe('when parent task gains new subtasks', () => {
     it('should update parent task with subTaskIds, not set parentId to null', () => {
       // Existing state: just a parent task
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'E5kE65eTZ3lZS0wS3gTIB',
           title: 'a',
@@ -38,7 +41,7 @@ describe('generateTaskOperations', () => {
           projectId: 'test-project',
           subTaskIds: [],
         },
-      ];
+      ]);
 
       // Markdown state: parent task with new subtasks
       const mdTasks: ParsedTask[] = [
@@ -128,7 +131,7 @@ describe('generateTaskOperations', () => {
   describe('when matching tasks by title', () => {
     it('should match existing task by title when markdown task has no ID', () => {
       // Existing SP task with ID but no markdown ID reference
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'existing-task-id',
           title: 'Important Task',
@@ -136,7 +139,7 @@ describe('generateTaskOperations', () => {
           projectId: 'test-project',
           notes: 'Old notes',
         },
-      ];
+      ]);
 
       // Markdown task with same title but no ID
       const mdTasks: ParsedTask[] = [
@@ -176,7 +179,7 @@ describe('generateTaskOperations', () => {
 
     it('should not match same task twice by title', () => {
       // Existing SP tasks
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'task-1',
           title: 'Duplicate Title',
@@ -189,7 +192,7 @@ describe('generateTaskOperations', () => {
           isDone: false,
           projectId: 'test-project',
         },
-      ];
+      ]);
 
       // Two markdown tasks with no IDs - first should match, second should create new
       const mdTasks: ParsedTask[] = [
@@ -234,7 +237,7 @@ describe('generateTaskOperations', () => {
 
     it('should handle parent relationship changes when matching by title', () => {
       // Existing task that will become a subtask
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'parent-task',
           title: 'Parent Task',
@@ -249,7 +252,7 @@ describe('generateTaskOperations', () => {
           projectId: 'test-project',
           parentId: undefined, // Currently a root task
         },
-      ];
+      ]);
 
       // Markdown shows the task as a subtask
       const mdTasks: ParsedTask[] = [
@@ -304,7 +307,7 @@ describe('generateTaskOperations', () => {
   describe('when cleaning up deleted task references', () => {
     it('should remove deleted tasks from parent subTaskIds', () => {
       // Existing SP tasks with parent-child relationship
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'parent-task',
           title: 'Parent Task',
@@ -333,7 +336,7 @@ describe('generateTaskOperations', () => {
           projectId: 'test-project',
           parentId: 'parent-task',
         },
-      ];
+      ]);
 
       // Markdown only shows parent and one child (others will be deleted)
       const mdTasks: ParsedTask[] = [
@@ -384,7 +387,7 @@ describe('generateTaskOperations', () => {
 
     it('should create new update operation when parent has no existing updates', () => {
       // Parent task with subtasks that will be deleted
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'parent-task',
           title: 'Parent Task',
@@ -399,7 +402,7 @@ describe('generateTaskOperations', () => {
           projectId: 'test-project',
           parentId: 'parent-task',
         },
-      ];
+      ]);
 
       // Markdown shows only the parent (child will be deleted)
       const mdTasks: ParsedTask[] = [
@@ -436,7 +439,7 @@ describe('generateTaskOperations', () => {
 
     it('should update existing operation when parent already has pending updates', () => {
       // Parent task that will get both a property update and subTaskIds cleanup
-      const spTasks: Task[] = [
+      const spTasks = asTasks([
         {
           id: 'parent-task',
           title: 'Old Title',
@@ -451,7 +454,7 @@ describe('generateTaskOperations', () => {
           projectId: 'test-project',
           parentId: 'parent-task',
         },
-      ];
+      ]);
 
       // Markdown shows parent with new title but no children
       const mdTasks: ParsedTask[] = [
@@ -489,7 +492,7 @@ describe('generateTaskOperations', () => {
   });
 
   describe('when a task is checked off in the markdown file', () => {
-    const spTasks: Task[] = [
+    const spTasks = asTasks([
       {
         id: 'task-1',
         title: 'Write report',
@@ -497,7 +500,7 @@ describe('generateTaskOperations', () => {
         projectId: 'p',
         subTaskIds: [],
       },
-    ];
+    ]);
 
     // GFM treats `[X]` like `[x]`; editors and people type both.
     ['x', 'X'].forEach((marker) => {
@@ -519,14 +522,15 @@ describe('generateTaskOperations', () => {
   });
 
   describe('when an identified row cannot be parsed', () => {
-    const task = (id: string, extra: Partial<Task> = {}): Task => ({
-      id,
-      title: id.toUpperCase(),
-      isDone: false,
-      projectId: 'p',
-      subTaskIds: [],
-      ...extra,
-    });
+    const task = (id: string, extra: Partial<Task> = {}): Task =>
+      ({
+        id,
+        title: id.toUpperCase(),
+        isDone: false,
+        projectId: 'p',
+        subTaskIds: [],
+        ...extra,
+      }) as Task;
     const sync = (markdown: string, spTasks: Task[]): BatchOperation[] => {
       const { tasks, unparsedRows } = parseMarkdownWithErrors(markdown);
       return generateTaskOperations(

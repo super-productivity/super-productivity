@@ -8,6 +8,7 @@
     "deploy": "npm run build && node scripts/deploy.js",
     "lint": "eslint src --ext .ts --max-warnings 0",
     "lint:fix": "eslint src --ext .ts --fix",
+    "typecheck": "tsc --noEmit",
     "prettier": "prettier --write 'src/**/*.{ts,js,json}'",
     "prettier:check": "prettier --check 'src/**/*.{ts,js,json}'",
     "test": "jest",
