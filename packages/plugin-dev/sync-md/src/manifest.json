@@ -13,6 +13,7 @@
   "minSupVersion": "10.0.0",
   "permissions": [
     "getTasks",
+    "getArchivedTasks",
     "updateTask",
     "addTask",
     "deleteTask",
@@ -34,6 +35,6 @@
   "supportsIndexHtml": true,
   "iFrame": true,
   "isSkipMenuEntry": false,
-  "hooks": ["anyTaskUpdate"],
+  "hooks": ["dataChanged"],
   "icon": "icon.svg"
 }

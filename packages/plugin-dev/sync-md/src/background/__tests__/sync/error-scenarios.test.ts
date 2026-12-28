@@ -83,8 +83,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
     });
 
     it('should handle Windows line endings (CRLF)', () => {
-      // Note: Current parser splits on \n only, so CRLF becomes single line with \r characters
-      const markdown = '- [ ] Task 1\n- [x] Task 2\n  - [ ] Subtask';
+      const markdown = '- [ ] Task 1\r\n- [x] Task 2\r\n  - [ ] Subtask';
 
       const tasks = parseMarkdown(markdown);
 
@@ -338,7 +337,7 @@ describe('Error Scenarios and Boundary Conditions', () => {
     });
 
     it('should handle tasks with extremely long notes', () => {
-      const longNote = 'Note line\n'.repeat(1000);
+      const longNote = '  Note line\n'.repeat(1000);
       const markdown = `- [ ] Task with huge note\n${longNote}`;
 
       const tasks = parseMarkdown(markdown);

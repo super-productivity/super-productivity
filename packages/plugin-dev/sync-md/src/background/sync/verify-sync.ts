@@ -1,7 +1,7 @@
 import { Task } from '@super-productivity/plugin-api';
 import { readTasksFile } from '../helper/file-utils';
-import { parseMarkdown } from './markdown-parser';
-import { getProjectTaskOrder } from './project-task-order';
+import { parseMarkdownWithHeader } from './markdown-parser';
+import { getSyncedTasks } from './synced-tasks';
 import { LocalUserCfg } from '../local-config';
 
 export interface SyncVerificationResult {
@@ -30,7 +30,7 @@ export const verifySyncState = async (
     const allTasks = await PluginAPI.getTasks();
     const projects = await PluginAPI.getAllProjects();
     const project = projects.find((p) => p.id === config.projectId);
-    const spTasks = allTasks.filter((task) => task.projectId === config.projectId);
+    const spTasks = getSyncedTasks(allTasks, project ?? { id: config.projectId });
 
     // Get tasks from markdown
     const mdContent = await readTasksFile(config.filePath);
@@ -44,7 +44,7 @@ export const verifySyncState = async (
       return { isInSync: differences.length === 0, differences };
     }
 
-    const mdTasks = parseMarkdown(mdContent);
+    const mdTasks = parseMarkdownWithHeader(mdContent, spTasks).tasks;
 
     // Create maps for quick lookup
     const spTaskMap = new Map<string, Task>();
@@ -137,10 +137,9 @@ export const verifySyncState = async (
     // Check task order
     const mdParentTasks = mdTasks.filter((t) => !t.parentId);
 
-    // If the project has a task order, compare with it
-    const projectTaskOrder = getProjectTaskOrder(project);
-    if (projectTaskOrder.length > 0) {
-      const orderedSpTaskIds = projectTaskOrder.filter((id) => {
+    // If project has taskIds, use them for ordering
+    if (project && project.taskIds && project.taskIds.length > 0) {
+      const orderedSpTaskIds = project.taskIds.filter((id) => {
         const task = spTaskMap.get(id);
         return task && !task.parentId;
       });

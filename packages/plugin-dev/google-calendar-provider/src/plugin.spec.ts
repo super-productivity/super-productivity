@@ -715,6 +715,34 @@ describe('Google Calendar Plugin', () => {
       expect(mockHttp.patch).toHaveBeenCalledTimes(2);
     });
 
+    it('restores the event when the task gets a time again after its block was deleted', async () => {
+      mockHttp.patch.mockResolvedValueOnce({ status: 'cancelled' });
+
+      await definition.timeBlock!.upsertEvent(
+        'task-1',
+        eventData,
+        cfg as any,
+        mockHttp as any,
+      );
+
+      const [write, restore] = mockHttp.patch.mock.calls;
+      expect(mockHttp.patch).toHaveBeenCalledTimes(2);
+      expect(restore).toEqual([write[0], { status: 'confirmed' }]);
+    });
+
+    it('keeps a tentative status set in Google Calendar', async () => {
+      mockHttp.patch.mockResolvedValueOnce({ status: 'tentative' });
+
+      await definition.timeBlock!.upsertEvent(
+        'task-1',
+        eventData,
+        cfg as any,
+        mockHttp as any,
+      );
+
+      expect(mockHttp.patch).toHaveBeenCalledTimes(1);
+    });
+
     it('retries on a 403 rateLimitExceeded and then succeeds', async () => {
       vi.useFakeTimers();
       const rateLimitErr = {
