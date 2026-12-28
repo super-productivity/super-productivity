@@ -376,8 +376,9 @@ describe('NavListTreeComponent archived projects link (#10473)', () => {
   // The tree indents its top-level rows by the same step (#10472).
   it('lines up with the top-level project rows', () => {
     const getRowIndent = (): string =>
-      (fixture.nativeElement.querySelector('.archived-projects-link') as HTMLElement)
-        .style.paddingLeft;
+      (
+        fixture.nativeElement.querySelector('.archived-projects-link') as HTMLElement
+      ).style.getPropertyValue('padding-inline-start');
 
     expect(getRowIndent()).toBe('16px');
 

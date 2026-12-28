@@ -32,7 +32,7 @@
 
     // to make space for the task-count
     &.has-tasks {
-      padding-right: var(--s5);
+      padding-inline-end: var(--s5);
     }
 
     .nav-label {
@@ -77,15 +77,16 @@
   line-height: 1;
   text-align: center;
   font-size: var(--font-size-xs);
-  right: 16px;
+  inset-inline-end: 16px;
   display: flex;
   align-items: center;
   color: var(--text-color-muted);
   // avoid affecting drag handle
   pointer-events: none;
   // Follows the label it sits beside (see the label choreography above): it is
-  // right-aligned, so in a collapsed rail it would otherwise reappear on top of
-  // the icon. Expanding: it stays hidden until the rail has room, then fades in.
+  // inline-end aligned, so in a collapsed rail it would otherwise reappear on
+  // top of the icon. Expanding: it stays hidden until the rail has room, then
+  // fades in.
   transition:
     opacity var(--transition-duration-s, 0.15s) var(--ani-standard-timing)
       var(--transition-duration-xs, 0.09s),
@@ -217,7 +218,7 @@ button[mat-menu-item].nav-link.active {
 .text.label-hidden {
   opacity: 0;
   max-width: 0;
-  margin-left: 0 !important;
+  margin-inline-start: 0 !important;
   pointer-events: none;
   // Collapsing: the text is gone almost immediately and the space closes
   // afterwards, in step with the panel. See the `.nav-label` rule above for the
@@ -259,7 +260,7 @@ button[mat-menu-item].nav-link.active {
   background: transparent;
   border: none;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font-size: var(--font-size-md);
   font-family: inherit;
   font-weight: 400;
@@ -455,7 +456,7 @@ button[mat-menu-item].nav-link.active {
   // transition unreachable. Icons are untouched in both cases.
   //
   // The badge fades instead of disappearing for the same reason — it is
-  // right-aligned and would otherwise blink out of and back into the rail.
+  // inline-end aligned and would otherwise blink out of and back into the rail.
   // `pointer-events: none` is already set, and `visibility` drops it from the
   // a11y tree once the fade has run.
   .task-count {

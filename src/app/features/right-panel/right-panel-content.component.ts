@@ -33,6 +33,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { isTouchActive } from '../../util/input-intent';
 import { PanelContentService, PanelContentType } from '../panels/panel-content.service';
+import { LanguageService } from '../../core/language/language.service';
 
 // Keep in sync with CSS var --transition-duration-m
 const CLOSE_ANIMATION_MS = 225;
@@ -61,6 +62,9 @@ export class RightPanelContentComponent implements OnDestroy {
   store = inject(Store);
   private _router = inject(Router);
   private _panelContentService = inject(PanelContentService);
+  private _languageService = inject(LanguageService);
+
+  readonly isRTL = this._languageService.isLangRTL;
 
   // Convert observables to signals
   private readonly _selectedTask = toSignal(this.taskService.selectedTask$, {

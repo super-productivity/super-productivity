@@ -4,7 +4,8 @@
 @if (isOpen()) {
   <div
     swipeGesture
-    (swiperight)="isTouchActive() && close()"
+    (swipeleft)="isRTL() && isTouchActive() && close()"
+    (swiperight)="!isRTL() && isTouchActive() && close()"
     [style]="sideStyle()"
     class="side"
     @slideRightPanel
@@ -28,7 +29,7 @@
         (pointerup)="onCloseButtonPointerUp($event)"
         (keydown.enter)="$event.preventDefault(); close()"
       >
-        <mat-icon>chevron_right</mat-icon>
+        <mat-icon>{{ isRTL() ? 'chevron_left' : 'chevron_right' }}</mat-icon>
       </button>
 
       <div

@@ -67,7 +67,7 @@
     mat-icon-button
   >
     @if (!task().issueWasUpdated) {
-      <mat-icon>right_panel_open</mat-icon>
+      <mat-icon>{{ isRTL() ? 'left_panel_open' : 'right_panel_open' }}</mat-icon>
     }
     <!--            <mat-icon *ngIf="!task().issueWasUpdated">toc</mat-icon>-->
     <!--            <mat-icon *ngIf="!task().issueWasUpdated">chevron_right</mat-icon>-->

@@ -10,7 +10,8 @@ interface IndicatorStyle {
 
 interface ElementLayout {
   readonly rect: DOMRect;
-  readonly paddingLeft: number;
+  readonly paddingInlineStart: number;
+  readonly isRtl: boolean;
 }
 
 interface LastTarget {
@@ -58,8 +59,9 @@ export class TreeIndicatorService {
     if (!elementLayout) {
       const rect = element.getBoundingClientRect();
       const itemEl = element.closest('.item') as HTMLElement | null;
-      const paddingLeft = itemEl ? this._parsePaddingLeft(itemEl) : 0;
-      elementLayout = { rect, paddingLeft } as const;
+      const paddingInlineStart = itemEl ? this._parsePaddingInlineStart(itemEl) : 0;
+      const isRtl = getComputedStyle(itemEl ?? container).direction === 'rtl';
+      elementLayout = { rect, paddingInlineStart, isRtl } as const;
       this._elementLayoutCache.set(element, elementLayout);
     }
 
@@ -76,14 +78,20 @@ export class TreeIndicatorService {
     const itemEl = element.closest('.item') as HTMLElement | null;
     if (itemEl) {
       const itemRect = itemEl.getBoundingClientRect();
-      const paddingLeft = elementLayout.paddingLeft;
+      const paddingInlineStart = elementLayout.paddingInlineStart;
       const extraIndent = where === 'inside' ? indent : 0;
-      left = itemRect.left - containerRect.left + paddingLeft + extraIndent;
-      width = Math.max(0, containerRect.width - left);
+      if (elementLayout.isRtl) {
+        left = 0;
+        width = itemRect.right - containerRect.left - paddingInlineStart - extraIndent;
+      } else {
+        left = itemRect.left - containerRect.left + paddingInlineStart + extraIndent;
+        width = containerRect.width - left;
+      }
+      width = Math.max(0, width);
     } else if (where === 'root') {
       // The root drop zone is not a row, so line up with the top-level rows.
-      left = baseIndent;
-      width = Math.max(0, containerRect.width - left);
+      left = elementLayout.isRtl ? 0 : baseIndent;
+      width = Math.max(0, containerRect.width - baseIndent);
     }
 
     this._indicatorTop.set(Math.round(y));
@@ -103,8 +111,8 @@ export class TreeIndicatorService {
     this._elementLayoutCache = new WeakMap();
   }
 
-  private _parsePaddingLeft(element: HTMLElement): number {
-    const paddingLeftStr = getComputedStyle(element).paddingLeft || '0';
-    return parseFloat(paddingLeftStr) || 0;
+  private _parsePaddingInlineStart(element: HTMLElement): number {
+    const paddingInlineStartStr = getComputedStyle(element).paddingInlineStart || '0';
+    return parseFloat(paddingInlineStartStr) || 0;
   }
 }

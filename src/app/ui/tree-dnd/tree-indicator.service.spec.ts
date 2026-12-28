@@ -42,4 +42,42 @@ describe('TreeIndicatorService', () => {
       jasmine.objectContaining({ left: '16px', width: '184px' }),
     );
   });
+
+  it('mirrors a row indicator in RTL from the container inline-end', () => {
+    container.dir = 'rtl';
+    const item = append(document.createElement('div'), container);
+    item.className = 'item';
+    item.style.cssText = 'height: 32px; padding-inline-start: 16px;';
+
+    service.show(item, 'before', container, 16, 16);
+
+    expect(service.indicatorStyle()).toEqual(
+      jasmine.objectContaining({ left: '0px', width: '184px' }),
+    );
+  });
+
+  it('accounts for the extra inside indent in RTL', () => {
+    container.dir = 'rtl';
+    const item = append(document.createElement('div'), container);
+    item.className = 'item';
+    item.style.cssText = 'height: 32px; padding-inline-start: 16px;';
+
+    service.show(item, 'inside', container, 24, 16);
+
+    expect(service.indicatorStyle()).toEqual(
+      jasmine.objectContaining({ left: '0px', width: '160px' }),
+    );
+  });
+
+  it('mirrors the root drop indicator in RTL', () => {
+    container.dir = 'rtl';
+    const rootDrop = append(document.createElement('div'), container);
+    rootDrop.style.height = '12px';
+
+    service.show(rootDrop, 'root', container, 16, 16);
+
+    expect(service.indicatorStyle()).toEqual(
+      jasmine.objectContaining({ left: '0px', width: '184px' }),
+    );
+  });
 });

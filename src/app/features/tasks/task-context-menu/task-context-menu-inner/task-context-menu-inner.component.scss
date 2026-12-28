@@ -66,14 +66,14 @@
 
 [mat-menu-item] {
   @include mq(xs, max) {
-    padding-right: 12px;
+    padding-inline-end: 12px;
   }
 
   mat-icon {
     pointer-events: none;
 
     @include mq(xs, max) {
-      margin-right: 12px;
+      margin-inline-end: 12px;
     }
   }
 }

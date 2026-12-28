@@ -15,6 +15,7 @@ import { KeyboardConfig } from '@sp/keyboard-config';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../../issue/issue.const';
 import { MatIconButton } from '@angular/material/button';
 import { GlobalConfigService } from '../../../config/global-config.service';
+import { LanguageService } from '../../../../core/language/language.service';
 
 @Component({
   selector: 'task-hover-controls',
@@ -26,6 +27,9 @@ import { GlobalConfigService } from '../../../config/global-config.service';
 export class TaskHoverControlsComponent {
   parent = inject<TaskComponent>(TaskComponent);
   private readonly _configService = inject(GlobalConfigService);
+  private readonly _languageService = inject(LanguageService);
+
+  readonly isRTL = this._languageService.isLangRTL;
 
   task = input.required<TaskWithSubTasks>();
   isCurrent = input.required<boolean>();

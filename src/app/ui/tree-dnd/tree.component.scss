@@ -25,12 +25,12 @@
 
 .item {
   position: relative;
-  padding-left: var(--tree-indent, 0);
+  padding-inline-start: var(--tree-indent, 0);
   // An indent change (the side nav drops all indents in its compact rail)
   // moves the rows along with the panel instead of snapping them at its
   // start. A row that changes level on drop is re-rendered, so drops do not
   // animate.
-  transition: padding-left
+  transition: padding-inline-start
     var(--sidenav-transition-duration, var(--transition-duration-m))
     var(--sidenav-transition-timing, var(--ani-standard-timing));
 
@@ -63,7 +63,7 @@
 }
 
 .folder-content {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 .root-drop {
@@ -83,7 +83,7 @@
 .indicator-dot {
   position: absolute;
   top: -5px;
-  left: -7px;
+  inset-inline-start: -7px;
   width: 10px;
   height: 10px;
   border-radius: 50%;

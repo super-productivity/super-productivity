@@ -1,5 +1,6 @@
 :host {
   display: block;
+  text-align: start;
   pointer-events: none;
   // needed because we have inline content and otherwise the height expands
   line-height: 0;

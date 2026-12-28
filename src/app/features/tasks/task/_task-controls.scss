@@ -7,8 +7,7 @@
   display: flex;
   flex-flow: row;
   position: relative;
-  margin-left: var(--s);
-  margin-right: var(--s-half);
+  margin-inline: var(--s) var(--s-half);
   align-items: stretch;
   // only takes effect where even a full line is too narrow for all badges
   flex-wrap: wrap;
@@ -25,8 +24,8 @@
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  text-align: right;
-  margin-right: var(--s-quarter);
+  text-align: end;
+  margin-inline-end: var(--s-quarter);
   position: relative;
 
   button {
@@ -51,7 +50,7 @@
 
   @include mq(xs, max) {
     white-space: normal;
-    margin-left: 5px;
+    margin-inline-start: 5px;
   }
 
   //@include smallMainContainer {
@@ -90,7 +89,7 @@
   // note: we use .tags-container, since we don't want margins for an empty list
   ::ng-deep .tags-container {
     // to match task title padding
-    margin-left: var(--s);
+    margin-inline-start: var(--s);
     margin-bottom: var(--s-half);
   }
 
@@ -139,7 +138,7 @@ task-priority-indicator {
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  margin-right: var(--s);
+  margin-inline-end: var(--s);
   z-index: var(--z-time-wrapper);
   // note: fixes styles for empty time for very small mobile
   min-width: 25px;
@@ -201,17 +200,17 @@ task-priority-indicator {
       display: inline-flex;
       vertical-align: middle;
       height: 16px;
-      margin-right: var(--s-quarter);
+      margin-inline-end: var(--s-quarter);
       margin-top: -2px;
 
       @include mq(xs, max) {
-        margin-right: var(--s-quarter);
+        margin-inline-end: var(--s-quarter);
         height: 14px;
       }
     }
 
     span:not(:last-child) {
-      margin-right: var(--s-quarter);
+      margin-inline-end: var(--s-quarter);
     }
   }
 
@@ -225,7 +224,7 @@ task-priority-indicator {
 
   @include mq(xs, max) {
     @at-root .time-wrapper {
-      margin-right: 0;
+      margin-inline-end: 0;
       @include timeWrapperMinimalStyles;
 
       @include isDoneForFirstLine {
@@ -317,10 +316,10 @@ progress-bar {
 done-toggle {
   --done-toggle-size: 40px;
 
-  margin-left: var(--s);
+  margin-inline-start: var(--s);
   // hook for compact lists that pull the title toward the glyph (task detail
   // subtasks); the toggle keeps its full hit area on the glyph's other side
-  margin-right: var(--task-done-toggle-margin-end, 0);
+  margin-inline-end: var(--task-done-toggle-margin-end, 0);
 }
 
 //
@@ -375,7 +374,7 @@ done-toggle {
 .toggle-sub-tasks-btn.toggle-sub-tasks-btn {
   position: absolute !important;
   transform: translateY(-50%);
-  left: -20px;
+  inset-inline-start: -20px;
   top: 50%;
   z-index: var(--z-toggle-sub-task-btn) !important;
   min-width: 0;
@@ -387,6 +386,10 @@ done-toggle {
   transition-property: opacity, transform, background, box-shadow;
   box-shadow: none;
   background: var(--bg-lighter) !important;
+
+  :host-context([dir='rtl']) & {
+    transform-origin: right top;
+  }
 
   @media (hover: hover) {
     :host:hover & {
@@ -443,7 +446,7 @@ done-toggle {
 .parent-title {
   display: flex;
   align-items: center;
-  padding-left: var(--s);
+  padding-inline-start: var(--s);
   padding-top: var(--s-half);
   margin-bottom: -2px;
 
@@ -479,8 +482,8 @@ done-toggle {
   font-size: 20px;
   width: 20px;
   height: 20px;
-  // tuck it close to the schedule button on its left, which it annotates
-  margin-left: calc(-1 * var(--s-quarter));
+  // tuck it close to the schedule button it annotates
+  margin-inline-start: calc(-1 * var(--s-quarter));
 }
 
 .deadline-btn {
@@ -578,7 +581,7 @@ done-toggle {
 @media (min-width: #{$layout-sm}) and (max-width: #{$layout-xl - 1px}) {
   .closeBtn {
     min-width: 40px;
-    margin-right: -29px !important;
+    margin-inline-end: -29px !important;
   }
 }
 
@@ -589,5 +592,5 @@ done-toggle {
   width: 20px;
   display: inline-block;
   vertical-align: middle;
-  margin-right: var(--s-half);
+  margin-inline-end: var(--s-half);
 }

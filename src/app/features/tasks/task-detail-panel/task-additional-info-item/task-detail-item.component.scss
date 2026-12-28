@@ -131,10 +131,10 @@
     }
 
     &-description {
-      text-align: right;
+      text-align: end;
 
       > * {
-        margin-left: auto;
+        margin-inline-start: auto;
         display: flex;
         align-items: center;
       }

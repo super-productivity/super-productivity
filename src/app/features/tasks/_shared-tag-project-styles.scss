@@ -4,14 +4,14 @@
 // This ensures consistent styling for tags and projects throughout the task UI
 
 .tag-ico {
-  margin-right: var(--s-half);
+  margin-inline-end: var(--s-half);
 
   @include mq(xs, max) {
     font-size: 16px;
     width: 16px;
     height: 16px;
     line-height: 16px;
-    margin-right: var(--s-half);
+    margin-inline-end: var(--s-half);
   }
 }
 
@@ -25,15 +25,15 @@
   vertical-align: middle;
   width: 24px;
   height: 24px;
-  margin-right: var(--s-half);
+  margin-inline-end: var(--s-half);
   overflow: hidden;
   flex-shrink: 0;
 }
 
 .check-ico {
-  margin-right: var(--s2);
+  margin-inline-end: var(--s2);
 
   @include mq(xs, max) {
-    margin-right: 12px;
+    margin-inline-end: 12px;
   }
 }

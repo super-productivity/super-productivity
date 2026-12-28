@@ -407,6 +407,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       if (!isTouchActive() && (ev instanceof MouseEvent || isTouchEventInstance(ev))) {
         const clientX = 'touches' in ev ? ev.touches[0].clientX : ev.clientX;
         const clientY = 'touches' in ev ? ev.touches[0].clientY : ev.clientY;
+        const directionOffset = document.documentElement.dir === 'rtl' ? -10 : 10;
         const rawY = clientY - 48;
         const safeAreaTop =
           parseInt(
@@ -416,7 +417,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
             10,
           ) || 0;
         const { x, y } = toFixedPosition(this._contextMenuTriggerElRef().nativeElement, {
-          x: clientX + 10,
+          x: clientX + directionOffset,
           y: Math.max(rawY, safeAreaTop),
         });
         this.contextMenuPosition.x = x + 'px';

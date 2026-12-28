@@ -530,7 +530,7 @@ body.isDarkTheme .bg-image {
    appears. Keep host visually inert; let inner wrappers below stay
    transparent so the inner panel reads as one surface. */
 body.isDarkTheme magic-side-nav {
-  border-right: 1px solid var(--velvet-fill-2);
+  border-inline-end: 1px solid var(--velvet-fill-2);
 }
 
 body.isDarkTheme magic-side-nav .nav-sidenav {
@@ -587,8 +587,13 @@ body.isDarkTheme ::-webkit-scrollbar-thumb:hover {
    .content (z-index 44) then covers the part of the edge-close and resize
    handles that sticks out past the panel edge. */
 body.isDarkTheme right-panel .side {
-  border-left: 1px solid var(--velvet-fill-3) !important;
+  border-inline-start: 1px solid var(--velvet-fill-3) !important;
   box-shadow: -16px 0 48px rgba(0, 0, 0, 0.3);
+}
+
+/* RTL mirrors the panel to the inline-end (left) side of the content. */
+body.isDarkTheme [dir='rtl'] right-panel .side {
+  box-shadow: 16px 0 48px rgba(0, 0, 0, 0.3);
 }
 
 body.isDarkTheme right-panel .side-inner {
@@ -611,7 +616,7 @@ body.isDarkTheme right-panel .edge-close-handle {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--velvet-fill-3);
-  border-right: none;
+  border-inline-end: none;
   transition:
     background-color 130ms ease-out,
     color 130ms ease-out;

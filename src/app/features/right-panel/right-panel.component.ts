@@ -507,7 +507,10 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
     }
     this._lastDragTime = now;
 
-    const deltaX = this._startX() - event.clientX;
+    // Dragging away from the content-facing edge always grows the panel.
+    const deltaX = this.isRTL()
+      ? event.clientX - this._startX()
+      : this._startX() - event.clientX;
     const potentialWidth = this._startWidth() + deltaX;
     const isCollapsing = deltaX < 0;
 

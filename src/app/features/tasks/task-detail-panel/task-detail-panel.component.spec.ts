@@ -688,6 +688,47 @@ describe('TaskDetailPanelComponent', () => {
     });
   });
 
+  describe('date isolation', () => {
+    const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+    it('isolates created and completed dates from the surrounding label', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        created: new Date(2026, 0, 15, 9, 30).getTime(),
+        doneOn: new Date(2026, 0, 16, 14, 45).getTime(),
+      });
+      fixture.detectChanges();
+
+      const rows = Array.from(host().querySelectorAll<HTMLElement>('.edit-date-info'));
+      expect(rows.length).toBe(2);
+      rows.forEach((row) => {
+        expect(row.querySelector('bdi')?.textContent?.trim()).toBeTruthy();
+      });
+      expect(rows[0].textContent).toContain('F.TASK.ADDITIONAL_INFO.CREATED_ON');
+      expect(rows[1].textContent).toContain('F.TASK.ADDITIONAL_INFO.COMPLETED_ON');
+    });
+
+    it('isolates due, deadline, and day due dates in row values', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        dueWithTime: new Date(2026, 0, 15, 9, 30).getTime(),
+        deadlineWithTime: new Date(2026, 0, 20, 14, 45).getTime(),
+      });
+      fixture.detectChanges();
+      expect(host().querySelectorAll('.input-item__value bdi').length).toBe(2);
+
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        dueWithTime: undefined,
+        dueDay: '2026-01-15',
+      });
+      fixture.detectChanges();
+      expect(
+        host().querySelector('.input-item__value bdi')?.textContent?.trim(),
+      ).toBeTruthy();
+    });
+  });
+
   describe('project row', () => {
     const projects = (): WritableSignal<unknown[]> =>
       (TestBed.inject(ProjectService) as unknown as { list: WritableSignal<unknown[]> })
