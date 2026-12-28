@@ -1,10 +1,11 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS } from '@angular/material/tooltip';
 import { TranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model';
 import { RepeatCfgPreviewComponent } from './repeat-cfg-preview.component';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
@@ -24,6 +25,7 @@ class RepeatCfgContextMenuStubComponent {
 
 describe('RepeatCfgPreviewComponent', () => {
   let openDialog: jasmine.Spy;
+  let todayDateStr: WritableSignal<string>;
 
   const createFixture = (
     changes: Partial<TaskRepeatCfg> = {},
@@ -54,13 +56,17 @@ describe('RepeatCfgPreviewComponent', () => {
 
   beforeEach(() => {
     openDialog = jasmine.createSpy('open');
+    todayDateStr = signal('2026-12-31');
     TestBed.configureTestingModule({
       imports: [RepeatCfgPreviewComponent],
       providers: [
         { provide: MatDialog, useValue: { open: openDialog } },
         {
           provide: TranslateService,
-          useValue: { instant: (key: string): string => key },
+          useValue: {
+            instant: (key: string, params?: { date?: string }): string =>
+              params?.date ? `${key} ${params.date}` : key,
+          },
         },
         {
           provide: DateTimeFormatService,
@@ -70,6 +76,7 @@ describe('RepeatCfgPreviewComponent', () => {
             textLocale: (): string => 'en-US',
           },
         },
+        { provide: GlobalTrackingIntervalService, useValue: { todayDateStr } },
         // emulate a touch-only device so MatTooltip takes its touch path
         {
           provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
@@ -88,8 +95,8 @@ describe('RepeatCfgPreviewComponent', () => {
 
   it('shows the next day on the row', () => {
     const fixture = createFixture({}, '2099-06-10');
-    expect(dateTextOf(fixture)).toBe('today 6/10');
-    expect(fixture.componentInstance.tooltip()).toBe('SCHEDULE.NEXT 6/10');
+    expect(dateTextOf(fixture)).toBe('today 6/10/99');
+    expect(fixture.componentInstance.tooltip()).toBe('SCHEDULE.NEXT 6/10/99');
   });
 
   it('shows no date when no next day can be named', () => {
@@ -101,8 +108,24 @@ describe('RepeatCfgPreviewComponent', () => {
   it('shows a paused series with its resume day, if it has one', () => {
     expect(dateTextOf(createFixture({ isPaused: true }))).toBe('pause');
     expect(dateTextOf(createFixture({ isPaused: true, resumeOnDay: '2099-06-20' }))).toBe(
-      'pause 6/20',
+      'pause 6/20/99',
     );
+  });
+
+  it('shows the resume day with its year in the tooltip', () => {
+    const fixture = createFixture({ isPaused: true, resumeOnDay: '2099-06-20' });
+    expect(fixture.componentInstance.tooltip()).toBe('F.TASK_REPEAT.RESUMES_ON 6/20/99');
+  });
+
+  it('drops the year from row and tooltip once that year has started', () => {
+    const fixture = createFixture({}, '2027-01-10');
+    expect(dateTextOf(fixture)).toBe('today 1/10/27');
+    expect(fixture.componentInstance.tooltip()).toBe('SCHEDULE.NEXT 1/10/27');
+
+    todayDateStr.set('2027-01-01');
+    fixture.detectChanges();
+    expect(dateTextOf(fixture)).toBe('today 1/10');
+    expect(fixture.componentInstance.tooltip()).toBe('SCHEDULE.NEXT 1/10');
   });
 
   it('opens the dialog from the keyboard', () => {

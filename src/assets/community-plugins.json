@@ -394,6 +394,19 @@
     }
   },
   {
+    "name": "Central Mission",
+    "shortDescription": "Keeps one long-term mission in view in Super Productivity, with real subtasks and a minimal history.",
+    "url": "https://github.com/conradomr/central-mission",
+    "author": "Conrado Rosa",
+    "authorUrl": "https://github.com/conradomr",
+    "id": "central-mission",
+    "release": {
+      "version": "1.0.1",
+      "downloadUrl": "https://github.com/conradomr/central-mission/releases/download/v1.0.1/central-mission.zip",
+      "sha256": "a8b7b11de075d5df9fb5a4d49170c83236acd58cc1ef010154004a7a84d198b6"
+    }
+  },
+  {
     "name": "Daily Report / Reporte diario",
     "shortDescription": "Full-screen daily report of the tasks and subtasks you finished that day (archived ones too), with notes and time tracked. Copy it keeping the structure: formatted for Word, Docs, Teams or email, or as Markdown. English and Spanish. Requires Super Productivity 20.3.0.",
     "url": "https://github.com/fast089609/sp-plugin-reporte-diario",
@@ -420,11 +433,37 @@
     }
   },
   {
+    "name": "Todoist Sync",
+    "shortDescription": "Two-way sync of tasks, projects and tags between Super Productivity and Todoist, including due dates, notes and completions; requires Super Productivity 20.0.0.",
+    "url": "https://github.com/leibert/superTodoist",
+    "author": "leibert",
+    "authorUrl": "https://github.com/leibert",
+    "id": "todoist-sync",
+    "release": {
+      "version": "1.4.1",
+      "downloadUrl": "https://github.com/leibert/superTodoist/releases/download/v1.4.1/todoist-sync-plugin.zip",
+      "sha256": "7a7ce162fa9c51e17745a54ad92894e0960a25b310d9bdf5f5375d1cc642ac85"
+    }
+  },
+  {
     "name": "Medication Log",
     "shortDescription": "Log medication intakes and notes, compare weekly and monthly totals, and track tablet stock.",
     "url": "https://github.com/germanfly5/medication-log",
     "author": "germanfly5",
     "authorUrl": "https://github.com/germanfly5",
     "id": "einnahmeprotokoll"
+  },
+  {
+    "name": "Focus Stats",
+    "shortDescription": "Glass-style stats dashboard: period comparison, growth trend, records, punchcard, habits, and a task breakdown by project or tag.",
+    "url": "https://github.com/mahdifn13/focus-stats",
+    "author": "Mahdi",
+    "authorUrl": "https://github.com/mahdifn13",
+    "id": "focus-stats",
+    "release": {
+      "version": "1.14.3",
+      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
+      "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
+    }
   }
 ]
