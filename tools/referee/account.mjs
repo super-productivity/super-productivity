@@ -89,6 +89,31 @@ class World {
       for (const d of [...list, ...list]) await this.sync(d);
     }
   }
+  /** What replaces the whole account doesn't get through any more. */
+  block = (d) =>
+    d.page.route('**/*', (r) => (isReplacing(r.request()) ? r.abort() : r.continue()));
+  unblock = (d) => (d.page.isClosed() ? undefined : d.page.unroute('**/*'));
+  /** Holds the big upload that `start` causes back while the others do something. */
+  async whileReplacing(d, start, meanwhile) {
+    let isHeld;
+    const held = new Promise((r) => (isHeld = r));
+    let go;
+    const free = new Promise((r) => (go = r));
+    await d.page.route('**/*', async (r) => {
+      if (isReplacing(r.request())) {
+        isHeld(true);
+        await free;
+      }
+      await r.continue();
+    });
+    const running = start();
+    if (!(await Promise.race([held, wait(15_000)])))
+      this.notes.push('no big upload seen');
+    await meanwhile();
+    go();
+    this.notes.push(`the big upload: ${await running}`);
+    await d.page.unroute('**/*');
+  }
   async tasks(d) {
     return d.page.evaluate(async () => {
       const s = await referee.state();
@@ -388,6 +413,189 @@ const SCENES = {
     await w.sync(b);
     await w.sync(a);
     return all(w, [a, b], ['Old', 'Ring Paul', `Job ${JOBS / 10 - 1}-9`]);
+  },
+  // ---- The faults of way B that were repaired in cc6791ab8b, in other forms.
+  async v1a(w) {
+    w.right =
+      'As p1, but the phone, which joined later, changes the password. Nothing is lost.';
+    const [a, b] = await w.two();
+    await w.block(b);
+    await w.change(b, 'second-password');
+    await b.shut();
+    for (const n of ['Tuesday 1', 'Tuesday 2']) await w.run(a, 'add', n, 'Work');
+    await w.sync(a);
+    await w.unblock(b);
+    await b.open((w.t += 60_000));
+    await b.firstSync();
+    await w.sync(b);
+    await w.sync(a);
+    await w.tryBoth([a, b], ['Old', 'Tuesday 1', 'Tuesday 2']);
+    return all(w, [a, b], ['Old', 'Tuesday 1', 'Tuesday 2']);
+  },
+  async v1b(w) {
+    w.right =
+      'As p1, but the app stays open, and somebody adds a task on it before the next sync. Nothing is lost.';
+    const [a, b] = await w.two();
+    await w.block(a);
+    await w.change(a, 'second-password');
+    await w.unblock(a);
+    await w.run(b, 'add', 'Tuesday', 'Work');
+    await w.sync(b);
+    await w.run(a, 'add', 'Own', 'Work');
+    await w.sync(a);
+    await w.sync(b);
+    await w.sync(a);
+    await w.tryBoth([a, b], ['Old', 'Tuesday', 'Own']);
+    return all(w, [a, b], ['Old', 'Tuesday', 'Own']);
+  },
+  async v1c(w) {
+    w.right =
+      'The password change fails, the other device works on, then the password is changed once more, and it works. Nothing is lost.';
+    const [a, b] = await w.two();
+    await w.block(a);
+    await w.change(a, 'second-password');
+    await w.unblock(a);
+    await w.run(b, 'add', 'Tuesday', 'Work');
+    await w.sync(b);
+    w.notes.push(`the second time: ${await w.change(a, 'second-password')}`);
+    await w.sync(a);
+    await w.sync(b);
+    await w.tryBoth([a, b], ['Old', 'Tuesday']);
+    return all(w, [a, b], ['Old', 'Tuesday']);
+  },
+  async v2a(w) {
+    w.right =
+      'As p2, but the app is closed before the answer comes, and opened again. With one of the two passwords both go on, and nothing is lost.';
+    const [a, b] = await w.two();
+    let isTaken;
+    const taken = new Promise((r) => (isTaken = r));
+    await a.page.route('**/*', async (r) => {
+      if (!isReplacing(r.request())) return r.continue();
+      await r.fetch();
+      isTaken(true);
+    });
+    const changing = w.change(a, 'second-password');
+    if (!(await Promise.race([taken, wait(20_000)]))) w.notes.push('no big upload seen');
+    await a.shut();
+    await changing;
+    await a.open((w.t += 60_000));
+    await a.firstSync();
+    await w.run(a, 'add', 'After', 'Work');
+    await w.sync(a);
+    await w.run(b, 'add', 'Phone', 'Work');
+    await w.sync(b);
+    await w.tryBoth([a, b], ['Old', 'After', 'Phone']);
+    return all(w, [a, b], ['Old', 'After', 'Phone']);
+  },
+  async v2b(w) {
+    w.right =
+      'As p2, but the same change is tried once more at once. Both go on with the new password, and nothing is lost.';
+    const [a, b] = await w.two();
+    await w.run(b, 'add', 'Phone', 'Work');
+    let nr = 0;
+    await a.page.route('**/*', async (r) => {
+      if (!isReplacing(r.request()) || nr++ > 2) return r.continue();
+      await r.fetch();
+      return r.abort();
+    });
+    await w.change(a, 'second-password');
+    await a.page.unroute('**/*');
+    w.notes.push(`the second time: ${await w.change(a, 'second-password')}`);
+    await w.run(a, 'add', 'After', 'Work');
+    await w.sync(a);
+    await w.sync(b);
+    await w.tryBoth([a, b], ['Old', 'After', 'Phone']);
+    return all(w, [a, b], ['Old', 'After', 'Phone']);
+  },
+  async v3a(w) {
+    w.right =
+      'As p7, but the phone tracks 30 minutes and renames a task meanwhile. Both are there.';
+    const [a, b] = await w.two();
+    await w.whileReplacing(
+      a,
+      () => w.change(a, 'second-password'),
+      async () => {
+        await w.run(b, 'work', 'Old', 30);
+        await w.run(b, 'add', 'Meanwhile', 'Work');
+        await w.sync(b);
+      },
+    );
+    await w.enter(b, 'second-password');
+    for (const d of [b, a, b]) await w.sync(d);
+    await w.tryBoth([a, b], ['Old', 'Meanwhile']);
+    const seen = await all(w, [a, b], ['Old', 'Meanwhile']);
+    for (const [i, d] of [a, b].entries()) {
+      const { Old } = await w.tasks(d);
+      if (Old !== 30) seen[i].push(`Old has ${Old} min, not 30`);
+    }
+    return seen;
+  },
+  async v3b(w) {
+    w.right =
+      'As p7, but the computer restores a backup instead. The task is there, or somebody was asked or is offered a copy.';
+    const [a, b] = await w.two();
+    await w.run(a, 'backup');
+    await w.run(a, 'restoreBackup');
+    await w.whileReplacing(
+      a,
+      () => w.sync(a),
+      async () => {
+        await w.run(b, 'add', 'Meanwhile', 'Work');
+        await w.sync(b);
+      },
+    );
+    for (const d of [b, a, b]) await w.sync(d);
+    await w.copies([a, b], ['Meanwhile']);
+    const seen = await all(w, [a, b], ['Old', 'Meanwhile']);
+    if (w.devices.some((d) => d.events.some((e) => /dialog/.test(e))))
+      for (const s of seen)
+        s.splice(1, 9, ...s.slice(1).filter((x) => !/Meanwhile/.test(x)));
+    return seen;
+  },
+  async v4a(w) {
+    w.right =
+      'As p4, but the phone counts three glasses and tracks nothing. Three, not six.';
+    const [a, b] = await w.two();
+    await w.run(a, 'habit', 'Water');
+    await w.sync(a);
+    await w.sync(b);
+    await w.run(b, 'count', 'Water', 3);
+    b.proxy.loseAnswer = (req) => req.method === 'POST';
+    await w.sync(b);
+    b.proxy.loseAnswer = undefined;
+    await w.sync(a);
+    await w.change(a, 'second-password');
+    await w.enter(b, 'second-password');
+    for (const d of [b, a, b]) await w.sync(d);
+    const seen = [];
+    for (const d of [a, b]) {
+      const n = await d.page.evaluate(async (id) => {
+        const c = (await referee.state()).simpleCounter.entities[id];
+        return c ? Object.values(c.countOnDay).reduce((x, y) => x + y, 0) : 'none';
+      }, w.ids.Water);
+      seen.push([d.name, ...(n === 3 ? [] : [`${n} glasses, not 3`])]);
+    }
+    return seen;
+  },
+  async v4b(w) {
+    w.right =
+      'As p4, but the phone itself changes the password after the lost answer. 30 minutes, not 60.';
+    const [a, b] = await w.two();
+    await w.run(b, 'work', 'Old', 30);
+    let nr = 0;
+    b.proxy.loseAnswer = (req) => req.method === 'POST' && nr++ < 3;
+    await w.sync(b);
+    b.proxy.loseAnswer = undefined;
+    await w.sync(a);
+    w.notes.push(`the change: ${await w.change(b, 'second-password')}`);
+    await w.enter(a, 'second-password');
+    for (const d of [a, b, a]) await w.sync(d);
+    const seen = await all(w, [a, b], ['Old']);
+    for (const [i, d] of [a, b].entries()) {
+      const { Old } = await w.tasks(d);
+      if (Old !== 30) seen[i].push(`Old has ${Old} min, not 30`);
+    }
+    return seen;
   },
 };
 
