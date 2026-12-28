@@ -27,6 +27,12 @@
  *              them plans two old tasks for today, while the other has no network for a while.
  *   checkcopy  the same with copies of repeating tasks that both devices have made: ticks in the notes of
  *              one copy on both, and the other two copies planned on either device.
+ *   listcopy   the same with a series that has a list of ten lines, written on 2026-12-28 before it was
+ *              played. B, the phone, ticks some lines of the day's copy and A, the computer, all of
+ *              them, each at any time after it made its own copy.
+ *   listdays   listcopy over two days, with the other two tasks of the report. The phone has no network
+ *              until the second day, and plans the first day's copies of the other two series for
+ *              today. The last part of the name says what the computer had done with them.
  *   askwake and askwakeboth   like wake and wakeboth, but with the trial change ask-first.patch: B syncs
  *              before it makes copies. In askwakeboth, the person then uses the copy on B as well.
  *   offline    the phone has no network in the morning. The person uses a copy on it, then
@@ -48,11 +54,20 @@ export const SITUATIONS = [
   'wakeplain',
   'checklist',
   'checkcopy',
+  'listcopy',
+  'listdays',
   'askwake',
   'askwakeboth',
 ] as const;
 /** What people do with a copy, and how often, after the weights in days-script.ts. */
 export const ACTS: Record<string, number> = { done: 20, track: 15, note: 11, plan: 7 };
+
+/** The notes of a series with a list, and of a copy with the first `ticked` lines done. */
+export const tickedList = (ticked: number): string =>
+  Array.from(
+    { length: 10 },
+    (_, i) => `- [${i < ticked ? 'x' : ' '}] line ${i + 1}`,
+  ).join('\n');
 
 const S = 1000;
 const M = 60 * S;
@@ -104,7 +119,7 @@ export const makeScene = (name: string, seed: number): DayScript => {
   // ---- what the person does with one of the copies
   const isPlain = situation.endsWith('plain');
   const id =
-    situation === 'checkcopy'
+    situation === 'checkcopy' || situation.startsWith('list')
       ? 'rpt_rMail'
       : pick(
           isPlain
@@ -217,6 +232,69 @@ export const makeScene = (name: string, seed: number): DayScript => {
         value: 'renamed',
       }),
     );
+  } else if (situation.startsWith('list')) {
+    const isTwoDays = situation === 'listdays';
+    const later = isTwoDays ? 24 * H : 0;
+    devs.B.online = false;
+    const [first, second] =
+      random() < 0.5 ? (['A', 'B'] as const) : (['B', 'A'] as const);
+    const made = { [first]: 7 * H, [second]: between(7.2 * H, 9 * H) } as Record<
+      Two,
+      number
+    >;
+    for (const d of [first, second]) {
+      makeCopies(d, made[d]);
+      const lines = d === 'A' ? 10 : Math.floor(between(1, 10));
+      const from = made[d] + between(M, 3 * H);
+      const pause = between(2 * S, 5 * M);
+      for (let i = 1; i <= lines; i++)
+        at(from + i * pause, () =>
+          act(d, { k: 'set', id, what: 'notes', value: tickedList(i) }),
+        );
+    }
+    const others = ['rpt_rStandup', 'rpt_rReview'];
+    if (isTwoDays) {
+      for (const other of others) {
+        const t = made.A + between(M, 4 * H);
+        if (wanted === 'note')
+          at(t, () => act('A', { k: 'set', id: other, what: 'notes', value: 'a note' }));
+        if (wanted === 'track') {
+          at(t, () =>
+            events.push({ t: now, d: 'A', act: { k: 'start', id: other, plans: false } }),
+          );
+          at(t + 4 * M, () => {
+            events.push({ t: now, d: 'A', act: { k: 'tick', id: other, ms: 4 * M } });
+            act('A', { k: 'flush' });
+          });
+        }
+      }
+      makeCopies('A', later + 7 * H);
+      makeCopies('B', later + 7.5 * H);
+      for (const other of others)
+        at(later + between(8 * H, 10 * H), () =>
+          act('B', { k: 'plan', id: other, day: 0 }),
+        );
+    } else {
+      if (wanted !== 'note')
+        use(pick(['A', 'B'] as const), between(9.1 * H, 11 * H), wanted);
+      for (const other of others)
+        if (random() < 0.7)
+          at(between(9.1 * H, 11 * H), () =>
+            act(pick(['A', 'B'] as const), { k: 'plan', id: other, day: 1 }),
+          );
+    }
+    at(later + between(12.5 * H, 14 * H), () => {
+      devs.B.online = true;
+      sync('B', 'open');
+    });
+    for (const d of ['A', 'B'] as const)
+      at(later + 15 * H, () => {
+        events.push({ t: now, d, restart: 1 });
+        sync(d, 'open');
+      });
+    at(later + 16 * H, () =>
+      act(pick(['A', 'B'] as const), { k: 'set', id, what: 'title', value: 'renamed' }),
+    );
   } else if (situation === 'offline') {
     const start = between(7 * H, 9 * H);
     devs.B.online = false;
@@ -268,8 +346,9 @@ export const makeScene = (name: string, seed: number): DayScript => {
     next.run();
   }
   // Everybody is online once more in the evening.
+  const lastDay = situation === 'listdays' ? 24 * H : 0;
   for (const [i, d] of (['A', 'B', 'A', 'B'] as Dev[]).entries())
-    events.push({ t: 23 * H + i * M, d, sync: 'end' });
+    events.push({ t: lastDay + 23 * H + i * M, d, sync: 'end' });
   return {
     seed,
     profile: name,

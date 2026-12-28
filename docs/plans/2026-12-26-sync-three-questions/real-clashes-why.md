@@ -33,10 +33,11 @@ When the day changes, a running app makes the day's copies within about a second
 | B wakes up later and makes its own copies, the person only used B's, or used one later | 0        | 0       | 0     | copy settled            |
 | **B wakes up later, the person had used A's copy**                                     | **13.2** | 0       | 0     | copy settled            |
 | **The same, and the person taps on B's copy before its first sync**                    | **51.8** | 0       | 0     | copy settled            |
-| **The phone has no network in the morning, and the person uses both copies**           | **61.6** | 0       | 0     | half settled, half gaps |
+| **The phone has no network in the morning, and the person uses both copies**           | **68.0** | 0       | 0     | half settled, half gaps |
 
 - **The 13.2% are plans only:** all 40 plans for later are lost, and the devices stay different. Finished, tracked and noted: 0 of 120. That's [#12926](https://github.com/super-productivity/super-productivity/issues/12926).
 - **The other two are one fault:** if both devices changed their copy, the later one wins as a whole. `editedSideOfDuplicateCreate` in `conflict-resolution.ts` says so in its comment. I found no issue for it. In the running app ([check](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-both-used.e2e.ts)), a note on B wiped "finished" on A, and in a second run 10 tracked minutes, on both devices.
+- **Played again with the app's own copies.** At first, my copies had no notes field; the app writes an empty note into each. One number changed: without a network, today's sync loses something in 94 of 160 runs, not 85. All nine new ones are time tracked on the phone that never leaves it, because the computer wrote a note on its copy. It makes no difference whether both copies have the same creation time, as in the app, or each its own.
 - **These rates only count days on which the person did use the copy.** How often that happens, nobody knows. On 150 ordinary days with the waking case added, people had rarely planned a copy by then, and 2 days went wrong.
 
 ## Days like the real ones
@@ -53,6 +54,7 @@ When the day changes, a running app makes the day's copies within about a second
 
 - **The first two mixes are too kind.** They have 2 clashes over ordinary tasks where the server has 7. I only saw that afterwards, and then added travel days until this sign fits as well (7 of 100 days). That's a choice: another cause for these clashes could do less harm, or more.
 - **The extra clashes explain the signs, not the harm.** One shared day in 6 to 8 with a clash at the new day is enough for the numbers of the server. By themselves, they add 0 to 2 wrong days in 1,000.
+- These days were played with my first copies, without the empty note. With the app's own, one more of the 150 travel days goes wrong with today's sync (43, not 42), and none more with the other two (3 simpler, 1 field).
 - It's the kind of estimate that missed its test on 27 December. The range only covers chance, not a wrong mix.
 
 ## How often is a plan really lost?
@@ -67,6 +69,8 @@ When the day changes, a running app makes the day's copies within about a second
 | The scenes, built for this                    | 116                                  | 116   | 116   | 0             |
 
 [Day by day](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans-check.csv). The one that it misses is `travel 30036`: the task was moved after the other copy had arrived. If somebody moves it again afterwards, the day doesn't count.
+
+**It holds with the app's own copies, too:** the scenes give the same 116 of 116, and the 150 travel days name the same days as before.
 
 **It also holds on rows of the running app.** Of the 23 wake-up runs [below](#does-waking-up-really-lose-a-plan-and-would-asking-first-be-enough), it names all 7 that lost the plan and none of the 16 that kept it. For this, the rows of the evening before were moved back by a day: a new test account starts with an import, and the query leaves out the day of an import.
 
@@ -95,7 +99,7 @@ Today, B makes its own copy 3 seconds after waking up. The network first has to 
 - **It has to wait without a network, too.** The idea was not to wait if there's none at all. But right after waking up the browser says exactly that, so this rule would have changed nothing. The price: without a network, the copies come after 31 seconds instead of 3.
 - **The first version broke something.** The app also removes yesterday's unfinished copies, 3 seconds after the day change. With only the copies waiting, that came too early, and 3 of the app's end-to-end tests failed because of it. In the patch, both wait.
 - **With the patch,** all 37 end-to-end tests about repeating tasks and the day change pass, and the 63 unit tests of the two effects. In the simulation, the waking scenes lose nothing (0 of 320, before 13.2 and 51.8%).
-- **What it doesn't solve:** a device that stays without a network for longer than 30 seconds, so the phone in the morning (61.6%). An app that starts and needs more than 8 seconds for its first sync. And two apps at midnight still clash (tried with the first version), harmlessly.
+- **What it doesn't solve:** a device that stays without a network for longer than 30 seconds, so the phone in the morning (68%). An app that starts and needs more than 8 seconds for its first sync. And two apps at midnight still clash (tried with the first version), harmlessly.
 - **Not tried:** WebDAV and Dropbox, where a sync takes longer, the desktop and phone apps, and an account that asks a question at the first sync.
 
 ## The report of 27 December ([#12973](https://github.com/super-productivity/super-productivity/issues/12973))
@@ -109,7 +113,15 @@ Today, B makes its own copy 3 seconds after waking up. The network first has to 
 | … and all renames still arrive, as in the report                                        | 2                        | 0               |
 
 - **What doesn't fit exactly:** in those two, one of the notes is empty. Two different texts came up on 3 of 30 days. The days have three devices, the report has two. A scene with only a checklist, two old tasks and two devices ended equal in all 120 runs, on each provider.
-- **My own situations fit less:** with copies that both devices had made, the dates stay different, but not the notes at the same time (0 of 100 runs on each provider).
+- **Copies that both devices made fit less.** A daily task with a list of ten lines, some ticked on the phone and all on the computer, each on its own copy ([results](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-lists.csv)):
+
+  | Per provider (SuperSync, Dropbox, WebDAV with one file and with several: all the same) | Lists differ | Dates of other tasks differ | Both | New name missing |
+  | -------------------------------------------------------------------------------------- | ------------ | --------------------------- | ---- | ---------------- |
+  | One day, the other tasks moved to tomorrow on either device                            | 0 of 160     | 56                          | 0    | 0                |
+  | Two days, the phone plans yesterday's other tasks for today, as in the report          | 0 of 120     | 0                           | 0    | 0                |
+
+  If both have ticked lines, one list wins and lands on both. By the fault described below, a list only stays different if the other device never touched its own, and then that one has nothing ticked. The report has 5 and 10.
+
 - **A fault found on the way.** The device without a network makes its copy first and finishes it or writes a note on it. The other one makes its own later and uses it, too. What happens then depends on who syncs first:
   - _The other device, as usual:_ "finished" or the note stays on the first device only, for good. The other one and a new device never get it.
   - _The device that was offline:_ the note is gone everywhere, or the task is open again everywhere.
@@ -134,4 +146,4 @@ Both only read, print totals, hide fewer than 10 accounts and stop after 60 seco
 
 ## How to repeat it
 
-`clash-play.ts` plays the scenes (`scene-wake-plan:1-40`) and days (`real-night-light:50000-50110`). The simpler log needs a checkout of `cc6791ab8b` with the `clash-*.ts` files on top. All 2,660 results are in [`clash-round6.csv`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-round6.csv), and `python3 clash-mix.py clash-round6.csv` prints both tables. For the two checks in the running app, start `tools/field-sync/server.sh` and copy the file to `e2e/tests/sync/` as a `.spec.ts`.
+`clash-play.ts` plays the scenes (`scene-wake-plan:1-40`) and days (`real-night-light:50000-50110`). `scene-listcopy-done` and `scene-listdays-none` are the ones with a list. A name that ends with `+old` takes my first copies, and with `+own` each copy gets its own creation time. The simpler log needs a checkout of `cc6791ab8b` with the `clash-*.ts` files on top. All 2,660 results are in [`clash-round6.csv`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-round6.csv), and `python3 clash-mix.py clash-round6.csv` prints both tables. For the two checks in the running app, start `tools/field-sync/server.sh` and copy the file to `e2e/tests/sync/` as a `.spec.ts`.

@@ -9,7 +9,7 @@ import { makeDay, REPEATS } from '../../days-script';
 import { SyncFuzzHarness } from '../../sync-fuzz-harness';
 import { keepKarmaAlive } from '../../sync-fuzz-shrink';
 import { makeRealDay } from './clash-real-days';
-import { makeScene } from './clash-scenes';
+import { makeScene, tickedList } from './clash-scenes';
 
 // Plays days and keeps what the server would have stored with today's sync. See clash-play.ts.
 const SHARDS = 4;
@@ -35,8 +35,8 @@ type OwnRow = [n: number, isGivenUp: number, action: string, type: string, ids: 
  * unticked list of the series. The player leaves the notes out. `created` is noon on every device, in
  * the app too (`getRepeatScanDates`); a name that ends with `+own` gives every device its own.
  */
-const list = Array.from({ length: 10 }, (_, i) => `- [ ] line ${i + 1}`).join('\n');
 let variant = '';
+let hasList = false;
 interface Runs {
   _run(...actions: Action[]): Promise<void>;
 }
@@ -47,7 +47,7 @@ playerRuns._run = function (this: Runs, ...actions): Promise<void> {
     if (action.type !== TaskSharedActions.addTask.type) return action;
     const add = action as ReturnType<typeof TaskSharedActions.addTask>;
     if (!add.task.repeatCfgId || variant === 'old') return action;
-    const notes = variant === 'list' && add.task.repeatCfgId === 'rMail' ? list : '';
+    const notes = hasList && add.task.repeatCfgId === 'rMail' ? tickedList(0) : '';
     const own = variant === 'own' ? { created: Date.now() } : {};
     return { ...add, task: { ...add.task, notes, ...own } };
   });
@@ -82,6 +82,7 @@ if (typeof describe === 'function')
           REPEATS.push(...Array.from({ length: 7 }, (_, r) => `rMore${r}`));
         const [name, wanted = ''] = job.p.split('+');
         variant = wanted;
+        hasList = name.startsWith('scene-list');
         const script = job.p.startsWith('scene-')
           ? makeScene(name, job.seed)
           : job.p.startsWith('real-')
