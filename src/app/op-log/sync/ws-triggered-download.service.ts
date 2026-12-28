@@ -218,7 +218,7 @@ export class WsTriggeredDownloadService implements OnDestroy {
         }
 
         // The full sync may have to ask first which side to keep (#12709).
-        if (await this._providerManager.isSyncTargetSwitch(rawProvider)) {
+        if (await this._providerManager.isLocalDataFromOtherTarget(rawProvider)) {
           SyncLog.log(
             'WsTriggeredDownloadService: Sync target switch pending, leaving it to the full sync',
           );
