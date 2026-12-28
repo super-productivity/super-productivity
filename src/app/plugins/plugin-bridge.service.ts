@@ -104,7 +104,7 @@ import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
 // Relational fields corrupt parent<->child links when applied as plain values (mirrors
-// `REJECTED_TASK_FIELDS` in the local REST API); the others aren't in the plugin API yet.
+// `REJECTED_TASK_FIELDS` in the local REST API); `wontDoOn` is read-only, `nestedUnderId` unsupported.
 const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn', 'nestedUnderId'];
 
 const toPluginTaskCopy = (

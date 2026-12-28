@@ -373,7 +373,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
       });
     });
 
-    // `wontDoOn` is kept out of the plugin API for now; exposing it later is additive.
+    // `wontDoOn` is readable by plugins but read-only; `nestedUnderId` is not in the plugin API.
     it('rejects wontDoOn instead of applying it', async () => {
       const { service, store } = setup(true);
 
