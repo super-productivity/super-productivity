@@ -465,5 +465,18 @@
       "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
       "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
     }
+  },
+  {
+    "name": "AI Agent — Rity",
+    "shortDescription": "Local-first AI task planner. Turn notes, PDFs, and screenshots into scheduled tasks with plan-diff approval and one-click undo. BYOK only (OpenRouter, Google AI Studio, or custom/Ollama), zero telemetry, MCP support. Requires Super Productivity 20.3.2.",
+    "url": "https://github.com/rity-app/rity-sp",
+    "author": "rity-app",
+    "authorUrl": "https://github.com/rity-app",
+    "id": "rity-sp",
+    "release": {
+      "version": "2.0.0",
+      "downloadUrl": "https://github.com/rity-app/rity-sp/releases/download/v2.0.0/rity-sp.zip",
+      "sha256": "9b30288984ff96642c421d18f3bee53076a521b5c781084670fd2fe30ed37b4f"
+    }
   }
 ]
