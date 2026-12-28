@@ -76,17 +76,17 @@ index 61fd408845..0be7b938cc 100644
 
 The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no report of any of them. Issues with a similar cause are named in the texts.
 
-| #   | Fault                                                                                         | Checked on `master`                                           |
-| --- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 1   | An edit is lost if the other device changes the same task or project in another way           | Yes, 8 scenes                                                 |
-| 2   | A new task is in no list after two devices sorted the project                                 | Yes                                                           |
-| 3   | A task is gone if it was put under one that another device deleted                            | Yes                                                           |
-| 4   | Folders in the menu differ after one device renamed or deleted one                            | Yes                                                           |
-| 5   | Sync stops if two devices sort boards or sections, or one sorts and the other deletes         | Yes. Issue providers and project notes only by the evaluation |
-| 6   | A repeating task is deleted here and changed there                                            | Yes, with a different result than in the app                  |
-| 7   | A finished repeating task is open again if another device adds and tracks the same day's copy | Yes                                                           |
-| 8   | A subtask and its parent both stay in Today if planned right after a sync                     | Only read                                                     |
-| 9   | Work start and breaks of one device are lost if two devices track time on the same day        | Yes                                                           |
+| #   | Fault                                                                                                             | Checked on `master`                                           |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 1   | An edit is lost if the other device changes the same task or project in another way                               | Yes, 8 scenes                                                 |
+| 2   | A new task is in no list after two devices sorted the project                                                     | Yes                                                           |
+| 3   | A task is gone if it was put under one that another device deleted                                                | Yes                                                           |
+| 4   | Folders in the menu differ after one device renamed or deleted one                                                | Yes                                                           |
+| 5   | Sync stops if two devices sort boards or sections, or one sorts and the other deletes                             | Yes. Issue providers and project notes only by the evaluation |
+| 6   | A repeating task is deleted here and changed there                                                                | Yes, with a different result than in the app                  |
+| 7   | A finished repeating task is open again, or its note is gone, if another device adds and uses the same day's copy | Yes                                                           |
+| 8   | A subtask and its parent both stay in Today if planned right after a sync                                         | Only read                                                     |
+| 9   | Work start and breaks of one device are lost if two devices track time on the same day                            | Yes                                                           |
 
 ## Add a sentence to an issue that exists
 
