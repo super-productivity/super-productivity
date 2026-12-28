@@ -163,13 +163,14 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
+    const pointer = getPointerPosition(ev.event);
     this._dragStartBlockTop = ev.source.data.isInTray
       ? null
       : ev.source.element.nativeElement.getBoundingClientRect().top;
     // The CDK starts a drag only once the pointer has moved a few pixels from
     // where it was pressed. Until the first move event says where that was,
     // measure from here, which keeps the block on its own rows.
-    this._grabOffsetRows = this._getGrabOffsetRows(getPointerPosition(ev.event)?.y);
+    this._grabOffsetRows = this._getGrabOffsetRows(pointer?.y);
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
     // then auto-hide after 3 seconds to avoid cluttering the interface.
@@ -195,6 +196,13 @@ export class ScheduleWeekDragService {
       cloneEl.remove();
       this._dragCloneEl = null;
     }
+
+    // The drag's first move event comes only with the next pointer move. Until
+    // then the hidden block would leave a gap: show its preview right away,
+    // with the grab offset measured above.
+    if (pointer) {
+      this._handlePointerMove(pointer);
+    }
   }
 
   handleDragMoved(ev: CdkDragMove<ScheduleEvent>): void {
@@ -212,10 +220,13 @@ export class ScheduleWeekDragService {
       );
       this._dragStartBlockTop = null;
     }
-    const pointer: PointerPosition = {
+    this._handlePointerMove({
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
-    };
+    });
+  }
+
+  private _handlePointerMove(pointer: PointerPosition): void {
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
       return;
