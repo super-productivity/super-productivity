@@ -1,5 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { appendFileSync } from 'node:fs';
 import { Browser, expect, test } from '@playwright/test';
 import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Assistant, open, shut, untilDone } from './assistant';
@@ -17,7 +16,8 @@ import {
 import { dayOf } from './days';
 import { Device, PHONE_APP, State } from './device';
 import { differences, factsOf, isOnlyOrder, isOnlyTheClock } from './facts';
-import { clock, resolver } from './names';
+import { resolver } from './names';
+import { setClock } from './clock';
 
 /**
  * Random days with every app closed, some of them for up to three days or more. SEEDS=1-40.
@@ -27,29 +27,6 @@ import { clock, resolver } from './names';
 const OUT = process.env.OUT ?? '.tmp/one-path/days.jsonl';
 const WHO = process.env.WHO ?? 'closed';
 const [from, to] = (process.env.SEEDS ?? '1-40').split('-').map(Number);
-const DAY = 86_400_000;
-const CLOCK = `${homedir()}/.super-productivity-one-path/clock${process.env.TEST_PARALLEL_INDEX ?? 0}`;
-
-const setClock = async (devices: Device[], days: number): Promise<void> => {
-  clock.offset = days * DAY;
-  writeFileSync(CLOCK, String(clock.offset));
-  await new Promise((r) => setTimeout(r, 150));
-  // Whatever is opened from now on is in the new time.
-  for (const d of devices)
-    await d.client.context.addInitScript((ms) => {
-      const w = window as any;
-      w.realDate ??= Date;
-      const Real = w.realDate;
-      w.Date = class extends Real {
-        constructor(...args: any[]) {
-          super(...((args.length ? args : [Real.now() + ms]) as []));
-        }
-        static now(): number {
-          return Real.now() + ms;
-        }
-      };
-    }, clock.offset);
-};
 
 const play = async (browser: Browser, seed: number): Promise<object> => {
   const day = dayOf(seed);

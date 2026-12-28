@@ -13,6 +13,8 @@ interface Known {
   closed: string[];
   /** The newest change of the tasks that an assistant's server can't open on its own. */
   needsStartFrom: number;
+  /** This device has sent one of these itself, and doesn't know its number yet. */
+  isOwnClosed?: boolean;
 }
 
 const load = (): Known => ({
@@ -69,10 +71,21 @@ export class TaskTextsService {
       if (!own || next.closed.has(own))
         next.needsStartFrom = Math.max(next.needsStartFrom, seq);
     this._keep({
+      ...this.known(),
       tasks: [...next.tasks],
       closed: [...next.closed],
       needsStartFrom: next.needsStartFrom,
     });
+  }
+
+  /** Before this device sends something: is it about the tasks, but not for the server? */
+  noteOwn(isClosed: boolean): void {
+    if (isClosed && this.salt()) this._keep({ ...this.known(), isOwnClosed: true });
+  }
+
+  /** The servers have a start state with it now. */
+  startIsLeft(): void {
+    this._keep({ ...this.known(), isOwnClosed: undefined });
   }
 
   /** This device has replaced the whole state. */

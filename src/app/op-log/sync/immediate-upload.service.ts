@@ -276,6 +276,15 @@ export class ImmediateUploadService implements OnDestroy {
       try {
         OpLog.verbose('ImmediateUploadService: Starting immediate upload...');
 
+        // An assistant may have been cut off while this device was away. Then its tasks need
+        // another salt, and only the log says so. Anything unusual is left to the full sync.
+        if (this._taskTexts.salt()) {
+          const news = await this._syncService.downloadRemoteOps(syncCapableProvider, {
+            fenceEpoch,
+          });
+          if (news.kind !== 'no_new_ops' && news.kind !== 'ops_processed') return;
+        }
+
         // Use sync service's uploadPendingOps which includes migration detection callback.
         // This ensures SYNC_IMPORT is created when switching to a new/empty server.
         const result = await this._syncService.uploadPendingOps(syncCapableProvider, {

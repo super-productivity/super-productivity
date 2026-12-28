@@ -8,7 +8,7 @@ import {
 } from '@sp/sync-core';
 import { SyncOperation } from '../sync-providers/provider.interface';
 import { TaskTextsService } from '../encryption/task-texts.service';
-import { isTaskText } from '../encryption/task-texts.util';
+import { isAboutTasks, isTaskText } from '../encryption/task-texts.util';
 import { DecryptError } from '../core/errors/sync-errors';
 import { isFullStateOpType } from '../core/operation.types';
 import {
@@ -160,6 +160,7 @@ export class OperationEncryptionService {
     const [open, closed] = [true, false].map((isOpen) =>
       ops.filter((op) => (!!salt && isTaskText(op)) === isOpen),
     );
+    this._taskTexts.noteOwn(closed.some(isAboutTasks));
     const locked = new Map<SyncOperation, string>();
     for (const [part, own] of [
       [closed, undefined],

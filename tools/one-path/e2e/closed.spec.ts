@@ -61,6 +61,7 @@ const play = async (
       await phone.do(tool, fill(args));
       learn(await phone.state());
     }
+    await phone.do('put_logins', { n: 0 });
     await phone.sync();
     await computer.sync();
     // Only an up-to-date app can connect an assistant.
@@ -71,6 +72,10 @@ const play = async (
     const second = isAssistant ? await Assistant.add(connecting) : undefined;
     await computer.sync();
     if (first) await phone.sync();
+    // Logins are changed while an assistant is connected, too.
+    await computer.do('put_logins', { n: 1 });
+    await computer.sync();
+    await phone.sync();
     const attempt = (what: string, work: Promise<unknown>): Promise<unknown> =>
       work.catch((e: Error) => errors.push(`${what}: ${e.message.split('\n')[0]}`));
 

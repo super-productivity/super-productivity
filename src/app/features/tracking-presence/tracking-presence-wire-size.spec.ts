@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { clearSessionKeyCache, setArgon2ParamsForTesting } from '@sp/sync-core';
 import { OperationEncryptionService } from '../../op-log/sync/operation-encryption.service';
 import {
@@ -67,7 +68,7 @@ describe('tracking-presence wire size', () => {
 
   it('keeps a maximal encrypted state frame under the pre-18.21 frame limit', async () => {
     // The exact encrypt path the service uses for sends.
-    const data = await new OperationEncryptionService().encryptPayload(
+    const data = await TestBed.inject(OperationEncryptionService).encryptPayload(
       maximalPayload,
       'wire-size-test-password',
     );

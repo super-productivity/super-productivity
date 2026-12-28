@@ -1,4 +1,4 @@
-import { DestroyRef, effect, inject, Injectable, untracked } from '@angular/core';
+import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   compressWithGzipToString,
@@ -9,7 +9,8 @@ import {
 } from '@sp/sync-core';
 import type { SuperSyncProvider } from '@sp/sync-providers/super-sync';
 import { nanoid } from 'nanoid';
-import { debounceTime, filter, merge, pairwise } from 'rxjs';
+import { debounceTime, filter, merge, pairwise, skipUntil } from 'rxjs';
+import { Store } from '@ngrx/store';
 import { Log } from '../../../core/log';
 import { SyncBusyService } from '../../../imex/sync/sync-busy.service';
 import { SyncWrapperService } from '../../../imex/sync/sync-wrapper.service';
@@ -25,6 +26,8 @@ import { OperationEncryptionService } from '../../../op-log/sync/operation-encry
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { VectorClockService } from '../../../op-log/sync/vector-clock.service';
 import { AssistantLinksConfig } from '../../config/global-config.model';
+import { selectSyncConfig } from '../../config/store/global-config.reducer';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 
 /** Kept beside the synced setting, as a restored backup could bring an old one back. */
@@ -40,6 +43,8 @@ type Link = AssistantLinksConfig['links'][string];
 @Injectable({ providedIn: 'root' })
 export class AssistantLinkService {
   private _config = inject(GlobalConfigService);
+  private _store = inject(Store);
+  private _dataInit = inject(DataInitStateService);
   private _texts = inject(TaskTextsService);
   private _providers = inject(SyncProviderManager);
   private _sync = inject(SyncWrapperService);
@@ -58,13 +63,16 @@ export class AssistantLinkService {
   constructor() {
     const last = localStorage.getItem(LAST_KEY);
     if (last) this._take(JSON.parse(last) as AssistantLinksConfig);
-    effect(() => {
-      if (!this._config.cfg()) return;
-      const synced = this._config.sync()?.assistant;
-      const known = untracked(this._texts.links);
-      if (synced && synced.n >= (known?.n ?? 0)) this._take(synced);
-      else if (known) untracked(() => this._change({ ...known, n: known.n }));
-    });
+    // At once, not with the next round of change detection: an upload can follow right away.
+    this._store
+      .select(selectSyncConfig)
+      .pipe(skipUntil(this._dataInit.isAllDataLoadedInitially$), takeUntilDestroyed())
+      .subscribe(({ assistant: synced }) => {
+        const known = this._texts.links();
+        if (synced && synced.n >= (known?.n ?? 0)) this._take(synced);
+        // A restored backup or an older app doesn't know of it.
+        else if (known) queueMicrotask(() => this._change(known));
+      });
     merge(
       this._sync.isSyncInProgress$.pipe(
         pairwise(),
@@ -149,8 +157,8 @@ export class AssistantLinkService {
       const config = this._texts.links();
       if (!config?.taskSalt) return;
       const { provider, key } = await this._superSync();
+      const { tasks, closed, needsStartFrom, isOwnClosed } = this._texts.known();
       for (const [id, link] of Object.entries(config.links)) {
-        const { tasks, closed, needsStartFrom } = this._texts.known();
         const keys: Record<string, string> = {};
         for (const salt of [config.taskSalt, ...tasks]) {
           if (this._handed.has(`${id} ${salt} ${needsStartFrom}`)) continue;
@@ -159,20 +167,21 @@ export class AssistantLinkService {
         }
         // An older version has put a login behind a salt whose key is there already.
         const drop = closed.filter((salt) => !this._handed.has(`${id} -${salt}`));
-        if (!Object.keys(keys).length && !drop.length) continue;
+        if (!Object.keys(keys).length && !drop.length && !isOwnClosed) continue;
         const { startSeq } = await this._post<{ startSeq: number | null }>(link, 'keys', {
           link: id,
           keys,
           drop,
           taskSalt: config.taskSalt,
         });
-        if (startSeq === null || startSeq < needsStartFrom)
+        if (startSeq === null || startSeq < needsStartFrom || isOwnClosed)
           await this._leaveStart(id, link, provider);
         Object.keys(keys).forEach((s) =>
           this._handed.add(`${id} ${s} ${needsStartFrom}`),
         );
         drop.forEach((salt) => this._handed.add(`${id} -${salt}`));
       }
+      if (isOwnClosed) this._texts.startIsLeft();
     });
     this._busy = run.catch(() => undefined);
     return run;

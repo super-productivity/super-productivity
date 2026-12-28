@@ -1,11 +1,13 @@
 import { Device, State } from './device';
 
 type Args = Record<string, any>;
-/** The assistant's server is beside the sync server, on the port + 100. */
-export const SERVER = (process.env.SYNC_URL ?? 'http://127.0.0.1:1911').replace(
-  /\d+$/,
-  (port) => String(+port + 100),
-);
+const SYNC = process.env.SYNC_URL ?? 'http://127.0.0.1:1911';
+/** SHAPE=copy plays the connector with the copy, whose app and server are on another branch. */
+export const IS_COPY = process.env.SHAPE === 'copy';
+/** This shape has the assistant's server beside the sync server, on the port + 100. */
+export const SERVER = IS_COPY
+  ? SYNC
+  : SYNC.replace(/\d+$/, (port) => String(+port + 100));
 
 const entities = (list: any[]): any => ({
   ids: list.map((e) => e.id),
@@ -49,8 +51,13 @@ export class Assistant {
   /** As the settings do it, on a device that is open. */
   static async add(device: Device): Promise<Assistant> {
     const token = await device.page.evaluate(
-      (url) => (window as any).sp.get('AssistantLinkService').connect(url),
-      SERVER,
+      async ([url, isCopy]) => {
+        const { get } = (window as any).sp;
+        return isCopy
+          ? (await get('AgentCaptureService').createToken('Test', 'change')).token
+          : get('AssistantLinkService').connect(url);
+      },
+      [SERVER, IS_COPY] as const,
     );
     return new Assistant(token);
   }
@@ -105,7 +112,15 @@ export const open = async (d: Device): Promise<void> => {
   );
 };
 /** Until every device has everything. The assistant's changes are in the log already. */
-export const untilDone = async (devices: Device[]): Promise<void> => {
+export const untilDone = async (
+  devices: Device[],
+  assistant?: Assistant,
+): Promise<void> => {
+  if (IS_COPY && assistant)
+    for (let i = 0; (await assistant.do('waiting_changes', {})).waiting.length; i++) {
+      if (i > 120) throw new Error('Changes are still waiting');
+      await new Promise((r) => setTimeout(r, 500));
+    }
   for (let i = 0; i < 6; i++) {
     for (const d of devices)
       await d.page.evaluate(async () => {

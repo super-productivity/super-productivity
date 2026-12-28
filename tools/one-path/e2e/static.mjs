@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
+process.chdir(new URL('../../..', import.meta.url).pathname);
 const types = {
   html: 'text/html',
   js: 'text/javascript',
@@ -12,7 +13,11 @@ const types = {
   woff2: 'font/woff2',
   png: 'image/png',
 };
-const roots = [process.env.WEB_DIR ?? '.tmp/web/browser', '.tmp/web-v20.4.0/browser'];
+const roots = [
+  process.env.WEB_DIR ?? '.tmp/web/browser',
+  '.tmp/web-v20.4.0/browser',
+  '.tmp/web-copy/browser',
+];
 roots.forEach((dir, i) => {
   const root = resolve(dir);
   createServer(async (req, res) => {

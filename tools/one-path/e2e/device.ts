@@ -124,6 +124,47 @@ export const install = (page: Page): Promise<void> =>
           : id
             ? ask('PATCH', `/notes/${id}`, b)
             : ask('POST', '/notes', b),
+      /** What an assistant's server must never open, in each place where a login can be. */
+      put_logins: async ({ n }) => {
+        const secret = `geheim-4711-${n}`;
+        const send = (
+          type: string,
+          entityType: string,
+          entityId: string,
+          more: any,
+        ): void =>
+          get('Store').dispatch({
+            type,
+            ...more,
+            meta: { isPersistent: true, entityType, entityId, opType: more.opType },
+          });
+        send('[IssueProvider/API] Add IssueProvider', 'ISSUE_PROVIDER', `cal${n}`, {
+          opType: 'CRT',
+          issueProvider: {
+            id: `cal${n}`,
+            isEnabled: false,
+            issueProviderKey: 'ICAL',
+            icalUrl: `https://calendar.invalid/${secret}.ics`,
+            isAutoImportForCurrentDay: false,
+            isReferenceCalendar: false,
+            checkUpdatesEvery: 7_200_000,
+            showBannerBeforeThreshold: null,
+            isDisabledForWebApp: false,
+            filterIncludeRegex: null,
+            filterExcludeRegex: null,
+            isAutoPoll: false,
+            isAutoAddToBacklog: false,
+            isIntegratedAddTaskBar: false,
+            defaultProjectId: null,
+            pinnedSearch: null,
+          },
+        });
+        send('[Plugin] Upsert User Data', 'PLUGIN_USER_DATA', `p${n}`, {
+          opType: 'UPD',
+          pluginUserData: { id: `p${n}`, data: secret },
+        });
+        get('GlobalConfigService').updateSection('misc', { unsplashApiKey: secret });
+      },
       start_day: () => get('AddTasksForTomorrowService').addAllDueToday(),
       /** As if the setting had been made some days ago. */
       age_repeating: async ({ id, day, task }) => {
