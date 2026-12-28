@@ -197,7 +197,9 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
   ) {
     return false;
   }
-  // Scheduling beside an absolute time write keeps the whole-entity path (#12921).
+  // Kept from when a schedule read as the whole old task (#12921): a typed time
+  // beside it still resolves as a whole, so the older side is lost. Not needed
+  // for correctness since only the schedule's own fields count (#11184).
   if (
     localOps.some(isScheduleForTimeOp) &&
     SYNC_TIME_SPENT_FIELDS.some((field) => remote.absolute.has(field))

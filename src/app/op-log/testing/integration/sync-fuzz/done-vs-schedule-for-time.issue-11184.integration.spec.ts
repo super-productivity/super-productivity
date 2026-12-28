@@ -16,7 +16,11 @@ const DUE = 1900000000000;
 describe('#11184 a done crossing "schedule for a time"', () => {
   afterEach(() => SyncFuzzHarness.dispose());
 
-  for (const providerId of [undefined, SyncProviderId.Dropbox]) {
+  for (const [providerId, isReschedule] of [
+    [undefined, false],
+    [SyncProviderId.Dropbox, false],
+    [undefined, true],
+  ] as const) {
     for (const [doneIsNewer, desktopSyncsFirst] of [
       [true, true],
       [false, true],
@@ -24,7 +28,7 @@ describe('#11184 a done crossing "schedule for a time"', () => {
       [false, false],
     ]) {
       const order = `done is ${doneIsNewer ? 'newer' : 'older'}, ${desktopSyncsFirst ? 'desktop' : 'phone'} syncs first`;
-      it(`keeps both on every device (${providerId ?? 'SuperSync'}, ${order})`, async () => {
+      it(`keeps both on every device (${providerId ?? 'SuperSync'}${isReschedule ? ', reschedule' : ''}, ${order})`, async () => {
         const harness = await SyncFuzzHarness.create(providerId && { providerId });
         const desktop = await harness.addDevice('D');
         const phone = await harness.addDevice('P');
@@ -34,6 +38,18 @@ describe('#11184 a done crossing "schedule for a time"', () => {
           );
         await harness.as(desktop, async () => {
           for (const intent of SETUP_INTENTS) await executeIntent(harness, intent);
+          if (isReschedule) {
+            const task = viewOf(await harness.state()).tasks.find(
+              (t) => t.id === TASK_ID,
+            )!;
+            await harness.dispatch(
+              TaskSharedActions.scheduleTaskWithTime({
+                task,
+                dueWithTime: DUE - 1000,
+                isMoveToBacklog: false,
+              }),
+            );
+          }
         });
         await harness.sync(desktop);
         await harness.sync(phone);
@@ -42,9 +58,12 @@ describe('#11184 a done crossing "schedule for a time"', () => {
           harness.as(desktop, () => executeIntent(harness, ['doneTask', TASK_ID, true]));
         const onPhone = async (): Promise<void> => {
           const task = (await taskOn(phone))!;
+          const schedule = isReschedule
+            ? TaskSharedActions.reScheduleTaskWithTime
+            : TaskSharedActions.scheduleTaskWithTime;
           await harness.as(phone, () =>
             harness.dispatch(
-              TaskSharedActions.scheduleTaskWithTime({
+              schedule({
                 task,
                 dueWithTime: DUE,
                 remindAt: DUE,

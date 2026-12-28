@@ -395,7 +395,9 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    reads as a write of only the fields it sets (`scheduleWrites`: `dueWithTime`,
    `remindAt`, `dueDay`). Until 2026-12-28 it read as a write of that old task,
    whose `isDone: false` undid another device's done (#11184).
-   Beside an absolute time write it keeps whole-entity LWW.
+   Still whole-entity LWW, so one side can be lost: beside an absolute time
+   write, beside a done that also dismissed a reminder (a snooze on the other
+   device), and when both sides also wrote one common field.
    Moving a subtask or a backlog task writes no time of that task either, but
    it writes the list of its parent or project and, for a new parent, the time
    totals of both parents. The whole-task row sent for a rejected op does not
