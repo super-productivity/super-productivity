@@ -1,0 +1,77 @@
+# Why do real devices clash more often, and does anybody lose something?
+
+> **Status: Report, 2026-12-28.** Round 6 of [the plan](README.md). The situations and how they are weighted were committed before they were played (`8902c3e`, `82d1b0c`, `9cb447d`). Two of the four mixes at the end came later, and say so.
+
+## The answer
+
+**Mostly the app itself makes the clashes, when a new day begins.** Two running devices make the day's copies of repeating tasks at the same moment, and both repair the order of Today. That looks like a clash on the server, and nothing is lost: 0 of 800 runs, on all three versions.
+
+**But there is an everyday situation in which today's sync does lose work:** both devices have made the same copy without knowing of each other, and the person has used both. Then the copy that was used last replaces the other one, with its tracked time, its notes and its "finished". The simpler log and field sync lose nothing there.
+
+**On days whose signs are like the real ones, about 20 in 1,000 go wrong with today's sync,** 2 with the simpler log and 1 with field sync. Nearly all of that comes from the travel days that I added to reach as many clashes over ordinary tasks as on the server, not from the new day. This is a rough guess, see [below](#days-like-the-real-ones).
+
+## Where the clashes come from
+
+When the day changes, a running app makes the day's copies within about a second. It doesn't ask the server first. After waking up it's the same if no sync starts within 2 seconds, and at a start if the first sync takes over 8 (`task-due.effects.ts`, `sync-trigger.service.ts`).
+
+- **Seen in two running apps** with a real server ([check](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-midnight.e2e.ts)), one run each: with 0, 1, 2 and 4 seconds between them, both make the copies, and the second one settles them. With 8 seconds, there's no clash.
+- **Reported by users:** [#11871](https://github.com/super-productivity/super-productivity/issues/11871) found it on 4 of 10 nights, with the same content on both sides. [#11645](https://github.com/super-productivity/super-productivity/issues/11645) is the case of the computer that starts later.
+- **"Only missing numbers"** has the same cause for people without repeating tasks: both apps store the order of Today, and one gives its version up.
+
+## What each situation loses
+
+160 runs each, in % of the runs, weighted by what people do with a copy (finish 20, track 15, note 11, plan 7). "Today" is the sync on `master`.
+
+| Situation                                                                              | Today    | Simpler | Field | What the server shows   |
+| -------------------------------------------------------------------------------------- | -------- | ------- | ----- | ----------------------- |
+| Both on at midnight, a copy is used in the morning                                     | 0        | 0       | 0     | copy settled            |
+| The same with ten repeating tasks                                                      | 0        | 0       | 0     | copy settled            |
+| The same, but the copy is used within 30 seconds                                       | 0        | 0       | 0     | copy settled            |
+| The same, one app is a hidden browser tab                                              | 0        | 0       | 0     | nothing in 9 of 10 runs |
+| Both on at midnight, no repeating tasks                                                | 0        | 0       | 0     | only missing numbers    |
+| B wakes up later, no repeating tasks                                                   | 0        | 0       | 0     | only missing numbers    |
+| B wakes up later and makes its own copies, the person only used B's, or used one later | 0        | 0       | 0     | copy settled            |
+| **B wakes up later, the person had used A's copy**                                     | **13.2** | 0       | 0     | copy settled            |
+| **The same, and the person taps on B's copy before its first sync**                    | **51.8** | 0       | 0     | copy settled            |
+| **The phone has no network in the morning, and the person uses both copies**           | **61.6** | 0       | 0     | half settled, half gaps |
+
+- **The 13.2% are plans only:** all 40 plans for later are lost, and the devices stay different. Finished, tracked and noted: 0 of 120. That's [#12926](https://github.com/super-productivity/super-productivity/issues/12926).
+- **The other two are one fault:** if both devices changed their copy, the later one wins as a whole. `editedSideOfDuplicateCreate` in `conflict-resolution.ts` says so in its comment. I found no issue for it. In the running app ([check](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-both-used.e2e.ts)), a note on B wiped "finished" on A, and in a second run 10 tracked minutes, on both devices.
+- **These rates only count days on which the person did use the copy.** How often that happens, nobody knows. On 150 ordinary days with the waking case added, people had rarely planned a copy by then, and 2 days went wrong.
+
+## Days like the real ones
+
+750 single days from seed 50000 on (74% light, 20% work, 6% heavy), as they are and with one of the causes added, and 150 travel days. The shares come from the server's signs only, never from what goes wrong.
+
+| Of 100 shared days        | Any sign | Ordinary task | Copy | Only missing | Wrong of 1,000: today | Simpler    | Field      |
+| ------------------------- | -------- | ------------- | ---- | ------------ | --------------------- | ---------- | ---------- |
+| **The server**            | 32.2     | 7.0           | 11.5 | 14.7         |                       |            |            |
+| Midnight only             | 27.7     | 2.0           | 11.5 | 14.7         | 0 (0 to 5)            | 0 (0 to 5) | 0 (0 to 5) |
+| Waking up only            | 27.7     | 2.0           | 11.5 | 14.7         | 2 (0 to 7)            | 0 (0 to 5) | 0 (0 to 5) |
+| Midnight and travel days  | 30.5     | 7.0           | 11.5 | 14.7         | **21** (16 to 28)     | 2 (1 to 6) | 1 (0 to 5) |
+| Waking up and travel days | 30.5     | 7.0           | 11.5 | 14.7         | **22** (17 to 29)     | 2 (1 to 6) | 1 (0 to 5) |
+
+- **The first two mixes are too kind.** They have 2 clashes over ordinary tasks where the server has 7. I only saw that afterwards, and then added travel days until this sign fits as well (7 of 100 days). That's a choice: another cause for these clashes could do less harm, or more.
+- **The extra clashes explain the signs, not the harm.** One shared day in 6 to 8 with a clash at the new day is enough for the numbers of the server. By themselves, they add 0 to 2 wrong days in 1,000.
+- It's the kind of estimate that missed its test on 27 December. The range only covers chance, not a wrong mix.
+
+## Two more questions for the server
+
+Both only read, print totals, hide fewer than 10 accounts and stop after 60 seconds. `copies.test.mjs` checks them on made-up rows, and `copies.sql` took 0.2 seconds on 906,000.
+
+- **[`copies.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/copies.sql):** what had the other device done to a copy before the clash? The reading, set before anybody has seen a number:
+  - _Only made it:_ harmless. In the simulation, 2 of 4,502 ended wrong. "Within the same minute" means midnight, "earlier" means that a device came later.
+  - _Planned it:_ the plan is mostly lost (116 of 116 in the scenes, 29 of 39 on the played days).
+  - _Tracked or changed it:_ an upper limit. It's lost only if the other copy was changed as well.
+  - Work that the settling device gave up itself isn't in there. It only leaves missing numbers.
+- **[`assistant-apps.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/assistant-apps.sql):** of the accounts that used an assistant in 30 days, how many have an app open now, within the hour and within the day? The share without one is the share whose changes have to wait.
+
+## Not tested
+
+- Desktop and phone apps, real sleep and waking up, and a hidden tab that the browser really slows down. That a device makes its copies before its first sync after waking up is read from the code and fits #11645. In the running app, I only forced it by switching the automatic sync off.
+- The automatic plan for deadlines and other things that the app does by itself at a new day.
+- WebDAV, Dropbox and more than two devices.
+
+## How to repeat it
+
+`clash-play.ts` plays the scenes (`scene-wake-plan:1-40`) and days (`real-night-light:50000-50110`). The simpler log needs a checkout of `cc6791ab8b` with the `clash-*.ts` files on top. All 2,660 results are in [`clash-round6.csv`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-round6.csv), and `python3 clash-mix.py clash-round6.csv` prints both tables. For the two checks in the running app, start `tools/field-sync/server.sh` and copy the file to `e2e/tests/sync/` as a `.spec.ts`.
