@@ -368,19 +368,6 @@
     }
   },
   {
-    "name": "Focus Stats",
-    "shortDescription": "Glass-style stats dashboard: period comparison, growth trend, records, punchcard, habits, and a task breakdown by project or tag.",
-    "url": "https://github.com/mahdifn13/focus-stats",
-    "author": "Mahdi",
-    "authorUrl": "https://github.com/mahdifn13",
-    "id": "focus-stats",
-    "release": {
-      "version": "1.14.3",
-      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
-      "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
-    }
-  },
-  {
     "name": "Gamify",
     "shortDescription": "Earn XP and levels for tasks and habits, keep daily-goal and habit streaks, and lose XP for overdue tasks and missed habits.",
     "url": "https://github.com/ptrckmgl/sp-gamify",
@@ -439,5 +426,18 @@
     "author": "germanfly5",
     "authorUrl": "https://github.com/germanfly5",
     "id": "einnahmeprotokoll"
+  },
+  {
+    "name": "Focus Stats",
+    "shortDescription": "Glass-style stats dashboard: period comparison, growth trend, records, punchcard, habits, and a task breakdown by project or tag.",
+    "url": "https://github.com/mahdifn13/focus-stats",
+    "author": "Mahdi",
+    "authorUrl": "https://github.com/mahdifn13",
+    "id": "focus-stats",
+    "release": {
+      "version": "1.14.3",
+      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
+      "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
+    }
   }
 ]
