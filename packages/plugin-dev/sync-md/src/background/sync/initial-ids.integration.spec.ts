@@ -334,7 +334,7 @@ describe('Writing IDs into the file after the first import', () => {
 
   describe('with a backlog', () => {
     const startWithHooks = async (): Promise<void> => {
-      const { reorderTasks } = PluginAPI;
+      const { batchUpdateForProject } = PluginAPI;
       let onProjectUpdate = (): void => {};
       Object.assign(PluginAPI, {
         registerHook: (hook: string, handler: () => void) => {
@@ -342,9 +342,12 @@ describe('Writing IDs into the file after the first import', () => {
             onProjectUpdate = handler;
           }
         },
-        reorderTasks: async (...args: Parameters<typeof reorderTasks>) => {
-          await reorderTasks(...args);
+        batchUpdateForProject: async (
+          ...args: Parameters<typeof batchUpdateForProject>
+        ) => {
+          const result = await batchUpdateForProject(...args);
           onProjectUpdate();
+          return result;
         },
       });
       await start();

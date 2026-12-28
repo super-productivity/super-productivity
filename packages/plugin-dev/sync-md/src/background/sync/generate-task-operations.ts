@@ -192,7 +192,8 @@ export const generateTaskOperations = (
     ? [{ type: 'reorder', taskIds: rootIds }]
     : [];
   // The app splits large batches, and a new or moved subtask adds itself to its
-  // parent's list: after the update that sets the list, it would be in it twice.
+  // parent's list. If that came after the update that sets the list, synced devices
+  // with app versions up to v20.4 would list it twice.
   const moves = updates.filter((op) => op.updates.parentId);
   const otherUpdates = updates.filter((op) => !op.updates.parentId);
   const allOperations = [...creates, ...moves, ...otherUpdates, ...deletes, ...reorder];
