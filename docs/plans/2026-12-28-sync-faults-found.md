@@ -16,7 +16,7 @@
 - **Another one fits it exactly:** the desktop finishes a task. The phone, which hasn't seen that, then plans the same task for a time, and syncs first. Over Dropbox, the desktop and a newly installed device show it as done, the phone shows it as open, for good and without a message. Checked on `master` and v20.4.0. v19.3.1, the version in the report, also leaves the phone open (checked with SuperSync only).
 - **Cause:** planning for a time sends a copy of the whole task as it was before. Sync reads that copy as if the phone had just set the task to "not done". So the desktop sends its change again without the "done", only with the time of finishing.
 - **Smallest fix:** read from such a change only what it really sets: time, reminder and day. 12 lines added, 7 removed, in `conflict-disjoint-merge.util.ts`. Tried and taken back: "done" then survives in all four orders, with SuperSync and Dropbox, and all 6,385 specs of the sync folder pass. An end-to-end test has to come first.
-- **What it leaves:** the same with a snoozed reminder. Finishing also clears the reminder there, and that keeps the old path. "Done" is still lost if it is the older change: everywhere if the desktop syncs first, on the phone if the phone does.
+- **What it leaves:** the same with a snoozed reminder. Finishing also clears the reminder there, and that keeps the old path. "Done" is still lost if it is the older change: everywhere if the desktop syncs first, on the phone and on new devices if the phone does.
 - **Question for the person:** Does it still happen with 20.3.0 or later on all devices? If so, had you set or snoozed a time for that task on the iPhone or iPad?
 
 <details>
@@ -74,7 +74,7 @@ index 61fd408845..0be7b938cc 100644
 
 ## Park: eight new issues
 
-The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no report of any of them, and no issue that has them already.
+The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no report of any of them. Issues with a similar cause are named in the texts.
 
 | #   | Fault                                                                                         | Checked on `master`                                           |
 | --- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -109,4 +109,4 @@ The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no 
 ## Two leftovers that aren't sync code
 
 - **The test that cuts the wrong upload:** `webdav-time-delta-upload-retry.spec.ts` stops the first upload of any file, and that is the backup. Change its two `'**:2345/**'` to `` `**:2345/**/${WEBDAV_SYNC_FILE}` ``, as [#12969](https://github.com/super-productivity/super-productivity/pull/12969) did next door. It then really tests the lost answer, so it could turn red. Not run here.
-- **The regular nightly suite in one job:** it took 39 to 56 of its 60 minutes in the six finished nightly runs since 21 December. Split it into two with a `shard: [1, 2]` matrix, `npm run e2e:ci -- --shard=${{ matrix.shard }}/2`, and the number in the name of the uploaded results. About 28 minutes each, if the split is even.
+- **The regular nightly suite in one job:** it took 39 to 56 of its 60 minutes in the six green nightly runs since 21 December. Split it into two with a `shard: [1, 2]` matrix, `npm run e2e:ci -- --shard=${{ matrix.shard }}/2`, and the number in the name of the uploaded results. About 28 minutes each, if the split is even.
