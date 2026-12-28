@@ -2,6 +2,14 @@
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
+// The shared helpers read it; workers get it from here.
+// LANE_SERVERS=1: each worker has a server of its own, whose clock it can move (server.sh lanes).
+const lane = process.env.LANE_SERVERS
+  ? 1920 + Number(process.env.TEST_PARALLEL_INDEX ?? 0)
+  : 1911;
+process.env.SUPERSYNC_E2E_URL = `http://localhost:${lane}`;
+process.env.SYNC_URL = `http://127.0.0.1:${lane}`;
+
 const CHROMIUM = process.env.CHROMIUM ?? '/opt/pw-browsers/chromium';
 
 export default defineConfig({

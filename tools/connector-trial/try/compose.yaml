@@ -1,0 +1,58 @@
+# A stack of its own to try the connector: other names, its own database, no port to the outside.
+# It shares nothing with a SuperSync that runs on the same machine. See README.md.
+name: sp-connector-trial
+
+services:
+  server:
+    build:
+      context: ../../..
+      dockerfile: packages/super-sync-server/Dockerfile
+    image: sp-connector-trial-server
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 1900
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://trial:trial@db:5432/trial?connection_limit=10&pool_timeout=10
+      RUN_MIGRATIONS_ON_STARTUP: 'true'
+      JWT_SECRET: ${JWT_SECRET:?run try.sh}
+      PUBLIC_URL: ${PUBLIC_URL:?run try.sh}
+      WEBAUTHN_ORIGIN: ${PUBLIC_URL}
+      WEBAUTHN_RP_ID: ${PUBLIC_HOST:?run try.sh}
+      CORS_ORIGINS: http://localhost:4270
+      TRUST_PROXY: '1'
+      CAPTURE_CONNECTOR_ENABLED: 'true'
+      CONNECTOR_FULL_ACCESS_ENABLED: 'true'
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 1g
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trial
+      POSTGRES_PASSWORD: trial
+      POSTGRES_DB: trial
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U trial']
+      interval: 2s
+      retries: 30
+
+  # Makes the server reachable for Claude, under an address that is new with every start.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://server:1900
+
+  # The app of this branch, only on this computer.
+  app:
+    image: nginx:alpine
+    ports:
+      - '127.0.0.1:4270:80'
+    volumes:
+      - ${WEB_DIR:-../../../.tmp/connector-web/browser}:/usr/share/nginx/html:ro
+
+volumes:
+  db:

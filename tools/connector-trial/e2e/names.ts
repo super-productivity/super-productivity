@@ -1,8 +1,10 @@
 /* eslint-disable no-mixed-operators -- Prettier removes the parentheses this rule asks for */
 import { State } from './device';
 
+/** How far a test has moved the clocks of its server and its apps. */
+export const clock = { offset: 0 };
 const dayOf = (plus: number): string =>
-  new Date(Date.now() + plus * 86_400_000).toLocaleDateString('sv', {
+  new Date(Date.now() + clock.offset + plus * 86_400_000).toLocaleDateString('sv', {
     timeZone: 'Europe/Berlin',
   });
 
