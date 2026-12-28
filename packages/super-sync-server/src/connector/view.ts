@@ -67,6 +67,10 @@ export class View {
   /** Tasks that a waiting request deletes. */
   readonly goingAway = new Set<string>();
   private readonly _unsure = new Map<string, Set<string>>();
+  /** Tasks with time that was added today and is waiting. */
+  private readonly _tracked = new Set<string>();
+  /** The subtasks of each parent before anything was waiting. */
+  private readonly _family = new Map<string, Seen[]>();
 
   constructor(
     private readonly _copy: AssistantCopy,
@@ -74,7 +78,12 @@ export class View {
   ) {
     const index = (list: Entry[] = []): Map<string, Entry> =>
       new Map(list.map((e) => [e['id'] as string, e]));
-    for (const t of _copy.tasks ?? []) this.tasks.set(t.id, t);
+    for (const t of _copy.tasks ?? []) {
+      this.tasks.set(t.id, t);
+      const parentId = t['parentId'] as string | undefined;
+      if (parentId)
+        this._family.set(parentId, [...(this._family.get(parentId) ?? []), t]);
+    }
     for (const t of archive) this.archived.set(t.id, { ...t, isArchived: true });
     this.projects = index(_copy.projects);
     this.tags = index(_copy.tags);
@@ -90,23 +99,58 @@ export class View {
       if (!this.archived.has(t.id)) this.tasks.set(t.id, { ...t, isNotAddedYet: true });
   }
 
-  /**
-   * Every morning the app plans what is due by today and has no later plan. Called once all
-   * waiting changes are in.
-   */
-  startDay(): void {
+  /** What the app works out by itself. Called once all waiting changes are in. */
+  finish(): void {
+    for (const t of [...this.tasks.values()]) if (t['subTaskIds']) this._sumUp(t);
+    for (const t of [...this.tasks.values()]) this._planToday(t);
+  }
+
+  /** The time of a parent is the sum of its subtasks, its estimate what is left of theirs. */
+  private _sumUp(parent: Seen): void {
+    const before = this._family.get(parent.id) ?? [];
+    const now = (parent['subTaskIds'] as string[]).flatMap(
+      (s) => this.tasks.get(s) ?? [],
+    );
+    if (now.length === before.length && now.every((t, i) => t === before[i])) return;
+    const sum = (list: Seen[]): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const t of list)
+        for (const [day, ms] of Object.entries(t['timeSpentOnDay'] ?? {}))
+          out[day] = (out[day] ?? 0) + (ms as number);
+      return out;
+    };
+    const [old, next] = [sum(before), sum(now)];
+    // More than the old sum was tracked on the parent itself, and stays.
+    for (const [day, ms] of Object.entries(parent['timeSpentOnDay'] ?? {}))
+      if ((ms as number) > (old[day] ?? 0))
+        next[day] = Math.max(next[day] ?? 0, ms as number);
+    const left = (t: Seen): number =>
+      t['isDone']
+        ? 0
+        : Math.max(0, Number(t['timeEstimate'] ?? 0) - Number(t['timeSpent'] ?? 0));
+    this.tasks.set(parent.id, {
+      ...parent,
+      timeSpentOnDay: next,
+      timeSpent: Object.values(next).reduce((a, b) => a + b, 0),
+      ...(now.length ? { timeEstimate: now.reduce((n, t) => n + left(t), 0) } : {}),
+    });
+    this._doubt(parent.id, ['timeSpentOnDay', 'timeSpent', 'timeEstimate']);
+  }
+
+  /** Every morning the app plans what is due by today, and during the day what is worked on. */
+  private _planToday(t: Seen): void {
     const { today } = this;
-    const planOf = (t?: Seen): string | undefined =>
-      t?.['dueWithTime']
-        ? this.dayOf(t['dueWithTime'] as number)
-        : (t?.['dueDay'] as string | undefined);
-    for (const t of [...this.tasks.values()]) {
-      if (t['isDone'] || t['deadlineDay'] !== today || (planOf(t) ?? '') >= today)
-        continue;
-      if (planOf(this.tasks.get(t['parentId'] as string)) === today) continue;
-      this.tasks.set(t.id, { ...t, dueDay: today, dueWithTime: undefined });
-      this._doubt(t.id, ['dueDay', 'dueWithTime']);
-    }
+    const planOf = (x?: Seen): string | undefined =>
+      x?.['dueWithTime']
+        ? this.dayOf(x['dueWithTime'] as number)
+        : (x?.['dueDay'] as string | undefined);
+    const plan = planOf(t);
+    const isWorkedOn = !!this._copy.plansTracked && this._tracked.has(t.id) && !plan;
+    const isDue = !t['isDone'] && t['deadlineDay'] === today && (plan ?? '') < today;
+    if (!isWorkedOn && !isDue) return;
+    if (planOf(this.tasks.get(t['parentId'] as string)) === today) return;
+    this.tasks.set(t.id, { ...t, dueDay: today, dueWithTime: undefined });
+    this._doubt(t.id, ['dueDay', 'dueWithTime']);
   }
 
   dayOf(time: number): string {
@@ -498,17 +542,7 @@ export class View {
         const sum = (all: Record<string, number>): number =>
           Object.values(all).reduce((a, b) => a + b, 0);
         this._change(task, { timeSpentOnDay: days, timeSpent: sum(days) });
-        const parent = this.tasks.get(task['parentId'] as string);
-        if (parent) {
-          const all: Record<string, number> = {};
-          for (const s of parent['subTaskIds'] as string[])
-            for (const [d, ms] of Object.entries(
-              this.tasks.get(s)?.['timeSpentOnDay'] ?? {},
-            ))
-              all[d] = (all[d] ?? 0) + (ms as number);
-          this._change(parent, { timeSpentOnDay: all, timeSpent: sum(all) });
-          this._doubt(parent.id, ['timeSpentOnDay', 'timeSpent']);
-        }
+        if (days[date] && date === this.today) this._tracked.add(id);
         return;
       }
       case 'change_project':

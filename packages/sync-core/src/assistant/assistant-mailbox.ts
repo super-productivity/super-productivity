@@ -32,6 +32,8 @@ export interface AssistantCopy extends Partial<AssistantLists> {
   /** Why nothing may be planned with a time, or for a day: it would go into a calendar. */
   noTime: string;
   noDay: string;
+  /** The person's setting: a task that is worked on today is planned for today. */
+  plansTracked?: boolean;
   /** In later parts only: ids that are gone. */
   gone?: Partial<Record<keyof AssistantLists, string[]>>;
 }

@@ -93,7 +93,7 @@ const open = async (
   const copy = mergeParts(copies);
   const view = new View(copy, archive);
   for (const { request } of waiting) view.expect(request);
-  view.startDay();
+  view.finish();
   return { view, copy, waiting };
 };
 

@@ -13,6 +13,7 @@ import { StateSnapshotService } from '../../../op-log/backup/state-snapshot.serv
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
+import { GlobalConfigService } from '../../config/global-config.service';
 import { Task } from '../task.model';
 import { AssistantGuardService } from './assistant-guard.service';
 
@@ -66,6 +67,7 @@ export class AssistantCopyService {
   private _repeat = inject(TaskRepeatCfgService);
   private _dates = inject(DateService);
   private _guard = inject(AssistantGuardService);
+  private _config = inject(GlobalConfigService);
   private _upcoming: { key: unknown; day: string; tasks: AssistantTask[] } | null = null;
 
   async build(): Promise<AssistantCopy & AssistantLists> {
@@ -82,6 +84,7 @@ export class AssistantCopyService {
       at: Date.now(),
       noTime: this._guard.noTime,
       noDay: this._guard.noDay,
+      plansTracked: !!this._config.tasks()?.isAutoAddWorkedOnToToday,
       upcoming: await this._getUpcoming(s.taskRepeatCfg),
       tasks: all<Task>(s.task).map((t) => toAssistantTask(t, this._guard.whyFixed(t))),
       projects: all<AssistantEntry>(s.project).map((p) => ({

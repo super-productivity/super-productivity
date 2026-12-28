@@ -400,6 +400,35 @@ describe('connector (PGlite)', () => {
     }
   });
 
+  it('sums up parents and plans what is worked on, as the app will', async () => {
+    const token = await connect();
+    const HOUR = 3_600_000;
+    const tasks = [
+      { id: 'p', title: 'p', subTaskIds: ['s1', 's2'] },
+      { id: 's1', title: 's1', parentId: 'p' },
+      { id: 's2', title: 's2', parentId: 'p' },
+      { id: 'x', title: 'x' },
+    ];
+    await upload(live({ tasks, plansTracked: true }));
+    const parent = async (): Promise<unknown[]> => {
+      const [p] = (await call(token, 'get_tasks', { ids: ['p'] })).tasks;
+      return [p.timeSpent ?? 0, p.timeEstimate ?? 0];
+    };
+    await call(token, 'edit_tasks', {
+      tasks: [
+        { id: 's1', timeEstimate: 3 * HOUR },
+        { id: 's2', timeEstimate: 2 * HOUR },
+      ],
+    });
+    await call(token, 'track_time', { id: 's1', duration: HOUR });
+    await call(token, 'track_time', { id: 's2', duration: HOUR });
+    expect(await parent()).toEqual([2 * HOUR, 3 * HOUR]);
+    await call(token, 'delete_tasks', { ids: ['s1'] });
+    expect(await parent()).toEqual([HOUR, HOUR]);
+    await call(token, 'track_time', { id: 'x', duration: HOUR });
+    expect(await titles(token, { tagId: 'TODAY' })).toEqual(['s2', 'x']);
+  });
+
   it('shows a new day and the archive as the app will', async () => {
     const token = await connect();
     const day = (i: number): string =>
