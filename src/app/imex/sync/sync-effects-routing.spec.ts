@@ -9,6 +9,7 @@ import { DataInitStateService } from '../../core/data-init/data-init-state.servi
 import { SnackService } from '../../core/snack/snack.service';
 import { TaskService } from '../../features/tasks/task.service';
 import { SimpleCounterService } from '../../features/simple-counter/simple-counter.service';
+import { AssistantConnectorService } from '../../features/tasks/assistant-connector/assistant-connector.service';
 import { ExecBeforeCloseService } from '../../core/electron/exec-before-close.service';
 import { InitialPwaUpdateCheckService } from '../../core/initial-pwa-update-check.service';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
@@ -116,6 +117,10 @@ describe('SyncEffects routing (Task 3)', () => {
         {
           provide: UiHelperService,
           useValue: jasmine.createSpyObj('UiHelperService', ['focusApp']),
+        },
+        {
+          provide: AssistantConnectorService,
+          useValue: { sendBeforeClosing: jasmine.createSpy().and.resolveTo() },
         },
         {
           provide: ExecBeforeCloseService,
@@ -303,6 +308,23 @@ describe('SyncEffects routing (Task 3)', () => {
       expect(focusApp).toHaveBeenCalledTimes(1);
 
       finishSync('InSync');
+      await settle();
+      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+    });
+
+    it('closes only after the copy for assistants has gone out, too', async () => {
+      let finishCopy: () => void = () => undefined;
+      const send = TestBed.inject(AssistantConnectorService)
+        .sendBeforeClosing as jasmine.Spy;
+      send.and.returnValue(new Promise<void>((resolve) => (finishCopy = resolve)));
+
+      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      await settle();
+      await settle();
+      expect(sync).toHaveBeenCalledBefore(send);
+      expect(setDone).not.toHaveBeenCalled();
+
+      finishCopy();
       await settle();
       expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
     });
