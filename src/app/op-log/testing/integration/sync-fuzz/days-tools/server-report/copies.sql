@@ -2,10 +2,13 @@
 -- version. What had the other device done to its copy before that? Read-only, prints totals only.
 --
 -- How to read it, set on 2026-12-28, before anyone had seen a number (real-clashes.md, round 6):
---   only made it: harmless. In the simulation, nothing was lost in any of these runs.
---   planned it: the plan is lost. That was so in every simulated run (issue 12926).
---   tracked time, or changed it (finished, note, title): lost only if the settling device had finished its
---   own copy or changed it as well. The server can't see that, so this row is an upper limit.
+--   only made it: harmless. In the simulation, 2 of 4,502 such copies ended wrong.
+--     within the same minute: both apps were running when the day changed.
+--     earlier: the settling device made its own copy before its first sync, for example after waking up.
+--   planned it: the plan is mostly lost (all 116 in the scenes, 29 of 39 on the played days, issue 12926).
+--   tracked time, or changed it (finished, note, title): lost only if the settling device had finished or
+--     changed its own copy as well. The server can't see that, so this row is an upper limit.
+--   Not in here: changes that the settling device gave up. They only leave missing numbers.
 -- Of several things, the first in the order planned, tracked, changed counts.
 --
 -- The same 400 accounts, 28 days and rules as in clashes.sql: no account with an app older than 20.0.0, no
@@ -45,6 +48,7 @@ WITH span AS (
   WINDOW copy AS (PARTITION BY user_id, entity_id), maker AS (PARTITION BY user_id, entity_id, client_id)
 ), settled AS (
   SELECT *, max(client_id) FILTER (WHERE server_seq = settled_at) OVER copy AS settler,
+         max(made) FILTER (WHERE server_seq = settled_at) OVER copy AS settled_made,
          bool_or(server_seq = settled_at AND has_import) OVER copy AS is_out
   FROM copies WHERE settled_at IS NOT NULL
   WINDOW copy AS (PARTITION BY user_id, entity_id)
@@ -56,18 +60,19 @@ WITH span AS (
          bool_or(action_type = '[TimeTracking] Sync time spent') AS tracked,
          bool_or(action_type ILIKE '%archive%' OR action_type ILIKE '%delete%') AS put_away,
          bool_or(action_type IN ('[Task Shared] updateTask', '[TASK] LWW Update')) AS changed,
-         bool_or(action_type = '[Task Shared] addTask') AS made_it
+         bool_or(action_type = '[Task Shared] addTask') AS made_it,
+         bool_or(action_type = '[Task Shared] addTask' AND abs(made - settled_made) < 60000) AS same_minute
   FROM settled WHERE client_id <> settler AND server_seq < settled_at AND NOT is_out
   GROUP BY user_id, entity_id
 ), report AS (
   SELECT 1 AS nr, 'copies of repeating tasks that were settled' AS what, user_id
   FROM settled WHERE server_seq = settled_at AND NOT is_out
   UNION ALL
-  SELECT CASE WHEN planned THEN 3 WHEN tracked THEN 4 WHEN changed THEN 5 WHEN put_away THEN 6 WHEN made_it THEN 2 ELSE 7 END,
+  SELECT CASE WHEN planned THEN 3 WHEN tracked THEN 4 WHEN changed THEN 5 WHEN put_away THEN 6 WHEN same_minute THEN 1.1 WHEN made_it THEN 2 ELSE 7 END,
          'before that, the other device had ' || CASE
            WHEN planned THEN 'planned it' WHEN tracked THEN 'tracked time on it'
            WHEN changed THEN 'changed it: finished, note, title' WHEN put_away THEN 'archived or deleted it'
-           WHEN made_it THEN 'only made it' ELSE 'done something else' END, user_id
+           WHEN same_minute THEN 'only made it, within the same minute' WHEN made_it THEN 'only made it, earlier' ELSE 'done something else' END, user_id
   FROM did
 )
 SELECT nr, what, CASE WHEN count(DISTINCT user_id) < 10 THEN 'under 10' ELSE count(DISTINCT user_id)::text END AS accounts,

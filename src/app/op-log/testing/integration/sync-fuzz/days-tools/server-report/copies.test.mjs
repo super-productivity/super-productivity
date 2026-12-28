@@ -57,11 +57,16 @@ const accounts = async (n, fill, version = '20.4.0', seen = today - D) => {
 // 12 accounts: a only makes the copy, with its time. What b did itself, and what a does later, doesn't count.
 await accounts(12, async () => {
   await op('a', ADD, 0);
-  await op('a', '[Task Shared] scheduleTaskWithTime', 0);
+  await op('a', '[Task Shared] scheduleTaskWithTime', 1);
   await op('b', '[TimeTracking] Sync time spent', 50);
-  await op('b', SETTLE, 60);
+  await op('b', SETTLE, 55);
   await op('a', '[Task Shared] updateTask', 90);
   await op('a', '[Planner] Plan Task for Day', 95, undefined, 'PLANNER');
+});
+// 10: a only makes the copy, hours before b.
+await accounts(10, async () => {
+  await op('a', ADD, 0);
+  await op('b', SETTLE, 9000);
 });
 // 11: a finishes the copy, then plans it. Planned counts. Its subtask is settled, too, and isn't a copy of its own.
 await accounts(11, async () => {
@@ -135,8 +140,9 @@ const check = (name, got, want) => {
 };
 const copies = await run('./copies.sql');
 check('copies.sql', copies.got, [
-  'copies of repeating tasks that were settled | 56 | 56',
-  'before that, the other device had only made it | 12 | 12',
+  'copies of repeating tasks that were settled | 66 | 66',
+  'before that, the other device had only made it, within the same minute | 12 | 12',
+  'before that, the other device had only made it, earlier | 10 | 10',
   'before that, the other device had planned it | 21 | 21',
   'before that, the other device had tracked time on it | 10 | 10',
   'before that, the other device had changed it: finished, note, title | 10 | 10',
