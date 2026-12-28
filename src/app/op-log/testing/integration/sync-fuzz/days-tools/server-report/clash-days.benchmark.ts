@@ -9,6 +9,7 @@ import { makeScene } from './clash-scenes';
 
 // Plays days and keeps what the server would have stored with today's sync. See clash-play.ts.
 const SHARDS = 4;
+const THREE = [...REPEATS];
 const shard = Number(/SHARD(\d)/.exec(navigator.userAgent)?.[1] ?? 0);
 
 /** One stored row, without its content. Times in seconds since the simulated midnight. */
@@ -50,7 +51,7 @@ if (typeof describe === 'function')
         const script = job.p.startsWith('scene-')
           ? makeScene(job.p, job.seed)
           : makeDay(job.seed, job.p, job.mode);
-        REPEATS.length = 3;
+        REPEATS.splice(0, REPEATS.length, ...(job.p.includes('plain') ? [] : THREE));
         if (job.p.includes('nightmany'))
           REPEATS.push(...Array.from({ length: 7 }, (_, r) => `rMore${r}`));
         keepKarmaAlive(job.seed);

@@ -43,7 +43,7 @@ const jobs = days
   .filter((j) => j.engines.length);
 const file = join(here, '../../days-jobs.ts');
 const before = readFileSync(file, 'utf8');
-const CHUNK = 100;
+const CHUNK = Number(process.env.CHUNK ?? 100);
 for (let i = 0; i < jobs.length; i += CHUNK) {
   const run = String(Date.now());
   const part = jobs.slice(i, i + CHUNK);

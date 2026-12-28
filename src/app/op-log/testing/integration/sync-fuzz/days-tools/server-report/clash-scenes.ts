@@ -20,6 +20,9 @@
  *   wakefresh  the same, but the person only does it after B has synced.
  *   waketap    the same, but the person taps on B's copy before that first sync, and did nothing on A.
  *   wakeboth   the person used the copy on A, and taps on B's before that first sync, too.
+ *   nightplain and wakeplain   like night and wake, for somebody without repeating tasks. Every
+ *              app repairs the order of Today by itself at the day change. The person uses an
+ *              ordinary task that is due on this day.
  *   offline    the phone has no network in the morning. The person uses a copy on it, then
  *              something else with the same copy on the computer, and the phone syncs hours later.
  */
@@ -35,6 +38,8 @@ export const SITUATIONS = [
   'waketap',
   'wakeboth',
   'offline',
+  'nightplain',
+  'wakeplain',
 ] as const;
 /** What people do with a copy, and how often, after the weights in days-script.ts. */
 export const ACTS: Record<string, number> = { done: 20, track: 15, note: 11, plan: 7 };
@@ -87,7 +92,10 @@ export const makeScene = (name: string, seed: number): DayScript => {
   };
 
   // ---- what the person does with one of the copies
-  const id = pick(['rpt_rMail', 'rpt_rStandup', 'rpt_rReview']);
+  const isPlain = situation.endsWith('plain');
+  const id = pick(
+    isPlain ? ['s1', 's2', 's3', 's5'] : ['rpt_rMail', 'rpt_rStandup', 'rpt_rReview'],
+  );
   const use = (d: Two, t: number, kind: string): void => {
     if (kind === 'done') at(t, () => act(d, { k: 'done', id, isDone: true }));
     if (kind === 'note')
@@ -138,7 +146,7 @@ export const makeScene = (name: string, seed: number): DayScript => {
     const start = between(7 * H, 9 * H);
     makeCopies('A', start);
     devs.B.online = false;
-    const isUsedOnA = situation === 'wake' || situation === 'wakeboth';
+    const isUsedOnA = ['wake', 'wakeboth', 'wakeplain'].includes(situation);
     const used = start + between(30 * S, 2 * H);
     if (isUsedOnA) use('A', used, wanted);
     const wakes = (isUsedOnA ? used + 15 * M : start) + between(5 * M, 4 * H);
