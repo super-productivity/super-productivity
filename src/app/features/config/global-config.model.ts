@@ -234,6 +234,8 @@ export type SoundConfig = Readonly<{
   doneSound: string | null;
   breakReminderSound: string | null;
   trackTimeSound?: string | null;
+  // Opt-in: a timed habit's goal or countdown end only plays it and notifies once set.
+  habitGoalSound?: string | null;
   volume: number;
 }>;
 

@@ -60,7 +60,7 @@ describe('OperationLogCompactionService', () => {
       'deleteOpsWhere',
       'getPendingRemoteOps',
       'countOps',
-      'hasSyncedOps',
+      'hasSyncedRows',
     ]);
     mockLockService = jasmine.createSpyObj('LockService', ['request']);
     mockStateSnapshot = jasmine.createSpyObj('StateSnapshotService', [
@@ -1407,7 +1407,7 @@ describe('OperationLogCompactionService', () => {
   describe('compactIfBloated (startup safety net, #8336)', () => {
     beforeEach(() => {
       spyOn(service, 'compact').and.resolveTo(true);
-      mockOpLogStore.hasSyncedOps.and.resolveTo(true);
+      mockOpLogStore.hasSyncedRows.and.resolveTo(true);
     });
 
     it('triggers compaction when the op-log has grown past the threshold', async () => {
@@ -1425,14 +1425,14 @@ describe('OperationLogCompactionService', () => {
 
       expect(service.compact).not.toHaveBeenCalled();
       // The cheap count check must short-circuit before the index probe.
-      expect(mockOpLogStore.hasSyncedOps).not.toHaveBeenCalled();
+      expect(mockOpLogStore.hasSyncedRows).not.toHaveBeenCalled();
     });
 
     it('does NOT trigger compaction when nothing is prunable (no synced ops)', async () => {
       // A never-synced log can only grow — compaction prunes synced ops only,
       // so firing it would pay a full snapshot + scan pass and delete nothing.
       mockOpLogStore.countOps.and.resolveTo(STARTUP_COMPACTION_OP_THRESHOLD + 1);
-      mockOpLogStore.hasSyncedOps.and.resolveTo(false);
+      mockOpLogStore.hasSyncedRows.and.resolveTo(false);
 
       await service.compactIfBloated();
 

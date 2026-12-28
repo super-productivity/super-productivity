@@ -20,6 +20,7 @@ import { WorkContextType } from '../../work-context/work-context.model';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
 import { IN_PROGRESS_TAG, TODAY_TAG } from '../../tag/tag.const';
+import { BatchOperation } from '@super-productivity/plugin-api';
 
 describe('TaskInternalEffects', () => {
   let effects: TaskInternalEffects;
@@ -1049,6 +1050,92 @@ describe('TaskInternalEffects', () => {
       });
 
       actions$.next(toggleStart());
+    });
+
+    describe('after a plugin batch update', () => {
+      const runBatch = (
+        tasks: Task[],
+        currentTaskId: string | null,
+        operations: BatchOperation[],
+        isAutoStartNextTask = false,
+      ): Action[] => {
+        store.overrideSelector(
+          selectTaskFeatureState,
+          createTaskState(tasks, currentTaskId),
+        );
+        store.overrideSelector(
+          selectConfigFeatureState,
+          createConfigState({
+            timeTracking: { ...DEFAULT_GLOBAL_CONFIG.timeTracking, isAutoStartNextTask },
+          }),
+        );
+        mainListTaskIds$.next(tasks.map((task) => task.id));
+        store.refreshState();
+
+        const emitted: Action[] = [];
+        effects.autoSetNextTask$.subscribe((action) => emitted.push(action));
+        actions$.next(
+          TaskSharedActions.batchUpdateForProject({
+            projectId: 'project-1',
+            operations,
+            createdTaskIds: {},
+          }),
+        );
+        return emitted;
+      };
+      const doneOp = (taskId: string): BatchOperation => ({
+        type: 'update',
+        taskId,
+        updates: { isDone: true },
+      });
+
+      it('should stop the timer when the batch completes the tracked task', () => {
+        const tasks = [createTask('task1', { isDone: true }), createTask('task2')];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task1')])).toEqual([unsetCurrentTask()]);
+      });
+
+      it('should start the next task when that is switched on', () => {
+        const tasks = [createTask('task1', { isDone: true }), createTask('task2')];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task1')], true)).toEqual([
+          setCurrentTask({ id: 'task2' }),
+        ]);
+      });
+
+      it('should stop the timer when the batch deletes the tracked task', () => {
+        const tasks = [createTask('task2')];
+
+        expect(runBatch(tasks, 'task1', [{ type: 'delete', taskId: 'task1' }])).toEqual([
+          unsetCurrentTask(),
+        ]);
+      });
+
+      it('should leave the timer alone when the batch changes other tasks', () => {
+        const tasks = [createTask('task1'), createTask('task2', { isDone: true })];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task2')])).toEqual([]);
+        expect(runBatch(tasks, null, [doneOp('task2')])).toEqual([]);
+      });
+
+      // e.g. the reducer refuses the whole batch when it does not know the project
+      it('should leave the timer alone when the tracked task did not get completed', () => {
+        expect(runBatch([createTask('task1')], 'task1', [doneOp('task1')])).toEqual([]);
+      });
+
+      // A large batch goes out in parts, and a part can list a subtask that a
+      // later part creates.
+      it('should start the next task while a listed subtask does not exist yet', () => {
+        const tasks = [
+          createTask('task1', { isDone: true }),
+          createTask('parent', { subTaskIds: ['not-created-yet'] }),
+          createTask('task2'),
+        ];
+
+        expect(runBatch(tasks, 'task1', [doneOp('task1')], true)).toEqual([
+          setCurrentTask({ id: 'task2' }),
+        ]);
+      });
     });
 
     describe('with appointments later today', () => {

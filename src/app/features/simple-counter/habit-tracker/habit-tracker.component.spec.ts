@@ -275,6 +275,7 @@ describe('HabitTrackerComponent', () => {
         'c1',
         monday,
         4,
+        1,
       );
     });
 
@@ -291,6 +292,7 @@ describe('HabitTrackerComponent', () => {
         'c1',
         monday,
         4,
+        1,
       );
     });
   });
@@ -320,7 +322,12 @@ describe('HabitTrackerComponent', () => {
     it('counts a slip from the first entry on', () => {
       component.onCellClick(avoid, today, mondayDow);
 
-      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith('c1', today, 1);
+      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith(
+        'c1',
+        today,
+        1,
+        1,
+      );
     });
 
     it('counts any day once streaks are off', () => {
@@ -331,6 +338,7 @@ describe('HabitTrackerComponent', () => {
       expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith(
         'c1',
         lastMonday,
+        1,
         1,
       );
     });

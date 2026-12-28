@@ -46,7 +46,7 @@ const NOT_SAVED = {
   unsetCurrentTask: LOCAL_ONLY,
   setSelectedTask: LOCAL_ONLY,
   toggleStart: LOCAL_ONLY,
-  cleanupOldAndUndefinedPlannerTasks: 'every device derives it from its tasks',
+  cleanupOldPlannerDays: 'every device derives it from the date',
   localRemoveOverdueFromToday: 'every device derives it from the date',
   upsertTaskRepeatCfg: 'the copy of a project adds the mark itself',
   removeTagsForAllTasks: 'unused namesake of the saved one in TaskSharedActions',

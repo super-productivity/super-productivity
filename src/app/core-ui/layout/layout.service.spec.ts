@@ -515,6 +515,43 @@ describe('LayoutService', () => {
       expect(onSuccess).not.toHaveBeenCalled();
     }));
 
+    describe('with a text field focused when the row appears', () => {
+      let input: HTMLInputElement;
+      let lateRow: HTMLElement;
+
+      beforeEach(() => {
+        input = document.createElement('input');
+        lateRow = document.createElement('div');
+        lateRow.id = 't-late';
+        lateRow.tabIndex = 0;
+        lateRow.style.height = '20px';
+        document.body.appendChild(input);
+      });
+
+      afterEach(() => {
+        input.remove();
+        lateRow.remove();
+      });
+
+      it('should leave the focus in a field opened since the jump', fakeAsync(() => {
+        service.focusTaskInViewWhenReady('late');
+        input.focus();
+        document.body.appendChild(lateRow);
+        tick(5000);
+
+        expect(document.activeElement).toBe(input);
+      }));
+
+      it('should take the focus from the field the jump started in', fakeAsync(() => {
+        input.focus();
+        service.focusTaskInViewWhenReady('late');
+        document.body.appendChild(lateRow);
+        tick(5000);
+
+        expect(document.activeElement).toBe(lateRow);
+      }));
+    });
+
     it('should stop without calling onSuccess once the retries are exhausted', fakeAsync(() => {
       const onSuccess = jasmine.createSpy('onSuccess');
 

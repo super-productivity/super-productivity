@@ -172,6 +172,11 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   const noteText = 'Personal research for the onboarding checklist';
   await myTask.press('t');
   const timeDialog = page.locator('dialog-time-estimate');
+  // The dialog moves the focus to this field once it is open. Text filled in
+  // before that lands here instead of in "Time Spent".
+  await expect(
+    timeDialog.getByRole('textbox', { name: 'Estimate', exact: true }),
+  ).toBeFocused();
   await timeDialog.getByRole('textbox', { name: 'Time Spent', exact: true }).fill('1h');
   await timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(timeDialog).toBeHidden();

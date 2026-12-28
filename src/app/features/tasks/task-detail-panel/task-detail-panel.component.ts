@@ -90,7 +90,6 @@ import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-
 import { TagEditComponent } from '../../tag/tag-edit/tag-edit.component';
 import { DialogSelectDateTimeComponent } from '../dialog-select-date-time/dialog-select-date-time.component';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
-import { LocalDateStrPipe } from 'src/app/ui/pipes/local-date-str.pipe';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
@@ -166,7 +165,6 @@ import { ProjectTitlePipe } from '../../../ui/pipes/project-title.pipe';
     TaskAttachmentListComponent,
     TagEditComponent,
     LocaleDatePipe,
-    LocalDateStrPipe,
     MsToStringPipe,
     TranslatePipe,
     IssueIconPipe,
@@ -780,7 +778,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   changeTaskNotes($event: string): void {
     const defaultNotes = this.defaultTaskNotes();
     if (!defaultNotes || !$event || $event.trim() !== defaultNotes.trim()) {
-      this.taskService.update(this.task().id, { notes: $event });
+      this.taskService.updateNotes(this.task(), $event);
     }
   }
 
@@ -796,6 +794,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   estimateTime(): void {
     this._matDialog.open(DialogTimeEstimateComponent, {
       data: { task: this.task() },
+      delayFocusTrap: false,
     });
   }
 

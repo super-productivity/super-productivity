@@ -183,9 +183,17 @@ export class HabitTrackerComponent {
       // Simple completion habits toggle, so a mis-click can be undone by clicking
       // again (#9970). Goal-based counters keep incrementing past their goal;
       // exact corrections there go through the right-click/long-press dialog.
-      const newVal =
-        this.isSimpleCompletion(counter) && currentValue > 0 ? 0 : currentValue + 1;
-      this._simpleCounterService.setCounterForDate(counter.id, date, newVal);
+      if (this.isSimpleCompletion(counter)) {
+        const newVal = currentValue > 0 ? 0 : 1;
+        this._simpleCounterService.setCounterForDate(counter.id, date, newVal);
+      } else {
+        this._simpleCounterService.setCounterForDate(
+          counter.id,
+          date,
+          currentValue + 1,
+          1,
+        );
+      }
     } else {
       // For StopWatch or others, open dialog on left click
       this.openEditDialog(counter, date);

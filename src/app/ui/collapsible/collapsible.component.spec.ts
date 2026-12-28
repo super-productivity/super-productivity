@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -235,5 +235,79 @@ describe('CollapsibleComponent', () => {
     fixture.detectChanges();
 
     expect(groupCollapsibles.every((c) => c.isExpanded)).toBe(true);
+  });
+});
+
+let nrOfCostlyContentCreated = 0;
+
+@Component({ selector: 'costly-content', template: '' })
+class CostlyContentComponent {
+  constructor() {
+    nrOfCostlyContentCreated++;
+  }
+}
+
+@Component({
+  template: `
+    <collapsible
+      #panel
+      title="Lazy"
+      [isExpanded]="isExpanded()"
+    >
+      @if (panel.wasExpanded()) {
+        <costly-content />
+      }
+    </collapsible>
+  `,
+  imports: [CollapsibleComponent, CostlyContentComponent],
+})
+class LazyContentHostComponent {
+  readonly isExpanded = signal(false);
+}
+
+describe('CollapsibleComponent wasExpanded', () => {
+  let fixture: ComponentFixture<LazyContentHostComponent>;
+
+  const isContentShown = (): boolean =>
+    !!fixture.nativeElement.querySelector('costly-content');
+
+  beforeEach(() => {
+    nrOfCostlyContentCreated = 0;
+    TestBed.configureTestingModule({
+      imports: [LazyContentHostComponent, NoopAnimationsModule],
+    });
+    fixture = TestBed.createComponent(LazyContentHostComponent);
+  });
+
+  it('creates gated content on the first expand and keeps it', () => {
+    fixture.detectChanges();
+    expect(nrOfCostlyContentCreated).toBe(0);
+
+    const header = fixture.nativeElement.querySelector('.collapsible-header');
+    for (const isExpanded of [true, false, true]) {
+      header.click();
+      fixture.detectChanges();
+      expect(header.getAttribute('aria-expanded')).toBe(`${isExpanded}`);
+      expect(nrOfCostlyContentCreated).toBe(1);
+    }
+    expect(isContentShown()).toBe(true);
+  });
+
+  it('creates gated content when the parent expands the panel', () => {
+    fixture.detectChanges();
+
+    fixture.componentInstance.isExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(isContentShown()).toBe(true);
+    expect(nrOfCostlyContentCreated).toBe(1);
+  });
+
+  it('creates gated content right away when the panel starts expanded', () => {
+    fixture.componentInstance.isExpanded.set(true);
+    fixture.detectChanges();
+
+    expect(isContentShown()).toBe(true);
+    expect(nrOfCostlyContentCreated).toBe(1);
   });
 });

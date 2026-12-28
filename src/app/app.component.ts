@@ -79,7 +79,7 @@ import { SectionService } from './features/section/section.service';
 import { DialogPromptComponent } from './ui/dialog-prompt/dialog-prompt.component';
 import { TODAY_TAG } from './features/tag/tag.const';
 import { openWorkContextSettingsDialog } from './features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
-import { isInputElement } from './util/dom-element';
+import { isEventFromInputElement } from './util/dom-element';
 import { getDroppedUrl } from './core/drop-paste-input/drop-paste-input';
 import { readableUrl } from './util/readable-url';
 import { MobileBottomNavComponent } from './core-ui/mobile-bottom-nav/mobile-bottom-nav.component';
@@ -390,8 +390,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
 
   @HostListener('document:paste', ['$event']) onPaste(ev: ClipboardEvent): void {
     // Skip handling inside input elements
-    const target = ev.target as HTMLElement;
-    if (isInputElement(target)) return;
+    if (isEventFromInputElement(ev)) return;
 
     const clipboardData = ev.clipboardData;
     if (!clipboardData) return;
@@ -412,6 +411,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     // Find the nearest task element via the data-task-id attribute (set
     // on the <task> host). Avoids brittle id-prefix scans that could match
     // unrelated elements whose id happens to start with "t-".
+    const target = ev.target as HTMLElement;
     const taskEl = target.closest<HTMLElement>('[data-task-id]');
 
     if (taskEl) {
@@ -657,7 +657,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   // document-level drop only sees links dropped on empty app chrome — mirroring
   // the Android "share a link" flow by creating a "Check <url>" task.
   private _createTaskFromDroppedLink(ev: DragEvent): void {
-    if (isInputElement(ev.target as HTMLElement)) {
+    if (isEventFromInputElement(ev)) {
       return;
     }
     const url = getDroppedUrl(ev);

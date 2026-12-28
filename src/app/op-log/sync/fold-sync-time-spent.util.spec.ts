@@ -28,29 +28,21 @@ const deltaOp = (actionPayload: Record<string, unknown>): Operation => ({
 describe('incoming fields beside a source non-time snapshot', () => {
   for (const notes of ['downloaded notes', undefined]) {
     it(`preserves the incoming notes ${notes === undefined ? 'clear' : 'write'} at the original batch position`, async () => {
-      const snapshot: Operation = preserveTaskSnapshotTime(
-        {
-          ...deltaOp({}),
-          id: 'source',
-          payload: {
-            entityChanges: [],
-            lwwUpdateMode: 'replace',
-            actionPayload: {
-              ...DEFAULT_TASK,
-              id: 'task-1',
-              projectId: '',
-              title: 'winner',
-              notes: undefined,
-            },
+      const snapshot: Operation = preserveTaskSnapshotTime({
+        ...deltaOp({}),
+        id: 'source',
+        payload: {
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          actionPayload: {
+            ...DEFAULT_TASK,
+            id: 'task-1',
+            projectId: '',
+            title: 'winner',
+            notes: undefined,
           },
         },
-        {
-          entityType: 'TASK',
-          entityId: 'task-1',
-          localOps: [deltaOp({})],
-          remoteOps: [deltaOp({})],
-        },
-      );
+      });
       const incoming: Operation = {
         ...deltaOp({}),
         id: 'notes',
@@ -86,29 +78,21 @@ describe('incoming fields beside a source non-time snapshot', () => {
   }
 
   it('still overlays incoming plain fields when a non-conflicting time delta shares the task (#12280)', async () => {
-    const snapshot: Operation = preserveTaskSnapshotTime(
-      {
-        ...deltaOp({}),
-        id: 'source',
-        payload: {
-          entityChanges: [],
-          lwwUpdateMode: 'replace',
-          actionPayload: {
-            ...DEFAULT_TASK,
-            id: 'task-1',
-            projectId: '',
-            title: 'winner',
-            notes: undefined,
-          },
+    const snapshot: Operation = preserveTaskSnapshotTime({
+      ...deltaOp({}),
+      id: 'source',
+      payload: {
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+        actionPayload: {
+          ...DEFAULT_TASK,
+          id: 'task-1',
+          projectId: '',
+          title: 'winner',
+          notes: undefined,
         },
       },
-      {
-        entityType: 'TASK',
-        entityId: 'task-1',
-        localOps: [deltaOp({})],
-        remoteOps: [deltaOp({})],
-      },
-    );
+    });
     const incomingNotes: Operation = {
       ...deltaOp({}),
       id: 'notes',
@@ -571,6 +555,103 @@ describe('buildTimeAwareResolutionBatches: readable fields of nonconflicting ops
 
     expect(precedingOps).toEqual([]);
     expect(localBatchOps(batches)).toEqual([patch]);
+  });
+});
+
+describe('buildTimeAwareResolutionBatches: a delete that lost to a newer edit (#10861)', () => {
+  const op = (id: string, extra: Partial<Operation>): Operation => ({
+    id,
+    actionType: '[TASK] LWW Update' as ActionType,
+    opType: OpType.Update,
+    entityType: 'TASK',
+    entityId: 'parent',
+    payload: {},
+    clientId: 'A',
+    vectorClock: { A: 1 },
+    timestamp: 1000,
+    schemaVersion: 1,
+    ...extra,
+  });
+  const recreation = (id: string, entityId: string, marker = {}): Operation =>
+    op(id, {
+      entityId,
+      payload: {
+        actionPayload: { id: entityId },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+        recreatesEntityAfterDelete: true,
+        ...marker,
+      },
+    });
+  const deleteWin = (
+    entityIds: string[],
+    payload: Operation['payload'] = { task: { id: entityIds[0] } },
+  ): Operation =>
+    op('delete', {
+      opType: OpType.Delete,
+      entityId: entityIds[0],
+      entityIds,
+      payload,
+    });
+  const build = async (
+    localDelete: Operation,
+    otherWinner = recreation('other-back', 'other'),
+  ): Promise<string[]> => {
+    const { batches } = await buildTimeAwareResolutionBatches({
+      unappliedRemoteLosers: [],
+      // A parent task comes back before the rows of its subtasks.
+      compensatedRemoteOps: [recreation('parent-back', 'parent')],
+      newLocalWinOps: [localDelete, recreation('subtask-row', 'subtask')],
+      remoteWinsOps: [otherWinner],
+      localMultiReconciliationOps: [],
+      nonConflictingOps: [],
+      getTask: async () => undefined,
+    });
+    return batches.flatMap((batch) => batch.ops.map(({ id }) => id));
+  };
+
+  it('leaves it out when all its entities come back', async () => {
+    const back = ['parent-back', 'subtask-row', 'other-back'];
+
+    expect(await build(deleteWin(['parent']))).toEqual(back);
+    expect(await build(deleteWin(['other']))).toEqual(back);
+    expect(await build(deleteWin(['parent', 'other']))).toEqual(back);
+  });
+
+  it('brings the entity back before the incoming ops that need it', async () => {
+    const { batches, precedingOps } = await buildTimeAwareResolutionBatches({
+      unappliedRemoteLosers: [],
+      compensatedRemoteOps: [],
+      newLocalWinOps: [deleteWin(['parent'])],
+      remoteWinsOps: [
+        { ...recreation('parent-back', 'parent'), clientId: 'B', vectorClock: { B: 2 } },
+      ],
+      localMultiReconciliationOps: [],
+      nonConflictingOps: [
+        op('plan-day', { clientId: 'B', vectorClock: { B: 1 }, payload: {} }),
+      ],
+      getTask: async () => undefined,
+    });
+
+    expect(batches.flatMap((batch) => batch.ops.map(({ id }) => id))).toEqual([
+      'parent-back',
+    ]);
+    // Stored and applied after the batch.
+    expect(precedingOps).toEqual([]);
+  });
+
+  it('keeps it while one of its entities stays deleted', async () => {
+    expect(await build(deleteWin(['gone']))).toContain('delete');
+    expect(await build(deleteWin(['parent', 'gone']))).toContain('delete');
+    // This winner does not bring its entity back.
+    const update = recreation('other-update', 'other', {
+      recreatesEntityAfterDelete: undefined,
+    });
+    expect(await build(deleteWin(['other']), update)).toContain('delete');
+  });
+
+  it('keeps it when it carries only the id, so just a stub would come back', async () => {
+    expect(await build(deleteWin(['other'], { id: 'other' }))).toContain('delete');
   });
 });
 

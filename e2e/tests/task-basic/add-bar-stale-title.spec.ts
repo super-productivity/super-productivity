@@ -133,7 +133,40 @@ test('a task added while the date parser loads gets the parse of its own text in
   await expect.poll(() => readTasks(page)).toEqual([expect.objectContaining(expected)]);
 });
 
-test('closing the bar while the date parser loads drops the submit', async ({
+for (const way of ['Escape', 'a click outside'] as const) {
+  test(`closing the bar with ${way} while the date parser loads still adds the task`, async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await page.locator('.tour-addBtn').click();
+    const bar = page.locator('add-task-bar.global');
+    const input = bar.locator('.main-input');
+
+    const scripts = await holdScripts(page);
+    try {
+      // With the date last, the first Escape would close the date's panel.
+      await input.fill('Closed @tomorrow bar');
+      await expect.poll(scripts.heldCount).toBeGreaterThan(0);
+      await input.press('Enter');
+      if (way === 'Escape') {
+        await input.press('Escape');
+      } else {
+        await page.locator('.backdrop').click();
+      }
+      expect(await readTasks(page)).toEqual([]);
+    } finally {
+      scripts.release();
+    }
+
+    await expect(bar).toHaveCount(0);
+    expect(await readTasks(page)).toEqual([
+      expect.objectContaining({ title: 'Closed  bar', dueDay: await localDay(page, 1) }),
+    ]);
+  });
+}
+
+test('closing the bar twice while the date parser loads keeps the draft', async ({
   page,
   workViewPage,
 }) => {
@@ -148,6 +181,8 @@ test('closing the bar while the date parser loads drops the submit', async ({
     await input.fill(draft);
     await expect.poll(scripts.heldCount).toBeGreaterThan(0);
     await input.press('Enter');
+    await input.press('Escape');
+    await expect(bar).toBeVisible();
     await input.press('Escape');
     await expect(bar).toHaveCount(0);
   } finally {

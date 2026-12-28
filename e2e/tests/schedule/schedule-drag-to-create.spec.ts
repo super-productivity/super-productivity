@@ -125,6 +125,29 @@ test('a dragged block sets the estimate of an existing task it schedules', async
   await expect(saved).toHaveCSS('grid-row-end', 'span 12');
 });
 
+// The block shows the time left, so time already tracked must not shorten it.
+test('a dragged block keeps its length for a task with tracked time', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  // 30 minutes tracked of a 2-hour estimate.
+  await workViewPage.addTask('Worked task 30m/2h');
+  const { day, grid } = await openTomorrow(page);
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+
+  const placeholder = day.locator('create-task-placeholder');
+  const input = placeholder.getByRole('combobox');
+  await input.fill('Worked task');
+  await page.getByRole('option', { name: /Worked task/ }).click();
+
+  const saved = day.locator('schedule-event').filter({ hasText: 'Worked task' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(10)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 12');
+});
+
 test('a plain click still opens a 30-minute block', async ({ page, workViewPage }) => {
   await workViewPage.waitForTaskList();
   const { day, grid } = await openTomorrow(page);

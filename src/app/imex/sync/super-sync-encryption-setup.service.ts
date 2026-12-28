@@ -12,13 +12,14 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 export type EncryptionSetupOutcome = 'opened' | 'deferred' | 'not_needed';
 
 /**
- * The single click-time gate in front of the SuperSync enable-encryption dialog.
- * That dialog is destructive — enabling deletes ALL server data and re-uploads
- * this device's local state — so every UI entry point (the migration banner, the
- * sync-paused snack) MUST funnel through here rather than opening the dialog
- * directly. The nudge may have sat on screen for hours; a peer device could have
- * enabled encryption and uploaded newer data meanwhile, and an unguarded click
- * would wipe that with stale local state under a new password.
+ * The click-time gate between the nudges to encrypt (the migration banner, the
+ * sync-paused snack) and the SuperSync enable-encryption dialog. A nudge may have
+ * sat on screen for hours, and a peer device could have enabled encryption
+ * meanwhile: then its password is needed, not a new one.
+ *
+ * It does not protect the server's data. Enabling deletes ALL of it and re-uploads
+ * this device's state, so `enableEncryption()` syncs again itself, for every way
+ * into the dialog.
  */
 @Injectable({ providedIn: 'root' })
 export class SuperSyncEncryptionSetupService {
@@ -31,9 +32,8 @@ export class SuperSyncEncryptionSetupService {
    * Refreshes against the server, re-checks that encryption setup is still
    * needed, and only then opens the enable-encryption dialog:
    *
-   * 1. A fresh user-triggered sync — so the later re-upload cannot clobber
-   *    server-only ops, and a remote a peer encrypted meanwhile surfaces as
-   *    DecryptNoPasswordError → HANDLED_ERROR (the enter-password flow owns it).
+   * 1. A fresh user-triggered sync, so a remote a peer encrypted meanwhile surfaces
+   *    as DecryptNoPasswordError → HANDLED_ERROR (the enter-password flow owns it).
    *    User-triggered so real failures (network, timeout, integrity) still show
    *    their snacks; only the encryption-required snack is suppressed — this
    *    flow already owns that interaction and would otherwise re-arm the very

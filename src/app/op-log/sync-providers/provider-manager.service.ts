@@ -457,14 +457,36 @@ export class SyncProviderManager {
   /**
    * Whether the device synced elsewhere since it last synced with this target:
    * with another provider (#12690) or another account of this one (#12709).
-   * Until the full sync has settled which side to keep, nothing else may sync.
+   * Makes the full sync download the whole history, which a first visit to an
+   * account does not need: it has no cursor, so it starts at the beginning anyway.
    */
   async isSyncTargetSwitch(provider: SyncProviderBase<SyncProviderId>): Promise<boolean> {
+    return (
+      this._isOtherProviderThanLastSynced(provider) ||
+      ((await provider.isReturnToEarlierAccount?.()) ?? false)
+    );
+  }
+
+  /**
+   * Whether the device's data comes from another provider or account than this
+   * one. Until the full sync has settled which side to keep, nothing may sync in
+   * the background. Wider than `isSyncTargetSwitch`: a backup import clears the
+   * cursors that one relies on.
+   */
+  async isLocalDataFromOtherTarget(
+    provider: SyncProviderBase<SyncProviderId>,
+  ): Promise<boolean> {
+    return (
+      this._isOtherProviderThanLastSynced(provider) ||
+      ((await provider.isOtherAccountThanLastSynced?.()) ?? false)
+    );
+  }
+
+  private _isOtherProviderThanLastSynced(
+    provider: SyncProviderBase<SyncProviderId>,
+  ): boolean {
     const lastSyncedProviderId = this.getLastSyncedProviderId();
-    if (lastSyncedProviderId !== null && lastSyncedProviderId !== provider.id) {
-      return true;
-    }
-    return (await provider.isReturnToEarlierAccount?.()) ?? false;
+    return lastSyncedProviderId !== null && lastSyncedProviderId !== provider.id;
   }
 
   /**

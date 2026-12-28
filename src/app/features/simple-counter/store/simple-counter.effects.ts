@@ -14,10 +14,9 @@ import { NotifyService } from '../../../core/notify/notify.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
 import { GlobalConfigService } from '../../config/global-config.service';
-import { SoundConfig } from '../../config/global-config.model';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
 import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
-import { playDoneSound } from '../../tasks/util/play-done-sound';
+import { playSound } from '../../../util/play-sound';
 import { getSimpleCounterStreakDuration } from '../get-simple-counter-streak-duration';
 import {
   simpleCounterCountdownComplete,
@@ -147,19 +146,30 @@ export class SimpleCounterEffects {
     { dispatch: false },
   );
 
+  // Attention-grabbing, so both the sound and the notification wait for the user
+  // to pick a habit goal sound in the sound settings (off by default).
+  private _habitGoalSound(): string | null {
+    return this._globalConfigService.sound()?.habitGoalSound || null;
+  }
+
   private _playCompletionSound(): void {
-    const soundCfg = this._globalConfigService.sound();
-    if (soundCfg?.doneSound) {
-      this._playDoneSound(soundCfg);
+    const sound = this._habitGoalSound();
+    if (sound) {
+      this._playSound(sound, this._globalConfigService.sound()?.volume ?? 0);
     }
   }
 
-  private _playDoneSound(soundCfg: SoundConfig): void {
-    void playDoneSound(soundCfg);
+  private _playSound(sound: string, volume: number): void {
+    void playSound(sound, volume);
   }
 
   private _shouldNotify(): boolean {
-    return !document.hasFocus() && !this._isAndroidWebView && !this._isIosNative;
+    return (
+      !!this._habitGoalSound() &&
+      !document.hasFocus() &&
+      !this._isAndroidWebView &&
+      !this._isIosNative
+    );
   }
 
   private _celebrate(): void {

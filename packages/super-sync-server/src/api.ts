@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isEmailAllowed } from './email-allowlist';
+import { EmailField } from './email-field';
 import {
   getUndeliverableRegistrationError,
   withDeliveryWarning,
@@ -68,7 +69,7 @@ export const buildRegisterBodySchema = (
   requireConsent: boolean,
 ): z.ZodType<{ email: string; termsAccepted?: boolean; r?: string }> =>
   z.object({
-    email: z.string().email('Invalid email format'),
+    email: EmailField,
     termsAccepted: requireConsent
       ? z.literal(true, { message: TERMS_REQUIRED_MESSAGE })
       : z.boolean().optional(),
@@ -76,24 +77,24 @@ export const buildRegisterBodySchema = (
   });
 
 const PasskeyRegisterVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   credential: z.object({}).passthrough(), // WebAuthn credential response
   r: ConnectRequestIdField,
 });
 
 const PasskeyLoginOptionsSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
 });
 
 const PasskeyLoginVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   credential: z.object({}).passthrough(), // WebAuthn credential response
 });
 
 // Servers without SMTP (#10591) only: login also takes an account name. Passkey
 // login finds the account by credential; this only keys the challenge.
 const LoginIdentifierSchema = z.union([
-  z.string().email('Invalid email format'),
+  EmailField,
   z.string().trim().toLowerCase().regex(ACCOUNT_NAME_PATTERN),
 ]);
 const PrivateLoginOptionsSchema = z.object({ email: LoginIdentifierSchema });
@@ -102,7 +103,7 @@ const PrivateLoginVerifySchema = PasskeyLoginVerifySchema.extend({
 });
 
 const PasskeyRecoveryRequestSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
 });
 
 const PasskeyRecoveryOptionsSchema = z.object({
@@ -116,7 +117,7 @@ const PasskeyRecoveryCompleteSchema = z.object({
 
 // Magic Link Schemas
 const MagicLinkRequestSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: EmailField,
   r: ConnectRequestIdField,
 });
 

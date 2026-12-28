@@ -2,7 +2,9 @@ import { expect, type Page } from '@playwright/test';
 import type { WorkViewPage } from '../pages/work-view.page';
 import { waitForAppReady } from './waits';
 import {
+  deleteTask,
   expectExactTaskTime,
+  getTaskTitleFromState,
   recordTaskTimeDelta as recordDelta,
 } from './supersync-helpers';
 
@@ -20,8 +22,8 @@ export const blockBackgroundSync = (): void => {
   flags['__SP_E2E_BLOCK_IMMEDIATE_UPLOAD'] = true;
 };
 
-const changeTask = async (
-  client: ResolutionClient,
+export const changeTask = async (
+  client: Pick<ResolutionClient, 'page'>,
   taskTitle: string,
   changeKind: 'unschedule' | 'plan' | 'schedule' | 'rename' | 'future' | 'notes' | 'done',
 ): Promise<void> => {
@@ -174,6 +176,34 @@ const doneAndDay = (
     },
     { title: taskTitle },
   );
+
+/** The task holds both the 'rename' and the 'notes' change of `changeTask`. */
+const expectRenameAndNotes = async (
+  client: ResolutionClient,
+  taskTitle: string,
+): Promise<void> => {
+  const task = await client.page.evaluate((name) => {
+    type Task = { title: string; notes?: string };
+    let state!: { tasks: { entities: Record<string, Task> } };
+    const store = (
+      window as unknown as {
+        __e2eTestHelpers: {
+          store: {
+            subscribe: (fn: (s: typeof state) => void) => { unsubscribe: () => void };
+          };
+        };
+      }
+    ).__e2eTestHelpers.store;
+    store.subscribe((value) => (state = value)).unsubscribe();
+    return Object.values(state.tasks.entities).find((value) =>
+      value.title.includes(name),
+    );
+  }, taskTitle);
+  expect(task).toMatchObject({
+    title: `${taskTitle}-renamed`,
+    notes: 'Downloaded notes from A',
+  });
+};
 
 const recordTaskTimeDelta = async (
   client: ResolutionClient,
@@ -380,29 +410,7 @@ export const runIncomingNotesScenario = async (
     await b.sync();
     for (const client of [a, b, a, b]) await client.sync();
     const assertContent = async (client: ResolutionClient): Promise<void> => {
-      const task = await client.page.evaluate((name) => {
-        type Task = { title: string; notes?: string; dueDay?: string };
-        let state!: { tasks: { entities: Record<string, Task> } };
-        const store = (
-          window as unknown as {
-            __e2eTestHelpers: {
-              store: {
-                subscribe: (fn: (s: typeof state) => void) => {
-                  unsubscribe: () => void;
-                };
-              };
-            };
-          }
-        ).__e2eTestHelpers.store;
-        store.subscribe((value) => (state = value)).unsubscribe();
-        return Object.values(state.tasks.entities).find((value) =>
-          value.title.includes(name),
-        );
-      }, title);
-      expect(task).toMatchObject({
-        title: `${title}-renamed`,
-        notes: 'Downloaded notes from A',
-      });
+      await expectRenameAndNotes(client, title);
       // A's plan for today survives too: A's plan and notes and B's rename and
       // time delta write disjoint fields, so the two sides commute
       // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6, #12050).
@@ -491,6 +499,256 @@ export const runDoneVsTrackedPlanScenario = async (
     clients.push(fresh);
     await fresh.sync();
     await assertMerged(fresh);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * A completes a task that has a reminder, or schedules it anew, while B tracks
+ * it. Completing also dismisses the reminder; the log does not say which fields
+ * that changes, and scheduling carries the whole old task. So the whole task of
+ * one device replaced that of the other: B's time was lost, or A's edit undone.
+ *
+ * With `isWorkContinued` B syncs and tracks on, and A tracks and completes the
+ * task after its edit. The server then refuses only that edit, which cannot be
+ * sent again as it is.
+ */
+export const runAppointmentVsTrackingScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  edit: 'done' | 'schedule',
+  isEditNewer: boolean,
+  firstSync: 'A' | 'B',
+  isWorkContinued = false,
+): Promise<void> => {
+  const isDone = edit === 'done' || isWorkContinued;
+  const totalTime = isWorkContinued ? 6000 : 3000;
+  const clients: ResolutionClient[] = [];
+  try {
+    for (const name of ['A', 'B']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') {
+        await client.workView.addTask(title);
+        await changeTask(client, title, 'schedule');
+      }
+      await client.sync();
+    }
+    const [a, b] = clients;
+    const scheduled = await scheduling(b, title);
+    expect(scheduled).toMatchObject({ remindAt: expect.any(Number) });
+    const change = async (): Promise<void> => {
+      await changeTask(a, title, edit);
+      if (isWorkContinued) {
+        await recordTaskTimeDelta(a, title, 1000);
+        await changeTask(a, title, 'done');
+      }
+      // The reminder is dismissed by an effect of the done.
+      await expect
+        .poll(
+          async () => ((await scheduling(a, title)) as { remindAt?: number }).remindAt,
+        )
+        .toEqual(isDone ? undefined : expect.any(Number));
+      expect(await scheduling(a, title)).not.toEqual(scheduled);
+    };
+    const track = async (): Promise<void> => {
+      await recordTaskTimeDelta(b, title, 3000);
+      if (isWorkContinued) {
+        await b.sync();
+        await recordTaskTimeDelta(b, title, 2000);
+      }
+    };
+    const [first, second] = isEditNewer ? [track, change] : [change, track];
+    await first();
+    // 50 ms apart so the two sides carry distinct LWW timestamps.
+    await a.page.waitForTimeout(50);
+    await second();
+    // Each side holds only its own edit, so the merge below is not vacuous.
+    await expectExactTaskTime(a, title, isWorkContinued ? 1000 : 0);
+    expect((await doneAndDay(b, title)).isDone).toBe(false);
+    expect(await scheduling(b, title)).toEqual(scheduled);
+    const edited = await scheduling(a, title);
+    // After a done the appointment stays for reference, without its reminder.
+    if (edit === 'done') {
+      expect(edited).toEqual({ ...(scheduled as object), remindAt: undefined });
+    }
+
+    const order = firstSync === 'A' ? [a, b] : [b, a];
+    for (const client of [...order, ...order, ...order]) await client.sync();
+    const assertMerged = async (client: ResolutionClient): Promise<void> => {
+      await expectExactTaskTime(client, title, totalTime);
+      expect((await doneAndDay(client, title)).isDone).toBe(isDone);
+      expect(await scheduling(client, title)).toEqual(edited);
+    };
+    for (const client of clients) {
+      await assertMerged(client);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await assertMerged(client);
+    }
+    const fresh = await join('C');
+    clients.push(fresh);
+    await fresh.sync();
+    await assertMerged(fresh);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * B completes a task that A tracks and C takes off its day. A device resolves
+ * two of the edits and sends the whole task for them, which then meets the
+ * third.
+ */
+export const runDoneVsUnscheduleVsTrackingScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  firstSync: 'B' | 'C',
+): Promise<void> => {
+  const clients: ResolutionClient[] = [];
+  try {
+    for (const name of ['A', 'B', 'C']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') {
+        await client.workView.addTask(title);
+        await changeTask(client, title, 'plan');
+      }
+      await client.sync();
+      expect(await doneAndDay(client, title)).toEqual({
+        isDone: false,
+        dueDay: expect.any(String),
+      });
+    }
+    const [a, b, c] = clients;
+    // 50 ms apart so the three edits carry distinct LWW timestamps.
+    await changeTask(b, title, 'done');
+    await b.page.waitForTimeout(50);
+    await changeTask(c, title, 'unschedule');
+    await c.page.waitForTimeout(50);
+    await recordTaskTimeDelta(a, title, 3000);
+    // When B syncs first, C has to send the whole task for its edit. A's is newer
+    // and also sent whole, so the day C cleared comes back, on every device.
+    const { dueDay } = await doneAndDay(firstSync === 'B' ? a : c, title);
+
+    const order = firstSync === 'B' ? [b, c, a] : [c, b, a];
+    for (const client of [...order, ...order, ...order]) await client.sync();
+    const assertMerged = async (client: ResolutionClient): Promise<void> => {
+      await expectExactTaskTime(client, title, 3000);
+      expect(await doneAndDay(client, title)).toEqual({ isDone: true, dueDay });
+    };
+    for (const client of clients) {
+      await assertMerged(client);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await assertMerged(client);
+    }
+    const fresh = await join('D');
+    clients.push(fresh);
+    await fresh.sync();
+    await assertMerged(fresh);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * #10861: B renames a task, A deletes it, then C edits its notes. The delete
+ * beats B's edit but loses to C's, so the task has to come back on every device
+ * with both edits, whichever of them uploads first.
+ */
+export const runDeleteBetweenEditsScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  firstSync: 'B' | 'C',
+): Promise<void> => {
+  const clients: ResolutionClient[] = [];
+  try {
+    for (const name of ['A', 'B', 'C']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') await client.workView.addTask(title);
+      await client.sync();
+    }
+    const [a, b, c] = clients;
+    await changeTask(b, title, 'rename');
+    await deleteTask(a, title);
+    await changeTask(c, title, 'notes');
+    const order = firstSync === 'B' ? [b, c, a] : [c, b, a];
+    for (const client of [...order, ...order]) await client.sync();
+    for (const client of clients) {
+      await expectRenameAndNotes(client, title);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await expectRenameAndNotes(client, title);
+    }
+    const fresh = await join('D');
+    clients.push(fresh);
+    await fresh.sync();
+    await expectRenameAndNotes(fresh, title);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * #10861: B renames a task, C edits its notes, then B deletes it. C's edit beats
+ * the rename but not the delete, so the task has to stay deleted on every device.
+ *
+ * SuperSync refuses a copy of the task that doesn't know the delete. With
+ * `isBesideTrackedPlan`, C sends a copy of a second task first, which contains
+ * time that A tracked after the delete: its clock passes the delete on.
+ */
+export const runDeleteAfterCrossingEditsScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  isBesideTrackedPlan = false,
+): Promise<void> => {
+  const kept = `Kept-${title}`;
+  const deleted = `Deleted-${title}`;
+  const clients: ResolutionClient[] = [];
+  const expectOnlyKept = async (client: ResolutionClient): Promise<void> => {
+    await expectExactTaskTime(client, kept, isBesideTrackedPlan ? 1000 : 0);
+    expect(await getTaskTitleFromState(client, deleted)).toBeNull();
+  };
+  try {
+    for (const name of ['A', 'B', 'C']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') {
+        await client.workView.addTask(kept);
+        await client.workView.addTask(deleted);
+      }
+      await client.sync();
+    }
+    const [a, b, c] = clients;
+    // The newest edit wins, and an edit gets its time a moment after its dispatch.
+    const edit = async (...args: Parameters<typeof changeTask>): Promise<void> => {
+      await changeTask(...args);
+      await args[0].page.waitForTimeout(50);
+    };
+    if (isBesideTrackedPlan) await edit(b, kept, 'schedule');
+    await edit(b, deleted, 'rename');
+    await edit(c, deleted, 'notes');
+    await deleteTask(b, deleted);
+    await expect.poll(() => getTaskTitleFromState(b, deleted)).toBeNull();
+    if (isBesideTrackedPlan) await edit(c, kept, 'plan');
+    // A has the delete already when C answers.
+    await b.sync();
+    await a.sync();
+    if (isBesideTrackedPlan) await recordTaskTimeDelta(a, kept, 1000);
+    for (const client of [b, a, c, b, a, c]) await client.sync();
+    for (const client of clients) {
+      await expectOnlyKept(client);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await expectOnlyKept(client);
+    }
+    const fresh = await join('D');
+    clients.push(fresh);
+    await fresh.sync();
+    await expectOnlyKept(fresh);
   } finally {
     for (const client of clients) await client.close();
   }
