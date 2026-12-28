@@ -56,7 +56,7 @@ const loadApp = (): App => {
 
 export interface AppSimulator {
   file: string;
-  /** Number of batches sent to the app so far; each one is a synced operation. */
+  /** Number of batches sent to the app so far; each one costs at least one synced operation. */
   batchCount: number;
   getTasks: () => Task[];
   find: (title: string, parentTitle?: string) => Task | undefined;
@@ -232,9 +232,6 @@ export const createAppSimulator = (): (() => AppSimulator) => {
       getArchivedTasks: async () => [],
       getAllProjects: async () => Object.values(state.projects.entities),
       batchUpdateForProject,
-      // Mirrors PluginBridgeService.reorderTasks for a project
-      reorderTasks: async (taskIds: string[], projectId: string): Promise<void> =>
-        updateProject(projectId, { taskIds }),
     });
     return app;
   };

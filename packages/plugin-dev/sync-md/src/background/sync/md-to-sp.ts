@@ -12,25 +12,6 @@ import { getSyncedTasks, orderTasks } from './synced-tasks';
 const isNoChange = (operations: BatchOperation[], taskIds: string[]): boolean =>
   operations.every((op) => op.type === 'reorder' && op.taskIds.join() === taskIds.join());
 
-/**
- * After a batch the app adds all top-level tasks to the project's regular list, also
- * those in the backlog, which would then show up twice.
- */
-const restoreBacklog = async (projectId: string): Promise<void> => {
-  const projects = await PluginAPI.getAllProjects();
-  const project = projects.find((p) => p.id === projectId);
-  const backlogIds = new Set(project?.backlogTaskIds ?? []);
-  const taskIds = project?.taskIds ?? [];
-  if (!taskIds.some((id) => backlogIds.has(id))) {
-    return;
-  }
-  await PluginAPI.reorderTasks(
-    taskIds.filter((id) => !backlogIds.has(id)),
-    projectId,
-    'project',
-  );
-};
-
 /** Returns the number of deleted tasks, without the subtasks deleted with them. */
 const importRows = async (
   rows: ParsedTask[],
@@ -46,8 +27,8 @@ const importRows = async (
   const tasksLeft = withoutTasks(tasks, ids);
   const operations = generateTaskOperations(rows, tasksLeft, project.id);
   const orderLeft = (project.taskIds ?? []).filter((id) => !ids.has(id));
-  // Without a change, the batch would only cost another synced change. With a backlog
-  // even two: the batch and the correction after it.
+  // Sending only the same order would cost a synced change that changes nothing. Projects
+  // without a backlog still send it if no task was deleted.
   const isSkippable = ids.size > 0 || !!project.backlogTaskIds?.length;
   if (operations.length > 0 && !(isSkippable && isNoChange(operations, orderLeft))) {
     console.log(
@@ -58,7 +39,6 @@ const importRows = async (
     await runOperations(project.id, operations, tasksLeft);
 
     console.log('[sync-md] Sync operations completed successfully');
-    await restoreBacklog(project.id);
   }
 
   await deleteTasks(last);

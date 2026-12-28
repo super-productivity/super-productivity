@@ -606,7 +606,6 @@ describe('Changes in the app and in the file', () => {
       await startWith('- [ ] A', '- [ ] B', '- [ ] C');
       app.moveToBacklog(app.find('C')!.id);
       await syncApp();
-      const reorderTasks = jest.spyOn(PluginAPI, 'reorderTasks');
 
       await syncFile(() => `${row('A')} edited`);
 
@@ -615,8 +614,6 @@ describe('Changes in the app and in the file', () => {
         backlogTaskIds: [app.find('C')!.id],
       });
       expect(titlesOf(app.restorable)).toEqual(['B']);
-      // The app's message about it would hide the one with the Undo button
-      expect(reorderTasks).not.toHaveBeenCalled();
     });
   });
 
