@@ -94,8 +94,7 @@ file on each device instead.
 
 Tasks in the project's backlog are not written to the file, and a sync does not delete
 them. The row of a task moved to the backlog is removed by the next sync. A new row
-with the title of a backlog task creates a new task. In a project with a backlog, the
-app shows its "Updated project settings" message when it imports a change from the file.
+with the title of a backlog task creates a new task.
 
 Text before the first task (header) and unindented text after the last task
 (footer) stays in the file and is not imported. Indent text below a task to make

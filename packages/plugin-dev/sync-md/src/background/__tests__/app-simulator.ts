@@ -1,15 +1,13 @@
 import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { TextDecoder, TextEncoder } from 'util';
-import { BatchUpdateRequest, Task } from '@super-productivity/plugin-api';
+import { BatchOperation, BatchUpdateRequest, Task } from '@super-productivity/plugin-api';
 import { readTasksFile, writeTasksFile } from '../helper/file-utils';
 import { importContent } from './import-content';
 import { spToMd } from '../sync/sp-to-md';
 
 const REPO_ROOT = path.resolve(__dirname, '../../../../../..');
 const REDUCERS = './src/app/root-store/meta/task-shared-meta-reducers';
-// MAX_BATCH_OPERATIONS_SIZE in the app
-const CHUNK_SIZE = 50;
 const CONFIG = { filePath: '/test/tasks.md', projectId: 'project1' };
 
 interface AppState {
@@ -19,16 +17,22 @@ interface AppState {
   };
 }
 type Reducer = (state: AppState, action: unknown) => AppState;
+interface App {
+  reducer: Reducer;
+  initialState: AppState;
+  splitBatchOperations: (operations: BatchOperation[]) => BatchOperation[][];
+}
 
 /**
  * Bundle the app's real batch reducer. The app is ESM and Angular, which jest can't
  * load directly; a hand-written fake would hide how the reducer treats subtasks.
  */
-const loadApp = (): { reducer: Reducer; initialState: AppState } => {
+const loadApp = (): App => {
   const entry = `
     import '@angular/compiler';
     import { taskBatchUpdateMetaReducer } from '${REDUCERS}/task-batch-update.reducer';
     import { createBaseState } from '${REDUCERS}/test-utils';
+    export { splitBatchOperations } from '${REDUCERS}/split-batch-operations';
     export const reducer = taskBatchUpdateMetaReducer((state) => state);
     export const initialState = createBaseState();`;
   const code = execFileSync(
@@ -47,7 +51,7 @@ const loadApp = (): { reducer: Reducer; initialState: AppState } => {
   Object.assign(globalThis, { TextDecoder, TextEncoder });
   const mod = { exports: {} };
   new Function('module', 'exports', 'require', code)(mod, mod.exports, require);
-  return mod.exports as { reducer: Reducer; initialState: AppState };
+  return mod.exports as App;
 };
 
 export interface AppSimulator {
@@ -74,7 +78,7 @@ export interface AppSimulator {
 
 /** The plugin's real import and export around the app's real reducer. */
 export const createAppSimulator = (): (() => AppSimulator) => {
-  const { reducer, initialState } = loadApp();
+  const { reducer, initialState, splitBatchOperations } = loadApp();
 
   return () => {
     let state = initialState;
@@ -191,11 +195,11 @@ export const createAppSimulator = (): (() => AppSimulator) => {
         }
       });
       app.batchCount++;
-      for (let i = 0; i < request.operations.length; i += CHUNK_SIZE) {
+      for (const operations of splitBatchOperations(request.operations)) {
         state = reducer(state, {
           type: '[Task Shared] batchUpdateForProject',
           projectId: request.projectId,
-          operations: request.operations.slice(i, i + CHUNK_SIZE),
+          operations,
           createdTaskIds,
           createdTaskTimestamp: 1,
         });
