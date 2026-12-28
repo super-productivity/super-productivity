@@ -175,7 +175,9 @@ const play = async (script, engine) => {
             await device.ready(carried[0]);
             if (carried[1])
               await device.page.evaluate((text) => (bench.backup = text), carried[1]);
-            // As at every start of the app.
+            // As at every start of the app: once it has loaded which sync is set up. Before
+            // that it says "in sync" without doing anything.
+            await new Promise((r) => setTimeout(r, 2000));
             await device.sync();
           } else await running;
           continue;

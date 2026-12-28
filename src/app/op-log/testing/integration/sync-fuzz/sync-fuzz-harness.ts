@@ -1093,7 +1093,14 @@ export class SyncFuzzHarness {
     };
     if (this.simple && !this.fileTransport) {
       const { uploadOps } = device.client;
+      const snapshot = device.client.uploadSnapshot.bind(device.client);
       const isAlways = this.simple.rules.has('-alone');
+      device.client.uploadSnapshot = async (...args) => {
+        const ifSeq = (args as unknown[])[11];
+        return ifSeq === undefined || ifSeq === this.server.latestSeq
+          ? snapshot(...args)
+          : { accepted: false, error: 'news', errorCode: 'INTERNAL_ERROR' };
+      };
       device.client.uploadOps = this._canHang(
         // The one small addition to the server that the simple log wants: an upload only
         // counts if nothing has arrived since `seq`. Files work like that already.
