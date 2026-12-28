@@ -1,5 +1,6 @@
-import { getOperations, parseMarkdown } from '../test-utils';
-import { updateMarkdown } from '../../sync/update-markdown';
+import { parseMarkdown } from '../../sync/markdown-parser';
+import { generateTaskOperations } from '../../sync/generate-task-operations';
+import { convertTasksToMarkdown } from '../../sync/sp-to-md';
 import { Task, BatchTaskCreate, BatchTaskUpdate } from '@super-productivity/plugin-api';
 
 describe('Parent-Child Relationship Duplication Bug', () => {
@@ -43,7 +44,7 @@ describe('Parent-Child Relationship Duplication Bug', () => {
     // Simulate empty SP state (all tasks are new)
     const spTasks: Task[] = [];
 
-    const operations = getOperations(parsedTasks, spTasks);
+    const operations = generateTaskOperations(parsedTasks, spTasks, 'INBOX_PROJECT');
 
     // Should create 4 tasks total
     const createOps = operations.filter(
@@ -67,10 +68,8 @@ describe('Parent-Child Relationship Duplication Bug', () => {
     // Verify parent relationships in create operations
     expect(wheeeeatCreate!.data.parentId).toBeUndefined();
     expect(yeahCreate!.data.parentId).toBeUndefined();
-    // They refer to the operation for "yeah": the app gives that task an ID of its own
-    expect(yeahCreate!.tempId).toBe('temp_1');
-    expect(coolCreate!.data.parentId).toBe('temp_1');
-    expect(workingCreate!.data.parentId).toBe('temp_1');
+    expect(coolCreate!.data.parentId).toBe('xXKqQdbDd5dwtvHafeNCP');
+    expect(workingCreate!.data.parentId).toBe('xXKqQdbDd5dwtvHafeNCP');
   });
 
   it('should handle the exact scenario from the bug report', () => {
@@ -134,7 +133,7 @@ describe('Parent-Child Relationship Duplication Bug', () => {
     ];
 
     // Run sync again with existing tasks
-    const operations = getOperations(parsedTasks, spTasks);
+    const operations = generateTaskOperations(parsedTasks, spTasks, 'INBOX_PROJECT');
 
     // Should not create any duplicate tasks
     const createOps = operations.filter((op) => op.type === 'create');
@@ -203,7 +202,7 @@ describe('Parent-Child Relationship Duplication Bug', () => {
       } as unknown as Task,
     ];
 
-    const markdown = updateMarkdown('', spTasks);
+    const markdown = convertTasksToMarkdown(spTasks);
 
     // The markdown should NOT duplicate the subtasks
     const lines = markdown.split('\n').filter((line) => line.trim());

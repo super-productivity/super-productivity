@@ -1,25 +1,14 @@
-import { Project, Task } from '@super-productivity/plugin-api';
-import { getVisibleTasks } from '../../sync/match-tasks';
-import { updateMarkdown } from '../../sync/update-markdown';
+import { convertTasksToMarkdown, formatTask } from '../../sync/sp-to-md';
+import { Task } from '@super-productivity/plugin-api';
 
-const toMarkdown = (tasks: Task[]): string => {
-  const project = {
-    id: 'project',
-    taskIds: [],
-    backlogTaskIds: [],
-  } as unknown as Project;
-  const projectTasks = tasks.map((task) => ({ ...task, projectId: project.id }));
-  return updateMarkdown('', getVisibleTasks(project, projectTasks));
-};
-
-describe('writing tasks into an empty note', () => {
+describe('convertTasksToMarkdown', () => {
   it('should convert simple tasks', () => {
     const tasks: Task[] = [
       { id: 'task1', title: 'Task 1', isDone: false, parentId: null } as Task,
       { id: 'task2', title: 'Task 2', isDone: true, parentId: null } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     expect(markdown).toContain('- [ ] <!--task1--> Task 1');
     expect(markdown).toContain('- [x] <!--task2--> Task 2');
@@ -32,7 +21,7 @@ describe('writing tasks into an empty note', () => {
       { id: 'child2', title: 'Child Task 2', isDone: true, parentId: 'parent1' } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     expect(markdown).toContain('- [ ] <!--parent1--> Parent Task');
     expect(markdown).toContain('  - [ ] <!--child1--> Child Task 1');
@@ -51,7 +40,7 @@ describe('writing tasks into an empty note', () => {
       } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     expect(markdown).toContain('- [ ] <!--parent1--> Parent Task');
     expect(markdown).toContain('  - [ ] <!--child1--> Child Task');
@@ -71,12 +60,23 @@ describe('writing tasks into an empty note', () => {
       { id: 'child1', title: 'Child Task', isDone: false, parentId: 'parent1' } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     expect(markdown).toContain('- [ ] <!--parent1--> Parent Task');
     expect(markdown).toContain('  - [ ] <!--child1--> Child Task');
     expect(markdown).toContain('  Parent note 1');
     expect(markdown).toContain('  Parent note 2');
+  });
+
+  it('should handle tasks without IDs', () => {
+    const tasks: Task[] = [
+      { id: undefined, title: 'Task without ID', isDone: false, parentId: null } as Task,
+    ];
+
+    const markdown = convertTasksToMarkdown(tasks);
+
+    expect(markdown).toContain('- [ ] Task without ID');
+    expect(markdown).not.toContain('<!--');
   });
 
   it('should handle empty notes properly', () => {
@@ -97,7 +97,7 @@ describe('writing tasks into an empty note', () => {
       } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     expect(markdown).toContain('- [ ] <!--parent1--> Parent Task');
     expect(markdown).toContain('  - [ ] <!--child1--> Child Task');
@@ -119,7 +119,7 @@ describe('writing tasks into an empty note', () => {
       { id: 'child3', title: 'Child Task 3', isDone: false, parentId: 'parent1' } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
     const lines = markdown.split('\n');
 
     // Find the indices of the subtasks
@@ -147,7 +147,7 @@ describe('writing tasks into an empty note', () => {
       { id: 'child2', title: 'Child Task 2', isDone: false, parentId: 'parent1' } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     // Should include only existing subtasks
     expect(markdown).toContain('- [ ] <!--parent1--> Parent Task');
@@ -169,7 +169,7 @@ describe('writing tasks into an empty note', () => {
       { id: 'child2', title: 'Child Task 2', isDone: false, parentId: 'parent1' } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
 
     // Should include all subtasks
     expect(markdown).toContain('- [ ] <!--parent1--> Parent Task');
@@ -184,12 +184,58 @@ describe('writing tasks into an empty note', () => {
       { id: 'task2', title: 'Second Task', isDone: true, parentId: null } as Task,
     ];
 
-    const markdown = toMarkdown(tasks);
+    const markdown = convertTasksToMarkdown(tasks);
     const lines = markdown.split('\n').filter((line) => line.trim());
 
     // Verify tasks appear in the same order as the input array
     expect(lines[0]).toContain('Third Task');
     expect(lines[1]).toContain('First Task');
     expect(lines[2]).toContain('Second Task');
+  });
+});
+
+describe('formatTask', () => {
+  it('should format task with ID', () => {
+    const task: Task = {
+      id: 'task1',
+      title: 'Test Task',
+      isDone: false,
+      parentId: null,
+    } as Task;
+    const result = formatTask(task);
+    expect(result).toBe('- [ ] <!--task1--> Test Task');
+  });
+
+  it('should format task without ID', () => {
+    const task: Task = {
+      id: undefined,
+      title: 'Test Task',
+      isDone: false,
+      parentId: null,
+    } as Task;
+    const result = formatTask(task);
+    expect(result).toBe('- [ ] Test Task');
+  });
+
+  it('should format completed task', () => {
+    const task: Task = {
+      id: 'task1',
+      title: 'Test Task',
+      isDone: true,
+      parentId: null,
+    } as Task;
+    const result = formatTask(task);
+    expect(result).toBe('- [x] <!--task1--> Test Task');
+  });
+
+  it('should format task with indentation', () => {
+    const task: Task = {
+      id: 'task1',
+      title: 'Test Task',
+      isDone: false,
+      parentId: null,
+    } as Task;
+    const result = formatTask(task, 2);
+    expect(result).toBe('  - [ ] <!--task1--> Test Task');
   });
 });

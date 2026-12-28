@@ -1,39 +1,18 @@
-interface FileScriptResult {
+interface NodeScriptResult {
   success: boolean;
   content?: string | null;
   mtime?: string | null;
-  isStale?: boolean;
   error?: string;
 }
 
-const runFileScript = async (
-  script: string,
-  args: (string | null)[],
-): Promise<FileScriptResult> => {
+export const readTasksFile = async (filePath: string): Promise<string | null> => {
+  console.log('[sync-md] readTasksFile called with filePath:', filePath);
   if (!PluginAPI.executeNodeScript) {
     throw new Error('File operations are only available in the desktop version');
   }
 
-  const { success, result, error } = await PluginAPI.executeNodeScript({
-    script,
-    args,
-    timeout: 5000,
-  });
-  const fileResult = result as FileScriptResult | undefined;
-  if (!success || !fileResult?.success) {
-    const scriptError = typeof error === 'string' ? error : error?.message;
-    throw new Error(fileResult?.error || scriptError || 'File operation failed');
-  }
-  return fileResult;
-};
-
-/**
- * The content without the byte-order mark that some programs put at the start of a file.
- * @returns null if the file doesn't exist
- */
-export const readTasksFile = async (filePath: string): Promise<string | null> => {
-  const { content } = await runFileScript(
-    `
+  const result = await PluginAPI.executeNodeScript({
+    script: `
       const fs = require('fs');
       const path = require('path');
 
@@ -48,60 +27,61 @@ export const readTasksFile = async (filePath: string): Promise<string | null> =>
         return { success: false, error: error.message };
       }
     `,
-    [filePath],
-  );
-  return content?.replace(/^\uFEFF/, '') ?? null;
+    args: [filePath],
+    timeout: 5000,
+  });
+
+  const nodeResult = result.result as NodeScriptResult;
+  if (!result.success || !nodeResult?.success) {
+    throw new Error(nodeResult?.error || result.error || 'Failed to read file');
+  }
+
+  return nodeResult.content;
 };
 
-/**
- * Write the file, but only if it still contains `expectedContent` (null: doesn't exist),
- * because it can be saved in another program at any time.
- * @returns whether it was written
- */
 export const writeTasksFile = async (
   filePath: string,
   content: string,
-  expectedContent: string | null,
-): Promise<boolean> => {
-  const { isStale } = await runFileScript(
-    `
+): Promise<void> => {
+  if (!PluginAPI.executeNodeScript) {
+    throw new Error('File operations are only available in the desktop version');
+  }
+
+  const result = await PluginAPI.executeNodeScript({
+    script: `
       const fs = require('fs');
       const path = require('path');
 
-      const readFile = (absolutePath) => {
-        try {
-          return fs.readFileSync(absolutePath, 'utf8');
-        } catch (error) {
-          if (error.code === 'ENOENT') {
-            return null;
-          }
-          throw error;
-        }
-      };
-
       try {
         const absolutePath = path.resolve(args[0]);
-        const current = readFile(absolutePath);
-        const byteOrderMark = current && current[0] === '\\uFEFF' ? '\\uFEFF' : '';
-        if ((current && current.slice(byteOrderMark.length)) !== args[2]) {
-          return { success: true, isStale: true };
-        }
-        fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
-        fs.writeFileSync(absolutePath, byteOrderMark + args[1], 'utf8');
+        const dirPath = path.dirname(absolutePath);
+
+        // Ensure directory exists
+        fs.mkdirSync(dirPath, { recursive: true });
+
+        fs.writeFileSync(absolutePath, args[1], 'utf8');
         return { success: true };
       } catch (error) {
         return { success: false, error: error.message };
       }
     `,
-    [filePath, content, expectedContent],
-  );
-  return !isStale;
+    args: [filePath, content],
+    timeout: 5000,
+  });
+
+  const nodeResult = result.result as NodeScriptResult;
+  if (!result.success || !nodeResult?.success) {
+    throw new Error(nodeResult?.error || result.error || 'Failed to write file');
+  }
 };
 
-/** @returns null if the file doesn't exist */
 export const getFileStats = async (filePath: string): Promise<{ mtime: Date } | null> => {
-  const { mtime } = await runFileScript(
-    `
+  if (!PluginAPI.executeNodeScript) {
+    throw new Error('File operations are only available in the desktop version');
+  }
+
+  const result = await PluginAPI.executeNodeScript({
+    script: `
       const fs = require('fs');
       const path = require('path');
 
@@ -116,7 +96,43 @@ export const getFileStats = async (filePath: string): Promise<{ mtime: Date } | 
         return { success: false, error: error.message };
       }
     `,
-    [filePath],
-  );
-  return mtime ? { mtime: new Date(mtime) } : null;
+    args: [filePath],
+    timeout: 5000,
+  });
+
+  const nodeResult = result.result as NodeScriptResult;
+  if (!result.success || !nodeResult?.success) {
+    throw new Error(nodeResult?.error || result.error || 'Failed to get file stats');
+  }
+
+  return nodeResult.mtime ? { mtime: new Date(nodeResult.mtime) } : null;
+};
+
+export const ensureDirectoryExists = async (filePath: string): Promise<void> => {
+  if (!PluginAPI.executeNodeScript) {
+    throw new Error('File operations are only available in the desktop version');
+  }
+
+  const result = await PluginAPI.executeNodeScript({
+    script: `
+      const fs = require('fs');
+      const path = require('path');
+
+      try {
+        const absolutePath = path.resolve(args[0]);
+        const dirPath = path.dirname(absolutePath);
+        fs.mkdirSync(dirPath, { recursive: true });
+        return { success: true };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    `,
+    args: [filePath],
+    timeout: 5000,
+  });
+
+  const nodeResult = result.result as NodeScriptResult;
+  if (!result.success || !nodeResult?.success) {
+    throw new Error(nodeResult?.error || result.error || 'Failed to create directory');
+  }
 };

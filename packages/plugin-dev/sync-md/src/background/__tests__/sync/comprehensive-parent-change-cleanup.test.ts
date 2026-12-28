@@ -1,4 +1,4 @@
-import { parseMarkdown } from '../test-utils';
+import { parseMarkdown } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 import { Task, BatchTaskUpdate } from '@super-productivity/plugin-api';
 
@@ -74,7 +74,11 @@ describe('Comprehensive Parent Change Cleanup', () => {
     ];
 
     console.log('=== Testing Comprehensive Parent Change Cleanup ===');
-    const operations = generateTaskOperations(parsedTasks, existingSpTasks);
+    const operations = generateTaskOperations(
+      parsedTasks,
+      existingSpTasks,
+      'INBOX_PROJECT',
+    );
     const updateOps = operations.filter(
       (op) => op.type === 'update',
     ) as BatchTaskUpdate[];
@@ -141,7 +145,11 @@ describe('Comprehensive Parent Change Cleanup', () => {
       }),
     ];
 
-    const operations = generateTaskOperations(parsedTasks, existingSpTasks);
+    const operations = generateTaskOperations(
+      parsedTasks,
+      existingSpTasks,
+      'INBOX_PROJECT',
+    );
     const updateOps = operations.filter(
       (op) => op.type === 'update',
     ) as BatchTaskUpdate[];

@@ -6,7 +6,6 @@ describe('Error Recovery Integration', () => {
     global.PluginAPI = {
       showSnack: jest.fn(),
       getTasks: jest.fn().mockResolvedValue([]),
-      getArchivedTasks: jest.fn().mockResolvedValue([]),
       getAllProjects: jest
         .fn()
         .mockResolvedValue([{ id: 'test-project', title: 'Test Project' }]),
@@ -34,7 +33,7 @@ describe('Error Recovery Integration', () => {
     );
   });
 
-  it('should tell what went wrong when a batch operation fails', async () => {
+  it('should show error notification on batch operation failure', async () => {
     (global.PluginAPI.batchUpdateForProject as jest.Mock).mockResolvedValue({
       success: false,
       errors: [{ operationIndex: 0, type: 'TASK_NOT_FOUND', message: 'Task not found' }],
@@ -42,9 +41,13 @@ describe('Error Recovery Integration', () => {
 
     const markdown = `- [ ] Task`;
 
-    // The sync manager shows this message to the user
-    await expect(mdToSp(markdown, 'test-project')).rejects.toThrow(
-      'Batch operations failed: Op 0: Task not found',
+    await expect(mdToSp(markdown, 'test-project')).rejects.toThrow();
+
+    expect(global.PluginAPI.showSnack).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ERROR',
+        msg: expect.stringContaining('Batch operations failed'),
+      }),
     );
   });
 
@@ -56,7 +59,12 @@ describe('Error Recovery Integration', () => {
       new Error('Network error'),
     );
 
-    await expect(mdToSp(markdown, 'test-project')).rejects.toThrow('Network error');
+    await expect(mdToSp(markdown, 'test-project')).rejects.toThrow();
+
+    // Verify error was communicated to user
+    expect(global.PluginAPI.showSnack).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ERROR' }),
+    );
 
     // Plugin should still be functional - second call succeeds
     (global.PluginAPI.batchUpdateForProject as jest.Mock).mockResolvedValueOnce({

@@ -5,6 +5,19 @@ import { Task } from '@super-productivity/plugin-api';
 
 // Mock dependencies
 jest.mock('../../helper/file-utils');
+jest.mock('../../../shared/logger', () => ({
+  log: {
+    critical: jest.fn(),
+    err: jest.fn(),
+    error: jest.fn(),
+    log: jest.fn(),
+    normal: jest.fn(),
+    info: jest.fn(),
+    verbose: jest.fn(),
+    debug: jest.fn(),
+    warn: jest.fn(),
+  },
+}));
 
 // Mock PluginAPI
 (global as any).PluginAPI = {
@@ -33,7 +46,8 @@ describe('spToMd', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.spyOn(fileUtils, 'writeTasksFile').mockResolvedValue(true);
+    jest.spyOn(fileUtils, 'ensureDirectoryExists').mockResolvedValue();
+    jest.spyOn(fileUtils, 'writeTasksFile').mockResolvedValue();
   });
 
   it('should order tasks according to project taskIds', async () => {
@@ -82,13 +96,12 @@ describe('spToMd', () => {
       mockProjects,
     );
 
-    await spToMd(mockConfig, '');
+    await spToMd(mockConfig);
 
     // Verify the markdown was written with tasks in the correct order
     expect(fileUtils.writeTasksFile).toHaveBeenCalledWith(
       mockConfig.filePath,
       expect.stringContaining('Task 3'),
-      '',
     );
 
     const writtenMarkdown = (fileUtils.writeTasksFile as jest.Mock).mock.calls[0][1];
@@ -150,7 +163,7 @@ describe('spToMd', () => {
       mockProjects,
     );
 
-    await spToMd(mockConfig, '');
+    await spToMd(mockConfig);
 
     const writtenMarkdown = (fileUtils.writeTasksFile as jest.Mock).mock.calls[0][1];
     const lines = writtenMarkdown.split('\n');
@@ -206,18 +219,16 @@ describe('spToMd', () => {
       mockProjects,
     );
 
-    await spToMd(mockConfig, '');
+    await spToMd(mockConfig);
 
     // Should still write tasks (in whatever order they came from getTasks)
     expect(fileUtils.writeTasksFile).toHaveBeenCalledWith(
       mockConfig.filePath,
       expect.stringContaining('Task 1'),
-      '',
     );
     expect(fileUtils.writeTasksFile).toHaveBeenCalledWith(
       mockConfig.filePath,
       expect.stringContaining('Task 2'),
-      '',
     );
   });
 });

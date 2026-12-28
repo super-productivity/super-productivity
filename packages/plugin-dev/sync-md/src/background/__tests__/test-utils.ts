@@ -1,18 +1,10 @@
-import { BatchOperation, Task } from '@super-productivity/plugin-api';
-import { generateTaskOperations } from '../sync/generate-task-operations';
-import { ParsedTask, parseRows } from '../sync/markdown-parser';
-import { assignTaskIds } from '../sync/match-tasks';
+import { Task } from '@super-productivity/plugin-api';
+import { ParsedTask } from '../sync/markdown-parser';
 import { LocalUserCfg } from '../local-config';
 
 /**
  * Test data builders and utilities
  */
-
-export const parseMarkdown = (content: string): ParsedTask[] => parseRows(content).tasks;
-
-/** The operations for rows as they are in a note, before they have the IDs of their tasks. */
-export const getOperations = (rows: ParsedTask[], tasks: Task[]): BatchOperation[] =>
-  generateTaskOperations(assignTaskIds(rows, tasks), tasks);
 
 export class TaskBuilder {
   private task: Partial<Task> = {
@@ -75,6 +67,7 @@ export class ParsedTaskBuilder {
     originalLine: '- [ ] Default Task',
     parentId: null,
     isSubtask: false,
+    depth: 0,
   };
 
   withLine(line: number): ParsedTaskBuilder {
@@ -109,6 +102,11 @@ export class ParsedTaskBuilder {
 
   withIsSubtask(isSubtask: boolean): ParsedTaskBuilder {
     this.task.isSubtask = isSubtask;
+    return this;
+  }
+
+  withDepth(depth: number): ParsedTaskBuilder {
+    this.task.depth = depth;
     return this;
   }
 
@@ -174,7 +172,6 @@ export const createMockPluginAPI = (): any => {
     registerHook: jest.fn(),
     onWindowFocusChange: jest.fn(),
     getTasks: jest.fn().mockResolvedValue([]),
-    getArchivedTasks: jest.fn().mockResolvedValue([]),
     getAllProjects: jest
       .fn()
       .mockResolvedValue([{ id: 'test-project', title: 'Test Project' }]),

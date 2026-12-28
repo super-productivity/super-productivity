@@ -1,7 +1,9 @@
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { readTasksFile, writeTasksFile, getFileStats } from '../../helper/file-utils';
+import {
+  readTasksFile,
+  writeTasksFile,
+  getFileStats,
+  ensureDirectoryExists,
+} from '../../helper/file-utils';
 
 // Mock the global PluginAPI
 const mockExecuteNodeScript = jest.fn();
@@ -59,18 +61,13 @@ describe('file-utils', () => {
         result: { success: true },
       });
 
-      const isWritten = await writeTasksFile(
-        '/test/dir',
-        '# New content',
-        '# Old content',
-      );
+      await writeTasksFile('/test/dir', '# New content');
 
       expect(mockExecuteNodeScript).toHaveBeenCalledWith({
         script: expect.stringContaining('fs.writeFileSync'),
-        args: ['/test/dir', '# New content', '# Old content'],
+        args: ['/test/dir', '# New content'],
         timeout: 5000,
       });
-      expect(isWritten).toBe(true);
     });
   });
 
@@ -99,57 +96,20 @@ describe('file-utils', () => {
     });
   });
 
-  describe('with real files', () => {
-    let dir: string;
-
-    beforeEach(() => {
-      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-md-'));
-      mockExecuteNodeScript.mockImplementation(async ({ script, args }) => ({
+  describe('ensureDirectoryExists', () => {
+    it('should create directory with recursive option', async () => {
+      mockExecuteNodeScript.mockResolvedValue({
         success: true,
-        result: new Function('require', 'args', script)(require, args),
-      }));
-    });
+        result: { success: true },
+      });
 
-    afterEach(() => {
-      fs.rmSync(dir, { recursive: true });
-    });
+      await ensureDirectoryExists('/test/dir/nested');
 
-    it('should create the folder of a new file', async () => {
-      const filePath = path.join(dir, 'new', 'nested', 'tasks.md');
-
-      expect(await writeTasksFile(filePath, '# Tasks', null)).toBe(true);
-
-      expect(await readTasksFile(filePath)).toBe('# Tasks');
-    });
-
-    it('should not overwrite what another program saved in the meantime', async () => {
-      const filePath = path.join(dir, 'tasks.md');
-      fs.writeFileSync(filePath, 'saved in the editor');
-
-      expect(await writeTasksFile(filePath, 'new', 'read before')).toBe(false);
-      expect(await writeTasksFile(filePath, 'new', null)).toBe(false);
-
-      expect(fs.readFileSync(filePath, 'utf8')).toBe('saved in the editor');
-    });
-
-    it('should leave a byte-order mark at the start of the file', async () => {
-      const filePath = path.join(dir, 'tasks.md');
-      fs.writeFileSync(filePath, '\uFEFF- [ ] Order tiles');
-
-      expect(await readTasksFile(filePath)).toBe('- [ ] Order tiles');
-      expect(await writeTasksFile(filePath, '- [x] Tiles', '- [ ] Order tiles')).toBe(
-        true,
-      );
-
-      expect(fs.readFileSync(filePath, 'utf8')).toBe('\uFEFF- [x] Tiles');
-    });
-
-    it('should not bring back a file that was removed in the meantime', async () => {
-      const filePath = path.join(dir, 'tasks.md');
-
-      expect(await writeTasksFile(filePath, 'new', 'read before')).toBe(false);
-
-      expect(fs.existsSync(filePath)).toBe(false);
+      expect(mockExecuteNodeScript).toHaveBeenCalledWith({
+        script: expect.stringContaining('fs.mkdirSync'),
+        args: ['/test/dir/nested'],
+        timeout: 5000,
+      });
     });
   });
 });

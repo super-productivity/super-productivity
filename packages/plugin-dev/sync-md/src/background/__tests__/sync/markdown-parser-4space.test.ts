@@ -1,4 +1,4 @@
-import { parseMarkdown } from '../test-utils';
+import { parseMarkdown } from '../../sync/markdown-parser';
 
 describe('parseMarkdown - 4-space indentation without IDs', () => {
   it('should parse 4-space indented subtasks without IDs and maintain parent-child relationships', () => {
@@ -18,6 +18,7 @@ describe('parseMarkdown - 4-space indentation without IDs', () => {
       id: null,
       parentId: null,
       isSubtask: false,
+      depth: 0,
     });
 
     // All subtasks should have the same parent (temp_0)
@@ -27,6 +28,7 @@ describe('parseMarkdown - 4-space indentation without IDs', () => {
       id: null,
       parentId: 'temp_0', // References the parent using temporary ID
       isSubtask: true,
+      depth: 1,
     });
 
     expect(tasks[2]).toMatchObject({
@@ -35,6 +37,7 @@ describe('parseMarkdown - 4-space indentation without IDs', () => {
       id: null,
       parentId: 'temp_0', // References the parent using temporary ID
       isSubtask: true,
+      depth: 1,
     });
 
     expect(tasks[3]).toMatchObject({
@@ -43,6 +46,7 @@ describe('parseMarkdown - 4-space indentation without IDs', () => {
       id: null,
       parentId: 'temp_0', // References the parent using temporary ID
       isSubtask: true,
+      depth: 1,
     });
   });
 

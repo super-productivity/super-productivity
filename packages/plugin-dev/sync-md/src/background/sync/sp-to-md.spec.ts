@@ -1,8 +1,54 @@
+import { convertTasksToMarkdown as formatTasksAsMarkdown, formatTask } from './sp-to-md';
 import { Task } from '@super-productivity/plugin-api';
-import { updateMarkdown } from './update-markdown';
 
 describe('sp-to-md', () => {
-  describe('writing an empty note', () => {
+  describe('formatTask', () => {
+    it('should format a simple task without ID', () => {
+      const task: Task = {
+        id: null,
+        title: 'Simple task',
+        isDone: false,
+      } as Task;
+
+      const result = formatTask(task);
+      expect(result).toBe('- [ ] Simple task');
+    });
+
+    it('should format a simple task with ID', () => {
+      const task: Task = {
+        id: 'task-123',
+        title: 'Task with ID',
+        isDone: false,
+      } as Task;
+
+      const result = formatTask(task);
+      expect(result).toBe('- [ ] <!--task-123--> Task with ID');
+    });
+
+    it('should format a completed task', () => {
+      const task: Task = {
+        id: 'task-456',
+        title: 'Completed task',
+        isDone: true,
+      } as Task;
+
+      const result = formatTask(task);
+      expect(result).toBe('- [x] <!--task-456--> Completed task');
+    });
+
+    it('should format a subtask with indentation', () => {
+      const task: Task = {
+        id: 'sub-123',
+        title: 'Subtask',
+        isDone: false,
+      } as Task;
+
+      const result = formatTask(task, 2);
+      expect(result).toBe('  - [ ] <!--sub-123--> Subtask');
+    });
+  });
+
+  describe('formatTasksAsMarkdown', () => {
     it('should format a single task without blank lines', () => {
       const tasks: Task[] = [
         {
@@ -13,7 +59,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       expect(result).toBe('- [ ] <!--task-1--> Single task');
     });
 
@@ -39,7 +85,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       const expected = `- [ ] <!--task-1--> First task
 - [x] <!--task-2--> Second task
 - [ ] <!--task-3--> Third task`;
@@ -73,7 +119,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       const expected = `- [ ] <!--parent-1--> Parent task
   - [ ] <!--sub-1--> Subtask 1
   - [x] <!--sub-2--> Subtask 2`;
@@ -113,7 +159,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       const expected = `- [ ] <!--parent-1--> First parent
   - [ ] <!--sub-1--> Subtask of first
 - [ ] <!--parent-2--> Second parent
@@ -140,7 +186,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       const expected = `- [ ] <!--task-1--> Task with notes
   This is a note
   Multiline note
@@ -168,7 +214,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       const expected = `- [ ] <!--parent-1--> Parent task
   - [ ] <!--sub-1--> Subtask with notes
     Subtask note line 1
@@ -179,7 +225,7 @@ describe('sp-to-md', () => {
 
     it('should handle empty task list', () => {
       const tasks: Task[] = [];
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       expect(result).toBe('');
     });
 
@@ -194,7 +240,7 @@ describe('sp-to-md', () => {
         } as Task,
       ];
 
-      const result = updateMarkdown('', tasks);
+      const result = formatTasksAsMarkdown(tasks);
       // Orphaned subtasks should still be included, just not indented
       expect(result).toBe('- [ ] <!--orphan-sub--> Orphaned subtask');
     });

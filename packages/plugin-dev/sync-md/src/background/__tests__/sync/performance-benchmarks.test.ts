@@ -1,8 +1,8 @@
-import { parseMarkdown } from '../test-utils';
+import { parseMarkdown } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
-import { updateMarkdown } from '../../sync/update-markdown';
+import { convertTasksToMarkdown } from '../../sync/sp-to-md';
 import { Task } from '@super-productivity/plugin-api';
-import { ParsedTask } from '../../sync/markdown-parser';
+import { ParsedTask } from '../../sync/types';
 
 describe('Performance Benchmarks', () => {
   // Helper to measure execution time
@@ -27,6 +27,7 @@ describe('Performance Benchmarks', () => {
       : `- [ ] <!--${id}--> Task ${id}`,
     parentId,
     isSubtask: parentId !== null,
+    depth: parentId ? 1 : 0,
   });
 
   const createMockTask = (id: string): Task => ({
@@ -99,7 +100,9 @@ describe('Performance Benchmarks', () => {
         createMockParsedTask(`task${i}`),
       );
 
-      const time = await measureTime(() => generateTaskOperations(mdTasks, []));
+      const time = await measureTime(() =>
+        generateTaskOperations(mdTasks, [], 'test-project'),
+      );
 
       expect(time).toBeLessThan(1000); // Very relaxed for test environment
     });
@@ -113,7 +116,9 @@ describe('Performance Benchmarks', () => {
         completed: i % 2 === 0,
       }));
 
-      const time = await measureTime(() => generateTaskOperations(mdTasks, spTasks));
+      const time = await measureTime(() =>
+        generateTaskOperations(mdTasks, spTasks, 'test-project'),
+      );
 
       expect(time).toBeLessThan(1000); // Relaxed for test environment
     });
@@ -139,7 +144,9 @@ describe('Performance Benchmarks', () => {
         }
       }
 
-      const time = await measureTime(() => generateTaskOperations(mdTasks, spTasks));
+      const time = await measureTime(() =>
+        generateTaskOperations(mdTasks, spTasks, 'test-project'),
+      );
 
       expect(time).toBeLessThan(1500); // Relaxed for test environment
     });
@@ -155,7 +162,9 @@ describe('Performance Benchmarks', () => {
         }))
         .reverse();
 
-      const time = await measureTime(() => generateTaskOperations(mdTasks, spTasks));
+      const time = await measureTime(() =>
+        generateTaskOperations(mdTasks, spTasks, 'test-project'),
+      );
 
       expect(time).toBeLessThan(1000); // Relaxed for test environment
     });
@@ -169,7 +178,7 @@ describe('Performance Benchmarks', () => {
         isDone: i % 2 === 0,
       }));
 
-      const time = await measureTime(() => updateMarkdown('', tasks));
+      const time = await measureTime(() => convertTasksToMarkdown(tasks));
 
       expect(time).toBeLessThan(500); // Relaxed for test environment
     });
@@ -197,7 +206,7 @@ describe('Performance Benchmarks', () => {
         });
       }
 
-      const time = await measureTime(() => updateMarkdown('', tasks));
+      const time = await measureTime(() => convertTasksToMarkdown(tasks));
 
       expect(time).toBeLessThan(1000); // Relaxed for test environment
     });
@@ -210,7 +219,7 @@ describe('Performance Benchmarks', () => {
         notes: longNote,
       }));
 
-      const time = await measureTime(() => updateMarkdown('', tasks));
+      const time = await measureTime(() => convertTasksToMarkdown(tasks));
 
       expect(time).toBeLessThan(1000); // Relaxed for test environment
     });
@@ -231,7 +240,9 @@ describe('Performance Benchmarks', () => {
       const parsedTasks = parseMarkdown(markdown);
 
       // Generate operations (all new)
-      const opsTime = await measureTime(() => generateTaskOperations(parsedTasks, []));
+      const opsTime = await measureTime(() =>
+        generateTaskOperations(parsedTasks, [], 'test-project'),
+      );
       expect(opsTime).toBeLessThan(300); // Relaxed for test environment
 
       // Convert back to markdown
@@ -247,7 +258,7 @@ describe('Performance Benchmarks', () => {
           }) as Partial<Task> as Task,
       );
 
-      const convertTime = await measureTime(() => updateMarkdown('', spTasks));
+      const convertTime = await measureTime(() => convertTasksToMarkdown(spTasks));
       expect(convertTime).toBeLessThan(300); // Relaxed for test environment
 
       // Total time should be under 100ms
@@ -268,7 +279,7 @@ describe('Performance Benchmarks', () => {
       const totalTime = await measureTime(async () => {
         for (let cycle = 0; cycle < 10; cycle++) {
           // MD to SP
-          generateTaskOperations(tasks, spTasks);
+          generateTaskOperations(tasks, spTasks, 'test-project');
 
           // Update SP tasks based on operations
           spTasks = tasks.map(
@@ -284,7 +295,7 @@ describe('Performance Benchmarks', () => {
           );
 
           // SP to MD
-          updateMarkdown('', spTasks);
+          convertTasksToMarkdown(spTasks);
         }
       });
 

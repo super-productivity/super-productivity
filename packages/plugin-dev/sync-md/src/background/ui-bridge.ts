@@ -1,50 +1,107 @@
-import { writeTasksFile } from './helper/file-utils';
 import { loadLocalConfig, LocalUserCfg, saveLocalConfig } from './local-config';
-import { initSyncManager, stopSyncManager } from './sync/sync-manager';
+import { initSyncManager } from './sync/sync-manager';
 
-type UiMessage =
-  | { type: 'getConfig' }
-  | { type: 'saveConfig'; config: LocalUserCfg }
-  | { type: 'stopSync' };
+interface UiBridgeConfig {
+  getConfig: () => LocalUserCfg | null;
+  saveConfig: (config: LocalUserCfg) => void;
+  triggerSync: () => void;
+}
 
-// Anything else would be looked up, and created, in the folder of the app.
-const FULL_PATH = /^([\\/]|[a-z]:[\\/])/i;
+interface PluginMessage {
+  type: string;
+  config?: LocalUserCfg;
+}
 
-const saveConfig = async (config: LocalUserCfg): Promise<void> => {
-  if (!FULL_PATH.test(config.filePath)) {
-    throw new Error('Enter the full path of the file, without ~ or quotation marks');
-  }
-  // Creates the note if it is missing. A sync doesn't, because the note may only be out of
-  // reach, for example on a drive that isn't connected yet.
-  await writeTasksFile(config.filePath, '', null);
-  saveLocalConfig(config);
-  initSyncManager(config);
-};
+const bridgeConfig: UiBridgeConfig = {
+  getConfig: () => loadLocalConfig(),
+  saveConfig: (newConfig: LocalUserCfg) => {
+    console.log('[sync-md] Saving config:', newConfig);
+    saveLocalConfig(newConfig);
+    console.log('[sync-md] Config saved to localStorage');
+    // Re-initialize sync when config changes
+    if (newConfig.filePath) {
+      console.log(
+        '[sync-md] Initializing sync manager with config, filePath:',
+        newConfig.filePath,
+      );
+      try {
+        initSyncManager(newConfig);
+        console.log('[sync-md] Sync manager initialized successfully');
+      } catch (error) {
+        console.error('[sync-md] Failed to initialize sync manager:', error);
 
-/** The last synced note is still remembered, so that starting again picks up both sides. */
-const stopSync = (): void => {
-  stopSyncManager();
-  const config = loadLocalConfig();
-  if (config) {
-    saveLocalConfig({ ...config, enabled: false });
-  }
-};
-
-/** The app passes errors on to the form, which shows them. */
-const handleMessage = async (message: unknown): Promise<LocalUserCfg | null | void> => {
-  const uiMessage = message as UiMessage;
-  switch (uiMessage.type) {
-    case 'getConfig':
-      return loadLocalConfig();
-    case 'saveConfig':
-      return saveConfig(uiMessage.config);
-    case 'stopSync':
-      return stopSync();
-    default:
-      throw new Error('Unknown message type');
-  }
+        // Show error but DON'T throw - keep plugin running
+        PluginAPI.showSnack({
+          msg: 'Sync.md: Failed to initialize. Check file path and permissions.',
+          type: 'ERROR',
+        });
+      }
+    }
+  },
+  triggerSync: () => {
+    const config = loadLocalConfig();
+    if (config?.filePath) {
+      // Transform config to match sync-manager expectations
+      initSyncManager(config);
+    }
+  },
 };
 
 export const initUiBridge = (): void => {
-  PluginAPI.onMessage?.(handleMessage);
+  console.log(
+    '[sync-md] initUiBridge called, PluginAPI.onMessage available:',
+    !!PluginAPI.onMessage,
+  );
+
+  // Handle messages from UI
+  if (PluginAPI.onMessage) {
+    console.log('[sync-md] Registering message handler');
+    PluginAPI.onMessage(async (message: PluginMessage) => {
+      console.log('[sync-md] Received message:', message);
+
+      switch (message.type) {
+        case 'getProjects':
+          try {
+            const projects = await PluginAPI.getAllProjects();
+            return { success: true, projects };
+          } catch (error) {
+            return { success: false, error: (error as Error).message };
+          }
+
+        case 'getConfig':
+          try {
+            const config = bridgeConfig.getConfig();
+            return { success: true, config };
+          } catch (error) {
+            return { success: false, error: (error as Error).message };
+          }
+
+        case 'saveConfig':
+          try {
+            if (message.config) {
+              bridgeConfig.saveConfig(message.config);
+              return { success: true };
+            }
+            return { success: false, error: 'No config provided' };
+          } catch (error) {
+            return { success: false, error: (error as Error).message };
+          }
+
+        case 'syncNow':
+          try {
+            const config = bridgeConfig.getConfig();
+            if (config?.filePath) {
+              bridgeConfig.triggerSync();
+              return { success: true };
+            }
+            return { success: false, error: 'Sync not enabled' };
+          } catch (error) {
+            return { success: false, error: (error as Error).message };
+          }
+
+        default:
+          return { success: false, error: 'Unknown message type' };
+      }
+    });
+  }
 };

@@ -1,4 +1,4 @@
-import { parseMarkdown } from '../test-utils';
+import { parseMarkdown } from '../../sync/markdown-parser';
 import { generateTaskOperations } from '../../sync/generate-task-operations';
 import { Task, BatchTaskUpdate } from '@super-productivity/plugin-api';
 
@@ -73,7 +73,11 @@ describe('Production Bug Reproduction', () => {
       );
     });
 
-    const operations = generateTaskOperations(parsedTasks, existingSpTasks);
+    const operations = generateTaskOperations(
+      parsedTasks,
+      existingSpTasks,
+      'INBOX_PROJECT',
+    );
     console.log('=== GENERATED OPERATIONS ===');
     operations.forEach((op) => {
       if (op.type === 'update') {
@@ -144,7 +148,11 @@ describe('Production Bug Reproduction', () => {
       }),
     ];
 
-    const operations = generateTaskOperations(parsedTasks, existingSpTasks);
+    const operations = generateTaskOperations(
+      parsedTasks,
+      existingSpTasks,
+      'INBOX_PROJECT',
+    );
     const updateOps = operations.filter(
       (op) => op.type === 'update',
     ) as BatchTaskUpdate[];

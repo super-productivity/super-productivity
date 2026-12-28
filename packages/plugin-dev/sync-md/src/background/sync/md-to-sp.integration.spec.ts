@@ -1,6 +1,6 @@
 import { Task } from '@super-productivity/plugin-api';
 import { mdToSp } from './md-to-sp';
-import { updateMarkdown } from './update-markdown';
+import { convertTasksToMarkdown } from './sp-to-md';
 
 describe('mdToSp with identified Markdown rows', () => {
   const projectId = 'p';
@@ -18,8 +18,6 @@ describe('mdToSp with identified Markdown rows', () => {
   });
   const parent = '- [ ] <!--p--> P';
   const batchUpdateForProject = jest.fn().mockResolvedValue({ success: true });
-  const deleteTask = jest.fn();
-  const getArchivedTasks = jest.fn().mockResolvedValue([]);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -34,7 +32,7 @@ describe('mdToSp with identified Markdown rows', () => {
         advancedCfg: {},
       },
     ]);
-    Object.assign(PluginAPI, { batchUpdateForProject, deleteTask, getArchivedTasks });
+    Object.assign(PluginAPI, { batchUpdateForProject });
   });
 
   it('warns without changing the parent or deleting its only four-space subtask', async () => {
@@ -47,7 +45,10 @@ describe('mdToSp with identified Markdown rows', () => {
 
     await mdToSp(`${parent}\n    * [x] <!--c--> C`, projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
     expect(PluginAPI.showSnack).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'WARNING' }),
     );
@@ -67,7 +68,10 @@ describe('mdToSp with identified Markdown rows', () => {
       projectId,
     );
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it('leaves deeper note lines with other comment IDs alone', async () => {
@@ -77,7 +81,10 @@ describe('mdToSp with identified Markdown rows', () => {
 
     await mdToSp(`${parent}\n    * [x] <!--example--> Note`, projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
     expect(PluginAPI.showSnack).not.toHaveBeenCalled();
   });
 
@@ -94,7 +101,10 @@ describe('mdToSp with identified Markdown rows', () => {
       projectId,
     );
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it('preserves task-shaped parent notes with an unknown comment ID', async () => {
@@ -109,7 +119,10 @@ describe('mdToSp with identified Markdown rows', () => {
       projectId,
     );
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
     expect(PluginAPI.showSnack).not.toHaveBeenCalled();
   });
 
@@ -127,7 +140,10 @@ describe('mdToSp with identified Markdown rows', () => {
       projectId,
     );
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it.each(['* [x] <!--q--> Note', '- [ ] <!--q-->'])(
@@ -142,7 +158,10 @@ describe('mdToSp with identified Markdown rows', () => {
         projectId,
       );
 
-      expect(batchUpdateForProject).not.toHaveBeenCalled();
+      expect(batchUpdateForProject).toHaveBeenCalledWith({
+        projectId,
+        operations: [{ type: 'reorder', taskIds: ['p', 'q'] }],
+      });
       expect(PluginAPI.showSnack).not.toHaveBeenCalled();
     },
   );
@@ -152,7 +171,10 @@ describe('mdToSp with identified Markdown rows', () => {
 
     await mdToSp(['* [x] <!--p--> P', parent].join('\n'), projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it('still deletes a subtask after its identified row is removed', async () => {
@@ -163,9 +185,12 @@ describe('mdToSp with identified Markdown rows', () => {
         task('c', { parentId: 'p' }),
       ]);
 
-    await mdToSp(parent, projectId, `${parent}\n  - [ ] <!--c--> C`);
+    await mdToSp(parent, projectId);
 
-    expect(deleteTask.mock.calls).toEqual([['c']]);
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: expect.arrayContaining([{ type: 'delete', taskId: 'c' }]),
+    });
   });
 
   it('does not wipe two-space-indented parent notes after a blank-title subtask', async () => {
@@ -175,10 +200,16 @@ describe('mdToSp with identified Markdown rows', () => {
     ];
     jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
 
-    const markdown = updateMarkdown('', spTasks).replace('<!--c--> Child', '<!--c-->');
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
     await mdToSp(markdown, projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
     expect(PluginAPI.showSnack).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'WARNING' }),
     );
@@ -195,10 +226,16 @@ describe('mdToSp with identified Markdown rows', () => {
     ];
     jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
 
-    const markdown = updateMarkdown('', spTasks).replace('<!--c--> Child', '<!--c-->');
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
     await mdToSp(markdown, projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it('preserves both parent and subtask notes when four-space lines are ambiguous', async () => {
@@ -212,10 +249,16 @@ describe('mdToSp with identified Markdown rows', () => {
     ];
     jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
 
-    const markdown = updateMarkdown('', spTasks).replace('<!--c--> Child', '<!--c-->');
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
     await mdToSp(markdown, projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it('does not wipe task-shaped indented parent notes after a blank-title subtask', async () => {
@@ -229,10 +272,16 @@ describe('mdToSp with identified Markdown rows', () => {
     ];
     jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
 
-    const markdown = updateMarkdown('', spTasks).replace('<!--c--> Child', '<!--c-->');
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
     await mdToSp(markdown, projectId);
 
-    expect(batchUpdateForProject).not.toHaveBeenCalled();
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
   });
 
   it('still allows clearing parent notes when no unparsed row is present', async () => {
@@ -242,12 +291,11 @@ describe('mdToSp with identified Markdown rows', () => {
     ];
     jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
 
-    const lastSynced = updateMarkdown('', spTasks);
-    const markdown = lastSynced
+    const markdown = convertTasksToMarkdown(spTasks)
       .split('\n')
       .filter((line) => !line.includes('indented parent note'))
       .join('\n');
-    await mdToSp(markdown, projectId, lastSynced);
+    await mdToSp(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
@@ -265,11 +313,10 @@ describe('mdToSp with identified Markdown rows', () => {
     ];
     jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
 
-    const lastSynced = updateMarkdown('', spTasks);
-    const markdown = lastSynced
+    const markdown = convertTasksToMarkdown(spTasks)
       .replace('<!--c--> Child', '<!--c-->')
       .replace('Original note', 'Updated note');
-    await mdToSp(markdown, projectId, lastSynced);
+    await mdToSp(markdown, projectId);
 
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,

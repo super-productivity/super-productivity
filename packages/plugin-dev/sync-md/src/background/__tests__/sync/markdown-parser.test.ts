@@ -1,5 +1,4 @@
-import { parseRows } from '../../sync/markdown-parser';
-import { parseMarkdown } from '../test-utils';
+import { parseMarkdown, parseMarkdownWithErrors } from '../../sync/markdown-parser';
 
 describe('parseMarkdown', () => {
   it('should parse simple tasks', () => {
@@ -107,23 +106,31 @@ describe('parseMarkdown', () => {
 
     const tasks = parseMarkdown(markdown);
 
-    // Nesting follows the row above, not the most common indentation of the file:
-    // that turned this subtask into a main task as soon as it had two checklist items.
-    expect(tasks).toHaveLength(2);
+    // With 4 spaces being the most common indent (2 occurrences),
+    // the 2-space task is treated as depth 0 (not a subtask)
+    expect(tasks).toHaveLength(4);
     expect(tasks[0]).toMatchObject({
       id: 'parent1',
       title: 'Parent task',
       isSubtask: false,
     });
-    expect(tasks[0].notes).toBeUndefined();
     expect(tasks[1]).toMatchObject({
       id: 'child1',
       title: 'Subtask',
+      isSubtask: false, // 2 spaces / 4 = 0.5, floor = 0
+      parentId: null,
+    });
+    // The 4-space tasks are subtasks of child1
+    expect(tasks[2]).toMatchObject({
+      title: 'This becomes a note',
+      parentId: 'child1',
       isSubtask: true,
-      parentId: 'parent1',
-      notes: `- [ ] This becomes a note
-- [x] This also becomes a note
-  - Even deeper nesting`,
+    });
+    expect(tasks[3]).toMatchObject({
+      title: 'This also becomes a note',
+      parentId: 'child1',
+      isSubtask: true,
+      notes: 'Even deeper nesting',
     });
   });
 
@@ -209,6 +216,7 @@ More text
       originalLine: '- [ ] <!--task123--> Task with ID',
       parentId: null,
       isSubtask: false,
+      depth: 0,
     });
 
     // Full structure validation for task without ID
@@ -221,6 +229,7 @@ More text
       originalLine: '- [x] Task without ID',
       parentId: null,
       isSubtask: false,
+      depth: 0,
     });
   });
 
@@ -245,6 +254,7 @@ More text
       originalLine: '- [ ] <!--parent1--> Parent task',
       parentId: null,
       isSubtask: false,
+      depth: 0,
     });
 
     // Child task 1
@@ -257,6 +267,7 @@ More text
       originalLine: '  - [ ] Child task 1',
       parentId: 'parent1',
       isSubtask: true,
+      depth: 1,
     });
 
     // Child task 2 (has notes from sub-child)
@@ -269,6 +280,7 @@ More text
       originalLine: '  - [x] <!--child2--> Child task 2',
       parentId: 'parent1',
       isSubtask: true,
+      depth: 1,
       notes: '- [ ] Sub-child task (becomes note)',
     });
 
@@ -282,21 +294,23 @@ More text
       originalLine: '- [ ] Another parent',
       parentId: null,
       isSubtask: false,
+      depth: 0,
     });
   });
 });
 
-describe('parseRows', () => {
+describe('parseMarkdownWithErrors', () => {
   describe('Error Handling', () => {
-    it('should skip rows with empty titles', () => {
+    it('should collect errors for empty task titles', () => {
       const markdown = `- [ ]
 - [x] Valid task
 - [ ] <!--task123-->`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows.map(({ line, id }) => [line, id])).toEqual([
-        [2, 'task123'],
+      expect(result.errors).toEqual([
+        'Skipping task with empty title at line 1',
+        'Skipping task with empty title at line 3',
       ]);
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe('Valid task');
@@ -307,10 +321,11 @@ describe('parseRows', () => {
 - [x] Valid task
 - [ ] <!--task123-->   `;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows.map(({ line, id }) => [line, id])).toEqual([
-        [2, 'task123'],
+      expect(result.errors).toEqual([
+        'Skipping task with empty title at line 1',
+        'Skipping task with empty title at line 3',
       ]);
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe('Valid task');
@@ -323,9 +338,12 @@ describe('parseRows', () => {
 - [ ] <!--id-->
 - [ ] <!--valid-id--> Valid task 3`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows.map(({ line, id }) => [line, id])).toEqual([[3, 'id']]);
+      expect(result.errors).toEqual([
+        'Skipping task with empty title at line 2',
+        'Skipping task with empty title at line 4',
+      ]);
       expect(result.tasks).toHaveLength(3);
       expect(result.tasks[0].title).toBe('Valid task 1');
       expect(result.tasks[1].title).toBe('Valid task 2');
@@ -337,16 +355,20 @@ describe('parseRows', () => {
 - [x] 
 - [ ] <!--id-->`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows.map(({ line, id }) => [line, id])).toEqual([[2, 'id']]);
+      expect(result.errors).toEqual([
+        'Skipping task with empty title at line 1',
+        'Skipping task with empty title at line 2',
+        'Skipping task with empty title at line 3',
+      ]);
       expect(result.tasks).toHaveLength(0);
     });
 
     it('should handle empty markdown', () => {
-      const result = parseRows('');
+      const result = parseMarkdownWithErrors('');
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(0);
     });
 
@@ -357,9 +379,9 @@ Some text content
       
 More text`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(0);
     });
 
@@ -369,9 +391,12 @@ More text`;
   - [x] Valid subtask
     - [ ]`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([
+        'Skipping task with empty title at line 2',
+        'Skipping task with empty title at line 4',
+      ]);
       expect(result.tasks).toHaveLength(2);
       expect(result.tasks[0].title).toBe('Parent task');
       expect(result.tasks[1].title).toBe('Valid subtask');
@@ -385,9 +410,9 @@ More text`;
 - [ ] <!--  --> Task 3
 - [ ] <!--normal-id--> Task 4`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(4);
       expect(result.tasks[0].id).toBe(null);
       expect(result.tasks[1].id).toBe(null);
@@ -400,9 +425,9 @@ More text`;
 - [x]   Task with spaces
 - [ ]		<!--id-->	Task with mixed whitespace`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(3);
       expect(result.tasks[0].title).toBe('Task with tab');
       expect(result.tasks[1].title).toBe('Task with spaces');
@@ -413,9 +438,9 @@ More text`;
       const longTitle = 'A'.repeat(1000);
       const markdown = `- [ ] <!--long-task--> ${longTitle}`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe(longTitle);
       expect(result.tasks[0].id).toBe('long-task');
@@ -425,9 +450,9 @@ More text`;
       const markdown = `- [ ] <!--emoji-task--> 🚀 Task with emoji
 - [x] <!--unicode-task--> Tâsk wïth ünïcödé`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(2);
       expect(result.tasks[0].title).toBe('🚀 Task with emoji');
       expect(result.tasks[1].title).toBe('Tâsk wïth ünïcödé');
@@ -441,9 +466,9 @@ More text`;
    - [ ] Child 3 (3 spaces)
       - [ ] Child 4 (6 spaces)`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(4);
 
       // Check parent tasks
@@ -459,7 +484,7 @@ More text`;
 
       expect(result.tasks[3].isSubtask).toBe(true);
       expect(result.tasks[3].title).toBe('Child 3 (3 spaces)');
-      expect(result.tasks[3].notes).toBe('- [ ] Child 4 (6 spaces)');
+      expect(result.tasks[3].notes).toBe(' - [ ] Child 4 (6 spaces)');
     });
 
     it('should handle tasks with special markdown characters', () => {
@@ -467,9 +492,9 @@ More text`;
 - [x] <!--special2--> Task with _italic_ and [link](http://example.com)
 - [ ] <!--special3--> Task with \`code\` and ~~strikethrough~~`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(3);
       expect(result.tasks[0].title).toBe('Task with **bold** text');
       expect(result.tasks[1].title).toBe(
@@ -482,9 +507,9 @@ More text`;
       const markdown = `- [ ] Task    with    multiple    spaces
 - [x] <!--id123--> Task     with     ID     and     spaces`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(2);
       expect(result.tasks[0].title).toBe('Task    with    multiple    spaces');
       expect(result.tasks[1].title).toBe('Task     with     ID     and     spaces');
@@ -497,14 +522,14 @@ More text`;
   Second line after empty line
   Third line`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(1);
       expect(result.tasks[0].title).toBe('Task with multiline note');
-      // Without the empty line, two paragraphs would become one
+      // The parser skips empty lines in notes
       expect(result.tasks[0].notes).toBe(
-        'First line of note\n\nSecond line after empty line\nThird line',
+        'First line of note\nSecond line after empty line\nThird line',
       );
     });
 
@@ -513,9 +538,9 @@ More text`;
 	- [ ] Child with tab indent
 		- [ ] Grandchild with double tab`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(2);
       expect(result.tasks[0].title).toBe('Parent with tabs');
       expect(result.tasks[1].title).toBe('Child with tab indent');
@@ -530,15 +555,15 @@ More text`;
 - [x] Checked lowercase
 - [X] Checked uppercase`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       // Parser recognizes [ ], [x] and GFM's uppercase [X]
       expect(result.tasks).toHaveLength(3);
       expect(result.tasks[0].title).toBe('Unchecked with space');
       expect(result.tasks[0].completed).toBe(false);
-      // Only indented lines belong to a task, this one is just text
-      expect(result.tasks[0].notes).toBeUndefined();
+      // Non-matching lines become notes on the previous task
+      expect(result.tasks[0].notes).toBe('[] Unchecked without space');
       expect(result.tasks[1].title).toBe('Checked lowercase');
       expect(result.tasks[1].completed).toBe(true);
       expect(result.tasks[1].notes).toBeUndefined();
@@ -551,9 +576,9 @@ More text`;
 - [x] <!--id1--> Task with ID and trailing spaces   
   - [ ] Subtask with trailing spaces  `;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(3);
       // The parser trims trailing spaces from titles
       expect(result.tasks[0].title).toBe('Task with trailing spaces');
@@ -568,9 +593,9 @@ More text`;
       - [ ] Level 3 great-grandchild (in note)
   - [ ] <!--level1b--> Another Level 1 child`;
 
-      const result = parseRows(markdown);
+      const result = parseMarkdownWithErrors(markdown);
 
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors).toEqual([]);
       expect(result.tasks).toHaveLength(3);
 
       // Root task

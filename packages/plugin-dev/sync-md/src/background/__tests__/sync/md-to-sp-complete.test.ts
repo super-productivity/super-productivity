@@ -1,13 +1,30 @@
 import { mdToSp } from '../../sync/md-to-sp';
+import { parseMarkdownWithHeader } from '../../sync/markdown-parser';
+import { generateTaskOperations } from '../../sync/generate-task-operations';
 import { Task } from '@super-productivity/plugin-api';
+
+// Mock dependencies
+jest.mock('../../sync/markdown-parser');
+jest.mock('../../sync/generate-task-operations');
 
 // Mock PluginAPI
 const mockPluginAPI = {
   getTasks: jest.fn(),
-  getArchivedTasks: jest.fn(),
   batchUpdateForProject: jest.fn(),
   getAllProjects: jest.fn(),
-  deleteTask: jest.fn(),
+  log: {
+    critical: jest.fn(),
+    err: jest.fn(),
+    error: jest.fn(),
+    log: jest.fn(),
+    normal: jest.fn(),
+    info: jest.fn(),
+    verbose: jest.fn(),
+    debug: jest.fn(),
+    warn: jest.fn(),
+  },
+  persistDataSynced: jest.fn(),
+  loadSyncedData: jest.fn(),
   showSnack: jest.fn(),
 };
 
@@ -19,97 +36,158 @@ describe('MD to SP Sync - Complete Tests', () => {
   - [ ] Subtask 1
 - [x] Task 2`;
 
-  const setTasks = (...tasks: Partial<Task>[]): void => {
-    mockPluginAPI.getTasks.mockResolvedValue(
-      tasks.map((task) => ({
-        title: '',
-        isDone: false,
-        notes: '',
-        parentId: null,
-        subTaskIds: [],
-        projectId: mockProjectId,
-        ...task,
-      })),
-    );
-    mockPluginAPI.getAllProjects.mockResolvedValue([
-      {
-        id: mockProjectId,
-        title: 'Test Project',
-        taskIds: tasks.filter((task) => !task.parentId).map((task) => task.id),
-        backlogTaskIds: [],
-      },
-    ]);
-  };
-
-  const getSentOperations = (): any[] => {
-    expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalledTimes(1);
-    const { projectId, operations } =
-      mockPluginAPI.batchUpdateForProject.mock.calls[0][0];
-    expect(projectId).toBe(mockProjectId);
-    return operations;
-  };
-
   beforeEach(() => {
     jest.clearAllMocks();
 
     // Setup default mocks
-    setTasks();
-    mockPluginAPI.getArchivedTasks.mockResolvedValue([]);
+    mockPluginAPI.getTasks.mockResolvedValue([]);
     mockPluginAPI.batchUpdateForProject.mockResolvedValue({
       success: true,
       createdTaskIds: {},
     });
+    mockPluginAPI.getAllProjects.mockResolvedValue([
+      { id: mockProjectId, title: 'Test Project' },
+    ]);
   });
 
   describe('mdToSp', () => {
     it('should successfully sync markdown to SP', async () => {
-      await mdToSp(mockMarkdownContent, mockProjectId);
+      const mockParsedTasks = [
+        {
+          id: 'task1',
+          title: 'Task 1',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+        },
+        {
+          id: 'subtask1',
+          title: 'Subtask 1',
+          completed: false,
+          isSubtask: true,
+          parentId: 'task1',
+        },
+        {
+          id: 'task2',
+          title: 'Task 2',
+          completed: true,
+          isSubtask: false,
+          parentId: null,
+        },
+      ];
 
-      expect(getSentOperations()).toEqual([
-        { type: 'create', tempId: 'temp_0', data: { title: 'Task 1', isDone: false } },
+      const mockOperations = [
+        { type: 'create', data: { title: 'Task 1', projectId: mockProjectId } },
         {
           type: 'create',
-          tempId: 'temp_1',
-          data: { title: 'Subtask 1', isDone: false, parentId: 'temp_0' },
+          data: { title: 'Subtask 1', projectId: mockProjectId, parentId: 'task1' },
         },
-        { type: 'create', tempId: 'temp_2', data: { title: 'Task 2', isDone: true } },
-        { type: 'reorder', taskIds: ['temp_0', 'temp_2'] },
-      ]);
-      expect(mockPluginAPI.showSnack).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'SUCCESS' }),
+        {
+          type: 'create',
+          data: { title: 'Task 2', projectId: mockProjectId, isDone: true },
+        },
+      ];
+
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: mockParsedTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue(mockOperations);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(
+        mockMarkdownContent,
+        new Map(),
       );
+      expect(mockPluginAPI.getTasks).toHaveBeenCalledWith();
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        mockParsedTasks,
+        [],
+        mockProjectId,
+        undefined,
+      );
+      expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalledWith({
+        projectId: mockProjectId,
+        operations: mockOperations,
+      });
     });
 
-    it.each([
-      ['empty markdown content', ''],
-      ['markdown with only whitespace', '   \n\n   \t   '],
-    ])('should handle %s', async (_, content) => {
-      setTasks({ id: 'existing1', title: 'Existing Task' });
+    it('should handle empty markdown content', async () => {
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({ tasks: [], errors: [] });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
 
-      await mdToSp(content, mockProjectId);
+      await mdToSp('', mockProjectId);
 
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith('', new Map());
+      // batchUpdateForProject won't be called with empty operations
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
-      expect(mockPluginAPI.deleteTask).not.toHaveBeenCalled();
+    });
+
+    it('should handle markdown with only whitespace', async () => {
+      const whitespaceContent = '   \n\n   \t   ';
+
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({ tasks: [], errors: [] });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(whitespaceContent, mockProjectId);
+
+      expect(parseMarkdownWithHeader).toHaveBeenCalledWith(whitespaceContent, new Map());
+      // batchUpdateForProject won't be called with empty operations
+      expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
 
     it('should handle existing tasks in SP', async () => {
-      setTasks({ id: 'existing1', title: 'Existing Task' });
+      const existingTasks: Task[] = [
+        {
+          id: 'existing1',
+          title: 'Existing Task',
+          isDone: false,
+          projectId: mockProjectId,
+        } as Task,
+      ];
 
-      await mdToSp(
-        `- [x] <!--existing1--> Updated Task
-- [ ] New Task`,
-        mockProjectId,
-      );
+      const mockParsedTasks = [
+        {
+          id: 'existing1',
+          title: 'Updated Task',
+          completed: true,
+          isSubtask: false,
+          parentId: null,
+        },
+        {
+          id: 'new1',
+          title: 'New Task',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+        },
+      ];
 
-      expect(getSentOperations()).toEqual([
-        { type: 'create', tempId: 'temp_1', data: { title: 'New Task', isDone: false } },
+      const mockOperations = [
         {
           type: 'update',
           taskId: 'existing1',
           updates: { title: 'Updated Task', isDone: true },
         },
-        { type: 'reorder', taskIds: ['existing1', 'temp_1'] },
-      ]);
+        { type: 'create', data: { title: 'New Task', projectId: mockProjectId } },
+      ];
+
+      mockPluginAPI.getTasks.mockResolvedValue(existingTasks);
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: mockParsedTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue(mockOperations);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        mockParsedTasks,
+        existingTasks,
+        mockProjectId,
+        undefined,
+      );
     });
 
     it('should handle project not found', async () => {
@@ -120,6 +198,12 @@ describe('MD to SP Sync - Complete Tests', () => {
       );
 
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
+      expect(mockPluginAPI.showSnack).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'ERROR',
+          msg: expect.stringContaining('Project test-project not found'),
+        }),
+      );
     });
 
     it('should handle getTasks error', async () => {
@@ -132,122 +216,255 @@ describe('MD to SP Sync - Complete Tests', () => {
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
     });
 
+    it('should handle parseMarkdown error', async () => {
+      const error = new Error('Parse error');
+
+      (parseMarkdownWithHeader as jest.Mock).mockImplementation(() => {
+        throw error;
+      });
+
+      await expect(mdToSp(mockMarkdownContent, mockProjectId)).rejects.toThrow(error);
+
+      expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
+    });
+
     it('should handle batchUpdateForProject error', async () => {
       const error = new Error('Update failed');
-      setTasks({ id: 'removed1', title: 'Removed Task' });
+      const parsedTasks = [
+        {
+          id: 'task1',
+          title: 'Task 1',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+        },
+      ];
+
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: parsedTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([
+        { type: 'create', data: { title: 'test' } },
+      ]);
       mockPluginAPI.batchUpdateForProject.mockRejectedValue(error);
 
-      await expect(
-        mdToSp(mockMarkdownContent, mockProjectId, '- [ ] <!--removed1--> Removed Task'),
-      ).rejects.toThrow(error);
-
-      // Nothing is deleted for a note that was only imported in part
-      expect(mockPluginAPI.deleteTask).not.toHaveBeenCalled();
+      await expect(mdToSp(mockMarkdownContent, mockProjectId)).rejects.toThrow(error);
     });
 
     it('should handle very large markdown content', async () => {
-      const titles = Array.from({ length: 1000 }, (_, i) => `Task ${i}`);
+      const largeTasks = Array.from({ length: 1000 }, (_, i) => ({
+        id: `task${i}`,
+        title: `Task ${i}`,
+        completed: i % 2 === 0,
+        isSubtask: false,
+        parentId: null,
+      }));
 
-      await mdToSp(titles.map((title) => `- [ ] ${title}`).join('\n'), mockProjectId);
-
-      const operations = getSentOperations();
-      expect(operations).toHaveLength(1001); // One for each row and the order
-      expect(operations.slice(0, -1).map((op) => op.data.title)).toEqual(titles);
-      expect(operations.at(-1).taskIds).toHaveLength(1000);
-    });
-
-    it('should preserve task order from markdown', async () => {
-      setTasks(
-        { id: 'task1', title: 'First' },
-        { id: 'task2', title: 'Second' },
-        { id: 'task3', title: 'Third' },
-      );
-
-      await mdToSp(
-        `- [ ] <!--task3--> Third
-- [ ] <!--task1--> First
-- [ ] <!--task2--> Second`,
-        mockProjectId,
-      );
-
-      expect(getSentOperations()).toEqual([
-        { type: 'reorder', taskIds: ['task3', 'task1', 'task2'] },
-      ]);
-    });
-
-    it('should handle tasks with special characters', async () => {
-      await mdToSp(
-        `- [ ] Task with "quotes"
-- [ ] Task with <html> tags
-- [ ] Task with emoji 🚀`,
-        mockProjectId,
-      );
-
-      expect(
-        getSentOperations()
-          .slice(0, -1)
-          .map((op) => op.data.title),
-      ).toEqual(['Task with "quotes"', 'Task with <html> tags', 'Task with emoji 🚀']);
-    });
-
-    it('should handle deeply nested tasks', async () => {
-      await mdToSp(
-        `- [ ] Root
-  - [ ] Child 1
-    - [ ] Grandchild
-  - [ ] Child 2`,
-        mockProjectId,
-      );
-
-      // The app gets two levels, the third one stays a checklist in the subtask's note
-      expect(getSentOperations().slice(0, -1)).toEqual([
-        { type: 'create', tempId: 'temp_0', data: { title: 'Root', isDone: false } },
-        {
-          type: 'create',
-          tempId: 'temp_1',
-          data: {
-            title: 'Child 1',
-            isDone: false,
-            parentId: 'temp_0',
-            notes: '- [ ] Grandchild',
-          },
+      const largeOperations = largeTasks.map((task) => ({
+        type: 'create' as const,
+        data: {
+          title: task.title,
+          projectId: mockProjectId,
+          isDone: task.completed,
         },
-        {
-          type: 'create',
-          tempId: 'temp_3',
-          data: { title: 'Child 2', isDone: false, parentId: 'temp_0' },
-        },
-      ]);
-    });
+      }));
 
-    it('should leave a task alone while its row has no title', async () => {
-      setTasks({ id: 'task1', title: 'Task 1' });
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: largeTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue(largeOperations);
 
-      await mdToSp('- [ ] <!--task1-->', mockProjectId, '- [ ] <!--task1--> Task 1');
+      await mdToSp('large content', mockProjectId);
 
-      expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
-      expect(mockPluginAPI.deleteTask).not.toHaveBeenCalled();
-      expect(mockPluginAPI.showSnack).toHaveBeenCalledWith({
-        type: 'WARNING',
-        msg: "Sync.md: Can't read the task in line 1. It stays as it is in the app.",
+      expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalledWith({
+        projectId: mockProjectId,
+        operations: largeOperations,
       });
     });
 
-    it('should skip sync when no operations are needed', async () => {
-      setTasks({ id: 'task1', title: 'Task 1' });
+    it('should preserve task order from markdown', async () => {
+      const orderedTasks = [
+        {
+          id: 'task3',
+          title: 'Third',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+          line: 2,
+        },
+        {
+          id: 'task1',
+          title: 'First',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+          line: 0,
+        },
+        {
+          id: 'task2',
+          title: 'Second',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+          line: 1,
+        },
+      ];
 
-      await mdToSp('- [ ] <!--task1--> Task 1', mockProjectId);
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: orderedTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockImplementation((tasks) => {
+        // Verify tasks are passed in the correct order
+        expect(tasks).toEqual(orderedTasks);
+        return [];
+      });
 
-      expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
-      expect(mockPluginAPI.showSnack).not.toHaveBeenCalled();
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalled();
     });
 
-    it.each([null, undefined])('should handle projectId %s gracefully', async (id) => {
-      await expect(mdToSp(mockMarkdownContent, id as any)).rejects.toThrow(
-        `Project ${id} not found`,
+    it('should handle tasks with special characters', async () => {
+      const specialTasks = [
+        {
+          id: 'task1',
+          title: 'Task with "quotes"',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+        },
+        {
+          id: 'task2',
+          title: 'Task with <html> tags',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+        },
+        {
+          id: 'task3',
+          title: 'Task with emoji 🚀',
+          completed: false,
+          isSubtask: false,
+          parentId: null,
+        },
+      ];
+
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: specialTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        specialTasks,
+        [],
+        mockProjectId,
+        undefined,
+      );
+    });
+
+    it('should handle deeply nested tasks', async () => {
+      const nestedTasks = [
+        { id: 'root', title: 'Root', completed: false, isSubtask: false, parentId: null },
+        {
+          id: 'child1',
+          title: 'Child 1',
+          completed: false,
+          isSubtask: true,
+          parentId: 'root',
+        },
+        {
+          id: 'child2',
+          title: 'Child 2',
+          completed: false,
+          isSubtask: true,
+          parentId: 'root',
+        },
+        {
+          id: 'grandchild',
+          title: 'Grandchild',
+          completed: false,
+          isSubtask: true,
+          parentId: 'child1',
+        },
+      ];
+
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: nestedTasks,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        nestedTasks,
+        [],
+        mockProjectId,
+        undefined,
+      );
+    });
+
+    it('should pass unparsed rows to the operation generator', async () => {
+      const unparsedRows = [{ id: 'task1', title: '', line: 0 }];
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        [],
+        [],
+        mockProjectId,
+        unparsedRows,
+      );
+    });
+
+    it('should skip sync when no operations are needed', async () => {
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({ tasks: [], errors: [] });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      // batchUpdateForProject should not be called with empty operations
+      expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
+    });
+
+    it('should handle null projectId gracefully', async () => {
+      await expect(mdToSp(mockMarkdownContent, null as any)).rejects.toThrow(
+        'Project null not found',
       );
 
       expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
+      expect(mockPluginAPI.showSnack).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'ERROR',
+          msg: expect.stringContaining('Project null not found'),
+        }),
+      );
+    });
+
+    it('should handle undefined projectId gracefully', async () => {
+      await expect(mdToSp(mockMarkdownContent, undefined as any)).rejects.toThrow(
+        'Project undefined not found',
+      );
+
+      expect(mockPluginAPI.batchUpdateForProject).not.toHaveBeenCalled();
+      expect(mockPluginAPI.showSnack).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'ERROR',
+          msg: expect.stringContaining('Project undefined not found'),
+        }),
+      );
     });
   });
 });

@@ -1,4 +1,7 @@
-import { parseRows as parseTasks } from './markdown-parser';
+import {
+  parseMarkdownWithErrors as parseTasks,
+  parseMarkdownWithHeader,
+} from './markdown-parser';
 
 describe('markdown-parser', () => {
   describe('parseTasks', () => {
@@ -19,6 +22,7 @@ describe('markdown-parser', () => {
         originalLine: '- [ ] Task 1',
         parentId: null,
         isSubtask: false,
+        depth: 0,
         notes: undefined,
       });
       expect(result.tasks[1]).toEqual({
@@ -30,6 +34,7 @@ describe('markdown-parser', () => {
         originalLine: '- [ ] Task 2',
         parentId: null,
         isSubtask: false,
+        depth: 0,
         notes: undefined,
       });
       expect(result.tasks[2]).toEqual({
@@ -41,6 +46,7 @@ describe('markdown-parser', () => {
         originalLine: '- [x] Task 3 (completed)',
         parentId: null,
         isSubtask: false,
+        depth: 0,
         notes: undefined,
       });
     });
@@ -71,9 +77,11 @@ describe('markdown-parser', () => {
 
       expect(result.tasks[1].isSubtask).toBe(true);
       expect(result.tasks[1].parentId).toBe('temp_0'); // Parent doesn't have ID, so temp ID is used
+      expect(result.tasks[1].depth).toBe(1);
 
       expect(result.tasks[2].isSubtask).toBe(true);
       expect(result.tasks[2].parentId).toBe('temp_0');
+      expect(result.tasks[2].depth).toBe(1);
     });
 
     it('should parse 4-space indented subtasks', () => {
@@ -91,12 +99,15 @@ describe('markdown-parser', () => {
       // All subtasks should have parentId pointing to temp_0
       expect(result.tasks[1].isSubtask).toBe(true);
       expect(result.tasks[1].parentId).toBe('temp_0');
+      expect(result.tasks[1].depth).toBe(1);
 
       expect(result.tasks[2].isSubtask).toBe(true);
       expect(result.tasks[2].parentId).toBe('temp_0');
+      expect(result.tasks[2].depth).toBe(1);
 
       expect(result.tasks[3].isSubtask).toBe(true);
       expect(result.tasks[3].parentId).toBe('temp_0');
+      expect(result.tasks[3].depth).toBe(1);
     });
 
     it('should handle mixed parent tasks and subtasks with 4-space indentation', () => {
@@ -163,7 +174,8 @@ describe('markdown-parser', () => {
       expect(result.tasks.length).toBe(2);
       expect(result.tasks[0].title).toBe('Valid Task');
       expect(result.tasks[1].title).toBe('Another Valid Task');
-      expect(result.unparsedRows).toEqual([]);
+      expect(result.errors.length).toBe(1);
+      expect(result.errors[0]).toContain('Skipping task with empty title');
     });
 
     it('should handle duplicate IDs', () => {
@@ -182,66 +194,25 @@ describe('markdown-parser', () => {
       expect(result.tasks[2].id).toBe('unique');
     });
 
-    it('should accept a different indentation below each parent', () => {
+    it('should detect most common indent size', () => {
       const markdown = `- [ ] Parent 1
   - [ ] Subtask 1.1 (2 spaces)
   - [ ] Subtask 1.2 (2 spaces)
 - [ ] Parent 2
     - [ ] Subtask 2.1 (4 spaces)
 - [ ] Parent 3
-\t- [ ] Subtask 3.1 (tab)`;
+  - [ ] Subtask 3.1 (2 spaces)`;
 
       const result = parseTasks(markdown);
 
-      expect(result.tasks.map(({ title, isSubtask }) => [title, isSubtask])).toEqual([
-        ['Parent 1', false],
-        ['Subtask 1.1 (2 spaces)', true],
-        ['Subtask 1.2 (2 spaces)', true],
-        ['Parent 2', false],
-        ['Subtask 2.1 (4 spaces)', true],
-        ['Parent 3', false],
-        ['Subtask 3.1 (tab)', true],
-      ]);
-    });
-
-    it('should leave text that is not indented below a task out of its notes', () => {
-      const result = parseTasks(`- [ ] Task
-  Note
-Text
-## Heading
-  Indented text`);
-
-      expect(result.tasks).toHaveLength(1);
-      expect(result.tasks[0].notes).toBe('Note');
-    });
-
-    it('should tell notes of a parent and of its subtask apart', () => {
-      const result = parseTasks(`- [ ] Parent
-  Before
-  - [ ] Subtask
-    Of the subtask
-  After
-  * [ ] Checklist`);
-
-      expect(result.tasks.map((task) => task.notes)).toEqual([
-        'Before\nAfter\n- [ ] Checklist',
-        'Of the subtask',
-      ]);
-    });
-
-    it('should keep the relative indentation of tab-indented notes', () => {
-      const result = parseTasks('- [ ] Task\n\t- One\n\t\t- Two\n\t- Three');
-
-      expect(result.tasks[0].notes).toBe('- One\n    - Two\n- Three');
-    });
-
-    it('should handle Windows line endings', () => {
-      const result = parseTasks('- [ ] New\r\n- [x] <!--a--> Known\r\n  Note\r\n');
-
-      expect(result.tasks).toMatchObject([
-        { id: null, title: 'New' },
-        { id: 'a', title: 'Known', completed: true, notes: 'Note' },
-      ]);
+      // Should detect 2 spaces as most common (3 occurrences vs 1)
+      // Only depth 0 and 1 tasks are included, depth 2+ become notes
+      expect(result.tasks.length).toBe(6); // Not 7, because 4-space subtask is too deep
+      expect(result.tasks[1].depth).toBe(1); // 2 spaces / 2 = depth 1
+      expect(result.tasks[2].depth).toBe(1); // 2 spaces / 2 = depth 1
+      expect(result.tasks[3].title).toBe('Parent 2'); // 4-space subtask becomes note
+      expect(result.tasks[3].notes).toContain('- [ ] Subtask 2.1 (4 spaces)');
+      expect(result.tasks[5].depth).toBe(1); // 2 spaces / 2 = depth 1
     });
 
     it('should handle complex nested structure', () => {
@@ -271,88 +242,93 @@ Text
     });
   });
 
-  describe('fenced code', () => {
-    const getTitles = (...lines: string[]): string[] =>
-      parseTasks(lines.join('\n')).tasks.map((task) => task.title);
+  describe('parseMarkdownWithHeader', () => {
+    it('should extract header content before first task', () => {
+      const markdown = `# My Tasks
+This is a description of my tasks.
 
-    it.each([
-      ['backticks', ['```md', '- [ ] Example', '```']],
-      ['tildes', ['~~~ `md`', '- [ ] Example', '~~~']],
-      ['a longer line at the end', ['```', '- [ ] Example', '`````  ']],
-      ['a shorter fence inside', ['````', '```', '- [ ] Example', '```', '````']],
-      ['another kind of fence inside', ['```', '~~~', '- [ ] Example', '```']],
-    ])('should not contain tasks, with %s', (_, code) => {
-      expect(getTitles('- [ ] Above', '', ...code, '', '- [ ] Below')).toEqual([
-        'Above',
-        'Below',
-      ]);
-    });
+Some more text here.
 
-    it('should be part of the notes of the task above', () => {
-      const { tasks, unparsedRows } = parseTasks(
-        [
-          '- [ ] Main',
-          '  ```',
-          '  - [ ] <!--a--> Example',
-          '',
-          '    - [-] <!--a--> Example',
-          '  ```',
-          '  - [ ] <!--a--> Sub',
-        ].join('\n'),
+- [ ] Task 1
+- [ ] Task 2`;
+
+      const result = parseMarkdownWithHeader(markdown);
+
+      expect(result.header).toBe(
+        '# My Tasks\nThis is a description of my tasks.\n\nSome more text here.\n',
       );
-
-      expect(unparsedRows).toEqual([]);
-      expect(tasks.map(({ id, title, notes }) => [id, title, notes])).toEqual([
-        [null, 'Main', '```\n- [ ] <!--a--> Example\n\n  - [-] <!--a--> Example\n```'],
-        ['a', 'Sub', undefined],
-      ]);
+      expect(result.tasks.length).toBe(2);
+      expect(result.tasks[0].title).toBe('Task 1');
+      expect(result.tasks[1].title).toBe('Task 2');
     });
 
-    it('should not swallow the tasks below it while it has no end', () => {
-      expect(getTitles('```', '- [ ] One', '~~~', '- [ ] Two', '```js')).toEqual([
-        'One',
-        'Two',
-      ]);
-      expect(getTitles('```one line```', '- [ ] One', '```')).toEqual(['One']);
+    it('should handle markdown with no header', () => {
+      const markdown = `- [ ] Task 1
+- [ ] Task 2`;
+
+      const result = parseMarkdownWithHeader(markdown);
+
+      expect(result.header).toBeUndefined();
+      expect(result.tasks.length).toBe(2);
     });
 
-    it('should end with the task it belongs to', () => {
-      const code = ['  ```', '  code'];
+    it('should handle markdown with only header and no tasks', () => {
+      const markdown = `# My Header
+This is just a header with no tasks.`;
 
-      expect(
-        getTitles('- [ ] One', ...code, '- [ ] Two', ...code, '  ```', '- [ ] Three'),
-      ).toEqual(['One', 'Two', 'Three']);
-    });
-  });
+      const result = parseMarkdownWithHeader(markdown);
 
-  describe('rows and notes with HTML comments', () => {
-    it('should report an identified row it cannot read', () => {
-      const result = parseTasks('# Tasks\n- [-] <!--a--> A');
-
-      expect(result.tasks).toEqual([]);
-      expect(result.unparsedRows.map(({ line, id }) => [line, id])).toEqual([[1, 'a']]);
+      expect(result.header).toBe('# My Header\nThis is just a header with no tasks.');
+      expect(result.tasks.length).toBe(0);
     });
 
-    it('should only take a comment without white space for an ID', () => {
-      const { tasks } = parseTasks(
-        '- [ ] <!-- ask Bob --> Buy paint\n- [ ] <!-- a --> Order tiles\n- [ ] <!-- --> Rest',
-      );
+    it('should preserve complex header with metadata', () => {
+      const markdown = `---
+title: My Project Tasks
+date: 2024-01-01
+tags: [project, tasks]
+---
 
-      expect(tasks.map(({ id, title }) => [id, title])).toEqual([
-        [null, '<!-- ask Bob --> Buy paint'],
-        ['a', 'Order tiles'],
-        [null, 'Rest'],
-      ]);
+# Project Overview
+
+This document contains all the tasks for my project.
+
+## Important Notes
+- Remember to check dependencies
+- Update documentation
+
+- [ ] Task 1
+- [ ] Task 2`;
+
+      const result = parseMarkdownWithHeader(markdown);
+
+      expect(result.header).toBe(`---
+title: My Project Tasks
+date: 2024-01-01
+tags: [project, tasks]
+---
+
+# Project Overview
+
+This document contains all the tasks for my project.
+
+## Important Notes
+- Remember to check dependencies
+- Update documentation
+`);
+      expect(result.tasks.length).toBe(2);
     });
 
-    it('should not take an HTML comment in a note line for an ID', () => {
-      const result = parseTasks(
-        '- [ ] <!--a--> A\n  * [x] <!-- see below --> Foo\n  bar',
-      );
+    it('should handle empty lines before first task', () => {
+      const markdown = `# Header
 
-      expect(result.unparsedRows).toEqual([]);
-      expect(result.tasks).toHaveLength(1);
-      expect(result.tasks[0].notes).toBe('- [x] <!-- see below --> Foo\nbar');
+
+- [ ] Task 1`;
+
+      const result = parseMarkdownWithHeader(markdown);
+
+      expect(result.header).toBe('# Header\n\n');
+      expect(result.tasks.length).toBe(1);
     });
   });
 });

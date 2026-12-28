@@ -1,12 +1,19 @@
 import { initSyncManager } from './sync/sync-manager';
 import { initUiBridge } from './ui-bridge';
 import { loadLocalConfig } from './local-config';
+import { log } from '../shared/logger';
 
+// Initialize UI bridge to handle messages
 initUiBridge();
+log.log('UI bridge initialized');
 
-PluginAPI.onReady?.(() => {
+// Load saved config from local storage and start sync if enabled
+PluginAPI.onReady(() => {
   const config = loadLocalConfig();
-  if (config?.filePath && config.enabled !== false) {
+  log.log('Loaded config:', config);
+
+  if (config?.filePath) {
+    // Transform config to match sync-manager expectations
     initSyncManager(config);
   }
 });

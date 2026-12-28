@@ -1,174 +1,312 @@
-import { PluginHooks } from '@super-productivity/plugin-api';
+import { startFileWatcher, stopFileWatcher } from './file-watcher';
+import { spToMd } from './sp-to-md';
+import { mdToSp } from './md-to-sp';
+import { getFileStats, readTasksFile } from '../helper/file-utils';
 import {
-  NOTE_SETTLE_MS,
+  SP_HOOK_COOLDOWN_MS,
   SYNC_DEBOUNCE_MS,
   SYNC_DEBOUNCE_MS_MD_TO_SP,
 } from '../config.const';
-import { readTasksFile } from '../helper/file-utils';
+import { PluginHooks } from '@super-productivity/plugin-api';
 import { LocalUserCfg } from '../local-config';
-import { startFileWatcher, stopFileWatcher } from './file-watcher';
-import { loadLastSynced, saveLastSynced } from './last-synced';
-import { mdToSp } from './md-to-sp';
-import { spToMd } from './sp-to-md';
+import { logSyncVerification, verifySyncState } from './verify-sync';
+import { log } from '../../shared/logger';
 
-let activeConfig: LocalUserCfg | null = null;
-let isSyncing = false;
-let isSyncQueued = false;
+let syncInProgress = false;
+let mdToSpDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let spToMdDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let isWindowFocused = document.hasFocus();
-let fileChangeTimer: ReturnType<typeof setTimeout> | undefined;
-let spChangeTimer: ReturnType<typeof setTimeout> | undefined;
-let shownProblem: string | null = null;
+let pendingMdToSpSync: LocalUserCfg | null = null;
+
+// Initialize to a value that ensures the cooldown is expired at startup
+let lastMdToSpSyncTimestamp = -SP_HOOK_COOLDOWN_MS;
 
 export const initSyncManager = (config: LocalUserCfg): void => {
-  stopSyncManager();
-  activeConfig = config;
+  // Reset all internal state for a clean start
+  syncInProgress = false;
+  lastMdToSpSyncTimestamp = -SP_HOOK_COOLDOWN_MS;
+  if (mdToSpDebounceTimer) {
+    clearTimeout(mdToSpDebounceTimer);
+    mdToSpDebounceTimer = null;
+  }
+  if (spToMdDebounceTimer) {
+    clearTimeout(spToMdDebounceTimer);
+    spToMdDebounceTimer = null;
+  }
+  pendingMdToSpSync = null;
 
-  PluginAPI.onWindowFocusChange?.(handleWindowFocusChange);
-  PluginAPI.registerHook(PluginHooks.ANY_TASK_UPDATE, handleSpChange);
-  PluginAPI.registerHook(PluginHooks.PROJECT_LIST_UPDATE, handleSpChange);
-  // The only one for a new subtask.
-  PluginAPI.registerHook(PluginHooks.TASK_CREATED, handleSpChange);
-
-  // Before the note is read for the first time, so that no edit goes unnoticed.
-  startFileWatcher(config.filePath, handleFileChange);
-  void sync();
-};
-
-/** Leaves the note and the tasks as they are. */
-export const stopSyncManager = (): void => {
-  activeConfig = null;
-  shownProblem = null;
-  clearTimers();
+  // Stop any existing file watcher
   stopFileWatcher();
+
+  // Set up window focus tracking
+  setupWindowFocusTracking();
+
+  // Perform initial sync
+  performInitialSync(config)
+    .then(() => log.debug('SyncMD initial sync completed'))
+    .catch((error) => log.error('SyncMD initial sync failed', error));
+
+  // Set up file watcher for ongoing sync
+  startFileWatcher(config.filePath, () => {
+    handleFileChange(config);
+  });
+
+  // Set up hooks for SP changes
+  setupSpHooks(config);
 };
 
-const handleFileChange = (): void => {
-  if (isWindowFocused) {
-    void sync();
-    return;
-  }
-  // Editors save while the user is still typing, so wait for a pause.
-  clearTimeout(fileChangeTimer);
-  fileChangeTimer = setTimeout(() => void sync(), SYNC_DEBOUNCE_MS_MD_TO_SP);
-};
+const performInitialSync = async (config: LocalUserCfg): Promise<void> => {
+  if (syncInProgress) return;
+  syncInProgress = true;
 
-const handleSpChange = (): void => {
-  clearTimeout(spChangeTimer);
-  spChangeTimer = setTimeout(() => void sync(), SYNC_DEBOUNCE_MS);
-};
-
-const handleWindowFocusChange = (isFocused: boolean): void => {
-  // Not every change is reported, for example no archived task and no change from another
-  // device. The note has them at the latest when the user leaves the app to look at it.
-  const isLeaving = isWindowFocused && !isFocused;
-  isWindowFocused = isFocused;
-  if (isLeaving || (isFocused && fileChangeTimer)) {
-    void sync();
-  }
-};
-
-const clearTimers = (): void => {
-  clearTimeout(fileChangeTimer);
-  clearTimeout(spChangeTimer);
-  fileChangeTimer = undefined;
-  spChangeTimer = undefined;
-};
-
-/** Runs one sync at a time; a request during a sync leads to another one after it. */
-const sync = async (): Promise<void> => {
-  clearTimers();
-  isSyncQueued = true;
-  if (isSyncing) {
-    return;
-  }
-
-  isSyncing = true;
   try {
-    while (activeConfig && isSyncQueued) {
-      isSyncQueued = false;
-      await syncOnce(activeConfig).catch(showError);
+    const fileStats = await getFileStats(config.filePath);
+
+    // Determine sync direction
+    if (!fileStats) {
+      await spToMd(config);
+    } else {
+      const content = await readTasksFile(config.filePath);
+      if (content) {
+        const projectId = config.projectId;
+
+        try {
+          await mdToSp(content, projectId);
+        } catch (syncError) {
+          console.error('[sync-md] Initial sync failed:', syncError);
+
+          PluginAPI.showSnack({
+            msg: 'Sync.md: Initial sync failed. Plugin is still active.',
+            type: 'WARNING',
+          });
+
+          // Don't throw - allow plugin to continue running
+        }
+      }
     }
+
+    // Verify sync state after initial sync
+    const verificationResult = await verifySyncState(config);
+    logSyncVerification(verificationResult, 'initial sync');
+  } catch (outerError) {
+    console.error('[sync-md] Fatal error in initial sync:', outerError);
+
+    PluginAPI.showSnack({
+      msg: 'Sync.md: Plugin started but sync failed. Check console.',
+      type: 'ERROR',
+    });
   } finally {
-    isSyncing = false;
+    syncInProgress = false;
   }
 };
 
-/**
- * Both directions, whatever the reason for the sync is: first the changes in the note,
- * then the note gets the changes in the app. The sync's own write triggers another round,
- * which ends the cycle because it finds nothing left to do (#6021).
- */
-const syncOnce = async (config: LocalUserCfg): Promise<void> => {
-  const lastSynced = loadLastSynced(config);
-  const content = await readNote(config, lastSynced);
-  if (content === null) {
+const handleFileChange = (config: LocalUserCfg): void => {
+  if (mdToSpDebounceTimer) {
+    console.log('[sync-md] Clearing existing MD to SP debounce timer');
+    clearTimeout(mdToSpDebounceTimer);
+  }
+
+  // If window is focused, sync immediately without debounce
+  if (isWindowFocused) {
+    console.log('[sync-md] file change & window:focused => syncing immediately');
+    handleMdToSpSync(config);
     return;
   }
 
-  if (content !== lastSynced && content.trim()) {
-    await mdToSp(content, config.projectId, lastSynced);
-    // Already now: if the note can't be written, a change in the app would otherwise
-    // look like an edit in the note next time, and would be undone.
-    saveLastSynced(config, content);
-    if (config !== activeConfig) {
+  // Mark that we have a pending MD to SP sync
+  pendingMdToSpSync = config;
+
+  // Use 10 second debounce for MD to SP sync when window is not focused
+  console.log(
+    `[sync-md] file change & window:unfocused => debouncing for ${SYNC_DEBOUNCE_MS_MD_TO_SP}ms (10 seconds)`,
+  );
+
+  mdToSpDebounceTimer = setTimeout(() => {
+    console.log('[sync-md] MD to SP debounce timer fired, executing sync');
+    handleMdToSpSync(config);
+  }, SYNC_DEBOUNCE_MS_MD_TO_SP);
+};
+
+const handleMdToSpSync = async (config: LocalUserCfg): Promise<void> => {
+  if (syncInProgress) {
+    console.log('[sync-md] MD to SP sync skipped - sync already in progress');
+    return;
+  }
+
+  console.log('[sync-md] Starting MD to SP sync');
+  syncInProgress = true;
+  pendingMdToSpSync = null;
+  mdToSpDebounceTimer = null;
+
+  // Cancel any pending SP→MD debounce to prevent it from firing during/after this sync
+  if (spToMdDebounceTimer) {
+    clearTimeout(spToMdDebounceTimer);
+    spToMdDebounceTimer = null;
+    console.log('[sync-md] Cancelled pending SP→MD debounce timer');
+  }
+
+  // Stop file watcher during the entire MD→SP sync to prevent re-triggering
+  // when SP→MD writes the file back (for verification/ID assignment)
+  stopFileWatcher();
+
+  // Mark the time early so SP hooks triggered by the batch update are suppressed,
+  // even if the sync fails partway through
+  lastMdToSpSyncTimestamp = Date.now();
+
+  try {
+    const content = await readTasksFile(config.filePath);
+    if (content) {
+      const projectId = config.projectId;
+      console.log(`[sync-md] Executing mdToSp for project: ${projectId}`);
+
+      try {
+        await mdToSp(content, projectId);
+
+        // Show success notification (optional, can be removed if too noisy)
+        PluginAPI.showSnack({
+          msg: 'Sync.md: Synced successfully',
+          type: 'SUCCESS',
+        });
+
+        // Verify sync state after file change sync
+        const verificationResult = await verifySyncState(config);
+        logSyncVerification(verificationResult, 'MD to SP sync (file change)');
+
+        // If there are still differences, trigger SP→MD sync to assign IDs
+        if (!verificationResult.isInSync) {
+          console.log(
+            '[sync-md] MD to SP sync incomplete, triggering SP to MD sync to resolve remaining differences',
+          );
+
+          await spToMd(config);
+
+          const finalVerification = await verifySyncState(config);
+          logSyncVerification(finalVerification, 'SP to MD sync (resolving differences)');
+        }
+      } catch (syncError) {
+        console.error('[sync-md] Sync failed:', syncError);
+
+        // Error already shown by mdToSp, but add guidance
+        PluginAPI.showSnack({
+          msg: 'Sync.md: Check markdown file for orphaned subtasks or formatting issues',
+          type: 'WARNING',
+        });
+
+        // Don't re-throw - keep plugin running
+      }
+    }
+  } catch (fileError) {
+    console.error('[sync-md] Failed to read markdown file:', fileError);
+
+    PluginAPI.showSnack({
+      msg: `Sync.md: Cannot read file ${config.filePath}. Check permissions.`,
+      type: 'ERROR',
+    });
+  } finally {
+    // Refresh the cooldown so SP hooks from the batch update are still
+    // suppressed even if the sync itself took longer than SP_HOOK_COOLDOWN_MS
+    lastMdToSpSyncTimestamp = Date.now();
+
+    // Re-enable file watcher after all sync operations are complete
+    startFileWatcher(config.filePath, () => {
+      handleFileChange(config);
+    });
+    syncInProgress = false;
+  }
+};
+
+const setupSpHooks = (config: LocalUserCfg): void => {
+  // Listen for task changes
+  PluginAPI.registerHook(PluginHooks.ANY_TASK_UPDATE, () => {
+    handleSpChange(config);
+  });
+  PluginAPI.registerHook(PluginHooks.PROJECT_LIST_UPDATE, () => {
+    handleSpChange(config);
+  });
+};
+
+const handleSpChange = (config: LocalUserCfg): void => {
+  // Suppress SP hooks that fire as a side-effect of a recent MD→SP sync.
+  // Without this, the batch update from MD→SP triggers ANY_TASK_UPDATE,
+  // which would start an SP→MD sync, write the file, and the file watcher
+  // would detect the change, creating a sync oscillation loop.
+  if (Date.now() - lastMdToSpSyncTimestamp < SP_HOOK_COOLDOWN_MS) {
+    console.log('[sync-md] SP change suppressed - within cooldown after MD→SP sync');
+    return;
+  }
+
+  if (spToMdDebounceTimer) {
+    clearTimeout(spToMdDebounceTimer);
+  }
+
+  console.log(
+    `[sync-md] SP change detected, debouncing for ${SYNC_DEBOUNCE_MS}ms (0.5 seconds)`,
+  );
+
+  // For SP changes, we always use the short debounce since the user is actively using SP
+  spToMdDebounceTimer = setTimeout(async () => {
+    if (syncInProgress) return;
+    // Re-check cooldown at timer fire time — the timer may have been set before
+    // an MD→SP sync started, and the cooldown prevents the resulting SP hook
+    // from triggering a redundant SP→MD sync
+    if (Date.now() - lastMdToSpSyncTimestamp < SP_HOOK_COOLDOWN_MS) {
+      console.log('[sync-md] SP→MD debounce fired but within cooldown — skipping');
       return;
     }
-  }
+    syncInProgress = true;
 
-  const syncedContent = await spToMd(config, content);
-  if (syncedContent === null) {
-    isSyncQueued = true;
-  } else {
-    saveLastSynced(config, syncedContent);
-  }
-  shownProblem = null;
+    console.log('[sync-md] Starting SP to MD sync (disabling file watcher)');
+
+    // Temporarily disable file watcher to prevent triggering another MD→SP sync
+    stopFileWatcher();
+
+    try {
+      await spToMd(config);
+
+      // Verify sync state after SP change sync
+      const verificationResult = await verifySyncState(config);
+      logSyncVerification(verificationResult, 'SP to MD sync (SP change)');
+    } finally {
+      // Re-enable file watcher
+      console.log('[sync-md] SP to MD sync complete, re-enabling file watcher');
+      startFileWatcher(config.filePath, () => {
+        handleFileChange(config);
+      });
+
+      syncInProgress = false;
+    }
+  }, SYNC_DEBOUNCE_MS);
 };
 
-/** @returns null if the note can't be synced now */
-const readNote = async (
-  config: LocalUserCfg,
-  lastSynced: string | null,
-): Promise<string | null> => {
-  const content = await readTasksFile(config.filePath);
-  if (content !== null && content === lastSynced) {
-    return content;
+const setupWindowFocusTracking = (): void => {
+  // Check if the API is available
+  if (!PluginAPI.onWindowFocusChange) {
+    console.log('[sync-md] Window focus tracking not available');
+    return;
   }
 
-  if (await isBeingSaved(config.filePath, content)) {
-    isSyncQueued = true;
-    return null;
-  }
-  // The sync can have been stopped, or another note chosen, meanwhile.
-  if (config !== activeConfig) {
-    return null;
-  }
-  if (content === null) {
-    showProblem(
-      'The note is missing. Syncing goes on when it is back. To create it again, save the plugin settings.',
-      'WARNING',
-    );
-  }
-  return content;
-};
+  PluginAPI.onWindowFocusChange((isFocused: boolean) => {
+    const wasFocused = isWindowFocused;
+    isWindowFocused = isFocused;
+    console.log(`[sync-md] Window focus changed: ${isFocused ? 'focused' : 'unfocused'}`);
 
-/** While another program is saving the note, rows that aren't there yet look removed. */
-const isBeingSaved = async (
-  filePath: string,
-  content: string | null,
-): Promise<boolean> => {
-  await new Promise((resolve) => setTimeout(resolve, NOTE_SETTLE_MS));
-  return (await readTasksFile(filePath)) !== content;
-};
+    // If window gains focus and we have a pending MD to SP sync, trigger it immediately
+    if (isFocused && !wasFocused && pendingMdToSpSync && mdToSpDebounceTimer) {
+      console.log(
+        '[sync-md] Window gained focus, triggering pending MD to SP sync immediately',
+      );
+      clearTimeout(mdToSpDebounceTimer);
+      mdToSpDebounceTimer = null;
 
-const showError = (error: unknown): void => {
-  console.error('[sync-md] Sync failed:', error);
-  showProblem(error instanceof Error ? error.message : String(error), 'ERROR');
-};
-
-/** Every change leads to a new attempt, but the user needs to hear of a problem only once. */
-const showProblem = (problem: string, type: 'WARNING' | 'ERROR'): void => {
-  if (problem !== shownProblem) {
-    shownProblem = problem;
-    PluginAPI.showSnack({ msg: `Sync.md: ${problem}`, type });
-  }
+      // Trigger the sync immediately with the stored config
+      const configToSync = pendingMdToSpSync;
+      pendingMdToSpSync = null;
+      handleMdToSpSync(configToSync);
+    } else {
+      console.log(
+        // eslint-disable-next-line max-len
+        `[sync-md] Window focus conditions: focused=${isFocused}, wasFocused=${wasFocused}, pendingSync=${!!pendingMdToSpSync}, timer=${!!mdToSpDebounceTimer}`,
+      );
+    }
+  });
 };

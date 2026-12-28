@@ -45,9 +45,8 @@
         </div>
 
         <div class="callout callout--warning">
-          Removing a task from the file also deletes it in this project. Deleted tasks can
-          be restored from History → Recently deleted. Sync a file on one computer only,
-          otherwise tasks can be duplicated or deleted.
+          Please be warned that task data of this project might be involuntary changed or
+          deleted!
         </div>
 
         <div class="actions">
@@ -58,13 +57,6 @@
           >
             Save & Sync
           </button>
-          <button
-            type="button"
-            id="stopBtn"
-            disabled
-          >
-            Stop syncing
-          </button>
         </div>
 
         <div id="status"></div>
@@ -72,8 +64,12 @@
     </div>
 
     <script>
+      // State
+      let config = null;
+      let projects = [];
+
       // Message handling
-      function sendMessage(message) {
+      async function sendMessage(message) {
         return new Promise((resolve, reject) => {
           const messageId = Date.now().toString();
           const timeout = setTimeout(() => {
@@ -81,16 +77,15 @@
             reject(new Error('Message timeout'));
           }, 10000);
 
-          const handler = ({ data }) => {
-            if (data?.messageId !== messageId) {
-              return;
-            }
-            clearTimeout(timeout);
-            window.removeEventListener('message', handler);
-            if (data.type === 'PLUGIN_MESSAGE_ERROR') {
-              reject(new Error(data.error));
-            } else {
-              resolve(data.result);
+          const handler = (event) => {
+            if (
+              event.data?.messageId === messageId ||
+              (event.data?.type === 'PLUGIN_MESSAGE_RESPONSE' &&
+                event.data?.messageId === messageId)
+            ) {
+              clearTimeout(timeout);
+              window.removeEventListener('message', handler);
+              resolve(event.data.response || event.data);
             }
           };
 
@@ -123,34 +118,58 @@
       }
 
       async function loadProjects() {
-        const projects = await window.PluginAPI.getAllProjects();
-        const select = document.getElementById('projectId');
-        select.innerHTML = projects.length
-          ? '<option value="">Select a project...</option>'
-          : '<option value="">No projects found</option>';
-        projects.forEach((project) => {
-          const option = document.createElement('option');
-          option.value = project.id;
-          option.textContent = project.title;
-          select.appendChild(option);
-        });
-      }
-
-      function showConfig(config) {
-        document.getElementById('filePath').value = config?.filePath || '';
-        document.getElementById('projectId').value = config?.projectId || '';
-        document.getElementById('stopBtn').disabled =
-          !config?.filePath || config.enabled === false;
-      }
-
-      async function loadForm() {
         try {
-          await loadProjects();
-          showConfig(await sendMessage({ type: 'getConfig' }));
+          // Try to get projects directly from PluginAPI if available
+          if (window.PluginAPI?.getAllProjects) {
+            console.log('Loading projects directly from PluginAPI');
+            projects = await window.PluginAPI.getAllProjects();
+          } else {
+            // TODO remove fallback
+            console.log('Loading projects via message');
+            const response = await sendMessage({ type: 'getProjects' });
+            if (response?.success && response.projects) {
+              projects = response.projects;
+            } else {
+              throw new Error('Failed to get projects from background');
+            }
+          }
+
+          const select = document.getElementById('projectId');
+          select.innerHTML = '<option value="">Select a project...</option>';
+
+          if (projects && projects.length > 0) {
+            projects.forEach((project) => {
+              const option = document.createElement('option');
+              option.value = project.id;
+              option.textContent = project.title;
+              select.appendChild(option);
+            });
+          } else {
+            select.innerHTML = '<option value="">No projects found</option>';
+          }
         } catch (error) {
-          console.error('Failed to load the settings:', error);
-          showStatus('Failed to load the settings: ' + error.message, 'error');
-          setTimeout(loadForm, 2000);
+          console.error('Failed to load projects:', error);
+          showStatus('Failed to load projects', 'error');
+
+          // Retry after a delay
+          setTimeout(() => {
+            console.log('Retrying to load projects...');
+            loadProjects();
+          }, 2000);
+        }
+      }
+
+      async function loadConfig() {
+        try {
+          // Request config from background
+          const response = await sendMessage({ type: 'getConfig' });
+          if (response?.success && response.config) {
+            config = response.config;
+            document.getElementById('filePath').value = config.filePath || '';
+            document.getElementById('projectId').value = config.projectId || '';
+          }
+        } catch (error) {
+          console.error('Failed to load config:', error);
         }
       }
 
@@ -224,41 +243,122 @@
 
         const filePath = document.getElementById('filePath').value;
         const projectId = document.getElementById('projectId').value;
+        const syncDirection = 'bidirectional';
 
         if (!filePath || !projectId) {
           showStatus('Please fill in all required fields', 'error');
           return;
         }
 
-        const saveBtn = document.getElementById('saveBtn');
-        saveBtn.disabled = true;
-        saveBtn.innerHTML = 'Saving<span class="spinner"></span>';
+        // Check if we're in desktop mode
+        if (!window.PluginAPI?.executeNodeScript) {
+          showStatus(
+            'sync.md plugin requires the desktop version of Super Productivity',
+            'error',
+          );
+          return;
+        }
+
+        const newConfig = {
+          filePath,
+          projectId,
+          syncDirection,
+          enabled: true,
+        };
 
         try {
-          const config = { filePath, projectId, enabled: true };
-          await sendMessage({ type: 'saveConfig', config });
-          showConfig(config);
+          // Disable save button during operation
+          const saveBtn = document.getElementById('saveBtn');
+          saveBtn.disabled = true;
+          saveBtn.innerHTML = 'Saving<span class="spinner"></span>';
+
+          // Update config in background (which will store it locally)
+          const saveResponse = await sendMessage({
+            type: 'saveConfig',
+            config: newConfig,
+          });
+
+          console.log('Save response received:', saveResponse);
+
+          // Check if we have a result field (message response wrapper)
+          const actualResponse = saveResponse?.result || saveResponse;
+
+          if (!actualResponse?.success) {
+            throw new Error(actualResponse?.error || 'Failed to save config');
+          }
+
+          config = newConfig;
+
+          // Trigger sync immediately after saving
+          saveBtn.innerHTML = 'Syncing<span class="spinner"></span>';
           showStatus('Configuration saved - sync started...', 'info');
+
+          try {
+            const syncResponse = await sendMessage({ type: 'syncNow' });
+            // Don't show error here - the sync is async and will complete later
+            // The SYNC_COMPLETED or SYNC_ERROR events will handle the final status
+            if (!syncResponse?.success && syncResponse?.error) {
+              // Only show error if there's an actual error message (not just missing success)
+              showStatus('Sync error: ' + syncResponse.error, 'error');
+            }
+          } catch (error) {
+            showStatus('Failed to trigger sync: ' + error.message, 'error');
+          }
+
+          // Re-enable button
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save & Sync';
         } catch (error) {
           console.error('Failed to save config:', error);
-          showStatus('Failed to save configuration: ' + error.message, 'error');
-        } finally {
+          showStatus('Failed to save configuration', 'error');
+          // Re-enable button on error
+          const saveBtn = document.getElementById('saveBtn');
           saveBtn.disabled = false;
           saveBtn.textContent = 'Save & Sync';
         }
       });
 
-      document.getElementById('stopBtn').addEventListener('click', async () => {
-        try {
-          await sendMessage({ type: 'stopSync' });
-          document.getElementById('stopBtn').disabled = true;
-          showStatus(
-            'Syncing stopped. The file and your tasks stay as they are.',
-            'success',
-          );
-        } catch (error) {
-          console.error('Failed to stop syncing:', error);
-          showStatus('Failed to stop syncing: ' + error.message, 'error');
+      // Listen for sync events from background
+      window.addEventListener('message', (event) => {
+        console.log('UI received message:', event.data);
+
+        if (event.data?.type === 'SYNC_COMPLETED') {
+          console.log('Sync completed event received');
+
+          // Show success with sync result details
+          if (event.data.result) {
+            const result = event.data.result;
+            let message = 'Sync completed successfully';
+            if (
+              result.tasksAdded > 0 ||
+              result.tasksUpdated > 0 ||
+              result.tasksDeleted > 0
+            ) {
+              message += ` - ${result.tasksAdded} added, ${result.tasksUpdated} updated, ${result.tasksDeleted} deleted`;
+            } else {
+              message += ' - no changes';
+            }
+            showStatus(message, 'success');
+          } else {
+            showStatus('Sync completed successfully', 'success');
+          }
+
+          // Re-enable save button if it was disabled
+          const saveBtn = document.getElementById('saveBtn');
+          if (saveBtn && saveBtn.disabled) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save & Sync';
+          }
+        } else if (event.data?.type === 'SYNC_ERROR') {
+          console.log('Sync error event received:', event.data.error);
+          showStatus('Sync error: ' + event.data.error, 'error');
+
+          // Re-enable save button on error
+          const saveBtn = document.getElementById('saveBtn');
+          if (saveBtn && saveBtn.disabled) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save & Sync';
+          }
         }
       });
 
@@ -295,7 +395,8 @@
           return;
         }
 
-        await loadForm();
+        await loadProjects();
+        await loadConfig();
       });
     </script>
   </body>
