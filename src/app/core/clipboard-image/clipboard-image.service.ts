@@ -214,69 +214,6 @@ export class ClipboardImageService {
     }
   }
 
-  private async _tryGetImageFromFilePaths(): Promise<ClipboardImagePasteResult | null> {
-    try {
-      const filePaths = await window.ea.getClipboardFilePaths();
-      if (!filePaths || filePaths.length === 0) {
-        // Try reading image directly from clipboard
-        const basePath = await this._getElectronImagePath();
-        const result = await window.ea.readClipboardImage(basePath);
-
-        if (result) {
-          // Get the saved file path and generate file:// URL
-          const savedFilePath = await window.ea.getClipboardImagePath(
-            basePath,
-            result.id,
-          );
-          if (savedFilePath) {
-            const imageUrl = pathToFileUrl(savedFilePath);
-            const markdownText = `![pasted image](${imageUrl})`;
-
-            this._snackService.open({
-              type: 'SUCCESS',
-              msg: T.F.CLIPBOARD_IMAGE.PASTE_SUCCESS,
-            });
-
-            return { success: true, imageUrl, markdownText };
-          }
-        }
-
-        return null;
-      }
-
-      // Use the first image file found
-      const filePath = filePaths[0];
-      const basePath = await this._getElectronImagePath();
-
-      // Copy the file to clipboard-images directory
-      const result = await window.ea.copyClipboardImageFile(basePath, filePath);
-      if (!result) {
-        return null;
-      }
-
-      // Get the saved file path and generate file:// URL
-      const savedFilePath = await window.ea.getClipboardImagePath(basePath, result.id);
-      if (!savedFilePath) {
-        return null;
-      }
-
-      const imageUrl = pathToFileUrl(savedFilePath);
-      const fileName = filePath.split(/[\\/]/).pop() || 'image';
-      const fileNameWithoutExt = fileName.replace(/\.[^.]+$/, '');
-      const markdownText = `![${fileNameWithoutExt}](${imageUrl})`;
-
-      this._snackService.open({
-        type: 'SUCCESS',
-        msg: T.F.CLIPBOARD_IMAGE.PASTE_SUCCESS,
-      });
-
-      return { success: true, imageUrl, markdownText };
-    } catch (error) {
-      Log.err('Error getting image from file paths:', error);
-      return null; // Fall back to regular clipboard handling
-    }
-  }
-
   private async _extractImageFromClipboard(
     clipboardData: DataTransfer,
   ): Promise<Blob | null> {

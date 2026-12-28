@@ -142,8 +142,6 @@ const ea: ElectronAPI = {
   getClipboardImagePath: (basePath: string, imageId: string) =>
     _invoke('CLIPBOARD_IMAGE_GET_PATH', { basePath, imageId }) as Promise<string | null>,
 
-  getClipboardFilePaths: () => _invoke('CLIPBOARD_GET_FILE_PATHS') as Promise<string[]>,
-
   copyClipboardImageFile: (basePath: string, filePath: string) =>
     _invoke('CLIPBOARD_COPY_IMAGE_FILE', {
       basePath,

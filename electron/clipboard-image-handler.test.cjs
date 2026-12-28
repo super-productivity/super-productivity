@@ -19,7 +19,6 @@ const originalModuleLoad = Module._load;
 let handlers = {};
 let userDataDir;
 let externalDir;
-let clipboardText = '';
 
 const installMocks = () => {
   Module._load = function (request, parent, isMain) {
@@ -27,10 +26,7 @@ const installMocks = () => {
       return {
         ipcMain: { handle: (channel, fn) => (handlers[channel] = fn) },
         app: { getPath: () => userDataDir },
-        clipboard: {
-          readImage: () => ({ isEmpty: () => true }),
-          readText: () => clipboardText,
-        },
+        clipboard: { readImage: () => ({ isEmpty: () => true }) },
       };
     }
     return originalModuleLoad.call(this, request, parent, isMain);
@@ -46,7 +42,6 @@ const load = () => {
 test.beforeEach(() => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-cb-ud-'));
   externalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-cb-src-'));
-  clipboardText = '';
   installMocks();
   load();
 });
@@ -187,19 +182,4 @@ test('DELETE / GET_PATH / SAVE refuse a sibling userData subdir', async () => {
     ),
   );
   assert.equal(fs.readFileSync(cached, 'utf8'), 'pngbytes', 'not overwritten');
-});
-
-test('CLIPBOARD_GET_FILE_PATHS handles filenames with literal % without dropping files', async () => {
-  const percentImg = path.join(externalDir, '100%_done.png');
-  const spaceImg = path.join(externalDir, 'my pic.png');
-  fs.writeFileSync(percentImg, 'pngbytes');
-  fs.writeFileSync(spaceImg, 'pngbytes');
-
-  clipboardText = [
-    `file://${percentImg}`,
-    `file://${spaceImg.replace(/ /g, '%20')}`,
-  ].join('\n');
-
-  const result = await handlers['CLIPBOARD_GET_FILE_PATHS']({});
-  assert.deepEqual(result, [percentImg, spaceImg]);
 });

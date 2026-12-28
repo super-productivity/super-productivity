@@ -188,7 +188,6 @@ export interface ElectronAPI {
 
   getClipboardImagePath(basePath: string, imageId: string): Promise<string | null>;
 
-  getClipboardFilePaths(): Promise<string[]>;
   copyClipboardImageFile(
     basePath: string,
     filePath: string,
