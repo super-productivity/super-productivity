@@ -44,13 +44,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          # Derive runnable suites from package manifests so new plugin tests
-          # or typechecks cannot be omitted from CI.
+          # Derive runnable suites from package manifests so new plugin tests,
+          # typechecks or lints cannot be omitted from CI.
           PACKAGE_JSONS=(packages/plugin-dev/*/package.json)
           jq empty "${PACKAGE_JSONS[@]}"
           mapfile -t PLUGINS < <(
             for package_json in "${PACKAGE_JSONS[@]}"; do
-              if jq -e '[.scripts.test?, .scripts.typecheck?] | any(type == "string" and length > 0)' "$package_json" > /dev/null; then
+              if jq -e '[.scripts.test?, .scripts.typecheck?, .scripts.lint?] | any(type == "string" and length > 0)' "$package_json" > /dev/null; then
                 plugin_dir="${package_json%/package.json}"
                 printf '%s\n' "${plugin_dir##*/}"
               fi
@@ -116,6 +116,16 @@ jobs:
       - name: Typecheck plugin
         working-directory: packages/plugin-dev/${{ matrix.plugin }}
         run: npm run typecheck --if-present
+      # Root ESLint ignores plugin-dev, so this is the only lint plugins get.
+      # Most plugins alias lint to their typecheck command; don't run it twice.
+      - name: Lint plugin
+        working-directory: packages/plugin-dev/${{ matrix.plugin }}
+        run: |
+          if jq -e '.scripts | .lint == .typecheck' package.json > /dev/null; then
+            echo 'No separate lint command, skipping.'
+          else
+            npm run lint --if-present
+          fi
       - name: Run plugin tests
         working-directory: packages/plugin-dev/${{ matrix.plugin }}
         run: npm test --if-present
