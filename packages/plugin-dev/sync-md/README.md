@@ -9,6 +9,7 @@ A SuperProductivity plugin that enables bidirectional synchronization between ma
 - **Smart Debouncing**: 10-second delays prevent conflicts during active editing
 - **Real-time Monitoring**: File system watching with automatic sync triggers
 - **Task Hierarchy**: Preserves parent-child relationships in markdown
+- **Backlog**: Backlog tasks are listed below the regular tasks. Moving a line does not move the task into or out of the backlog.
 - **Modern Architecture**: Built with Solid.js UI and modular TypeScript
 
 ## Quick Start

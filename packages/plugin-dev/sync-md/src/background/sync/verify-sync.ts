@@ -1,6 +1,7 @@
 import { Task } from '@super-productivity/plugin-api';
 import { readTasksFile } from '../helper/file-utils';
 import { parseMarkdown } from './markdown-parser';
+import { getProjectTaskOrder } from './project-task-order';
 import { LocalUserCfg } from '../local-config';
 
 export interface SyncVerificationResult {
@@ -136,9 +137,10 @@ export const verifySyncState = async (
     // Check task order
     const mdParentTasks = mdTasks.filter((t) => !t.parentId);
 
-    // If project has taskIds, use them for ordering
-    if (project && project.taskIds && project.taskIds.length > 0) {
-      const orderedSpTaskIds = project.taskIds.filter((id) => {
+    // If the project has a task order, compare with it
+    const projectTaskOrder = getProjectTaskOrder(project);
+    if (projectTaskOrder.length > 0) {
+      const orderedSpTaskIds = projectTaskOrder.filter((id) => {
         const task = spTaskMap.get(id);
         return task && !task.parentId;
       });

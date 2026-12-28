@@ -6,6 +6,7 @@ import {
 } from '../helper/file-utils';
 import { LocalUserCfg } from '../local-config';
 import { parseMarkdownWithHeader } from './markdown-parser';
+import { getProjectTaskOrder } from './project-task-order';
 
 /**
  * Replicate Super Productivity tasks to markdown file
@@ -23,18 +24,22 @@ export const spToMd = async (config: LocalUserCfg): Promise<void> => {
   // Filter tasks for this project
   const projectTasks = allTasks.filter((task) => task.projectId === config.projectId);
 
-  // If project has taskIds, use them to order the tasks
+  // Backlog tasks belong into the file too: whatever is missing there gets deleted
+  // from the project with the next edit of the file
+  const projectTaskOrder = getProjectTaskOrder(project);
+
+  // If the project has a task order, use it
   let orderedTasks = projectTasks;
-  if (project && project.taskIds && project.taskIds.length > 0) {
+  if (projectTaskOrder.length > 0) {
     // Create a map for quick lookup
     const taskMap = new Map<string, Task>();
     projectTasks.forEach((task) => {
       taskMap.set(task.id, task);
     });
 
-    // Order tasks according to project.taskIds
+    // Order tasks according to the project
     const orderedParentTasks: Task[] = [];
-    project.taskIds.forEach((taskId) => {
+    projectTaskOrder.forEach((taskId) => {
       const task = taskMap.get(taskId);
       if (task && !task.parentId) {
         orderedParentTasks.push(task);

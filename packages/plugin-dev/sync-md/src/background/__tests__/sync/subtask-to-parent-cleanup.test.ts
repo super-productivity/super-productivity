@@ -163,4 +163,26 @@ describe('Subtask to Parent Cleanup', () => {
     expect(formerSub2Update?.updates.parentId).toBe(null);
     expect(formerSub2Update?.updates.subTaskIds).toEqual(['new-child3']);
   });
+
+  it('should drop a moved subtask from its deleted parent when a sibling is deleted too', () => {
+    const parent = createMockTask({
+      id: 'parent',
+      title: 'Parent',
+      subTaskIds: ['moved', 'gone'],
+    });
+    const moved = createMockTask({ id: 'moved', title: 'Moved', parentId: 'parent' });
+    const gone = createMockTask({ id: 'gone', title: 'Gone', parentId: 'parent' });
+
+    const operations = generateTaskOperations(
+      parseMarkdown('- [ ] <!--moved--> Moved'),
+      [parent, moved, gone],
+      'INBOX_PROJECT',
+    );
+
+    // A subtask that is still listed goes with the parent when that is deleted.
+    const parentUpdate = operations.find(
+      (op) => op.type === 'update' && op.taskId === 'parent',
+    ) as BatchTaskUpdate;
+    expect(parentUpdate.updates.subTaskIds).toEqual([]);
+  });
 });

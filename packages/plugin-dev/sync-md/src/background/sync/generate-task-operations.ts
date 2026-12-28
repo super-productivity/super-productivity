@@ -376,10 +376,10 @@ export const generateTaskOperations = (
           (op) => op.type === 'update' && op.taskId === spTask.id,
         );
         if (updateOp && updateOp.type === 'update') {
-          // Update existing operation
-          updateOp.updates.subTaskIds = spTask.subTaskIds.filter(
-            (id) => id !== taskIdToDelete,
-          );
+          // Keep what earlier steps removed, such as subtasks moved out of this parent
+          updateOp.updates.subTaskIds = (
+            updateOp.updates.subTaskIds ?? spTask.subTaskIds
+          ).filter((id) => id !== taskIdToDelete);
         } else {
           // Create new update operation
           operations.push({
