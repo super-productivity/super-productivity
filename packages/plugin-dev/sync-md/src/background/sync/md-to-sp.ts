@@ -8,8 +8,9 @@ import { runOperations } from './run-operations';
 import { getSyncedTasks, orderTasks } from './synced-tasks';
 
 /**
- * The operations always include the order, even if it is the same. With a backlog, that
- * alone would cost two synced changes: the batch and the correction after it.
+ * The operations always include the order, even if it is the same. Sending only that
+ * would cost a synced change that changes nothing. Projects without a backlog still
+ * send it.
  */
 const isNoChangeWithBacklog = (
   operations: BatchOperation[],
@@ -19,25 +20,6 @@ const isNoChangeWithBacklog = (
   operations.every(
     (op) => op.type === 'reorder' && op.taskIds.join() === (taskIds ?? []).join(),
   );
-
-/**
- * After a batch the app adds all top-level tasks to the project's regular list, also
- * those in the backlog, which would then show up twice.
- */
-const restoreBacklog = async (projectId: string): Promise<void> => {
-  const projects = await PluginAPI.getAllProjects();
-  const project = projects.find((p) => p.id === projectId);
-  const backlogIds = new Set(project?.backlogTaskIds ?? []);
-  const taskIds = project?.taskIds ?? [];
-  if (!taskIds.some((id) => backlogIds.has(id))) {
-    return;
-  }
-  await PluginAPI.reorderTasks(
-    taskIds.filter((id) => !backlogIds.has(id)),
-    projectId,
-    'project',
-  );
-};
 
 /** needs-export: the file lacks changes of the app, or has rows of backlog tasks */
 export type ImportResult = 'done' | 'needs-export';
@@ -130,7 +112,6 @@ export const mdToSp = async (
       await runOperations(projectId, operations, tasksToMatch);
 
       console.log('[sync-md] Sync operations completed successfully');
-      await restoreBacklog(projectId);
     }
     return hasOutdatedRows || (isAppChanged && isChanged) ? 'needs-export' : 'done';
   } catch (error) {

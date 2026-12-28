@@ -1,24 +1,12 @@
 import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
 /**
- * The app applies a batch against the state from before it. So in a single batch,
- * deleting a parent also deletes the subtasks moved away from it, and a new parent
- * can't list tasks moved below it.
+ * The app ignores updates of a task created in the same batch. The plugin sends one to
+ * set the subtask order of a new parent that also gets existing tasks.
  */
-const needsSteps = (operations: BatchOperation[], spTasks: Task[]): boolean => {
-  const spById = new Map(spTasks.map((task) => [task.id, task]));
-  const deletedIds = new Set(
-    operations.flatMap((op) => (op.type === 'delete' ? [op.taskId] : [])),
-  );
-  return operations.some((op) => {
-    if (op.type === 'update') {
-      return !spById.has(op.taskId);
-    }
-    return (
-      op.type === 'delete' &&
-      !!spById.get(op.taskId)?.subTaskIds?.some((id) => !deletedIds.has(id))
-    );
-  });
+const hasUpdateOfNewTask = (operations: BatchOperation[], spTasks: Task[]): boolean => {
+  const spIds = new Set(spTasks.map((task) => task.id));
+  return operations.some((op) => op.type === 'update' && !spIds.has(op.taskId));
 };
 
 /** Replace the temp IDs of tasks created by an earlier batch. */
@@ -60,29 +48,28 @@ const runBatch = async (
 };
 
 /**
- * Apply the operations in one batch if possible, otherwise create, then move, then
- * delete. Stopping in between leaves extra tasks behind but never loses one.
+ * Apply the operations in one batch if possible, otherwise create the new tasks first.
+ * Stopping in between leaves extra tasks behind but never loses one.
  */
 export const runOperations = async (
   projectId: string,
   operations: BatchOperation[],
   spTasks: Task[],
 ): Promise<void> => {
-  if (!needsSteps(operations, spTasks)) {
+  if (!hasUpdateOfNewTask(operations, spTasks)) {
     await runBatch(projectId, operations);
     return;
   }
 
-  // Every batch needs the order: the app falls back to its own order without one
-  const reorder = operations.filter((op) => op.type === 'reorder');
-  let createdTaskIds: Record<string, string> = {};
-  for (const type of ['create', 'update', 'delete']) {
-    const step = operations.filter((op) => op.type === type);
-    if (step.length > 0) {
-      const resolved = [...step, ...reorder].map((op) =>
-        resolveTempIds(op, (id) => createdTaskIds[id] ?? id),
-      );
-      createdTaskIds = { ...createdTaskIds, ...(await runBatch(projectId, resolved)) };
-    }
-  }
+  // Both batches need the order: the app falls back to its own order without one
+  const createdTaskIds = await runBatch(
+    projectId,
+    operations.filter((op) => op.type === 'create' || op.type === 'reorder'),
+  );
+  await runBatch(
+    projectId,
+    operations
+      .filter((op) => op.type !== 'create')
+      .map((op) => resolveTempIds(op, (id) => createdTaskIds[id] ?? id)),
+  );
 };

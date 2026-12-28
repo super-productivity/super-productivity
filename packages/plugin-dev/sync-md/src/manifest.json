@@ -21,7 +21,6 @@
     "nodeExecution",
     "persistDataSynced",
     "loadSyncedData",
-    "reorderTasks",
     "registerHook",
     "onMessage",
     "showSnack",
