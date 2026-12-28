@@ -25,17 +25,26 @@ const MIGRATION = join(
 
 export const createCaptureSchema = async (db: PGlite): Promise<void> => {
   await db.exec(`
-    DROP TABLE IF EXISTS capture_auth, capture_connect_codes, capture_items, capture_grants, capture_keys, users;
+    DROP TABLE IF EXISTS assistant_copies, assistant_copy_parts, assistant_requests,
+      operations, user_sync_state, capture_auth, capture_connect_codes, capture_items, capture_grants, capture_keys, users;
     CREATE TABLE users (
       id serial PRIMARY KEY,
       email text NOT NULL UNIQUE,
       is_verified integer NOT NULL DEFAULT 1,
       token_version integer NOT NULL DEFAULT 0
-    );`);
+    );
+    CREATE TABLE operations (id text PRIMARY KEY, user_id integer, server_seq integer);
+    CREATE TABLE user_sync_state (user_id integer PRIMARY KEY, last_seq integer);`);
   await db.exec(readFileSync(MIGRATION, 'utf8'));
   await db.exec(
     readFileSync(
       join(dirname(MIGRATION), '../20261012000000_capture_oauth/migration.sql'),
+      'utf8',
+    ),
+  );
+  await db.exec(
+    readFileSync(
+      join(dirname(MIGRATION), '../20261228000000_assistant_connector/migration.sql'),
       'utf8',
     ),
   );

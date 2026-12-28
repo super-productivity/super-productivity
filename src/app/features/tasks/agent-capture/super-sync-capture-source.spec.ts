@@ -1,3 +1,4 @@
+import { neutralizeAutoloadMedia } from '@sp/sync-core';
 import type {
   SuperSyncCaptureClaimResult,
   SuperSyncProvider,
@@ -10,7 +11,6 @@ import {
   CaptureUnsupportedError,
   createSuperSyncCaptureSource,
   findCaptureProjectId,
-  neutralizeAutoloadMedia,
   toCaptureTask,
 } from './super-sync-capture-source';
 import { TaskReminderOptionId } from '../task.model';

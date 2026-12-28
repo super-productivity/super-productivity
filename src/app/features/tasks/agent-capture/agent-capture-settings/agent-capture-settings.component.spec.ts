@@ -59,11 +59,12 @@ describe('AgentCaptureSettingsComponent', () => {
         'createToken',
         'createConnectCode',
         'revokeGrant',
+        'narrowGrant',
       ]),
       { isEnabled: signal(true) },
     );
     capture.getMcpUrl.and.resolveTo('https://sync.example/mcp');
-    capture.listGrants.and.resolveTo([GRANT]);
+    capture.listGrants.and.resolveTo({ grants: [GRANT] });
     capture.countPending.and.resolveTo(GRANT.pendingCount);
     snack = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
 
@@ -99,6 +100,31 @@ describe('AgentCaptureSettingsComponent', () => {
     expect(capture.createConnectCode).not.toHaveBeenCalled();
     expect(capture.createToken).not.toHaveBeenCalled();
     expect(capture.listGrants).not.toHaveBeenCalled();
+  });
+
+  it('offers reading and changing only where the server does, and adds only by default', async () => {
+    capture.createConnectCode.and.resolveTo({ code: 'ABCDE-FGHJK', expiresAt: 1 });
+    setup();
+    await render();
+    expect(fixture.nativeElement.querySelector('[e2e=assistantAccess]')).toBeNull();
+    await component.createConnectCode();
+    expect(capture.createConnectCode).toHaveBeenCalledWith(null);
+
+    capture.listGrants.and.resolveTo({
+      grants: [{ ...GRANT, access: 'change' }],
+      isFullAccessOffered: true,
+    });
+    await component.refreshGrants();
+    await render();
+    expect(fixture.nativeElement.querySelector('[e2e=assistantAccess]')).not.toBeNull();
+    expect(text()).not.toContain('CAPTURE_ACCESS_PRIVACY');
+    component.access.set('change');
+    fixture.detectChanges();
+    expect(text()).toContain('CAPTURE_ACCESS_PRIVACY');
+    await component.createConnectCode();
+    expect(capture.createConnectCode).toHaveBeenCalledWith('change');
+    await component.narrow(GRANT, null);
+    expect(capture.narrowGrant).toHaveBeenCalledOnceWith('g1', null);
   });
 
   it('keeps the enabled state visible while connection controls stay collapsed', async () => {
@@ -201,7 +227,7 @@ describe('AgentCaptureSettingsComponent', () => {
     component.clientName.set('  Cursor ');
     await component.createToken();
 
-    expect(capture.createToken).toHaveBeenCalledWith('Cursor');
+    expect(capture.createToken).toHaveBeenCalledWith('Cursor', null);
     expect(component.newToken()).toBe('sp_cap_secret');
     expect(component.grants().map((g) => g.id)).toEqual(['g1', 'g2']);
     // Ready to paste: no environment variable the user has to set first.

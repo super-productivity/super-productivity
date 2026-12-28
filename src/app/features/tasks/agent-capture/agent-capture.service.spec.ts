@@ -22,6 +22,7 @@ import {
   NativeCaptureImportResult,
 } from '../native-capture/native-capture-importer.service';
 import { Log } from '../../../core/log';
+import { AssistantConnectorService } from '../assistant-connector/assistant-connector.service';
 import { AgentCaptureService } from './agent-capture.service';
 import { AgentCaptureRun, CaptureUnsupportedError } from './super-sync-capture-source';
 import { selectUnarchivedVisibleProjects } from '../../project/store/project.selectors';
@@ -109,6 +110,7 @@ describe('AgentCaptureService', () => {
     TestBed.configureTestingModule({
       providers: [
         provideMockStore(),
+        { provide: AssistantConnectorService, useValue: { switchOff: () => undefined } },
         { provide: NativeCaptureImporter, useValue: importer },
         {
           provide: GlobalConfigService,

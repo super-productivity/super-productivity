@@ -1,4 +1,9 @@
-import { captureKeyFingerprint, CaptureOpenError, openCapture } from '@sp/sync-core';
+import {
+  captureKeyFingerprint,
+  CaptureOpenError,
+  neutralizeAutoloadMedia,
+  openCapture,
+} from '@sp/sync-core';
 import type {
   SuperSyncCaptureItemInfo,
   SuperSyncProvider,
@@ -194,21 +199,6 @@ const openItem = async (
     return { id: item.taskId, task: null };
   }
 };
-
-// Raw HTML tags the note sanitizer keeps and the browser loads on render.
-// Table parts load their `background` attribute, which the sanitizer allows.
-const AUTOLOAD_TAG =
-  /<(?=\/?(?:img|picture|source|video|audio|track|image|input|table|thead|tbody|tfoot|tr|td|th)\b)/gi;
-
-/**
- * Anyone who can steer an assistant (a web page it reads, a leaked token, the
- * server) writes these notes. A remote image would load the moment the task
- * is opened, telling the sender the user's IP and that it was read. Markdown
- * images become plain links; media tags are shown as text.
- */
-export const neutralizeAutoloadMedia = (notes: string): string =>
-  // `!+`: dropping one `!` of `!![` would leave a working `![`.
-  notes.replace(/!+\[/g, '[').replace(AUTOLOAD_TAG, '&lt;');
 
 /**
  * Optional v1 fields. An invalid day or time is dropped rather than failing
