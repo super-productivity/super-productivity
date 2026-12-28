@@ -2,7 +2,7 @@
 
 > **Status: Counted on 2026-12-26** by the upkeep session. The lead session checked the lists and totals, but not every verdict.
 
-**Some of them, but far fewer than field sync. 103 of the past year's 898 sync fixes would not have been needed. To make field sync unnecessary it would have to be 240.** Field sync has 320, judged by the same standard. The verdicts are in [`upkeep-fixes.csv`](upkeep-fixes.csv).
+**Some of them, but far fewer than field sync. 103 of the past year's 898 sync fixes would not have been needed. To make field sync unnecessary it would have to be 240.** Field sync has 320, judged by the same standard. The verdicts are in [`upkeep-fixes.csv`](upkeep-fixes.csv). For the 329 fixes where at least one of the two would change something, [`upkeep-reasons.csv`](upkeep-reasons.csv) says why, in one line each (two are missing).
 
 | Not needed with                          | Simpler log | Field sync |
 | ---------------------------------------- | ----------- | ---------- |
