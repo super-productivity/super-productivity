@@ -1,7 +1,13 @@
 import { getRepeatCfgTooltipText } from './get-repeat-cfg-tooltip-text.util';
-import { DateTimeLocales } from '../../core/locale.constants';
+import { DateTimeLocale, DateTimeLocales } from '../../core/locale.constants';
+import { formatMonthDayWithYearIfNeeded } from '../../util/format-month-day.util';
 
 describe('getRepeatCfgTooltipText', () => {
+  const formatIn =
+    (locale: DateTimeLocale) =>
+    (date: Date): string =>
+      formatMonthDayWithYearIfNeeded(date, locale, new Date(2025, 7, 10));
+
   // A stable local-noon timestamp for the 'Next' value so its rendered date
   // does not cross a day boundary under any test timezone.
   const nextTs = new Date(2025, 7, 15, 12, 0, 0).getTime(); // 2025-08-15, local
@@ -15,7 +21,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         nextTs,
         '2025-08-01',
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
@@ -28,7 +34,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         '2025-12-31',
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
@@ -41,14 +47,26 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         '2026-01-01',
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
 
-      expect(result).toContain('Last 1/1');
+      expect(result).toContain('Last 1/1/26');
       expect(result).not.toContain('12/31');
     });
+  });
+
+  it('shows the year only for the day outside the current year', () => {
+    const format = formatIn(DateTimeLocales.en_us);
+    const jan5 = new Date(2026, 0, 5, 12).getTime();
+
+    expect(getRepeatCfgTooltipText(jan5, '2025-08-01', format, 'Next', 'Last')).toBe(
+      'Next 1/5/26, Last 8/1',
+    );
+    expect(getRepeatCfgTooltipText(nextTs, '2024-12-31', format, 'Next', 'Last')).toBe(
+      'Next 8/15, Last 12/31/24',
+    );
   });
 
   describe('locale ordering', () => {
@@ -56,7 +74,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         '2025-08-01',
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
@@ -67,7 +85,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         '2025-08-01',
-        DateTimeLocales.en_gb,
+        formatIn(DateTimeLocales.en_gb),
         'Next',
         'Last',
       );
@@ -78,7 +96,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         '2025-08-01',
-        DateTimeLocales.de_de,
+        formatIn(DateTimeLocales.de_de),
         'Next',
         'Last',
       );
@@ -91,7 +109,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         nextTs,
         undefined,
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
@@ -104,7 +122,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         '2025-08-01',
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
@@ -116,7 +134,7 @@ describe('getRepeatCfgTooltipText', () => {
       const result = getRepeatCfgTooltipText(
         null,
         undefined,
-        DateTimeLocales.en_us,
+        formatIn(DateTimeLocales.en_us),
         'Next',
         'Last',
       );
