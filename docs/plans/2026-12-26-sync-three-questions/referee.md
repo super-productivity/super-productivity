@@ -4,14 +4,14 @@
 
 ## B after its repairs, `cc6791ab8b`
 
-|                                    | Before   | After                                            |
-| ---------------------------------- | -------- | ------------------------------------------------ |
-| The nine faults to repair          | 9 wrong  | 0 wrong, but 2 of my 20 variants                 |
-| The 65 days                        | 11 wrong | 10 wrong, none got worse                         |
-| Second attack, 13 scenes           |          | 13 wrong. A: 9. Wrong with B only: **4**         |
-| Beside the version before, 92 days |          | Devices never differ, before and after an update |
+|                                    | Before   | After                                                      |
+| ---------------------------------- | -------- | ---------------------------------------------------------- |
+| The nine faults to repair          | 9 wrong  | 0 wrong, but 2 of my 20 variants                           |
+| The 65 days                        | 11 wrong | 10 wrong, none got worse                                   |
+| Second attack, 13 scenes           |          | 13 wrong. A: 9, C: 2. Wrong with B and right with A: **4** |
+| Beside the version before, 92 days |          | Devices never differ, before and after an update           |
 
-[All scenes, the rules and what each one shows](referee-faults.md#the-second-attack-on-b-after-its-repairs). The rules were set before the reader began.
+**Over the 39 scenes from three readers: A 30 wrong, B 24, C 3** ([table](referee-faults.md#all-39-scenes-on-all-three)). None of them aims at C. [All scenes, the rules and what each one shows](referee-faults.md#the-second-attack-on-b-after-its-repairs). The rules were set before the reader began.
 
 ## Results
 

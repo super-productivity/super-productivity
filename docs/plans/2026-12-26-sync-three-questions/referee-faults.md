@@ -61,6 +61,61 @@ Each seen at least twice with B. A and C played them once or twice.
 
 **Not a perfect match with B's reader:** the same brief, but A's reader needed more text (630,000 against 410,000 tokens) in less time (6 against 8 minutes) and returned 21 cases against 24. Every case of A's reader that I played was real, for B 9 of 13. Four of A's cases needed the new verbs, so A was attacked a little more freely. Without the five scenes that use them, it stands at 16 wrong for A and 9 for B.
 
+## All 39 scenes on all three
+
+**Wrong: A 30, B 24, C 3.** The scenes come from three fresh readers with the same brief, 13 each. The first two sets were played on B as it was before its repairs (`67a9c42`), the third on the repaired version (`cc6791a`). A is the same build throughout, and so is C (`f2de9de`). Set by set, A and B were played twice, except A on the first set, which it played once, as C did all. C played what it got wrong in the third set a second time, with the same result.
+
+| Scene | What crosses                                                            | A         | B           | C         |
+| ----- | ----------------------------------------------------------------------- | --------- | ----------- | --------- |
+|       | **From B's code, first reader, B before the repairs**                   | **8**     | **9**       | **1**     |
+| b01   | Yesterday's time is corrected, the other device tracked today           | **wrong** | **wrong**   | right     |
+| b02   | A task is moved out of a project, which is deleted elsewhere afterwards | **wrong** | **wrong**   | right     |
+| b03   | The same, but deleted before                                            | **wrong** | **wrong**   | right     |
+| b04   | A subtask becomes a task, its old parent is deleted elsewhere           | **wrong** | **wrong**   | right     |
+| b05   | A link and a corrected time on a task that is archived elsewhere        | **wrong** | **wrong** ¹ | right     |
+| b06   | A task is opened again that is archived elsewhere                       | **wrong** | **wrong**   | **wrong** |
+| b07   | Five are deleted at once, the first is changed elsewhere                | right     | right       | right     |
+| b08   | Deleted and undone, with new notes from elsewhere                       | **wrong** | **wrong**   | right     |
+| b09   | A new folder, and a project dragged elsewhere                           | **wrong** | **wrong**   | right     |
+| b10   | A task is deleted, an hour was tracked on its subtask                   | right     | right       | right     |
+| b11   | The same number of glasses is typed on both                             | right     | **wrong** ¹ | right     |
+| b12   | A task is added while the phone catches up, then the app closes         | right     | right       | right     |
+| b13   | Both count glasses and rename the same task                             | right     | right       | right     |
+|       | **From A's code, B before the repairs**                                 | **13**    | **2**       | **0**     |
+| c01   | Planned with a bell, renamed elsewhere                                  | **wrong** | right       | right     |
+| c02   | A link, renamed elsewhere                                               | **wrong** | right       | right     |
+| c03   | Finished, a deadline from elsewhere                                     | **wrong** | right       | right     |
+| c04   | A subtask is finished, and moved elsewhere                              | **wrong** | right       | right     |
+| c05   | Put into the backlog, renamed elsewhere                                 | **wrong** | right       | right     |
+| c06   | A new task, and the list sorted on both                                 | **wrong** | right       | right     |
+| c07   | A project is renamed, its list sorted elsewhere                         | **wrong** | right       | right     |
+| c08   | A task is put under one that is deleted elsewhere                       | **wrong** | right       | right     |
+| c09   | A folder is renamed, a project dragged elsewhere                        | **wrong** | **wrong**   | right     |
+| c10   | A folder is deleted, a project dragged elsewhere                        | **wrong** | **wrong**   | right     |
+| c11   | A deadline and a day, another deadline elsewhere                        | **wrong** | right       | right     |
+| c12   | A series is deleted, and changed elsewhere                              | **wrong** | right       | right     |
+| c13   | The start of the day is changed at night                                | **wrong** | right       | right     |
+|       | **From B's code, second reader, B repaired**                            | **9**     | **13**      | **2**     |
+| d01   | Both type a task's time for the same day                                | right     | **wrong**   | right     |
+| d02   | A new folder, another folder closed elsewhere                           | **wrong** | **wrong**   | **wrong** |
+| d03   | Notes on a subtask, its parent was deleted elsewhere                    | **wrong** | **wrong**   | right     |
+| d04   | Two hours on a subtask, its parent was deleted elsewhere                | **wrong** | **wrong**   | right     |
+| d05   | Three hours on a task in a project deleted elsewhere                    | **wrong** | **wrong**   | right     |
+| d06   | Three are deleted at once, the second is changed elsewhere              | right     | **wrong**   | right     |
+| d07   | Both rename a column of the same board                                  | **wrong** | **wrong**   | right     |
+| w06   | A phone with tasks of its own signs in                                  | **wrong** | **wrong**   | **wrong** |
+| w08   | Both add a line to the same notes                                       | right     | **wrong**   | right     |
+| w13   | The account's data is deleted on the server                             | **wrong** | **wrong**   | right     |
+| w14   | A later name, and a new password                                        | **wrong** | **wrong**   | right     |
+| w15   | A new phone without an archive replaces the account                     | **wrong** | **wrong**   | right     |
+| w17   | A task is put away while news comes in                                  | right     | **wrong**   | right     |
+
+¹ Right with the repaired version. The other scenes of the first two sets were not played on it.
+
+The two sets from B's code aim at B, the one from A's code at A, and none at C. So the totals compare A with B only roughly, and C comes off too well: the reader of its own code, whose 12 scenes are [below](#from-reading-cs-code), got it wrong in 9.
+
+**How close the miss is.** Not a landslide, and not a coin toss either. Four scenes count against B, two were allowed. Two of the four are plain losses that a person can meet on an ordinary day: a typed time, and a task deleted together with others. The other two are weaker. In one, today's sync loses the same text and only says so, and in the other a rare moment hides a task for a while. If both weak ones were gone, B would stand exactly on the line. If one were, it would still miss. What weighs more for me is something else: a second reader found just as many cases as the first, 24, although nine faults had been repaired in between. All 13 scenes from them went wrong. The repairs hold, but the next faults were there. The same is true of today's sync, where all 13 went wrong as well. So the miss doesn't show that today's sync is better. In 9 of these 13 it fails too, and over all 39 it fails more often. It shows that the simpler sync isn't finished, and by the rule there is no third round.
+
 ## The second attack on B, after its repairs
 
 Repaired version: `cc6791ab8b`. Everything in this part down to "Results" was committed before a reader had answered and before anything was played.
@@ -95,7 +150,7 @@ The scenes are d01 to d07 in `attacks-b2.mjs` and w06, w08, w13, w14, w15 and w1
 
 ### Results of the second attack
 
-**The line is missed: 4 of the 13 are wrong with B and right with A, and 2 were allowed.** All 13 are wrong with B, 9 with A. Every scene was played twice on each, with the same verdict.
+**The line is missed: 4 of the 13 are wrong with B and right with A, and 2 were allowed.** All 13 are wrong with B, 9 with A. Every scene was played twice on each, with the same verdict. C gets 2 wrong, d02 and w06: one of the two projects falls out of the new folder, and it asks the same question on signing in.
 
 | Scene | What a person does                                                                                             | What they see with B                                               | A?                                            | Counts? |
 | ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- | ------- |
