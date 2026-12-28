@@ -97,7 +97,7 @@ export const isOnlyTheClock = (difference: string): boolean =>
  */
 export const isOnlyOrder = (difference: string): boolean => {
   if (/^\w+: planner /.test(difference)) return true;
-  const lists = /\.taskIds: (\[.*\]) \| (\[.*\])$/.exec(difference);
+  const lists = /\.(?:taskIds|subTaskIds): (\[.*\]) \| (\[.*\])$/.exec(difference);
   if (!lists) return false;
   const [a, b] = lists.slice(1).map((l) => (JSON.parse(l) as string[]).sort().join());
   return a === b;

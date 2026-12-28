@@ -169,7 +169,7 @@ const play = async (browser: Browser, seed: number): Promise<object> => {
       .flatMap(([n], k) => differences(facts[0], facts[k + 1]).map((d) => `${n}: ${d}`))
       .filter((d) => !isOnlyTheClock(d));
     const same = differing.filter((d) => !isOnlyOrder(d));
-    const order = differing.filter(isOnlyOrder);
+    const listOrder = differing.filter(isOnlyOrder);
     const problems = heard.flatMap((h) => h.answer.earlierChanges ?? []);
     return {
       seed,
@@ -180,7 +180,7 @@ const play = async (browser: Browser, seed: number): Promise<object> => {
       forgotten,
       drifted,
       same,
-      order,
+      listOrder,
       problems,
       facts: Object.fromEntries(factsOf(states[0][1], true)),
     };
