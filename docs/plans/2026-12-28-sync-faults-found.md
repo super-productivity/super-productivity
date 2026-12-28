@@ -1,6 +1,6 @@
 # Faults of today's sync that the evaluation came across
 
-> **Status: filed, 2026-12-28.** Taken over from [the evaluation of another sync](https://github.com/super-productivity/super-productivity/blob/claude/vibrant-ramanujan-g7hpaz/docs/plans/2026-12-28-sync-faults-found.md). The maintainer said yes on 2026-12-28. All issues and notes are posted, four pull requests are open.
+> **Status: filed, 2026-12-28.** Taken over from [the evaluation of another sync](https://github.com/super-productivity/super-productivity/blob/claude/vibrant-ramanujan-g7hpaz/docs/plans/2026-12-28-sync-faults-found.md). The maintainer said yes on 2026-12-28. All issues and notes are posted, #13002, #12998 and #12999 are merged. #13000 is open.
 >
 > **The rule:** a sync fault gets fixed if somebody noticed it in real use, or if a newer version broke it. Everything else becomes an issue with the label `parked` ([fix intake](../sync-and-op-log/contributor-sync-model.md#fix-intake--evidence-before-a-fix)).
 >
