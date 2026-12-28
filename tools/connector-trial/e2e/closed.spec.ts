@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { Browser, expect, test } from '@playwright/test';
 import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Actor, Device, State } from './device';
-import { differences, factsOf } from './facts';
+import { differences, factsOf, isOnlyTheClock } from './facts';
 import { Scenario, SCENARIOS } from './scenarios';
 import { Assistant, leaveCopy, open, shut, untilDone } from './assistant';
 import { asks, drift, Drift, isAskedFor, missing, problemIds } from './beliefs';
@@ -173,9 +173,8 @@ for (const scenario of SCENARIOS)
       const facts = p.states.map(([, s]) => factsOf(s));
       const same = p.states
         .slice(1)
-        .flatMap(([n], k) =>
-          differences(facts[0], facts[k + 1]).map((d) => `${n}: ${d}`),
-        );
+        .flatMap(([n], k) => differences(facts[0], facts[k + 1]).map((d) => `${n}: ${d}`))
+        .filter((d) => !isOnlyTheClock(d));
       const unlike = differences(reference, factsOf(p.states[0][1], true));
       appendFileSync(
         OUT,

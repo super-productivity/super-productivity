@@ -103,6 +103,9 @@ export const open = async (d: Device): Promise<void> => {
   await d.page.goto(`${APP}/`);
   await d.page.waitForFunction(() => !!(window as any).__e2eTestHelpers);
   await d.install();
+  await d.page.waitForFunction(
+    () => !!(window as any).sp.get('SyncProviderManager').getActiveProvider(),
+  );
 };
 export const leaveCopy = (d: Device): Promise<void> =>
   d.page.evaluate(() => (window as any).sp.get('AssistantConnectorService').sendCopy());

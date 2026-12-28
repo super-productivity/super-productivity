@@ -6,7 +6,7 @@ import { Assistant, leaveCopy, open, shut, untilDone } from './assistant';
 import { asks, drift, Drift, isAskedFor, missing, problemIds } from './beliefs';
 import { dayOf } from './days';
 import { Device, State } from './device';
-import { differences, factsOf } from './facts';
+import { differences, factsOf, isOnlyTheClock } from './facts';
 import { clock, resolver } from './names';
 
 /**
@@ -157,8 +157,7 @@ const play = async (browser: Browser, seed: number): Promise<object> => {
     const same = states
       .slice(1)
       .flatMap(([n], k) => differences(facts[0], facts[k + 1]).map((d) => `${n}: ${d}`))
-      // With the clock of whoever came first; an ordinary device does the same.
-      .filter((d) => !/(tag TODAY\.created|\.doneOn):/.test(d));
+      .filter((d) => !isOnlyTheClock(d));
     const problems = heard.flatMap((h) => h.answer.earlierChanges ?? []);
     return {
       seed,

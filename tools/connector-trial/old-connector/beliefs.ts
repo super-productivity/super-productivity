@@ -1,0 +1,155 @@
+import { State } from '../../mcp-on-log/e2e/device';
+
+/** What an assistant was told, against what is there. */
+export interface Drift {
+  kind: string;
+  id: string;
+  field: string;
+  told?: unknown;
+  real?: unknown;
+}
+
+const FIELDS = [
+  'title',
+  'notes',
+  'isDone',
+  'projectId',
+  'tagIds',
+  'dueDay',
+  'dueWithTime',
+  'deadlineDay',
+  'timeSpentOnDay',
+  'subTaskIds',
+  'parentId',
+  'content',
+  'isPinnedToToday',
+  'timeEstimate',
+];
+const isEmpty = (v: any): boolean =>
+  !v || (typeof v === 'object' && !Object.keys(v).length);
+const text = (v: any): string =>
+  isEmpty(v)
+    ? ''
+    : JSON.stringify(
+        Array.isArray(v)
+          ? [...v].sort()
+          : v && typeof v === 'object'
+            ? Object.entries(v).sort()
+            : v,
+      );
+
+const listsOf = (s: State): Record<string, any> => ({
+  task: s.task.entities,
+  archived: { ...s.archiveOld?.task?.entities, ...s.archiveYoung?.task?.entities },
+  project: s.project.entities,
+  tag: s.tag.entities,
+  note: s.note.entities,
+  repeat: s.taskRepeatCfg.entities,
+});
+
+export const drift = (told: State, real: State): Drift[] => {
+  const out: Drift[] = [];
+  const [a, b] = [listsOf(told), listsOf(real)];
+  for (const kind of Object.keys(a))
+    for (const id of new Set([...Object.keys(a[kind]), ...Object.keys(b[kind])])) {
+      const [x, y] = [a[kind][id], b[kind][id]];
+      if (!x || !y) {
+        // Hidden system entries, archived projects and tasks that come with the day are not told.
+        if (kind === 'project' && y?.isArchived) continue;
+        if (!x && kind === 'tag' && /^(TODAY|EM_|KANBAN)/.test(id)) continue;
+        if (!y && x.isNotAddedYet) continue;
+        out.push({ kind, id, field: x ? 'only told' : 'not told' });
+        continue;
+      }
+      for (const field of FIELDS)
+        if (text(x[field]) !== text(y[field]))
+          out.push({ kind, id, field, told: x[field], real: y[field] });
+    }
+  return out;
+};
+
+/** What of this call can't be found in what the assistant sees afterwards. */
+export const missing = (tool: string, args: any, s: State): string[] => {
+  const l = listsOf(s);
+  const out: string[] = [];
+  const need = (isThere: unknown, what: string): void => {
+    if (!isThere) out.push(`${tool} ${what}`);
+  };
+  const by = (list: any, title: string): any =>
+    Object.values<any>(list).find((e) => (e.title ?? e.content) === title);
+  const has = (entry: any, wanted: any): boolean =>
+    !!entry &&
+    Object.entries(wanted).every(([k, v]) => k === 'id' || text(entry[k]) === text(v));
+  switch (tool) {
+    case 'create_tasks':
+      for (const t of args.tasks) need(has(by(l.task, t.title), t), t.title);
+      break;
+    case 'edit_tasks':
+      for (const t of args.tasks) need(has(l.task[t.id], t), t.id);
+      break;
+    case 'delete_tasks':
+      for (const id of args.ids) need(!l.task[id], id);
+      break;
+    case 'archive_tasks':
+      for (const id of args.ids) need(!l.task[id] && l.archived[id], id);
+      break;
+    case 'restore_tasks':
+      for (const id of args.ids) need(l.task[id] && !l.archived[id], id);
+      break;
+    case 'track_time':
+      need(
+        Object.values<any>(l.task[args.id]?.timeSpentOnDay ?? {}).some(
+          (ms) => ms >= args.duration,
+        ),
+        args.id,
+      );
+      break;
+    case 'change_project':
+    case 'change_tag':
+    case 'notes': {
+      const list = tool === 'notes' ? l.note : tool === 'change_tag' ? l.tag : l.project;
+      const { id, isDelete, ...wanted } = args;
+      if (isDelete) need(!list[id], id);
+      else
+        need(
+          has(id ? list[id] : by(list, args.title ?? args.content), wanted),
+          id ?? 'new',
+        );
+      break;
+    }
+    case 'repeating_tasks':
+      if (!args.id)
+        need(
+          Object.values<any>(l.repeat).some((r) => r.isWaiting),
+          'new',
+        );
+  }
+  return out;
+};
+
+/** Every entry the assistant was told about because it didn't come out as asked. */
+export const problemIds = (heard: { answer: any }[]): Set<string> => {
+  const ids = new Set<string>();
+  for (const { answer } of heard) {
+    const lists = [
+      answer?.problems,
+      ...(answer?.earlierRequests ?? []).map((r: any) => r.problems),
+    ];
+    for (const list of lists) for (const p of list ?? []) if (p.id) ids.add(p.id);
+  }
+  return ids;
+};
+
+/** Which fields of which entries the assistant has set itself. */
+export const asks = (all: Map<string, Set<string>>, tool: string, args: any): void => {
+  const add = (id: string, fields: string[]): void => {
+    all.set(id, new Set([...(all.get(id) ?? []), ...fields]));
+  };
+  for (const t of args.tasks ?? []) if (t.id) add(t.id, Object.keys(t));
+  for (const id of args.ids ?? []) add(id, ['only told', 'not told']);
+  if (tool === 'track_time') add(args.id, ['timeSpentOnDay']);
+  else if (args.id)
+    add(args.id, [...Object.keys(args), ...(args.isDelete ? ['not told'] : [])]);
+};
+export const isAskedFor = (all: Map<string, Set<string>>, d: Drift): boolean =>
+  !!all.get(d.id)?.has(d.field);

@@ -81,3 +81,11 @@ export const differences = (a: Map<string, string>, b: Map<string, string>): str
     .map((k) => `${k}: ${a.get(k) ?? '-'} | ${b.get(k) ?? '-'}`)
     .sort();
 };
+
+/**
+ * Two times that also differ between ordinary devices: when each made its list of Today, and
+ * when a task was done. The app that does it stamps a few milliseconds before the change that the
+ * others get, until it is opened again.
+ */
+export const isOnlyTheClock = (difference: string): boolean =>
+  /(tag TODAY\.created|\.doneOn): \d+ \| \d+$/.test(difference);
