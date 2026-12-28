@@ -146,23 +146,31 @@ Sorting a project's notes while another device moves one of them to another proj
 
 ---
 
-## 7. Sync: a finished repeating task is open again when another device adds and tracks the same day's copy
+## 7. Sync: a finished repeating task is open again, or its note is gone, when another device adds and uses the same day's copy
 
 **Steps**
 
 1. A daily repeating task, synced to devices A and B.
-2. The next day, A opens the app, which adds today's copy. Finish it.
-3. B opens the app later without a network, adds the same copy and tracks time on it.
-4. A syncs, then B, then both until nothing is pending.
+2. The next day, A opens the app without a network, which adds today's copy. Finish it, or write a note on it.
+3. B opens the app later, adds the same copy and tracks time on it.
+4. Both sync until nothing is pending.
 
-**Expected:** done, with B's time.
-**Actual:** open on every device, with B's time. If B syncs first, it is right.
+**Expected:** done, or with the note, and with B's time, on every device.
+**Actual:** B's time is there, but A's change is lost:
 
-**A second way:** A adds its copy without a network and writes a note on it. B adds its own later and finishes it. If A syncs first, the task is done everywhere, but the note is gone, also on A. If B syncs first, or tracks time instead of finishing, both are kept.
+| On A         | On B, later  | A syncs first          | B syncs first                                 |
+| ------------ | ------------ | ---------------------- | --------------------------------------------- |
+| Finished     | Time tracked | Open everywhere        | Done only on A. Open on B and on a new device |
+| Note written | Time tracked | Note gone everywhere   | Note only on A                                |
+| Note written | Finished     | Note gone everywhere ¹ | Note only on A                                |
 
-**Evidence:** simulation (SuperSync and Dropbox), and our own test with an ordinary second device.
+¹ Kept if B synced between adding and finishing its copy.
 
-**Affected path:** both devices create the same task id. `editedSideOfDuplicateCreate` in `packages/sync-core/src/conflict-resolution.ts` prefers the copy that was edited (#11645). Here both were, so the newer one wins as a whole.
+If A writes the note only after B has added its copy, and B syncs first, the note is kept.
+
+**Evidence:** simulation with a copy built as the app builds it (SuperSync, Dropbox, and WebDAV with one file and with split files, all the same). A finished copy that was open again also came up in our own test with an ordinary second device.
+
+**Affected path:** both devices create the same task id. `editedSideOfDuplicateCreate` in `packages/sync-core/src/conflict-resolution.ts` prefers the copy that was edited (#11645). Here both were, so the newer copy wins, and its empty note and open state count as changes. By reading, not traced.
 
 **Related:** #11645, #12926.
 
