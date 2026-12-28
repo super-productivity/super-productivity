@@ -33,6 +33,46 @@ export const post = async (url, body, token) => {
   return r.json();
 };
 
+/** What an app has on its first day. */
+export const emptyState = () => {
+  const context = {
+    taskIds: [],
+    icon: null,
+    advancedCfg: { worklogExportSettings: {} },
+    theme: { primary: '#29a1aa' },
+  };
+  return {
+    task: { ids: [], entities: {}, currentTaskId: null, selectedTaskId: null },
+    project: {
+      ids: ['INBOX_PROJECT'],
+      entities: {
+        ['INBOX_PROJECT']: {
+          id: 'INBOX_PROJECT',
+          title: 'Inbox',
+          backlogTaskIds: [],
+          noteIds: [],
+          isEnableBacklog: false,
+          isArchived: false,
+          isHiddenFromMenu: false,
+          ...context,
+        },
+      },
+    },
+    tag: {
+      ids: ['TODAY'],
+      entities: {
+        TODAY: { id: 'TODAY', title: 'Today', created: 1, color: null, ...context },
+      },
+    },
+    note: { ids: [], entities: {}, todayOrder: [] },
+    taskRepeatCfg: { ids: [], entities: {} },
+    planner: { days: {} },
+    globalConfig: { misc: {}, tasks: {} },
+    archiveYoung: { task: { ids: [], entities: {} } },
+    archiveOld: { task: { ids: [], entities: {} } },
+  };
+};
+
 let users = 0;
 export const newUser = () =>
   post(`${SYNC}/api/test/create-user`, {
@@ -53,27 +93,40 @@ export const call = async (token, name, args = {}, mcp = MCP) => {
 };
 
 /** `key` is a finished one, made for one salt: no password is needed for a test account. */
-export const connect = async (syncToken, { state, seq = 0, clock = {}, salt, key }) => {
+export const connect = async (
+  syncToken,
+  { state = emptyState(), seq = 0, clock = {}, salt, key },
+  mcp = MCP,
+) => {
   const link = `link_${Math.random().toString(36).slice(2)}_${Date.now()}`;
   const secret = core.newLinkSecret();
   const sync = { token: syncToken };
-  const { token } = await post(`${MCP}/link/connect`, {
+  const { token } = await post(`${mcp}/link/connect`, {
     link,
     secret,
     sync,
     timeZone: 'Europe/Berlin',
   });
   const locked = await core.lockForLink(secret, link, `key ${salt}`, key);
-  await post(`${MCP}/link/keys`, {
+  await post(`${mcp}/link/keys`, {
     link,
     sync,
     keys: { [salt]: locked },
     taskSalt: salt,
   });
+  const startKb = await leaveStart(syncToken, { link, secret, state, seq, clock }, mcp);
+  return { token, link, secret, startKb };
+};
+
+export const leaveStart = async (
+  syncToken,
+  { link, secret, state = emptyState(), seq, clock },
+  mcp = MCP,
+) => {
   const packed = gzipSync(
     JSON.stringify({ seq, state, clock, timeZone: 'Europe/Berlin' }),
   ).toString('base64');
   const start = await core.lockForLink(secret, link, `start ${seq}`, packed);
-  await post(`${MCP}/link/start`, { link, sync, seq, start });
-  return { token, link, secret, startKb: start.length / 1024 };
+  await post(`${mcp}/link/start`, { link, sync: { token: syncToken }, seq, start });
+  return start.length / 1024;
 };

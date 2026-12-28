@@ -1,39 +1,56 @@
 // What goes wrong on the way: lost answers, a killed process, somebody faster, a newer app, a
 // stolen disk. No browser. A second connection of the same account is the other device.
-//   node tools/mcp-on-log/faults.mjs [<folder with server.cjs>] [<name to run>]
+//   node tools/one-path/faults.mjs [<folder with server.cjs>] [<name to run>]
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createCipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { call as callAt, createUser, SYNC } from './client.mjs';
+import {
+  call as callAt,
+  connect as connectAt,
+  core,
+  leaveStart,
+  newUser,
+  post as postTo,
+  SYNC,
+} from './link.mjs';
+
+process.chdir(new URL('../..', import.meta.url).pathname);
 
 const [bundle = '.tmp/mcp-on-log', only = ''] = process.argv.slice(2);
 const dir = mkdtempSync(path.join(tmpdir(), 'mcp-faults-'));
 const PORT = 1913;
 const URL_MCP = `http://127.0.0.1:${PORT}`;
+const URL_OTHER = 'http://127.0.0.1:1915';
+const otherDir = mkdtempSync(path.join(tmpdir(), 'mcp-other-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let trial;
-const start = async (env = {}) => {
-  trial = spawn('node', ['-r', './tools/mcp-on-log/shim.cjs', `${bundle}/server.cjs`], {
-    env: { ...process.env, MCP_PORT: PORT, MCP_DIR: dir, MCP_DEBUG: 1, ...env },
-    stdio: ['ignore', 'ignore', process.env.VERBOSE ? 'inherit' : 'ignore'],
-  });
+/** The assistant's server goes through the proxy. The other device has one of its own. */
+const run = async (port, folder, env) => {
+  const child = spawn(
+    'node',
+    ['-r', './tools/mcp-on-log/shim.cjs', `${bundle}/server.cjs`],
+    {
+      env: { ...process.env, MCP_PORT: port, MCP_DIR: folder, MCP_DEBUG: 1, ...env },
+      stdio: ['ignore', 'ignore', process.env.VERBOSE ? 'inherit' : 'ignore'],
+    },
+  );
   for (let i = 0; i < 100; i++) {
-    if (
-      await fetch(`${URL_MCP}/health`).then(
-        (r) => r.ok,
-        () => false,
-      )
-    )
-      return;
+    const isUp = await fetch(`http://127.0.0.1:${port}/health`).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (isUp) return child;
     await wait(50);
   }
   throw new Error('The trial did not start');
+};
+const start = async (env = {}) => {
+  trial = await run(PORT, dir, { SYNC_URL: 'http://127.0.0.1:1914', ...env });
 };
 const stop = async () => {
   const gone = new Promise((r) => trial.once('exit', r));
@@ -66,25 +83,16 @@ const proxy = createServer(async (req, res) => {
 });
 await new Promise((r) => proxy.listen(1914, '127.0.0.1', r));
 
-const post = async (at, body, token) => {
-  const r = await fetch(URL_MCP + at, {
-    method: 'POST',
-    body: JSON.stringify(body),
-    headers: token ? { authorization: `Bearer ${token}` } : {},
-  });
-  if (!r.ok) throw new Error(`${at}: ${r.status}`);
-  return r.json();
+/** Which server a connection belongs to. */
+const home = new Map();
+const connect = async (user, url = URL_OTHER) => {
+  const link = await connectAt(user.token, user, url);
+  home.set(link.token, { ...link, url });
+  return link.token;
 };
-const connect = async (user, password = 'pw', url = SYNC) =>
-  (
-    await post('/connect', {
-      url,
-      syncToken: user.token,
-      password,
-      timeZone: 'Europe/Berlin',
-    })
-  ).token;
-const call = (token, tool, args) => callAt(token, tool, args, URL_MCP);
+const call = async (token, tool, args) =>
+  (await callAt(token, tool, args, home.get(token)?.url ?? URL_MCP)).answer;
+const dump = (token) => postTo(`${home.get(token).url}/dump`, {}, token);
 const refusal = (p) =>
   p.then(
     () => undefined,
@@ -106,12 +114,16 @@ const check = (what, isOk, seen) => {
 };
 /** The assistant goes through the proxy, the other device doesn't. */
 const account = async (n = 3) => {
-  const user = await createUser(`fault-${randomUUID()}`);
+  const user = {
+    ...(await newUser()),
+    salt: core.newTaskSalt(),
+    key: randomBytes(32).toString('base64'),
+  };
   const other = await connect(user);
   const made = await call(other, 'create_tasks', {
     tasks: Array.from({ length: n }, (_, i) => ({ title: `t${i}` })),
   });
-  const mcp = await connect(user, 'pw', 'http://127.0.0.1:1914');
+  const mcp = await connect(user, URL_MCP);
   await call(mcp, 'find_tasks');
   return { user, other, mcp, ids: made.results.map((t) => t.id) };
 };
@@ -136,9 +148,9 @@ const same = async (name, { user, other, mcp }) => {
             lines(v[k], `${at}.${k}`, out);
     return out;
   };
-  const all = (
-    await Promise.all([mcp, other, await connect(user)].map((t) => post('/dump', {}, t)))
-  ).map((s) => lines(s, '', []));
+  const all = (await Promise.all([mcp, other, await connect(user)].map(dump))).map((s) =>
+    lines(s, '', []),
+  );
   const differ = [0, 1].flatMap((i) =>
     all[i]
       .filter((l) => !all[2].includes(l))
@@ -198,8 +210,8 @@ const TESTS = {
     await start({ MCP_DIE_AFTER_UPLOAD: 1 });
     // Two changes for each task, so 200 in all: two uploads.
     const tasks = Array.from({ length: 100 }, (_, i) => ({
-      title: `s${i} @tomorrow`,
-      isIgnoreShortSyntax: false,
+      title: `s${i}`,
+      deadlineDay: '2030-01-05',
     }));
     await refusal(call(a.mcp, 'create_tasks', { tasks }));
     await wait(200);
@@ -207,11 +219,20 @@ const TESTS = {
     const half = await titles(a.other);
     check('half of it is there', half.length > 3 && half.length < 103, half.length);
     await call(a.mcp, 'create_tasks', { tasks });
-    const { tasks: now } = await call(a.other, 'find_tasks', { limit: 1000 });
+    const { tasks: found } = await call(a.other, 'find_tasks', { limit: 1000 });
+    const now = [];
+    for (let i = 0; i < found.length; i += 100)
+      now.push(
+        ...(
+          await call(a.other, 'get_tasks', {
+            ids: found.slice(i, i + 100).map((t) => t.id),
+          })
+        ).tasks,
+      );
     const mine = now.filter((t) => t.title[0] === 's');
     check(
       'asked again: the rest is added, nothing twice',
-      mine.length === 100 && mine.every((t) => !t.title.includes('@')),
+      mine.length === 100 && mine.every((t) => t.deadlineDay),
       [mine.length, mine[0]],
     );
     await same('two parts', a);
@@ -239,7 +260,7 @@ const TESTS = {
     });
     await call(a.mcp, 'find_tasks');
     await call(a.mcp, 'edit_tasks', { tasks: [{ id: a.ids[0], notes: 'x' }] });
-    const [last] = (await call(a.other, 'get_tasks', { ids: [a.ids[99]] })).results;
+    const [last] = (await call(a.other, 'get_tasks', { ids: [a.ids[99]] })).tasks;
     check(
       'the newer change stays',
       last.title === 'much later' && !last.deadlineDay,
@@ -251,16 +272,13 @@ const TESTS = {
     const a = await account();
     for (let i = 0; i < 2; i++)
       await call(a.mcp, 'track_time', { id: a.ids[0], duration: 60000 });
-    const [t] = (await call(a.other, 'get_tasks', { ids: [a.ids[0]] })).results;
+    const [t] = (await call(a.other, 'get_tasks', { ids: [a.ids[0]] })).tasks;
     check('the time counts twice', t.timeSpent === 120000, t.timeSpent);
   },
   'the server was restored from a backup': async () => {
     const a = await account();
     const own = async () => {
-      const r = await fetch(`${SYNC}/api/sync/ops?sinceSeq=0&limit=1000`, {
-        headers: { authorization: `Bearer ${a.user.token}` },
-      });
-      const { ops } = await r.json();
+      const ops = await fetchOps(a.user);
       const id = ops.at(-1).op.clientId;
       return ops.at(-1).op.vectorClock[id];
     };
@@ -268,28 +286,31 @@ const TESTS = {
       await call(a.mcp, 'edit_tasks', { tasks: [{ id: a.ids[0], title: `r${i}` }] });
     const before = await own();
     const id = Number(a.user.userId);
-    const sql = (text) => execFileSync('tools/mcp-on-log/server.sh', ['sql', text]);
+    const sql = (text) => execFileSync('tools/one-path/server.sh', ['sql', text]);
     sql(`DELETE FROM operations WHERE user_id = ${id} AND server_seq > 20;
       UPDATE user_sync_state SET last_seq = 20 WHERE user_id = ${id}`);
+    const said = await refusal(call(a.mcp, 'find_tasks'));
+    check('it waits for an app', /open an up-to-date app/.test(said ?? ''), said);
+    // The app has seen all 30, and says so with the state that it leaves.
+    const clock = (await fetchOps(a.user)).at(-1).op.vectorClock;
+    const [mine] = Object.keys(clock).filter((k) => clock[k] > 10);
+    await leaveStart(
+      a.user.token,
+      { ...home.get(a.mcp), seq: 20, clock: { ...clock, [mine]: before } },
+      URL_MCP,
+    );
     await call(a.mcp, 'create_tasks', { tasks: [{ title: 'after' }] });
-    // It counts on at least from the last state it saved, which is after 25 changes.
-    check('its clock does not start again', (await own()) > 20 && before === 30, [
+    check('its clock does not start again', (await own()) > before && before === 30, [
       before,
       await own(),
     ]);
-    check(
-      'and the change is there',
-      (await titles(await connect(a.user))).includes('after'),
-    );
     sql(`DELETE FROM operations WHERE user_id = ${id};
       DELETE FROM user_sync_state WHERE user_id = ${id}`);
-    const said = await refusal(
-      call(a.mcp, 'create_tasks', { tasks: [{ title: 'first' }] }),
-    );
+    const empty = await refusal(call(a.mcp, 'find_tasks'));
     check(
-      'an emptied server: it waits for an app',
-      /Open the app/.test(said ?? ''),
-      said,
+      'an emptied server: it waits, too',
+      /open an up-to-date/.test(empty ?? ''),
+      empty,
     );
   },
   'what must not be possible': async () => {
@@ -316,7 +337,7 @@ const TESTS = {
         call(a.other, 'edit_tasks', { tasks: [{ id: a.ids[0], notes: 'other' }] }),
     });
     await call(a.mcp, 'edit_tasks', { tasks: [{ id: a.ids[0], title: 'mine' }] });
-    const [one] = (await call(a.other, 'get_tasks', { ids: [a.ids[0]] })).results;
+    const [one] = (await call(a.other, 'get_tasks', { ids: [a.ids[0]] })).tasks;
     check(
       'one task: both changes are there',
       one.title === 'mine' && one.notes === 'other',
@@ -329,7 +350,7 @@ const TESTS = {
     await call(a.mcp, 'edit_tasks', {
       tasks: a.ids.map((id, i) => ({ id, title: `m${i}` })),
     });
-    const { results } = await call(a.other, 'get_tasks', { ids: a.ids });
+    const { tasks: results } = await call(a.other, 'get_tasks', { ids: a.ids });
     check(
       '100 tasks, one refused: all changes are there',
       results.every((t, i) => t.title === `m${i}`) && results[50].notes === 'other',
@@ -345,7 +366,7 @@ const TESTS = {
         call(a.other, 'edit_tasks', { tasks: [{ id: a.ids[2], notes: 'late' }] }),
     });
     await call(a.mcp, 'archive_tasks', { ids: [a.ids[2]] });
-    const [old] = (await call(a.other, 'get_tasks', { ids: [a.ids[2]] })).results;
+    const [old] = (await call(a.other, 'get_tasks', { ids: [a.ids[2]] })).tasks;
     check(
       'archived with what came in meanwhile',
       old.isArchived && old.notes === 'late',
@@ -361,7 +382,7 @@ const TESTS = {
         call(a.other, 'edit_tasks', { tasks: [{ id, title: `o${i}` }] }),
       ]),
     );
-    const { results } = await call(a.other, 'get_tasks', { ids: a.ids });
+    const { tasks: results } = await call(a.other, 'get_tasks', { ids: a.ids });
     check(
       '40 calls: nothing is lost',
       results.every((t, i) => t.notes === `mcp${i}` && t.title === `o${i}`),
@@ -395,7 +416,12 @@ const TESTS = {
         { id: a.ids[1], title: 'keeps' },
       ],
     });
-    const [t0, t1] = (await call(a.other, 'get_tasks', { ids: a.ids })).results;
+    const { hasNewerChanges } = await call(a.mcp, 'find_tasks');
+    check(
+      'an unknown action: the answer says that something is missing',
+      !!hasNewerChanges,
+    );
+    const [t0, t1] = (await call(a.other, 'get_tasks', { ids: a.ids })).tasks;
     check('an unknown action does no harm', t0.title === 'still works', t0);
     check(
       'an unknown field stays',
@@ -404,7 +430,7 @@ const TESTS = {
     );
     await call(a.mcp, 'archive_tasks', { ids: [a.ids[1]] });
     await call(a.mcp, 'restore_tasks', { ids: [a.ids[1]] });
-    const [back] = (await call(a.other, 'get_tasks', { ids: [a.ids[1]] })).results;
+    const [back] = (await call(a.other, 'get_tasks', { ids: [a.ids[1]] })).tasks;
     check('also through the archive and back', back.newField?.deep[0] === 1, back);
     await same('newer app', a);
     await compile({
@@ -426,56 +452,75 @@ const TESTS = {
   'a stolen disk': async () => {
     const a = await account();
     await call(a.mcp, 'create_tasks', { tasks: [{ title: 'very secret title' }] });
-    const id = createHash('sha256').update(a.mcp).digest('hex');
-    const files = readdirSync(dir).filter((f) => f.startsWith(id));
-    const all = Buffer.concat(files.map((f) => readFileSync(path.join(dir, f)))).toString(
-      'latin1',
-    );
+    const { link, secret } = home.get(a.mcp);
+    const files = readdirSync(dir).filter((f) => f.startsWith(link));
+    const all = Buffer.concat(files.map((f) => readFileSync(path.join(dir, f))));
+    const secrets = [
+      secret,
+      a.mcp.split('.')[1],
+      a.user.token,
+      a.user.key,
+      'secret title',
+    ];
     check(
       'nothing readable in the files',
-      files.length >= 4 &&
-        ![a.mcp, a.user.token, 'secret title'].some((s) => all.includes(s)),
+      files.length >= 4 && !secrets.some((x) => all.includes(x)),
       files,
     );
     const said = await refusal(call(`${a.mcp.slice(0, -2)}xx`, 'find_tasks'));
-    check('another token opens nothing', /Unknown connection/.test(said ?? ''), said);
-    await post('/disconnect', {}, a.mcp);
-    check('nothing is left afterwards', !readdirSync(dir).some((f) => f.startsWith(id)));
+    check('another token opens nothing', /401/.test(said ?? ''), said);
+    const stranger = await newUser();
+    for (const what of ['keys', 'start', 'disconnect']) {
+      const no = await refusal(
+        postTo(`${URL_MCP}/link/${what}`, {
+          link,
+          seq: 1,
+          sync: { token: stranger.token },
+        }),
+      );
+      check(`somebody else can't send: ${what}`, /403/.test(no ?? ''), no);
+    }
+    await postTo(`${URL_MCP}/link/disconnect`, { link, sync: { token: a.user.token } });
+    check(
+      'nothing is left afterwards',
+      !readdirSync(dir).some((f) => f.startsWith(link)),
+    );
+    const cut = await refusal(call(a.mcp, 'find_tasks'));
+    check('and the token is worth nothing', /401/.test(cut ?? ''), cut);
   },
-  'the password is changed': async () => {
+  'all data is replaced': async () => {
     const a = await account();
+    await call(a.mcp, 'create_tasks', { tasks: [{ title: 'old' }] });
     const { replace } = await wire(a.user);
-    await replace('another password');
+    await replace();
     const said = await refusal(
       call(a.mcp, 'create_tasks', { tasks: [{ title: 'late' }] }),
     );
-    check('it stops and says why', /password was changed/.test(said ?? ''), said);
-    const again = await connect(a.user, 'another password');
-    check(
-      'connected again it works',
-      !(await titles(again)).includes('late'),
-      await titles(again),
+    check('it stops and says why', /All data was replaced/.test(said ?? ''), said);
+    const { serverSeq, op } = (await fetchOps(a.user)).at(-1);
+    await leaveStart(
+      a.user.token,
+      { ...home.get(a.mcp), seq: serverSeq, clock: op.vectorClock },
+      URL_MCP,
     );
+    check('with a new start state it goes on', !(await titles(a.mcp)).length);
   },
 };
 
-/** An app that sends what we like: with the same encryption, written here a second time. */
+const fetchOps = async (user) =>
+  (
+    await (
+      await fetch(`${SYNC}/api/sync/ops?sinceSeq=0&limit=1000`, {
+        headers: { authorization: `Bearer ${user.token}` },
+      })
+    ).json()
+  ).ops;
+
+/** An app that sends what we like, with the key of the tasks or, for a whole state, another one. */
 const wire = async (user) => {
-  const { argon2id } = createRequire(import.meta.url)('hash-wasm');
-  const { createCipheriv, randomBytes } = await import('node:crypto');
   const clientId = `B_${randomBytes(3).toString('hex')}`;
-  const seal = async (value, password) => {
-    const salt = randomBytes(16),
-      iv = randomBytes(12);
-    const key = await argon2id({
-      password,
-      salt,
-      hashLength: 32,
-      parallelism: 1,
-      iterations: 3,
-      memorySize: 65536,
-      outputType: 'binary',
-    });
+  const seal = (value, salt, key) => {
+    const iv = randomBytes(12);
     const c = createCipheriv('aes-256-gcm', key, iv);
     return Buffer.concat([
       salt,
@@ -498,19 +543,11 @@ const wire = async (user) => {
     if (!r.ok || json.results?.some((x) => !x.accepted) || json.accepted === false)
       throw new Error(JSON.stringify(json));
   };
-  const ops = async () =>
-    (
-      await (
-        await fetch(`${SYNC}/api/sync/ops?sinceSeq=0&limit=1000`, {
-          headers: { authorization: `Bearer ${user.token}` },
-        })
-      ).json()
-    ).ops;
   let n = 0;
   return {
     compile: async (op) => {
       const clock = {};
-      for (const { op: o } of await ops())
+      for (const { op: o } of await fetchOps(user))
         for (const [k, v] of Object.entries(o.vectorClock))
           clock[k] = Math.max(clock[k] ?? 0, v);
       clock[clientId] = ++n;
@@ -525,17 +562,19 @@ const wire = async (user) => {
             timestamp: Date.now(),
             schemaVersion: 2,
             ...rest,
-            payload: await seal(payload, 'pw'),
+            payload: seal(
+              payload,
+              Buffer.from(user.salt, 'base64'),
+              Buffer.from(user.key, 'base64'),
+            ),
             isPayloadEncrypted: true,
           },
         ],
       });
     },
-    replace: async (password) => {
-      const other = await connect(user);
-      const state = await post('/dump', {}, other);
+    replace: async () => {
       await send('/api/sync/snapshot', {
-        state: await seal(state, password),
+        state: seal({ task: {} }, randomBytes(16), randomBytes(32)),
         clientId,
         reason: 'initial',
         vectorClock: { [clientId]: 1 },
@@ -555,6 +594,7 @@ const uuid = () => {
 };
 
 await start();
+const second = await run(1915, otherDir, { SYNC_URL: SYNC });
 for (const [name, test] of Object.entries(TESTS)) {
   if (!name.includes(only)) continue;
   rule = undefined;
@@ -565,5 +605,6 @@ for (const [name, test] of Object.entries(TESTS)) {
   await Promise.race([test(), late]).catch((e) => check(`${name}: ${e.stack}`, false));
 }
 await stop();
+second.kill('SIGKILL');
 console.log(failed ? `${failed} failed` : 'all right');
 process.exit(failed ? 1 : 0);
