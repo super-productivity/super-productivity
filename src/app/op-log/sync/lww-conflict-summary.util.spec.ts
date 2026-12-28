@@ -113,6 +113,35 @@ describe('findLwwContentConflicts', () => {
     ).toEqual([]);
   });
 
+  it('ignores a flat LWW row whose task matches the discarded edit (#12979)', () => {
+    const kept = op({
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: {
+          id: 'task-1',
+          title: 'Daily review',
+          notes: 'Review the inbox',
+          subTaskIds: ['a'],
+        },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+      },
+    });
+
+    expect(
+      findLwwContentConflicts(
+        [
+          resolution(
+            'remote',
+            [wrappedUpdate({ title: 'Daily review', notes: 'Review the inbox', subTaskIds: ['a'] })],
+            [kept],
+          ),
+        ],
+        payloadKeyFor,
+      ),
+    ).toEqual([]);
+  });
+
   it('keeps the warning when a retained snapshot can overwrite an equal field', () => {
     const snapshot = op({
       actionType: '[TASK] LWW Update' as ActionType,

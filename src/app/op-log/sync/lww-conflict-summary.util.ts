@@ -1,10 +1,10 @@
 import {
   deepEqual,
+  extractActionPayload,
   extractUpdateChanges,
   OpType,
   type LwwResolvedConflict,
 } from '@sp/sync-core';
-import { isLwwUpdateActionType } from '../core/lww-update-action-types';
 import type { EntityConflict, Operation } from '../core/operation.types';
 import { aggregateEntityConflict } from './conflict-field-patch.util';
 
@@ -37,9 +37,13 @@ const collectContentUpdates = (
   const values = new Map<string, unknown>();
   for (const op of ops) {
     if (op.opType !== OpType.Update) continue;
-    for (const [field, value] of Object.entries(
-      extractUpdateChanges(op.payload, payloadKey),
-    )) {
+    const nested = extractUpdateChanges(op.payload, payloadKey);
+    // A retained LWW row stores the task flat in actionPayload, so the nested
+    // reader returns nothing and an equal title looks unwritten (#12979).
+    const changes = Object.keys(nested).length
+      ? nested
+      : extractActionPayload(op.payload);
+    for (const [field, value] of Object.entries(changes)) {
       if (TASK_CONTENT_FIELDS.includes(field)) values.set(field, value);
     }
   }
@@ -124,9 +128,10 @@ const findContentConflicts = (
     const discarded = collectContentUpdates(discardedOps, payloadKey);
     if (discarded.size === 0) continue;
     const retained = collectContentUpdates(retainedOps, payloadKey);
-    // A delete or synthetic LWW row can replace the readable update's value.
+    // A delete drops the readable update's value. An LWW row stores the task
+    // itself, so its fields are read above and compared like any other update.
     const retainedValueMayBeReplaced = retainedOps.some(
-      (op) => op.opType === OpType.Delete || isLwwUpdateActionType(op.actionType),
+      (op) => op.opType === OpType.Delete,
     );
 
     for (const [field, value] of discarded) {
