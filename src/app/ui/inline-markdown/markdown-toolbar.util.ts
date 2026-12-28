@@ -213,7 +213,8 @@ const toggleLinePrefix = (
   // Adjust selection
   const lengthDiff = newContent.length - (lineEnd - lineStart);
   if (selectionStart === selectionEnd) {
-    const newPos = Math.max(0, selectionStart + lengthDiff);
+    // Stay on this line: a removed prefix must not push the caret into the one above.
+    const newPos = Math.max(lineStart, selectionStart + lengthDiff);
     return {
       text: newText,
       selectionStart: newPos,
@@ -304,7 +305,8 @@ export const applyNumberedList = (
     selectionStart,
     selectionEnd,
   );
-  const otherListPrefixes = /^(-\s|- \[[x ]\]\s)/i;
+  // The task list comes first: `- ` alone would leave its checkbox behind.
+  const otherListPrefixes = /^(- \[[x ]\]\s|-\s)/i;
 
   let allNumbered = true;
   const numberedRegex = /^\d+\.\s/;
@@ -357,7 +359,8 @@ export const applyNumberedList = (
   const lengthDiff = newContent.length - (lineEnd - lineStart);
 
   if (selectionStart === selectionEnd) {
-    const newPos = Math.max(0, selectionStart + lengthDiff);
+    // Stay on this line: a removed prefix must not push the caret into the one above.
+    const newPos = Math.max(lineStart, selectionStart + lengthDiff);
     return {
       text: newText,
       selectionStart: newPos,
@@ -412,7 +415,8 @@ export const applyTaskList = (
 
   const lengthDiff = newContent.length - (lineEnd - lineStart);
   if (selectionStart === selectionEnd) {
-    const newPos = Math.max(0, selectionStart + lengthDiff);
+    // Stay on this line: a removed prefix must not push the caret into the one above.
+    const newPos = Math.max(lineStart, selectionStart + lengthDiff);
     return {
       text: newText,
       selectionStart: newPos,
