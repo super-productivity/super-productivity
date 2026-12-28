@@ -701,15 +701,42 @@ const getOpenTodosCached = (
   return promise;
 };
 
+/**
+ * All levels below a todo, nearest first: the host can show a todo under its
+ * parent only once that one is added (#7307).
+ */
+const getDescendants = (todos: CaldavTodo[], rootId: string): CaldavTodo[] => {
+  const descendants: CaldavTodo[] = [];
+  // Todos can name each other as parent: visit each one once.
+  const seenIds = new Set([rootId]);
+  let parentIds = new Set([rootId]);
+  while (parentIds.size) {
+    const level = todos.filter(
+      ({ id, parentId }) => !!parentId && parentIds.has(parentId) && !seenIds.has(id),
+    );
+    parentIds = new Set(level.map(({ id }) => id));
+    parentIds.forEach((id) => seenIds.add(id));
+    descendants.push(...level);
+  }
+  return descendants;
+};
+
 /** Clears the in-memory caches (tests). */
 export const resetCaches = (): void => {
   calendarCache.clear();
   openTodosCache.clear();
 };
 
-/** An expected limitation: two-way sync stays silent, the local edit stands. */
-const expectedSkip = (reason: string): Error =>
-  Object.assign(new Error(`[CalDAV] ${reason}`), { isExpectedSyncSkip: true, reason });
+/**
+ * An expected limitation: two-way sync stays silent, the local edit stands.
+ * `skippedFields` names the changes left out when the others were written.
+ */
+const expectedSkip = (reason: string, skippedFields?: string[]): Error =>
+  Object.assign(new Error(`[CalDAV] ${reason}`), {
+    isExpectedSyncSkip: true,
+    reason,
+    ...(skippedFields ? { skippedFields } : {}),
+  });
 
 /**
  * Deleted on the server: the host warns that the task's VTODO is gone on a
@@ -756,11 +783,75 @@ const putTodo = (
 
 // --- Writes ---
 
+const DATE_FIELDS = ['dtstart', 'due'] as const;
+type DateField = (typeof DATE_FIELDS)[number];
+
+interface TodoUpdates {
+  completed?: boolean;
+  summary?: string;
+  note?: string;
+  /** 'YYYY-MM-DD' for all-day, ms for a time, null to remove the date. */
+  dtstart?: string | number | null;
+  due?: string | number | null;
+}
+
+/**
+ * RFC 5545 §3.8.2.3: DUE has the value type of DTSTART and is not before it.
+ * Strict servers (sabre/dav, so Nextcloud and Baikal) refuse the whole todo
+ * otherwise, which would block its other fields too.
+ */
+const isValidDatePair = ({ dtstart, due }: TodoUpdates): boolean =>
+  dtstart == null || due == null || (typeof dtstart === typeof due && due >= dtstart);
+
+/** Writes the changed dates the VTODO can take; returns which it did and didn't. */
+const updateDates = (
+  comp: ICalComponent,
+  todo: ICalComponent,
+  updates: TodoUpdates,
+): { written: DateField[]; skipped: DateField[] } => {
+  const current: TodoUpdates = {
+    dtstart: toDateValue(todo.getFirstPropertyValue('dtstart')),
+    due: toDateValue(todo.getFirstPropertyValue('due')),
+  };
+  // Compared as read, so the same instant in another time zone stays as it is.
+  const changed = DATE_FIELDS.filter(
+    (field) =>
+      updates[field] !== undefined && updates[field] !== (current[field] ?? null),
+  );
+  // The dates of a recurring VTODO move its whole series, and a DURATION takes
+  // the place of DUE and needs DTSTART.
+  const candidates: DateField[][] =
+    isRecurringResource(comp) || todo.hasProperty('duration')
+      ? []
+      : [changed, ...changed.map((field) => [field]).reverse()];
+  const written =
+    candidates.find((fields) =>
+      isValidDatePair(
+        fields.reduce((pair, field) => ({ ...pair, [field]: updates[field] }), current),
+      ),
+    ) ?? [];
+
+  for (const field of written) {
+    // Not updatePropertyWithValue: it keeps the old value's TZID and VALUE.
+    todo.removeAllProperties(field);
+    const value = updates[field];
+    if (value != null) {
+      todo.addPropertyWithValue(
+        field,
+        typeof value === 'string'
+          ? ICAL.Time.fromDateString(value)
+          : ICAL.Time.fromJSDate(new Date(value), true),
+      );
+    }
+  }
+  return { written, skipped: changed.filter((field) => !written.includes(field)) };
+};
+
 export const updateTodo = async (
   http: PluginHttp,
   cfg: CaldavConfig,
   uid: string,
-  updates: { completed?: boolean; summary?: string; note?: string },
+  updates: TodoUpdates,
 ): Promise<void> => {
   const calendar = await getWritableCalendar(http, cfg);
   const [resource] = await findTodoByUid(http, calendar, uid);
@@ -815,8 +906,9 @@ export const updateTodo = async (
     todo.updatePropertyWithValue('description', updates.note);
     isChanged = true;
   }
+  const dates = updateDates(comp, todo, updates);
 
-  if (isChanged) {
+  if (isChanged || dates.written.length) {
     todo.updatePropertyWithValue('last-modified', now);
     todo.updatePropertyWithValue('dtstamp', now);
     // RFC 5545 §3.8.7.4: some clients ignore a change whose SEQUENCE stays the
@@ -833,9 +925,10 @@ export const updateTodo = async (
       resource.etag ? { 'If-Match': resource.etag } : {},
     );
   }
-  if (isSkippedCompletion) {
-    // Keeps the baseline: the done state stays local and is not pulled back.
-    throw expectedSkip('caldav-recurring-vtodo');
+  const skippedFields = [...(isSkippedCompletion ? ['completed'] : []), ...dates.skipped];
+  if (skippedFields.length) {
+    // Keeps their baseline: they stay local and are not pulled back.
+    throw expectedSkip('caldav-fields-held-back', skippedFields);
   }
 };
 
@@ -924,8 +1017,20 @@ const dayOrNull = (value: unknown): string | null =>
   typeof value === 'string' ? value : null;
 const timeOrNull = (value: unknown): number | null =>
   typeof value === 'number' ? value : null;
+const dayOrUndefined = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+/** Whole seconds, as iCalendar stores them: what is read back is what was sent. */
+const timeOrUndefined = (value: unknown): number | undefined =>
+  typeof value === 'number' ? Math.floor(value / 1000) * 1000 : undefined;
 
-/** Pull-only: dates follow the server only when it changes them. */
+const isDayField = (taskField: string): boolean =>
+  taskField === 'dueDay' || taskField === 'deadlineDay';
+
+/**
+ * Dates follow the server only when it changes them. Written back only when
+ * switched on, and then only the user's own date edits (#10099): the app also
+ * moves dates by itself. No date is `undefined`, as `extractSyncValues` has it.
+ */
 const dateMapping = (
   taskField: 'dueDay' | 'dueWithTime' | 'deadlineDay' | 'deadlineWithTime',
   issueField: 'dtstart' | 'due',
@@ -934,10 +1039,15 @@ const dateMapping = (
   issueField,
   defaultDirection: 'pullOnly',
   isPullOnly: true,
-  toIssueValue: (): undefined => undefined,
-  toTaskValue:
-    taskField === 'dueDay' || taskField === 'deadlineDay' ? dayOrNull : timeOrNull,
+  isDirectEditPush: true,
+  toIssueValue: isDayField(taskField) ? dayOrUndefined : timeOrUndefined,
+  toTaskValue: isDayField(taskField) ? dayOrNull : timeOrNull,
 });
+
+const isDateUpdate = (value: unknown): value is string | number | null =>
+  value === null ||
+  Number.isFinite(value) ||
+  (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
 
 export const FIELD_MAPPINGS: PluginFieldMapping[] = [
   {
@@ -1102,7 +1212,7 @@ const definition: IssueProviderPluginDefinition = {
       return [];
     }
     const todos = await getOpenTodosCached(http, cfg);
-    return todos.filter((todo) => todo.parentId === issueId && todo.id !== issueId);
+    return getDescendants(todos, issueId);
   },
 
   getPollIntervalMs: (config: Record<string, unknown>): number =>
@@ -1148,6 +1258,8 @@ const definition: IssueProviderPluginDefinition = {
         : {}),
       ...(typeof changes['summary'] === 'string' ? { summary: changes['summary'] } : {}),
       ...(typeof changes['note'] === 'string' ? { note: changes['note'] } : {}),
+      ...(isDateUpdate(changes['dtstart']) ? { dtstart: changes['dtstart'] } : {}),
+      ...(isDateUpdate(changes['due']) ? { due: changes['due'] } : {}),
     });
   },
 

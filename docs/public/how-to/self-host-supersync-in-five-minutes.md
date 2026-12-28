@@ -12,9 +12,6 @@ domain: super-productivity
 The stack runs SuperSync, PostgreSQL, and Caddy, and generates its own secrets.
 It needs no email server.
 
-> [!NOTE]
-> Not released yet: the single-file self-host stack ships in the first stable release after v20.3.2.
-
 ## What you need
 
 - A 64-bit Linux host with Docker Compose v2, with ports 80 and 443 free.
@@ -110,6 +107,24 @@ To add another device, repeat these steps on it and enter the same encryption pa
 
 To invite another person, open **Account Settings** on the server page and create an invite link.
 For invite rules and lost passkeys, see [Running without SMTP](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#running-without-smtp).
+
+## Add Plainspace for shared lists
+
+The same stack can run your own [Plainspace](https://github.com/super-productivity/plainspace), the server behind **Collaborate on Plainspace**.
+It needs a second public hostname that points at this host and an SMTP server for sign-in emails.
+Add this to `.env` and run `docker compose up -d` again:
+
+```bash
+COMPOSE_PROFILES=plainspace
+PLAINSPACE_DOMAIN=team.example.com
+PLAINSPACE_SMTP_HOST=smtp.example.com
+PLAINSPACE_SMTP_FROM=noreply@example.com
+```
+
+Apps that sync with this server then sign in to your Plainspace instead of `plainspace.org`.
+Plainspace creates its keys on first start.
+Back up the `plainspace-keys` and `db-secrets` volumes with the others: without the keys, the stored email addresses cannot be read.
+For every setting, see [Plainspace for collaboration](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#plainspace-for-collaboration).
 
 ## Use your existing reverse proxy
 

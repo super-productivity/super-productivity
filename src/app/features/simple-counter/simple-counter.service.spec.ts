@@ -8,6 +8,7 @@ import {
   increaseSimpleCounterCounterToday,
   decreaseSimpleCounterCounterToday,
   setSimpleCounterCounterToday,
+  simpleCounterCountdownComplete,
   deleteSimpleCounter,
   deleteSimpleCounters,
   updateSimpleCounter,
@@ -118,6 +119,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 6,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -159,6 +161,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 4,
           today: '2024-01-15',
+          increaseBy: -1,
         }),
       );
     }));
@@ -431,6 +434,38 @@ describe('SimpleCounterService', () => {
       expect(service.getCountdownRemaining('counter1')).toBeUndefined();
       expect(service.hasStartedCountdown('counter1')).toBe(false);
     }));
+
+    it('should dispatch simpleCounterCountdownComplete once when remaining transitions to 0', () => {
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 1000);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        simpleCounterCountdownComplete({ id: 'counter1' }),
+      );
+
+      // Repeated zero writes (e.g. second mounted button or re-mount) do not re-fire
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not dispatch simpleCounterCountdownComplete when setting 0 without prior positive value', () => {
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should dispatch simpleCounterCountdownComplete again after restart', () => {
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+
+      service.clearCountdownRemaining('counter1');
+      service.startCountdown('counter1', 5000);
+      service.setCountdownRemaining('counter1', 0);
+      expect(dispatchSpy).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('stopwatch sync with absolute values', () => {
@@ -460,6 +495,20 @@ describe('SimpleCounterService', () => {
         setSimpleCounterCounterToday({
           id: 'stopwatch1',
           newVal: 20000,
+          today: '2024-01-15',
+        }),
+      );
+    }));
+
+    it('does not say how much was taken off a stopwatch (#12925)', fakeAsync(() => {
+      // Its total can hold time that no op has reported yet.
+      service.decreaseCounterToday('stopwatch1', 5000);
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({
+          id: 'stopwatch1',
+          newVal: 15000,
           today: '2024-01-15',
         }),
       );
@@ -512,6 +561,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 1,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -533,6 +583,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 0,
           today: '2024-01-15',
+          increaseBy: -1,
         }),
       );
     }));
@@ -553,6 +604,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 11,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
 
@@ -566,6 +618,7 @@ describe('SimpleCounterService', () => {
           id: 'counter2',
           newVal: 21,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));
@@ -595,6 +648,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 15,
           today: '2024-01-15',
+          increaseBy: 5,
         }),
       );
     }));
@@ -627,6 +681,7 @@ describe('SimpleCounterService', () => {
           id: 'counter1',
           newVal: 1,
           today: '2024-01-15',
+          increaseBy: 1,
         }),
       );
     }));

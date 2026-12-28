@@ -44,6 +44,7 @@ describe('ScheduleComponent', () => {
   beforeAll(() => registerLocaleData(localeSv, 'sv'));
 
   beforeEach(async () => {
+    localStorage.removeItem(LS.SCHEDULE_IS_CALENDAR_WEEK);
     mockLocalization.set({ firstDayOfWeek: 1, dateTimeLocale: 'en-US' });
     // Create mock services
     mockTaskService = jasmine.createSpyObj('TaskService', ['currentTaskId']);
@@ -60,6 +61,7 @@ describe('ScheduleComponent', () => {
       'ScheduleService',
       [
         'getDaysToShow',
+        'getCalendarWeekDaysToShow',
         'getMonthDaysToShow',
         'getMonthWeeksToShow',
         'buildScheduleDays',
@@ -76,6 +78,15 @@ describe('ScheduleComponent', () => {
       '2026-01-20',
       '2026-01-21',
       '2026-01-22',
+    ]);
+    mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+      '2026-01-19',
+      '2026-01-20',
+      '2026-01-21',
+      '2026-01-22',
+      '2026-01-23',
+      '2026-01-24',
+      '2026-01-25',
     ]);
     mockScheduleService.getMonthDaysToShow.and.returnValue([
       '2026-01-01',
@@ -185,6 +196,29 @@ describe('ScheduleComponent', () => {
       fixture.detectChanges();
       // Mon Apr 20 2026 is in ISO week 17
       expect(component.headerTitle()).toMatch(/^Week 17 · .+ – .+$/);
+    });
+
+    it('uses the configured week start when naming a calendar week', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        F: { WORKLOG: { CMP: { WEEK_NR: 'Week {{nr}}' } } },
+      });
+      translate.use('en');
+      mockLocalization.set({ firstDayOfWeek: 0, dateTimeLocale: 'en-US' });
+      mockLayoutService.selectedTimeView.set('week');
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-18',
+        '2026-01-19',
+        '2026-01-20',
+        '2026-01-21',
+        '2026-01-22',
+        '2026-01-23',
+        '2026-01-24',
+      ]);
+      component.toggleCalendarWeek();
+      component['_selectedDate'].set(new Date(2026, 0, 21));
+
+      expect(component.headerTitle()).toMatch(/^Week 4 · .+ – .+$/);
     });
 
     it('returns month + year in month view', () => {
@@ -724,7 +758,7 @@ describe('ScheduleComponent', () => {
     });
   });
 
-  describe('_contextNow computed', () => {
+  describe('_contextNow', () => {
     it('should return the live now while today is day 0 of the displayed range', () => {
       // Arrange - the default getDaysToShow mock starts on the mocked today
       // (2026-01-20), so day 0 contains the pinned clock.
@@ -773,7 +807,7 @@ describe('ScheduleComponent', () => {
     });
 
     it('should keep the reference live as time passes rather than freezing at first read', () => {
-      // The computed caches, and Date.now() is not reactive: without the refresh
+      // scheduleDays caches, and Date.now() is not reactive: without the refresh
       // tick this pins the layout to whenever the view was first rendered.
       let clock = new Date(2026, 0, 20, 9, 0, 0).getTime();
       spyOn(Date, 'now').and.callFake(() => clock);
@@ -788,12 +822,17 @@ describe('ScheduleComponent', () => {
       ]);
       component['_selectedDate'].set(new Date(2026, 0, 21));
       component['_selectedDate'].set(null);
-      expect(component['_contextNow']()).toBe(clock);
+      const passedNow = (): number => {
+        component.scheduleDays();
+        return mockScheduleService.createScheduleDaysWithContext.calls.mostRecent()
+          .args[0].contextNow;
+      };
+      expect(passedNow()).toBe(clock);
 
       clock = new Date(2026, 0, 20, 17, 0, 0).getTime();
       (mockScheduleService as any).scheduleRefreshTick.set(1);
 
-      expect(component['_contextNow']()).toBe(clock);
+      expect(passedNow()).toBe(clock);
     });
 
     it('should keep using midnight when today sits later in the displayed week', () => {
@@ -997,6 +1036,30 @@ describe('ScheduleComponent', () => {
         mockScheduleService.createScheduleDaysWithContext.calls.mostRecent().args[0];
       expect(callArgs.contextNow).toBe(new Date(2026, 0, 27).setHours(0, 0, 0, 0));
       expect(callArgs.realNow).toBe(clock);
+    });
+
+    it('should use the current time on every rebuild between two refresh ticks', () => {
+      // Tracking rebuilds the days each second. With an older now the tracked
+      // task would shrink until the next tick and flip between split and unsplit.
+      let clock = new Date(2026, 0, 20, 9, 0, 0).getTime();
+      spyOn(Date, 'now').and.callFake(() => clock);
+      const timeSpent = signal(0);
+      mockScheduleService.createScheduleDaysWithContext.and.callFake(() => {
+        timeSpent();
+        return [];
+      });
+      mockScheduleService.getDaysToShow.and.returnValue(['2026-01-20', '2026-01-21']);
+      component['_selectedDate'].set(new Date(2026, 0, 21));
+      component['_selectedDate'].set(null);
+      component.scheduleDays();
+
+      clock += 60 * 1000;
+      timeSpent.set(60 * 1000);
+      component.scheduleDays();
+
+      const callArgs =
+        mockScheduleService.createScheduleDaysWithContext.calls.mostRecent().args[0];
+      expect(callArgs.contextNow).toBe(clock);
     });
   });
 
@@ -1851,6 +1914,66 @@ describe('ScheduleComponent', () => {
     it('keeps a saved month view on a phone', () => {
       createWith(true, 'month');
       expect(mockLayoutService.selectedTimeView()).toBe('month');
+    });
+  });
+
+  describe('calendar week mode', () => {
+    afterEach(() => {
+      localStorage.removeItem(LS.SCHEDULE_IS_CALENDAR_WEEK);
+    });
+
+    it('defaults to rolling 7-day week view', () => {
+      expect(component.isCalendarWeek()).toBe(false);
+      expect(mockScheduleService.getDaysToShow).toHaveBeenCalled();
+      expect(mockScheduleService.getCalendarWeekDaysToShow).not.toHaveBeenCalled();
+    });
+
+    it('uses getCalendarWeekDaysToShow with firstDayOfWeek when toggled on and persists to localStorage', () => {
+      component.toggleCalendarWeek();
+      expect(component.isCalendarWeek()).toBe(true);
+      expect(localStorage.getItem(LS.SCHEDULE_IS_CALENDAR_WEEK)).toBe('true');
+
+      const days = component.daysToShow();
+      expect(mockScheduleService.getCalendarWeekDaysToShow).toHaveBeenCalledWith(1, null);
+      expect(days[0]).toBe('2026-01-19');
+      expect(days.length).toBe(7);
+
+      component.toggleCalendarWeek();
+      expect(component.isCalendarWeek()).toBe(false);
+      expect(localStorage.getItem(LS.SCHEDULE_IS_CALENDAR_WEEK)).toBe('false');
+    });
+
+    it('steps forward and backward by 7 days in calendar week mode', () => {
+      component.toggleCalendarWeek();
+      mockScheduleService.getCalendarWeekDaysToShow.calls.reset();
+
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-26',
+        '2026-01-27',
+        '2026-01-28',
+        '2026-01-29',
+        '2026-01-30',
+        '2026-01-31',
+        '2026-02-01',
+      ]);
+
+      component.goToNextPeriod();
+      expect(component.daysToShow()[0]).toBe('2026-01-26');
+      expect(component.isViewingToday()).toBe(false);
+
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-19',
+        '2026-01-20',
+        '2026-01-21',
+        '2026-01-22',
+        '2026-01-23',
+        '2026-01-24',
+        '2026-01-25',
+      ]);
+
+      component.goToPreviousPeriod();
+      expect(component.isViewingToday()).toBe(true);
+      expect(component.daysToShow()[0]).toBe('2026-01-19');
     });
   });
 });

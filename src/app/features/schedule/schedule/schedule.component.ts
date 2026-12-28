@@ -181,6 +181,16 @@ export class ScheduleComponent {
   isDayView = computed(() => this._currentTimeViewMode() === 'day');
   isWeekView = computed(() => this._currentTimeViewMode() === 'week');
 
+  isCalendarWeek = signal<boolean>(
+    localStorage.getItem(LS.SCHEDULE_IS_CALENDAR_WEEK) === 'true',
+  );
+
+  toggleCalendarWeek(): void {
+    const next = !this.isCalendarWeek();
+    this.isCalendarWeek.set(next);
+    localStorage.setItem(LS.SCHEDULE_IS_CALENDAR_WEEK, String(next));
+  }
+
   // Navigation state - null = viewing today, Date = viewing selected date
   private _selectedDate = signal<Date | null>(null);
 
@@ -257,6 +267,12 @@ export class ScheduleComponent {
         selectedDate,
       );
     }
+    if (selectedView === 'week' && this.isCalendarWeek()) {
+      return this.scheduleService.getCalendarWeekDaysToShow(
+        this.firstDayOfWeek(),
+        selectedDate,
+      );
+    }
     return this.scheduleService.getDaysToShow(count, selectedDate);
   });
 
@@ -300,7 +316,7 @@ export class ScheduleComponent {
 
     const start = parseDbDateStr(days[0]);
     const end = parseDbDateStr(days[days.length - 1]);
-    const weekNr = getWeekNumber(start); // ISO — default firstDayOfWeek=1
+    const weekNr = getWeekNumber(start, this.firstDayOfWeek());
     const sameMonth =
       start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
     const startStr = safeFormatDate(start, 'MMM d', locale);
@@ -322,31 +338,30 @@ export class ScheduleComponent {
 
   // Calculate context-aware "now" anchored to the first displayed day
   // When viewing a future range, use the start of that range as reference time
-  private _contextNow = computed(() => {
-    // Date.now() is not reactive and computeds cache, so without a time-varying
-    // dependency the reference would freeze at whatever instant this last ran.
-    // Same 2-min tick currentTimeRow and scheduleDays already refresh on.
+  // NOTE: not a computed, as that would cache it for the 2-min refresh tick. While
+  // tracking, scheduleDays rebuilds each second, and an older now would shrink the
+  // tracked task until the next tick, making it flip between split and unsplit.
+  private _contextNow(): number {
+    // Date.now() is not reactive, so without a time-varying dependency scheduleDays
+    // would freeze at whatever instant it last ran while nothing is tracked.
     this.scheduleService.scheduleRefreshTick();
 
-    // contextNow anchors dayDates[0] (`startTime = i == 0 ? now` in
-    // create-schedule-days), so it has to stay inside that day. Day 0 is not
-    // always the selected date: month view pads the grid back to the start of
-    // the week containing the 1st, so its first cell usually sits in the
-    // previous month, and deriving the anchor from the selected date stamped
-    // that cell with a timestamp from a different day. The bounds therefore
-    // come from daysToShow()[0] itself, via the same helper
-    // create-schedule-days resolves day bounds with. Testing where the wall
-    // clock sits within that day - rather than comparing day strings - lets
-    // the view self-correct once it drifts under a midnight rollover (a day
-    // picked as "tomorrow" becomes today while the view stays put), and can
-    // never hand the mapper a now past day 0's end, which would push every
-    // entry out of the column.
+    // When today's column isn't displayed, contextNow is the fallback for
+    // day 0, so it has to stay inside that day. Day 0 is not always the
+    // selected date: month view pads the grid back to the start of the week
+    // containing the 1st, so its first cell usually sits in the previous
+    // month. The bounds therefore come from daysToShow()[0] itself, via the
+    // same helper create-schedule-days resolves day bounds with. Testing
+    // where the wall clock sits within that day - rather than comparing day
+    // strings - lets the view self-correct once it drifts under a midnight
+    // rollover and can never hand the mapper a now past day 0's end, which
+    // would push every entry out of the column.
     const firstDay = this.daysToShow()[0];
     if (!firstDay) {
       return Date.now();
     }
     return anchorContextNow(firstDay, Date.now());
-  });
+  }
 
   scheduleDays = computed(() => {
     return this.scheduleService.createScheduleDaysWithContext({
@@ -462,8 +477,7 @@ export class ScheduleComponent {
   }
 
   // Same inputs as scheduleDays for a single day, anchored to the day the same
-  // way _contextNow is. Only the "now" for today's page can differ, by up to
-  // the 2-minute refresh tick that _contextNow is cached for.
+  // way _contextNow is.
   private _createDayPage(
     day: Signal<string | undefined>,
   ): Signal<ScheduleDayPage | undefined> {
@@ -506,7 +520,18 @@ export class ScheduleComponent {
       // Today is the logical day the today view shows, as in goToNextPeriod.
       const todayMidnight = this._dateService.getLogicalTodayDate();
       todayMidnight.setHours(0, 0, 0, 0);
-      if (previousPeriod.getTime() <= todayMidnight.getTime()) {
+      const todayStr = this._todayDateStr();
+      const landsInCurrentCalendarWeek =
+        selectedView === 'week' &&
+        this.isCalendarWeek() &&
+        !!todayStr &&
+        this.scheduleService
+          .getCalendarWeekDaysToShow(this.firstDayOfWeek(), previousPeriod)
+          .includes(todayStr);
+      if (
+        previousPeriod.getTime() <= todayMidnight.getTime() ||
+        landsInCurrentCalendarWeek
+      ) {
         this._selectedDate.set(null);
       } else {
         this._selectedDate.set(previousPeriod);

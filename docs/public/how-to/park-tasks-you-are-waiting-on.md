@@ -43,7 +43,7 @@ Its view lists every parked task from every project.
 - **Unblocked:** remove the `waiting` tag and work on it.
 - **No longer needed:** delete it or mark it done.
 
-A parked task that you leave alone past its day moves to **From previous days** at the top of Today.
+A parked task that you leave alone past its day moves to **From previous days**, below the main list in Today.
 
 ## Check the result
 

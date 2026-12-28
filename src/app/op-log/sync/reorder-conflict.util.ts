@@ -107,12 +107,19 @@ const dayCount = (day: 'today' | 'date'): PatchShape => ({
     typeof p[day] === 'string' && typeof p['newVal'] === 'number'
       ? { id: p['id'], changes: { countOnDay: p['newVal'] } }
       : undefined,
-  write: (p, entity) => ({
-    ...p,
-    newVal:
-      (entity['countOnDay'] as Record<string, number> | undefined)?.[p[day] as string] ??
-      0,
-  }),
+  write: (p, entity) => {
+    const days = entity['countOnDay'] as Record<string, number> | undefined;
+    const newVal = days?.[p[day] as string] ?? 0;
+    return {
+      ...p,
+      newVal,
+      // Keep the value the count started from, so that a later conflict still
+      // adds up what this device counted (#12925).
+      ...(typeof p['increaseBy'] === 'number'
+        ? { increaseBy: p['increaseBy'] + newVal - (p['newVal'] as number) }
+        : {}),
+    };
+  },
 });
 
 /**
@@ -207,6 +214,18 @@ const isUnroutedLwwRow = (order: Operation, edit: Operation): boolean =>
   getOpEntityIds(edit).length === 1;
 
 /**
+ * A habit order beside the other device's create of a habit it lists: both
+ * created the same id (a plugin names its counters itself,
+ * `mergeDuplicateCounterCreate`). The habit exists on both sides already, so the
+ * create adds nothing to the list, and the order only moves ids.
+ */
+const isListedCounterCreate = (order: Operation, edit: Operation): boolean =>
+  order.actionType === ActionType.COUNTER_UPDATE_ORDER &&
+  edit.actionType === ActionType.COUNTER_ADD &&
+  edit.opType === OpType.Create &&
+  getOpEntityIds(edit).length === 1;
+
+/**
  * The one rule: a reorder commutes with a single-entity patch of one of the
  * entities it lists when the patch keeps the entity's identity and writes
  * neither the reordered list nor its membership. A section placement or
@@ -221,7 +240,7 @@ const isReorderAndEdit = (order: Operation, edit: Operation): boolean => {
     !getOpEntityIds(order).includes(edit.entityId!)
   )
     return false;
-  if (isUnroutedLwwRow(order, edit)) return true;
+  if (isUnroutedLwwRow(order, edit) || isListedCounterCreate(order, edit)) return true;
   const patch = readPatch(edit);
   if (!patch) return false;
   const isTagOrder = payloadOf(order)['activeContextType'] === WorkContextType.TAG;

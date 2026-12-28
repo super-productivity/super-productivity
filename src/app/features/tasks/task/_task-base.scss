@@ -198,22 +198,15 @@
   position: relative;
   display: flex;
   align-items: stretch;
-  flex-wrap: nowrap;
+  // The controls drop below the title once the title would get less than its
+  // flex-basis. Wrapping depends on the row itself, not on the window: an open
+  // side nav, the detail panel and subtask levels all narrow it on wide screens.
+  flex-wrap: wrap;
   user-select: none;
-  justify-content: space-between;
+  justify-content: flex-end;
   @include grabCursor();
   min-height: var(--task-first-line-min-height);
   touch-action: pan-y;
-
-  @include mq(xs, max) {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  //@include smallMainContainer{
-  //  flex-wrap: wrap;
-  //  justify-content: flex-end;
-  //}
 }
 
 .title-and-left-btns-wrapper {
@@ -224,7 +217,10 @@
   min-height: 36px;
   flex-grow: 1;
   flex-shrink: 1;
-  flex-basis: 70%;
+  // Toggle plus ~110px of title, about what a nested row keeps on a small phone.
+  // The cap leaves room for the controls' margins, so without badges the (empty)
+  // controls stay beside the title however narrow the row is.
+  flex-basis: min(160px, 100% - var(--s2));
   // Without this the automatic minimum size keeps the wrapper at its min-content
   // width, which the nowrap .parent-title carries as the full untruncated parent
   // name. On narrow screens the wrapper then outgrows .first-line and, because we
@@ -238,7 +234,9 @@
   @include mq(xs, max) {
     //margin-bottom: 5px;
     //flex-shrink: 0;
-    flex-basis: 50%;
+    // What a long title keeps before the controls drop below it. At 50% they
+    // stayed beside it, and it wrapped to six short lines.
+    flex-basis: 65%;
   }
 
   @include isDoneForFirstLine {

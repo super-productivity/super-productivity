@@ -233,8 +233,7 @@ describe('planned date select', () => {
 
     const tomorrow = withPlannedDateChoice(panel(), 'tomorrow');
     expect(tomorrow.dueState).toBe('tomorrow');
-    // The "scheduled" a date rule implies is added on save.
-    expect(save(tomorrow).scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
+    expect(tomorrow.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
 
     const removed = withPlannedDateChoice(dated, null);
     expect('dueState' in removed).toBeFalse();
@@ -249,6 +248,14 @@ describe('planned date select', () => {
     for (const choice of [PLANNED_HAS_DATE, PLANNED_NO_DATE, 'overdue', 'nextMonth']) {
       expect(getPlannedDateChoice(withPlannedDateChoice(panel(), choice))).toBe(choice);
     }
+  });
+
+  it('replaces "No date" with a date rule (#12811)', () => {
+    const noDate = withPlannedDateChoice(panel(), PLANNED_NO_DATE);
+    const today = withPlannedDateChoice(noDate, 'today');
+
+    expect(getPlannedDateChoice(today)).toBe('today');
+    expect(getPlannedDateChoice(save(today))).toBe('today');
   });
 });
 

@@ -81,6 +81,7 @@ export const registerTranslateExtension = (
   ],
   validationMessages: [
     { name: 'required', message: () => translate.stream(T.V.E_REQUIRED) },
+    { name: 'pattern', message: () => translate.stream(T.V.E_PATTERN) },
     {
       name: 'minLength',
       message: (err, field: FormlyFieldConfig) =>

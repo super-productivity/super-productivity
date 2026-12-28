@@ -23,6 +23,7 @@ import { WorkContextService } from '../../../features/work-context/work-context.
 import { WorkContextType } from '../../../features/work-context/work-context.model';
 import { DEFAULT_PROJECT_ICON } from '../../../features/project/project.const';
 import { NAV_SECTION_ICON } from '../../magic-side-nav/nav-section-icons.const';
+import { isTouchActive } from '../../../util/input-intent';
 import { isSingleEmoji } from '../../../util/extract-first-emoji';
 import { selectIsProjectSharedOnPlainspace } from '../../../features/issue/store/issue-provider.selectors';
 import { PlainspaceShareService } from '../../../features/issue/providers/plainspace/plainspace-share.service';
@@ -138,13 +139,18 @@ import { SnackService } from '../../../core/snack/snack.service';
             #workContextMenu
             [contextId]="activeWorkContextTypeAndId()!.activeId"
             [contextType]="activeWorkContextTypeAndId()!.activeType"
+            [hasFilterItem]="isXs() && isWorkViewPage()"
+            (filterItemClick)="openCustomizerMenuFromMenu()"
           ></work-context-menu>
           @if (isWorkViewPage()) {
             <button
               #customizerMenuTrigger
               class="task-filter-btn"
               [class.isCustomized]="taskViewCustomizerService.isCustomized()"
+              [class.isAnchorOnly]="isFilterBtnHidden()"
+              [tabIndex]="isFilterBtnHidden() ? -1 : 0"
               [matMenuTriggerFor]="customizerPanel.menu"
+              (menuClosed)="onCustomizerMenuClosed()"
               [attr.aria-label]="
                 T.GCF.KEYBOARD.TOGGLE_TASK_VIEW_CUSTOMIZER_PANEL | translate
               "
@@ -412,6 +418,17 @@ import { SnackService } from '../../../core/snack/snack.service';
           cursor: not-allowed;
           background: transparent !important;
         }
+
+        /* Still in the row: its menu opens here, and hands the focus back. */
+        &.isAnchorOnly {
+          max-width: 0;
+          margin-inline-start: calc(
+            -1 * var(--header-title-action-gap, var(--s-quarter))
+          );
+          opacity: 0;
+          pointer-events: none;
+          transition: none;
+        }
       }
 
       :host-context(.wrapper:hover) .project-settings-btn,
@@ -620,6 +637,26 @@ export class PageTitleComponent {
   // Phones (the bottom-nav layout), from the real viewport on the first
   // render: a view's title bar is its name and its ⋮ menu only.
   readonly isXs = inject(LayoutService).isXs;
+
+  /**
+   * On phones the ⋮ menu has the filter button's action, and the button shows
+   * only while it has something to tell: with it, "Today" read "T…" at 360px.
+   */
+  isFilterBtnHidden = computed(
+    () => this.isXs() && !this.taskViewCustomizerService.isCustomized(),
+  );
+
+  /** Waits for the ⋮ menu to close, which moves the focus to its button. */
+  openCustomizerMenuFromMenu(): void {
+    window.setTimeout(() => this._customizerMenuTrigger()?.openMenu());
+  }
+
+  /** Material treats the focus as a keyboard one when code opened the menu. */
+  onCustomizerMenuClosed(): void {
+    if (isTouchActive()) {
+      this._customizerMenuTrigger()?.focus('touch');
+    }
+  }
 
   /** The List/Board switch of the open view: the other mode. */
   viewLayoutSwitch = computed(() => {

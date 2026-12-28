@@ -147,6 +147,24 @@ export class ConflictResolutionPlannerService {
         }
       }
 
+      // A remote delete that wins one conflict of an entity settles the others too:
+      // the row of a local win would bring the entity back on devices that have the
+      // delete already (#10861). A local delete is answered by a delete instead,
+      // which brings nothing back.
+      if (
+        plan.localWinOperationKind === 'update' &&
+        plan.conflict.localOps.at(-1)?.opType !== OpType.Delete &&
+        plansByEntity
+          .get(entityKey)
+          ?.some(
+            ({ winner, conflict }) =>
+              winner === 'remote' &&
+              conflict.remoteOps.some(({ opType }) => opType === OpType.Delete),
+          )
+      ) {
+        plan = { ...plan, localWinOperationKind: undefined };
+      }
+
       let localWinOp: Operation | undefined;
 
       if (plan.localWinOperationKind === 'archive-win') {
@@ -511,9 +529,9 @@ export class ConflictResolutionPlannerService {
    * rounded value, and pre-rounding time deltas piggybacking in the SAME
    * download batch replay after the rounding (resolution rows are appended
    * before non-conflicting ops), yielding round(base)+delta vs the sender's
-   * round(base+delta). Degenerate histories where a local winner has no
-   * creatable compensation snapshot still fail closed via the mixed-winner
-   * "Cannot safely compensate" throw.
+   * round(base+delta). A local winner without a compensation snapshot counts as
+   * a remote win: its entity is gone here, so the replay skips it, or a remote
+   * delete in the same batch removes it.
    *
    * The Today-list ops that used to make this reachable from ordinary use —
    * `planTasksForToday` (dispatched with every due task id by the automatic

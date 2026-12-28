@@ -573,6 +573,52 @@
   },
   {
     "class": "list-order-divergence",
+    "ref": "#10381, order only: the recreated task is appended to the task ids where the delete ran. Fixed for #10861: the delete that lost to the second time is not sent again",
+    "name": "a task deleted between two tracked times of another device comes back with both",
+    "steps": [
+      {
+        "d": "B",
+        "a": ["track", "t1", 1000]
+      },
+      {
+        "d": "A",
+        "a": ["deleteTask", "t1"]
+      },
+      {
+        "d": "B",
+        "a": ["track", "t1", 2000],
+        "s": 1
+      }
+    ],
+    "primary": "divergence:.task.ids.*",
+    "signatures": ["divergence:.task.ids.*"],
+    "rejections": []
+  },
+  {
+    "class": "delete-between-edits",
+    "ref": "fixed for #10861 (regression pin)",
+    "name": "a note deleted between two edits of another device comes back with both",
+    "steps": [
+      {
+        "d": "B",
+        "a": ["editNote", "n1", "content", "B1"],
+        "s": 1
+      },
+      {
+        "d": "A",
+        "a": ["deleteNote", "n1"]
+      },
+      {
+        "d": "B",
+        "a": ["editNote", "n1", "isLock", true],
+        "s": 1
+      }
+    ],
+    "signatures": [],
+    "rejections": []
+  },
+  {
+    "class": "list-order-divergence",
     "ref": "#10381",
     "name": "a task recreated after delete-vs-rename sits at different project positions",
     "steps": [
@@ -1851,10 +1897,7 @@
       }
     ],
     "signatures": [],
-    "rejections": [
-      "CONFLICT_CONCURRENT [TASK] LWW Update",
-      "CONFLICT_CONCURRENT [Task Shared] deleteTask"
-    ]
+    "rejections": []
   },
   {
     "class": "concurrent-moves",
@@ -1907,9 +1950,9 @@
     "rejections": []
   },
   {
-    "class": "unlisted-task",
-    "ref": "#11686 (harness only, untriaged)",
-    "name": "a task added beside a delete-versus-delta crossing is in no project list on its own device",
+    "class": "list-order-divergence",
+    "ref": "#10381, order only: the recreated task is appended to the task ids where the delete ran. That the new task was in no project list (#11686) is fixed for #10861 here: the delete that lost is not sent again, so no device restores the task with a project list from before the add",
+    "name": "a task added beside a delete-versus-delta crossing stays in its project list",
     "steps": [
       {
         "d": "B",
@@ -1946,18 +1989,9 @@
         "a": ["addTask", "t13", "P"]
       }
     ],
-    "primary": "membership:unlisted-in-own-project",
-    "signatures": [
-      "divergence:.project.entities.*.taskIds.*",
-      "divergence:.task.ids.*",
-      "membership:unlisted-in-own-project",
-      "restart-changed:.task.ids.*"
-    ],
-    "rejections": [
-      "CONFLICT_CONCURRENT [TASK] LWW Update",
-      "CONFLICT_CONCURRENT [Task Shared] deleteTask",
-      "CONFLICT_CONCURRENT [TimeTracking] Sync time spent"
-    ]
+    "primary": "divergence:.task.ids.*",
+    "signatures": ["divergence:.task.ids.*"],
+    "rejections": ["CONFLICT_CONCURRENT [TimeTracking] Sync time spent"]
   },
   {
     "class": "force-upload-skip",
@@ -1996,8 +2030,8 @@
   },
   {
     "class": "whole-entity-lww-drops-fields",
-    "ref": "#11892 (accepted residual, #10379 class): a pending time-only local side wins with a whole-task snapshot and reverts the rename and move another device re-sent after losing to the #11184 re-send of a done (move:20725012; passes on the base of #11184, the snapshot loss is older)",
-    "name": "a tracked task's snapshot reverts a re-sent rename and move",
+    "ref": "#11892 family: the deleting device's own earlier time sits beside its delete in the losing local side, so only that device keeps it. The reverted rename and move and the other lost time of this trace (move:20725012) are fixed for #10861: the delete that lost is not sent again",
+    "name": "a task deleted between other devices' edits keeps their rename, move and time",
     "steps": [
       {
         "d": "B",
@@ -2137,24 +2171,20 @@
         "s": 1
       }
     ],
-    "primary": "older-write-won:task.title",
+    "primary": "recreated:time-loss:task",
     "signatures": [
       "divergence:.tag.entities.*.taskIds.*",
+      "divergence:.task.entities.*.timeSpent",
+      "divergence:.task.entities.*.timeSpentOnDay.*",
       "divergence:.task.ids.*",
       "divergence:.timeTracking.project.*",
       "divergence:.timeTracking.project.INBOX_PROJECT.*.e",
       "divergence:.timeTracking.tag.TODAY.*.e",
       "divergence:.timeTracking.tag.TODAY.*.s",
-      "older-write-won:task.title",
-      "recreated:field-reverted:task.projectId",
-      "recreated:time-loss:task",
-      "restart-changed:.tag.entities.*.taskIds.*",
-      "restart-changed:.task.ids.*"
+      "recreated:time-loss:task"
     ],
     "rejections": [
-      "CONFLICT_CONCURRENT [TASK] LWW Update",
       "CONFLICT_CONCURRENT [TIME_TRACKING] LWW Update",
-      "CONFLICT_CONCURRENT [Task Shared] deleteTask",
       "CONFLICT_CONCURRENT [Task Shared] updateTask",
       "CONFLICT_CONCURRENT [TimeTracking] Sync time spent"
     ]

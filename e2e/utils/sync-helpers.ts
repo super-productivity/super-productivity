@@ -393,6 +393,31 @@ export const passSyncSignInDialog = async (page: Page): Promise<void> => {
 };
 
 /**
+ * Fills both fields of the open change-password dialog and returns its enabled
+ * confirm button.
+ *
+ * The dialog moves focus to its first field when it finishes opening, so a
+ * concurrent fill() of the second field can type into the first one. fill() can
+ * also resolve before ngModel commits the value. Both leave the confirm button
+ * disabled, so refill both fields until it is enabled.
+ */
+export const fillChangePasswordDialog = async (
+  dialog: Locator,
+  password: string,
+): Promise<Locator> => {
+  const confirmBtn = dialog.locator('button[mat-flat-button][color="warn"]');
+  await expect(async () => {
+    for (const name of ['newPassword', 'confirmPassword']) {
+      const input = dialog.locator(`input[name="${name}"]`);
+      await input.fill(password);
+      await input.blur(); // Trigger ngModel update
+    }
+    await expect(confirmBtn).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  return confirmBtn;
+};
+
+/**
  * Completes the optional overwrite-warning step of the ordinary sync conflict
  * dialog. The warning is conditional on the measured change counts, so wait
  * for either that exact dialog or the parent conflict dialog closing instead

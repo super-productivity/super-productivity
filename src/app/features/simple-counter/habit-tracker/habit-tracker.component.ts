@@ -152,6 +152,7 @@ export class HabitTrackerComponent {
 
   private _longPressTimer?: number;
   private _isLongPress = false;
+  private _isEditDialogOpen = false;
   private _pendingLongPressAction?: { counter: SimpleCounter; date: string };
 
   onCellClick(counter: SimpleCounter, date: string, dow: number): void {
@@ -182,9 +183,17 @@ export class HabitTrackerComponent {
       // Simple completion habits toggle, so a mis-click can be undone by clicking
       // again (#9970). Goal-based counters keep incrementing past their goal;
       // exact corrections there go through the right-click/long-press dialog.
-      const newVal =
-        this.isSimpleCompletion(counter) && currentValue > 0 ? 0 : currentValue + 1;
-      this._simpleCounterService.setCounterForDate(counter.id, date, newVal);
+      if (this.isSimpleCompletion(counter)) {
+        const newVal = currentValue > 0 ? 0 : 1;
+        this._simpleCounterService.setCounterForDate(counter.id, date, newVal);
+      } else {
+        this._simpleCounterService.setCounterForDate(
+          counter.id,
+          date,
+          currentValue + 1,
+          1,
+        );
+      }
     } else {
       // For StopWatch or others, open dialog on left click
       this.openEditDialog(counter, date);
@@ -231,15 +240,23 @@ export class HabitTrackerComponent {
   }
 
   openEditDialog(counter: SimpleCounter, date: string): void {
+    // Android fires a context menu during a long press, so both would open it.
+    if (this._isEditDialogOpen) {
+      return;
+    }
+    this._isEditDialogOpen = true;
     const counterCopy = {
       ...counter,
       countOnDay: { ...counter.countOnDay },
     };
 
-    this._matDialog.open(DialogSimpleCounterEditComponent, {
-      data: { simpleCounter: counterCopy, selectedDate: date },
-      restoreFocus: true,
-    });
+    this._matDialog
+      .open(DialogSimpleCounterEditComponent, {
+        data: { simpleCounter: counterCopy, selectedDate: date },
+        restoreFocus: true,
+      })
+      .afterClosed()
+      .subscribe(() => (this._isEditDialogOpen = false));
   }
 
   isDayEnabled(counter: SimpleCounter, dow: number): boolean {

@@ -211,6 +211,17 @@
     </button>
   }
 
+  <button
+    (click)="bulk.duplicateSelected()"
+    mat-menu-item
+  >
+    <span class="menuItemLeft">
+      <mat-icon>content_copy</mat-icon>
+      {{ T.F.TASK.CMP.DUPLICATE | translate }}
+    </span>
+    <span class="key-i">{{ kb().taskDuplicate }}</span>
+  </button>
+
   <mat-divider></mat-divider>
 
   <button
@@ -311,7 +322,7 @@
           mat-menu-item
         >
           <select-option-row
-            [title]="project.title"
+            [title]="project | projectTitle"
             [icon]="project.icon"
             [defaultIcon]="DEFAULT_PROJECT_ICON"
             [color]="$safeNavigationMigration(project.theme?.primary)"

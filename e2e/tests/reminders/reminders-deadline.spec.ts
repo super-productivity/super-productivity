@@ -4,6 +4,7 @@ import {
   closeDetailPanelIfOpen,
 } from '../../utils/schedule-task-helper';
 import { fillTimeInput } from '../../utils/time-input-helper';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const REMINDER_DIALOG = 'dialog-view-task-reminder';
 const REMINDER_DIALOG_TASK = `${REMINDER_DIALOG} .task`;
@@ -224,6 +225,7 @@ test.describe('Deadline Reminders', () => {
       'button[mat-menu-item]:has-text("Reschedule for tomorrow")',
     );
     await rescheduleOption.waitFor({ state: 'visible', timeout: 5000 });
+    await waitForMenuSettled(page);
     await rescheduleOption.click();
 
     // Dialog should close

@@ -81,7 +81,11 @@ describe('RepeatCfgContextMenuComponent', () => {
       'deleteTaskRepeatCfgWithDialog',
       'deleteTaskRepeatCfgInstance',
       'detachTaskRepeatCfgInstance',
+      'completeTaskRepeatCfgInstance',
+      'isInstanceCompletable',
     ]);
+    repeatCfgService.completeTaskRepeatCfgInstance.and.resolveTo();
+    repeatCfgService.isInstanceCompletable.and.returnValue(true);
     repeatCfgService.detachTaskRepeatCfgInstance.and.resolveTo();
     writeService = jasmine.createSpyObj('TaskRepeatCfgWriteService', ['update']);
     writeService.update.and.resolveTo({ ok: true, value: undefined });
@@ -94,7 +98,10 @@ describe('RepeatCfgContextMenuComponent', () => {
         { provide: TaskRepeatCfgService, useValue: repeatCfgService },
         { provide: TaskRepeatCfgWriteService, useValue: writeService },
         { provide: DateService, useValue: { todayStr: () => '2026-12-18' } },
-        { provide: DateTimeFormatService, useValue: { currentLocale: () => 'en-US' } },
+        {
+          provide: DateTimeFormatService,
+          useValue: { currentLocale: () => 'en-US', monthDayLocale: () => 'en-US' },
+        },
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -102,6 +109,7 @@ describe('RepeatCfgContextMenuComponent', () => {
       F: {
         TASK_REPEAT: {
           F: {
+            COMPLETE_FOR_DATE: 'Mark {{date}} done',
             SKIP_FOR_DATE: 'Skip for {{date}}',
             DETACH_FOR_DATE: 'Separate task for {{date}}',
           },
@@ -180,10 +188,11 @@ describe('RepeatCfgContextMenuComponent', () => {
 
   describe('for a day of the series', () => {
     // Day actions first and set apart, so "Delete" can't be read as "this day".
-    it('offers to skip or separate a future day, above the series actions', () => {
+    it('offers to finish, skip or separate a future day, above the series actions', () => {
       createHost({}, '2026-12-20');
       openMenu();
       expect(menuItemLabels()).toEqual([
+        'check Mark 12/20 done',
         'event_busy Skip for 12/20',
         'call_split Separate task for 12/20',
         'edit G.EDIT',
@@ -199,6 +208,7 @@ describe('RepeatCfgContextMenuComponent', () => {
       expect(entries).toEqual([
         'button',
         'button',
+        'button',
         'mat-divider',
         'button',
         'button',
@@ -206,7 +216,7 @@ describe('RepeatCfgContextMenuComponent', () => {
       ]);
     });
 
-    it('offers neither for today, which already has its task', () => {
+    it('offers none of them for today, which already has its task', () => {
       createHost({}, '2026-12-18');
       openMenu();
       expect(menuItemLabels()).toEqual([
@@ -222,6 +232,25 @@ describe('RepeatCfgContextMenuComponent', () => {
       openMenu();
       expect(menuItemLabels()).toContain('event_busy Skip for 12/20');
       expect(menuItemLabels()).not.toContain('call_split Separate task for 12/20');
+    });
+
+    it('finishes the day without asking', fakeAsync(() => {
+      createHost({}, '2026-12-20');
+      openMenu();
+      clickMenuItem('check Mark 12/20 done');
+      flush();
+      expect(repeatCfgService.completeTaskRepeatCfgInstance).toHaveBeenCalledOnceWith(
+        'cfg1',
+        '2026-12-20',
+      );
+    }));
+
+    it('does not offer to finish a day that cannot be finished early', () => {
+      repeatCfgService.isInstanceCompletable.and.returnValue(false);
+      createHost({}, '2026-12-20');
+      openMenu();
+      expect(menuItemLabels()).not.toContain('check Mark 12/20 done');
+      expect(menuItemLabels()).toContain('event_busy Skip for 12/20');
     });
 
     it('skips the day after the user confirms', fakeAsync(() => {

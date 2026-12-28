@@ -3,6 +3,8 @@
     [@fadeInSlow]
     class="history-column"
   >
+    <!-- the title bar only names the project or tag this is the history of -->
+    <h1 class="history-title">{{ T.MH.HISTORY | translate }}</h1>
     @if (!hasTrackedTime()) {
       <p class="no-time-recorded">{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
     } @else if (hasSeveralYears()) {

@@ -18,8 +18,6 @@ import { MatDialog } from '@angular/material/dialog';
 import { TaskService } from '../tasks/task.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
-import { addSubTask } from '../tasks/store/task.actions';
 import { Task, TaskState } from '../tasks/task.model';
 import { WorkContextService } from '../work-context/work-context.service';
 import {
@@ -58,6 +56,12 @@ import { selectSectionsByContextIdMap } from '../section/store/section.selectors
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { LOCAL_ACTIONS } from '../../util/local-actions.token';
 import { DateService } from '../../core/date/date.service';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
+import {
+  getAddSubTaskCopyActions,
+  getSubTaskCopies,
+  getTaskCopyFields,
+} from '../tasks/util/copy-task';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
 import { getDeadlineAutoPlanFields } from '../tasks/util/get-deadline-auto-plan-fields';
 import { MenuTreeService } from '../menu-tree/menu-tree.service';
@@ -590,30 +594,16 @@ export class ProjectService {
     taskState: TaskState,
     taskIdMap: Map<string, string>,
   ): void {
+    const now = Date.now();
     // For each parent task create a copy in the new project and then copy its subtasks
     for (const p of tasks) {
       const subTasks = p.subTaskIds
         .map((id) => taskState.entities[id])
         .filter((t): t is Task => t !== undefined && t !== null);
 
-      // copy and remove meta fields we don't want to pass as "additional"
-      /* eslint-disable @typescript-eslint/no-unused-vars */
-      const {
-        id,
-        parentId,
-        subTaskIds,
-        projectId,
-        created,
-        timeSpent,
-        timeSpentOnDay,
-        repeatCfgId,
-        ...taskDataToCopy
-      } = p;
-      /* eslint-enable @typescript-eslint/no-unused-vars */
-
       const newParentTask = this._taskService.createNewTaskWithDefaults({
         title: p.title,
-        additional: taskDataToCopy,
+        additional: getTaskCopyFields(p, now),
         workContextType: WorkContextType.PROJECT,
         workContextId: newProjectId,
       });
@@ -636,32 +626,22 @@ export class ProjectService {
       );
 
       // create subtasks
-      if (subTasks && subTasks.length > 0) {
-        for (const st of subTasks) {
-          /* eslint-disable @typescript-eslint/no-unused-vars */
-          const {
-            id: _id,
-            parentId: _parentId,
-            subTaskIds: _subTaskIds,
-            projectId: _projectId,
-            created: _created,
-            timeSpent: _timeSpent,
-            timeSpentOnDay: _timeSpentOnDay,
-            repeatCfgId: _repeatCfgId,
-            ...subTaskDataToCopy
-          } = st;
-          /* eslint-enable @typescript-eslint/no-unused-vars */
-
-          const newSub = this._taskService.createNewTaskWithDefaults({
-            title: st.title,
-            additional: subTaskDataToCopy,
-            workContextType: WorkContextType.PROJECT,
-            workContextId: newProjectId,
-          });
-          taskIdMap.set(st.id, newSub.id);
-
-          this._store$.dispatch(addSubTask({ task: newSub, parentId: newParentTask.id }));
-        }
+      for (const { original, id, additional } of getSubTaskCopies(
+        subTasks,
+        newParentTask.id,
+        now,
+      )) {
+        const newSub = this._taskService.createNewTaskWithDefaults({
+          id,
+          title: original.title,
+          additional,
+          workContextType: WorkContextType.PROJECT,
+          workContextId: newProjectId,
+        });
+        taskIdMap.set(original.id, newSub.id);
+        getAddSubTaskCopyActions(newSub, newParentTask.id).forEach((action) =>
+          this._store$.dispatch(action),
+        );
       }
     }
   }

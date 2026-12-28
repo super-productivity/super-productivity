@@ -1,3 +1,4 @@
+import { For } from 'solid-js';
 import { Action, ActionType } from '../../types';
 
 interface ActionInputProps {
@@ -26,9 +27,7 @@ export function ActionInput(props: ActionInputProps) {
             props.onChange({ ...props.action, type: e.currentTarget.value as ActionType })
           }
         >
-          {types.map((t) => (
-            <option value={t}>{t}</option>
-          ))}
+          <For each={types}>{(t) => <option value={t}>{t}</option>}</For>
         </select>
       </div>
       <div class="grow">

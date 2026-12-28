@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import type { Route } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { ImportPage } from '../../pages/import.page';
+import { waitForMenuSettled } from '../../utils/waits';
 
 type ProviderState = {
   issueProvider: { entities: Record<string, Record<string, unknown>> };
@@ -269,12 +270,14 @@ for (const isRestartedAfterImport of [true, false]) {
     const task = taskPage.getTaskByText('Legacy todo');
     await expect(task).toBeVisible();
     await task.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Update issue data' }).click();
     await expect(taskPage.getTaskByText('Renamed todo')).toBeVisible();
 
     // An ETag the built-in provider already saw is no update: the local title stays.
     const unchanged = taskPage.getTaskByText('Local title');
     await unchanged.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Update issue data' }).click();
     await expect(page.getByText('No update required')).toBeVisible();
     await expect(unchanged).toBeVisible();

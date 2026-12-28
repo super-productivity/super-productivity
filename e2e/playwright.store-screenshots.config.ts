@@ -109,6 +109,13 @@ export default defineConfig({
       testMatch: /scenarios\/landing\/site\.spec\.ts$/,
       use: { viewport: { width: 1028, height: 768 }, deviceScaleFactor: 2 },
     },
+    // Pictures for the wiki's First Steps page: a small window, so that the text
+    // stays readable at the width of a wiki page.
+    {
+      name: 'wikiFirstSteps',
+      testMatch: /scenarios\/wiki\/first-steps\.spec\.ts$/,
+      use: { viewport: { width: 920, height: 620 }, deviceScaleFactor: 2 },
+    },
     // Optional website scenes + phone shot (opt-in via SP_SCREENSHOT_LANDING_SCENES=1).
     {
       name: 'landingScenes',

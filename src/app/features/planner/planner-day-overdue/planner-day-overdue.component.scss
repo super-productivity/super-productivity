@@ -34,9 +34,9 @@
 }
 
 .day-title {
-  font-size: 22px;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
   text-align: center;
-  font-weight: bold;
   vertical-align: middle;
   padding-top: var(--s);
 
@@ -51,11 +51,12 @@
   align-items: center;
   padding: var(--s) 0;
   border-radius: var(--card-border-radius);
-  font-size: 18px;
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
 
   mat-icon:last-of-type {
     margin-left: var(--s);
-    font-size: 16px;
+    font-size: var(--font-size-lg);
   }
 }
 

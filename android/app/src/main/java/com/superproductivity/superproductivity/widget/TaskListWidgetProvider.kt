@@ -137,7 +137,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to update widget", e)
             } finally {
-                pendingResult.finish()
+                if (!finishBroadcast { pendingResult.finish() }) {
+                    Log.w(TAG, "Widget broadcast was already finished")
+                }
             }
         }
     }
@@ -566,3 +568,18 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+/**
+ * Runs [finish] (PendingResult.finish) and returns false if it threw because the
+ * broadcast was already finished. We finish each one once, but a Vivo device
+ * (API 33) still threw here in Play vitals, presumably because its framework had
+ * finished it first. Uncaught on this thread, that crashes the app. A finish that
+ * Android defers behind pending SharedPreferences writes is out of reach here.
+ */
+internal fun finishBroadcast(finish: () -> Unit): Boolean =
+    try {
+        finish()
+        true
+    } catch (e: IllegalStateException) {
+        false
+    }

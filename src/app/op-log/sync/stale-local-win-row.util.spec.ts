@@ -115,10 +115,26 @@ describe('staleLocalWinRowPatches', () => {
     expect(result).toEqual([]);
   });
 
-  it('skips a row that was itself applied in the batch', async () => {
+  it('counts only the ops applied after a row that was itself applied', async () => {
+    const live = { ...snapshot, isDone: true };
+    const fieldsAfter = async (appliedOps: Operation[]): Promise<unknown[]> =>
+      (await staleLocalWinRowPatches([row()], appliedOps, stateOf(live))).map(
+        ({ touchingOps, fields }) => ({ touchingOps, fields }),
+      );
+
+    expect(await fieldsAfter([otherTaskOp, row(), doneOp])).toEqual([
+      { touchingOps: [doneOp], fields: { isDone: true } },
+    ]);
+    // Applied before the row, so the row's own values are what the others get.
+    expect(await fieldsAfter([doneOp, row(), otherTaskOp])).toEqual([]);
+  });
+
+  it('skips an applied row that recreates the task', async () => {
+    const recreation = row({ recreatesEntityAfterDelete: true });
+
     const result = await staleLocalWinRowPatches(
-      [row()],
-      [row(), doneOp],
+      [recreation],
+      [recreation, doneOp],
       stateOf({ ...snapshot, isDone: true }),
     );
 

@@ -80,8 +80,8 @@
 	     opens it, so the whole mapping lives in the shared URL-scheme parser
 	     (src/app/core/app-uri-actions/parse-app-uri-quick-action.ts) and is
 	     checked against this file by tools/verify-ios-quick-actions.test.js.
-	     Titles are English-only: iOS localizes static shortcut items via
-	     InfoPlist.strings per .lproj, which this project does not maintain.
+	     Titles are English-only: iOS would localize them through
+	     InfoPlist.xcstrings, which only holds the app name so far.
 	     Array order is priority order — index 0 ranks highest and is the one
 	     iOS keeps if the list ever exceeded the four-item limit — so the most
 	     frequent action (New Task) comes first, matching what other apps do.

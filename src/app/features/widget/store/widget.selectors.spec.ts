@@ -710,23 +710,27 @@ describe('selectWidgetData', () => {
     const laterTodayStructureFor = (
       tasks: Task[],
       currentTaskId: string | null,
-    ): ReturnType<typeof selectLaterTodayStructure.projector> =>
-      selectLaterTodayStructure.projector(
-        tasks.map((t) => ({
-          id: t.id,
-          isDone: t.isDone,
-          dueDay: t.dueDay ?? null,
-          dueWithTime: t.dueWithTime ?? null,
-          deadlineDay: null,
-          deadlineWithTime: null,
-          parentId: t.parentId ?? null,
-          subTaskIds: t.subTaskIds,
-          tagIds: t.tagIds,
-        })),
+    ): ReturnType<typeof selectLaterTodayStructure.projector> => {
+      const snapshot = tasks.map((t) => ({
+        id: t.id,
+        isDone: t.isDone,
+        dueDay: t.dueDay ?? null,
+        dueWithTime: t.dueWithTime ?? null,
+        deadlineDay: null,
+        deadlineWithTime: null,
+        parentId: t.parentId ?? null,
+        nestedUnderId: t.nestedUnderId ?? null,
+        subTaskIds: t.subTaskIds,
+        tagIds: t.tagIds,
+      }));
+      return selectLaterTodayStructure.projector(
+        snapshot,
+        Object.fromEntries(snapshot.map((snap) => [snap.id, snap])),
         DAY,
         0,
         currentTaskId,
       );
+    };
 
     const widgetOrder = (
       storedOrder: string[],

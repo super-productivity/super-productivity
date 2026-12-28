@@ -11,6 +11,8 @@ import { DoneToggleComponent } from './done-toggle.component';
       [isDone]="isDone()"
       [isWontDo]="isWontDo()"
       [isMultiSelectAware]="isMultiSelectAware()"
+      [isCurrent]="isCurrent()"
+      [isPauseToggle]="isPauseToggle()"
       (toggled)="toggledCount = toggledCount + 1"
     ></done-toggle>
   `,
@@ -19,6 +21,8 @@ class HostComponent {
   readonly isMultiSelectAware = signal(false);
   readonly isDone = signal(false);
   readonly isWontDo = signal(false);
+  readonly isCurrent = signal(false);
+  readonly isPauseToggle = signal(false);
   toggledCount = 0;
 }
 
@@ -96,6 +100,41 @@ describe('DoneToggleComponent', () => {
     expect(stopped).not.toHaveBeenCalled();
   });
 
+  // #10122: on touch the task row makes the toggle of the task being tracked its
+  // pause button. The row's routing is covered by
+  // e2e/tests/mobile/done-toggle-play-touch-10122.spec.ts.
+  describe('pause toggle', () => {
+    const setup = (opts: {
+      isPauseToggle: boolean;
+      isCurrent: boolean;
+    }): { host: HostComponent; el: HTMLElement } => {
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.componentInstance.isPauseToggle.set(opts.isPauseToggle);
+      fixture.componentInstance.isCurrent.set(opts.isCurrent);
+      fixture.detectChanges();
+      return {
+        host: fixture.componentInstance,
+        el: fixture.nativeElement.querySelector('done-toggle') as HTMLElement,
+      };
+    };
+
+    it('is a button with the play triangle, not a checkbox', () => {
+      const { el } = setup({ isPauseToggle: true, isCurrent: true });
+      expect(el.getAttribute('role')).toBe('button');
+      expect(el.hasAttribute('aria-checked')).toBe(false);
+      expect(el.querySelector('.play-indicator')).not.toBeNull();
+    });
+
+    it('stays a checkbox without a triangle on a task that is not tracking', () => {
+      const { host, el } = setup({ isPauseToggle: false, isCurrent: false });
+      expect(el.getAttribute('role')).toBe('checkbox');
+      expect(el.getAttribute('aria-checked')).toBe('false');
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(host.toggledCount).toBe(1);
+      expect(el.querySelector('.play-indicator')).toBeNull();
+    });
+  });
+
   describe('haptic feedback', () => {
     const win = window as { SUPAndroid?: unknown };
     let original: unknown;
@@ -112,13 +151,19 @@ describe('DoneToggleComponent', () => {
     });
 
     const setup = (
-      opts: { isTouch: boolean; isDone?: boolean; isMultiSelectAware?: boolean } = {
+      opts: {
+        isTouch: boolean;
+        isDone?: boolean;
+        isMultiSelectAware?: boolean;
+        isPauseToggle?: boolean;
+      } = {
         isTouch: true,
       },
     ): { host: HostComponent; el: HTMLElement } => {
       const fixture = TestBed.createComponent(HostComponent);
       fixture.componentInstance.isDone.set(!!opts.isDone);
       fixture.componentInstance.isMultiSelectAware.set(!!opts.isMultiSelectAware);
+      fixture.componentInstance.isPauseToggle.set(!!opts.isPauseToggle);
       fixture.detectChanges();
       const de = fixture.debugElement.query(By.directive(DoneToggleComponent));
       spyOn(de.componentInstance as DoneToggleComponent, 'isTouchActive').and.returnValue(
@@ -143,6 +188,13 @@ describe('DoneToggleComponent', () => {
       click(el);
       expect(haptic).not.toHaveBeenCalled();
       expect(host.toggledCount).toBe(1);
+    });
+
+    it('stays silent for a tap that pauses tracking', () => {
+      const { host, el } = setup({ isTouch: true, isPauseToggle: true });
+      click(el);
+      expect(host.toggledCount).toBe(1);
+      expect(haptic).not.toHaveBeenCalled();
     });
 
     it('stays silent for a mouse click', () => {

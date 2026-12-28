@@ -34,6 +34,12 @@ describe('stringToMs', () => {
     expect(stringToMs('1,5h 10m')).toBe(6000000);
   });
 
+  it('should preserve whole minutes when parsing decimal hours', () => {
+    expect(stringToMs('16.15h')).toBe(969 * 60_000);
+    expect(stringToMs('16.15')).toBe(969 * 60_000);
+    expect(stringToMs('16.15h 1m')).toBe(970 * 60_000);
+  });
+
   it('should accept decimals without leading 0', () => {
     expect(stringToMs('.5h')).toBe(30 * 60 * 1000);
     expect(stringToMs(',5h')).toBe(30 * 60 * 1000);

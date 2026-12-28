@@ -23,8 +23,9 @@ const open = async (page: Page, id: string): Promise<void> => {
 };
 
 test.beforeEach(async ({ page, workViewPage }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2030-06-16T12:00:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
 });
 

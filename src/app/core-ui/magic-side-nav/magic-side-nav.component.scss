@@ -358,12 +358,12 @@
 // Resize handle (now positioned relative to host component)
 .resize-handle {
   position: absolute;
-  // The host box reaches up to the window top, but themes that clear the macOS
-  // traffic lights push the panel itself down from it (liquid-glass publishes
-  // that offset as `--title-bar-drag-height`, see above). Start the handle
-  // where the panel starts, so the affordance never runs past the panel's top
-  // edge into the title-bar band. Themes that keep the panel flush fall back to
-  // zero and cover the panel exactly.
+  // The host box reaches up to the window top, but a theme can start the panel
+  // itself below the macOS traffic lights (liquid-glass does for the collapsed
+  // rail) and publishes that offset as `--title-bar-drag-height`, see below.
+  // Start the handle where the panel starts, so the affordance never runs past
+  // the panel's top edge into the title-bar band. Themes that keep the panel
+  // flush fall back to zero and cover the panel exactly.
   top: var(--title-bar-drag-height, 0px);
   bottom: 0;
   width: 4px;
@@ -398,10 +398,11 @@
 // is a window drag region, the nav is `no-drag` — which turned that band into a
 // dead zone where grabbing the window did nothing.
 //
-// Themes that push the nav down from the window top (liquid-glass does, to clear
-// the traffic lights) publish that pushed-in height as `--title-bar-drag-height`,
-// so the strip covers exactly the empty band and never overlaps the `no-drag`
-// panel. Themes that keep the nav flush with the window top fall back to zero
+// A theme that keeps the rows clear of that band publishes its height as
+// `--title-bar-drag-height`. Liquid-glass does: its panel holds the traffic
+// lights and scrolls the rows below them, and its collapsed rail starts below
+// them. The strip wins over the `no-drag` panel and swallows clicks, so the
+// theme has to end it before the collapse button. Other themes fall back to zero
 // height: the empty space there sits inside the scroll container, which has to
 // stay `no-drag` for scrolling (#6435).
 :host-context(.isMac.isElectron) .title-bar-drag-strip {

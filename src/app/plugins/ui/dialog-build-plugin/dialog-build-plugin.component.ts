@@ -150,7 +150,7 @@ export class DialogBuildPluginComponent {
 
   async copyPrompt(): Promise<void> {
     const prompt = buildPluginPrompt(this.idea(), environment.version, this._apiTypes());
-    if (await this._copy(prompt, 'Prompt')) {
+    if (await this._copy(prompt)) {
       this.step.set(2);
     }
   }
@@ -165,7 +165,7 @@ export class DialogBuildPluginComponent {
         environment.version,
         installed?.id ?? null,
       );
-      await this._copy(report, 'Error');
+      await this._copy(report);
     }
   }
 
@@ -248,8 +248,8 @@ export class DialogBuildPluginComponent {
     return { id, name, status: state?.status === 'loaded' ? 'running' : 'off' };
   }
 
-  private async _copy(text: string, label: string): Promise<boolean> {
-    const result = await this._shareService.copyToClipboard(text, label);
+  private async _copy(text: string): Promise<boolean> {
+    const result = await this._shareService.copyToClipboard(text);
     if (!result.success) {
       this._snackService.open({
         type: 'ERROR',
