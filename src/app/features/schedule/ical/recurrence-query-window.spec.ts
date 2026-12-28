@@ -27,3 +27,42 @@ END:VCALENDAR`,
     expect(events).toEqual([]);
   });
 });
+
+describe('series that ends on the first day of the query window', () => {
+  // The auto-import of today's events queries from local midnight
+  const DAY_START = new Date(2026, 9, 24).getTime();
+  const DAY_END = new Date(2026, 9, 24, 23, 59, 59, 999).getTime();
+
+  const readDay = (
+    dtstart: string,
+    until: string,
+  ): ReturnType<typeof getRelevantEventsForCalendarIntegrationFromIcal> =>
+    getRelevantEventsForCalendarIntegrationFromIcal(
+      `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:last-day
+${dtstart}
+RRULE:FREQ=DAILY;UNTIL=${until}
+SUMMARY:Daily
+END:VEVENT
+END:VCALENDAR`,
+      'calendar',
+      DAY_START,
+      DAY_END,
+    );
+
+  it('includes the last all-day occurrence', async () => {
+    const events = await readDay('DTSTART;VALUE=DATE:20261022', '20261024');
+    expect(events.map(({ start }) => start)).toEqual([DAY_START]);
+  });
+
+  it('includes a last occurrence that starts at midnight', async () => {
+    const events = await readDay('DTSTART:20261022T000000', '20261024T000000');
+    expect(events.map(({ start }) => start)).toEqual([DAY_START]);
+  });
+
+  it('omits a series that ended the day before', async () => {
+    expect(await readDay('DTSTART;VALUE=DATE:20261022', '20261023')).toEqual([]);
+  });
+});
