@@ -322,6 +322,42 @@ describe('TaskViewCustomizerService', () => {
   });
 
   describe('customizeUndoneTasks date filters follow the logical day', () => {
+    it('hides future tasks without changing manual order and reveals them on rollover', async () => {
+      const store = TestBed.inject(MockStore);
+      store.overrideSelector(selectTodayStr, '2026-10-30');
+      store.overrideSelector(selectStartOfNextDayDiffMs, 0);
+      store.refreshState();
+      const tasks = [
+        { ...mockTasks[0], id: 'undated', dueDay: undefined, dueWithTime: undefined },
+        { ...mockTasks[0], id: 'future', dueDay: '2026-10-31', dueWithTime: undefined },
+        { ...mockTasks[0], id: 'today', dueDay: '2026-10-30', dueWithTime: undefined },
+        { ...mockTasks[0], id: 'root', dueDay: '2026-10-29', dueWithTime: undefined },
+      ] as TaskWithSubTasks[];
+      service.setFilter({
+        type: FILTER_OPTION_TYPE.scheduledDate,
+        preset: FILTER_SCHEDULE.notInFuture,
+        label: '',
+      });
+      const emissions: CustomizedUndoneTasks[] = [];
+      const subscription = TestBed.runInInjectionContext(() =>
+        service.customizeUndoneTasks(of(tasks)),
+      ).subscribe((result) => emissions.push(result));
+      const settle = async (): Promise<string[]> => {
+        TestBed.tick();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        return emissions[emissions.length - 1].list.map((task) => task.id);
+      };
+      try {
+        expect(await settle()).toEqual(['undated', 'today', 'root']);
+        store.overrideSelector(selectTodayStr, '2026-10-31');
+        store.refreshState();
+        expect(await settle()).toEqual(['undated', 'future', 'today', 'root']);
+        expect(tasks.map((task) => task.id)).toEqual(['undated', 'future', 'today', 'root']);
+      } finally {
+        subscription.unsubscribe();
+      }
+    });
+
     it('re-filters when the logical day changes, without a task change', async () => {
       const store = TestBed.inject(MockStore);
       store.overrideSelector(selectTodayStr, '2026-10-30');

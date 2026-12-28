@@ -231,6 +231,11 @@ describe('planned date select', () => {
     expect('dueState' in noDate).toBeFalse();
     expect(noDate.scheduledState).toBe(BoardPanelCfgScheduledState.NotScheduled);
 
+    const notInFuture = save(withPlannedDateChoice(dated, 'notInFuture'));
+    expect(notInFuture.dueState).toBe('notInFuture');
+    expect(notInFuture.scheduledState).toBe(BoardPanelCfgScheduledState.All);
+    expect(getPlannedDateChoice(notInFuture)).toBe('notInFuture');
+
     const tomorrow = withPlannedDateChoice(panel(), 'tomorrow');
     expect(tomorrow.dueState).toBe('tomorrow');
     expect(tomorrow.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);

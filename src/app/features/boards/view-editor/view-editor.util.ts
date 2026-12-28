@@ -232,6 +232,10 @@ const VIEW_RULES: {
     options: [
       { value: PLANNED_HAS_DATE, label: T.F.BOARDS.EDITOR.PLANNED_HAS_DATE },
       { value: PLANNED_NO_DATE, label: T.F.BOARDS.EDITOR.PLANNED_NO_DATE },
+      {
+        value: 'notInFuture',
+        label: T.F.TASK_VIEW.CUSTOMIZER.SCHEDULED_NOT_IN_FUTURE,
+      },
       ...DATE_RULE_OPTIONS,
     ],
     added: 'today',
@@ -448,6 +452,13 @@ export const withPlannedDateChoice = (
     return {
       ...without(panel, 'dueState'),
       scheduledState: BoardPanelCfgScheduledState.NotScheduled,
+    };
+  }
+  if (choice === 'notInFuture') {
+    return {
+      ...panel,
+      dueState: choice,
+      scheduledState: BoardPanelCfgScheduledState.All,
     };
   }
   if (choice && isKnownDateRule(choice)) {

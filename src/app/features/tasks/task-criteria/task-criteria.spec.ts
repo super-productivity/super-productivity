@@ -93,12 +93,35 @@ describe('matchesTaskCriteria', () => {
   });
 
   describe('date rules (planned date)', () => {
+    it('includes timed tasks before the logical day rollover', () => {
+      const ctx = ctxFor({ startOfNextDayDiffMs: 4 * HOUR });
+      expect(
+        matches(
+          { dueWithTime: at('2026-10-31', 2) },
+          { plannedDate: 'notInFuture' },
+          ctx,
+        ),
+      ).toBeTrue();
+      expect(
+        matches(
+          { dueWithTime: at('2026-10-31', 4) },
+          { plannedDate: 'notInFuture' },
+          ctx,
+        ),
+      ).toBeFalse();
+    });
     const cases: [string, Partial<TaskCopy>, boolean][] = [
       ['overdue', { dueDay: '2026-10-29' }, true],
       ['overdue', { dueDay: TODAY }, false],
       ['todayOrOverdue', { dueDay: '2026-10-01' }, true],
       ['todayOrOverdue', { dueWithTime: at(TODAY, 18) }, true],
       ['todayOrOverdue', { dueDay: '2026-10-31' }, false],
+      ['notInFuture', {}, true],
+      ['notInFuture', { dueDay: YESTERDAY }, true],
+      ['notInFuture', { dueDay: TODAY }, true],
+      ['notInFuture', { dueDay: '2026-10-31' }, false],
+      ['notInFuture', { dueWithTime: at(TODAY, 23) }, true],
+      ['notInFuture', { dueWithTime: at('2026-10-31', 9) }, false],
       ['today', { dueDay: TODAY }, true],
       ['tomorrow', { dueDay: '2026-10-31' }, true],
       ['next7Days', { dueDay: '2026-11-05' }, true],
@@ -118,8 +141,10 @@ describe('matchesTaskCriteria', () => {
       });
     });
 
-    it('never matches an undated task with a date rule other than none', () => {
-      TASK_DATE_RULES.filter((rule) => rule !== 'none').forEach((rule) =>
+    it('never matches an undated task with a date-only rule', () => {
+      TASK_DATE_RULES.filter(
+        (rule) => rule !== 'none' && rule !== 'notInFuture',
+      ).forEach((rule) =>
         expect(matches({}, { plannedDate: rule }))
           .withContext(rule)
           .toBeFalse(),

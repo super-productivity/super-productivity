@@ -75,6 +75,10 @@ const matchesDateRule = (
   if (rule === 'none') {
     return !day && !withTime;
   }
+  if (rule === 'notInFuture') {
+    const logicalDay = getLogicalDay(day, withTime, ctx);
+    return (!day && !withTime) || (logicalDay !== null && logicalDay <= ctx.todayStr);
+  }
   // Same threshold as the overdue section and the red date colour.
   const isBeforeToday = isTaskOverdueByThreshold(
     { dueDay: day ?? undefined, dueWithTime: withTime ?? undefined },
