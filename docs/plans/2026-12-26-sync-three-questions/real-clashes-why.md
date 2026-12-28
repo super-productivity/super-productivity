@@ -68,7 +68,7 @@ When the day changes, a running app makes the day's copies within about a second
 
 [Day by day](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans-check.csv). The one that it misses is `travel 30036`: the task was moved after the other copy had arrived. If somebody moves it again afterwards, the day doesn't count.
 
-**It also holds on rows of the running app.** Of the 22 wake-up runs [below](#does-waking-up-really-lose-a-plan-and-would-asking-first-be-enough), it names all 7 that lost the plan and none of the 15 that kept it. For this, the rows of the evening before were moved back by a day: a new test account starts with an import, and the query leaves out the day of an import.
+**It also holds on rows of the running app.** Of the 23 wake-up runs [below](#does-waking-up-really-lose-a-plan-and-would-asking-first-be-enough), it names all 7 that lost the plan and none of the 16 that kept it. For this, the rows of the evening before were moved back by a day: a new test account starts with an import, and the query leaves out the day of an import.
 
 **Lost times stand apart, in the last line.** Snoozing or dismissing a reminder also changes the time, and the server can't tell that from a new time. Nobody does it on the played days, so that line is unchecked and never decides alone.
 
