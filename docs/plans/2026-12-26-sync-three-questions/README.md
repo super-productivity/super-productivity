@@ -175,11 +175,25 @@ _Evening of 2026-12-28._ P12 has built it ([report](https://github.com/super-pro
 
 That's right on the line, so it isn't a verdict. It counts as one point at the end of January, next to the clashes and the fixes.
 
+**The second data path** (the maintainer's objection, late on 2026-12-28). The copy and the waiting list are a second way for the same data, beside the log. The cause isn't the log, but the lock: every device makes its key from the password, so a server that reads the log needs the password.
+
+- **Without it, there is no second path, with today's sync either.** In the [first trial](https://github.com/super-productivity/super-productivity/blob/claude/sync-q1-mcp/docs/plans/2026-12-26-sync-three-questions/q1-mcp.md), the server was one more device and ran the app's own code. It was right in the same 24 scenarios, and out only because of the password.
+- **Field sync has the same problem:** its rows are locked with the password, too.
+- **What would remove the second path is one key per account** that the server gets during a call, instead of the password. The lead session had ruled that out in the limits above, because such a key opens everything that syncs, logins for Jira or CalDAV included. That was its own reading of the maintainer's condition.
+- **Open:** can that key be only for tasks, projects, tags, notes and repeating tasks, so that the logins stay locked? How does somebody change over, when all their devices need a new app version first? It wouldn't be smaller: the first trial has 3,490 lines without sign-in and settings.
+- **What it means for field sync:** its format is new anyway, so it could bring such a key along. That makes the connector a somewhat better point for it than the lines say. But it's no reason for a new sync, as long as the key alone may be enough.
+
+**How much the app sends** (read in the code, the sizes calculated with texts from our own docs):
+
+- **After a change, only what differs.** The app compares every open task, project, tag, note and repeating task with what it sent last. For one changed task that's about 300 bytes, and with 1,000 open tasks the comparison takes about 2 ms.
+- **All open tasks** go up after each start of the app, after 100 partial copies, and when another device has sent one in between: about 0.15 MB for 1,000.
+- **The archive** has a recent and an old part. When something in a part has changed, all of it goes up, from every device. For the old part, that's about every two weeks. With 20,000 archived tasks it's about 3 MB each time and not the 0.4 of the tests, whose texts pack too well. With 50,000 it's about 8, and the limit for everything together is 12. Before this goes live, the archive needs smaller pieces.
+
 **Not known yet:**
 
 - The real Claude app, on the web and on the phone, and ChatGPT. All tests used a program that asks as Claude does. The public address that Claude needs has never been opened, because the sessions' computers can't.
 - The phone apps. Their code was read, not run. If the system ends the app too early, its last change is missing in the answers.
-- Real texts. The test tasks are short and pack well, so real copies are larger.
+- Real texts. The test tasks are short and pack well, so real copies are larger, by calculation about eight times (above). Nobody has tried an account of that size.
 - Two versions of the app side by side, and hundreds of waiting changes.
 
 ### An MCP that we can't read
