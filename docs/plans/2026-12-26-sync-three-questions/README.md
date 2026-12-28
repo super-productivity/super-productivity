@@ -9,7 +9,7 @@
 >
 > On scenes made to break them, today's sync did worse than the simpler log. But the simpler log isn't robust enough either. After its [nine faults](#the-nine-faults) had been repaired, a second fresh reader led to four new ones that today's sync doesn't have, and the line allowed two ([the second attack](#the-second-attack)). So it stays on its branch, and nobody builds on it any more.
 >
-> Since 2026-12-28, this plan has two topics only: which sync, and the connector. Fixes for today's sync are no part of it any more. The one for archived tasks [is dropped](#the-archive-fix), and the other faults that turned up have [their own list](../2026-12-28-sync-faults-found.md) and their own session. What stays here is the count at the end of January: does the rule for fixes hold?
+> Since 2026-12-28, this plan has two topics only: which sync, and the connector. Fixes for today's sync are no part of it any more. The one for archived tasks [is dropped](#the-archive-fix), and the other faults that turned up are [filed](../2026-12-28-sync-faults-found.md), by a session of its own. What stays here is the count at the end of January: does the rule for fixes hold?
 >
 > - **Question 1:** yes, in the trials. A connector on our server can read and change with every app closed, and it hardly depends on the sync. The person's devices show the changes when they open, as they do with a captured task today. Our server sees the tasks during a call, but never the password. The maintainer said yes to that on 2026-12-28, for people who switch it on. Now it gets built into the real connector, for test accounts ([round 7](#in-which-order)).
 > - **Question 2:** simpler yes, without failing cases no. On the referee's hard days, the simpler log gets 10 of 65 wrong since its repairs (11 before), today's sync 28 and field sync 2. On 39 scenes made to break the two, it's 24 against 30. But faults of its own keep coming, and it has missed its [last line](#the-second-attack). Today's sync can't be repaired in small steps where it hurts most: dates cause two thirds of its wrong days, and for the most frequent case, four designs of a fix didn't hold up. The fix for archived tasks took almost 600 lines and three reviews, and still makes some ordinary cases worse.
@@ -77,7 +77,7 @@ The MCP is not a fourth way. Each of the three has to be able to carry it.
 
 ### The archive fix
 
-**Dropped on 2026-12-28 by the maintainer.** The fix ([#12944](https://github.com/super-productivity/super-productivity/pull/12944), closed) kept what one device changes on a task while another one archives it. It saved far more than it lost, but its last review found ordinary cases that end worse with it, and nobody had reported the fault. The issue is parked, and the details are in the [list of faults](../2026-12-28-sync-faults-found.md#decided).
+**Dropped on 2026-12-28 by the maintainer.** The fix ([#12944](https://github.com/super-productivity/super-productivity/pull/12944), closed) kept what one device changes on a task while another one archives it. It saved far more than it lost, but its last review found ordinary cases that end worse with it, and nobody had reported the fault. The issue is parked, and the details are in the [old list of faults](https://github.com/super-productivity/super-productivity/blob/fb2ac565c3/docs/plans/2026-12-28-sync-faults-found.md#decided).
 
 **What it means for the comparison:** the test days of today's sync were played with it. So A is worse than its numbers here, on hard days clearly, on ordinary ones hardly:
 
@@ -392,7 +392,7 @@ On 2026-12-28, a fresh reader went through the repaired code (`cc6791ab8b`), wit
 
 ## Found on the way
 
-The sessions came across a good number of faults in today's sync. **Since 2026-12-28 they have [their own list](../2026-12-28-sync-faults-found.md),** and a session of its own looks after them. Here stays only what bears on the decision:
+The sessions came across a good number of faults in today's sync. **Since 2026-12-28 they are [filed](../2026-12-28-sync-faults-found.md),** and a session of its own looks after them. Here stays only what bears on the decision:
 
 - **Everyday losses while one device is offline, also in the released v20.4.0.** The referee played them twice in the running app, with 13 scenes from a fresh reader. While both devices are online, all 13 are right. In 8 of the 13, the devices never agree again. These are the worst:
   - Somebody finishes a task or a subtask. The other device gives it a deadline, or moves the subtask, later. It is open again, everywhere.
@@ -402,7 +402,7 @@ The sessions came across a good number of faults in today's sync. **Since 2026-1
   - Somebody deletes a task. The other device puts another task under it later. That one is gone, too.
   - Rare: if somebody changes when the day starts, after midnight, sync can stop and ask whose data to throw away.
 
-  Nine of the 13 had gone wrong in the simulation's pairs before, so they are part of the 1,122 there. The other four weren't among the pairs. One person may have met something like this: [#11184](https://github.com/super-productivity/super-productivity/issues/11184) from October, finished tasks that stay open on the phone, with no message, "repeatedly over time". In a test, a clash with "add to Today" did the same. Since then, four fixes went into it, each for another combination ([#11884](https://github.com/super-productivity/super-productivity/pull/11884), [#12036](https://github.com/super-productivity/super-productivity/pull/12036), [#12222](https://github.com/super-productivity/super-productivity/pull/12222), [#12281](https://github.com/super-productivity/super-productivity/pull/12281)). The two scenes with a finished task are two more combinations. The person hasn't confirmed the cause.
+  Nine of the 13 had gone wrong in the simulation's pairs before, so they are part of the 1,122 there. The other four weren't among the pairs. One person may have met something like this: [#11184](https://github.com/super-productivity/super-productivity/issues/11184) from October, finished tasks that stay open on the phone, with no message, "repeatedly over time". In a test, a clash with "add to Today" did the same. Since then, four fixes went into it, each for another combination ([#11884](https://github.com/super-productivity/super-productivity/pull/11884), [#12036](https://github.com/super-productivity/super-productivity/pull/12036), [#12222](https://github.com/super-productivity/super-productivity/pull/12222), [#12281](https://github.com/super-productivity/super-productivity/pull/12281)). The two scenes with a finished task are two more combinations. The person hasn't confirmed the cause. _On 2026-12-28, the session for the fixes found one that gives what the report describes: the computer finishes a task, and the phone, which hasn't seen that, plans it for a time and syncs first. The two scenes don't fit, because they reopen the task everywhere. [#13002](https://github.com/super-productivity/super-productivity/pull/13002) would be the fifth fix for this symptom. The person has been asked._
 
 ## What waits
 
