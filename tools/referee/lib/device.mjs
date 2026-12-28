@@ -39,8 +39,13 @@ const listen = (server) =>
   new Promise((done) => server.listen(0, '127.0.0.1', () => done(server.address().port)));
 
 /** A built app: the folder that has its index.html. */
-export const serveApp = async (dir) => {
-  if (!existsSync(join(dir, 'index.html'))) throw new Error(`No app in ${dir}`);
+export const serveApp = async (folder) => {
+  let dir;
+  const use = (next) => {
+    if (!existsSync(join(next, 'index.html'))) throw new Error(`No app in ${next}`);
+    dir = next;
+  };
+  use(folder);
   const server = http.createServer((req, res) => {
     const path = join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     const isFile = path.startsWith(dir) && existsSync(path) && statSync(path).isFile();
@@ -48,12 +53,13 @@ export const serveApp = async (dir) => {
     const file = isFile ? path : join(dir, 'index.html');
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
-      'Cache-Control': 'max-age=3600',
+      // After an update the same address has another app.
+      'Cache-Control': file.endsWith('.html') ? 'no-store' : 'max-age=3600',
     });
     createReadStream(file).pipe(res);
   });
   const port = await listen(server);
-  return { url: `http://localhost:${port}`, close: () => server.close() };
+  return { url: `http://localhost:${port}`, use, close: () => server.close() };
 };
 
 /**

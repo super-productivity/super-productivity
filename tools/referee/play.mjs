@@ -3,7 +3,8 @@
 //     [--days=d01,d02 | --kind=person|assistant] [--parallel=3] [--fault=lost|closed|skip]
 //     [--clock=B:20] [--alone=<folder>] [--ideals=<folder for the days on one device>]
 //     [--mailbox: the assistant is P7's program, MAILBOX_ROOT is its checkout] [--phone]
-//     [--mixed=B:<folder>: device B has another version of the app] [--mcp: the assistant is P1's MCP server, MCP_ROOT is its checkout] [--only=alone] [--verbose] [--keep]
+//     [--mixed=B:<folder>: device B has another version of the app, --update=<folder>: and
+//     gets this one at the end] [--mcp: the assistant is P1's MCP server, MCP_ROOT is its checkout] [--only=alone] [--verbose] [--keep]
 // A day is wrong if a device shows something else than what was written down before
 // (`right` in days.mjs), if two devices differ, or if it crashes. `--fault=skip` leaves out
 // one step of each day: a check that can fail has to turn these red.
@@ -90,7 +91,7 @@ const mixed = args.filter((a) => a.startsWith('--mixed='));
 const apps = {};
 for (const m of mixed) {
   const [, name, dir] = /^--mixed=(\w+):(.*)$/.exec(m);
-  apps[name] = await serveApp(dir);
+  apps[name] = dir;
 }
 const browser = await launch();
 
@@ -116,6 +117,7 @@ const playAlone = async (d) => {
 
 const run = async (d) => {
   const from = Date.now();
+  const own = {};
   const row = { mark, id: d.id, kind: d.kind, line: d.line };
   try {
     // Which step to leave out: one that does something, always the same one.
@@ -138,8 +140,11 @@ const run = async (d) => {
       /^skip:(\d+)$/.exec(fault)?.[1] ??
         [...d.id].reduce((n, c) => n * 7 + c.charCodeAt(0), 0),
     );
+    // An address of its own for each day, because an update changes what is behind it.
+    for (const [name, dir] of Object.entries(apps)) own[name] = await serveApp(dir);
     const o = {
-      apps,
+      apps: own,
+      update: option('update', ''),
       fault: fault.startsWith('skip') ? `skip:${acts[nr % acts.length]}` : fault,
       isMcp: args.includes('--mcp'),
       isMailbox: args.includes('--mailbox'),
@@ -175,11 +180,16 @@ const run = async (d) => {
       events: result.events.slice(0, 20),
       errors: [...new Set(result.errors)].slice(0, 12),
     });
+    if (result.updated) {
+      const { wrong, split } = judge(d, ideal.seen.A, result.updated, result.made);
+      row.updated = { wrong, split };
+    }
     if (args.includes('--keep'))
       Object.assign(row, { ideal: ideal.seen.A, seen: result.seen });
   } catch (e) {
     row.error = String(e?.stack ?? e).slice(0, 900);
   }
+  for (const x of Object.values(own)) x.close();
   row.isWrong = !!row.error || !!row.wrong.length || !!row.split.length;
   row.seconds = Math.round((Date.now() - from) / 1000);
   appendFileSync(out, `${JSON.stringify(row)}\n`);

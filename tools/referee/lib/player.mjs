@@ -469,18 +469,41 @@ export const play = async (browser, app, dayScript, o = {}) => {
     if (!isAlone)
       for (const d of ['A', ...devices.keys()].map((n) => devices.get(n))) await sync(d);
 
-    const seen = {};
-    for (const [name, d] of devices) {
-      if (d.isMailbox) continue;
-      const { page } = d;
-      seen[name] = look(
-        await (d.isMcp ? d.snapshot() : page.evaluate(() => verbs.snapshot())),
-        ids,
-        zero,
-      );
+    const lookAtAll = async () => {
+      const seen = {};
+      for (const [name, d] of devices) {
+        if (d.isMailbox) continue;
+        const { page } = d;
+        seen[name] = look(
+          await (d.isMcp ? d.snapshot() : page.evaluate(() => verbs.snapshot())),
+          ids,
+          zero,
+        );
+      }
+      return seen;
+    };
+    const seen = await lookAtAll();
+    // `--update`: the devices with another version get the newest one, and all sync.
+    let updated;
+    if (!isAlone && o.update) {
+      const main = (d) =>
+        d.page.evaluate(() => document.querySelector('script[src*=main]')?.src);
+      now += M;
+      for (const [name, d] of devices) {
+        if (!o.apps?.[name]) continue;
+        const before = await main(d);
+        await d.shut();
+        o.apps[name].use(o.update);
+        await d.open(real(now));
+        if ((await main(d)) === before) throw new Error('the update did not arrive');
+        await d.firstSync();
+      }
+      for (const d of [...devices.values(), ...devices.values()]) await sync(d);
+      updated = await lookAtAll();
     }
     return {
       seen,
+      updated,
       made: Object.keys(ids),
       told: [...devices.values()].flatMap((d) => d.told ?? []),
       beliefs: Object.fromEntries(
