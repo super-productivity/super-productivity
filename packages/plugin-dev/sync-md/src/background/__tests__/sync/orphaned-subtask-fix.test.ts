@@ -590,7 +590,7 @@ describe('Orphaned Subtask Fix - Issue #6021', () => {
           isDone: false,
           parentId: null,
           projectId,
-          subTaskIds: [],
+          subTaskIds: [] as string[],
         } as Task,
       ];
 

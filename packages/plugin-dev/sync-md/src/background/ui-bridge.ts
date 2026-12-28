@@ -56,7 +56,8 @@ export const initUiBridge = (): void => {
   // Handle messages from UI
   if (PluginAPI.onMessage) {
     console.log('[sync-md] Registering message handler');
-    PluginAPI.onMessage(async (message: PluginMessage) => {
+    PluginAPI.onMessage(async (data) => {
+      const message = data as PluginMessage;
       console.log('[sync-md] Received message:', message);
 
       switch (message.type) {
