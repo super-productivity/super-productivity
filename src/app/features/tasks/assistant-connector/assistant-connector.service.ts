@@ -54,6 +54,8 @@ const SEND_AT_LATEST_MS = 1000;
 /** After news from elsewhere: the device they come from sends them itself, if it can. */
 const LOOK_AFTER_MS = 4000;
 const LOOK_AGAIN_MS = 60_000;
+/** How long closing the app may wait for the last copy. */
+const CLOSE_BUDGET_MS = 3000;
 /** The server takes this many, then it wants a new full copy. */
 const MAX_LATER_PARTS = 100;
 /** A request is not begun when another device could take over before it is done. */
@@ -98,6 +100,9 @@ export class AssistantConnectorService {
   /** The last full copy and its later parts, as sent by this device since it was opened. */
   private _sent: { base: string; part: number; entries: Sent } | null = null;
 
+  /** Something was changed here since the last copy. */
+  private _isChanged = false;
+
   start(): void {
     void firstValueFrom(this._dataInit.isAllDataLoadedInitially$)
       .then(() => firstValueFrom(this._syncTrigger.afterInitialSyncDoneStrict$))
@@ -106,6 +111,9 @@ export class AssistantConnectorService {
 
   private _listen(): void {
     const soon = this._upload.change$.pipe(filter(() => this._isWanted));
+    soon
+      .pipe(takeUntilDestroyed(this._destroyRef))
+      .subscribe(() => (this._isChanged = true));
     merge(
       soon.pipe(debounceTime(SEND_AFTER_MS)),
       // Somebody who types on and on must not hold it back.
@@ -163,6 +171,12 @@ export class AssistantConnectorService {
     this._sent = null;
     if (this._config.sync()?.assistantKey)
       this._config.updateSection('sync', { assistantKey: null }, true);
+  }
+
+  /** The app is about to be closed or put to sleep. Never throws, and never holds it for long. */
+  async sendBeforeClosing(): Promise<void> {
+    if (this._isChanged)
+      await Promise.race([this.sendCopy().catch(() => undefined), wait(CLOSE_BUDGET_MS)]);
   }
 
   sendCopy(): Promise<void> {
@@ -258,6 +272,7 @@ export class AssistantConnectorService {
     key: string,
     done: { id: string; locked: string }[],
   ): Promise<boolean> {
+    this._isChanged = false;
     let isWithArchives = false;
     for (let i = 0; i < 4; i++) {
       // Read before the state, which therefore has at least these.
@@ -300,6 +315,7 @@ export class AssistantConnectorService {
       }
       this._sent = null;
     }
+    this._isChanged = true;
     return false;
   }
 

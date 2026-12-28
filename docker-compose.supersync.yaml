@@ -18,3 +18,4 @@ services:
       - WEBAUTHN_ORIGIN=http://localhost:1901
       - PUBLIC_URL=http://localhost:1901
       - CAPTURE_CONNECTOR_ENABLED=true
+      - CONNECTOR_FULL_ACCESS_ENABLED=true

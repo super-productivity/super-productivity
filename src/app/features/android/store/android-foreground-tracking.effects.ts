@@ -38,6 +38,7 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from '../../../imex/sync/background-exit-sync.service';
+import { AssistantConnectorService } from '../../tasks/assistant-connector/assistant-connector.service';
 import { CapacitorReminderService } from '../../../core/platform/capacitor-reminder.service';
 import { AndroidNotificationActionService } from '../android-notification-action.service';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
@@ -363,6 +364,7 @@ export class AndroidForegroundTrackingEffects {
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   private _operationWriteFlush = inject(OperationWriteFlushService);
   private _backgroundExitSync = inject(BackgroundExitSyncService);
+  private _assistantConnector = inject(AssistantConnectorService);
   private _notificationActions = inject(AndroidNotificationActionService);
   private _dataInitState = inject(DataInitStateService);
 
@@ -644,7 +646,10 @@ export class AndroidForegroundTrackingEffects {
                 flushAccumulatedTimeSpent: () =>
                   this._taskService.flushAccumulatedTimeSpent(),
                 flushPendingOperations: () => this._flushPendingOperations(),
-                pushPendingOps: () => this._backgroundExitSync.flushAndPush(),
+                pushPendingOps: () =>
+                  this._backgroundExitSync
+                    .flushAndPush()
+                    .then(() => this._assistantConnector.sendBeforeClosing()),
               },
               currentTask,
             ).then(

@@ -95,6 +95,7 @@ import { setLegacyKdfWarningHandler, setSessionKeyStore } from '@sp/sync-core';
 import { sessionKeyStore } from './app/op-log/encryption/session-key-store';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
+import { AssistantConnectorService } from './app/features/tasks/assistant-connector/assistant-connector.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
 import { scrollToTopOnStatusTap } from './app/features/ios/scroll-to-top-on-status-tap';
 import { TaskService } from './app/features/tasks/task.service';
@@ -711,7 +712,10 @@ if (IS_IOS_NATIVE) {
         flushAccumulatedTimeSpent: () =>
           appInjector?.get(TaskService).flushAccumulatedTimeSpent(),
         pushPendingOps: async () =>
-          appInjector?.get(BackgroundExitSyncService).flushAndPush(),
+          appInjector
+            ?.get(BackgroundExitSyncService)
+            .flushAndPush()
+            .then(() => appInjector?.get(AssistantConnectorService).sendBeforeClosing()),
         finish: () => BackgroundTask.finish({ taskId }),
       }),
     );

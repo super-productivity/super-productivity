@@ -38,6 +38,7 @@ import {
 import { IS_ONLINE$ } from '../../util/is-online.token';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
+import { AssistantConnectorService } from '../../features/tasks/assistant-connector/assistant-connector.service';
 import { ExecBeforeCloseService } from '../../core/electron/exec-before-close.service';
 import { IS_ELECTRON } from '../../app.constants';
 import { TaskService } from '../../features/tasks/task.service';
@@ -63,6 +64,7 @@ export class SyncEffects {
   private _simpleCounterService = inject(SimpleCounterService);
   private _dataInitStateService = inject(DataInitStateService);
   private _execBeforeCloseService = inject(ExecBeforeCloseService);
+  private _assistantConnector = inject(AssistantConnectorService);
   private _uiHelperService = inject(UiHelperService);
   private _writeFlushService = inject(OperationWriteFlushService);
   private _isSyncBeforeQuitRunning = false;
@@ -147,6 +149,7 @@ export class SyncEffects {
           if (isEnabled && !syncCfg?.isManualSyncOnly) {
             try {
               await this._syncWrapperService.sync();
+              await this._assistantConnector.sendBeforeClosing();
             } catch (e: unknown) {
               SyncLog.err(e);
               this._snackService.open({
