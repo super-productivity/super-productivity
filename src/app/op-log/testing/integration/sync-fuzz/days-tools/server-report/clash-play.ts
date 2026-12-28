@@ -36,7 +36,7 @@ const days = parts.flatMap((part) => {
 const jobs = days
   .map((d) => ({
     ...d,
-    mode: 'live',
+    mode: process.env.MODE ?? 'live',
     s: 'x',
     engines: engines.filter((e) => !done.has(`${d.p} ${d.seed} ${e}`)),
   }))

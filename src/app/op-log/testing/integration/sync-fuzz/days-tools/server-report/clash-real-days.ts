@@ -7,6 +7,8 @@
  *   night   both devices are on at midnight and go to the new day at the same moment
  *   nonight the same, for somebody without repeating tasks
  *   wake    the second device goes to the new day 2 to 11 seconds before its first sync
+ *   restart for issue 12973, over files: in the evening every app is started again and syncs, then the
+ *           desktop renames each task that was changed that day, and all sync again
  */
 import { createRandom, DayEvent, DayScript, makeDay } from '../../days-script';
 
@@ -14,7 +16,7 @@ const S = 1000;
 
 export const makeRealDay = (name: string, seed: number): DayScript => {
   const [, kind, profile] = name.split('-');
-  const script = makeDay(seed, profile, 'live');
+  const script = makeDay(seed, profile, kind === 'restart' ? 'poll' : 'live');
   const random = createRandom(seed * 104729 + kind.length);
   const between = (lo: number, hi: number): number => lo + random() * (hi - lo);
   let events = script.events;
@@ -52,6 +54,25 @@ export const makeRealDay = (name: string, seed: number): DayScript => {
       .filter((e) => !(e.d === d && e.sync && e.t >= opened && e.t < synced))
       .map((e) => (e.d === d && isMorning(e) ? { ...e, t: opened + 1100 } : e));
     events.push({ t: synced, d, sync: 'open' });
+  }
+  if (kind === 'restart') {
+    const devs = [...new Set(events.map((e) => e.d))];
+    let t = 23.5 * 3600 * S;
+    const all = (e: Partial<DayEvent>): void => {
+      for (const d of devs) events.push({ t: (t += 5 * S), d, ...e });
+    };
+    events = [...events];
+    all({ restart: 1 });
+    all({ sync: 'open' });
+    all({ sync: 'open' });
+    for (const id of ['s0', 's4', 's6'])
+      events.push({
+        t: (t += S),
+        d: 'A',
+        act: { k: 'set', id, what: 'title', value: `renamed ${id}` },
+      });
+    all({ sync: 'change' });
+    all({ sync: 'open' });
   }
   if (events !== script.events) {
     events.sort((a, b) => a.t - b.t);

@@ -66,6 +66,17 @@ if (typeof describe === 'function')
           try {
             const result = await runDay(script, engine as EngineName);
             day['wrong'] = kindsOf(result, ideal, script.kept);
+            // What stays different between the devices, whatever is right.
+            const names = Object.keys(result.final);
+            day['split'] = names
+              .slice(1)
+              .flatMap((n) =>
+                compare(result.final[n], result.final[names[0]]).map(
+                  ([kind, what]) => `${n}${names[0]} ${kind}: ${what}`,
+                ),
+              )
+              .filter((k) => !/ (order|session|list sortedToday)/.test(k))
+              .slice(0, 20);
             day['events'] = result.events.slice(0, 6);
             if (engine === 'today server') {
               const base = result.baseItems;

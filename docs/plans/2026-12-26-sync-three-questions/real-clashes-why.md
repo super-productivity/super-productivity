@@ -73,6 +73,20 @@ When the day changes, a running app makes the day's copies within about a second
 - _Changed in another way_ (finished, time, notes): on the 770 days it finds 0 of 8, and in the scenes 54 of 103, with 35 of 89 named ones fine. The server can't see whether the winning device had changed its copy, and often the lost change never reached it.
 - _Ordinary tasks that had been given a date:_ it finds 5 of 24, and 39 of the 44 named ones were fine.
 
+## The report of 27 December ([#12973](https://github.com/super-productivity/super-productivity/issues/12973))
+
+**Best fit: [#12947](https://github.com/super-productivity/super-productivity/issues/12947), a fault that is repaired on `master` since 27 December, but isn't in v20.4.0.** It's not proven, because the report names no provider. Over a file (WebDAV, Dropbox), an upload arrives but its answer gets lost, the app writes the same changes a second time, and another device stumbles over them. After a restart it syncs again, but what it missed stays different.
+
+| Played over WebDAV, 30 travel days with lost answers, a restart and a rename at the end | v20.4.0's fault still in | With the repair |
+| --------------------------------------------------------------------------------------- | ------------------------ | --------------- |
+| Devices stay different                                                                  | 15                       | 4               |
+| Notes _and_ dates differ, as in the report                                              | 4                        | 0               |
+| … and all renames still arrive, as in the report                                        | 2                        | 0               |
+
+- **What doesn't fit exactly:** in those two, one of the notes is empty. Two different texts came up on 3 of 30 days. The days have three devices, the report has two. A scene with only a checklist, two old tasks and two devices ended equal in all 120 runs, on each provider.
+- **My own situations fit less:** with copies that both devices had made, the dates stay different, but not the notes at the same time (0 of 100 runs on each provider).
+- **A fault found on the way:** the device without a network had made its copy first and wrote a note on it. The other one made its own later, and finished it or tracked time. Then the note stays on the first device only, for good, over the server and over files.
+
 ## Two more questions for the server
 
 Both only read, print totals, hide fewer than 10 accounts and stop after 60 seconds. `copies.test.mjs` checks them on made-up rows, and `copies.sql` took 0.2 seconds on 906,000.

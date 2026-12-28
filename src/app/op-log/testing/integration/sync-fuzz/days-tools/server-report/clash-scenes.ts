@@ -23,6 +23,10 @@
  *   nightplain and wakeplain   like night and wake, for somebody without repeating tasks. Every
  *              app repairs the order of Today by itself at the day change. The person uses an
  *              ordinary task that is due on this day.
+ *   checklist  for issue 12973: both devices tick off lines in the notes of one task, and one of
+ *              them plans two old tasks for today, while the other has no network for a while.
+ *   checkcopy  the same with copies of repeating tasks that both devices have made: ticks in the notes of
+ *              one copy on both, and the other two copies planned on either device.
  *   offline    the phone has no network in the morning. The person uses a copy on it, then
  *              something else with the same copy on the computer, and the phone syncs hours later.
  */
@@ -40,6 +44,8 @@ export const SITUATIONS = [
   'offline',
   'nightplain',
   'wakeplain',
+  'checklist',
+  'checkcopy',
 ] as const;
 /** What people do with a copy, and how often, after the weights in days-script.ts. */
 export const ACTS: Record<string, number> = { done: 20, track: 15, note: 11, plan: 7 };
@@ -93,9 +99,14 @@ export const makeScene = (name: string, seed: number): DayScript => {
 
   // ---- what the person does with one of the copies
   const isPlain = situation.endsWith('plain');
-  const id = pick(
-    isPlain ? ['s1', 's2', 's3', 's5'] : ['rpt_rMail', 'rpt_rStandup', 'rpt_rReview'],
-  );
+  const id =
+    situation === 'checkcopy'
+      ? 'rpt_rMail'
+      : pick(
+          isPlain
+            ? ['s1', 's2', 's3', 's5']
+            : ['rpt_rMail', 'rpt_rStandup', 'rpt_rReview'],
+        );
   const use = (d: Two, t: number, kind: string): void => {
     if (kind === 'done') at(t, () => act(d, { k: 'done', id, isDone: true }));
     if (kind === 'note')
@@ -129,6 +140,79 @@ export const makeScene = (name: string, seed: number): DayScript => {
     if (situation === 'nightnow')
       use(pick(['A', 'B'] as const), midnight + between(3 * S, 30 * S), wanted);
     else use(pick(['A', 'B'] as const), between(7 * H, 12 * H), wanted);
+  } else if (situation === 'checklist') {
+    makeCopies('A', 7 * H);
+    makeCopies('B', 7.2 * H);
+    const list = (d: Two, t: number, n: number): void =>
+      at(t, () =>
+        act(d, { k: 'set', id: 's9', what: 'notes', value: `${n} of 10 ${d}` }),
+      );
+    const gone = between(8 * H, 9 * H);
+    at(gone, () => (devs.B.online = false));
+    const ticks = Math.floor(between(1, 6));
+    for (let i = 1; i <= ticks; i++) list('B', gone + i * between(5 * S, 5 * M), i);
+    for (let i = 1; i <= 5; i++) list('A', gone + i * between(5 * S, 20 * M), 5 + i);
+    // s6 and s7 were due yesterday.
+    for (const old of ['s6', 's7'])
+      at(gone + between(M, 90 * M), () =>
+        act(wanted === 'plan' ? 'B' : 'A', { k: 'plan', id: old, day: 0 }),
+      );
+    if (wanted === 'done')
+      at(gone + between(M, 90 * M), () =>
+        act('B', { k: 'done', id: 's6', isDone: false }),
+      );
+    at(gone + between(2 * H, 5 * H), () => {
+      devs.B.online = true;
+      sync('B', 'open');
+    });
+    // Both apps are started again in the afternoon.
+    for (const d of ['A', 'B'] as const)
+      at(gone + 7 * H, () => {
+        events.push({ t: now, d, restart: 1 });
+        sync(d, 'open');
+      });
+    // Renaming the task syncs, says the report.
+    at(gone + 8 * H, () =>
+      act('A', { k: 'set', id: 's9', what: 'title', value: 'renamed' }),
+    );
+  } else if (situation === 'checkcopy') {
+    devs.B.online = false;
+    const [first, second] =
+      random() < 0.5 ? (['A', 'B'] as const) : (['B', 'A'] as const);
+    makeCopies(first, 7 * H);
+    makeCopies(second, between(7.2 * H, 8 * H));
+    for (const d of ['A', 'B'] as const) {
+      const ticks = Math.floor(between(0, 6));
+      const from = between(8.1 * H, 9 * H);
+      for (let i = 1; i <= ticks; i++)
+        at(from + i * between(5 * S, 5 * M), () =>
+          act(d, {
+            k: 'set',
+            id: 'rpt_rMail',
+            what: 'notes',
+            value: `${i} of 10 on ${d}`,
+          }),
+        );
+    }
+    if (wanted !== 'note')
+      use(pick(['A', 'B'] as const), between(8.1 * H, 10 * H), wanted);
+    for (const old of ['rpt_rStandup', 'rpt_rReview'])
+      if (random() < 0.7)
+        at(between(8.1 * H, 10 * H), () =>
+          act(pick(['A', 'B'] as const), { k: 'plan', id: old, day: 1 }),
+        );
+    at(between(12 * H, 14 * H), () => {
+      devs.B.online = true;
+      sync('B', 'open');
+    });
+    at(16 * H, () =>
+      act(pick(['A', 'B'] as const), {
+        k: 'set',
+        id: 'rpt_rMail',
+        what: 'title',
+        value: 'renamed',
+      }),
+    );
   } else if (situation === 'offline') {
     const start = between(7 * H, 9 * H);
     devs.B.online = false;
