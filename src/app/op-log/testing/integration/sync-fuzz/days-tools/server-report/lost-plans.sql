@@ -1,13 +1,16 @@
--- On how many shared days did a person lose a plan for a copy of a repeating task (issue 12926)?
--- One device gave the day's copy a date. Another one made the same copy itself without having seen the
--- first one, and its own version won. From data the server already has. Read-only, prints totals only.
+-- On how many shared days did a task come back that a person had moved to another day (issue 12926)?
+-- One device moved the day's copy of a repeating task. Another one made the same copy itself without having
+-- seen the first one, and its own version won. From data the server already has. Read-only, prints totals only.
 --
--- How to read it: the lines are in the plan (round 6), set on 2026-12-28 before anyone had seen a number.
+-- How to read line 5: the lines are in the plan (round 6), set on 2026-12-28 before anyone had seen a number.
 --   more than 1 in 100 counted shared days: over the maintainer's line, by itself
 --   fewer than 2 in 1,000, or fewer than 10 accounts of 1,600: rare
 --   in between: it costs real people something, but doesn't decide alone
--- Checked on played days where the truth is known, see real-clashes-why.md. If somebody gave the copy a date
--- again after the clash, it doesn't count, so the number is rather too low than too high.
+-- Line 7 stands apart and never decides alone: snoozing or dismissing a reminder also changes the time, the
+-- server can't tell that from a new time, and nobody does it on the played days.
+-- Checked on played days where the truth is known, see real-clashes-why.md. If somebody moved the task again
+-- after the clash, it doesn't count. Rarely, it names a day too many: if the other device had fetched the copy,
+-- but sent nothing since, or if it knows more than 20 devices.
 --
 -- Shared days, old apps, imports and "under 10" as in clashes.sql, but 1,600 accounts. One account at a time
 -- through the index. If it stops itself after 60 seconds, change LIMIT 1600 to LIMIT 800, then to LIMIT 400.
@@ -76,25 +79,31 @@ WITH span AS (
 ), seen AS (
   SELECT *, coalesce((max(knew::text) OVER (PARTITION BY user_id, copy)::jsonb ->> client_id)::bigint, 0) < n AS is_unseen,
          -- A copy with a time gets it right when it's made.
-         did = 'date' OR (did = 'time' AND made - coalesce(added, 0) > 5000) AS is_dated
+         did = 'date' AS is_moved, did = 'time' AND made - coalesce(added, 0) > 5000 AS is_timed
   FROM clashes
 ), lost AS (
-  SELECT user_id, copy, settled_day AS day
+  SELECT user_id, copy, settled_day AS day,
+         bool_or(client_id <> settler AND server_seq < settled_at AND is_unseen AND is_moved) AS was_moved
   FROM seen WHERE NOT is_out GROUP BY user_id, copy, settled_day
   HAVING bool_or(client_id <> settler AND server_seq < settled_at AND is_unseen AND did = 'add')
-     AND bool_or(client_id <> settler AND server_seq < settled_at AND is_unseen AND is_dated)
-     AND NOT coalesce(bool_or(server_seq > settled_at AND is_dated), false)
+     AND bool_or(client_id <> settler AND server_seq < settled_at AND is_unseen AND (is_moved OR is_timed))
+     AND NOT coalesce(bool_or(server_seq > settled_at AND (is_moved OR is_timed)), false)
 ), report AS (
-  SELECT 1 AS nr, 'accounts' AS what, user_id FROM picked
-  UNION ALL SELECT 2, 'of those: left out for an old app', user_id FROM picked WHERE is_old
-  UNION ALL SELECT 3, 'shared days left out for an import or repair', user_id FROM days WHERE is_shared AND has_import
-  UNION ALL SELECT 4, 'shared days, counted', user_id FROM days WHERE is_shared AND NOT has_import
-  UNION ALL SELECT 5, 'DAYS WITH A LOST PLAN', user_id FROM (SELECT DISTINCT user_id, day FROM lost) d
-  UNION ALL SELECT 6, 'lost plans', user_id FROM lost
+  SELECT 1 AS nr, user_id FROM picked
+  UNION ALL SELECT 2, user_id FROM picked WHERE is_old
+  UNION ALL SELECT 3, user_id FROM days WHERE is_shared AND has_import
+  UNION ALL SELECT 4, user_id FROM days WHERE is_shared AND NOT has_import
+  UNION ALL SELECT 5, user_id FROM (SELECT DISTINCT user_id, day FROM lost WHERE was_moved) d
+  UNION ALL SELECT 6, user_id FROM lost WHERE was_moved
+  UNION ALL SELECT 7, user_id FROM (SELECT user_id FROM lost GROUP BY user_id, day HAVING NOT bool_or(was_moved)) d
 ), totals AS (
-  SELECT nr, what, count(DISTINCT user_id) AS accounts, count(*) AS n FROM report GROUP BY nr, what
+  SELECT nr, what, count(DISTINCT user_id) AS accounts, count(user_id) AS n
+  FROM (VALUES (1, 'accounts'), (2, 'of those: left out for an old app'), (3, 'shared days left out for an import or repair'),
+    (4, 'shared days, counted'), (5, 'DAYS ON WHICH A TASK MOVED TO ANOTHER DAY CAME BACK'), (6, 'such tasks'),
+    (7, 'days on which only a time got lost, maybe just a snoozed reminder')) w (nr, what)
+  LEFT JOIN report USING (nr) GROUP BY nr, what
 )
-SELECT nr, what, CASE WHEN accounts < 10 THEN 'under 10' ELSE accounts::text END AS accounts,
-       CASE WHEN accounts >= 10 THEN n END AS n,
-       CASE WHEN accounts >= 10 AND nr = 5 THEN round(1000.0 * n / max(n) FILTER (WHERE nr = 4) OVER (), 1) END AS per_1000_days
+SELECT nr, what, CASE WHEN accounts BETWEEN 1 AND 9 THEN 'under 10' ELSE accounts::text END AS accounts,
+       CASE WHEN accounts NOT BETWEEN 1 AND 9 THEN n END AS n,
+       CASE WHEN accounts >= 10 AND nr IN (5, 7) THEN round(1000.0 * n / max(n) FILTER (WHERE nr = 4) OVER (), 1) END AS per_1000_days
 FROM totals ORDER BY nr;

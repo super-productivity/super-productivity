@@ -18,6 +18,8 @@ let clocks = {};
 const ADD = '[Task Shared] addTask';
 const PLAN = '[Planner] Plan Task for Day';
 const TIME = '[Task Shared] scheduleTaskWithTime';
+const SNOOZE = '[Task Shared] reScheduleTaskWithTime';
+const DISMISS = '[Task Shared] unscheduleTask';
 /** `sees`: what the device knows of the other one's numbers from here on. */
 const op = async (
   dev,
@@ -73,7 +75,7 @@ const lose = async () => {
   await op('a', PLAN, 60);
   await settle();
 };
-// 12 accounts lose a plan. Before the clash is settled, b sends something else and settles another copy.
+// 12 accounts move a copy to another day, and it comes back. Before the clash is settled, b sends something else and settles another copy.
 await accounts(12, async () => {
   await op('a', ADD, 0);
   await op('a', PLAN, 60);
@@ -81,11 +83,21 @@ await accounts(12, async () => {
   await op('b', SETTLE, 9001, { item: 'rpt_y_2026-12-26', sees: true, skip: 2 });
   await op('b', SETTLE, 9001);
 });
-// 10 accounts lose a time that was set by hand.
+// Only a time gets lost: 10 set it by hand, 10 snoozed the reminder, 10 dismissed it.
+for (const action of [TIME, SNOOZE, DISMISS])
+  await accounts(10, async () => {
+    await op('a', ADD, 0);
+    await op('a', action, 60);
+    await settle();
+  });
+// 10 lose a time and, with another copy on the same day, a new date: that day counts once, as moved.
 await accounts(10, async () => {
-  await op('a', ADD, 0);
-  await op('a', TIME, 60);
-  await settle();
+  await op('a', ADD, 0, { item: 'rpt_y_2026-12-26' });
+  await op('a', TIME, 60, { item: 'rpt_y_2026-12-26' });
+  await op('a', ADD, 61);
+  await op('a', '[Planner] Transfer Task', 90);
+  await op('b', SETTLE, 9000, { item: 'rpt_y_2026-12-26', sees: true, skip: 2 });
+  await op('b', SETTLE, 9001);
 });
 // Nothing lost: 10 only made it, with its time. 10 finished it. 10: b had seen a's copy before a planned it.
 await accounts(10, async () => {
@@ -136,24 +148,33 @@ const sql = readFileSync(new URL('./lost-plans.sql', import.meta.url), 'utf8').r
 );
 const [, query] = sql.split(/SET statement_timeout = '60s';/);
 const { rows } = await db.query(query);
-const got = rows.map(({ nr, ...r }) =>
-  Object.values(r)
-    .map((v) => v ?? '')
-    .join(' | '),
-);
+const print = (list) =>
+  list.map(({ nr, ...r }) =>
+    Object.values(r)
+      .map((v) => v ?? '')
+      .join(' | '),
+  );
+const got = print(rows);
+const plan = (await db.query('EXPLAIN ' + query)).rows.map((r) => r['QUERY PLAN']);
+await db.query('DELETE FROM operations WHERE action_type = $1', [SETTLE]);
+got.push(...print((await db.query(query)).rows).slice(4));
 const want = [
-  'accounts | 102 | 102 | ',
+  'accounts | 132 | 132 | ',
   'of those: left out for an old app | 10 | 10 | ',
   'shared days left out for an import or repair | 10 | 10 | ',
-  'shared days, counted | 82 | 82 | ',
-  'DAYS WITH A LOST PLAN | 22 | 22 | 268.3',
-  'lost plans | 22 | 22 | ',
+  'shared days, counted | 112 | 112 | ',
+  'DAYS ON WHICH A TASK MOVED TO ANOTHER DAY CAME BACK | 22 | 22 | 196.4',
+  'such tasks | 22 | 22 | ',
+  'days on which only a time got lost, maybe just a snoozed reminder | 30 | 30 | 267.9',
+  // Without a settled clash, the lines are still there.
+  'DAYS ON WHICH A TASK MOVED TO ANOTHER DAY CAME BACK | 0 | 0 | ',
+  'such tasks | 0 | 0 | ',
+  'days on which only a time got lost, maybe just a snoozed reminder | 0 | 0 | ',
 ];
 const isRight = JSON.stringify(got) === JSON.stringify(want);
 console.log(
   isRight ? `all ${want.length} lines as expected` : `WRONG\n${got.join('\n')}`,
 );
 if (/secret|rpt_/.test(JSON.stringify(rows))) console.log('WRONG: an id was printed');
-const plan = (await db.query('EXPLAIN ' + query)).rows.map((r) => r['QUERY PLAN']);
 console.log(plan.filter((l) => / operations /.test(l)).join('\n'));
 if (!isRight) process.exitCode = 1;

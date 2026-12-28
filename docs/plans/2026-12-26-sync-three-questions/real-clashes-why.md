@@ -57,16 +57,18 @@ When the day changes, a running app makes the day's copies within about a second
 
 ## How often is a plan really lost?
 
-**[`lost-plans.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans.sql) can be run.** It counts the shared days on which one device gave a copy a date, another one had made the same copy without having seen the first one, and its version won. The line was: find at least 9 of 10 days with a lost plan, and at most 1 in 10 of the named days may be fine.
+**[`lost-plans.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans.sql) can be run.** It counts the shared days on which a task came back that somebody had moved to another day: one device moved the day's copy, another one had made the same copy without having seen the first one, and its version won. The line was: find at least 9 of 10 such days, and at most 1 in 10 of the named days may be fine.
 
-| Played                                        | Days with a lost plan | Found | Named | Of these fine |
-| --------------------------------------------- | --------------------- | ----- | ----- | ------------- |
-| The 770 days, rows of the released version    | 24                    | 22    | 23    | 1             |
-| The 750 days of round 6                       | 2                     | 2     | 2     | 0             |
-| **180 fresh days, not used to find the rule** | 14                    | 14    | 15    | 1             |
-| The scenes, built for this                    | 116                   | 116   | 116   | 0             |
+| Played                                        | Days on which a moved task came back | Found | Named | Of these fine |
+| --------------------------------------------- | ------------------------------------ | ----- | ----- | ------------- |
+| The 770 days, rows of the released version    | 23                                   | 22    | 23    | 1             |
+| The 750 days of round 6                       | 2                                    | 2     | 2     | 0             |
+| **180 fresh days, not used to find the rule** | 14                                   | 14    | 15    | 1             |
+| The scenes, built for this                    | 116                                  | 116   | 116   | 0             |
 
-[Day by day](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans-check.csv). The two that it misses: in `travel 30036` the plan came after the other copy, and `travel 30011` lost "finished" and no plan. If somebody gives the copy a date again afterwards, the day doesn't count.
+[Day by day](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans-check.csv). The one that it misses is `travel 30036`: the task was moved after the other copy had arrived. If somebody moves it again afterwards, the day doesn't count.
+
+**Lost times stand apart, in the last line.** Snoozing or dismissing a reminder also changes the time, and the server can't tell that from a new time. Nobody does it on the played days, so that line is unchecked and never decides alone.
 
 **Two numbers failed the line, so they aren't in the query:**
 

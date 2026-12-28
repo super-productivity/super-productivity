@@ -1,4 +1,4 @@
-set,kind,seed,a plan was lost,the query names it,the same copy
+set,kind,seed,a task moved to another day came back,the query names it,the same copy
 770 days,travel,7913,1,1,1
 770 days,travel,7922,1,1,1
 770 days,week,7903,1,1,1
@@ -9,7 +9,6 @@ set,kind,seed,a plan was lost,the query names it,the same copy
 770 days,usual,7914,1,1,1
 770 days,travel,30036,1,0,0
 770 days,travel,30070,1,1,1
-770 days,travel,30011,1,0,0
 770 days,travel,30057,1,1,1
 770 days,travel,30085,0,1,0
 770 days,travel,30131,1,1,1
@@ -28,7 +27,6 @@ real,real-wake-light,50096,1,1,1
 real,real-wake-light,50053,1,1,1
 travel,travel,30070,1,1,1
 travel,travel,30036,1,0,0
-travel,travel,30011,1,0,0
 travel,travel,30131,1,1,1
 travel,travel,30057,1,1,1
 travel,travel,30085,0,1,0
