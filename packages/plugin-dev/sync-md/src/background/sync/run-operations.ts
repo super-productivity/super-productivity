@@ -1,24 +1,12 @@
 import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
 /**
- * The app applies a batch against the state from before it. So in a single batch,
- * deleting a parent also deletes the subtasks moved away from it, and a new parent
- * can't list tasks moved below it.
+ * The app applies a batch against the state from before it. So in a single batch, a new
+ * parent can't list tasks moved below it.
  */
 const needsSteps = (operations: BatchOperation[], spTasks: Task[]): boolean => {
-  const spById = new Map(spTasks.map((task) => [task.id, task]));
-  const deletedIds = new Set(
-    operations.flatMap((op) => (op.type === 'delete' ? [op.taskId] : [])),
-  );
-  return operations.some((op) => {
-    if (op.type === 'update') {
-      return !spById.has(op.taskId);
-    }
-    return (
-      op.type === 'delete' &&
-      !!spById.get(op.taskId)?.subTaskIds?.some((id) => !deletedIds.has(id))
-    );
-  });
+  const spIds = new Set(spTasks.map((task) => task.id));
+  return operations.some((op) => op.type === 'update' && !spIds.has(op.taskId));
 };
 
 /** Replace the temp IDs of tasks created by an earlier batch. */
@@ -60,8 +48,8 @@ const runBatch = async (
 };
 
 /**
- * Apply the operations in one batch if possible, otherwise create, then move, then
- * delete. Stopping in between leaves extra tasks behind but never loses one.
+ * Apply the operations in one batch if possible, otherwise create, then move. There are
+ * no deletions among them, see `planDeletions`.
  */
 export const runOperations = async (
   projectId: string,
@@ -76,7 +64,7 @@ export const runOperations = async (
   // Every batch needs the order: the app falls back to its own order without one
   const reorder = operations.filter((op) => op.type === 'reorder');
   let createdTaskIds: Record<string, string> = {};
-  for (const type of ['create', 'update', 'delete']) {
+  for (const type of ['create', 'update']) {
     const step = operations.filter((op) => op.type === type);
     if (step.length > 0) {
       const resolved = [...step, ...reorder].map((op) =>

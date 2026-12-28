@@ -76,12 +76,21 @@ side changed. This record stays on the device. Changes on both sides are merged:
 
 - If the same field of a task changed on both sides, the file wins.
 - A task is only deleted if its row was removed from the file and the task has not
-  changed in the app since.
+  changed in the app since. You can restore it from the app's History → Recently deleted
+  for 30 days, where a subtask becomes a task of its own. If only one task was deleted,
+  the app usually shows an Undo button as well.
+- With some providers (Google Calendar, CalDAV, Plainspace and any other from a plugin that
+  you added), the app may also delete the calendar event or issue of a deleted task. Such a
+  task can only be deleted in the app. If you remove its row, it is added again, along with
+  the rows of its subtasks. A subtask like this is still deleted together with its parent;
+  the event or issue stays.
 - The row of a task that was deleted, archived or moved to another project in the app is
   removed from the file, unless the row was edited since. This also applies to tasks that
   are missing after restoring an older backup.
 - If the whole app has no tasks when it starts, not even archived ones, the file is
   imported again instead of being emptied, as the app may have lost its data.
+- A file without any task row deletes nothing: the rows are added again below its text.
+  To delete the last task, delete it in the app.
 - A completely empty file is ignored, and filled again at the next change in the app.
 - Without a record (first start, after an update from an older version, or with another
   file or project), nothing is deleted: the tasks of both sides are kept. If the title,
@@ -110,8 +119,8 @@ that already has subtasks with two, is read as part of the notes.
 
 A checkbox row with a title always counts as a task, also in the footer: the text
 between it and the task above then becomes notes of that task. Add new tasks above
-the footer. If all tasks are removed, the footer can't be told apart from the
-header, so tasks added later appear below it.
+the footer. If no task row is left, the footer can't be told apart from the
+header, so rows added later appear below it.
 
 ## Testing
 

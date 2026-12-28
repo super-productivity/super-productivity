@@ -144,9 +144,9 @@ const syncOnStart = async (config: LocalUserCfg): Promise<string | null> => {
     return isAppChanged ? spToMd(config, content) : content;
   }
 
-  const result = await mdToSp(content, config.projectId, lastSync);
+  const { needsExport } = await mdToSp(content, config.projectId, lastSync);
   logSyncVerification(await verifySyncState(config), 'initial sync');
-  if (result === 'done') {
+  if (!needsExport) {
     return addIdsToFile(config, content);
   }
   saveImport(config, content, await readSyncedTasks(config.projectId));
@@ -262,7 +262,7 @@ const importFile = async (config: LocalUserCfg): Promise<string | null> => {
   const verificationResult = await verifySyncState(config);
   logSyncVerification(verificationResult, 'MD to SP sync (file change)');
   let syncedContent = content;
-  if (result === 'done' && verificationResult.isInSync) {
+  if (!result.needsExport && verificationResult.isInSync) {
     saveLastSync(config, content, tasks);
   } else {
     saveImport(config, content, tasks);
@@ -270,7 +270,9 @@ const importFile = async (config: LocalUserCfg): Promise<string | null> => {
     syncedContent = await exportTasks(config, content);
   }
   // Show success notification (optional, can be removed if too noisy)
-  PluginAPI.showSnack({ msg: 'Sync.md: Synced successfully', type: 'SUCCESS' });
+  if (!result.hasMessage) {
+    PluginAPI.showSnack({ msg: 'Sync.md: Synced successfully', type: 'SUCCESS' });
+  }
   return syncedContent;
 };
 

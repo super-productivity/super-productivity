@@ -1,24 +1,16 @@
 import { BatchOperation, Project, Task } from '@super-productivity/plugin-api';
 import { ParsedTask, parseMarkdownWithHeader } from './markdown-parser';
 import { generateTaskOperations } from './generate-task-operations';
+import { deleteTasks, planDeletions, withoutTasks } from './delete-tasks';
 import { isSameState, LastSync } from './last-sync';
 import { addKeptRows } from './match-rows';
 import { mergeAppChanges } from './merge-app-changes';
 import { runOperations } from './run-operations';
 import { getSyncedTasks, orderTasks } from './synced-tasks';
 
-/**
- * The operations always include the order, even if it is the same. With a backlog, that
- * alone would cost two synced changes: the batch and the correction after it.
- */
-const isNoChangeWithBacklog = (
-  operations: BatchOperation[],
-  { taskIds, backlogTaskIds }: Partial<Project>,
-): boolean =>
-  !!backlogTaskIds?.length &&
-  operations.every(
-    (op) => op.type === 'reorder' && op.taskIds.join() === (taskIds ?? []).join(),
-  );
+/** The operations always include the order, even if it is the same. */
+const isNoChange = (operations: BatchOperation[], taskIds: string[]): boolean =>
+  operations.every((op) => op.type === 'reorder' && op.taskIds.join() === taskIds.join());
 
 /**
  * After a batch the app adds all top-level tasks to the project's regular list, also
@@ -39,8 +31,71 @@ const restoreBacklog = async (projectId: string): Promise<void> => {
   );
 };
 
-/** needs-export: the file lacks changes of the app, or has rows of backlog tasks */
-export type ImportResult = 'done' | 'needs-export';
+/** Returns the number of deleted tasks, without the subtasks deleted with them. */
+const importRows = async (
+  rows: ParsedTask[],
+  tasks: Task[],
+  project: Project,
+): Promise<number> => {
+  const { first, last, ids } = planDeletions(
+    generateTaskOperations(rows, tasks, project.id),
+    tasks,
+  );
+  await deleteTasks(first);
+
+  const tasksLeft = withoutTasks(tasks, ids);
+  const operations = generateTaskOperations(rows, tasksLeft, project.id);
+  const orderLeft = (project.taskIds ?? []).filter((id) => !ids.has(id));
+  // Without a change, the batch would only cost another synced change. With a backlog
+  // even two: the batch and the correction after it.
+  const isSkippable = ids.size > 0 || !!project.backlogTaskIds?.length;
+  if (operations.length > 0 && !(isSkippable && isNoChange(operations, orderLeft))) {
+    console.log(
+      `[sync-md] Executing ${operations.length} sync operations for project ${project.id}`,
+      operations,
+    );
+
+    await runOperations(project.id, operations, tasksLeft);
+
+    console.log('[sync-md] Sync operations completed successfully');
+    await restoreBacklog(project.id);
+  }
+
+  await deleteTasks(last);
+  return first.length + last.length;
+};
+
+/** Returns whether there is a message, which another one would hide. */
+const showMessage = (deletedCount: number, hasKeptLinked: boolean): boolean => {
+  const sentences = [
+    // For a single task, the app's own message is better: it has an Undo button
+    ...(deletedCount > 1
+      ? [
+          `Deleted ${deletedCount} tasks. You can restore them from History → Recently deleted.`,
+        ]
+      : []),
+    ...(hasKeptLinked
+      ? [
+          'Rows were added again: deleting their tasks could also delete the linked issue or event. You can do that in the app.',
+        ]
+      : []),
+  ];
+  if (sentences.length) {
+    PluginAPI.showSnack({
+      msg: `Sync.md: ${sentences.join(' ')}`,
+      // Without a button, the message would be gone after three seconds
+      action: { label: 'OK', onClick: () => undefined },
+    });
+  }
+  return deletedCount > 0 || hasKeptLinked;
+};
+
+export interface ImportResult {
+  /** The file lacks changes of the app, or has rows of backlog tasks. */
+  needsExport: boolean;
+  /** Another message would hide the one about deleted or kept tasks. */
+  hasMessage: boolean;
+}
 
 /**
  * Replicate markdown content to Super Productivity tasks. Changes made in the app since
@@ -106,33 +161,25 @@ export const mdToSp = async (
       );
       return addKeptRows(tasks, unread, tasksToMatch);
     };
-    const { rows, isChanged } = mergeAppChanges({
-      rows: addKeptRows(parsedTasks, unparsedRows, tasksToMatch),
+    const fileRows = addKeptRows(parsedTasks, unparsedRows, tasksToMatch);
+    // Without any row, the text of the file was replaced: keep all tasks
+    const base = fileRows.length ? lastSync : null;
+    const { rows, isChanged, hasKeptLinked } = mergeAppChanges({
+      rows: fileRows,
       tasks: orderTasks(tasksToMatch, project.taskIds),
-      lastRows: lastSync?.content ? readRows(lastSync.content) : [],
-      lastTasks: lastSync?.tasks ?? [],
-      hasRecord: !!lastSync,
+      lastRows: base?.content ? readRows(base.content) : [],
+      lastTasks: base?.tasks ?? [],
+      hasRecord: !!base,
     });
     const isAppChanged =
-      !lastSync || !isSameState(lastSync, orderTasks([...syncedTasks], project.taskIds));
+      !base || !isSameState(base, orderTasks([...syncedTasks], project.taskIds));
     const hasOutdatedRows = allRows.some((row) => backlogTasks.has(row.id));
 
-    // Generate operations with validation
-    const operations = generateTaskOperations(rows, tasksToMatch, projectId);
-
-    // Execute batch operations
-    if (operations.length > 0 && !isNoChangeWithBacklog(operations, project)) {
-      console.log(
-        `[sync-md] Executing ${operations.length} sync operations for project ${projectId}`,
-        operations,
-      );
-
-      await runOperations(projectId, operations, tasksToMatch);
-
-      console.log('[sync-md] Sync operations completed successfully');
-      await restoreBacklog(projectId);
-    }
-    return hasOutdatedRows || (isAppChanged && isChanged) ? 'needs-export' : 'done';
+    const deletedCount = await importRows(rows, tasksToMatch, project);
+    return {
+      needsExport: hasOutdatedRows || (isAppChanged && isChanged),
+      hasMessage: showMessage(deletedCount, hasKeptLinked),
+    };
   } catch (error) {
     console.error('[sync-md] Error in mdToSp:', error);
 

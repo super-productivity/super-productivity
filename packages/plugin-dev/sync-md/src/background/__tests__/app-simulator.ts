@@ -69,6 +69,10 @@ export interface AppSimulator {
   addTask: (task: Partial<Task> & { id: string; title: string }) => void;
   /** Remove a task and its subtasks, as archiving or a deletion elsewhere does. */
   removeTask: (id: string) => void;
+  /** Tasks the user can restore, as they were when the plugin deleted them. */
+  restorable: Task[];
+  /** Bring back what the last `PluginAPI.deleteTask` removed, with its place. */
+  undoDelete: () => void;
   /** Make a task a subtask, or a top-level task if there is no parent. */
   moveTask: (id: string, parentId: string | null) => void;
   setRootOrder: (ids: string[]) => void;
@@ -117,9 +121,15 @@ export const createAppSimulator = (): (() => AppSimulator) => {
       }
     };
 
+    let beforeDelete = state;
+
     const app: AppSimulator = {
       file: '',
       batchCount: 0,
+      restorable: [],
+      undoDelete: () => {
+        state = beforeDelete;
+      },
       getTasks,
       find: (title, parentTitle) =>
         getTasks().find(
@@ -206,7 +216,18 @@ export const createAppSimulator = (): (() => AppSimulator) => {
       }
       return { success: true, createdTaskIds: { ...createdTaskIds } };
     };
+    // Mirrors PluginBridgeService.deleteTask: unlike a batch, it can be undone
+    const deleteTask = jest.fn(async (id: string): Promise<void> => {
+      const task = state.tasks.entities[id];
+      if (!task) {
+        throw new Error(`Task ${id} not found`);
+      }
+      beforeDelete = state;
+      app.restorable.push(task, ...task.subTaskIds.map((i) => state.tasks.entities[i]));
+      app.removeTask(id);
+    });
     Object.assign(PluginAPI, {
+      deleteTask,
       getTasks: async () => getTasks(),
       getArchivedTasks: async () => [],
       getAllProjects: async () => Object.values(state.projects.entities),

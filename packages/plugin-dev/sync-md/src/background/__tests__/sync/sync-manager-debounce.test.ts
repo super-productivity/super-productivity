@@ -94,10 +94,7 @@ describe('Sync Manager Debounce Behavior', () => {
       saveLastSync(config, content, await PluginAPI.getTasks());
       return content;
     });
-    (mdToSp as jest.Mock).mockImplementation(() => {
-      // Return a resolved promise with the expected structure
-      return Promise.resolve({ header: undefined });
-    });
+    jest.mocked(mdToSp).mockResolvedValue({ needsExport: true, hasMessage: false });
     (verifySyncState as jest.Mock).mockResolvedValue({ isInSync: true, differences: [] });
     (logSyncVerification as jest.Mock).mockReturnValue(undefined);
 

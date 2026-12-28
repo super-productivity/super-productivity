@@ -118,7 +118,8 @@ const createTask = (row: ParsedTask, parentId: string | null): BatchTaskCreate =
 
 /**
  * Generate batch operations to sync markdown tasks to Super Productivity.
- * Send them with `runOperations`: some need more than one batch.
+ * Take out the deletions with `planDeletions`, as a batch deletes for good, and send the
+ * others with `runOperations`: some need more than one batch.
  */
 export const generateTaskOperations = (
   mdTasks: ParsedTask[],
