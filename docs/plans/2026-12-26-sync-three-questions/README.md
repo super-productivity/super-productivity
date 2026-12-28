@@ -498,7 +498,7 @@ It's from [round 6](#in-which-order), and the lines are there. [`lost-plans.sql`
 | 180 new days          | 14                     | 14    | 15    | 1             |
 | Scenes for this fault | 116                    | 116   | 116   | 0             |
 
-The lead session recounted the list and ran the question on 17 kinds of cases of its own. On 2 million made-up changes, it takes about 4 seconds.
+The lead session recounted the list and ran the question on 17 kinds of cases of its own. On 2 million made-up changes in memory, it takes about 4 seconds.
 
 **It also holds on what the running app wrote.** Of [the 23 runs](https://github.com/super-productivity/super-productivity/blob/663e3dfe6d/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-wake.csv) in which a device woke up later, it names all 7 that lost the plan, and none of the 16 that kept it. For that, the evening before had to move back by a day: a new test account starts with an import, and the question leaves out the day of an import. The lead session has checked the raw rows.
 
@@ -507,10 +507,18 @@ The lead session recounted the list and ran the question on 17 kinds of cases of
 - **It rarely names a day too many:** if the other device had fetched the copy but sent nothing since, if both had moved their own copy, or if it knows more than 20 devices.
 - **It can't see** lost time, notes and "finished", or tasks that don't repeat.
 
+**The first try on the server stopped itself after 60 seconds,** on the evening of 2026-12-28, as it's built to. The question reads four weeks of 1,600 accounts, and most of that had to come from the disk, because Postgres had been restarted that day. In the lead session's test, everything was in memory, so it didn't show. Repeated with 3 million changes and an empty memory, the question reads about 60,000 places on the disk. The real table is several times as large.
+
+So the command now asks in eight steps, for 200 accounts, then 400, up to 1,600. Each one finds in memory what the one before has read, and each still stops itself after 60 seconds. It prints the last step that finished. The question itself and the lines are the same, and on the 3 million changes, both commands print the same table. If the first line says less than 1,600, it's no result yet, and the command is run once more.
+
 ```bash
-curl -fsS https://raw.githubusercontent.com/super-productivity/super-productivity/d4743711c4504b4f504bce32438a9792e94898df/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans.sql \
-  | docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' supersync-postgres \
-    psql -U supersync supersync
+for n in 200 400 600 800 1000 1200 1400 1600; do
+  echo "$(date +%T) $n accounts" >&2
+  curl -fsS https://raw.githubusercontent.com/super-productivity/super-productivity/d4743711c4504b4f504bce32438a9792e94898df/src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans.sql \
+    | sed "s/LIMIT 1600/LIMIT $n/" \
+    | docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c work_mem=128MB -c jit=off' supersync-postgres \
+      psql -U supersync supersync
+done | grep '|' | tail -n 8
 ```
 
 ### The numbers of 2026-12-28
