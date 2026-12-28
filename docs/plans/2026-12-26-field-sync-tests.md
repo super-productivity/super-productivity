@@ -37,5 +37,5 @@ The first real account that moves is the step without a way back, so it comes la
 
 ## Decided on the same day
 
-- **The fix for archived tasks** ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)) goes ahead as a draft. If the full suites find a fault in it, it is dropped.
+- **The fix for archived tasks** ([#12944](https://github.com/super-productivity/super-productivity/pull/12944)) goes ahead as a draft. If the full suites find a fault in it, it is dropped. _The suites found none, but its last review did on 2026-12-28, so it [isn't merged](2026-12-26-sync-three-questions/README.md#the-archive-fix)._
 - **Today's sync** only gets fixes for faults that someone noticed or that a newer version broke ([#12945](https://github.com/super-productivity/super-productivity/pull/12945)). The trial of field sync is exempt, because finding its faults is the point of test 1.
