@@ -436,9 +436,9 @@ The four weeks before include Christmas.
 
 Ordinary tasks clash about as often as expected. Copies of repeating tasks do so more than three times as often, so something happens in real life that the test days don't have. It may be harmless, for example two devices that make the same copy at the same moment. The server can't tell.
 
-**A rough guess, and no verdict:** if real days went wrong as often as the ordinary test days with the same kind of sign, it would be about 2 in 100 shared days with both fixes (95% range 1 to 5), and 4 in 100 with the released version (2 to 7). That is the kind of estimate that missed its test. The standing line is 1 in 100. These accounts have about 6 shared days in four weeks, so 2 in 100 would be one or two wrong days a year for each of them.
+**A rough guess, and no verdict:** if real days went wrong as often as the ordinary test days with the same kind of sign, it would be about 2 in 100 shared days with both fixes (95% range 1 to 5), and 4 in 100 with the released version (2 to 7). That is the kind of estimate that missed its test. The standing line is 1 in 100. These accounts have about 6 shared days in four weeks, so 2 in 100 would be one or two wrong days a year for each of them, and 4 in 100 about three.
 
-**What it changes:** the advice stays, but it is less sure. That today's sync is also the right one in the long run: 6 in 10 instead of 7. That the first two steps of the MCP are worth it: 9 in 10 instead of 8.
+**What it changes:** the advice stays, but it is less sure. That today's sync is also the right one in the long run: 6 in 10 instead of 7. That leaving the simpler log is right: 7 in 10 instead of 8, because it does better in most clashes, and those are more common than expected. That field sync isn't worth its price: 6 in 10 instead of 7. That the first two steps of the MCP are worth it: 9 in 10 instead of 8.
 
 ### The server itself
 
