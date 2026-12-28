@@ -115,7 +115,7 @@ Built for one person's focused work, not team management. Your data stays on you
 
 And much more!
 
-## :scales: How it compares
+## :balance_scale: How it compares
 
 |                                                 | Super Productivity | Todoist | TickTick | Sunsama |
 | ----------------------------------------------- | ------------------ | ------- | -------- | ------- |
