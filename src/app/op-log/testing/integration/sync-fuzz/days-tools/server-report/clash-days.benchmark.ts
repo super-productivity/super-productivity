@@ -5,6 +5,7 @@ import { DAYS, RUN } from '../../days-jobs';
 import { makeDay, REPEATS } from '../../days-script';
 import { SyncFuzzHarness } from '../../sync-fuzz-harness';
 import { keepKarmaAlive } from '../../sync-fuzz-shrink';
+import { makeRealDay } from './clash-real-days';
 import { makeScene } from './clash-scenes';
 
 // Plays days and keeps what the server would have stored with today's sync. See clash-play.ts.
@@ -48,12 +49,15 @@ if (typeof describe === 'function')
       SyncFuzzHarness.create = async (...args) => (harness = await create(...args));
       for (let i = shard; i < DAYS.length; i += SHARDS) {
         const job = DAYS[i];
-        const script = job.p.startsWith('scene-')
-          ? makeScene(job.p, job.seed)
-          : makeDay(job.seed, job.p, job.mode);
-        REPEATS.splice(0, REPEATS.length, ...(job.p.includes('plain') ? [] : THREE));
+        const isWithout = /^scene-\w+plain-|^real-no/.test(job.p);
+        REPEATS.splice(0, REPEATS.length, ...(isWithout ? [] : THREE));
         if (job.p.includes('nightmany'))
           REPEATS.push(...Array.from({ length: 7 }, (_, r) => `rMore${r}`));
+        const script = job.p.startsWith('scene-')
+          ? makeScene(job.p, job.seed)
+          : job.p.startsWith('real-')
+            ? makeRealDay(job.p, job.seed)
+            : makeDay(job.seed, job.p, job.mode);
         keepKarmaAlive(job.seed);
         const ideal = await runDay(script, 'ideal');
         for (const engine of job.engines) {
