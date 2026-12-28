@@ -400,6 +400,37 @@ describe('connector (PGlite)', () => {
     }
   });
 
+  it('shows a new day and the archive as the app will', async () => {
+    const token = await connect();
+    const day = (i: number): string =>
+      new Date(Date.now() + i * DAY).toLocaleDateString('sv', {
+        timeZone: 'Europe/Berlin',
+      });
+    const tasks = [
+      { id: 'due', title: 'due', deadlineDay: day(1) },
+      { id: 'later', title: 'later', deadlineDay: day(1), dueDay: day(3) },
+      { id: 'done', title: 'done', deadlineDay: day(1), isDone: true },
+      { id: 'p', title: 'p', subTaskIds: ['s1', 's2'], dueDay: day(0) },
+      { id: 's1', title: 's1', parentId: 'p' },
+      { id: 's2', title: 's2', parentId: 'p', isDone: true },
+    ];
+    await upload(live({ tasks }));
+    const plan = async (): Promise<string[]> => titles(token, { tagId: 'TODAY' });
+    expect(await plan()).toEqual(['p']);
+    await call(token, 'archive_tasks', { ids: ['p'] });
+    const { tasks: archived } = await call(token, 'get_tasks', {
+      ids: ['p', 's1', 's2'],
+    });
+    expect(archived.map((t: any) => !!t.isDone)).toEqual([true, false, true]);
+    expect(archived[0].dueDay).toBeUndefined();
+    vi.useFakeTimers({ now: Date.now() + DAY, toFake: ['Date'] });
+    try {
+      expect(await plan()).toEqual(['due']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('signing in', () => {
     const verifier = 'v'.repeat(50);
     const signingKey = 'signing key of the server';

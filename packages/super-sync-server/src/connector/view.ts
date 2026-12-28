@@ -90,6 +90,25 @@ export class View {
       if (!this.archived.has(t.id)) this.tasks.set(t.id, { ...t, isNotAddedYet: true });
   }
 
+  /**
+   * Every morning the app plans what is due by today and has no later plan. Called once all
+   * waiting changes are in.
+   */
+  startDay(): void {
+    const { today } = this;
+    const planOf = (t?: Seen): string | undefined =>
+      t?.['dueWithTime']
+        ? this.dayOf(t['dueWithTime'] as number)
+        : (t?.['dueDay'] as string | undefined);
+    for (const t of [...this.tasks.values()]) {
+      if (t['isDone'] || t['deadlineDay'] !== today || (planOf(t) ?? '') >= today)
+        continue;
+      if (planOf(this.tasks.get(t['parentId'] as string)) === today) continue;
+      this.tasks.set(t.id, { ...t, dueDay: today, dueWithTime: undefined });
+      this._doubt(t.id, ['dueDay', 'dueWithTime']);
+    }
+  }
+
   dayOf(time: number): string {
     return new Date(time - this._copy.startOfNextDayDiffMs).toLocaleDateString('sv', {
       timeZone: this._copy.timeZone,
@@ -434,7 +453,10 @@ export class View {
             if (tool === 'archive_tasks')
               this.archived.set(t.id, {
                 ...t,
-                isDone: true,
+                // The app clears the plan, and leaves open subtasks open.
+                dueDay: undefined,
+                dueWithTime: undefined,
+                isDone: t['parentId'] ? t['isDone'] : true,
                 isArchived: true,
                 isWaiting: true,
               });

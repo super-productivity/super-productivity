@@ -159,11 +159,15 @@ export class AssistantConnectorService {
     return { access, key, keyId: await assistantKeyId(key) };
   }
 
-  /** After a new connection was made: it can read at once. */
+  /**
+   * After a new connection was made: it can read at once. And the key goes to the other devices
+   * right away, as only a device that has it can carry out what the assistant asks for.
+   */
   async startLeavingCopies(): Promise<void> {
     this._isWanted = true;
     this._sent = null;
     await this.sendCopy();
+    await this._alone(() => this._syncNow());
   }
 
   switchOff(): void {
