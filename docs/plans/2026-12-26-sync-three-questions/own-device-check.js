@@ -18,9 +18,9 @@
   });
   const opening = indexedDB.open('SUP_OPS'); // without a version: it is opened as it is
   opening.onupgradeneeded = () => opening.transaction.abort(); // there is none, and none gets made
-  const db = await answer(opening);
-  db.onversionchange = () => db.close();
-  const ask = (store, fn = (s) => s.get('current')) => answer(fn(db.transaction(store, 'readonly').objectStore(store)));
+  const db = Object.assign(await answer(opening), { onversionchange: () => db.close() });
+  const ask = async (store, fn) => answer(fn(db.transaction(store, 'readonly').objectStore(store)));
+  const get = (store, key = 'current') => ask(store, (s) => s.get(key)).catch(() => undefined); // not in every version
   let [rows, state, archives, rebuilt] = [[]];
   try {
     for (let last = 0, part; !part || part.length; ) {
@@ -28,9 +28,9 @@
       if (part.length) last = part.at(-1).seq;
       rows.push(...part);
     }
-    state = (await ask('state_cache'))?.state ?? {};
-    archives = [await ask('archive_young'), await ask('archive_old')].map((a) => a?.data?.task?.entities ?? {});
-    rebuilt = await ask('meta', (s) => s.get('raw_rebuild_recovery'));
+    state = (await get('state_cache'))?.state ?? {};
+    archives = [await get('archive_young'), await get('archive_old')].map((a) => a?.data?.task?.entities ?? {});
+    rebuilt = await get('meta', 'raw_rebuild_recovery');
   } finally { db.close(); }
 
   // ---- 2. What each change writes: cells like "TASK:id" + "title".
@@ -81,13 +81,14 @@
     return out;
   };
   const cellsOfAll = (all) => {
-    const out = [...cellsOf('MENU_TREE:projectTree', all.menuTree)];
-    const add = (e, x) => out.push({ e, f: 'exists', v: 'there' }, ...cellsOf(e, x), ...(learn(x) ?? []));
-    for (const [slice, type] of Object.entries(SLICES))
-      for (const x of Object.values(all[slice]?.entities ?? {})) add(`${type}:${x.id}`, x);
-    for (const x of all.boards?.boardCfgs ?? []) add(`BOARD:${x.id}`, x);
-    for (const [name, x] of Object.entries(all.globalConfig ?? {}))
-      if (name !== 'sync') out.push(...cellsOf(`GLOBAL_CONFIG:${name}`, x));
+    const out = [];
+    const add = (e, x) => { try { out.push(...cellsOf(e, x)); } catch { notRead++; } };
+    const addAll = (type, things) => Object.values(things ?? {}).filter((x) => x?.id).forEach((x) =>
+      add(`${type}:${x.id}`, x, learn(x), out.push({ e: `${type}:${x.id}`, f: 'exists', v: 'there' })));
+    for (const [slice, type] of Object.entries(SLICES)) addAll(type, all[slice]?.entities);
+    addAll('BOARD', all.boards?.boardCfgs);
+    add('MENU_TREE:projectTree', all.menuTree);
+    for (const [name, x] of Object.entries(all.globalConfig ?? {})) if (name !== 'sync') add(`GLOBAL_CONFIG:${name}`, x);
     return out.map((w) => ({ ...w, isBase: true }));
   };
   /** Work start, end and breaks of a project or tag on a day. */
@@ -97,6 +98,8 @@
     const p = op.p?.actionPayload ?? op.p ?? {};
     if (op.isAll) return cellsOfAll(p.appDataComplete ?? p);
     const ids = op.ds?.length ? op.ds : [op.d];
+    if (op.e === 'ALL') return []; // upkeep of the archive
+    if (!ids[0]) throw op;
     const e = `${op.e}:${ids[0]}`;
     const is = (codes) => codes.split(' ').includes(op.a); // the app's codes, action-type-codes.ts
     const task = (id) => `TASK:${id}`;
@@ -162,20 +165,16 @@
   const saw = (a, b) => (a.v?.[b.c] ?? 0) >= (b.v?.[b.c] ?? Infinity);
   const isEmpty = (v) => !v || v.length === 0;
   const same = (a, b) => (isEmpty(a) && isEmpty(b)) || JSON.stringify(a) === JSON.stringify(b);
-  const valueOf = (all) => {
-    let v;
-    for (const w of all) if (!w.isUnknown) v = w.add === undefined ? w.v : (v ?? 0) + w.add;
-    return v;
-  };
+  const valueOf = (all) => all.reduce((v, w) => (w.isUnknown ? v : w.add === undefined ? w.v : (v ?? 0) + w.add), undefined);
   // "TASK:id" -> Map(field -> writes), "TASK:id" -> changes, device -> changes, day -> devices, rejected
   const [cells, opsOf, byDevice, days, wasRejected] = [new Map(), new Map(), new Map(), new Map(), new Set()];
   const dayOf = (t) => new Date(t).toLocaleDateString('sv');
-  let [replaced, notRead, first] = [0, 0, Infinity];
-  for (const [i, row] of rows.entries()) {
+  let [replaced, notRead, notJudged, first] = [0, 0, 0, Infinity];
+  for (const [i, row] of rows.entries()) try {
     if (i % 50 === 0) await breathe();
     const op = { ...row.op, isMine: row.source === 'local', isRejected: !!row.rejectedAt, isAll: /IMPORT|REPAIR/.test(row.op.o) };
-    if (op.isAll && op.o !== 'REPAIR') replaced++;
-    if (!op.a && ++notRead) continue; // the long form of old versions
+    replaced += op.isAll && op.o !== 'REPAIR';
+    if (!op.a || (!op.isAll && !(op.t > 1.5e12 && op.v?.[op.c] > 0 && op.p?.constructor === Object))) throw op; // old form or broken
     first = Math.min(first, op.isAll ? Infinity : op.t);
     // Not by a person but by sync, as it settled a clash: a row, or what it had given up once more.
     const twin = [op.a, op.e, op.d, op.t, op.c].join();
@@ -200,7 +199,7 @@
         else if (w.isWhole && f === 'exists') put({ e: w.e, f, v: 'there' });
       }
     }
-  }
+  } catch { notRead++; }
 
   // ---- 4. Judge one write of a person that crossed another one.
   const before = (w, all) => all.filter((x) => x.i < w.i && saw(w.op, x.op));
@@ -277,7 +276,7 @@
   // ---- 5. Put what crossed into clashes: one for each thing and crossing.
   const KINDS = ['same value', 'order of a list', 'planned by the app', 'both kept', 'changed again later'];
   const [found, leftOut, shown, count] = [[], {}, {}, (all, kind) => (all[kind] = (all[kind] ?? 0) + 1)];
-  for (const [e, ops] of opsOf) {
+  for (const [e, ops] of opsOf) try {
     await breathe();
     if (ops.every((o) => o.c === ops[0].c && o.isPerson && !o.isRejected)) continue;
     const [fields, root, latest, clashes] = [[...(cells.get(e) ?? [])], new Map(), new Map(), new Map()];
@@ -290,7 +289,7 @@
           if (!saw(theirs[k], o)) join(o, theirs[k]);
       into(latest, o.c, o);
     }
-    for (const [n, o] of ops.entries()) if (!o.isPerson && n) join(o, ops[n - 1]);
+    ops.forEach((o, n) => !o.isPerson && n && join(o, ops[n - 1]));
     // What sync wrote also belongs to the last change of a person that it wrote over.
     for (const [, all] of fields)
       for (const [n, w] of all.entries()) {
@@ -314,7 +313,7 @@
       else if (!people.length) count(leftOut, 'settled elsewhere, nothing of here');
       else count(leftOut, isCopy ? 'same copy of a repeating task' : (KINDS.find((k) => kinds.has(k)) ?? 'both kept'));
     }
-  }
+  } catch { notJudged++; }
 
   // ---- 6. Say it in words.
   const LABELS = pairs('title: Name, content: Text, timeEstimate: Estimate, isDone: Done, dueDay: Planned for, ' +
@@ -339,7 +338,7 @@
     return (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 200);
   };
   const TYPES = pairs('SIMPLE_COUNTER: habit, TASK_REPEAT_CFG: repeating task, MENU_TREE: menu, GLOBAL_CONFIG: settings, TIME_TRACKING: hours for, METRIC: evaluation of');
-  const table = found.map(({ e, people, lost, rest }) => {
+  const rowOf = ({ e, people, lost, rest }) => {
     const [mine, theirs, kept, gone] = [new Set(), new Set(), new Set(), new Set()];
     let isSure = false;
     const tell = (o, text) => (o.isMine ? mine : theirs).add(`${clock(o.t)}  ${text}`);
@@ -360,12 +359,14 @@
     // A side that didn't touch what was lost: say what it changed instead.
     const silent = [mine, theirs].map((x) => !x.size);
     for (const { f, w } of rest) if (silent[w.op.isMine ? 0 : 1] && !w.isOrder) tell(w.op, textOf(f, w));
-    count(shown, isSure ? (LABELS[lost[0].f.split(' ')[0]] ?? 'Other field') : "can't tell");
     const [, type, id] = /^(\w+):(.*)$/s.exec(e);
     const name = { MENU_TREE: 'folders', GLOBAL_CONFIG: id, METRIC: id, TIME_TRACKING: nameOf(id.split(':')[1]) }[type] ?? nameOf(id);
     const at = Math.max(...people.map((o) => o.t));
-    return { at, isSure, rank: isSure + (isSure && type !== 'TIME_TRACKING'), cols: [clock(at), `${(TYPES[type] ?? type).toLowerCase()} ${name}`, mine, theirs, kept, gone] };
-  }).sort((a, b) => b.rank - a.rank || b.at - a.at);
+    const kind = isSure ? (LABELS[lost[0].f.split(' ')[0]] ?? 'Other field') : "can't tell";
+    return { at, isSure, kind, rank: isSure + (isSure && type !== 'TIME_TRACKING'), cols: [clock(at), `${(TYPES[type] ?? type).toLowerCase()} ${name}`, mine, theirs, kept, gone] };
+  };
+  const table = found.flatMap((x) => { try { return [rowOf(x)]; } catch { notJudged++; return []; } })
+    .sort((a, b) => b.rank - a.rank || b.at - a.at);
 
   // ---- 7. The table on the screen, and one line for the chat without anybody's words.
   const sum = (all) => Object.values(all).reduce((a, b) => a + b, 0);
@@ -373,28 +374,27 @@
   const line = [
     `own-device-check: ${rows.length && Math.ceil((Date.now() - new Date(first).setHours(0, 0, 0, 0)) / 864e5)} days covered`,
     `${[...days.values()].filter((d) => d.size > 1).length} days with changes from two devices`,
-    `${found.length + sum(leftOut)} clashes`,
+    `${table.length + sum(leftOut)} clashes`,
     `left out ${sum(leftOut)} (${list(leftOut)})`,
-    `rows ${found.length} (${list(shown)})`,
+    `rows ${table.length} (${table.forEach((x) => count(shown, x.kind)) ?? list(shown)})`,
     `uploads of all data ${replaced}`,
     `this device took the server's data instead of its own: ${rebuilt ? dayOf(rebuilt.completedAt) : 'no'}`,
-    ...(notRead ? [`changes not read ${notRead}`] : []),
+    `changes not read ${notRead}`,
+    `things not judged ${notJudged}`,
   ].join('; ');
-  const el = (parent, tag, text, style = '') => {
-    const x = Object.assign(document.createElement(tag), { textContent: text });
-    x.style.cssText = style;
-    return parent.appendChild(x);
+  const el = (parent, tag, textContent, style = '') => {
+    const x = parent.appendChild(Object.assign(document.createElement(tag), { textContent }));
+    return Object.assign(x.style, { cssText: style }) && x;
   };
   const box = el(document.body, 'div', '', 'position:fixed;inset:12px;z-index:2147483647;overflow:auto;padding:16px;' +
     'background:#fff;color:#111;font:14px/1.4 sans-serif;box-shadow:0 0 0 99px #0008;user-select:text');
-  box.id = 'own-device-check';
-  el(box, 'button', 'Close', 'float:right;padding:8px 16px;background:#ddd;color:#111').onclick = () => box.remove();
+  el(Object.assign(box, { id: 'own-device-check' }), 'button', 'Close', 'float:right;padding:8px 16px;background:#ddd;color:#111').onclick = () => box.remove();
   for (const [tag, text] of [['h2', 'What sync threw away on this device'], ['p', line]]) el(box, tag, text);
-  const grid = el(box, 'table', found.length ? '' : 'No rows: this device knows of nothing that was thrown away.', 'border-collapse:collapse;width:100%');
+  const grid = el(box, 'table', table.length ? '' : 'No rows: this device knows of nothing that was thrown away.', 'border-collapse:collapse;width:100%');
   const add = (cols, tag, color, tr = el(grid, 'tr', '')) => cols.forEach((x, n) =>
     el(tr, tag, typeof x === 'string' ? x : [...x].join('\n') || 'not known here', 'border:1px solid #bbb;padding:6px;vertical-align:top;' +
       `text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:${n === 5 ? color : '#fff'}`));
-  if (found.length) add(['When', 'What', 'This device', 'The other one', 'Kept', 'Thrown away'], 'th', '#fff');
+  if (table.length) add(['When', 'What', 'This device', 'The other one', 'Kept', 'Thrown away'], 'th', '#fff');
   for (const { cols, isSure } of table) add(cols, 'td', isSure ? '#fdd' : '#eee');
   console.log(line);
 })();

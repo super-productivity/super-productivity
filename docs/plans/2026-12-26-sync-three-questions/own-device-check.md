@@ -32,6 +32,7 @@ Each row is one clash: two devices changed the same thing, and neither knew of t
 - **Whether you changed something later on purpose,** if another device settled the clash. That's why such rows are grey.
 - **Folders that were there before the first day, and rare changes** such as rounded times, sections or archived projects. They count as "both kept" or are grey.
 - **Two glasses of water, one counted on each device:** the one that didn't settle it shows a grey row, although nothing is lost.
+- **What it can't read.** An old or broken entry is skipped and doesn't stop the table. The line counts them: "changes not read" and "things not judged".
 - **Phones.** Their apps have no console. They appear only as "the other one".
 
 ## Test results (2026-12-28)
@@ -40,9 +41,10 @@ Each row is one clash: two devices changed the same thing, and neither knew of t
   - Scenes that lose something: 42 on `master`, 44 on v20.4.0. **All have a row** on at least one device.
   - Scenes that lose nothing: 17 and 16. **None has a red row.** One has a grey one, the glasses of water on `master`.
   - The others are open to argument or lose nothing that a row could show. In one, a setting goes with "use the server's data": no row, but the line has the date.
-  - Most scenes were played before the last changes, which only touched wording and layout. The final file ran on recordings of 62 scenes from `master` and 56 from v20.4.0 with the same result, and in the running app on four scenes of each.
+  - Most scenes were played before the last changes, which touched the wording, the layout and how broken entries are skipped. The final file ran on recordings of 62 scenes from `master` and 56 from v20.4.0 with the same result, and in the running app on two scenes of each.
 - **The database** was the same before and after on all 264 devices. The script sent no request.
 - **50,000 changes** (made up, 7 days): 2.4 and 3.7 seconds. The app stood still for 0.3 seconds at most, and a task added meanwhile was saved.
+- **Broken entries:** I mixed 24 of them into each of the 236 recorded devices, such as changes without a payload, a clock or an id, and unknown codes, plus a state and an archive that look different. The rows were the same as without them. The version before stopped at once.
 - **Four planted mistakes** in the script: the check noticed each of them.
 - **Developer tools:** in the released v20.4.0 for Linux, `F12` opens them, and the script ran there on an empty profile. For Windows and macOS I only read the released code, which sets the same keys. If a key does nothing, start the app with `--dev-tools`.
 - **A fresh reader** with only this page ran it in a test profile and explained 3 of 5 rows. In the other two it couldn't see one side's change or what was kept. It also stumbled over "put away", "all data replaced", an empty "–", and "Last change". The table and this page say these things more clearly now, but nobody has read them afresh since. It pasted by program, so nobody has tried `allow pasting`.
