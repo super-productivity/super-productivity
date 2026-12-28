@@ -30,6 +30,9 @@ const FOLLOWS: Record<string, string[]> = {
   deadlineDay: ['deadlineWithTime'],
   projectId: ['repeatCfgId'],
 };
+const TIMES = ['timeSpentOnDay', 'timeSpent', 'timeEstimate'];
+const total = (days: Record<string, number>): number =>
+  Object.values(days).reduce((a, b) => a + b, 0);
 const newId = (): string => randomBytes(15).toString('base64url');
 const LISTS = ['tasks', 'projects', 'tags', 'notes', 'repeating'] as const;
 
@@ -71,8 +74,6 @@ export class View {
   private readonly _unsure = new Map<string, Set<string>>();
   /** Tasks with time that was added today and is waiting. */
   private readonly _tracked = new Set<string>();
-  /** The subtasks of each parent before anything was waiting. */
-  private readonly _family = new Map<string, Seen[]>();
 
   constructor(
     private readonly _copy: AssistantCopy,
@@ -80,14 +81,7 @@ export class View {
   ) {
     const index = (list: Entry[] = []): Map<string, Entry> =>
       new Map(list.map((e) => [e['id'] as string, e]));
-    for (const t of _copy.tasks ?? []) {
-      this.tasks.set(t.id, t);
-      const parentId = t['parentId'] as string | undefined;
-      if (!parentId) continue;
-      const family = this._family.get(parentId);
-      if (family) family.push(t);
-      else this._family.set(parentId, [t]);
-    }
+    for (const t of _copy.tasks ?? []) this.tasks.set(t.id, t);
     for (const t of archive) this.archived.set(t.id, { ...t, isArchived: true });
     this.projects = index(_copy.projects);
     this.tags = index(_copy.tags);
@@ -107,40 +101,33 @@ export class View {
 
   /** What the app works out by itself. Called once all waiting changes are in. */
   finish(): void {
-    for (const t of [...this.tasks.values()]) if (t['subTaskIds']) this._sumUp(t);
     for (const t of [...this.tasks.values()]) this._planToday(t);
   }
 
   /** The time of a parent is the sum of its subtasks, its estimate what is left of theirs. */
-  private _sumUp(parent: Seen): void {
-    const before = this._family.get(parent.id) ?? [];
-    const now = (parent['subTaskIds'] as string[]).flatMap(
+  private _sumUp(parentId: unknown, fields: ('time' | 'estimate')[]): void {
+    const parent = this.tasks.get(parentId as string);
+    if (!parent) return;
+    const subTasks = ((parent['subTaskIds'] ?? []) as string[]).flatMap(
       (s) => this.tasks.get(s) ?? [],
     );
-    if (now.length === before.length && now.every((t, i) => t === before[i])) return;
-    const sum = (list: Seen[]): Record<string, number> => {
-      const out: Record<string, number> = {};
-      for (const t of list)
-        for (const [day, ms] of Object.entries(t['timeSpentOnDay'] ?? {}))
-          out[day] = (out[day] ?? 0) + (ms as number);
-      return out;
-    };
-    const [old, next] = [sum(before), sum(now)];
-    // More than the old sum was tracked on the parent itself, and stays.
-    for (const [day, ms] of Object.entries(parent['timeSpentOnDay'] ?? {}))
-      if ((ms as number) > (old[day] ?? 0))
-        next[day] = Math.max(next[day] ?? 0, ms as number);
+    const days: Record<string, number> = {};
+    for (const t of subTasks)
+      for (const [day, ms] of Object.entries(t['timeSpentOnDay'] ?? {}))
+        days[day] = (days[day] ?? 0) + (ms as number);
     const left = (t: Seen): number =>
       t['isDone']
         ? 0
         : Math.max(0, Number(t['timeEstimate'] ?? 0) - Number(t['timeSpent'] ?? 0));
-    this.tasks.set(parent.id, {
-      ...parent,
-      timeSpentOnDay: next,
-      timeSpent: Object.values(next).reduce((a, b) => a + b, 0),
-      ...(now.length ? { timeEstimate: now.reduce((n, t) => n + left(t), 0) } : {}),
+    this._change(parent, {
+      ...(fields.includes('time')
+        ? { timeSpentOnDay: days, timeSpent: total(days) }
+        : {}),
+      ...(fields.includes('estimate')
+        ? { timeEstimate: subTasks.reduce((n, t) => n + left(t), 0) }
+        : {}),
     });
-    this._doubt(parent.id, ['timeSpentOnDay', 'timeSpent', 'timeEstimate']);
+    this._doubt(parent.id, TIMES);
   }
 
   /** Every morning the app plans what is due by today, and during the day what is worked on. */
@@ -344,7 +331,7 @@ export class View {
             'The time of a task with subtasks is their sum. Use a subtask',
           );
         // The app would plan the task for today.
-        if (this._copy.noDay && !task['dueDay'] && !task['dueWithTime'])
+        if (this._copy.noDay && !args['isSet'] && !task['dueDay'] && !task['dueWithTime'])
           throw new ToolError(`NOT_ALLOWED: ${this._copy.noDay}`);
         const date = (args['date'] as string) ?? this.today;
         const before = ((task['timeSpentOnDay'] ?? {}) as Record<string, number>)[date];
@@ -466,12 +453,18 @@ export class View {
             this._change(parent, {
               subTaskIds: [...((parent['subTaskIds'] ?? []) as string[]), t['id']],
             });
+          // The first subtask takes over what its parent had.
+          const isFirst = !!parent && !((parent['subTaskIds'] ?? []) as string[]).length;
           this._change({ id: t['id'] as string } as Seen, {
+            ...(isFirst
+              ? Object.fromEntries(TIMES.map((f) => [f, (parent as Seen)[f]]))
+              : {}),
             ...t,
             projectId: parent?.['projectId'] ?? t['projectId'] ?? 'INBOX_PROJECT',
             created: at,
           });
-          this._doubt(t['id'] as string, ['projectId', 'timeEstimate']);
+          this._sumUp(parent?.id, ['time', 'estimate']);
+          this._doubt(t['id'] as string, ['projectId', ...TIMES]);
         }
         return;
       case 'edit_tasks':
@@ -487,6 +480,8 @@ export class View {
             ...('dueDay' in wanted ? { dueWithTime: undefined } : {}),
             ...wanted,
           });
+          if ('timeEstimate' in wanted || 'isDone' in wanted)
+            this._sumUp(task['parentId'], ['estimate']);
           if (wanted['projectId'])
             for (const s of (task['subTaskIds'] ?? []) as string[]) {
               const sub = this.tasks.get(s);
@@ -520,10 +515,15 @@ export class View {
               });
           }
           const parent = this.tasks.get(task['parentId'] as string);
-          if (parent)
-            this._change(parent, {
-              subTaskIds: (parent['subTaskIds'] as string[]).filter((s) => s !== x),
-            });
+          if (!parent) continue;
+          const others = (parent['subTaskIds'] as string[]).filter((s) => s !== x);
+          this._change(parent, {
+            subTaskIds: others,
+            // The last one leaves its time and its estimate to the parent.
+            ...(others.length ? {} : Object.fromEntries(TIMES.map((f) => [f, task[f]]))),
+          });
+          if (others.length) this._sumUp(parent.id, ['time', 'estimate']);
+          else this._doubt(parent.id, TIMES);
         }
         return;
       case 'restore_tasks':
@@ -556,10 +556,18 @@ export class View {
         if (isBegun && !args['isSet'] && (days[date] ?? 0) >= added) return;
         days[date] =
           (args['duration'] as number) + (args['isSet'] ? 0 : (days[date] ?? 0));
-        const sum = (all: Record<string, number>): number =>
-          Object.values(all).reduce((a, b) => a + b, 0);
-        this._change(task, { timeSpentOnDay: days, timeSpent: sum(days) });
-        if (days[date] && date === this.today) this._tracked.add(id);
+        const more = days[date] - Number((task['timeSpentOnDay'] as Entry)?.[date] ?? 0);
+        this._change(task, { timeSpentOnDay: days, timeSpent: total(days) });
+        const parent = this.tasks.get(task['parentId'] as string);
+        if (parent) {
+          const all = { ...((parent['timeSpentOnDay'] ?? {}) as Record<string, number>) };
+          all[date] = Math.max(0, (all[date] ?? 0) + more);
+          this._change(parent, { timeSpentOnDay: all, timeSpent: total(all) });
+          this._doubt(parent.id, TIMES);
+        }
+        // Setting the time of a day doesn't plan the task, adding to it does.
+        if (!args['isSet'] && args['duration'] && date === this.today)
+          this._tracked.add(id);
         return;
       }
       case 'change_project':

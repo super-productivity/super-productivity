@@ -436,11 +436,30 @@ describe('connector (PGlite)', () => {
     });
     await call(token, 'track_time', { id: 's1', duration: HOUR });
     await call(token, 'track_time', { id: 's2', duration: HOUR });
-    expect(await parent()).toEqual([2 * HOUR, 3 * HOUR]);
+    expect(await titles(token, { tagId: 'TODAY' })).toEqual(['s1', 's2']);
+    // The app looks at the estimates again only when one of them changes.
+    expect(await parent()).toEqual([2 * HOUR, 5 * HOUR]);
+    await call(token, 'edit_tasks', { tasks: [{ id: 's1', isDone: true }] });
+    expect(await parent()).toEqual([2 * HOUR, HOUR]);
     await call(token, 'delete_tasks', { ids: ['s1'] });
     expect(await parent()).toEqual([HOUR, HOUR]);
+    // The last one leaves both to its parent, and a new first one takes them over.
+    await call(token, 'delete_tasks', { ids: ['s2'] });
+    expect(await parent()).toEqual([HOUR, 2 * HOUR]);
+    const { ids } = await call(token, 'create_tasks', {
+      tasks: [{ title: 's3', parentId: 'p' }],
+    });
+    const [s3] = (await call(token, 'get_tasks', { ids })).tasks;
+    expect([s3.timeSpent, s3.timeEstimate]).toEqual([HOUR, 2 * HOUR]);
+    expect(await parent()).toEqual([HOUR, HOUR]);
+    await call(token, 'archive_tasks', { ids: ['p'] });
+    const [archived] = (await call(token, 'get_tasks', { ids: ['p'] })).tasks;
+    expect(archived.timeSpent).toBe(HOUR);
+    // The app plans what gets more time, but not what is only corrected.
+    await call(token, 'track_time', { id: 'x', duration: HOUR, isSet: true });
+    expect(await titles(token, { tagId: 'TODAY' })).toEqual([]);
     await call(token, 'track_time', { id: 'x', duration: HOUR });
-    expect(await titles(token, { tagId: 'TODAY' })).toEqual(['s2', 'x']);
+    expect(await titles(token, { tagId: 'TODAY' })).toEqual(['x']);
   });
 
   it('shows a new day and the archive as the app will', async () => {

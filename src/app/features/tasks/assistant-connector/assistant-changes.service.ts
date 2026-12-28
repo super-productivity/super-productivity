@@ -288,7 +288,8 @@ export class AssistantChangesService {
     if (!task) throw new Refused('The task is gone or archived');
     this._assertFree(task);
     // It would be planned for today.
-    if (!task.dueDay && !task.dueWithTime) this._assertPlanFree({ dueDay: date });
+    if (!isSet && !task.dueDay && !task.dueWithTime)
+      this._assertPlanFree({ dueDay: date });
     const now = task.timeSpentOnDay?.[date] ?? 0;
     const before = (was as number) ?? 0;
     if (isSet) {

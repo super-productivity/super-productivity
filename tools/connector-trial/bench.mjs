@@ -112,6 +112,7 @@ const account = async (open, archived) => {
       part: 0,
       seq: 0,
       included: [],
+      pending: [],
       live,
       archives: { archiveYoung: young, archiveOld: old },
       prints: { archiveYoung: 'a', archiveOld: 'b' },
