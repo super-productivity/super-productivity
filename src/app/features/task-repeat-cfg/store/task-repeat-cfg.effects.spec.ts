@@ -104,6 +104,7 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
 
     const taskRepeatCfgServiceSpy = jasmine.createSpyObj('TaskRepeatCfgService', [
       'updateTaskRepeatCfg',
+      'updateNotesOfOpenCopies',
       'getTaskRepeatCfgById$',
       'getTaskRepeatCfgByIdAllowUndefined$',
       '_getActionsForTaskRepeatCfg',
@@ -182,6 +183,61 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       ]);
     });
   }
+
+  // Notes edited or ticked on a copy, and those of past ones, are its own.
+  it('leaves notes to updateNotesOfOpenCopies after confirmation', async () => {
+    actions$ = of(
+      updateTaskRepeatCfg({
+        taskRepeatCfg: {
+          id: mockRepeatCfg.id,
+          changes: { title: 'New title', notes: 'New notes' },
+        },
+        isAskToUpdateAllTaskInstances: true,
+      }),
+    );
+    taskService.getTasksByRepeatCfgId$.and.returnValue(of([mockTask]));
+    taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+      Promise.resolve([{ ...mockTask, id: 'archived-instance' }]),
+    );
+    taskRepeatCfgService.getTaskRepeatCfgById$.and.returnValue(of(mockRepeatCfg));
+    (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
+      afterClosed: () => of(true),
+    } as MatDialogRef<unknown>);
+
+    await firstValueFrom(effects.checkToUpdateAllTaskInstances$);
+
+    expect(taskRepeatCfgService.updateNotesOfOpenCopies).toHaveBeenCalledOnceWith(
+      mockRepeatCfg.id,
+      'New notes',
+    );
+    expect(taskService.update).toHaveBeenCalledOnceWith(mockTask.id, {
+      title: 'New title',
+    });
+    expect(taskArchiveOrchestrator.updateArchiveTasks).toHaveBeenCalledOnceWith([
+      { id: 'archived-instance', changes: { title: 'New title' } },
+    ]);
+  });
+
+  it('writes nothing to archived tasks when only the notes changed', async () => {
+    actions$ = of(
+      updateTaskRepeatCfg({
+        taskRepeatCfg: { id: mockRepeatCfg.id, changes: { notes: 'New notes' } },
+        isAskToUpdateAllTaskInstances: true,
+      }),
+    );
+    taskService.getTasksByRepeatCfgId$.and.returnValue(of([]));
+    taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+      Promise.resolve([{ ...mockTask, id: 'archived-instance' }]),
+    );
+    taskRepeatCfgService.getTaskRepeatCfgById$.and.returnValue(of(mockRepeatCfg));
+    (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
+      afterClosed: () => of(true),
+    } as MatDialogRef<unknown>);
+
+    await firstValueFrom(effects.checkToUpdateAllTaskInstances$);
+
+    expect(taskArchiveOrchestrator.updateArchiveTasks).not.toHaveBeenCalled();
+  });
 
   describe('Helper Methods', () => {
     it('should convert tasks to subtask templates', () => {
@@ -1314,6 +1370,11 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
   });
 
   describe('autoSyncSubtaskTemplatesFromNewest$', () => {
+    const subTask1Template = {
+      title: 'SubTask 1',
+      notes: 'Notes 1',
+      timeEstimate: 3600000,
+    };
     const movedTemplate = { title: 'SubTask 2', notes: 'Notes 2', timeEstimate: 7200000 };
 
     const mockNewestCopy = (
@@ -1376,6 +1437,24 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       ]);
     });
 
+    it("follows today's copy when a later one was finished early (#8452)", () => {
+      const today = { ...mockTask, subTaskIds: [mockSubTask2.id] };
+      actions$ = of(addSubTask({ task: mockSubTask2, parentId: today.id }));
+      mockNewestCopy(today, [mockSubTask2], []);
+      const early: Task = {
+        ...mockTask,
+        id: `rpt_${mockRepeatCfg.id}_2099-06-20`,
+        created: new Date(2099, 5, 20, 12).getTime(),
+        isDone: true,
+        subTaskIds: [],
+      };
+      taskService.getTasksByRepeatCfgId$
+        .withArgs(mockRepeatCfg.id!)
+        .and.returnValue(of([today, early]));
+
+      expectSeriesUpdates([{ id: mockRepeatCfg.id!, templates: [movedTemplate] }]);
+    });
+
     it('includes a main task dropped into the newest copy', () => {
       const target = { ...mockTask, subTaskIds: [mockSubTask2.id] };
       actions$ = of(
@@ -1388,6 +1467,29 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       mockNewestCopy(target, [mockSubTask2], []);
 
       expectSeriesUpdates([{ id: mockRepeatCfg.id, templates: [movedTemplate] }]);
+    });
+
+    it('copies a sub-subtask into the templates as an ordinary subtask', () => {
+      const child: Task = { ...mockSubTask2, nestedUnderId: mockSubTask1.id };
+      actions$ = of(addSubTask({ task: child, parentId: mockTask.id }));
+      mockNewestCopy(mockTask, [mockSubTask1, child], [subTask1Template]);
+
+      expectSeriesUpdates([
+        { id: mockRepeatCfg.id, templates: [subTask1Template, movedTemplate] },
+      ]);
+    });
+
+    it('leaves the series alone when a subtask is only indented', () => {
+      const child: Task = { ...mockSubTask2, nestedUnderId: mockSubTask1.id };
+      actions$ = of(
+        TaskSharedActions.updateTask({
+          task: { id: child.id, changes: { nestedUnderId: mockSubTask1.id } },
+        }),
+      );
+      taskService.getByIdOnce$.withArgs(child.id).and.returnValue(of(child));
+      mockNewestCopy(mockTask, [mockSubTask1, child], [subTask1Template, movedTemplate]);
+
+      expectSeriesUpdates([]);
     });
 
     it('drops a linked subtask removed by the issue provider while its parent survives', () => {
@@ -1786,6 +1888,14 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
   });
 
   describe('addRepeatCfgToTaskUpdateTask$', () => {
+    // Early morning before every slot used below, so each still gets its reminder.
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2025, 0, 15, 6));
+    });
+
+    afterEach(() => jasmine.clock().uninstall());
+
     it('should schedule task for today when DAILY repeat pattern matches (issue #5594)', () => {
       testScheduler.run(({ hot, expectObservable }) => {
         const todayStr = getDbDateStr();
@@ -3880,7 +3990,7 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
   let testScheduler: TestScheduler;
 
   // Fixed reference date: Wednesday, January 15, 2025
-  const FIXED_WEDNESDAY = new Date(2025, 0, 15, 12, 0, 0);
+  const FIXED_WEDNESDAY = new Date(2025, 0, 15, 6, 0, 0);
 
   const baseTask: Task = {
     ...DEFAULT_TASK,
@@ -4099,6 +4209,38 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
 
         expectObservable(effects.addRepeatCfgToTaskUpdateTask$).toBe('-a', {
           a: expectedAction,
+        });
+      });
+    });
+
+    it('should not remind for a slot that has already passed when repeating from a past day (#12434)', () => {
+      // Now is Jan 15, 12:00; the picked start is Jan 7, 09:00.
+      jasmine.clock().mockDate(new Date(2025, 0, 15, 12));
+      testScheduler.run(({ hot, expectObservable }) => {
+        actions$ = hot('-a', {
+          a: addTaskRepeatCfgToTask({
+            taskRepeatCfg: {
+              ...baseRepeatCfg,
+              startDate: '2025-01-07',
+              startTime: '09:00',
+              repeatCycle: 'DAILY',
+              repeatEvery: 1,
+            },
+            taskId: 'test-task-id',
+            startTime: '09:00',
+            remindAt: TaskReminderOptionId.AtStart,
+          }),
+        });
+        taskService.getByIdOnce$.and.returnValue(of(baseTask));
+
+        expectObservable(effects.addRepeatCfgToTaskUpdateTask$).toBe('-a', {
+          a: TaskSharedActions.scheduleTaskWithTime({
+            task: baseTask,
+            dueWithTime: new Date(2025, 0, 15, 9).getTime(),
+            remindAt: undefined,
+            isMoveToBacklog: false,
+            isSkipAutoRemoveFromToday: true,
+          }),
         });
       });
     });

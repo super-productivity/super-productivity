@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import {
   columnTitleButton,
+  createMissingTags,
   saveViewEditor,
   setViewSort,
   viewEditorSection,
@@ -23,11 +24,8 @@ test.describe('Boards — Eisenhower Matrix edit dialog (#7380)', () => {
 
     // Default Eisenhower Matrix references Important / Urgent tags that
     // don't exist in a fresh profile — the panels render with a "Create Tags"
-    // prompt above them; create the tags if it is shown.
-    const createTagsBtn = page.locator('button', { hasText: /create tags?/i });
-    if (await createTagsBtn.isVisible().catch(() => false)) {
-      await createTagsBtn.click();
-    }
+    // prompt above them.
+    await createMissingTags(page);
 
     // Open the edit dialog via the first column's title.
     const firstColumnTitle = columnTitleButton(

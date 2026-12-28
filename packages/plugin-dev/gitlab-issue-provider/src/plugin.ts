@@ -241,7 +241,6 @@ registerIssueProvider({
       key: 'scope',
       type: 'select',
       label: t('CFG.SCOPE'),
-      required: true,
       advanced: true,
       options: [
         { value: 'all', label: t('CFG.SCOPE_ALL') },

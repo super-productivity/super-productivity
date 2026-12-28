@@ -34,8 +34,9 @@ test.describe('Recurring Task - Move first occurrence of an after-completion rep
   }) => {
     const taskTitle = `${testPrefix}-AfterCompletion11266`;
 
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIRST_DAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Yearly after-completion series starting today; its first copy is the task itself.

@@ -55,16 +55,15 @@
   // seventh icon.
   //
   // `ch` rather than px: it means "about this many characters" at whatever font
-  // the title renders in, which is the guarantee actually wanted. Zero below
-  // 600px, where add-task and the panel buttons have moved to the bottom nav
-  // and the title is competing with far less.
-  --header-title-text-min: 0px;
+  // the title renders in, which is the guarantee actually wanted. On phones too:
+  // add-task and the panel buttons have moved to the bottom nav there, but with
+  // all features on, five actions still left "Website relaunch" a "W…" at 360px.
+  --header-title-text-min: 6ch;
 
   @include mq(xs) {
     --header-action-group-gap: var(--s2);
     --header-title-padding-inline-start: 0px;
     --header-title-padding-inline-end: var(--s);
-    --header-title-text-min: 6ch;
   }
 }
 

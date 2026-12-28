@@ -47,12 +47,14 @@ import { PluginHooksService } from './plugin-hooks';
 import { TaskService } from '../features/tasks/task.service';
 import { TaskMoveToProjectService } from '../features/tasks/task-move-to-project.service';
 import { getDomFocusedTaskId } from '../features/tasks/get-dom-focused-task-id';
-import { addSubTask } from '../features/tasks/store/task.actions';
+import { createAddSubTaskAction } from '../features/tasks/util/create-add-sub-task-action';
 import { selectTaskFeatureState } from '../features/tasks/store/task.selectors';
+import { toPluginTaskDefaults } from './util/to-plugin-task-defaults.util';
 import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
 import { selectConfigFeatureState } from '../features/config/store/global-config.reducer';
 import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
+import { splitBatchOperations } from '../root-store/meta/task-shared-meta-reducers/split-batch-operations';
 import { nanoid } from 'nanoid';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { ProjectService } from '../features/project/project.service';
@@ -79,7 +81,6 @@ import { Log, PluginLog } from '../core/log';
 import { TaskCopy } from '../features/tasks/task.model';
 import { ProjectCopy } from '../features/project/project.model';
 import { TagCopy } from '../features/tag/tag.model';
-import { MAX_BATCH_OPERATIONS_SIZE } from '../op-log/core/operation-log.const';
 import { PluginIssueProviderRegistryService } from './issue-provider/plugin-issue-provider-registry.service';
 import { IssueProviderPluginDefinition } from './issue-provider/plugin-issue-provider.model';
 import { GlobalThemeService } from '../core/theme/global-theme.service';
@@ -97,13 +98,14 @@ import {
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
 import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
+import { PluginBridgeTaskUpdateService } from './plugin-bridge-task-update.service';
 import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
 // Relational fields corrupt parent<->child links when applied as plain values (mirrors
-// `REJECTED_TASK_FIELDS` in the local REST API); `wontDoOn` isn't in the plugin API yet.
-const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn'] as const;
+// `REJECTED_TASK_FIELDS` in the local REST API); the others aren't in the plugin API yet.
+const REJECTED_UPDATE_FIELDS = ['parentId', 'subTaskIds', 'wontDoOn', 'nestedUnderId'];
 
 const toPluginTaskCopy = (
   task: (TaskCopy & { subTasks?: unknown }) | null | undefined,
@@ -129,7 +131,7 @@ import { EMPTY_SIMPLE_COUNTER } from '../features/simple-counter/simple-counter.
 import {
   toggleSimpleCounterCounter,
   updateSimpleCounter,
-  upsertSimpleCounter,
+  addSimpleCounter,
 } from '../features/simple-counter/store/simple-counter.actions';
 import { DateService } from '../core/date/date.service';
 import { DataInitService } from '../core/data-init/data-init.service';
@@ -178,6 +180,7 @@ export class PluginBridgeService implements OnDestroy {
   private _taskContextMenuRegistry = inject(PluginTaskContextMenuRegistryService);
   private _contextBridge = inject(PluginBridgeContextService);
   private _repeatCfgBridge = inject(PluginBridgeRepeatCfgService);
+  private _taskUpdateBridge = inject(PluginBridgeTaskUpdateService);
   readonly #nodeExecutionGrantTokens = new Map<string, string>();
   readonly #nodeExecutionApi = this._consumeNodeExecutionApi();
 
@@ -865,9 +868,7 @@ export class PluginBridgeService implements OnDestroy {
     PluginLog.log('PluginBridge: Re-initializing app data');
     await this._dataInitService.reInit();
   }
-  /**
-   * Update a task
-   */
+  /** Update a task */
   async updateTask(
     taskId: string,
     updates: Partial<TaskCopy>,
@@ -888,7 +889,7 @@ export class PluginBridgeService implements OnDestroy {
     if (rejectedField) {
       throw new Error(
         this._translateService.instant(
-          rejectedField === 'wontDoOn'
+          rejectedField === 'wontDoOn' || rejectedField === 'nestedUnderId'
             ? T.PLUGINS.FIELD_NOT_IN_PLUGIN_API
             : T.PLUGINS.FIELD_NOT_UPDATABLE,
           { field: rejectedField },
@@ -929,7 +930,7 @@ export class PluginBridgeService implements OnDestroy {
     }
 
     if (Object.keys(otherUpdates).length > 0) {
-      this._taskService.update(taskId, otherUpdates, !!options?.isIgnoreShortSyntax);
+      this._taskUpdateBridge.update(taskId, otherUpdates, !!options?.isIgnoreShortSyntax);
     }
 
     PluginLog.log('PluginBridge: Task updated successfully', { taskId });
@@ -948,24 +949,20 @@ export class PluginBridgeService implements OnDestroy {
       taskData.parentId,
     );
 
-    // One mapping from PluginCreateTaskData to task defaults for both branches:
-    // maintaining it twice is how `dueDay` came to be honoured for main tasks
-    // and silently dropped for subtasks.
-    const additional: Partial<TaskCopy> = {
-      projectId: taskData.projectId || undefined,
-      tagIds: taskData.tagIds || [],
-      notes: taskData.notes || '',
-      timeEstimate: taskData.timeEstimate || 0,
-      isDone: taskData.isDone || false,
-      // The dueDay key must always be present, even when undefined:
-      // createNewTaskWithDefaults only auto-assigns today's date while
-      // `'dueDay' in additional` is false, and a task created through the API
-      // must not inherit a due date from whichever view the user happened to be
-      // on. Matches TaskService.addSubTaskTo().
-      dueDay: taskData.dueDay ?? undefined,
-    };
+    const { id } = taskData;
+    if (
+      id &&
+      ((await this.getTasks()).some((t) => t.id === id) ||
+        (await this._taskArchiveService.hasTask(id)))
+    ) {
+      return id;
+    }
 
-    let createdTask: Task;
+    const additional = toPluginTaskDefaults(
+      taskData,
+      this._globalConfigService.cfg()?.tasks?.defaultProjectId,
+    );
+
     if (taskData.parentId) {
       // Dispatch addSubTask and let ShortSyntaxEffects resolve short syntax
       // (due dates, deadlines, priority, etc.) identically to manual subtask
@@ -976,6 +973,7 @@ export class PluginBridgeService implements OnDestroy {
         taskData.title,
         this._globalConfigService.cfg()?.shortSyntax,
         !!taskData.isIgnoreShortSyntax,
+        this._dateService.todayStr(),
       );
       const newTask = this._taskService.createNewTaskWithDefaults({
         title: subTaskTitleProps.title,
@@ -988,19 +986,18 @@ export class PluginBridgeService implements OnDestroy {
 
       // Dispatch the addSubTask action which properly updates parent's subTaskIds
       this._store.dispatch(
-        addSubTask({
+        createAddSubTaskAction(this._store, {
           task: newTask,
           parentId: taskData.parentId,
           isIgnoreShortSyntax: !!taskData.isIgnoreShortSyntax,
         }),
       );
-      createdTask = newTask;
 
       PluginLog.log('PluginBridge: Subtask added successfully', {
-        taskId: createdTask.id,
+        taskId: newTask.id,
       });
 
-      return createdTask.id;
+      return newTask.id;
     } else {
       // For main tasks, use the regular add method
       const taskId = this._taskService.add(
@@ -1300,7 +1297,7 @@ export class PluginBridgeService implements OnDestroy {
   /**
    * Batch update tasks for a project
    * Only generate IDs here - let the reducer handle all validation
-   * Large batches are automatically chunked to prevent oversized operation payloads
+   * Large batches, and moves that one action would lose, are split into several actions
    */
   async batchUpdateForProject(request: BatchUpdateRequest): Promise<BatchUpdateResult> {
     pluginAssert.batchUpdateRequest(request);
@@ -1315,15 +1312,13 @@ export class PluginBridgeService implements OnDestroy {
       }
     });
 
-    // Chunk large operations to prevent oversized payloads
-    const chunks = this._chunkOperations(request.operations);
+    const chunks = splitBatchOperations(request.operations);
     const createdTaskTimestamp = Date.now();
 
     if (chunks.length > 1) {
-      PluginLog.log('PluginBridge: Chunking large batch operation', {
+      PluginLog.log('PluginBridge: Splitting batch operation', {
         totalOperations: request.operations.length,
         chunks: chunks.length,
-        chunkSize: MAX_BATCH_OPERATIONS_SIZE,
       });
     }
 
@@ -1345,21 +1340,6 @@ export class PluginBridgeService implements OnDestroy {
       success: true,
       createdTaskIds,
     };
-  }
-
-  /**
-   * Chunks operations array into smaller batches to prevent oversized payloads
-   */
-  private _chunkOperations<T>(operations: T[]): T[][] {
-    if (operations.length <= MAX_BATCH_OPERATIONS_SIZE) {
-      return [operations];
-    }
-
-    const chunks: T[][] = [];
-    for (let i = 0; i < operations.length; i += MAX_BATCH_OPERATIONS_SIZE) {
-      chunks.push(operations.slice(i, i + MAX_BATCH_OPERATIONS_SIZE));
-    }
-    return chunks;
   }
 
   /**
@@ -2132,7 +2112,6 @@ export class PluginBridgeService implements OnDestroy {
   async setCounter(id: string, value: number): Promise<void> {
     pluginAssert.string(id);
     pluginAssert.number(value);
-    // Allow uppercase, lowercase, numbers, hyphens, underscores
     if (!/^[A-Za-z0-9_-]+$/.test(id)) {
       throw new Error('Invalid counter key: must be alphanumeric with hyphens');
     }
@@ -2141,11 +2120,14 @@ export class PluginBridgeService implements OnDestroy {
     }
     const today = this._dateService.todayStr();
 
-    // Check if counter already exists
-    const existingCounter = await this.getSimpleCounter(id);
+    // Read without `await`: of two calls in a row, only the first may create.
+    let existingCounter: SimpleCounter | undefined;
+    this._store
+      .select(selectAllSimpleCounters)
+      .pipe(take(1))
+      .subscribe((all) => (existingCounter = all.find((c) => c.id === id)));
 
     if (existingCounter) {
-      // Update existing counter's countOnDay only
       this._store.dispatch(
         updateSimpleCounter({
           simpleCounter: {
@@ -2160,9 +2142,8 @@ export class PluginBridgeService implements OnDestroy {
         }),
       );
     } else {
-      // Create new counter with all mandatory fields
       this._store.dispatch(
-        upsertSimpleCounter({
+        addSimpleCounter({
           simpleCounter: {
             ...EMPTY_SIMPLE_COUNTER,
             id,

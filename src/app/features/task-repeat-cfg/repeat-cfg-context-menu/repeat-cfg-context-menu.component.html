@@ -1,6 +1,15 @@
 <mat-menu #menu="matMenu">
   <ng-template matMenuContent>
     @if (canSkipDay()) {
+      @if (canCompleteDay()) {
+        <button
+          mat-menu-item
+          (click)="completeDay()"
+        >
+          <mat-icon>check</mat-icon>
+          {{ T.F.TASK_REPEAT.F.COMPLETE_FOR_DATE | translate: { date: monthDay() } }}
+        </button>
+      }
       <button
         mat-menu-item
         (click)="skipDay()"

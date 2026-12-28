@@ -63,8 +63,9 @@ const startInProjectOnDayBefore = async (
   projectPage: ProjectPage,
   projectName: string,
 ): Promise<string> => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(new Date('2026-06-15T23:55:00'));
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await projectPage.createProject(projectName);
   await projectPage.navigateToProjectByName(projectName);

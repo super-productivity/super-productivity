@@ -20,9 +20,10 @@
         actions
         class="project-time"
       >
-        {{ project.timeSpentToday > 0 ? (project.timeSpentToday | msToString) : '' }}
+        {{ project.timeSpentToday > 0 ? (project.timeSpentToday | msToClockString) : '' }}
         @if (project.timeSpentYesterday && project.timeSpentYesterday > 0) {
-          ({{ project.timeSpentYesterday | msToString }} {{ T.G.YESTERDAY | translate }})
+          ({{ project.timeSpentYesterday | msToClockString }}
+          {{ T.G.YESTERDAY | translate }})
         }
       </div>
       <ng-container

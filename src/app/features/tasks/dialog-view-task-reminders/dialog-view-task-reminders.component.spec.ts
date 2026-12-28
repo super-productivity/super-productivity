@@ -727,6 +727,37 @@ describe('DialogViewTaskRemindersComponent destroy clears unhandled deadline rem
     expect(dispatchedClearIds()).toEqual([]);
   });
 
+  it('marks a snooze as a date change the user did not pick', () => {
+    const deadline = buildReminder('task-1', {
+      isDeadline: true,
+      deadlineDay: '2026-04-25',
+    });
+    const plan = buildReminder('task-2', { isDeadline: false });
+    const component = createComponent(
+      [deadline, plan],
+      [buildTask('task-1', { deadlineDay: '2026-04-25' }), buildTask('task-2')],
+    );
+    dispatchSpy.calls.reset();
+
+    component.snooze(deadline, 10);
+    component.snooze(plan, 10);
+
+    expect(dispatchSpy.calls.allArgs()).toEqual([
+      [
+        jasmine.objectContaining({
+          type: TaskSharedActions.setDeadline.type,
+          isIndirectDateChange: true,
+        }),
+      ],
+      [
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          isIndirectDateChange: true,
+        }),
+      ],
+    ]);
+  });
+
   it('does NOT dispatch clearDeadlineReminder for schedule-only reminders on destroy', () => {
     const reminder = buildReminder('task-1', { isDeadline: false });
     const component = createComponent([reminder], [buildTask('task-1')]);

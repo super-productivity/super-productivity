@@ -150,7 +150,7 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   private _lastKnownTopY: number | null = null;
 
   todayDateStr = toSignal(this._globalTrackingIntervalService.todayDateStr$, {
-    initialValue: this._dateService.todayStr(Date.now()),
+    initialValue: this._dateService.todayStr(),
   });
 
   // null = follow (logical) today. A picked day that today has caught up with
@@ -343,11 +343,14 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    // Treat any pointer release while the preview is active as a potential drop on the panel.
+    // Treat any pointer release while the preview is active as a potential drop on the panel,
+    // unless the system took over the touch (a call, a gesture).
     const task = this._activeExternalTask ?? this._externalDragService.activeTask();
     const previewRect = this._getDragPreviewRect();
     const pointer = getPointerPosition(event);
-    const isInside = this._isEffectiveTopWithinDropZone(previewRect, pointer);
+    const isInside =
+      event.type !== 'touchcancel' &&
+      this._isEffectiveTopWithinDropZone(previewRect, pointer);
     const dropCalculation = isInside
       ? this._calculateDropTime(previewRect, pointer?.y ?? null)
       : null;

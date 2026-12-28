@@ -10,6 +10,7 @@ import { BasePage } from './base.page';
 import { normalizeDialogMessage, translationRegex } from '../utils/i18n-strings';
 import {
   confirmSyncConflictOverwriteIfShown,
+  fillChangePasswordDialog,
   passSyncSignInDialog,
 } from '../utils/sync-helpers';
 import { cssSelectors } from '../constants/selectors';
@@ -2703,34 +2704,7 @@ export class SuperSyncPage extends BasePage {
     const changePasswordDialog = this.page.locator('dialog-change-encryption-password');
     await changePasswordDialog.waitFor({ state: 'visible', timeout: 5000 });
 
-    // Fill in the new password
-    const newPasswordInput = changePasswordDialog.locator('input[name="newPassword"]');
-    const confirmPasswordInput = changePasswordDialog.locator(
-      'input[name="confirmPassword"]',
-    );
-
-    // Click the "Change Password" confirm button (mat-flat-button, not the "Disable Encryption" button which is mat-stroked-button)
-    const confirmBtn = changePasswordDialog.locator(
-      'button[mat-flat-button][color="warn"]',
-    );
-    await confirmBtn.waitFor({ state: 'visible', timeout: 5000 });
-
-    // fill() can resolve before the OnPush dialog's [(ngModel)] two-way
-    // binding commits the value, intermittently leaving a field empty — or
-    // committed-but-with-the-form-validity-still-lagging — which leaves the
-    // confirm button disabled even though the fill itself succeeded. Re-fill
-    // both fields until the confirm button is actually enabled, folding the
-    // value-commit and validity waits together so a lagging button re-triggers
-    // a re-fill instead of failing the assertion.
-    await expect(async () => {
-      for (const input of [newPasswordInput, confirmPasswordInput]) {
-        if ((await input.inputValue()) !== newPassword) {
-          await input.fill(newPassword);
-          await input.blur(); // Trigger ngModel update
-        }
-      }
-      await expect(confirmBtn).toBeEnabled({ timeout: 1000 });
-    }).toPass({ timeout: 10000 });
+    const confirmBtn = await fillChangePasswordDialog(changePasswordDialog, newPassword);
 
     // The password-change service performs a clean-slate snapshot upload rather
     // than a regular sync cycle, so the toolbar sync icon is not a reliable

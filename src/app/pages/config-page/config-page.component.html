@@ -160,7 +160,7 @@
             <!-- Same switch as in General › App Features: people look for it here. -->
             <section class="config-section time-tracking-switch">
               <config-form
-                (save)="saveTimeTrackingSwitch($event)"
+                (save)="saveFeatureSwitch($event)"
                 [cfg]="globalCfg.appFeatures"
                 [formCfg]="timeTrackingSwitchFormCfg"
                 sectionKey="appFeatures"
@@ -196,6 +196,17 @@
             </h2>
             @for (section of globalProductivityConfigFormCfg; track section.key) {
               <section class="config-section section-{{ section.key }}">
+                @if (section.key === 'focusMode') {
+                  <!-- Same switch as in General › App Features: without it these do nothing. -->
+                  <div class="focus-mode-switch">
+                    <config-form
+                      (save)="saveFeatureSwitch($event)"
+                      [cfg]="globalCfg.appFeatures"
+                      [formCfg]="focusModeSwitchFormCfg"
+                      sectionKey="appFeatures"
+                    ></config-form>
+                  </div>
+                }
                 <config-section
                   (save)="saveGlobalCfg($event)"
                   (isExpandedChange)="onSectionExpandedChange(section, $event)"
@@ -259,6 +270,11 @@
                 <p class="sync-summary__intro">
                   {{ 'PS.SYNC.EMPTY_STATE_HINT' | translate }}
                 </p>
+                @if (isBrowserStorageAtRisk()) {
+                  <p class="sync-summary__intro">
+                    {{ T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED | translate }}
+                  </p>
+                }
                 <div class="sync-summary__actions">
                   <button
                     (click)="openSyncCfgDialog()"
@@ -348,7 +364,7 @@
   <a
     href="https://github.com/super-productivity/super-productivity/releases/latest"
     target="_blank"
-    >Changelog</a
+    >{{ T.PS.CHANGELOG | translate }}</a
   >
   @if (isUpdateCheckPossible) {
     –
@@ -362,7 +378,7 @@
   <a
     (click)="showLogs(); $event?.preventDefault()"
     href="#"
-    >Logs</a
+    >{{ T.DIALOG_LOGS.TITLE | translate }}</a
   >
   –
   <a

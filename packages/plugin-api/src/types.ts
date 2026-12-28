@@ -1066,6 +1066,14 @@ export interface PluginHookHandlerRegistration<T extends Hooks = Hooks> {
 }
 
 export interface PluginCreateTaskData {
+  /**
+   * Fixed ID for the new task. Several devices creating a task with the same ID
+   * end up with one task after syncing. If an active or archived task already
+   * has this ID, nothing is created and the ID is returned. Without `projectId`, the task goes to the default
+   * project instead of the open one, which may differ between devices.
+   * Default: a random ID.
+   */
+  id?: string;
   title: string;
   projectId?: string | null;
   tagIds?: string[];

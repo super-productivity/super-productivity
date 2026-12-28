@@ -120,8 +120,9 @@ test.describe('Dragging a scheduled task keeps its reminder option', () => {
   });
 
   test('from a list into the day panel', async ({ page, workViewPage, taskPage }) => {
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T09:00:00'));
-    await page.reload();
+    await page.goto('/');
     await page.goto('/#/project/INBOX_PROJECT/tasks');
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Panel reminder 1h');

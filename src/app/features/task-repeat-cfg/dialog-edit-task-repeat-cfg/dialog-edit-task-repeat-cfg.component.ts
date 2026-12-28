@@ -550,6 +550,21 @@ export class DialogEditTaskRepeatCfgComponent {
       date: this._formatMonthDay(this._data.targetDate),
     });
   });
+  // For the saved series, like canDetachInstance (#8452).
+  canCompleteInstance = computed(
+    () =>
+      this.canRemoveInstance() &&
+      !!this._data.repeatCfg &&
+      this._taskRepeatCfgService.isInstanceCompletable(
+        this._data.repeatCfg,
+        this._data.targetDate,
+      ),
+  );
+  completeInstanceButtonText = computed(() =>
+    this._translateService.instant(T.F.TASK_REPEAT.F.COMPLETE_FOR_DATE, {
+      date: this._formatMonthDay(this._data.targetDate ?? ''),
+    }),
+  );
   /**
    * Offered for a future occurrence of a saved series (#11694). Not for
    * "repeat from completion date": its future dates are forecasts that move
@@ -1100,13 +1115,27 @@ export class DialogEditTaskRepeatCfgComponent {
       .afterClosed()
       .subscribe((isConfirm: boolean) => {
         if (isConfirm) {
-          this._taskRepeatCfgService.deleteTaskRepeatCfgInstance(
+          void this._taskRepeatCfgService.deleteTaskRepeatCfgInstance(
             exists(currentRepeatCfg.id),
             targetDate,
           );
           this.close();
         }
       });
+  }
+
+  completeInstance(): void {
+    const targetDate = this._data.targetDate;
+    const repeatCfgId = this._data.repeatCfg?.id;
+    if (!targetDate || !repeatCfgId || !this.canCompleteInstance()) {
+      return;
+    }
+    // By id, as in detachInstance.
+    void this._taskRepeatCfgService.completeTaskRepeatCfgInstance(
+      repeatCfgId,
+      targetDate,
+    );
+    this.close();
   }
 
   detachInstance(): void {

@@ -25,9 +25,8 @@
   }
 }
 
-// tag chips on planner-style rows (planner-task, planner-repeat-projection,
-// repeat-cfg-preview); we target .tags-container, since we don't want margins
-// for an empty list
+// tag chips on planner-style rows (planner-task, planner-repeat-projection); we
+// target .tags-container, since we don't want margins for an empty list
 tag-list.planner-tag-list-shared .tags-container {
   margin-top: var(--s-quarter);
   margin-bottom: var(--s-quarter);

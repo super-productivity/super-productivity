@@ -276,6 +276,7 @@ export class TagPage extends BasePage {
       .filter({ hasText: /delete/i })
       .first();
     await deleteBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
     await deleteBtn.click();
 
     // Handle confirmation dialog

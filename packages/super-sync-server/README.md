@@ -628,11 +628,12 @@ same and adds the labels.
 
 **Your proxy must keep query strings and the `Referer` header out of its
 logs.** Released apps open the live-update WebSocket as
-`/api/sync/ws?token=<JWT>`, and that token gives full sync access for 365 days.
-Until every app in use sends a short-lived ticket there instead (#12471), these
-tokens keep arriving in URLs. Most proxies log the full URL by default (nginx's
+`/api/sync/ws?token=<JWT>`, and that token gives full sync access until
+it is revoked ("Sign out other devices" in the app). Until every app in use
+sends a short-lived ticket there instead (#12471), these tokens keep arriving in
+URLs. Most proxies log the full URL by default (nginx's
 `combined` format, Nginx Proxy Manager, HAProxy's `httplog`, Traefik's access
-log once turned on), so a default setup writes year-long tokens to disk. The
+log once turned on), so a default setup writes these tokens to disk. The
 bundled Caddy has always replaced the query string in its logs (#8343).
 
 Tested recipes, in [`self-host/proxies/`](./self-host/proxies/):
@@ -762,6 +763,7 @@ All configuration is done via environment variables.
 | `WEBAUTHN_ORIGIN`                       | origin of `PUBLIC_URL`, else `http://localhost:1900` | Where users reach the auth UI, with protocol.                                                                                                                                                                                |
 | `WEBAUTHN_RP_NAME`                      | value of `WEBAUTHN_RP_ID`                            | Name shown in your users' OS passkey prompt.                                                                                                                                                                                 |
 | `ALLOWED_EMAILS`                        | - (anyone may register)                              | With SMTP: comma-separated exact addresses and/or `*@domain` rules. **Set it for a private install**; empty means open public registration.                                                                                  |
+| `UNDELIVERABLE_EMAIL_DOMAINS`           | -                                                    | With SMTP: comma-separated mail domains that reject this server's emails, e.g. `outlook.com`. New accounts there are refused with an explanation. Unset it once delivery works again.                                        |
 | `SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES` | `104857600` (100 MB)                                 | Quota for accounts created from now on. Existing accounts keep the value stored on their row.                                                                                                                                |
 | `CAPTURE_OAUTH_CLIENTS`                 | Claude and Claude Code                               | JSON array of `{ "clientId": "https://…", "name": "…", "redirectUris": ["https://…"] }`; replaces the pinned OAuth client allowlist. No dynamic registration or URL fetching.                                                |
 | `CAPTURE_CONNECTOR_ENABLED`             | `false`                                              | Agent task capture: the `/mcp` endpoint and `/api/capture`. Single instance only (in-process retry window and per-grant limit).                                                                                              |
@@ -1107,7 +1109,7 @@ limitations do not apply. Process restarts still clear in-memory coordination.
   policy. The application error logger likewise replaces its complete query
   suffix. Custom setups must provide equivalent protection. See
   [Authentication Architecture](./docs/authentication.md) for why this is a
-  full-access, 365-day credential.
+  full-access credential without an end date.
 - **Keep `CORS_ORIGINS` to the exact origins you use.**
 - **Back up the database.** See
   [Backup & Disaster Recovery](./docs/backup-and-recovery.md) for the backup

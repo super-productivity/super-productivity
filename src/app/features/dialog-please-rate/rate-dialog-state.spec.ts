@@ -5,12 +5,14 @@ import {
   RateDialogState,
   applyRateDialogResult,
   getPlatformLabel,
+  getPrimaryCta,
   isProgressWin,
   loadRateDialogState,
   saveRateDialogState,
   shouldShowRateDialog,
 } from './rate-dialog-state';
 import { LS } from '../../core/persistence/storage-keys.const';
+import { isExternalUrlSchemeAllowed } from '../../../../electron/shared-with-frontend/is-external-url-allowed';
 
 // No recent error — the common case for the existing tier/opt-out tests.
 const NO_ERR = Number.POSITIVE_INFINITY;
@@ -68,6 +70,11 @@ describe('rate-dialog-state', () => {
       expect(shouldShowRateDialog(state({ lastShownAppStartDay: 32 }), 32, NO_ERR)).toBe(
         false,
       );
+    });
+
+    it('never shows our own prompt in the Mac App Store build', () => {
+      expect(shouldShowRateDialog(fresh, 32, NO_ERR, 'mac-store')).toBe(false);
+      expect(shouldShowRateDialog(fresh, 32, NO_ERR, 'mac-dmg')).toBe(true);
     });
 
     describe('recent-error suppression', () => {
@@ -261,6 +268,30 @@ describe('rate-dialog-state', () => {
       expect(isProgressWin(0, 0)).toBe(false);
       expect(isProgressWin(0, 5)).toBe(false);
       expect(isProgressWin(3, 0)).toBe(false); // no divide-by-zero win
+    });
+  });
+
+  describe('getPrimaryCta', () => {
+    it('asks for a rating in the store the app came from', () => {
+      expect(getPrimaryCta('android-play').labelKey).toBe('F.D_RATE.BTN_RATE_PLAY_STORE');
+      expect(getPrimaryCta('ios').labelKey).toBe('F.D_RATE.BTN_RATE_APP_STORE');
+      expect(getPrimaryCta('win-store').labelKey).toBe(
+        'F.D_RATE.BTN_RATE_MICROSOFT_STORE',
+      );
+    });
+
+    it('links the F-Droid build to the how-to-rate doc', () => {
+      expect(getPrimaryCta('android-fdroid').labelKey).toBe('F.D_RATE.A_HOW');
+    });
+
+    it('asks for a GitHub star where no store ratings exist', () => {
+      (['web', 'win-nsis', 'mac-dmg', 'linux-flatpak'] as const).forEach((channel) =>
+        expect(getPrimaryCta(channel).labelKey).toBe('F.D_RATE.BTN_STAR_GITHUB'),
+      );
+    });
+
+    it('uses a Microsoft Store link that Electron is allowed to open', () => {
+      expect(isExternalUrlSchemeAllowed(getPrimaryCta('win-store').url)).toBe(true);
     });
   });
 

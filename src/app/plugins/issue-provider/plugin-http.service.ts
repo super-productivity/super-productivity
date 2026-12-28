@@ -1,4 +1,9 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpErrorResponse,
+  HttpHeaders,
+  HttpParams,
+} from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { NativeHttpExecutor } from '@sp/sync-providers/http';
@@ -96,6 +101,13 @@ const isPrivateIp = (hostname: string): boolean => {
     lower.startsWith('::ffff:')
   );
 };
+
+/** What `PluginAPI.request` rejects with on a non-2xx, on every platform. */
+const createStatusError = (status: number, error: unknown): Error =>
+  Object.assign(new Error(`[PluginHttp] Request failed with status ${status}`), {
+    status,
+    error,
+  });
 
 export interface PluginHttpHelperOpts {
   allowPrivateNetwork?: boolean;
@@ -231,7 +243,15 @@ export class PluginHttpService {
       })
       .pipe(timeout(timeoutMs));
 
-    return firstValueFrom(obs$) as Promise<T>;
+    try {
+      return (await firstValueFrom(obs$)) as T;
+    } catch (e) {
+      // PluginAPI.request on native: an HttpErrorResponse is no `Error`, so the
+      // iframe bridge would pass it on as "Unknown error", without the status.
+      throw blockRedirects && e instanceof HttpErrorResponse
+        ? createStatusError(e.status, e.error)
+        : e;
+    }
   }
 
   /**
@@ -397,10 +417,7 @@ export class PluginHttpService {
     }
 
     if (res.status < 200 || res.status >= 300) {
-      throw Object.assign(
-        new Error(`[PluginHttp] Request failed with status ${res.status}`),
-        { status: res.status, error: parsed },
-      );
+      throw createStatusError(res.status, parsed);
     }
 
     return parsed as T;

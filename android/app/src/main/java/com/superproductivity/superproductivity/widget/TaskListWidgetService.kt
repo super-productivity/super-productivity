@@ -24,6 +24,14 @@ class TaskListWidgetService : RemoteViewsService() {
     }
 }
 
+/**
+ * The row at [position], or null when there is none. Calls [readRows] only once:
+ * onDestroy() and onDataSetChanged() can replace the list on another thread
+ * between a bounds check and a second read.
+ */
+internal fun <T> rowAt(position: Int, readRows: () -> List<T>): T? =
+    readRows().getOrNull(position)
+
 private class TaskListRemoteViewsFactory(
     private val context: Context,
     private val appWidgetId: Int
@@ -76,11 +84,7 @@ private class TaskListRemoteViewsFactory(
     override fun getViewAt(position: Int): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_task_row)
 
-        if (position >= tasks.size) {
-            return rv
-        }
-
-        val task = tasks[position]
+        val task = rowAt(position) { tasks } ?: return rv
         rv.setTextViewText(R.id.widget_task_title, task.title)
         rv.setTextColor(
             R.id.widget_task_title,

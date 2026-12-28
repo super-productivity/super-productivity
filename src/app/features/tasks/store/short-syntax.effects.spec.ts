@@ -5,8 +5,10 @@ import {
   DEFAULT_DATE_INPUT_LOCALE,
 } from '../../../core/date-time-format/date-input-locale';
 import { provideMockActions } from '@ngrx/effects/testing';
+import { Action } from '@ngrx/store';
 import { provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, firstValueFrom, of, Subject } from 'rxjs';
+import { take, toArray } from 'rxjs/operators';
 import { ShortSyntaxEffects } from './short-syntax.effects';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { addNewTagsFromShortSyntax, addSubTask } from './task.actions';
@@ -381,6 +383,104 @@ describe('ShortSyntaxEffects', () => {
 
       expect(taskTimeSyncServiceSpy.flushOne).toHaveBeenCalledOnceWith('task-1');
     }));
+
+    describe('dates in the title of a new task', () => {
+      // awaited, not fakeAsync: the date parser is loaded on first use
+      const addWithDate = async (issue: Partial<Task>): Promise<any> => {
+        const task = createTask('task-1', { title: 'Call Anna @tomorrow' });
+        // linked by the time it is parsed, as an auto-created issue can be
+        taskServiceMock.getByIdOnce$.and.returnValue(
+          of({ ...task, issueId: 'item-1', issueType: 'GITHUB' }),
+        );
+        const action = firstValueFrom(effects.shortSyntax$);
+        actions$.next(
+          TaskSharedActions.addTask({
+            task: { ...task, ...issue },
+            workContextId: 'project-1',
+            workContextType: WorkContextType.PROJECT,
+            isAddToBacklog: false,
+            isAddToBottom: false,
+          }),
+        );
+        return action;
+      };
+
+      it('are marked as not picked by the user when the task is an import', async () => {
+        const action = await addWithDate({ issueId: 'item-1', issueType: 'GITHUB' });
+
+        expect(action.schedulingInfo.day).toBeDefined();
+        expect(action.isIndirectDateChange).toBe(true);
+      });
+
+      it('are the ones the user typed otherwise', async () => {
+        const action = await addWithDate({});
+
+        expect(action.schedulingInfo.day).toBeDefined();
+        expect('isIndirectDateChange' in action).toBe(false);
+      });
+    });
+
+    // Pasted lists are added one by one, so the wrong position reverses them.
+    describe('position of the task (#12809)', () => {
+      const getAction = async (original: Action): Promise<any> => {
+        const action = firstValueFrom(effects.shortSyntax$);
+        actions$.next(original);
+        return action;
+      };
+      const task = createTask('task-1', { title: 'Call Anna @today' });
+
+      beforeEach(() => taskServiceMock.getByIdOnce$.and.returnValue(of(task)));
+
+      for (const isAddToBottom of [true, false]) {
+        it(`is where a new task was added (to the ${isAddToBottom ? 'bottom' : 'top'})`, async () => {
+          const action = await getAction(
+            TaskSharedActions.addTask({
+              task,
+              workContextId: 'project-1',
+              workContextType: WorkContextType.PROJECT,
+              isAddToBacklog: false,
+              isAddToBottom,
+            }),
+          );
+
+          expect(action.isAddToBottom).toBe(isAddToBottom);
+          expect(action.schedulingInfo.isAddToTop).toBe(!isAddToBottom);
+        });
+      }
+
+      it('is not set by a title edit', async () => {
+        const action = await getAction(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { title: task.title } },
+          }),
+        );
+
+        expect(action.isAddToBottom).toBeUndefined();
+        expect(action.schedulingInfo.isAddToTop).toBe(false);
+      });
+
+      it('follows the order of the titles, also when only some have a date to parse', async () => {
+        const titles = ['One @tomorrow', 'Two #existingTag', 'Three @tomorrow'];
+        taskServiceMock.getByIdOnce$.and.callFake((title: string) =>
+          of(createTask(title, { title })),
+        );
+        const applied = firstValueFrom(effects.shortSyntax$.pipe(take(3), toArray()));
+
+        for (const title of titles) {
+          actions$.next(
+            TaskSharedActions.addTask({
+              task: createTask(title, { title }),
+              workContextId: 'project-1',
+              workContextType: WorkContextType.PROJECT,
+              isAddToBacklog: false,
+              isAddToBottom: true,
+            }),
+          );
+        }
+
+        expect((await applied).map((action: any) => action.task.id)).toEqual(titles);
+      });
+    });
 
     describe('title edit of a task whose title syncs both ways', () => {
       const editTitle = (title: string): any[] => {

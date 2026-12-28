@@ -84,7 +84,7 @@ jobs:
           path: .tmp/app-builds/*.appx
 
       # Pull the GitHub release body for this tag as a fallback for a manual
-      # Partner Center upload; `npm run release:ms-store` builds "What's new" itself.
+      # Partner Center upload (no MS_STORE_* secrets, or the upload step failed).
       # The release may not exist yet when this job runs (parallel release workflow);
       # in that case we leave a clear pointer and don't fail the build.
       - name: Collect release notes for Partner Center upload
@@ -121,13 +121,75 @@ jobs:
         with:
           name: WinStoreReleaseNotes
           path: .tmp/RELEASE_NOTES.md
-#      - name: Upload to Microsoft Store
-#        if: startsWith(github.ref, 'refs/tags/v')
-#        uses: isaacrlevin/windows-store-action@1.0
-#        with:
-#          tenant-id: ${{ secrets.AZURE_AD_TENANT_ID }}
-#          client-id: ${{ secrets.AZURE_AD_CLIENT_ID }}
-#          client-secret: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
-#          app-id: ${{ secrets.MICROSOFT_STORE_APP_ID }}
-#          package-path: '.tmp/app-builds/*.appx'
-#          skip-polling: false
+
+      # The Store upload needs the Partner Center Entra app credentials
+      # (docs/release-and-publishing.md). Without them the tag build still
+      # succeeds and the artifact above is uploaded by hand.
+      - name: Check Microsoft Store credentials
+        id: ms-store-creds
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          MS_STORE_TENANT_ID: ${{ secrets.MS_STORE_TENANT_ID }}
+          MS_STORE_SELLER_ID: ${{ secrets.MS_STORE_SELLER_ID }}
+          MS_STORE_CLIENT_ID: ${{ secrets.MS_STORE_CLIENT_ID }}
+          MS_STORE_CLIENT_SECRET: ${{ secrets.MS_STORE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$MS_STORE_TENANT_ID" ] && [ -n "$MS_STORE_SELLER_ID" ] &&
+            [ -n "$MS_STORE_CLIENT_ID" ] && [ -n "$MS_STORE_CLIENT_SECRET" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::MS_STORE_* secrets missing; upload the WinStoreRelease artifact in Partner Center by hand."
+          fi
+
+      - name: Set up Microsoft Store Developer CLI
+        if: steps.ms-store-creds.outputs.configured == 'true'
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
+
+      # Final tags submit for certification; tags containing "-" leave a draft,
+      # matching the Mac App Store workflow. Never edit a draft this step created
+      # in Partner Center: the API can no longer commit it afterwards.
+      # `publish` recreates the draft, so the release notes go in after it.
+      - name: Upload to Microsoft Store
+        if: steps.ms-store-creds.outputs.configured == 'true'
+        shell: bash
+        env:
+          MS_STORE_TENANT_ID: ${{ secrets.MS_STORE_TENANT_ID }}
+          MS_STORE_SELLER_ID: ${{ secrets.MS_STORE_SELLER_ID }}
+          MS_STORE_CLIENT_ID: ${{ secrets.MS_STORE_CLIENT_ID }}
+          MS_STORE_CLIENT_SECRET: ${{ secrets.MS_STORE_CLIENT_SECRET }}
+          PRODUCT_ID: 9NHFVG8361TW
+          SUBMIT: ${{ !contains(github.ref, '-') }}
+        run: |
+          set -euo pipefail
+          # Privacy: msstore sends telemetry by default, and even the
+          # `settings --enableTelemetry false` call reports itself, so write the
+          # opt-out before the first msstore call.
+          mkdir -p "$LOCALAPPDATA/Microsoft/MSStore.CLI"
+          echo '{"TelemetryEnabled":false}' > "$LOCALAPPDATA/Microsoft/MSStore.CLI/telemetrySettings.json"
+          msstore reconfigure --tenantId "$MS_STORE_TENANT_ID" --sellerId "$MS_STORE_SELLER_ID" \
+            --clientId "$MS_STORE_CLIENT_ID" --clientSecret "$MS_STORE_CLIENT_SECRET"
+          # msstore picks its Electron mode from a package.json and runs
+          # `npm install` next to it; a stub keeps that off the repo root and
+          # its install hooks. The .appx comes from --inputDirectory instead.
+          # The app is free; --priceId Free states that, because msstore refuses
+          # to carry over a per-market ("Base") price it reads back.
+          mkdir -p .tmp/msstore-stub
+          echo '{"name":"sp-msstore-stub","private":true}' > .tmp/msstore-stub/package.json
+          msstore publish .tmp/msstore-stub --inputDirectory "$GITHUB_WORKSPACE/.tmp/app-builds" \
+            --appId "$PRODUCT_ID" --replacePackages --noCommit --priceId Free
+          msstore submission get "$PRODUCT_ID" > .tmp/ms-store-submission.json
+          node tools/ms-store-submission-notes.js .tmp/ms-store-submission.json
+          # update echoes the submission, including a writable package upload URL;
+          # keep it out of the public log.
+          msstore submission update "$PRODUCT_ID" --payload .tmp/ms-store-submission.json > /dev/null
+          if [ "$SUBMIT" = "true" ]; then
+            msstore submission publish "$PRODUCT_ID"
+            # publish only starts the commit; poll fails the job if package
+            # processing ends in CommitFailed. It returns once certification starts.
+            msstore submission poll "$PRODUCT_ID"
+          else
+            echo "Pre-release tag: Store submission left as a draft."
+          fi

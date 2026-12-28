@@ -6,6 +6,7 @@ import { LayoutService } from '../../core-ui/layout/layout.service';
 import { TaskService } from '../tasks/task.service';
 import { GlobalConfigService } from '../config/global-config.service';
 import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import { WorkContextService } from '../work-context/work-context.service';
 import { LOCAL_ACTIONS } from '../../util/local-actions.token';
 import { OnboardingHintService } from '../onboarding/onboarding-hint.service';
@@ -20,6 +21,7 @@ export class ShepherdService {
   private actions$ = inject(LOCAL_ACTIONS);
   private globalConfigService = inject(GlobalConfigService);
   private _router = inject(Router);
+  private _translateService = inject(TranslateService);
   private workContextService = inject(WorkContextService);
   private _onboardingHintService = inject(OnboardingHintService);
   private _quickTourService = inject(QuickTourService);
@@ -46,6 +48,7 @@ export class ShepherdService {
         this.layoutService,
         this.taskService,
         this.workContextService,
+        this._translateService,
       ) as any,
     );
   }

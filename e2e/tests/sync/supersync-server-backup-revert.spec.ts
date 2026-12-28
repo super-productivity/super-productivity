@@ -12,6 +12,7 @@ import {
 } from '../../utils/supersync-helpers';
 import { execFileSync } from 'child_process';
 import { readFileSync, rmSync, writeFileSync } from 'fs';
+import { join } from 'path';
 
 /** Default encryption password used by setupSuperSync's mandatory encryption dialog */
 const ENCRYPTION_PASSWORD = 'e2e-default-encryption-pw';
@@ -92,6 +93,23 @@ const wipeSyncDataViaSql = (userId: number): void => {
       `DELETE FROM sync_devices WHERE user_id = ${userId}; ` +
       `COMMIT;`,
   );
+};
+
+/**
+ * Run the change-counter step of backup-and-recovery.md for ONE user: the
+ * documented statement covers every account, and other tests share this database.
+ */
+const raiseChangeCounter = (userId: number): void => {
+  const doc = readFileSync(
+    join(__dirname, '../../../packages/super-sync-server/docs/backup-and-recovery.md'),
+    'utf-8',
+  );
+  const documentedSql = /INSERT INTO user_sync_state[^"]*/.exec(doc)?.[0] ?? '';
+  const sql = documentedSql.replace('FROM users', `FROM users WHERE id = ${userId}`);
+  if (sql === documentedSql) {
+    throw new Error('backup-and-recovery.md has no change-counter step');
+  }
+  runSql(sql);
 };
 
 /**
@@ -190,6 +208,7 @@ const revertServerToSeq = async (userId: number, serverSeq: number): Promise<num
  * Tested scenarios:
  * 1. Complete server data loss — client re-uploads full state via gap detection
  * 2. Partial server revert — client preserves local data, verifies server state
+ * 3. Accounts-only and full restore, including a device that returns later (#12710)
  *
  * Key mechanism: gap detection (sinceSeq > latestSeq) triggers client to
  * reset its sync position and re-download from seq 0, then re-upload state.
@@ -292,7 +311,8 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
    * This simulates a partial backup restore where the server has older
    * but non-empty data (e.g., pg_dump from yesterday, missing today's ops).
    *
-   * Known limitation: gap detection resets the client's sync position and
+   * This leaves out the documented change-counter step, so the server is behind
+   * the client. Known limitation: gap detection resets the client's sync position and
    * re-downloads, then tries to re-upload its full state, but the server still
    * holds the original SYNC_IMPORT and rejects the snapshot with 409
    * SYNC_IMPORT_EXISTS. That rejection only reaches the console: no error is
@@ -576,10 +596,10 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
    * Scenario: Full dump restore + Reset Account to resolve SYNC_IMPORT conflict
    *
    * Tests the documented workaround for full database restores:
-   * 1. Restore full dump (server is reverted to the backup point)
-   * 2. Client syncs: its full-state re-upload is rejected with 409
-   *    SYNC_IMPORT_EXISTS (console only, no error shown), so it does not
-   *    restore ops written after the backup
+   * 1. Restore full dump (server is reverted to the backup point) and run the
+   *    change-counter step
+   * 2. Client syncs: it does not send the ops written after the backup again,
+   *    and shows no error
    * 3. Use "Reset Account" (DELETE /api/sync/data) to clear stale state
    * 4. Client re-syncs cleanly and re-uploads its full state
    */
@@ -626,6 +646,7 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
 
       // 4. Simulate disaster: restore this user's data from the snapshot
       restoreUserData(dumpPath);
+      raiseChangeCounter(user.userId);
       console.log('[FullRestore] User data restored from snapshot');
 
       // The restore must really have reverted the server: every op written
@@ -634,9 +655,8 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
       // nothing about recovering from a restore.
       expect(await getLatestServerSeq(user.userId)).toBe(seqAtDump);
 
-      // 5. Client A syncs against the restored server. Its full-state
-      // re-upload is rejected (SYNC_IMPORT_EXISTS), so it does not restore
-      // task2 (known limitation, no error shown; not asserted here).
+      // 5. Client A syncs against the restored server. It does not send task2
+      // again (known limitation, no error shown; not asserted here).
       await clientA.sync.syncAndWait();
       console.log('[FullRestore] Client A synced against the restored server');
 
@@ -749,4 +769,86 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
       if (clientB) await closeClient(clientB);
     }
   });
+
+  /**
+   * Scenario: a device returns after the others have made new changes (#12710)
+   *
+   * A restore sets the server's change counter back. Without the documented
+   * counter step the new changes reuse numbers that client B already counts as
+   * seen, so B skips them without a message.
+   *
+   * 1. A and B are in sync, then B stays idle
+   * 2. The server is restored and the counter step is run
+   * 3. A syncs, adds more tasks than B has seen changes, and syncs again
+   * 4. B syncs → must have every new task
+   */
+  for (const restoreKind of ['accounts-only', 'full'] as const) {
+    test(`Device that returns after restore (${restoreKind}) gets every new change`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }, testInfo) => {
+      testInfo.setTimeout(240000);
+      const appUrl = baseURL || 'http://localhost:4242';
+      let clientA: SimulatedE2EClient | null = null;
+      let clientB: SimulatedE2EClient | null = null;
+      let dumpPath: string | null = null;
+
+      try {
+        // 1. A and B in sync
+        const user = await createTestUser(`${testRunId}-return-${restoreKind}`);
+        const syncConfig = getSuperSyncConfig(user);
+        clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
+        await clientA.sync.setupSuperSync(syncConfig);
+        const oldTask = `Old-${testRunId}`;
+        await clientA.workView.addTask(oldTask);
+        await clientA.sync.syncAndWait();
+        if (restoreKind === 'full') {
+          dumpPath = dumpUserData(user.userId);
+          // Puts B ahead of the dump.
+          await clientA.workView.addTask(`AfterDump-${testRunId}`);
+          await clientA.sync.syncAndWait();
+        }
+
+        clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);
+        await clientB.sync.setupSuperSync({
+          ...syncConfig,
+          isEncryptionEnabled: true,
+          password: ENCRYPTION_PASSWORD,
+        });
+        await clientB.sync.syncAndWait();
+        await waitForTask(clientB.page, oldTask, 30000);
+
+        // 2. Restore, then the documented counter step
+        if (dumpPath) {
+          restoreUserData(dumpPath);
+        } else {
+          wipeSyncDataViaSql(user.userId);
+        }
+        raiseChangeCounter(user.userId);
+
+        // 3. A makes more changes than B has seen
+        await clientA.sync.syncAndWait();
+        const newTasks = Array.from(
+          { length: 12 },
+          (_, i) => `New${i + 1}x-${testRunId}`,
+        );
+        for (const title of newTasks) {
+          await clientA.workView.addTask(title);
+        }
+        await clientA.sync.syncAndWait();
+
+        // 4. B returns
+        await clientB.sync.syncAndWait();
+        for (const title of newTasks) {
+          await waitForTask(clientB.page, title, 30000);
+        }
+        expect(await hasTask(clientB.page, oldTask)).toBe(true);
+      } finally {
+        if (dumpPath) cleanupDump(dumpPath);
+        if (clientA) await closeClient(clientA);
+        if (clientB) await closeClient(clientB);
+      }
+    });
+  }
 });

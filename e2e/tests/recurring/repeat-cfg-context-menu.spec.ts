@@ -4,6 +4,13 @@ import {
   openRecurDialog,
   saveRecurDialog,
 } from '../../utils/recurring-task-helpers';
+import { waitForMenuSettled } from '../../utils/waits';
+import type { Page } from '@playwright/test';
+
+const clickMenuItem = async (page: Page, name: string | RegExp): Promise<void> => {
+  await waitForMenuSettled(page);
+  await page.locator('.mat-mdc-menu-panel').getByRole('menuitem', { name }).click();
+};
 
 test('pauses, resumes and deletes a series from its context menu', async ({
   page,
@@ -26,10 +33,10 @@ test('pauses, resumes and deletes a series from its context menu', async ({
   // The project's Recurring Tasks panel
   const preview = page.locator('repeat-cfg-preview').filter({ hasText: title });
   await preview.click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Pause' }).click();
+  await clickMenuItem(page, 'Pause');
   await expect(preview.locator('.paused-icon')).toBeVisible();
   await preview.click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Resume' }).click();
+  await clickMenuItem(page, 'Resume');
   await expect(preview.locator('.paused-icon')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'All recurring tasks', exact: true }).click();
@@ -42,15 +49,15 @@ test('pauses, resumes and deletes a series from its context menu', async ({
 
   await row.locator('.repeat-text').click({ button: 'right' });
   await expect(menu.getByRole('menuitem')).toContainText(['Edit', 'Pause', 'Delete']);
-  await menu.getByRole('menuitem', { name: 'Pause' }).click();
+  await clickMenuItem(page, 'Pause');
   await expect(stateIcon).toHaveText('pause');
 
   await row.locator('.repeat-text').click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Resume' }).click();
+  await clickMenuItem(page, 'Resume');
   await expect(stateIcon).toHaveText('repeat');
 
   await row.locator('.repeat-text').click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Delete' }).click();
+  await clickMenuItem(page, 'Delete');
   await page
     .locator('mat-dialog-container')
     .getByRole('button', { name: 'Remove completely' })
@@ -76,13 +83,12 @@ test('skips, separates and pauses days from planner previews', async ({
     .locator('planner-repeat-projection')
     .filter({ hasText: title });
   const tasks = page.locator('planner-task').filter({ hasText: title });
-  const menu = page.locator('.mat-mdc-menu-panel');
   await gotoHashRoute(page, '/#/planner', projections.first());
   const projectionCount = await projections.count();
   await expect(tasks).toHaveCount(1);
 
   await projections.first().click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: /^Skip for / }).click();
+  await clickMenuItem(page, /^Skip for /);
   await page
     .locator('mat-dialog-container')
     .getByRole('button', { name: 'Skip', exact: true })
@@ -91,12 +97,12 @@ test('skips, separates and pauses days from planner previews', async ({
   await expect(tasks).toHaveCount(1);
 
   await projections.first().click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: /^Separate task for / }).click();
+  await clickMenuItem(page, /^Separate task for /);
   await expect(projections).toHaveCount(projectionCount - 2);
   await expect(tasks).toHaveCount(2);
 
   await projections.first().click({ button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Pause' }).click();
+  await clickMenuItem(page, 'Pause');
   // A paused series projects no upcoming days.
   await expect(projections).toHaveCount(0);
 });
@@ -124,10 +130,7 @@ test('skips a day from its schedule preview', async ({
   const previewCount = await previews.count();
 
   await previews.first().click({ button: 'right' });
-  await page
-    .locator('.mat-mdc-menu-panel')
-    .getByRole('menuitem', { name: /^Skip for / })
-    .click();
+  await clickMenuItem(page, /^Skip for /);
   await page
     .locator('mat-dialog-container')
     .getByRole('button', { name: 'Skip', exact: true })

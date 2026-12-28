@@ -234,8 +234,7 @@ describe('planned date select', () => {
 
     const tomorrow = withPlannedDateChoice(panel(), 'tomorrow');
     expect(tomorrow.dueState).toBe('tomorrow');
-    // The "scheduled" a date rule implies is added on save.
-    expect(save(tomorrow).scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
+    expect(tomorrow.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
 
     const removed = withPlannedDateChoice(dated, null);
     expect('dueState' in removed).toBeFalse();
@@ -258,6 +257,14 @@ describe('planned date select', () => {
     }
   });
 
+  it('replaces "No date" with a date rule (#12811)', () => {
+    const noDate = withPlannedDateChoice(panel(), PLANNED_NO_DATE);
+    const today = withPlannedDateChoice(noDate, 'today');
+
+    expect(getPlannedDateChoice(today)).toBe('today');
+    expect(getPlannedDateChoice(save(today))).toBe('today');
+  });
+
   it('offers the new preset only for planned dates', () => {
     expect(VIEW_RULE_OPTIONS.plannedDate).toContain({
       value: 'todayOrOverdueOrUnscheduled',
@@ -275,7 +282,10 @@ describe('planned date select', () => {
       panel({ scheduledState: BoardPanelCfgScheduledState.NotScheduled }),
       panel({ scheduledState: BoardPanelCfgScheduledState.Scheduled, dueState: 'today' }),
     ]) {
-      const saved = save(withRuleValue(previous, 'plannedDate', choice));
+      const changed = withRuleValue(previous, 'plannedDate', choice);
+      expect(changed.scheduledState).toBe(BoardPanelCfgScheduledState.All);
+      expect(getPlannedDateChoice(changed)).toBe(choice);
+      const saved = save(changed);
       expect(saved.dueState).toBe(choice);
       expect(saved.scheduledState).toBe(BoardPanelCfgScheduledState.All);
       const reopened = toEditorModel({ id: 'b', title: 'B', cols: 2, panels: [saved] })
@@ -287,7 +297,10 @@ describe('planned date select', () => {
 
   it('can replace or remove the new preset', () => {
     const preset = withRuleValue(panel(), 'plannedDate', 'todayOrOverdueOrUnscheduled');
-    const dated = save(withRuleValue(preset, 'plannedDate', 'todayOrOverdue'));
+    const changed = withRuleValue(preset, 'plannedDate', 'todayOrOverdue');
+    expect(changed.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
+    expect(getPlannedDateChoice(changed)).toBe('todayOrOverdue');
+    const dated = save(changed);
     expect(dated.dueState).toBe('todayOrOverdue');
     expect(dated.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
     for (const [choice, state] of [

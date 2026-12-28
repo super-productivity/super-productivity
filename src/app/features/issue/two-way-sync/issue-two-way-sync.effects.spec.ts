@@ -1862,6 +1862,537 @@ describe('IssueTwoWaySyncEffects', () => {
     }));
   });
 
+  describe('dates pushed for direct edits only (#10099, #7882)', () => {
+    const DAY = '2026-09-25';
+    const OTHER_DAY = '2026-09-28';
+    const TIME = 1790337600000;
+
+    const dateFieldMapping = (
+      taskField: keyof Task,
+      issueField: string,
+    ): FieldMapping => ({
+      taskField,
+      issueField,
+      defaultDirection: 'pullOnly',
+      isDirectEditPush: true,
+      toIssueValue: (val: unknown) => val ?? undefined,
+      toTaskValue: (val: unknown) => val ?? null,
+    });
+    const mappings = [
+      {
+        ...isDoneFieldMapping,
+        issueField: 'completed',
+        toIssueValue: (v: unknown) => !!v,
+      },
+      titleFieldMapping,
+      dateFieldMapping('dueWithTime', 'dtstart'),
+      dateFieldMapping('dueDay', 'dtstart'),
+      dateFieldMapping('deadlineWithTime', 'due'),
+      dateFieldMapping('deadlineDay', 'due'),
+    ];
+    const DATES_ON = {
+      dueWithTime: 'both',
+      dueDay: 'both',
+      deadlineWithTime: 'both',
+      deadlineDay: 'both',
+    } as const;
+    const MARKER = 1000;
+
+    let syncState: IssueSyncStateService;
+    let adapter: IssueSyncAdapter<unknown>;
+    let current: Task;
+    let remote: Record<string, unknown>;
+    let marker: number;
+
+    /** A linked task and its issue, as the last poll left them. */
+    const link = (
+      taskFields: Partial<Task> = {},
+      issueFields: Record<string, unknown> = {},
+      syncConfig: Record<string, string> = DATES_ON,
+    ): void => {
+      remote = { completed: false, summary: 'Test Task', ...issueFields };
+      current = createMockTask({
+        issueType: 'TEST_PROVIDER' as any,
+        issueId: 'issue-1',
+        issueProviderId: 'provider-1',
+        issueLastUpdated: MARKER,
+        issueLastSyncedValues: { ...remote },
+        ...taskFields,
+      });
+      (adapter.getSyncConfig as jasmine.Spy).and.returnValue(syncConfig);
+      effects.pushFieldsOnTaskUpdate$.subscribe();
+    };
+    /** The action, with the task as its reducer leaves it. */
+    const edit = (action: unknown, taskFields: Partial<Task>): void => {
+      current = { ...current, ...taskFields };
+      actions$.next(action);
+      tick();
+    };
+    const planForDay = (day: string): void =>
+      edit(PlannerActions.planTaskForDay({ task: current as any, day }), {
+        dueDay: day,
+        dueWithTime: undefined,
+      });
+    const setDeadlineDay = (day: string): void =>
+      edit(TaskSharedActions.setDeadline({ taskId: 'task-1', deadlineDay: day }), {
+        deadlineDay: day,
+        deadlineWithTime: undefined,
+      });
+    const retry = (): void => {
+      syncState.requestPush('task-1', false);
+      tick();
+    };
+    const pushed = (): unknown[] =>
+      (adapter.pushChanges as jasmine.Spy).calls.allArgs().map((args) => args[1]);
+    const failNextPush = (err: unknown): void => {
+      const spy = adapter.pushChanges as jasmine.Spy;
+      spy.and.callFake(async () => {
+        spy.and.callFake(applyPush);
+        throw err;
+      });
+    };
+    const applyPush = async (
+      _id: string,
+      changes: Record<string, unknown>,
+    ): Promise<void> => {
+      remote = { ...remote, ...changes };
+      marker++;
+    };
+    const writeAllBut = (skipped: string[]): void => {
+      (adapter.pushChanges as jasmine.Spy).and.callFake(
+        async (id: string, changes: Record<string, unknown>) => {
+          const written = Object.entries(changes).filter(([k]) => !skipped.includes(k));
+          if (written.length) {
+            await applyPush(id, Object.fromEntries(written));
+          }
+          if (skipped.some((k) => k in changes)) {
+            throw { isExpectedSyncSkip: true, skippedFields: skipped };
+          }
+        },
+      );
+    };
+    /** Adds a task to a project whose tasks get a todo of their own. */
+    const addTaskWithTodo = (taskFields: Partial<Task>): void => {
+      link({ projectId: 'project-1', issueId: undefined, ...taskFields });
+      adapter.createIssue = async () => ({ issueId: 'issue-1', issueData: remote });
+      store.overrideSelector(selectEnabledIssueProviders, [
+        createMockIssueProvider({
+          id: 'provider-1',
+          issueProviderKey: 'TEST_PROVIDER' as any,
+          defaultProjectId: 'project-1',
+          pluginConfig: { isAutoCreateIssues: true },
+        } as any),
+      ]);
+      store.refreshState();
+      taskServiceSpy.update.and.callFake((id: string, changes: Partial<Task>) => {
+        current = { ...current, ...changes };
+        actions$.next(TaskSharedActions.updateTask({ task: { id, changes } }));
+      });
+      effects.autoCreateIssueOnTaskAdd$.subscribe();
+      actions$.next(
+        TaskSharedActions.addTask({
+          task: current,
+          workContextId: 'project-1',
+          workContextType: WorkContextType.PROJECT,
+          isAddToBacklog: false,
+          isAddToBottom: false,
+        }),
+      );
+      tick();
+    };
+
+    beforeEach(() => {
+      marker = MARKER;
+      syncState = TestBed.inject(IssueSyncStateService);
+      adapter = createMockAdapter({
+        getFieldMappings: () => mappings as FieldMapping[],
+        fetchIssue: jasmine.createSpy('fetchIssue').and.callFake(async () => remote),
+        extractSyncValues: (issue) => ({ ...issue }),
+        getIssueLastUpdated: () => marker,
+        pushChanges: jasmine.createSpy('pushChanges').and.callFake(applyPush),
+      });
+      adapterRegistry.register('TEST_PROVIDER', adapter);
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(of(createMockIssueProvider()));
+      taskServiceSpy.getByIdOnce$.and.callFake(() => of(current));
+      taskServiceSpy.updateUi.and.callFake((_id: string, changes: Partial<Task>) => {
+        // as after a sync: JSON drops undefined values from the baseline
+        current = { ...current, ...JSON.parse(JSON.stringify(changes)) };
+      });
+    });
+
+    afterEach(() => adapterRegistry.unregister('TEST_PROVIDER'));
+
+    it('pushes a planned day, a planned time, and their removal', fakeAsync(() => {
+      link();
+      planForDay(DAY);
+      edit(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: current,
+          dueWithTime: TIME,
+          isMoveToBacklog: false,
+        }),
+        { dueWithTime: TIME, dueDay: undefined },
+      );
+      edit(TaskSharedActions.unscheduleTask({ id: 'task-1' }), {
+        dueWithTime: undefined,
+        dueDay: undefined,
+      });
+
+      expect(pushed()).toEqual([
+        { dtstart: DAY },
+        { dtstart: TIME },
+        { dtstart: undefined },
+      ]);
+      expect(current.issueLastSyncedValues!['dtstart']).toBeUndefined();
+      expect(current.issueLastUpdated).toBe(marker);
+    }));
+
+    it('pushes a deadline that is set and removed', fakeAsync(() => {
+      link();
+      setDeadlineDay(DAY);
+      edit(TaskSharedActions.setDeadline({ taskId: 'task-1', deadlineWithTime: TIME }), {
+        deadlineWithTime: TIME,
+        deadlineDay: undefined,
+      });
+      edit(TaskSharedActions.removeDeadline({ taskId: 'task-1' }), {
+        deadlineWithTime: undefined,
+        deadlineDay: undefined,
+      });
+
+      expect(pushed()).toEqual([{ due: DAY }, { due: TIME }, { due: undefined }]);
+    }));
+
+    it('pushes no date while the direction is the default', fakeAsync(() => {
+      link({}, {}, {});
+      planForDay(DAY);
+      setDeadlineDay(DAY);
+
+      expect(adapter.fetchIssue).not.toHaveBeenCalled();
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+    }));
+
+    it('writes nothing for a date the issue already has', fakeAsync(() => {
+      link({ dueDay: DAY }, { dtstart: DAY });
+      planForDay(DAY);
+
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+    }));
+
+    it('leaves a date the provider changed meanwhile alone', fakeAsync(() => {
+      link({ dueDay: DAY }, { dtstart: DAY });
+      remote = { ...remote, dtstart: '2026-10-01' };
+      marker++;
+      planForDay(OTHER_DAY);
+
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+      retry();
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+    }));
+
+    it('ignores Planner moves and other date changes nobody picked', fakeAsync(() => {
+      link({ dueDay: DAY }, { dtstart: DAY });
+      edit(
+        PlannerActions.transferTask({
+          task: current as any,
+          prevDay: DAY,
+          newDay: OTHER_DAY,
+          targetIndex: 0,
+          today: '2026-09-20',
+        }),
+        { dueDay: OTHER_DAY },
+      );
+      edit(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: current,
+          dueWithTime: TIME,
+          isMoveToBacklog: false,
+          isIndirectDateChange: true,
+        }),
+        { dueWithTime: TIME, dueDay: undefined },
+      );
+      edit(
+        TaskSharedActions.unscheduleTask({ id: 'task-1', isIndirectDateChange: true }),
+        { dueWithTime: undefined },
+      );
+      // short syntax in an imported title
+      edit(
+        TaskSharedActions.applyShortSyntax({
+          task: current,
+          taskChanges: {},
+          schedulingInfo: { day: OTHER_DAY },
+          isIndirectDateChange: true,
+        }),
+        { dueDay: OTHER_DAY },
+      );
+      // board moves
+      edit(
+        PlannerActions.planTaskForDay({
+          task: current as any,
+          day: OTHER_DAY,
+          isIndirectDateChange: true,
+        }),
+        { dueDay: OTHER_DAY },
+      );
+      edit(
+        TaskSharedActions.removeDeadline({
+          taskId: 'task-1',
+          isIndirectDateChange: true,
+        }),
+        { deadlineDay: undefined },
+      );
+
+      expect(adapter.fetchIssue).not.toHaveBeenCalled();
+      retry();
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+    }));
+
+    it('does not push a snooze, which can turn a day into a time', fakeAsync(() => {
+      link({ dueDay: DAY, deadlineDay: OTHER_DAY }, { dtstart: DAY, due: DAY });
+      edit(
+        TaskSharedActions.reScheduleTaskWithTime({
+          task: current,
+          dueWithTime: TIME,
+          remindAt: TIME,
+          isMoveToBacklog: false,
+          isIndirectDateChange: true,
+        }),
+        { dueWithTime: TIME, dueDay: undefined, remindAt: TIME },
+      );
+      edit(
+        TaskSharedActions.setDeadline({
+          taskId: 'task-1',
+          deadlineDay: OTHER_DAY,
+          deadlineRemindAt: TIME,
+          isIndirectDateChange: true,
+        }),
+        { deadlineRemindAt: TIME },
+      );
+
+      expect(adapter.fetchIssue).not.toHaveBeenCalled();
+      retry();
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+    }));
+
+    it('leaves the plan of a repeating task out, but pushes its deadline', fakeAsync(() => {
+      link({ repeatCfgId: 'repeat-1' });
+      planForDay(DAY);
+      setDeadlineDay(OTHER_DAY);
+
+      expect(pushed()).toEqual([{ due: OTHER_DAY }]);
+    }));
+
+    it('has nothing pending for a day-only task that matches its baseline', fakeAsync(() => {
+      link(
+        { dueDay: DAY, dueWithTime: null as any, deadlineDay: DAY },
+        { dtstart: DAY, due: DAY },
+      );
+      retry();
+
+      expect(adapter.fetchIssue).not.toHaveBeenCalled();
+      expect(adapter.pushChanges).not.toHaveBeenCalled();
+    }));
+
+    it('never sends a date that exists only in the app along with a retry', fakeAsync(() => {
+      link({ title: 'New', dueDay: DAY, deadlineDay: DAY }, { dtstart: OTHER_DAY });
+      retry();
+
+      expect(pushed()).toEqual([{ summary: 'New' }]);
+    }));
+
+    it('Retry after a failed push sends the edited date and erases none', fakeAsync(() => {
+      link({ dueDay: DAY, deadlineDay: DAY }, { dtstart: DAY, due: DAY });
+      failNextPush(new Error('offline'));
+      planForDay(OTHER_DAY);
+      expect(syncState.failures().has('task-1')).toBeTrue();
+      expect(remote['dtstart']).toBe(DAY);
+
+      retry();
+
+      expect(remote).toEqual(jasmine.objectContaining({ dtstart: OTHER_DAY, due: DAY }));
+      expect(syncState.failures().has('task-1')).toBeFalse();
+      retry();
+      expect(pushed()).toEqual([{ dtstart: OTHER_DAY }, { dtstart: OTHER_DAY }]);
+    }));
+
+    it('Retry sends the dates that failed to reach a new todo', fakeAsync(() => {
+      failNextPush(new Error('offline'));
+      addTaskWithTodo({ dueDay: DAY, deadlineDay: OTHER_DAY });
+      expect(current.issueId).toBe('issue-1');
+      expect(remote['dtstart']).toBeUndefined();
+      expect(syncState.failures().get('task-1')).toEqual({ text: 'offline' });
+
+      retry();
+
+      expect(remote).toEqual(jasmine.objectContaining({ dtstart: DAY, due: OTHER_DAY }));
+      expect(syncState.failures().has('task-1')).toBeFalse();
+    }));
+
+    it('sends a date held back from a new todo along with the next edit', fakeAsync(() => {
+      writeAllBut(['due']);
+      addTaskWithTodo({ dueDay: DAY, deadlineWithTime: TIME });
+      expect(remote['dtstart']).toBe(DAY);
+      expect(remote['due']).toBeUndefined();
+      expect(syncState.failures().has('task-1')).toBeFalse();
+
+      (adapter.pushChanges as jasmine.Spy).and.callFake(applyPush);
+      edit(TaskSharedActions.unscheduleTask({ id: 'task-1' }), { dueDay: undefined });
+
+      expect(remote['dtstart']).toBeUndefined();
+      expect(remote['due']).toBe(TIME);
+    }));
+
+    it('keeps the Retry of a failed push when a later edit has nothing to push', fakeAsync(() => {
+      link({}, {}, {});
+      syncState.reportFailure('task-1', { text: 'offline' });
+      setDeadlineDay(DAY);
+
+      expect(pushed()).toEqual([]);
+      expect(syncState.failures().has('task-1')).toBeTrue();
+    }));
+
+    it('Retry drops a failed date the task has moved on from', fakeAsync(() => {
+      link({ dueDay: DAY }, { dtstart: DAY });
+      failNextPush(new Error('offline'));
+      planForDay(OTHER_DAY);
+      edit(
+        PlannerActions.transferTask({
+          task: current as any,
+          prevDay: OTHER_DAY,
+          newDay: '2026-10-05',
+          targetIndex: 0,
+          today: '2026-09-20',
+        }),
+        { dueDay: '2026-10-05' },
+      );
+      retry();
+
+      expect(pushed()).toEqual([{ dtstart: OTHER_DAY }]);
+      expect(remote['dtstart']).toBe(DAY);
+    }));
+
+    describe('a failed date whose issue date changed since', () => {
+      /** The server's new planned date, as a poll records it on the task. */
+      const pollNewDate = (taskFields: Partial<Task>): void => {
+        remote = { ...remote, dtstart: OTHER_DAY };
+        marker++;
+        current = {
+          ...current,
+          ...taskFields,
+          issueLastSyncedValues: { ...remote },
+          issueLastUpdated: marker,
+        };
+      };
+
+      it('is not sent by a later change the app made', fakeAsync(() => {
+        link({ dueDay: DAY }, { dtstart: DAY });
+        failNextPush(new Error('offline'));
+        edit(TaskSharedActions.unscheduleTask({ id: 'task-1' }), { dueDay: undefined });
+        pollNewDate({ dueDay: OTHER_DAY });
+        edit(
+          TaskSharedActions.unscheduleTask({
+            id: 'task-1',
+            isIndirectDateChange: true,
+          }),
+          { dueDay: undefined },
+        );
+
+        expect(pushed()).toEqual([{ dtstart: undefined }]);
+        expect(remote['dtstart']).toBe(OTHER_DAY);
+      }));
+
+      it('is not sent along with another edit, nor by Retry', fakeAsync(() => {
+        link({}, { dtstart: undefined }, { ...DATES_ON, dueDay: 'pushOnly' });
+        failNextPush(new Error('offline'));
+        planForDay(DAY);
+        pollNewDate({});
+        setDeadlineDay(DAY);
+        retry();
+
+        expect(pushed()).toEqual([{ dtstart: DAY }, { due: DAY }]);
+        expect(remote['dtstart']).toBe(OTHER_DAY);
+        expect(syncState.failures().has('task-1')).toBeFalse();
+      }));
+    });
+
+    it('sends a held-back date along with the edit that makes it fit', fakeAsync(() => {
+      link({ dueDay: DAY }, { dtstart: DAY });
+      writeAllBut(['due']);
+      setDeadlineDay(DAY);
+      expect(remote['due']).toBeUndefined();
+
+      // The deadline goes along once a later edit makes the pair fit.
+      writeAllBut([]);
+      planForDay(OTHER_DAY);
+      expect(remote).toEqual(jasmine.objectContaining({ dtstart: OTHER_DAY, due: DAY }));
+      expect(snackServiceSpy.open).not.toHaveBeenCalled();
+    }));
+
+    it('never clears a date that was held back and then moved in the Planner', fakeAsync(() => {
+      link({ dueWithTime: TIME }, { dtstart: TIME });
+      failNextPush({ isExpectedSyncSkip: true, skippedFields: ['dtstart'] });
+      edit(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: current,
+          dueWithTime: TIME + 3600000,
+          isMoveToBacklog: false,
+        }),
+        { dueWithTime: TIME + 3600000 },
+      );
+      edit(
+        PlannerActions.transferTask({
+          task: current as any,
+          prevDay: DAY,
+          newDay: OTHER_DAY,
+          targetIndex: 0,
+          today: '2026-09-20',
+        }),
+        { dueDay: OTHER_DAY, dueWithTime: undefined },
+      );
+      setDeadlineDay(DAY);
+
+      expect(pushed()).toEqual([{ dtstart: TIME + 3600000 }, { due: DAY }]);
+      expect(remote['dtstart']).toBe(TIME);
+    }));
+
+    it('moves baseline and marker past a partly written push', fakeAsync(() => {
+      link({ title: 'New' });
+      (adapter.pushChanges as jasmine.Spy).and.callFake(async (id: string) => {
+        await applyPush(id, { summary: 'New' });
+        throw { isExpectedSyncSkip: true, skippedFields: ['due'] };
+      });
+      edit(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { title: 'New', deadlineDay: DAY } },
+        }),
+        { deadlineDay: DAY },
+      );
+
+      expect(current.issueLastSyncedValues).toEqual({ completed: false, summary: 'New' });
+      expect(current.issueLastUpdated).toBe(marker);
+      expect(snackServiceSpy.open).not.toHaveBeenCalled();
+    }));
+
+    describe('a task whose baseline has no dates yet', () => {
+      const withoutDateBaseline = {
+        dueDay: DAY,
+        issueLastSyncedValues: { completed: false, summary: 'Test Task' },
+      };
+
+      it('pushes when the issue is as the task last saw it', fakeAsync(() => {
+        link(withoutDateBaseline, { dtstart: DAY });
+        planForDay(OTHER_DAY);
+        expect(pushed()).toEqual([{ dtstart: OTHER_DAY }]);
+      }));
+
+      it('does not overwrite a date on an issue that changed since', fakeAsync(() => {
+        link(withoutDateBaseline, { dtstart: DAY });
+        marker++;
+        planForDay(OTHER_DAY);
+        expect(adapter.pushChanges).not.toHaveBeenCalled();
+      }));
+    });
+  });
+
   describe('pushTagChangesAfterTagDelete$', () => {
     it('should push updated labels for linked tasks affected by deleted tag titles', fakeAsync(() => {
       const adapter = createMockAdapter({

@@ -28,6 +28,7 @@ import {
   MentionNode,
   TextInputElement,
 } from './mention-types';
+import { isImeKeyEvent } from '../../util/is-ime-key-event';
 
 // Custom types for mention events
 interface CustomKeyboardEvent extends KeyboardEvent {
@@ -278,7 +279,7 @@ export class MentionDirective implements OnChanges {
   ): boolean | undefined {
     this.lastKeyCode = event.keyCode || 0;
 
-    if (event.isComposing || event.keyCode === KEY_BUFFERED) {
+    if (isImeKeyEvent(event)) {
       return undefined;
     }
 

@@ -49,6 +49,24 @@ describe('ActionExecutor', () => {
     expect(mockActionImpl.execute).toHaveBeenCalledTimes(2);
   });
 
+  it('should give each action of a timed run its own task ID', async () => {
+    const mockActionImpl = { execute: vi.fn() };
+    (mockRegistry.getAction as any).mockReturnValue(mockActionImpl);
+    const actions: Action[] = [
+      { type: 'createTask', value: 'One' },
+      { type: 'createTask', value: 'Two' },
+    ];
+
+    await executor.executeAll(actions, { type: 'timeBased', runId: 'run' });
+    await executor.executeAll(actions.slice(0, 1), { type: 'taskCompleted' });
+
+    expect(mockActionImpl.execute.mock.calls.map(([ctx]) => ctx.newTaskId)).toEqual([
+      'run_0',
+      'run_1',
+      undefined,
+    ]);
+  });
+
   it('should log warning for unknown action type', async () => {
     (mockRegistry.getAction as any).mockReturnValue(undefined);
 

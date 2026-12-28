@@ -1,7 +1,12 @@
 # Bounding the released fleet: version floor, checkpoints and one file format
 
-> **Status: Planned.** The maintainer accepted the recommendation and the
-> defaults F1–F9 on 2026-11-10. Nothing here is built yet.
+> **Status: Partially progressed** (verified 2026-12-15 against `63f778da81`).
+> The maintainer accepted the recommendation and defaults F1–F9 on 2026-11-10.
+> Version-spread and quota readings were recorded (#11704), the server quota
+> report growth query was bounded (#11705), and causal-`REPAIR` handling fixes
+> landed (#11688, #12249). Enforcing the server version floor, building
+> checkpoints, and switching `EMPTY_FOLDER_SYNC_FORMAT` from `'v2'` to `'v3'`
+> remain unbuilt.
 >
 > **Owner:** @johannesjo. **Tracking:**
 > [#10397](https://github.com/super-productivity/super-productivity/issues/10397)
@@ -9,9 +14,8 @@
 > (checkpoints), tracker
 > [#10393](https://github.com/super-productivity/super-productivity/issues/10393).
 >
-> **Last verified against the code:** 2026-11-10, master `954256d` (app
-> v20.0.0). Release claims were checked against the tags v19.1.0, v19.2.0,
-> v19.3.0, v19.3.1 and v20.0.0 with `git grep <pattern> <tag> -- <file>`.
+> **Last verified against the code:** 2026-12-15, master `63f778da81` (release
+> table below originally measured at `954256d`, app v20.0.0).
 >
 > **Removal condition:** delete this file once decisions F1–F9 below are
 > answered and their results have moved into

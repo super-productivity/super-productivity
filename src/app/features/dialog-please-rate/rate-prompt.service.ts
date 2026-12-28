@@ -44,7 +44,8 @@ export const WIN_PROMPT_DELAY_MS = 3000;
  * the prompt fires a few seconds after the first productive "win" (see
  * isProgressWin). The prompt is the native review card on Play/iOS, and a calm,
  * non-modal banner elsewhere (the banner opens the full rate/feedback dialog on
- * request, so we never shove a modal in the user's face mid-flow).
+ * request, so we never shove a modal in the user's face mid-flow). The Mac App
+ * Store build never asks, see shouldShowRateDialog.
  */
 @Injectable({ providedIn: 'root' })
 export class RatePromptService {
@@ -60,6 +61,7 @@ export class RatePromptService {
   /** Call once during deferred startup. */
   init(): void {
     const lastStartDay = localStorage.getItem(LS.APP_START_COUNT_LAST_START_DAY);
+    // eslint-disable-next-line local-rules/no-calendar-today -- only counts app starts, once a day
     const todayStr = getDbDateStr();
     let appStarts = +(localStorage.getItem(LS.APP_START_COUNT) || 0);
     if (lastStartDay !== todayStr) {

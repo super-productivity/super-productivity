@@ -79,6 +79,7 @@ import {
   keptCommutingReorders,
   KeptReorders,
   nonCommutingPendingOps,
+  projectReorderConflictAgainstState,
   rebaseKeptReorders,
   selectCrossedPendingReorders,
 } from './reorder-conflict.util';
@@ -841,6 +842,36 @@ describe('reissued reorder crossings (#10377)', () => {
   });
 });
 
+describe('a reissued habit count (#12925)', () => {
+  const project = (action: PersistentAction): unknown => {
+    const snapshot = {
+      simpleCounter: { ids: ['a'], entities: { a: { countOnDay: { [DAY]: 2 } } } },
+    } as unknown as Parameters<typeof projectReorderConflictAgainstState>[1];
+    const projection = projectReorderConflictAgainstState(toOp(action), snapshot);
+    return projection.kind === 'replay' && projection.operation.payload;
+  };
+
+  it('keeps the value it started from', () => {
+    expect(
+      project(
+        setSimpleCounterCounterToday({ id: 'a', newVal: 1, today: DAY, increaseBy: 1 }),
+      ),
+    ).toEqual(
+      jasmine.objectContaining({
+        actionPayload: jasmine.objectContaining({ newVal: 2, increaseBy: 2 }),
+      }),
+    );
+  });
+
+  it('does not turn a set value into a count', () => {
+    expect(
+      JSON.stringify(
+        project(setSimpleCounterCounterToday({ id: 'a', newVal: 1, today: DAY })),
+      ),
+    ).not.toContain('increaseBy');
+  });
+});
+
 describe('a pending order beside a conflict on a listed entity (#10420)', () => {
   let base: State;
   beforeAll(() => {
@@ -898,6 +929,20 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
         expect(reduce(both, row)).toEqual(both);
       });
     }
+  });
+
+  it('commutes with the create of a habit it lists, which both devices made', () => {
+    const listed = base.simpleCounter.entities['a']!;
+    const create = addSimpleCounter({ simpleCounter: listed });
+    const [order, edit] = [toOp(habitOrder), toOp(create)];
+    expect(areCommutingReorderAndContentOperations(order, edit)).toBeTrue();
+    expect(areCommutingReorderAndContentOperations(edit, order)).toBeTrue();
+    expect(reduce(reduce(base, habitOrder), create)).toEqual(
+      reduce(reduce(base, create), habitOrder),
+    );
+    // A create of any other habit adds an id to the list.
+    const other = toOp(addSimpleCounter({ simpleCounter: { ...listed, id: 'new' } }));
+    expect(areCommutingReorderAndContentOperations(order, other)).toBeFalse();
   });
 
   it('does not commute a row of an unlisted habit, a note row or other lists', () => {

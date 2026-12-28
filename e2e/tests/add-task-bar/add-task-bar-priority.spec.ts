@@ -23,7 +23,7 @@ test.describe('Add Task Bar priority', () => {
     await expect(priorityButton).toContainText('Medium');
 
     await priorityButton.click();
-    await page.getByRole('menuitemradio', { name: 'High' }).click();
+    await page.locator(ADD_TASK_BAR).getByRole('button', { name: 'High' }).click();
 
     await expect(priorityButton).toContainText('High');
     await expect(priorityButton.locator('task-priority-indicator')).toHaveAttribute(

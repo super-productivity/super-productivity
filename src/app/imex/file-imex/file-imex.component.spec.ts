@@ -459,6 +459,7 @@ describe('FileImexComponent', () => {
       expect(importers[0]).toBe('FILE_IMEX.GROUP_FROM_OTHER_APP');
       expect(importers).toContain('FILE_IMEX.IMPORT_FROM_TODOIST');
       expect(importers).toContain('FILE_IMEX.IMPORT_FROM_TICKTICK');
+      expect(importers).toContain('FILE_IMEX.IMPORT_FROM_MS_TODO');
       expect(backup).toEqual([
         'FILE_IMEX.GROUP_BACKUP_RESTORE',
         'FILE_IMEX.EXPORT_DATA',

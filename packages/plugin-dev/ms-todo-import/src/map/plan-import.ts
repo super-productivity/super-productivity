@@ -29,6 +29,10 @@ export interface TaskFollowUp {
   tagTitles?: string[];
   /** set up after the due date, which the repeat starts from */
   repeat?: MsTodoTask['repeat'];
+  /** completed tasks and checked steps: when (batch creates use now) */
+  doneOn?: number;
+  /** when the task or step was created in To Do (batch creates use now) */
+  created?: number;
 }
 
 export interface ProjectImportPlan {
@@ -49,6 +53,12 @@ export interface ImportPlan {
 export interface PlanImportOptions {
   /** tag starred (importance `high`) tasks with SP's `important` tag */
   isTagImportant: boolean;
+  /** date completed tasks with the import: saves one task update each */
+  isSkipDoneOn?: boolean;
+  /** date checked steps: one task update per checked step */
+  isIncludeStepDoneOn?: boolean;
+  /** keep To Do's creation dates: one task update per task and step */
+  isIncludeCreated?: boolean;
   /** omit to import everything */
   selectedProjectExtIds?: ReadonlySet<string>;
 }
@@ -176,7 +186,24 @@ export const planImport = (
       if (t.repeat) {
         followUp.repeat = t.repeat;
       }
-      if (followUp.dueDay || followUp.remindAt || followUp.tagTitles || followUp.repeat) {
+      // all of a task's changes go into its one follow-up update
+      const isDoneOnWanted = t.parentExtId
+        ? options.isIncludeStepDoneOn
+        : !options.isSkipDoneOn;
+      if (t.doneOn && isDoneOnWanted) {
+        followUp.doneOn = t.doneOn;
+      }
+      if (t.createdOn && options.isIncludeCreated) {
+        followUp.created = t.createdOn;
+      }
+      if (
+        followUp.dueDay ||
+        followUp.remindAt ||
+        followUp.tagTitles ||
+        followUp.repeat ||
+        followUp.doneOn ||
+        followUp.created
+      ) {
         followUps.push(followUp);
       }
     }

@@ -90,8 +90,7 @@ let cdkOriginalGetItemIndex: GetItemIndexFn | null = null;
  * _getItemIndexFromPointerPosition` and `._element`. Scoping assumes a task
  * list's strategy `_element` is its `cdkDropList` host — true unless one ever
  * sets a custom `cdkDropListElementContainer`. Re-verify on a CDK upgrade; see
- * the sibling `_domRect` drag-start workaround in DropListService, the other
- * CDK reach-in that breaks the same way.
+ * `list-position-patch.ts`, the other CDK reach-in that breaks the same way.
  */
 export const applyMidpointSortPatch = (dropList: CdkDropList): void => {
   const strategy = (dropList as unknown as CdkDropListInternals)._dropListRef

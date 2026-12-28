@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import * as path from 'path';
 import { waitForPluginManagementInit } from '../../helpers/plugin-test.helpers';
+import { waitForDialogSettled, waitForMenuSettled } from '../../utils/waits';
 
 const FILE_INPUT = 'plugin-management input[type="file"][accept=".zip"]';
 const TEST_PLUGIN_ZIP = path.resolve(__dirname, '../../../src/assets/test-plugin.zip');
@@ -26,6 +27,7 @@ const uploadTestPlugin = async (page: Page): Promise<void> => {
   await openTab(page, 'Community');
   await page.locator(FILE_INPUT).setInputFiles(TEST_PLUGIN_ZIP);
   const confirmDialog = page.locator('dialog-confirm');
+  await waitForDialogSettled(page);
   await confirmDialog.locator('button[e2e="confirmBtn"]').click();
   await expect(confirmDialog).toBeHidden();
 };
@@ -69,8 +71,10 @@ test.describe.serial('Plugin Upload', () => {
 
     // Remove it through the row's "more actions" menu
     await row.getByRole('button', { name: 'More actions' }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Remove' }).click();
     const confirmDialog = page.locator('dialog-confirm');
+    await waitForDialogSettled(page);
     await confirmDialog.locator('button[e2e="confirmBtn"]').click();
     await expect(confirmDialog).toBeHidden();
 
@@ -88,6 +92,7 @@ test.describe.serial('Plugin Upload', () => {
     // The button sits in the menu of the Community tab's header row
     const removeAll = async (): Promise<void> => {
       await page.locator('plugin-management .community-menu-btn').click();
+      await waitForMenuSettled(page);
       await page.getByRole('menuitem', { name: 'Remove all uploaded plugins' }).click();
     };
     const confirmDialog = page.locator('dialog-confirm');
@@ -95,12 +100,14 @@ test.describe.serial('Plugin Upload', () => {
     // Cancel keeps the uploaded plugin
     await removeAll();
     await expect(confirmDialog).toContainText('Remove uploaded plugins (1)?');
+    await waitForDialogSettled(page);
     await confirmDialog.locator('button', { hasText: 'Cancel' }).click();
     await expect(confirmDialog).toBeHidden();
     await expect(uploadedRow).toBeVisible();
 
     // Confirm removes it
     await removeAll();
+    await waitForDialogSettled(page);
     await confirmDialog.locator('button[e2e="confirmBtn"]').click();
     await expect(confirmDialog).toBeHidden();
     await expect(uploadedRow).toHaveCount(0, { timeout: 15000 });

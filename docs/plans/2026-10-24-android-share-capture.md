@@ -1,6 +1,6 @@
 # Android share without opening the app
 
-Oct 24, 2026 · status: implemented on `ccr-0649ff85-54rq8z`; rev. 2 after a
+Oct 24, 2026 · status: shipped on `master` in #11119 (`ca07c826cc`, verified 2026-12-15); rev. 2 after a
 fresh-context adversarial review of the plan, then a second review of the
 implementation (both: § Review)
 

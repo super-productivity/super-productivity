@@ -91,8 +91,9 @@ test.describe('Repeat Task - start time before the start of the next day (#3378)
   }) => {
     const taskTitle = `${testPrefix}-LateNightRepeat`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date(DAY_X));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await setStartOfNextDay(page, '05:00');
 

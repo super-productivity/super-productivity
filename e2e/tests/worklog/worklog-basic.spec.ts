@@ -1,5 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 import { readFile } from 'node:fs/promises';
 
 /**
@@ -154,6 +154,7 @@ test.describe('Worklog', () => {
       .filter({ hasText: 'History' })
       .first();
     await expect(historyBtn).toBeVisible();
+    await waitForMenuSettled(page);
     await historyBtn.click();
 
     await page.waitForURL(/history/);

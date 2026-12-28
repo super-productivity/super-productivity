@@ -249,17 +249,18 @@ export const test = base.extend<VideoFixtures>({
            No width override needed here — the panel's own resize logic
            handles sizing correctly so the schedule grid inside computes
            its column widths properly. */
-        /* Hide overlays that pop on top of the add-task-bar while typing
-           — these aren't "styles" on the bar itself, they're separate
-           cdk-overlay surfaces that would otherwise read as glitchy
+        /* Hide what opens around the add-task-bar while typing — these aren't
+           "styles" on the bar itself, and would otherwise read as glitchy
            white boxes on the gif:
            - mat-autocomplete dropdown (suggestion list)
-           - mention-list (#tag and @due dropdowns from short syntax)
+           - the bar's panel of choices and the mention-list (#tag and @due
+             from short syntax)
            - search loading spinner */
         .mat-mdc-autocomplete-panel.add-task-bar-panel,
         .cdk-overlay-pane:has(.add-task-bar-panel) {
           display: none !important;
         }
+        add-task-bar-panel,
         mention-list,
         .mention-menu,
         .dropdown-menu.scrollable-menu {
