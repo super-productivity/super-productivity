@@ -5,6 +5,7 @@ import {
   generateSyncFolderName,
   waitForSyncComplete,
   WEBDAV_CONFIG_TEMPLATE,
+  WEBDAV_SYNC_FILE,
 } from '../../utils/sync-helpers';
 import {
   closeClient,
@@ -73,8 +74,10 @@ test.describe('@webdav a lost upload response beside a conflict (#12947)', () =>
         const editB = (): Promise<void> => renameTask(b, shared, titles.b);
         for (const edit of isANewer ? [editB, editA] : [editA, editB]) await edit();
 
+        // The file that holds the ops in the format under test (v2 or v3).
+        const syncFileUrl = `**:2345/**/${WEBDAV_SYNC_FILE}`;
         let isStored = false;
-        await a.page.route('**:2345/**/sync-data.json', async (route) => {
+        await a.page.route(syncFileUrl, async (route) => {
           if (route.request().method() !== 'PUT') return route.continue();
           if (!isStored) {
             const response = await route.fetch();
@@ -87,7 +90,7 @@ test.describe('@webdav a lost upload response beside a conflict (#12947)', () =>
         await syncPageA.triggerSync();
         await expect.poll(() => isStored, { timeout: 30000 }).toBe(true);
         await expect(syncPageA.syncSpinner).toBeHidden();
-        await a.page.unroute('**:2345/**/sync-data.json');
+        await a.page.unroute(syncFileUrl);
         // Also removes the message of the failed sync.
         await a.page.reload();
         await waitForAppReady(a.page);
