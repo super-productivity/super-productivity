@@ -523,6 +523,24 @@ const TESTS = {
       );
     }
   },
+  'a device wins, and the assistant hears of it': async () => {
+    const a = await account();
+    await call(a.mcp, 'track_time', { id: a.ids[0], duration: 600000 });
+    await call(a.mcp, 'edit_tasks', { tasks: [{ id: a.ids[1], notes: 'mine' }] });
+    await call(a.other, 'track_time', { id: a.ids[0], duration: 60000 });
+    const quiet = await call(a.mcp, 'find_tasks');
+    check('more time is no news', !quiet.earlierChanges, quiet.earlierChanges);
+    await call(a.other, 'track_time', { id: a.ids[0], duration: 1000, isSet: true });
+    await call(a.other, 'edit_tasks', { tasks: [{ id: a.ids[1], notes: 'other' }] });
+    const { earlierChanges } = await call(a.mcp, 'find_tasks');
+    const told = JSON.stringify(earlierChanges ?? '');
+    check(
+      'less time and another note are',
+      a.ids.slice(0, 2).every((id) => told.includes(id)),
+      told,
+    );
+    check('and only once', !(await call(a.mcp, 'find_tasks')).earlierChanges);
+  },
   'a large body from nobody': async () => {
     let sent = 0;
     const body = new ReadableStream({
