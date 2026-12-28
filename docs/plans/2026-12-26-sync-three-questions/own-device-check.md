@@ -8,7 +8,7 @@ Do this on **every computer that you use**, best on the same day. Each device kn
 
 1. **Open the console.** In the desktop app press `F12`, on a Mac also `Cmd+Alt+I`. In the browser open app.super-productivity.com and press `F12`, on a Mac `Cmd+Alt+J`. Then choose the tab "Console".
 2. **Open the file, copy all of it, paste it into the console** and press Enter. If the console refuses, type `allow pasting`, press Enter, and paste again.
-3. **Read the table.** Copy the line above it into the chat with the lead session, and press "Close". The line has numbers and words like "Name" or "Time", but no titles and none of your text. The table does show your titles, so don't post a picture of it.
+3. **Read the table.** Copy the line above it into the chat with the lead session, and press "Close". The line has numbers and words like "Name" or "Time", but no titles and none of your text. The table does show your titles, so don't post a picture of it. If "things not judged" in the line is above 0, a row may be missing.
 
 ## How to read it
 
@@ -45,6 +45,7 @@ Each row is one clash: two devices changed the same thing, and neither knew of t
 - **The database** was the same before and after on all 264 devices. The script sent no request.
 - **50,000 changes** (made up, 7 days): 2.4 and 3.7 seconds. The app stood still for 0.3 seconds at most, and a task added meanwhile was saved.
 - **Broken entries:** I mixed 24 of them into each of the 236 recorded devices, such as changes without a payload, a clock or an id, and unknown codes, plus a state and an archive that look different. The rows were the same as without them. The version before stopped at once.
+- **WebDAV:** the lead session played it in the released web app (v20.4.0), plain and encrypted, then with 14 kinds of broken entries on both devices. The rows were right and stayed the same, and the script sent no request.
 - **Four planted mistakes** in the script: the check noticed each of them.
 - **Developer tools:** in the released v20.4.0 for Linux, `F12` opens them, and the script ran there on an empty profile. For Windows and macOS I only read the released code, which sets the same keys. If a key does nothing, start the app with `--dev-tools`.
 - **A fresh reader** with only this page ran it in a test profile and explained 3 of 5 rows. In the other two it couldn't see one side's change or what was kept. It also stumbled over "put away", "all data replaced", an empty "–", and "Last change". The table and this page say these things more clearly now, but nobody has read them afresh since. It pasted by program, so nobody has tried `allow pasting`.
