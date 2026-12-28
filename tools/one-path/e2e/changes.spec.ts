@@ -154,11 +154,20 @@ for (const kind of Object.keys(replaceBy))
       const seq = textsOf(user).at(-1)!.seq;
       await replaceBy[kind](phone);
       // The app asks whether the import may replace what is on the server.
-      const answered = phone.page
-        .locator('dialog-sync-import-conflict button:has-text("Use My Data")')
-        .click({ timeout: kind === 'import' ? 30_000 : 1 })
-        .catch(() => undefined);
-      await Promise.all([untilDone([phone]), answered]);
+      const answer = async (): Promise<void> => {
+        if (kind !== 'import') return;
+        const dialog = phone.page.locator('mat-dialog-container');
+        const old = dialog.locator('button:has-text("Use My Data")');
+        const mine = dialog.locator('mat-radio-button', {
+          hasText: 'Replace my account',
+        });
+        await old.or(mine).first().waitFor({ timeout: 30_000 });
+        if (await old.isVisible()) return old.click();
+        await mine.locator('input').click();
+        await dialog.locator('button').last().click();
+      };
+      await Promise.all([untilDone([phone]), answer()]);
+
       const atOnce = await titles(assistant);
       await phone.page.waitForTimeout(2500);
       const later = await titles(assistant);
