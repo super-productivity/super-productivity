@@ -272,7 +272,7 @@ export class TaskRepeatCfgWriteService {
       task.id,
       task.projectId || null,
       cfg,
-      late?.id,
+      ...(late ? [late.id] : []),
     );
     return { ok: true, value: await this.getCfg(cfgId) };
   }

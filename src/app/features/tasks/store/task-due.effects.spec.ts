@@ -38,6 +38,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { SnackService } from '../../../core/snack/snack.service';
 import { TaskService } from '../task.service';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
+import { AssistantConnectorService } from '../assistant-connector/assistant-connector.service';
 import { ExecBeforeCloseService } from '../../../core/electron/exec-before-close.service';
 import { InitialPwaUpdateCheckService } from '../../../core/initial-pwa-update-check.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
@@ -831,6 +832,7 @@ describe('TaskDueEffects', () => {
               'turnOffAll',
             ]),
           },
+          { provide: AssistantConnectorService, useValue: {} },
           {
             provide: ExecBeforeCloseService,
             useValue: {
