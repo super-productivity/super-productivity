@@ -13,12 +13,16 @@ import {
   recordAuthSuccess,
 } from './capture-rate-limit';
 import { parseCaptureToken } from './capture-token';
+import { markHeard } from '../connector/copy.store';
+import { runAssistantTool } from '../connector/run-tool';
+import { toolsFor } from '../connector/tools';
 import { CREATE_TASK_TOOL, runCreateTask } from './create-task.tool';
 import {
   handleMcpMessage,
   isAcceptedProtocolHeader,
   McpHttpReply,
   McpServerContext,
+  McpToolDefinition,
   parseErrorReply,
   unsupportedVersionReply,
 } from './mcp-protocol';
@@ -32,7 +36,11 @@ import {
  * has no ambient credential to abuse, and DNS rebinding targets local servers.
  */
 
-const MCP_SERVER_VERSION = '1.0.0';
+const MCP_SERVER_VERSION = '1.1.0';
+/** 100 tasks with their notes at once. */
+const FULL_ACCESS_BODY_LIMIT_BYTES = 512 * 1024;
+/** An assistant that plans a day looks and changes many times in a row. */
+const CALLS_PER_MINUTE_WITH_ACCESS = 90;
 
 const headerValue = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -47,17 +55,29 @@ const sendMcpReply = (reply: FastifyReply, result: McpHttpReply): FastifyReply =
     ? reply.code(result.status).send()
     : reply.code(result.status).type('application/json').send(result.body);
 
-const contextFor = (grant: AuthenticatedGrant): McpServerContext => ({
-  serverVersion: MCP_SERVER_VERSION,
-  listTools: () => [CREATE_TASK_TOOL],
-  hasTool: (name) => name === CREATE_TASK_TOOL.name,
-  callTool: (_name, args) => runCreateTask(grant, args),
-});
+/** `heard` collects what the answer tells about earlier changes. */
+const contextFor = (grant: AuthenticatedGrant, heard: string[]): McpServerContext => {
+  const tools: McpToolDefinition[] = grant.access
+    ? toolsFor(grant.access)
+    : [CREATE_TASK_TOOL];
+  return {
+    serverVersion: MCP_SERVER_VERSION,
+    listTools: () => tools,
+    hasTool: (name) => tools.some((tool) => tool.name === name),
+    callTool: async (name, args) => {
+      if (!grant.access) return runCreateTask(grant, args);
+      const { result, heard: told } = await runAssistantTool(grant, name, args);
+      heard.push(...told);
+      return result;
+    },
+  };
+};
 
 const handleMcpPost = async (
   req: FastifyRequest,
   reply: FastifyReply,
   publicUrl?: string,
+  isFullAccessOffered = false,
 ): Promise<FastifyReply> => {
   const token = bearerToken(req);
   const claimedGrantId = (token && parseCaptureToken(token)?.grantId) || null;
@@ -80,7 +100,14 @@ const handleMcpPost = async (
       .send({ error: 'invalid_token' });
   }
   recordAuthSuccess(grant.grantId);
-  if (isGrantRateLimited(grant.grantId)) {
+  if (!isFullAccessOffered) Object.assign(grant, { access: null, key: null });
+  if (
+    isGrantRateLimited(
+      grant.grantId,
+      Date.now(),
+      grant.access ? CALLS_PER_MINUTE_WITH_ACCESS : undefined,
+    )
+  ) {
     return reply.code(429).header('Retry-After', '60').send({ error: 'rate_limited' });
   }
   await touchCaptureGrant(grant.grantId);
@@ -94,15 +121,22 @@ const handleMcpPost = async (
   } catch {
     return sendMcpReply(reply, parseErrorReply());
   }
+  const heard: string[] = [];
   const result = await handleMcpMessage(
     message,
     { mcpMethod: headerValue(req.headers['mcp-method']) },
-    contextFor(grant),
+    contextFor(grant, heard),
   );
   if (result.body && 'error' in result.body) {
     // Ids only: capture content never goes to the log.
     Logger.debug(`MCP error for grant ${grant.grantId}: ${result.body.error.code}`);
   }
+  if (heard.length)
+    reply.raw.once('finish', () => {
+      markHeard(grant.userId, heard).catch(() =>
+        Logger.warn(`Could not mark outcomes as told for grant ${grant.grantId}`),
+      );
+    });
   return sendMcpReply(reply, result);
 };
 
@@ -113,23 +147,24 @@ const methodNotAllowed = async (
 
 export const captureMcpRoutes = async (
   fastify: FastifyInstance,
-  options: { publicUrl?: string } = {},
+  options: { publicUrl?: string; isFullAccessOffered?: boolean } = {},
 ): Promise<void> => {
+  const bodyLimit = options.isFullAccessOffered
+    ? FULL_ACCESS_BODY_LIMIT_BYTES
+    : CAPTURE_MCP_BODY_LIMIT_BYTES;
   // Raw text, so a malformed body becomes a JSON-RPC parse error rather than
   // a Fastify 400. Encapsulated: only affects routes in this plugin.
   fastify.addContentTypeParser(
     'application/json',
-    { parseAs: 'string', bodyLimit: CAPTURE_MCP_BODY_LIMIT_BYTES },
+    { parseAs: 'string', bodyLimit },
     (_req, body, done) => done(null, body),
   );
 
   // The global per-IP limiter is off here: assistant vendors call from shared
   // egress IPs. capture-rate-limit.ts counts per grant and failed auths per IP.
   const config = { rateLimit: false as const };
-  fastify.post(
-    '/mcp',
-    { bodyLimit: CAPTURE_MCP_BODY_LIMIT_BYTES, config },
-    (req, reply) => handleMcpPost(req, reply, options.publicUrl),
+  fastify.post('/mcp', { bodyLimit, config }, (req, reply) =>
+    handleMcpPost(req, reply, options.publicUrl, options.isFullAccessOffered),
   );
   fastify.get('/mcp', { config }, methodNotAllowed);
   fastify.delete('/mcp', { config }, methodNotAllowed);

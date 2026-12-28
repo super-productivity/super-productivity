@@ -268,6 +268,11 @@ export type SyncConfig = Readonly<{
    * what switching off writes, since an absent field does not travel.
    */
   captureKey?: CaptureKeyConfig | null;
+  /**
+   * Key of the copy that assistants read through SuperSync (opt-in, off by default), on every
+   * device of the account. Not the encryption key: it opens nothing else. `null` as above.
+   */
+  assistantKey?: { v: number; copyKey: string } | null;
 
   /* NOTE: view model for form only*/
   encryptKey?: string | null;

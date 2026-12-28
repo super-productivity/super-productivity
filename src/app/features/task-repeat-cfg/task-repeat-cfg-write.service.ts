@@ -196,8 +196,15 @@ export class TaskRepeatCfgWriteService {
   private readonly _dateService = inject(DateService);
   private readonly _globalConfigService = inject(GlobalConfigService);
 
-  /** Makes the task `fields.taskId` repeat; the other fields set the schedule. */
-  async create(fields: unknown): Promise<TaskRepeatCfgWriteResult> {
+  /**
+   * Makes the task `fields.taskId` repeat; the other fields set the schedule.
+   * `late`: asked for earlier, by an assistant while no app was open. It brings the id that was
+   * told then, and the day from which the schedule may start.
+   */
+  async create(
+    fields: unknown,
+    late?: { id: string; minStartDate: string },
+  ): Promise<TaskRepeatCfgWriteResult> {
     const parsed = parseFields(fields, CREATE_KEYS, (f) =>
       typia.validate<CreateRepeatCfgFields>(f),
     );
@@ -229,7 +236,9 @@ export class TaskRepeatCfgWriteService {
 
     // The start date the repeat dialog proposes, and the earliest its date
     // picker allows for a new config.
-    const minStartDate = task.dueDay ?? this._dateService.todayStr();
+    const earliest = task.dueDay ?? this._dateService.todayStr();
+    const minStartDate =
+      late && late.minStartDate < earliest ? late.minStartDate : earliest;
     if (schedule.startDate !== undefined && !isValidDBDateStr(schedule.startDate)) {
       return invalid('startDate must be a valid YYYY-MM-DD date');
     }
@@ -263,6 +272,7 @@ export class TaskRepeatCfgWriteService {
       task.id,
       task.projectId || null,
       cfg,
+      late?.id,
     );
     return { ok: true, value: await this.getCfg(cfgId) };
   }

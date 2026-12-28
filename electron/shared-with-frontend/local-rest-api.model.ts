@@ -24,6 +24,8 @@ export interface LocalRestApiRequestPayload {
    * no way to set it, so the renderer can reserve routes for it.
    */
   source?: 'mcp';
+  /** Only from inside the app: what a new entry gets that was asked for earlier. */
+  newEntry?: { id: string; created?: number };
 }
 
 export interface LocalRestApiSuccessBody {

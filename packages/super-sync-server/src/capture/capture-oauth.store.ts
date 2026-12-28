@@ -2,6 +2,15 @@ import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { uuidv7 } from 'uuidv7';
 import { prisma } from '../db';
+import {
+  dropKeyForCode,
+  holdKeyForCode,
+  lockKey,
+  peekKeyForCode,
+  unlockKey,
+} from '../connector/connector-key';
+import { prepareCopy } from '../connector/copy.store';
+import { GrantedAccess } from './capture-grant.store';
 import { hashCaptureSecret, isCaptureSecretValid } from './capture-token';
 import {
   CaptureReviewAccess,
@@ -18,6 +27,7 @@ import {
   newRefreshSecret,
   nextRefreshSecret,
   parseRefreshToken,
+  accessSecret,
   oauthAccessHash,
   oauthTokenPair,
 } from './capture-oauth-token';
@@ -39,18 +49,23 @@ export const createCaptureConnectCode = async (
   userId: number,
   expectedTokenVersion: number,
   now = Date.now(),
+  granted?: GrantedAccess,
 ): Promise<{ code: string; expiresAt: number } | null> =>
   prisma.$transaction(async (tx) => {
     const tokenVersion = await lockCaptureUser(tx, userId);
     if (tokenVersion === null || tokenVersion !== expectedTokenVersion) return null;
+    if (granted && !(await prepareCopy(tx, userId, granted.keyId, now))) return null;
     const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     const raw = Array.from(randomBytes(10), (b) => alphabet[b & 31]).join('');
     const expiresAt = now + CONNECT_TTL_MS;
     await tx.$executeRaw`
-      INSERT INTO capture_connect_codes (user_id, code_hash, token_version, expires_at)
-      VALUES (${userId}, ${hashCaptureSecret(raw)}, ${tokenVersion}, ${BigInt(expiresAt)})
+      INSERT INTO capture_connect_codes (user_id, code_hash, token_version, expires_at, access)
+      VALUES (${userId}, ${hashCaptureSecret(raw)}, ${tokenVersion}, ${BigInt(expiresAt)},
+        ${granted?.access ?? null})
       ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash,
-        token_version = EXCLUDED.token_version, expires_at = EXCLUDED.expires_at`;
+        token_version = EXCLUDED.token_version, expires_at = EXCLUDED.expires_at,
+        access = EXCLUDED.access`;
+    if (granted) holdKeyForCode(hashCaptureSecret(raw), granted.key, expiresAt);
     return { code: `${raw.slice(0, 5)}-${raw.slice(5)}`, expiresAt };
   });
 
@@ -65,6 +80,7 @@ export interface CaptureAuthorization {
 }
 
 interface AuthRow {
+  id: string;
   user_id: number | null;
   client_id: string;
   client_name: string;
@@ -76,6 +92,8 @@ interface AuthRow {
   code_hash: string | null;
   token_version: number | null;
   expires_at: bigint;
+  access: string | null;
+  locked_key: string | null;
 }
 
 export const createCaptureAuthorization = async (
@@ -97,6 +115,8 @@ interface ApprovingCode {
   /** A connect code is only good for the token version it was minted under. */
   tokenVersion?: number;
   isReview: boolean;
+  /** What the person chose in the app; an assistant can't ask for more. */
+  access: string | null;
 }
 
 export const approveCaptureAuthorization = async (
@@ -116,18 +136,24 @@ export const approveCaptureAuthorization = async (
       const users = await tx.$queryRaw<Array<{ id: number }>>`
         SELECT id FROM users WHERE email = ${review.email}`;
       if (!users[0]) return null;
-      approving = { userId: users[0].id, isReview: true };
+      approving = { userId: users[0].id, isReview: true, access: null };
     } else {
-      const codes = await tx.$queryRaw<Array<{ user_id: number; token_version: number }>>`
-        SELECT user_id, token_version FROM capture_connect_codes
+      const codes = await tx.$queryRaw<
+        Array<{ user_id: number; token_version: number; access: string | null }>
+      >`
+        SELECT user_id, token_version, access FROM capture_connect_codes
         WHERE code_hash = ${codeHash} AND expires_at > ${BigInt(now)}`;
       if (!codes[0]) return null;
       approving = {
         userId: codes[0].user_id,
         tokenVersion: codes[0].token_version,
         isReview: false,
+        access: codes[0].access,
       };
     }
+    // After a restart the key is gone, and the person makes a new code.
+    const key = approving.access ? peekKeyForCode(codeHash, now) : null;
+    if (approving.access && !key) return null;
     // Verified, capture switched on, and (for a connect code) not signed out since.
     const version = await lockCaptureUser(tx, approving.userId);
     if (
@@ -149,8 +175,10 @@ export const approveCaptureAuthorization = async (
     const authCode = randomOAuthSecret();
     await tx.$executeRaw`
       UPDATE capture_auth SET user_id = ${approving.userId}, token_version = ${version},
-        code_hash = ${hashCaptureSecret(authCode)}, expires_at = ${BigInt(now + 60_000)}
+        code_hash = ${hashCaptureSecret(authCode)}, expires_at = ${BigInt(now + 60_000)},
+        access = ${approving.access}, locked_key = ${key && lockKey(authCode, authId, key)}
       WHERE id = ${authId}`;
+    dropKeyForCode(codeHash);
     if (approving.isReview) {
       Logger.info(
         `[capture] Reviewer code approved an authorization for ${auth.client_name}`,
@@ -197,17 +225,22 @@ export const exchangeCaptureAuthorization = async (
     )
       return null;
     await tx.$executeRaw`DELETE FROM capture_auth WHERE code_hash = ${codeHash}`;
+    const key = auth.access ? unlockKey(input.code, auth.id, auth.locked_key) : null;
+    if (auth.access && !key) return null;
     const grantId = uuidv7();
     const refresh = newRefreshSecret(signingKey, grantId);
     const offline = auth.scope.split(' ').includes('offline_access');
     const expiresAt = now + ACCESS_TTL_MS;
     await tx.$executeRaw`
     INSERT INTO capture_grants (id, user_id, kind, client_name, secret_hash, created_at,
-      expires_at, client_id, resource, refresh_hash, refresh_expires_at)
+      expires_at, client_id, resource, refresh_hash, refresh_expires_at, access,
+      key_by_access, key_by_refresh)
     VALUES (${grantId}, ${candidate.user_id}, 'oauth', ${auth.client_name},
       ${oauthAccessHash(signingKey, grantId, refresh)}, ${BigInt(now)}, ${BigInt(expiresAt)},
       ${auth.client_id}, ${auth.resource}, ${offline ? hashCaptureSecret(refresh) : null},
-      ${offline ? BigInt(now + REFRESH_TTL_MS) : null})`;
+      ${offline ? BigInt(now + REFRESH_TTL_MS) : null}, ${auth.access},
+      ${key && lockKey(accessSecret(signingKey, grantId, refresh), grantId, key)},
+      ${key && offline ? lockKey(refresh, `refresh ${grantId}`, key) : null})`;
     return oauthTokenPair(signingKey, grantId, refresh, expiresAt, now, offline);
   });
 
@@ -221,6 +254,7 @@ interface RefreshRow {
   refresh_expires_at: bigint;
   expires_at: bigint;
   revoked_at: bigint | null;
+  key_by_refresh: string | null;
 }
 
 export const refreshCaptureAuthorization = async (
@@ -273,11 +307,15 @@ export const refreshCaptureAuthorization = async (
       return null;
     }
     const expiresAt = now + ACCESS_TTL_MS;
+    // The old token opens the key for the last time; the new ones lock it again.
+    const key = unlockKey(secret, `refresh ${grantId}`, grant.key_by_refresh);
     await tx.$executeRaw`
       UPDATE capture_grants SET prev_refresh_hash = refresh_hash,
         refresh_hash = ${hashCaptureSecret(next)}, rotated_at = ${BigInt(now)},
         secret_hash = ${oauthAccessHash(signingKey, grantId, next)}, expires_at = ${BigInt(expiresAt)},
-        refresh_expires_at = ${BigInt(now + REFRESH_TTL_MS)} WHERE id = ${grantId}`;
+        refresh_expires_at = ${BigInt(now + REFRESH_TTL_MS)},
+        key_by_access = ${key && lockKey(accessSecret(signingKey, grantId, next), grantId, key)},
+        key_by_refresh = ${key && lockKey(next, `refresh ${grantId}`, key)} WHERE id = ${grantId}`;
     return oauthTokenPair(signingKey, grantId, next, expiresAt, now, true);
   });
 };

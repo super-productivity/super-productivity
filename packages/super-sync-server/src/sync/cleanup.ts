@@ -9,6 +9,7 @@ import {
   pruneCaptureRateLimits,
   pruneRetryWindow,
 } from '../capture';
+import { deleteOldRequests, dropUnreadCopies } from '../connector/copy.store';
 
 let cleanupTimer: NodeJS.Timeout | null = null;
 let initialCleanupTimer: NodeJS.Timeout | null = null;
@@ -130,6 +131,8 @@ const runDailyCleanup = async (): Promise<void> => {
   try {
     const items = await deleteExpiredCaptures(cutoffTime);
     const grants = await deleteDeadCaptureGrants(Date.now());
+    await deleteOldRequests(cutoffTime);
+    await dropUnreadCopies(Date.now());
     pruneRetryWindow();
     pruneCaptureRateLimits();
     if (items > 0 || grants > 0) {

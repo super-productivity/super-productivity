@@ -390,8 +390,8 @@ export class ProjectService {
     return this._store$.pipe(select(selectProjectById, { id }));
   }
 
-  add(project: Partial<Project>): string {
-    const id = nanoid();
+  add(project: Partial<Project>, isKeepId = false): string {
+    const id = (isKeepId && project.id) || nanoid();
     this._store$.dispatch(
       addProject({
         project: {

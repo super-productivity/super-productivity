@@ -112,12 +112,49 @@ export interface SuperSyncCaptureGrantInfo {
   expiresAt: number;
   /** Captures from this assistant no device has imported yet. */
   pendingCount: number;
+  /** What it may do besides adding tasks; absent or null: nothing. */
+  access?: SuperSyncAssistantAccess | null;
+}
+
+export type SuperSyncAssistantAccess = 'read' | 'change';
+
+/** Lets a new connection read: the key of the account's copy, which the server never stores open. */
+export interface SuperSyncAssistantGrant {
+  access: SuperSyncAssistantAccess;
+  key: string;
+  keyId: string;
+}
+
+/** The locked copy, or a later part of it, with what came of assistants' requests. */
+export interface SuperSyncAssistantCopy {
+  keyId: string;
+  deviceId: string;
+  base: string;
+  part: number;
+  seq: number;
+  included: string[];
+  live: string;
+  archives: Record<string, string>;
+  prints: Record<string, string>;
+  done: { id: string; locked: string }[];
+}
+
+export interface SuperSyncAssistantClaim {
+  requests: { id: string; locked: string; isAgain: boolean; isElsewhere: boolean }[];
+  /** How long this device has the requests for itself. */
+  leaseMs: number;
+  /** The copy lacks something. */
+  isBehind: boolean;
+  /** Is there a connection that may read? */
+  isWanted: boolean;
 }
 
 export interface SuperSyncCaptureGrantList {
   grants: SuperSyncCaptureGrantInfo[];
   /** Pending captures no listed grant counts (Android shares); absent on older servers. */
   otherPendingCount?: number;
+  /** The server lets connections read and change tasks; absent on older servers. */
+  isFullAccessOffered?: boolean;
 }
 
 /**

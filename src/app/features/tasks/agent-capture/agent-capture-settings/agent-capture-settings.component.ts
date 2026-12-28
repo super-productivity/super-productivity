@@ -12,10 +12,13 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
+import { MatOption } from '@angular/material/core';
+import { MatSelect } from '@angular/material/select';
 import { ConfigOption, FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
 import { FieldType } from '@ngx-formly/material';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
+  type SuperSyncAssistantAccess,
   type SuperSyncCaptureGrantInfo,
   SuperSyncCaptureUnsupportedError,
 } from '@sp/sync-providers/super-sync';
@@ -47,6 +50,8 @@ import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
     MatLabel,
     MatIcon,
     MatInput,
+    MatOption,
+    MatSelect,
     TranslatePipe,
     LocaleDatePipe,
   ],
@@ -64,6 +69,20 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
   readonly mcpUrl = signal<string | null>(null);
   readonly grants = signal<SuperSyncCaptureGrantInfo[]>([]);
   readonly clientName = signal('');
+  /** The server lets connections read and change tasks. */
+  readonly isFullAccessOffered = signal(false);
+  /** What the next connection may do beyond adding tasks. */
+  readonly access = signal<SuperSyncAssistantAccess | null>(null);
+  readonly ACCESS_LABELS = {
+    add: T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_ACCESS_ADD,
+    read: T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_ACCESS_READ,
+    change: T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_ACCESS_CHANGE,
+  } as const;
+  readonly ACCESS_OPTIONS: readonly (SuperSyncAssistantAccess | null)[] = [
+    null,
+    'read',
+    'change',
+  ];
   /** Shown once, held only by this component; never logged. */
   readonly connectCode = signal<{ code: string; expiresAt: number } | null>(null);
   readonly newToken = signal<string | null>(null);
@@ -107,7 +126,7 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
 
   createConnectCode(): Promise<void> {
     return this._run(async () => {
-      this.connectCode.set(await this._capture.createConnectCode());
+      this.connectCode.set(await this._capture.createConnectCode(this.access()));
     });
   }
 
@@ -125,7 +144,7 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
     const clientName = this.clientName().trim();
     if (!clientName) return Promise.resolve();
     return this._run(async () => {
-      const { token, grant } = await this._capture.createToken(clientName);
+      const { token, grant } = await this._capture.createToken(clientName, this.access());
       this.newToken.set(token);
       this.clientName.set('');
       this.grants.update((grants) => [...grants, grant]);
@@ -144,6 +163,17 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
     });
   }
 
+  /** Less is possible at once; more needs a new connection, as only the app has the key. */
+  narrow(
+    grant: SuperSyncCaptureGrantInfo,
+    access: SuperSyncAssistantAccess | null,
+  ): Promise<void> {
+    return this._run(async () => {
+      if (access !== 'change') await this._capture.narrowGrant(grant.id, access);
+      await this._load();
+    });
+  }
+
   async copy(text: string): Promise<void> {
     const result = await this._shareService.copyToClipboard(text);
     if (!result.success) {
@@ -153,7 +183,9 @@ export class AgentCaptureSettingsComponent extends FieldType<FormlyFieldConfig> 
 
   private async _load(): Promise<void> {
     this.mcpUrl.set(await this._capture.getMcpUrl());
-    this.grants.set(await this._capture.listGrants());
+    const { grants, isFullAccessOffered } = await this._capture.listGrants();
+    this.grants.set(grants);
+    this.isFullAccessOffered.set(!!isFullAccessOffered);
   }
 
   private _confirm(message: string, translateParams: object): Promise<boolean> {

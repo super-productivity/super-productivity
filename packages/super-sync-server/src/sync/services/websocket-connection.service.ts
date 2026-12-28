@@ -391,6 +391,12 @@ export class WebSocketConnectionService {
     }, WebSocketConnectionService.NOTIFY_DEBOUNCE_MS);
   }
 
+  /** An assistant asked for something: an open app fetches it. Older apps ignore the type. */
+  notifyAssistantRequest(userId: number): void {
+    for (const client of this.connections.get(userId) ?? [])
+      this._sendMessage(client.ws, { type: 'assistant_request', timestamp: Date.now() });
+  }
+
   private _sendNewOpsNotification(
     userId: number,
     excludeClientId: string | null,

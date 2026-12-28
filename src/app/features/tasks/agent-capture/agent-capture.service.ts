@@ -3,7 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { generateCaptureKeyPair, isCryptoSubtleAvailable } from '@sp/sync-core';
 import type {
-  SuperSyncCaptureGrantInfo,
+  SuperSyncAssistantAccess,
+  SuperSyncAssistantGrant,
+  SuperSyncCaptureGrantList,
   SuperSyncCaptureTokenResult,
   SuperSyncCaptureConnectCodeResult,
   SuperSyncProvider,
@@ -34,6 +36,7 @@ import {
   getCaptureImportErrorReason,
   NativeCaptureImporter,
 } from '../native-capture/native-capture-importer.service';
+import { AssistantConnectorService } from '../assistant-connector/assistant-connector.service';
 import {
   AgentCaptureRun,
   CaptureUnsupportedError,
@@ -63,6 +66,7 @@ export class AgentCaptureService {
   private _syncWrapper = inject(SyncWrapperService);
   private _importer = inject(NativeCaptureImporter);
   private _dateService = inject(DateService);
+  private _connector = inject(AssistantConnectorService);
   private _source = createSuperSyncCaptureSource({
     startRun: () => this._startRun(),
     dispatch: (action) => this._store.dispatch(action),
@@ -131,6 +135,7 @@ export class AgentCaptureService {
   async switchOff(): Promise<void> {
     await this._superSyncOrError().disableCaptureKey();
     this._globalConfig.updateSection('sync', { captureKey: null }, true);
+    this._connector.switchOff();
   }
 
   /** Settings act on the saved, active provider, not on a draft in the form. */
@@ -142,16 +147,45 @@ export class AgentCaptureService {
     return this._superSyncOrError().getCaptureMcpUrl();
   }
 
-  createConnectCode(): Promise<SuperSyncCaptureConnectCodeResult> {
-    return this._superSyncOrError().createCaptureConnectCode();
+  /** `access`: what the person allows beyond adding tasks. */
+  async createConnectCode(
+    access: SuperSyncAssistantAccess | null = null,
+  ): Promise<SuperSyncCaptureConnectCodeResult> {
+    return this._withAccess(access, (provider, granted) =>
+      provider.createCaptureConnectCode(granted),
+    );
   }
 
-  createToken(clientName: string): Promise<SuperSyncCaptureTokenResult> {
-    return this._superSyncOrError().createCaptureToken(clientName);
+  async createToken(
+    clientName: string,
+    access: SuperSyncAssistantAccess | null = null,
+  ): Promise<SuperSyncCaptureTokenResult> {
+    return this._withAccess(access, (provider, granted) =>
+      provider.createCaptureToken(clientName, granted),
+    );
   }
 
-  async listGrants(): Promise<SuperSyncCaptureGrantInfo[]> {
-    return (await this._superSyncOrError().listCaptureGrants()).grants;
+  private async _withAccess<T>(
+    access: SuperSyncAssistantAccess | null,
+    create: (
+      provider: SuperSyncProvider,
+      granted?: SuperSyncAssistantGrant,
+    ) => Promise<T>,
+  ): Promise<T> {
+    const provider = this._superSyncOrError();
+    if (!access) return create(provider);
+    const created = await create(provider, await this._connector.grant(access));
+    // The first copy goes up now, so the assistant has something to read at once.
+    await this._connector.startLeavingCopies();
+    return created;
+  }
+
+  listGrants(): Promise<SuperSyncCaptureGrantList> {
+    return this._superSyncOrError().listCaptureGrants();
+  }
+
+  narrowGrant(grantId: string, access: 'read' | null): Promise<void> {
+    return this._superSyncOrError().narrowCaptureGrant(grantId, access);
   }
 
   /** Everything switching off would delete: grant captures and Android shares. */

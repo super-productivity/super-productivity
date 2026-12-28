@@ -46,6 +46,7 @@ import {
 } from './sync/services/websocket-connection.service';
 import { testRoutes } from './test-routes';
 import { captureMcpRoutes, captureRoutes } from './capture';
+import { connectorRoutes } from './connector/connector.routes';
 
 // HTML escape to prevent XSS in generated HTML
 export const escapeHtml = (unsafe: string): string => {
@@ -650,14 +651,18 @@ export const createServer = (
 
       // Agent task capture: public /mcp for assistants, /api/capture for the app
       if (fullConfig.captureConnectorEnabled) {
+        // Reading and changing tasks: a second switch, off unless the operator sets it.
+        const isFullAccessOffered = fullConfig.connectorFullAccessEnabled;
         await fastifyServer.register(captureMcpRoutes, {
           publicUrl: fullConfig.publicUrl,
+          isFullAccessOffered,
         });
         await fastifyServer.register(captureOAuthRoutes, {
           publicUrl: fullConfig.publicUrl,
           signingKey: getJwtSecret(),
           clients: fullConfig.captureOAuthClients,
           review: fullConfig.captureReview,
+          isFullAccessOffered,
         });
         if (fullConfig.captureReview) {
           Logger.warn(
@@ -665,7 +670,12 @@ export const createServer = (
               'to one demo account. Unset it once directory review is done.',
           );
         }
-        await fastifyServer.register(captureRoutes, { prefix: '/api/capture' });
+        await fastifyServer.register(captureRoutes, {
+          prefix: '/api/capture',
+          isFullAccessOffered,
+        });
+        if (isFullAccessOffered)
+          await fastifyServer.register(connectorRoutes, { prefix: '/api/assistant' });
       }
 
       // Test Routes (only in test mode)

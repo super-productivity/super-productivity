@@ -45,6 +45,9 @@ model User {
   connectRequests             ConnectRequest[]
   invites                     Invite[]
   installOwner                InstallOwner?
+  assistantCopy               AssistantCopy?
+  assistantCopyParts          AssistantCopyPart[]
+  assistantRequests           AssistantRequest[]
 
   @@index([verificationToken])
   @@index([resetPasswordToken])
@@ -208,6 +211,10 @@ model CaptureGrant {
   prevRefreshHash  String? @map("prev_refresh_hash")
   rotatedAt        BigInt? @map("rotated_at")
   refreshExpiresAt BigInt? @map("refresh_expires_at")
+  /// NULL: add tasks only. 'read' or 'change': see src/connector.
+  access           String?
+  keyByAccess      String? @map("key_by_access")
+  keyByRefresh     String? @map("key_by_refresh")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -240,6 +247,7 @@ model CaptureConnectCode {
   codeHash     String @unique @map("code_hash")
   tokenVersion Int    @map("token_version")
   expiresAt    BigInt @map("expires_at")
+  access       String?
   user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("capture_connect_codes")
@@ -258,11 +266,61 @@ model CaptureAuth {
   codeHash      String? @unique @map("code_hash")
   tokenVersion  Int?    @map("token_version")
   expiresAt     BigInt  @map("expires_at")
+  access        String?
+  lockedKey     String? @map("locked_key")
   user          User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
   @@map("capture_auth")
+}
+
+/// The locked copy of an account's tasks for its assistants; see src/connector.
+model AssistantCopy {
+  userId        Int      @id @map("user_id")
+  keyId         String   @map("key_id")
+  base          String?
+  parts         Int      @default(0)
+  seq           Int      @default(0)
+  included      String[] @default([])
+  awaited       String[] @default([])
+  copiedAt      BigInt?  @map("copied_at")
+  prints        String   @default("{}")
+  leaseDeviceId String?  @map("lease_device_id")
+  leaseUntil    BigInt?  @map("lease_until")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("assistant_copies")
+}
+
+model AssistantCopyPart {
+  userId Int    @map("user_id")
+  name   String
+  locked String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, name])
+  @@map("assistant_copy_parts")
+}
+
+/// What assistants asked for and no app has carried out, and what came of it.
+model AssistantRequest {
+  position  BigInt  @default(autoincrement())
+  id        String  @id
+  userId    Int     @map("user_id")
+  grantId   String  @map("grant_id")
+  locked    String
+  callPrint String  @map("call_print")
+  createdAt BigInt  @map("created_at")
+  taken     Int     @default(0)
+  deviceId  String? @map("device_id")
+  result    String?
+  doneAt    BigInt? @map("done_at")
+  isHeard   Boolean @default(false) @map("is_heard")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, position])
+  @@map("assistant_requests")
 }
 
 // Browser sign-in of a new device; see src/connect/connect-request.store.ts.

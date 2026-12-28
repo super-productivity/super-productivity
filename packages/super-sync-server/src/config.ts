@@ -202,6 +202,12 @@ export interface ServerConfig {
    * in. Set CAPTURE_CONNECTOR_ENABLED=true.
    */
   captureConnectorEnabled: boolean;
+  /**
+   * Lets a connection read and change tasks, if the person chooses so in the app.
+   * The server then opens a copy of their tasks in memory during a call. Off by
+   * default; needs captureConnectorEnabled. Set CONNECTOR_FULL_ACCESS_ENABLED=true.
+   */
+  connectorFullAccessEnabled: boolean;
   captureOAuthClients: CaptureOAuthClient[];
   /**
    * A reusable consent-page code for connector directory reviewers, bound to
@@ -245,6 +251,7 @@ const DEFAULT_CONFIG: ServerConfig = {
   },
   trustProxy: SERVER_TRUST_PROXY,
   captureConnectorEnabled: false,
+  connectorFullAccessEnabled: false,
   captureOAuthClients: DEFAULT_CAPTURE_OAUTH_CLIENTS,
 };
 
@@ -345,6 +352,9 @@ export const loadConfigFromEnv = (
   if (process.env.CAPTURE_CONNECTOR_ENABLED !== undefined) {
     config.captureConnectorEnabled = process.env.CAPTURE_CONNECTOR_ENABLED === 'true';
   }
+  config.connectorFullAccessEnabled =
+    config.captureConnectorEnabled &&
+    process.env.CONNECTOR_FULL_ACCESS_ENABLED === 'true';
   const captureReview = parseCaptureReviewAccess(
     process.env.CAPTURE_REVIEW_EMAIL,
     process.env.CAPTURE_REVIEW_CODE,

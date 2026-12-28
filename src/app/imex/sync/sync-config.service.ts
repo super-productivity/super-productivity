@@ -50,6 +50,8 @@ const SENSITIVE_FIELDS = [
   'deviceName',
   // Agent capture private key (sync.captureKey).
   'captureKey',
+  // Key of the assistants' copy (sync.assistantKey).
+  'assistantKey',
 ];
 
 /**

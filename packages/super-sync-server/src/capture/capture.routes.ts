@@ -1,3 +1,4 @@
+import { COPY_KEY_PATTERN, KEY_ID_PATTERN } from '../connector/connector-key';
 import { createCaptureConnectCode } from './capture-oauth.store';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -19,6 +20,7 @@ import { disableCaptureKey, registerCaptureKey } from './capture-key.store';
 import {
   createCaptureTokenGrant,
   listCaptureGrants,
+  narrowCaptureGrant,
   revokeCaptureGrant,
 } from './capture-grant.store';
 import {
@@ -57,9 +59,20 @@ const SealedItemSchema = z.object({
     .regex(/^[A-Za-z0-9_-]+$/),
   ciphertext: z.string().min(1).max(CAPTURE_ITEMS_BODY_LIMIT_BYTES),
 });
+/** Absent for a connection that only adds tasks. */
+const GrantedSchema = z
+  .object({
+    access: z.enum(['read', 'change']),
+    key: z.string().regex(COPY_KEY_PATTERN),
+    keyId: z.string().regex(KEY_ID_PATTERN),
+  })
+  .optional();
 const CreateTokenSchema = z.object({
   clientName: z.string().trim().min(1).max(CAPTURE_CLIENT_NAME_MAX_CHARS),
+  granted: GrantedSchema,
 });
+const ConnectCodeSchema = z.object({ granted: GrantedSchema }).nullish();
+const NarrowSchema = z.object({ access: z.enum(['read']).nullable() });
 
 const badRequest = (reply: FastifyReply, error: string): FastifyReply =>
   reply.code(400).send({ error });
@@ -135,20 +148,47 @@ const postItem = async (
     : reply.code(409).send({ error: result });
 };
 
+/** The server doesn't offer more than adding tasks, or another device has made another key. */
+const refuseAccess = (reply: FastifyReply, isOffered: boolean): FastifyReply =>
+  isOffered
+    ? reply.code(409).send({ error: 'key_mismatch' })
+    : reply.code(404).send({ error: 'Not found' });
+
 const createToken = async (
   req: FastifyRequest,
   reply: FastifyReply,
+  isFullAccessOffered: boolean,
 ): Promise<FastifyReply> => {
   const parsed = CreateTokenSchema.safeParse(req.body);
   if (!parsed.success) return badRequest(reply, 'Invalid body');
-  return reply.send(
-    await createCaptureTokenGrant(getAuthUser(req).userId, parsed.data.clientName),
+  const { clientName, granted } = parsed.data;
+  if (granted && !isFullAccessOffered) return refuseAccess(reply, false);
+  const result = await createCaptureTokenGrant(
+    getAuthUser(req).userId,
+    clientName,
+    Date.now(),
+    granted,
   );
+  return result ? reply.send(result) : refuseAccess(reply, true);
+};
+
+const patchGrant = async (
+  req: FastifyRequest<{ Params: { id: string } }>,
+  reply: FastifyReply,
+): Promise<FastifyReply> => {
+  const id = IdSchema.safeParse(req.params.id);
+  const parsed = NarrowSchema.safeParse(req.body);
+  if (!id.success || !parsed.success) return badRequest(reply, 'Invalid body');
+  const { userId } = getAuthUser(req);
+  return (await narrowCaptureGrant(userId, id.data, parsed.data.access))
+    ? reply.send({ access: parsed.data.access })
+    : reply.code(404).send({ error: 'Not found' });
 };
 
 const listGrants = async (
   req: FastifyRequest,
   reply: FastifyReply,
+  isFullAccessOffered: boolean,
 ): Promise<FastifyReply> => {
   const { userId } = getAuthUser(req);
   const grants = await listCaptureGrants(userId);
@@ -156,7 +196,7 @@ const listGrants = async (
   // Items no listed grant counts (Android shares, expired grants), so the
   // switch-off confirm can name everything it deletes.
   const otherPendingCount = Math.max(0, (await countPendingCaptures(userId)) - listed);
-  return reply.send({ grants, otherPendingCount });
+  return reply.send({ grants, otherPendingCount, isFullAccessOffered });
 };
 
 const deleteGrant = async (
@@ -173,7 +213,10 @@ const deleteGrant = async (
   return result ? reply.send(result) : reply.code(404).send({ error: 'Not found' });
 };
 
-export const captureRoutes = async (fastify: FastifyInstance): Promise<void> => {
+export const captureRoutes = async (
+  fastify: FastifyInstance,
+  { isFullAccessOffered = false }: { isFullAccessOffered?: boolean } = {},
+): Promise<void> => {
   // The app's _fetchApi sends a JSON content type on bodyless DELETEs too,
   // which Fastify's default parser rejects with 400. Encapsulated to this plugin.
   const parseJson = fastify.getDefaultJsonParser('error', 'ignore');
@@ -194,19 +237,29 @@ export const captureRoutes = async (fastify: FastifyInstance): Promise<void> => 
   fastify.post(
     '/tokens',
     { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } },
-    createToken,
+    (req, reply) => createToken(req, reply, isFullAccessOffered),
   );
   fastify.post(
     '/connect-code',
     { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } },
     async (req, reply) => {
       const user = getAuthUser(req);
-      const result = await createCaptureConnectCode(user.userId, user.tokenVersion);
+      const parsed = ConnectCodeSchema.safeParse(req.body);
+      if (!parsed.success) return badRequest(reply, 'Invalid body');
+      const granted = parsed.data?.granted;
+      if (granted && !isFullAccessOffered) return refuseAccess(reply, false);
+      const result = await createCaptureConnectCode(
+        user.userId,
+        user.tokenVersion,
+        Date.now(),
+        granted,
+      );
       return result
         ? reply.header('Cache-Control', 'no-store').send(result)
         : reply.code(409).send({ error: 'capture_disabled' });
     },
   );
-  fastify.get('/grants', listGrants);
+  fastify.get('/grants', (req, reply) => listGrants(req, reply, isFullAccessOffered));
+  fastify.patch('/grants/:id', patchGrant);
   fastify.delete('/grants/:id', deleteGrant);
 };

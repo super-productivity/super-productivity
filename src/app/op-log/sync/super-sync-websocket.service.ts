@@ -85,6 +85,9 @@ export class SuperSyncWebSocketService implements OnDestroy {
 
   readonly isConnected = signal(false);
 
+  private readonly _assistantRequest$ = new Subject<void>();
+  /** An assistant asked for something that an open app has to carry out. */
+  readonly assistantRequest$ = this._assistantRequest$.asObservable();
   private _newOpsNotification$ = new Subject<NewOpsNotification>();
   readonly newOpsNotification$: Observable<NewOpsNotification> =
     this._newOpsNotification$.asObservable();
@@ -347,6 +350,9 @@ export class SuperSyncWebSocketService implements OnDestroy {
         if (msg.latestSeq !== undefined) {
           this._newOpsNotification$.next({ latestSeq: msg.latestSeq });
         }
+        break;
+      case 'assistant_request':
+        this._assistantRequest$.next();
         break;
       case 'ping':
         // Respond with app-level pong

@@ -23,6 +23,8 @@ interface OAuthOptions {
   clients: CaptureOAuthClient[];
   /** Operator-set reviewer code (CAPTURE_REVIEW_*); absent unless configured. */
   review?: CaptureReviewAccess;
+  /** Codes can also let the assistant read and change tasks. */
+  isFullAccessOffered?: boolean;
 }
 
 const AuthorizeSchema = z.object({
@@ -64,6 +66,7 @@ const consentPage = (
   id: string,
   client: CaptureOAuthClient,
   redirect: string,
+  isFullAccessOffered: boolean,
 ): string => {
   const url = new URL(redirect);
   const local = url.protocol === 'http:';
@@ -75,12 +78,20 @@ const consentPage = (
 <p class="consent-brand">Super Productivity</p>
 <section class="card" aria-labelledby="consent-title">
 <h1 id="consent-title">Connect ${htmlEscape(client.name)}</h1>
-<p class="consent-subtitle">Send tasks straight to your Inbox.</p>
+${
+  isFullAccessOffered
+    ? `<div class="consent-permissions">
+<strong>It may do what you chose with the code</strong>
+<p>Add tasks only, read them too, or read and change them.</p>
+<p class="consent-note">If it may read, this server opens a copy of your tasks while it answers. Your assistant's provider sees what it asks for.</p>
+</div>`
+    : `<p class="consent-subtitle">Send tasks straight to your Inbox.</p>
 <div class="consent-permissions">
 <strong>Allow this assistant to add tasks</strong>
 <p>It cannot read your existing tasks or sync data.</p>
 <p class="consent-note">Your assistant and sync server see the task text you send.</p>
-</div>
+</div>`
+}
 ${local ? '<p class="consent-note">This assistant runs on your computer. Continue only if you started this connection yourself.</p>' : ''}
 <form id="capture-consent" data-auth-id="${id}">
 <div class="form-group">
@@ -109,7 +120,7 @@ export const captureOAuthRoutes = async (
   app: FastifyInstance,
   options: OAuthOptions,
 ): Promise<void> => {
-  const { publicUrl, signingKey, clients, review } = options;
+  const { publicUrl, signingKey, clients, review, isFullAccessOffered = false } = options;
   const resource = `${publicUrl}/mcp`;
   const config = { rateLimit: false as const };
   app.addHook('onRequest', async (_req, reply) => {
@@ -187,7 +198,9 @@ export const captureOAuthRoutes = async (
       state: q.state,
       scope: q.scope,
     });
-    return reply.type('text/html').send(consentPage(id, client, q.redirect_uri));
+    return reply
+      .type('text/html')
+      .send(consentPage(id, client, q.redirect_uri, isFullAccessOffered));
   });
   app.post(
     '/oauth/authorize/approve',

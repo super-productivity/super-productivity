@@ -36,6 +36,9 @@ import type { SuperSyncResponseValidators } from './response-validators';
 import type { SuperSyncStorage } from './storage';
 import {
   PROVIDER_ID_SUPER_SYNC,
+  type SuperSyncAssistantClaim,
+  type SuperSyncAssistantCopy,
+  type SuperSyncAssistantGrant,
   type SuperSyncCaptureClaimResult,
   type SuperSyncCaptureGrantList,
   type SuperSyncCaptureKeyResult,
@@ -88,6 +91,8 @@ class SuperSyncHttpStatusError extends Error {
     /** Structured server `errorCode` (see SUPER_SYNC_ERROR_CODES), when the
      * non-2xx body carried one. */
     readonly code?: string,
+    /** The body's `error` text, shortened. */
+    readonly reason?: string,
   ) {
     super(message);
   }
@@ -665,12 +670,15 @@ export class SuperSyncProvider
    * Creates a capture token for one assistant. noRetry: a retry after a lost
    * response would leave a second, never-shown grant behind.
    */
-  async createCaptureToken(clientName: string): Promise<SuperSyncCaptureTokenResult> {
+  async createCaptureToken(
+    clientName: string,
+    granted?: SuperSyncAssistantGrant,
+  ): Promise<SuperSyncCaptureTokenResult> {
     const cfg = await this._cfgOrError();
     const response = await this._ignoreNotFound(
       this._fetchApi<unknown>(cfg, '/api/capture/tokens', {
         method: 'POST',
-        body: JSON.stringify({ clientName }),
+        body: JSON.stringify({ clientName, granted }),
         noRetry: true,
       }),
     );
@@ -679,12 +687,14 @@ export class SuperSyncProvider
   }
 
   /** A retry would replace the code the user just received. */
-  async createCaptureConnectCode(): Promise<SuperSyncCaptureConnectCodeResult> {
+  async createCaptureConnectCode(
+    granted?: SuperSyncAssistantGrant,
+  ): Promise<SuperSyncCaptureConnectCodeResult> {
     const cfg = await this._cfgOrError();
     const response = await this._ignoreNotFound(
       this._fetchApi<unknown>(cfg, '/api/capture/connect-code', {
         method: 'POST',
-        body: '{}',
+        body: JSON.stringify({ granted }),
         noRetry: true,
       }),
     );
@@ -715,6 +725,50 @@ export class SuperSyncProvider
         cfg,
         `/api/capture/grants/${encodeURIComponent(grantId)}${query}`,
         { method: 'DELETE' },
+      ),
+    );
+  }
+
+  /** Takes rights away from a connection. More rights need a new one. */
+  async narrowCaptureGrant(grantId: string, access: 'read' | null): Promise<void> {
+    await this._fetchApi<unknown>(
+      await this._cfgOrError(),
+      `/api/capture/grants/${encodeURIComponent(grantId)}`,
+      { method: 'PATCH', body: JSON.stringify({ access }) },
+    );
+  }
+
+  /**
+   * Leaves the locked copy for assistants. Answers why not, if the server says so:
+   * `send_full`, `send_archives`, `older`, `key_mismatch`, `no_copy_wanted` ...
+   */
+  async sendAssistantCopy(copy: SuperSyncAssistantCopy): Promise<string> {
+    const cfg = await this._cfgOrError();
+    try {
+      await this._fetchApi<unknown>(cfg, '/api/assistant/copy', {
+        method: 'POST',
+        body: JSON.stringify(copy),
+        noRetry: true,
+      });
+      return 'saved';
+    } catch (error) {
+      if (!(error instanceof SuperSyncHttpStatusError)) throw error;
+      if (error.status === 404) return 'no_copy_wanted';
+      if (![409, 410, 412, 413].includes(error.status)) throw error;
+      return error.reason ?? 'refused';
+    }
+  }
+
+  /** Takes all that assistants asked for. Undefined: this server has no such connections. */
+  async claimAssistantRequests(
+    deviceId: string,
+    keyId: string,
+  ): Promise<SuperSyncAssistantClaim | undefined> {
+    return this._ignoreNotFound(
+      this._fetchApi<SuperSyncAssistantClaim>(
+        await this._cfgOrError(),
+        '/api/assistant/claim',
+        { method: 'POST', body: JSON.stringify({ deviceId, keyId }) },
       ),
     );
   }
@@ -1306,6 +1360,7 @@ export class SuperSyncProvider
             `HTTP ${response.status} ${response.statusText}${suffix}`,
             response.status,
             errorCode,
+            reason,
           );
         }
 
@@ -1445,6 +1500,7 @@ export class SuperSyncProvider
           `HTTP ${response.status}${suffix}`,
           response.status,
           errorCode,
+          reason,
         );
       }
 

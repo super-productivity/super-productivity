@@ -188,3 +188,24 @@ export type { SyncLogError, SyncLogMeta, SyncLogger } from './sync-logger';
 
 // Entity key encoding helpers.
 export { toEntityKey } from './entity-key.util';
+
+// Assistants that read and change tasks through the SuperSync server: the locked
+// copy, the locked requests, and the lock on both.
+export {
+  assistantKeyId,
+  isSameValue,
+  lockForAssistant,
+  neutralizeAutoloadMedia,
+  newAssistantKey,
+  pickFilled,
+  printOfEntry,
+  unlockForAssistant,
+} from './assistant/assistant-mailbox';
+export type {
+  AssistantCopy,
+  AssistantEntry,
+  AssistantLists,
+  AssistantRequest,
+  AssistantResult,
+  AssistantTask,
+} from './assistant/assistant-mailbox';

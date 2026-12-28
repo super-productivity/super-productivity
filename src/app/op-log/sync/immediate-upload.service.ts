@@ -69,6 +69,8 @@ export class ImmediateUploadService implements OnDestroy {
   private _storageQuotaNotice = inject(StorageQuotaNoticeService);
 
   private _uploadTrigger$ = new Subject<void>();
+  /** A change of this device is written down, and will go up soon. */
+  readonly change$ = this._uploadTrigger$.asObservable();
   private _subscription: Subscription | null = null;
   private _isInitialized = false;
   private _pendingTriggerCount = 0;

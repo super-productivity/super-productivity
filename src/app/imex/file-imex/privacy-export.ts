@@ -57,6 +57,8 @@ const KEY_TO_REPLACE = [
 
   // Agent capture private key (sync.captureKey)
   'privateKeyPkcs8',
+  // Key of the assistants' copy (sync.assistantKey)
+  'copyKey',
 ];
 
 export const privacyExport = (d: unknown): string => {

@@ -55,6 +55,23 @@ export class LocalRestApiRouterService {
     });
   }
 
+  /** One request from inside the app, for what assistants asked for. */
+  ask(
+    method: string,
+    path: string,
+    body?: unknown,
+    newEntry?: LocalRestApiRequestPayload['newEntry'],
+  ): Promise<LocalRestApiResponsePayload> {
+    return this._routeRequest({
+      requestId: 'assistant',
+      method,
+      path,
+      body,
+      query: {},
+      newEntry,
+    });
+  }
+
   private async _handleRequest(payload: LocalRestApiRequestPayload): Promise<void> {
     let response: LocalRestApiResponsePayload;
 

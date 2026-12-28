@@ -67,6 +67,31 @@
         </div>
       }
 
+      @if (isFullAccessOffered()) {
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{
+            T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_L_ACCESS | translate
+          }}</mat-label>
+          <mat-select
+            [value]="access()"
+            (valueChange)="access.set($event)"
+            e2e="assistantAccess"
+          >
+            @for (option of ACCESS_OPTIONS; track option) {
+              <mat-option [value]="option">{{
+                ACCESS_LABELS[option ?? 'add'] | translate
+              }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        @if (access()) {
+          <div class="callout">
+            <mat-icon aria-hidden="true">privacy_tip</mat-icon>
+            <p>{{ T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_ACCESS_PRIVACY | translate }}</p>
+          </div>
+        }
+      }
+
       <p class="hint">{{ T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_OAUTH_HINT | translate }}</p>
       <button
         mat-stroked-button
@@ -155,6 +180,27 @@
                     }}
                   }
                 </span>
+                @if (isFullAccessOffered() && !grant.access) {
+                  <span class="hint">{{ ACCESS_LABELS.add | translate }}</span>
+                }
+                @if (grant.access; as granted) {
+                  <mat-select
+                    [value]="granted"
+                    [disabled]="isBusy()"
+                    [attr.aria-label]="
+                      T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_L_ACCESS | translate
+                    "
+                    (valueChange)="narrow(grant, $event)"
+                  >
+                    @for (option of ACCESS_OPTIONS; track option) {
+                      <mat-option
+                        [value]="option"
+                        [disabled]="granted === 'read' && option === 'change'"
+                        >{{ ACCESS_LABELS[option ?? 'add'] | translate }}</mat-option
+                      >
+                    }
+                  </mat-select>
+                }
               </div>
               <div class="grant-actions">
                 <button

@@ -48,9 +48,10 @@ const count = (key: string, now: number, windowMs: number = WINDOW_MS): void => 
 export const isGrantRateLimited = (
   grantId: string,
   now: number = Date.now(),
+  max: number = CAPTURE_MCP_CALLS_PER_MINUTE,
 ): boolean => {
   const key = `grant:${grantId}`;
-  if (isOverLimit(key, CAPTURE_MCP_CALLS_PER_MINUTE, now)) return true;
+  if (isOverLimit(key, max, now)) return true;
   count(key, now);
   return false;
 };

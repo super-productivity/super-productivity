@@ -97,10 +97,10 @@ export class TaskRepeatCfgService {
     taskId: string,
     projectId: string | null,
     taskRepeatCfg: Omit<TaskRepeatCfgCopy, 'id'>,
+    repeatCfgId: string = nanoid(),
   ): string {
     // Note: First occurrence calculation and lastTaskCreationDay update
     // is handled by the updateTaskAfterMakingItRepeatable$ effect (#5594)
-    const repeatCfgId = nanoid();
     this._store$.dispatch(
       addTaskRepeatCfgToTask({
         taskRepeatCfg: {
