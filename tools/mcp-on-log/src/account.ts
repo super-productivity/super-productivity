@@ -17,6 +17,7 @@ import { Got, Secrets, StopError, Wire } from './wire';
 const SAVE_EVERY = Number(process.env['MCP_SAVE_EVERY'] ?? 25);
 const MAX_TRIES = 5;
 const REPEAT_WINDOW_MS = 120_000;
+const MAX_TURN_MS = 30_000;
 
 interface StoredState {
   seq: number;
@@ -68,9 +69,15 @@ const alone = <T>(
   const run = turn.then(async () => {
     if (process.env['TZ'] !== timeZone) process.env['TZ'] = timeZone;
     const host = new AppHost(clientId);
+    // Whatever hangs in the app's code must not keep everybody else waiting.
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, no) => {
+      timer = setTimeout(() => no(new Error('The call took too long')), MAX_TURN_MS);
+    });
     try {
-      return await work(host);
+      return await Promise.race([work(host), late]);
     } finally {
+      clearTimeout(timer);
       host.destroy();
     }
   });

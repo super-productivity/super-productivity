@@ -68,6 +68,7 @@ const result = await build({
     in: `tools/mcp-on-log/src/${name}.ts`,
     out: name,
   })),
+  absWorkingDir: root,
   bundle: true,
   platform: 'node',
   format: 'cjs',

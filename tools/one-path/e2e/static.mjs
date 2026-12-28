@@ -17,6 +17,7 @@ const roots = [
   process.env.WEB_DIR ?? '.tmp/web/browser',
   '.tmp/web-v20.4.0/browser',
   '.tmp/web-copy/browser',
+  '.tmp/web-master/browser',
 ];
 roots.forEach((dir, i) => {
   const root = resolve(dir);

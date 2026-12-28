@@ -58,6 +58,7 @@ describe('TaskTextsService', () => {
     expect(texts.known().tasks).toEqual([]);
     expect(texts.known().closed).toEqual([OLD_1]);
     expect(texts.known().needsStartFrom).toBe(5);
+    expect(texts.known().tasks).not.toContain(OLD_1);
     await note(7, op({}), OLD_1);
     expect(texts.known().needsStartFrom).toBe(7);
   });

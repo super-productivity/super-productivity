@@ -12,7 +12,10 @@ import { Device } from './device';
  * an assistant is cut off. OLD=1 plays the same with v20.4.0 on the phone (needs .tmp/web-v20.4.0).
  */
 const OUT = process.env.OUT ?? '.tmp/one-path/changes.jsonl';
-const OLD = 'http://127.0.0.1:4261';
+/** OLD=1: v20.4.0. OLD=master: the unchanged master, which keeps its key over a restart. */
+const IS_MASTER = process.env.OLD === 'master';
+const OLD = `http://127.0.0.1:${IS_MASTER ? 4263 : 4261}`;
+const OLD_NAME = IS_MASTER ? 'master' : 'v20.4.0';
 const LEDGER = `${homedir()}/.super-productivity-one-path/keys-handed-over`;
 
 const say = (row: object): void => {
@@ -139,7 +142,7 @@ const replaceBy: Record<string, (d: Device) => Promise<void>> = {
 
 for (const kind of Object.keys(replaceBy))
   for (const phoneApp of process.env.OLD ? [OLD] : [undefined]) {
-    const who = phoneApp ? 'v20.4.0' : 'up to date';
+    const who = phoneApp ? OLD_NAME : 'up to date';
     test(`all data replaced by ${kind}, ${who}`, async ({ browser }) => {
       const { user, phone, computer, assistant } = await start(browser, kind, phoneApp);
       if (phoneApp) {
@@ -257,7 +260,7 @@ test('an assistant is cut off, while another device is away', async ({ browser }
   for (const d of [phone, computer]) await d.close().catch(() => undefined);
 });
 
-test('a login on a phone with v20.4.0', async ({ browser }) => {
+test(`a login on a phone with ${OLD_NAME}`, async ({ browser }) => {
   test.skip(!process.env.OLD, 'needs v20.4.0');
   const { user, phone, computer, assistant } = await start(browser, 'old', OLD);
   await add(phone, 'by the old one');
@@ -290,7 +293,7 @@ test('a login on a phone with v20.4.0', async ({ browser }) => {
   await settled(computer);
   const afterRestart = await titles(assistant);
   say({
-    what: 'login on v20.4.0',
+    what: `login on ${OLD_NAME}`,
     alone,
     helped,
     secondAlone,

@@ -175,7 +175,7 @@ export class AssistantLinkService {
           taskSalt: config.taskSalt,
         });
         if (startSeq === null || startSeq < needsStartFrom || isOwnClosed)
-          await this._leaveStart(id, link, provider);
+          await this._leaveStart(id, link, provider, startSeq === null);
         Object.keys(keys).forEach((s) =>
           this._handed.add(`${id} ${s} ${needsStartFrom}`),
         );
@@ -192,6 +192,7 @@ export class AssistantLinkService {
     id: string,
     link: Link,
     provider: SuperSyncProvider,
+    isFirst: boolean,
   ): Promise<void> {
     for (let i = 0; i < 5; i++) {
       await this._syncNow();
@@ -214,7 +215,12 @@ export class AssistantLinkService {
       const { seq } = start;
       const packed = await compressWithGzipToString(JSON.stringify(start));
       const locked = await lockForLink(link.secret, id, `start ${seq}`, packed);
-      await this._post(link, 'start', { link: id, seq, start: locked });
+      await this._post(link, 'start', {
+        link: id,
+        seq,
+        start: locked,
+        why: this._texts.known().why ?? (isFirst ? 'connected' : 'unknown'),
+      });
       return;
     }
     throw new Error('Still busy');
@@ -240,11 +246,14 @@ export class AssistantLinkService {
 
   private async _post<T>({ url }: Link, what: string, body: object): Promise<T> {
     const { provider } = await this._superSync();
-    const { accessToken, baseUrl } = (await provider.privateCfg.load()) ?? {};
+    const { accessToken } = (await provider.privateCfg.load()) ?? {};
     const response = await fetch(`${url}/link/${what}`, {
       method: 'POST',
-      headers: { ['content-type']: 'application/json' },
-      body: JSON.stringify({ ...body, sync: { url: baseUrl, token: accessToken } }),
+      headers: {
+        ['content-type']: 'application/json',
+        authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`Assistant link: ${response.status}`);
     return (await response.json()) as T;

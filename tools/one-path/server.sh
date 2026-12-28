@@ -44,7 +44,7 @@ start() {
 mcp() {
   cd "$ROOT"
   MCP_DEBUG=1 MCP_PORT=$(($1 + 100)) SYNC_URL=http://127.0.0.1:$1 MCP_DIR="$DIR/links" \
-    MCP_KEY_LEDGER="$DIR/keys-handed-over" CLOCK_FILE="$2" nohup node --max-old-space-size=1400 \
+    MCP_KEY_LEDGER="$DIR/keys-handed-over" MCP_STARTS="$DIR/starts" CLOCK_FILE="$2" nohup node --max-old-space-size=1400 \
     -r "$ROOT/tools/one-path/clock.cjs" -r "$ROOT/tools/mcp-on-log/shim.cjs" \
     "${MCP_BUILD_DIR:-$ROOT/.tmp/mcp-on-log}/server.cjs" > "$DIR/mcp$1.log" 2>&1 &
   echo $! > "$DIR/mcp$1.pid"

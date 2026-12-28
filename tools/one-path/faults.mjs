@@ -472,21 +472,75 @@ const TESTS = {
     const stranger = await newUser();
     for (const what of ['keys', 'start', 'disconnect']) {
       const no = await refusal(
-        postTo(`${URL_MCP}/link/${what}`, {
-          link,
-          seq: 1,
-          sync: { token: stranger.token },
-        }),
+        postTo(`${URL_MCP}/link/${what}`, { link, seq: 1 }, stranger.token),
       );
       check(`somebody else can't send: ${what}`, /403/.test(no ?? ''), no);
     }
-    await postTo(`${URL_MCP}/link/disconnect`, { link, sync: { token: a.user.token } });
+    await postTo(`${URL_MCP}/link/disconnect`, { link }, a.user.token);
     check(
       'nothing is left afterwards',
       !readdirSync(dir).some((f) => f.startsWith(link)),
     );
     const cut = await refusal(call(a.mcp, 'find_tasks'));
     check('and the token is worth nothing', /401/.test(cut ?? ''), cut);
+  },
+  'two people at once in one process': async () => {
+    // Where it is always another day, and with a day that starts at another hour.
+    const zones = ['Pacific/Kiritimati', 'Pacific/Honolulu'];
+    const people = [];
+    for (const [i, timeZone] of zones.entries()) {
+      const user = {
+        ...(await newUser()),
+        salt: core.newTaskSalt(),
+        key: randomBytes(32).toString('base64'),
+        timeZone,
+      };
+      people.push({ token: await connect(user, URL_MCP), i, timeZone });
+    }
+    await Promise.all(
+      people.flatMap(({ token, i }) =>
+        Array.from({ length: 12 }, async (_, k) => {
+          const { results } = await call(token, 'create_tasks', {
+            tasks: [{ title: `p${i} ${k}` }],
+          });
+          await call(token, 'track_time', { id: results[0].id, duration: 60000 });
+          await call(token, 'change_tag', { title: `p${i} tag ${k}` });
+          if (k % 3 === 0) await call(token, 'archive_tasks', { ids: [results[0].id] });
+        }),
+      ),
+    );
+    for (const { token, i, timeZone } of people) {
+      const all = JSON.stringify(await dump(token));
+      const day = new Date().toLocaleDateString('sv', { timeZone });
+      check(
+        `person ${i} has all of their own and nothing else`,
+        !all.includes(`p${1 - i} `) && all.split(`"p${i} `).length - 1 === 24,
+        all.split(`"p${i} `).length - 1,
+      );
+      check(
+        `and their own day`,
+        all.split(`"timeSpentOnDay":{"${day}"`).length - 1 === 12,
+      );
+    }
+  },
+  'a large body from nobody': async () => {
+    let sent = 0;
+    const body = new ReadableStream({
+      pull(c) {
+        if ((sent += 65536) > 40e6) return c.close();
+        c.enqueue(new Uint8Array(65536));
+      },
+    });
+    const r = await fetch(`${URL_MCP}/link/start`, {
+      method: 'POST',
+      body,
+      duplex: 'half',
+      headers: { authorization: 'Bearer a.b.c' },
+    }).then(
+      (x) => x.status,
+      () => 'closed',
+    );
+    check('it is refused before it is read', r !== 200 && sent < 5e6, [r, sent]);
   },
   'all data is replaced': async () => {
     const a = await account();

@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import { randomBytes } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { handleMcpMessage, McpToolResult } from '../../../electron/mcp/mcp-protocol';
 import { StateSnapshotService } from '../../../src/app/op-log/backup/state-snapshot.service';
@@ -25,6 +26,8 @@ import { Secrets, StopError, SYNC_URL } from './wire';
  *   POST /link/...   the app: connect, keys, start, disconnect
  */
 
+/** Only for the tests: how often an app had to leave a start state, and why. */
+const STARTS = process.env['MCP_DEBUG'] && process.env['MCP_STARTS'];
 const PORT = Number(process.env['MCP_PORT'] ?? 1902);
 const MAX_BODY = 1024 * 1024;
 const MAX_START = 64 * 1024 * 1024;
@@ -81,7 +84,6 @@ const callTool = async (
 
 interface FromApp {
   link: string;
-  sync: { token: string };
   secret: string;
   timeZone: string;
   keys?: Record<string, string>;
@@ -89,6 +91,7 @@ interface FromApp {
   drop?: string[];
   seq: number;
   start: string;
+  why?: string;
 }
 
 /** Whose sync token is it? Asked at the sync server of this server, whatever the app says. */
@@ -104,10 +107,12 @@ const userOf = async (token: string): Promise<number | undefined> => {
   return userId;
 };
 
-const fromApp = async (what: string, body: FromApp): Promise<unknown> => {
+const fromApp = async (
+  what: string,
+  { userId, syncToken }: { userId: number; syncToken: string },
+  body: FromApp,
+): Promise<unknown> => {
   const { link } = body;
-  const userId = await userOf(String(body.sync?.token));
-  if (!userId) throw new StopError('Signed out');
   if (what === 'connect') {
     const secret = Buffer.from(body.secret, 'base64').toString('base64url');
     if (secret.length !== 43 || (await readOpen(link))) throw new StopError('Unknown');
@@ -115,7 +120,7 @@ const fromApp = async (what: string, body: FromApp): Promise<unknown> => {
     const token = `sp_mcp_${link}.${secret}`;
     const vault = await Vault.open(token);
     await vault?.write('secrets', {
-      syncToken: body.sync.token,
+      syncToken,
       clientId: `M_${randomBytes(4).toString('hex')}`,
       timeZone: body.timeZone,
     } satisfies Secrets);
@@ -133,6 +138,11 @@ const fromApp = async (what: string, body: FromApp): Promise<unknown> => {
   }
   if (what === 'start') {
     await putStart(link, String(body.start));
+    if (STARTS)
+      appendFileSync(
+        STARTS,
+        `${link} ${open.startSeq === undefined ? 'connected' : body.why}\n`,
+      );
     await writeOpen(link, { ...open, startSeq: Number(body.seq), isStartUsedUp: false });
     return {};
   }
@@ -149,18 +159,22 @@ const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> 
     res.writeHead(status, {
       ['content-type']: 'application/json',
       ['access-control-allow-origin']: '*',
-      ['access-control-allow-headers']: 'content-type',
+      ['access-control-allow-headers']: 'content-type, authorization',
     });
     res.end(body === undefined ? undefined : JSON.stringify(body));
   };
   if (req.method === 'OPTIONS') return reply(204);
-  if (req.method === 'GET' && req.url === '/health')
-    return reply(200, { memory: process.memoryUsage(), cpu: process.cpuUsage() });
+  if (req.method === 'GET' && req.url === '/health') return reply(200, {});
   if (req.method !== 'POST') return reply(405);
   const fromAppTo = /^\/link\/(\w+)$/.exec(req.url ?? '')?.[1];
+  const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
   if (fromAppTo) {
-    const body = (await readBody(req, MAX_START)) as FromApp;
-    return fromApp(fromAppTo, body).then(
+    // Who is it? Before anything is read, as a start state can be large.
+    const userId = token && (await userOf(token));
+    if (!token || !userId) return reply(403, { error: 'Signed out' });
+    const max = fromAppTo === 'start' ? MAX_START : MAX_BODY;
+    const body = (await readBody(req, max)) as FromApp;
+    return fromApp(fromAppTo, { userId, syncToken: token }, body).then(
       (answer) => reply(200, answer),
       (error: unknown) => {
         if (!(error instanceof StopError)) throw error;
@@ -168,7 +182,6 @@ const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> 
       },
     );
   }
-  const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
   const vault = token ? await Vault.open(token) : undefined;
   if (!vault) return reply(401);
   const body = await readBody(req, MAX_BODY);

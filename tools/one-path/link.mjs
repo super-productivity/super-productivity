@@ -95,38 +95,47 @@ export const call = async (token, name, args = {}, mcp = MCP) => {
 /** `key` is a finished one, made for one salt: no password is needed for a test account. */
 export const connect = async (
   syncToken,
-  { state = emptyState(), seq = 0, clock = {}, salt, key },
+  { state = emptyState(), seq = 0, clock = {}, salt, key, timeZone = 'Europe/Berlin' },
   mcp = MCP,
 ) => {
   const link = `link_${Math.random().toString(36).slice(2)}_${Date.now()}`;
   const secret = core.newLinkSecret();
-  const sync = { token: syncToken };
-  const { token } = await post(`${mcp}/link/connect`, {
-    link,
-    secret,
-    sync,
-    timeZone: 'Europe/Berlin',
-  });
+  const { token } = await post(
+    `${mcp}/link/connect`,
+    {
+      link,
+      secret,
+      timeZone,
+    },
+    syncToken,
+  );
   const locked = await core.lockForLink(secret, link, `key ${salt}`, key);
-  await post(`${mcp}/link/keys`, {
-    link,
-    sync,
-    keys: { [salt]: locked },
-    taskSalt: salt,
-  });
-  const startKb = await leaveStart(syncToken, { link, secret, state, seq, clock }, mcp);
+  await post(
+    `${mcp}/link/keys`,
+    {
+      link,
+      keys: { [salt]: locked },
+      taskSalt: salt,
+    },
+    syncToken,
+  );
+  const startKb = await leaveStart(
+    syncToken,
+    { link, secret, state, seq, clock, timeZone },
+    mcp,
+  );
   return { token, link, secret, startKb };
 };
 
 export const leaveStart = async (
   syncToken,
-  { link, secret, state = emptyState(), seq, clock },
+  { link, secret, state = emptyState(), seq, clock, timeZone = 'Europe/Berlin' },
   mcp = MCP,
 ) => {
-  const packed = gzipSync(
-    JSON.stringify({ seq, state, clock, timeZone: 'Europe/Berlin' }),
-  ).toString('base64');
+  const packed = gzipSync(JSON.stringify({ seq, state, clock, timeZone })).toString(
+    'base64',
+  );
   const start = await core.lockForLink(secret, link, `start ${seq}`, packed);
-  await post(`${mcp}/link/start`, { link, sync: { token: syncToken }, seq, start });
+  await post(`${mcp}/link/start`, { link, seq, start }, syncToken);
   return start.length / 1024;
 };
