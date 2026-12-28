@@ -80,3 +80,11 @@ In [`days-tools/server-report/`](../../../src/app/op-log/testing/integration/syn
 - `clash-wrong.csv`: what was wrong on each wrong day, as released and with both fixes. At most 12 differences a day, each cut after 90 characters.
 - `clash-play.ts` plays days, `clash-csv.mjs` turns them into the CSV, `archive-fix-12944.patch` is the fix for the verdicts.
 - `clashes.sql` counts on the server. It took 1 second on 906,000 made-up rows and reads one account at a time through the index. On 680 played days, it finds the same signs as the CSV, except for one day that it leaves out because of a repair. `clashes.test.mjs` checks it.
+
+## Round 6: why do real devices clash more often?
+
+> **Status: Running since 2026-12-28.** Written before anything was played.
+
+**What the code says.** When the day changes, an app that is running makes the day's copies of repeating tasks within about a second, without asking the server first. The same happens after waking up if no sync starts within 2 seconds, and at a start if the first sync takes over 8. So two devices can make the same copies without knowing of each other.
+
+**What gets played:** the nine situations in [`clash-scenes.ts`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-scenes.ts). Each one 160 times with changed times, 40 times for each thing that a person does with such a copy: finish it, track time on it, write a note, plan it for later. The rate of a situation is weighted 20 : 15 : 11 : 7, as in the test days. "Loses something" means that a thing that the person did ends up nowhere, or that the devices stay different.
