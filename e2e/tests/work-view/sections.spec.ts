@@ -795,6 +795,39 @@ test.describe('Sections', () => {
     await expect(page.locator('.no-section task .task-title')).toHaveText([/Outside$/]);
   });
 
+  test('one key press moves a task past the tasks of a section', async ({
+    page,
+    workViewPage,
+    projectPage,
+  }) => {
+    await setupTestProject(workViewPage, projectPage);
+    await workViewPage.addTask('Last');
+    await openProjectContextMenu(page);
+    await clickAddSection(page);
+    await submitPromptDialog(page, 'Errands');
+    const section = sectionByTitle(page, 'Errands');
+    await section
+      .getByRole('button', { name: 'Add task to Errands', exact: true })
+      .click();
+    const input = section.locator('add-task-bar .main-input');
+    await input.fill('Inside');
+    await input.press('Enter');
+    await expect(section.locator('task .task-title')).toHaveText(['Inside']);
+    await input.press('Escape');
+    await expect(section.locator('add-task-bar')).toHaveCount(0);
+
+    // New tasks go to the top, so the project now holds First, Inside, Last.
+    await workViewPage.addTask('First');
+    const outside = page.locator('.no-section task');
+    await expect(outside.locator('.task-title')).toHaveText([/First$/, /Last$/]);
+
+    const first = outside.filter({ hasText: 'First' });
+    await first.focus();
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Control+Shift+ArrowDown');
+    await expect(outside.locator('.task-title')).toHaveText([/Last$/, /First$/]);
+  });
+
   test('header "+" on another section moves the open add bar in one click', async ({
     page,
     workViewPage,

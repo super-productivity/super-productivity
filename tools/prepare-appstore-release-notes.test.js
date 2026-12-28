@@ -158,7 +158,7 @@ test('strips the emoji App Store Connect rejected for 18.20.0', () => {
 
   assertNoEmoji(text);
   // The note itself survives, with the gap the emoji left closed up.
-  assert.match(text, /• Cannot connect to CalDAV Todo issue provider \(#9530\)/);
+  assert.match(text, /• Cannot connect to CalDAV Todo issue provider$/);
 });
 
 test('strips emoji anywhere in the notes, keeping non-emoji symbols', () => {
@@ -229,6 +229,11 @@ test('leaves emoji-free notes byte-for-byte unchanged', () => {
 test('toPlainText converts markdown bullets/links/emphasis to plain text', () => {
   const result = toPlainText('### Fixes\n\n- **scope:** fixed a [thing](https://x.y)');
   assert.equal(result, 'Fixes\n\n• scope: fixed a thing');
+});
+
+test('toPlainText drops references to issues and pull requests', () => {
+  const result = toPlainText('- Start faster. (#1)\n- Fix #2 on boards (#30, #31)');
+  assert.equal(result, '• Start faster.\n• Fix #2 on boards');
 });
 
 test('ends notes that are too long on a whole line', () => {

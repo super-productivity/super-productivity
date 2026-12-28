@@ -8,7 +8,7 @@ initUiBridge();
 log.log('UI bridge initialized');
 
 // Load saved config from local storage and start sync if enabled
-PluginAPI.onReady(() => {
+PluginAPI.onReady!(() => {
   const config = loadLocalConfig();
   log.log('Loaded config:', config);
 

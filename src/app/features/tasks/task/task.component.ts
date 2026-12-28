@@ -112,6 +112,7 @@ import { TaskListComponent } from '../task-list/task-list.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
 import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
+import { DateHasOtherYearPipe } from '../../../ui/pipes/date-has-other-year.pipe';
 import { LocaleDatePipe } from '../../../ui/pipes/locale-date.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SubTaskTotalTimeSpentPipe } from '../pipes/sub-task-total-time-spent.pipe';
@@ -192,6 +193,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     MatMenuItem,
     MsToStringPipe,
     LocalDateStrPipe,
+    DateHasOtherYearPipe,
     TranslatePipe,
     MatTooltip,
     SubTaskTotalTimeSpentPipe,
@@ -952,14 +954,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   moveTaskUp(): void {
     if (this._moveViewRow('up') || this._moveInFamily('up')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveUp(id, parentId, isBacklog),
+      this._taskService.moveUp(id, parentId, isBacklog, this._elementRef.nativeElement),
     );
   }
 
   moveTaskDown(): void {
     if (this._moveViewRow('down') || this._moveInFamily('down')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveDown(id, parentId, isBacklog),
+      this._taskService.moveDown(id, parentId, isBacklog, this._elementRef.nativeElement),
     );
   }
 
@@ -1201,9 +1203,9 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result?.action === 'DELETE') {
-        this._taskService.update(task.id, { notes: '' });
+        this._taskService.updateNotes(task, '');
       } else if (typeof result === 'string') {
-        this._taskService.update(task.id, { notes: result });
+        this._taskService.updateNotes(task, result);
       }
       this.focusSelf();
     });
@@ -1225,6 +1227,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     this._matDialog
       .open(DialogTimeEstimateComponent, {
         data: { task: this.task() },
+        delayFocusTrap: false,
       })
       .afterClosed()
       .subscribe(() => this.focusSelf());

@@ -540,4 +540,190 @@ describe('taskBatchUpdateMetaReducer', () => {
       expect(project?.taskIds).toEqual(['new-task-id', 'task1']);
     });
   });
+
+  describe('completion date', () => {
+    const BATCH_TS = 1_752_124_200_000;
+    const EARLIER_TS = 1_752_000_000_000;
+
+    const stateWithTask = (changes: Partial<Task>): RootState => {
+      const state = createStateWithExistingTasks(['task1']);
+      state[TASK_FEATURE_NAME].entities['task1'] = {
+        ...state[TASK_FEATURE_NAME].entities['task1']!,
+        ...changes,
+      };
+      return state;
+    };
+    const setDone = (...isDone: boolean[]): BatchOperation[] =>
+      isDone.map((val) => ({
+        type: 'update',
+        taskId: 'task1',
+        updates: { isDone: val },
+      }));
+    const runBatch = (
+      state: RootState,
+      operations: BatchOperation[],
+      createdTaskTimestamp?: number,
+    ): Record<string, Task> =>
+      metaReducer(
+        state,
+        TaskSharedActions.batchUpdateForProject({
+          projectId: 'project1',
+          operations,
+          createdTaskIds: { 'temp-1': 'new-1' },
+          createdTaskTimestamp,
+        }),
+      )[TASK_FEATURE_NAME].entities;
+
+    it('should date a task the batch completes with the time of the batch', () => {
+      const tasks = runBatch(stateWithTask({ isDone: false }), setDone(true), BATCH_TS);
+
+      expect(tasks['task1'].isDone).toBe(true);
+      expect(tasks['task1'].doneOn).toBe(BATCH_TS);
+    });
+
+    it('should date a task the batch creates as done', () => {
+      const tasks = runBatch(
+        baseState,
+        [{ type: 'create', tempId: 'temp-1', data: { title: 'New', isDone: true } }],
+        BATCH_TS,
+      );
+
+      expect(tasks['new-1'].doneOn).toBe(BATCH_TS);
+    });
+
+    it('should not date a task the batch creates as not done', () => {
+      const tasks = runBatch(
+        baseState,
+        [{ type: 'create', tempId: 'temp-1', data: { title: 'New' } }],
+        BATCH_TS,
+      );
+
+      expect('doneOn' in tasks['new-1']).toBe(false);
+    });
+
+    it('should clear the date when the batch reopens a task', () => {
+      const tasks = runBatch(
+        stateWithTask({ isDone: true, doneOn: EARLIER_TS }),
+        setDone(false),
+        BATCH_TS,
+      );
+
+      expect(tasks['task1'].isDone).toBe(false);
+      expect(tasks['task1'].doneOn).toBeUndefined();
+    });
+
+    it('should keep the date of a task that was already done', () => {
+      const tasks = runBatch(
+        stateWithTask({ isDone: true, doneOn: EARLIER_TS, wontDoOn: EARLIER_TS }),
+        setDone(true),
+        BATCH_TS,
+      );
+
+      expect(tasks['task1'].doneOn).toBe(EARLIER_TS);
+    });
+
+    it('should date a task that is reopened and completed in one batch', () => {
+      const tasks = runBatch(
+        stateWithTask({ isDone: true, doneOn: EARLIER_TS }),
+        setDone(false, true),
+        BATCH_TS,
+      );
+
+      expect(tasks['task1'].doneOn).toBe(BATCH_TS);
+    });
+
+    // Operations from before v18.14.0 have no timestamp. Falling back to the
+    // clock would give each device its own date.
+    it('should not invent a date for an operation without a timestamp', () => {
+      const tasks = runBatch(stateWithTask({ isDone: false }), setDone(true));
+
+      expect(tasks['task1'].isDone).toBe(true);
+      expect(tasks['task1'].doneOn).toBeUndefined();
+    });
+  });
+
+  describe('backlog', () => {
+    const runBatch = (
+      state: RootState,
+      operations: BatchOperation[],
+    ): { taskIds: string[]; backlogTaskIds: string[] } => {
+      const { taskIds, backlogTaskIds } = metaReducer(
+        state,
+        TaskSharedActions.batchUpdateForProject({
+          projectId: 'project1',
+          operations,
+          createdTaskIds: {},
+        }),
+      )[PROJECT_FEATURE_NAME].entities['project1'];
+      return { taskIds, backlogTaskIds };
+    };
+
+    it('should leave backlog tasks out of the regular list', () => {
+      const lists = runBatch(createStateWithExistingTasks(['task1'], ['backlog1']), [
+        { type: 'update', taskId: 'task1', updates: { title: 'Renamed' } },
+      ]);
+
+      expect(lists).toEqual({ taskIds: ['task1'], backlogTaskIds: ['backlog1'] });
+    });
+
+    it('should keep a backlog task in the backlog when a reorder names it', () => {
+      const lists = runBatch(
+        createStateWithExistingTasks(['task1', 'task2'], ['backlog1']),
+        [{ type: 'reorder', taskIds: ['task2', 'backlog1', 'task1'] }],
+      );
+
+      expect(lists).toEqual({
+        taskIds: ['task2', 'task1'],
+        backlogTaskIds: ['backlog1'],
+      });
+    });
+
+    it('should drop deleted and nested tasks from the backlog', () => {
+      const lists = runBatch(
+        createStateWithExistingTasks(['task1'], ['gone', 'nested', 'stays']),
+        [
+          { type: 'delete', taskId: 'gone' },
+          { type: 'update', taskId: 'nested', updates: { parentId: 'task1' } },
+        ],
+      );
+
+      expect(lists).toEqual({ taskIds: ['task1'], backlogTaskIds: ['stays'] });
+    });
+  });
+
+  describe('subtask lists that span two batches', () => {
+    const runBatches = (state: RootState, batches: BatchOperation[][]): string[] => {
+      const result: RootState = batches.reduce(
+        (acc, operations) =>
+          metaReducer(
+            acc,
+            TaskSharedActions.batchUpdateForProject({
+              projectId: 'project1',
+              operations,
+              createdTaskIds: { 'temp-2': 'K' },
+            }),
+          ),
+        state,
+      );
+      return result[TASK_FEATURE_NAME].entities['parent']!.subTaskIds;
+    };
+
+    it('should list a subtask once when an earlier batch already listed it', () => {
+      const subTaskIds = runBatches(createStateWithExistingTasks(['parent']), [
+        [{ type: 'update', taskId: 'parent', updates: { subTaskIds: ['temp-2'] } }],
+        [{ type: 'create', tempId: 'temp-2', data: { title: 'K', parentId: 'parent' } }],
+      ]);
+
+      expect(subTaskIds).toEqual(['K']);
+    });
+
+    it('should list a moved task once when an earlier batch already listed it', () => {
+      const subTaskIds = runBatches(createStateWithExistingTasks(['parent', 'child']), [
+        [{ type: 'update', taskId: 'parent', updates: { subTaskIds: ['child'] } }],
+        [{ type: 'update', taskId: 'child', updates: { parentId: 'parent' } }],
+      ]);
+
+      expect(subTaskIds).toEqual(['child']);
+    });
+  });
 });

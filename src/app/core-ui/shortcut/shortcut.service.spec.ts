@@ -98,7 +98,13 @@ describe('ShortcutService', () => {
         { provide: GlobalConfigService, useValue: mockConfigService },
         { provide: LayoutService, useValue: mockLayoutService },
         { provide: MatDialog, useValue: mockMatDialog },
-        { provide: TaskService, useValue: { currentTaskId: signal(null) } },
+        {
+          provide: TaskService,
+          useValue: {
+            currentTaskId: signal(null),
+            focusFirstTaskIfVisible: jasmine.createSpy('focusFirstTaskIfVisible'),
+          },
+        },
         { provide: WorkContextService, useValue: { activeWorkContext$: signal({}) } },
         { provide: ActivatedRoute, useValue: { queryParams: of({}) } },
         { provide: UiHelperService, useValue: {} },
@@ -140,6 +146,45 @@ describe('ShortcutService', () => {
       );
     });
 
+    // Plugin UIs may live in a shadow root, which makes the document see their
+    // host element as the event target instead of the focused field.
+    ['input', 'textarea', 'div contenteditable="true"'].forEach((field) => {
+      it(`ignores keys typed into <${field}> inside a shadow root`, async () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const shadow = host.attachShadow({ mode: 'open' });
+        shadow.innerHTML = `<${field}></${field.split(' ')[0]}><button></button>`;
+        const handled: Promise<void>[] = [];
+        const onKeyDown = (ev: KeyboardEvent): void => {
+          handled.push(service.handleKeyDown(ev));
+        };
+        const press = async (el: Element): Promise<void> => {
+          el.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'Backspace',
+              code: 'Backspace',
+              bubbles: true,
+              composed: true,
+            }),
+          );
+          await Promise.all(handled);
+        };
+        document.addEventListener('keydown', onKeyDown);
+
+        try {
+          await press(shadow.firstElementChild!);
+          expect(handled.length).toBe(1);
+          expect(mockTaskShortcutService.handleTaskShortcuts).not.toHaveBeenCalled();
+
+          await press(shadow.querySelector('button')!);
+          expect(mockTaskShortcutService.handleTaskShortcuts).toHaveBeenCalledTimes(1);
+        } finally {
+          document.removeEventListener('keydown', onKeyDown);
+          host.remove();
+        }
+      });
+    });
+
     it('should open the header filter menu on the filter shortcut', async () => {
       const ev = new KeyboardEvent('keydown', { key: 'c', code: 'KeyC' });
       Object.defineProperty(ev, 'target', { value: document.body });
@@ -147,6 +192,50 @@ describe('ShortcutService', () => {
       await service.handleKeyDown(ev);
 
       expect(mockTaskViewCustomizerService.requestOpenMenu).toHaveBeenCalledTimes(1);
+    });
+
+    describe('go to work view (W)', () => {
+      const pressW = (): void => {
+        const ev = new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' });
+        Object.defineProperty(ev, 'target', { value: document.body });
+        service.handleKeyDown(ev);
+      };
+
+      beforeEach(() => {
+        mockConfigService.cfg.set({
+          keyboard: { goToWorkView: 'w' },
+        });
+      });
+
+      it('stays on a view and focuses its first task (#12453)', () => {
+        mockRouter.url = '/boards/abc';
+        const host = document.createElement('boards');
+        host.innerHTML = '<task tabindex="0"></task><task tabindex="0"></task>';
+        document.body.appendChild(host);
+
+        pressW();
+
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(host.querySelector('task'));
+        host.remove();
+      });
+
+      it('does nothing on an empty view', () => {
+        mockRouter.url = '/boards/abc';
+
+        pressW();
+
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+      });
+
+      it('still goes to the work view from other pages', () => {
+        mockRouter.url = '/schedule';
+        mockRouter.navigate.and.returnValue(Promise.resolve(true));
+
+        pressW();
+
+        expect(mockRouter.navigate).toHaveBeenCalledWith(['/active/tasks']);
+      });
     });
 
     it('should NOT navigate to schedule if TaskShortcutService handled Shift+S', () => {

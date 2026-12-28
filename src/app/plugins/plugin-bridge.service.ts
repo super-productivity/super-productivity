@@ -54,6 +54,7 @@ import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
 import { selectConfigFeatureState } from '../features/config/store/global-config.reducer';
 import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
+import { splitBatchOperations } from '../root-store/meta/task-shared-meta-reducers/split-batch-operations';
 import { nanoid } from 'nanoid';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { ProjectService } from '../features/project/project.service';
@@ -79,7 +80,6 @@ import { Log, PluginLog } from '../core/log';
 import { TaskCopy } from '../features/tasks/task.model';
 import { ProjectCopy } from '../features/project/project.model';
 import { TagCopy } from '../features/tag/tag.model';
-import { MAX_BATCH_OPERATIONS_SIZE } from '../op-log/core/operation-log.const';
 import { PluginIssueProviderRegistryService } from './issue-provider/plugin-issue-provider-registry.service';
 import { IssueProviderPluginDefinition } from './issue-provider/plugin-issue-provider.model';
 import { GlobalThemeService } from '../core/theme/global-theme.service';
@@ -1256,7 +1256,7 @@ export class PluginBridgeService implements OnDestroy {
   /**
    * Batch update tasks for a project
    * Only generate IDs here - let the reducer handle all validation
-   * Large batches are automatically chunked to prevent oversized operation payloads
+   * Large batches, and moves that one action would lose, are split into several actions
    */
   async batchUpdateForProject(request: BatchUpdateRequest): Promise<BatchUpdateResult> {
     pluginAssert.batchUpdateRequest(request);
@@ -1271,15 +1271,13 @@ export class PluginBridgeService implements OnDestroy {
       }
     });
 
-    // Chunk large operations to prevent oversized payloads
-    const chunks = this._chunkOperations(request.operations);
+    const chunks = splitBatchOperations(request.operations);
     const createdTaskTimestamp = Date.now();
 
     if (chunks.length > 1) {
-      PluginLog.log('PluginBridge: Chunking large batch operation', {
+      PluginLog.log('PluginBridge: Splitting batch operation', {
         totalOperations: request.operations.length,
         chunks: chunks.length,
-        chunkSize: MAX_BATCH_OPERATIONS_SIZE,
       });
     }
 
@@ -1301,21 +1299,6 @@ export class PluginBridgeService implements OnDestroy {
       success: true,
       createdTaskIds,
     };
-  }
-
-  /**
-   * Chunks operations array into smaller batches to prevent oversized payloads
-   */
-  private _chunkOperations<T>(operations: T[]): T[][] {
-    if (operations.length <= MAX_BATCH_OPERATIONS_SIZE) {
-      return [operations];
-    }
-
-    const chunks: T[][] = [];
-    for (let i = 0; i < operations.length; i += MAX_BATCH_OPERATIONS_SIZE) {
-      chunks.push(operations.slice(i, i + MAX_BATCH_OPERATIONS_SIZE));
-    }
-    return chunks;
   }
 
   /**

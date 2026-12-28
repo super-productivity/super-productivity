@@ -2,6 +2,7 @@ import { Project } from '../project/project.model';
 import { Tag } from '../tag/tag.model';
 import { IssueProviderKey } from '../issue/issue.model';
 import { RecentlyDeletedEntry } from '../tasks/recently-deleted/recently-deleted.util';
+import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
 
 /** One thing global search can find: a task, a note, a project or a tag. */
 export interface SearchItem {
@@ -49,6 +50,13 @@ export interface SearchItem {
   isTag?: boolean;
   /** A task in Recently deleted; selecting it restores it (#2778). */
   deletedEntry?: RecentlyDeletedEntry;
+  /**
+   * A recurring task between two copies; selecting it opens its settings.
+   * `dueDay` is the day of its next copy.
+   */
+  repeatCfg?: TaskRepeatCfg;
+  /** Its rule in words, e.g. "Weekly on Wed". */
+  repeatRule?: string;
 }
 
 /** Narrows a search to one project's or one tag's items. */

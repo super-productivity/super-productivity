@@ -96,9 +96,15 @@ export const validateAndFixDataConsistencyAfterBatchUpdate = (
   const project = newState[PROJECT_FEATURE_NAME].entities[projectId];
   if (project) {
     // Get all tasks that should belong to this project
-    const projectTaskIds = Array.from(allCurrentTasks.values())
+    const rootTaskIds = Array.from(allCurrentTasks.values())
       .filter((task) => task.projectId === projectId && !task.parentId) // Only root tasks
       .map((task) => task.id);
+
+    // A task is either in the backlog or in the regular list, never in both
+    const backlogTaskIds = (project.backlogTaskIds ?? []).filter((id) =>
+      rootTaskIds.includes(id),
+    );
+    const projectTaskIds = rootTaskIds.filter((id) => !backlogTaskIds.includes(id));
 
     // Apply reordering if specified
     let finalTaskIds = projectTaskIds;
@@ -114,7 +120,7 @@ export const validateAndFixDataConsistencyAfterBatchUpdate = (
     newState[PROJECT_FEATURE_NAME] = projectAdapter.updateOne(
       {
         id: projectId,
-        changes: { taskIds: finalTaskIds },
+        changes: { taskIds: finalTaskIds, backlogTaskIds },
       },
       newState[PROJECT_FEATURE_NAME],
     );

@@ -44,6 +44,8 @@ npx playwright test --config e2e/playwright.store-screenshots.config.ts --projec
 
 Master captures land in `dist/screenshots/_master/<viewport>/<locale>/<theme>/<scenario>/<name>.png`.
 Per-store assets land in `dist/screenshots/<store>/<locale>/NN-name.png` (and the F-Droid `fastlane/...` layout).
+The committed F-Droid phone set in `fastlane/metadata/android/en-US/images/phoneScreenshots/` is the captioned one from
+`npm run screenshots:capture:play-e2`, with the features that a new install starts with first (today, planner, time tracking).
 Web and Microsoft Store share the generic desktop output at `dist/screenshots/desktop/<locale>/`.
 
 ## Scenario lineup

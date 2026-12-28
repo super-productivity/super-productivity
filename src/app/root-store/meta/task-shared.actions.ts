@@ -540,6 +540,9 @@ export const TaskSharedActions = createActionGroup({
       } satisfies PersistentActionMeta,
     }),
 
+    // Replay only, do not dispatch or remove: a drag in the Planner now writes
+    // moveTaskInTodayList, but stored op logs hold this op and released clients
+    // still send it.
     moveTaskInTodayTagList: (taskProps: { toTaskId: string; fromTaskId: string }) => ({
       ...taskProps,
       meta: {
@@ -556,7 +559,10 @@ export const TaskSharedActions = createActionGroup({
       projectId: string;
       operations: BatchOperation[];
       createdTaskIds: { [tempId: string]: string };
-      /** Captured before dispatch so replay creates identical task state. */
+      /**
+       * Captured before dispatch so replay creates identical task state. Also
+       * the completion date of the tasks this batch marks as done.
+       */
       createdTaskTimestamp?: number;
     }) => ({
       ...taskProps,

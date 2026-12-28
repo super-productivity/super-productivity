@@ -427,6 +427,38 @@ describe('shortSyntaxSharedMetaReducer', () => {
     });
   });
 
+  describe('applyShortSyntax action - reminder of a timed task', () => {
+    for (const day of [getDbDateStr(), '2099-12-31']) {
+      it(`goes with the time when the title plans it for ${day === getDbDateStr() ? 'today' : 'a later day'}`, () => {
+        const testState = createStateWithExistingTasks(['task1']);
+        const task = createMockTask({ id: 'task1', dueWithTime: 5000, remindAt: 4000 });
+        const state = {
+          ...testState,
+          [TASK_FEATURE_NAME]: {
+            ...testState[TASK_FEATURE_NAME],
+            entities: { ...testState[TASK_FEATURE_NAME].entities, task1: task },
+          },
+        } as RootState;
+
+        metaReducer(
+          state,
+          TaskSharedActions.applyShortSyntax({
+            task,
+            taskChanges: { title: 'Task' },
+            schedulingInfo: { day },
+          }),
+        );
+        const updated = (mockReducer.calls.mostRecent().args[0] as RootState)[
+          TASK_FEATURE_NAME
+        ].entities['task1']!;
+
+        expect(updated.dueDay).toBe(day);
+        expect(updated.dueWithTime).toBeUndefined();
+        expect(updated.remindAt).toBeUndefined();
+      });
+    }
+  });
+
   describe('applyShortSyntax action - scheduling with time', () => {
     it('should schedule task with dueWithTime and update today tag for today', () => {
       const now = Date.now();

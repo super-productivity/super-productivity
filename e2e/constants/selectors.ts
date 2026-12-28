@@ -41,7 +41,6 @@ export const cssSelectors = {
   TASK_TITLE: 'task task-title',
   TASK_DONE_BTN: 'done-toggle',
   TASK_LIST: 'task-list',
-  TASK_TEXTAREA: 'task textarea',
   SUB_TASKS_CONTAINER: '.sub-tasks',
   SUB_TASK: '.sub-tasks task',
 

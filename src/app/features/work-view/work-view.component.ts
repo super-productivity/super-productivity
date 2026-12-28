@@ -96,6 +96,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import {
   selectLaterTodayTasksWithSubTasks,
   selectOverdueTasksWithSubTasks,
+  selectRepeatCfgIdsWithUndoneInstance,
 } from '../tasks/store/task.selectors';
 import {
   selectStartOfNextDayDiffMs,
@@ -128,6 +129,7 @@ import {
   selectTaskRepeatCfgsByTagId,
 } from '../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
+import { getRepeatCfgRows } from '../task-repeat-cfg/get-repeat-cfg-rows.util';
 import { RepeatCfgPreviewComponent } from '../task-repeat-cfg/repeat-cfg-preview/repeat-cfg-preview.component';
 import { recordSearchNavDebug } from '../../util/search-nav-debug';
 import { dragDelayForTouch, isTouchActive } from '../../util/input-intent';
@@ -456,9 +458,25 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     { initialValue: [] as TaskRepeatCfg[] },
   );
 
+  // The series are not filtered themselves, so they would contradict a filter.
   isShowRepeatCfgsPanel = computed(
     () =>
-      !this.customizerService.isCustomized() && this.repeatCfgsForContext().length > 0,
+      !this.customizerService.selectedFilter().type &&
+      this.repeatCfgsForContext().length > 0,
+  );
+
+  private _repeatCfgIdsWithOpenCopy = toSignal(
+    this._store.select(selectRepeatCfgIdsWithUndoneInstance),
+    // The selector runs on every task change, e.g. each second while tracking.
+    { initialValue: [] as string[], equal: fastArrayCompare },
+  );
+
+  repeatCfgRows = computed(() =>
+    getRepeatCfgRows(
+      this.repeatCfgsForContext(),
+      this._repeatCfgIdsWithOpenCopy(),
+      this._todayStr(),
+    ),
   );
 
   // Section Logic

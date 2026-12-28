@@ -1,10 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
 import { SyncLog } from '../../core/log';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { isFileBasedProvider } from '../../op-log/sync/operation-sync.util';
 import { FileSyncProvider } from '../../op-log/sync-providers/provider.interface';
-import { SyncProviderId, SyncStatus } from '../../op-log/sync-providers/provider.const';
+import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
 import { VectorClockService } from '../../op-log/sync/vector-clock.service';
 import {
@@ -16,17 +15,10 @@ import { CURRENT_SCHEMA_VERSION } from '../../op-log/persistence/schema-migratio
 import { uuidv7 } from '../../util/uuid-v7';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { clearSessionKeyCache } from '@sp/sync-core';
+import { SyncBeforeReplacingRemoteService } from './sync-before-replacing-remote.service';
 import { SyncWrapperService } from './sync-wrapper.service';
 
 const LOG_PREFIX = 'FileBasedEncryptionService';
-
-const COMPLETED_SYNC_STATUSES: ReadonlySet<SyncStatus | 'HANDLED_ERROR'> = new Set([
-  SyncStatus.InSync,
-  SyncStatus.UpdateLocal,
-  SyncStatus.UpdateLocalAll,
-  SyncStatus.UpdateRemote,
-  SyncStatus.UpdateRemoteAll,
-]);
 
 @Injectable({
   providedIn: 'root',
@@ -39,6 +31,7 @@ export class FileBasedEncryptionService {
   private _fileBasedAdapter = inject(FileBasedSyncAdapterService);
   private _globalConfigService = inject(GlobalConfigService);
   private _syncWrapper = inject(SyncWrapperService);
+  private _syncBeforeReplacingRemote = inject(SyncBeforeReplacingRemoteService);
 
   async enableEncryption(encryptKey: string): Promise<void> {
     await this._syncThenApplyEncryption(encryptKey, 'enable');
@@ -52,34 +45,20 @@ export class FileBasedEncryptionService {
     await this._syncThenApplyEncryption(undefined, 'disable');
   }
 
-  /**
-   * #12189: the re-upload replaces the whole remote state with this device's.
-   * Syncing first, still under the old protection, makes edits that peers
-   * already synced part of it instead of overwriting them.
-   */
   private async _syncThenApplyEncryption(
     encryptKey: string | undefined,
     action: 'enable' | 'change' | 'disable',
   ): Promise<void> {
-    await firstValueFrom(this._syncWrapper.afterCurrentSyncDoneOrSyncDisabled$);
     this._providerManager.isRemoteRejectedAsUnencrypted = false;
-    const status = await this._syncWrapper.sync(true);
-    if (
-      action === 'disable' &&
-      status === 'HANDLED_ERROR' &&
-      this._providerManager.isRemoteRejectedAsUnencrypted
-    ) {
-      await this._disableOverUnencryptedRemote();
-      return;
+    try {
+      await this._syncBeforeReplacingRemote.syncOrThrow();
+    } catch (error) {
+      if (action === 'disable' && this._providerManager.isRemoteRejectedAsUnencrypted) {
+        await this._disableOverUnencryptedRemote();
+        return;
+      }
+      throw error;
     }
-    if (!COMPLETED_SYNC_STATUSES.has(status)) {
-      SyncLog.warn(`${LOG_PREFIX}: Sync before ${action} did not complete`, { status });
-      throw new Error(
-        'Sync did not complete, so encryption was not changed. Please sync, then try again.',
-      );
-    }
-    // shortcut: a peer upload between this sync and the re-upload is still
-    // overwritten — closing that needs a conditional write of primary and backup.
     await this._syncWrapper.runWithSyncBlocked(() =>
       this._applyEncryption(encryptKey, action),
     );

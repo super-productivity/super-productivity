@@ -1,9 +1,12 @@
 import type { SyncLogger } from '@sp/sync-core';
 import {
+  AuthFailSPError,
   EmptyRemoteBodySPError,
   HttpNotOkAPIError,
   InvalidDataSPError,
   MissingCredentialsSPError,
+  NetworkUnavailableSPError,
+  PotentialCorsError,
   RemoteFileChangedUnexpectedly,
   RemoteFileNotFoundAPIError,
   WebDavSyncFolderUnusableSPError,
@@ -549,6 +552,61 @@ export class WebdavApi {
   }
 
   /**
+   * Throws unless the WebDAV server itself answers. While its backend is down, a
+   * reverse proxy can answer 404 for every path (Traefik does so for up to a minute
+   * after a container restart), exactly like a server whose sync files are gone
+   * (#12876).
+   *
+   * A healthy server may only start below the base address, or refuse PROPFIND, which
+   * sync itself does not need (nginx's built-in DAV module lacks it). Then the sync
+   * folder decides: a website that answers in place of the server does not have it,
+   * unless it is the site's home page, and cannot create it. A running server can,
+   * which the upload would do next anyway.
+   */
+  async assertServerAnswers(folderPath: string): Promise<void> {
+    const cfg = await this._deps.getCfg();
+    const folderUrl = this._buildFullPath(
+      cfg.baseUrl,
+      `${folderPath}/`.replace(/\/+/g, '/'),
+    );
+    const requests = [
+      ...[this._buildFullPath(cfg.baseUrl, '/'), folderUrl].map((url) => ({
+        url,
+        method: WebDavHttpMethod.PROPFIND,
+        body: WebdavXmlParser.PROPFIND_XML,
+        headers: {
+          [WebDavHttpHeader.CONTENT_TYPE]: 'application/xml; charset=utf-8',
+          [WebDavHttpHeader.DEPTH]: '0',
+        },
+      })),
+      { url: folderUrl, method: WebDavHttpMethod.GET },
+      { url: folderUrl, method: WebDavHttpMethod.MKCOL },
+    ];
+
+    for (const request of requests) {
+      try {
+        const { status } = await this._makeRequest(request);
+        // Some websites answer PROPFIND like GET, with their home page and a 200.
+        if (
+          request.method !== WebDavHttpMethod.PROPFIND ||
+          status === WebDavHttpStatus.MULTI_STATUS
+        ) {
+          return;
+        }
+      } catch (e) {
+        if (isRefusalByServer(request.method, e)) return;
+        this._deps.logger.normal(
+          `${WebdavApi.L}.assertServerAnswers() no answer to ${request.method}`,
+          errorMeta(e),
+        );
+      }
+    }
+    throw new NetworkUnavailableSPError(
+      'The WebDAV server is not available. It may be restarting.',
+    );
+  }
+
+  /**
    * Try a PROPFIND against the WebDAV base root to verify the cfg works
    * end-to-end. The configured sync folder is intentionally NOT probed —
    * it is created lazily on the first upload and would 404 on first-time
@@ -800,6 +858,29 @@ export class WebdavApi {
     }
   }
 }
+
+/**
+ * Whether a failed request for the sync folder was refused by the WebDAV server
+ * itself, and not by something that answers in its place.
+ *
+ * - GET: the folder exists. A 404 or a gateway error (5xx) may come from a proxy
+ *   whose backend is down. The web app cannot tell an answer that CORS hides from a
+ *   lost connection; the latter also fails whatever is requested next.
+ * - MKCOL: a folder above it is missing (409).
+ */
+const isRefusalByServer = (method: string, e: unknown): boolean => {
+  const status = e instanceof HttpNotOkAPIError ? e.response.status : null;
+  if (method === WebDavHttpMethod.MKCOL) {
+    return status === WebDavHttpStatus.CONFLICT;
+  }
+  return (
+    method === WebDavHttpMethod.GET &&
+    (e instanceof AuthFailSPError ||
+      e instanceof PotentialCorsError ||
+      (status !== null && status < WebDavHttpStatus.INTERNAL_SERVER_ERROR) ||
+      status === WebDavHttpStatus.NOT_IMPLEMENTED)
+  );
+};
 
 const getAuthorizationHeader = (cfg: WebdavPrivateCfg): string =>
   cfg.accessToken

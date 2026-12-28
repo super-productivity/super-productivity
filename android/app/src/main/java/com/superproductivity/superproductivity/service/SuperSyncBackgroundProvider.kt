@@ -406,16 +406,18 @@ class SuperSyncBackgroundProvider(
                 if (id.isEmpty()) return emptyList()
                 // Copy so merging schedulingInfo never mutates the parsed payload
                 val changes = JSONObject(actionPayload.optJSONObject("taskChanges")?.toString() ?: "{}")
-                // Mirrors short-syntax-shared.reducer.ts: schedulingInfo.remindAt is
-                // applied only together with dueWithTime and only as a value
-                // (`remindAt ?? undefined`) — null or day-only planning never clears
-                // the task's reminder, so neither may cancel the alarm here.
+                // Mirrors short-syntax-shared.reducer.ts: with a time, remindAt is
+                // applied only as a value (`remindAt ?? undefined`), so null keeps the
+                // task's reminder; a day alone takes the time and its reminder away.
                 val schedulingInfo = actionPayload.optJSONObject("schedulingInfo")
-                if (schedulingInfo != null &&
-                    hasTimestamp(schedulingInfo, "dueWithTime") &&
-                    hasTimestamp(schedulingInfo, "remindAt")
-                ) {
-                    changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                if (schedulingInfo != null) {
+                    if (hasTimestamp(schedulingInfo, "dueWithTime")) {
+                        if (hasTimestamp(schedulingInfo, "remindAt")) {
+                            changes.put("remindAt", schedulingInfo.optLong("remindAt"))
+                        }
+                    } else if (schedulingInfo.optString("day", "").isNotEmpty()) {
+                        changes.put("remindAt", JSONObject.NULL)
+                    }
                 }
                 val title = changes.optString("title", "").ifEmpty { task.optString("title", "") }
                 listOf(TaskPatch(id, changes, title))
