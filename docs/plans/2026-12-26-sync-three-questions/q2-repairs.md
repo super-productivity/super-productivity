@@ -1,0 +1,60 @@
+# The simpler log: nine faults repaired
+
+> **Status: Report, 2026-12-28.** The version that counts is `692f496f70` for the app and the server. Later commits change only the test tools and this report. The nine faults and the limits are in [the plan](README.md), the [earlier report](q2-trial.md) stays as it was. Today's sync, the format of the log and the files are unchanged. The server needs one more small addition.
+
+**All nine are repaired, within every limit.** Before it could take over from today's sync, I estimate another 430 to 900 lines in the app, which goes past the 3,000, and a lot of work on tests. See the end.
+
+## The nine
+
+| #   | Fault                                                                    | Cause                                                                                                             | What changed                                                                                                              | Lines | Scene, before → after              |
+| --- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------- |
+| 1   | A failed password change wipes the other device's work                   | The "replace everything" was stored as a waiting change, and sent at the next start without a look at the account | It is no longer stored. It goes out at once, and only if nothing is new in the account. If it fails, nothing has happened | 60    | `p1` wrong → right                 |
+| 2   | A lost answer locks the other device out                                 | The same change was sent again, with the old password                                                             | The device finds its own replacement in the account, like any other news                                                  | in 1  | `p2` wrong → right                 |
+| 3   | A task sent during the big upload is gone                                | The server took the replacement whatever had arrived                                                              | The server refuses it if something is new. The app fetches that and tries again, up to three times                        | 10    | `p7` wrong → right, no copy needed |
+| 4   | 30 minutes count twice                                                   | After a replacement nobody knew which own changes it already held                                                 | The numbers under which changes left are kept. A replacement says up to which number it holds them                        | 35    | `p4` wrong → right                 |
+| 5   | The same number of glasses adds up                                       | A typed number was handled like counting                                                                          | A number set for a date: the newer one wins                                                                               | 20    | `b11` wrong → right                |
+| 6   | A habit to avoid loses its first day                                     | A count of 0 looked like no change                                                                                | A new day counts, also with a 0                                                                                           | 1     | `p38` wrong → right                |
+| 7   | A minute tracked after a rounding is lost                                | The rounding was done again on top of it                                                                          | It comes on top of the rounded time                                                                                       | 7     | #10215 wrong → right               |
+| 8   | A corrected time and a link are lost in the archive                      | Only some fields reached an archived task                                                                         | The time goes along, with what others had tracked. The link too, that was one word                                        | 7     | `b05` wrong → right                |
+| 9   | Beside today's sync, a new task in a deleted project stays on one device | Shared: today's device deletes the task itself and still sends it. Then it waits for a repair, and mine sent none | Mine puts it into the Inbox and says so                                                                                   | 17    | `p04` mixed: differ → same         |
+
+**The same path for the others:** "use this device's data", a restored backup and moving to an empty account were checked too. The first and the last take the new way, the backup stays a waiting change but also goes out only if nothing is new. "Use this device's data" still replaces whatever has arrived: that is what the person chose. A new [check](../../../tools/simple-sync/checks.mjs) plays all four, each with a failed upload and a lost answer, the app closed in between, and work on the other device. Before, it was wrong in five of the eight.
+
+## Against the limits
+
+| Limit                                            | Result                                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| At most 3,000 new lines in the app               | about **2,810**, was 2,610. Server and shared packages included                                                        |
+| No 13th rule                                     | 12                                                                                                                     |
+| None of the 100 older days in the app goes wrong | **0**, see below                                                                                                       |
+| At most 3 of the 795 simulated days              | **3**, as before                                                                                                       |
+| At most 304 of the 4,322 pair runs               | **298.** None got worse                                                                                                |
+| The devices never differ                         | never, in any of these                                                                                                 |
+| The 484 end-to-end tests that passed still pass  | **all 484,** and the one for fault 7. Two sign-in tests only on the second try: my test server had lost its start page |
+
+The simulated days with faults, over files and with a backup are as before too: 25 of 200, 10 of 80, 6 of 198 and 6 of 80. **[Every wrong run](q2-repairs-wrong.csv).** The simulated days and pairs ran one commit earlier. What came after it is only in the app: the password check, and filling an emptied account.
+
+**The 100 days:** at first two of the 13 with a killed app went wrong. After a restart the replay pressed "sync" before the app had loaded which sync is set up. The app then says "in sync" without doing anything, in today's code as well. So a change went out hours later than the referee expects, but nothing was lost. The replay now waits two seconds, and all 13 were played again.
+
+## Still open, and new
+
+- **Found on the way: 6, all repaired.**
+  - Three were there before. "Use this device's data" wiped like fault 1 when it failed. A restored backup, and a move to another account, asked for no reason after a lost answer.
+  - Three came from my own repairs, and today's end-to-end tests showed them in time. An emptied account couldn't be filled again. After a failed try only a part was sent. Without a password the replacement went out unencrypted, and the server refused it.
+- **The count is now 82 found, 76 repaired, 6 open:** 68 before (the rounding among them), the 8 others of the nine, and these 6.
+- **Open: 6,** the ones that today's sync has as well, as agreed: devices in different time zones; more than 2,000 changes missed in a file; a deleted task back in the archive; the project of a task archived at the same moment; numbers other than counts typed on both sides; subtask totals.
+- **On an old server** without the addition, 3 stays as it was: the task is gone.
+
+## What is missing until it could replace today's sync
+
+An estimate from reading, nothing is built. Lines without comments.
+
+| Step                                                                                                                                                                                                                  | Lines                                                     | What could go wrong                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **WebDAV, Dropbox, OneDrive and folders in the app.** The log can do files already, in the simulation. The app needs the way to and from them: which state goes into the file, a password or format change, questions | 250 to 400                                                | Two devices write at the same time. A folder has no safe "only if unchanged". A replacement has no "only if nothing is new" there, so fault 3 comes back |
+| **A device that already syncs moves over.** Today it would be asked which data to keep. If nothing waits, its state, position and clock become the base. If something waits, today's sync has to send it first        | 100 to 150                                                | Devices that differ today stay different, silently, as each starts from its own state. Safer, but slower: load the account anew and compare              |
+| **The way back.** Today's sync gets the state and the waiting changes as its own rows                                                                                                                                 | 80 to 150                                                 | An older app that is opened without this step loses the waiting changes or sends them twice                                                              |
+| **The end-to-end tests:** 152 tests in 62 files look at today's internals or expect something else                                                                                                                    | 2,500 to 4,000, tests only                                | They were built from real faults. For about 50 the situation has to be made in another way, and it is easy to lose what they guard                       |
+| **Two versions of this sync in one account**                                                                                                                                                                          | none, or 100 to 200 for a check that compares the devices | Less than it seems, see below                                                                                                                            |
+
+**Two versions:** the rules only decide what a device sends. The result is the log, and every version applies it in the same way, with the app's reducers. So a repair like these nine can't make devices differ, but a changed reducer can. That is so with today's sync too, only that there a repair from one device makes them equal again. Here nobody would notice. The referee's days with two versions can show whether this holds.
