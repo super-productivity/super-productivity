@@ -61,6 +61,28 @@ Each seen at least twice with B. A and C played them once or twice.
 
 **Not a perfect match with B's reader:** the same brief, but A's reader needed more text (630,000 against 410,000 tokens) in less time (6 against 8 minutes) and returned 21 cases against 24. Every case of A's reader that I played was real, for B 9 of 13. Four of A's cases needed the new verbs, so A was attacked a little more freely. Without the five scenes that use them, it stands at 16 wrong for A and 9 for B.
 
+## The second attack on B, after its repairs
+
+Repaired version: `cc6791ab8b`. Everything in this part down to "Results" was committed before a reader had answered and before anything was played.
+
+**The line, set by the lead in `6d0d52a7b0` before the repairs began:** "The simpler log is robust enough if at most 2 of the 13 go wrong where today's sync is right, and if none of these stops the sync or takes more than what both devices had changed. Otherwise it stays on its branch, and today's sync stays. There is no third round."
+
+**The reader:** a fresh agent with the brief of the first two, word for word but for the commit. It may also not read `tools/simple-sync` and `tools/field-sync/review`, where earlier faults are written down.
+
+**Picking 13 scenes:** in the reader's order, what a person can meet and what my player can play and show. Left out is what a day or an older scene has already. Passwords, backups and other accounts are in this time. Small new verbs are allowed, as for A. If fewer than 13 cases are left, second variants that the reader names fill up, in the same order. If that isn't enough, I say so and don't invent any.
+
+**Counting:**
+
+- Each scene is played twice on B and twice on A, and checked on one device where that is possible. If the two runs of one way differ, a third one decides, and the report says so.
+- A scene counts against B if B is wrong and A is right.
+- **"Stops the sync":** at the end, a change made on one device no longer reaches the other, or someone has to throw away one side's data before it does.
+- **"Takes more than what both devices had changed":** something is lost or changed that only one of them, or none, had touched. A task counts as touched by both if one changes it and the other changes, moves, archives or deletes it or what it is in.
+- A scene is only changed for a mistake in the scene itself. Then both ways play it again, and the report says so.
+
+**The repairs:** each of the nine scenes twice as it was, and in variants of my own, also twice. A repair with a wrong old scene counts as not done. Wrong variants are named.
+
+**The 65 days:** once, and a day whose verdict changed a second time. **Two versions side by side:** the 46 days, both ways round. They are compared as they are at the end of the day, then both devices are updated to `cc6791ab8b`, sync, and are compared again.
+
 ## From reading C's code
 
 All seen at least twice with C. B played them once.
