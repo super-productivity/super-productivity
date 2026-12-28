@@ -1,0 +1,24 @@
+app,case,seconds,plan,on A,on B
+"today",network,0,kept,2030-06-17,2030-06-17
+"today",network,1,kept,2030-06-17,2030-06-17
+"today",network,2,LOST,2030-06-16,2030-06-17
+"today",network,3,LOST,2030-06-16,2030-06-17
+"today",network,5,LOST,2030-06-16,2030-06-17
+"today",network,10,LOST,2030-06-16,2030-06-17
+"ask first, version 1",network,0,kept,2030-06-17,2030-06-17
+"ask first, version 1",network,1,kept,2030-06-17,2030-06-17
+"ask first, version 1",network,2,kept,2030-06-17,2030-06-17
+"ask first, version 1",network,3,kept,2030-06-17,2030-06-17
+"ask first, version 1",network,5,kept,2030-06-17,2030-06-17
+"ask first, version 1",network,10,kept,2030-06-17,2030-06-17
+"ask first, version 1",unreachable,5,kept,2030-06-17,2030-06-17
+"ask first, version 1",network,45,LOST,2030-06-16,2030-06-17
+"ask first, version 2",network,0,kept,2030-06-17,2030-06-17
+"ask first, version 2",network,1,kept,2030-06-17,2030-06-17
+"ask first, version 2",network,2,kept,2030-06-17,2030-06-17
+"ask first, version 2",network,3,kept,2030-06-17,2030-06-17
+"ask first, version 2",network,5,kept,2030-06-17,2030-06-17
+"ask first, version 2",network,10,kept,2030-06-17,2030-06-17
+"ask first, version 2",unreachable,5,kept,2030-06-17,2030-06-17
+"ask first, version 2",network,45,LOST,2030-06-16,2030-06-17
+"today",unreachable,5,LOST,2030-06-16,2030-06-17

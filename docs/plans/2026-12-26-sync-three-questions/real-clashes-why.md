@@ -73,6 +73,27 @@ When the day changes, a running app makes the day's copies within about a second
 - _Changed in another way_ (finished, time, notes): on the 770 days it finds 0 of 8, and in the scenes 54 of 103, with 35 of 89 named ones fine. The server can't see whether the winning device had changed its copy, and often the lost change never reached it.
 - _Ordinary tasks that had been given a date:_ it finds 5 of 24, and 39 of the 44 named ones were fine.
 
+## Does waking up really lose a plan, and would asking first be enough?
+
+**Yes, in the running app, and yes for waking up.** Two browsers, a real server, automatic sync, nobody presses sync ([check](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-wake.e2e.ts), [results](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/clash-wake.csv)). B sleeps over the day change, with its connection cut. A makes the day's copy, and the person moves it to tomorrow. B wakes up, and its network comes back a little later. One run each:
+
+| B's network is back after              | Today    | Trial: sync first |
+| -------------------------------------- | -------- | ----------------- |
+| 0 or 1 second                          | kept     | kept              |
+| **2, 3, 5 or 10 seconds**              | **lost** | kept              |
+| 5 seconds, but the browser says online | **lost** | kept              |
+| 45 seconds                             | not run  | lost              |
+
+Today, B makes its own copy 3 seconds after waking up. The network first has to be stable for a second before the app syncs, so 2 seconds are too late already.
+
+**The trial** ([`ask-first.patch`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/ask-first.patch), about 70 lines, not in the app): at a new day, the app syncs before it makes the copies. It tries again every 2 seconds and gives up after 30.
+
+- **It has to wait without a network, too.** The idea was not to wait if there's none at all. But right after waking up the browser says exactly that, so this rule would have changed nothing. The price: without a network, the copies come after 31 seconds instead of 3.
+- **The first version broke something.** The app also removes yesterday's unfinished copies, 3 seconds after the day change. With only the copies waiting, that came too early, and 3 of the app's end-to-end tests failed because of it. In the patch, both wait.
+- **With the patch,** all 37 end-to-end tests about repeating tasks and the day change pass, and the 63 unit tests of the two effects. In the simulation, the waking scenes lose nothing (0 of 320, before 13.2 and 51.8%).
+- **What it doesn't solve:** a device that stays without a network for longer than 30 seconds, so the phone in the morning (61.6%). An app that starts and needs more than 8 seconds for its first sync. And two apps at midnight still clash (tried with the first version), harmlessly.
+- **Not tried:** WebDAV and Dropbox, where a sync takes longer, the desktop and phone apps, and an account that asks a question at the first sync.
+
 ## The report of 27 December ([#12973](https://github.com/super-productivity/super-productivity/issues/12973))
 
 **Best fit: [#12947](https://github.com/super-productivity/super-productivity/issues/12947), a fault that is repaired on `master` since 27 December, but isn't in v20.4.0.** It's not proven, because the report names no provider. Over a file (WebDAV, Dropbox), an upload arrives but its answer gets lost, the app writes the same changes a second time, and another device stumbles over them. After a restart it syncs again, but what it missed stays different.
@@ -100,7 +121,7 @@ Both only read, print totals, hide fewer than 10 accounts and stop after 60 seco
 
 ## Not tested
 
-- Desktop and phone apps, real sleep and waking up, and a hidden tab that the browser really slows down. That a device makes its copies before its first sync after waking up is read from the code and fits #11645. In the running app, I only forced it by switching the automatic sync off.
+- Desktop and phone apps, real sleep and waking up, and a hidden tab that the browser really slows down. In the running app, sleep was a cut connection and a clock that jumps.
 - The automatic plan for deadlines and other things that the app does by itself at a new day.
 - WebDAV, Dropbox and more than two devices.
 

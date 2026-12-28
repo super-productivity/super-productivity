@@ -27,6 +27,8 @@
  *              them plans two old tasks for today, while the other has no network for a while.
  *   checkcopy  the same with copies of repeating tasks that both devices have made: ticks in the notes of
  *              one copy on both, and the other two copies planned on either device.
+ *   askwake and askwakeboth   like wake and wakeboth, but with the trial change ask-first.patch: B syncs
+ *              before it makes copies. In askwakeboth, the person then uses the copy on B as well.
  *   offline    the phone has no network in the morning. The person uses a copy on it, then
  *              something else with the same copy on the computer, and the phone syncs hours later.
  */
@@ -46,6 +48,8 @@ export const SITUATIONS = [
   'wakeplain',
   'checklist',
   'checkcopy',
+  'askwake',
+  'askwakeboth',
 ] as const;
 /** What people do with a copy, and how often, after the weights in days-script.ts. */
 export const ACTS: Record<string, number> = { done: 20, track: 15, note: 11, plan: 7 };
@@ -230,16 +234,22 @@ export const makeScene = (name: string, seed: number): DayScript => {
     const start = between(7 * H, 9 * H);
     makeCopies('A', start);
     devs.B.online = false;
-    const isUsedOnA = ['wake', 'wakeboth', 'wakeplain'].includes(situation);
+    const asksFirst = situation.startsWith('ask');
+    const isUsedOnA = ['wake', 'wakeboth', 'wakeplain'].includes(
+      situation.replace('ask', ''),
+    );
     const used = start + between(30 * S, 2 * H);
     if (isUsedOnA) use('A', used, wanted);
     const wakes = (isUsedOnA ? used + 15 * M : start) + between(5 * M, 4 * H);
-    makeCopies('B', wakes);
     const firstSync = wakes + 1200 + between(2 * S, 11 * S);
+    // After a sync, the app rests for two seconds and waits for one more.
+    makeCopies('B', asksFirst ? firstSync + 2000 : wakes);
     at(firstSync, () => {
       devs.B.online = true;
       sync('B', 'open');
     });
+    if (situation === 'askwakeboth')
+      use('B', firstSync + between(4 * S, 20 * S), another);
     if (situation === 'waketap' || situation === 'wakeboth')
       // Between the making of the copies and the first sync.
       use(

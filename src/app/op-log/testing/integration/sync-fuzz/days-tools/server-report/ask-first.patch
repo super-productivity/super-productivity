@@ -1,0 +1,130 @@
+diff --git a/src/app/features/task-repeat-cfg/store/task-repeat-cleanup.effects.ts b/src/app/features/task-repeat-cfg/store/task-repeat-cleanup.effects.ts
+index 2586272..7cea9fe 100644
+--- a/src/app/features/task-repeat-cfg/store/task-repeat-cleanup.effects.ts
++++ b/src/app/features/task-repeat-cfg/store/task-repeat-cleanup.effects.ts
+@@ -10,6 +10,7 @@ import { SyncWrapperService } from '../../../imex/sync/sync-wrapper.service';
+ import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
+ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+ import { getDbDateStr } from '../../../util/get-db-date-str';
++import { NewDayAfterSyncService } from '../../tasks/store/new-day-after-sync.service';
+ import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
+ import { selectAllRepeatableTaskWithSubTasks } from '../../tasks/store/task.selectors';
+ import { TaskWithSubTasks } from '../../tasks/task.model';
+@@ -171,6 +172,7 @@ export class TaskRepeatCleanupEffects {
+   private _store = inject(Store);
+   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+   private _syncTriggerService = inject(SyncTriggerService);
++  private _newDayAfterSync = inject(NewDayAfterSyncService);
+   private _syncWrapperService = inject(SyncWrapperService);
+   private _hydrationState = inject(HydrationStateService);
+   private _deletedTaskIssueSidecar = inject(DeletedTaskIssueSidecarService);
+@@ -205,7 +207,7 @@ export class TaskRepeatCleanupEffects {
+       return this._syncTriggerService.afterInitialSyncDoneStrict$.pipe(
+         first(),
+         switchMap(() =>
+-          this._globalTrackingIntervalService.todayDateStr$.pipe(
++          this._newDayAfterSync.todayDateStr$.pipe(
+             distinctUntilChanged(),
+             waitForSyncWindow(
+               this._hydrationState,
+diff --git a/src/app/features/tasks/store/new-day-after-sync.service.ts b/src/app/features/tasks/store/new-day-after-sync.service.ts
+new file mode 100644
+index 0000000..57207d6
+--- /dev/null
++++ b/src/app/features/tasks/store/new-day-after-sync.service.ts
+@@ -0,0 +1,66 @@
++import { inject, Injectable } from '@angular/core';
++import { combineLatest, defer, from, Observable, of, race, timer } from 'rxjs';
++import {
++  distinctUntilChanged,
++  filter,
++  map,
++  retry,
++  shareReplay,
++  switchMap,
++  take,
++  tap,
++} from 'rxjs/operators';
++import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
++import { SyncWrapperService } from '../../../imex/sync/sync-wrapper.service';
++import { isOnline$ } from '../../../util/is-online';
++
++/** How long a new day waits for the first sync before the app makes copies of repeating tasks. */
++const MAX_WAIT_FOR_SYNC_MS = 30_000;
++
++/**
++ * The current day, but a new one only once a sync is through. Another device may have made
++ * the day's copies already, and the person may have used them.
++ */
++@Injectable({ providedIn: 'root' })
++export class NewDayAfterSyncService {
++  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
++  private _syncWrapperService = inject(SyncWrapperService);
++
++  readonly todayDateStr$: Observable<string> =
++    this._globalTrackingIntervalService.todayDateStr$.pipe(
++      distinctUntilChanged(),
++      switchMap((dateStr, i) =>
++        i === 0 ? of(dateStr) : this._syncOnceOrGiveUp$().pipe(map(() => dateStr)),
++      ),
++      shareReplay(1),
++    );
++
++  /** One sync that starts now or as soon as there is a network. Gives up after a while. */
++  private _syncOnceOrGiveUp$(): Observable<unknown> {
++    const sync$ = combineLatest([
++      this._syncWrapperService.isEnabledAndReady$,
++      this._syncWrapperService.syncInterval$,
++    ]).pipe(
++      take(1),
++      switchMap(([isEnabled, interval]) =>
++        // 0: the person wants to sync by hand only.
++        isEnabled && interval
++          ? isOnline$.pipe(
++              filter((isOnline) => isOnline),
++              take(1),
++              switchMap(() =>
++                defer(() => from(this._syncWrapperService.sync())).pipe(
++                  tap((result) => {
++                    if (result === 'HANDLED_ERROR') throw new Error('not synced yet');
++                  }),
++                  // Right after waking up, the server is often out of reach for some seconds.
++                  retry({ delay: 2000 }),
++                ),
++              ),
++            )
++          : of(undefined),
++      ),
++    );
++    return race(sync$, timer(MAX_WAIT_FOR_SYNC_MS)).pipe(take(1));
++  }
++}
+diff --git a/src/app/features/tasks/store/task-due.effects.ts b/src/app/features/tasks/store/task-due.effects.ts
+index 844f805..135d9f1 100644
+--- a/src/app/features/tasks/store/task-due.effects.ts
++++ b/src/app/features/tasks/store/task-due.effects.ts
+@@ -32,6 +32,7 @@ import { TaskLog } from '../../../core/log';
+ import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
+ import { environment } from '../../../../environments/environment';
+ import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
++import { NewDayAfterSyncService } from './new-day-after-sync.service';
+ import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
+ import { selectTodayTagTaskIds } from '../../tag/store/tag.reducer';
+ import { getDeadlineAutoPlanDecision } from '../util/get-deadline-auto-plan-fields';
+@@ -51,6 +52,7 @@ export class TaskDueEffects {
+   private _syncWrapperService = inject(SyncWrapperService);
+   private _addTasksForTomorrowService = inject(AddTasksForTomorrowService);
+   private _syncTriggerService = inject(SyncTriggerService);
++  private _newDayAfterSync = inject(NewDayAfterSyncService);
+   private _hydrationState = inject(HydrationStateService);
+ 
+   // NOTE: this gets a lot of interference from tagEffect.preventParentAndSubTaskInTodayList$:
+@@ -71,7 +73,7 @@ export class TaskDueEffects {
+         first(),
+         switchMap(() =>
+           // Keep listening for date changes throughout the app lifecycle
+-          this._globalTrackingIntervalService.todayDateStr$.pipe(
++          this._newDayAfterSync.todayDateStr$.pipe(
+             distinctUntilChanged(),
+             // Wait for sync window to end instead of dropping the emission (#6192)
+             waitForSyncWindow(

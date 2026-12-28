@@ -66,15 +66,37 @@ const wakeAt = async (page: Page, time: string): Promise<void> => {
 
 test.describe('@supersync a device wakes up after the day change', () => {
   test.describe.configure({ mode: 'parallel' });
-  for (const seconds of [0, 1, 3, 5, 10])
-    test(`network after ${seconds} seconds`, async ({ browser, baseURL, testRunId }) => {
+  // `unreachable`: the browser believes that it has a network, but the server doesn't answer yet.
+  for (const [kind, seconds] of [
+    ['network', 0],
+    ['network', 1],
+    ['network', 2],
+    ['network', 3],
+    ['network', 5],
+    ['network', 10],
+    ['network', 45],
+    ['unreachable', 5],
+  ] as const)
+    test(`${kind} after ${seconds} seconds`, async ({ browser, baseURL, testRunId }) => {
       const clients: SimulatedE2EClient[] = [];
+      // Sleeping cuts the live connection to the server. Taking the network away in the browser doesn't.
+      let isAsleep = false;
+      const cut: (() => void)[] = [];
       try {
         const config = getSuperSyncConfig(await createTestUser(testRunId));
         const title = `Mail-${testRunId}`;
         for (const name of ['A', 'B']) {
           const client = await createSimulatedClient(browser, baseURL!, name, testRunId);
           clients.push(client);
+          if (name === 'B')
+            await client.page.routeWebSocket(/:1901/, (socket) => {
+              if (isAsleep) return void socket.close({ code: 3001 });
+              const server = socket.connectToServer();
+              cut.push(() => {
+                void socket.close({ code: 3001 });
+                void server.close();
+              });
+            });
           await client.page.clock.setSystemTime(new Date('2030-06-15T15:00:00'));
           await client.page.reload();
           await client.workView.waitForTaskList();
@@ -101,7 +123,13 @@ test.describe('@supersync a device wakes up after the day change', () => {
           });
         await a.page.waitForTimeout(4000);
         // B sleeps: no network, and its clock stays on the evening before.
-        await b.page.context().setOffline(true);
+        isAsleep = true;
+        if (kind === 'network') await b.page.context().setOffline(true);
+        else
+          await b.page.route(/:1901/, (route) =>
+            isAsleep ? route.abort() : route.continue(),
+          );
+        for (const close of cut) close();
 
         await wakeAt(a.page, '08:00');
         await expect.poll(() => dueOfCopy(a.page), { timeout: 20_000 }).toBe(DAY);
@@ -130,7 +158,7 @@ test.describe('@supersync a device wakes up after the day change', () => {
         const start = Date.now();
         b.page.on('console', (m) => {
           if (
-            /addAllDueToday repeat|Downloading ops|LWW resolved TASK|new ops|DAY_CHANGE/.test(
+            /addAllDueToday repeat|Downloading ops|immediate sync trigger|Upload complete|LWW resolved TASK|new ops|DAY_CHANGE/.test(
               m.text(),
             )
           )
@@ -138,11 +166,15 @@ test.describe('@supersync a device wakes up after the day change', () => {
               `+${((Date.now() - start) / 1000).toFixed(1)}s ${m.text().slice(0, 110)}`,
             );
         });
-        if (!seconds) await b.page.context().setOffline(false);
+        const connect = async (): Promise<void> => {
+          isAsleep = false;
+          await b.page.context().setOffline(false);
+        };
+        if (!seconds) await connect();
         await wakeAt(b.page, '09:00');
         await b.page.waitForTimeout(seconds * 1000);
-        if (seconds) await b.page.context().setOffline(false);
-        await b.page.waitForTimeout(40_000);
+        if (seconds) await connect();
+        await b.page.waitForTimeout(35_000);
         const [onA, onB] = await Promise.all([a, b].map((c) => dueOfCopy(c.page)));
         const user = Number(
           execFileSync(
@@ -156,7 +188,7 @@ test.describe('@supersync a device wakes up after the day change', () => {
         );
         const rows = serverRows(user).filter((r) => r.includes(`_${DAY}`));
         console.log(
-          `RESULT network after ${seconds}s: plan ${onA === TOMORROW && onB === TOMORROW ? 'kept' : 'LOST'}, on A ${onA}, on B ${onB}\n  ` +
+          `RESULT ${kind} after ${seconds}s: plan ${onA === TOMORROW && onB === TOMORROW ? 'kept' : 'LOST'}, on A ${onA}, on B ${onB}\n  ` +
             [...log, ...rows].join('\n  '),
         );
         for (const c of clients)
