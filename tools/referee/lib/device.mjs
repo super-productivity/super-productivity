@@ -278,7 +278,7 @@ export class Device {
     );
   }
 
-  /** Whoever is asked something during a sync takes what the server has. */
+  /** Whoever is asked something during a sync takes what the server has, or `wantsOwn`. */
   async _answer(isOver) {
     while (!isOver()) {
       await new Promise((r) => setTimeout(r, 250));
@@ -297,7 +297,9 @@ export class Device {
       await dialog
         .locator('button')
         .filter({
-          hasText: /Use Server Data|Keep remote|Continue|OK|Yes|Confirm|Replace/i,
+          hasText: this.wantsOwn
+            ? /Use My Data|Keep local|Continue|OK|Yes|Confirm|Replace/i
+            : /Use Server Data|Keep remote|Continue|OK|Yes|Confirm|Replace/i,
         })
         .last()
         .click({ timeout: 2000, force: true })

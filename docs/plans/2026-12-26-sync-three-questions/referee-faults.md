@@ -83,6 +83,16 @@ Repaired version: `cc6791ab8b`. Everything in this part down to "Results" was co
 
 **The 65 days:** once, and a day whose verdict changed a second time. **Two versions side by side:** the 46 days, both ways round. They are compared as they are at the end of the day, then both devices are updated to `cc6791ab8b`, sync, and are compared again.
 
+**Picked, before playing.** The reader returned 24 cases with 371,000 tokens in 8 minutes. For comparison: B's first reader 24 cases, 410,000 tokens, 8 minutes; A's reader 21 cases, 629,000 tokens, 6 minutes.
+
+- **In, ten:** cases 3, 6, 7, 8, 13, 14, 15, 16, 17 and 19.
+- **Filled up** with the first three second variants that the reader names, in its order: of 1 (both type a time), of 2 (a folder is only closed) and of 3 (the other direction).
+- **Out, because a day or an older scene has them:** 1, 2, 4, 5, 9, 10, 11 and 18.
+- **Out, because they only change an order or the hours of work, which don't count:** 12, 22 and 24.
+- **Out, because my player can't play or compare them:** 20 needs a change that an older version makes by itself and has no counterpart on A alone, 21 needs a crash between two exact writes, and 23 has no known way in.
+
+The scenes are d01 to d07 in `attacks-b2.mjs` and w06, w08, w13, w14, w15 and w17 in `account.mjs`.
+
 ## From reading C's code
 
 All seen at least twice with C. B played them once.

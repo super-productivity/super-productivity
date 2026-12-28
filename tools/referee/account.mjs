@@ -3,7 +3,8 @@
 //   node tools/referee/account.mjs <app> [scene,scene]
 import { gunzipSync } from 'node:zlib';
 process.env.TZ ??= 'Europe/Berlin';
-const { Device, launch, serveApp, createAccount } = await import('./lib/device.mjs');
+const { Device, launch, serveApp, createAccount, SERVER } =
+  await import('./lib/device.mjs');
 const [dir, only = ''] = process.argv.slice(2);
 // For p8: how much is new, and how soon the app is closed.
 const { JOBS = 400, DELAY = 400 } = process.env;
@@ -114,6 +115,23 @@ class World {
     this.notes.push(`the big upload: ${await running}`);
     await d.page.unroute('**/*');
   }
+  archived = (d) =>
+    d.page.evaluate(async () => {
+      const { archiveYoung, archiveOld } = await referee
+        .get('snapshot')
+        .getStateSnapshotAsync();
+      return [archiveYoung, archiveOld].flatMap((x) =>
+        Object.values(x.task.entities).map((t) => t.title),
+      );
+    });
+  /** What the app says to the person at the moment. */
+  shown = (d) =>
+    d.page.evaluate(() =>
+      [...document.querySelectorAll('banner, snack-custom, .mat-mdc-snack-bar-container')]
+        .map((x) => x.innerText.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join(' / '),
+    );
   async tasks(d) {
     return d.page.evaluate(async () => {
       const s = await referee.state();
@@ -596,6 +614,169 @@ const SCENES = {
       if (Old !== 30) seen[i].push(`Old has ${Old} min, not 30`);
     }
     return seen;
+  },
+
+  // ---- The second attack on way B, after its repairs. The numbers are the reader's.
+  async w06(w) {
+    w.right =
+      'A phone was used for a week without sync and has three tasks. It signs in to the account. The tasks of both are on both.';
+    const [a, , account] = await w.two();
+    const c = await w.device('C');
+    await w.run(c, 'project', 'Private');
+    for (const n of ['Mum', 'Dentist', 'Tyres']) await w.run(c, 'add', n, 'Private');
+    await c.connect(account);
+    for (const d of [c, a, c]) await w.sync(d);
+    await w.copies([c], ['Mum', 'Dentist', 'Tyres']);
+    return all(w, [a, c], ['Old', 'Mum', 'Dentist', 'Tyres']);
+  },
+  async w08(w) {
+    w.right =
+      'Both add a line to the same notes. Both lines are there, or somebody is told that a text was replaced, or a copy is kept.';
+    const [a, b] = await w.two();
+    await w.run(a, 'notes', 'Old', 'first line');
+    for (const d of [a, b]) await w.sync(d);
+    await w.run(a, 'notes', 'Old', 'first line, from the computer');
+    await w.run(b, 'notes', 'Old', 'first line, from the phone');
+    await w.sync(a);
+    await w.sync(b);
+    await wait(1500);
+    const told = [];
+    for (const d of [a, b]) {
+      if (d === a) await w.sync(a);
+      const said = await w.shown(d);
+      w.notes.push(`${d.name} shows "${said}"`);
+      if (/Old/.test(said)) told.push(d.name);
+    }
+    const texts = [];
+    for (const d of [a, b])
+      texts.push(
+        await d.page.evaluate(
+          async (id) => (await referee.state()).tasks.entities[id].notes,
+          w.ids.Old,
+        ),
+      );
+    w.notes.push(`notes: ${texts.join(' | ')}`);
+    const isBoth = texts.every((t) => t.includes('computer') && t.includes('phone'));
+    return [
+      ['A', ...(texts[0] === texts[1] ? [] : ['the notes differ'])],
+      ['B', ...(isBoth || told.length ? [] : ['one text is gone without a word'])],
+    ];
+  },
+  async w13(w) {
+    w.right =
+      "Somebody deletes the account's sync data on the server. All three devices keep their tasks and what wasn't sent, and agree.";
+    const [a, b, account] = await w.two();
+    const c = await w.device('C');
+    await c.connect(account);
+    await w.sync(c);
+    await w.run(c, 'add', 'Unsent', 'Work');
+    const answer = await fetch(`${SERVER}/api/sync/data`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${account.token}` },
+    });
+    w.notes.push(`deleted: ${answer.status}`);
+    for (const d of [b, c, a, b, c]) await w.sync(d);
+    await w.run(a, 'add', 'Afterwards', 'Work');
+    for (const d of [a, b, c, a]) await w.sync(d);
+    await w.copies([c], ['Unsent']);
+    return all(w, [a, b, c], ['Old', 'Unsent', 'Afterwards']);
+  },
+  async w14(w) {
+    w.right =
+      'The computer renames a task, the phone renames it later without a network. Then the computer changes the password. The later name counts.';
+    const [a, b] = await w.two();
+    await w.run(a, 'rename', 'Old', 'Name from nine');
+    await w.sync(a);
+    await w.run(b, 'rename', 'Old', 'Name from ten');
+    await w.change(a, 'second-password');
+    await w.enter(b, 'second-password');
+    for (const d of [b, a, b]) await w.sync(d);
+    await w.copies([a, b], ['Name from ten']);
+    return all(w, [a, b], ['Name from ten']);
+  },
+  async w15(w) {
+    w.right =
+      'A new phone without an archive decides that its own data counts. Then the old computer syncs, and a third device joins. All have the same tasks and the same archive.';
+    const [a, , account] = await w.two();
+    for (const n of ['Archived 1', 'Archived 2']) {
+      await w.run(a, 'add', n, 'Work');
+      await w.run(a, 'putAway', n);
+    }
+    await w.sync(a);
+    const c = await w.device('C');
+    c.wantsOwn = true;
+    await w.run(c, 'project', 'Private');
+    await w.run(c, 'add', 'Mum', 'Private');
+    await c.connect(account);
+    await w.sync(c);
+    c.wantsOwn = false;
+    await w.sync(a);
+    const d4 = await w.device('D');
+    await d4.connect(account);
+    for (const d of [d4, a, c, d4]) await w.sync(d);
+    const seen = [];
+    for (const d of [c, a, d4])
+      seen.push([
+        d.name,
+        Object.keys(await w.tasks(d))
+          .sort()
+          .join(),
+        (await w.archived(d)).sort().join(),
+      ]);
+    w.notes.push(
+      seen.map((x) => `${x[0]}: ${x[1]} / archive ${x[2] || 'empty'}`).join('; '),
+    );
+    const [first] = seen;
+    return seen.map(([name, tasks, archive]) => [
+      name,
+      ...(tasks === first[1] ? [] : ['other tasks than the phone']),
+      ...(archive === first[2] ? [] : ['another archive than the phone']),
+    ]);
+  },
+  async w17(w) {
+    w.right =
+      'Finished tasks are put away while much that is new comes in, at eight different moments. Each of them is in the archive, and in no list.';
+    const [a, b] = await w.two();
+    const names = Array.from({ length: 8 }, (_, i) => `Finished ${i}`);
+    for (const n of names) await w.run(a, 'add', n, 'Work');
+    for (const n of names) await w.run(a, 'done', n);
+    await w.sync(a);
+    await w.sync(b);
+    const seen = [];
+    for (const [i, n] of names.entries()) {
+      await b.page.evaluate(
+        async ([ids, k]) => {
+          for (let j = 0; j < 60; j++)
+            await verbs.run(ids, 'add', [`Job ${k}-${j}`, 'Work']);
+        },
+        [w.ids, i],
+      );
+      await w.sync(b);
+      const down = a.proxy.count.down;
+      const from = Date.now();
+      const syncing = w.sync(a);
+      while (a.proxy.count.down - down < 3000 && Date.now() - from < 5000) await wait(2);
+      await wait([0, 10, 25, 50, 80, 120, 200, 350][i]);
+      await a.page.evaluate(([ids, x]) => verbs.run(ids, 'putAway', [x]), [w.ids, n]);
+      await syncing;
+      // Nothing new from others: only what is here is sent.
+      await w.sync(a);
+      const isThere = (await w.archived(a)).includes(n);
+      const isListed = n in (await w.tasks(a));
+      if (!isThere || isListed)
+        seen.push(
+          `${n}: archive ${isThere ? 'yes' : 'no'}, list ${isListed ? 'yes' : 'no'}`,
+        );
+    }
+    await w.sync(b);
+    const onB = await w.archived(b);
+    return [
+      ['A', ...seen],
+      [
+        'B',
+        ...names.filter((n) => !onB.includes(n)).map((n) => `${n} is not in the archive`),
+      ],
+    ];
   },
 };
 

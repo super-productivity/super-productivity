@@ -623,6 +623,21 @@ globalThis.verbs = (() => {
     async renameFolder(name, title) {
       S('menu').updateFolderInProject(await folderId(name), title);
     },
+    /** Opened or closed, as a click on it in the side menu does. */
+    async toggleFolder(name) {
+      const wanted = await folderId(name);
+      const { ids: all, entities } = (await referee.state()).projects;
+      const flip = (nodes) =>
+        nodes.map((n) =>
+          n.k !== 'f'
+            ? n
+            : n.id === wanted
+              ? { ...n, isExpanded: !(n.isExpanded ?? true) }
+              : { ...n, children: flip(n.children) },
+        );
+      const shown = S('menu').buildProjectViewTree(all.map((x) => entities[x]));
+      S('menu').persistProjectViewTree(flip(shown));
+    },
     async removeFolder(name) {
       S('menu').deleteFolderFromProject(await folderId(name));
     },
