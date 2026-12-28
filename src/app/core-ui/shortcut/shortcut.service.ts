@@ -2,7 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { IS_ELECTRON } from '../../app.constants';
 import { checkKeyCombo } from '../../util/check-key-combo';
-import { isInputElement } from '../../util/dom-element';
+import { isEventFromInputElement } from '../../util/dom-element';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LayoutService } from '../layout/layout.service';
@@ -255,7 +255,6 @@ export class ShortcutService {
     }
 
     const keys = cfg.keyboard;
-    const el = ev.target as HTMLElement;
     const hasBlockingOverlay =
       this._matDialog.openDialogs.length > 0 || this._hasOpenCdkOverlay();
 
@@ -263,7 +262,7 @@ export class ShortcutService {
     // Overlay detection intentionally keys off CDK CSS class names for now (see constants above).
     if (
       !ev.metaKey &&
-      (isInputElement(el) || hasBlockingOverlay || this._isEventFromOverlay(ev))
+      (isEventFromInputElement(ev) || hasBlockingOverlay || this._isEventFromOverlay(ev))
     ) {
       return;
     }
@@ -295,6 +294,13 @@ export class ShortcutService {
       });
     } else if (checkKeyCombo(ev, keys.goToFocusMode) && this.isFocusModeEnabled()) {
       this._store.dispatch(showFocusOverlay());
+    } else if (
+      checkKeyCombo(ev, keys.goToWorkView) &&
+      this._router.url.startsWith('/boards')
+    ) {
+      // A view is already a task list: focus its first task instead of
+      // jumping to the last open project (#12453).
+      document.querySelector<HTMLElement>('boards task, boards planner-task')?.focus();
     } else if (checkKeyCombo(ev, keys.goToWorkView)) {
       this._router.navigate(['/active/tasks']).then(() => {
         window.setTimeout(() => {

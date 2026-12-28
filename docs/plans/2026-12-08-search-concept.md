@@ -1,6 +1,7 @@
 # Search — concept
 
-Status: built, 2026-12-08, all four phases (§ 7), with the proposed answers to
+Status: built and merged on `master` in #12393 (`f61ca8a836`, 2026-12-08, all
+four phases of § 7), with the proposed answers to
 open questions 1, 2 and 4; board scope (open question 3) is not built. The
 `+project` / `#tag` tokens of § 5.6 were dropped in review: the chip covers the
 asks, and the tokens took over queries such as `C#` or `c++`.

@@ -104,6 +104,7 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
 
     const taskRepeatCfgServiceSpy = jasmine.createSpyObj('TaskRepeatCfgService', [
       'updateTaskRepeatCfg',
+      'updateNotesOfOpenCopies',
       'getTaskRepeatCfgById$',
       'getTaskRepeatCfgByIdAllowUndefined$',
       '_getActionsForTaskRepeatCfg',
@@ -182,6 +183,61 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       ]);
     });
   }
+
+  // Notes edited or ticked on a copy, and those of past ones, are its own.
+  it('leaves notes to updateNotesOfOpenCopies after confirmation', async () => {
+    actions$ = of(
+      updateTaskRepeatCfg({
+        taskRepeatCfg: {
+          id: mockRepeatCfg.id,
+          changes: { title: 'New title', notes: 'New notes' },
+        },
+        isAskToUpdateAllTaskInstances: true,
+      }),
+    );
+    taskService.getTasksByRepeatCfgId$.and.returnValue(of([mockTask]));
+    taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+      Promise.resolve([{ ...mockTask, id: 'archived-instance' }]),
+    );
+    taskRepeatCfgService.getTaskRepeatCfgById$.and.returnValue(of(mockRepeatCfg));
+    (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
+      afterClosed: () => of(true),
+    } as MatDialogRef<unknown>);
+
+    await firstValueFrom(effects.checkToUpdateAllTaskInstances$);
+
+    expect(taskRepeatCfgService.updateNotesOfOpenCopies).toHaveBeenCalledOnceWith(
+      mockRepeatCfg.id,
+      'New notes',
+    );
+    expect(taskService.update).toHaveBeenCalledOnceWith(mockTask.id, {
+      title: 'New title',
+    });
+    expect(taskArchiveOrchestrator.updateArchiveTasks).toHaveBeenCalledOnceWith([
+      { id: 'archived-instance', changes: { title: 'New title' } },
+    ]);
+  });
+
+  it('writes nothing to archived tasks when only the notes changed', async () => {
+    actions$ = of(
+      updateTaskRepeatCfg({
+        taskRepeatCfg: { id: mockRepeatCfg.id, changes: { notes: 'New notes' } },
+        isAskToUpdateAllTaskInstances: true,
+      }),
+    );
+    taskService.getTasksByRepeatCfgId$.and.returnValue(of([]));
+    taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.returnValue(
+      Promise.resolve([{ ...mockTask, id: 'archived-instance' }]),
+    );
+    taskRepeatCfgService.getTaskRepeatCfgById$.and.returnValue(of(mockRepeatCfg));
+    (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
+      afterClosed: () => of(true),
+    } as MatDialogRef<unknown>);
+
+    await firstValueFrom(effects.checkToUpdateAllTaskInstances$);
+
+    expect(taskArchiveOrchestrator.updateArchiveTasks).not.toHaveBeenCalled();
+  });
 
   describe('Helper Methods', () => {
     it('should convert tasks to subtask templates', () => {
@@ -1379,6 +1435,24 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
         { id: source.repeatCfgId, templates: [] },
         { id: mockRepeatCfg.id, templates: [movedTemplate] },
       ]);
+    });
+
+    it("follows today's copy when a later one was finished early (#8452)", () => {
+      const today = { ...mockTask, subTaskIds: [mockSubTask2.id] };
+      actions$ = of(addSubTask({ task: mockSubTask2, parentId: today.id }));
+      mockNewestCopy(today, [mockSubTask2], []);
+      const early: Task = {
+        ...mockTask,
+        id: `rpt_${mockRepeatCfg.id}_2099-06-20`,
+        created: new Date(2099, 5, 20, 12).getTime(),
+        isDone: true,
+        subTaskIds: [],
+      };
+      taskService.getTasksByRepeatCfgId$
+        .withArgs(mockRepeatCfg.id!)
+        .and.returnValue(of([today, early]));
+
+      expectSeriesUpdates([{ id: mockRepeatCfg.id!, templates: [movedTemplate] }]);
     });
 
     it('includes a main task dropped into the newest copy', () => {

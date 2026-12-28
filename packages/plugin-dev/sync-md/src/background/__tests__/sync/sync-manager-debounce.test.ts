@@ -1,8 +1,9 @@
 import { initSyncManager } from '../../sync/sync-manager';
 import { LocalUserCfg } from '../../local-config';
+import { saveLastSync } from '../../sync/last-sync';
 import * as fileWatcher from '../../sync/file-watcher';
 import { SYNC_DEBOUNCE_MS_MD_TO_SP, SYNC_DEBOUNCE_MS } from '../../config.const';
-import { PluginHooks } from '@super-productivity/plugin-api';
+import { PluginHooks, Task } from '@super-productivity/plugin-api';
 
 // Mock dependencies
 jest.mock('../../sync/file-watcher');
@@ -72,18 +73,26 @@ describe('Sync Manager Debounce Behavior', () => {
   let mockWindowFocusCallback: (isFocused: boolean) => void;
   const mockSpHooks: Map<string, () => void> = new Map();
 
+  /** The hooks only lead to an export if the app's tasks really changed. */
+  const changeTasksInApp = (): void => {
+    const task = { id: 'changed', title: 'Changed', projectId: 'test-project' };
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue([task as Task]);
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    localStorage.clear();
     mockSpHooks.clear();
 
     // Setup default mock behaviors - return null to skip initial sync
     (getFileStats as jest.Mock).mockResolvedValue(null);
     (readTasksFile as jest.Mock).mockResolvedValue('- [ ] Test task');
     (ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
-    (spToMd as jest.Mock).mockImplementation(() => {
-      // Return a resolved promise
-      return Promise.resolve();
+    jest.mocked(spToMd).mockImplementation(async (config) => {
+      const content = (await readTasksFile(config.filePath))!;
+      saveLastSync(config, content, await PluginAPI.getTasks());
+      return content;
     });
     (mdToSp as jest.Mock).mockImplementation(() => {
       // Return a resolved promise with the expected structure
@@ -137,7 +146,11 @@ describe('Sync Manager Debounce Behavior', () => {
       await jest.runAllTimersAsync();
 
       expect(mdToSp).toHaveBeenCalledTimes(1);
-      expect(mdToSp).toHaveBeenCalledWith('- [ ] Test task', mockConfig.projectId);
+      expect(mdToSp).toHaveBeenCalledWith(
+        '- [ ] Test task',
+        mockConfig.projectId,
+        expect.objectContaining(mockConfig),
+      );
     });
 
     it('should debounce MD to SP sync for 10 seconds when window is not focused', async () => {
@@ -171,7 +184,11 @@ describe('Sync Manager Debounce Behavior', () => {
 
       // Now sync should be called
       expect(mdToSp).toHaveBeenCalledTimes(1);
-      expect(mdToSp).toHaveBeenCalledWith('- [ ] Test task', mockConfig.projectId);
+      expect(mdToSp).toHaveBeenCalledWith(
+        '- [ ] Test task',
+        mockConfig.projectId,
+        expect.objectContaining(mockConfig),
+      );
     });
 
     it('should handle multiple file changes when window is focused', async () => {
@@ -328,18 +345,42 @@ describe('Sync Manager Debounce Behavior', () => {
 
       // Sync should be called immediately with the correct config
       expect(mdToSp).toHaveBeenCalledTimes(1);
-      expect(mdToSp).toHaveBeenCalledWith('- [ ] Test task', mockConfig.projectId);
+      expect(mdToSp).toHaveBeenCalledWith(
+        '- [ ] Test task',
+        mockConfig.projectId,
+        expect.objectContaining(mockConfig),
+      );
     });
   });
 
   describe('SP to MD sync behavior', () => {
+    it('should tell the user when the export fails', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      (spToMd as jest.Mock).mockRejectedValue(new Error('EACCES'));
+      initSyncManager(mockConfig);
+      await jest.advanceTimersByTimeAsync(0);
+      (PluginAPI.showSnack as jest.Mock).mockClear();
+      (fileWatcher.startFileWatcher as jest.Mock).mockClear();
+
+      changeTasksInApp();
+      mockSpHooks.get(PluginHooks.DATA_CHANGED)!();
+      await jest.advanceTimersByTimeAsync(SYNC_DEBOUNCE_MS);
+
+      expect(PluginAPI.showSnack).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'ERROR' }),
+      );
+      expect(fileWatcher.startFileWatcher).toHaveBeenCalledTimes(1);
+      consoleError.mockRestore();
+    });
+
     it('should use short debounce for SP to MD sync', async () => {
       initSyncManager(mockConfig);
       await jest.runAllTimersAsync();
       jest.clearAllMocks();
 
       // Trigger SP change through hook
-      const spChangeHandler = mockSpHooks.get(PluginHooks.ANY_TASK_UPDATE);
+      changeTasksInApp();
+      const spChangeHandler = mockSpHooks.get(PluginHooks.DATA_CHANGED);
       expect(spChangeHandler).toBeDefined();
 
       if (spChangeHandler) {
@@ -354,7 +395,7 @@ describe('Sync Manager Debounce Behavior', () => {
 
       // SP to MD sync should be called
       expect(spToMd).toHaveBeenCalledTimes(1);
-      expect(spToMd).toHaveBeenCalledWith(mockConfig);
+      expect(spToMd).toHaveBeenCalledWith(mockConfig, '- [ ] Test task');
     });
   });
 });

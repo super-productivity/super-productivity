@@ -32,7 +32,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { SimpleCounterButtonComponent } from '../../features/simple-counter/simple-counter-button/simple-counter-button.component';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { LongPressDirective } from '../../ui/longpress/longpress.directive';
-import { isOnline$ } from '../../util/is-online';
+import { IS_ONLINE$ } from '../../util/is-online.token';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SyncStatus } from '../../op-log/sync-exports';
 import { PluginHeaderBtnsComponent } from '../../plugins/ui/plugin-header-btns.component';
@@ -184,7 +184,7 @@ export class MainHeaderComponent implements OnDestroy {
     this.syncWrapperService.superSyncIsConfirmedInSync$,
     { initialValue: false },
   );
-  isOnline = toSignal(isOnline$);
+  isOnline = toSignal(inject(IS_ONLINE$));
   // State-aware tooltip for the sync button: the icon alone (sync_error /
   // wifi_off) signals a problem but never explains it. Surfacing the state in
   // the tooltip is the ambient counterpart to suppressing the transient

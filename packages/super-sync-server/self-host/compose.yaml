@@ -179,6 +179,7 @@ services:
       - CORS_ORIGINS=${CORS_ORIGINS:-https://app.super-productivity.com}
       - TRUST_PROXY=${TRUST_PROXY:-}
       - ALLOWED_EMAILS=${ALLOWED_EMAILS:-}
+      - UNDELIVERABLE_EMAIL_DOMAINS=${UNDELIVERABLE_EMAIL_DOMAINS:-}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_SECURE=${SMTP_SECURE:-false}

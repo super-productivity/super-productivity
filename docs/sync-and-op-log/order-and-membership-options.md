@@ -175,8 +175,9 @@ order, missing from list, duplicate) on 2026-10-06:
   was captured.
 - No report matches mechanisms 1–3.
 
-`contributor-sync-model.md` § Fix intake says: "Order-only differences, and
-disagreement that the next sync repairs, do not qualify." So:
+`contributor-sync-model.md` § Fix intake said until 2026-12-26: "Order-only
+differences, and disagreement that the next sync repairs, do not qualify." Since
+then no fault that only we found qualifies. So:
 
 - **Order (42 visible seeds, plus the invisible ones):** does not qualify.
   This note is design-only, and **building nothing is a valid outcome**.

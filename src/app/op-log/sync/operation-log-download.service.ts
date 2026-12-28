@@ -32,7 +32,10 @@ import {
   buildDecryptFailureLogArgs,
   readPayloadSaltKey,
 } from './operation-decrypt-failure-log.util';
-import { DecryptNoPasswordError } from '../core/errors/sync-errors';
+import {
+  DecryptNoPasswordError,
+  NetworkUnavailableSPError,
+} from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import { SuperSyncStatusService } from './super-sync-status.service';
 import { DownloadResult } from '../core/types/sync-results.types';
@@ -441,6 +444,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // Salts of those ops, so the log can say whether a failing op shares a
       // salt (and so likely the key) with ops that decrypted (#9256).
       const saltKeysDecryptedEarlier = new Set<string>();
+      const seenOpIds = new Set<string>();
 
       while (hasMore) {
         iterationCount++;
@@ -514,6 +518,7 @@ export class OperationLogDownloadService implements OnDestroy {
           hasResetForGap = true;
           allNewOps.length = 0; // Clear any ops we may have accumulated
           allOpClocks.length = 0; // Clear clocks too
+          seenOpIds.clear();
           // The re-delivery filter compares against the OLD server's cursor. A
           // gap means a reset/replaced server, so the re-fetched ops carry seqs
           // from a fresh epoch that the old cursor would wrongly cover — and
@@ -696,8 +701,11 @@ export class OperationLogDownloadService implements OnDestroy {
           }
         }
 
-        // Convert to Operation format
-        const newOps = syncOps.map((op) => syncOpToOperation(op));
+        // Convert to Operation format. Keep only the first copy of an op (#12947): a
+        // device that missed its upload response appends its ops to the sync file again.
+        const newOps = syncOps
+          .filter((op) => !seenOpIds.has(op.id) && seenOpIds.add(op.id))
+          .map((op) => syncOpToOperation(op));
         allNewOps.push(...newOps);
         if (!isCatchUpReported) {
           // After decryption, so a device without its password sees only that
@@ -857,6 +865,16 @@ export class OperationLogDownloadService implements OnDestroy {
             'OperationLogDownloadService: Server migration detected - empty server with synced ops. ' +
               'Full state upload will be required.',
           );
+        } else if (lastServerSeq > 0 && syncProvider.assertStorageAnswers) {
+          // This device has synced here, but its log does not show it, e.g. after a
+          // backup restore. A server that is down can look empty too (#12876), and
+          // starting over from 0 would replace the remote without asking, or have the
+          // next sync ask the user which data to keep.
+          await syncProvider.assertStorageAnswers();
+          const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
+          if (freshCheck.latestSeq !== 0) {
+            throw new NetworkUnavailableSPError('The server came back during this sync.');
+          }
         }
       }
 

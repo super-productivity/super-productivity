@@ -325,7 +325,6 @@
     "karma-spec-reporter": "^0.0.36",
     "marked": "^18.0.5",
     "nanoid": "^5.1.11",
-    "new-github-issue-url": "^1.1.0",
     "ngx-markdown": "^22.1.1",
     "patch-package": "^8.0.0",
     "playwright": "^1.59.1",

@@ -216,9 +216,7 @@ class SuperSyncBackgroundProviderTest {
     }
 
     @Test
-    fun `short syntax day planning or a null remindAt neither schedules nor cancels`() {
-        // short-syntax-shared.reducer.ts applies schedulingInfo.remindAt only with
-        // dueWithTime and as `remindAt ?? undefined`, so the task keeps its reminder.
+    fun `a typed day cancels the task's reminder but not its other alarms`() {
         val result = parse(
             op(
                 1, "[Task Shared] applyShortSyntax", "UPD", "task-ss-2",
@@ -227,9 +225,21 @@ class SuperSyncBackgroundProviderTest {
                     "taskChanges": {"title": "Call mom"},
                     "schedulingInfo": {"day": "2100-01-01", "isAddToTop": false}
                   }, "entityChanges": []}"""
-            ),
+            )
+        )
+
+        assertTrue(result.remindersToSchedule.isEmpty())
+        assertTrue(result.taskIdsToCancel.isEmpty())
+        assertEquals(setOf("task-ss-2"), result.reminderIdsToCancel)
+    }
+
+    @Test
+    fun `a typed time without a reminder neither schedules nor cancels`() {
+        // short-syntax-shared.reducer.ts applies schedulingInfo.remindAt as
+        // `remindAt ?? undefined`, so the task keeps its reminder.
+        val result = parse(
             op(
-                2, "[Task Shared] applyShortSyntax", "UPD", "task-ss-3",
+                1, "[Task Shared] applyShortSyntax", "UPD", "task-ss-3",
                 """{"actionPayload": {
                     "task": {"id": "task-ss-3", "title": "Call dad @15:00"},
                     "taskChanges": {"title": "Call dad"},
@@ -240,6 +250,7 @@ class SuperSyncBackgroundProviderTest {
 
         assertTrue(result.remindersToSchedule.isEmpty())
         assertTrue(result.taskIdsToCancel.isEmpty())
+        assertTrue(result.reminderIdsToCancel.isEmpty())
     }
 
     @Test

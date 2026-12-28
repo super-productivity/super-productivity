@@ -13,6 +13,10 @@ import { TaskFocusService } from './task-focus.service';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { DEFAULT_TASK, Task, TaskWithSubTasks } from './task.model';
 import { WorkContextType } from '../work-context/work-context.model';
+import {
+  moveTaskDownInTodayList,
+  moveTaskUpInTodayList,
+} from '../work-context/store/work-context-meta.actions';
 import { of, Subject } from 'rxjs';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import {
@@ -132,6 +136,7 @@ describe('TaskService', () => {
 
     repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
       'offerTagChange',
+      'offerNotesChange',
     ]);
 
     TestBed.configureTestingModule({
@@ -591,6 +596,24 @@ describe('TaskService', () => {
     });
   });
 
+  describe('updateNotes', () => {
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerNotesChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateNotes(task, 'New');
+
+      expect(repeatSeriesOfferSpy.offerNotesChange).toHaveBeenCalledOnceWith(task, 'New');
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { notes: 'New' } },
+        }),
+      );
+    });
+  });
+
   describe('moveToCurrentWorkContext', () => {
     // a move, not a tag edit of the occurrence
     it('should retag without offering to the repeat series', () => {
@@ -660,9 +683,8 @@ describe('TaskService', () => {
       mockReducedMotion(false);
       const setAnimation = jasmine.createSpy('setAnimation');
 
-      const timeoutId = service.toggleDoneWithAnimation('task-1', false, setAnimation);
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
 
-      expect(timeoutId).toBeDefined();
       expect(setAnimation).toHaveBeenCalledWith(true);
       expect(store.dispatch).not.toHaveBeenCalled();
 
@@ -681,9 +703,8 @@ describe('TaskService', () => {
       mockReducedMotion(true);
       const setAnimation = jasmine.createSpy('setAnimation');
 
-      const timeoutId = service.toggleDoneWithAnimation('task-1', false, setAnimation);
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
 
-      expect(timeoutId).toBeUndefined();
       expect(setAnimation).toHaveBeenCalledWith(false);
       expect(store.dispatch).toHaveBeenCalledWith(
         TaskSharedActions.updateTask({
@@ -697,9 +718,8 @@ describe('TaskService', () => {
       miscSignal.set({ isDisableAnimations: true });
       const setAnimation = jasmine.createSpy('setAnimation');
 
-      const timeoutId = service.toggleDoneWithAnimation('task-1', false, setAnimation);
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
 
-      expect(timeoutId).toBeUndefined();
       expect(matchMediaSpy).not.toHaveBeenCalled();
       expect(setAnimation).toHaveBeenCalledWith(false);
       expect(store.dispatch).toHaveBeenCalledWith(
@@ -713,9 +733,8 @@ describe('TaskService', () => {
       const matchMediaSpy = mockReducedMotion(false);
       const setAnimation = jasmine.createSpy('setAnimation');
 
-      const timeoutId = service.toggleDoneWithAnimation('task-1', true, setAnimation);
+      service.toggleDoneWithAnimation('task-1', true, setAnimation);
 
-      expect(timeoutId).toBeUndefined();
       expect(matchMediaSpy).not.toHaveBeenCalled();
       expect(setAnimation).toHaveBeenCalledWith(false);
       expect(store.dispatch).toHaveBeenCalledWith(
@@ -730,9 +749,8 @@ describe('TaskService', () => {
       miscSignal.set(undefined);
       const setAnimation = jasmine.createSpy('setAnimation');
 
-      const timeoutId = service.toggleDoneWithAnimation('task-1', false, setAnimation);
+      service.toggleDoneWithAnimation('task-1', false, setAnimation);
 
-      expect(timeoutId).toBeDefined();
       expect(setAnimation).toHaveBeenCalledWith(true);
       tick(200);
       expect(store.dispatch).toHaveBeenCalledWith(
@@ -752,9 +770,8 @@ describe('TaskService', () => {
       try {
         const setAnimation = jasmine.createSpy('setAnimation');
 
-        const timeoutId = service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
 
-        expect(timeoutId).toBeDefined();
         expect(setAnimation).toHaveBeenCalledWith(true);
         tick(200);
         expect(store.dispatch).toHaveBeenCalledWith(
@@ -770,6 +787,74 @@ describe('TaskService', () => {
         });
       }
     }));
+
+    describe('while the checkmark animation is running', () => {
+      const setAnimation = (): void => {};
+      const doneAction = TaskSharedActions.updateTask({
+        task: { id: 'task-1', changes: { isDone: true } },
+      });
+      const setTasks = (tasks: Task[]): void => {
+        store.setState({
+          tasks: {
+            ids: tasks.map((t) => t.id),
+            entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+            currentTaskId: null,
+            selectedTaskId: null,
+            taskDetailTargetPanel: null,
+            isDataLoaded: true,
+          },
+        });
+        store.refreshState();
+      };
+
+      beforeEach(() => mockReducedMotion(false));
+
+      it('should leave the task open when it is unticked', fakeAsync(() => {
+        const setAnimationSpy = jasmine.createSpy('setAnimation');
+        service.toggleDoneWithAnimation('task-1', false, setAnimationSpy);
+        tick(100);
+        service.toggleDoneWithAnimation('task-1', false, setAnimationSpy);
+        tick(1000);
+
+        expect(setAnimationSpy.calls.allArgs()).toEqual([[true], [false]]);
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }));
+
+      it('should complete once when it is unticked and ticked again', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        tick(50);
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        tick(50);
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        tick(1000);
+
+        expect(store.dispatch).toHaveBeenCalledOnceWith(doneAction);
+      }));
+
+      it('should complete each task when several are ticked', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        service.toggleDoneWithAnimation('task-2', false, setAnimation);
+        tick(1000);
+
+        expect(store.dispatch).toHaveBeenCalledTimes(2);
+      }));
+
+      it('should not dispatch again when the task was completed elsewhere', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        setTasks([createMockTask('task-1', { isDone: true })]);
+        tick(1000);
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }));
+
+      it('should not dispatch when the task was deleted', fakeAsync(() => {
+        service.toggleDoneWithAnimation('task-1', false, setAnimation);
+        setTasks([createMockTask('task-2')]);
+        tick(1000);
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }));
+    });
   });
 
   describe('markIssueUpdatesAsRead', () => {
@@ -779,6 +864,50 @@ describe('TaskService', () => {
       expect(store.dispatch).toHaveBeenCalledWith(
         TaskSharedActions.updateTask({
           task: { id: 'task-1', changes: { issueWasUpdated: false } },
+        }),
+      );
+    });
+  });
+
+  describe('moveUp and moveDown', () => {
+    const workContext = { workContextId: 'test-project' };
+    let list: HTMLElement;
+    let row: HTMLElement;
+
+    beforeEach(() => {
+      // A section shows `IN_SECTION`, so the main list has no row for it.
+      const ctxService = TestBed.inject(WorkContextService);
+      (
+        Object.getOwnPropertyDescriptor(ctxService, 'undoneTaskIds$')!.get as jasmine.Spy
+      ).and.returnValue(of(['A', 'IN_SECTION', 'B']));
+      list = document.createElement('task-list');
+      list.innerHTML = '<task id="t-A"></task><task id="t-B"></task>';
+      row = list.querySelector<HTMLElement>('#t-A')!;
+    });
+
+    it('should pass only tasks that the list of the row shows', async () => {
+      await service.moveDown('A', undefined, false, row);
+      await service.moveUp('A', undefined, false, row);
+
+      const expected = {
+        ...workContext,
+        taskId: 'A',
+        workContextType: WorkContextType.PROJECT,
+        doneTaskIds: ['A', 'B'],
+      };
+      expect(store.dispatch).toHaveBeenCalledWith(moveTaskDownInTodayList(expected));
+      expect(store.dispatch).toHaveBeenCalledWith(moveTaskUpInTodayList(expected));
+    });
+
+    it('should pass any open task without a row on screen', async () => {
+      await service.moveDown('A', undefined, false);
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        moveTaskDownInTodayList({
+          ...workContext,
+          taskId: 'A',
+          workContextType: WorkContextType.PROJECT,
+          doneTaskIds: ['A', 'IN_SECTION', 'B'],
         }),
       );
     });

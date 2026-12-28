@@ -329,6 +329,15 @@ tasks), the readable edits beside it now re-send
 ([field-level resolution](lww-field-level-resolution.md)). The plan itself still
 follows decision 6; the other losses stay residue.
 
+Issue #12925 (accepted by @johannesjo on 2026-12-26, without a user report) narrows
+D11 for habit counts: concurrent counts of click counters and countdown habits are
+added up. They carry `increaseBy`, and the merge sends a `countOnDay` patch
+(`concurrent-counter-counts.util.ts`). Stopwatches, typed-in values and counts of
+older clients still follow decision 6. Known residue: beside a rename or another
+settings edit, devices can stay on different counts (file providers) or on different
+settings (all providers) in some sync orders where last-write-wins converged, because
+the merge sends only the counts and no longer resets the other fields.
+
 ## Missing evidence
 
 - Version spread per app version on SuperSync (#10397), to size the mixed-fleet

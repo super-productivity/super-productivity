@@ -13,7 +13,11 @@
     "NO_LISTS": "No lists found for this Microsoft account.",
     "NOT_CONFIGURED": "This build has no Microsoft sign-in configured.",
     "LEGAL": "Microsoft keeps your permission until you revoke it in your Microsoft account. Not affiliated with or endorsed by Microsoft; Microsoft provides no warranty and accepts no liability for this import.",
-    "PRIVACY_LINK": "Privacy details"
+    "PRIVACY_LINK": "Privacy details",
+    "INCLUDE_COMPLETED": "Also import completed tasks",
+    "SKIP_DONE_DATES": "Skip their completion dates — faster import, but they are dated the day they are archived",
+    "INCLUDE_STEP_DONE_DATES": "Import when checked steps were completed — slower import",
+    "INCLUDE_CREATED_DATES": "Import when tasks and steps were created — slower import"
   },
   "ERROR": {
     "LOAD_FAILED": "Could not load data from Microsoft To Do: {{error}} — try signing in again and check your connection.",
@@ -26,8 +30,10 @@
     "BACK": "Back"
   },
   "PREVIEW": {
+    "MAYBE_MISSING_LISTS": "Some lists may be missing. Microsoft refused the request that reads every list, and the request used instead can stop early on accounts with many lists. Lists found: {{count}} — compare with Microsoft To Do.",
     "CHOOSE_PROJECTS": "Choose the lists to import — each becomes a project:",
     "PROJECT_COUNTS": "{{title}} — tasks: {{taskCount}}, steps: {{subTaskCount}}",
+    "PROJECT_COUNTS_DONE": "{{title}} — tasks: {{taskCount}} (completed: {{doneCount}}), steps: {{subTaskCount}}",
     "ALREADY_EXISTS": "already exists — possibly imported before",
     "TAG_IMPORTANT": "Tag important (starred) tasks with “important”",
     "LOSS_HEADING": "What will not survive the move",
@@ -38,7 +44,12 @@
     "REMINDERS": "Reminders not imported (past, on a repeating task, or on a different day from the due date): {{count}}.",
     "ATTACHMENTS": "Tasks with file attachments, imported without the files: {{count}}.",
     "TRUNCATED_FIELDS": "Unusually long values shortened to safe import limits: {{count}}.",
-    "ALWAYS": "Completed tasks, My Day and linked emails or files are not imported."
+    "ALWAYS": "Completed tasks, My Day, linked emails or files, and list groups (Microsoft does not share them) are not imported.",
+    "ALWAYS_WITH_COMPLETED": "My Day, linked emails or files, and list groups (Microsoft does not share them) are not imported. Completed tasks are imported without their reminders and repeats.",
+    "DETAIL_LIST": "{{list}}",
+    "DETAIL_TASK": "{{list}} › {{task}}",
+    "DETAIL_STEP": "{{list}} › {{task}} › {{step}}",
+    "DETAIL_ATTACHMENTS": "{{list}} › {{task}}: {{files}}"
   },
   "IMPORT": {
     "STARTING": "Starting…",

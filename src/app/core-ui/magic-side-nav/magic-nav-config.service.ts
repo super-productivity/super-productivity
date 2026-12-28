@@ -11,7 +11,6 @@ import { TourId } from '../../features/shepherd/shepherd-steps.const';
 import { QuickTourService } from '../../features/onboarding/quick-tour.service';
 import { T } from '../../t.const';
 import { LS } from '../../core/persistence/storage-keys.const';
-import { getGithubErrorUrl } from '../../core/error-handler/global-error-handler.util';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import {
   DialogCreateTagComponent,
@@ -39,6 +38,7 @@ import { GlobalConfigService } from '../../features/config/global-config.service
 import { AppFeaturesConfig } from '../../features/config/global-config.model';
 import { SnackService } from '../../core/snack/snack.service';
 import { DOCS_URL, IS_DONATION_UI_RESTRICTED } from '../../app.constants';
+import { getGithubBugReportUrl } from '../../core/error-handler/global-error-handler.util';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 import { openBuildPluginDialog } from '../../plugins/ui/dialog-build-plugin/open-build-plugin-dialog';
 
@@ -621,7 +621,7 @@ export class MagicNavConfigService {
   }
 
   private _openBugReport(): void {
-    window.open(getGithubErrorUrl('', undefined, true), '_blank');
+    window.open(getGithubBugReportUrl(), '_blank');
   }
 
   private _startQuickTour(): void {

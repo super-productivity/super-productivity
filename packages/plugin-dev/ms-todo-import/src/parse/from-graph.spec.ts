@@ -1,4 +1,10 @@
-import { parseDueDay, parseGraphData, parseReminder, RawTask } from './from-graph';
+import {
+  parseDueDay,
+  parseGraphData,
+  parseOffsetDateTime,
+  parseReminder,
+  RawTask,
+} from './from-graph';
 
 const LISTS = [
   { id: 'L1', displayName: 'Tasks', wellknownListName: 'defaultList' },
@@ -17,6 +23,16 @@ describe('parseGraphData', () => {
       { extId: 'L2', title: 'Groceries', isDefault: false, isFlaggedEmails: false },
       { extId: 'L3', title: 'Flagged email', isDefault: false, isFlaggedEmails: true },
     ]);
+    expect(model.isMaybeMissingLists).toBeUndefined();
+  });
+
+  it('passes on that lists may be missing', () => {
+    const model = parseGraphData({
+      lists: LISTS,
+      tasksByListId: {},
+      isMaybeMissingLists: true,
+    });
+    expect(model.isMaybeMissingLists).toBe(true);
   });
 
   it('maps an open task with notes, categories, star, reminder and attachments', () => {
@@ -51,6 +67,19 @@ describe('parseGraphData', () => {
     });
   });
 
+  it('keeps the attachment names that could be read', () => {
+    const [named, unread] = parseTasks([
+      {
+        id: 'T1',
+        hasAttachments: true,
+        attachments: [{ name: ' plan.pdf ' }, {}, { name: 'photo.jpg' }],
+      },
+      { id: 'T2', hasAttachments: true },
+    ]);
+    expect(named.attachmentNames).toEqual(['plan.pdf', 'photo.jpg']);
+    expect(unread.attachmentNames).toBeUndefined();
+  });
+
   it('skips completed tasks but keeps in-progress and waiting ones', () => {
     const tasks = parseTasks([
       { id: 'a', title: 'done', status: 'completed' },
@@ -58,6 +87,155 @@ describe('parseGraphData', () => {
       { id: 'c', title: 'waiting', status: 'waitingOnOthers' },
     ]);
     expect(tasks.map((t) => t.title)).toEqual(['started', 'waiting']);
+  });
+
+  it('keeps completed tasks as done when asked, without reminders or repeats', () => {
+    const raw = {
+      lists: LISTS,
+      tasksByListId: {
+        L1: [
+          { id: 'open', title: 'open', status: 'notStarted' },
+          {
+            id: 'done',
+            title: 'done',
+            status: 'completed',
+            completedDateTime: {
+              dateTime: '2025-03-04T09:15:00.0000000',
+              timeZone: 'UTC',
+            },
+            dueDateTime: { dateTime: '2025-03-04T00:00:00.0000000', timeZone: 'UTC' },
+            isReminderOn: true,
+            reminderDateTime: {
+              dateTime: '2099-01-01T08:00:00.0000000',
+              timeZone: 'UTC',
+            },
+            recurrence: {
+              pattern: { type: 'daily', interval: 1 },
+              range: { type: 'noEnd', startDate: '2025-03-04' },
+            },
+            checklistItems: [{ id: 's1', displayName: 'step', isChecked: true }],
+          },
+          // no usable completion time: still done, just undated
+          { id: 'undated', title: 'undated', status: 'completed' },
+        ],
+      },
+    };
+    const model = parseGraphData(raw, undefined, Date.UTC(2026, 0, 1), true);
+
+    expect(model.isIncludeCompleted).toBe(true);
+    expect(model.tasks.map((t) => [t.title, t.isDone, t.doneOn])).toEqual([
+      ['open', false, undefined],
+      ['done', true, Date.UTC(2025, 2, 4, 9, 15)],
+      ['step', true, undefined],
+      ['undated', true, undefined],
+    ]);
+    const done = model.tasks[1];
+    expect(done).toEqual(
+      expect.objectContaining({
+        dueDay: '2025-03-04',
+        isRecurring: false,
+        repeat: null,
+        hasReminder: false,
+        remindAt: null,
+        notes: '',
+      }),
+    );
+    // without the option they stay out, as before
+    expect(parseGraphData(raw).tasks.map((t) => t.title)).toEqual(['open']);
+  });
+
+  it('keeps open steps of a completed task open, and leaves zoned times undated', () => {
+    const tasks = parseGraphData(
+      {
+        lists: LISTS,
+        tasksByListId: {
+          L1: [
+            {
+              id: 'T1',
+              title: 'done',
+              status: 'completed',
+              // only UTC is read, as with reminders
+              completedDateTime: {
+                dateTime: '2025-03-04T09:15:00.0000000',
+                timeZone: 'Pacific Standard Time',
+              },
+              checklistItems: [{ id: 's1', displayName: 'open step', isChecked: false }],
+            },
+          ],
+        },
+      },
+      undefined,
+      Date.UTC(2026, 0, 1),
+      true,
+    ).tasks;
+    expect(tasks.map((t) => [t.title, t.isDone, t.doneOn])).toEqual([
+      ['done', true, undefined],
+      ['open step', false, undefined],
+    ]);
+  });
+
+  it('reads a midnight completion as that local day, not UTC midnight', () => {
+    const [task] = parseGraphData(
+      {
+        lists: LISTS,
+        tasksByListId: {
+          L1: [
+            {
+              id: 'T1',
+              status: 'completed',
+              completedDateTime: {
+                dateTime: '2025-03-04T00:00:00.0000000',
+                timeZone: 'UTC',
+              },
+            },
+          ],
+        },
+      },
+      undefined,
+      Date.UTC(2026, 0, 1),
+      true,
+    ).tasks;
+    expect(task.doneOn).toBe(new Date(2025, 2, 4).getTime());
+  });
+
+  it('reads when tasks and steps were created and when steps were checked', () => {
+    const [task, checked, open] = parseTasks([
+      {
+        id: 'T1',
+        title: 'Trip',
+        createdDateTime: '2021-05-06T07:08:09.4565657Z',
+        checklistItems: [
+          {
+            id: 's1',
+            displayName: 'Book flight',
+            isChecked: true,
+            createdDateTime: '2021-05-07T10:00:00Z',
+            checkedDateTime: '2021-05-08T11:30:00.5Z',
+          },
+          // a check time without the check is ignored
+          { id: 's2', displayName: 'Pack', checkedDateTime: '2021-05-08T11:30:00Z' },
+        ],
+      },
+    ]);
+    expect(task.createdOn).toBe(Date.UTC(2021, 4, 6, 7, 8, 9, 456));
+    expect(task.doneOn).toBeUndefined();
+    expect([checked.createdOn, checked.doneOn]).toEqual([
+      Date.UTC(2021, 4, 7, 10),
+      Date.UTC(2021, 4, 8, 11, 30, 0, 500),
+    ]);
+    expect([open.createdOn, open.doneOn]).toEqual([undefined, undefined]);
+  });
+
+  it('parses Graph DateTimeOffset values, rejecting anything else', () => {
+    expect(parseOffsetDateTime('2020-08-18T19:18:42.4565657Z')).toBe(
+      Date.UTC(2020, 7, 18, 19, 18, 42, 456),
+    );
+    expect(parseOffsetDateTime('2020-08-18T21:18:42+02:00')).toBe(
+      Date.UTC(2020, 7, 18, 19, 18, 42),
+    );
+    for (const bad of ['', '2020-08-18', '2020-13-01T00:00:00Z', 'x', 7, null]) {
+      expect(parseOffsetDateTime(bad)).toBeNull();
+    }
   });
 
   it('puts steps right after their task as sub-tasks, checked steps done', () => {

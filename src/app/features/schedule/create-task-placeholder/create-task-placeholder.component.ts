@@ -319,14 +319,20 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
   }
 
   // A parent's estimate is the sum of its subtasks', so a drawn block can't set it.
+  // The block shows the time left (getTimeLeftForTask), so the drawn length is
+  // added to the time already spent, as resizing a block changes the estimate.
   private _applyChosenDuration(task: Task): void {
     const durationMs = this.durationMs();
-    if (!durationMs || durationMs === task.timeEstimate || task.subTaskIds.length) {
+    if (!durationMs || task.subTaskIds.length) {
+      return;
+    }
+    const timeEstimate = (task.timeSpent || 0) + durationMs;
+    if (timeEstimate === task.timeEstimate) {
       return;
     }
     this._store.dispatch(
       TaskSharedActions.updateTask({
-        task: { id: task.id, changes: { timeEstimate: durationMs } },
+        task: { id: task.id, changes: { timeEstimate } },
       }),
     );
   }
