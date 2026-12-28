@@ -294,11 +294,18 @@ export class Device {
       if (!(await dialog.isVisible().catch(() => false))) continue;
       const text = await dialog.innerText().catch(() => '');
       this.events.push(`dialog: ${text.replace(/\s+/g, ' ').slice(0, 160)}`);
+      // Who signs in with tasks of its own chooses first, and then confirms.
+      if (this.wantsOwn)
+        await dialog
+          .getByText("Replace my account with this device's tasks")
+          .first()
+          .click({ timeout: 1000, force: true })
+          .catch(() => undefined);
       await dialog
         .locator('button')
         .filter({
           hasText: this.wantsOwn
-            ? /Use My Data|Keep local|Continue|OK|Yes|Confirm|Replace/i
+            ? /Use My Data|Keep local|Continue|Remove the account|OK|Yes|Confirm/i
             : /Use Server Data|Keep remote|Continue|OK|Yes|Confirm|Replace/i,
         })
         .last()

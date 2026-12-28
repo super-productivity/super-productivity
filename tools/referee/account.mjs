@@ -710,6 +710,9 @@ const SCENES = {
     await c.connect(account);
     await w.sync(c);
     c.wantsOwn = false;
+    // The first try of this scene took the server's data instead, and so played nothing.
+    if (!('Mum' in (await w.tasks(c))))
+      throw new Error('the phone did not get its choice');
     await w.sync(a);
     const d4 = await w.device('D');
     await d4.connect(account);
