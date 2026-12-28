@@ -22,14 +22,12 @@
   const db = await answer(opening);
   db.onversionchange = () => db.close();
   const ask = (store, fn = (s) => s.get('current')) => answer(fn(db.transaction(store, 'readonly').objectStore(store)));
-  const rows = [];
-  let state, archives, rebuilt;
+  let [rows, state, archives, rebuilt] = [[]];
   try {
     for (let last = 0, part; !part || part.length; ) {
       part = await ask('ops', (s) => s.getAll(IDBKeyRange.lowerBound(last, true), 400));
       if (part.length) last = part.at(-1).seq;
       rows.push(...part);
-      await breathe();
     }
     state = (await ask('state_cache'))?.state ?? {};
     archives = [await ask('archive_young'), await ask('archive_old')].map((a) => a?.data?.task?.entities ?? {});
@@ -48,7 +46,7 @@
   for (const all of [...archives, state.boards?.boardCfgs, ...Object.keys(SLICES).map((s) => state[s]?.entities)])
     Object.values(all ?? {}).forEach(learn);
 
-  /** The cells of a thing or of a part of it. `only`: what isn't in `keep` is gone. */
+  /** The cells of a thing. `only`: what isn't in `keep` is gone. */
   const cellsOf = (e, fields) => {
     const out = [];
     const list = (prefix, found, key = e) => out.push(
@@ -93,7 +91,9 @@
       if (name !== 'sync') out.push(...cellsOf(`GLOBAL_CONFIG:${name}`, x));
     return out.map((w) => ({ ...w, isBase: true }));
   };
-
+  /** Work start, end and breaks of a project or tag on a day. */
+  const hours = (e, x) => ['workStart s', 'workEnd e', 'breaks b', 'breakTime bt'].map((k) => k.split(' '))
+    .filter(([, k]) => x[k] !== undefined).map(([f, k]) => ({ e, f, v: x[k] }));
   const writesOf = (op) => {
     const p = op.p?.actionPayload ?? op.p ?? {};
     if (op.isAll) return cellsOfAll(p.appDataComplete ?? p);
@@ -101,6 +101,12 @@
     const e = `${op.e}:${ids[0]}`;
     const is = (codes) => codes.split(' ').includes(op.a); // the app's codes, action-type-codes.ts
     const task = (id) => `TASK:${id}`;
+    if (op.e === 'TIME_TRACKING' && !op.isRow) return hours(e, p.data ?? p.updates ?? {});
+    // Its rows bring the hours of all days. Only what they change on other days counts there.
+    if (op.e === 'TIME_TRACKING') return [{ e, isWhole: true }, ...['project', 'tag'].flatMap((type) =>
+      Object.entries(p[type] ?? {}).flatMap(([id, all]) => Object.entries(all).flatMap(([on, x]) =>
+        hours(`TIME_TRACKING:${type.toUpperCase()}:${id}:${on}`, x))))]
+      .filter((w) => w.e === e || !same(valueOf(cells.get(w.e)?.get(w.f) ?? [{ v: w.v }]), w.v));
     const cleared = Object.fromEntries((op.p?.clearedFields ?? []).map((f) => [f]));
     if (op.isRow) {
       const out = cellsOf(e, { ...cleared, ...p });
@@ -110,8 +116,8 @@
     if (!own?.changes) learn(own);
     const one = (f, v, more) => ({ e, f, v, ...more });
     const touch = (key) => ({ e: key, f: 'touched', v: op.d });
-    const packed = (p.tasks ?? []).flatMap((t) => [t, ...(t.subTasks ?? [])]);
-    if (is('HX')) return packed.map((t) => ({ e: task(t.id), f: 'exists', v: 'put away', ...learn(t) }));
+    if (is('HX')) return p.tasks.flatMap((t) => [t, ...(t.subTasks ?? [])])
+      .map((t) => ({ e: task(t.id), f: 'exists', v: 'put away', ...learn(t) }));
     if (op.e === 'MENU_TREE' && (op.o === 'DEL' || p.name))
       return [{ e: 'MENU_TREE:projectTree', f: `folder ${p.folderId ?? op.d}`, v: p.name }];
     if (op.o === 'DEL') {
@@ -121,9 +127,9 @@
     }
     if (op.o === 'CRT' || is('HR HRD')) {
       const out = cellsOf(e, own).map((w) => ({ ...w, isBase: true }));
-      const over = p.parentId ?? own?.parentId ? task(p.parentId ?? own.parentId) : `PROJECT:${own?.projectId}`;
-      if (op.e === 'TASK') out.push(touch(over));
-      if (op.e === 'TASK' && !over.startsWith('TASK')) out.push({ e: over, f: `listed ${op.d}`, v: op.d });
+      const main = p.parentId ?? own?.parentId;
+      const over = main ? task(main) : `PROJECT:${own?.projectId}`;
+      if (op.e === 'TASK') out.push(touch(over), ...(main ? [] : [{ e: over, f: `listed ${op.d}`, v: op.d }]));
       return [...out, one('exists', 'there')];
     }
     const day = p.date ?? p.day ?? p.newDay ?? p.today;
@@ -135,13 +141,11 @@
     if (p.sectionCfg) return p.sectionKey === 'sync' ? [] : cellsOf(e, p.sectionCfg);
     const link = p.taskAttachment?.changes ?? p.taskAttachment;
     if (is('XA XU XD')) return [one(`link ${p.taskAttachment?.id ?? p.id}`, link && (link.title || link.path || 'link'))];
-    if (is('HPT HDT')) return each('dueDay', day, { isAuto: true });
-    if (is('LU LT LP HRT')) return each('dueDay', is('HRT') ? undefined : day);
-    if (is('HRX')) return [one('remindAt')];
+    if (is('HPT HDT LU LT LP HRT')) return each('dueDay', is('HRT') ? undefined : day, { isAuto: is('HPT HDT') });
     if (is('HDL HXD')) return ['deadlineDay', 'deadlineWithTime'].map((f) => one(f, p[f]));
-    if (is('HS HSR HSX')) return ['dueWithTime', 'remindAt'].map((f) => one(f, p[f]));
-    const inBacklog = { e: `PROJECT:${p.projectId ?? p.workContextId}`, f: `backlog ${p.taskId}` };
-    if (is('PAB PRB PAR PBR')) return [{ ...inBacklog, v: is('PAB PRB') ? p.taskId : undefined }];
+    if (is('HS HSR HSX HRX')) return ['dueWithTime', 'remindAt'].slice(is('HRX')).map((f) => one(f, p[f]));
+    if (is('PAB PRB PAR PBR')) return [{ e: `PROJECT:${p.projectId ?? p.workContextId}`,
+      f: `backlog ${p.taskId}`, v: is('PAB PRB') ? p.taskId : undefined }];
     const parent = p.targetParentId ?? p.targetTaskId;
     if (is('HCS TMS HC')) return [one('parentId', parent), ...(parent ? [touch(task(parent))] : [])];
     if (op.e === 'MENU_TREE' && p.tree) return cellsOf(e, p);
@@ -164,17 +168,16 @@
     for (const w of all) if (!w.isUnknown) v = w.add === undefined ? w.v : (v ?? 0) + w.add;
     return v;
   };
-  // "TASK:id" -> Map(field -> writes), "TASK:id" -> changes, device -> changes, day -> devices
+  // "TASK:id" -> Map(field -> writes), "TASK:id" -> changes, device -> changes, day -> devices, rejected
   const [cells, opsOf, byDevice, days, wasRejected] = [new Map(), new Map(), new Map(), new Map(), new Set()];
   const dayOf = (t) => new Date(t).toLocaleDateString('sv');
   let [replaced, notRead, first] = [0, 0, Infinity];
   for (const [i, row] of rows.entries()) {
     await breathe();
-    const op = { ...row.op, isMine: row.source === 'local', isRejected: !!row.rejectedAt };
-    op.isAll = /IMPORT|REPAIR/.test(op.o);
+    const op = { ...row.op, isMine: row.source === 'local', isRejected: !!row.rejectedAt, isAll: /IMPORT|REPAIR/.test(row.op.o) };
     if (op.isAll && op.o !== 'REPAIR') replaced++;
     if (!op.a && ++notRead) continue; // the long form of old versions
-    if (!op.isAll) first = Math.min(first, op.t);
+    first = Math.min(first, op.isAll ? Infinity : op.t);
     // Not by a person but by sync, as it settled a clash: a row, or what it had given up once more.
     const twin = [op.a, op.e, op.d, op.t, op.c].join();
     op.isRow = / LWW Update$/.test(op.a);
@@ -203,20 +206,17 @@
   // ---- 4. Judge one write of a person that crossed another one.
   const before = (w, all) => all.filter((x) => x.i < w.i && saw(w.op, x.op));
   /** Did the person mean this cell, or did it only come along with others? */
-  const isMeant = (w, all) => (w.isMeant ??= findMeant(w, all));
-  const findMeant = (w, all) => {
+  const isMeant = (w, all) => (w.isMeant ??= findMeant(w, all, before(w, all)));
+  const findMeant = (w, all, old) => {
     if (w.isBase || !w.op.isPerson) return false;
     if (w.add !== undefined || w.isOrder || /^(exists|touched|other)$/.test(w.f)) return true;
-    const old = before(w, all);
-    if (old.length) return !same(valueOf(old), w.v);
-    return !w.f.startsWith('place ') && !(w.isMany && w.f.startsWith('time '));
+    return old.length ? !same(valueOf(old), w.v) : !w.f.startsWith('place ') && !(w.isMany && w.f.startsWith('time '));
   };
   /** Had the other device seen `x` when its person made what `row` brings? */
   const hadSeen = (row, x) => {
     if (row.t < x.t - MIN) return false;
     const theirs = byDevice.get(row.c) ?? [];
-    const last = theirs.findLast((o) => o.t <= row.t);
-    if (row.c === x.c || (last && saw(last, x))) return true;
+    if (row.c === x.c || saw(theirs.findLast((o) => o.t <= row.t) ?? {}, x)) return true;
     return theirs.some((o) => o.t >= row.t && !saw(o, x)) ? false : undefined;
   };
   const [KEPT, LATER, UNKNOWN] = ['both kept', 'changed again later', 'unknown'].map((is) => ({ is }));
@@ -253,6 +253,8 @@
       if (now !== sum) return last.isRow && hadSeen(last, op) ? LATER : { is: 'lost', now, minus: sum - now };
       return isOnlyHere() ? { is: 'lost', isOnlyHere: true } : KEPT;
     }
+    // Two devices that both tracked: from the first start to the last end is right.
+    if (now && ((f === 'workStart' && now <= w.v) || (f === 'workEnd' && now >= w.v))) return KEPT;
     const rivals = typed.filter((x) => x.op.c !== op.c && !saw(x.op, op) && !saw(op, x.op));
     if (same(now, w.v) && isOnlyHere()) return { is: 'lost', isOnlyHere: true };
     const old = before(w, all);
@@ -265,7 +267,7 @@
     if (f.startsWith('count ') && rivals.length && now >= w.v + rivals.at(-1).v) return KEPT;
     // Without an older one, nobody knows whether the person made this folder or only had it.
     if (LISTS.test(f) && !old.length && (now || last.isPerson)) return KEPT;
-    const isBack = f === 'exists' || (old.length && same(valueOf(old), now));
+    const isBack = f === 'exists' || (op.e === 'TIME_TRACKING' && isEmpty(now)) || (old.length && same(valueOf(old), now));
     if (!isBack && last.isRow && !last.isMine && !rivals.some((x) => same(x.v, now))) {
       const seen = hadSeen(last, op);
       if (seen !== false) return seen ? LATER : UNKNOWN; // undefined: this device can't know
@@ -275,8 +277,7 @@
 
   // ---- 5. Put what crossed into clashes: one for each thing and crossing.
   const KINDS = ['same value', 'order of a list', 'planned by the app', 'both kept', 'changed again later'];
-  const [found, leftOut, shown] = [[], {}, {}];
-  const count = (all, kind) => (all[kind] = (all[kind] ?? 0) + 1);
+  const [found, leftOut, shown, count] = [[], {}, {}, (all, kind) => (all[kind] = (all[kind] ?? 0) + 1)];
   for (const [e, ops] of opsOf) {
     await breathe();
     if (ops.every((o) => o.c === ops[0].c && o.isPerson && !o.isRejected)) continue;
@@ -309,11 +310,10 @@
         const others = writes.filter((w) => members.has(w.op) && w.op.isRow && !w.op.isMine);
         if (bad.length) lost.push({ f, bad, said: [...own, ...others] });
       }
+      const isCopy = e.startsWith('TASK:rpt_') && people.every((o) => o.o === 'CRT');
       if (lost.length) found.push({ e, people, lost });
       else if (!people.length) count(leftOut, 'settled elsewhere, nothing of here');
-      else if (e.startsWith('TASK:rpt_') && people.every((o) => o.o === 'CRT'))
-        count(leftOut, 'same copy of a repeating task');
-      else count(leftOut, KINDS.find((k) => kinds.has(k)) ?? 'both kept');
+      else count(leftOut, isCopy ? 'same copy of a repeating task' : (KINDS.find((k) => kinds.has(k)) ?? 'both kept'));
     }
   }
 
@@ -321,22 +321,23 @@
   const LABELS = pairs('title: Name, content: Text, timeEstimate: Estimate, isDone: Done, dueDay: Planned for, ' +
     'dueWithTime: Appointment, remindAt: Reminder, projectId: Project, parentId: Is under, tagIds: Tags, ' +
     'exists: Deleted or new, touched: Put into it, listed: In the list, other: Something, notes: Notes, time: Time, ' +
-    'count: Count, link: Link, folder: Folder, column: Column, backlog: Backlog, deadlineDay: Deadline, deadlineWithTime: Deadline');
+    'count: Count, link: Link, folder: Folder, column: Column, backlog: Backlog, deadlineDay: Deadline, deadlineWithTime: Deadline, ' +
+    'workStart: Work start, workEnd: Work end, breaks: Breaks, breakTime: Break time');
   const labelOf = (f) => LABELS[f.split(' ')[0]] ?? f.replace(/([A-Z])/g, ' $1').toLowerCase();
   const clock = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   const nameOf = (id) => `"${(names.get(id) ?? 'name unknown').slice(0, 80)}"`;
   const show = (f, v) => {
-    if (/^time/.test(f)) return `${Math.round((v ?? 0) / MIN)} min`;
+    if (/^(time|breakTime)/.test(f)) return `${Math.round((v ?? 0) / MIN)} min`;
     if (f.startsWith('count ')) return `${v ?? 0}`;
     if (isEmpty(v)) return f === 'isDone' ? 'no' : 'none';
     if (v === true) return 'yes';
-    if (typeof v === 'number' && v > 1e12) return clock(v);
+    if (v > 1e12) return clock(v);
     if (/^(projectId|parentId|touched|listed|backlog|place)/.test(f)) return nameOf(v);
     if (f === 'tagIds') return v.map(nameOf).join(', ');
     const text = typeof v === 'string' ? v : JSON.stringify(v);
-    return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+    return text.slice(0, 200) + (text.length > 200 ? '…' : '');
   };
-  const TYPES = pairs('SIMPLE_COUNTER: habit, TASK_REPEAT_CFG: repeating task, MENU_TREE: menu, GLOBAL_CONFIG: settings');
+  const TYPES = pairs('SIMPLE_COUNTER: habit, TASK_REPEAT_CFG: repeating task, MENU_TREE: menu, GLOBAL_CONFIG: settings, TIME_TRACKING: hours for, METRIC: evaluation of');
   const table = found.map(({ e, people, lost }) => {
     const [mine, theirs, kept, gone] = [new Set(), new Set(), new Set(), new Set()];
     const tell = (o, text) => (o.isMine ? mine : theirs).add(`${clock(o.t)}  ${text}`);
@@ -357,13 +358,12 @@
         else gone.add(minus ? `${label}: ${show(f, minus)}` : text(w));
       }
     }
-    count(shown, isSure ? (LABELS[lost[0].f.split(' ')[0]] ?? 'Setting') : "can't tell");
+    count(shown, isSure ? (LABELS[lost[0].f.split(' ')[0]] ?? 'Other field') : "can't tell");
     const [type, id] = [e.split(':')[0], e.slice(e.indexOf(':') + 1)];
-    const name = type === 'MENU_TREE' ? 'folders' : type === 'GLOBAL_CONFIG' ? id : nameOf(id);
+    const name = { MENU_TREE: 'folders', GLOBAL_CONFIG: id, METRIC: id, TIME_TRACKING: nameOf(id.split(':')[1]) }[type] ?? nameOf(id);
     const at = Math.max(...people.map((o) => o.t));
-    return { at, isSure, cols: [clock(at), `${(TYPES[type] ?? type).toLowerCase()} ${name}`, mine, theirs, kept, gone] };
-  });
-  table.sort((a, b) => b.isSure - a.isSure || b.at - a.at);
+    return { at, isSure, rank: isSure + (isSure && type !== 'TIME_TRACKING'), cols: [clock(at), `${(TYPES[type] ?? type).toLowerCase()} ${name}`, mine, theirs, kept, gone] };
+  }).sort((a, b) => b.rank - a.rank || b.at - a.at);
 
   // ---- 7. The table on the screen, and one line for the chat without anybody's words.
   const sum = (all) => Object.values(all).reduce((a, b) => a + b, 0);
@@ -394,7 +394,7 @@
   const add = (cols, tag, color, tr = el(grid, 'tr', '')) => cols.forEach((x, n) =>
     el(tr, tag, typeof x === 'string' ? x : [...x].join('\n') || '–', 'border:1px solid #bbb;padding:6px;vertical-align:top;' +
       `text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:${n === 5 ? color : '#fff'}`));
-  add(['Last change', 'What', 'This device', 'The other one', 'Kept', 'Thrown away'], 'th', '#fff');
+  if (found.length) add(['Last change', 'What', 'This device', 'The other one', 'Kept', 'Thrown away'], 'th', '#fff');
   for (const { cols, isSure } of table) add(cols, 'td', isSure ? '#fdd' : '#eee');
   console.log(line);
 })();
