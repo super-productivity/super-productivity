@@ -32,3 +32,7 @@ node tools/referee/report.mjs out.jsonl
   `release-bench.py <checkout of a release> <checkout of A>` adds the hook to a released
   version, which is then built with `ng build --configuration productionWeb`.
 - `day-table.mjs`: one line per day with the verdict for each way.
+- `attacks-b2.mjs`: the second attack on way B, with w06 to w17 in `account.mjs`.
+  `variants-b.mjs`: its repairs in other forms, with v1 to v4 in `account.mjs`.
+- `--update=<folder>` beside `--mixed`: at the end the older version is updated, and everything is
+  compared again.

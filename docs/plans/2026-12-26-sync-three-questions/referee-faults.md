@@ -93,6 +93,58 @@ Repaired version: `cc6791ab8b`. Everything in this part down to "Results" was co
 
 The scenes are d01 to d07 in `attacks-b2.mjs` and w06, w08, w13, w14, w15 and w17 in `account.mjs`.
 
+### Results of the second attack
+
+**The line is missed: 4 of the 13 are wrong with B and right with A, and 2 were allowed.** All 13 are wrong with B, 9 with A. Every scene was played twice on each, with the same verdict.
+
+| Scene | What a person does                                                                                             | What they see with B                                               | A?                                            | Counts? |
+| ----- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- | ------- |
+| d01   | Both type a task's time for the same day, the one that typed first syncs last                                  | The older number                                                   | Right                                         | **Yes** |
+| d02   | Makes a folder with two projects, the other device only closes another folder later                            | The new folder is gone                                             | Wrong too                                     |         |
+| d03   | Deletes a task with subtasks, the other device writes notes in a subtask later                                 | The notes are gone                                                 | Wrong too                                     |         |
+| d04   | The same, but works two hours on a subtask, and the deleting device syncs last                                 | The two hours are gone                                             | Wrong too                                     |         |
+| d05   | Deletes a project, the other device works three hours on a task in it later                                    | Hours and notes are gone                                           | Wrong too                                     |         |
+| d06   | Deletes three tasks at once, the other device writes notes in the second later, the deleting device syncs last | That task and its notes are gone                                   | Right                                         | **Yes** |
+| d07   | Renames a column of a board, the other device renames another one later                                        | The first new name is gone                                         | Wrong too                                     |         |
+| w06   | Signs in to an account on a phone that has tasks of its own                                                    | A question, and one side's tasks go. A copy is kept                | Wrong too                                     |         |
+| w08   | Both add a line to the same notes                                                                              | One text is gone, without a word                                   | One text is gone, but a banner names the task | **Yes** |
+| w13   | Somebody deletes the account's data on the server, a device has an unsent task                                 | A question, and the task is gone. A copy is kept                   | Wrong too                                     |         |
+| w14   | Renames a task, the other device renames it later, then the password is changed                                | The older name                                                     | Wrong too, after a question and with a copy   |         |
+| w15   | A new phone without an archive decides that its data counts                                                    | The old computer keeps its archive, the others have none, for good | Wrong too                                     |         |
+| w17   | Puts a finished task away while news comes in                                                                  | On that device it is in no list and not in the archive             | Right                                         | **Yes** |
+
+- **No sync stopped.** "Takes more than what both devices had changed" applies to w17: only one device had touched that task. But it isn't gone for good. The other device has it, and it comes back as soon as another device changes something. Two more syncs and a restart don't bring it back. It happens at 1 of 8 moments, each time.
+- **How close it is:** w08 is about a missing word, and w17 is a rare moment. Without one of them it is still 3. Without both it would be 2. The rules don't allow dropping any.
+- **One scene was repaired:** in the first two runs of w15 the phone took the server's data, because my player didn't know that dialog. As written, it was then played twice on both. It is wrong with both and changes nothing for the line.
+
+### Are the nine faults repaired?
+
+**Yes, in the scenes that the builder knew:** p1, p2, p4, p7, b05, b11, p38, p04 beside today's sync in both directions, and the end-to-end test of #10215 are all right, twice. That test fails on the version before (5 minutes, not 6) and passes on today's sync.
+
+**Of my 20 variants, 18 are right twice and 2 are wrong twice:**
+
+- **v5c, typed numbers:** the phone counts two glasses, the computer types 8 later without having seen that. B says 10, today's sync 8. Three other variants of typing and counting are right.
+- **v9b, a deleted project beside today's sync:** the computer with B deletes a project, the phone with today's sync moves an existing task into it. The task is then on one device only, for good. The other way round it is right, and so is a new task with a subtask.
+
+All nine variants with passwords are right with B. Today's sync gets 5 of those 9 wrong.
+
+### Did anything get worse?
+
+No. **10 of the 65 days are wrong, 11 before.** Of the 51 known days 7, before 8: only p38 changed, and it is right now. Of the 14 that are kept back 3, before 3. The other 64 days show exactly the same as before. The devices never differ.
+
+### Two versions side by side
+
+`cc6791ab8b` on one device and `67a9c428ec` on the other, both ways round:
+
+|                                                   | Days | Devices differ before the update | After it |
+| ------------------------------------------------- | ---- | -------------------------------- | -------- |
+| The 46 days, twice                                | 92   | 0                                | 0        |
+| 24 scenes, those of the repairs among them, twice | 48   | 0                                | 0        |
+
+- **Why not:** in all of these, the device that syncs later works out the result, and the others take it over. So the devices agree, but which version that was decides the result: 16 glasses or 8, 30 minutes or 35.
+- **The update corrects nothing.** A wrong result of the older version stays.
+- **What this doesn't show:** versions that differ in how they read what is in the log already, not only in how they redo their own changes.
+
 ## From reading C's code
 
 All seen at least twice with C. B played them once.

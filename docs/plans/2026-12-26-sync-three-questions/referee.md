@@ -1,6 +1,17 @@
 # The referee: the same days for every way
 
-> **Status, 2026-12-27: A, B and C are played.** B stays within its limits for the running app. C has not passed its test 1.
+> **Status, 2026-12-28: after its repairs, B missed the line of the second attack.** 4 of 13 scenes are wrong with B and right with A, and 2 were allowed. All tables below are about B before the repairs (`67a9c42`), unless they say otherwise.
+
+## B after its repairs, `cc6791ab8b`
+
+|                                    | Before   | After                                            |
+| ---------------------------------- | -------- | ------------------------------------------------ |
+| The nine faults to repair          | 9 wrong  | 0 wrong, but 2 of my 20 variants                 |
+| The 65 days                        | 11 wrong | 10 wrong, none got worse                         |
+| Second attack, 13 scenes           |          | 13 wrong. A: 9. Wrong with B only: **4**         |
+| Beside the version before, 92 days |          | Devices never differ, before and after an update |
+
+[All scenes, the rules and what each one shows](referee-faults.md#the-second-attack-on-b-after-its-repairs). The rules were set before the reader began.
 
 ## Results
 
