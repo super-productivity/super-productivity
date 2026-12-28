@@ -9,12 +9,13 @@ import {
   Drift,
   isAskedFor,
   isCleanedUp,
+  isTold,
   missing,
   problemIds,
 } from './beliefs';
 import { dayOf } from './days';
 import { Device, State } from './device';
-import { differences, factsOf, isOnlyTheClock } from './facts';
+import { differences, factsOf, isOnlyOrder, isOnlyTheClock } from './facts';
 import { clock, resolver } from './names';
 
 /**
@@ -157,16 +158,18 @@ const play = async (browser: Browser, seed: number): Promise<object> => {
       const mine = new Set(drift(before, touched).map((d) => d.id));
       const told = problemIds(heard);
       for (const d of drift(belief, states[0][1])) {
-        if (told.has(d.id) || told.has(d.projectId ?? '')) continue;
+        if (isTold(told, d)) continue;
         if (isCleanedUp(d, belief, states[0][1])) continue;
         if (!mine.has(d.id) || isAskedFor(asked, d)) drifted.push(d);
       }
     }
     const facts = states.map(([, s]) => factsOf(s));
-    const same = states
+    const differing = states
       .slice(1)
       .flatMap(([n], k) => differences(facts[0], facts[k + 1]).map((d) => `${n}: ${d}`))
       .filter((d) => !isOnlyTheClock(d));
+    const same = differing.filter((d) => !isOnlyOrder(d));
+    const order = differing.filter(isOnlyOrder);
     const problems = heard.flatMap((h) => h.answer.earlierChanges ?? []);
     return {
       seed,
@@ -177,6 +180,7 @@ const play = async (browser: Browser, seed: number): Promise<object> => {
       forgotten,
       drifted,
       same,
+      order,
       problems,
       facts: Object.fromEntries(factsOf(states[0][1], true)),
     };

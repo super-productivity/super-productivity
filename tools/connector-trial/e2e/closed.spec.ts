@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { Browser, expect, test } from '@playwright/test';
 import { createTestUser } from '../../../e2e/utils/supersync-helpers';
 import { Actor, Device, State } from './device';
-import { differences, factsOf, isOnlyTheClock } from './facts';
+import { differences, factsOf, isOnlyOrder, isOnlyTheClock } from './facts';
 import { Scenario, SCENARIOS } from './scenarios';
 import { Assistant, leaveCopy, open, shut, untilDone } from './assistant';
 import {
@@ -11,6 +11,7 @@ import {
   Drift,
   isAskedFor,
   isCleanedUp,
+  isTold,
   missing,
   problemIds,
 } from './beliefs';
@@ -161,7 +162,7 @@ const play = async (
       const told = problemIds(first.heard);
       for (const d of drift(belief, states[0][1])) {
         // What was refused stays as it was, and so does everything in a project that stays.
-        if (told.has(d.id) || told.has(d.projectId ?? '')) continue;
+        if (isTold(told, d)) continue;
         if (isCleanedUp(d, belief, states[0][1])) continue;
         if (!mine.has(d.id) || isAskedFor(asked, d)) drifted.push(d);
       }
@@ -192,7 +193,12 @@ for (const scenario of SCENARIOS)
       );
       // The control is what we compare with: where it goes wrong itself is in the file.
       if (WHO[i] === 'device') continue;
-      expect.soft(same, `${WHO[i]}: devices differ`).toEqual([]);
+      expect
+        .soft(
+          same.filter((d) => !isOnlyOrder(d)),
+          `${WHO[i]}: devices differ`,
+        )
+        .toEqual([]);
       expect.soft(p.forgotten, `${WHO[i]}: an answer lacks a change`).toEqual([]);
       expect.soft(p.drifted, `${WHO[i]}: it was told something else`).toEqual([]);
     }

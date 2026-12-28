@@ -7,7 +7,8 @@ export interface Drift {
   field: string;
   told?: unknown;
   real?: unknown;
-  projectId?: string;
+  /** What it belongs to: if that stayed because the assistant was refused, so did this. */
+  owners?: string[];
 }
 
 const FIELDS = [
@@ -59,8 +60,13 @@ export const drift = (told: State, real: State): Drift[] => {
         if (kind === 'project' && y?.isArchived) continue;
         if (!x && kind === 'tag' && /^(TODAY|EM_|KANBAN)/.test(id)) continue;
         if (!y && x.isNotAddedYet) continue;
-        const { projectId } = x ?? y;
-        out.push({ kind, id, field: x ? 'only told' : 'not told', projectId });
+        const { projectId, parentId } = x ?? y;
+        out.push({
+          kind,
+          id,
+          field: x ? 'only told' : 'not told',
+          owners: [projectId, parentId],
+        });
         continue;
       }
       for (const field of FIELDS)
@@ -176,3 +182,6 @@ export const isCleanedUp = (d: Drift, told: State, real: State): boolean => {
     )
   );
 };
+
+export const isTold = (told: Set<string>, d: Drift): boolean =>
+  [d.id, ...(d.owners ?? [])].some((id) => told.has(id));
