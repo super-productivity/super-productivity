@@ -19,7 +19,6 @@ start() {
   for _ in $(seq 60); do URL=$(url); [ -n "$URL" ] && break; sleep 1; done
   [ -n "$URL" ] || { echo "No address from the tunnel"; docker compose logs --tail 5 tunnel; exit 1; }
   export PUBLIC_URL=$URL PUBLIC_HOST=${URL#https://}
-  docker compose up -d --build --no-recreate tunnel
   docker compose up -d --build server app
   for _ in $(seq 60); do
     docker compose exec -T server wget -qO- http://localhost:1900/health >/dev/null 2>&1 && break

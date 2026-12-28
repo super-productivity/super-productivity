@@ -734,7 +734,7 @@ export class SuperSyncProvider
     await this._fetchApi<unknown>(
       await this._cfgOrError(),
       `/api/capture/grants/${encodeURIComponent(grantId)}`,
-      { method: 'PATCH', body: JSON.stringify({ access }) },
+      { method: 'PUT', body: JSON.stringify({ access }) },
     );
   }
 

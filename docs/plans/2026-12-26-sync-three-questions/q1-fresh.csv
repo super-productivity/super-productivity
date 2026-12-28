@@ -1,0 +1,8 @@
+app,closed after ms,tries,next answer has it,missing and says so,missing and silent
+browser,100,20,0,0,20
+browser,300,20,0,0,20
+browser,600,20,20,0,0
+browser,1000,20,20,0,0
+browser,2000,100,100,0,0
+desktop,100,20,20,0,0
+desktop,2000,100,100,0,0

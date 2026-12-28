@@ -1,0 +1,56 @@
+day,days closed,changes by the assistant,changes by the person,earlier changes missing in an answer,told something else than on the devices,differing between devices,the same with an ordinary second device
+1,2,12,2,0,0,,
+2,0,12,2,0,0,,
+3,1,9,0,0,0,,
+4,2,11,2,0,0,,
+5,5,8,3,0,0,,
+6,5,13,0,0,0,,
+7,3,8,0,0,0,,
+8,1,7,3,0,0,order of Today,deadlineDay
+9,1,12,0,0,0,,
+10,3,8,0,0,0,,dueDay
+11,3,6,0,0,0,,
+12,6,12,3,0,0,,deadlineDay
+13,5,9,1,0,0,,timeSpent
+14,3,10,1,0,0,,
+15,2,8,3,0,0,,
+16,0,12,0,0,0,,
+17,2,6,0,0,0,,
+18,2,13,3,0,0,order of Today,order of Today
+19,3,13,1,0,0,,
+20,4,12,3,0,0,,
+21,2,13,0,0,0,,
+22,2,10,1,0,0,deadlineDay,deadlineDay
+23,3,9,0,0,0,,
+24,4,10,0,0,0,,
+25,2,9,3,0,0,,
+26,1,9,1,0,0,,
+27,1,6,1,0,0,order of Today,order of Today
+28,4,12,0,0,0,,
+29,5,11,1,0,0,,
+30,6,12,3,0,0,,
+31,1,7,0,0,0,order of Today,
+32,1,10,0,0,0,order of Today,
+33,1,9,2,0,0,order of Today,order of Today
+34,1,9,0,0,0,,
+35,5,13,0,0,0,,
+36,4,13,2,0,0,,taskIds
+37,1,12,0,0,0,order of Today,
+38,3,9,0,0,0,,
+39,4,9,0,0,0,,
+40,1,13,3,0,0,,
+41,2,13,0,0,0,,
+42,3,6,3,0,0,order of Today,dueDay order of Today
+43,2,10,0,0,0,,
+44,5,9,0,0,0,,
+45,1,7,0,0,0,,
+46,1,13,0,0,0,,
+47,5,7,0,0,0,,
+48,0,6,4,0,0,,
+49,0,11,2,0,0,,
+50,4,9,0,0,0,,
+51,2,11,4,0,0,,
+52,5,9,4,0,0,,
+53,1,11,3,0,0,order of Today,order of Today
+54,2,7,0,0,0,,
+55,5,11,0,0,0,,

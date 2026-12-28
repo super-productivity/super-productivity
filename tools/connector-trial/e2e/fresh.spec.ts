@@ -6,8 +6,7 @@ import { Device } from './device';
 
 /**
  * Somebody changes something and closes the app two seconds later. Does the next answer have it?
- * If not, does it at least say that there is something newer? HIDE=1: the page is only hidden and
- * then killed, as a phone does it.
+ * If not, does it at least say that there is something newer? WAIT=100 has to turn red.
  */
 const TRIES = Number(process.env.TRIES ?? 25);
 const WAIT = Number(process.env.WAIT ?? 2000);

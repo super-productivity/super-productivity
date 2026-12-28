@@ -20,7 +20,7 @@ services:
       WEBAUTHN_ORIGIN: ${PUBLIC_URL}
       WEBAUTHN_RP_ID: ${PUBLIC_HOST:?run try.sh}
       CORS_ORIGINS: http://localhost:4270
-      TRUST_PROXY: '1'
+      TRUST_PROXY: uniquelocal
       CAPTURE_CONNECTOR_ENABLED: 'true'
       CONNECTOR_FULL_ACCESS_ENABLED: 'true'
     depends_on:

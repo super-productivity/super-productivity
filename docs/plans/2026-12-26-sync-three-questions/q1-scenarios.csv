@@ -1,0 +1,97 @@
+connector,opens first,scenario,missing in an answer,told something else,differing between devices
+"today, old trial",phone,"100 tasks changed, the phone changed others",0,0,2
+"today, old trial",phone,"100 tasks done, the phone changed ten of them",0,0,200
+"today, old trial",phone,"everything, one after the other",0,0,4
+"today, old trial",phone,"100 tasks archived, the phone changed some",0,98,202
+"today, old trial",phone,same field,0,0,2
+"today, old trial",phone,"same field, the phone first",0,0,2
+"today, old trial",phone,other fields of the same task,0,0,2
+"today, old trial",phone,archives what the phone tracks,0,0,4
+"today, old trial",phone,deletes what the phone changes,0,0,2
+"today, old trial",phone,changes what the phone deletes,0,0,2
+"today, old trial",phone,"moves, the phone tags and plans",0,0,2
+"today, old trial",phone,subtasks of the same parent,0,0,4
+"today, old trial",phone,time on both sides,0,1,2
+"today, old trial",phone,"deletes a project, the phone adds to it",0,6,2
+"today, old trial",phone,"deletes a tag, the phone uses it",0,1,2
+"today, old trial",phone,the same note,0,0,2
+"today, old trial",phone,"plans for today, the phone too",0,0,2
+"today, old trial",phone,"restores, the phone archives another",1,1,4
+"today, old trial",phone,"deletes 20 at once, the phone changed one",0,0,2
+"today, old trial",phone,"archives 20 at once, the phone deleted and archived some of them",0,17,40
+"today, old trial",phone,a new day: both add the repeating task,0,1,4
+"today, old trial",phone,"a new day: done and archived, the phone adds it later",0,0,2
+"today, old trial",phone,"adds 100 tasks, the phone adds ten",0,0,2
+"today, old trial",phone,archives what the phone is tracking right now,0,0,4
+"today, old trial",computer,"100 tasks changed, the phone changed others",0,0,2
+"today, old trial",computer,"100 tasks done, the phone changed ten of them",0,0,106
+"today, old trial",computer,"everything, one after the other",0,0,4
+"today, old trial",computer,"100 tasks archived, the phone changed some",0,98,202
+"today, old trial",computer,same field,0,0,2
+"today, old trial",computer,"same field, the phone first",0,0,2
+"today, old trial",computer,other fields of the same task,0,0,2
+"today, old trial",computer,archives what the phone tracks,0,0,4
+"today, old trial",computer,changes what the phone deletes,0,0,4
+"today, old trial",computer,"moves, the phone tags and plans",0,0,4
+"today, old trial",computer,"deletes a project, the phone adds to it",0,0,0
+"today, old trial",computer,"deletes a tag, the phone uses it",0,0,0
+"today, old trial",computer,the same note,0,0,2
+"today, old trial",computer,"plans for today, the phone too",0,0,4
+"today, old trial",computer,"restores, the phone archives another",1,1,4
+"today, old trial",computer,"deletes 20 at once, the phone changed one",0,0,2
+"today, old trial",computer,a new day: both add the repeating task,0,1,7
+"today, old trial",computer,"a new day: done and archived, the phone adds it later",0,0,2
+"today, old trial",computer,"adds 100 tasks, the phone adds ten",0,0,4
+"today, old trial",computer,archives what the phone is tracking right now,0,0,4
+"today, old trial",computer,subtasks of the same parent,0,0,5
+"today, old trial",computer,deletes what the phone changes,0,0,2
+"today, old trial",computer,time on both sides,0,1,2
+"today, old trial",computer,"archives 20 at once, the phone deleted and archived some of them",0,17,44
+this branch,phone,"100 tasks changed, the phone changed others",0,0,0
+this branch,phone,"100 tasks done, the phone changed ten of them",0,0,0
+this branch,phone,"everything, one after the other",0,0,0
+this branch,phone,same field,0,0,0
+this branch,phone,"100 tasks archived, the phone changed some",0,0,0
+this branch,phone,"same field, the phone first",0,0,0
+this branch,phone,other fields of the same task,0,0,0
+this branch,phone,archives what the phone tracks,0,0,0
+this branch,phone,deletes what the phone changes,0,0,0
+this branch,phone,changes what the phone deletes,0,0,0
+this branch,phone,"moves, the phone tags and plans",0,0,0
+this branch,phone,subtasks of the same parent,0,0,0
+this branch,phone,time on both sides,0,0,0
+this branch,phone,"deletes a project, the phone adds to it",0,0,0
+this branch,phone,"deletes a tag, the phone uses it",0,0,0
+this branch,phone,the same note,0,0,0
+this branch,phone,"plans for today, the phone too",0,0,0
+this branch,phone,"restores, the phone archives another",0,0,0
+this branch,phone,"deletes 20 at once, the phone changed one",0,0,0
+this branch,phone,"archives 20 at once, the phone deleted and archived some of them",0,0,0
+this branch,phone,a new day: both add the repeating task,0,0,0
+this branch,phone,"a new day: done and archived, the phone adds it later",0,0,0
+this branch,phone,"adds 100 tasks, the phone adds ten",0,0,0
+this branch,phone,archives what the phone is tracking right now,0,0,0
+this branch,computer,"100 tasks changed, the phone changed others",0,0,0
+this branch,computer,"100 tasks done, the phone changed ten of them",0,0,4
+this branch,computer,"everything, one after the other",0,0,0
+this branch,computer,same field,0,0,0
+this branch,computer,"100 tasks archived, the phone changed some",0,0,0
+this branch,computer,"same field, the phone first",0,0,0
+this branch,computer,other fields of the same task,0,0,0
+this branch,computer,archives what the phone tracks,0,0,0
+this branch,computer,deletes what the phone changes,0,0,0
+this branch,computer,changes what the phone deletes,0,0,2
+this branch,computer,"moves, the phone tags and plans",0,0,2
+this branch,computer,subtasks of the same parent,0,0,2
+this branch,computer,time on both sides,0,0,0
+this branch,computer,"deletes a project, the phone adds to it",0,0,0
+this branch,computer,"deletes a tag, the phone uses it",0,0,0
+this branch,computer,the same note,0,0,0
+this branch,computer,"plans for today, the phone too",0,0,2
+this branch,computer,"restores, the phone archives another",0,0,0
+this branch,computer,"deletes 20 at once, the phone changed one",0,0,0
+this branch,computer,"archives 20 at once, the phone deleted and archived some of them",0,0,0
+this branch,computer,a new day: both add the repeating task,0,0,4
+this branch,computer,"a new day: done and archived, the phone adds it later",0,0,0
+this branch,computer,"adds 100 tasks, the phone adds ten",0,0,2
+this branch,computer,archives what the phone is tracking right now,0,0,0

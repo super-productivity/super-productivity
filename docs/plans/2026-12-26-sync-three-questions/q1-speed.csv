@@ -1,0 +1,18 @@
+copy KB,1000,5000,23,100
+call,1000,5000,find_tasks,p50 21,p95 36
+call,1000,5000,find_tasks with archive,p50 48,p95 69
+call,1000,5000,get_tasks,p50 36,p95 49
+call,1000,5000,edit_tasks,p50 22,p95 27
+call,1000,5000,create_tasks,p50 29,p95 34
+first after a restart,1000,5000,find_tasks with archive,max 123
+copy KB,10000,20000,186,379
+call,10000,20000,find_tasks,p50 56,p95 79
+call,10000,20000,find_tasks with archive,p50 170,p95 227
+call,10000,20000,get_tasks,p50 167,p95 218
+call,10000,20000,edit_tasks,p50 72,p95 103
+call,10000,20000,create_tasks,p50 71,p95 96
+first after a restart,10000,20000,find_tasks with archive,max 281
+50 people,round 1,calls 200,failed 0,p50 24,p95 56,cores 0.219,MB 173
+sync median ms,round 1,quiet 5.45,busy 5.06,p95 6.74 9.08
+50 people,round 2,calls 200,failed 0,p50 23,p95 55,cores 0.197,MB 177
+sync median ms,round 2,quiet 4.79,busy 4.62,p95 6.38 9.11

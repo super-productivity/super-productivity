@@ -107,6 +107,7 @@ describe('AgentCaptureSettingsComponent', () => {
     setup();
     await render();
     expect(fixture.nativeElement.querySelector('[e2e=assistantAccess]')).toBeNull();
+    expect(text()).not.toContain('CAPTURE_INFO_ACCESS');
     await component.createConnectCode();
     expect(capture.createConnectCode).toHaveBeenCalledWith(null);
 
@@ -118,6 +119,7 @@ describe('AgentCaptureSettingsComponent', () => {
     await render();
     expect(fixture.nativeElement.querySelector('[e2e=assistantAccess]')).not.toBeNull();
     expect(text()).not.toContain('CAPTURE_ACCESS_PRIVACY');
+    expect(text()).toContain('CAPTURE_INFO_ACCESS');
     component.access.set('change');
     fixture.detectChanges();
     expect(text()).toContain('CAPTURE_ACCESS_PRIVACY');

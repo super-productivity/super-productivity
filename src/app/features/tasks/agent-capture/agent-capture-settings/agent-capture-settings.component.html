@@ -20,7 +20,14 @@
   </summary>
 
   <div class="capture-content">
-    <p class="intro">{{ T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_INFO | translate }}</p>
+    <p class="intro">
+      {{
+        (isFullAccessOffered()
+          ? T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_INFO_ACCESS
+          : T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_INFO
+        ) | translate
+      }}
+    </p>
     <p class="intro">{{ T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_SHARE_INFO | translate }}</p>
     @if (!isAvailable) {
       <p class="hint">{{ T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_SAVE_FIRST | translate }}</p>
@@ -68,7 +75,10 @@
       }
 
       @if (isFullAccessOffered()) {
-        <mat-form-field subscriptSizing="dynamic">
+        <mat-form-field
+          class="access"
+          subscriptSizing="dynamic"
+        >
           <mat-label>{{
             T.F.SYNC.FORM.SUPER_SYNC.CAPTURE_L_ACCESS | translate
           }}</mat-label>

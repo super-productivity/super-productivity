@@ -172,7 +172,7 @@ const createToken = async (
   return result ? reply.send(result) : refuseAccess(reply, true);
 };
 
-const patchGrant = async (
+const putGrantAccess = async (
   req: FastifyRequest<{ Params: { id: string } }>,
   reply: FastifyReply,
 ): Promise<FastifyReply> => {
@@ -260,6 +260,6 @@ export const captureRoutes = async (
     },
   );
   fastify.get('/grants', (req, reply) => listGrants(req, reply, isFullAccessOffered));
-  fastify.patch('/grants/:id', patchGrant);
+  fastify.put('/grants/:id', putGrantAccess);
   fastify.delete('/grants/:id', deleteGrant);
 };
