@@ -72,7 +72,7 @@ index 61fd408845..0be7b938cc 100644
 
 </details>
 
-## Park: eight new issues
+## Park: nine new issues
 
 The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no report of any of them. Issues with a similar cause are named in the texts.
 
@@ -86,6 +86,7 @@ The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no 
 | 6   | A repeating task is deleted here and changed there                                            | Yes, with a different result than in the app                  |
 | 7   | A finished repeating task is open again if another device adds and tracks the same day's copy | Yes                                                           |
 | 8   | A subtask and its parent both stay in Today if planned right after a sync                     | Only read                                                     |
+| 9   | Work start and breaks of one device are lost if two devices track time on the same day        | Yes                                                           |
 
 ## Add a sentence to an issue that exists
 
@@ -110,3 +111,5 @@ The texts are in [their own file](2026-12-28-sync-faults-issues.md). I found no 
 
 - **The test that cuts the wrong upload:** `webdav-time-delta-upload-retry.spec.ts` stops the first upload of any file, and that is the backup. Change its two `'**:2345/**'` to `` `**:2345/**/${WEBDAV_SYNC_FILE}` ``, as [#12969](https://github.com/super-productivity/super-productivity/pull/12969) did next door. It then really tests the lost answer, so it could turn red. Not run here.
 - **The regular nightly suite in one job:** it took 39 to 56 of its 60 minutes in the six green nightly runs since 21 December. Split it into two with a `shard: [1, 2]` matrix, `npm run e2e:ci -- --shard=${{ matrix.shard }}/2`, and the number in the name of the uploaded results. About 28 minutes each, if the split is even.
+
+_Number 9 came in later on 2026-12-28, from the session on the maintainer's own devices. [#10382](https://github.com/super-productivity/super-productivity/issues/10382) has one line on differing start and end times, but not on lost ones or on breaks._

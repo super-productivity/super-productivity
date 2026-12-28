@@ -179,3 +179,23 @@ Sorting a project's notes while another device moves one of them to another proj
 **Evidence:** played once, by the hosted MCP trial, where an assistant did the planning. That a click does the same is only read from the code.
 
 **Affected path:** `preventParentAndSubTaskInTodayList$` in `tag.effects.ts` cleans up. `skipDuringSyncWindow()` drops everything within two seconds after a sync (`POST_SYNC_COOLDOWN_MS`), and nothing repeats it later.
+
+---
+
+## 9. Sync: work start and breaks of one device are lost when two devices track time on the same day
+
+**Steps**
+
+1. Devices A and B have the same project and are synced. Both go offline.
+2. On A, track time on a task of the project from 8 to 10, with a break of 10 minutes.
+3. On B, later, track time in the same project from 13 to 15, without a break.
+4. Both sync until nothing is pending.
+
+**Expected:** work from 8 to 15 on that day, with one break of 10 minutes.
+**Actual:** 13 to 15 and no break, on every device. Nothing tells the user. This is about the day's start, end and breaks, not about the time on the tasks.
+
+**Evidence:** simulation (SuperSync and Dropbox, both sync orders), with the two days' values written directly. Another session saw it with v20.4.0, too.
+
+**Affected path:** `syncTimeTracking` in `time-tracking.actions.ts` sends start, end, number and length of breaks of a project or tag for one day as one value. The newer one wins, and the reducer replaces the whole day (`time-tracking.reducer.ts`).
+
+**Related:** #10382 (lists differing start and end times as low severity).
