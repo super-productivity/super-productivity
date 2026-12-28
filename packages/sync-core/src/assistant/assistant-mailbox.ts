@@ -32,6 +32,8 @@ export interface AssistantCopy extends Partial<AssistantLists> {
   /** Why nothing may be planned with a time, or for a day: it would go into a calendar. */
   noTime: string;
   noDay: string;
+  /** Why a title must not change: tracked time goes into a calendar under it. */
+  noTitle?: string;
   /** The person's setting: a task that is worked on today is planned for today. */
   plansTracked?: boolean;
   /** In later parts only: ids that are gone. */
@@ -120,10 +122,22 @@ export const neutralizeAutoloadMedia = (notes: string): string =>
   // `!+`: dropping one `!` of `!![` would leave a working `![`.
   notes.replace(/!+\[/g, '[').replace(AUTOLOAD_TAG, '&lt;');
 
+/**
+ * Titles are plain text, but some places of the app show them as HTML. With a blank behind it, `<`
+ * starts no tag anywhere, and the title still reads the same.
+ */
+export const neutralizeTitle = (title: string): string => title.replace(/<(?=\S)/g, '< ');
+
 // ---------------------------------------------------------------- the lock
 type Bytes = Uint8Array<ArrayBuffer>;
 const IV_BYTES = 12;
-const MAX_OPEN_BYTES = 64 * 1024 * 1024;
+/** Enough for 10,000 open and 20,000 archived tasks with notes. */
+const MAX_OPEN_BYTES = 32 * 1024 * 1024;
+
+/** How much may still be unpacked, shared by all that is opened for one answer. */
+export interface UnpackBudget {
+  bytes: number;
+}
 
 export const toBase64 = (bytes: Uint8Array): string => {
   let s = '';
@@ -138,6 +152,7 @@ export const fromBase64 = (text: string): Bytes =>
 const through = async (
   bytes: Bytes,
   stream: CompressionStream | DecompressionStream,
+  budget: UnpackBudget = { bytes: Infinity },
 ): Promise<Bytes> => {
   const reader = new Blob([bytes])
     .stream()
@@ -149,7 +164,8 @@ const through = async (
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_OPEN_BYTES) {
+    budget.bytes -= value.length;
+    if (budget.bytes < 0) {
       await reader.cancel();
       throw new Error('Too large');
     }
@@ -195,6 +211,7 @@ export const unlockForAssistant = async <T>(
   key: string,
   name: string,
   locked: string,
+  budget: UnpackBudget = { bytes: MAX_OPEN_BYTES },
 ): Promise<T> => {
   const bytes = fromBase64(locked);
   const text = await crypto.subtle.decrypt(
@@ -206,9 +223,15 @@ export const unlockForAssistant = async <T>(
     await importKey(key),
     bytes.slice(IV_BYTES),
   );
-  const json = await through(new Uint8Array(text), new DecompressionStream('gzip'));
+  const json = await through(
+    new Uint8Array(text),
+    new DecompressionStream('gzip'),
+    budget,
+  );
   return JSON.parse(new TextDecoder().decode(json)) as T;
 };
+
+export const newUnpackBudget = (): UnpackBudget => ({ bytes: MAX_OPEN_BYTES });
 
 export const newAssistantKey = (): string =>
   toBase64(crypto.getRandomValues(new Uint8Array(32)));

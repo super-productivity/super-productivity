@@ -19,8 +19,13 @@ CREATE TABLE "assistant_copies" (
     "seq" INTEGER NOT NULL DEFAULT 0,
     -- Ids of operations beyond `seq` that are in the copy, too.
     "included" TEXT[] NOT NULL DEFAULT '{}',
-    -- Operations an earlier copy had and this one lacks, not uploaded yet.
+    -- Those of them that its device had not uploaded yet.
+    "pending" TEXT[] NOT NULL DEFAULT '{}',
+    -- Operations of another device that an earlier copy had and this one lacks, and how long
+    -- they are waited for: some never arrive.
     "awaited" TEXT[] NOT NULL DEFAULT '{}',
+    "awaited_until" BIGINT NOT NULL DEFAULT 0,
+    "device_id" TEXT,
     "copied_at" BIGINT,
     -- Which archives the copy belongs to.
     "prints" TEXT NOT NULL DEFAULT '{}',

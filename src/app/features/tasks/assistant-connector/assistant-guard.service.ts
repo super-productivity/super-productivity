@@ -12,6 +12,8 @@ const SHARED = 'What is in it goes to an issue tracker or a shared space.';
 const TAG_LINKED = 'A task that is linked to an issue has it, and tags go there, too.';
 const NO_TIME =
   'Tasks with a time go into a calendar, so only the person can plan a time.';
+const NO_TITLE =
+  'Tracked time goes into a calendar under the title, so only the person can change it.';
 const NO_DAY = 'Planned tasks go into a calendar, so only the person can plan them.';
 
 /**
@@ -68,6 +70,11 @@ export class AssistantGuardService {
   }
   get noDay(): string {
     return this.noTime && this._hasOption('isAutoTimeBlockAllDay') ? NO_DAY : '';
+  }
+
+  /** Another device may be tracking the task right now, which this one can't know. */
+  get noTitle(): string {
+    return this._hasOption('isLogWorkSessions') ? NO_TITLE : '';
   }
 
   /** Whether an enabled calendar plugin has the option on, even one not loaded yet. */

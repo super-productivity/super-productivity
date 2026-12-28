@@ -6,6 +6,8 @@ import {
   AssistantResult,
   AssistantTask,
   lockForAssistant,
+  newUnpackBudget,
+  UnpackBudget,
   unlockForAssistant,
 } from '@sp/sync-core';
 import { AuthenticatedGrant } from '../capture/capture-grant.store';
@@ -23,9 +25,11 @@ import {
   MAX_WAITING_CHARS,
   REPEAT_MS,
   RequestRow,
+  RevokedError,
   Tx,
   withCopy,
 } from './copy.store';
+import { BusyError, inTurn } from './open-queue';
 import { readFrom } from './read';
 import { isReadCall, toolsFor, whatIsWrong } from './tools';
 import { mergeParts, ToolError, View } from './view';
@@ -34,8 +38,11 @@ const SAVED =
   'Saved. It will appear in Super Productivity the next time the app syncs. Your next answers ' +
   'have it already.';
 const REPEATED =
-  'The same call came a moment ago, so it was not done a second time. To really do it twice, wait ' +
-  'two minutes or change it.';
+  'This is the same call as a moment ago, so it counts as sent again and is NOT done a second time. ' +
+  'To really do it twice, wait two minutes or change it.';
+const REVOKED =
+  'The person has removed this connection in Super Productivity, or its rights.';
+const BUSY = 'Too many calls at once. Try again in a moment.';
 const BEHIND =
   'Something newer was changed on a device, and this answer does not show it yet. Say so.';
 const NO_COPY =
@@ -59,6 +66,7 @@ const open = async (
   row: CopyRow,
   requests: RequestRow[],
   withArchives: boolean,
+  budget: UnpackBudget,
 ): Promise<Opened> => {
   const waiting = await Promise.all(
     requests
@@ -69,6 +77,7 @@ const open = async (
           key,
           `request ${r.id}`,
           r.locked,
+          budget,
         ),
       })),
   );
@@ -84,15 +93,22 @@ const open = async (
         key,
         `live ${row.base} ${i}`,
         parts.get(`live${i}`) as string,
+        budget,
       ),
     );
   const archive: AssistantTask[] = [];
   for (const [name, locked] of parts)
     if (!name.startsWith('live'))
-      archive.push(...(await unlockForAssistant<AssistantTask[]>(key, name, locked)));
+      for (const t of await unlockForAssistant<AssistantTask[]>(
+        key,
+        name,
+        locked,
+        budget,
+      ))
+        archive.push(t);
   const copy = mergeParts(copies);
   const view = new View(copy, archive);
-  for (const { request } of waiting) view.expect(request);
+  for (const { request, row: r } of waiting) view.expect(request, r.taken > 0);
   view.finish();
   return { view, copy, waiting };
 };
@@ -115,6 +131,7 @@ const tell = async (
   key: string,
   grantId: string,
   rows: RequestRow[],
+  budget: UnpackBudget,
 ): Promise<{ about: Entry; heard: string[] }> => {
   const mine = rows.filter((r) => r.grant_id === grantId && r.result && !r.is_heard);
   const news: Entry[] = [];
@@ -123,6 +140,7 @@ const tell = async (
       key,
       `result ${row.id}`,
       row.result as string,
+      budget,
     );
     const problems = results.filter((r) => r.error || r.kept || r.hint).map(inWords);
     if (problems.length)
@@ -158,6 +176,27 @@ const checkCancel = (waiting: Opened['waiting'], cancel: string[]): void => {
   }
 };
 
+/** Adding something, or adding time. */
+const isCountedTwice = (tool: string, args: Entry): boolean =>
+  tool === 'create_tasks' ||
+  (tool === 'track_time' && !args['isSet']) ||
+  (/^(change_project|change_tag|notes|repeating_tasks)$/.test(tool) && !args['id']);
+
+const isRefused = async (
+  key: string,
+  row: RequestRow,
+  budget: UnpackBudget,
+): Promise<boolean> => {
+  if (!row.result) return false;
+  const { results } = await unlockForAssistant<AssistantResult>(
+    key,
+    `result ${row.id}`,
+    row.result,
+    budget,
+  );
+  return results.some((r) => r.error);
+};
+
 const change = async (
   tx: Tx,
   grant: AuthenticatedGrant,
@@ -167,17 +206,21 @@ const change = async (
   tool: string,
   args: Entry,
   now: number,
+  budget: UnpackBudget,
 ): Promise<Entry> => {
   const callPrint = createHmac('sha256', Buffer.from(key, 'base64'))
     .update(JSON.stringify([tool, args]))
     .digest('base64');
-  const twin = rows.find(
-    (r) =>
-      r.grant_id === grant.grantId &&
-      r.call_print === callPrint &&
-      Number(r.created_at) > now - REPEAT_MS,
-  );
-  if (twin) {
+  // Only where a second time would count: any other change can simply be asked for again.
+  const twin =
+    isCountedTwice(tool, args) &&
+    rows.find(
+      (r) =>
+        r.grant_id === grant.grantId &&
+        r.call_print === callPrint &&
+        Number(r.created_at) > now - REPEAT_MS,
+    );
+  if (twin && !(await isRefused(key, twin, budget))) {
     const request = await unlockForAssistant<AssistantRequest>(
       key,
       `request ${twin.id}`,
@@ -185,7 +228,7 @@ const change = async (
     );
     return {
       status: 'saved',
-      note: `${SAVED} ${REPEATED}`,
+      note: REPEATED,
       change: twin.id,
       ids: listOf(request.args).map((t) => t['id']),
     };
@@ -264,7 +307,8 @@ export const runAssistantTool = async (
 
   let isNew = false;
   try {
-    const done = await withCopy(grant.userId, async (tx, row) => {
+    const work = async (tx: Tx, row: CopyRow) => {
+      const budget = newUnpackBudget();
       const rows = await loadRequests(tx, grant.userId);
       const isRead = isReadCall(tool, args);
       const opened = await open(
@@ -276,6 +320,7 @@ export const runAssistantTool = async (
         tool === 'get_tasks' ||
           tool === 'restore_tasks' ||
           /archived|all/.test(String(args['source'] ?? '')),
+        budget,
       );
       const answer = isRead
         ? readFrom(tool, args, opened.view)
@@ -286,10 +331,10 @@ export const runAssistantTool = async (
               opened,
               args['cancel'] as string[] | undefined,
             )
-          : await change(tx, grant, key, rows, opened, tool, args, now);
+          : await change(tx, grant, key, rows, opened, tool, args, now, budget);
       isNew = answer['status'] === 'saved';
-      const { about, heard } = await tell(key, grant.grantId, rows);
-      const isBehind = await isCopyBehind(tx, grant.userId, row);
+      const { about, heard } = await tell(key, grant.grantId, rows, budget);
+      const isBehind = await isCopyBehind(tx, grant.userId, row, now);
       const { today } = opened.view;
       return {
         heard,
@@ -305,11 +350,16 @@ export const runAssistantTool = async (
           ...about,
         },
       };
-    });
+    };
+    const done = await inTurn(grant.userId, () =>
+      withCopy(grant.userId, work, { id: grant.grantId, access: grant.access, now }),
+    );
     if (!done) return { result: refuse(NO_COPY), heard: [] };
     if (isNew) getWsConnectionService().notifyAssistantRequest(grant.userId);
     return { result: reply(done.answer), heard: done.heard };
   } catch (error) {
+    if (error instanceof RevokedError) return { result: refuse(REVOKED), heard: [] };
+    if (error instanceof BusyError) return { result: refuse(BUSY), heard: [] };
     if (error instanceof ToolError) return { result: refuse(error.message), heard: [] };
     if ((error as Error)?.name === 'OperationError')
       return { result: refuse(RECONNECT), heard: [] };

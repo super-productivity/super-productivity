@@ -26,11 +26,15 @@ import { registerCaptureKey } from '../src/capture/capture-key.store';
 import { pkceChallenge } from '../src/capture/capture-oauth-token';
 import {
   claimRequests,
+  clearCopy,
   CopyUpload,
+  deleteOldRequests,
   dropUnreadCopies,
   markHeard,
   saveCopy,
+  Tx,
 } from '../src/connector/copy.store';
+import { inTurn } from '../src/connector/open-queue';
 import { runAssistantTool } from '../src/connector/run-tool';
 import {
   addUser,
@@ -103,6 +107,7 @@ describe('connector (PGlite)', () => {
       part: 0,
       seq: 0,
       included: [],
+      pending: [],
       archives: {},
       prints: {},
       done: [],
@@ -139,6 +144,23 @@ describe('connector (PGlite)', () => {
     );
     return JSON.stringify(all.map((r) => r.rows));
   };
+
+  const claim = (device: string, at = Date.now()): Promise<any> =>
+    claimRequests(userId, device, granted.keyId, at);
+  const op = (id: string, seq: number): Promise<unknown> =>
+    db.query(`INSERT INTO operations VALUES ($1, $2, $3)`, [id, userId, seq]);
+  const latest = (seq: number): Promise<unknown> =>
+    db.query(
+      `INSERT INTO user_sync_state VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET last_seq = $2`,
+      [userId, seq],
+    );
+  const doneWith = async (
+    id: string,
+    ...results: object[]
+  ): Promise<CopyUpload['done']> => [
+    { id, locked: await lockForAssistant(key, `result ${id}`, { results }) },
+  ];
 
   it('shows a change in every later answer, also to a second assistant', async () => {
     const one = await connect();
@@ -253,7 +275,7 @@ describe('connector (PGlite)', () => {
     const first = await call(token, 'create_tasks', args);
     const again = await call(token, 'create_tasks', args);
     expect(again.ids).toEqual(first.ids);
-    expect(again.note).toMatch(/not done a second time/);
+    expect(again.note).toMatch(/NOT done a second time/);
     expect((await titles(token)).filter((t) => t === 'once')).toHaveLength(1);
     await call(token, 'create_tasks', args, Date.now() + 3 * 60_000);
     expect((await titles(token)).filter((t) => t === 'once')).toHaveLength(2);
@@ -261,20 +283,12 @@ describe('connector (PGlite)', () => {
 
   it('says that something is newer, until the copy has it', async () => {
     const token = await connect();
-    const op = (id: string, seq: number): Promise<unknown> =>
-      db.query(`INSERT INTO operations VALUES ($1, $2, $3)`, [id, userId, seq]);
-    const latest = (seq: number): Promise<unknown> =>
-      db.query(
-        `INSERT INTO user_sync_state VALUES ($1, $2)
-         ON CONFLICT (user_id) DO UPDATE SET last_seq = $2`,
-        [userId, seq],
-      );
     const isNewer = async (): Promise<boolean> =>
       'hasNewerChanges' in (await call(token, 'find_tasks'));
     await op('one', 1);
     await latest(1);
     // The phone sends its copy first and the change it has in it a moment later.
-    await upload(live(), { seq: 1, included: ['two'] });
+    await upload(live(), { seq: 1, included: ['two'], pending: ['two'] });
     expect(await isNewer()).toBe(false);
     await op('two', 2);
     await latest(2);
@@ -284,7 +298,9 @@ describe('connector (PGlite)', () => {
     expect(await isNewer()).toBe(true);
     expect(await upload(live(), { seq: 0 })).toBe('older');
     expect(await upload(live(), { seq: 4 })).toBe('older');
-    expect(await upload(live(), { seq: 3, included: ['four'] })).toBe('saved');
+    expect(await upload(live(), { seq: 3, included: ['four'], pending: ['four'] })).toBe(
+      'saved',
+    );
     expect(await isNewer()).toBe(false);
     // Another device doesn't know what the phone has not uploaded yet.
     expect(await upload(live(), { seq: 3, deviceId: 'computer' })).toBe('saved');
@@ -325,8 +341,6 @@ describe('connector (PGlite)', () => {
     expect(request.args).toEqual({
       tasks: [{ id: 'a', title: 'x', was: { title: SECRET } }],
     });
-    const claim = (device: string, at: number): Promise<any> =>
-      claimRequests(userId, device, granted.keyId, at);
     expect((await claim('computer', now + 1000)).requests).toHaveLength(0);
     expect((await claim('phone', now + 1000)).requests[0]).toMatchObject({
       isAgain: true,
@@ -458,6 +472,193 @@ describe('connector (PGlite)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('what an attack found', () => {
+    it('stops a call of somebody who was cut off or narrowed meanwhile', async () => {
+      const token = await connect();
+      await upload(live());
+      const grant = (await authenticateCaptureToken(token))!;
+      await narrowCaptureGrant(userId, grant.grantId, 'read');
+      const args = { ids: ['a'] };
+      expect((await runAssistantTool(grant, 'delete_tasks', args)).result.isError).toBe(
+        true,
+      );
+      expect(await titles(token)).toContain(SECRET);
+      await revokeCaptureGrant(userId, grant.grantId, true);
+      const read = await runAssistantTool(grant, 'find_tasks', {});
+      expect(read.result.isError).toBe(true);
+      expect(JSON.stringify(read)).not.toContain(SECRET);
+      expect((await claim('phone')).requests).toHaveLength(0);
+    });
+
+    it('takes on, off and on again for three changes', async () => {
+      const token = await connect();
+      await upload(live());
+      for (const isDone of [true, false, true])
+        await call(token, 'edit_tasks', { tasks: [{ id: 'a', isDone }] });
+      const [a] = (await call(token, 'get_tasks', { ids: ['a'] })).tasks;
+      expect(a.isDone).toBe(true);
+    });
+
+    it('takes a title for text, wherever it comes from', async () => {
+      const token = await connect();
+      const evil = '<img src=https://evil.test/x>';
+      await upload(live());
+      await call(token, 'create_tasks', { tasks: [{ title: evil }] });
+      await call(token, 'edit_tasks', { tasks: [{ id: 'a', title: evil }] });
+      await call(token, 'change_project', { title: evil });
+      await call(token, 'change_tag', { title: evil });
+      const { requests } = await claim('phone');
+      expect(requests).toHaveLength(4);
+      for (const { id, locked } of requests) {
+        const request = await unlockForAssistant(key, `request ${id}`, locked);
+        expect(JSON.stringify(request)).not.toContain('<img');
+      }
+    });
+
+    it('knows every way in which a task gets a day', async () => {
+      const token = await connect();
+      await upload(live({ noTime: 'NO_TIME', noDay: 'NO_DAY', plansTracked: true }));
+      const task = (more: object): object => ({ tasks: [{ title: 'x', ...more }] });
+      for (const [tool, args] of [
+        ['create_tasks', task({ dueDay: today() })],
+        ['create_tasks', task({ deadlineDay: today() })],
+        ['edit_tasks', { tasks: [{ id: 'a', deadlineDay: today() }] }],
+        ['track_time', { id: 'a', duration: 60_000 }],
+        ['repeating_tasks', { settings: { taskId: 'a' } }],
+      ] as [string, Record<string, unknown>][])
+        expect([tool, (await call(token, tool, args)).error]).toEqual([
+          tool,
+          expect.stringMatching(/NO_DAY/),
+        ]);
+    });
+
+    it('leaves titles alone that go into a log of sessions', async () => {
+      const token = await connect();
+      await upload(live({ noTitle: 'NO_TITLE' }));
+      const edit = { tasks: [{ id: 'a', title: 'x' }] };
+      expect((await call(token, 'edit_tasks', edit)).error).toMatch(/NO_TITLE/);
+      const done = { tasks: [{ id: 'a', isDone: true }] };
+      expect((await call(token, 'edit_tasks', done)).status).toBe('saved');
+    });
+
+    it('does not say "newer" for ever after the history was replaced', async () => {
+      const token = await connect();
+      await op('one', 1);
+      await latest(1);
+      await upload(live(), { seq: 1, included: ['two'], pending: ['two'] });
+      await db.query('DELETE FROM operations');
+      await op('import', 3);
+      await latest(3);
+      await upload(live(), { seq: 3 });
+      expect((await call(token, 'find_tasks')).hasNewerChanges).toBeUndefined();
+      expect((await claim('phone')).isBehind).toBe(false);
+    });
+
+    it('asks for the archive again after a clean-up', async () => {
+      await connect();
+      const prints = { archiveYoung: 'p1' };
+      const archiveYoung = await lockForAssistant(key, 'archiveYoung', []);
+      expect(await upload(live(), { prints, archives: { archiveYoung } })).toBe('saved');
+      const { id } = (await listCaptureGrants(userId))[0];
+      await revokeCaptureGrant(userId, id, false);
+      await dropUnreadCopies(Date.now());
+      await connect();
+      expect(await upload(live(), { prints })).toBe('send_archives');
+    });
+
+    it('keeps what waits for an app, however long that takes', async () => {
+      const token = await connect();
+      await upload(live());
+      await call(token, 'create_tasks', { tasks: [{ title: 'wait for me' }] });
+      await deleteOldRequests(Date.now() + 400 * DAY);
+      expect(await titles(token)).toContain('wait for me');
+    });
+
+    it('shows nothing after the person has deleted all data, and keeps its promises', async () => {
+      const token = await connect();
+      await upload(live());
+      await call(token, 'edit_tasks', { tasks: [{ id: 'a', title: 'x' }] });
+      await mocked.prisma.$transaction((tx: unknown) => clearCopy(tx as Tx, userId));
+      expect((await call(token, 'find_tasks')).error).toBeDefined();
+      expect((await claim('phone')).requests).toHaveLength(1);
+    });
+
+    it('does not count time twice that an app has added and not reported', async () => {
+      const token = await connect();
+      await upload(live());
+      const duration = 600_000;
+      await call(token, 'track_time', { id: 'a', duration });
+      const spent = async (): Promise<number> =>
+        (await call(token, 'get_tasks', { ids: ['a'] })).tasks[0].timeSpent;
+      expect(await spent()).toBe(duration);
+      await claim('phone');
+      expect(await spent()).toBe(duration);
+      const timeSpentOnDay = { [today()]: duration };
+      await upload(
+        live({ tasks: [{ id: 'a', title: 'a', timeSpent: duration, timeSpentOnDay }] }),
+        { deviceId: 'computer' },
+      );
+      expect(await spent()).toBe(duration);
+    });
+
+    it('takes no result that fills the database', async () => {
+      const token = await connect();
+      await upload(live());
+      await call(token, 'edit_tasks', { tasks: [{ id: 'a', title: 'x' }] });
+      const [{ id }] = (await claim('phone')).requests;
+      expect(await upload(live(), { done: await doneWith(id, { id: 'a' }) })).toBe(
+        'saved',
+      );
+    });
+
+    it('stops at a copy that is small only as long as it is packed', async () => {
+      const token = await connect();
+      const upcoming = 'x'.repeat(20 * 1024 * 1024);
+      await upload(live({ upcoming: [upcoming] }), { base: 'B' });
+      expect((await call(token, 'find_tasks')).error).toBeUndefined();
+      await upload(
+        { v: 1, tasks: [], tags: [{ id: 't', title: upcoming }] },
+        { base: 'B', part: 1 },
+      );
+      expect((await call(token, 'find_tasks')).error).toBeDefined();
+    });
+
+    it('is not slowed down by one parent with very many subtasks', async () => {
+      const token = await connect();
+      const tasks = Array.from({ length: 40_000 }, (_, i) => ({
+        id: `t${i}`,
+        title: 't',
+        parentId: 'a',
+      }));
+      await upload(live({ tasks: [{ id: 'a', title: 'a' }, ...tasks] }));
+      const from = performance.now();
+      await call(token, 'find_tasks', { limit: 1 });
+      // 80 s before.
+      expect(performance.now() - from).toBeLessThan(5_000);
+    });
+
+    it('works for two at once and lets a few wait', async () => {
+      let open = 0;
+      let most = 0;
+      const ends: (() => void)[] = [];
+      const work = async (): Promise<void> => {
+        most = Math.max(most, ++open);
+        await new Promise<void>((end) => ends.push(end));
+        open--;
+      };
+      const calls = Array.from({ length: 12 }, (_, i) =>
+        inTurn(i, work).catch((e: unknown) => e),
+      );
+      let next = 0;
+      while (next < 12) {
+        await new Promise((r) => setImmediate(r));
+        while (ends[next]) ends[next++]();
+      }
+      await Promise.all(calls);
+      expect(most).toBe(2);
+    });
   });
 
   describe('signing in', () => {

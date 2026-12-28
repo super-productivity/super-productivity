@@ -196,7 +196,9 @@ export {
   isSameValue,
   lockForAssistant,
   neutralizeAutoloadMedia,
+  neutralizeTitle,
   newAssistantKey,
+  newUnpackBudget,
   pickFilled,
   printOfEntry,
   unlockForAssistant,
@@ -208,4 +210,5 @@ export type {
   AssistantRequest,
   AssistantResult,
   AssistantTask,
+  UnpackBudget,
 } from './assistant/assistant-mailbox';

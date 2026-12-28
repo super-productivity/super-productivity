@@ -6,6 +6,7 @@ import {
   AssistantTask,
   isSameValue,
   neutralizeAutoloadMedia,
+  neutralizeTitle,
   printOfEntry,
 } from '@sp/sync-core';
 
@@ -64,6 +65,7 @@ export class View {
   readonly notes: Map<string, Entry>;
   readonly repeating: Map<string, Entry>;
   readonly today: string;
+  private readonly _days: Intl.DateTimeFormat;
   /** Tasks that a waiting request deletes. */
   readonly goingAway = new Set<string>();
   private readonly _unsure = new Map<string, Set<string>>();
@@ -81,14 +83,18 @@ export class View {
     for (const t of _copy.tasks ?? []) {
       this.tasks.set(t.id, t);
       const parentId = t['parentId'] as string | undefined;
-      if (parentId)
-        this._family.set(parentId, [...(this._family.get(parentId) ?? []), t]);
+      if (!parentId) continue;
+      const family = this._family.get(parentId);
+      if (family) family.push(t);
+      else this._family.set(parentId, [t]);
     }
     for (const t of archive) this.archived.set(t.id, { ...t, isArchived: true });
     this.projects = index(_copy.projects);
     this.tags = index(_copy.tags);
     this.notes = index(_copy.notes);
     this.repeating = index(_copy.repeating);
+    // Made once: a new one for each task takes longer than all the rest.
+    this._days = new Intl.DateTimeFormat('sv', { timeZone: _copy.timeZone });
     this.today = this.dayOf(Date.now());
     // The app adds only the newest one of each when the day starts.
     const due = new Map<string, AssistantTask>();
@@ -154,9 +160,7 @@ export class View {
   }
 
   dayOf(time: number): string {
-    return new Date(time - this._copy.startOfNextDayDiffMs).toLocaleDateString('sv', {
-      timeZone: this._copy.timeZone,
-    });
+    return this._days.format(time - this._copy.startOfNextDayDiffMs);
   }
 
   isToday(task: Seen): boolean {
@@ -203,7 +207,7 @@ export class View {
         throw new ToolError('A title is empty');
       if (t['dueWithTime'] && this._copy.noTime)
         throw new ToolError(`NOT_ALLOWED: ${this._copy.noTime}`);
-      if (t['dueDay'] && this._copy.noDay)
+      if ((t['dueDay'] || t['deadlineDay']) && this._copy.noDay)
         throw new ToolError(`NOT_ALLOWED: ${this._copy.noDay}`);
       if (t['dueDay'] && t['dueWithTime'])
         throw new ToolError('Set dueDay or dueWithTime, not both');
@@ -245,7 +249,9 @@ export class View {
         ? { ...t, [field]: neutralizeAutoloadMedia(t[field]) }
         : t;
     const trim = (t: Entry): Entry =>
-      typeof t['title'] === 'string' ? { ...t, title: t['title'].trim() } : t;
+      typeof t['title'] === 'string'
+        ? { ...t, title: neutralizeTitle(t['title'].trim()) }
+        : t;
     switch (tool) {
       case 'create_tasks':
         return {
@@ -274,6 +280,8 @@ export class View {
               const parent = this.tasks.get(now['parentId'] as string);
               if (parent) assertFree(parent, 'The parent of this task');
               check(raw);
+              if ('title' in raw && this._copy.noTitle)
+                throw new ToolError(`NOT_ALLOWED: ${this._copy.noTitle}`);
               const project = this.projects.get(now['projectId'] as string);
               if (project && ('title' in raw || 'projectId' in raw))
                 assertFree(project, 'A task in this project');
@@ -335,6 +343,9 @@ export class View {
           throw new ToolError(
             'The time of a task with subtasks is their sum. Use a subtask',
           );
+        // The app would plan the task for today.
+        if (this._copy.noDay && !task['dueDay'] && !task['dueWithTime'])
+          throw new ToolError(`NOT_ALLOWED: ${this._copy.noDay}`);
         const date = (args['date'] as string) ?? this.today;
         const before = ((task['timeSpentOnDay'] ?? {}) as Record<string, number>)[date];
         return { tool, args: { ...args, date, was: before ?? 0 } };
@@ -415,6 +426,9 @@ export class View {
           },
         };
       case 'repeating_tasks': {
+        // A schedule plans its tasks.
+        if (this._copy.noDay && !args['isDelete'])
+          throw new ToolError(`NOT_ALLOWED: ${this._copy.noDay}`);
         if (!id) {
           const settings = args['settings'] as Entry;
           if (!settings) throw new ToolError('Settings are missing');
@@ -441,7 +455,7 @@ export class View {
   }
 
   /** What the account will probably look like once an app has done this. */
-  expect({ tool, args, at }: AssistantRequest): void {
+  expect({ tool, args, at }: AssistantRequest, isBegun = false): void {
     const id = args['id'] as string;
     const tasks = (args['tasks'] ?? []) as Entry[];
     switch (tool) {
@@ -537,6 +551,9 @@ export class View {
         if (!task) return;
         const date = args['date'] as string;
         const days = { ...((task['timeSpentOnDay'] ?? {}) as Record<string, number>) };
+        // An app has begun this and may have sent it before it could say so.
+        const added = (args['was'] as number) + (args['duration'] as number);
+        if (isBegun && !args['isSet'] && (days[date] ?? 0) >= added) return;
         days[date] =
           (args['duration'] as number) + (args['isSet'] ? 0 : (days[date] ?? 0));
         const sum = (all: Record<string, number>): number =>

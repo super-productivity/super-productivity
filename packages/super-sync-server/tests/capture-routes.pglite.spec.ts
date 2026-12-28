@@ -452,6 +452,7 @@ describe('capture routes (PGlite)', () => {
       expect((await api('GET', '/grants')).json()).toEqual({
         grants: [],
         otherPendingCount: 1,
+        isFullAccessOffered: false,
       });
 
       for (let i = 1; i < CAPTURE_MAX_PENDING_PER_GRANT; i++) {

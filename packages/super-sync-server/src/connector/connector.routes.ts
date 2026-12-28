@@ -1,7 +1,13 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { authenticate, getAuthUser } from '../middleware';
-import { claimRequests, CopyRefusal, MAX_COPY_CHARS, saveCopy } from './copy.store';
+import {
+  claimRequests,
+  CopyRefusal,
+  MAX_COPY_CHARS,
+  MAX_RESULT_CHARS,
+  saveCopy,
+} from './copy.store';
 import { KEY_ID_PATTERN } from './connector-key';
 
 /** `/api/assistant/*`: the app leaves its locked copy and fetches what assistants asked for. */
@@ -23,10 +29,11 @@ const CopySchema = z.object({
   part: z.number().int().min(0).max(1000),
   seq: z.number().int().min(0),
   included: z.array(z.string().min(1).max(100)).max(1000),
+  pending: z.array(z.string().min(1).max(100)).max(1000),
   live: Locked,
   archives: ByArchive(Locked),
   prints: ByArchive(z.string().max(100)),
-  done: z.array(z.object({ id: Id, locked: Locked })).max(100),
+  done: z.array(z.object({ id: Id, locked: Locked.max(MAX_RESULT_CHARS) })).max(100),
 });
 const ClaimSchema = z.object({ keyId: KeyId, deviceId: Id });
 

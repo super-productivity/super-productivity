@@ -13,6 +13,7 @@ import {
 import { CheckpointGateFleetSummary } from './checkpoint-gate';
 import { Logger } from '../logger';
 import { Prisma } from '@prisma/client';
+import { clearCopy } from '../connector/copy.store';
 import {
   ValidationService,
   RateLimitService,
@@ -965,6 +966,9 @@ export class SyncService {
 
       // Delete all operations
       await tx.operation.deleteMany({ where: { userId } });
+
+      // The locked copy for assistants shows the same data.
+      await clearCopy(tx, userId);
 
       // Delete all devices
       await tx.syncDevice.deleteMany({ where: { userId } });

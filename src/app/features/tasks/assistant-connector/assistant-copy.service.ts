@@ -84,6 +84,7 @@ export class AssistantCopyService {
       at: Date.now(),
       noTime: this._guard.noTime,
       noDay: this._guard.noDay,
+      noTitle: this._guard.noTitle,
       plansTracked: !!this._config.tasks()?.isAutoAddWorkedOnToToday,
       upcoming: await this._getUpcoming(s.taskRepeatCfg),
       tasks: all<Task>(s.task).map((t) => toAssistantTask(t, this._guard.whyFixed(t))),

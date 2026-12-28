@@ -174,9 +174,10 @@ export class AgentCaptureService {
   ): Promise<T> {
     const provider = this._superSyncOrError();
     if (!access) return create(provider);
-    const created = await create(provider, await this._connector.grant(access));
+    const granted = await this._connector.grant(access);
+    const created = await create(provider, granted);
     // The first copy goes up now, so the assistant has something to read at once.
-    await this._connector.startLeavingCopies();
+    await this._connector.startLeavingCopies(granted.key);
     return created;
   }
 

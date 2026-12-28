@@ -18,6 +18,7 @@ import {
   AssistantResult,
   isSameValue,
   neutralizeAutoloadMedia,
+  neutralizeTitle,
   printOfEntry,
 } from '@sp/sync-core';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
@@ -63,10 +64,11 @@ export class AssistantChangesService {
    * `isElsewhere`: it was another one, which may still send what it did.
    */
   async run(
-    { tool, args, at }: AssistantRequest,
+    { tool, args: given, at }: AssistantRequest,
     isAgain: boolean,
     isElsewhere: boolean,
   ): Promise<AssistantResult> {
+    const args = withPlainTitles(given);
     const list = (key: string): Entry[] => args[key] as Entry[];
     switch (tool) {
       case 'create_tasks':
@@ -166,7 +168,7 @@ export class AssistantChangesService {
   private _assertPlanFree(changes: Entry): void {
     const reason =
       (changes['dueWithTime'] && this._guard.noTime) ||
-      (changes['dueDay'] && this._guard.noDay);
+      ((changes['dueDay'] || changes['deadlineDay']) && this._guard.noDay);
     if (reason) throw new Refused(`Not done. ${reason}`);
   }
 
@@ -222,6 +224,8 @@ export class AssistantChangesService {
     if (Object.keys(changes).length) {
       this._assertFree(task, ...task.subTasks);
       this._assertPlanFree(changes);
+      if ('title' in changes && this._guard.noTitle)
+        throw new Refused(`Not done. ${this._guard.noTitle}`);
       if ('title' in changes || 'projectId' in changes)
         this._assertProjectFree(task.projectId);
       if ('projectId' in changes) {
@@ -283,6 +287,8 @@ export class AssistantChangesService {
     const task = await this._taskOrComing(id);
     if (!task) throw new Refused('The task is gone or archived');
     this._assertFree(task);
+    // It would be planned for today.
+    if (!task.dueDay && !task.dueWithTime) this._assertPlanFree({ dueDay: date });
     const now = task.timeSpentOnDay?.[date] ?? 0;
     const before = (was as number) ?? 0;
     if (isSet) {
@@ -398,6 +404,8 @@ export class AssistantChangesService {
     { id, was, isDelete, isNew, settings }: Entry,
     at: number,
   ): Promise<Done> {
+    // A schedule plans its tasks.
+    if (!isDelete) this._assertPlanFree({ dueDay: true });
     if (isNew) {
       if (await this._repeatWrite.getCfg(id as string)) return {};
       const task = await this._task((settings as Entry)['taskId']);
@@ -439,6 +447,15 @@ export class AssistantChangesService {
     }
   }
 }
+
+/** Checked here again: only the app knows what it shows as HTML. */
+const withPlainTitles = (args: Entry): Entry => {
+  const plain = (e: Entry): Entry =>
+    typeof e['title'] === 'string' ? { ...e, title: neutralizeTitle(e['title']) } : e;
+  return Array.isArray(args['tasks'])
+    ? { ...args, tasks: (args['tasks'] as Entry[]).map(plain) }
+    : plain(args);
+};
 
 const PATH = '/task-repeat-cfgs';
 const CHANGED = 'Not deleted: it was changed since. Look again';

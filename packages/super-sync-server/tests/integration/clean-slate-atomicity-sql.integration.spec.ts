@@ -164,6 +164,19 @@ describeWithDb('Clean-slate upload atomicity (PostgreSQL)', () => {
     expect(page.latestSeq).toBe(uploaded.serverSeq);
   });
 
+  it('deletes the copy for assistants with the data that it shows', async () => {
+    const userId = TEST_USER_ID;
+    await prisma.assistantCopy.create({ data: { userId, keyId: 'k', base: 'B' } });
+    await prisma.assistantCopyPart.create({
+      data: { userId, name: 'live0', locked: 'x' },
+    });
+    await new SyncService().deleteAllUserData(userId);
+    expect(await prisma.assistantCopyPart.count({ where: { userId } })).toBe(0);
+    const copy = await prisma.assistantCopy.findUniqueOrThrow({ where: { userId } });
+    expect(copy).toMatchObject({ keyId: 'k', base: null });
+    await prisma.assistantCopy.delete({ where: { userId } });
+  });
+
   it('reports an empty reset while preserving the sequence allocation counter', async () => {
     const service = new SyncService();
     const [seed] = await service.uploadOps(TEST_USER_ID, CLIENT_ID, [

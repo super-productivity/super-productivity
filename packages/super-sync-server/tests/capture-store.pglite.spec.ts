@@ -248,6 +248,9 @@ describe('capture stores (PGlite)', () => {
       grantId: grant.id,
       userId,
       clientName: 'Claude',
+      // Made without them, so it can only add.
+      access: null,
+      key: null,
     });
     expect(await authenticateCaptureToken(`${token}x`, NOW)).toBeNull();
     expect(await authenticateCaptureToken(token, grant.expiresAt)).toBeNull();

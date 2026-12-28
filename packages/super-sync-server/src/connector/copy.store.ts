@@ -14,7 +14,11 @@ export const MAX_COPY_CHARS = 12 * 1024 * 1024;
 export const MAX_WAITING = 500;
 export const MAX_WAITING_CHARS = 5 * 1024 * 1024;
 const LEASE_MS = 2 * 60 * 1000;
-const CLAIM_SIZE = 50;
+const CLAIM_SIZE = 20;
+/** An outcome is a few words for each entry. */
+export const MAX_RESULT_CHARS = 256 * 1024;
+/** Devices upload what they have within days, or never. */
+const AWAIT_MS = 7 * 24 * 60 * 60 * 1000;
 /** How long the same call counts as sent again, and its request is kept for that. */
 export const REPEAT_MS = 2 * 60 * 1000;
 const MAX_IDS = 1000;
@@ -25,7 +29,10 @@ export interface CopyRow {
   parts: number;
   seq: number;
   included: string[];
+  pending: string[];
   awaited: string[];
+  awaited_until: bigint;
+  device_id: string | null;
   copied_at: bigint | null;
   prints: string;
   lease_device_id: string | null;
@@ -44,13 +51,26 @@ export interface RequestRow {
   is_heard: boolean;
 }
 
-/** Runs behind the account's lock. `null`: the account has no copy. */
+export class RevokedError extends Error {}
+
+/**
+ * Runs behind the account's lock. `null`: the account has no copy. With `grant`, only as long as
+ * that connection still has these rights: taking them away waits for a call that is under way,
+ * and a call that waited itself finds them gone. Locks the grant first, as revoking does.
+ */
 export const withCopy = <T>(
   userId: number,
   work: (tx: Tx, row: CopyRow) => Promise<T>,
+  grant?: { id: string; access: string | null; now: number },
 ): Promise<T | null> =>
   prisma.$transaction(
     async (tx) => {
+      if (grant) {
+        const rights = await tx.$queryRaw<{ access: string | null }[]>`
+          SELECT access FROM capture_grants WHERE id = ${grant.id} AND revoked_at IS NULL
+          FOR SHARE`;
+        if (!rights[0] || rights[0].access !== grant.access) throw new RevokedError();
+      }
       const rows = await tx.$queryRaw<CopyRow[]>`
         SELECT * FROM assistant_copies WHERE user_id = ${userId} FOR UPDATE`;
       return rows[0] ? work(tx, rows[0]) : null;
@@ -73,18 +93,25 @@ const missingOps = async (tx: Tx, userId: number, ids: string[]): Promise<string
   return ids.filter((id) => !there.has(id));
 };
 
-/** Has somebody changed something that the copy doesn't have? */
-export const isCopyBehind = async (
-  tx: Tx,
-  userId: number,
-  row: CopyRow,
-): Promise<boolean> => {
+/** Is there something on the server that the copy doesn't have? An app can send a newer one. */
+const hasNewerOps = async (tx: Tx, userId: number, row: CopyRow): Promise<boolean> => {
   if ((await latestSeqOf(tx, userId)) < row.seq) return true;
   const newer = await tx.$queryRaw<unknown[]>`
     SELECT 1 FROM operations WHERE user_id = ${userId} AND server_seq > ${row.seq}
       AND NOT (id = ANY(${row.included})) LIMIT 1`;
-  return newer.length > 0 || (await missingOps(tx, userId, row.awaited)).length > 0;
+  return newer.length > 0;
 };
+
+/** The same, or something that only a device knows so far. */
+export const isCopyBehind = async (
+  tx: Tx,
+  userId: number,
+  row: CopyRow,
+  now: number,
+): Promise<boolean> =>
+  (await hasNewerOps(tx, userId, row)) ||
+  (Number(row.awaited_until) > now &&
+    (await missingOps(tx, userId, row.awaited)).length > 0);
 
 /** Makes room for the copy. With another key than before, what is there can't be opened any more. */
 export const prepareCopy = async (
@@ -124,9 +151,17 @@ const hasReaders = async (tx: Tx, userId: number, now: number): Promise<boolean>
   return rows.length > 0;
 };
 
+/** Forgets the copy, not what was asked for. The next app that looks leaves a whole new one. */
+export const clearCopy = async (tx: Tx, userId: number): Promise<void> => {
+  await tx.$executeRaw`DELETE FROM assistant_copy_parts WHERE user_id = ${userId}`;
+  await tx.$executeRaw`
+    UPDATE assistant_copies SET base = NULL, parts = 0, seq = 0, prints = '{}',
+      included = '{}', pending = '{}', awaited = '{}' WHERE user_id = ${userId}`;
+};
+
 /** Without anybody who may read, there is no copy. What was asked for still gets done. */
-export const dropUnreadCopies = async (now: number): Promise<number> =>
-  prisma.$executeRaw`
+export const dropUnreadCopies = async (now: number): Promise<void> => {
+  await prisma.$executeRaw`
     DELETE FROM assistant_copy_parts p WHERE NOT EXISTS (
       SELECT 1 FROM capture_grants g WHERE g.user_id = p.user_id AND g.access IS NOT NULL
         AND g.revoked_at IS NULL AND COALESCE(g.refresh_expires_at, g.expires_at) > ${BigInt(now)})
@@ -134,9 +169,17 @@ export const dropUnreadCopies = async (now: number): Promise<number> =>
         AND c.access IS NOT NULL AND c.expires_at > ${BigInt(now)})
     AND NOT EXISTS (SELECT 1 FROM capture_auth a WHERE a.user_id = p.user_id
         AND a.access IS NOT NULL AND a.expires_at > ${BigInt(now)})`;
+  await prisma.$executeRaw`
+    UPDATE assistant_copies c SET base = NULL, parts = 0, prints = '{}'
+    WHERE NOT EXISTS (SELECT 1 FROM assistant_copy_parts p WHERE p.user_id = c.user_id)`;
+};
 
+/** What nobody has carried out stays as long as its connection: it was promised. */
 export const deleteOldRequests = async (cutoff: number): Promise<number> =>
-  prisma.$executeRaw`DELETE FROM assistant_requests WHERE created_at < ${BigInt(cutoff)}`;
+  prisma.$executeRaw`
+    DELETE FROM assistant_requests r WHERE r.created_at < ${BigInt(cutoff)}
+      AND (r.result IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM capture_grants g WHERE g.id = r.grant_id AND g.revoked_at IS NULL))`;
 
 export interface CopyUpload {
   keyId: string;
@@ -146,6 +189,7 @@ export interface CopyUpload {
   part: number;
   seq: number;
   included: string[];
+  pending: string[];
   live: string;
   archives: Record<string, string>;
   prints: Record<string, string>;
@@ -169,8 +213,7 @@ export const saveCopy = async (
   (await withCopy(userId, async (tx, row): Promise<CopyRefusal | 'saved'> => {
     if (row.key_id !== upload.keyId) return 'key_mismatch';
     if (!(await hasReaders(tx, userId, now)) && !upload.done.length) {
-      await tx.$executeRaw`DELETE FROM assistant_copy_parts WHERE user_id = ${userId}`;
-      await tx.$executeRaw`UPDATE assistant_copies SET base = NULL WHERE user_id = ${userId}`;
+      await clearCopy(tx, userId);
       return 'no_copy_wanted';
     }
     // Somebody took over because this device was silent for too long. Its work is told by
@@ -193,11 +236,21 @@ export const saveCopy = async (
       upload.live.length +
       Object.values(upload.archives).reduce((n, a) => n + a.length, 0);
     if (size > MAX_COPY_CHARS) return 'too_large';
+    // All parts are opened together. A new full copy starts small again.
+    const kept = await tx.$queryRaw<{ chars: number }[]>`
+      SELECT COALESCE(sum(length(locked)), 0)::int AS chars FROM assistant_copy_parts
+      WHERE user_id = ${userId} AND NOT (${isFull} AND name LIKE 'live%')
+        AND NOT (name = ANY(${Object.keys(upload.archives)}))`;
+    if (kept[0].chars + size > MAX_COPY_CHARS) return isFull ? 'too_large' : 'send_full';
 
     const awaited = await missingOps(
       tx,
       userId,
-      [...row.awaited, ...row.included].filter((id) => !upload.included.includes(id)),
+      [
+        ...(Number(row.awaited_until) > now ? row.awaited : []),
+        // What the same device no longer has was taken back there.
+        ...(row.device_id === upload.deviceId ? [] : row.pending),
+      ].filter((id) => !upload.included.includes(id)),
     );
     if (isFull)
       await tx.$executeRaw`
@@ -215,7 +268,9 @@ export const saveCopy = async (
     await tx.$executeRaw`
       UPDATE assistant_copies SET base = ${upload.base}, parts = ${upload.part},
         seq = ${upload.seq}, included = ${upload.included.slice(0, MAX_IDS)},
-        awaited = ${awaited.slice(-MAX_IDS)}, copied_at = ${BigInt(now)},
+        pending = ${upload.pending.slice(0, MAX_IDS)}, device_id = ${upload.deviceId},
+        awaited = ${awaited.slice(-MAX_IDS)}, awaited_until = ${BigInt(now + AWAIT_MS)},
+        copied_at = ${BigInt(now)},
         prints = ${JSON.stringify(upload.prints)}
       WHERE user_id = ${userId}`;
     if (upload.done.length)
@@ -252,7 +307,7 @@ export const claimRequests = async (
       requests: [],
       leaseMs: 0,
       isWanted,
-      isBehind: isWanted && (!row.base || (await isCopyBehind(tx, userId, row))),
+      isBehind: isWanted && (!row.base || (await hasNewerOps(tx, userId, row))),
     };
     if (row.key_id !== keyId) return { ...none, isWanted: false };
     const isTaken =

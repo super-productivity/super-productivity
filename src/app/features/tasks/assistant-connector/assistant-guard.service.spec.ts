@@ -77,6 +77,10 @@ describe('AssistantGuardService', () => {
     const tracked = task('t');
     set([tracked], [{ pluginConfig: { isLogWorkSessions: true } }], 't');
     expect(guard.whyFixed(tracked)).toMatch(/calendar/);
+    // Another device may be tracking it.
+    set([tracked], [{ pluginConfig: { isLogWorkSessions: true } }]);
+    expect(guard.whyFixed(tracked)).toBeUndefined();
+    expect(guard.noTitle).not.toBe('');
   });
 
   it('protects projects whose new tasks are created elsewhere', () => {

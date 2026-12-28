@@ -133,6 +133,8 @@ export interface SuperSyncAssistantCopy {
   part: number;
   seq: number;
   included: string[];
+  /** Those of them that are not uploaded yet. */
+  pending: string[];
   live: string;
   archives: Record<string, string>;
   prints: Record<string, string>;

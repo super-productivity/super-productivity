@@ -25,7 +25,7 @@ export interface Actor {
  * Lets a page do by itself what the tools of the trial do: the same routes of the app's local
  * API and the same services, so that "one more device" and the assistant ask for the same.
  */
-const install = (page: Page): Promise<void> =>
+export const install = (page: Page): Promise<void> =>
   page.evaluate(() => {
     const w = window as any;
     const seen = new Set<any>();

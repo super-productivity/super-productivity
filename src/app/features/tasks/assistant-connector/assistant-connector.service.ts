@@ -149,13 +149,9 @@ export class AssistantConnectorService {
 
   /** What a new connection gets so that it may read: made here, and stored open nowhere else. */
   async grant(access: SuperSyncAssistantAccess): Promise<SuperSyncAssistantGrant> {
-    if (!this._key())
-      this._config.updateSection(
-        'sync',
-        { assistantKey: { v: 1, copyKey: newAssistantKey() } },
-        true,
-      );
-    const key = this._key() as string;
+    // Another device may have made the key just now.
+    if (!this._key()) await this._syncNow();
+    const key = this._key() ?? newAssistantKey();
     return { access, key, keyId: await assistantKeyId(key) };
   }
 
@@ -163,7 +159,10 @@ export class AssistantConnectorService {
    * After a new connection was made: it can read at once. And the key goes to the other devices
    * right away, as only a device that has it can carry out what the assistant asks for.
    */
-  async startLeavingCopies(): Promise<void> {
+  async startLeavingCopies(copyKey: string): Promise<void> {
+    // Only once the server has taken it, or two keys could push each other out.
+    if (this._key() !== copyKey)
+      this._config.updateSection('sync', { assistantKey: { v: 1, copyKey } }, true);
     this._isWanted = true;
     this._sent = null;
     await this.sendCopy();
@@ -281,6 +280,7 @@ export class AssistantConnectorService {
     for (let i = 0; i < 4; i++) {
       // Read before the state, which therefore has at least these.
       const seq = await provider.getLastServerSeq();
+      const pending = (await this._log.getUnsynced()).map((o) => o.op.id).slice(-1000);
       const { archives, sentArchives, included } = await this._getArchives(
         key,
         isWithArchives,
@@ -299,7 +299,8 @@ export class AssistantConnectorService {
         base: next.base,
         part: next.part,
         seq,
-        included,
+        included: [...new Set([...included, ...pending])].slice(-1000),
+        pending,
         live: await lockForAssistant(key, `live ${next.base} ${next.part}`, part),
         archives,
         prints: sentArchives.prints,
