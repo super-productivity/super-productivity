@@ -1,0 +1,166 @@
+set,kind,seed,a plan was lost,the query names it,the same copy
+770 days,travel,7913,1,1,1
+770 days,travel,7922,1,1,1
+770 days,week,7903,1,1,1
+770 days,week,7907,1,1,1
+770 days,week,7901,1,1,1
+770 days,week,7905,1,1,1
+770 days,week,7909,1,1,1
+770 days,usual,7914,1,1,1
+770 days,travel,30036,1,0,0
+770 days,travel,30070,1,1,1
+770 days,travel,30011,1,0,0
+770 days,travel,30057,1,1,1
+770 days,travel,30085,0,1,0
+770 days,travel,30131,1,1,1
+770 days,travel,30159,1,1,1
+770 days,travel,30154,1,1,1
+770 days,travel,30149,1,1,1
+770 days,travel,30153,1,1,1
+770 days,week,30012,1,1,1
+770 days,week,30006,1,1,1
+770 days,week,30014,1,1,1
+770 days,week,30033,1,1,1
+770 days,week,30047,1,1,1
+770 days,week,30024,1,1,1
+770 days,week,30044,1,1,1
+real,real-wake-light,50096,1,1,1
+real,real-wake-light,50053,1,1,1
+travel,travel,30070,1,1,1
+travel,travel,30036,1,0,0
+travel,travel,30011,1,0,0
+travel,travel,30131,1,1,1
+travel,travel,30057,1,1,1
+travel,travel,30085,0,1,0
+travel,travel,30149,1,1,1
+fresh,travel,60079,1,1,1
+fresh,travel,60054,1,1,1
+fresh,travel,60052,1,1,1
+fresh,travel,60092,1,1,1
+fresh,travel,60106,1,1,1
+fresh,week,60012,1,1,1
+fresh,travel,60136,1,1,1
+fresh,week,60026,1,1,1
+fresh,week,60007,1,1,1
+fresh,week,60015,1,1,1
+fresh,week,60019,1,1,1
+fresh,week,60023,1,1,1
+fresh,travel,60131,0,1,0
+fresh,week,60021,1,1,1
+fresh,week,60029,1,1,1
+scenes,scene-wake-plan,4,1,1,1
+scenes,scene-wake-plan,8,1,1,1
+scenes,scene-wake-plan,12,1,1,1
+scenes,scene-wake-plan,16,1,1,1
+scenes,scene-wake-plan,20,1,1,1
+scenes,scene-wake-plan,24,1,1,1
+scenes,scene-wake-plan,28,1,1,1
+scenes,scene-wake-plan,32,1,1,1
+scenes,scene-wake-plan,36,1,1,1
+scenes,scene-wake-plan,40,1,1,1
+scenes,scene-wake-plan,2,1,1,1
+scenes,scene-wake-plan,6,1,1,1
+scenes,scene-wake-plan,10,1,1,1
+scenes,scene-wake-plan,14,1,1,1
+scenes,scene-wake-plan,18,1,1,1
+scenes,scene-wake-plan,22,1,1,1
+scenes,scene-wake-plan,26,1,1,1
+scenes,scene-wake-plan,30,1,1,1
+scenes,scene-wake-plan,34,1,1,1
+scenes,scene-wake-plan,38,1,1,1
+scenes,scene-wake-plan,1,1,1,1
+scenes,scene-wake-plan,5,1,1,1
+scenes,scene-wake-plan,9,1,1,1
+scenes,scene-wake-plan,13,1,1,1
+scenes,scene-wake-plan,17,1,1,1
+scenes,scene-wake-plan,21,1,1,1
+scenes,scene-wake-plan,25,1,1,1
+scenes,scene-wake-plan,29,1,1,1
+scenes,scene-wake-plan,33,1,1,1
+scenes,scene-wake-plan,37,1,1,1
+scenes,scene-wake-plan,3,1,1,1
+scenes,scene-wake-plan,7,1,1,1
+scenes,scene-wake-plan,11,1,1,1
+scenes,scene-wake-plan,15,1,1,1
+scenes,scene-wake-plan,19,1,1,1
+scenes,scene-wake-plan,23,1,1,1
+scenes,scene-wake-plan,27,1,1,1
+scenes,scene-wake-plan,31,1,1,1
+scenes,scene-wake-plan,35,1,1,1
+scenes,scene-wake-plan,39,1,1,1
+scenes,scene-wakeboth-plan,3,1,1,1
+scenes,scene-wakeboth-plan,7,1,1,1
+scenes,scene-wakeboth-plan,11,1,1,1
+scenes,scene-wakeboth-plan,15,1,1,1
+scenes,scene-wakeboth-plan,19,1,1,1
+scenes,scene-wakeboth-plan,23,1,1,1
+scenes,scene-wakeboth-plan,27,1,1,1
+scenes,scene-wakeboth-plan,31,1,1,1
+scenes,scene-wakeboth-plan,35,1,1,1
+scenes,scene-wakeboth-plan,39,1,1,1
+scenes,scene-wakeboth-plan,4,1,1,1
+scenes,scene-wakeboth-plan,8,1,1,1
+scenes,scene-wakeboth-plan,12,1,1,1
+scenes,scene-wakeboth-plan,16,1,1,1
+scenes,scene-wakeboth-plan,20,1,1,1
+scenes,scene-wakeboth-plan,24,1,1,1
+scenes,scene-wakeboth-plan,28,1,1,1
+scenes,scene-wakeboth-plan,32,1,1,1
+scenes,scene-wakeboth-plan,36,1,1,1
+scenes,scene-wakeboth-plan,40,1,1,1
+scenes,scene-wakeboth-plan,1,1,1,1
+scenes,scene-wakeboth-plan,5,1,1,1
+scenes,scene-wakeboth-plan,9,1,1,1
+scenes,scene-wakeboth-plan,13,1,1,1
+scenes,scene-wakeboth-plan,17,1,1,1
+scenes,scene-wakeboth-plan,21,1,1,1
+scenes,scene-wakeboth-plan,25,1,1,1
+scenes,scene-wakeboth-plan,29,1,1,1
+scenes,scene-wakeboth-plan,33,1,1,1
+scenes,scene-wakeboth-plan,37,1,1,1
+scenes,scene-wakeboth-plan,2,1,1,1
+scenes,scene-wakeboth-plan,6,1,1,1
+scenes,scene-wakeboth-plan,10,1,1,1
+scenes,scene-wakeboth-plan,14,1,1,1
+scenes,scene-wakeboth-plan,18,1,1,1
+scenes,scene-wakeboth-plan,22,1,1,1
+scenes,scene-wakeboth-plan,26,1,1,1
+scenes,scene-wakeboth-plan,30,1,1,1
+scenes,scene-wakeboth-plan,34,1,1,1
+scenes,scene-wakeboth-plan,38,1,1,1
+scenes,scene-offline-done,8,1,1,1
+scenes,scene-offline-done,24,1,1,1
+scenes,scene-offline-done,32,1,1,1
+scenes,scene-offline-track,4,1,1,1
+scenes,scene-offline-track,8,1,1,1
+scenes,scene-offline-track,20,1,1,1
+scenes,scene-offline-track,24,1,1,1
+scenes,scene-offline-track,28,1,1,1
+scenes,scene-offline-track,32,1,1,1
+scenes,scene-offline-track,40,1,1,1
+scenes,scene-offline-note,8,1,1,1
+scenes,scene-offline-note,24,1,1,1
+scenes,scene-offline-note,32,1,1,1
+scenes,scene-offline-done,5,1,1,1
+scenes,scene-offline-done,25,1,1,1
+scenes,scene-offline-track,1,1,1,1
+scenes,scene-offline-track,25,1,1,1
+scenes,scene-offline-note,5,1,1,1
+scenes,scene-offline-note,25,1,1,1
+scenes,scene-offline-done,23,1,1,1
+scenes,scene-offline-done,31,1,1,1
+scenes,scene-offline-done,35,1,1,1
+scenes,scene-offline-track,7,1,1,1
+scenes,scene-offline-track,35,1,1,1
+scenes,scene-offline-note,23,1,1,1
+scenes,scene-offline-note,31,1,1,1
+scenes,scene-offline-note,35,1,1,1
+scenes,scene-offline-done,6,1,1,1
+scenes,scene-offline-done,18,1,1,1
+scenes,scene-offline-done,34,1,1,1
+scenes,scene-offline-track,14,1,1,1
+scenes,scene-offline-track,26,1,1,1
+scenes,scene-offline-track,30,1,1,1
+scenes,scene-offline-note,6,1,1,1
+scenes,scene-offline-note,18,1,1,1
+scenes,scene-offline-note,34,1,1,1

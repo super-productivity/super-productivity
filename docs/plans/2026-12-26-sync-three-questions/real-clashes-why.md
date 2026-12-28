@@ -55,6 +55,24 @@ When the day changes, a running app makes the day's copies within about a second
 - **The extra clashes explain the signs, not the harm.** One shared day in 6 to 8 with a clash at the new day is enough for the numbers of the server. By themselves, they add 0 to 2 wrong days in 1,000.
 - It's the kind of estimate that missed its test on 27 December. The range only covers chance, not a wrong mix.
 
+## How often is a plan really lost?
+
+**[`lost-plans.sql`](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans.sql) can be run.** It counts the shared days on which one device gave a copy a date, another one had made the same copy without having seen the first one, and its version won. The line was: find at least 9 of 10 days with a lost plan, and at most 1 in 10 of the named days may be fine.
+
+| Played                                        | Days with a lost plan | Found | Named | Of these fine |
+| --------------------------------------------- | --------------------- | ----- | ----- | ------------- |
+| The 770 days, rows of the released version    | 24                    | 22    | 23    | 1             |
+| The 750 days of round 6                       | 2                     | 2     | 2     | 0             |
+| **180 fresh days, not used to find the rule** | 14                    | 14    | 15    | 1             |
+| The scenes, built for this                    | 116                   | 116   | 116   | 0             |
+
+[Day by day](../../../src/app/op-log/testing/integration/sync-fuzz/days-tools/server-report/lost-plans-check.csv). The two that it misses: in `travel 30036` the plan came after the other copy, and `travel 30011` lost "finished" and no plan. If somebody gives the copy a date again afterwards, the day doesn't count.
+
+**Two numbers failed the line, so they aren't in the query:**
+
+- _Changed in another way_ (finished, time, notes): on the 770 days it finds 0 of 8, and in the scenes 54 of 103, with 35 of 89 named ones fine. The server can't see whether the winning device had changed its copy, and often the lost change never reached it.
+- _Ordinary tasks that had been given a date:_ it finds 5 of 24, and 39 of the 44 named ones were fine.
+
 ## Two more questions for the server
 
 Both only read, print totals, hide fewer than 10 accounts and stop after 60 seconds. `copies.test.mjs` checks them on made-up rows, and `copies.sql` took 0.2 seconds on 906,000.
