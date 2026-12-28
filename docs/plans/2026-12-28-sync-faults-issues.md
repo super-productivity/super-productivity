@@ -158,6 +158,8 @@ Sorting a project's notes while another device moves one of them to another proj
 **Expected:** done, with B's time.
 **Actual:** open on every device, with B's time. If B syncs first, it is right.
 
+**A second way:** A adds its copy without a network and writes a note on it. B adds its own later and finishes it. If A syncs first, the task is done everywhere, but the note is gone, also on A. If B syncs first, or tracks time instead of finishing, both are kept.
+
 **Evidence:** simulation (SuperSync and Dropbox), and our own test with an ordinary second device.
 
 **Affected path:** both devices create the same task id. `editedSideOfDuplicateCreate` in `packages/sync-core/src/conflict-resolution.ts` prefers the copy that was edited (#11645). Here both were, so the newer one wins as a whole.
