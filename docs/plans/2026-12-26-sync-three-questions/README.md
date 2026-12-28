@@ -258,10 +258,20 @@ A yes to C means: go on with tests 2 to 5. It switches nobody.
 2. **The connector gets full access** ([how](#the-connector-with-no-app-open)):
    1. **A trial in the real connector,** for test accounts, with every app closed ([round 7](#in-which-order)). _Done on 2026-12-28 ([how it came out](#how-the-connector-came-out))._
    2. **The maintainer tries it** in their own Claude app, also on the phone, with a test account and invented tasks ([the steps](https://github.com/super-productivity/super-productivity/blob/claude/connector-full-access/tools/connector-trial/try/README.md)). Nothing gets deployed for that: it runs on their own computer.
+
+      The start script on the branch stops twice in a fresh folder. It writes its log into `.tmp`, which isn't there yet. And it never finds the public address, because Docker wants two settings first that the script only knows afterwards. The maintainer ran into the first one. This command gets around both, in the new folder:
+
+      ```bash
+      mkdir -p .tmp && PUBLIC_URL=x PUBLIC_HOST=x tools/connector-trial/try.sh start
+      ```
+
+      With it, the lead session has played all six steps in Docker: account with a passkey, app, password, code, sign-in as Claude does it, and changes with the app closed. Only the public address was a stand-in, and a program took Claude's place. The script itself is still to be corrected on the branch.
+
    3. **The maintainer decides:** is it worth its 5,520 lines, or the 4,600 of the smallest useful version? _The other half of this decision is made: since 2026-12-28, our server may see the tasks during a call, for people who switch it on._ Before it goes live, the privacy text has to say so, and somebody with legal knowledge should check it.
    4. **Then it lands in small steps,** reading first ([an older plan for that half](https://github.com/super-productivity/super-productivity/blob/claude/hosted-read-only-mcp-plan/docs/plans/2026-12-26-hosted-read-only-mcp.md)).
    - **The local MCP on the computer: on hold.** It learned to change tasks on 2026-12-27 ([#12970](https://github.com/super-productivity/super-productivity/pull/12970), 1,026 lines), as the lead session's idea of a cheap first step. The maintainer had left that choice to it, but wants the connector, and the local one isn't touched for now. Its rules against private text getting out are needed in the connector, too (`AssistantChangeService`).
    - _Until the afternoon of 2026-12-28, the steps were: the computer first, then reading on the phone and the web, and changes from anywhere only if enough people use the first two._
+
 3. **End of January: another sync?** Only field sync is left for that. Two things decide:
    - **Clashes hurt real people.** No exact number can say that, because [the estimate missed its test](#the-line-for-the-servers-numbers). What's left is a count of the days on which devices clash at all, row 15 of the first report, and what people say. If fewer than 1 in 100 shared days have a clash, today's sync is good enough. If there are many, and people lose changes, field sync gets a second look. _The count says: many, on 32 of 100. Whether people lose changes is what [round 6](#in-which-order) is about._ _The simpler log was meant for this case, provided that it came through round 5. It didn't ([the second attack](#the-second-attack)). Only the maintainer can take that line back._
    - _Until the evening of 2026-12-27, there was a cheaper way here: fix only the one or two worst kinds of clashes in today's sync. For the worst one, that has failed already. In the simulation, 44 of 68 wrong days have a wrong date, and on 24 of them it's the day's copy of a repeating task, nearly always [#12926](https://github.com/super-productivity/super-productivity/issues/12926). Four designs of a fix didn't hold up ([#12928](https://github.com/super-productivity/super-productivity/pull/12928), closed)._
