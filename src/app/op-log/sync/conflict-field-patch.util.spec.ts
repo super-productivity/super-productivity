@@ -605,7 +605,7 @@ describe('conflict-field-patch.util', () => {
       ).toBeFalse();
     });
 
-    it('refuses scheduling for a time beside a time write, as it carries the old task', () => {
+    it('refuses scheduling for a time beside a time write', () => {
       const schedule = op({
         actionType: ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME,
         payload: {
@@ -655,6 +655,30 @@ describe('conflict-field-patch.util', () => {
       expect(localWinningFieldGroups(sides([at({ title: 'B' }, 'B', 4)], local))).toEqual(
         [{ timestamp: 4, changes: { title: 'B' } }],
       );
+    });
+
+    it('keeps a done beside a newer schedule, which carries the old task (#11184)', () => {
+      const schedule = op({
+        clientId: 'B',
+        timestamp: 4,
+        actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', title: 'old', isDone: false, dueDay: '2026-01-01' },
+            dueWithTime: 9,
+            remindAt: 8,
+          },
+          entityChanges: [],
+        },
+      });
+      const done = [at({ isDone: true, title: 'A' }, 'A', 1)];
+      expect(localWinningFieldGroups(sides(done, [schedule]))).toEqual([
+        { timestamp: 1, changes: jasmine.objectContaining({ isDone: true, title: 'A' }) },
+      ]);
+      // The scheduling device re-sends the new appointment, not the old task.
+      expect(localWinningFieldGroups(sides([schedule], done))).toEqual([
+        { timestamp: 4, changes: { dueWithTime: 9, remindAt: 8, dueDay: undefined } },
+      ]);
     });
 
     it('wins a field per field, not per side', () => {

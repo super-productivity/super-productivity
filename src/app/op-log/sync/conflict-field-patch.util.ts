@@ -197,8 +197,7 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
   ) {
     return false;
   }
-  // Scheduling reads as the task from before it: beside a time write, the merge
-  // would send the old appointment again.
+  // Scheduling beside an absolute time write keeps the whole-entity path (#12921).
   if (
     localOps.some(isScheduleForTimeOp) &&
     SYNC_TIME_SPENT_FIELDS.some((field) => remote.absolute.has(field))
