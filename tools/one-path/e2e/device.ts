@@ -6,12 +6,12 @@ import {
   SimulatedE2EClient,
   TestUser,
 } from '../../../e2e/utils/supersync-helpers';
-// @ts-ignore plain JavaScript
-import { call, connect, dump, SYNC } from '../client.mjs';
 
 export type State = Record<string, any>;
 type Args = Record<string, any>;
-export const APP = 'http://127.0.0.1:4250';
+export const APP = process.env.APP_URL ?? 'http://127.0.0.1:4260';
+/** PHONE_APP=http://127.0.0.1:4261: the phone still runs v20.4.0 (.tmp/web-v20.4.0). */
+export const PHONE_APP = process.env.PHONE_APP ?? APP;
 export const PASSWORD = 'e2e-default-encryption-pw';
 
 /** Who takes part: a real browser, or the assistant through the trial. */
@@ -27,7 +27,7 @@ export interface Actor {
  * Lets a page do by itself what the tools of the trial do: the same routes of the app's local
  * API and the same services, so that "one more device" and the assistant ask for the same.
  */
-const install = (page: Page): Promise<void> =>
+export const install = (page: Page): Promise<void> =>
   page.evaluate(() => {
     const w = window as any;
     const seen = new Set<any>();
@@ -167,15 +167,27 @@ export class Device implements Actor {
     readonly name: string,
     readonly client: SimulatedE2EClient,
     private readonly _hasSync: boolean,
+    readonly app: string,
   ) {}
 
-  static async create(browser: Browser, name: string, user?: TestUser): Promise<Device> {
-    const client = await createSimulatedClient(browser, APP, name, 'mcp');
+  static async create(
+    browser: Browser,
+    name: string,
+    user?: TestUser,
+    app = APP,
+  ): Promise<Device> {
+    const client = await createSimulatedClient(browser, app, name, 'mcp', {
+      serviceWorkers: 'block',
+    });
     if (user) await client.sync.setupSuperSync(getSuperSyncConfig(user));
     await install(client.page);
-    return new Device(name, client, !!user);
+    return new Device(name, client, !!user, app);
   }
 
+  /** Again after a reload. */
+  install(): Promise<void> {
+    return install(this.page);
+  }
   get page(): Page {
     return this.client.page;
   }
@@ -200,28 +212,4 @@ export class Device implements Actor {
   close(): Promise<void> {
     return closeClient(this.client);
   }
-}
-
-export class Assistant implements Actor {
-  readonly name = 'assistant';
-  private constructor(readonly token: string) {}
-
-  static async create(user: TestUser, password = PASSWORD): Promise<Assistant> {
-    return new Assistant(
-      await connect({
-        syncToken: user.token,
-        password,
-        url: SYNC,
-        timeZone: 'Europe/Berlin',
-      }),
-    );
-  }
-  do(tool: string, args: Args): Promise<any> {
-    return call(this.token, tool, args);
-  }
-  state(): Promise<State> {
-    return dump(this.token);
-  }
-  async sync(): Promise<void> {}
-  async close(): Promise<void> {}
 }

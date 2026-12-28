@@ -65,7 +65,11 @@ import {
   getRandomBytes,
 } from './encryption/web-crypto';
 import type { DerivedKey } from './encryption/argon2';
-import { getOrDeriveDecryptKey, getOrDeriveEncryptKey } from './encryption/session-cache';
+import {
+  getOrDeriveDecryptKey,
+  getOrDeriveEncryptKey,
+  hasOwnMark,
+} from './encryption/session-cache';
 import { decryptLegacy } from './encryption/legacy';
 import { type Argon2FailureStage, toDecryptFailure } from './encryption/decrypt-failure';
 import { toSyncLogError } from './sync-logger';
@@ -179,15 +183,21 @@ export const decrypt = async (data: string, password: string): Promise<string> =
 /**
  * Encrypts multiple strings efficiently by deriving the key only once.
  * All encrypted strings share the same salt but have unique IVs.
+ *
+ * @param salt (base64) Used instead of the device's own one, so that whoever got the finished
+ *   key for this salt (`deriveKeyForSalt`) can open these texts and no others.
  */
 export const encryptBatch = async (
   dataItems: string[],
   password: string,
+  salt?: string,
 ): Promise<string[]> => {
   if (dataItems.length === 0) {
     return [];
   }
-  const key = await getOrDeriveEncryptKey(password);
+  const key = salt
+    ? await getOrDeriveDecryptKey(password, new Uint8Array(decodeBase64(salt)))
+    : await getOrDeriveEncryptKey(password);
   return Promise.all(dataItems.map((data) => encryptWithDerivedKey(data, key)));
 };
 
@@ -297,6 +307,27 @@ export const decryptBatch = async (
   }
   return results;
 };
+
+/** The salt in front of a text, base64. Undefined for the old format, which has none. */
+export const saltOfCiphertext = (data: string): string | undefined => {
+  const buffer = decodeBase64(data);
+  return detectFormat(buffer) === 'argon2'
+    ? encodeBase64(new Uint8Array(buffer, 0, SALT_LENGTH))
+    : undefined;
+};
+
+/** The finished key for one salt, both base64. It opens every text with it, and nothing else. */
+export const deriveKeyForSalt = async (
+  password: string,
+  salt: string,
+): Promise<string> => {
+  const key = await getOrDeriveDecryptKey(password, new Uint8Array(decodeBase64(salt)));
+  return encodeBase64(key.keyBytes);
+};
+
+/** Is it the salt that a device puts in front of what isn't for an assistant's server? */
+export const isOwnSalt = (salt: string): boolean =>
+  hasOwnMark(new Uint8Array(decodeBase64(salt)));
 
 export type DecryptSettledItem =
   | { ok: true; plaintext: string }

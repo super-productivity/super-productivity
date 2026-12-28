@@ -32,6 +32,7 @@ import {
   SyncOperation,
 } from '../sync-providers/provider.interface';
 import { syncOpToOperation } from './operation-sync.util';
+import { TaskTextsService } from '../encryption/task-texts.service';
 import { OperationEncryptionService } from './operation-encryption.service';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import {
@@ -79,6 +80,7 @@ export class OperationLogUploadService {
   private opLogStore = inject(OperationLogStoreService);
   private lockService = inject(LockService);
   private encryptionService = inject(OperationEncryptionService);
+  private taskTexts = inject(TaskTextsService);
   private stateSnapshotService = inject(StateSnapshotService);
   private providerManager = inject(SyncProviderManager);
   private injector = inject(Injector);
@@ -359,6 +361,7 @@ export class OperationLogUploadService {
           );
           uploadedCount++;
           if (result.serverSeq !== undefined) {
+            this.taskTexts.noteReplaced(result.serverSeq);
             await syncProvider.setLastServerSeq(result.serverSeq);
             lastKnownServerSeq = result.serverSeq;
             highestReceivedSeq = Math.max(highestReceivedSeq, result.serverSeq);
@@ -676,6 +679,7 @@ export class OperationLogUploadService {
               piggybackSyncOps,
               encryptKey,
             );
+            this.taskTexts.note(response.newOps, piggybackSyncOps);
           }
 
           const ops = piggybackSyncOps.map((op) => syncOpToOperation(op));

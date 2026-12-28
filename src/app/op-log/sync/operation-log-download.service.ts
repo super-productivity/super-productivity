@@ -38,6 +38,7 @@ import {
 } from '../core/errors/sync-errors';
 import { assertOpsEncryptedWhenExpected } from './assert-ops-encryption-expected';
 import { SuperSyncStatusService } from './super-sync-status.service';
+import { TaskTextsService } from '../encryption/task-texts.service';
 import { DownloadResult } from '../core/types/sync-results.types';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
@@ -170,6 +171,7 @@ export class OperationLogDownloadService implements OnDestroy {
   private lockService = inject(LockService);
   private snackService = inject(SnackService);
   private encryptionService = inject(OperationEncryptionService);
+  private taskTexts = inject(TaskTextsService);
   private superSyncStatusService = inject(SuperSyncStatusService);
   private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private providerManager = inject(SyncProviderManager);
@@ -649,6 +651,7 @@ export class OperationLogDownloadService implements OnDestroy {
             .map((op) => op.payload);
           try {
             syncOps = await this.encryptionService.decryptOperations(syncOps, encryptKey);
+            this.taskTexts.note(newServerOps, syncOps);
             decryptedOpsInEarlierBatches += encryptedOpsInPage;
             for (const payload of encryptedPayloadsInPage) {
               const saltKey = readPayloadSaltKey(payload);

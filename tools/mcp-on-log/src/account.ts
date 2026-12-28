@@ -1,31 +1,45 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { CURRENT_SCHEMA_VERSION } from '@sp/shared-schema';
-import { KNOWN_ACTION_TYPES } from '../../../src/app/op-log/core/action-types.enum';
-import { isLwwUpdateActionType } from '../../../src/app/op-log/core/lww-update-action-types';
+import { isAboutTasks } from '../../../src/app/op-log/encryption/task-texts.util';
 import {
   FULL_STATE_OP_TYPES,
   Operation,
+  VectorClock,
 } from '../../../src/app/op-log/core/operation.types';
+import { KNOWN_ACTION_TYPES } from '../../../src/app/op-log/core/action-types.enum';
+import { isLwwUpdateActionType } from '../../../src/app/op-log/core/lww-update-action-types';
 import { AppHost, SavedState } from './app-host';
-import { Vault } from './vault';
-import { Keys, Secrets, StopError, Wire } from './wire';
+import { Told, whatChanged } from './told';
+import { readOpen, removeAll, Vault, writeOpen } from './vault';
+import { Got, Secrets, StopError, Wire } from './wire';
 
-/** Newer code starts again from the log if the saved state misses changes older code didn't know. */
-const BUILD = process.env['MCP_BUILD'] ?? 'trial';
 /** Save again when this many changes have come in since. In between, the log itself is enough. */
 const SAVE_EVERY = Number(process.env['MCP_SAVE_EVERY'] ?? 25);
 const MAX_TRIES = 5;
 const REPEAT_WINDOW_MS = 120_000;
 
 interface StoredState {
-  build: string;
   seq: number;
+  /** The app's start state that it goes back to. */
+  startSeq: number;
   state: SavedState;
   /** The archive is a file of its own, as most calls don't need it. */
   archiveFile: string;
-  /** It misses a change this code didn't know. */
-  isUnknown?: boolean;
 }
+/** What an app leaves: the tasks at one point of the log, without anything with a login in it. */
+interface Start {
+  seq: number;
+  state: Record<string, unknown>;
+  clock: VectorClock;
+  importAuthor?: string;
+  timeZone: string;
+}
+const REPLACED =
+  'All data was replaced on a device, by an import, a repair or a new password. The person has to ' +
+  'open an up-to-date app once before you can read or change anything.';
+const BEHIND =
+  'Something newer was changed on a device with another version of the app, and this answer does ' +
+  'not show it. Say so. It will be there once an up-to-date app was open.';
 /** Written before an upload, so that a lost answer or a crash can be cleared up afterwards. */
 interface Journal {
   call: string;
@@ -38,6 +52,7 @@ interface Journal {
 }
 
 export interface Tool {
+  name: string;
   isWrite: boolean;
   /** Doing it twice has another result than doing it once. */
   isOnceOnly?: boolean;
@@ -63,136 +78,195 @@ const alone = <T>(
   return run;
 };
 
+/** Nothing of a person stays in it between two calls. */
 export class Account {
-  private _secrets?: Secrets;
   private _last: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly _vault: Vault) {}
-
-  async connect(secrets: Omit<Secrets, 'clientId'>): Promise<void> {
-    const clientId = `M_${randomBytes(4).toString('hex')}`;
-    await this._vault.write('secrets', { ...secrets, clientId });
-    await this._vault.write('keys', {});
-  }
-
   /** One call of the assistant. Calls of the same connection wait for each other. */
-  call(tool: Tool, args: Record<string, unknown>): Promise<unknown> {
-    const run = this._last.then(() => this._call(tool, args));
+  call(vault: Vault, tool: Tool, args: Record<string, unknown>): Promise<unknown> {
+    const run = this._last.then(() => this._call(vault, tool, args));
     this._last = run.catch(() => undefined);
     return run;
   }
 
   /** The connection broke before the answer was sent: the same call again is a repeat. */
-  notHeard(): Promise<void> {
+  notHeard(vault: Vault): Promise<void> {
     const run = this._last.then(async () => {
-      const journal = await this._vault.read<Journal>('journal');
-      if (journal) await this._vault.write('journal', { ...journal, isHeard: false });
+      const journal = await vault.read<Journal>('journal');
+      if (journal) await vault.write('journal', { ...journal, isHeard: false });
+      const told = await vault.read<Told>('told');
+      if (told?.before) await vault.write('told', told.before);
     });
     this._last = run.catch(() => undefined);
     return run;
   }
 
-  private async _call(tool: Tool, args: Record<string, unknown>): Promise<unknown> {
-    const secrets = (this._secrets ??= await this._vault.read<Secrets>('secrets'));
-    if (!secrets) throw new StopError('Unknown connection.');
-    const keys = (await this._vault.read<Keys>('keys')) ?? {};
-    const keyCount = Object.keys(keys).length;
-    const wire = new Wire(secrets, keys);
+  private async _call(
+    vault: Vault,
+    tool: Tool,
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
+    const secrets = await vault.read<Secrets>('secrets');
+    const { taskSalt } = (await readOpen(vault.link)) ?? {};
+    if (!secrets || !taskSalt) throw new StopError('Unknown connection.');
+    const keys = new Map<string, Promise<Buffer | undefined>>();
+    const keyOf = (salt: string): Promise<Buffer | undefined> => {
+      const key = keys.get(salt) ?? vault.key(salt);
+      keys.set(salt, key);
+      return key;
+    };
+    const wire = new Wire(secrets, keyOf, taskSalt);
     const call = createHash('sha256')
-      .update(JSON.stringify([tool.run.toString(), args]))
+      .update(JSON.stringify([tool.name, args]))
       .digest('hex');
     try {
       for (let i = 0; i < MAX_TRIES; i++) {
-        const done = await this._try(secrets, wire, tool, args, call);
+        const done = await this._try(vault, secrets, wire, tool, args, call);
         if (done) return done.answer;
       }
       throw new Error('Other devices keep changing the same entries. Try again.');
     } finally {
-      if (Object.keys(keys).length !== keyCount) await this._vault.write('keys', keys);
+      for (const key of keys.values()) (await key.catch(() => undefined))?.fill(0);
+      secrets.syncToken = '';
     }
+  }
+
+  /** What is kept, or what an app has left if that is newer or the kept one can't go on. */
+  private async _base(
+    vault: Vault,
+  ): Promise<{ stored: StoredState; archive?: unknown; timeZone?: string }> {
+    const { startSeq } = (await readOpen(vault.link)) ?? {};
+    const stored = await vault.read<StoredState>('state');
+    if (startSeq === undefined)
+      throw new StopError('The app has to be open once before you can read anything.');
+    if (stored && stored.startSeq === startSeq) return { stored };
+    const start = await vault.start<Start>(startSeq);
+    const { archiveYoung, archiveOld, ...data } = start.state;
+    return {
+      stored: {
+        seq: startSeq,
+        startSeq,
+        state: { data, clock: start.clock, importAuthor: start.importAuthor },
+        archiveFile: '',
+      },
+      archive: { archiveYoung, archiveOld },
+      timeZone: start.timeZone,
+    };
+  }
+
+  /** Leaves out what can't be read. `isBehind`: something of the tasks is missing then. */
+  private async _news(
+    vault: Vault,
+    wire: Wire,
+    since: number,
+  ): Promise<{ got: Got[]; seq: number; isBehind: boolean }> {
+    const { ops, seq, isGap } = await wire.download(since);
+    // The server lost something, or all was replaced: only an app has what there is now.
+    if (isGap || ops.some(({ op }) => FULL_STATE_OP_TYPES.has(op.opType))) {
+      const open = await readOpen(vault.link);
+      if (open) await writeOpen(vault.link, { ...open, isStartUsedUp: true });
+      throw new StopError(REPLACED);
+    }
+    // A newer app may write in a way this code can't read. Then it must not guess.
+    if (ops.some(({ op }) => op.schemaVersion > CURRENT_SCHEMA_VERSION))
+      throw new StopError(
+        'A newer app version is in use. The server has to be updated first.',
+      );
+    return {
+      got: ops,
+      seq,
+      isBehind: ops.some(
+        ({ op, isClosed }) =>
+          isAboutTasks(op) &&
+          (isClosed ||
+            (!KNOWN_ACTION_TYPES.has(op.actionType) &&
+              !isLwwUpdateActionType(op.actionType))),
+      ),
+    };
   }
 
   /** Undefined if somebody else was faster: then the whole call runs again on what is new. */
   private async _try(
+    vault: Vault,
     secrets: Secrets,
     wire: Wire,
     tool: Tool,
     args: Record<string, unknown>,
     call: string,
   ): Promise<{ answer: unknown } | undefined> {
-    let stored = await this._vault.read<StoredState>('state');
-    if (stored?.isUnknown && stored.build !== BUILD) stored = undefined;
-    let { ops, seq, isGap } = await wire.download(stored?.seq ?? 0);
-    let own = 0;
-    if (isGap) {
-      // The server lost something. Own changes still have to count on from where they were.
-      own = stored?.state.clock[secrets.clientId] ?? 0;
-      stored = undefined;
-      ({ ops, seq, isGap } = await wire.download(0));
-      // An app that still has everything has to fill it again, not a newcomer.
-      if (!ops.length)
-        throw new StopError(
-          'The sync server has lost the data. Open the app and sync first.',
-        );
-    }
-    // A newer app may write in a way this code can't read. Then it must not guess.
-    if (ops.some((op) => op.schemaVersion > CURRENT_SCHEMA_VERSION))
-      throw new StopError(
-        'A newer app version is in use. The server has to be updated first.',
-      );
-    const journal = await this._vault.read<Journal>('journal');
+    const { stored, archive, timeZone } = await this._base(vault);
+    if (timeZone) secrets.timeZone = timeZone;
+    const { got, seq, isBehind } = await this._news(vault, wire, stored.seq);
+    const journal = await vault.read<Journal>('journal');
     const isRepeat =
       !!tool.isOnceOnly &&
       journal?.call === call &&
       Date.now() - journal.at < REPEAT_WINDOW_MS;
     if (journal && !journal.isDone) {
-      const landed = new Set(ops.map((op) => op.id));
+      const landed = new Set(got.map(({ op }) => op.id));
       const missing = journal.ops.filter((op) => !landed.has(op.id));
       // Nothing of it in the log: it never happened, and the assistant got an error.
       if (missing.length < journal.ops.length) {
         // The rest only if the assistant asks again. Later it could undo newer changes.
-        if (missing.length && isRepeat) await this._finish(wire, journal);
-        await this._vault.write('journal', { ...journal, isDone: true });
+        if (missing.length && isRepeat) await this._finish(vault, secrets, wire, journal);
+        await vault.write('journal', { ...journal, isDone: true });
         return undefined;
       }
     }
     if (isRepeat && journal.isDone && !journal.isHeard) return { answer: journal.answer };
 
-    const lastFull = ops.findLastIndex((op) => FULL_STATE_OP_TYPES.has(op.opType));
-    if (lastFull > 0) ops = ops.slice(lastFull);
-    const { made, answer } = await alone(secrets, async (host) => {
-      if (stored) {
-        const { archiveFile } = stored;
-        host.load(stored.state, () => this._vault.read(archiveFile));
+    const told = (await vault.read<Told>('told')) ?? { entries: {} };
+    const { made, answer, news } = await alone(secrets, async (host) => {
+      host.load(stored.state, () =>
+        archive ? Promise.resolve(archive) : vault.read(stored.archiveFile),
+      );
+      await host.apply(got);
+      if (!isBehind && (archive || got.length >= SAVE_EVERY)) {
+        if (timeZone) await vault.write('secrets', secrets);
+        await this._save(vault, host, seq, stored, archive);
       }
-      if (own) host.countFrom(own);
-      await host.apply(ops);
-      if (!stored || ops.length >= SAVE_EVERY) await this._save(host, seq, stored, ops);
-      const result = await tool.run(host, args);
-      await host.settle();
-      if (host.errors.length) throw host.errors[0];
-      return { made: tool.isWrite ? [...host.made] : [], answer: result };
+      const changed = whatChanged(host, told);
+      const result = await host.run(tool, args);
+      if (tool.isWrite) changed.remember(tool.name, args, result);
+      return {
+        made: tool.isWrite ? [...host.made] : [],
+        answer: {
+          ...(result as object),
+          ...changed.about,
+          ...(isBehind ? { hasNewerChanges: BEHIND } : {}),
+        },
+        news: changed,
+      };
     });
-    if (!made.length) return { answer };
-    return (await this._send(wire, made, seq, {
-      call,
-      at: Date.now(),
-      ops: made,
-      answer,
-      isDone: false,
-    }))
-      ? { answer }
-      : undefined;
+    if (
+      made.length &&
+      !(await this._send(vault, secrets, wire, made, seq, {
+        call,
+        at: Date.now(),
+        ops: made,
+        answer,
+        isDone: false,
+      }))
+    )
+      return undefined;
+    if (news.isNew)
+      await vault.write('told', {
+        ...news.told,
+        before: told.before ? { entries: told.entries } : told,
+      });
+    return { answer };
   }
 
   /** True if everything is in the log, false if nothing is. */
   private async _send(
+    vault: Vault,
+    secrets: Secrets,
     wire: Wire,
     made: Operation[],
     seq: number,
     journal: Journal,
   ): Promise<boolean> {
-    await this._vault.write('journal', journal);
+    await vault.write('journal', journal);
     let landed = 0;
     for (let i = 0; i < made.length; i += 100) {
       const part = made.slice(i, i + 100);
@@ -211,33 +285,39 @@ export class Account {
         throw new StopError(`The sync server refused a change: ${refused.errorCode}`);
       if (accepted < part.length) {
         if (!landed) return false;
-        await this._finish(wire, journal);
+        await this._finish(vault, secrets, wire, journal);
         break;
       }
     }
-    await this._vault.write('journal', { ...journal, isDone: true, isHeard: true });
+    await vault.write('journal', { ...journal, isDone: true, isHeard: true });
     return true;
   }
 
   /** Part of a call is in the log and part was refused: do the rest again on top of what is new. */
-  private async _finish(wire: Wire, journal: Journal): Promise<void> {
-    const secrets = this._secrets as Secrets;
+  private async _finish(
+    vault: Vault,
+    secrets: Secrets,
+    wire: Wire,
+    journal: Journal,
+  ): Promise<void> {
     let missing = journal.ops;
     const done: Operation[] = [];
     for (let i = 0; i < MAX_TRIES; i++) {
-      const stored = await this._vault.read<StoredState>('state');
-      const { ops, seq } = await wire.download(stored?.seq ?? 0);
-      const landed = new Set(ops.map((op) => op.id));
+      const { stored, archive } = await this._base(vault);
+      const { got, seq } = await this._news(vault, wire, stored.seq);
+      const landed = new Set(got.map(({ op }) => op.id));
       done.push(...missing.filter((op) => landed.has(op.id)));
       missing = missing.filter((op) => !landed.has(op.id));
       if (!missing.length) return;
       const again = await alone(secrets, async (host) => {
-        if (stored) host.load(stored.state, () => this._vault.read(stored.archiveFile));
-        await host.apply(ops);
+        host.load(stored.state, () =>
+          archive ? Promise.resolve(archive) : vault.read(stored.archiveFile),
+        );
+        await host.apply(got);
         await host.redo(missing);
         return [...host.made];
       });
-      await this._vault.write('journal', { ...journal, ops: [...done, ...again] });
+      await vault.write('journal', { ...journal, ops: [...done, ...again] });
       for (let k = 0; k < again.length; k += 100)
         await wire.upload(again.slice(k, k + 100), seq);
       missing = again;
@@ -246,26 +326,23 @@ export class Account {
   }
 
   private async _save(
+    vault: Vault,
     host: AppHost,
     seq: number,
-    before: StoredState | undefined,
-    ops: Operation[],
+    { archiveFile: before, startSeq }: StoredState,
+    started: unknown,
   ): Promise<void> {
     const { state, archive } = host.save();
-    const archiveFile = archive || !before ? `archive-${seq}` : before.archiveFile;
-    if (archive || !before) await this._vault.write(archiveFile, archive ?? {});
-    const isUnknown = ops.some(
-      (op) =>
-        !KNOWN_ACTION_TYPES.has(op.actionType) && !isLwwUpdateActionType(op.actionType),
-    );
-    await this._vault.write('state', {
-      build: BUILD,
+    const archiveFile = archive || started ? `archive-${seq}` : before;
+    if (archive || started) await vault.write(archiveFile, archive ?? started);
+    await vault.write('state', {
       seq,
+      startSeq,
       state,
       archiveFile,
-      isUnknown: before?.isUnknown || isUnknown,
     } satisfies StoredState);
-    await this._vault.remove(
+    await removeAll(
+      vault.link,
       (name) => name.startsWith('archive-') && name !== archiveFile,
     );
   }

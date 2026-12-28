@@ -23,6 +23,22 @@ import { clearLegacyKeyCache } from './legacy';
 // to derive a key for (#12730).
 // Call clearSessionKeyCache() on password change.
 
+/**
+ * A device's own salt starts with this. It tells every device of the account that logins can be
+ * behind it, so that nobody hands its key to an assistant's server. The other 12 bytes are random.
+ * Salts of versions before that have no mark (see deriveKeyForSalt).
+ */
+const OWN_SALT_MARK = [0x53, 0x50, 0x63, 0x31];
+
+export const hasOwnMark = (salt: Uint8Array): boolean =>
+  OWN_SALT_MARK.every((byte, i) => salt[i] === byte);
+
+const newOwnSalt = (): Uint8Array => {
+  const salt = getRandomBytes(SALT_LENGTH);
+  salt.set(OWN_SALT_MARK);
+  return salt;
+};
+
 interface SessionCacheEntry {
   key: DerivedKey;
   passwordHash: string;
@@ -130,7 +146,7 @@ const restoreStoredKeys = async (
   const { encryptSalt } = stored;
   for (const key of stored.keys) {
     setDecryptCache(`${passwordHash}:${encodeBase64(key.salt)}`, key);
-    if (encryptSalt && isEqualBytes(key.salt, encryptSalt)) {
+    if (encryptSalt && hasOwnMark(encryptSalt) && isEqualBytes(key.salt, encryptSalt)) {
       sessionEncryptKeyCache = { key, passwordHash };
     }
   }
@@ -245,7 +261,7 @@ export const getOrDeriveEncryptKey = async (password: string): Promise<DerivedKe
   if (sessionEncryptKeyCache && sessionEncryptKeyCache.passwordHash === passwordHash) {
     return sessionEncryptKeyCache.key;
   }
-  const key = await deriveKeyFromPassword(password);
+  const key = await deriveKeyFromPassword(password, newOwnSalt());
   sessionEncryptKeyCache = { key, passwordHash };
   // A device also reads its own data back, e.g. the sync file it wrote last.
   setDecryptCache(`${passwordHash}:${encodeBase64(key.salt)}`, key);

@@ -249,6 +249,14 @@ export type CaptureKeyConfig = Readonly<{
   publicKeySpki: string;
 }>;
 
+export type AssistantLinksConfig = Readonly<{
+  v: number;
+  /** Counts the changes, so that a restored backup can't bring a cut-off assistant back. */
+  n: number;
+  taskSalt: string;
+  links: Readonly<Record<string, Readonly<{ url: string; secret: string }>>>;
+}>;
+
 export type SyncConfig = Readonly<{
   isEnabled: boolean;
   isEncryptionEnabled?: boolean;
@@ -268,6 +276,12 @@ export type SyncConfig = Readonly<{
    * what switching off writes, since an absent field does not travel.
    */
   captureKey?: CaptureKeyConfig | null;
+  /**
+   * Assistants that may open the tasks on the sync server (off by default). `taskSalt` goes in
+   * front of every text that has only tasks in it, on every device. It changes when an assistant
+   * is cut off, so that the keys which that one had open nothing newer. Empty when all are gone.
+   */
+  assistant?: AssistantLinksConfig;
 
   /* NOTE: view model for form only*/
   encryptKey?: string | null;

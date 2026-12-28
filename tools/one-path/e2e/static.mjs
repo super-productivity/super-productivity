@@ -1,4 +1,4 @@
-// Serves built web apps: <port 4250> the development build, 4251.. the folders in OLD_DIRS.
+// Serves the built web app.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -12,10 +12,7 @@ const types = {
   woff2: 'font/woff2',
   png: 'image/png',
 };
-const roots = [
-  process.env.WEB_DIR ?? '.tmp/web/browser',
-  ...(process.env.OLD_DIRS ?? '.tmp/released/v20.4.0,.tmp/released/v19.1.0').split(','),
-];
+const roots = [process.env.WEB_DIR ?? '.tmp/web/browser', '.tmp/web-v20.4.0/browser'];
 roots.forEach((dir, i) => {
   const root = resolve(dir);
   createServer(async (req, res) => {
@@ -28,5 +25,5 @@ roots.forEach((dir, i) => {
       'content-type': types[extname(file).slice(1)] ?? 'application/octet-stream',
     });
     res.end(data);
-  }).listen(4250 + i, '127.0.0.1');
+  }).listen((+process.env.STATIC_PORT || 4260) + i, '127.0.0.1');
 });

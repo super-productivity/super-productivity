@@ -1,0 +1,92 @@
+import { computed, Injectable, signal } from '@angular/core';
+import { isOwnSalt, saltOfCiphertext } from '@sp/sync-core';
+import { AssistantLinksConfig } from '../../features/config/global-config.model';
+import { SyncOperation } from '../sync-providers/provider.interface';
+import { isAboutTasks, isTaskText } from './task-texts.util';
+
+/** What this device knows about the salts of others. Only kept while an assistant is connected. */
+const STORE_KEY = 'sp-assistant-salts';
+interface Known {
+  /** Salts of older versions with nothing but tasks behind them so far. */
+  tasks: string[];
+  /** Salts of older versions that have locked something else, too. */
+  closed: string[];
+  /** The newest change of the tasks that an assistant's server can't open on its own. */
+  needsStartFrom: number;
+}
+
+const load = (): Known => ({
+  tasks: [],
+  closed: [],
+  needsStartFrom: 0,
+  ...(JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Known | null),
+});
+
+/**
+ * Which salt goes in front of the tasks while an assistant is connected, and which finished keys
+ * and start states its server needs. It holds no key and no text.
+ */
+@Injectable({ providedIn: 'root' })
+export class TaskTextsService {
+  readonly links = signal<AssistantLinksConfig | null>(null);
+  readonly salt = computed(() => this.links()?.taskSalt);
+  readonly known = signal<Known>(load());
+
+  forget(): void {
+    localStorage.removeItem(STORE_KEY);
+    this.known.set(load());
+  }
+
+  /** After reading changes of others: `locked` as they came, `open` the same ones readable. */
+  note(
+    locked: { serverSeq: number; op: SyncOperation }[],
+    open: SyncOperation[],
+    isAlways = false,
+  ): void {
+    const salt = this.salt();
+    if (!salt && !isAlways) return;
+    const { tasks, closed, needsStartFrom } = this.known();
+    const next = { tasks: new Set(tasks), closed: new Set(closed), needsStartFrom };
+    const ofTasks: [seq: number, salt: string | undefined][] = [];
+    locked.forEach(({ serverSeq, op }, i) => {
+      const own =
+        typeof op.payload === 'string' ? saltOfCiphertext(op.payload) : undefined;
+      if (own === salt || !op.isPayloadEncrypted) return;
+      const isOpen = isTaskText(open[i]);
+      const isMarked = !own || isOwnSalt(own);
+      if (!isMarked) next[isOpen ? 'tasks' : 'closed'].add(own);
+      if (isAboutTasks(op))
+        ofTasks.push([serverSeq, isMarked || !isOpen ? undefined : own]);
+    });
+    // Its tasks from before may not have been opened yet, and now their key stays here.
+    for (const own of next.closed)
+      if (next.tasks.delete(own))
+        next.needsStartFrom = Math.max(
+          next.needsStartFrom,
+          ...locked.map((l) => l.serverSeq),
+        );
+    for (const [seq, own] of ofTasks)
+      if (!own || next.closed.has(own))
+        next.needsStartFrom = Math.max(next.needsStartFrom, seq);
+    this._keep({
+      tasks: [...next.tasks],
+      closed: [...next.closed],
+      needsStartFrom: next.needsStartFrom,
+    });
+  }
+
+  /** This device has replaced the whole state. */
+  noteReplaced(serverSeq: number): void {
+    if (this.salt())
+      this._keep({
+        ...this.known(),
+        needsStartFrom: Math.max(this.known().needsStartFrom, serverSeq),
+      });
+  }
+
+  private _keep(known: Known): void {
+    if (JSON.stringify(known) === JSON.stringify(this.known())) return;
+    localStorage.setItem(STORE_KEY, JSON.stringify(known));
+    this.known.set(known);
+  }
+}

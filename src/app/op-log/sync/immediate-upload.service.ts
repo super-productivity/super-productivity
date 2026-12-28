@@ -1,6 +1,6 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
-import { Observable, Subject, Subscription } from 'rxjs';
-import { debounceTime, filter, switchMap, take, tap } from 'rxjs/operators';
+import { Observable, Subject, Subscription, timer } from 'rxjs';
+import { debounce, filter, switchMap, take, tap } from 'rxjs/operators';
 import { isOnline } from '../../util/is-online';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import { OperationLogSyncService } from './operation-log-sync.service';
@@ -20,8 +20,11 @@ import {
 import { WrappedProviderService } from '../sync-providers/wrapped-provider.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
+import { TaskTextsService } from '../encryption/task-texts.service';
 
 const IMMEDIATE_UPLOAD_DEBOUNCE_MS = 2000;
+/** An assistant reads what the server has, also when the app is closed right after a change. */
+const DEBOUNCE_WITH_ASSISTANT_MS = 300;
 
 /**
  * Uploads operations to sync providers immediately after they're persisted to IndexedDB.
@@ -65,6 +68,7 @@ export class ImmediateUploadService implements OnDestroy {
   private _sessionValidation = inject(SyncSessionValidationService);
   private _syncCycleGuard = inject(SyncCycleGuardService);
   private _snackService = inject(SnackService);
+  private _taskTexts = inject(TaskTextsService);
   private _wrappedProvider = inject(WrappedProviderService);
   private _storageQuotaNotice = inject(StorageQuotaNoticeService);
 
@@ -95,7 +99,13 @@ export class ImmediateUploadService implements OnDestroy {
 
     this._subscription = this._uploadTrigger$
       .pipe(
-        debounceTime(IMMEDIATE_UPLOAD_DEBOUNCE_MS),
+        debounce(() =>
+          timer(
+            this._taskTexts.salt()
+              ? DEBOUNCE_WITH_ASSISTANT_MS
+              : IMMEDIATE_UPLOAD_DEBOUNCE_MS,
+          ),
+        ),
         filter(() => this._canUpload()),
         // switchMap keeps a single waiter. It never cuts an upload short: a started
         // upload runs to its end, and until then the next trigger finds sync busy.

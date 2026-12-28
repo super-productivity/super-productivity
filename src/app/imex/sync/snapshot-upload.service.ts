@@ -21,6 +21,7 @@ import {
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
 import { VectorClock } from '../../core/util/vector-clock';
+import { TaskTextsService } from '../../op-log/encryption/task-texts.service';
 import { OperationEncryptionService } from '../../op-log/sync/operation-encryption.service';
 import { isCryptoSubtleAvailable } from '@sp/sync-core';
 import { WebCryptoNotAvailableError } from '../../op-log/core/errors/sync-errors';
@@ -73,6 +74,7 @@ export class SnapshotUploadService {
   private _clientIdProvider: ClientIdProvider = inject(CLIENT_ID_PROVIDER);
   private _encryptionService = inject(OperationEncryptionService);
   private _opLogStore = inject(OperationLogStoreService);
+  private _taskTexts = inject(TaskTextsService);
   private _lockService = inject(LockService);
 
   /**
@@ -296,6 +298,7 @@ export class SnapshotUploadService {
     }
 
     await this.updateLastServerSeq(syncProvider, result.serverSeq, logPrefix);
+    this._taskTexts.noteReplaced(result.serverSeq ?? 0);
 
     // Consolidate: the snapshot now represents these ops on the server, so mark
     // them synced instead of leaving them to re-upload incrementally next sync.

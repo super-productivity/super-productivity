@@ -64,7 +64,7 @@ if (missing.length) {
 }
 
 const result = await build({
-  entryPoints: ['server', 'fill'].map((name) => ({
+  entryPoints: ['server'].map((name) => ({
     in: `tools/mcp-on-log/src/${name}.ts`,
     out: name,
   })),

@@ -74,6 +74,7 @@ import {
   tagReducer,
 } from '../../../src/app/features/tag/store/tag.reducer';
 import { LocalRestApiTaskRepeatCfgRoutesService } from '../../../src/app/features/task-repeat-cfg/local-rest-api-task-repeat-cfg-routes.service';
+import { TaskRepeatCfgService } from '../../../src/app/features/task-repeat-cfg/task-repeat-cfg.service';
 import { TaskRepeatCfgEffects } from '../../../src/app/features/task-repeat-cfg/store/task-repeat-cfg.effects';
 import {
   TASK_REPEAT_CFG_FEATURE_NAME,
@@ -106,11 +107,8 @@ import { StateSnapshotService } from '../../../src/app/op-log/backup/state-snaps
 import { setOperationCaptureService } from '../../../src/app/op-log/capture/operation-capture.meta-reducer';
 import { OperationCaptureService } from '../../../src/app/op-log/capture/operation-capture.service';
 import { OperationLogEffects } from '../../../src/app/op-log/capture/operation-log.effects';
-import {
-  FULL_STATE_OP_TYPES,
-  Operation,
-  VectorClock,
-} from '../../../src/app/op-log/core/operation.types';
+import { isAboutTasks } from '../../../src/app/op-log/encryption/task-texts.util';
+import { Operation, VectorClock } from '../../../src/app/op-log/core/operation.types';
 import { convertOpToAction } from '../../../src/app/op-log/apply/operation-converter.util';
 import { AppStateActions } from '../../../src/app/root-store/app-state/app-state.actions';
 import { normalizeStartOfNextDayConfig } from '../../../src/app/features/config/normalize-start-of-next-day-config';
@@ -140,6 +138,9 @@ import {
 import { appStateFeature } from '../../../src/app/root-store/app-state/app-state.reducer';
 import { loadAllData } from '../../../src/app/root-store/meta/load-all-data.action';
 import { META_REDUCERS } from '../../../src/app/root-store/meta/meta-reducer-registry';
+
+import type { Tool } from './account';
+import type { Got } from './wire';
 
 /**
  * The app without its screens, for one request of one account. Everything that decides what a
@@ -419,25 +420,27 @@ export class AppHost {
     this._setDay();
   }
 
-  countFrom(own: number): void {
-    this._clock = { ...this._clock, [this._clientId]: own };
-  }
-
   /** Takes in what the server has, in its order. The same code as for a remote change in the app. */
-  async apply(ops: Operation[]): Promise<void> {
-    if (!ops.length) return;
+  async apply(got: Got[]): Promise<void> {
+    // What is closed and about the tasks was not seen, so its clock must not count as seen, either:
+    // then the sync server refuses a change of the same entry, and nothing gets lost unnoticed.
+    const seen = got.filter(({ op, isClosed }) => !isClosed || !isAboutTasks(op));
+    const ops = seen.filter(({ isClosed }) => !isClosed).map(({ op }) => op);
+    if (!seen.length) return;
     const migrated = this._injector.get(SchemaMigrationService).migrateOperations(ops);
     const result = await this._injector
       .get(OperationApplierService)
       .applyOperations(migrated, { skipDeferredLocalActions: true });
     if (result.failedOp)
       throw new Error(`Could not apply an operation (${result.failedOp.op.actionType})`);
-    this._clock = calculateRemoteClockMerge(this._clock, ops, {
-      currentClientId: this._clientId,
-      storedImportAuthorId: this._importAuthor,
-    });
-    for (const op of ops)
-      if (FULL_STATE_OP_TYPES.has(op.opType)) this._importAuthor = op.clientId;
+    this._clock = calculateRemoteClockMerge(
+      this._clock,
+      seen.map(({ op }) => op),
+      {
+        currentClientId: this._clientId,
+        storedImportAuthorId: this._importAuthor,
+      },
+    );
     this._setDay();
   }
 
@@ -495,6 +498,35 @@ export class AppHost {
       body,
       query,
     } as never);
+  }
+
+  /**
+   * The day's repeating tasks: every app adds them when it opens, so the assistant has to see them.
+   * They are only added here if it changes one. Two devices that both add them can clash.
+   */
+  async run(
+    tool: Pick<Tool, 'isWrite' | 'run'>,
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
+    const repeats = this.get(TaskRepeatCfgService);
+    const day = this.get(DateService).getLogicalTodayDate().getTime();
+    const due = await firstValueFrom(repeats.getAllUnprocessedRepeatableTasks$(day));
+    const asked = tool.isWrite ? JSON.stringify(args) : '';
+    const before = new Set(
+      (await firstValueFrom(this.get(TaskService).allTasks$)).map((t) => t.id),
+    );
+    for (const cfg of due)
+      if (!tool.isWrite || asked.includes(`rpt_${cfg.id}_`))
+        await repeats.createRepeatableTask(cfg, day);
+    if (due.length) await this.settle();
+    const result = await tool.run(this, args);
+    await this.settle();
+    if (this.errors.length) throw this.errors[0];
+    if (!tool.isWrite && due.length)
+      for (const task of (result as { tasks?: Record<string, unknown>[] }).tasks ?? [])
+        if (!before.has(String(task['id'])) && !task['isArchived'])
+          task['isNotAddedYet'] = true;
+    return result;
   }
 
   get<T>(token: Type<T>): T {

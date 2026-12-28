@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import {
   decrypt,
   decryptBatch,
@@ -7,6 +7,8 @@ import {
   encryptBatch,
 } from '@sp/sync-core';
 import { SyncOperation } from '../sync-providers/provider.interface';
+import { TaskTextsService } from '../encryption/task-texts.service';
+import { isTaskText } from '../encryption/task-texts.util';
 import { DecryptError } from '../core/errors/sync-errors';
 import { isFullStateOpType } from '../core/operation.types';
 import {
@@ -88,6 +90,8 @@ export class OperationDecryptionError extends DecryptError {
   providedIn: 'root',
 })
 export class OperationEncryptionService {
+  private _taskTexts = inject(TaskTextsService);
+
   /**
    * Encrypts the payload of a SyncOperation.
    * Returns a new operation with encrypted payload and isPayloadEncrypted=true.
@@ -151,12 +155,27 @@ export class OperationEncryptionService {
       return [];
     }
 
-    const payloadStrings = ops.map((op) => JSON.stringify(op.payload));
-    const encryptedPayloads = await encryptBatch(payloadStrings, encryptKey);
+    // With an assistant connected, what has only tasks in it gets a salt of its own.
+    const salt = this._taskTexts.salt();
+    const [open, closed] = [true, false].map((isOpen) =>
+      ops.filter((op) => (!!salt && isTaskText(op)) === isOpen),
+    );
+    const locked = new Map<SyncOperation, string>();
+    for (const [part, own] of [
+      [closed, undefined],
+      [open, salt],
+    ] as const) {
+      const texts = await encryptBatch(
+        part.map((op) => JSON.stringify(op.payload)),
+        encryptKey,
+        own,
+      );
+      part.forEach((op, i) => locked.set(op, texts[i]));
+    }
 
-    return ops.map((op, index) => ({
+    return ops.map((op) => ({
       ...op,
-      payload: encryptedPayloads[index],
+      payload: locked.get(op),
       isPayloadEncrypted: true,
     }));
   }

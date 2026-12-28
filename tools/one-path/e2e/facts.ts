@@ -81,3 +81,24 @@ export const differences = (a: Map<string, string>, b: Map<string, string>): str
     .map((k) => `${k}: ${a.get(k) ?? '-'} | ${b.get(k) ?? '-'}`)
     .sort();
 };
+
+/**
+ * Two times that also differ between ordinary devices: when each made its list of Today, and
+ * when a task was done. The app that does it stamps a few milliseconds before the change that the
+ * others get, until it is opened again.
+ */
+export const isOnlyTheClock = (difference: string): boolean =>
+  /(tag TODAY\.created|\.doneOn): \d+ \| \d+$/.test(difference);
+
+/**
+ * The planner's list of a day, or the same tasks in another order. Ordinary devices differ in these
+ * as often, so they are recorded and compared with the control. A task that is only in one of two
+ * lists is something else, except in the planner, whose lists the app no longer trusts itself.
+ */
+export const isOnlyOrder = (difference: string): boolean => {
+  if (/^\w+: planner /.test(difference)) return true;
+  const lists = /\.(?:taskIds|subTaskIds): (\[.*\]) \| (\[.*\])$/.exec(difference);
+  if (!lists) return false;
+  const [a, b] = lists.slice(1).map((l) => (JSON.parse(l) as string[]).sort().join());
+  return a === b;
+};

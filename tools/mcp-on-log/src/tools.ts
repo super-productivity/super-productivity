@@ -16,7 +16,9 @@ import { TaskArchiveOrchestratorService } from '../../../src/app/features/tasks/
 import { TaskWithSubTasks } from '../../../src/app/features/tasks/task.model';
 import { TaskService } from '../../../src/app/features/tasks/task.service';
 import { firstValueFrom } from 'rxjs';
+import { StateSnapshotService } from '../../../src/app/op-log/backup/state-snapshot.service';
 import { Tool } from './account';
+import { neutralizeAutoloadMedia, neutralizeTitle, whatIsWrong } from './check';
 import { AppHost } from './app-host';
 
 /**
@@ -29,10 +31,11 @@ type Args = Record<string, unknown>;
 type Schema = Record<string, unknown>;
 export class ToolError extends Error {}
 
-const text = { type: 'string' };
+const text = { type: 'string', maxLength: 100_000 };
 const flag = { type: 'boolean' };
+const MAX_CALL_CHARS = 200_000;
 const ids = { type: 'array', items: text, minItems: 1, maxItems: 100 };
-const day = { type: 'string', description: 'YYYY-MM-DD' };
+const day = { type: 'string', format: 'date', description: 'YYYY-MM-DD' };
 const FIELDS: Schema = {
   title: text,
   notes: text,
@@ -40,9 +43,14 @@ const FIELDS: Schema = {
   projectId: text,
   tagIds: { type: 'array', items: text },
   dueDay: { ...day, type: ['string', 'null'] },
-  dueWithTime: { type: ['number', 'null'], description: 'Unix time in ms' },
+  dueWithTime: {
+    type: ['number', 'null'],
+    minimum: Date.UTC(2000, 0),
+    maximum: Date.UTC(2100, 0),
+    description: 'Unix time in ms',
+  },
   deadlineDay: { ...day, type: ['string', 'null'] },
-  timeEstimate: { type: 'number', description: 'ms' },
+  timeEstimate: { type: 'number', minimum: 0, maximum: 3.6e10, description: 'ms' },
   priority: { enum: ['low', 'medium', 'high'] },
 };
 
@@ -87,6 +95,23 @@ const load = async (host: AppHost, list: unknown): Promise<TaskWithSubTasks[]> =
     })
   ).results as TaskWithSubTasks[];
 
+/** Text that a misled assistant puts into a linked task could end up in a public issue. */
+const LINKED = 'NOT_ALLOWED: it is linked to an issue, so only the person can change it';
+const checkFree = async (host: AppHost, list: unknown[]): Promise<void> => {
+  const all = host.get(StateSnapshotService).getStateSnapshot().task as unknown as {
+    entities: Record<string, Partial<TaskWithSubTasks> | undefined>;
+  };
+  const archive = host.get(TaskArchiveService);
+  for (const id of list.map(String)) {
+    const found =
+      all.entities[id] ??
+      ((await archive.hasTask(id)) ? await archive.getById(id) : undefined);
+    const family = [id, found?.parentId, ...(found?.subTaskIds ?? [])];
+    if (found?.issueId || family.some((x) => x && all.entities[x]?.issueId))
+      throw new ToolError(`${LINKED}: ${id}`);
+  }
+};
+
 const known = (names: string[], args: Args): Args =>
   Object.fromEntries(Object.entries(args).filter(([name]) => names.includes(name)));
 
@@ -122,11 +147,47 @@ const define = (
   description: string,
   properties: Schema,
   required: string[],
-  tool: Tool,
+  tool: Omit<Tool, 'name'>,
 ): [string, Tool & { definition: McpToolDefinition }] => [
   name,
   {
     ...tool,
+    name,
+    run: async (host, args) => {
+      if (JSON.stringify(args).length > MAX_CALL_CHARS)
+        throw new ToolError('INVALID_ARGUMENTS: too much at once');
+      const schema = {
+        type: 'object',
+        properties,
+        required,
+        additionalProperties: false,
+      };
+      const wrong = whatIsWrong(args, schema);
+      if (wrong) throw new ToolError(`INVALID_ARGUMENTS: ${wrong}`);
+      const clean = JSON.parse(JSON.stringify(args), (key, v) =>
+        typeof v !== 'string'
+          ? v
+          : key === 'title'
+            ? neutralizeTitle(v)
+            : key === 'notes' || key === 'content'
+              ? neutralizeAutoloadMedia(v)
+              : v,
+      ) as Args;
+      if (tool.isWrite)
+        await checkFree(
+          host,
+          [
+            ...((clean['ids'] ?? []) as string[]),
+            ...((clean['tasks'] ?? []) as Args[]).flatMap((t) => [
+              t['id'],
+              t['parentId'],
+            ]),
+            ...(/^track_time$/.test(name) ? [clean['id']] : []),
+            (clean['settings'] as Args | undefined)?.['taskId'],
+          ].filter(Boolean),
+        );
+      return tool.run(host, clean);
+    },
     definition: {
       name,
       description: `${description} ${UNTRUSTED_NOTE}`,
@@ -152,8 +213,8 @@ export const TOOLS = new Map([
       tagId: text,
       includeDone: flag,
       source: { enum: ['active', 'archived', 'all'] },
-      offset: { type: 'number' },
-      limit: { type: 'number', maximum: 1000 },
+      offset: { type: 'number', minimum: 0 },
+      limit: { type: 'number', minimum: 1, maximum: 1000 },
     },
     [],
     {
@@ -179,15 +240,17 @@ export const TOOLS = new Map([
     ['ids'],
     {
       isWrite: false,
-      run: (host, args) =>
-        each(args.ids, async (id) => {
+      run: async (host, args) => {
+        const { results } = await each(args.ids, async (id) => {
           const { status, body } = await host.ask('GET', byId('/tasks', id));
           if (status === 200 && 'data' in body) return body.data;
           const archive = host.get(TaskArchiveService);
           if (await archive.hasTask(String(id)))
             return { ...(await archive.getById(String(id))), isArchived: true };
           throw new ToolError(`TASK_NOT_FOUND: ${String(id)}`);
-        }),
+        });
+        return { tasks: results };
+      },
     },
   ),
   define(
@@ -197,11 +260,13 @@ export const TOOLS = new Map([
     {
       tasks: {
         type: 'array',
+        minItems: 1,
         maxItems: 100,
         items: {
           type: 'object',
           properties: { ...FIELDS, parentId: text },
           required: ['title'],
+          additionalProperties: false,
         },
       },
     },
@@ -222,8 +287,14 @@ export const TOOLS = new Map([
     {
       tasks: {
         type: 'array',
+        minItems: 1,
         maxItems: 100,
-        items: { type: 'object', properties: { id: text, ...FIELDS }, required: ['id'] },
+        items: {
+          type: 'object',
+          properties: { id: text, ...FIELDS },
+          required: ['id'],
+          additionalProperties: false,
+        },
       },
     },
     ['tasks'],
@@ -294,7 +365,12 @@ export const TOOLS = new Map([
     'track_time',
     'Log time',
     'Adds time to a task, or sets the time of a day.',
-    { id: text, date: day, duration: { type: 'number', description: 'ms' }, isSet: flag },
+    {
+      id: text,
+      date: day,
+      duration: { type: 'number', minimum: 0, maximum: 86_400_000 },
+      isSet: flag,
+    },
     ['id', 'duration'],
     {
       isWrite: true,

@@ -57,12 +57,15 @@ export {
   decryptBatch,
   decryptBatchSettled,
   deriveKeyFromPassword,
+  deriveKeyForSalt,
+  saltOfCiphertext,
   clearSessionKeyCache,
   DecryptFailedError,
   getSessionKeyCacheStats,
   setSessionKeyStore,
   getArgon2Params,
   isCryptoSubtleAvailable,
+  isOwnSalt,
   setArgon2ParamsForTesting,
   setLegacyKdfWarningHandler,
 } from './encryption';
@@ -188,3 +191,6 @@ export type { SyncLogError, SyncLogMeta, SyncLogger } from './sync-logger';
 
 // Entity key encoding helpers.
 export { toEntityKey } from './entity-key.util';
+
+// Finished keys and the start state for an assistant's server, locked for one connection.
+export { lockForLink, newLinkSecret, newTaskSalt, unlockForLink } from './assistant-keys';

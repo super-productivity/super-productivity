@@ -88,6 +88,7 @@ import { CertTrustService } from './features/issue/cert-trust.service';
 import { DataInitStateService } from './core/data-init/data-init-state.service';
 import { AppUriTaskActionsService } from './features/tasks/app-uri-actions/app-uri-task-actions.service';
 import { IosShareService } from './features/tasks/ios-share/ios-share.service';
+import { AssistantLinkService } from './features/tasks/assistant-connector/assistant-link.service';
 import { AgentCaptureService } from './features/tasks/agent-capture/agent-capture.service';
 import { ExampleTasksService } from './core/example-tasks/example-tasks.service';
 import { KeyboardLayoutService } from './core/keyboard-layout/keyboard-layout.service';
@@ -191,6 +192,8 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   private _appUriTaskActionsService = inject(AppUriTaskActionsService);
   private _iosShareService = inject(IosShareService);
   private _agentCaptureService = inject(AgentCaptureService);
+  // Trial: does nothing until an assistant is connected.
+  private _assistantLinkService = inject(AssistantLinkService);
   readonly onboardingHintService = inject(OnboardingHintService);
   readonly quickTourService = inject(QuickTourService);
 

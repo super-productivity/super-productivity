@@ -1,0 +1,20 @@
+kind of data,changes,does the server need it,what could be in it that no assistant may see,salt
+Task,"add, change, done, plan, deadline, move, subtasks, attachments, time, archive, restore, delete, several at once",yes,"no login. But attachments (a meeting link can have a code in it), the id of a linked issue and its last known values",tasks
+Project,"add, change, archive, order, backlog, delete with its tasks",yes,"old projects can still have the logins of issue trackers (issueIntegrationCfgs). Such a change gets the device's own salt",tasks
+Tag,"add, change, order, delete",yes,nothing found,tasks
+Note,"add, change, move, order, delete",yes,only what the person writes,tasks
+Repeating task,"add, change, skip a day, delete",yes,nothing found,tasks
+Planner,"plan for a day, move",yes,only ids and days,tasks
+Order of Today,move,yes,only ids,tasks
+Issue provider deleted,unlinks its tasks at the same time,yes,only ids,tasks
+Archive tidied up,"young to old, compress",yes,only a time,tasks
+"Settings: day and tasks",a section as a whole,yes: when a day starts,"the person's own key for Unsplash and the addresses of pictures. Such a change gets the device's own salt",tasks
+Settings: everything else,a section as a whole,no,"the key pair for captured tasks, the links to assistants, formerly sync logins",own
+Issue provider,"add, change, order",no,"logins of Jira, CalDAV and others, private calendar addresses",own
+Data and state of plugins,"write, delete",no,anything that a plugin puts there,own
+"Habits, evaluation, boards, sections, menu, working hours",all,no,"private, e.g. how somebody felt that day",own
+"Entry that won a conflict (LWW Update)",the whole entry,like its kind,like its kind,like its kind
+"Import, backup, repair, new password, first upload",the whole state,"yes, but not like this","all of the above. The server doesn't even try to open it",own
+"Start and recovery entries of a device",never uploaded,no,all of the above,not sent
+Anything new that isn't listed,,the answer says that something is missing,unknown,own
+"What another device tracks right now (live, never stored)",,no,the title of a task,own

@@ -5,52 +5,66 @@ import { handleMcpMessage, McpToolResult } from '../../../electron/mcp/mcp-proto
 import { StateSnapshotService } from '../../../src/app/op-log/backup/state-snapshot.service';
 import { Account, Tool } from './account';
 import { TOOLS, ToolError } from './tools';
-import { Vault } from './vault';
-import { StopError } from './wire';
+import {
+  dropKey,
+  hashOf,
+  Open,
+  putKey,
+  putStart,
+  readOpen,
+  removeAll,
+  Vault,
+  writeOpen,
+} from './vault';
+import { Secrets, StopError, SYNC_URL } from './wire';
 
 /**
- * A trial of an MCP server that takes part in sync like one more device. For test accounts only.
- *   POST /connect   what the app would send when a person allows an assistant. Answers its token
- *   POST /mcp       the assistant
- *   POST /disconnect
+ * A trial of an MCP server that takes part in sync like one more device, with finished keys
+ * instead of the password. For test accounts only.
+ *   POST /mcp        the assistant
+ *   POST /link/...   the app: connect, keys, start, disconnect
  */
 
-const DIR = process.env['MCP_DIR'] ?? '.tmp/mcp-on-log/data';
 const PORT = Number(process.env['MCP_PORT'] ?? 1902);
 const MAX_BODY = 1024 * 1024;
+const MAX_START = 64 * 1024 * 1024;
 
 /** Only for the tests: what this server believes the account looks like. */
 const DUMP: Tool = {
+  name: 'dump',
   isWrite: false,
   run: (host) => host.get(StateSnapshotService).getStateSnapshotAsync(),
 };
 
+/** The order of calls of each connection. Nothing of a person is in it. */
 const accounts = new Map<string, Account>();
-const accountOf = (token: string): Account => {
-  const vault = new Vault(DIR, token);
-  const account = accounts.get(vault.id) ?? new Account(vault);
-  accounts.set(vault.id, account);
+const accountOf = ({ link }: Vault): Account => {
+  const account = accounts.get(link) ?? new Account();
+  accounts.set(link, account);
   return account;
 };
 
-const readBody = async (req: IncomingMessage): Promise<unknown> => {
+const readBody = async (req: IncomingMessage, max: number): Promise<unknown> => {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const part of req as AsyncIterable<Buffer>) {
-    if ((size += part.length) > MAX_BODY) throw new ToolError('Too large');
+    if ((size += part.length) > max) throw new ToolError('Too large');
     parts.push(part);
   }
   return JSON.parse(Buffer.concat(parts).toString() || '{}');
 };
 
 const callTool = async (
-  account: Account,
+  vault: Vault,
   name: string,
   args: Record<string, unknown>,
 ): Promise<McpToolResult> => {
   const tool = TOOLS.get(name)!;
   try {
-    const answer = (await account.call(tool, args)) as Record<string, unknown>;
+    const answer = (await accountOf(vault).call(vault, tool, args)) as Record<
+      string,
+      unknown
+    >;
     return {
       content: [{ type: 'text', text: JSON.stringify(answer) }],
       structuredContent: answer,
@@ -65,32 +79,108 @@ const callTool = async (
   }
 };
 
+interface FromApp {
+  link: string;
+  sync: { token: string };
+  secret: string;
+  timeZone: string;
+  keys?: Record<string, string>;
+  taskSalt: string;
+  drop?: string[];
+  seq: number;
+  start: string;
+}
+
+/** Whose sync token is it? Asked at the sync server of this server, whatever the app says. */
+const userOf = async (token: string): Promise<number | undefined> => {
+  if (!/^[\w.-]+$/.test(token)) return undefined;
+  const response = await fetch(`${SYNC_URL}/api/sync/status`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) return undefined;
+  const { userId } = JSON.parse(
+    Buffer.from(token.split('.')[1], 'base64url').toString(),
+  ) as { userId: number };
+  return userId;
+};
+
+const fromApp = async (what: string, body: FromApp): Promise<unknown> => {
+  const { link } = body;
+  const userId = await userOf(String(body.sync?.token));
+  if (!userId) throw new StopError('Signed out');
+  if (what === 'connect') {
+    const secret = Buffer.from(body.secret, 'base64').toString('base64url');
+    if (secret.length !== 43 || (await readOpen(link))) throw new StopError('Unknown');
+    await writeOpen(link, { userId, secretHash: hashOf(secret) });
+    const token = `sp_mcp_${link}.${secret}`;
+    const vault = await Vault.open(token);
+    await vault?.write('secrets', {
+      syncToken: body.sync.token,
+      clientId: `M_${randomBytes(4).toString('hex')}`,
+      timeZone: body.timeZone,
+    } satisfies Secrets);
+    return { token };
+  }
+  const open = await readOpen(link);
+  if (open?.userId !== userId) throw new StopError('Unknown');
+  if (what === 'keys') {
+    for (const [salt, locked] of Object.entries(body.keys ?? {}))
+      await putKey(link, salt, String(locked));
+    for (const salt of body.drop ?? []) await dropKey(link, String(salt));
+    const next: Open = { ...open, taskSalt: body.taskSalt };
+    await writeOpen(link, next);
+    return { startSeq: open.isStartUsedUp ? null : (open.startSeq ?? null) };
+  }
+  if (what === 'start') {
+    await putStart(link, String(body.start));
+    await writeOpen(link, { ...open, startSeq: Number(body.seq), isStartUsedUp: false });
+    return {};
+  }
+  if (what === 'disconnect') {
+    await removeAll(link);
+    accounts.delete(link);
+    return {};
+  }
+  throw new StopError('Unknown');
+};
+
 const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
   const reply = (status: number, body?: unknown): void => {
-    res.writeHead(status, { ['content-type']: 'application/json' });
+    res.writeHead(status, {
+      ['content-type']: 'application/json',
+      ['access-control-allow-origin']: '*',
+      ['access-control-allow-headers']: 'content-type',
+    });
     res.end(body === undefined ? undefined : JSON.stringify(body));
   };
+  if (req.method === 'OPTIONS') return reply(204);
   if (req.method === 'GET' && req.url === '/health')
     return reply(200, { memory: process.memoryUsage(), cpu: process.cpuUsage() });
   if (req.method !== 'POST') return reply(405);
-  const body = await readBody(req);
-  if (req.url === '/connect') {
-    const token = `sp_mcp_${randomBytes(32).toString('base64url')}`;
-    await accountOf(token).connect(body as Parameters<Account['connect']>[0]);
-    return reply(200, { token });
+  const fromAppTo = /^\/link\/(\w+)$/.exec(req.url ?? '')?.[1];
+  if (fromAppTo) {
+    const body = (await readBody(req, MAX_START)) as FromApp;
+    return fromApp(fromAppTo, body).then(
+      (answer) => reply(200, answer),
+      (error: unknown) => {
+        if (!(error instanceof StopError)) throw error;
+        reply(403, { error: error.message });
+      },
+    );
   }
-  const token = /^Bearer (sp_mcp_[\w-]+)$/.exec(req.headers.authorization ?? '')?.[1];
-  if (!token) return reply(401);
-  if (req.url === '/disconnect') {
-    accounts.delete(new Vault(DIR, token).id);
-    await new Vault(DIR, token).remove();
-    return reply(200, {});
-  }
+  const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
+  const vault = token ? await Vault.open(token) : undefined;
+  if (!vault) return reply(401);
+  const body = await readBody(req, MAX_BODY);
   if (req.url === '/dump' && process.env['MCP_DEBUG'])
-    return reply(200, await accountOf(token).call(DUMP, {}));
+    return reply(200, await accountOf(vault).call(vault, DUMP, {}));
   if (req.url !== '/mcp') return reply(404);
   res.on('close', () => {
-    if (!res.writableFinished) void accountOf(token).notHeard();
+    if (!res.writableFinished)
+      void accountOf(vault)
+        .notHeard(vault)
+        .finally(() => vault.forget());
+    else vault.forget();
   });
   const answer = await handleMcpMessage(
     body,
@@ -99,7 +189,7 @@ const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> 
       serverVersion: '0.0.0-trial',
       listTools: () => [...TOOLS.values()].map((t) => t.definition),
       hasTool: (name) => TOOLS.has(name),
-      callTool: (name, args) => callTool(accountOf(token), name, args),
+      callTool: (name, args) => callTool(vault, name, args),
     },
   );
   return reply(answer.status, answer.body);
