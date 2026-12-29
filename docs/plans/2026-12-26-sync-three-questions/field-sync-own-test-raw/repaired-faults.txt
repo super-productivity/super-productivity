@@ -4,6 +4,10 @@ GREEN typed while all data is replaced: 5 requests, gone: none
 GREEN last change before "use this device's data": shows: after
 GREEN note of the old account: in the new account: true, note: none
 GREEN subtasks of a repeating task: the repeating task has: step, better | step 2 | step 3
+GREEN undone deletion, section: A: task in task, B: task in task
+GREEN planned while it was archived: A: 1798617600000, B: 1798617600000 (1798617600000)
+GREEN only habits in the account: B is asked which side to keep
+GREEN estimate typed for a task with subtasks: minutes on A: 0, on B: 0
 GREEN tracked before the task was deleted: left: other,other
 GREEN slow clock: the later title wins: shows: later,later
 GREEN two time zones: snoozed: time and reminder on all three
@@ -23,8 +27,8 @@ GREEN all data replaced elsewhere: typed during page 2: right on all three, 4 re
 GREEN all data replaced elsewhere: typed during the last page: right on all three, 4 requests
 GREEN all data replaced elsewhere: typed after the last page: right on all three, 5 requests
 GREEN all data replaced elsewhere: typed all the time: right on all three, 6 requests
-GREEN all data replaced elsewhere: typed all the time, busy computer: right on all three, 94 requests
-GREEN all data replaced elsewhere: typed all the time, busy, small account: right on all three, 97 requests
+GREEN all data replaced elsewhere: typed all the time, busy computer: right on all three, 80 requests
+GREEN all data replaced elsewhere: typed all the time, busy, small account: right on all three, 57 requests
 GREEN all data replaced elsewhere: replaced once more after page 1: right on all three, 5 requests
 GREEN all data replaced elsewhere: replaced once more after the last page: right on all three, 7 requests
 GREEN all data replaced elsewhere: typed after the last page, small account: right on all three, 3 requests

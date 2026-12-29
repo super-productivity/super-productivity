@@ -14,7 +14,7 @@ import { loadAllData } from '../root-store/meta/load-all-data.action';
 import { ArchivePart, archivePartOf, Archives } from './archive-of-actions';
 import { capture, Meaning } from './core/capture';
 import { DEFECT } from './core/defect';
-import { Adapter, defaultRows, flatten, INBOX, TTMap } from './core/flatten';
+import { Adapter, defaultRows, Flat, flatten, INBOX, TTMap } from './core/flatten';
 import { differences } from './core/jumps';
 import {
   Answer,
@@ -102,10 +102,13 @@ interface Taken {
 /** One row says when all data was last replaced, by a backup for example. */
 const REPLACEMENT_ROW = 'app:replaced';
 
-/** Something a person made, unlike the defaults that every account has. */
+/**
+ * Something a person made, unlike the defaults that every account has. What the app wrote by
+ * itself has no time in its stamp.
+ */
 const isInUse = (id: string, row: Row): boolean =>
-  /^(task|note|project|tag|repeat):/.test(id) &&
-  Object.values(row).some(([stamp]) => stamp !== '0');
+  /^(task|note|project|tag|repeat|habit|section|board|provider):/.test(id) &&
+  Object.values(row).some(([stamp]) => parseInt(stamp.slice(0, 9), 36) > 0);
 
 /** When it was deleted. */
 const timeOf = (row: Row): number => parseInt(row['deleted'][0].slice(0, 9), 36);
@@ -381,6 +384,10 @@ export class FieldSyncEngineService implements Observer {
     if (this._rows.store.unsaved.size) this._writeSoon();
     // Such as which server to use: that stays on the device and is in no row.
     else if (this._known !== was) this._saveState();
+    if (this._isScreenBehind && !this._changes.length) {
+      this._isScreenBehind = false;
+      void this._show().catch((e) => OpLog.err('FieldSync: Could not show the rows', e));
+    }
     return !this._changes.length;
   }
 
@@ -449,6 +456,8 @@ export class FieldSyncEngineService implements Observer {
     } else if (archive || change.after !== this._known) {
       const flats = [flatten(was, now), flatten(now, was)] as const;
       if (this._isLoading([...flats[1].cells.keys()])) return false;
+      if (!meaning.isAutomatic)
+        this._isScreenBehind ||= this._rowsKnowMore(flats, meaning);
       capture(store, ...flats, meaning);
       // An earlier day edited here: the archive may have the rest of it.
       const today = todayOf(this._root())[0];
@@ -458,6 +467,29 @@ export class FieldSyncEngineService implements Observer {
     this._known = change.after;
     return true;
   }
+
+  /**
+   * After most commands, the rows say what the app shows. But a task that comes back, by
+   * undoing or out of the archive, still has its section or a plan from elsewhere in its row.
+   * And an estimate typed for a task with subtasks counts nowhere: there it is their sum.
+   */
+  private _rowsKnowMore([was, now]: readonly [Flat, Flat], { writes }: Meaning): boolean {
+    const isBack = [...now.cells].some(([id, cells]) => {
+      const before = was.cells.get(id);
+      return (
+        id.startsWith('task:') &&
+        (before
+          ? before['archived'] && !cells['archived']
+          : this._rows.store.rows.has(id) && !cells['archived'])
+      );
+    });
+    const isSum = writes?.some(
+      ({ entity, field }) =>
+        field === 'timeEstimate' && now.silent.get(entity)?.includes(field),
+    );
+    return isBack || !!isSum;
+  }
+  private _isScreenBehind = false;
 
   /** Whether some of these are only on disk. Then they are fetched, and noting goes on. */
   private _isLoading(ids: readonly string[] | 'all'): boolean {
