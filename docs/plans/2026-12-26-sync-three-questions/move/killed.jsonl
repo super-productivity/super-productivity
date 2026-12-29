@@ -1,0 +1,30 @@
+{"who":"nobody","step":"","state":"ok","titles":["Shared 1, renamed by B","A-K1-1798545589500-Shared 2","B-K1-1798545589500-Never sent by B"],"differ":[]}
+{"who":"nobody","step":"","state":"ok","titles":["A-K0-1798545589492-Shared 2","Shared 1, renamed by B","B-K0-1798545589492-Never sent by B"],"differ":[]}
+{"who":"A","step":"old:ask-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:post-1-before","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:post-2-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:post-3-before","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:post-4-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:db-1-before","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:flag-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"new:db-1-before","state":"ok","A":[],"B":[]}
+{"who":"B","step":"old:ask-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"old:post-1-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"old:db-1-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"old:db-1-before","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:db-1-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:db-1-before","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:db-3-before","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:db-2-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:post-1-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:post-1-before","state":"ok","A":[],"B":[]}
+{"who":"nobody","step":"","state":"ok","titles":["B-K2-1798546231488-Never sent by B","A-K2-1798546231488-Shared 2","Shared 1, renamed by B"],"differ":[]}
+{"who":"A","step":"old:post-1-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:post-3-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"old:db-1-after","state":"ok","A":[],"B":[]}
+{"who":"A","step":"new:post-1-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"old:post-3-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"old:flag-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:db-2-before","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:db-3-after","state":"ok","A":[],"B":[]}
+{"who":"B","step":"new:post-2-after","state":"ok","A":[],"B":[]}

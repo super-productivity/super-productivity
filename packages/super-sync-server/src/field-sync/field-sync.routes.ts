@@ -86,9 +86,12 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
   );
   fastify.addHook('preHandler', authenticate);
 
-  fastify.get('/move', async (req) => ({
-    state: await moveStateOf(getAuthUser(req).userId),
-  }));
+  fastify.get('/move', async (req) => {
+    const { clientId, appVersion } = req.query as Record<string, string | undefined>;
+    return {
+      state: await moveStateOf(getAuthUser(req).userId, { clientId, appVersion }),
+    };
+  });
 
   fastify.post(
     '/',

@@ -30,6 +30,8 @@ export class FieldRows {
   sentUpTo = '';
   /** See `FieldMeta.replayedUpTo`. */
   replayedUpTo?: number;
+  /** See `FieldMeta.wayBack`. */
+  wayBack?: FieldMeta['wayBack'];
   /** Archived rows that came from elsewhere and are not in the app's own archive yet. */
   readonly toArchive = new Set<string>();
   /** Whether the app has this work session in its store or in its archive. */
@@ -235,6 +237,7 @@ export class FieldRows {
       cursor,
       ...(this.sentUpTo ? { sentUpTo: this.sentUpTo } : {}),
       ...(this.toArchive.size ? { toArchive: [...this.toArchive] } : {}),
+      ...(this.wayBack ? { wayBack: this.wayBack } : {}),
       ...(this.replayedUpTo !== undefined ? { replayedUpTo: this.replayedUpTo } : {}),
     };
     // The browser copies the values now, and transactions run in the order they start.

@@ -1,6 +1,7 @@
 import { DBSchema, IDBPDatabase, openDB } from 'idb';
 import type { AppStateSnapshot } from '../op-log/core/types/backup.types';
 import { FIELD_DB_NAME } from './is-field-sync.const';
+import type { Row } from './core/kernel';
 
 /** A row on disk: its content as text, and what this device noted about the server's copy. */
 export interface StoredRow {
@@ -30,6 +31,8 @@ export interface FieldMeta {
    * are in the rows. Later ones that were never sent still have to be done here.
    */
   replayedUpTo?: number;
+  /** The account goes back to today's sync. What only this device has is in here. */
+  wayBack?: { unsent: [id: string, row: Row][] };
 }
 
 export type LiveState = Omit<AppStateSnapshot, 'archiveYoung' | 'archiveOld'>;
@@ -119,6 +122,14 @@ export class FieldDb {
     const { store } = (await this._open()).transaction('archive');
     const parent = store.index('parent');
     return (await Promise.all(ids.map((id) => parent.getAllKeys(id)))).flat();
+  }
+
+  /** Everything goes: this device has gone back to today's sync. */
+  async clear(): Promise<void> {
+    const names = ['live', 'archive', 'meta', 'state', 'diary'] as const;
+    const tx = (await this._open()).transaction(names, 'readwrite');
+    for (const name of names) void tx.objectStore(name).clear();
+    await tx.done;
   }
 
   /** One transaction. `isFirst` empties the database before. */

@@ -34,6 +34,7 @@ import {
   Row,
   Stamp,
   SyncOptions,
+  onlyIn,
   syncSteps,
 } from './core/kernel';
 import { RecentlyDeletedService } from '../features/tasks/recently-deleted/recently-deleted.service';
@@ -732,6 +733,26 @@ export class FieldSyncEngineService implements Observer {
       this._isSyncing = false;
       this._rest();
     }
+  }
+
+  /**
+   * The account goes back to today's sync, and its rows stay as they are. Takes what is
+   * new there, and notes what only this device has.
+   */
+  async prepareWayBack(ask: (question: Question) => Promise<Answer>): Promise<void> {
+    await this.sync(ask, { isPullOnly: true });
+    const theirs = new LocalStore(new Clock('', () => 0));
+    const steps = syncSteps(theirs, { isPullOnly: true });
+    for (let step = steps.next(); !step.done; ) step = steps.next(await ask(step.value));
+    await this.flush();
+    const { rows, dirty, clock } = this._rows.store;
+    this._rows.wayBack = {
+      unsent: [...dirty].map((id) => [
+        id,
+        onlyIn(rows.get(id)!, theirs.rows.get(id), clock.device),
+      ]),
+    };
+    await this._rows.write(this._known);
   }
 
   /** This device's data is written again as a whole, and wins over everything older. */

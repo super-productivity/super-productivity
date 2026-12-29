@@ -12,7 +12,11 @@ import { SYNC_ERROR_CODES } from '../sync/sync.types';
 /** A device that was not seen for longer does not hold its account back. */
 const DEVICE_WINDOW_MS = 45 * 24 * 60 * 60 * 1000;
 
-export type MoveState = 'wait' | 'ready' | 'moved' | 'back';
+/**
+ * `back`: this account goes back to the old log, which has nothing newer yet. The first
+ * device brings what the rows say. `wasBrought`: one has, and the others take it.
+ */
+export type MoveState = 'wait' | 'ready' | 'moved' | 'back' | 'wasBrought';
 
 /** The first app version that can move, such as `20.9.0`. Unset: nobody moves. */
 const moveFrom = (): string | undefined => process.env.FIELD_SYNC_MOVE_FROM || undefined;
@@ -33,26 +37,32 @@ export const canMove = (version: unknown, from = moveFrom()): boolean => {
 };
 
 interface Moved {
-  movedAt: bigint | null;
+  movedSeq: number | null;
+  lastSeq: number;
   isGoingBack: boolean;
 }
 
 const readMoved = async (userId: number): Promise<Moved> =>
   (
     await prisma.$queryRaw<Moved[]>`
-      SELECT moved_at AS "movedAt", is_going_back AS "isGoingBack"
+      SELECT moved_seq AS "movedSeq", last_seq AS "lastSeq",
+        is_going_back AS "isGoingBack"
       FROM user_sync_state WHERE user_id = ${userId}`
-  )[0] ?? { movedAt: null, isGoingBack: false };
+  )[0] ?? { movedSeq: null, lastSeq: 0, isGoingBack: false };
 
-export const moveStateOf = async (userId: number): Promise<MoveState> => {
-  const { movedAt, isGoingBack } = await readMoved(userId);
-  if (isGoingBack) return 'back';
-  if (movedAt !== null) return 'moved';
-  if (!moveFrom() || userId % 100 >= share()) return 'wait';
+export const moveStateOf = async (
+  userId: number,
+  { clientId = '', appVersion }: { clientId?: string; appVersion?: string },
+): Promise<MoveState> => {
+  const { movedSeq, lastSeq, isGoingBack } = await readMoved(userId);
+  if (movedSeq !== null)
+    return !isGoingBack ? 'moved' : lastSeq > movedSeq ? 'wasBrought' : 'back';
+  if (!canMove(appVersion) || userId % 100 >= share()) return 'wait';
   if (isForAll()) return 'ready';
   const devices = await prisma.$queryRaw<{ version: string | null }[]>`
     SELECT app_version AS version FROM sync_devices
-    WHERE user_id = ${userId} AND last_seen_at > ${BigInt(Date.now() - DEVICE_WINDOW_MS)}`;
+    WHERE user_id = ${userId} AND client_id <> ${clientId}
+      AND last_seen_at > ${BigInt(Date.now() - DEVICE_WINDOW_MS)}`;
   return devices.every(({ version }) => canMove(version)) ? 'ready' : 'wait';
 };
 
@@ -70,9 +80,20 @@ export const endOldLog = async (
   await tx.$executeRaw`
     INSERT INTO user_sync_state (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`;
   const count = await tx.$executeRaw`
-    UPDATE user_sync_state SET moved_at = ${BigInt(Date.now())}
-    WHERE user_id = ${userId} AND last_seq = ${lastSeq} AND moved_at IS NULL`;
+    UPDATE user_sync_state SET moved_seq = last_seq
+    WHERE user_id = ${userId} AND last_seq = ${lastSeq} AND moved_seq IS NULL`;
   if (!count) throw new MoveRefusedError('The account has changed or moved meanwhile');
+};
+
+/** Nothing new in the rows of an account that goes back: nobody would take it along. */
+export const refuseWhileGoingBack = async (
+  tx: Prisma.TransactionClient,
+  userId: number,
+): Promise<void> => {
+  const [state] = await tx.$queryRaw<{ isGoingBack: boolean }[]>`
+    SELECT is_going_back AS "isGoingBack" FROM user_sync_state
+    WHERE user_id = ${userId} FOR SHARE`;
+  if (state?.isGoingBack) throw new MoveRefusedError('The account goes back');
 };
 
 /**
@@ -84,8 +105,8 @@ export const refuseOldWay = async (
   reply: FastifyReply,
 ): Promise<FastifyReply | void> => {
   if (!moveFrom()) return;
-  const { movedAt } = await readMoved(getAuthUser(req).userId);
-  if (movedAt === null) return;
+  const { movedSeq, isGoingBack } = await readMoved(getAuthUser(req).userId);
+  if (movedSeq === null || isGoingBack) return;
   const isWrite = req.method === 'POST';
   const { appVersion } = req.query as { appVersion?: string };
   if (canMove(appVersion) && !isWrite) return;

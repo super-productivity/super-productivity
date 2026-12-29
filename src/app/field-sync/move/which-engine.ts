@@ -17,10 +17,9 @@ export const startWith = (isFieldSync: boolean): Promise<never> => {
 /** Whether this device has moved, by its data. Creates no database. */
 const hasMoved = async (): Promise<boolean> => {
   const all = (await indexedDB.databases?.()) ?? [];
-  return (
-    all.some(({ name }) => name === FIELD_DB_NAME) &&
-    (await new FieldDb().start()).meta?.replayedUpTo !== undefined
-  );
+  if (!all.some(({ name }) => name === FIELD_DB_NAME)) return false;
+  const { meta } = await new FieldDb().start();
+  return meta?.replayedUpTo !== undefined && !meta.wayBack;
 };
 
 /**

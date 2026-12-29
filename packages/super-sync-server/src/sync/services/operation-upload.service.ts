@@ -435,7 +435,7 @@ export class OperationUploadService {
     // the snapshot cache blob (`snapshotData`) included, once per accepted op.
     const updatedState = await tx.userSyncState.update({
       // Fails for an account that has moved to field sync while this was on its way.
-      where: { userId, movedAt: null },
+      where: { userId, OR: [{ movedSeq: null }, { isGoingBack: true }] },
       data: { lastSeq: { increment: 1 } },
       select: { lastSeq: true },
     });

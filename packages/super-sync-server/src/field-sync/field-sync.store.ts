@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
-import { endOldLog } from './field-move';
+import { endOldLog, refuseWhileGoingBack } from './field-move';
 
 /**
  * The server's whole part in field sync: one row per entry with a version, and a write
@@ -91,6 +91,7 @@ export const exchangeFieldRows = (
 ): Promise<FieldSyncResponse> =>
   prisma.$transaction(
     async (tx) => {
+      if (request.rows.length) await refuseWhileGoingBack(tx, userId);
       const lock = (): Promise<Account[]> => tx.$queryRaw<Account[]>`
         SELECT a.head, a.life, a.bytes, u.storage_quota_bytes AS quota
         FROM field_accounts a JOIN users u ON u.id = a.user_id

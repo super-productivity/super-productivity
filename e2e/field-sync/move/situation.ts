@@ -1,11 +1,14 @@
 import type { Browser } from '@playwright/test';
 import { TaskPage } from '../../pages/task.page';
 import {
+  archiveDoneTasks,
   createTestUser,
   deleteTask,
   getSuperSyncConfig,
   getTaskElement,
   markTaskDone,
+  startTimeTracking,
+  stopTimeTracking,
   SUPERSYNC_BASE_URL,
 } from '../../utils/supersync-helpers';
 import type { SuperSyncConfig } from '../../pages/supersync.page';
@@ -48,6 +51,7 @@ export const threeDevices = async (
   );
   await importInto(a, makeAccount(...size), file);
   for (let i = 1; i <= 6; i++) await a.workView.addTask(`Shared ${i}`);
+  await a.workView.addTask('Archive me');
   await a.sync.setupSuperSync(config);
   await a.sync.syncAndWait();
   await Promise.all(
@@ -58,25 +62,93 @@ export const threeDevices = async (
   );
   at('three devices are in sync');
   await Promise.all([b, c].map(goOffline));
-  const doA = async (): Promise<void> => {
-    await a.workView.addTask('Sent by A');
-    await rename(a, 'Shared 5', 'Shared 5, renamed by A');
-    await deleteTask(a, 'Shared 6');
-    await a.sync.syncAndWait();
-  };
   const doB = async (): Promise<void> => {
     await b.workView.addTask('Never sent by B');
     await rename(b, 'Shared 1', 'Shared 1, renamed by B');
     await markTaskDone(b, 'Shared 2');
+    await startTimeTracking(b, 'Shared 5');
+    await b.page.waitForTimeout(3000);
+    await stopTimeTracking(b, 'Shared 5');
   };
   const doC = async (): Promise<void> => {
+    await rename(c, 'Shared 5', 'Shared 5, renamed by C before A');
     await c.workView.addTask('Never sent by C');
     await deleteTask(c, 'Shared 3');
     await rename(c, 'Shared 4', 'Shared 4, renamed by C');
+    // "Finish day" puts everything that is done into the archive.
+    await markTaskDone(c, 'Archive me');
+    await archiveDoneTasks(c);
   };
-  await Promise.all([doA(), doB(), doC()]);
+  await Promise.all([doB(), doC()]);
+  await a.workView.addTask('Sent by A');
+  await rename(a, 'Shared 5', 'Shared 5, renamed by A');
+  await deleteTask(a, 'Shared 6');
+  await a.sync.syncAndWait();
   at('all have changed something');
   const states = await Promise.all([a, b, c].map(exportOf));
   at('exported');
   return { config, a, b, c, has: { A: states[0], B: states[1], C: states[2] } };
+};
+
+/**
+ * What A has to show differently at the end: what B and C never sent, the day's repeating
+ * task, and the settings that a newer version adds. Everything else is a fault.
+ */
+export const isExplained = (
+  has: Record<string, State>,
+  end: State,
+): ((line: string) => boolean) => {
+  type Task = { id: string; title: string; isDone: boolean };
+  const tasksOf = (state: State): Task[] => Object.values(state['task'].entities);
+  const idOf = (state: State, text: string): string =>
+    tasksOf(state).find(({ title }) => title.includes(text))?.id ?? 'nobody';
+  const added = [
+    idOf(has['B'], 'Never sent by B'),
+    idOf(has['C'], 'Never sent by C'),
+    ...tasksOf(end).flatMap(({ id }) => (id.startsWith('rpt_') ? [id] : [])),
+  ];
+  const deleted = idOf(has['A'], 'Shared 3');
+  const isLive = new Set(tasksOf(has['C']).map(({ id }) => id));
+  const archived = tasksOf(has['A']).flatMap(({ id }) =>
+    isLive.has(id) || id === deleted || id === idOf(has['A'], 'Sent by A') ? [] : [id],
+  );
+  const allowed: [id: string, what: RegExp][] = [
+    ...added.map((id): [string, RegExp] => [id, /: undefined -> /]),
+    ...archived.map((id): [string, RegExp] => [
+      id,
+      /\.(isInArchive: undefined -> true|isDone: false -> true|doneOn: undefined -> \d+|(dueDay|dueWithTime|remindAt|reminderId): .* -> undefined)$/,
+    ]),
+    [deleted, / -> undefined$/],
+    [idOf(has['A'], 'Shared 1'), /renamed by B"$/],
+    [idOf(has['A'], 'Shared 4'), /renamed by A later"$/],
+    [idOf(has['A'], 'Shared 2'), /\.(isDone: .* -> true|doneOn: undefined -> \d+)$/],
+    [
+      idOf(has['A'], 'Shared 5'),
+      /\.timeSpent(OnDay\.[\d-]+)?: \S+ -> (2[5-9]|[345]\d)\d\d$/,
+    ],
+  ];
+  return (line) => {
+    if (line.startsWith('task '))
+      return allowed.some(
+        ([id, what]) => line.startsWith(`task ${id}.`) && what.test(line),
+      );
+    const list = /lost \[(.*)\] new \[(.*)\]/.exec(line);
+    if (
+      list &&
+      /^((project|tag) [\w-]+\.(taskIds|backlogTaskIds)|planner|section)/.test(line)
+    ) {
+      const names = (x: string): string[] =>
+        x.split(',').flatMap((y) => (y ? [y.replaceAll('"', '')] : []));
+      return (
+        names(list[1]).every((id) => id === deleted || archived.includes(id)) &&
+        names(list[2]).every((id) => added.includes(id))
+      );
+    }
+    // The work sessions of today: tracked by B, or ended by C.
+    if (line.startsWith('workSessions.'))
+      return line.includes(new Date().toISOString().slice(0, 10));
+    return /^globalConfig\..*: undefined -> |^taskRepeatCfg .*\.lastTaskCreation/.test(
+      line,
+    );
+  };
 };

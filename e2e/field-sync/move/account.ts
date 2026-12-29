@@ -27,6 +27,9 @@ export const makeAccount = (open = 40, archived = 60): State => {
     if (!part.entities[e.id]) part.ids.push(e.id);
     part.entities[e.id] = e;
   };
+  // The day plan and the list of pinned notes say the same as the task and the note.
+  s['task'].entities['task-3'].dueDay = '2026-07-19';
+  s['note'].entities['note-1'].isPinnedToToday = true;
   // Two things in the old state that no app would show: a parent with time of its own, and
   // an archived task that nobody finished.
   Object.assign(s['task'].entities['task-2'], {
@@ -100,6 +103,8 @@ export const makeAccount = (open = 40, archived = 60): State => {
       ...(i % 9 === 4 ? { isDone: true, doneOn: daysAgo(1) } : {}),
     });
     put(s['task'], task);
+    if (task['dueDay'] && (task['dueDay'] as string) > dayStr(now))
+      (s['planner'].days[task['dueDay'] as string] ??= []).push(task.id);
     const home = s['project'].entities[task['projectId'] as string];
     (i % 10 === 5 && home.isEnableBacklog ? home.backlogTaskIds : home.taskIds).push(
       task.id,

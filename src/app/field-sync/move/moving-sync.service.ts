@@ -4,7 +4,6 @@ import { nanoid } from 'nanoid';
 import { first } from 'rxjs/operators';
 import { ClientUpdateRequiredSPError } from '../../op-log/core/errors/sync-errors';
 import { OpLog } from '../../core/log';
-import { ClientIdService } from '../../core/util/client-id.service';
 import { BackupService } from '../../op-log/backup/backup.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
 import type { AppStateSnapshot } from '../../op-log/core/types/backup.types';
@@ -18,21 +17,14 @@ import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.se
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { TaskTimeSyncService } from '../../features/tasks/task-time-sync.service';
 import { flatten, INBOX } from '../core/flatten';
-import { Answer, Clock, LocalStore, Question, syncSteps } from '../core/kernel';
+import { Clock, LocalStore, syncSteps } from '../core/kernel';
 import { FieldRows } from '../field-sync-rows';
 import { StoreState, todayOf } from '../field-sync-state';
 import { LiveState } from '../field-sync.db';
-import {
-  askServer,
-  FieldSyncProvider,
-  MAX_ROWS,
-  refuseProduction,
-} from '../field-sync-transport';
+import { MAX_ROWS } from '../field-sync-transport';
+import { MoveState, MoveStateService } from './move-state.service';
 import { lostInRows, rowsOfState } from './rows-of-state';
 import { startWith } from './which-engine';
-
-type MoveState = 'wait' | 'ready' | 'moved' | 'back';
-const ASK_AGAIN_AFTER_MS = 60 * 60 * 1000;
 
 interface Cut {
   state: AppStateSnapshot;
@@ -53,16 +45,15 @@ export class MovingSyncService extends OperationLogSyncService {
   private readonly _writes = inject(OperationWriteFlushService);
   private readonly _snapshots = inject(StateSnapshotService);
   private readonly _times = inject(TaskTimeSyncService);
-  private readonly _device = inject(ClientIdService);
   private readonly _backups = inject(BackupService);
+  private readonly _server = inject(MoveStateService);
   private _account: MoveState = 'wait';
-  private _askedAt = 0;
 
   override async downloadRemoteOps(
     provider: OperationSyncCapable,
     options?: Parameters<OperationLogSyncService['downloadRemoteOps']>[1],
   ): Promise<DownloadOutcome> {
-    await this._askWhetherToMove(provider);
+    this._account = await this._server.ask(provider);
     // The old log to its end, also if the account has moved: what was done there and what
     // was done here meet as they always did.
     const outcome = await super.downloadRemoteOps(provider, options);
@@ -82,22 +73,9 @@ export class MovingSyncService extends OperationLogSyncService {
       return outcome;
     } catch (e) {
       // Another device was faster. The next sync finds out more.
-      if (e instanceof ClientUpdateRequiredSPError) this._askedAt = 0;
+      if (e instanceof ClientUpdateRequiredSPError) this._server.forget();
       throw e;
     }
-  }
-
-  private async _askWhetherToMove(provider: FieldSyncProvider): Promise<void> {
-    const isKnown = this._askedAt > Date.now() - ASK_AGAIN_AFTER_MS;
-    if (!provider.askFieldMove || (isKnown && this._account === 'wait')) return;
-    try {
-      this._account = ((await provider.askFieldMove()) as { state: MoveState }).state;
-      this._askedAt = Date.now();
-    } catch {
-      // Offline, or a server that knows nothing of it.
-      this._account = 'wait';
-    }
-    if (!(await provider.getEncryptKey?.())) this._account = 'wait';
   }
 
   /** This device's data and how far its log is in it, with nothing in between. */
@@ -110,25 +88,20 @@ export class MovingSyncService extends OperationLogSyncService {
     }));
   }
 
-  private async _questionsTo(
-    provider: FieldSyncProvider,
-    endsLogAt?: number,
-  ): Promise<(question: Question) => Promise<Answer>> {
-    await refuseProduction(provider);
-    const clientId = await this._device.getOrGenerateClientId();
-    const key = await provider.getEncryptKey?.();
-    const nextLife = nanoid();
-    return (question) =>
-      askServer(question, { provider, clientId, key, nextLife, endsLogAt });
-  }
-
   /** The first device: its data becomes the account's rows, if it has all of the account. */
   private async _bring(provider: OperationSyncCapable): Promise<void> {
     const { state, logSeq, unsent } = await this._cut();
     if (unsent) return;
-    const ask = await this._questionsTo(provider, await provider.getLastServerSeq());
+    const ask = await this._server.questionsTo(
+      provider,
+      await provider.getLastServerSeq(),
+    );
     const store = rowsOfState(state, new Clock(nanoid(6), () => Date.now()));
-    const lost = lostInRows(state, store, todayOf(this._root()));
+    // Lists are worked out: a day plan that names a task which is not planned for that day
+    // is no reason to stay.
+    const lost = lostInRows(state, store, todayOf(this._root())).filter(
+      (line) => !line.startsWith('list '),
+    );
     if (lost.length) {
       OpLog.err('FieldSync: Not moving, the rows do not say the same', {
         count: lost.length,
@@ -145,7 +118,7 @@ export class MovingSyncService extends OperationLogSyncService {
 
   /** Every other device: it takes the account as it is. */
   private async _take(provider: OperationSyncCapable): Promise<void> {
-    const ask = await this._questionsTo(provider);
+    const ask = await this._server.questionsTo(provider);
     const store = new LocalStore(new Clock(nanoid(6), () => Date.now()));
     const steps = syncSteps(store, { isPullOnly: true });
     for (let step = steps.next(); !step.done; ) step = steps.next(await ask(step.value));

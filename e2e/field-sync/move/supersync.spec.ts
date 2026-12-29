@@ -1,0 +1,102 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { closeClient } from '../../utils/supersync-helpers';
+import type { State } from './account';
+import { differences } from './compare';
+import {
+  at,
+  Device,
+  exportOf,
+  isMoved,
+  NEW,
+  openWith,
+  serveVersions,
+  tapSync,
+} from './devices';
+import { letOldDevicesFade, movedAt, userOf } from './server';
+import { goOnline, isExplained, rename, threeDevices } from './situation';
+
+/** SuperSync: the account moves by itself, and one device was away for weeks. */
+const OUT = process.env.MOVE_OUT ?? '.tmp/move-results';
+const VERSIONS = (process.env.MOVE_VERSIONS ?? 'v20.4.0').split(',');
+
+const settle = async (d: Device): Promise<string[]> => {
+  const said = await tapSync(d);
+  // The move ends with a restart, and the sync after it sends what was done again.
+  await d.page.locator('.sync-btn').first().waitFor();
+  return [...said, ...(await tapSync(d))];
+};
+const check = ({ page }: Device): Promise<string[]> =>
+  page.evaluate(() =>
+    (
+      window as unknown as { fieldSync: { check(): Promise<string[]> } }
+    ).fieldSync.check(),
+  );
+
+for (const version of VERSIONS)
+  test(`SuperSync from ${version}`, async ({ browser }, info) => {
+    mkdirSync(OUT, { recursive: true });
+    const run = `S-${info.testId.slice(-6)}-${Date.now()}`;
+    const out: Record<string, unknown> = { way: 'SuperSync', version };
+    const app = await serveVersions();
+    const devices: Device[] = [];
+    try {
+      const { a, b, c, has, config } = await threeDevices(
+        browser,
+        app.url,
+        version,
+        run,
+        info.outputPath('account.json'),
+      );
+      devices.push(a, b, c);
+      const user = userOf(config);
+
+      await openWith(a, NEW);
+      out['A alone'] = await settle(a);
+      out['moved while B is old'] = movedAt(user) || 'no';
+      // What a newer version changes by itself has nothing to do with the move.
+      const updated = await exportOf(a);
+      out['the update alone changes'] = differences(has['A'], updated).length;
+      has['A'] = updated;
+      letOldDevicesFade(user);
+      await goOnline(b);
+      await openWith(b, NEW);
+      out['B says'] = await settle(b);
+      out['moved with B'] = movedAt(user) ? 'yes' : 'no';
+      // The next start of the app: a device asks once an hour, and at every start.
+      await openWith(a, NEW);
+      out['A says'] = await settle(a);
+      // Later than what C did and never sent: this has to stay.
+      await rename(a, 'Shared 4', 'Shared 4, renamed by A later');
+      await tapSync(a);
+      at('A and B are done');
+      await goOnline(c);
+      await openWith(c, version);
+      out['C says, still old'] = await tapSync(c);
+      await openWith(c, NEW);
+      out['C says'] = await settle(c);
+      for (const d of [a, b, c]) await tapSync(d);
+      out['on the new sync'] = await Promise.all(devices.map(isMoved));
+      out['screen and rows differ'] = (await Promise.all(devices.map(check))).flat();
+      const end: State[] = await Promise.all(devices.map(exportOf));
+      out['A and B differ'] = differences(end[0], end[1]);
+      out['A and C differ'] = differences(end[0], end[2]);
+      const changed = differences(has['A'], end[0]);
+      out['changed as it should'] = changed.filter(isExplained(has, end[0]));
+      out['not explained'] = changed.filter((x) => !isExplained(has, end[0])(x));
+    } catch (e) {
+      out.error = String(e).slice(0, 1500);
+    } finally {
+      for (const d of devices)
+        await d.page
+          .screenshot({ path: `${OUT}/S-${version}-${d.clientName}.png` })
+          .catch(() => 0);
+      appendFileSync(`${OUT}/supersync.jsonl`, `${JSON.stringify(out)}\n`);
+      for (const d of devices) await closeClient(d).catch(() => undefined);
+      app.close();
+    }
+    expect(out.error).toBeUndefined();
+    expect(out['not explained']).toEqual([]);
+    expect(out['A and B differ']).toEqual([]);
+    expect(out['A and C differ']).toEqual([]);
+  });

@@ -32,7 +32,7 @@ interface WireAnswer {
 export type FieldSyncProvider = OperationSyncCapable & {
   exchangeFieldRows?(body: object): Promise<unknown>;
   isOtherAccount?(): Promise<boolean>;
-  askFieldMove?(): Promise<unknown>;
+  askFieldMove?(clientId: string): Promise<unknown>;
 };
 
 /** For test accounts on a server of one's own, until there is a decision. */

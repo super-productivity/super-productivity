@@ -99,6 +99,27 @@ export const isAhead = (a: Row, b: Row | undefined): boolean => {
   return false;
 };
 
+/**
+ * The cells of `a` that `b` lacks or has older. Of what this device has counted, only what
+ * came on top: for somebody who knows the sum of `b` and not its parts.
+ */
+export const onlyIn = (a: Row, b: Row | undefined, device: string): Row => {
+  const isShare = (name: string): boolean =>
+    /^(time|count|focus|b|bt)\//.test(name) && name.endsWith(`/${device}`);
+  return Object.fromEntries(
+    Object.entries(a)
+      .filter(([name, [stamp]]) => !b?.[name] || stamp > b[name][0])
+      .map(([name, [stamp, value]]): [string, Cell] => [
+        name,
+        isShare(name)
+          ? [stamp, (value as number) - ((b?.[name]?.[1] as number) ?? 0)]
+          : value === undefined
+            ? [stamp]
+            : [stamp, value],
+      ]),
+  );
+};
+
 // ------------------------------------------------------- reading typed cells
 
 export const read = (row: Row, name: string): unknown => row[name]?.[1];

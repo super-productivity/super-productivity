@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -30,7 +30,9 @@ const TYPES: Record<string, string> = {
   png: 'image/png',
 };
 
-export const serveVersions = async (): Promise<{ url: string; close: () => void }> => {
+export const serveVersions = async (
+  port = 0,
+): Promise<{ url: string; close: () => void }> => {
   const server = createServer((req, res) => {
     const version = /move-version=([\w.]+)/.exec(req.headers.cookie ?? '')?.[1] ?? NEW;
     const root = directoryOf(version);
@@ -43,9 +45,12 @@ export const serveVersions = async (): Promise<{ url: string; close: () => void 
       TYPES[path.extname(file).slice(1)] ?? 'application/octet-stream',
     );
     res.setHeader('Cache-Control', 'no-store');
+    // The new build says that it is a later version, or the server could not tell.
+    if (version === NEW && file.endsWith('.js'))
+      return void res.end(readFileSync(file, 'utf8').replaceAll('"20.4.0"', '"20.9.0"'));
     createReadStream(file).pipe(res);
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(port, '127.0.0.1', done));
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     close: () => (server.close(), server.closeAllConnections()),
@@ -70,10 +75,14 @@ export const newDevice = async (
   name: string,
   version: string,
   run: string,
+  beforeBoot?: (page: Page) => Promise<unknown>,
 ): Promise<Device> => {
   const client = await createSimulatedClient(browser, url, name, run, {
     serviceWorkers: 'block',
-    seedBeforeBoot: (page) => pick(page, url, version),
+    seedBeforeBoot: async (page) => {
+      await pick(page, url, version);
+      await beforeBoot?.(page);
+    },
   });
   return { ...client, url, version };
 };
