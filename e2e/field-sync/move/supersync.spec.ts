@@ -21,6 +21,7 @@ import { letOldDevicesFade, movedAt, userOf } from './server';
 import {
   goOnline,
   isExplained,
+  missingIn,
   rename,
   superSyncAccount,
   threeDevices,
@@ -96,6 +97,9 @@ for (const version of VERSIONS)
       const changed = differences(has['A'], end[0]);
       out['changed as it should'] = changed.filter(isExplained(has, end[0]));
       out['not explained'] = changed.filter((x) => !isExplained(has, end[0])(x));
+      out.missing = devices.flatMap((d, i) =>
+        missingIn(end[i]).map((x) => `${d.clientName} lacks ${x}`),
+      );
     } catch (e) {
       out.error = String(e).slice(0, 1500);
     } finally {
@@ -109,6 +113,7 @@ for (const version of VERSIONS)
     }
     expect(out.error).toBeUndefined();
     expect(out['not explained']).toEqual([]);
+    expect(out.missing).toEqual([]);
     expect(out['A and B differ']).toEqual([]);
     expect(out['A and C differ']).toEqual([]);
   });

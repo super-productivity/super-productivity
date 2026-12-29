@@ -185,3 +185,29 @@ export const isExplained = (
     );
   };
 };
+
+/** What everybody did has to be there at the end. One line for each thing that is not. */
+export const missingIn = (end: State): string[] => {
+  type Task = { title: string; isDone: boolean; timeSpent: number };
+  const live = Object.values(end['task'].entities) as Task[];
+  const archive = ['archiveYoung', 'archiveOld'].flatMap(
+    (part) => Object.values(end[part].task.entities) as Task[],
+  );
+  const find = (list: Task[], text: string): Task | undefined =>
+    list.find(({ title }) => title.includes(text));
+  const expected: [what: string, isThere: boolean][] = [
+    ['A: a task that was sent', !!find(live, 'Sent by A')],
+    ['A: a deleted task is gone', !find([...live, ...archive], 'Shared 6')],
+    ['A: the later title', !!find(live, 'Shared 5, renamed by A')],
+    ['A: a title after the move', !!find(live, 'Shared 4, renamed by A later')],
+    ['B: a new task', !!find(live, 'Never sent by B')],
+    ['B: a title', !!find(live, 'Shared 1, renamed by B')],
+    ['B: done', !!find([...live, ...archive], 'Shared 2')?.isDone],
+    ['B: tracked time', (find(live, 'Shared 5')?.timeSpent ?? 0) >= 2500],
+    ['C: a new task', !!find(live, 'Never sent by C')],
+    ['C: a deleted task is gone', !find([...live, ...archive], 'Shared 3')],
+    ['C: archived tasks', !!find(archive, 'Archive me') && !!find(archive, 'open-4')],
+    ['C: they left the list', !find(live, 'Archive me')],
+  ];
+  return expected.flatMap(([what, isThere]) => (isThere ? [] : [what]));
+};

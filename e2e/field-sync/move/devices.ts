@@ -30,6 +30,30 @@ const TYPES: Record<string, string> = {
   png: 'image/png',
 };
 
+/**
+ * A fault that is planted in the new version, to see that a test notices it. MOVE_PLANT is
+ * one of these names.
+ */
+const PLANTS: Record<string, [from: string, to: string]> = {
+  // What was never sent stays behind.
+  noReplay: ['(isReplayingSent || !syncedAt)', 'false'],
+  // It is done again, but nobody notes that. After a crash it happens twice.
+  notNoted: ['this._rows.replayedUpTo = past.seq;', ''],
+  // It counts as done now, and beats what others did later.
+  asOfNow: ['this._pastMs = past.at', 'this._pastMs = Date.now()'],
+};
+const planted = new Set<string>();
+const newVersion = (file: string): string => {
+  let text = readFileSync(file, 'utf8').replaceAll('"20.4.0"', '"20.9.0"');
+  const plant = PLANTS[process.env.MOVE_PLANT ?? ''];
+  if (plant && text.includes(plant[0])) {
+    text = text.replaceAll(...plant);
+    if (!planted.has(file)) console.log(`planted in ${path.basename(file)}`);
+    planted.add(file);
+  }
+  return text;
+};
+
 export const serveVersions = async (
   port = 0,
 ): Promise<{ url: string; close: () => void }> => {
@@ -46,8 +70,7 @@ export const serveVersions = async (
     );
     res.setHeader('Cache-Control', 'no-store');
     // The new build says that it is a later version, or the server could not tell.
-    if (version === NEW && file.endsWith('.js'))
-      return void res.end(readFileSync(file, 'utf8').replaceAll('"20.4.0"', '"20.9.0"'));
+    if (version === NEW && file.endsWith('.js')) return void res.end(newVersion(file));
     createReadStream(file).pipe(res);
   });
   await new Promise<void>((done) => server.listen(port, '127.0.0.1', done));
