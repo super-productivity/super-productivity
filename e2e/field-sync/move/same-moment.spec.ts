@@ -21,7 +21,7 @@ import {
   tapSync,
 } from './devices';
 import { letOldDevicesFade, sql, userOf } from './server';
-import { folderAccount, superSyncAccount } from './situation';
+import { folderAccount, goOffline, isServer, superSyncAccount } from './situation';
 
 /**
  * Two devices start the move at the same moment: both find an account that has not moved,
@@ -29,6 +29,8 @@ import { folderAccount, superSyncAccount } from './situation';
  */
 const OUT = process.env.MOVE_OUT ?? '.tmp/move-results';
 const TIMES = Number(process.env.MOVE_TIMES ?? 3);
+/** Both devices have restored a backup before: `sent` some time ago, or `unsent`. */
+const RESTORED = process.env.MOVE_RESTORED;
 
 for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
   for (let n = 1; n <= TIMES; n++)
@@ -60,6 +62,26 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
         await a.workView.addTask('Shared 1');
         await account.join(a);
         await account.join(b);
+        if (RESTORED) {
+          const backup = await exportOf(a);
+          // The page of the settings is still leaving.
+          await a.page.waitForTimeout(1500);
+          for (const d of devices) {
+            if (RESTORED === 'unsent') await goOffline(d);
+            await importInto(d, backup, info.outputPath(`${d.clientName}.json`));
+            if (RESTORED === 'unsent') continue;
+            // Today's sync asks what counts: the backup that was just restored.
+            for (const x of [d, a, b]) {
+              await tapSync(x);
+              if (!(await x.page.locator('dialog-sync-import-conflict').count()))
+                continue;
+              if (x === d) await x.sync.chooseSyncImportUseLocal();
+              else await x.sync.chooseSyncImportUseRemote();
+              await tapSync(x);
+            }
+          }
+          out.restored = RESTORED;
+        }
         letOldDevicesFade(userOf(config));
 
         // Every second time over WebDAV, they are in sync before. Otherwise today's sync
@@ -89,6 +111,9 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
         await Promise.all(
           [a, b].map((d) => d.workView.addTask(`Before from ${d.clientName}`)),
         );
+        // Not a word about them until here: the network comes back for both at once.
+        if (RESTORED === 'unsent')
+          await Promise.all(devices.map(({ page }) => page.unroute(isServer)));
         if (isCalm) for (const d of [a, b, a, b]) await tapSync(d);
         else await Promise.all(devices.map((d) => tapSync(d)));
         if (way === 'WebDAV')
@@ -101,6 +126,7 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
             ),
           );
         let asked = 0;
+        const questions: string[] = [];
         for (let i = 0; i < 6; i++) {
           const said = await Promise.all(devices.map((d) => tapSync(d)));
           at(`${way} ${n}, round ${i}: ${JSON.stringify(said).slice(0, 300)}`);
@@ -112,7 +138,17 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
             });
             if (await cancel.count()) {
               asked++;
-              await cancel.first().click();
+              questions.push(
+                (page === a.page ? 'A: ' : 'B: ') +
+                  (await page.locator('mat-dialog-container').innerText()).slice(0, 200),
+              );
+              // Two backups that nobody has seen: a person has to say which one counts.
+              const isImport = await page.locator('dialog-sync-import-conflict').count();
+              if (RESTORED && isImport)
+                await (page === a.page
+                  ? a.sync.chooseSyncImportUseLocal()
+                  : b.sync.chooseSyncImportUseRemote());
+              else await cancel.first().click();
             }
             await page
               .locator('banner button', { hasText: 'Use the new sync' })
@@ -122,6 +158,7 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
         }
         out['both waited'] = waiting;
         out['questions of the old sync'] = asked;
+        if (RESTORED) out.questions = questions;
         await Promise.all(
           [a, b].map((d) => d.workView.addTask(`After from ${d.clientName}`)),
         );
@@ -155,10 +192,13 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
           'After from A',
           'After from B',
           'Before from A',
-          'Before from B',
+          // Given up by an answer: B took the account's data.
+          ...(RESTORED === 'unsent' ? [] : ['Before from B']),
           'Shared 1',
         ],
       });
       expect(out['A and B differ']).toEqual([]);
+      if (RESTORED === 'unsent') expect(out.questions).not.toEqual([]);
+      if (RESTORED === 'sent') expect(out.questions).toEqual([]);
       expect(out.error).toBeUndefined();
     });

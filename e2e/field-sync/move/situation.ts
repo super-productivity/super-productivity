@@ -14,11 +14,9 @@ import type { SuperSyncConfig } from '../../pages/supersync.page';
 import { makeAccount, State } from './account';
 import { at, Device, exportOf, importInto, newDevice, tapSync } from './devices';
 
+export const isServer = (url: URL): boolean => /^(190[1-4]|2345)$/.test(url.port);
 export const goOffline = async ({ page }: Device): Promise<void> =>
-  void (await page.route(
-    (url) => /^(190[1-4]|2345)$/.test(url.port),
-    (route) => route.abort(),
-  ));
+  void (await page.route(isServer, (route) => route.abort()));
 export const goOnline = ({ page }: Device): Promise<void> => page.unrouteAll();
 
 export const rename = async (d: Device, title: string, next: string): Promise<void> =>

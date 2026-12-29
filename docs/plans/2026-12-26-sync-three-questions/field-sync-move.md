@@ -11,7 +11,7 @@ How sure? Good for what was played: invented accounts, browsers, my own server. 
 - **Dropbox, WebDAV, folder:** nothing changes for now. Step two is ready but not offered: one button on the first device, one tap on each other one.
 - **iPhone:** the same, but not tried.
 - **Whoever changes from SuperSync to WebDAV** gets today's sync there by itself, with all data. On the way back comes today's question which side to keep.
-- **Accounts without a password** can't move. They don't sync today either: v20.4.0 refuses to send. After "Set Password" they move. Each other device asks for the password and then which side to keep.
+- **Accounts without a password** move like any other once they have one. Until then they send nothing, but that's so today: the app has refused since v18.13.0, and the server since August. After "Set Password", each other device asks for the password and then which side to keep. No special step is needed before the last day.
 
 ## The lines
 
@@ -30,10 +30,9 @@ How sure? Good for what was played: invented accounts, browsers, my own server. 
 
 1. **Server first,** with the new tables and `FIELD_SYNC_ENABLED=true`. Nobody moves yet. Whoever runs an own server does nothing: without the new endpoints, the app stays on today's sync and doesn't ask.
 2. **Release the app** with both engines. Before that, take out the trial's guard against the production server.
-3. **Tell accounts without a password** to set one. A query counts them.
-4. **Start small:** `FIELD_SYNC_MOVE_ACCOUNTS=12,57`, then `since:2027-02-01` for new accounts, `10%`, `100%`. Look at how many have moved, which versions are in use, and what people write.
-5. **Set the last day** and announce it: `FIELD_SYNC_MOVE_ALL=true`.
-6. **30 days later,** the way back can go, and later today's sync on the server.
+3. **Start small:** `FIELD_SYNC_MOVE_ACCOUNTS=12,57`, then `since:2027-02-01` for new accounts, `10%`, `100%`. Look at how many have moved, which versions are in use, and what people write.
+4. **Set the last day** and announce it: `FIELD_SYNC_MOVE_ALL=true`.
+5. **30 days later,** the way back can go, and later today's sync on the server.
 
 **To stop halfway,** empty `FIELD_SYNC_MOVE_ACCOUNTS`. Who has moved stays there and goes on syncing. One SQL line sends accounts back with everything done meanwhile. A folder has no button for that yet, only a console command. **Don't bring back an older server version once somebody has moved.** The app then shows an error at each sync. It loses nothing itself, but what old devices send meanwhile could be missed (only read in the code).
 
@@ -50,6 +49,8 @@ As long as files use today's sync, or anybody may come back with unsent changes.
 ## What I found, and what stays open
 
 - **A fault in the shared engine, repaired in 11 lines:** with a large archive, a device could end up with an empty one. 2 of 3 devices lacked all 20,008 archived tasks, though the server had them. To see it, take the change in `_rest()` out and move the shared account `large`.
+  Without this repair, the lead session played what could follow: "Compress the archive" on such a device deletes the tasks everywhere. It also found that the archive stays empty if the app is closed just before it is written. `claude/field-sync-self-test` repairs that.
+- **Two devices at once, after a restored backup:** the move writes the row that replaces an account in two cases: for a backup that hadn't been sent before the move, and if a person taps "Replace my account". If both devices had restored a backup and sent it, nothing was lost or asked in 4 of 4. If neither had sent it, today's sync asked on both in 4 of 4, and only what the person gave up was gone.
 - **Also repaired:** six ways to lose something that a fresh attacker found, and old work sessions that vanished if a backup had been restored just before the move.
 
 **Open:**
@@ -65,6 +66,6 @@ As long as files use today's sync, or anybody may come back with unsent changes.
 
 Commands, settings and queries are in [the tools' README](../../../tools/field-sync/README.md). Released versions run beside the new one, against a server and a WebDAV folder on one computer. A planted fault turned each kind of check red, except for files and the single scenes, which have none. **Files need the production build:** a development build uses another folder, so old and new versions never meet, and everything looks fine.
 
-Raw results: `field-sync-move-*.csv` beside this page. `final` is the last round, with all repairs. The attack scenes, the shared accounts `old` and `everything`, and the planted faults ran just before the engine's repair.
+Raw results: `field-sync-move-*.csv` beside this page. `final` is the last round, played on the app of `cb3a4362`. The attack scenes, the shared accounts `old` and `everything`, and the planted faults ran just before the engine's repair.
 
 **Changed in the shared engine:** about 240 lines, most in `field-sync-engine.service.ts`, the rest in `kernel.ts`, `field-sync-rows.ts`, `field-sync-transport.ts`, `field-sync-op-log-store.service.ts`, `field-sync.db.ts` and `archive-of-actions.ts`. They do old changes again at their own time, and prepare the way back.

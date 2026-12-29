@@ -77,18 +77,18 @@ docker compose up -d --build webdav-e2e            # WebDAV on port 2345
 npx playwright test --config e2e/field-sync/move/playwright.config.ts supersync
 ```
 
-| Name          | What it plays                                                                     |
-| ------------- | --------------------------------------------------------------------------------- |
-| `supersync`   | Three devices, one of them away for weeks. `MOVE_VERSIONS=v19.1.0,v18.14.0`       |
-| `webdav`      | The same over files, with `build.sh prod` and `MOVE_BUILD=.tmp/move-prod/browser` |
-| `killed`      | The app is killed at each step. `MOVE_ONLY="B new:"`, `MOVE_GROUPS=2`             |
-| `same-moment` | Two devices start at once. `MOVE_WAYS=SuperSync,WebDAV`, `MOVE_TIMES=5`           |
-| `way-back`    | There and back, and a released version afterwards                                 |
-| `scenes`      | A lost note, a deleted database, typing, a restored backup, the server's stop     |
-| `attack`      | Ways to lose something that a fresh reviewer thought of                           |
-| `later`       | The last day, another place to sync, old servers, no password, data of version 16 |
-| `start`       | Start times, with production builds: see the top of the file                      |
-| `compare`     | The comparison itself: one change in each of the 19 parts                         |
+| Name          | What it plays                                                                      |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `supersync`   | Three devices, one of them away for weeks. `MOVE_VERSIONS=v19.1.0,v18.14.0`        |
+| `webdav`      | The same over files, with `build.sh prod` and `MOVE_BUILD=.tmp/move-prod/browser`  |
+| `killed`      | The app is killed at each step. `MOVE_ONLY="B new:"`, `MOVE_GROUPS=2`              |
+| `same-moment` | Two devices start at once. `MOVE_WAYS=SuperSync`, `MOVE_RESTORED=sent` or `unsent` |
+| `way-back`    | There and back, and a released version afterwards                                  |
+| `scenes`      | A lost note, a deleted database, typing, a restored backup, the server's stop      |
+| `attack`      | Ways to lose something that a fresh reviewer thought of                            |
+| `later`       | The last day, another place to sync, old servers, no password, data of version 16  |
+| `start`       | Start times, with production builds: see the top of the file                       |
+| `compare`     | The comparison itself: one change in each of the 19 parts                          |
 
 `later` needs `tools/field-sync/move/more-servers.sh start` and the production build.
 `MOVE_ACCOUNT=<backup.json>` plays with another account, such as those of
@@ -114,7 +114,8 @@ SELECT count(*) FILTER (WHERE moved_seq IS NOT NULL) AS moved, count(*) FROM use
 -- Which versions are in use, also after the move
 SELECT app_version, count(*) FROM sync_devices
 WHERE last_seen_at > (extract(epoch FROM now()) - 45 * 86400) * 1000 GROUP BY 1 ORDER BY 2 DESC;
--- Accounts without a password: they can't move
+-- Accounts without a password: they can't send anything today either, and move once they
+-- have one. Only for information
 SELECT count(*) FROM (SELECT DISTINCT ON (user_id) is_payload_encrypted FROM operations
   ORDER BY user_id, server_seq DESC) last WHERE NOT is_payload_encrypted;
 -- Back to today's sync. To move again later: both columns to NULL and false

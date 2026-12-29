@@ -1,9 +1,105 @@
-run,way,n,isCalm,both waited,questions of the old sync,moved,A and B differ,titles,old log ended at
-final,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13
-final,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13
-final,WebDAV,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,
-final,SuperSync,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,12|12
-final,WebDAV,2,True,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,
-final,WebDAV,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,
-planted noReplay,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Shared 1,12|12
-planted noReplay,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Shared 1,13|13
+run,way,n,isCalm,both waited,questions of the old sync,moved,A and B differ,titles,old log ended at,restored,questions
+final,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13,,
+final,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13,,
+final,WebDAV,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,,,
+final,SuperSync,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,12|12,,
+final,WebDAV,2,True,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,,,
+final,WebDAV,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,,,
+both restored a backup and sent it,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,16|16,sent,none
+both restored a backup and sent it,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,16|16,sent,none
+both restored a backup and sent it,SuperSync,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,16|16,sent,none
+both restored a backup and sent it,SuperSync,4,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,16|16,sent,none
+"both restored a backup, not sent",SuperSync,2,False,2,3,true | true,none,After from A | After from B | Before from A | Shared 1,13|13,unsent,"A: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: warning
+Sync Conflict Detected
+
+Your data was fully replaced on another device. You have 2 local changes that may not carry over.
+
+Reason: Another device force-uploaded its local data.
+
+Recommended: A"
+"both restored a backup, not sent",SuperSync,1,False,2,3,true | true,none,After from A | After from B | Before from A | Shared 1,13|13,unsent,"A: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: warning
+Sync Conflict Detected
+
+Your data was fully replaced on another device. You have 2 local changes that may not carry over.
+
+Reason: Another device force-uploaded its local data.
+
+Recommended: A"
+"both restored a backup, not sent",SuperSync,3,False,2,3,true | true,none,After from A | After from B | Before from A | Shared 1,13|13,unsent,"A: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: warning
+Sync Conflict Detected
+
+Your data was fully replaced on another device. You have 2 local changes that may not carry over.
+
+Reason: Another device force-uploaded its local data.
+
+Recommended: A"
+"both restored a backup, not sent",SuperSync,4,False,2,3,true | true,none,After from A | After from B | Before from A | Shared 1,13|13,unsent,"A: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: This device already has data
+
+Tasks on this device: 125
+
+Your account already has data from another device.
+
+Use my account's tasks
+Recommended. This device's tasks are saved as a backup first, in Set | B: warning
+Sync Conflict Detected
+
+Your data was fully replaced on another device. You have 2 local changes that may not carry over.
+
+Reason: Another device force-uploaded its local data.
+
+Recommended: A"
+with the server's lock repaired,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13,,
+with the server's lock repaired,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,12|12,,
+with the server's lock repaired,SuperSync,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13,,
+with the server's lock repaired,SuperSync,4,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,12|12,,
+planted noReplay,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Shared 1,12|12,,
+planted noReplay,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Shared 1,13|13,,
