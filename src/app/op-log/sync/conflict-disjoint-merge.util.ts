@@ -160,17 +160,16 @@ export const shortSyntaxWrites = (
   if (schedulingInfo?.dueWithTime) {
     writes['dueWithTime'] = schedulingInfo.dueWithTime;
     writes['dueDay'] = undefined;
-    if (typeof schedulingInfo.remindAt === 'number') {
-      writes['remindAt'] = schedulingInfo.remindAt;
-    }
   } else if (schedulingInfo?.day) {
     writes['dueDay'] = schedulingInfo.day;
     writes['dueWithTime'] = undefined;
+  }
+  if (schedulingInfo?.dueWithTime && typeof schedulingInfo.remindAt === 'number') {
+    writes['remindAt'] = schedulingInfo.remindAt;
+  } else if ((schedulingInfo?.dueWithTime || schedulingInfo?.day) && task.remindAt) {
     // Only if there was one to clear: a winning clear rules out the field-level
     // merge (`REMINDER_FIELDS` in conflict-field-patch.util.ts).
-    if (task.remindAt) {
-      writes['remindAt'] = undefined;
-    }
+    writes['remindAt'] = undefined;
   }
   return Object.keys(writes).length > 0 ? writes : undefined;
 };

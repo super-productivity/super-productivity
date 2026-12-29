@@ -239,11 +239,9 @@ const handleScheduleWithTime = (
   const additionalChanges: MutableTaskChanges = {
     dueWithTime,
     dueDay: undefined,
+    // also when undefined: the old reminder belonged to the old time
+    remindAt,
   };
-
-  if (remindAt !== undefined) {
-    additionalChanges.remindAt = remindAt;
-  }
 
   // Handle backlog move if requested
   if (isMoveToBacklog && currentTask.projectId) {

@@ -318,6 +318,67 @@ describe('conflict-field-patch.util', () => {
         expect(group.changes['remindAt']).toBeUndefined();
       });
 
+      it('carries the reminder a typed time without one clears', () => {
+        const local = [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { dueWithTime: 7000 } },
+            { dueWithTime: 9000, remindAt: 8000 },
+          ),
+        ];
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect(group.changes['dueWithTime']).toBe(7000);
+        expect('remindAt' in group.changes).toBeTrue();
+        expect(group.changes['remindAt']).toBeUndefined();
+      });
+
+      it('names no reminder for a typed time on a task that has none', () => {
+        const local = [
+          typed({ taskChanges: { title: 'Old' }, schedulingInfo: { dueWithTime: 7000 } }),
+        ];
+        const [group] = localWinningFieldGroups(sides(local, [done]));
+        expect(group.changes['dueWithTime']).toBe(7000);
+        expect('remindAt' in group.changes).toBeFalse();
+      });
+
+      describe('a typed time without a reminder, crossing a schedule', () => {
+        const typedPassedTime = (
+          taskProps: Record<string, unknown> = {},
+        ): Operation[] => [
+          typed(
+            { taskChanges: { title: 'Old' }, schedulingInfo: { dueWithTime: 7000 } },
+            taskProps,
+          ),
+        ];
+        const scheduled = (timestamp: number): Operation =>
+          op({
+            id: 'scheduled',
+            timestamp,
+            actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+            payload: {
+              actionPayload: {
+                task: { id: 'task-1' },
+                dueWithTime: 9000,
+                remindAt: 8000,
+              },
+              entityChanges: [],
+            },
+          });
+        const hadReminder = { dueWithTime: 6000, remindAt: 5000 };
+
+        it('leaves a newer time and its reminder alone', () => {
+          const crossing = sides(typedPassedTime(hadReminder), [scheduled(3000)]);
+          expect(isFieldPatchEligible(crossing)).toBeTrue();
+          expect(localWinningFieldGroups(crossing)).toEqual([
+            { timestamp: 2000, changes: { title: 'Old' } },
+          ]);
+        });
+
+        it('takes the whole task over an older time, so that its reminder goes', () => {
+          const crossing = sides(typedPassedTime(hadReminder), [scheduled(1000)]);
+          expect(isFieldPatchEligible(crossing)).toBeFalse();
+        });
+      });
+
       it('keeps a typed estimate beside a newer time for a task without a reminder', () => {
         const local = [
           typed({

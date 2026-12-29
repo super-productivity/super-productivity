@@ -1,5 +1,5 @@
 import { Task, TaskReminderOptionId } from '../task.model';
-import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
+import { getRemindAtForPickedTime } from '../util/remind-option-to-milliseconds';
 import { isValidDBDateStr } from '../../../util/get-db-date-str';
 
 /**
@@ -66,15 +66,20 @@ export const toStartTime = (dueTime: [number, number] | undefined): string | und
  * A day alone becomes `dueDay`; with a time, `dueWithTime` in this device's
  * time zone (dueDay cleared, ARCHITECTURE-DECISIONS.md Decision #1). Resolved
  * here, before the op, so replay never depends on the replaying device.
+ *
+ * `pickedAt` is when the task was asked for. A hosted capture can wait in the
+ * queue past its time: that reminder still shows, late, as one missed while the
+ * app was closed. Not for a recurring one: making it repeatable schedules it anew.
  */
 export const toSchedule = (
   due: CaptureDue,
   defaultRemindOption: TaskReminderOptionId,
+  pickedAt: number,
 ): Pick<Task, 'dueDay' | 'dueWithTime' | 'hasPlannedTime' | 'remindAt'> => {
   if (!due.dueDay) return {};
   if (!due.dueTime) return { dueDay: due.dueDay };
   const dueWithTime = toLocalTimestamp(due.dueDay, due.dueTime);
-  const remindAt = remindOptionToMilliseconds(dueWithTime, defaultRemindOption);
+  const remindAt = getRemindAtForPickedTime(dueWithTime, defaultRemindOption, pickedAt);
   return {
     dueDay: undefined,
     dueWithTime,
