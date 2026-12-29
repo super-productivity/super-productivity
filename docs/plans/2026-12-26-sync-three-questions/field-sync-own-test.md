@@ -31,7 +31,7 @@ _2026-12-29, for commit 90ee1be6c7. How to set it up: [the guide](../../../tools
 
 ## Open
 
-- **Two red random days** out of 677 that nobody has looked into: a deleted task is back, and a section shows one task less after a restart. The harmless known ones are [listed with the rules](../2026-12-26-field-sync-trial-results.md#rules-that-had-to-be-added).
+- **Four red random days** out of 677. None loses anything: the lead session looked into them. Two are right, and the check is too strict. The two others are small and [listed with the rules](../2026-12-26-field-sync-trial-results.md#rules-that-had-to-be-added).
 - **Repairs brought new faults** twice today. The random days caught one, the test session the other. Both are repaired.
 
 ## What came on top

@@ -71,7 +71,8 @@ local API and updates to the normal app. It refuses to talk to your real server.
 
 Do you want to use it **instead of** the normal app on a device? Close the normal app there,
 and tick the box behind the TEST mark. Then it does reminders, issue providers and calendars.
-Do that on one device at a time for issue providers, as with the normal app.
+Do that on one device at a time for issue providers, as with the normal app. On Android, a
+reminder that was set or changed on another device only rings once you have opened the app there.
 
 ## Once a week, a minute
 

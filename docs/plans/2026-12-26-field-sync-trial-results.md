@@ -364,6 +364,8 @@ gets an estimate of its own again, and that is the app's doing, not a person's.
 - While time is tracked on a subtask, the estimate of its task is only right again after the next
   change.
 - If the account is full, a sync by hand or by the timer says nothing. Nothing is lost.
+- If the app is killed in the moment in which a deletion is undone, the section on that device
+  lacks the task until the next change arrives from elsewhere.
 - A hidden field `subTasks` stays on some tasks that were archived or restored.
 - A link to a repeating task that was deleted together with its project stays on one device
   until the next start.
