@@ -403,7 +403,16 @@ export interface Answer {
   page: RemoteRow[];
   cursor: unknown;
   more: boolean;
+  /**
+   * Only over files, when the life is another one: what the device that replaced everything
+   * had seen of the account before. Whatever says more than that is news to it and stays.
+   */
+  replaced?: ReadonlyMap<string, Row>;
 }
+
+/** Two lives of one account: its files name where they come from, `<number>.<origin>.…`. */
+export const isSameAccount = (a: string | undefined, b: string): boolean =>
+  a === b || (!!a?.split('.')[1] && a.split('.')[1] === b.split('.')[1]);
 
 export interface SyncOptions {
   isPullOnly?: boolean;

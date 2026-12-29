@@ -31,20 +31,26 @@ const VERSION = 1;
 const DAY = 86_400_000;
 /** A device that is behind may still name an old base. After this long it is deleted. */
 const KEEP_OLD_BASES_MS = 7 * DAY;
-/** How long a folder that a sync tool fills may lack a file that another one names. */
-const LATE_COPY_MS = 10 * 60_000;
+/** So long, a base that cannot be read is late or the storage has a problem. Then it is lost. */
+const LATE_COPY_MS = 7 * DAY;
 const TRIES = 5;
 const WRITTEN_BASES_KEY = 'SUP_FIELD_SYNC_BASES';
+/** Which base this device last saw in the storage, and when. */
+const CHECKED_BASE_KEY = 'SUP_FIELD_SYNC_BASE_CHECKED';
+/** One row says when all data was last replaced by a person, see the engine. */
+const REPLACEMENT_ROW = 'app:replaced';
 
 /** Readable without the password: it has nothing in it but random names and sizes. */
 interface Head {
   v: number;
-  /** `<number>.<random>`: the number goes up when everything is replaced. */
+  /** `<number>.<origin>.<random>`: the number goes up when everything is replaced. */
   life: string;
   base?: string;
   baseSize?: number;
   /** Bases that were replaced, and when. */
   old?: Record<string, number>;
+  /** A file like a base: what somebody had seen of the account before replacing it. */
+  gone?: string;
 }
 interface Content {
   head: Head;
@@ -66,8 +72,8 @@ interface FileCursor {
   base?: string;
   /** What the small file had: a row that is gone from it was overwritten by somebody. */
   ids: string[];
-  /** This base was named, but is not there or only in part. */
-  lostBase?: string;
+  /** This base was named, but could not be read, and since when. */
+  owed?: { base: string; since: number };
 }
 
 export interface FieldFilesOptions {
@@ -92,7 +98,6 @@ const generationOf = (life = '0.'): number => parseInt(life, 10) || 0;
 export class FieldFiles {
   /** The small file as last read or written, to not fetch it again for a write. */
   private _seen?: MainFile;
-  private _lateSince?: { name: string; at: number };
 
   constructor(private readonly _options: FieldFilesOptions) {}
 
@@ -134,6 +139,7 @@ export class FieldFiles {
     const written = readWritten().map(([name]) => name);
     for (const name of new Set([
       ...(head?.base ? [head.base] : []),
+      ...(head?.gone ? [head.gone] : []),
       ...Object.keys(head?.old ?? {}),
       ...written,
     ]))
@@ -214,10 +220,13 @@ export class FieldFiles {
         throw new SyncDataCorruptedError('the file is not complete', MAIN_FILE);
       // Everything that is here goes there again. The second time it is written.
       if (seen && !seen.hash && !seen.base) return undefined;
-      return this._answer(life ?? `0.${nanoid()}`, { ids: [] }, [], true);
+      return this._answer(life ?? newLife(), { ids: [] }, [], true);
     }
     const { head, rows } = file.content;
-    if (seen?.hash === file.hash && life === head.life) return undefined;
+    const owed = seen?.owed?.base === head.base ? seen?.owed : undefined;
+    const isLost = !!owed && Date.now() - owed.since > LATE_COPY_MS;
+    const isSame = seen?.hash === file.hash && life === head.life;
+    if (isSame && (!owed || !owed.since)) return this._checkBase(head, seen!, rows);
     const news = [...rows].map(([id, row]) => ({ id, version: 0, row }));
     const next: FileCursor = {
       rev: file.rev,
@@ -234,41 +243,82 @@ export class FieldFiles {
           if (!rows.has(id)) news.push({ id, version: 0, row: {} });
       return news.length ? this._answer(head.life, next, news) : undefined;
     }
-    if (!head.base) return this._answer(head.life, next, news, true);
-    const base =
-      seen?.lostBase === head.base ? undefined : await this._readBase(head.base, life);
+    const replaced = await this._replacedBy(head, life);
+    const answer = (
+      cursorNow: FileCursor,
+      page: RemoteRow[],
+      isFromStart = true,
+    ): Answer => ({
+      ...this._answer(head.life, cursorNow, page, isFromStart),
+      replaced,
+    });
+    if (!head.base) return answer(next, news);
+    const base = isLost ? undefined : await this._readRows(head.base);
     if (!base) {
-      // Without it, everything here counts as missing there, and is written again.
-      const isLost = { lostBase: head.base, base: undefined };
-      return this._answer(head.life, { ...next, ...isLost }, news, true);
+      if (life === undefined) throw notThereYet();
+      const since = isLost ? 0 : (owed?.since ?? Date.now());
+      const cursorNow = { ...next, base: undefined, owed: { base: head.base, since } };
+      // Lost: everything here counts as missing there, and is written with the next question.
+      if (isLost) return answer(cursorNow, news);
+      // Late, or the storage has a problem: go on with the small file, and look again.
+      if (isSame) return undefined;
+      // Without the base, nobody can tell what of the old account goes.
+      if (life !== head.life) throw notThereYet();
+      return answer(cursorNow, news, false);
     }
+    noteChecked(head.base);
     for (const [id, row] of rows) base.set(id, mergeRow(base.get(id), row));
-    const all = [...base].map(([id, row]) => ({ id, version: 0, row }));
-    return this._answer(head.life, next, all, true);
+    return answer(
+      next,
+      [...base].map(([id, row]) => ({ id, version: 0, row })),
+    );
   }
 
-  /** Undefined if it is gone for good and this device can write another one. */
-  private async _readBase(
-    name: string,
-    life: string | undefined,
-  ): Promise<Map<string, Row> | undefined> {
-    try {
-      const { dataStr } = await this._options.provider.downloadFile(baseFileOf(name));
-      if ((await md5(dataStr)) === name) {
-        const parts = await splitText(dataStr);
-        if (parts) return (await this._decode(parts)).rows;
-      }
-    } catch (e) {
-      if (!(e instanceof RemoteFileNotFoundAPIError || e instanceof InvalidDataSPError))
-        throw e;
+  /**
+   * Whoever has read a base does not need it again, and would not notice that it is gone.
+   * A new device would. So it is looked at once a day, and written again if need be.
+   */
+  private async _checkBase(
+    { base, life }: Head,
+    seen: FileCursor,
+    rows: ReadonlyMap<string, Row>,
+  ): Promise<Answer | undefined> {
+    if (!base || seen.base !== base || wasChecked(base)) return undefined;
+    if (await this._readRows(base)) {
+      noteChecked(base);
+      return undefined;
     }
-    if (this._lateSince?.name !== name) this._lateSince = { name, at: Date.now() };
-    const isLate =
-      this._options.provider.id === SyncProviderId.LocalFile &&
-      Date.now() - this._lateSince.at < LATE_COPY_MS;
-    if (life === undefined || isLate)
-      throw new NetworkUnavailableSPError('Not all files of this account are there yet');
-    return undefined;
+    const cursor = { ...seen, base: undefined, owed: { base, since: 0 } };
+    const page = [...rows].map(([id, row]) => ({ id, version: 0, row }));
+    return this._answer(life, cursor, page, true);
+  }
+
+  /** See `Answer.replaced`. If it cannot be told, nothing goes. */
+  private async _replacedBy(
+    { life, gone }: Head,
+    mine: string | undefined,
+  ): Promise<ReadonlyMap<string, Row>> {
+    const isReplaced = !!mine && generationOf(life) > generationOf(mine);
+    if (!isReplaced || !gone) return new Map();
+    return (await this._readRows(gone)) ?? new Map();
+  }
+
+  /** The rows of a base. Undefined if it is not there, or not all of it. */
+  private async _readRows(name: string): Promise<Map<string, Row> | undefined> {
+    const { provider } = this._options;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const { dataStr } = await provider.downloadFile(baseFileOf(name));
+        const parts = (await md5(dataStr)) === name && (await splitText(dataStr));
+        if (parts) return (await this._decode(parts)).rows;
+      } catch (e) {
+        if (!(e instanceof RemoteFileNotFoundAPIError || e instanceof InvalidDataSPError))
+          throw e;
+        await provider.assertStorageAnswers?.();
+      }
+      if (attempt === 3) return undefined;
+      await sleep(500);
+    }
   }
 
   private _answer(
@@ -292,26 +342,37 @@ export class FieldFiles {
     const now = Date.now();
     const old = { ...was?.head.old };
     for (const name in old)
-      if (now - old[name] > KEEP_OLD_BASES_MS) {
+      if (now - old[name] > KEEP_OLD_BASES_MS && name !== was?.head.base) {
         await this._remove(baseFileOf(name));
         delete old[name];
       }
+    // A base that is only late is still the account's, but nobody can put it into a new one.
+    const isLate = !!seen.owed && now - seen.owed.since <= LATE_COPY_MS;
     let head: Head = {
       v: VERSION,
       life: life!,
-      ...(seen.base ? { base: seen.base, baseSize: was?.head.baseSize } : {}),
+      ...(seen.base || isLate
+        ? { base: was?.head.base, baseSize: was?.head.baseSize }
+        : {}),
+      ...(was?.head.gone ? { gone: was.head.gone } : {}),
       old,
     };
     let text = await this._encode(head, next);
-    if (text.length > Math.max(20_000, Math.sqrt((head.baseSize ?? 0) * 500))) {
+    if (
+      !isLate &&
+      text.length > Math.max(20_000, Math.sqrt((head.baseSize ?? 0) * 500))
+    ) {
       const all = await this._options.allRows();
       const base = await this._writeBase(life!, all);
       if (was?.head.base) old[was.head.base] = now;
+      // The same rows make the same file: then it is an old one that is in use again.
+      delete old[base.base];
       next = new Map([...next].filter(([id, row]) => isAhead(row, all.get(id))));
       head = { ...head, ...base };
       text = await this._encode(head, next);
     }
     const written = await this._writeMain(text, file, { head, rows: next });
+    if (isLate) Object.assign(written, { base: undefined, owed: seen.owed });
     await this._removeUnused(head);
     return this._answer(
       life!,
@@ -325,16 +386,20 @@ export class FieldFiles {
   /** These rows take the place of everything that is there. */
   private async _replace({ life: mine, rows }: Question): Promise<Answer> {
     let file: MainFile = {};
-    let head: Head | undefined;
+    let parts: Parts | undefined;
     try {
       const { rev, dataStr } = await this._options.provider.downloadFile(MAIN_FILE);
       file = { rev };
-      head = (await splitText(dataStr))?.head;
+      parts = await splitText(dataStr);
     } catch (e) {
       if (e instanceof InvalidDataSPError) file = { isBroken: true };
       else if (!(e instanceof RemoteFileNotFoundAPIError)) throw e;
     }
-    const life = `${Math.max(generationOf(head?.life), generationOf(mine)) + 1}.${nanoid()}`;
+    const head = parts?.head;
+    const number = Math.max(generationOf(head?.life), generationOf(mine)) + 1;
+    const origin = (head?.life ?? mine)?.split('.')[1] ?? nanoid();
+    const life = `${number}.${origin}.${nanoid(6)}`;
+    const gone = parts && (await this._keepWhatGoes(life, parts, rows));
     const base = await this._writeBase(
       life,
       new Map(rows.map(({ id, row }) => [id, row])),
@@ -343,8 +408,11 @@ export class FieldFiles {
       v: VERSION,
       life,
       ...base,
-      old: { ...head?.old, ...(head?.base ? { [head.base]: Date.now() } : {}) },
+      ...(gone ? { gone } : {}),
+      old: { ...head?.old },
     };
+    for (const name of [head?.base, head?.gone])
+      if (name && name !== base.base && name !== gone) next.old![name] = Date.now();
     const text = await this._encode(next, new Map());
     const cursor = await this._writeMain(text, file, { head: next, rows: new Map() });
     return this._answer(
@@ -354,6 +422,34 @@ export class FieldFiles {
       false,
       rows.map(() => 0),
     );
+  }
+
+  /**
+   * "Use this device's data" also takes away what the others have, but only what this device
+   * could know of: somebody may have written since, and "written" is not "seen by anybody".
+   */
+  private async _keepWhatGoes(
+    life: string,
+    parts: Parts,
+    rows: RemoteRow[],
+  ): Promise<string | undefined> {
+    const mine = rows.find(({ id }) => id === REPLACEMENT_ROW)?.row;
+    if (!mine) return undefined;
+    let was: Map<string, Row>;
+    try {
+      const content = await this._decode(parts);
+      const { base } = content.head;
+      const old = base ? await this._readRows(base) : new Map<string, Row>();
+      if (!old) return undefined;
+      was = old;
+      for (const [id, row] of content.rows) was.set(id, mergeRow(was.get(id), row));
+    } catch (e) {
+      // With another password. Then nothing is taken away from the others.
+      return undefined;
+    }
+    // Only the password is new.
+    if (!isAhead(mine, was.get(REPLACEMENT_ROW))) return undefined;
+    return (await this._writeBase(life, was)).base;
   }
 
   private async _writeMain(
@@ -382,17 +478,18 @@ export class FieldFiles {
     // First the note: if the app is closed now, the file is found and deleted later.
     saveWritten([...readWritten(), [base, Date.now()]]);
     await this._options.provider.uploadFile(baseFileOf(base), text, null, true);
+    noteChecked(base);
     return { base, baseSize: text.length };
   }
 
   /** Bases that this device wrote and that never came into use. */
-  private async _removeUnused({ base, old = {} }: Head): Promise<void> {
+  private async _removeUnused({ base, gone, old = {} }: Head): Promise<void> {
     const written = readWritten();
     if (!written.length) return;
     const left: [string, number][] = [];
     for (const entry of written) {
       const [name, at] = entry;
-      if (name === base || name in old) continue;
+      if (name === base || name === gone || name in old) continue;
       if (Date.now() - at < DAY) left.push(entry);
       else await this._remove(baseFileOf(name));
     }
@@ -468,6 +565,17 @@ const splitText = async (text: string): Promise<Parts | undefined> => {
   if ((await md5(headText + body)) !== sum && DEFECT.is !== 'noChecksum')
     return undefined;
   return { head: JSON.parse(headText), headText, body, isEncrypted: !!encrypted };
+};
+
+const newLife = (): string => `0.${nanoid()}.${nanoid(6)}`;
+const notThereYet = (): Error =>
+  new NetworkUnavailableSPError('Not all files of this account are there yet');
+
+const noteChecked = (base: string): void =>
+  localStorage.setItem(CHECKED_BASE_KEY, `${base} ${Date.now()}`);
+const wasChecked = (base: string): boolean => {
+  const [name, at] = localStorage.getItem(CHECKED_BASE_KEY)?.split(' ') ?? [];
+  return name === base && Date.now() - Number(at) < DAY;
 };
 
 const readWritten = (): [name: string, at: number][] =>

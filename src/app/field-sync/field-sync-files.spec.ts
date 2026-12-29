@@ -155,15 +155,35 @@ describe('FieldFiles', () => {
     folder.files.delete(folder.bases[0]);
     await expectAsync(new Device(folder, 'cccccc').sync()).toBeRejected();
 
-    // Whoever has read it already does not notice. The next one that needs it does.
-    b.store.join(b.store.life!);
+    // Whoever has read it looks once a day whether it is still there.
+    localStorage.removeItem('SUP_FIELD_SYNC_BASE_CHECKED');
     await b.sync();
 
     const c = new Device(folder, 'cccccc');
     await c.sync();
     expect(c.titleOf('task:x7')).toBe(a.titleOf('task:x7'));
     expect(c.titleOf('task:1')).toBe('one');
-  });
+  }, 20_000);
+
+  it('goes on without a base that is late, and does not forget it', async () => {
+    for (let i = 0; i < 400; i++)
+      a.store.write(`task:x${i}`, { title: Array.from({ length: 8 }, random).join() });
+    await a.sync();
+    const [name] = folder.bases;
+    const base = folder.files.get(name)!;
+    folder.files.delete(name);
+    b.store.write('task:b', { title: 'by b' });
+
+    await b.sync();
+    expect(b.store.dirty.size).toBe(0);
+    expect(folder.files.get(MAIN_FILE)!.text).toContain(name.slice(-37, -5));
+
+    folder.files.set(name, base);
+    await b.sync();
+    await a.sync();
+    expect(b.titleOf('task:x7')).toBe(a.titleOf('task:x7'));
+    expect(a.titleOf('task:b')).toBe('by b');
+  }, 20_000);
 
   it('keeps the changes of others when the password changes', async () => {
     b.store.write('task:3', { title: 'by b' });
