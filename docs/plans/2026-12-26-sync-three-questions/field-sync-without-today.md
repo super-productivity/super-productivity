@@ -57,6 +57,35 @@ Lines of code without comments. _Slanted_ rows are estimates, the high end.
 - **In the browser,** with the real dialogs: field sync's 15 tests pass. Of 37 of today's SuperSync tests, 26 pass, 7 fail, 4 didn't run. Five of the 7 read or block the old protocol, two fail the same way before deleting.
 - **Not tried:** the desktop app, a real phone, a full account, updating a server that has data.
 
+## Two versions of the app in one account
+
+**Two of the three lines are missed without a repair, and met with one of 34 lines.** I tried the repair only on my machine. The engine is unchanged.
+
+Played in a real browser with a real server, one run per scene. A newer app writes a new field, a new kind of entry, a new value and a new format. An older one changes, archives and restores the same tasks. Then it is updated.
+
+| Line                                        | Field sync                              | With the repair | Today's sync                                                     |
+| ------------------------------------------- | --------------------------------------- | --------------- | ---------------------------------------------------------------- |
+| Nothing gets lost                           | **Missed,** three ways (below)          | Met             | Met                                                              |
+| The older app goes on                       | Met                                     | Met             | **Missed:** every sync ends with an error after a new value      |
+| Updated app shows all of it, without a sync | **Missed:** 4 of 7 new things invisible | Met             | **Missed** once the log was tidied: the new kind stays invisible |
+
+**What goes wrong in field sync, and why:**
+
+- **After the update the app takes its saved state** without asking which version saved it. The new fields and the new entry are missing until another device sends news. An archived task still lacked its field after that. Repair: note the known fields beside the saved state, and rebuild it if they differ.
+- **A new field that shares a cell with old ones is lost for everybody** once the older app writes that cell. Here it sat beside "done", and the older app corrected the finish day. Repair: keep what is unknown.
+- **When the older app writes everything again,** after restoring a backup or choosing "use this device's data", it clears the new fields of 3 tasks. Repair: don't clear what this app doesn't know.
+
+**Limits:** With the repair, field sync's own tests come out as without it: 40 of 41 pass, and the same one fails (the diary's archive test). The rebuild also goes through every archived task, once per change of the model. I didn't measure that with a large archive. In today's backup scene a conflict dialog came up and the script took the server's data, so that scene can't be compared.
+
+**In both engines,** an older app refuses a whole backup that has an unknown value in a field it knows.
+
+### Rule for whoever changes a model
+
+- **Allowed, once the repair is in every app that may sync:** a new field, a new kind of entry, a new setting. Give a new field its own cell. It may only share one (`with …`) if both must always change together.
+- **Only with care: a new value in an old field.** Older apps keep it and show it raw, but can't restore a backup that has it.
+- **Not allowed: another format or meaning for an old field.** The older app kept the new format while changing other fields. But it shows it raw, and as soon as someone changes that field there, the old format is back for everybody (read in the code, not played).
+- **Instead:** write the new format to a new field. Read the new one first, then the old one. Keep filling the old one until no allowed app needs it. If both exist, decide which wins when an older app has changed only the old one.
+
 ## What people would lose, and what it takes to keep it
 
 | Lost                                                                                                           | To keep it                                                                     |
@@ -84,7 +113,7 @@ All 30 things that use today's sync are in the `-uses` file, with two correction
 
 1. Decide about files: move them, drop them, or live with two engines.
 2. Finish the move and prove it with many shapes of accounts, old devices included.
-3. Decide how an app reads rows written by a newer version. Not solved yet.
+3. Repair how an app reads rows written by a newer version (34 lines, next section). It has to be in the first release.
 4. Bring back reminders on Android, and decide about version 16.
 5. Write field sync's own tests, from the situations in the deleted ones.
 6. Renew the server's tools: size report, recovering a user.
@@ -96,3 +125,5 @@ All 30 things that use today's sync are in the `-uses` file, with two correction
 ## How to repeat the numbers
 
 `count-lines.py <commit> out.csv` counts one commit: `6104ba7bb7`, `f8d84c40f5` (before) or `2d7f5118af` (after). The `-lines` file has them side by side, file by file. The days: `bench-days.mjs out.jsonl light:10+5 work:10+6 heavy:5+2 travel:5+3 week:1-5 restore:1-4 ahead:1-4 evening:1-4 subtask:1-4 --engines=field`, once in each commit, each with its own server. The speed: `bench-scale.mjs out.jsonl 1000,10000`. Results are in the `-days`, `-speed`, `-rules` and `-tests-cut` files.
+
+Two versions: in `4acbfe66b7` (`claude/field-sync-self-test`), build `fieldSyncBench` and `todaySyncBench` into `.tmp/volder`, apply `tools/field-sync/two-versions/newer-app.patch`, and build both into `.tmp/vnewer`. Then run `play.mjs out.jsonl` from the same folder against a server of that commit. Results: `field-sync-two-versions.jsonl`. The repair I tried is the `-repair-tried` file, not applied.

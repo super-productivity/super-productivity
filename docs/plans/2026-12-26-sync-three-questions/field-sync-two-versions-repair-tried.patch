@@ -1,0 +1,136 @@
+diff --git a/src/app/field-sync/core/capture.ts b/src/app/field-sync/core/capture.ts
+index 7fd73f0..2784cc8 100644
+--- a/src/app/field-sync/core/capture.ts
++++ b/src/app/field-sync/core/capture.ts
+@@ -1,7 +1,7 @@
+ /* eslint-disable @typescript-eslint/naming-convention -- '#' marks an order inside a cell */
+ import { DEFAULT_METRIC_FOR_DAY } from '../../features/metric/metric.const';
+ import { DEFECT } from './defect';
+-import { RowType, SCHEMA } from './field-rules';
++import { OPEN, RowType, SCHEMA } from './field-rules';
+ import { Cells, encode, Flat, nameOf, ruleOf, same, typeOf } from './flatten';
+ import {
+   CounterBase,
+@@ -25,6 +25,28 @@ const cellOf = (type: RowType, field: string): string | undefined => {
+   return kind === 'with' ? name : kind === 'cell' || kind === 'own' ? field : undefined;
+ };
+ 
++/** What a newer app put into a cell that several fields share stays in it. */
++const withUnknown = (
++  type: RowType,
++  name: string,
++  row: Row | undefined,
++  value: unknown,
++) => {
++  const rules = SCHEMA[type] as Record<string, string>;
++  const old = Object.values(rules).includes(`with ${name}`) && row && read(row, name);
++  const unknown = Object.entries(old || {}).filter(([field]) => !(field in rules));
++  return unknown.length
++    ? { ...Object.fromEntries(unknown), ...(value as object) }
++    : value;
++};
++
++/** Cells of a newer app are not known here, so that they are missing says nothing. */
++const isKnownCell = (type: RowType, name: string): boolean =>
++  OPEN.has(type) ||
++  name.includes('/') ||
++  ['day', 'example'].includes(name) ||
++  optionalCells(type).includes(name);
++
+ const isValueCell = (name: string): boolean =>
+   name !== 'deleted' && !/^(pos|time|count|focus|b|bt|s|e)\//.test(name);
+ 
+@@ -249,6 +271,7 @@ export const capture = (
+         if (force || !isKnown) changed[name] = cells[name];
+       }
+       for (const name in row ?? {}) {
++        if (!isKnownCell(typeOf(id), name)) continue;
+         if (isValueCell(name) && !(name in cells) && read(row!, name) !== undefined) {
+           if (!silent.includes(name)) changed[name] = undefined;
+         }
+@@ -277,6 +300,8 @@ export const capture = (
+         changed['archived'] = undefined;
+     }
+     numbered(id, changed);
++    for (const name in changed)
++      changed[name] = withUnknown(typeOf(id), name, row, changed[name]);
+     if (before && !force && only.has(id)) {
+       // What a command changes beyond its purpose must not beat what a person chose.
+       const purpose = (named.get(id) ?? []).map((field) => cellOf(typeOf(id), field));
+diff --git a/src/app/field-sync/field-sync-rows.ts b/src/app/field-sync/field-sync-rows.ts
+index b64f347..4c80808 100644
+--- a/src/app/field-sync/field-sync-rows.ts
++++ b/src/app/field-sync/field-sync-rows.ts
+@@ -1,5 +1,6 @@
+ import { nanoid } from 'nanoid';
+ import { OpLog } from '../core/log';
++import { SCHEMA } from './core/field-rules';
+ import { typeOf } from './core/flatten';
+ import { Clock, isArchived, isDeleted, LocalStore, read, Row } from './core/kernel';
+ import { pack, unpack } from './core/pack';
+@@ -12,6 +13,8 @@ import {
+   StoredRow,
+ } from './field-sync.db';
+ 
++const MODEL = JSON.stringify(SCHEMA);
++
+ /** The row of the task that a row says it is in. */
+ export const parentRowOf = (id: string, row?: Row): string | undefined => {
+   const parent = row && typeOf(id) === 'task' && read(row, 'parentId');
+@@ -40,6 +43,7 @@ export class FieldRows {
+   areNotesNew = false;
+ 
+   private readonly _db = new FieldDb();
++  private _isOtherModel = false;
+   /** Ids of what is only on disk. */
+   private readonly _onDisk = new Set<string>();
+   private _writing: Promise<void> = Promise.resolve();
+@@ -57,10 +61,10 @@ export class FieldRows {
+     this.store.life = meta.life;
+     this.store.cursor = meta.cursor;
+     for (const id of meta.toArchive ?? []) this.toArchive.add(id);
+-    return {
+-      isNew: false,
+-      saved: saved?.version === meta.version ? saved.state : undefined,
+-    };
++    // Another version of the app may show more of the rows, in the archive too.
++    this._isOtherModel = !!saved && saved.model !== MODEL;
++    const isGood = saved?.version === meta.version && !this._isOtherModel;
++    return { isNew: false, saved: isGood ? saved.state : undefined };
+   }
+ 
+   /** The last saved state, however old. Only it has what belongs to this device alone. */
+@@ -73,7 +77,10 @@ export class FieldRows {
+       this._db.all('live'),
+       this._db.ids('archive'),
+     ]);
+-    for (const id of ids) this._onDisk.add(id);
++    for (const id of ids) {
++      this._onDisk.add(id);
++      if (this._isOtherModel && typeOf(id) === 'task') this.toArchive.add(id);
++    }
+     for (const [id, value] of rows) this._remember(id, value);
+     await this.load(this._parentsOfLive());
+   }
+@@ -222,7 +229,7 @@ export class FieldRows {
+       .write(
+         writes,
+         meta,
+-        state && { version: this.version, state },
++        state && { version: this.version, model: MODEL, state },
+         isFirst,
+         this.diary.splice(0),
+         { put: notes, isNew },
+diff --git a/src/app/field-sync/field-sync.db.ts b/src/app/field-sync/field-sync.db.ts
+index 5301206..657dc0a 100644
+--- a/src/app/field-sync/field-sync.db.ts
++++ b/src/app/field-sync/field-sync.db.ts
+@@ -39,6 +39,8 @@ export interface DiaryEntry {
+ 
+ export interface SavedState {
+   version: number;
++  /** Which fields and types the app knew that saved it. */
++  model?: string;
+   state: LiveState;
+ }
+ 
