@@ -21,7 +21,7 @@ import { getTimeWithoutSubtasks } from './get-time-without-subtasks';
 // That last fallback is skipped after `todayStr`, because a recurring task whose
 // first occurrence lies ahead gets that day as `created`, which would otherwise
 // show up as a worked day in the future.
-const _getTimeSpentOnDay = (
+export const getWorklogTimeSpentOnDay = (
   entities: Dictionary<WorklogContextTask>,
   task: WorklogContextTask,
   todayStr: string,
@@ -66,7 +66,7 @@ export const mapArchiveToWorklog = (
   let totalTimeSpent = 0;
   Object.keys(entities).forEach((id) => {
     const task = entities[id]!;
-    const timeSpentOnDay = _getTimeSpentOnDay(entities, task, todayStr);
+    const timeSpentOnDay = getWorklogTimeSpentOnDay(entities, task, todayStr);
     const ownTime = task.subTaskIds.length
       ? getTimeWithoutSubtasks(task, (childId) => entities[childId])
       : timeSpentOnDay;
