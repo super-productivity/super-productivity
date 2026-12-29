@@ -1,0 +1,12 @@
+{"n":1000,"archived":2000,"what":"start","name":"today","median":410,"lowest":297,"highest":461,"all":[461,397,413,336,411,396,410,390,297,439,437,297]}
+{"n":1000,"archived":2000,"what":"start","name":"field sync","median":340,"lowest":208,"highest":413,"all":[310,208,354,311,379,340,261,413,361,312,242,371]}
+{"n":1000,"archived":2000,"what":"start","name":"field sync and diary","median":283,"lowest":183,"highest":402,"all":[291,183,240,353,266,184,339,262,196,402,283,380]}
+{"n":1000,"archived":2000,"what":"start right after a change","name":"today","median":483,"lowest":391,"highest":552,"all":[473,447,391,453,552,490,496,479,487,487,453,483]}
+{"n":1000,"archived":2000,"what":"start right after a change","name":"field sync","median":511,"lowest":434,"highest":579,"all":[503,484,434,542,510,563,511,500,579,543,547,494]}
+{"n":1000,"archived":2000,"what":"start right after a change","name":"field sync and diary","median":466,"lowest":389,"highest":553,"all":[458,470,455,466,394,542,505,439,510,553,389,447]}
+{"n":10000,"archived":20000,"what":"start","name":"today","median":731,"lowest":567,"highest":838,"all":[767,750,735,696,689,699,774,731,567,694,838,690]}
+{"n":10000,"archived":20000,"what":"start","name":"field sync","median":449,"lowest":353,"highest":605,"all":[499,478,605,385,439,469,447,432,449,443,353,456]}
+{"n":10000,"archived":20000,"what":"start","name":"field sync and diary","median":461,"lowest":330,"highest":515,"all":[461,351,330,504,402,425,470,355,469,515,470,335]}
+{"n":10000,"archived":20000,"what":"start right after a change","name":"today","median":706,"lowest":627,"highest":892,"all":[706,628,758,672,809,699,732,834,892,688,668,627]}
+{"n":10000,"archived":20000,"what":"start right after a change","name":"field sync","median":1363,"lowest":1102,"highest":1425,"all":[1248,1369,1364,1102,1360,1425,1317,1360,1369,1363,1206,1399]}
+{"n":10000,"archived":20000,"what":"start right after a change","name":"field sync and diary","median":1389,"lowest":1197,"highest":1590,"all":[1306,1197,1275,1392,1553,1544,1590,1389,1367,1356,1510,1297]}

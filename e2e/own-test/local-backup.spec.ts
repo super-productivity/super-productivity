@@ -48,6 +48,8 @@ const play = async (
   restart: () => Promise<Page>,
 ): Promise<{ asked: string[] }> => {
   const work = new WorkViewPage(page);
+  // What is typed in the first moment is only in the backup after the next change.
+  await page.waitForTimeout(3000);
   await work.addTask('Before the backup');
   await expect.poll(hasBackup, { timeout: 60_000 }).toBe(true);
   await work.addTask('After the backup');
