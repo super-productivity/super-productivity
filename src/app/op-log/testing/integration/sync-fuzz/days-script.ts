@@ -247,6 +247,16 @@ export const PROFILES: Record<string, Profile> = {
     days: 7,
     phoneGone: [0, 0],
   },
+  /** As long as the self-test. For some of the days the phone has no network. */
+  month: {
+    ...BASE,
+    trackedMin: [30, 90],
+    desktopActs: [8, 16],
+    phoneOpens: [2, 5],
+    phoneActs: [0, 3],
+    days: 30,
+    phoneGone: [3, 6],
+  },
 };
 
 // ------------------------------------------------------------- the start state

@@ -27,7 +27,8 @@ const listen = async (
 ): Promise<{ url: string; asked: string[]; server: Server }> => {
   const asked: string[] = [];
   const server = createServer((req, res) => {
-    asked.push(`${req.method} ${req.url} by ${req.headers['user-agent']}`);
+    const login = req.headers.authorization ? ' WITH A LOGIN' : '';
+    asked.push(`${req.method} ${req.url}${login} by ${req.headers['user-agent']}`);
     const [status, body] = answer(req.url ?? '');
     res.writeHead(status, {
       ['Access-Control-Allow-Origin']: '*',
@@ -159,7 +160,27 @@ test('the normal app goes on beside the test app, and neither notices the other'
     await own.app.evaluate(({ app }) => [app.getName(), app.getPath('userData')]),
   ).toEqual(['SP Field Test', path.join(home, '.config/SP Field Test')]);
   const asked = calendar.asked.length;
-  await put(own.page, file);
+  // With the settings of the real sync in it, as they are in a real backup.
+  Object.assign(globalConfig.sync, {
+    isEnabled: true,
+    isEncryptionEnabled: true,
+    syncProvider: 'SuperSync',
+    syncInterval: 60_000,
+    superSync: {
+      baseUrl: real.url,
+      accessToken: 'the-real-one',
+      isEncryptionEnabled: true,
+    },
+  });
+  const withSync = path.join(dir, 'account-with-sync.json');
+  writeFileSync(withSync, JSON.stringify(account));
+  await put(own.page, withSync);
+  await own.page.waitForTimeout(5_000);
+  await own.page.reload();
+  await own.page.locator('task-list, magic-side-nav').first().waitFor();
+  await own.page.waitForTimeout(5_000);
+  console.log('Asked of the real server:', real.asked);
+  expect(real.asked.filter((x) => !x.startsWith('GET /api/server-info'))).toEqual([]);
 
   // ---- a server that doesn't do field sync gets nothing but the question who it is
   const refused = await own.page.evaluate(async (url) => {
@@ -187,7 +208,7 @@ test('the normal app goes on beside the test app, and neither notices the other'
     return results;
   }, real.url);
   expect(refused).toEqual(Array(4).fill('NotAllowedHereError'));
-  expect(real.asked.every((x) => x.startsWith('GET /api/server-info'))).toBe(true);
+  expect(real.asked.filter((x) => !/^GET \/api\/server-info by/.test(x))).toEqual([]);
 
   // ---- and one that does is used as always
   const sync = new SuperSyncPage(own.page);

@@ -378,6 +378,14 @@ export const everything = () => {
     addNewTask: 'Ctrl+J',
     globalShowHide: 'Ctrl+Shift+X',
   });
+  // From an app that syncs with the real server. None of this may matter in the test app.
+  Object.assign(s.globalConfig.sync, {
+    isEnabled: true,
+    isEncryptionEnabled: true,
+    syncProvider: 'SuperSync',
+    syncInterval: 60_000,
+    superSync: { baseUrl: 'https://real.invalid', accessToken: 'the-real-one' },
+  });
   // Two plans for days to come.
   s.planner.days = { [dayOf(3)]: [id('Buy seeds')] };
   s.reminders = [];

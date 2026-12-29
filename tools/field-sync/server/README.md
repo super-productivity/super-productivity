@@ -88,20 +88,19 @@ If the phone does not find the name, `.local` does not work in your network. Two
 
 ## The test app in the browser
 
-This server can serve the test app too, at `https://<name>/app/`. Then the browser needs
-nothing else. Build it on your own computer, not on the server:
+This server can serve the test app too, at `https://<name>/app/`. Build it on your own
+computer, in the root of a checkout, not on the server:
 
 ```bash
-npm ci && npm run env
-npx ng build --configuration productionWeb,fieldSyncProd --base-href /app/ --output-path .tmp/field-sync-app
+npm ci
+node tools/field-sync/own-test/build.mjs web
 ```
 
-Copy what is in `.tmp/field-sync-app/browser/` into the folder `app` here, and run
+Copy what is in `.tmp/own-test/web/browser/` into the folder `app` here, and run
 `docker compose restart field-sync` once.
 
 The desktop and Android apps need no setting on the server. A web app from another address
-does: `CORS_ORIGINS=https://its.address` in `.env`, then `docker compose up -d`. Without it,
-only `http://localhost:4343` (`npm run field-sync:web`) is allowed.
+does: `CORS_ORIGINS=https://its.address` in `.env`, then `docker compose up -d`.
 
 ## Update
 
