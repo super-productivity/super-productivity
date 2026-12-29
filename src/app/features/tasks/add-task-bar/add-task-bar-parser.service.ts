@@ -607,6 +607,8 @@ export class AddTaskBarParserService implements OnDestroy {
           ),
       };
     }
+    // A parse in flight still holds the deleted part; the changed text queues another
+    this._parseRunId++;
     this._stateService.updateInputTxt(cleanedInput);
   }
 
@@ -758,6 +760,13 @@ export class AddTaskBarParserService implements OnDestroy {
           cleanedInput.replace(new RegExp(SHORT_SYNTAX_PRIORITY_REG_EX.source, 'g'), ' ');
         break;
     }
+
+    // Nothing was cut out, here or by `removeFromInput` just before, so leave the
+    // spaces alone: one at the end separates the word the user types next
+    const isJustCut =
+      this._lastParsedRanges?.forText === currentInput &&
+      this._lastParsedRanges.isCarriedOver;
+    if (cleanedInput === currentInput && !isJustCut) return currentInput;
 
     // Clean up extra whitespace
     return cleanedInput.replace(/\s+/g, ' ').trim();

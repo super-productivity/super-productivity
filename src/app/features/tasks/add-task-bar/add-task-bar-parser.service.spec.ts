@@ -2339,6 +2339,73 @@ describe('AddTaskBarParserService', () => {
       expect(realState.state().projectId).toBe('Work');
     });
 
+    // The space is what separates the next typed word, so losing it glues the
+    // two together ("Buy milkand eggs")
+    const PICKS: {
+      field: string;
+      pick: () => void;
+      picked: () => unknown;
+      expected: unknown;
+    }[] = [
+      {
+        field: 'project',
+        pick: () => service.applyUserProjectPick('Work'),
+        picked: () => realState.state().projectId,
+        expected: 'Work',
+      },
+      {
+        field: 'date',
+        pick: () => service.applyUserDatePick('2027-03-29', null, null),
+        picked: () => realState.state().date,
+        expected: '2027-03-29',
+      },
+      {
+        field: 'deadline',
+        pick: () => service.applyUserDeadlinePick('2027-05-01', null, null),
+        picked: () => realState.state().deadlineDate,
+        expected: '2027-05-01',
+      },
+      {
+        field: 'repeat',
+        pick: () =>
+          service.applyUserRepeatPick({ type: 'PRESET', quickSetting: 'DAILY' }),
+        picked: () => realState.state().repeat,
+        expected: { type: 'PRESET', quickSetting: 'DAILY' },
+      },
+      {
+        field: 'estimate',
+        pick: () => service.applyUserEstimatePick(60000),
+        picked: () => realState.state().estimate,
+        expected: 60000,
+      },
+      {
+        field: 'priority',
+        pick: () => service.applyUserPriorityPick(3),
+        picked: () => realState.state().priority,
+        expected: 3,
+      },
+    ];
+
+    PICKS.forEach(({ field, pick, picked, expected }) => {
+      it(`should keep the space at the end of the text on a ${field} pick`, async () => {
+        realState.updateInputTxt('Buy milk ');
+        await parse('Buy milk ');
+
+        // Nothing is stripped, so this parse still lands and must keep the pick
+        const inFlight = parse('Buy milk ');
+        pick();
+        await inFlight;
+
+        expect(realState.inputTxt()).toBe('Buy milk ');
+        expect(picked()).toEqual(expected);
+
+        realState.updateInputTxt('Buy milk and eggs');
+        await parse('Buy milk and eggs');
+
+        expect(picked()).toEqual(expected);
+      });
+    });
+
     // Without the ranges, only "@next" could be taken out afterwards
     it('should still know the rest of the syntax after a part of the text is deleted', async () => {
       realState.updateInputTxt('Call #mom @next friday');
@@ -2352,6 +2419,39 @@ describe('AddTaskBarParserService', () => {
       );
       // The state still holds the values of the longer text
       expect(service.isParsed(realState.inputTxt())).toBe(false);
+    });
+
+    it('should tidy the gap a deleted part of the text leaves on the pick after it', async () => {
+      realState.updateInputTxt('Call @tom Anna');
+      await parse('Call @tom Anna');
+
+      service.removeFromInput('Call '.length, 'Call @tom'.length);
+      service.applyUserDatePick('2027-03-29', null, null);
+
+      expect(realState.inputTxt()).toBe('Call Anna');
+    });
+
+    // e.g. a tag picked for a half-typed "#ca", then a project
+    it('should keep the space at the end on a later pick', async () => {
+      realState.updateInputTxt('Anna #ca');
+      await parse('Anna #ca');
+      service.removeFromInput('Anna '.length, 'Anna #ca'.length);
+      await parse('Anna ');
+
+      service.applyUserProjectPick('Work');
+
+      expect(realState.inputTxt()).toBe('Anna ');
+    });
+
+    it('should not let a parse in flight bring back a date whose text was deleted', async () => {
+      realState.updateInputTxt('Anna @2027-04-04');
+      const inFlight = parse('Anna @2027-04-04');
+      service.removeFromInput('Anna '.length, 'Anna @2027-04-04'.length);
+      service.applyUserDatePick('2027-03-29', null, null);
+      await inFlight;
+      await parse(realState.inputTxt());
+
+      expect(realState.state().date).toBe('2027-03-29');
     });
 
     it('should replace a typed priority token with a menu-picked priority', async () => {

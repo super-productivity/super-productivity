@@ -658,7 +658,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         return;
       }
       const state = this.stateService.state();
-      const title = state.cleanText || inputText.trim();
+      const title = (state.cleanText || inputText).trim();
       if (!title) return;
       const newTagIds =
         this.hasNewTags() && (await this._confirmNewTags())
