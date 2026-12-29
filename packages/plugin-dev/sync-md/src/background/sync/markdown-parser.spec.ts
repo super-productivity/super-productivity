@@ -242,6 +242,48 @@ describe('markdown-parser', () => {
     });
   });
 
+  describe('text between tasks', () => {
+    const readNotes = (...lines: string[]): (string | undefined)[] =>
+      parseTasks(lines.join('\n')).tasks.map(({ notes }) => notes);
+
+    it.each([
+      '## Heading',
+      '- list item',
+      '1. list item',
+      '> quote',
+      '```sh',
+      '---',
+      '<details>',
+    ])('ends the task above with "%s"', (line) => {
+      expect(readNotes('- [ ] A', line, 'more', '- [ ] B')).toEqual([
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it.each(['#tag', '<https://example.com>'])(
+      'needs a blank line above "%s", which starts like any other text',
+      (line) => {
+        expect(readNotes('- [ ] A', line, '- [ ] B')).toEqual([line, undefined]);
+        expect(readNotes('- [ ] A', '', line, '- [ ] B')).toEqual([undefined, undefined]);
+      },
+    );
+
+    it('includes the indented lines below it', () => {
+      const notes = readNotes(
+        '- [ ] A',
+        '  a',
+        '',
+        'Text',
+        '  b',
+        '    - [ ] c',
+        '- [ ] B',
+      );
+
+      expect(notes).toEqual(['a', undefined]);
+    });
+  });
+
   describe('parseMarkdownWithHeader', () => {
     it('should extract header content before first task', () => {
       const markdown = `# My Tasks

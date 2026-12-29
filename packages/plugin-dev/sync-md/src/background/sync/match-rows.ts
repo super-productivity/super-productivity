@@ -1,6 +1,12 @@
 import { Task } from '@super-productivity/plugin-api';
 import { ParsedTask } from './markdown-parser';
 
+/** A task of the app and the one that its row belongs below; none for top-level rows. */
+export interface TaskRow {
+  task: Task;
+  parent?: Task;
+}
+
 /** An unparsed row keeps its task as it is in the app, only in the row's place. */
 export const addKeptRows = (
   parsedTasks: ParsedTask[],
@@ -24,7 +30,7 @@ export const findParentRows = (rows: ParsedTask[]): Map<ParsedTask, ParsedTask> 
   // The parser refers to a parent by its ID or, without one, by its line
   const rootRows = new Map<string, ParsedTask>();
   rows
-    .filter((row) => !row.isSubtask)
+    .filter((row) => !row.parentId)
     .forEach((row) => {
       const key = row.id || `temp_${row.line}`;
       if (!rootRows.has(key)) {
@@ -105,4 +111,59 @@ export const matchRowsToTasks = <T extends Pick<Task, 'id' | 'title' | 'parentId
   titleRows.forEach((row) => claimByTitle(row, () => true));
 
   return matches;
+};
+
+/** Indexes of the longest run of ascending values, which may have others in between. */
+const findAscending = (values: number[]): number[] => {
+  // For each length, the run that is the easiest to continue: the index of its last value
+  const ends: number[] = [];
+  const previous: Array<number | undefined> = [];
+  values.forEach((value, i) => {
+    const longer = ends.findIndex((end) => values[end] > value);
+    const length = longer < 0 ? ends.length : longer;
+    previous[i] = ends[length - 1];
+    ends[length] = i;
+  });
+  const run: number[] = [];
+  let last: number | undefined = ends[ends.length - 1];
+  while (last !== undefined) {
+    run.unshift(last);
+    last = previous[last];
+  }
+  return run;
+};
+
+/**
+ * Find the rows that can stay in place while the others move around them, so that as
+ * many tasks as possible stay below their heading. Subtasks move with their parent.
+ * `taskRows` has the order of the app.
+ */
+export const findKeptRows = (
+  rows: ParsedTask[],
+  taskRows: TaskRow[],
+): Map<Task, ParsedTask> => {
+  const parentRows = findParentRows(rows);
+  const tasks = taskRows.map(({ task }) => task);
+  const matches = matchRowsToTasks(rows, parentRows, tasks);
+  const rowOfTask = new Map([...matches].map(([row, task]) => [task, row]));
+  const keptRows = new Map<Task, ParsedTask>();
+
+  const keepRowsBelow = (parent?: Task): void => {
+    const parentRow = parent && keptRows.get(parent);
+    const siblings = taskRows.flatMap((taskRow) => {
+      const row = rowOfTask.get(taskRow.task);
+      if (taskRow.parent !== parent || !row) {
+        return [];
+      }
+      // A task whose row is indented below a subtask is a top-level task in the app
+      const isInPlace = parentRow ? parentRows.get(row) === parentRow : !row.parentId;
+      return isInPlace ? [{ task: taskRow.task, row }] : [];
+    });
+    findAscending(siblings.map(({ row }) => row.line)).forEach((i) =>
+      keptRows.set(siblings[i].task, siblings[i].row),
+    );
+  };
+  keepRowsBelow();
+  [...keptRows.keys()].forEach((parent) => keepRowsBelow(parent));
+  return keptRows;
 };
