@@ -1,0 +1,153 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import type { Browser, Page } from '@playwright/test';
+import { ImportPage } from '../../pages/import.page';
+import {
+  createSimulatedClient,
+  type SimulatedE2EClient,
+} from '../../utils/supersync-helpers';
+import { waitForAppReady } from '../../utils/waits';
+import { asBackup, State } from './account';
+
+const ROOT = path.resolve(__dirname, '../../..');
+export const NEW = 'new';
+/** The build that a page gets, by a cookie. One origin, so an update keeps the data. */
+const directoryOf = (version: string): string =>
+  version === NEW
+    ? path.join(ROOT, process.env.MOVE_BUILD ?? '.tmp/move-dev/browser')
+    : path.join(ROOT, '.tmp/rel', version);
+const TYPES: Record<string, string> = {
+  html: 'text/html',
+  js: 'text/javascript',
+  css: 'text/css',
+  json: 'application/json',
+  svg: 'image/svg+xml',
+  wasm: 'application/wasm',
+  woff2: 'font/woff2',
+  png: 'image/png',
+};
+
+export const serveVersions = async (): Promise<{ url: string; close: () => void }> => {
+  const server = createServer((req, res) => {
+    const version = /move-version=([\w.]+)/.exec(req.headers.cookie ?? '')?.[1] ?? NEW;
+    const root = directoryOf(version);
+    const name = new URL(req.url ?? '/', 'http://x').pathname;
+    const file = path.join(root, name === '/' ? 'index.html' : decodeURIComponent(name));
+    if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile())
+      return void res.writeHead(404).end();
+    res.setHeader(
+      'Content-Type',
+      TYPES[path.extname(file).slice(1)] ?? 'application/octet-stream',
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    createReadStream(file).pipe(res);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => (server.close(), server.closeAllConnections()),
+  };
+};
+
+export interface Device extends SimulatedE2EClient {
+  url: string;
+  version: string;
+}
+
+const pick = (page: Page, url: string, version: string): Promise<void> =>
+  page.context().addCookies([{ name: 'move-version', value: version, url }]);
+
+const T0 = Date.now();
+export const at = (what: string): void =>
+  console.log(`${((Date.now() - T0) / 1000).toFixed(1)} s  ${what}`);
+
+export const newDevice = async (
+  browser: Browser,
+  url: string,
+  name: string,
+  version: string,
+  run: string,
+): Promise<Device> => {
+  const client = await createSimulatedClient(browser, url, name, run, {
+    serviceWorkers: 'block',
+    seedBeforeBoot: (page) => pick(page, url, version),
+  });
+  return { ...client, url, version };
+};
+
+/** The app is closed and opened again, in this version. */
+export const openWith = async (device: Device, version: string): Promise<void> => {
+  device.version = version;
+  await pick(device.page, device.url, version);
+  await device.page.reload();
+  await waitForAppReady(device.page);
+};
+
+export const importInto = async (
+  { page }: Device,
+  data: State,
+  file: string,
+): Promise<void> => {
+  await writeFile(file, asBackup(data));
+  const importPage = new ImportPage(page);
+  await importPage.navigateToImportPage();
+  await importPage.importBackupFile(file);
+};
+
+/** What the person would get as a backup: the same button in every version. */
+export const exportOf = async ({ page }: Device): Promise<State> => {
+  const importPage = new ImportPage(page);
+  await importPage.navigateToImportPage();
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 20_000 }),
+    importPage.exportBackupBtn.click(),
+  ]);
+  const text = await readFile(await download.path(), 'utf8');
+  await page.goto('/#/tag/TODAY/tasks');
+  return JSON.parse(text).data as State;
+};
+
+const messageOn = async (page: Page): Promise<string> => {
+  const found: string[] = [];
+  for (const sel of ['.mat-mdc-snack-bar-container', 'mat-dialog-container', 'banner'])
+    for (const el of await page.locator(sel).all()) {
+      const text = (await el.innerText({ timeout: 500 }).catch(() => ''))
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (text) found.push(text.slice(0, 300));
+    }
+  return found.join(' || ');
+};
+
+export const isMoved = ({ page }: Device): Promise<boolean> =>
+  page.evaluate(() => localStorage.getItem('SUP_IS_FIELD_SYNC') === 'true');
+
+/** One tap on the sync button, and what the app says until it is quiet again. */
+export const tapSync = async (device: Device, timeout = 30_000): Promise<string[]> => {
+  const { page } = device;
+  const said = new Set<string>();
+  await page
+    .locator('button.sync-btn')
+    .first()
+    .click({ noWaitAfter: true, timeout: 5000 })
+    .catch(() => undefined);
+  let quiet = 0;
+  for (const end = Date.now() + timeout; Date.now() < end && quiet < 6; ) {
+    await page.waitForTimeout(250);
+    const now = await messageOn(page).catch(() => '');
+    if (now) said.add(now);
+    const isBusy = await page
+      .locator('.sync-btn mat-icon.spin')
+      .count()
+      .catch(() => 1);
+    const isThere = await page
+      .locator('.sync-btn')
+      .count()
+      .catch(() => 0);
+    quiet = isBusy || !isThere ? 0 : quiet + 1;
+  }
+  return [...said];
+};

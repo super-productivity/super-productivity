@@ -1,5 +1,6 @@
 import { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { SuperSyncDownloadOpsQuerySchema } from '@sp/shared-schema/supersync-http-contract';
+import { refuseOldWay } from '../field-sync/field-move';
 import { authenticate, getAuthUser } from '../middleware';
 import { getSyncService } from './sync.service';
 import { parseAppVersion } from './checkpoint-gate';
@@ -88,6 +89,7 @@ export const syncRoutes = async (fastify: FastifyInstance): Promise<void> => {
 
   // All sync routes require authentication
   fastify.addHook('preHandler', authenticate);
+  fastify.addHook('preHandler', refuseOldWay);
 
   // POST /api/sync/ops - Upload operations
   // Route-level limiting is a pre-auth per-IP backstop for upload floods before

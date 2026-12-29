@@ -19,6 +19,12 @@ export class FieldSyncOpLogStoreService extends OperationLogStoreService {
     return 0;
   }
 
+  /** What was done before this device moved, and has never been sent. */
+  async unsentBeforeMove(replayedUpTo: number): Promise<OperationLogEntry[]> {
+    if ((await this.getLastSeq()) <= replayedUpTo) return [];
+    return (await super.getUnsynced()).filter(({ seq }) => seq > replayedUpTo);
+  }
+
   /** The app only counts them, to know whether something is still waiting to be sent. */
   override async getUnsynced(): Promise<OperationLogEntry[]> {
     return Array.from(

@@ -33,6 +33,24 @@ export const adapterOf = (entities: Entity[]): Adapter => ({
   entities: Object.fromEntries(entities.map((e) => [e.id, e])),
 });
 
+/**
+ * An old command to archive a task brings the task as it was then. Done again later, it is
+ * about the task as it is now.
+ */
+export const withoutOldContent = <A extends Action>(action: A, now: LiveState): A => {
+  const { type, tasks } = action as A & { tasks?: (Entity & { subTasks?: Entity[] })[] };
+  if (type !== TaskSharedActions.moveToArchive.type || !tasks) return action;
+  const { entities } = now.task as unknown as Adapter;
+  const current = <E extends Entity>(task: E): E => ({ ...task, ...entities[task.id] });
+  return {
+    ...action,
+    tasks: tasks.map((task) => ({
+      ...current(task),
+      ...(task.subTasks ? { subTasks: task.subTasks.map(current) } : {}),
+    })),
+  };
+};
+
 const isOf = <T extends Action>(
   creator: { type: string } & ((...args: never[]) => T),
   action: Action,

@@ -366,6 +366,13 @@ export class SuperSyncProvider
     return this._fetchApiCompressed<unknown>(cfg, path, compressed);
   }
 
+  /** Whether this account moves to field sync, or has. A server without it says 404. */
+  async askFieldMove(): Promise<unknown> {
+    return this._fetchApi<unknown>(await this._cfgOrError(), '/api/field-sync/move', {
+      method: 'GET',
+    });
+  }
+
   supportsCausalRepairSnapshots(): boolean {
     return this._causalRepairSnapshotsSupported;
   }

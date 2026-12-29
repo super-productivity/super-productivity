@@ -23,6 +23,7 @@ import {
   FieldIncompleteError,
   FieldQuotaError,
 } from './field-sync.store';
+import { MoveRefusedError, moveStateOf } from './field-move';
 
 export const FIELD_MAX_ROWS = 1000;
 
@@ -55,6 +56,7 @@ const RequestSchema = z.object({
       isLast: z.boolean(),
     })
     .optional(),
+  endsLogAt: z.number().int().min(0).optional(),
 });
 
 /** "Delete all data" of an account means the rows too. */
@@ -83,6 +85,10 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
     },
   );
   fastify.addHook('preHandler', authenticate);
+
+  fastify.get('/move', async (req) => ({
+    state: await moveStateOf(getAuthUser(req).userId),
+  }));
 
   fastify.post(
     '/',
@@ -144,7 +150,7 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
             storageUsedBytes: err.used,
             storageQuotaBytes: err.quota,
           });
-        if (err instanceof FieldIncompleteError)
+        if (err instanceof FieldIncompleteError || err instanceof MoveRefusedError)
           return reply.status(409).send({ error: err.message });
         Logger.error(`Field sync error: ${errorMessage(err)}`);
         return reply.status(500).send({ error: 'Internal server error' });

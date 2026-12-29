@@ -152,6 +152,9 @@ model UserSyncState {
   latestFullStateSeq         Int?    @map("latest_full_state_seq")
   latestFullStateVectorClock Json?   @map("latest_full_state_vector_clock")
   latestStateReplacementSeq  Int?    @map("latest_state_replacement_seq")
+  /// Since when the account is in field sync (src/field-sync/field-move.ts).
+  movedAt                    BigInt? @map("moved_at")
+  isGoingBack                Boolean @default(false) @map("is_going_back")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -1,4 +1,9 @@
 import { decryptBatch, encryptBatch } from '@sp/sync-core';
+import type { SyncCredentialStorePort } from '@sp/sync-providers/credential-store';
+import {
+  SUPER_SYNC_DEFAULT_BASE_URL,
+  type SuperSyncPrivateCfg,
+} from '@sp/sync-providers/super-sync';
 import { DecryptError, DecryptNoPasswordError } from '../op-log/core/errors/sync-errors';
 import type { OperationSyncCapable } from '../op-log/sync-providers/provider.interface';
 import { Answer, Question } from './core/kernel';
@@ -27,6 +32,17 @@ interface WireAnswer {
 export type FieldSyncProvider = OperationSyncCapable & {
   exchangeFieldRows?(body: object): Promise<unknown>;
   isOtherAccount?(): Promise<boolean>;
+  askFieldMove?(): Promise<unknown>;
+};
+
+/** For test accounts on a server of one's own, until there is a decision. */
+export const refuseProduction = async (provider: FieldSyncProvider): Promise<void> => {
+  const { privateCfg } = provider as unknown as {
+    privateCfg: SyncCredentialStorePort<string, SuperSyncPrivateCfg>;
+  };
+  const url = (await privateCfg.load())?.baseUrl || SUPER_SYNC_DEFAULT_BASE_URL;
+  if (/(^|\.)super-productivity\.com$/i.test(new URL(url).hostname))
+    throw new Error('The field sync trial does not talk to the production server');
 };
 
 export interface AskOptions {
@@ -35,6 +51,8 @@ export interface AskOptions {
   key: string | undefined;
   /** The name of the account's next life, if the rows replace everything it has. */
   nextLife?: string;
+  /** The account's old log ends here, and its last rows take its place. */
+  endsLogAt?: number;
   onUndecryptable?: (count: number) => void;
   onAnswer?: (time: number, askedAt: number, answeredAt: number, head: number) => void;
 }
@@ -45,7 +63,7 @@ export interface AskOptions {
  */
 export const askServer = async (
   { life, cursor, rows, replaces }: Question,
-  { provider, clientId, key, nextLife, onUndecryptable, onAnswer }: AskOptions,
+  { provider, clientId, key, nextLife, endsLogAt, onUndecryptable, onAnswer }: AskOptions,
 ): Promise<Answer> => {
   if (!provider.exchangeFieldRows)
     throw new Error('Field sync only works with SuperSync');
@@ -65,6 +83,7 @@ export const askServer = async (
     ...(mark ? { mark } : {}),
     rows: rows.map(({ id, version }, i) => [id, version, blobs[i]]),
     ...(replaces ? { replaces: { ...replaces, life: nextLife } } : {}),
+    ...(replaces && endsLogAt !== undefined ? { endsLogAt } : {}),
   })) as WireAnswer;
   if (!answer?.life || !Array.isArray(answer.news))
     throw new Error('The server does not know field sync');

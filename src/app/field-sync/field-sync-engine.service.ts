@@ -11,7 +11,15 @@ import { AppDataComplete } from '../op-log/model/model-config';
 import type { AppStateSnapshot } from '../op-log/core/types/backup.types';
 import { LockService } from '../op-log/sync/lock.service';
 import { loadAllData } from '../root-store/meta/load-all-data.action';
-import { ArchivePart, archivePartOf, Archives } from './archive-of-actions';
+import {
+  ArchivePart,
+  archivePartOf,
+  Archives,
+  withoutOldContent,
+} from './archive-of-actions';
+import { convertOpToAction } from '../op-log/apply/operation-converter.util';
+import { OperationLogStoreService } from '../op-log/persistence/operation-log-store.service';
+import type { FieldSyncOpLogStoreService } from './field-sync-op-log-store.service';
 import { capture, Meaning } from './core/capture';
 import { DEFECT } from './core/defect';
 import { Adapter, defaultRows, flatten, INBOX, TTMap } from './core/flatten';
@@ -53,6 +61,8 @@ import { meaningOf } from './meaning-of-actions';
 const SAVE_STATE_AFTER_MS = 4000;
 
 interface Change {
+  /** Done before the move to field sync: when, and its number in the old log. */
+  past?: { at: number; seq: number };
   before: LiveState;
   after: LiveState;
   meaning: Meaning;
@@ -220,6 +230,55 @@ export class FieldSyncEngineService implements Observer {
       if (this._rows.toArchive.size) await this._show();
     });
     this._rowsReady.catch((e) => OpLog.err('FieldSync: Could not read the rows', e));
+    if (this._rows.replayedUpTo !== undefined)
+      await this._replay(this._rows.replayedUpTo);
+  }
+
+  /**
+   * This device has moved from today's sync, and some of what was done on it had not been
+   * sent. That is done once more, as something of its own time: what somebody else changed
+   * later stays. Each change is on disk together with the note that it is done.
+   */
+  private async _replay(replayedUpTo: number): Promise<void> {
+    const log = this._injector.get(
+      OperationLogStoreService,
+    ) as unknown as FieldSyncOpLogStoreService;
+    const entries = await log.unsentBeforeMove(replayedUpTo);
+    if (!entries.length) return;
+    await this._rowsReady;
+    this._isShown = false;
+    this._hydrationState.startApplyingRemoteOps();
+    observeStore(undefined);
+    try {
+      for (const { seq, op } of entries) {
+        const before = this._root();
+        const was = liveStateOf(before);
+        const action = withoutOldContent(convertOpToAction(op), was);
+        const archive = archivePartOf(action, was);
+        if (archive?.isAutomatic) continue;
+        this._ngrx.dispatch(action);
+        this._add({
+          before: was,
+          after: liveStateOf(this._root()),
+          meaning:
+            action.type === loadAllData.type
+              ? { isReplacement: true }
+              : meaningOf(action),
+          archive,
+          past: { at: op.timestamp, seq },
+        });
+      }
+    } finally {
+      observeStore(this);
+      this._hydrationState.endApplyingRemoteOps();
+    }
+    await this.flush();
+    this._rows.replayedUpTo = entries[entries.length - 1].seq;
+    await this._rows.write();
+    await this._show();
+    OpLog.normal('FieldSync: Did again what had not been sent', {
+      count: entries.length,
+    });
   }
 
   private _root(): StoreState {
@@ -309,7 +368,9 @@ export class FieldSyncEngineService implements Observer {
   }
 
   private _note(change: Change): boolean {
-    const { store } = this._rows;
+    const { past } = change;
+    if (past) this._pastMs = past.at;
+    const store = past ? this._rows.store.atTimeOf(this._pastClock()) : this._rows.store;
     const { archive, meaning } = change;
     const known = this._known!;
     // What changed without a command, such as the seconds that are being tracked.
@@ -368,7 +429,19 @@ export class FieldSyncEngineService implements Observer {
         if (id.slice(id.lastIndexOf(':') + 1) < today) this._rows.toArchive.add(id);
     }
     this._known = change.after;
+    if (past) {
+      this._rows.replayedUpTo = past.seq;
+      // The archive does not have it yet: only the app's own commands write there.
+      for (const id of store.unsaved)
+        if (/^(task|tt):/.test(id)) this._rows.toArchive.add(id);
+    }
     return true;
+  }
+  private _pastMs = 0;
+  private _oldClock?: Clock;
+  private _pastClock(): Clock {
+    const { device } = this._rows.store.clock;
+    return (this._oldClock ??= new Clock(device, () => this._pastMs));
   }
 
   /** Whether some of these are only on disk. Then they are fetched, and noting goes on. */

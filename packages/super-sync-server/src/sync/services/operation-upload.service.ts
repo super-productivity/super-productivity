@@ -434,7 +434,8 @@ export class OperationUploadService {
     // Get next sequence number. Without `select`, Prisma returns every column,
     // the snapshot cache blob (`snapshotData`) included, once per accepted op.
     const updatedState = await tx.userSyncState.update({
-      where: { userId },
+      // Fails for an account that has moved to field sync while this was on its way.
+      where: { userId, movedAt: null },
       data: { lastSeq: { increment: 1 } },
       select: { lastSeq: true },
     });

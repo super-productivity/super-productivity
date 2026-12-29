@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
+import { endOldLog } from './field-move';
 
 /**
  * The server's whole part in field sync: one row per entry with a version, and a write
@@ -29,6 +30,8 @@ export interface FieldSyncRequest {
    * changes until the last part is there; then the account begins the life named here.
    */
   replaces?: { life: string; from: number; isLast: boolean };
+  /** The rows are what the account's old log says up to here, and take its place. */
+  endsLogAt?: number;
 }
 
 export interface FieldSyncResponse {
@@ -180,6 +183,8 @@ export const exchangeFieldRows = (
             time: Date.now(),
           };
         if (total !== replaces.from + ids.length) throw new FieldIncompleteError();
+        if (request.endsLogAt !== undefined)
+          await endOldLog(tx, userId, request.endsLogAt);
         await tx.$executeRaw`DELETE FROM field_rows WHERE user_id = ${userId}`;
         await tx.$executeRaw`DELETE FROM field_marks WHERE user_id = ${userId}`;
         await tx.$executeRaw`

@@ -25,6 +25,11 @@ export interface FieldMeta {
   sentUpTo?: string;
   /** Rows that still have to be put into the app's own archive. */
   toArchive?: string[];
+  /**
+   * Set on a device that has moved from today's sync: how far the changes in its old log
+   * are in the rows. Later ones that were never sent still have to be done here.
+   */
+  replayedUpTo?: number;
 }
 
 export type LiveState = Omit<AppStateSnapshot, 'archiveYoung' | 'archiveOld'>;

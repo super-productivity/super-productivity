@@ -302,6 +302,28 @@ export class LocalStore {
   }
 
   /**
+   * The same rows, for something that was done at another time: what is newer stays. The
+   * clock says when.
+   */
+  atTimeOf(clock: Clock): LocalStore {
+    const add = (id: string, row: Row): number => this.add(id, row);
+    return Object.assign(Object.create(this) as LocalStore, {
+      clock,
+      add,
+      write: (id: string, cells: Record<string, unknown>, stamp = clock.next()) =>
+        void add(
+          id,
+          Object.fromEntries(
+            Object.entries(cells).map(([name, value]): [string, Cell] => [
+              name,
+              value === undefined ? [stamp] : [stamp, value],
+            ]),
+          ),
+        ),
+    });
+  }
+
+  /**
    * Meets a remote for the first time: a new account, another provider, or a
    * server that was restored from a backup. What it already has is unknown, so
    * everything counts as unsent until a pull shows otherwise.

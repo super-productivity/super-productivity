@@ -28,6 +28,8 @@ export class FieldRows {
   version = 0;
   /** The clock when nothing was left to send: a newer cell of this device is unseen. */
   sentUpTo = '';
+  /** See `FieldMeta.replayedUpTo`. */
+  replayedUpTo?: number;
   /** Archived rows that came from elsewhere and are not in the app's own archive yet. */
   readonly toArchive = new Set<string>();
   /** Whether the app has this work session in its store or in its archive. */
@@ -49,6 +51,7 @@ export class FieldRows {
     this.toArchive.clear();
     this.version = meta?.version ?? 0;
     this.sentUpTo = meta?.sentUpTo ?? '';
+    this.replayedUpTo = meta?.replayedUpTo;
     if (!meta) return { isNew: true };
     this.store.clock.position = meta.clock;
     this.store.life = meta.life;
@@ -145,6 +148,24 @@ export class FieldRows {
     await this.write(undefined, true);
   }
 
+  /**
+   * The rows of an account that this device moves to, in one transaction. What it shows is
+   * `state`: the same as the rows say, or something older (`isBehind`).
+   */
+  async begin(
+    store: LocalStore,
+    state: LiveState,
+    replayedUpTo: number,
+    { isBehind = false, toArchive = [] as string[] } = {},
+  ): Promise<void> {
+    this.store = store;
+    this.replayedUpTo = replayedUpTo;
+    for (const id of store.rows.keys()) store.unsaved.add(id);
+    for (const id of toArchive) this.toArchive.add(id);
+    if (!store.dirty.size) this.sentUpTo = store.clock.next();
+    await this.write(state, true, [], isBehind);
+  }
+
   /** Lets go of everything that can stay on disk. */
   rest(): void {
     if (!this._resting.size) return;
@@ -174,7 +195,12 @@ export class FieldRows {
    * Everything that is not on disk yet, in one transaction. With a state, that is saved
    * too: it has to be what the rows say.
    */
-  write(state?: LiveState, isFirst = false, gone: readonly string[] = []): Promise<void> {
+  write(
+    state?: LiveState,
+    isFirst = false,
+    gone: readonly string[] = [],
+    isBehind = false,
+  ): Promise<void> {
     const { rows, base, dirty, unsaved, clock, life, cursor } = this.store;
     // A saved state stays good when only versions and "sent" were noted.
     if (this.store.hasNewContent || gone.length || isFirst) this.version++;
@@ -209,13 +235,14 @@ export class FieldRows {
       cursor,
       ...(this.sentUpTo ? { sentUpTo: this.sentUpTo } : {}),
       ...(this.toArchive.size ? { toArchive: [...this.toArchive] } : {}),
+      ...(this.replayedUpTo !== undefined ? { replayedUpTo: this.replayedUpTo } : {}),
     };
     // The browser copies the values now, and transactions run in the order they start.
     const write = this._db
       .write(
         writes,
         meta,
-        state && { version: this.version, state },
+        state && { version: isBehind ? -1 : this.version, state },
         isFirst,
         this.diary.splice(0),
       )

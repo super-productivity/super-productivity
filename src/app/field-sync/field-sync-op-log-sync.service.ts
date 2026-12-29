@@ -1,11 +1,6 @@
 import { inject, Injectable, Injector } from '@angular/core';
 import { nanoid } from 'nanoid';
 import { TranslateService } from '@ngx-translate/core';
-import type { SyncCredentialStorePort } from '@sp/sync-providers/credential-store';
-import {
-  SUPER_SYNC_DEFAULT_BASE_URL,
-  type SuperSyncPrivateCfg,
-} from '@sp/sync-providers/super-sync';
 import { BannerId } from '../core/banner/banner.model';
 import { BannerService } from '../core/banner/banner.service';
 import { ClientIdService } from '../core/util/client-id.service';
@@ -34,7 +29,12 @@ import {
   LostText,
   SyncResult,
 } from './field-sync-engine.service';
-import { askServer, FieldSyncProvider, MAX_ROWS } from './field-sync-transport';
+import {
+  askServer,
+  FieldSyncProvider,
+  MAX_ROWS,
+  refuseProduction,
+} from './field-sync-transport';
 
 /** A device moves to an account that is in use, and nothing on it would be lost. */
 class TakesAccountError extends Error {}
@@ -107,16 +107,6 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
 
   private _sentBefore = 0;
 
-  /** The trial is for test accounts on a server of one's own. */
-  private async _refuseProduction(provider: FieldSyncProvider): Promise<void> {
-    const { privateCfg } = provider as unknown as {
-      privateCfg: SyncCredentialStorePort<string, SuperSyncPrivateCfg>;
-    };
-    const url = (await privateCfg.load())?.baseUrl || SUPER_SYNC_DEFAULT_BASE_URL;
-    if (/(^|\.)super-productivity\.com$/i.test(new URL(url).hostname))
-      throw new Error('The field sync trial does not talk to the production server');
-  }
-
   /**
    * Empties the account and fills it with this device's rows under another password. Who
    * still has the old one can add nothing to them: the account has a new life.
@@ -137,7 +127,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
       replaceWith ?? provider.getEncryptKey?.(),
       this._clientId.getOrGenerateClientId(),
     ]);
-    await this._refuseProduction(provider);
+    await refuseProduction(provider);
     const nextLife = nanoid();
     let head = 0;
     const ask = (question: Question): Promise<Answer> =>
