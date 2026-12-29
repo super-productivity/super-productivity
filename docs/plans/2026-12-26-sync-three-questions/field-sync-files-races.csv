@@ -1,0 +1,43 @@
+storage,devices,rounds,seed,test,encryption,planted fault,problems,rounds within a second,rounds with uploads at the same moment,faults that hit,syncs that had to be repeated,writes that another one replaced,refused writes,conflict copies,seconds
+apache,2,100,12,same moment,plain,,0,77,97,{},{},0,,,81
+hacdias,2,100,12,same moment,plain,,0,69,98,{},{HttpNotOkAPIError:18},51,,,89
+dropbox,2,100,12,same moment,plain,,0,89,100,{},{},0,100,,99
+apache,3,100,13,same moment,plain,,0,72,100,{},{},0,,,100
+folder,2,100,12,same moment,plain,,0,100,,{},{},100,,100,178
+hacdias,3,100,13,same moment,plain,,0,26,100,{},{HttpNotOkAPIError:45},54,,,196
+dropbox,3,100,13,same moment,plain,,0,41,99,{},{},0,234,,183
+apache,2,100,22,same moment,encrypted,,0,86,100,{},{},0,,,79
+dropbox,2,100,22,same moment,encrypted,,0,88,100,{},{},0,100,,111
+hacdias,2,100,22,same moment,encrypted,,0,55,100,{},{HttpNotOkAPIError:4},51,,,131
+folder,3,100,13,same moment,plain,,0,100,,{},{},199,,200,315
+apache,3,100,23,same moment,encrypted,,0,73,100,{},{},0,,,116
+folder,2,100,22,same moment,encrypted,,0,100,,{},{},99,,100,188
+dropbox,3,100,23,same moment,encrypted,,0,60,100,{},{},0,240,,168
+hacdias,3,100,23,same moment,encrypted,,0,11,99,{},{HttpNotOkAPIError:17},57,,,239
+apache,2,100,32,same moment,plain,,0,90,98,{},{},0,,,60
+hacdias,2,100,32,same moment,plain,,0,58,98,{},{HttpNotOkAPIError:6},51,,,117
+dropbox,2,100,32,same moment,plain,,0,87,100,{},{},0,100,,104
+folder,3,100,23,same moment,encrypted,,0,100,,{},{},198,,200,306
+apache,3,100,33,same moment,plain,,0,79,100,{},{},1,,,92
+folder,2,100,32,same moment,plain,,0,100,,{},{},100,,100,185
+hacdias,3,100,33,same moment,plain,,0,8,100,{},{HttpNotOkAPIError:12},52,,,236
+dropbox,3,100,33,same moment,plain,,0,49,100,{},{},0,243,,179
+rclone,2,60,51,same moment,plain,,0,56,57,{},{HttpNotOkAPIError:23},31,,,25
+rclone,3,60,52,same moment,plain,,0,48,59,{},{HttpNotOkAPIError:68},37,,,47
+onedrive,2,60,51,same moment,plain,,0,60,60,{},{TooManyRequestsAPIError:9},0,51,,65
+apache,2,50,61,interrupted,plain,,0,38,36,{close:12 answer:11 limit:11 half:4},{HttpNotOkAPIError:7 TooManyRequestsAPIError:4},0,,,45
+apache,2,50,62,interrupted,plain,,0,46,29,{half:7 answer:8 limit:12 close:11},{HttpNotOkAPIError:13 TooManyRequestsAPIError:9},0,,,28
+onedrive,3,60,52,same moment,plain,,0,39,60,{},{TooManyRequestsAPIError:26},0,110,,106
+folder,3,100,33,same moment,plain,,0,100,,{},{},198,,200,307
+hacdias,2,50,62,interrupted,plain,,0,39,28,{close:12 half:2 answer:10 limit:12},{HttpNotOkAPIError:12 TooManyRequestsAPIError:8},9,,,36
+hacdias,2,50,61,interrupted,plain,,0,30,35,{close:11 answer:10 limit:12 half:2},{TooManyRequestsAPIError:4 HttpNotOkAPIError:5},12,,,59
+dropbox,2,50,61,interrupted,plain,,0,45,37,{answer:7 limit:6 close:9 half:3},{TypeError:10 HttpNotOkAPIError:6},0,41,,53
+dropbox,2,50,62,interrupted,plain,,0,48,35,{close:8 answer:10 limit:7 half:6},{TypeError:16 HttpNotOkAPIError:7},0,39,,49
+onedrive,2,50,61,interrupted,plain,,0,50,34,{close:8 half:6 answer:10 limit:8},{TypeError:16 TooManyRequestsAPIError:10},0,33,,58
+folder,2,50,61,interrupted,plain,,0,50,,{half:6 answer:7 limit:5 close:7},{Error:18},28,,36,109
+folder,2,50,62,interrupted,plain,,0,50,,{close:7 answer:8 limit:8 half:4},{Error:20},28,,33,95
+rclone,2,50,62,interrupted,plain,,0,45,29,{half:2 answer:8 limit:10 close:11},{HttpNotOkAPIError:20 TooManyRequestsAPIError:7},10,,,26
+rclone,2,50,61,interrupted,plain,,0,39,36,{close:11 answer:10 limit:11 half:1},{HttpNotOkAPIError:15 TooManyRequestsAPIError:4},12,,,39
+onedrive,2,50,62,interrupted,plain,,0,50,34,{half:2 answer:8 close:6 limit:7},{TooManyRequestsAPIError:12 TypeError:10},0,32,,61
+nextcloud,2,40,71,same moment,plain,,0,0,39,{},{HttpNotOkAPIError:7},0,,,312
+nextcloud,3,30,72,interrupted,plain,,0,0,30,{close:8 half:3 answer:7 limit:6},{HttpNotOkAPIError:17 TooManyRequestsAPIError:5},0,,,331

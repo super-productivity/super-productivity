@@ -1,5 +1,5 @@
 diff --git a/tools/referee/lib/device.mjs b/tools/referee/lib/device.mjs
-index ad6726269e..f565b6e293 100644
+index ad6726269e..c1c2c8edc4 100644
 --- a/tools/referee/lib/device.mjs
 +++ b/tools/referee/lib/device.mjs
 @@ -137,6 +137,9 @@ export const startProxy = async () => {
@@ -12,6 +12,15 @@ index ad6726269e..f565b6e293 100644
    const response = await fetch(`${SERVER}/api/test/create-user`, {
      method: 'POST',
      headers: { 'Content-Type': 'application/json' },
+@@ -146,7 +149,7 @@ export const createAccount = async (id) => {
+   return response.json();
+ };
+ 
+-export const launch = () => chromium.launch();
++export const launch = () => chromium.launch(process.env.BROWSER_BIN ? { executablePath: process.env.BROWSER_BIN } : {});
+ 
+ /** Runs in every page before the app: a clock that can be set, and no first-run help. */
+ const beforeApp = ({ start, error }) => {
 @@ -255,6 +258,8 @@ export class Device {
     * everything it has replaces what is on the server. The others only enter it.
     */

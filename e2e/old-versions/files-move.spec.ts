@@ -87,7 +87,11 @@ const syncAndListen = async (page: Page): Promise<string> => {
     for (const el of await page
       .locator('.mat-mdc-snack-bar-container, snack-custom, mat-dialog-container, banner')
       .all())
-      said.add((await el.innerText().catch(() => '')).replace(/\s+/g, ' ').trim());
+      said.add(
+        (await el.innerText({ timeout: 300 }).catch(() => ''))
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
   }
   return [...said].filter(Boolean).join(' || ').slice(0, 500);
 };
@@ -112,9 +116,13 @@ for (const v of ['v19.1.0', 'v20.4.0'])
           await createSyncFolder(request, folder);
           const out: Record<string, unknown> = { name };
           const contexts: BrowserContext[] = [];
+          const from = Date.now();
+          const step = (what: string): void =>
+            console.log(`${what} after ${Math.round((Date.now() - from) / 1000)} s`);
           try {
             const a = await open(browser, old.url);
             contexts.push(a.context);
+            step('opened');
             const sync = new SyncPage(a.page);
             const work = new WorkViewPage(a.page);
             await sync.setupWebdavSync({
@@ -126,6 +134,7 @@ for (const v of ['v19.1.0', 'v20.4.0'])
                 : {}),
             });
             await waitForSyncComplete(a.page, sync);
+            step('set up');
             await work.addTask('Sent');
             await sync.triggerSync();
             await waitForSyncComplete(a.page, sync);
@@ -134,6 +143,7 @@ for (const v of ['v19.1.0', 'v20.4.0'])
             await sync.triggerSync();
             await waitForSyncComplete(a.page, sync);
 
+            step('sent');
             let release = (): void => undefined;
             if (isInFlight) {
               const gate = new Promise<void>((r) => (release = r));
@@ -157,6 +167,7 @@ for (const v of ['v19.1.0', 'v20.4.0'])
               await work.addTask('Unsent');
             }
 
+            step('unsent');
             // The account moves.
             const t = await open(browser, trial.url);
             contexts.push(t.context);
@@ -177,6 +188,7 @@ for (const v of ['v19.1.0', 'v20.4.0'])
               out.signed = await t.page.evaluate(() =>
                 (globalThis as any).bench.stopOldVersions(),
               );
+            step('moved');
             const isSign = async (f: string): Promise<boolean> =>
               /^pf_E?4__/.test(await read(dir + f));
             const unsigned = async (): Promise<string[]> => {
@@ -206,6 +218,7 @@ for (const v of ['v19.1.0', 'v20.4.0'])
               writes.length = 0;
             } else await a.context.setOffline(false);
 
+            step('back');
             out.said = await syncAndListen(a.page);
             await work.addTask('One more');
             await syncAndListen(a.page);
@@ -221,6 +234,7 @@ for (const v of ['v19.1.0', 'v20.4.0'])
             ].every((title) => own.some((text) => text.includes(title)));
             out.unsignedAtTheEnd = await unsigned();
 
+            step('listened');
             // And the new files are as good as before.
             const second = await open(browser, trial.url);
             contexts.push(second.context);

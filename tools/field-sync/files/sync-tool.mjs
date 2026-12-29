@@ -2,6 +2,16 @@
 // (docs.syncthing.net/users/syncing.html): it notices a change late, copies file by file,
 // puts a copy in place in one step, and if two devices changed the same file, the older one
 // becomes a conflict copy with another name, on every device.
+import {
+  chmodSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class SyncTool {
@@ -110,5 +120,52 @@ export class SyncTool {
     this.copies++;
     if (theirs.isGone) files.delete(name);
     else files.set(name, { text: theirs.text, at: theirs.at, known: theirs.version });
+  }
+}
+
+/**
+ * Folders on this computer that a real tool copies, such as Syncthing in two containers:
+ * REAL_FOLDERS=<folder of A>,<folder of B>. Files are written as the desktop app does it.
+ */
+export class RealFolders {
+  constructor(paths) {
+    this.paths = paths;
+    this.names = ['A', 'B'];
+  }
+  folders = new Map();
+  folder(device) {
+    // A new device sits beside A.
+    const dir = this.paths[Math.max(0, this.names.indexOf(device))];
+    return {
+      readFile: async (name) => readFileSync(join(dir, name), 'utf8'),
+      writeFile: async (name, text) => {
+        const temp = join(dir, `.${name}.${Math.random()}.tmp`);
+        writeFileSync(temp, text);
+        chmodSync(temp, 0o666);
+        renameSync(temp, join(dir, name));
+      },
+      deleteFile: async (name) => unlinkSync(join(dir, name)),
+    };
+  }
+  _look() {
+    return this.paths.map((dir) =>
+      readdirSync(dir)
+        .filter((name) => !name.startsWith('.'))
+        .sort()
+        .map((name) => `${name} ${readFileSync(join(dir, name), 'utf8').slice(0, 40)}`)
+        .join('\n'),
+    );
+  }
+  get conflicts() {
+    return readdirSync(this.paths[0]).filter((name) => /sync-conflict/.test(name)).length;
+  }
+  /** Both folders are the same, and stay so for a moment. */
+  async settled() {
+    for (let same = 0, i = 0; same < 3; i++) {
+      if (i > 400) throw new Error('The folders never became the same');
+      await sleep(300);
+      const [a, b] = this._look();
+      same = a === b ? same + 1 : 0;
+    }
   }
 }
