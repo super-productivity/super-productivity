@@ -128,21 +128,23 @@ const replacedElsewhere = async (
   return [!wrong.length, wrong.join('; ') || `right on all three, ${asked} requests`];
 };
 
+/** Plans a task for a time, or snoozes it. */
+const plan = (d, task, more) =>
+  dispatch(d, {
+    type: '[Task Shared] reScheduleTaskWithTime',
+    task,
+    isMoveToBacklog: false,
+    ...more,
+    meta: {
+      isPersistent: true,
+      entityType: 'TASK',
+      entityId: task.id,
+      opType: 'UPD',
+    },
+  });
+
 /** Planned for 20:00 in Berlin (A, C). In Tokyo (B), that is already the next day. */
 const inTwoTimeZones = async ([a, b, c], change) => {
-  const plan = (d, task, more) =>
-    dispatch(d, {
-      type: '[Task Shared] reScheduleTaskWithTime',
-      task,
-      isMoveToBacklog: false,
-      ...more,
-      meta: {
-        isPersistent: true,
-        entityType: 'TASK',
-        entityId: task.id,
-        opType: 'UPD',
-      },
-    });
   const get = async (d) => (await data(d)).task.entities['call'];
   const dueWithTime = await a.page.evaluate(() => new Date().setHours(20, 0, 0, 0));
   await add(a, 'call');
@@ -390,6 +392,134 @@ const SCENES = {
       `the repeating task has: ${shown[0]}${shown[0] === shown[1] ? '' : `, and on B ${shown[1]}`}`,
     ];
   },
+  /** A task in a section is deleted, and that is undone. */
+  'undone deletion, section': async ([a, b]) => {
+    await add(a, 'task');
+    const section = (type, more, opType) =>
+      dispatch(a, {
+        type: `[Section] ${type}`,
+        ...more,
+        meta: { isPersistent: true, entityType: 'SECTION', entityId: 'sec', opType },
+      });
+    const contextId = INBOX;
+    await section(
+      'Add Section',
+      {
+        section: {
+          id: 'sec',
+          contextId,
+          contextType: 'PROJECT',
+          title: 'Section',
+          taskIds: [],
+        },
+      },
+      'CRT',
+    );
+    await section(
+      'Add Task to Section',
+      { sectionId: 'sec', taskId: 'task', afterTaskId: null, sourceSectionId: null },
+      'MOV',
+    );
+    await a.sync();
+    await b.sync();
+    await act(a, { k: 'delete', id: 'task' });
+    await a.page.getByRole('button', { name: /undo/i }).click();
+    await wait(1500);
+    for (const d of [a, b, a]) await d.sync();
+    const [x, y] = [await data(a), await data(b)].map(
+      ({ task, section: all }) =>
+        `${task.ids.join() || 'no task'} in ${all.entities['sec'].taskIds.join() || 'no section'}`,
+    );
+    return [x === 'task in task' && x === y, `A: ${x}, B: ${y}`];
+  },
+  /** A archives a task whose subtask B plans at the same time. B takes it out again. */
+  'planned while it was archived': async ([a, b]) => {
+    await add(a, 'trip');
+    await act(a, { k: 'sub', id: 'pack', title: 'pack', parentId: 'trip' });
+    await a.sync();
+    await b.sync();
+    await act(a, { k: 'archiveOne', id: 'trip' });
+    const dueWithTime = new Date().setHours(33, 0, 0, 0);
+    const { pack } = (await data(b)).task.entities;
+    await plan(b, pack, { dueWithTime, remindAt: dueWithTime });
+    for (const d of [a, b, a, b]) await d.sync();
+    await act(b, { k: 'unarchive', id: 'trip' });
+    await wait(1500);
+    for (const d of [b, a, b]) await d.sync();
+    const of = async (d) => (await data(d)).task.entities['pack']?.dueWithTime;
+    const [x, y] = [await of(a), await of(b)];
+    return [x === dueWithTime && y === x, `A: ${x}, B: ${y} (${dueWithTime})`];
+  },
+  /** The account holds a habit and nothing else. B has a task of its own. */
+  'only habits in the account': async ([a, b]) => {
+    await dispatch(a, {
+      type: '[SimpleCounter] Add SimpleCounter',
+      simpleCounter: {
+        id: 'water',
+        title: 'Water',
+        isEnabled: true,
+        icon: 'local_drink',
+        type: 'ClickCounter',
+        countOnDay: {},
+        isOn: false,
+      },
+      meta: {
+        isPersistent: true,
+        entityType: 'SIMPLE_COUNTER',
+        entityId: 'water',
+        opType: 'CRT',
+      },
+    });
+    await a.sync();
+    await add(b, 'own');
+    await b.sync();
+    const isAsked = b.events.some((e) => e.startsWith('dialog'));
+    return [isAsked, isAsked ? 'B is asked which side to keep' : 'nobody is asked'];
+  },
+  /** An assistant or the local interface can do that, the app itself does not offer it. */
+  'estimate typed for a task with subtasks': async ([a, b]) => {
+    await add(a, 'trip');
+    await act(a, { k: 'sub', id: 'pack', title: 'pack', parentId: 'trip' });
+    await update(a, 'trip', { timeEstimate: HOUR });
+    await wait(1000);
+    await a.sync();
+    await b.sync();
+    const [x, y] = [await data(a), await data(b)].map(
+      ({ task }) => task.entities['trip'].timeEstimate / 60_000,
+    );
+    return [x === y, `minutes on A: ${x}, on B: ${y}`];
+  },
+  /** A minute is tracked on A. Later B deletes the task, and A syncs only after that. */
+  'tracked before the task was deleted': async ([a, b]) => {
+    await add(a, 'tracked');
+    await add(a, 'other');
+    await a.sync();
+    await b.sync();
+    // The first one also plans the task for today, and that takes the time along.
+    for (const ms of [1000, 60_000]) await act(a, { k: 'tick', id: 'tracked', ms });
+    const later = (d, minutes) =>
+      d.page.evaluate((t) => __setTime(t), Date.now() + minutes * 60_000);
+    await later(b, 5);
+    await act(b, { k: 'delete', id: 'tracked' });
+    await b.sync();
+    await later(a, 30);
+    for (const d of [a, b, a]) await d.sync();
+    const left = [...(await titles(a)), ...(await titles(b))];
+    return [left.join() === 'other,other', `left: ${left.join()}`];
+  },
+  /** B's clock is two hours slow. After a start, B doesn't sync before it writes. */
+  'slow clock: the later title wins': async ([a, b]) => {
+    await add(a, 'title');
+    await a.sync();
+    await b.sync();
+    await b.restart();
+    await update(a, 'title', { title: 'earlier' });
+    await wait(1500);
+    await update(b, 'title', { title: 'later' });
+    for (const d of [a, b, a]) await d.sync();
+    const shown = [...(await titles(a)), ...(await titles(b))];
+    return [shown.join() === 'later,later', `shows: ${shown.join()}`];
+  },
   'two time zones: snoozed': (devices) =>
     inTwoTimeZones(devices, { remindAt: EVENING(0) + HOUR / 6 }),
   'two time zones: an hour later': (devices) =>
@@ -470,10 +600,12 @@ for (const [name, play] of Object.entries(SCENES)) {
     const id = `known-${name.replace(/\W+/g, '')}-${Date.now()}`;
     const [account, other] = [await createAccount(id), await createAccount(`${id}-2`)];
     for (const n of /^(all data|two time)/.test(name) ? ['A', 'B', 'C'] : ['A', 'B']) {
+      const slow = name.startsWith('slow') && n === 'B' ? 2 * HOUR : 0;
       const d = await Device.open(browser, n, {
         app: app.url,
         dayStart: new Date().setHours(0, 0, 0, 0),
-        start: Date.now(),
+        start: Date.now() - slow,
+        clockError: -slow,
         timezoneId:
           name.startsWith('two time') && n === 'B' ? 'Asia/Tokyo' : 'Europe/Berlin',
       });

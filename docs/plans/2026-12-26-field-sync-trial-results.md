@@ -328,8 +328,33 @@ write. A question to the server is also limited by size, no longer only by 1,000
 old rule that a time only counts with its own day got an addition: where a device in another
 time zone shows another day for that time, it writes both again when it changes the plan.
 
+Two more things a device now remembers: when seconds were last tracked, because they are only
+written down later, and how wrong its clock was, until the server says it again after a start.
+
+A task that comes back, by undoing or out of the archive, is shown right away as its row has it,
+with its section or a plan that another device made meanwhile. The same goes for an estimate that
+an assistant writes to a task with subtasks: it counts nowhere, because the sum of the subtasks does.
+
 The other repairs apply rules that were there. An example: a task that lost its last subtask
 gets an estimate of its own again, and that is the app's doing, not a person's.
+
+**Known and left as they are:**
+
+- A task under a task that is itself a subtask elsewhere is shown in the wrong place until the
+  next change arrives.
+- The start and end of work can differ between devices: if the end is corrected by hand while
+  another device starts to track, and after a backup is restored.
+- Less than a minute on a task that was deleted elsewhere just before goes with the task. That is
+  on purpose, see the first rule in the table above.
+- While time is tracked on a subtask, the estimate of its task is only right again after the next
+  change.
+- If the account is full, a sync by hand or by the timer says nothing. Nothing is lost.
+- If two devices with data of their own join a new account and set its password within the same
+  second or two, one side can be gone without a question. Before a move that starts by itself on
+  several devices, that has to be repaired.
+- A hidden field `subTasks` stays on some tasks that were archived or restored.
+- A link to a repeating task that was deleted together with its project stays on one device
+  until the next start.
 
 ## What the running app showed that the simulation didn't
 

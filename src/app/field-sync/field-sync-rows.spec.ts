@@ -103,6 +103,13 @@ describe('field sync rows on disk', () => {
     expect([...rows.toArchive]).toEqual(['task:theirs']);
   });
 
+  it('remembers how wrong the clock was', async () => {
+    rows.clockError = 7_200_000;
+    await rows.write();
+    await open();
+    expect(rows.clockError).toBe(7_200_000);
+  });
+
   it('does not trust a state that an app with other fields has saved', async () => {
     await land({ ['task:old']: PARENT });
     rows.store.write('task:a', { title: 'A' });

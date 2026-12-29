@@ -188,6 +188,8 @@ export interface Observer {
   changed(action: Action, before: StoreState, after: StoreState): void;
   /** All data was replaced: at the start of the app, or by a backup. */
   replaced(action: Action, after: StoreState): void;
+  /** The state changed without a command that is noted. */
+  changedSilently(): void;
 }
 
 let observer: Observer | undefined;
@@ -211,6 +213,8 @@ export const fieldSyncMetaReducer = <S, A extends Action>(
         observer.replaced(action, after as StoreState);
       else if (isPersistentAction(action) && !action.meta.isRemote)
         observer.changed(action, state as StoreState, after as StoreState);
+      else if (KEYS.some((key) => state[SLICES[key]] !== after[SLICES[key]]))
+        observer.changedSilently();
     }
     return after;
   };

@@ -34,6 +34,8 @@ export class FieldRows {
   version = 0;
   /** The clock when nothing was left to send: a newer cell of this device is unseen. */
   sentUpTo = '';
+  /** How far this device's clock was behind the server's, as far as is known. */
+  clockError = 0;
   /** Archived rows that came from elsewhere and are not in the app's own archive yet. */
   readonly toArchive = new Set<string>();
   /** Whether the app has this work session in its store or in its archive. */
@@ -59,6 +61,7 @@ export class FieldRows {
     this.toArchive.clear();
     this.version = meta?.version ?? 0;
     this.sentUpTo = meta?.sentUpTo ?? '';
+    this.clockError = meta?.clockError ?? 0;
     if (!meta) return { isNew: true };
     this.store.clock.position = meta.clock;
     this.store.life = meta.life;
@@ -240,6 +243,7 @@ export class FieldRows {
       life,
       cursor,
       ...(this.sentUpTo ? { sentUpTo: this.sentUpTo } : {}),
+      ...(this.clockError ? { clockError: this.clockError } : {}),
       ...(this.toArchive.size ? { toArchive: [...this.toArchive] } : {}),
     };
     const notes = [...this.notes];
