@@ -525,7 +525,21 @@ If one of them is missed, the faults still haven't dried up. Then the lead sessi
 | Up to date and fast      | As [before](#the-connector-with-no-app-open): in at least 95 of 100 tries, the next answer has a change that was made 2 seconds before the app was closed. 95% of the calls take less than a second |
 | Little to change         | At most 300 lines of the connector change or come on top, and the same connector serves accounts on both syncs. During the move, there will be both                                                 |
 
-_It's being played since the afternoon of 29 December._ If it meets them, the two decisions don't depend on each other, and the maintainer can take the connector without waiting for the sync. If more than 1,000 lines change, it's better to decide about the sync first. In between, it's a question of price.
+If it meets them, the two decisions don't depend on each other, and the maintainer can take the connector without waiting for the sync. If more than 1,000 lines change, it's better to decide about the sync first. In between, it's a question of price.
+
+**How it came out** (29 December, with field sync at `b8af009df1`). **It doesn't have to be built again. One line is missed, the size.** The branch isn't on the server yet, because its session needs the maintainer's word for that. The lead session has read the raw results there.
+
+| Line                     | With field sync                                                                                                                                      |                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Same answers             | 24 scenarios in both orders, and 55 days: no answer lacked an earlier change, and every device ended with what the assistant was told                | Met                            |
+| The person's own changes | 39 comparisons: never more lost than with an ordinary second device, and less in 9                                                                   | Met                            |
+| Up to date and fast      | 100 of 100 tries, in the browser and in the desktop app. 95% of the calls take at most 0.15 seconds, also with 10,000 open and 20,000 archived tasks | Met                            |
+| Little to change         | 354 lines come on top, 176 of them without the tests. The same connector and the same server had accounts on both syncs at the same time             | **Missed:** 354 instead of 300 |
+
+- **By the rule from above, that's a question of price:** about 350 lines, once, if the new sync comes. The connector has 5,520. So the lead session's advice is that the connector doesn't have to wait for the sync.
+- **The engine of field sync needed four lines:** it has to name the rows that wait to be sent, not only count them.
+- **The connector's server then needs the tables of field sync,** even while field sync is switched off.
+- **Nobody has looked at an account that moves while an assistant is connected,** or at the way back. The server decides by the tables which sync an account has, so the way back has to clear them. It gets played once the [move](#field-sync-in-practice) is ready. Phones, the real Claude app and the real server weren't tried either.
 
 The rehearsal of the move was planned here, too. It's part of P18 now.
 
