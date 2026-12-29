@@ -99,14 +99,17 @@ export const endOldLog = async (
   if (!count) throw new MoveRefusedError('The account has changed or moved meanwhile');
 };
 
-/** Nothing new in the rows of an account that goes back: nobody would take it along. */
+/**
+ * Nothing new in the rows of an account that goes back: nobody would take it along. Locked
+ * for a change from the start: two devices that move at once would wait for each other.
+ */
 export const refuseWhileGoingBack = async (
   tx: Prisma.TransactionClient,
   userId: number,
 ): Promise<void> => {
   const [state] = await tx.$queryRaw<{ isGoingBack: boolean }[]>`
     SELECT is_going_back AS "isGoingBack" FROM user_sync_state
-    WHERE user_id = ${userId} FOR SHARE`;
+    WHERE user_id = ${userId} FOR UPDATE`;
   if (state?.isGoingBack) throw new MoveRefusedError('The account goes back');
 };
 
