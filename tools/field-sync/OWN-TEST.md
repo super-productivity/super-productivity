@@ -110,6 +110,7 @@ other with it.
 ## Update
 
 If a fault gets repaired: `git pull && npm ci` in `field-sync-app`, build as in step 2, and
-replace the app (in the browser: copy the files to the server again), on Android with the same `adb install -r` line. Never uninstall it there: that
-deletes its data. Your data and the diary stay. The server: `git pull && docker compose up -d
---build` in `tools/field-sync/server`.
+replace the app. In the browser, copy the files to the server again. On Android, use the same
+`adb install -r` line, and never uninstall the app: that deletes its data. Your data and the
+diary stay. The server: `git pull && docker compose up -d --build` in
+`tools/field-sync/server`.
