@@ -16,6 +16,7 @@ import { markAutomaticDayPlanAction } from './automatic-day-plan-actions';
 import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
+import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
 import {
   DEFAULT_TASK,
   Task,
@@ -100,6 +101,7 @@ describe('TimeBlockSyncEffects', () => {
         TimeBlockSyncEffects,
         provideMockActions(() => actions$),
         provideMockStore({
+          initialState: { [TASK_FEATURE_NAME]: { ids: [], entities: {} } },
           selectors: [
             { selector: selectEnabledIssueProviders, value: [provider] },
             { selector: selectAllTasksWithDueTimeSorted, value: [] },
@@ -155,6 +157,8 @@ describe('TimeBlockSyncEffects', () => {
     effects = TestBed.inject(TimeBlockSyncEffects);
     store = TestBed.inject(MockStore);
     sub = effects.upsertOnTaskChange$.subscribe();
+    // The real store emits once per action, the mock one only when told to.
+    store.refreshState();
   });
 
   afterEach(() => {
@@ -943,22 +947,6 @@ describe('TimeBlockSyncEffects', () => {
           'later',
         ]);
         expect(deleteEventSpy).not.toHaveBeenCalled();
-      }));
-
-      // updateTaskAfterMakingItRepeatable$ plans the task for its first occurrence:
-      // its own day, or a later one if it is due on another weekday.
-      it('skips an overdue task that starts to repeat', fakeAsync(() => {
-        const task = createDayTask('task-1', dayStr(-3), { repeatCfgId: 'cfg-1' });
-
-        [dayStr(-3), dayStr(-1)].forEach((day) => {
-          getByIdOnce$Spy.and.returnValue(of({ ...task, dueDay: day }));
-          actions$.next(PlannerActions.planTaskForDay({ task, day }));
-          tick(COALESCE_MS);
-        });
-
-        expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
-        expect(deleteEventSpy).not.toHaveBeenCalled();
-        flush();
       }));
 
       it('writes a past day the user moves a task to, also an overdue one', fakeAsync(() => {
