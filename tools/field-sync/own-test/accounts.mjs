@@ -26,6 +26,39 @@ export const old = () => {
   const s = frozen();
   const task = Object.values(s.task.entities)[0];
   Object.assign(task, { plannedAt: at(-300, 9), _showSubTasksMode: 2, isDone: false });
+  // What they pointed to was deleted years ago.
+  const lost = (name, more) => {
+    const t = {
+      id: id(name),
+      title: name,
+      projectId: 'proj-1',
+      isDone: true,
+      doneOn: at(-500, 9),
+      created: at(-600, 9),
+      subTaskIds: [],
+      tagIds: [],
+      attachments: [],
+      timeEstimate: 0,
+      timeSpent: 60_000,
+      timeSpentOnDay: { [dayOf(-500)]: 60_000 },
+      ...more,
+    };
+    s.archiveOld.task.ids.push(t.id);
+    s.archiveOld.task.entities[t.id] = t;
+  };
+  lost('Tag is gone', { tagIds: ['tag-1', 'deleted-tag'] });
+  lost('Project is gone', { projectId: 'deleted-project' });
+  lost('Series is gone', { repeatCfgId: 'deleted-series' });
+  lost('Tracker is gone', {
+    issueId: '77',
+    issueType: 'GITHUB',
+    issueProviderId: 'deleted-provider',
+    issueLastUpdated: at(-500, 9),
+    issueWasUpdated: false,
+    issueAttachmentNr: 0,
+    issuePoints: 3,
+  });
+  lost('Task is gone', { parentId: 'deleted-task' });
   return s;
 };
 

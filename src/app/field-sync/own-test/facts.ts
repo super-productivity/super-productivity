@@ -277,6 +277,27 @@ export const allFacts = (state: AppStateSnapshot): Everything => {
       if (entity)
         entries[`task:${entity.id}`] = { ...factsOf('task', entity), place: 'archive' };
 
+  // Time that is on a task although it has subtasks is shown on the first of them.
+  for (const slice of [
+    parts['task'],
+    ...['archiveYoung', 'archiveOld'].map((a) => (parts[a] as { task: Slice })?.task),
+  ] as Slice[])
+    for (const parent of Object.values(slice?.entities ?? {})) {
+      const ids = ((parent?.['subTaskIds'] as string[]) ?? []).filter(
+        (id) => slice.entities[id],
+      );
+      if (!ids.length) continue;
+      const times = entries[`task:${parent!.id}`];
+      const first = entries[`task:${ids[0]}`];
+      for (const fact of Object.keys(times).filter((f) => f.startsWith('time@'))) {
+        const own = ids.reduce(
+          (n, id) => n - Number(entries[`task:${id}`][fact] ?? 0),
+          Number(times[fact]),
+        );
+        if (own > 0) first[fact] = Number(first[fact] ?? 0) + own;
+      }
+    }
+
   const shown = new Set<string>();
   for (const [part, [field, nameOf]] of Object.entries(LISTS))
     for (const entity of Object.values((parts[part] as Slice)?.entities ?? {}))

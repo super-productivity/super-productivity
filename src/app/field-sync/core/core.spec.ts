@@ -3,6 +3,7 @@ import { capture } from './capture';
 import { Flat, flatten } from './flatten';
 import { project } from './project';
 import { Action } from '@ngrx/store';
+import { Task } from '../../features/tasks/task.model';
 import { setSimpleCounterCounterForDate } from '../../features/simple-counter/store/simple-counter.actions';
 import { roundTimeSpentForDay } from '../../features/tasks/store/task.actions';
 import type { AppStateSnapshot } from '../../op-log/core/types/backup.types';
@@ -331,6 +332,41 @@ describe('field sync in the app state', () => {
     });
     expect(Object.keys(list)).toEqual(['moved']);
     expect(archive['trip'].subTaskIds).toEqual(['pack']);
+  });
+
+  it('leaves an archived task its links to what this account never knew', () => {
+    const links: Row = {
+      projectId: ['1', 'p'],
+      ['tag/t']: ['1', true],
+      repeatCfgId: ['1', 'r'],
+      issue: ['1', { issueId: '7', issueType: 'GITHUB', issueProviderId: 'g' }],
+    };
+    const old = task('Old', { ...links, archived: ['3', true] });
+    const show = (more: Record<string, Row>): object => {
+      const { projectId, tagIds, repeatCfgId, issueId } = (
+        read({ ['task:old']: old, ...more }).archive as unknown as Record<string, Task>
+      )['old'];
+      return { projectId, tagIds, repeatCfgId, issueId };
+    };
+    expect(show({})).toEqual({
+      projectId: 'p',
+      tagIds: ['t'],
+      repeatCfgId: 'r',
+      issueId: '7',
+    });
+    // Deleted here, so nobody shows it any more.
+    const deleted: Row = { deleted: ['1', true] };
+    const names = ['tag:t', 'repeat:r', 'provider:g'];
+    expect(show(Object.fromEntries(names.map((id) => [id, deleted])))).toEqual({
+      projectId: 'p',
+      tagIds: [],
+      repeatCfgId: undefined,
+      issueId: undefined,
+    });
+    // A task in the list needs what it points to.
+    const open = task('Open', links);
+    const { list } = read({ ['task:open']: open });
+    expect((list['open'] as unknown as Task).projectId).toBe('INBOX_PROJECT');
   });
 
   it('gives a date only to what it ticks itself', () => {

@@ -36,6 +36,12 @@ export const EXPECTED = [
     'a field of an old version that this one does not know',
   ],
   [/^board section\.projectIds$/, /^was empty$/, 'a newer way to say "all projects"'],
+  [
+    /\(of a task that is gone\)$/,
+    /^empty now$/,
+    'the app repairs that when a backup is put in',
+  ],
+  [/\.tagIds$/, /^in another order$/, 'the tags of a task are kept without an order'],
   [/^planned day \(past\)$/, /./, 'the plan of a day that is over'],
 ];
 
@@ -219,14 +225,16 @@ export const compareBackups = (before, after) => {
           !FIELDS[kind] || FIELDS[kind].has(field) || field === 'sectionIds';
         const more = !isKnown
           ? ' (old field)'
-          : /^timeSpent/.test(field) && isFamilyTime(kind, entry, other)
-            ? ' (moved to its first subtask)'
-            : LISTS.test(field) &&
-                Array.isArray(other[field]) &&
-                !isSame(entry[field], other[field]) &&
-                isSameButCopies(entry[field], other[field])
-              ? ' (copy of a repeating task)'
-              : '';
+          : field === 'parentId' && entry.parentId && !was.has(entry.parentId)
+            ? ' (of a task that is gone)'
+            : /^timeSpent/.test(field) && isFamilyTime(kind, entry, other)
+              ? ' (moved to its first subtask)'
+              : LISTS.test(field) &&
+                  Array.isArray(other[field]) &&
+                  !isSame(entry[field], other[field]) &&
+                  isSameButCopies(entry[field], other[field])
+                ? ' (copy of a repeating task)'
+                : '';
         // Which tasks are for today is worked out from their plans, this is only an order.
         if (kind === 'tag' && id === 'TODAY' && field === 'taskIds') continue;
         compare(`${path}.${field}${more}`, entry[field], other[field]);

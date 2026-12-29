@@ -136,7 +136,13 @@ export const project = (
   for (const [id, row] of tasks) {
     const entity = withModified(decode('task', id, row), row);
     entity['subTaskIds'] = [];
-    entity['tagIds'] = (entity['tagIds'] as string[]).filter((tag) => tags.has(tag));
+    // What was deleted before this account began has no mark. An archived task still says so,
+    // as in the backup that it came with.
+    const isBeforeOurTime = (type: RowType, target: unknown): boolean =>
+      !!target && isArchived(row) && !rows.has(`${type}:${target}`);
+    entity['tagIds'] = (entity['tagIds'] as string[]).filter(
+      (tag) => tags.has(tag) || isBeforeOurTime('tag', tag),
+    );
     entity['timeEstimate'] ??= 0;
     const day = read(row, 'day') as string | undefined;
     if (DEFECT.is === 'oneDue') Object.assign(entity, day);
@@ -153,12 +159,21 @@ export const project = (
     // subtask without its task stays in the project where that was.
     const lost = !entity['projectId'] && rows.get(`task:${entity['parentId']}`);
     if (lost) entity['projectId'] = read(lost, 'projectId');
-    if (!projects.has(entity['projectId'] as string)) entity['projectId'] = INBOX;
-    if (entity['repeatCfgId'] && !of('repeat').has(entity['repeatCfgId'] as string))
+    if (
+      !projects.has(entity['projectId'] as string) &&
+      !isBeforeOurTime('project', entity['projectId'])
+    )
+      entity['projectId'] = INBOX;
+    if (
+      entity['repeatCfgId'] &&
+      !of('repeat').has(entity['repeatCfgId'] as string) &&
+      !isBeforeOurTime('repeat', entity['repeatCfgId'])
+    )
       delete entity['repeatCfgId'];
     if (
       entity['issueProviderId'] &&
-      !of('provider').has(entity['issueProviderId'] as string)
+      !of('provider').has(entity['issueProviderId'] as string) &&
+      !isBeforeOurTime('provider', entity['issueProviderId'])
     )
       for (const field in entity) if (field.startsWith('issue')) delete entity[field];
     const parentId = parentOf(id);
