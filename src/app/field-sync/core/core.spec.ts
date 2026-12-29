@@ -618,6 +618,60 @@ describe('field sync in the app state', () => {
     expect([dueWithTime, remindAt]).toEqual([at, at + 1]);
   });
 
+  describe('a task with time of its own that got a subtask', () => {
+    const day1 = `time/${day}`;
+    const own = (ms: number): Row => ({ [day1]: ['1', { total: ms, seen: {} }] });
+    let store: LocalStore;
+    const change = (more: Record<string, object>): void => {
+      const was = shown(store.rows) as unknown as AppStateSnapshot;
+      const { ids, entities } = was.task as unknown as {
+        ids: string[];
+        entities: Record<string, object>;
+      };
+      const next = { ...entities };
+      for (const id in more) next[id] = { ...next[id], ...more[id] };
+      const now = { ...was, task: { ids, entities: next } } as AppStateSnapshot;
+      capture(store, flatten(was, now), flatten(now, was));
+    };
+    const times = (): unknown[] =>
+      ['trip', 'pack'].map(
+        (id) => shown(store.rows).task.entities[id]!.timeSpentOnDay[day] ?? 0,
+      );
+    beforeEach(() => {
+      store = new LocalStore(new Clock('A', () => 1e13));
+      store.rows.set('project:INBOX_PROJECT', PROJECT);
+      store.rows.set('task:trip', task('Trip', own(98)));
+    });
+
+    const drag = (): void => {
+      store.rows.set('task:pack', task('Pack'));
+      // The app forgets the time of the main task.
+      change({
+        pack: { parentId: 'trip' },
+        trip: { subTaskIds: ['pack'], timeSpentOnDay: {} },
+      });
+    };
+
+    it('shows what the app shows if another task is dragged onto it', () => {
+      drag();
+      expect(times()).toEqual([0, 0]);
+    });
+
+    it('keeps its time, and the other one has none below zero, if they are apart', () => {
+      drag();
+      store.add('task:trip', { archived: ['4', true] });
+      const state = shown(store.rows);
+      const trip = state.archiveYoung.task.entities['trip']!;
+      expect(trip.timeSpentOnDay).toEqual({ [day]: 98 });
+      expect(state.task.entities['pack']!.timeSpentOnDay).toEqual({});
+      // What is tracked from then on counts in full.
+      change({ pack: { timeSpentOnDay: { [day]: 7 } } });
+      expect(shown(store.rows).task.entities['pack']!.timeSpentOnDay).toEqual({
+        [day]: 7,
+      });
+    });
+  });
+
   it('does not delete what is only missing here', () => {
     const store = new LocalStore(new Clock('A', () => 1e13));
     store.rows.set('project:INBOX_PROJECT', PROJECT);

@@ -199,6 +199,17 @@ export const project = (
     for (const day in days) sum[day] = (sum[day] ?? 0) + days[day];
     to['timeSpentOnDay'] = sum;
   };
+  /**
+   * If a task is put under one with time of its own, the app drops that time. It's noted as a
+   * minus on the subtask, which shows the parent's time. Apart from each other, as when the
+   * parent was archived elsewhere, the minus says nothing.
+   */
+  const dropMinus = (entity: Entity): void => {
+    const days = Object.entries(entity['timeSpentOnDay'] as Days);
+    if (days.some(([, ms]) => ms < 0))
+      entity['timeSpentOnDay'] = Object.fromEntries(days.filter(([, ms]) => ms >= 0));
+  };
+  for (const entity of entities.values()) if (!entity['parentId']) dropMinus(entity);
   for (const [parentId, ids] of children) {
     const parent = entities.get(parentId)!;
     parent['subTaskIds'] = sorted(ids, 'task', 'pos/parent');
@@ -212,6 +223,7 @@ export const project = (
     for (const id of ids) {
       const child = entities.get(id)!;
       child['projectId'] = parent['projectId'];
+      dropMinus(child);
       add(parent, child['timeSpentOnDay'] as Days);
     }
   }

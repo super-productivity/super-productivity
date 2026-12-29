@@ -107,7 +107,7 @@ const REPLACEMENT_ROW = 'app:replaced';
  * itself has no time in its stamp.
  */
 const isInUse = (id: string, row: Row): boolean =>
-  /^(task|note|project|tag|repeat|habit|section|board|provider):/.test(id) &&
+  /^(task|note|project|tag|repeat|habit|section|board|provider|metric):/.test(id) &&
   Object.values(row).some(([stamp]) => parseInt(stamp.slice(0, 9), 36) > 0);
 
 /** When it was deleted. */
@@ -1021,8 +1021,10 @@ export class FieldSyncEngineService implements Observer {
 
   /** Sets the clock by the server's, so that a wrong one does not win for days. */
   setServerTime(serverNow: number, askedAt: number, answeredAt: number): void {
-    const half = (answeredAt - askedAt) / 2;
-    const error = Math.round(serverNow - (answeredAt - half));
+    // All it says is that it was this time somewhere between the question and the answer. That
+    // can be hours, if a phone stops the app in between. So what is known stays, if it fits.
+    const [least, most] = [serverNow - answeredAt, serverNow - askedAt];
+    const error = Math.round(Math.min(Math.max(this._clockError, least), most));
     // A few seconds are the network's.
     this._clockError = Math.abs(error) > 5000 ? error : 0;
     if (Math.abs(this._clockError - this._rows.clockError) > 5000) {

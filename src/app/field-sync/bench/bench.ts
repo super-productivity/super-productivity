@@ -92,8 +92,13 @@ export class Bench {
       const set = engine.setServerTime.bind(engine);
       engine.setServerTime = (_time, askedAt, answeredAt) => {
         const middle = (askedAt + answeredAt) / 2;
-        const { __error = 0 } = globalThis as { __error?: number };
-        set(middle - __error, askedAt, answeredAt);
+        const { __error = 0, __serverReads } = globalThis as {
+          __error?: number;
+          /** When the server looked at its clock. */
+          __serverReads?: 'asked' | 'answered';
+        };
+        const at = { asked: askedAt, answered: answeredAt }[__serverReads!] ?? middle;
+        set(at - __error, askedAt, answeredAt);
       };
     }
     const store = this._get(Store);

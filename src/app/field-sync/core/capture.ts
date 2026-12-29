@@ -331,6 +331,17 @@ export const capture = (
     if (Object.keys(changed).length || !store.rows.has(id)) write(id, changed);
   }
 
+  // What already was as the command says is not among the changes. It is meant all the same.
+  for (const [id, fields] of force ? [] : named) {
+    const row = now.cells.has(id) ? undefined : store.rows.get(id);
+    const meant: Cells = {};
+    for (const field of fields) {
+      const cell = cellOf(typeOf(id), field);
+      if (row && cell && cell in row) meant[cell] = read(row, cell);
+    }
+    if (Object.keys(meant).length) write(id, meant);
+  }
+
   // The same for who gets a subtask.
   for (const [id, cells] of force ? [] : now.cells) {
     const parent = `task:${cells['parentId']}`;
@@ -423,7 +434,7 @@ export const capture = (
       const row =
         key.startsWith('sub:') && ids.length ? store.rows.get(parent) : undefined;
       for (const name of row ? namesIn(row) : []) {
-        const own = readCounter(row!, name);
+        const own = Math.max(0, readCounter(row!, name));
         if (own) add(parent, name, -own);
         if (own) add(ids[0], name, own);
       }
@@ -469,11 +480,18 @@ export const capture = (
       } else {
         // Typed in, or taken away because a task was moved: doing that on two devices must
         // not count twice. What another device tracks meanwhile still comes on top.
-        const how =
-          numbers.get(id) ?? (delta < 0 && typeOf(id) === 'task' ? 'set' : 'add');
+        const raw = readCounter(row, name);
+        // Below zero is only read with the time of the parent, see `project`. Without that one,
+        // the number starts anew.
+        const parent = store.rows.get(`task:${now.cells.get(id)?.['parentId']}`);
+        const isCutOff =
+          raw < 0 && raw < old && !(parent && readCounter(parent, name) > 0);
+        const how = isCutOff
+          ? 'set'
+          : (numbers.get(id) ?? (delta < 0 && typeOf(id) === 'task' ? 'set' : 'add'));
         if (how === 'set' && DEFECT.is !== 'subtract') {
           const base: CounterBase = {
-            total: readCounter(row, name) + delta,
+            total: (isCutOff ? old : raw) + delta,
             seen: sharesOf(row, name),
           };
           changed[name] = base;

@@ -10,6 +10,11 @@ GREEN habit tapped after it was deleted: the habit on A: 1, on B: 1
 GREEN only habits in the account: B is asked which side to keep
 GREEN estimate typed for a task with subtasks: minutes on A: 0, on B: 0
 GREEN tracked before the task was deleted: left: other,other
+GREEN slow clock: the later title wins: shows: later,later
+GREEN question on its way for hours: B writes last: shows: by B,by B (by B)
+GREEN question on its way for hours: A writes last: shows: by A,by A (by A)
+GREEN dragged onto a task that was archived: seconds, trip and pack, on A and B: 98,0,98,0
+GREEN planned for the day it already has: A: 2026-12-29, B: 2026-12-29 (2026-12-29)
 GREEN two time zones: snoozed: time and reminder on all three
 GREEN two time zones: an hour later: time and reminder on all three
 GREEN two time zones: a day later: time and reminder on all three
@@ -31,9 +36,8 @@ GREEN all data replaced elsewhere: typed during page 2: right on all three, 4 re
 GREEN all data replaced elsewhere: typed during the last page: right on all three, 4 requests
 GREEN all data replaced elsewhere: typed after the last page: right on all three, 5 requests
 GREEN all data replaced elsewhere: typed all the time: right on all three, 6 requests
-GREEN all data replaced elsewhere: typed all the time, busy computer: right on all three, 67 requests
-GREEN all data replaced elsewhere: typed all the time, busy, small account: right on all three, 76 requests
+GREEN all data replaced elsewhere: typed all the time, busy computer: right on all three, 97 requests
+GREEN all data replaced elsewhere: typed all the time, busy, small account: right on all three, 23 requests
 GREEN all data replaced elsewhere: replaced once more after page 1: right on all three, 5 requests
 GREEN all data replaced elsewhere: replaced once more after the last page: right on all three, 7 requests
 GREEN all data replaced elsewhere: typed after the last page, small account: right on all three, 3 requests
-GREEN slow clock: the later title wins: shows: later,later

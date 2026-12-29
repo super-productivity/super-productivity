@@ -268,6 +268,37 @@ const WATER = {
   },
 };
 
+const longQuestion = async ([a, b], serverReads, order) => {
+  await add(a, 'title');
+  await a.sync();
+  await b.sync();
+  const start = Date.now();
+  const at = (d, hours) =>
+    d.page.evaluate((t) => __setTime(t), start + hours * HOUR + 60_000);
+  let isFirst = true;
+  await b.page.evaluate((x) => (globalThis.__serverReads = x), serverReads);
+  await b.page.route('**/api/**/field**', async (route) => {
+    const response = await route.fetch();
+    if (isFirst) await at(b, 4);
+    isFirst = false;
+    await route.fulfill({ response });
+  });
+  await b.sync();
+  await b.page.unroute('**/api/**/field**');
+  // With A first: an hour before B wakes. With B first: an hour after B has written.
+  for (const n of order) {
+    const d = n === 'A' ? a : b;
+    if (n === 'A') await at(a, order[0] === 'A' ? 3 : 5);
+    await update(d, 'title', { title: `by ${n}` });
+  }
+  await b.page.evaluate(() => delete globalThis.__serverReads);
+  for (const d of [a, b]) await at(d, 6);
+  for (const d of [a, b, a]) await d.sync();
+  const shown = [...(await titles(a)), ...(await titles(b))];
+  const last = `by ${order[1]}`;
+  return [shown.join() === `${last},${last}`, `shows: ${shown.join()} (${last})`];
+};
+
 const SCENES = {
   /** In the archive, a subtask gets a new title and later some time on another day. */
   'time of an archived subtask': async ([a, b]) => {
@@ -591,6 +622,56 @@ const SCENES = {
     for (const d of [a, b, a]) await d.sync();
     const shown = [...(await titles(a)), ...(await titles(b))];
     return [shown.join() === 'later,later', `shows: ${shown.join()}`];
+  },
+  /** B asks, and is only woken for the answer four hours later, like a phone. */
+  'question on its way for hours: B writes last': (devices) =>
+    longQuestion(devices, 'asked', ['A', 'B']),
+  'question on its way for hours: A writes last': (devices) =>
+    longQuestion(devices, 'answered', ['B', 'A']),
+  /** A archives a task with time of its own. B drags another one onto it, not knowing. */
+  'dragged onto a task that was archived': async ([a, b]) => {
+    const today = await a.page.evaluate(() => bench._player.dayStr(0));
+    for (const id of ['trip', 'pack']) await add(a, id);
+    await update(a, 'trip', { timeSpentOnDay: { [today]: 98_000 } });
+    await a.sync();
+    await b.sync();
+    await act(a, { k: 'archiveOne', id: 'trip' });
+    await a.sync();
+    await act(b, { k: 'nest', id: 'pack', parentId: 'trip' });
+    await wait(1000);
+    for (const d of [b, a, b]) await d.sync();
+    const seen = [];
+    for (const d of [a, b]) {
+      const all = [
+        ...(await archivedOn(d)),
+        ...Object.values((await data(d)).task.entities),
+      ];
+      for (const id of ['trip', 'pack'])
+        seen.push((all.find((t) => t.id === id)?.timeSpentOnDay[today] ?? 0) / 1000);
+    }
+    return [seen.join() === '98,0,98,0', `seconds, trip and pack, on A and B: ${seen}`];
+  },
+  /** A takes a task off today. B, not knowing, plans it for today, where it still is. */
+  'planned for the day it already has': async ([a, b]) => {
+    await act(a, { k: 'add', id: 'call', title: 'call', projectId: INBOX, due: 0 });
+    await add(a, 'other');
+    await a.sync();
+    await b.sync();
+    await act(a, { k: 'plan', id: 'call', day: 3 });
+    await wait(1500);
+    const today = await b.page.evaluate(() => bench._player.dayStr(0));
+    const taskIds = ['other', 'call'];
+    await dispatch(b, {
+      type: '[Task Shared] planTasksForToday',
+      taskIds,
+      today,
+      meta: { isPersistent: true, entityType: 'TASK', entityIds: taskIds, opType: 'UPD' },
+    });
+    for (const d of [a, b, a]) await d.sync();
+    const [x, y] = [await data(a), await data(b)].map(
+      (all) => all.task.entities.call.dueDay,
+    );
+    return [x === today && y === today, `A: ${x}, B: ${y} (${today})`];
   },
   'two time zones: snoozed': (devices) =>
     inTwoTimeZones(devices, { remindAt: EVENING(0) + HOUR / 6 }),

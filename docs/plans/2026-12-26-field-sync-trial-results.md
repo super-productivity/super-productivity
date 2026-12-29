@@ -329,6 +329,13 @@ write. A question to the server is also limited by size, no longer only by 1,000
 old rule that a time only counts with its own day got an addition: where a device in another
 time zone shows another day for that time, it writes both again when it changes the plan.
 
+How wrong a clock is, a device learns from the server's time. A phone can stop the app between
+the question and the answer, for hours. So a known error stays as long as the answer allows it.
+
+If a task is dragged onto one with time of its own, the app drops that time. Field sync notes it
+as a minus on the dragged task. Is the other task archived elsewhere meanwhile, the minus isn't
+read any more: no time below zero is shown, and the archived task keeps its time.
+
 The minute in the first rule is only for tasks and work sessions. A tap on a habit that was
 deleted elsewhere brings the habit back.
 
