@@ -1,5 +1,10 @@
 import { BatchOperation, Project, Task } from '@super-productivity/plugin-api';
-import { ParsedTask, parseMarkdownWithHeader } from './markdown-parser';
+import {
+  ID_COMMENT,
+  KnownTask,
+  ParsedTask,
+  parseMarkdownWithHeader,
+} from './markdown-parser';
 import { generateTaskOperations } from './generate-task-operations';
 import { deleteTasks, planDeletions, withoutTasks } from './delete-tasks';
 import { isSameState, LastSync } from './last-sync';
@@ -7,6 +12,16 @@ import { addKeptRows } from './match-rows';
 import { mergeAppChanges } from './merge-app-changes';
 import { runOperations } from './run-operations';
 import { getSyncedTasks, orderTasks } from './synced-tasks';
+
+const LINKED_ROW = new RegExp(String.raw`^([ \t]*)- \[[ xX]\]\s*${ID_COMMENT}`, 'gm');
+
+/** Tell the parser how the rows were indented at the last sync. */
+const addLastIndents = (tasks: Task[], lastContent = ''): KnownTask[] => {
+  const indents = new Map(
+    [...lastContent.matchAll(LINKED_ROW)].map(([, indent, id]) => [id, indent]),
+  );
+  return tasks.map((task) => ({ ...task, lastIndent: indents.get(task.id) }));
+};
 
 /** The operations always include the order, even if it is the same. */
 const isNoChange = (operations: BatchOperation[], taskIds: string[]): boolean =>
@@ -100,7 +115,10 @@ export const mdToSp = async (
     const projectTasks = currentTasks.filter((task) => task.projectId === projectId);
 
     // Parse markdown with error tracking
-    const parseResult = parseMarkdownWithHeader(markdownContent, projectTasks);
+    const parseResult = parseMarkdownWithHeader(
+      markdownContent,
+      addLastIndents(projectTasks, lastSync?.content),
+    );
 
     // Report parse errors to user if any
     if (parseResult.errors && parseResult.errors.length > 0) {
