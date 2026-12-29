@@ -140,20 +140,24 @@ scene(
 );
 
 scene('somebody is typing, and then tracks time', async ({ a, move }, out) => {
+  // Otherwise it moves with the sync at the start, before there is anything to type.
+  await goOffline(a);
   await openWith(a, NEW);
-  // The dialog of the settings stays open during the sync.
   await a.page.locator('body').press('Shift+A');
   const input = a.page.locator('add-task-bar.global .main-input').first();
   await input.fill('Scene half wri');
-  await a.page.evaluate(() => document.querySelector<HTMLElement>('.sync-btn')?.click());
-  await a.page.waitForTimeout(6000);
+  await goOnline(a);
+  // The timer syncs once a minute; a click on the button would close the field.
+  await a.page.waitForResponse(/\/api\/field-sync\/move/, { timeout: 90_000 });
+  await a.page.waitForTimeout(5000);
   out['moved while typing'] = await isMoved(a);
   out['the text'] = await input.inputValue();
   await input.press('Escape');
   await input.press('Escape').catch(() => 0);
   await startTimeTracking(a, 'Scene 1');
   const tracked = await current(a);
-  await move(a);
+  for (let i = 0; i < 4 && !(await isMoved(a).catch(() => false)); i++) await tapSync(a);
+  await a.page.locator('.sync-btn').first().waitFor();
   await a.page.waitForTimeout(1500);
   out['tracks on'] = tracked !== null && tracked === (await current(a));
   expect(out).toMatchObject({
@@ -163,26 +167,64 @@ scene('somebody is typing, and then tracks time', async ({ a, move }, out) => {
   });
 });
 
-scene('a backup restored without a network comes along', async ({ a, b, move }, out) => {
-  await goOffline(b);
-  const backup = makeAccount(10, 10);
-  await importInto(b, backup, test.info().outputPath('backup.json'));
-  await b.workView.addTask('Scene 3, on top of the backup');
-  await move(a);
-  await a.workView.addTask('Scene 4, later than the backup');
-  await tapSync(a);
-  await goOnline(b);
-  await move(b);
-  for (const d of [b, a, b]) await tapSync(d);
-  const ends = await Promise.all([a, b].map(exportOf));
-  out.titles = titlesIn(ends[0]);
-  out['open tasks: backup, end'] = [
-    backup['task'].ids.length,
-    ends[0]['task'].ids.length,
-  ];
-  out.differ = differences(ends[0], ends[1]);
-  expect(out.differ).toEqual([]);
-});
+scene(
+  'a backup restored without a network comes along',
+  async ({ a, b, user, move }, out) => {
+    const backup = await exportOf(b);
+    await a.workView.addTask('Scene 2, after the backup');
+    await a.sync.syncAndWait();
+    await b.sync.syncAndWait();
+    await goOffline(b);
+    await importInto(b, backup, test.info().outputPath('backup.json'));
+    await b.workView.addTask('Scene 3, on top of the backup');
+    letOldDevicesFade(user);
+    await move(a);
+    expect(await isMoved(a)).toBe(true);
+    await a.workView.addTask('Scene 4, later than the backup');
+    await tapSync(a);
+    await goOnline(b);
+    await openWith(b, NEW);
+    out['B says'] = await tapSync(b);
+    await b.page.screenshot({ path: `${OUT}/backup-B.png` });
+    const useMine = b.page.locator('mat-dialog-container button');
+    out.buttons = await useMine.allInnerTexts();
+    await move(b);
+    for (const d of [b, a, b]) await tapSync(d);
+    out.rows = await Promise.all(
+      [a, b].map(({ page }) =>
+        page.evaluate(async () => {
+          const engine = (
+            window as unknown as {
+              fieldSync: {
+                check(): Promise<string[]>;
+                unsentCount: number;
+                allRows(): Promise<Map<string, Record<string, unknown>>>;
+              };
+            }
+          ).fieldSync;
+          const { unsentCount } = engine;
+          const rows = await engine.allRows();
+          return {
+            unsentCount,
+            rows: rows.size,
+            one: JSON.stringify(rows.get('task:done-12'))?.slice(0, 300),
+            replaced: rows.get('app:replaced'),
+            differ: (await engine.check()).slice(0, 4),
+          };
+        }),
+      ),
+    );
+    const ends = await Promise.all([a, b].map(exportOf));
+    out.titles = titlesIn(ends[0]);
+    out['open tasks: backup, end'] = [
+      backup['task'].ids.length,
+      ends[0]['task'].ids.length,
+    ];
+    out.differ = differences(ends[0], ends[1]);
+    expect(out.differ).toEqual([]);
+    expect(await isMoved(b)).toBe(true);
+  },
+);
 
 scene('the server stops the move, and lets it go on', async ({ a, user, move }, out) => {
   // A device with an old version that was there a moment ago.

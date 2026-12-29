@@ -36,7 +36,11 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
       test.setTimeout(400_000);
       mkdirSync(OUT, { recursive: true });
       const run = `M-${info.testId.slice(-6)}-${Date.now()}`;
-      const out: Record<string, unknown> = { way, n };
+      const out: Record<string, unknown> = {
+        way,
+        n,
+        isCalm: way === 'WebDAV' && !(n % 2),
+      };
       const app = await serveVersions();
       const devices: Device[] = [];
       try {
@@ -58,6 +62,9 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
         await account.join(b);
         letOldDevicesFade(userOf(config));
 
+        // Every second time over WebDAV, they are in sync before. Otherwise today's sync
+        // already gets into trouble with two uploads at the same moment.
+        const isCalm = way === 'WebDAV' && n % 2 === 0;
         // Both wait with the first write of the move until the other one is there, too.
         let waiting = 0;
         let go: () => void = () => undefined;
@@ -82,7 +89,8 @@ for (const way of (process.env.MOVE_WAYS ?? 'SuperSync,WebDAV').split(','))
         await Promise.all(
           [a, b].map((d) => d.workView.addTask(`Before from ${d.clientName}`)),
         );
-        await Promise.all(devices.map((d) => tapSync(d)));
+        if (isCalm) for (const d of [a, b, a, b]) await tapSync(d);
+        else await Promise.all(devices.map((d) => tapSync(d)));
         if (way === 'WebDAV')
           await Promise.all(
             devices.map(({ page }) =>

@@ -14,6 +14,7 @@ import {
   DownloadOutcome,
   UploadOutcome,
 } from '../../op-log/core/types/sync-results.types';
+import { OpType } from '../../op-log/core/operation.types';
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { OperationSyncCapable } from '../../op-log/sync-providers/provider.interface';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
@@ -67,25 +68,35 @@ export class MovingSyncService extends OperationLogSyncService {
     options?: Parameters<OperationLogSyncService['downloadRemoteOps']>[1],
   ): Promise<DownloadOutcome> {
     const files = movingFilesOf(provider);
-    this._account = await this._server.ask(
-      provider,
-      () => void this._wrapper().sync(true),
-    );
+    const ask = (): Promise<MoveState> =>
+      this._server.ask(provider, () => void this._wrapper().sync(true));
+    this._account = await ask();
     // This folder has moved, and this device waits for the tap: it leaves the old files alone.
     if (this._account === 'left') return { kind: 'cancelled' };
     // From here on, somebody else's change to the old files is one too late.
     if (files && this._account !== 'wait') this._oldFiles = await files.hashOfOld();
     // The old log to its end, also if the account has moved: what was done there and what
     // was done here meet as they always did. If they can't, the new sync puts them together.
-    const isMoved = this._account === 'moved';
-    const outcome = await super
-      .downloadRemoteOps(provider, options)
-      .catch((e: unknown) => {
-        if (!isMoved || isTransientNetworkError(e)) throw e;
-        return { kind: 'no_new_ops' } as const;
-      });
+    // Except below a restored backup: that replaces what was there, and needs no question.
+    const isRestored =
+      this._account === 'moved' &&
+      (await this._log.getUnsynced()).some(({ op }) => op.opType === OpType.BackupImport);
+    const download = isRestored
+      ? Promise.resolve<DownloadOutcome>({ kind: 'no_new_ops' })
+      : super.downloadRemoteOps(provider, options);
+    const outcome = await download.catch(async (e: unknown): Promise<DownloadOutcome> => {
+      if (isTransientNetworkError(e)) throw e;
+      if (files && this._account !== 'moved') {
+        // Another device may have moved the folder just now.
+        this._server.forget();
+        this._account = await ask();
+      }
+      if (this._account === 'left') return { kind: 'cancelled' };
+      if (this._account !== 'moved') throw e;
+      return { kind: 'no_new_ops' };
+    });
     const isDone = !/cancelled|skipped|blocked/.test(outcome.kind);
-    if (isMoved && isDone && !isBusy()) await this._take(provider);
+    if (this._account === 'moved' && isDone && !isBusy()) await this._take(provider);
     return outcome;
   }
 
