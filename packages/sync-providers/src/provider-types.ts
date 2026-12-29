@@ -50,6 +50,12 @@ export interface SyncProviderBase<
    * the provider id, so that the host can't see the switch itself (#12709).
    */
   isReturnToEarlierAccount?(): Promise<boolean>;
+  /**
+   * Whether this device last synced with another account of the same provider,
+   * known here or not. Unlike `isReturnToEarlierAccount`, it also holds for a
+   * first visit and after a backup import, which clears the stored cursors.
+   */
+  isOtherAccountThanLastSynced?(): Promise<boolean>;
 }
 
 export interface FileRevResponse {

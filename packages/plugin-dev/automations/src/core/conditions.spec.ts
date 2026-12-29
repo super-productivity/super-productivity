@@ -116,9 +116,9 @@ describe('Conditions', () => {
       const event = { task: { title: 'Test' } } as unknown as TaskEvent;
       const longPattern = 'a'.repeat(201);
       const condition: Condition = { type: 'titleContains', value: longPattern, isRegex: true };
-      expect(
-        await ConditionTitleContains.check(mockContext, event, longPattern, condition),
-      ).toBe(false);
+      expect(await ConditionTitleContains.check(mockContext, event, longPattern, condition)).toBe(
+        false,
+      );
       expect(mockPlugin.log.warn).toHaveBeenCalledWith(
         expect.stringContaining('Regex pattern too long'),
       );
@@ -128,7 +128,11 @@ describe('Conditions', () => {
       const event = { task: { title: 'aaaaaaaaaaX' } } as unknown as TaskEvent;
       // Build the dangerous pattern dynamically to avoid CodeQL flagging the test itself
       const dangerousPattern = ['(a', '+)+', '$'].join('');
-      const condition: Condition = { type: 'titleContains', value: dangerousPattern, isRegex: true };
+      const condition: Condition = {
+        type: 'titleContains',
+        value: dangerousPattern,
+        isRegex: true,
+      };
       expect(
         await ConditionTitleContains.check(mockContext, event, dangerousPattern, condition),
       ).toBe(false);

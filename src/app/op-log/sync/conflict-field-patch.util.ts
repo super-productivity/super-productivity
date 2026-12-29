@@ -197,8 +197,9 @@ export const isFieldPatchEligible = (sides: FieldPatchSides): boolean => {
   ) {
     return false;
   }
-  // Scheduling reads as the task from before it: beside a time write, the merge
-  // would send the old appointment again.
+  // Kept from when a schedule read as the whole old task (#12921): a typed time
+  // beside it still resolves as a whole, so the older side is lost. Not needed
+  // for correctness since only the schedule's own fields count (#11184).
   if (
     localOps.some(isScheduleForTimeOp) &&
     SYNC_TIME_SPENT_FIELDS.some((field) => remote.absolute.has(field))

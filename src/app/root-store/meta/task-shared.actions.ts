@@ -559,7 +559,10 @@ export const TaskSharedActions = createActionGroup({
       projectId: string;
       operations: BatchOperation[];
       createdTaskIds: { [tempId: string]: string };
-      /** Captured before dispatch so replay creates identical task state. */
+      /**
+       * Captured before dispatch so replay creates identical task state. Also
+       * the completion date of the tasks this batch marks as done.
+       */
       createdTaskTimestamp?: number;
     }) => ({
       ...taskProps,

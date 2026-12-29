@@ -171,9 +171,7 @@ export function RuleEditor(props: RuleEditorProps) {
                 })
               }
             >
-              {triggerTypes.map((t) => (
-                <option value={t}>{t}</option>
-              ))}
+              <For each={triggerTypes}>{(t) => <option value={t}>{t}</option>}</For>
             </select>
           </label>
 

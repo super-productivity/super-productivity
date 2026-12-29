@@ -392,9 +392,12 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    Completing a task with a reminder also dismisses the reminder, so the time
    of a device that tracked the task meanwhile was lost, or the done was undone.
    Scheduling a task for a time carries the task as it was before the edit. It
-   reads as a write of that old task, but no longer of its time (`withoutTime`).
-   Beside an absolute time write it keeps whole-entity LWW, as a merge would send
-   the old appointment again.
+   reads as a write of only the fields it sets (`scheduleWrites`: `dueWithTime`,
+   `remindAt`, `dueDay`). Until 2026-12-28 it read as a write of that old task,
+   whose `isDone: false` undid another device's done (#11184).
+   Still whole-entity LWW, so one side can be lost: beside an absolute time
+   write, beside a done that also dismissed a reminder (a snooze on the other
+   device), and when both sides also wrote one common field.
    Moving a subtask or a backlog task writes no time of that task either, but
    it writes the list of its parent or project and, for a new parent, the time
    totals of both parents. The whole-task row sent for a rejected op does not

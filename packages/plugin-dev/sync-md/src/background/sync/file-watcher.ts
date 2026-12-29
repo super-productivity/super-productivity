@@ -1,4 +1,5 @@
 import { FILE_WATCH_POLL_INTERVAL_MS } from '../config.const';
+import { getErrorMessage } from '../helper/file-utils';
 import { lazySetInterval } from '../helper/lazy-set-interval';
 
 interface NodeScriptResult {
@@ -86,8 +87,9 @@ const getFileMtime = async (filePath: string): Promise<Date | null> => {
 
   const nodeResult = result.result as NodeScriptResult;
   if (!result.success || !nodeResult?.success) {
-    // TODO fix typing
-    throw new Error(nodeResult?.error || result.error || 'Failed to get file stats');
+    throw new Error(
+      nodeResult?.error || getErrorMessage(result.error) || 'Failed to get file stats',
+    );
   }
 
   return nodeResult.mtime ? new Date(nodeResult.mtime) : null;

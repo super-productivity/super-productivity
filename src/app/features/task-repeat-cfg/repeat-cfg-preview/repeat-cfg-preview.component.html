@@ -25,12 +25,12 @@
   @if (isPausedToday()) {
     <div class="date">
       <mat-icon class="paused-icon">pause</mat-icon>
-      {{ repeatCfg().resumeOnDay | localDateStr }}
+      {{ repeatCfg().resumeOnDay | localDateStr: todayDateStr() }}
     </div>
   } @else if (nextDay()) {
     <div class="date">
       <mat-icon>today</mat-icon>
-      {{ nextDay() | localDateStr }}
+      {{ nextDay() | localDateStr: todayDateStr() }}
     </div>
   }
 </div>

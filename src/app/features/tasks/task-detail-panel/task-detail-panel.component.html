@@ -305,7 +305,7 @@
           <span>{{
             task().deadlineWithTime
               ? (task().deadlineWithTime | localeDate: 'short' : undefined : locale())
-              : (task().deadlineDay | localDateStr: '')
+              : (task().deadlineDay | localeDate: 'shortDate' : undefined : locale())
           }}</span>
           <button
             mat-icon-button

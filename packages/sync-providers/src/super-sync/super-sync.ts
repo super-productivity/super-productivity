@@ -393,14 +393,16 @@ export class SuperSyncProvider
    * One token on two addresses is one server, reached from home and from away.
    */
   async isReturnToEarlierAccount(): Promise<boolean> {
+    return (
+      (await this.isOtherAccountThanLastSynced()) && (await this.getLastServerSeq()) > 0
+    );
+  }
+
+  /** Whether the local data comes from another account than the current one. */
+  async isOtherAccountThanLastSynced(): Promise<boolean> {
     const { account, tokenId } = await this._getServerSeqKeys();
     const last = this._deps.storage.getLastSyncedAccount();
-    return (
-      last !== null &&
-      last.account !== account &&
-      last.tokenId !== tokenId &&
-      (this._deps.storage.getLastServerSeq(account) ?? 0) > 0
-    );
+    return last !== null && last.account !== account && last.tokenId !== tokenId;
   }
 
   /** Whether this device last synced with another account, known here or not. */
