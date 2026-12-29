@@ -236,6 +236,8 @@ export interface ElectronAPI {
 
   setDoneRegisterBeforeClose(id: string): void;
 
+  cancelBeforeClose(): void;
+
   setProgressBar(args: {
     progress: number;
     progressBarMode: 'normal' | 'paused' | 'none';
