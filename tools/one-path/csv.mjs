@@ -29,9 +29,11 @@ const isOrder = (d) => {
 const what = (list) =>
   [
     ...new Set(
-      list.map(
-        (d) =>
-          /^\w+: (\w+) \S*?\.?([\w-]*)(?:\.\d[\d-]*)?: /.exec(d)?.slice(1).join(' ') ?? d,
+      list.map((d) =>
+        isToday(d)
+          ? 'order of Today'
+          : (/^\w+: (\w+) \S*?\.?([\w-]*)(?:\.\d[\d-]*)?: /.exec(d)?.slice(1).join(' ') ??
+            d),
       ),
     ),
   ].join('; ');

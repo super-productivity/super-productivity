@@ -15,7 +15,7 @@ time on both sides,up to date,phone,0,0,,,,,0,2,,
 "deletes a project, the phone adds to it",up to date,phone,0,0,,,,,0,1,,
 "deletes a tag, the phone uses it",up to date,phone,0,0,,,,,0,1,tagIds of b,tagIds of b
 the same note,up to date,phone,0,0,,,,,0,1,content of phone,content of phone
-"plans for today, the phone too",up to date,phone,0,0,,,tag taskIds,tag taskIds,0,2,,
+"plans for today, the phone too",up to date,phone,0,0,,,order of Today,order of Today,0,2,,
 "restores, the phone archives another",up to date,phone,0,0,,,,,0,2,,
 "deletes 20 at once, the phone changed one",up to date,phone,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
 "archives 20 at once, the phone deleted and archived some of them",up to date,phone,0,0,,,,,0,7,,
@@ -39,7 +39,7 @@ time on both sides,up to date,computer,0,0,,,,,0,2,,
 "deletes a project, the phone adds to it",up to date,computer,0,0,,,,,0,1,,
 "deletes a tag, the phone uses it",up to date,computer,0,0,,,,,0,1,tagIds of b,tagIds of b
 the same note,up to date,computer,0,0,,,,,0,1,content of phone,content of phone
-"plans for today, the phone too",up to date,computer,0,0,,,tag taskIds,tag taskIds,0,2,,
+"plans for today, the phone too",up to date,computer,0,0,,,order of Today,order of Today,0,2,,
 "restores, the phone archives another",up to date,computer,0,0,,,,,0,2,,
 "deletes 20 at once, the phone changed one",up to date,computer,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
 "archives 20 at once, the phone deleted and archived some of them",up to date,computer,0,0,,,,,0,7,,
@@ -63,7 +63,7 @@ time on both sides,v20.4.0,phone,0,0,,,,,0,2,,
 "deletes a project, the phone adds to it",v20.4.0,phone,0,0,,,,,0,1,,
 "deletes a tag, the phone uses it",v20.4.0,phone,0,0,,,,,0,1,tagIds of b,tagIds of b
 the same note,v20.4.0,phone,0,0,,,,,0,1,content of phone,content of phone
-"plans for today, the phone too",v20.4.0,phone,0,0,,,tag taskIds,tag taskIds,0,2,,
+"plans for today, the phone too",v20.4.0,phone,0,0,,,order of Today,order of Today,0,2,,
 "restores, the phone archives another",v20.4.0,phone,0,0,,,,,0,2,,
 "deletes 20 at once, the phone changed one",v20.4.0,phone,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
 "archives 20 at once, the phone deleted and archived some of them",v20.4.0,phone,0,0,,,,,0,7,,
@@ -87,7 +87,7 @@ time on both sides,v20.4.0,computer,0,0,,,,,0,2,,
 "deletes a project, the phone adds to it",v20.4.0,computer,0,0,,,,,0,1,,
 "deletes a tag, the phone uses it",v20.4.0,computer,0,0,,,,,0,1,tagIds of b,tagIds of b
 the same note,v20.4.0,computer,0,0,,,,,0,1,content of phone,content of phone
-"plans for today, the phone too",v20.4.0,computer,0,0,,,tag taskIds,tag taskIds,0,2,,
+"plans for today, the phone too",v20.4.0,computer,0,0,,,order of Today,order of Today,0,2,,
 "restores, the phone archives another",v20.4.0,computer,0,0,,,,,0,2,,
 "deletes 20 at once, the phone changed one",v20.4.0,computer,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
 "archives 20 at once, the phone deleted and archived some of them",v20.4.0,computer,0,0,,,,,0,7,,
@@ -111,7 +111,7 @@ time on both sides,master,phone,0,0,,,,,0,2,,
 "deletes a project, the phone adds to it",master,phone,0,0,,,,,0,1,,
 "deletes a tag, the phone uses it",master,phone,0,0,,,,,0,1,tagIds of b,tagIds of b
 the same note,master,phone,0,0,,,,,0,1,content of phone,content of phone
-"plans for today, the phone too",master,phone,0,0,,,tag taskIds,tag taskIds,0,2,,
+"plans for today, the phone too",master,phone,0,0,,,order of Today,order of Today,0,2,,
 "restores, the phone archives another",master,phone,0,0,,,,,0,2,,
 "deletes 20 at once, the phone changed one",master,phone,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
 "archives 20 at once, the phone deleted and archived some of them",master,phone,0,0,,,,,0,7,,
