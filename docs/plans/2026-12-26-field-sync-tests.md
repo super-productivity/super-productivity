@@ -2,7 +2,7 @@
 
 > **Status: Agreed.** The maintainer agreed to these tests on 2026-12-26, before any of their results were in. They decide whether field sync replaces today's sync. Changing one after its first result needs the maintainer.
 >
-> **Since the same evening:** field sync is one of three ways that [one plan](2026-12-26-sync-three-questions/README.md) compares. Test 1 goes on as part of it. Tests 3 to 5 wait until field sync has won there.
+> **Since the same evening:** field sync is one of three ways that [one plan](2026-12-26-sync-three-questions/README.md) compares. Test 1 goes on as part of it. Tests 3 to 5 wait until field sync has won there. _On 2026-12-29, the maintainer pulled them forward ([how](2026-12-26-sync-three-questions/README.md#field-sync-in-practice))._
 >
 > **Evidence so far:** [evaluation](2026-12-26-field-sync-evaluation/README.md), [trial plan](2026-12-26-field-sync-trial.md), [review of the trial](2026-12-26-field-sync-trial-review.md), [trial results](https://github.com/super-productivity/super-productivity/blob/claude/field-sync-trial/docs/plans/2026-12-26-field-sync-trial-results.md).
 
