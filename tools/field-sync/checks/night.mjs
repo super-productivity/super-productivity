@@ -56,9 +56,7 @@ const all = (n) =>
         /^(modified|updated|created|subTaskIds|timeSpent$|_hide|reminderId)/,
       );
     for (const r of Object.values(s.taskRepeatCfg.entities))
-      // Known and open: the app takes the subtasks of a copy that it made by itself over into
-      // the repeating task, and that counts as somebody's change.
-      put('repeating task', r, /^(lastTaskCreation|subTaskTemplates)/);
+      put('repeating task', r, /^lastTaskCreation/);
     for (const h of Object.values(s.simpleCounter.entities)) put('habit', h, /^isOn$/);
     for (const m of Object.values(s.metric.entities)) put('day', m, /^$/);
     return {

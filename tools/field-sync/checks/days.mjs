@@ -97,12 +97,12 @@ const inMinutes = (tt, isLeftOut) =>
           },
         ]),
       );
+const stopwatches = (d) =>
+  Object.values(d.state().simpleCounter.entities)
+    .filter((h) => h?.isOn)
+    .map((h) => h.id)
+    .sort();
 let isClockWrong = false;
-/**
- * Known and open: when an account takes over other data, a page of the settings that this data
- * doesn't have stays where it was. So such a page isn't compared any more.
- */
-let leftovers = [];
 /**
  * Known and open: a subtask was planned while another device archived its task. Taken back out
  * of the archive, it has no plan on the device that does it, and has one on the others.
@@ -132,9 +132,6 @@ const cardsOf = (v) => ({
       ),
     ),
     isClockWrong,
-  ),
-  config: Object.fromEntries(
-    Object.entries(v.config).filter(([k]) => !leftovers.includes(k)),
   ),
   // One entry per board and column, so that a difference says which.
   boards: v.boards.map((b) => b.id),
@@ -255,7 +252,9 @@ const play = async (seed) => {
   };
   const pick = (a) => a[Math.floor(R() * a.length)];
   const chance = (p) => R() < p;
-  shift = skew = 0;
+  // Every day begins at a time of its own, the same whenever it is played.
+  shift = Date.UTC(2026, 11, 29, seed % 24) - RealDate.now();
+  skew = 0;
   unhandled = [];
   const server = new Server(chance(0.3) ? 7 : 1000);
   const names = seed % 3 === 0 ? ['A', 'B', 'C'] : ['A', 'B'];
@@ -263,7 +262,6 @@ const play = async (seed) => {
     seed % 4 === 0 ? { [pick(names)]: pick([-26, -1, 1, 26]) * HOUR } : {};
   isClockWrong = seed % 4 === 0;
   limbo.clear();
-  leftovers = [];
   unplanned.clear();
   const log = [];
   const found = [];
@@ -564,8 +562,6 @@ const play = async (seed) => {
       log.push(`${n} replaces the account with it`);
     }
     for (const m of [n, ...others, n, ...others]) await sync(m);
-    for (const m of names)
-      for (const k in view(dev[m]).config) if (!saved.config[k]) leftovers.push(k);
     for (const m of names) {
       const v = view(dev[m]);
       report(
@@ -601,7 +597,6 @@ const play = async (seed) => {
     // From here on, this is what everybody begins with.
     truth = new Truth(names, isClockWrong);
     truth.start(facts(view(dev[n])), step);
-    truth.ignored = new Set(leftovers.map((k) => `config:${k}`));
     limbo.clear();
     for (const m of names) noteLimbo(m);
     copy = undefined;
@@ -690,11 +685,28 @@ const play = async (seed) => {
       if (chance(0.3)) await restart(n, chance(0.5));
       use(n);
       await settle(n);
+      // A stopwatch runs on its own device only, and nobody else's news stop it.
+      for (const m of names) {
+        const h = pick(Object.values(dev[m].state().simpleCounter.entities));
+        if (!h || h.isOn || !chance(0.3)) continue;
+        use(m);
+        dev[m].dispatch(dev[m].A.counter.toggleSimpleCounterCounter({ id: h.id }));
+        await settle(m);
+      }
+      use(n);
+      const running = names.map((m) => [m, stopwatches(dev[m])]);
       const shown = view(dev[n]);
       const current = names.map((m) => [m, dev[m].state().tasks.currentTaskId]);
       await sync(n, chance(0.2) ? pick(['no request', 'lost answer']) : undefined);
       await all();
       await equal(`only ${n} did something`, shown);
+      for (const [m, ids] of running) {
+        const { entities } = dev[m].state().simpleCounter;
+        const now = stopwatches(dev[m]);
+        const expected = ids.filter((id) => entities[id]);
+        if (String(now) !== String(expected))
+          report('the stopwatch', [`${m}: ${expected} ran, now ${now}`]);
+      }
       for (const [m, id] of current) {
         const s = dev[m].state().tasks;
         const t = id && s.entities[id];
@@ -746,12 +758,15 @@ const play = async (seed) => {
             use(n);
             const d = dev[n];
             const before = view(d);
-            d.net.during = async () => {
-              d.net.during = undefined;
-              await close(d, true);
-              throw new Error('killed');
-            };
-            await d.svc._exchange(d.prov).catch(() => undefined);
+            await new Promise((die) => {
+              d.net.during = async () => {
+                d.net.during = undefined;
+                await close(d, true);
+                die();
+                await new Promise(() => undefined);
+              };
+              void d.svc._exchange(d.prov);
+            });
             d.ticking?.clear();
             await wake(n, d.disk_);
             await settle(n);
@@ -781,6 +796,33 @@ const play = async (seed) => {
     wrongClock.N = 0;
     truth.known.N = new Set();
     await wake('N', newDisk(), true);
+    if (chance(0.6)) {
+      // The app is closed in the middle of its first sync, after some of the answers.
+      const { pageSize } = server;
+      server.pageSize = 7;
+      const d = dev.N;
+      let left = 1 + Math.floor(R() * 5);
+      let isKilled = false;
+      let die;
+      const death = new Promise((resolve) => (die = resolve));
+      d.net.during = async () => {
+        if (left--) return;
+        d.net.during = undefined;
+        isKilled = true;
+        await close(d, true);
+        die();
+        // An app that is gone does nothing more: an error would let it tidy up.
+        await new Promise(() => undefined);
+      };
+      use('N');
+      await Promise.race([d.svc._exchange(d.prov), death]);
+      d.net.during = undefined;
+      if (isKilled) {
+        await wake('N', d.disk_, true);
+        log.push('N is killed during its first sync');
+      }
+      server.pageSize = pageSize;
+    }
     await all();
     await act('N', 'addTask');
     await all();
@@ -833,7 +875,6 @@ const play = async (seed) => {
         ]);
       alike_('only being asked changes', 'X', own);
       use('X');
-      leftovers.push(...Object.keys(goes.config).filter((k) => !stays.config[k]));
       if (ending === 'takes') await dev.X.svc.forceDownloadRemoteState(dev.X.prov);
       else await dev.X.svc.forceUploadLocalState(dev.X.prov);
       await all();
@@ -853,7 +894,6 @@ const play = async (seed) => {
         alike_('only being asked changes', 'B', before);
       } else {
         dev.B.prov.isOther = false;
-        leftovers.push(...Object.keys(before.config).filter((k) => !second.config[k]));
         await sync('B');
         await sync('Z');
         alike_('B moved to another account', 'B', second);

@@ -277,9 +277,6 @@ export class Truth {
       const { parentId } = was.get(key);
       if (!parentId) continue;
       this.moved.add(`task:${parentId}`);
-      // Known and open: without its last subtask a task has an estimate of its own again. That
-      // counts as a change, and brings the task back if another device has just deleted it.
-      if (!gone.includes(`task:${parentId}`)) this._of(`task:${parentId}`).got = at;
     }
   }
   isDead(key, depth = 0) {

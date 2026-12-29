@@ -79,7 +79,7 @@ export const withFaultsOf = <T>(userId: number, run: () => T): T =>
   {
     file: 'packages/super-sync-server/src/field-sync/field-sync.routes.ts',
     old: '      const request = RequestSchema.safeParse(body);',
-    new: '      noteFaults(userId, body);\n      const request = RequestSchema.safeParse(body);',
+    new: '      noteFaults(userId, body);\n      const request = withFaultsOf(userId, () => RequestSchema.safeParse(body));',
   },
   {
     file: 'packages/super-sync-server/src/field-sync/field-sync.routes.ts',

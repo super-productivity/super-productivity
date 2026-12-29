@@ -260,13 +260,37 @@ const play = async (seed) => {
       rows.forEach(([id], i) => c.seen.set(id, expected.landed[i]));
     return expected;
   };
-  const idOf = () => `task:${Math.floor(R() * (isMany ? 4000 : isBig ? 900 : 40))}`;
+  /** Some names are as long as the ones that calendars and issue trackers give. */
+  const nameOf = (n) => `task:${n}${n % 9 === 0 ? `-${'x'.repeat(380)}` : ''}`;
+  const idOf = () => nameOf(Math.floor(R() * (isMany ? 4000 : isBig ? 900 : 40)));
   const some = (c, n) =>
     [...new Set(Array.from({ length: n }, idOf))].map((id) => [
       id,
       c.seen.get(id) ?? 0,
       blobOf(),
     ]);
+  /** Asks until nothing is left, as the app does. */
+  const askAll = async (c, rows) => {
+    let answer = await ask(c, rows);
+    while (answer?.more) answer = await ask(c, []);
+  };
+  if (isMany || isBig) {
+    // One device writes more than fits into one answer, while another one is away. That one
+    // comes back with a change of its own, and then a device without anything joins.
+    const [writer, away, joins] = accounts[0].clients;
+    await ask(writer, some(writer, 3));
+    await askAll(away, []);
+    const count = isMany ? 1500 : 700;
+    for (let first = 0; first < count; first += 350) {
+      const ids = Array.from({ length: 350 }, (_, k) => nameOf(first + k));
+      await ask(
+        writer,
+        ids.map((id) => [id, writer.seen.get(id) ?? 0, blobOf()]),
+      );
+    }
+    await askAll(away, [['task:own', 0, blobOf()]]);
+    await askAll(joins, []);
+  }
   let backup;
   for (let i = 0; i < STEPS && found.length < 5; i++) {
     const { user, model, clients } = pick(accounts);

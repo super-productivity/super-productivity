@@ -236,6 +236,32 @@ export const makeMoreActions = (R, extra) => {
         `toFolder ${p.id} ${f?.id ?? 'top'}`,
       );
     },
+    /** Instead of the review's, which begins a day with an empty note. The app has none then. */
+    metric: (d) => {
+      const isNew = !d.state().metric.entities[d.today];
+      const { metric } = d.A;
+      if (isNew)
+        return say(
+          d,
+          metric.addMetric({
+            metric: {
+              id: d.today,
+              focusSessions: [],
+              remindTomorrow: false,
+              reflections: [],
+              impactOfWork: 2,
+            },
+          }),
+          'addMetric',
+        );
+      return say(
+        d,
+        R() < 0.5
+          ? metric.updateMetric({ metric: { id: d.today, changes: { notes: word() } } })
+          : metric.logFocusSession({ day: d.today, duration: 1500000 }),
+        'metric',
+      );
+    },
     addHabit: (d) => {
       if (list(d, 'simpleCounter').length > 8) return undefined;
       const x = id('habit');
@@ -404,15 +430,11 @@ export const makeMoreActions = (R, extra) => {
       await d.moveToArchive([t.id]);
       return `archive ${t.id}`;
     },
-    /**
-     * Instead of the review's: the time of an archived subtask is left alone, unless OPEN is
-     * set. Known and open: findings/archived-subtask-time.mjs.
-     */
     editArchived: async (d) => {
       const { entities } = await d.taskArchive.load();
       const t = pick(Object.values(entities).filter((x) => x && !x.subTaskIds.length));
       if (!t) return undefined;
-      const isTime = R() < 0.5 && (!t.parentId || process.env.OPEN);
+      const isTime = R() < 0.5;
       const day = d.D.day(new Date(Date.now() - 86_400_000));
       const minutes = Math.floor(R() * 60) * 60_000;
       const changes = isTime

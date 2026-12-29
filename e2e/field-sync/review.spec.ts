@@ -492,12 +492,14 @@ test('6 a password change that breaks off', async ({ browser, baseURL, testRunId
   await a.page.keyboard.press('Escape');
   await a.page.unroute(/\/api\/field-sync/);
   await restart(a);
-  await syncAll(a);
   // As if nothing had happened: everybody goes on with the old password.
+  await a.workView.addTask(`After-${testRunId}`);
+  await syncAll(a);
   const c = await createSimulatedClient(browser as never, baseURL!, 'C', testRunId);
   clients.push(c);
   await c.sync.setupSuperSync(old as never);
   await expectCount(0, 2500, a, c);
+  await waitForTask(c.page, `After-${testRunId}`);
   await end(clients);
 });
 

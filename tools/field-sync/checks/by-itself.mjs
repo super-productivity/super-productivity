@@ -37,7 +37,10 @@ const SCENES = {
   'add-tasks-for-tomorrow.service.ts': ['due today, in the morning'],
   'task-repeat-cfg.service.ts': ["the day's copy of a repeating task"],
   'task-repeat-cleanup.effects.ts': ["yesterday's copy that is cleared away"],
-  'task-repeat-cfg.effects.ts': ['a series that counts from the day it is done'],
+  'task-repeat-cfg.effects.ts': [
+    'a series that counts from the day it is done',
+    'nothing: the subtasks of a repeating task are played in night.mjs',
+  ],
   'tag.effects.ts': ['nothing: only an order', 'nothing: only an order'],
   'issue.service.ts': ['news from an issue tracker'],
   'magic-nav-config.service.ts': [
