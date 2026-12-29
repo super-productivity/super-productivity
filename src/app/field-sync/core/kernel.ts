@@ -336,16 +336,14 @@ export class LocalStore {
     return Object.assign(Object.create(this) as LocalStore, {
       clock,
       add,
-      write: (id: string, cells: Record<string, unknown>, stamp = clock.next()) =>
-        void add(
-          id,
-          Object.fromEntries(
-            Object.entries(cells).map(([name, value]): [string, Cell] => [
-              name,
-              value === undefined ? [stamp] : [stamp, value],
-            ]),
-          ),
-        ),
+      write: (id: string, cells: Record<string, unknown>, stamp = clock.next()) => {
+        const mine = this.rows.get(id) ?? {};
+        // The same stamp is this command's own: it may write a cell twice.
+        const older = Object.entries(cells).filter(
+          ([name]) => !mine[name] || mine[name][0] <= stamp,
+        );
+        if (older.length) this.write(id, Object.fromEntries(older), stamp);
+      },
     });
   }
 

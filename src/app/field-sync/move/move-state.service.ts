@@ -17,6 +17,8 @@ import { MovingFiles, movingFilesOf } from './moving-files.service';
  */
 export type MoveState = 'wait' | 'ready' | 'moved' | 'left' | 'back' | 'wasBrought';
 
+/** SuperSync moves first. Until files follow, only the rehearsal sets this. */
+const CAN_FILES_MOVE = !!localStorage.getItem('SUP_SYNC_FILES_CAN_MOVE');
 const HOUR = 60 * 60 * 1000;
 const FAILED_AT = 'SUP_FIELD_SYNC_MOVE_FAILED_AT';
 const ASKED_PERSON_AT = 'SUP_FIELD_SYNC_MOVE_ASKED_AT';
@@ -45,7 +47,7 @@ export class MoveStateService {
   async ask(provider: FieldSyncProvider, onTap?: () => void): Promise<MoveState> {
     if (!isDue(FAILED_AT, HOUR)) return 'wait';
     const files = movingFilesOf(provider);
-    if (files) return onTap ? this._askFiles(files, onTap) : 'wait';
+    if (files) return onTap && CAN_FILES_MOVE ? this._askFiles(files, onTap) : 'wait';
     if (!provider.askFieldMove || !(await provider.getEncryptKey?.())) return 'wait';
     if (this._askedAt > Date.now() - HOUR) return this._state;
     try {
@@ -56,6 +58,19 @@ export class MoveStateService {
       return 'wait';
     }
     return this._state;
+  }
+
+  /** Whether the place where this device syncs now has moved. Throws if it can't say. */
+  async hasMoved(provider: FieldSyncProvider): Promise<boolean> {
+    const files = movingFilesOf(provider);
+    if (files) return files.hasNew();
+    try {
+      return !/^(wait|ready)$/.test(await this.askServer(provider));
+    } catch (e) {
+      // Somebody's own server, which knows nothing of it.
+      if ((e as { status?: number }).status === 404) return false;
+      throw e;
+    }
   }
 
   async askServer(provider: FieldSyncProvider): Promise<MoveState> {

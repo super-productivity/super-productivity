@@ -52,12 +52,10 @@ describe('which accounts move to field sync (PGlite)', () => {
     version: string | null,
     daysAgo = 0,
   ): Promise<unknown> =>
-    db.query('INSERT INTO sync_devices VALUES ($1, $2, $3, $4)', [
-      clientId,
-      userId,
-      version,
-      Date.now() - daysAgo * DAY,
-    ]);
+    db.query(
+      'INSERT INTO sync_devices (client_id, user_id, app_version, last_seen_at) VALUES ($1, $2, $3, $4)',
+      [clientId, userId, version, Date.now() - daysAgo * DAY],
+    );
   const blob = Buffer.from('x'.repeat(60)).toString('base64');
   const bring = (endsLogAt: number, life = 'a'.repeat(20)): Promise<number> =>
     call('POST', '/api/field-sync', NEW, {
@@ -73,10 +71,12 @@ describe('which accounts move to field sync (PGlite)', () => {
     await db.exec(`
       CREATE TABLE users (id serial PRIMARY KEY, email text NOT NULL UNIQUE,
         is_verified integer NOT NULL DEFAULT 1, token_version integer NOT NULL DEFAULT 0,
-        storage_quota_bytes bigint NOT NULL DEFAULT 104857600);
+        storage_quota_bytes bigint NOT NULL DEFAULT 104857600,
+        created_at timestamp NOT NULL DEFAULT now());
       CREATE TABLE user_sync_state (user_id integer PRIMARY KEY, last_seq integer NOT NULL DEFAULT 0);
       CREATE TABLE sync_devices (client_id text, user_id integer, app_version text,
-        last_seen_at bigint);`);
+        last_seen_at bigint, last_acked_seq integer, created_at bigint,
+        PRIMARY KEY (user_id, client_id));`);
     await db.exec(migration('20261226000000_field_sync_trial'));
     await db.exec(migration('20261229000000_field_sync_move'));
     Object.assign(mocked.prisma, createCapturePrisma(db));
@@ -101,7 +101,7 @@ describe('which accounts move to field sync (PGlite)', () => {
   beforeEach(async () => {
     vi.stubEnv('FIELD_SYNC_ENABLED', 'true');
     vi.stubEnv('FIELD_SYNC_MOVE_FROM', NEW);
-    vi.stubEnv('FIELD_SYNC_MOVE_PERCENT', '100');
+    vi.stubEnv('FIELD_SYNC_MOVE_ACCOUNTS', '100%');
     vi.stubEnv('FIELD_SYNC_MOVE_ALL', '');
     const { rows } = await db.query<{ id: number }>(
       'INSERT INTO users (email) VALUES ($1) RETURNING id',
@@ -138,11 +138,37 @@ describe('which accounts move to field sync (PGlite)', () => {
 
   it('moves nobody with an old version, a share of 0, or without the switch', async () => {
     expect(await state(OLD)).toBe('wait');
-    vi.stubEnv('FIELD_SYNC_MOVE_PERCENT', '0');
+    vi.stubEnv('FIELD_SYNC_MOVE_ACCOUNTS', '');
     expect(await state()).toBe('wait');
-    vi.stubEnv('FIELD_SYNC_MOVE_PERCENT', '100');
+    vi.stubEnv('FIELD_SYNC_MOVE_ACCOUNTS', '100%');
     vi.stubEnv('FIELD_SYNC_MOVE_FROM', '');
     expect(await state()).toBe('wait');
+  });
+
+  it('moves one account, a share of them, or only new ones', async () => {
+    const who = (names: string): Promise<string> => {
+      vi.stubEnv('FIELD_SYNC_MOVE_ACCOUNTS', names);
+      return state();
+    };
+    expect(await who(`${userId + 1}`)).toBe('wait');
+    expect(await who(`${userId + 1},${userId}`)).toBe('ready');
+    expect(await who(`${userId % 100}%`)).toBe('wait');
+    expect(await who(`${(userId % 100) + 1}%`)).toBe('ready');
+    expect(await who('nonsense')).toBe('wait');
+    expect(await who('since:2020-01-01')).toBe('ready');
+    expect(await who('since:2999-01-01')).toBe('wait');
+  });
+
+  it('knows which version a device has, also after the move', async () => {
+    await bring(7);
+    await state('20.11.0', 'B');
+    await vi.waitFor(async () => {
+      const { rows } = await db.query(
+        'SELECT client_id, app_version FROM sync_devices WHERE user_id = $1',
+        [userId],
+      );
+      expect(rows).toContainEqual({ client_id: 'B', app_version: '20.11.0' });
+    });
   });
 
   it('takes the rows only from a device that has all of the old log, and only once', async () => {
@@ -165,7 +191,7 @@ describe('which accounts move to field sync (PGlite)', () => {
 
   it('refuses the old way also when no more accounts move', async () => {
     await bring(7);
-    vi.stubEnv('FIELD_SYNC_MOVE_PERCENT', '0');
+    vi.stubEnv('FIELD_SYNC_MOVE_ACCOUNTS', '');
     expect((await call('POST', '/api/sync/ops', OLD, {})).statusCode).toBe(503);
     vi.stubEnv('FIELD_SYNC_MOVE_FROM', '');
     expect((await call('POST', '/api/sync/ops', OLD, {})).statusCode).toBe(503);

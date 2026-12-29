@@ -7,6 +7,8 @@ import { LiveState } from '../field-sync.db';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TaskWithSubTasks } from '../../features/tasks/task.model';
 import { DEFAULT_TASK } from '../../features/tasks/task.model';
+import { capture } from '../core/capture';
+import { flatten } from '../core/flatten';
 import { addDifference, lostInRows, rowsOfState } from './rows-of-state';
 
 const DAY: [string, number] = ['2026-12-29', 0];
@@ -90,6 +92,21 @@ describe('the move to field sync', () => {
     expect(read(store.rows.get(T)!, 'notes')).toBe('Kept');
     expect(store.dirty.has(T)).toBeTrue();
     expect(store.hasNewContent).toBeTrue();
+  });
+
+  it('keeps old work sessions if a restored backup is done again', () => {
+    const state = stateWith({ id: 't1' });
+    const day = { s: 1700000000000, e: 1700003600000, b: 1, bt: 60000 };
+    state.timeTracking = {
+      project: { [Object.keys(state.project.entities)[0]]: { ['2023-11-14']: day } },
+      tag: {},
+    } as unknown as typeof state.timeTracking;
+    const store = rowsOfState(state, new Clock('a', now));
+    const flat = flatten(state);
+    capture(store.atTimeOf(new Clock('a', () => now() - 1000)), flat, flat, {
+      isReplacement: true,
+    });
+    expect(lostInRows(state, store, DAY)).toEqual([]);
   });
 
   it('gives the later of two states of the old sync the same rows as an update', () => {

@@ -34,7 +34,12 @@ export interface FieldMeta {
   /** Also those that were sent, but only to the old files after everybody had moved. */
   isReplayingSent?: boolean;
   /** The account goes back to today's sync. What only this device has is in here. */
-  wayBack?: { unsent: [id: string, row: Row][]; isFirst?: boolean };
+  wayBack?: {
+    unsent: [id: string, row: Row][];
+    isFirst?: boolean;
+    /** Only this device: it syncs somewhere else now, where nobody has moved. */
+    isAlone?: boolean;
+  };
 }
 
 export type LiveState = Omit<AppStateSnapshot, 'archiveYoung' | 'archiveOld'>;

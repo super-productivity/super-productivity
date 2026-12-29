@@ -846,12 +846,18 @@ export class FieldSyncEngineService implements Observer {
 
   /**
    * The account goes back to today's sync, and its rows stay as they are. Takes what is
-   * new there, and notes what only this device has.
+   * new there, and notes what only this device has. Without an account to ask, this device
+   * goes alone, with what it has.
    */
   async prepareWayBack(
-    ask: (question: Question) => Promise<Answer>,
+    ask?: (question: Question) => Promise<Answer>,
     isFirst = false,
   ): Promise<void> {
+    if (!ask) {
+      await this.flush();
+      this._rows.wayBack = { unsent: [], isAlone: true };
+      return this._rows.write(this._known);
+    }
     await this.sync(ask, { isPullOnly: true });
     const theirs = new LocalStore(new Clock('', () => 0));
     const steps = syncSteps(theirs, { isPullOnly: true });

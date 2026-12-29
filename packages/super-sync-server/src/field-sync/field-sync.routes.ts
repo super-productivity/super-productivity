@@ -16,6 +16,8 @@ import {
   sendCompressedBodyParseFailure,
 } from '../sync/sync.routes.payload';
 import { getWsConnectionService } from '../sync/services/websocket-connection.service';
+import { parseAppVersion } from '../sync/checkpoint-gate';
+import { getSyncService } from '../sync/sync.service';
 import { SYNC_ERROR_CODES } from '../sync/sync.types';
 import {
   clearFieldAccount,
@@ -88,9 +90,11 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
 
   fastify.get('/move', async (req) => {
     const { clientId, appVersion } = req.query as Record<string, string | undefined>;
-    return {
-      state: await moveStateOf(getAuthUser(req).userId, { clientId, appVersion }),
-    };
+    const { userId } = getAuthUser(req);
+    // Every device asks, also after the move, when nothing else says which version it has.
+    if (clientId && clientId.length <= 255)
+      getSyncService().touchDevice(userId, clientId, parseAppVersion(appVersion) ?? null);
+    return { state: await moveStateOf(userId, { clientId, appVersion }) };
   });
 
   fastify.post(

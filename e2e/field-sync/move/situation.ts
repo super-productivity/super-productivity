@@ -14,11 +14,11 @@ import type { SuperSyncConfig } from '../../pages/supersync.page';
 import { makeAccount, State } from './account';
 import { at, Device, exportOf, importInto, newDevice, tapSync } from './devices';
 
-export const goOffline = ({ page }: Device): Promise<void> =>
-  page.route(
-    (url) => /^(1901|1902|2345)$/.test(url.port),
+export const goOffline = async ({ page }: Device): Promise<void> =>
+  void (await page.route(
+    (url) => /^(190[1-4]|2345)$/.test(url.port),
     (route) => route.abort(),
-  );
+  ));
 export const goOnline = ({ page }: Device): Promise<void> => page.unrouteAll();
 
 export const rename = async (d: Device, title: string, next: string): Promise<void> =>
@@ -184,7 +184,8 @@ export const isExplained = (
     // The work sessions of today: tracked by B, or ended by C.
     if (line.startsWith('workSessions.'))
       return line.includes(new Date().toISOString().slice(0, 10));
-    return /^globalConfig\..*: undefined -> |^taskRepeatCfg .*\.lastTaskCreation/.test(
+    // Settings, and the plugins that come with a newer version of the app.
+    return /^globalConfig\..*: undefined -> |^pluginMetadata\..*: undefined -> |^taskRepeatCfg .*\.lastTaskCreation/.test(
       line,
     );
   };

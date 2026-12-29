@@ -6,7 +6,7 @@ import { SYNC_ERROR_CODES } from '../sync/sync.types';
 
 /**
  * Which accounts move from the log of operations to the rows of field sync, and what the
- * old way answers once one has. Nothing here runs unless FIELD_SYNC_MOVE_FROM is set.
+ * old way answers once one has. Nobody moves unless FIELD_SYNC_MOVE_FROM is set.
  */
 
 /** A device that was not seen for longer does not hold its account back. */
@@ -20,8 +20,22 @@ export type MoveState = 'wait' | 'ready' | 'moved' | 'back' | 'wasBrought';
 
 /** The first app version that can move, such as `20.9.0`. Unset: nobody moves. */
 const moveFrom = (): string | undefined => process.env.FIELD_SYNC_MOVE_FROM || undefined;
-/** How many of 100 accounts may move by themselves. */
-const share = (): number => Number(process.env.FIELD_SYNC_MOVE_PERCENT ?? 100);
+/**
+ * Who may move: any of numbers of accounts, a share of them, and those that were created on
+ * a day or later, such as `12,57,10%,since:2027-02-01`. Unset: nobody. Who has moved, stays.
+ */
+const mayMove = async (userId: number): Promise<boolean> => {
+  const names = (process.env.FIELD_SYNC_MOVE_ACCOUNTS ?? '').split(',').filter(Boolean);
+  if (
+    names.some((x) => x === `${userId}` || userId % 100 < Number(/^(\d+)%$/.exec(x)?.[1]))
+  )
+    return true;
+  const day = names.find((x) => x.startsWith('since:'))?.slice(6);
+  if (!day) return false;
+  const [user] = await prisma.$queryRaw<{ isNew: boolean }[]>`
+    SELECT created_at >= ${new Date(day)} AS "isNew" FROM users WHERE id = ${userId}`;
+  return !!user?.isNew;
+};
 /** The end date has come: devices with an old version do not hold an account back. */
 const isForAll = (): boolean => process.env.FIELD_SYNC_MOVE_ALL === 'true';
 
@@ -57,7 +71,7 @@ export const moveStateOf = async (
   const { movedSeq, lastSeq, isGoingBack } = await readMoved(userId);
   if (movedSeq !== null)
     return !isGoingBack ? 'moved' : lastSeq > movedSeq ? 'wasBrought' : 'back';
-  if (!canMove(appVersion) || userId % 100 >= share()) return 'wait';
+  if (!canMove(appVersion) || !(await mayMove(userId))) return 'wait';
   if (isForAll()) return 'ready';
   const devices = await prisma.$queryRaw<{ version: string | null }[]>`
     SELECT app_version AS version FROM sync_devices

@@ -116,6 +116,11 @@ export const newDevice = async (
     serviceWorkers: 'block',
     seedBeforeBoot: async (page) => {
       await pick(page, url, version);
+      // Files are the second step. The app doesn't offer them without this.
+      await page.addInitScript(() => {
+        if (location.protocol !== 'about:')
+          localStorage.setItem('SUP_SYNC_FILES_CAN_MOVE', 'true');
+      });
       await beforeBoot?.(page);
     },
   });

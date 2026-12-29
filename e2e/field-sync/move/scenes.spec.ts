@@ -238,7 +238,10 @@ scene(
       ends[0]['task'].ids.length,
     ];
     out.differ = differences(ends[0], ends[1]);
+    const lost = differences(backup, ends[1]);
+    out['old work sessions lost'] = lost.filter((x) => /^workS.* -> undefined/.test(x));
     expect(out.differ).toEqual([]);
+    expect(out['old work sessions lost']).toEqual([]);
     expect(await isMoved(b)).toBe(true);
   },
 );

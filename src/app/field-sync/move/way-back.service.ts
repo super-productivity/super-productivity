@@ -1,4 +1,5 @@
 import { inject, Injectable, Injector } from '@angular/core';
+import { Store } from '@ngrx/store';
 import { OpLog } from '../../core/log';
 import { promiseTimeout } from '../../util/promise-timeout';
 import { SnackService } from '../../core/snack/snack.service';
@@ -12,6 +13,7 @@ import { OperationLogHydratorService } from '../../op-log/persistence/operation-
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import type { GlobalConfigState } from '../../features/config/global-config.model';
+import { updateGlobalConfigSection } from '../../features/config/store/global-config.actions';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
 import { OperationSyncCapable } from '../../op-log/sync-providers/provider.interface';
@@ -22,6 +24,7 @@ import { project } from '../core/project';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 import { FieldSyncOpLogSyncService } from '../field-sync-op-log-sync.service';
 import { FieldDb, FieldMeta } from '../field-sync.db';
+import { FieldSyncProvider } from '../field-sync-transport';
 import { MoveStateService } from './move-state.service';
 import {
   FolderWentBackError,
@@ -44,9 +47,17 @@ export class MovedSyncService extends FieldSyncOpLogSyncService {
     provider: OperationSyncCapable,
     options?: { forceFromSeq0?: boolean },
   ): Promise<DownloadOutcome> {
+    const row = this._fieldEngine.noteAboutAccount(MOVE_ROW);
+    // Where a device syncs decides which engine it runs.
+    const isElsewhere =
+      (!!movingFilesOf(provider) && !row) ||
+      !!(await (provider as FieldSyncProvider).isOtherAccount?.());
+    if (isElsewhere && !(await this._server.hasMoved(provider))) {
+      await this._fieldEngine.prepareWayBack();
+      await startWith('back');
+    }
     if (this.wantsBack || /^(back|wasBrought)$/.test(await this._server.ask(provider)))
       await this._leave(provider);
-    const row = this._fieldEngine.noteAboutAccount(MOVE_ROW);
     const news = await this._server.lookAtOldFiles(provider, row);
     if (news) this._fieldEngine.noteAboutAccount(MOVE_ROW, news);
     try {
@@ -100,8 +111,17 @@ export class WayBackHydratorService extends OperationLogHydratorService {
 
   private async _goBack(
     mine: AppStateSnapshot,
-    { unsent, isFirst }: NonNullable<FieldMeta['wayBack']>,
+    { unsent, isFirst, isAlone }: NonNullable<FieldMeta['wayBack']>,
   ): Promise<void> {
+    const log = this._injector.get(OperationLogStoreService);
+    // What had not been sent before the move was done again after it.
+    const forget = async (): Promise<void> =>
+      log.markRejected((await log.getUnsynced()).map(({ op }) => op.id));
+    if (isAlone) {
+      // Today's sync asks which side to keep, if there is something at the new place.
+      await forget();
+      return this._import(mine);
+    }
     // The app does not know yet which one is active: that comes with the data.
     const { syncProvider } = (mine.globalConfig as GlobalConfigState).sync;
     const provider = (await this._injector
@@ -122,9 +142,7 @@ export class WayBackHydratorService extends OperationLogHydratorService {
       return files && this._tellOthers(files);
     }
     if (account !== 'wasBrought') throw new Error('The account does not go back');
-    // What had not been sent before the move was done again after it.
-    const log = this._injector.get(OperationLogStoreService);
-    await log.markRejected((await log.getUnsynced()).map(({ op }) => op.id));
+    await forget();
     await this._injector.get(OperationLogSyncService).forceDownloadRemoteState(provider);
     // It offers to undo that, and would bring back what was here before the move.
     await log.clearRawRebuildRecovery();
@@ -145,10 +163,23 @@ export class WayBackHydratorService extends OperationLogHydratorService {
     state: AppStateSnapshot,
     provider: OperationSyncCapable,
   ): Promise<void> {
+    await this._import(state);
+    await this._injector.get(OperationLogSyncService).forceUploadLocalState(provider);
+  }
+
+  private async _import(state: AppStateSnapshot): Promise<void> {
     await this._injector
       .get(BackupService)
       .importCompleteBackup(state as unknown as AppDataComplete, true, true, true);
-    await this._injector.get(OperationLogSyncService).forceUploadLocalState(provider);
+    // A backup leaves alone where this device syncs. Here that is as old as the move.
+    const { sync } = state.globalConfig as GlobalConfigState;
+    this._injector.get(Store).dispatch(
+      updateGlobalConfigSection({
+        sectionKey: 'sync',
+        sectionCfg: sync,
+        isSkipSnack: true,
+      }),
+    );
   }
 
   /** In a folder, a row says that everybody goes back. */

@@ -85,19 +85,41 @@ npx playwright test --config e2e/field-sync/move/playwright.config.ts supersync
 | `same-moment` | Two devices start at once. `MOVE_WAYS=SuperSync,WebDAV`, `MOVE_TIMES=5`           |
 | `way-back`    | There and back, and a released version afterwards                                 |
 | `scenes`      | A lost note, a deleted database, typing, a restored backup, the server's stop     |
+| `attack`      | Ways to lose something that a fresh reviewer thought of                           |
+| `later`       | The last day, another place to sync, old servers, no password, data of version 16 |
 | `start`       | Start times, with production builds: see the top of the file                      |
 | `compare`     | The comparison itself: one change in each of the 19 parts                         |
 
-`MOVE_OUT=<folder>` is where the results go, one line of JSON per case. `MOVE_PLANT=noReplay`
-(or `asOfNow`, `notNoted`) plants a fault, to see a test turn red. `MOVE_BUILD=<folder>`
+`later` needs `tools/field-sync/move/more-servers.sh start` and the production build.
+`MOVE_ACCOUNT=<backup.json>` plays with another account, such as those of
+`own-test/accounts.mjs`. `MOVE_OUT=<folder>` is where the results go, one line of JSON per case. `MOVE_PLANT=noReplay`
+(or `asOfNow`, `notNoted`, `forgotten`) plants a fault, to see a test turn red. `MOVE_BUILD=<folder>`
 tests another build. `node tools/field-sync/move/rows.mjs [backup.json]` says in a second
 whether the rows would show a backup as it is, and `tools/field-sync/move/count.sh` counts
 the lines.
 
-**On the server:** `FIELD_SYNC_MOVE_FROM=20.9.0` is the first version that can move,
-`FIELD_SYNC_MOVE_PERCENT=10` lets one account in ten move, and `FIELD_SYNC_MOVE_ALL=true`
-doesn't wait for old devices any more. `FIELD_SYNC_MOVE_PERCENT=0` stops it. To send
-accounts back: `UPDATE user_sync_state SET is_going_back = true WHERE moved_seq IS NOT NULL`.
+**On the server,** as environment variables, so a restart is enough and no release:
+
+- `FIELD_SYNC_ENABLED=true` must stay on for as long as anybody has moved.
+- `FIELD_SYNC_MOVE_FROM=20.9.0`: the first version that can move.
+- `FIELD_SYNC_MOVE_ACCOUNTS=12,57,10%,since:2027-02-01`: who may move. Numbers of accounts, a
+  share, or accounts created since a day. Empty: nobody. Who has moved stays where they are.
+- `FIELD_SYNC_MOVE_ALL=true`: the last day has come, and nobody waits for old devices.
+
+What to look at, and how to send accounts back:
+
+```sql
+-- How far it is
+SELECT count(*) FILTER (WHERE moved_seq IS NOT NULL) AS moved, count(*) FROM user_sync_state;
+-- Which versions are in use, also after the move
+SELECT app_version, count(*) FROM sync_devices
+WHERE last_seen_at > (extract(epoch FROM now()) - 45 * 86400) * 1000 GROUP BY 1 ORDER BY 2 DESC;
+-- Accounts without a password: they can't move
+SELECT count(*) FROM (SELECT DISTINCT ON (user_id) is_payload_encrypted FROM operations
+  ORDER BY user_id, server_seq DESC) last WHERE NOT is_payload_encrypted;
+-- Back to today's sync. To move again later: both columns to NULL and false
+UPDATE user_sync_state SET is_going_back = true WHERE moved_seq IS NOT NULL;
+```
 
 ## Measuring
 
