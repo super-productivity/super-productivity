@@ -1,0 +1,24 @@
+y03 WRONG B: one text is gone without a word
+   Both write in the same project note. Both texts are there, or somebody is told that one was replaced.
+   texts: first line, from the phone | first line, from the phone; told on: 
+y04 WRONG B: one text is gone without a word
+   The phone writes in a task's notes without a network. The computer syncs, then writes in the same notes without a network. The phone syncs first. Both texts are there, or somebody is told that one was replaced.
+   texts: first line, from the computer | first line, from the computer; told on: 
+y06 WRONG A: the setting is gone; B: the setting is gone
+   Both devices get a version with a new setting that is on. Then something new comes from the other device. The setting is still on, on both.
+   after the update: Alt+Shift+ArrowRight, Alt+Shift+ArrowRight | after news: missing,missing
+y12 WRONG A: Old has 60 min, not 90; B: Old has 60 min, not 90; C: Old has 60 min, not 90
+   The whole app is copied to a second computer, as when a phone is moved to a new one. Both go on, with 30 and 60 minutes on the same task. It has 90.
+   
+y14 WRONG A: One is gone: Two is gone: Three is gone; B: One is gone: Two is gone: Three is gone
+   The phone deletes all tasks by mistake, and that reaches the computer. "Restore from history" brings them back, on both.
+   0 points in the history
+y15 WRONG C: 965 of 965 tasks are shown in the wrong place
+   A new phone joins a large account, and the network is gone after the first big part. What it shows by then is in its project, or it shows nothing yet. With a network again, all is there.
+   C sync: HANDLED_ERROR | cut true: 965 tasks shown, 965 not in their project | later 1300, 0 not in their project | C sync: HANDLED_ERROR
+y13 right
+   A daily task. The computer is used for three days, the laptop isn't. On the fourth the laptop makes today's copy without a network, it is done and put away, and then it syncs. The copy stays away.
+   before: {"isListed":true,"copy":"rpt_9cWlkVCrgOuH0DBOgb6Qc_2026-12-25"}
+y18 WRONG A: Unsent is gone; B: Unsent is gone
+   Somebody deletes the account's data on the server. The phone, with an unsent task, asks, and the network is gone after the first answer. The computer syncs, then the phone. Nothing is lost.
+   deleted: 200 | B sync: HANDLED_ERROR | the phone asked 4 times | B keeps 1 copies, with [Unsent], and shows "warning Sync request failed because of a temporary network problem. Your changes remain local and sync will retry. close" | B sync: HANDLED_ERROR | B dialog: This device already has data Tasks on this device: 2 Your account already has data from another device

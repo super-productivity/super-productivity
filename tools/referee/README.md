@@ -14,7 +14,8 @@ node tools/referee/report.mjs out.jsonl
 ```
 
 - `days.mjs`: the days, each with what is right, written before it was played.
-  `days-held.sha256` and `days-held2.sha256` belong to 14 more that are kept back.
+  `days-held.mjs` and `days-held2.mjs` are 14 more. They were kept back until 2026-12-29,
+  and the two `.sha256` files show that they haven't changed since they were written.
 - `verbs.js`: what a person or an assistant does, through the app's own services.
 - `lib/player.mjs`: devices, networks, restarts. `lib/view.mjs`: what a device shows.
 - `attacks.mjs` and `random-days.mjs`: the second review, to lose data with. Play them with
@@ -36,3 +37,6 @@ node tools/referee/report.mjs out.jsonl
   `variants-b.mjs`: its repairs in other forms, with v1 to v4 in `account.mjs`.
 - `--update=<folder>` beside `--mixed`: at the end the older version is updated, and everything is
   compared again.
+- `attacks-c3.mjs`: the attack on the repaired field sync, with y03 to y18 in `account.mjs`.
+  y06 needs `OLDER=<folder>`, a build of the version before. `deleted-timer.mjs`: a task is
+  deleted while its timer really runs elsewhere.

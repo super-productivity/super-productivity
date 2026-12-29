@@ -88,6 +88,55 @@ Played version of C: `90ee1be6c7` of `claude/field-sync-self-test`, app and serv
 
 For case 6 there has to be a version before. It is the same source without the four settings that really came after v20.4.0, for C and for A. The archive and the history needed two more entries in my hook, so both apps were built anew from the same commits. The scenes are x01 to x11 in `attacks-c3.mjs` and y03 to y18 in `account.mjs`.
 
+### Results of the third attack
+
+| Line                                         | Allowed | Field sync |                     |
+| -------------------------------------------- | ------- | ---------- | ------------------- |
+| 13 new scenes, wrong with C and right with A | 2       | **6**      | **Missed**          |
+| 14 unseen days, wrong with C                 | 1       | **0**      | Met. A gets 8 wrong |
+
+In all, C gets 12 of the 13 scenes wrong and A 6. Each was played twice on both, with the same verdict every time.
+
+| Scene | What a person does                                                                             | What they see with C                                                            | A?                                            | Counts? |
+| ----- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------- | ------- |
+| x01   | Moves an appointment to tomorrow at ten, the other device rings for today later and is snoozed | It is on today, without a time and without a bell. Neither device ever had that | Right                                         | **Yes** |
+| x01b  | The same, but the other device only lets it ring earlier                                       | The same                                                                        | Right                                         | **Yes** |
+| x02   | Moves a deadline to Friday, the other device closes the window with the old bell later         | The old deadline                                                                | Wrong too                                     |         |
+| y03   | Both write in the same project note                                                            | One text is gone, without a word                                                | Wrong too                                     |         |
+| y04   | Both write in the same task's notes, the one that wrote last had synced in between             | One text is gone, without a word                                                | One text is gone, but a banner names the task | **Yes** |
+| x05   | Deletes the only subtask of a task on both devices                                             | Four hours, not two                                                             | Wrong too: one device shows none, for good    |         |
+| y06   | Gets a version with a new setting that is on, then something new comes in                      | The setting is gone, on both                                                    | Right                                         | **Yes** |
+| x11   | Compresses the archive on both devices                                                         | Tasks with subtasks have twice their time                                       | Right                                         | **Yes** |
+| y12   | Copies the whole app to a second computer and goes on with both                                | 60 minutes, not 90                                                              | Wrong too                                     |         |
+| y13   | Finishes a daily task on a laptop that wasn't used for days                                    | Right                                                                           | Right                                         |         |
+| y14   | Deletes all tasks by mistake and opens "Restore from history"                                  | The history is empty                                                            | Wrong too: one entry, and it can't be opened  |         |
+| y15   | Joins a large account with a new phone, the network goes after the first part                  | 965 of 965 tasks in the wrong project, until the next sync                      | Shows nothing yet                             | **Yes** |
+| y18   | Somebody deletes the account's data on the server, the network goes at a bad moment            | A question, and an unsent task is gone. A copy is kept                          | Wrong too                                     |         |
+
+- **No sync stopped.** "Takes more than what both devices had changed" applies to y06 and y15: nobody had touched that setting or those tasks. y15 heals with the next sync. For y06 the reader expects that a restart brings the setting back until the next news. I didn't check that.
+- **It isn't close.** x01 and x01b are one fault. Counted as one, it is still 5. Without the two rare ones, x11 and y15, too, it is 3.
+- **What kind of faults:** mostly no longer lost texts and tasks, but side effects. One action marks a field as changed that the person didn't touch (x01). A sum that both devices work out counts twice (x05, x11). Something that the app adds by itself isn't in the rows (y06).
+- **Do they dry up?** Not yet. 14 while it was built, 11, 1, 15, 31 while the self-test was prepared, and now 18 cases, of which I played 12 and one variant. Only one of these was not real. There are fewer than from the readers before, and they lie further from ordinary use, except x01, x02, y03 and y04.
+- **Where C is strong:** on whole days. It gets all 14 right that nobody had seen, and none of its devices ever differ.
+
+### The 65 days and the 11 old scenes on the repaired field sync
+
+- **65 days: 2 wrong, as before,** p14 (two cards on a board) and p23 (notes on an appointment). A has both as well. The other 63 are right.
+- **11 scenes that it got wrong: 6 are right now, 5 are not.**
+
+| Now right                                                | Still wrong, and wrong with A too                       |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| The deleted task whose timer runs elsewhere (3 of 3)     | f2: a project's new name and another setting of it      |
+| f3: a series that counts from the day it is done         | f6: ticked in the backlog, dragged elsewhere            |
+| f3b: a deleted series, ticked elsewhere                  | f7: a deleted finished task, the day finished elsewhere |
+| f5: a subtask made a task, its parent archived elsewhere | p14: two cards on the same board                        |
+| f8: a clock that is an hour ahead                        | p23: an appointment taken on both                       |
+| f9: time rounded up on both                              |                                                         |
+
+All four that only C had are repaired.
+
+[The raw output](referee-raw/third-attack/README.md) is on this branch.
+
 ## All 39 scenes on all three
 
 **Wrong: A 30, B 24, C 3.** The scenes come from three fresh readers with the same brief, 13 each. The first two sets were played on B as it was before its repairs (`67a9c42`), the third on the repaired version (`cc6791a`). A is the same build throughout, and so is C (`f2de9de`). Set by set, A and B were played twice, except A on the first set, which it played once, as C did all. C played what it got wrong in the third set a second time, with the same result.

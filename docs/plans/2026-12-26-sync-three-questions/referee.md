@@ -1,6 +1,17 @@
 # The referee: the same days for every way
 
-> **Status, 2026-12-28: after its repairs, B missed the line of the second attack.** 4 of 13 scenes are wrong with B and right with A, and 2 were allowed. All tables below are about B before the repairs (`67a9c42`), unless they say otherwise.
+> **Status, 2026-12-29: field sync, repaired, missed the line of the 13 scenes and met the line of the 14 days.** B missed its line on 2026-12-28. The tables further down are about B before its repairs (`67a9c42`) and C before its last ones (`f2de9de`), unless they say otherwise.
+
+## C after its repairs, `90ee1be6c7`
+
+|                                   | Allowed                  | C                                       | A        |
+| --------------------------------- | ------------------------ | --------------------------------------- | -------- |
+| 13 new scenes from a fresh reader | 2 that only C gets wrong | **6** that only C gets wrong, 12 in all | 6 in all |
+| 14 days that nobody had seen      | 1 wrong                  | **0** wrong                             | 8 wrong  |
+| The 65 days                       |                          | 2 wrong, as before                      | 28 wrong |
+| 11 old scenes that it got wrong   |                          | 6 are right now                         |          |
+
+No sync stopped, and on the days no devices differed. The everyday one of the six: an appointment that is moved on one device and snoozed on the other loses its time and its bell. [All scenes, the rules and the raw output](referee-faults.md#the-third-attack-field-sync-after-its-repairs).
 
 ## B after its repairs, `cc6791ab8b`
 

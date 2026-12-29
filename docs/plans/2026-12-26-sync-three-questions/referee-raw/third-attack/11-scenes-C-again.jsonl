@@ -1,0 +1,2 @@
+{"id":"f8","line":"The phone's clock is an hour ahead. It is started without a network and renames a task, later the computer does","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":["B sync: HANDLED_ERROR"],"seconds":15}
+{"id":"f9","line":"Both devices round the same task's time up to a quarter of an hour","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":11}

@@ -1,0 +1,14 @@
+{"id":"h03","line":"The phone makes a subtask a task of its own while the computer finishes and archives the parent","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":13}
+{"id":"h12","line":"Each device makes a folder of its own for projects","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":13}
+{"id":"h18","line":"The computer ends a repeating task while the phone finishes today's copy","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":21}
+{"id":"h30","line":"A task with subtasks is deleted by mistake and brought back, while the phone ticks one of them","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":13}
+{"id":"h34","line":"One device moves a note to another project while the other writes in it","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":13}
+{"id":"h42","line":"Both devices work on the same task, finish it and archive it","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":["A archive Groceries: tasks Groceries"],"events":[],"seconds":13}
+{"id":"h43","line":"Three devices without a network each change something else on the same task","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":17}
+{"id":"h05","line":"The assistant gives twelve tasks better titles while the computer ticks four of them without a network","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":17}
+{"id":"h11","line":"Assistant and phone both plan the same eight tasks, for different days","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":18}
+{"id":"h16","line":"The assistant replaces one tag by another and deletes it, while the phone gives the old one to a task","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":17}
+{"id":"n1","line":"The computer moves a task to another project while the phone plans it for tomorrow morning with a bell","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":13}
+{"id":"n2","line":"Somebody works on the same task before midnight on the phone without a network, and after midnight on the computer","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":26}
+{"id":"n3","line":"The computer deletes one subtask while the phone finishes the task with its other subtask","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":13}
+{"id":"n4","line":"The phone finishes the day without a network and puts two tasks away, while the computer adds a tag and notes to them","isWrong":false,"wrong":[],"differ":[],"couldnt":[],"couldntAlone":[],"events":[],"seconds":25}
