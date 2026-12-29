@@ -1,5 +1,13 @@
 // Helper functions for file operations using Node.js via PluginAPI
 
+import { getErrorMessage } from './file-utils';
+
+interface ReadFileResult {
+  success: boolean;
+  content: string;
+  error?: string;
+}
+
 export const readFileContent = async (filePath: string): Promise<string> => {
   if (!PluginAPI?.executeNodeScript) {
     throw new Error('Node script execution not available');
@@ -26,12 +34,13 @@ export const readFileContent = async (filePath: string): Promise<string> => {
   });
 
   if (!result.success) {
-    throw new Error(result.error || 'Failed to execute node script');
+    throw new Error(getErrorMessage(result.error) || 'Failed to execute node script');
   }
 
-  if (!result.result?.success) {
-    throw new Error(result.result?.error || 'Failed to read file');
+  const nodeResult = result.result as ReadFileResult | undefined;
+  if (!nodeResult?.success) {
+    throw new Error(nodeResult?.error || 'Failed to read file');
   }
 
-  return result.result.content;
+  return nodeResult.content;
 };

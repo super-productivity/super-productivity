@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, Show } from 'solid-js';
+import { createSignal, createEffect, createMemo, For, Show } from 'solid-js';
 import { Condition, ConditionType } from '../../types';
 import { Dialog } from './Dialog';
 
@@ -99,9 +99,7 @@ export function ConditionDialog(props: ConditionDialogProps) {
             });
           }}
         >
-          {availableTypes().map((t) => (
-            <option value={t}>{t}</option>
-          ))}
+          <For each={availableTypes()}>{(t) => <option value={t}>{t}</option>}</For>
         </select>
       </label>
       <label>
@@ -112,9 +110,7 @@ export function ConditionDialog(props: ConditionDialogProps) {
             onChange={(e) => setCondition({ ...condition(), value: e.currentTarget.value })}
           >
             <option value="">Select Project</option>
-            {props.projects.map((p) => (
-              <option value={p.id}>{p.title}</option>
-            ))}
+            <For each={props.projects}>{(p) => <option value={p.id}>{p.title}</option>}</For>
           </select>
         ) : condition().type === 'hasTag' && props.tags ? (
           <select
@@ -122,9 +118,7 @@ export function ConditionDialog(props: ConditionDialogProps) {
             onChange={(e) => setCondition({ ...condition(), value: e.currentTarget.value })}
           >
             <option value="">Select Tag</option>
-            {props.tags.map((t) => (
-              <option value={t.id}>{t.title}</option>
-            ))}
+            <For each={props.tags}>{(t) => <option value={t.id}>{t.title}</option>}</For>
           </select>
         ) : (
           <>

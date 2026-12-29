@@ -21,10 +21,7 @@ const AUTOMATION_TRIGGER_TYPES = [
   'timeBased',
   'shortcut',
 ] as const satisfies readonly AutomationTriggerType[];
-const _exhaustiveTriggers: _AssertEq<
-  AutomationTriggerType,
-  (typeof AUTOMATION_TRIGGER_TYPES)[number]
-> = true;
+void (true satisfies _AssertEq<AutomationTriggerType, (typeof AUTOMATION_TRIGGER_TYPES)[number]>);
 
 const AUTOMATION_CONDITION_TYPES = [
   'titleContains',
@@ -33,8 +30,7 @@ const AUTOMATION_CONDITION_TYPES = [
   'hasTag',
   'weekdayIs',
 ] as const satisfies readonly ConditionType[];
-const _exhaustiveConditions: _AssertEq<ConditionType, (typeof AUTOMATION_CONDITION_TYPES)[number]> =
-  true;
+void (true satisfies _AssertEq<ConditionType, (typeof AUTOMATION_CONDITION_TYPES)[number]>);
 
 const AUTOMATION_ACTION_TYPES = [
   'createTask',
@@ -46,7 +42,7 @@ const AUTOMATION_ACTION_TYPES = [
   'displayDialog',
   'webhook',
 ] as const satisfies readonly ActionType[];
-const _exhaustiveActions: _AssertEq<ActionType, (typeof AUTOMATION_ACTION_TYPES)[number]> = true;
+void (true satisfies _AssertEq<ActionType, (typeof AUTOMATION_ACTION_TYPES)[number]>);
 
 const validTriggers = new Set<string>(AUTOMATION_TRIGGER_TYPES);
 const validConditions = new Set<string>(AUTOMATION_CONDITION_TYPES);

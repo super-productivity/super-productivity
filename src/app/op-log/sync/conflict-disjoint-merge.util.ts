@@ -232,13 +232,15 @@ export const isScheduleForTimeOp = ({ actionType }: Operation): boolean =>
   actionType === ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME;
 
 /**
- * Scheduling for a time carries the task as it was before the edit. Read as a
- * change, its old time would replace what another device tracked.
+ * The task fields that scheduling for a time writes (`handleScheduleTaskWithTime`).
+ * Its payload carries the whole task from before the edit; read as a change, an
+ * old `isDone` would undo another device's done (#11184).
  */
-const withoutTime = (changes: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(
-    Object.entries(changes).filter(([field]) => !SYNC_TIME_SPENT_FIELDS.includes(field)),
-  );
+const scheduleWrites = (op: Operation, entityId: string): Record<string, unknown> => {
+  const { task, dueWithTime, remindAt } = (extractActionPayload(op.payload) ??
+    {}) as Partial<ReturnType<typeof TaskSharedActions.scheduleTaskWithTime>>;
+  return task?.id === entityId ? { dueWithTime, remindAt, dueDay: undefined } : {};
+};
 
 const extractOpChanges = (
   op: Operation,
@@ -294,6 +296,10 @@ const extractOpChanges = (
     return promotion;
   }
 
+  if (isScheduleForTimeOp(op)) {
+    return scheduleWrites(op, entityId);
+  }
+
   const entityPayload = extractEntityFromPayload(op.payload, payloadKey, entityId);
   const embeddedId = entityPayload?.['id'];
   // Adapter entities must positively identify the conflict target. Singleton
@@ -318,7 +324,7 @@ const extractOpChanges = (
       readClearedFields(op.payload),
     );
     if (Object.keys(restored).length > 0) {
-      return isScheduleForTimeOp(op) ? withoutTime(restored) : restored;
+      return restored;
     }
   }
   return capturedChanges;
@@ -416,9 +422,6 @@ export const isAdditiveTimeOp = (op: Operation): boolean =>
   op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT ||
   op.actionType === ActionType.TASK_REMOVE_TIME_SPENT;
 
-/** The task fields scheduling for a time writes; the old task it carries may lack them. */
-const SCHEDULE_FIELDS: readonly string[] = ['dueDay', 'dueWithTime', 'remindAt'];
-
 /** The task fields a `syncTimeSpent` delta mutates once applied. */
 export const SYNC_TIME_SPENT_FIELDS: readonly string[] = ['timeSpent', 'timeSpentOnDay'];
 
@@ -437,8 +440,7 @@ export const SYNC_TIME_SPENT_FIELDS: readonly string[] = ['timeSpent', 'timeSpen
  * (#10146) or opaque. The mapping lives here rather than in the captured
  * payload so the wire shape stays what released clients already read, and it is
  * deliberately NOT surfaced through `mergeChangedFields`: the delta's values
- * must never be applied as a field patch. The fields of a scheduling op are added
- * the same way.
+ * must never be applied as a field patch.
  */
 export const sideNonNoiseKeys = (
   ops: Operation[],
@@ -458,9 +460,6 @@ export const sideNonNoiseKeys = (
     nonNoiseKeys(extractOpChanges(op, payloadKey, entityId)).forEach((field) =>
       absolute.add(field),
     );
-    if (isScheduleForTimeOp(op)) {
-      SCHEDULE_FIELDS.forEach((field) => absolute.add(field));
-    }
   }
   return { absolute, additive };
 };

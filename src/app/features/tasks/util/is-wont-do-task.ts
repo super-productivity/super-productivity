@@ -7,7 +7,8 @@ type DoneFields = Pick<Task, 'isDone' | 'doneOn' | 'wontDoOn'>;
  * and its `wontDoOn` matches its `doneOn`. Every completion stamps a new
  * `doneOn` and reopening clears it, on released clients too, so a `wontDoOn`
  * left behind by a later reopen or completion does not count again (except
- * after the plugin batch update, which toggles `isDone` but keeps `doneOn`).
+ * after the plugin batch update of clients up to v20.4, which toggles `isDone`
+ * but keeps `doneOn`).
  */
 export const isWontDoTask = (task: DoneFields): boolean =>
   !!task.isDone && task.wontDoOn != null && task.wontDoOn === task.doneOn;

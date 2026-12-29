@@ -19,7 +19,7 @@ import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confir
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { isDBDateStr } from '../../../util/get-db-date-str';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
-import { formatMonthDay } from '../../../util/format-month-day.util';
+import { formatMonthDayWithYearIfNeeded } from '../../../util/format-month-day.util';
 
 /**
  * Right-click / long-press menu for a recurring series: edit, pause or
@@ -87,8 +87,10 @@ export class RepeatCfgContextMenuComponent {
 
   /** Same format as in the dialog's buttons and on the rows. */
   monthDay(): string {
-    return formatMonthDay(
+    return formatMonthDayWithYearIfNeeded(
       dateStrToUtcDate(this.targetDate() ?? ''),
+      this._dateTimeFormatService.currentLocale(),
+      this._dateService.getLogicalTodayDate(),
       this._dateTimeFormatService.monthDayLocale(),
     );
   }

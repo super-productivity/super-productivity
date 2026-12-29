@@ -146,6 +146,45 @@ describe('ShortcutService', () => {
       );
     });
 
+    // Plugin UIs may live in a shadow root, which makes the document see their
+    // host element as the event target instead of the focused field.
+    ['input', 'textarea', 'div contenteditable="true"'].forEach((field) => {
+      it(`ignores keys typed into <${field}> inside a shadow root`, async () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const shadow = host.attachShadow({ mode: 'open' });
+        shadow.innerHTML = `<${field}></${field.split(' ')[0]}><button></button>`;
+        const handled: Promise<void>[] = [];
+        const onKeyDown = (ev: KeyboardEvent): void => {
+          handled.push(service.handleKeyDown(ev));
+        };
+        const press = async (el: Element): Promise<void> => {
+          el.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'Backspace',
+              code: 'Backspace',
+              bubbles: true,
+              composed: true,
+            }),
+          );
+          await Promise.all(handled);
+        };
+        document.addEventListener('keydown', onKeyDown);
+
+        try {
+          await press(shadow.firstElementChild!);
+          expect(handled.length).toBe(1);
+          expect(mockTaskShortcutService.handleTaskShortcuts).not.toHaveBeenCalled();
+
+          await press(shadow.querySelector('button')!);
+          expect(mockTaskShortcutService.handleTaskShortcuts).toHaveBeenCalledTimes(1);
+        } finally {
+          document.removeEventListener('keydown', onKeyDown);
+          host.remove();
+        }
+      });
+    });
+
     it('should open the header filter menu on the filter shortcut', async () => {
       const ev = new KeyboardEvent('keydown', { key: 'c', code: 'KeyC' });
       Object.defineProperty(ev, 'target', { value: document.body });

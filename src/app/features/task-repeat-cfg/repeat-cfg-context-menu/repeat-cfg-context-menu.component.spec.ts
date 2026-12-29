@@ -97,7 +97,13 @@ describe('RepeatCfgContextMenuComponent', () => {
         { provide: MatDialog, useValue: matDialog },
         { provide: TaskRepeatCfgService, useValue: repeatCfgService },
         { provide: TaskRepeatCfgWriteService, useValue: writeService },
-        { provide: DateService, useValue: { todayStr: () => '2026-12-18' } },
+        {
+          provide: DateService,
+          useValue: {
+            todayStr: () => '2026-12-18',
+            getLogicalTodayDate: () => new Date(2026, 11, 18),
+          },
+        },
         {
           provide: DateTimeFormatService,
           useValue: { currentLocale: () => 'en-US', monthDayLocale: () => 'en-US' },
@@ -213,6 +219,20 @@ describe('RepeatCfgContextMenuComponent', () => {
         'button',
         'button',
         'button',
+      ]);
+    });
+
+    it('names the year of a day outside the current one', () => {
+      // A wall clock in another year than the app's today proves it isn't used.
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2027, 0, 1, 2, 0));
+      createHost({}, '2027-01-05');
+      openMenu();
+      jasmine.clock().uninstall();
+      expect(menuItemLabels().slice(0, 3)).toEqual([
+        'check Mark 1/5/27 done',
+        'event_busy Skip for 1/5/27',
+        'call_split Separate task for 1/5/27',
       ]);
     });
 

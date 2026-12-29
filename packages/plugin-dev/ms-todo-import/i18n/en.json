@@ -15,7 +15,7 @@
     "LEGAL": "Microsoft keeps your permission until you revoke it in your Microsoft account. Not affiliated with or endorsed by Microsoft; Microsoft provides no warranty and accepts no liability for this import.",
     "PRIVACY_LINK": "Privacy details",
     "INCLUDE_COMPLETED": "Also import completed tasks",
-    "SKIP_DONE_DATES": "Skip their completion dates — faster import, but they are dated the day they are archived",
+    "SKIP_DONE_DATES": "Skip their completion dates — faster import, but they are dated the day of the import",
     "INCLUDE_STEP_DONE_DATES": "Import when checked steps were completed — slower import",
     "INCLUDE_CREATED_DATES": "Import when tasks and steps were created — slower import"
   },

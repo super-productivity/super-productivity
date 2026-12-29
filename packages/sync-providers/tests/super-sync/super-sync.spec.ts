@@ -2001,6 +2001,9 @@ describe('SuperSyncProvider', () => {
         await provider.setPrivateCfg(otherAccount);
 
         expect(await provider.isReturnToEarlierAccount()).toBe(false);
+        expect(await provider.isOtherAccountThanLastSynced()).toBe(true);
+        await provider.setLastServerSeq(1);
+        expect(await provider.isOtherAccountThanLastSynced()).toBe(false);
       });
 
       it('is not reported when one token is used on two addresses of a server', async () => {

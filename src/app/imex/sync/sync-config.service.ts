@@ -26,14 +26,14 @@ const CLEARABLE_FIELDS = ['loginName', 'deviceName'] as const satisfies readonly
 
 // Maps sync providers to their corresponding form field in SyncConfig
 // Dropbox is null because it doesn't store settings in the form (uses OAuth)
-const PROP_MAP_TO_FORM: Record<SyncProviderId, keyof SyncConfig | null> = {
+export const PROP_MAP_TO_FORM = {
   [SyncProviderId.LocalFile]: 'localFileSync',
   [SyncProviderId.WebDAV]: 'webDav',
   [SyncProviderId.SuperSync]: 'superSync',
   [SyncProviderId.Nextcloud]: 'nextcloud',
   [SyncProviderId.OneDrive]: 'oneDrive',
   [SyncProviderId.Dropbox]: null,
-};
+} as const satisfies Record<SyncProviderId, keyof SyncConfig | null>;
 
 // Ensures all required fields have empty string defaults to prevent undefined/null errors
 // when providers expect string values (e.g., WebDAV API calls fail with undefined URLs)

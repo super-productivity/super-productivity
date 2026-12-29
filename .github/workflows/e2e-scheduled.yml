@@ -133,11 +133,16 @@ jobs:
   # Skipped on push: PR CI already ran this suite, and build.yml runs
   # the same chromium suite (sharded) on master and release/* pushes.
   e2e-regular:
-    name: E2E Tests (Regular)
+    name: E2E Tests (Regular ${{ matrix.shard }}/2)
     needs: [build]
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    # In one job it took 39 to 56 of its 60 minutes (measured 2026-12).
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       UNSPLASH_KEY: ${{ secrets.UNSPLASH_KEY }}
       UNSPLASH_CLIENT_ID: ${{ secrets.UNSPLASH_CLIENT_ID }}
@@ -158,13 +163,13 @@ jobs:
           path: .tmp/angular-dist
 
       - name: Run Regular E2E Tests
-        run: npm run e2e:ci
+        run: npm run e2e -- --shard=${{ matrix.shard }}/2
 
       - name: Upload E2E Results on Failure
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-results-regular-${{ github.run_id }}
+          name: e2e-results-regular-${{ matrix.shard }}-${{ github.run_id }}
           path: .tmp/e2e-test-results/**/*.*
           retention-days: 30
 
@@ -251,15 +256,16 @@ jobs:
   # Job 3: SuperSync E2E tests (sharded). WebDAV runs in every shard as well so
   # the provider-switch scenarios are part of the suite rather than skipped.
   e2e-supersync:
-    name: E2E Tests (SuperSync ${{ matrix.shard }}/6)
+    name: E2E Tests (SuperSync ${{ matrix.shard }}/8)
     needs: [build]
     runs-on: ubuntu-latest
-    # Shard 6/6 hit 40 min twice in a row (runs 40374994869, 40383078751).
+    # With 6 shards, the last one took up to 47 min, or hit this limit (run 51882241794).
+    # With 8, the longest should take about 35 min (estimated from logs, 2026-12).
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       UNSPLASH_KEY: ${{ secrets.UNSPLASH_KEY }}
       UNSPLASH_CLIENT_ID: ${{ secrets.UNSPLASH_CLIENT_ID }}
@@ -307,7 +313,7 @@ jobs:
           E2E_REQUIRE_WEBDAV: 'true'
           # via env, not interpolated into the script, so a quote in the filter can't break the shell
           E2E_GREP: ${{ inputs.grep || '@supersync' }}
-        run: npm run e2e:all -- --grep "$E2E_GREP" --shard=${{ matrix.shard }}/6
+        run: npm run e2e:all -- --grep "$E2E_GREP" --shard=${{ matrix.shard }}/8
 
       - name: Print Docker Logs on Failure
         if: ${{ failure() }}

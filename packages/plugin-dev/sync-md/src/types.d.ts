@@ -1,7 +1,8 @@
 import { PluginAPI } from '@super-productivity/plugin-api';
 
 declare global {
-  const PluginAPI: PluginAPI;
+  // `var`, unlike `const`, also types it on `globalThis`, where tests mock it.
+  var PluginAPI: PluginAPI;
 }
 
 export {};
