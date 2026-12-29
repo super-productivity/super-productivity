@@ -97,23 +97,26 @@ export const getRemindAtForPickedTime = (
     : remindOptionToMilliseconds(due, remindOptId);
 
 /**
- * `remindAt` for a task dropped on a time. An unscheduled task gets the default
- * reminder, a scheduled one keeps its own lead (or stays without a reminder).
+ * `remindAt` for a task dropped on a time in the schedule. An existing reminder
+ * moves along, keeping its option (e.g. 30 minutes before) like the planner; a
+ * task scheduled without a reminder stays without one; a task new to scheduling
+ * gets the default. A time that has already passed gets none.
  */
-export const getRemindAtForDroppedTask = (
+export const getRemindAtForDroppedTime = (
   task: Pick<Task, 'dueWithTime' | 'remindAt' | 'reminderId'>,
   due: number,
   defaultRemindOptId: TaskReminderOptionId,
 ): number | undefined => {
-  if (!(task.remindAt ?? task.reminderId)) {
+  const hasReminder = !!(task.remindAt ?? task.reminderId);
+  if (!hasReminder) {
     return task.dueWithTime
       ? undefined
       : getRemindAtForPickedTime(due, defaultRemindOptId);
   }
-  return getRemindAtForPickedTime(
-    due,
+  // Without a usable time there is no option to keep: remind at the dropped time.
+  const remindOptId =
     task.dueWithTime && typeof task.remindAt === 'number'
       ? millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt)
-      : TaskReminderOptionId.AtStart,
-  );
+      : TaskReminderOptionId.AtStart;
+  return getRemindAtForPickedTime(due, remindOptId);
 };

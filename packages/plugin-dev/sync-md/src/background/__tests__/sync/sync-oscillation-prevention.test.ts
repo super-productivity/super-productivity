@@ -80,7 +80,7 @@ describe('Sync Oscillation Prevention (#6021)', () => {
       saveLastSync(config, content, await PluginAPI.getTasks());
       return content;
     });
-    (mdToSp as jest.Mock).mockResolvedValue('done');
+    jest.mocked(mdToSp).mockResolvedValue({ needsExport: false, hasMessage: false });
     (verifySyncState as jest.Mock).mockResolvedValue({
       isInSync: true,
       differences: [],

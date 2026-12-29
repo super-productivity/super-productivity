@@ -34,9 +34,9 @@ const TODAY = '2026-05-14';
 const PROVIDER_ID = 'ip-1';
 const PROVIDER_KEY = 'plugin:google-calendar-provider';
 
-// Real store and reducers: whether an action drops a task's time or moves its day
-// is the reducers' decision, so a mocked store could not show a left-behind block.
-describe('TimeBlockSyncEffects: blocks an action leaves behind', () => {
+// Real store and reducers: whether an action drops a task's time is the
+// reducers' decision, so a mocked store could not show a left-behind block.
+describe('TimeBlockSyncEffects: actions that clear the time', () => {
   let store: Store;
   let deleteEvent: jasmine.Spy;
   let upsertEvent: jasmine.Spy;
@@ -111,8 +111,8 @@ describe('TimeBlockSyncEffects: blocks an action leaves behind', () => {
       ],
       providers: [
         { provide: MatDialog, useValue: {} },
-        { provide: PluginBridgeService, useValue: {} },
         { provide: DateService, useValue: { todayStr: () => TODAY } },
+        { provide: PluginBridgeService, useValue: {} },
         {
           provide: SnackService,
           useValue: jasmine.createSpyObj('SnackService', ['open']),
@@ -334,6 +334,44 @@ describe('TimeBlockSyncEffects: blocks an action leaves behind', () => {
     expect(deleteEvent).not.toHaveBeenCalled();
   }));
 
+  describe('setting a day by updateTask, as a task import does', () => {
+    const setDay = (id: string, dueDay: string): void =>
+      run(TaskSharedActions.updateTask({ task: { id, changes: { dueDay } } }));
+    const unplanned = createMockTask({ id: 'unplanned' });
+
+    beforeEach(() => {
+      setup([unplanned, planned, timed], { isAutoTimeBlockAllDay: true });
+    });
+
+    it('sends nothing for a first day in the past', fakeAsync(() => {
+      setDay(unplanned.id, '2026-05-13');
+
+      expect(getTask(unplanned.id).dueDay).toBe('2026-05-13');
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+      expect(deleteEvent).not.toHaveBeenCalled();
+    }));
+
+    it('writes a block for a first day from today on', fakeAsync(() => {
+      setDay(unplanned.id, TODAY);
+
+      expect(upsertAllDayEvent).toHaveBeenCalledTimes(1);
+      expect(upsertAllDayEvent.calls.mostRecent().args[1].dueDay).toBe(TODAY);
+    }));
+
+    // The actions of updateTaskAfterMakingItRepeatable$, in its order.
+    it('writes nothing for an overdue task the import makes repeatable', fakeAsync(() => {
+      const { id } = unplanned;
+      const day = '2026-05-13';
+      for (const changes of [{ dueDay: day }, { dueDay: day }, { title: 'Repeating' }]) {
+        store.dispatch(TaskSharedActions.updateTask({ task: { id, changes } }));
+      }
+      run(PlannerActions.planTaskForDay({ task: getTask(id), day }));
+
+      expect(getTask(id).dueDay).toBe(day);
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    }));
+  });
+
   it('sends nothing for a synced operation', fakeAsync(() => {
     setup();
     run(
@@ -359,106 +397,4 @@ describe('TimeBlockSyncEffects: blocks an action leaves behind', () => {
     expect(getTask(timed.id).dueWithTime).toBeUndefined();
     expect(deleteEvent).not.toHaveBeenCalled();
   }));
-
-  // An import, another plugin and the REST API all set a day with updateTask.
-  describe('an update to a past day (all-day blocks on)', () => {
-    const overdue = createMockTask({ id: 'overdue', dueDay: '2026-05-08' });
-    const undated = createMockTask({ id: 'undated' });
-
-    const update = (id: string, changes: Partial<Task>): Action =>
-      TaskSharedActions.updateTask({ task: { id, changes } });
-    // What updateTaskAfterMakingItRepeatable$ dispatches for the first occurrence.
-    const startToRepeat = (id: string, firstDay: string): void => {
-      const task = { ...getTask(id), repeatCfgId: 'cfg-1' };
-      store.dispatch(update(id, { created: 1, dueDay: firstDay }));
-      run(PlannerActions.planTaskForDay({ task, day: firstDay }));
-    };
-    const writtenDays = (): [string, string][] =>
-      upsertAllDayEvent.calls.allArgs().map(([id, { dueDay }]) => [id, dueDay]);
-
-    beforeEach(() => {
-      setup([timed, planned, overdue, undated], { isAutoTimeBlockAllDay: true });
-    });
-
-    it('moves the block of a task that already had a day or a time', fakeAsync(() => {
-      run(update(planned.id, { dueDay: '2026-05-10' }));
-      run(update(overdue.id, { dueDay: '2026-05-11' }));
-      run(update(timed.id, { dueDay: '2026-05-12', dueWithTime: undefined }));
-
-      expect(writtenDays()).toEqual([
-        [planned.id, '2026-05-10'],
-        [overdue.id, '2026-05-11'],
-        [timed.id, '2026-05-12'],
-      ]);
-      expect(upsertEvent).not.toHaveBeenCalled();
-      expect(deleteEvent).not.toHaveBeenCalled();
-    }));
-
-    it('moves the block of an overdue task that starts to repeat on another past day', fakeAsync(() => {
-      startToRepeat(overdue.id, '2026-05-11');
-
-      expect(writtenDays()).toEqual([[overdue.id, '2026-05-11']]);
-    }));
-
-    it('writes nothing for an overdue task that starts to repeat on its own day', fakeAsync(() => {
-      startToRepeat(overdue.id, overdue.dueDay as string);
-
-      expect(getTask(overdue.id).created).toBe(1);
-      expect(writtenDays()).toEqual([]);
-      expect(deleteEvent).not.toHaveBeenCalled();
-    }));
-
-    it('writes one all-day block when planning a task for its own past day clears a time', fakeAsync(() => {
-      // A plugin that sets only a day leaves the time in place.
-      run(update(timed.id, { dueDay: '2026-05-08' }));
-      expect(getTask(timed.id).dueWithTime).toBe(timed.dueWithTime);
-      expect(writtenDays()).toEqual([]);
-
-      run(PlannerActions.planTaskForDay({ task: getTask(timed.id), day: '2026-05-08' }));
-
-      expect(getTask(timed.id).dueWithTime).toBeUndefined();
-      expect(writtenDays()).toEqual([[timed.id, '2026-05-08']]);
-      expect(deleteEvent).not.toHaveBeenCalled();
-    }));
-
-    it('writes nothing for an imported overdue task, also when its repeat moves it', fakeAsync(() => {
-      store.dispatch(update(undated.id, { dueDay: '2026-05-08' }));
-      startToRepeat(undated.id, '2026-05-11');
-
-      expect(getTask(undated.id).dueDay).toBe('2026-05-11');
-      expect(writtenDays()).toEqual([]);
-      expect(deleteEvent).not.toHaveBeenCalled();
-    }));
-
-    const laterBlocks: [string, () => Action, () => jasmine.Spy][] = [
-      [
-        'all-day',
-        () =>
-          PlannerActions.planTaskForDay({ task: getTask(undated.id), day: '2026-05-20' }),
-        () => upsertAllDayEvent,
-      ],
-      [
-        'timed',
-        () =>
-          TaskSharedActions.scheduleTaskWithTime({
-            task: getTask(undated.id),
-            dueWithTime: timed.dueWithTime as number,
-            isMoveToBacklog: false,
-          }),
-        () => upsertEvent,
-      ],
-    ];
-    for (const [name, createAction, getWriteSpy] of laterBlocks) {
-      it(`moves the ${name} block an imported overdue task got later`, fakeAsync(() => {
-        run(update(undated.id, { dueDay: '2026-05-08' }));
-        run(createAction());
-        expect(getWriteSpy()).toHaveBeenCalledTimes(1);
-        upsertAllDayEvent.calls.reset();
-
-        run(update(undated.id, { dueDay: '2026-05-11', dueWithTime: undefined }));
-
-        expect(writtenDays()).toEqual([[undated.id, '2026-05-11']]);
-      }));
-    }
-  });
 });

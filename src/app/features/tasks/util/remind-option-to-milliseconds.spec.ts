@@ -1,6 +1,6 @@
 import { TaskReminderOptionId } from '../task.model';
 import {
-  getRemindAtForDroppedTask,
+  getRemindAtForDroppedTime,
   getRemindAtForPickedTime,
   millisecondsDiffToRemindOption,
   remindOptionToMilliseconds,
@@ -141,14 +141,22 @@ describe('getRemindAtForPickedTime', () => {
   });
 });
 
-describe('getRemindAtForDroppedTask', () => {
+describe('getRemindAtForDroppedTime', () => {
   const NOW = new Date(2026, 5, 15, 12, 0, 30).getTime();
-  const YESTERDAY_10_00 = new Date(2026, 5, 14, 10, 0).getTime();
-  const TOMORROW_10_00 = new Date(2026, 5, 16, 10, 0).getTime();
-  const TOMORROW_09_30 = new Date(2026, 5, 16, 9, 30).getTime();
-  const DAY_AFTER_14_00 = new Date(2026, 5, 17, 14, 0).getTime();
-  const DAY_AFTER_13_30 = new Date(2026, 5, 17, 13, 30).getTime();
-  const { m30, h1 } = TaskReminderOptionId;
+  const PASSED = new Date(2026, 5, 14, 14, 0).getTime();
+  const RUNNING_MINUTE = new Date(2026, 5, 15, 12, 0).getTime();
+  const UPCOMING = new Date(2026, 5, 16, 14, 0).getTime();
+  const UPCOMING_MINUS_30M = new Date(2026, 5, 16, 13, 30).getTime();
+
+  const UNSCHEDULED = {};
+  const REMINDS_30M_BEFORE = {
+    dueWithTime: new Date(2026, 5, 15, 18, 0).getTime(),
+    remindAt: new Date(2026, 5, 15, 17, 30).getTime(),
+  };
+  const REMINDER_WITHOUT_TIME = { reminderId: 'legacy-reminder' };
+  const SCHEDULED_WITHOUT_REMINDER = {
+    dueWithTime: new Date(2026, 5, 15, 18, 0).getTime(),
+  };
 
   beforeEach(() => {
     jasmine.clock().install();
@@ -158,22 +166,60 @@ describe('getRemindAtForDroppedTask', () => {
   afterEach(() => jasmine.clock().uninstall());
 
   it('gives an unscheduled task the default reminder', () => {
-    expect(getRemindAtForDroppedTask({}, TOMORROW_10_00, m30)).toBe(TOMORROW_09_30);
+    expect(
+      getRemindAtForDroppedTime(UNSCHEDULED, UPCOMING, TaskReminderOptionId.m30),
+    ).toBe(UPCOMING_MINUS_30M);
   });
 
-  it('keeps the lead time of a scheduled task instead of the default', () => {
-    const task = { dueWithTime: TOMORROW_10_00, remindAt: TOMORROW_09_30 };
-    expect(getRemindAtForDroppedTask(task, DAY_AFTER_14_00, h1)).toBe(DAY_AFTER_13_30);
+  it('moves an existing reminder along with its option', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        REMINDS_30M_BEFORE,
+        UPCOMING,
+        TaskReminderOptionId.AtStart,
+      ),
+    ).toBe(UPCOMING_MINUS_30M);
   });
 
-  it('keeps a scheduled task without a reminder that way', () => {
-    const task = { dueWithTime: TOMORROW_10_00 };
-    expect(getRemindAtForDroppedTask(task, DAY_AFTER_14_00, m30)).toBeUndefined();
+  it('reminds at the dropped time if the existing reminder has no usable time', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        REMINDER_WITHOUT_TIME,
+        UPCOMING,
+        TaskReminderOptionId.m30,
+      ),
+    ).toBe(UPCOMING);
   });
 
-  it('gives no reminder on a time that has passed', () => {
-    const scheduled = { dueWithTime: TOMORROW_10_00, remindAt: TOMORROW_09_30 };
-    expect(getRemindAtForDroppedTask({}, YESTERDAY_10_00, m30)).toBeUndefined();
-    expect(getRemindAtForDroppedTask(scheduled, YESTERDAY_10_00, m30)).toBeUndefined();
+  it('gives no reminder to a task that was scheduled without one', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        SCHEDULED_WITHOUT_REMINDER,
+        UPCOMING,
+        TaskReminderOptionId.AtStart,
+      ),
+    ).toBeUndefined();
+  });
+
+  for (const [label, task] of [
+    ['an unscheduled task', UNSCHEDULED],
+    ['a task with a reminder', REMINDS_30M_BEFORE],
+    ['a task whose reminder has no usable time', REMINDER_WITHOUT_TIME],
+  ] as const) {
+    it(`gives ${label} no reminder for a time that has passed`, () => {
+      expect(
+        getRemindAtForDroppedTime(task, PASSED, TaskReminderOptionId.AtStart),
+      ).toBeUndefined();
+    });
+  }
+
+  it('still reminds for the minute that is running', () => {
+    expect(
+      getRemindAtForDroppedTime(
+        UNSCHEDULED,
+        RUNNING_MINUTE,
+        TaskReminderOptionId.AtStart,
+      ),
+    ).toBe(RUNNING_MINUTE);
   });
 });

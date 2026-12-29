@@ -9,7 +9,7 @@ import {
   SVEType,
   T_ID_PREFIX,
 } from '../schedule.const';
-import { getRemindAtForDroppedTask } from '../../tasks/util/remind-option-to-milliseconds';
+import { getRemindAtForDroppedTime } from '../../tasks/util/remind-option-to-milliseconds';
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -844,7 +844,7 @@ export class ScheduleWeekDragService {
 
   private _scheduleTask(task: TaskCopy, scheduleTime: number): void {
     const hasExistingSchedule = !!task?.dueWithTime;
-    const remindAt = getRemindAtForDroppedTask(
+    const remindAt = getRemindAtForDroppedTime(
       task,
       scheduleTime,
       this._getDefaultReminderOption(),

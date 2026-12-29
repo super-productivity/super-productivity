@@ -16,7 +16,6 @@ import { markAutomaticDayPlanAction } from './automatic-day-plan-actions';
 import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
-import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
 import {
   DEFAULT_TASK,
   Task,
@@ -33,6 +32,7 @@ import { PlannerActions } from '../../planner/store/planner.actions';
 import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { WorkContextType } from '../../work-context/work-context.model';
+import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
 
 interface TestProvider {
   id: string;
@@ -157,7 +157,7 @@ describe('TimeBlockSyncEffects', () => {
     effects = TestBed.inject(TimeBlockSyncEffects);
     store = TestBed.inject(MockStore);
     sub = effects.upsertOnTaskChange$.subscribe();
-    // The real store emits once per action, the mock one only when told to.
+    // The effect compares the last two states; the real store emits one per action.
     store.refreshState();
   });
 
@@ -738,32 +738,6 @@ describe('TimeBlockSyncEffects', () => {
     flush();
   }));
 
-  it('caps the writes for many changed tasks, so an import does not burst rate limits', fakeAsync(() => {
-    const resolvers: Array<() => void> = [];
-    upsertEventSpy.and.callFake(
-      () => new Promise<void>((resolve) => resolvers.push(resolve)),
-    );
-
-    ['t-1', 't-2', 't-3', 't-4', 't-5'].forEach((id) =>
-      actions$.next(
-        TaskSharedActions.updateTask({ task: { id, changes: { title: 'New' } } }),
-      ),
-    );
-    tick(COALESCE_MS);
-
-    expect(upsertEventSpy).toHaveBeenCalledTimes(3);
-
-    resolvers[0]();
-    flushMicrotasks();
-    expect(upsertEventSpy).toHaveBeenCalledTimes(4);
-
-    resolvers.slice(1).forEach((r) => r());
-    flushMicrotasks();
-    expect(upsertEventSpy).toHaveBeenCalledTimes(5);
-    resolvers[4]();
-    flush();
-  }));
-
   describe('all-day blocks (isAutoTimeBlockAllDay)', () => {
     const dayMs = 24 * 60 * 60 * 1000;
     const dayStr = (offsetDays: number): string => {
@@ -775,11 +749,8 @@ describe('TimeBlockSyncEffects', () => {
       dueDay: string,
       partial: Partial<Task> = {},
     ): Task => createTask(id, { dueWithTime: undefined, dueDay, ...partial });
-    // The action carries the task as it was before: here without a day.
     const planForDay = (task: Task, day: string): void => {
-      actions$.next(
-        PlannerActions.planTaskForDay({ task: { ...task, dueDay: undefined }, day }),
-      );
+      actions$.next(PlannerActions.planTaskForDay({ task, day }));
     };
 
     beforeEach(() => {
@@ -788,10 +759,10 @@ describe('TimeBlockSyncEffects', () => {
 
     it('writes nothing for a day task while the option is off (default)', fakeAsync(() => {
       provider.pluginConfig = { isAutoTimeBlock: true };
-      const task = createDayTask('task-1', '2026-05-14');
+      const task = createDayTask('task-1', dayStr(1));
       getByIdOnce$Spy.and.returnValue(of(task));
 
-      planForDay(task, '2026-05-14');
+      planForDay(task, dayStr(1));
       actions$.next(
         TaskSharedActions.updateTask({
           task: { id: 'task-2', changes: { dueDay: undefined } },
@@ -806,16 +777,16 @@ describe('TimeBlockSyncEffects', () => {
     }));
 
     it('writes an all-day block when a task is planned for a day', fakeAsync(() => {
-      const task = createDayTask('task-1', '2026-05-14');
+      const task = createDayTask('task-1', dayStr(1));
       getByIdOnce$Spy.and.returnValue(of(task));
 
-      planForDay(task, '2026-05-14');
+      planForDay(task, dayStr(1));
       tick(COALESCE_MS);
 
       expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
       expect(upsertAllDayEventSpy.calls.mostRecent().args.slice(0, 2)).toEqual([
         'task-1',
-        { title: 'Task task-1', dueDay: '2026-05-14', isDone: false },
+        { title: 'Task task-1', dueDay: dayStr(1), isDone: false },
       ]);
       expect(upsertEventSpy).not.toHaveBeenCalled();
       flush();
@@ -924,45 +895,6 @@ describe('TimeBlockSyncEffects', () => {
         flush();
       }));
 
-      it('skips the past days an import sets, not those from today on', fakeAsync(() => {
-        const days: Record<string, string> = {
-          overdue: dayStr(-30),
-          yesterday: dayStr(-1),
-          today: dayStr(0),
-          later: dayStr(5),
-        };
-        getByIdOnce$Spy.and.callFake((id: string) => of(createDayTask(id, days[id])));
-
-        // An importer creates its tasks first, then sets the day of each one.
-        Object.keys(days).forEach((id) =>
-          actions$.next(
-            TaskSharedActions.updateTask({ task: { id, changes: { dueDay: days[id] } } }),
-          ),
-        );
-        tick(COALESCE_MS);
-        flush();
-
-        expect(upsertAllDayEventSpy.calls.allArgs().map((args) => args[0])).toEqual([
-          'today',
-          'later',
-        ]);
-        expect(deleteEventSpy).not.toHaveBeenCalled();
-      }));
-
-      it('writes a past day the user moves a task to, also an overdue one', fakeAsync(() => {
-        [dayStr(0), dayStr(-3)].forEach((dayBefore) => {
-          const task = createDayTask('task-1', dayBefore);
-          getByIdOnce$Spy.and.returnValue(of({ ...task, dueDay: dayStr(-2) }));
-          actions$.next(PlannerActions.planTaskForDay({ task, day: dayStr(-2) }));
-          tick(COALESCE_MS);
-        });
-
-        expect(
-          upsertAllDayEventSpy.calls.allArgs().map((args) => args[1].dueDay),
-        ).toEqual([dayStr(-2), dayStr(-2)]);
-        flush();
-      }));
-
       const pollUpdate = (changes: Partial<Task>): void =>
         actions$.next(
           TaskSharedActions.updateTask({
@@ -1060,10 +992,10 @@ describe('TimeBlockSyncEffects', () => {
 
     it('ignores the option when the plugin does not implement all-day blocks', fakeAsync(() => {
       delete timeBlockDef['upsertAllDayEvent'];
-      const task = createDayTask('task-1', '2026-05-14');
+      const task = createDayTask('task-1', dayStr(1));
       getByIdOnce$Spy.and.returnValue(of(task));
 
-      planForDay(task, '2026-05-14');
+      planForDay(task, dayStr(1));
       tick(COALESCE_MS);
 
       expect(upsertEventSpy).not.toHaveBeenCalled();
@@ -1088,13 +1020,13 @@ describe('TimeBlockSyncEffects', () => {
     }));
 
     it('does not mirror a day task imported from the same provider', fakeAsync(() => {
-      const task = createDayTask('task-1', '2026-05-14', {
+      const task = createDayTask('task-1', dayStr(1), {
         issueId: 'cal::event-1',
         issueProviderId: provider.id,
       });
       getByIdOnce$Spy.and.returnValue(of(task));
 
-      planForDay(task, '2026-05-14');
+      planForDay(task, dayStr(1));
       tick(COALESCE_MS);
 
       expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
@@ -1239,6 +1171,95 @@ describe('TimeBlockSyncEffects', () => {
       bulkSub.unsubscribe();
       flush();
     }));
+
+    describe('setting a day (as a task import does)', () => {
+      const setTasks = (tasks: Task[]): void =>
+        store.setState({
+          [TASK_FEATURE_NAME]: {
+            ids: tasks.map((t) => t.id),
+            entities: Object.fromEntries(tasks.map((t) => [t.id, t])),
+          },
+        });
+      /** Like the importers: the tasks exist, then each gets its day by `updateTask`. */
+      const setDays = (before: Task[], dayById: Record<string, string>): void => {
+        let tasks = before;
+        setTasks(tasks);
+        getByIdOnce$Spy.and.callFake((id: string) => of(tasks.find((t) => t.id === id)));
+        for (const [id, dueDay] of Object.entries(dayById)) {
+          tasks = tasks.map((t) => (t.id === id ? { ...t, dueDay } : t));
+          setTasks(tasks);
+          actions$.next(
+            TaskSharedActions.updateTask({ task: { id, changes: { dueDay } } }),
+          );
+        }
+        tick(COALESCE_MS);
+      };
+      const createUnplanned = (id: string, partial: Partial<Task> = {}): Task =>
+        createTask(id, { dueWithTime: undefined, ...partial });
+
+      it('writes only open tasks from today on, a few at a time', fakeAsync(() => {
+        const ids = (prefix: string, length: number): string[] =>
+          Array.from({ length }, (_, i) => `${prefix}-${i}`);
+        const past = ids('past', 40);
+        const done = ids('done', 5);
+        const upcoming = ids('upcoming', 5);
+        const resolvers: (() => void)[] = [];
+        upsertAllDayEventSpy.and.callFake(
+          () => new Promise<void>((resolve) => resolvers.push(resolve)),
+        );
+
+        setDays(
+          [
+            ...[...past, ...upcoming].map((id) => createUnplanned(id)),
+            ...done.map((id) => createUnplanned(id, { isDone: true })),
+          ],
+          Object.fromEntries([
+            ...past.map((id, i) => [id, dayStr(-1 - i)]),
+            ...done.map((id, i) => [id, dayStr(i)]),
+            ...upcoming.map((id, i) => [id, dayStr(i)]),
+          ]),
+        );
+
+        expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(3);
+        while (resolvers.length) {
+          resolvers.shift()!();
+          flushMicrotasks();
+        }
+        expect(upsertAllDayEventSpy.calls.allArgs().map(([id]) => id)).toEqual(upcoming);
+        expect(deleteEventSpy).not.toHaveBeenCalled();
+        flush();
+      }));
+
+      it('moves the block of a planned task to its new day', fakeAsync(() => {
+        setDays([createDayTask('task1', dayStr(0))], { task1: dayStr(2) });
+
+        expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
+        expect(upsertAllDayEventSpy.calls.mostRecent().args[1].dueDay).toBe(dayStr(2));
+        expect(deleteEventSpy).not.toHaveBeenCalled();
+        flush();
+      }));
+
+      it('moves the block of a finished task to its new day', fakeAsync(() => {
+        setDays([createDayTask('task1', dayStr(0), { isDone: true })], {
+          task1: dayStr(1),
+        });
+
+        expect(upsertAllDayEventSpy.calls.mostRecent().args[1]).toEqual({
+          title: 'Task task1',
+          dueDay: dayStr(1),
+          isDone: true,
+        });
+        flush();
+      }));
+
+      it('deletes the block of a planned task moved to a past day', fakeAsync(() => {
+        setDays([createDayTask('task1', dayStr(0))], { task1: dayStr(-1) });
+
+        expect(deleteEventSpy.calls.allArgs().map(([id]) => id)).toEqual(['task1']);
+        expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
+        flush();
+      }));
+    });
 
     it('backfills day tasks from today to the end of the sync range', fakeAsync(() => {
       const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();

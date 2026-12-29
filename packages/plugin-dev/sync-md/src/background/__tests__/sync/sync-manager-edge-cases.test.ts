@@ -61,7 +61,7 @@ describe('Sync Manager - Edge Cases', () => {
     (fileUtils.readTasksFile as jest.Mock).mockResolvedValue('- [ ] Test task');
     (fileUtils.ensureDirectoryExists as jest.Mock).mockResolvedValue(undefined);
     (spToMd as jest.Mock).mockResolvedValue(undefined);
-    (mdToSp as jest.Mock).mockResolvedValue('done');
+    jest.mocked(mdToSp).mockResolvedValue({ needsExport: false, hasMessage: false });
     (verifySyncState as jest.Mock).mockResolvedValue({ isInSync: true, differences: [] });
     (logSyncVerification as jest.Mock).mockReturnValue(undefined);
     (fileWatcher.startFileWatcher as jest.Mock).mockImplementation(() => {});
