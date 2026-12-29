@@ -150,6 +150,72 @@ const SCENES = {
     const note = globalConfig.dailySummaryNote?.txt;
     return [has && !note, `in the new account: ${has}, note: ${note ?? 'none'}`];
   },
+  /**
+   * A daily task with a subtask. In the morning, somebody renames the subtask of today's
+   * copy on B. A opens later, knows nothing of it, and makes the same copy by itself.
+   */
+  'subtasks of a repeating task': async ([a, b]) => {
+    await add(a, 'daily');
+    for (const id of ['step', 'step 2', 'step 3'])
+      await act(a, { k: 'sub', id, title: id, parentId: 'daily' });
+    const day = (n) => a.page.evaluate((x) => bench._player.dayStr(x), n);
+    await dispatch(a, {
+      type: '[TaskRepeatCfg][Task] Add TaskRepeatCfg to Task',
+      taskId: 'daily',
+      taskRepeatCfg: {
+        id: 'cfg',
+        title: 'daily',
+        projectId: INBOX,
+        tagIds: [],
+        order: 0,
+        startDate: await day(0),
+        lastTaskCreationDay: await day(0),
+        repeatEvery: 1,
+        repeatCycle: 'DAILY',
+        quickSetting: 'DAILY',
+        shouldInheritSubtasks: true,
+        disableAutoUpdateSubtasks: false,
+        subTaskTemplates: ['step', 'step 2', 'step 3'].map((title) => ({
+          title,
+          notes: '',
+          timeEstimate: 0,
+        })),
+      },
+      meta: {
+        isPersistent: true,
+        entityType: 'TASK_REPEAT_CFG',
+        entityId: 'cfg',
+        opType: 'CRT',
+      },
+    });
+    await a.sync();
+    await b.sync();
+    const tomorrow = new Date().setHours(33, 0, 0, 0);
+    /** The copy that the app makes by itself in the morning. */
+    const copyOn = async (d) =>
+      Object.values((await data(d)).task.entities).find(
+        (t) => t.repeatCfgId === 'cfg' && t.id !== 'daily' && t.subTaskIds.length === 3,
+      );
+    const wake = async (d, at) => {
+      await d.page.evaluate((t) => __setTime(t), at);
+      await d.restart();
+      for (let i = 0; i < 60 && !(await copyOn(d)); i++) await wait(500);
+      await wait(1500);
+    };
+    await wake(b, tomorrow);
+    const copy = await copyOn(b);
+    await update(b, copy.subTaskIds[0], { title: 'step, better' });
+    await wait(1000);
+    await wake(a, tomorrow + 3_600_000);
+    for (const d of [b, a, b]) await d.sync();
+    const of = async (d) =>
+      (await data(d)).taskRepeatCfg.entities['cfg'].subTaskTemplates.map((t) => t.title);
+    const shown = [(await of(a)).join(' | '), (await of(b)).join(' | ')];
+    return [
+      shown.every((t) => t === 'step, better | step 2 | step 3'),
+      `the repeating task has: ${shown[0]}${shown[0] === shown[1] ? '' : `, and on B ${shown[1]}`}`,
+    ];
+  },
 };
 
 let isRed = false;
@@ -163,6 +229,7 @@ for (const [name, play] of Object.entries(SCENES)) {
       const d = await Device.open(browser, n, {
         app: app.url,
         dayStart: new Date().setHours(0, 0, 0, 0),
+        start: Date.now(),
       });
       devices.push(d);
       if (n === 'B' || !name.startsWith('note')) await d.connect(account);

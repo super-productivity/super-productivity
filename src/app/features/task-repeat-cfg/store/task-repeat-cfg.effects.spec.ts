@@ -1,3 +1,4 @@
+import { isAutomatic, markAutomatic } from '../../../util/automatic-action';
 import { TestBed } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { firstValueFrom, Observable, of, throwError } from 'rxjs';
@@ -1435,6 +1436,22 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
         { id: source.repeatCfgId, templates: [] },
         { id: mockRepeatCfg.id, templates: [movedTemplate] },
       ]);
+    });
+
+    it('writes the template by itself only for a copy that the app made by itself', () => {
+      const copy = { ...mockTask, subTaskIds: [mockSubTask2.id] };
+      mockNewestCopy(copy, [mockSubTask2], []);
+      const isUpdateByApp = (action: Action): boolean[] => {
+        actions$ = of(action);
+        const marks: boolean[] = [];
+        effects.autoSyncSubtaskTemplatesFromNewest$.subscribe((update) =>
+          marks.push(isAutomatic(update)),
+        );
+        return marks;
+      };
+      const add = addSubTask({ task: mockSubTask2, parentId: copy.id });
+      expect(isUpdateByApp(add)).toEqual([false]);
+      expect(isUpdateByApp(markAutomatic(add))).toEqual([true]);
     });
 
     it("follows today's copy when a later one was finished early (#8452)", () => {

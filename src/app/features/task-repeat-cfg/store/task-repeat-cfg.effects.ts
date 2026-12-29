@@ -1,4 +1,4 @@
-import { markAutomatic } from '../../../util/automatic-action';
+import { isAutomatic, markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -545,8 +545,14 @@ export class TaskRepeatCfgEffects {
     () =>
       this._localActions$.pipe(
         ofType(...SUBTASK_TEMPLATE_ACTIONS),
-        concatMap((action) => this._affectedParentIds$(action)),
-        concatMap((parentId) =>
+        // For the copy that it makes by itself, the app also writes the template by itself.
+        map((action) => ({ action, isByApp: isAutomatic(action) })),
+        concatMap(({ action, isByApp }) =>
+          this._affectedParentIds$(action).pipe(
+            map((parentId) => ({ parentId, isByApp })),
+          ),
+        ),
+        concatMap(({ parentId, isByApp }) =>
           this._taskService.getByIdOnce$(parentId).pipe(
             first(),
             switchMap((parent: Task | null) => {
@@ -609,15 +615,14 @@ export class TaskRepeatCfgEffects {
               if (this._templatesEqual(cfg.subTaskTemplates, newTemplates)) {
                 return EMPTY;
               }
-              return rxOf(
-                updateTaskRepeatCfg({
-                  taskRepeatCfg: {
-                    id: cfg.id as string,
-                    changes: { subTaskTemplates: newTemplates },
-                  },
-                  isAskToUpdateAllTaskInstances: false,
-                }),
-              );
+              const update = updateTaskRepeatCfg({
+                taskRepeatCfg: {
+                  id: cfg.id as string,
+                  changes: { subTaskTemplates: newTemplates },
+                },
+                isAskToUpdateAllTaskInstances: false,
+              });
+              return rxOf(isByApp ? markAutomatic(update) : update);
             }),
             filter((v): v is ReturnType<typeof updateTaskRepeatCfg> => !!v),
           ),
