@@ -174,6 +174,13 @@ const messageOn = async (page: Page): Promise<string> => {
 export const isMoved = ({ page }: Device): Promise<boolean> =>
   page.evaluate(() => localStorage.getItem('SUP_SYNC_ENGINE') === 'fields');
 
+/** The app starts once more after the move. In how many seconds it is there. */
+export const startsAgain = async ({ page }: Device): Promise<number> => {
+  const from = Date.now();
+  await page.locator('.sync-btn').first().waitFor({ timeout: 120_000 });
+  return Math.round((Date.now() - from) / 100) / 10;
+};
+
 /** One tap on the sync button, and what the app says until it is quiet again. */
 export const tapSync = async (device: Device, timeout = 30_000): Promise<string[]> => {
   const { page } = device;

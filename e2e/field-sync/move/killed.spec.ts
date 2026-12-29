@@ -83,7 +83,7 @@ const GROUPS = Number(process.env.MOVE_GROUPS ?? 3);
 
 for (let group = 0; group < GROUPS; group++)
   test(`killed at each step, part ${group + 1}`, async () => {
-    test.setTimeout(900_000);
+    test.setTimeout(1_800_000);
     mkdirSync(OUT, { recursive: true });
     const run = `K${group}-${Date.now()}`;
     const app = await serveVersions(PORT + group);

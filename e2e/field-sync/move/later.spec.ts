@@ -290,7 +290,13 @@ scene('an account without a password', async ({ a, b, user }, out) => {
   }
   // Setting a password replaces the account, with today's sync: so today's question comes.
   out['B is asked'] = await b.page.locator('mat-dialog-container').allInnerTexts();
-  if ((out['B is asked'] as string[]).length) await b.sync.chooseSyncImportUseRemote();
+  if ((out['B is asked'] as string[]).length) {
+    await b.sync.chooseSyncImportUseRemote();
+    // It takes the account and starts again, without anybody's help.
+    for (let i = 0; i < 30 && !(await isMoved(b).catch(() => false)); i++)
+      await b.page.waitForTimeout(1000).catch(() => undefined);
+    out['B is through after one answer'] = await isMoved(b);
+  }
   out['B says later'] = await move(b);
   for (const d of [a, b]) await tapSync(d);
   out.moved = [await isMoved(a), await isMoved(b)];

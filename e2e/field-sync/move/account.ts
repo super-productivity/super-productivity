@@ -20,7 +20,12 @@ const daysAgo = (n: number, ms = Date.now()): number => {
 export const makeAccount = (open = 40, archived = 60): State => {
   // Or a shared one: node tools/field-sync/own-test/accounts.mjs <folder>
   const given = process.env.MOVE_ACCOUNT;
-  if (given) return JSON.parse(readFileSync(given, 'utf8')).data as State;
+  if (given) {
+    const { data } = JSON.parse(readFileSync(given, 'utf8')) as { data: State };
+    // It names a server that nobody has, on purpose.
+    Object.assign(data['globalConfig'].sync, { isEnabled: false, syncProvider: null });
+    return data;
+  }
   const file = `${ROOT}/src/app/op-log/validation/test-fixtures/frozen-state-v18.15.json`;
   const text = readFileSync(file, 'utf8').replaceAll('"INBOX"', '"INBOX_PROJECT"');
   const s = JSON.parse(text).state as State;

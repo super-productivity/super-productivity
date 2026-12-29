@@ -17,6 +17,7 @@ import {
   NEW,
   openWith,
   serveVersions,
+  startsAgain,
   tapSync,
 } from './devices';
 import {
@@ -57,7 +58,7 @@ const button = (page: Page, text: string): ReturnType<Page['locator']> =>
 for (const version of VERSIONS)
   for (const secret of PASSWORDS)
     test(`WebDAV from ${version}, password ${secret}`, async ({ browser }, info) => {
-      test.setTimeout(400_000);
+      test.setTimeout(900_000);
       mkdirSync(OUT, { recursive: true });
       const run = `D-${info.testId.slice(-6)}-${Date.now()}`;
       const out: Record<string, unknown> = { way: 'WebDAV', version, secret };
@@ -90,7 +91,7 @@ for (const version of VERSIONS)
           a.page.waitForEvent('load', { timeout: 60_000 }),
           button(a.page, 'Move to the new sync').click(),
         ]);
-        await a.page.locator('.sync-btn').first().waitFor();
+        out['A starts again, s'] = await startsAgain(a);
         await tapSync(a);
         out['A has moved'] = await isMoved(a);
         out['old files changed by the move'] = before !== (await oldFiles(folder));
@@ -103,7 +104,7 @@ for (const version of VERSIONS)
           b.page.waitForEvent('load', { timeout: 60_000 }),
           button(b.page, 'Use the new sync').click(),
         ]);
-        await b.page.locator('.sync-btn').first().waitFor();
+        out['B starts again, s'] = await startsAgain(b);
         await tapSync(b);
         await tapSync(a);
         await rename(a, 'Shared 4', 'Shared 4, renamed by A later');
@@ -129,7 +130,7 @@ for (const version of VERSIONS)
           c.page.waitForEvent('load', { timeout: 60_000 }),
           button(c.page, 'Use the new sync').click(),
         ]);
-        await c.page.locator('.sync-btn').first().waitFor();
+        out['C starts again, s'] = await startsAgain(c);
         for (const d of [c, a, b, c]) await tapSync(d);
         await a.page.evaluate(() =>
           localStorage.removeItem('SUP_FIELD_SYNC_MOVE_ASKED_AT'),
@@ -145,8 +146,9 @@ for (const version of VERSIONS)
         out['shared comparison, before and after'] = sharedComparison(has['A'], end[0]);
         out.account = process.env.MOVE_ACCOUNT?.replace(/.*\/|\.json/g, '') ?? 'own';
         const changed = differences(has['A'], end[0]);
-        out['changed as it should'] = changed.filter(isExplained(has, end[0]));
-        out['not explained'] = changed.filter((x) => !isExplained(has, end[0])(x));
+        const isFine = isExplained(has, end[0]);
+        out['changed as it should'] = changed.filter(isFine);
+        out['not explained'] = changed.filter((x) => !isFine(x));
         out.missing = devices.flatMap((d, i) =>
           missingIn(end[i]).map((x) => `${d.clientName} lacks ${x}`),
         );

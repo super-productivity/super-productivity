@@ -1,0 +1,9 @@
+run,way,n,isCalm,both waited,questions of the old sync,moved,A and B differ,titles,old log ended at
+final,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13
+final,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,13|13
+final,WebDAV,1,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,
+final,SuperSync,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,12|12
+final,WebDAV,2,True,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,
+final,WebDAV,3,False,2,0,true | true,none,After from A | After from B | Before from A | Before from B | Shared 1,
+planted noReplay,SuperSync,1,False,2,0,true | true,none,After from A | After from B | Shared 1,12|12
+planted noReplay,SuperSync,2,False,2,0,true | true,none,After from A | After from B | Before from A | Shared 1,13|13

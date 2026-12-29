@@ -15,6 +15,7 @@ import {
   NEW,
   openWith,
   serveVersions,
+  startsAgain,
   tapSync,
 } from './devices';
 import { letOldDevicesFade, movedAt, sql, userOf } from './server';
@@ -32,9 +33,10 @@ const OUT = process.env.MOVE_OUT ?? '.tmp/move-results';
 const VERSIONS = (process.env.MOVE_VERSIONS ?? 'v20.4.0').split(',');
 
 const settle = async (d: Device): Promise<string[]> => {
-  const said = await tapSync(d);
+  // A large account takes longer than one tap waits.
+  const said = await tapSync(d, 120_000);
   // The move ends with a restart, and the sync after it sends what was done again.
-  await d.page.locator('.sync-btn').first().waitFor();
+  said.push(`started again after ${await startsAgain(d)} s`);
   return [...said, ...(await tapSync(d))];
 };
 const check = ({ page }: Device): Promise<string[]> =>
@@ -46,6 +48,7 @@ const check = ({ page }: Device): Promise<string[]> =>
 
 for (const version of VERSIONS)
   test(`SuperSync from ${version}`, async ({ browser }, info) => {
+    test.setTimeout(600_000);
     mkdirSync(OUT, { recursive: true });
     const run = `S-${info.testId.slice(-6)}-${Date.now()}`;
     const out: Record<string, unknown> = { way: 'SuperSync', version };
@@ -107,8 +110,9 @@ for (const version of VERSIONS)
       out['shared comparison, before and after'] = sharedComparison(has['A'], end[0]);
       out.account = process.env.MOVE_ACCOUNT?.replace(/.*\/|\.json/g, '') ?? 'own';
       const changed = differences(has['A'], end[0]);
-      out['changed as it should'] = changed.filter(isExplained(has, end[0]));
-      out['not explained'] = changed.filter((x) => !isExplained(has, end[0])(x));
+      const isFine = isExplained(has, end[0]);
+      out['changed as it should'] = changed.filter(isFine);
+      out['not explained'] = changed.filter((x) => !isFine(x));
       out.missing = devices.flatMap((d, i) =>
         missingIn(end[i]).map((x) => `${d.clientName} lacks ${x}`),
       );

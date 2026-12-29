@@ -42,8 +42,9 @@ const diff = (
       out.push(`${at}: another order`);
       return;
     }
-    const gone = x.filter((v) => !y.includes(v));
-    const more = y.filter((v) => !x.includes(v));
+    const [hadThem, hasThem] = [new Set(x), new Set(y)];
+    const gone = x.filter((v) => !hasThem.has(v));
+    const more = y.filter((v) => !hadThem.has(v));
     out.push(`${at}: lost [${gone}] new [${more}]`.slice(0, 300));
     return;
   }

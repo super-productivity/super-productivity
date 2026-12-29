@@ -1,0 +1,49 @@
+run,who,step,state,titles,differ,A,B
+final,nobody,,ok,"B-K1-1798573943480-Never sent by B | A-K1-1798573943480-Shared 2 | Shared 1, renamed by B",none,,
+final,nobody,,ok,"A-K0-1798573943454-Shared 2 | B-K0-1798573943454-Never sent by B | Shared 1, renamed by B",none,,
+final,A,old:ask-after,ok,,,none,none
+final,A,old:post-1-before,ok,,,none,none
+final,A,old:post-1-after,ok,,,none,none
+final,A,old:post-2-after,ok,,,none,none
+final,A,old:post-3-before,ok,,,none,none
+final,A,old:post-3-after,ok,,,none,none
+final,A,old:post-4-after,ok,,,none,none
+final,A,old:db-1-before,ok,,,none,none
+final,A,old:db-1-after,ok,,,none,none
+final,A,old:flag-after,ok,,,none,none
+final,A,new:post-1-after,ok,,,none,none
+final,A,new:db-1-before,ok,,,none,none
+final,B,old:post-1-after,ok,,,none,none
+final,B,old:ask-after,ok,,,none,none
+final,B,old:post-3-after,ok,,,none,none
+final,B,old:db-1-before,ok,,,none,none
+final,B,old:db-1-after,ok,,,none,none
+final,B,old:flag-after,ok,,,none,none
+final,B,new:db-1-before,ok,,,none,none
+final,B,new:db-1-after,ok,,,none,none
+final,B,new:db-2-before,ok,,,none,none
+final,B,new:db-2-after,ok,,,none,none
+final,B,new:db-3-before,ok,,,none,none
+final,B,new:db-3-after,ok,,,none,none
+final,B,new:post-1-before,ok,,,none,none
+final,B,new:post-1-after,ok,,,none,none
+final,B,new:post-2-after,ok,,,none,none
+planted noReplay,nobody,,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",A-K1-1798569797658-Shared 4 | A-K1-1798569797658-Shared 1 | A-K1-1798569797658-Shared 2 | A-K1-1798569797658-Shared 3,"task open-57.dueDay: ""2027-01-15"" -> undefined | planner.2027-01-15: lost [""open-57""] new []",,
+planted noReplay,nobody,,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",A-K0-1798569797711-Shared 3 | A-K0-1798569797711-Shared 4 | A-K0-1798569797711-Shared 2 | A-K0-1798569797711-Shared 1,"task open-57.dueDay: ""2027-01-15"" -> undefined | planner.2027-01-15: lost [""open-57""] new []",,
+planted noReplay,A,old:ask-after,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:post-1-before,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:post-2-after,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:post-1-after,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:post-3-after,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:post-3-before,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:db-1-before,ok,,,"task open-57.dueDay: ""2027-01-15"" -> undefined | planner.2027-01-15: lost [""open-57""] new []",none
+planted noReplay,A,old:post-4-after,ok,,,"task open-57.dueDay: ""2027-01-15"" -> undefined | planner.2027-01-15: lost [""open-57""] new []",none
+planted noReplay,A,old:flag-after,"rows differ: list plan members (plan:2026-07-19): [""task:task-3""] | [],list plan members (plan:2027-01-15): [""task:open-57""] | []",,,none,none
+planted noReplay,A,old:db-1-after,"Error: page.evaluate: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/pw-browsers/chromium --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadChec",,,,
+planted noReplay,A,new:post-1-after,"Error: browserContext.newPage: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /opt/pw-browsers/chromium --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeU",,,,

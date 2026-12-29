@@ -95,8 +95,8 @@ npx playwright test --config e2e/field-sync/move/playwright.config.ts supersync
 `own-test/accounts.mjs`. `MOVE_OUT=<folder>` is where the results go, one line of JSON per case. `MOVE_PLANT=noReplay`
 (or `asOfNow`, `notNoted`, `forgotten`) plants a fault, to see a test turn red. `MOVE_BUILD=<folder>`
 tests another build. `node tools/field-sync/move/rows.mjs [backup.json]` says in a second
-whether the rows would show a backup as it is, and `tools/field-sync/move/count.sh` counts
-the lines.
+whether the rows would show a backup as it is, `tools/field-sync/move/count.sh` counts
+the lines, and `to-csv.py` beside it makes a table of the results.
 
 **On the server,** as environment variables, so a restart is enough and no release:
 

@@ -1,0 +1,53 @@
+run,scene,A says,moved,titles,before the last day,moved before it,moved on it,the old device says,after the update it says,differ,A is still on the new sync,"today, v20.4.0 says",it sent,"on the last day, the new version says",moved without a password,"with a password, A says",moved with one,B says,B is asked,B is through after one answer,B says later,A says with the folder,A runs today’s sync,A lost,the released version has,"back on the server, A is asked",A is on the new sync again,after the start,lost,a second device has
+final,a server that knows nothing of the new sync,warning Your browser may clear this app's data when storage runs low. Set up sync or export a backup to keep it safe. Set up sync close | check_circle Already in sync | check_circle Already in sync || check_circle Already in sync | check_circle Already in sync | check_circle Already in sync | check_circle Data successfully synced,false | false | no,"Scene 1 | Scene 2, with the new app",,,,,,,,,,,,,,,,,,,,,,,,,,
+final,the last day: an old device is still in use,,,"Scene 1, renamed on the old device | Scene 2, seen by nobody yet | Scene 3, never sent by the old device | Scene 4, on the old device after the last day | Scene 5, with the new sync",warning Your browser may clear this app's data when storage runs low. Set up sync or export a backup to keep it safe. Set up sync close | check_circle Already in sync | check_circle Already in sync || check_circle Already in sync | check_circle Already in sync | check_circle Already in sync | check_circle Data successfully synced,no,yes,error Your app version is too old for the synced data. Please update! Update App close,check_circle Already in sync,none,,,,,,,,,,,,,,,,,,,,
+final,an older server version comes back after the move,error HTTP 400 Bad Request — Bad Request close || error HTTP 400 Bad Request — Bad Request close | error HTTP 400 Bad Request — Bad Request close,,"Scene 1 | Scene 2, while the old server runs",,,,,,none,True,,,,,,,,,,,,,,,,,,,
+final,an account without a password,,true | true,"Scene 1 | Scene 2, without a password",,,,,,none,,warning Your browser may clear this app's data when storage runs low. Set up sync or export a backup to keep it safe. Set up sync close || warning Encryption is required for SuperSync. Please set an encryption password to continue syncing. Set Password close | warning Encryption is required for SuperSync. Please set an encryption password to continue syncing. Set Password close,0,warning Your browser may clear this app's data when storage runs low. Set up sync or export a backup to keep it safe. Set up sync close || warning Encryption is required for SuperSync. Please set an encryption password to continue syncing. Set Password close | warning Encryption is required for SuperSync. Please set an encryption password to continue syncing. Set Password close,no,check_circle Already in sync,yes,"warning Your browser may clear this app's data when storage runs low. Set up sync or export a backup to keep it safe. Set up sync close || lock Unlock your tasks Your synced tasks are encrypted. Enter the encryption password you chose on your first device. Encryption password Forgot it? On a device that still syncs, open the sync settings and choose Change Password. Then enter the new password here. Lost the password for good? Type a n","warning
+Sync Conflict Detected
+
+Your data was fully replaced on another device. You have 3 local changes that may not carry over.
+
+Reason: A full state replacement was performed.
+
+Recommended: Accept the server data to stay in sync with the other device.
+
+Your changes on this device
+All data
+imported
+Repeat
+Task
+created
+
+Not listed: 1 automatic background update(s), e.g. repeating tasks recording their last run.
+
+Import date:
+29/12/2026 20:23
+Affected changes:
+3
+Cancel
+cloud_download
+Use Server Data
+cloud_upload
+Use My Data",True,check_circle Already in sync,,,,,,,,,
+final,"a device that has moved changes to a folder, and back",,,"Scene 1 | Scene 2, never sent to the server | Scene 3, with the folder",,,,,,none,,,,,,,,,,,,"sync There is a new, more reliable sync for your files. All devices need the newest version of the app. The old files stay as they are. Dismiss Move to the new sync | check_circle Already in sync || sync There is a new, more reliable sync for your files. All devices need the newest version of the app. The old files stay as they are. Dismiss Move to the new sync",True,none,"Scene 1 | Scene 2, never sent to the server | Scene 3, with the folder","warning
+Sync Conflict Detected
+
+Your data was fully replaced on another device. You have 1 local changes that may not carry over.
+
+Reason: A full state replacement was performed.
+
+Recommended: Accept the server data to stay in sync with the other device.
+
+Your changes on this device
+Settings
+edited
+Import date:
+29/12/2026 20:21
+Affected changes:
+1
+Cancel
+cloud_download
+Use Server Data
+cloud_upload
+Use My Data",True,,,
+final,data of version 16 meets the new app,check_circle Already in sync,True,,,,,,,,,,,,,,,,,,,,,,,,,Task A1 - Client A | Task A2 - Client A,none,Task A1 - Client A | Task A2 - Client A

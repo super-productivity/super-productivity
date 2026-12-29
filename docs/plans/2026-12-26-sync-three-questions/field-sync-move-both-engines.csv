@@ -1,0 +1,163 @@
+commit,date,title,category,today_engine_work,field_sync_work,reason
+6bcdb7e6,2026-09-29,feat(tasks): numeric task priority with icon presets (#10360),1,none beyond the optional field/value,a,"task.priority holds other values, new setting: both already plain cells"
+105dfccd,2026-10-04,fix(tasks): preserve legacy and numeric task priorities (#10496),1,none beyond the optional field/value,a,task.priority accepts old and new values: plain cell
+5f4d0467,2026-10-09,feat(android): native deadline reminders up to 1 week before (#10619),1,none beyond the optional field/value,a,new reminder option values: plain cell
+3fc9fe1e,2026-10-09,feat(plugins): migrate Redmine and Nextcloud Deck to plugins (#10595),1,load migration in reducer,a,provider moved to pluginConfig: provider rows are open
+c4c6959b,2026-10-12,feat(supersync): agent task capture via hosted MCP endpoint (M1+M2) (#10759),1,none beyond the optional field/value,a,"sync.captureKey: settings are open, each is a cell"
+a1e7f69b,2026-10-16,feat(task-repeat): add optional repeat end date #10091 (#10276),1,none beyond the optional field/value,b,repeat.repeatUntilDay: needs a line in REPEAT
+71829a19,2026-10-16,fix(tasks): retain recurring task priority (#10821),1,none beyond the optional field/value,b,repeat.priority: needs a line in REPEAT
+433e91b0,2026-10-17,feat(focus-mode): add volume setting for focus sounds (#10568),1,none beyond the optional field/value,a,"focusModeSoundVolume: settings are open, each is a cell"
+8d2467b6,2026-10-18,feat(tasks): add option to finish a task as won't do #7830 (#10708),1,reducer code,b,"task.isWontDo: needs a rule in TASK (""with done"")"
+1c6fc67c,2026-10-19,"fix: follow-ups to the Oct 17–18 merges, store won't do as wontDoOn (#10936)",1,reducer code,b,"isWontDo replaced by wontDoOn: rename the line in TASK (""with done"")"
+d167a954,2026-10-21,feat(reminders): offer 1 day / 3 days / 1 week lead times for task reminders (#10977),1,none beyond the optional field/value,a,new reminder lead time values: plain cell
+2542b7d6,2026-10-21,feat(short-syntax): set task priority with p1/p2/p3 (#10974),1,none beyond the optional field/value,a,isEnablePriority: settings are open
+c4691bb9,2026-10-21,feat(caldav): opt-in delete of the VTODO when its task is deleted (#10989),1,none beyond the optional field/value,a,CalDAV provider option: provider rows are open
+43269ba2,2026-10-21,feat(caldav): opt-in VTODO creation for new tasks (#10991),1,none beyond the optional field/value,a,CalDAV provider option: provider rows are open
+0bd9b1e1,2026-10-22,feat(desktop): split opt-in due-task badge from #10501 (#10921),1,none beyond the optional field/value,a,isShowDueTaskBadge: settings are open
+8399be88,2026-10-23,feat(shortcuts): add Go to Planner keyboard shortcut,1,none beyond the optional field/value,a,new shortcut key: settings are open
+5c0457db,2026-11-01,Smart Lists (#11349),1,none beyond the optional field/value,b,8 new board/panel fields: lines in PANEL and BOARD
+36658ba9,2026-11-06,feat(plugins): migrate GitLab to a bundled plugin (#11547),1,load migration in reducer,a,provider moved to pluginConfig: provider rows are open
+68c7c20e,2026-11-10,feat(caldav): auto import todos by default for new providers,1,none beyond the optional field/value,a,CalDAV provider option: provider rows are open
+7cd5f167,2026-11-11,feat(schedule): add tray mode for tasks without a time (#11712),1,none beyond the optional field/value,a,untimedTaskPlacement: settings are open
+c1a77d15,2026-11-19,feat(task-repeat) make deadlines recurring (#11279),1,none beyond the optional field/value,b,repeat.deadlineOffsetDays: needs a line in REPEAT
+dda3501f,2026-11-20,feat(sidebar): add option to hide task count badges (#11822),1,none beyond the optional field/value,a,isHideNavTaskCount: settings are open
+498867a2,2026-11-23,feat(config): allow a single view as the default start page (#11961),1,none beyond the optional field/value,a,new value of the start page setting: open
+8d53c030,2026-11-27,fix(reminder): stop planned-for-today alerts from old default (#12057),1,none beyond the optional field/value,a,isNotifyOnPlannedDay: settings are open
+0a19b38b,2026-12-03,feat(jira): sync the task deadline to the Jira due date (#10197),1,none beyond the optional field/value,a,Jira provider option: provider rows are open
+63ad6f5d,2026-12-03,feat(ical-nicknames) added basic nicknames for ical calendars (#11517),1,none beyond the optional field/value,a,calendar provider name: provider rows are open
+418fe3b1,2026-12-08,feat(recurring): pause repeating tasks until a date (#12394),1,reducer code (isPaused/resumeOnDay pair),b,"repeat.resumeOnDay: line ""with paused""; isPaused joins it"
+1784d10b,2026-12-08,feat(plugins): migrate OpenProject and CalDAV todos to bundled plugins (#12371),1,load migration in reducer,a,providers moved to pluginConfig: provider rows are open
+2d96e3ae,2026-12-11,feat(habits): add avoid direction for habit streaks (#12078),1,one line in lww-snapshot-patch-mode.util.ts,b,habit.streakDirection: needs a line in HABIT
+b9df772d,2026-12-11,feat(boards): sort views by project (#11846),1,none beyond the optional field/value,a,new value of panel.sortKey: existing rule
+5dde430d,2026-12-21,feat(tasks): nest subtasks up to three levels (#12576),1,reducer code and payload flags,b,task.nestedUnderId: needs a line in TASK; delete flags need nothing
+b5acd0b3,2026-12-24,fix: close four gaps found reviewing the 2026-12-23 merges (#12852),1,none beyond the optional field/value,a,habitGoalSound: settings are open
+68ddd0fb,2026-12-28,"feat(boards): add ""Today, overdue, or unscheduled"" to Planned Date #11930 (#12617)",1,none beyond the optional field/value,a,new value of panel.dueState: plain cell
+89dbd0d2,2026-09-30,fix(sync): admit reorder crossings by one structural rule (#10364),4,"reducer, action payload or archive code",a,order comes from positions
+28fd8895,2026-09-30,feat(onboarding): replace upfront preset chooser with a first-task tracking offer (#10361),4,"reducer, action payload or archive code",a,new-install defaults; settings are open
+7fcfe5e1,2026-10-01,fix(sync): converge competing note and habit reorders and note deletes (#10377) (#10407),4,"reducer, action payload or archive code",a,"order comes from positions, membership is derived"
+65145cdc,2026-10-15,feat(local-rest-api): add POST /tasks/:id/time to log time on a given day (#10826),4,"reducer, action payload or archive code",a,tracked time is read from the state
+0d4d7150,2026-10-27,perf: skip per-second work that changes nothing while tracking or in focus mode (#11104),4,"reducer, action payload or archive code",a,"same result, fewer state changes"
+5cc89702,2026-10-28,fix(task-repeat): put a new repeat instance where the previous one was (#11197),4,"reducer, action payload or archive code",a,new position is read from the state
+22b6fd92,2026-10-29,fix(task-repeat): add a repeat instance to its section with addTaskToSection (#11243),4,"reducer, action payload or archive code",a,section place is read from the state
+305ccfab,2026-10-29,fix(tasks): allow dragging a timed task into a subtask list (#11027) (#11264),4,"reducer, action payload or archive code",a,result is read from the state
+5b0c1899,2026-10-30,feat(config): calmer defaults for new installs (#11315),4,"reducer, action payload or archive code",a,new-install defaults; settings are open
+6c69d68a,2026-11-02,fix(boards): keep manual order when a board edit crosses a reorder (#11415),4,"reducer, action payload or archive code",a,panel order has its own cell
+dd62cfee,2026-11-04,fix(sync): keep Today up/down moves in step with a concurrent delete (#11476),4,"reducer, action payload or archive code",a,order comes from positions
+ccc37133,2026-11-11,fix(sync): re-home note moved into deleted project to Inbox (#10745),4,"reducer, action payload or archive code",a,"note.projectId is a cell, lists are derived"
+b653fc8b,2026-11-11,fix(sync): read a task move as a projectId write so a concurrent edit survives it (#11687),4,"reducer, action payload or archive code",a,project lists are derived
+51701262,2026-11-17,fix(issue): clean up stale provider references (#11690),4,"reducer, action payload or archive code",a,pointers to a deleted provider are already ignored
+e9fa4f6d,2026-11-19,fix(sync): preserve task links on provider deletion (#11835) (#11840),4,"reducer, action payload or archive code",a,pointers to a deleted provider are already ignored
+57f86a18,2026-11-19,refactor(date): add offset-aware day-key helper #7915 (#11808),4,"reducer, action payload or archive code",a,"refactor, same result"
+6c02dae3,2026-11-20,refactor(root-store): centralize the task-shared meta-reducer wrapper #7919 (#11434),4,"reducer, action payload or archive code",a,"refactor of the wrapper, same result"
+aeb0ec4a,2026-11-27,refactor(tasks): remove dead isSkipRemoveReminder flag (#12056),4,"reducer, action payload or archive code",a,dead payload flag removed
+0c84d03d,2026-12-04,fix(planner): keep timed tasks out of dueDay placement (#11522),4,"reducer, action payload or archive code",a,planner days are derived from the plan
+f43d63f7,2026-12-05,fix(planner): drop old planner day when a time is set via update (#12266),4,"reducer, action payload or archive code",a,planner days are derived from the plan
+99b9ca4b,2026-12-08,"fix: bug-triage batch (Android icons, plugins, task panel, worklog, settings, side nav) (#12380)",4,"reducer, action payload or archive code",a,Today is derived from the plan
+8a2d4693,2026-12-20,fix(tasks): restore all subtasks when undoing a board delete (#12635),4,"reducer, action payload or archive code",a,restored entries are read from the state
+b496a476,2026-12-21,fix(sync): agree on time when last subtask crosses an add (#12638),4,"reducer, action payload or archive code",a,a parent's time is a sum; flag is for replay only
+0c847ead,2026-12-22,fix(tasks): give the main task its time back when a subtask delete is undone (#12687),4,"reducer, action payload or archive code",a,a parent's time is a sum
+ee6ceb06,2026-12-22,fix(sync): keep a skipped date when the series changes on another device (#12726),4,"reducer, action payload or archive code",a,"deletedInstanceDates is already a set, one cell per date"
+cb4e8c95,2026-12-22,fix(tasks): list tasks tagged through their title in the tag's order (#12758),4,"reducer, action payload or archive code",a,tag order comes from positions
+03c53e2f,2026-12-22,fix(plugins): save counters that a plugin creates (#12756),4,action switched plus duplicate-create merge in op-log,c,meaning-of-actions.ts has a special case for addSimpleCounter: same counter created on two devices is not counted twice
+0806263c,2026-12-23,fix(automations): stop devices overwriting rules and duplicating timed tasks (#12802),4,"reducer, action payload or archive code",a,project lists are derived
+140bfbcd,2026-12-23,fix(simple-counter): clear streak settings on other devices (#12468),4,"reducer, action payload or archive code",a,a cleared field shows in the state comparison
+509bd398,2026-12-23,feat(caldav): add opt-in push of planned date and deadline (#12721),4,"reducer, action payload or archive code",a,payload flag for calendar push only
+80345837,2026-12-23,fix(planner): drop the reminder when a move drops the time,4,"reducer, action payload or archive code",a,the cleared reminder shows in the state comparison
+974e20c8,2026-12-23,fix(tasks): keep the add position in lists a title names,4,"reducer, action payload or archive code",a,position is read from the state
+abfe7130,2026-12-24,fix(tasks): clear the reminder when a typed day takes the time away,4,"reducer, action payload or archive code",a,the cleared reminder shows in the state comparison
+40f98546,2026-12-24,fix(planner): put a dragged card where it is released (#12903),4,"reducer, action payload or archive code",a,"planner days are derived, order from positions"
+e1fdbd76,2026-12-24,fix(archive): keep tracked time when compressing subtasks (#12841),4,"reducer, action payload or archive code",a,archive is re-read after compressing
+d45542b0,2026-12-26,fix(sync): add up habit counts made on two devices (#12927),4,increaseBy payload plus conflict code,c,meaning-of-actions.ts must tell a tap (increaseBy) from a typed number
+637f0e6e,2026-12-28,fix(plugins): keep tasks and dates right in batch updates (#12984),4,"reducer, action payload or archive code",a,batch result is read from the state
+0896ca23,2026-09-29,fix(sync): keep new empty file sync folders on v2 (#10339),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1c6e5f08,2026-09-30,fix(sync): neutralize the v2 backup before claiming a new split folder (#10374),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+7955df6a,2026-09-30,fix(sync): keep time additive when SuperSync rejects a delta crossing (#10340),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+3ba8a7f4,2026-09-30,fix(sync): keep the LWW winner's habit type on every receiver (#10338),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+68b7af10,2026-09-30,fix(sync): keep a commuting notes edit in a same-batch local-win snapshot (#10398),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+3d4c9417,2026-10-01,"fix(sync): apply a later snapshot of a task recreated in the same batch (#10381, mechanism 2) (#10414)",5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+391b5cba,2026-10-01,"fix(sync): keep the device's own app features when ""use remote"" rebuilds from SuperSync (#10412)",5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+cf20b801,2026-10-01,"fix(sync): resolve update-vs-update conflicts as field patches (#10379, #10260) (#10415)",5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+00a8aafd,2026-10-01,"fix(sync): a time-only delta commutes with a resolution row, and remote winners apply in server order (#10421, #10408, #10423) (#10432)",5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+9e5309a8,2026-10-01,"fix(sync): resolve field conflicts per field, re-sending each local field at its own time (#10422) (#10439)",5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+303d99ef,2026-10-02,fix(sync): a pending note or habit order stays out of a conflict on an entity it lists (#10420) (#10443),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1620939f,2026-10-02,fix(sync): restore a deleted note intact when a remote edit wins (#10380) (#10452),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+cd2757b9,2026-10-02,fix(sync): don't merge a v2 upload over an unapplied snapshot-only file (#10459),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+e71a06ea,2026-10-02,fix(sync): carry a task's remote-winner fields in its local-win snapshot (#10438) (#10463),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+667d53e5,2026-10-02,fix(sync): keep both devices' time when they track one unscheduled task (#10378) (#10462),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+8eef049d,2026-10-02,fix(sync): read the file once before trusting an unchanged rev without a clock (#10258) (#10469),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+d9cc190a,2026-10-03,fix(sync): judge a snapshot base by the op-log clock before the first recorded clock (#10258) (#10478),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+df22e55d,2026-10-04,fix(sync): require an applied baseline before v3 uploads (#10497),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+766aba43,2026-10-04,fix(sync): preserve time-delta identity across upload retries (#10499),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+618189a4,2026-10-04,fix(sync): preserve tracked time across task resolutions (#10521),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+0bb6d44d,2026-10-05,fix(sync): preserve released-client time and recover lost upload receipts (#10523),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+0beee225,2026-10-09,fix(sync): re-clock kept time deltas in the resolution commit (#10615),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+f06c2109,2026-10-10,fix(sync): update Today note order on remote pin/unpin (#10659),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+28b118c8,2026-10-10,fix(sync): rebase a rejected delta beside one tracked in flight (#10614) (#10671),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+d0e46ee4,2026-10-16,fix(sync): keep tracked time when a delta beats a local task delete #10380 (#10846),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+0278b1e5,2026-10-21,fix(sync): trim file-based recentOps only at batch boundaries (#10973) (#10984),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+10dde0a7,2026-10-21,fix(sync): merge a repeat-config edit with a concurrent generation as one full snapshot (#10958) (#10986),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1dee8aa8,2026-10-22,fix(sync): let a section collapse or rename commute with a cross-section task move (#10969) (#11014),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+5f12e9ee,2026-10-25,fix(sync): ask before hydrating a remote that lost own uploads (#10916) (#11115),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+25cce3b3,2026-10-25,fix(sync): download from seq 0 when the op log never synced (#11120),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+009e3a96,2026-10-26,fix(sync): let section moves of different tasks commute (#10969) (#11141),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+17c6227b,2026-10-26,fix(sync): keep pending edits on a catch-up file snapshot (#10972) (#11142),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+05d3bf4d,2026-10-27,fix(sync): revert keep-pending on catch-up file snapshot (#11142) (#11168),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+6bf8e8a4,2026-10-27,fix(sync): re-land keep-pending on catch-up file snapshot (#10972) (#11171),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+eb7e56b6,2026-10-28,fix(sync): skip the forced download when the local clock covers rejections (#11229),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+39ba09ee,2026-10-31,fix(op-log): don't report compaction deferred by dispatch as failure (#11340),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1e6153ab,2026-11-01,fix(sync): don't permanently reject file-sync snapshots on thrown upload errors (#11380),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+5aeabf2c,2026-11-03,fix(sync): reseed a rejected full-state op on file sync (#11352) (#11445),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+55198f6e,2026-11-04,fix(sync): drop locally deleted tags from remote archived tasks (#11466) (#11477),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+b48ef61a,2026-11-04,fix(sync): restore a deleted counter intact when a remote update wins (#11474),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+aa4f7547,2026-11-04,fix(sync): rebase a pending file REPAIR built before a later download (#11488),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+6433723c,2026-11-05,fix(sync): restore a deleted counter as the other devices know it (#11504),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+30540fbb,2026-11-05,fix(sync): let a single tag delete win over a concurrent tag edit (#11505),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+f78aec69,2026-11-06,fix(sync): ask before skipping a remote that lost own uploads (#11551),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+5ffe7a69,2026-11-06,fix(sync): keep own clock counter when Keep remote rebuilds (#11566),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+53406544,2026-11-11,fix(sync): keep a SuperSync snapshot pending when its upload fails without a server verdict (#11673),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+5e7258e6,2026-11-11,fix(sync): advance stored clock when appending force-upload import (#11681),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+124138ee,2026-11-12,fix(data-repair): keep a live task over its stale archived copy (#11616),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+4215522b,2026-11-13,fix(sync): keep LWW-replaced notes in an existing project (#11756),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+06f746a8,2026-11-17,fix(sync): keep tracked time when two devices create one repeat instance (#11834),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+ff756e0e,2026-11-20,fix(sync): re-send local edits that lose to opaque remote ops (#11884),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+d0caf4b8,2026-11-21,fix(sync): re-send a done that loses beside a pending time delta,5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+3a360270,2026-11-21,fix(sync): keep same-sync edits when a task snapshot restores it (#11899),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+15ddfae9,2026-11-26,fix(sync): skip warnings for identical recurring task edits (#11871) (#11900),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+2d7ac63f,2026-11-27,fix(sync): keep done and add to Today when edits cross (#12036),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+60814a38,2026-11-27,fix(sync): let SuperSync clients heal a rejected snapshot once (#12082),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+8ff316f9,2026-12-04,fix(sync): keep done and add to Today for tasks with a reminder (#12222),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+826926e5,2026-12-04,fix(sync): ask instead of skipping a REPAIR over missing ops (#12249),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+90e2d01a,2026-12-05,fix(sync): persist the repaired archive after file snapshot hydration (#12198),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+ef574cb5,2026-12-05,fix(sync): keep done beside a tracked or renamed add to Today (#12281),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+365f72f4,2026-12-08,fix(sync): keep a done toggle when a rename falls between it and a later rename (#12367) (#12372),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+63138773,2026-12-08,fix(sync): let a section delete commute with a cross-section task move (#12382),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+7a3fda46,2026-12-08,fix(sync): reissue a note order crossed by a listed note's LWW row (#12381),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+5a5a14fb,2026-12-11,fix(sync): preserve tracked time and note edits across task snapshots (#12309),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+8343ad81,2026-12-19,fix(sync): let Free up space pass a stuck full-state op (#12583),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+10e42782,2026-12-20,fix(sync): keep a rename beside time tracked on two devices (#12610),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+c81cdef6,2026-12-20,fix(sync): update parent totals when a subtask syncs as a row (#12624),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+14be52d3,2026-12-20,fix(sync): keep the newest day when a plan crosses tracking (#12628),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1957decb,2026-12-21,"fix(sync): keep the newest of a day plan, a time and a clear (#12639)",5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+d91d0882,2026-12-21,fix(sync): keep a subtask moved into a deleted task (#12654),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+646db832,2026-12-22,fix(sync): keep the time of a task whose subtasks are deleted in a row (#12669),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+2caa6d32,2026-12-22,fix(sync): send edits made while an upload is running (#12701),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1601f22a,2026-12-22,fix(sync): remove the old snapshot when Surgical sync data is replaced (#12743),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+d41795f8,2026-12-22,fix(sync): ask which side to keep on a return to SuperSync (#12698),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+80fae8f1,2026-12-22,fix(sync): keep both sides after a new Dropbox or OneDrive sign-in (#12739),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+22074286,2026-12-22,fix(sync): keep both sides after a WebDAV password change (#12699),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+79fe6faa,2026-12-23,fix(sync): keep a concurrent edit beside a shortcut typed into a title (#12760),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+009cdb8c,2026-12-23,fix(sync): keep a concurrent edit beside a promoted subtask (#12772),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+5d81d651,2026-12-23,fix(sync): re-send winning deletes in the order they were made (#12773),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+1f593be3,2026-12-23,fix(sync): ask when returning to an earlier SuperSync account (#12795),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+8228eec9,2026-12-24,fix(sync): retire a device's stale own import when adopting a file snapshot (#12862),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+3672aca4,2026-12-24,fix(sync): drop rejected full-state ops too when adopting a snapshot (#12893),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+b964c425,2026-12-24,fix(sync): remember a former sync after compaction removed all its ops (#12901),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+2b630a48,2026-12-24,fix(sync): keep a task deleted between two edits of another device (#12902),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+f2f6be78,2026-12-24,fix(sync): check for a WebDAV outage only before replacing the remote (#12895),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+31b6efb7,2026-12-25,fix(sync): keep an entity deleted when an unsent edit beats only an older one (#12919),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+6104ba7b,2026-12-25,fix(sync): keep tracked time beside edits that write no time (#12921),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+9e353c81,2026-12-27,fix(sync): apply an op once that the sync file holds twice (#12952),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+a17cbf18,2026-12-28,fix(sync): keep a done beside a task planned for a time (#13002),5,op-log fix,a,"repairs replay, conflicts or snapshots of the op-log; judged by title and files"
+cc120323,2026-10-19,feat(tasks): Recently deleted trash for deleted tasks #2778 (#10912),outside 1-4,hook in operation-applier,c,trash is fed by applied remote ops; field sync never calls REMOTE_APPLY_LISTENER
+012f2c0d,2026-10-31,feat(android): background reminders for WebDAV/Nextcloud (#11364),outside 1-4,Android reader of today's sync file,c,background worker parses today's v2 file; another format needs another reader
+c104d0ad,2026-12-25,feat(task-repeat): finish the next copy of a recurring task before its day (#12913),outside 1-4,none in the op-log,c,capture.ts has a rule for copies the app adds by itself that names #12913
