@@ -173,6 +173,10 @@ const EXCUSES = {
       d.entries['task:anna'].place = 'archive';
     }
   },
+  'two tasks that were put into each other': (w) => {
+    w.computer.notes['task:anna'].facts.home = { by: [at(5), 'in milk'] };
+    w.phone.notes['task:milk'].facts.home = { by: [at(5, 1), 'in anna'] };
+  },
   'seconds that a clock and a restart cost': (w) =>
     (w.phone.entries['task:milk']['time@d1'] -= 1500),
   'notes from before a backup was put in': (w) => {

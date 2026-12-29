@@ -1,0 +1,22 @@
+<!-- The app's tick, smaller and in a ring, so that it also looks different where Android
+     draws every icon in one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <path
+      android:pathData="M54,27 A27,27 0 1,0 54,81 A27,27 0 1,0 54,27 Z"
+      android:strokeColor="#fff"
+      android:strokeWidth="5" />
+  <group
+      android:scaleX="0.52"
+      android:scaleY="0.52"
+      android:translateX="37.24"
+      android:translateY="37.24">
+    <path
+        android:pathData="M0.6554,34.5828 L32.4523,63.8553 63.7915,0.9436 30.2226,47.722Z"
+        android:fillColor="#fff"
+        android:fillType="evenOdd" />
+  </group>
+</vector>

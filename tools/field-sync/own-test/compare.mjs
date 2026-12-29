@@ -2,14 +2,14 @@
 //   node tools/field-sync/own-test/compare.mjs <folder or files> [--no-titles]
 // It reads only these files, writes nothing and sends nothing. --no-titles leaves out what
 // your tasks are called, so that the result can be shown to somebody.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { judge } from './judge.mjs';
 
 const args = process.argv.slice(2);
 const isNameless = args.includes('--no-titles');
 const files = args
-  .filter((a) => !a.startsWith('--'))
+  .filter((a) => !a.startsWith('--') && existsSync(a))
   .flatMap((path) =>
     statSync(path).isDirectory()
       ? readdirSync(path)
@@ -18,14 +18,14 @@ const files = args
       : [path],
   );
 if (!files.length) {
-  console.error('Name the folder with the diaries, or the files.');
+  console.error('There is no diary. Name the folder with the diary-….json files.');
   process.exit(2);
 }
 const result = judge(files.map((file) => JSON.parse(readFileSync(file, 'utf8'))));
 const { devices, problems, hints } = result;
 const day = (at) => (at ? new Date(at).toLocaleString() : 'never');
 const plural = (n, one) =>
-  `${n} ${n === 1 ? one : one === 'entry' ? 'entries' : `${one}s`}`;
+  `${n} ${n === 1 ? one : one.replace(/y$/, 'ie')}${n === 1 ? '' : 's'}`;
 const nameOf = (p) =>
   isNameless ? p.entry.replace(/"[^]*"$/, `(${p.key.slice(-6)})`) : p.entry;
 

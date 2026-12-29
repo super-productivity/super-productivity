@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">SP Field Test</string>
+  <string name="title_activity_fullscreen">SP Field Test</string>
+  <string name="share_saved">Saved to SP Field Test</string>
+  <string name="widget_title">Field Test tasks</string>
+  <color name="ic_launcher_background">#D2770B</color>
+</resources>

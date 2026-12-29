@@ -83,6 +83,7 @@ describe('the diary of the self-test', () => {
       place: { by: [1000, 'archive'] },
       done: { by: [1000, 'done'] },
     });
+    book.shows(state({ b: { title: 'y' } }));
     act(state({ b: { title: 'y' } }), state({}));
     expect(note('b').facts).toEqual({ there: { by: [1000] } });
     expect(note('b').name).toBe('y');

@@ -287,7 +287,13 @@ export const judge = (all) => {
             (entries[`task:${home.slice(3)}`].place === 'archive') ===
               (shown.place === 'archive')
           : !home || entries[`project:${home}`];
-      return wanted.some((home) => home && !isOpen(home));
+      // Two tasks that were put into each other, or into a row of three, are all main tasks.
+      const isInTurn = (home) =>
+        home.startsWith('in ') &&
+        devices.some((d) =>
+          d.notes.get(`task:${home.slice(3)}`)?.facts.home?.by?.[1]?.startsWith('in '),
+        );
+      return wanted.some((home) => home && (!isOpen(home) || isInTurn(home)));
     }
     // A mark of the project or section it was in before.
     if (fact === 'backlog' || fact.startsWith('section@'))
