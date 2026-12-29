@@ -13,6 +13,8 @@ import {
   FieldSyncStatusService,
 } from './field-sync-op-log-store.service';
 import { OperationLogDownloadService } from '../op-log/sync/operation-log-download.service';
+import { FileBasedSyncAdapterService } from '../op-log/sync-providers/file-based/file-based-sync-adapter.service';
+import { FieldSyncFileAdapterService } from './field-sync-file-adapter.service';
 import { FieldSyncDownloadService } from './field-sync-download.service';
 import { FieldSyncHydratorService } from './field-sync-hydrator.service';
 import { FieldSyncOpLogSyncService } from './field-sync-op-log-sync.service';
@@ -30,6 +32,7 @@ export const FIELD_SYNC_PROVIDERS: Provider[] = [
   { provide: OperationLogHydratorService, useExisting: FieldSyncHydratorService },
   { provide: OperationLogDownloadService, useExisting: FieldSyncDownloadService },
   { provide: OperationLogSyncService, useExisting: FieldSyncOpLogSyncService },
+  { provide: FileBasedSyncAdapterService, useExisting: FieldSyncFileAdapterService },
   { provide: SnapshotUploadService, useExisting: FieldSyncSnapshotUploadService },
   {
     provide: EncryptionPasswordChangeService,

@@ -522,6 +522,12 @@ export class FieldSyncEngineService implements Observer {
     );
   };
 
+  /** Every row of this device. Only during a sync: afterwards the archive leaves the memory. */
+  async allRows(): Promise<ReadonlyMap<string, Row>> {
+    await this._rows.load('all');
+    return this._rows.store.rows;
+  }
+
   /** Resolves when everything done so far is safely on disk. */
   async flush(): Promise<void> {
     await this._rowsReady;
@@ -592,7 +598,8 @@ export class FieldSyncEngineService implements Observer {
         isReplaced ||= answer.page.some(
           ({ id, row }) =>
             id === REPLACEMENT_ROW &&
-            row['at'][0] > (before.get(id)?.['at']?.[0] ?? '') &&
+            // Over files, a row without cells is one that somebody overwrote.
+            (row['at']?.[0] ?? '') > (before.get(id)?.['at']?.[0] ?? '') &&
             !isFirstTime,
         );
         const gone =

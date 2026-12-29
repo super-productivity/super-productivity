@@ -27,5 +27,8 @@ export const DEFECT: {
     | 'twoPlaces'
     | 'viewCounts'
     | 'archiveRevives'
-    | 'folderLoop';
+    | 'folderLoop'
+    // Over files: nobody looks whether his rows are still there, or whether a file is whole.
+    | 'noSecondLook'
+    | 'noChecksum';
 } = {};
