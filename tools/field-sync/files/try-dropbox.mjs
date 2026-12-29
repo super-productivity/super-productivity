@@ -1,6 +1,5 @@
 // Ten minutes with a real Dropbox, for one person: two windows, one verdict at the end.
-//   npm run field-sync:bench-build     (once, a few minutes)
-//   node tools/field-sync/files/try-dropbox.mjs
+// The commands are at the top of README.md in this folder.
 // Then follow what the bar at the bottom of the window says. Only with a TEST ACCOUNT.
 import http from 'node:http';
 import {
@@ -20,7 +19,7 @@ const PORT = Number(process.env.PORT ?? 4344);
 const ROUNDS = Number(process.env.ROUNDS ?? 20);
 const RESULT = join(ROOT, '.tmp/try-dropbox.json');
 if (!existsSync(join(APP, 'index.html'))) {
-  console.log('Build it first: npm run field-sync:bench-build');
+  console.log('Build it first, see tools/field-sync/files/README.md');
   process.exit(1);
 }
 const TYPES = {

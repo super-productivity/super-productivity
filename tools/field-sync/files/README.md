@@ -19,7 +19,8 @@ which it finds the real app's file, but please don't rely on that.
      git worktree add --detach ../sp-dropbox-test FETCH_HEAD &&
      cd ../sp-dropbox-test &&
      npm ci &&
-     npm run field-sync:bench-build &&
+     npm run env &&
+     npx ng build --configuration productionWeb,fieldSyncBench --output-path .tmp/bench/fieldSyncBench &&
      node tools/field-sync/files/try-dropbox.mjs
    ```
 
