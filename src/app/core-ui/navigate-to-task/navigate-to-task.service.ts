@@ -6,6 +6,11 @@ import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archiv
 import { Router } from '@angular/router';
 import { HideSubTasksMode, Task } from '../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../features/project/project.const';
+import { WorkContextType } from '../../features/work-context/work-context.model';
+import { getCompleteStateForWorkContext } from '../../features/worklog/util/get-complete-state-for-work-context.util';
+import { getWorklogTimeSpentOnDay } from '../../features/worklog/util/map-archive-to-worklog';
+import { resolveDisplayTagIds } from '../../features/tasks/util/resolve-display-tag-ids.util';
+import { taskAdapter } from '../../features/tasks/store/task.adapter';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { DateService } from '../../core/date/date.service';
 import { TODAY_TAG } from '../../features/tag/tag.const';
@@ -130,7 +135,7 @@ export class NavigateToTaskService {
         queryParams.isFromSearch = true;
       }
       if (isArchiveTask) {
-        queryParams.dateStr = await this._getArchivedDate(task);
+        queryParams.dateStr = await this._getArchivedDate(task, contextTask);
       } else {
         queryParams.isInBacklog = this._isInBacklog(contextTask);
       }
@@ -167,7 +172,13 @@ export class NavigateToTaskService {
       task.parentId,
       isArchiveTask,
     );
-    return parentTask ?? task;
+    if (!parentTask) {
+      return task;
+    }
+    // A tag's History lists a subtask by its own tags, if it has any.
+    return isArchiveTask
+      ? { ...parentTask, tagIds: resolveDisplayTagIds(task, parentTask) }
+      : parentTask;
   }
 
   /**
@@ -408,21 +419,30 @@ export class NavigateToTaskService {
       : false;
   }
 
-  // Must match the day `mapArchiveToWorklog` lists the task under, otherwise the
-  // history expands a day without its row.
-  private async _getArchivedDate(task: Task): Promise<string> {
-    const trackedDay = Object.keys(task.timeSpentOnDay ?? {})[0];
-    if (trackedDay) return trackedDay;
+  // Asks the worklog's own code for the day, otherwise the history expands a day
+  // without the task's row.
+  private async _getArchivedDate(task: Task, contextTask: Task): Promise<string> {
+    const emptyState = taskAdapter.getInitialState();
+    const archivedTasks = await this._taskArchiveOrchestrator.getArchivedTasks();
+    const { entities } = getCompleteStateForWorkContext(
+      contextTask.projectId
+        ? { id: contextTask.projectId, type: WorkContextType.PROJECT }
+        : { id: contextTask.tagIds[0], type: WorkContextType.TAG },
+      emptyState,
+      taskAdapter.setAll(archivedTasks, emptyState),
+    ).completeStateForWorkContext;
 
-    const parentTask = task.parentId
-      ? (await this._taskArchiveOrchestrator.getArchivedTasks()).find(
-          (innerTask) => innerTask.id === task.parentId,
-        )
-      : undefined;
-    const dated = parentTask ?? task;
-    return (
-      Object.keys(dated.timeSpentOnDay ?? {})[0] ??
-      getDbDateStr(dated.doneOn || dated.created)
+    const timeSpentOnDay = getWorklogTimeSpentOnDay(
+      entities,
+      entities[task.id] ?? task,
+      // Calendar, not logical, today: the worklog places untracked tasks on calendar days.
+      // eslint-disable-next-line local-rules/no-calendar-today -- see above
+      getDbDateStr(),
     );
+    // The worklog leaves out subtasks on days without time.
+    const visibleDay = Object.keys(timeSpentOnDay).find(
+      (day) => !task.parentId || timeSpentOnDay[day] > 0,
+    );
+    return visibleDay ?? getDbDateStr(contextTask.doneOn || contextTask.created);
   }
 }

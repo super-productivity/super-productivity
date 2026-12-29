@@ -16,7 +16,6 @@ import { HistoryComponent } from './history.component';
 import { WorklogService } from '../worklog/worklog.service';
 import { WorkContextService } from '../work-context/work-context.service';
 import { WorkContextType } from '../work-context/work-context.model';
-import { DEFAULT_TAG } from '../tag/tag.const';
 import { SimpleCounterService } from '../simple-counter/simple-counter.service';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { TaskService } from '../tasks/task.service';
@@ -479,7 +478,7 @@ describe('HistoryComponent', () => {
       tagIds: ['b'],
     };
     const { completeStateForWorkContext } = getCompleteStateForWorkContext(
-      { ...DEFAULT_TAG, type: WorkContextType.TAG, id: 'a', routerLink: '', noteIds: [] },
+      { type: WorkContextType.TAG, id: 'a' },
       { ids: [], entities: {} },
       { ids: [parent.id, child.id], entities: { parent, child } },
     );
