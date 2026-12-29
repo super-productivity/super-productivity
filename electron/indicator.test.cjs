@@ -533,6 +533,8 @@ for (const platform of ['darwin', 'linux', 'win32']) {
 
 for (const platform of ['darwin', 'linux', 'win32']) {
   test(`${platform}: tray shows the stopped icon while a focus timer is paused and no task is tracked`, () => {
+    mockIsTrayShowCurrentTask = true;
+    mockIsTrayShowCurrentCountdown = true;
     initIndicatorForMenu(platform);
     const update = ipcHandlers.get('CURRENT_TASK_UPDATED');
     const task = { id: 'T1', title: 'Write release notes', timeSpent: 30 * 60000 };
@@ -543,12 +545,21 @@ for (const platform of ['darwin', 'linux', 'win32']) {
 
     update({}, null, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, false);
     assert.match(iconPath(), /\/stopped-[dl]\.png$/);
-    // The remaining time stays readable in the menu.
-    assert.equal(traySetContextMenuCalls.at(-1).template[0].label, '17m');
+    // The remaining time stays readable in the menu, but a time that no longer
+    // moves must not sit next to the stopped icon.
+    const assertTimeOnlyInMenu = () => {
+      assert.equal(traySetContextMenuCalls.at(-1).template[0].label, '17m');
+      assert.equal(traySetTitleCalls.at(-1), '');
+      if (platform !== 'darwin') assert.equal(traySetToolTipCalls.at(-1), '');
+    };
+    assertTimeOnlyInMenu();
+    require(indicatorModulePath).refreshIndicator();
+    assertTimeOnlyInMenu();
 
     // A tracked task still shows as running, whatever the focus timer does.
     update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, false);
     assert.match(iconPath(), /\/running/);
+    assert.equal(traySetTitleCalls.at(-1), '17m');
   });
 }
 

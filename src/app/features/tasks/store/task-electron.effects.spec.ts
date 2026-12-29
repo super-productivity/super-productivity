@@ -164,6 +164,7 @@ describe('TaskElectronEffects', () => {
       [FocusModeMode.Pomodoro, 'work', true],
       [FocusModeMode.Countdown, 'work', false],
       [FocusModeMode.Pomodoro, 'break', true],
+      [FocusModeMode.Pomodoro, 'break', false],
     ] as const) {
       it(`sends ${mode} ${purpose} time with the overlay hidden (running: ${isRunning})`, () => {
         spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(mode);

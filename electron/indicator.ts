@@ -296,16 +296,20 @@ function initListeners(): void {
         focusTimerProgress,
       );
 
-      const trayMsg = createIndicatorMessage(
-        currentTask,
-        isPomodoroEnabled,
-        currentPomodoroSessionTime,
-        isTrayShowCurrentCountdown,
-        isFocusModeEnabled || false,
-        currentFocusSessionTime || 0,
-        focusModeMode,
-        focusTimerProgress,
-      );
+      // The menu keeps a paused timer's remaining time; the title must not show
+      // a time that no longer moves.
+      const trayMsg = isTrayRunning()
+        ? createIndicatorMessage(
+            currentTask,
+            isPomodoroEnabled,
+            currentPomodoroSessionTime,
+            isTrayShowCurrentCountdown,
+            isFocusModeEnabled || false,
+            currentFocusSessionTime || 0,
+            focusModeMode,
+            focusTimerProgress,
+          )
+        : '';
 
       if (tray) {
         // tray handling
@@ -371,16 +375,18 @@ const syncTray = (tr: Tray): void => {
   );
   tr.setContextMenu(createContextMenu(menuMsg));
 
-  const trayMsg = createIndicatorMessage(
-    _lastCurrentTask,
-    _lastIsPomodoroEnabled || false,
-    _lastCurrentPomodoroSessionTime || 0,
-    getIsTrayShowCurrentCountdown(),
-    _lastIsFocusModeEnabled || false,
-    _lastCurrentFocusSessionTime || 0,
-    _lastFocusModeMode,
-    _lastFocusTimerProgress,
-  );
+  const trayMsg = isTrayRunning()
+    ? createIndicatorMessage(
+        _lastCurrentTask,
+        _lastIsPomodoroEnabled || false,
+        _lastCurrentPomodoroSessionTime || 0,
+        getIsTrayShowCurrentCountdown(),
+        _lastIsFocusModeEnabled || false,
+        _lastCurrentFocusSessionTime || 0,
+        _lastFocusModeMode,
+        _lastFocusTimerProgress,
+      )
+    : '';
   const title = getIsTrayShowCurrentTask() ? trayMsg : '';
   tr.setTitle(title);
   if (!IS_MAC) tr.setToolTip(title);
@@ -389,12 +395,14 @@ const syncTray = (tr: Tray): void => {
   syncTrayIcon(tr);
 };
 
+// A break runs without a tracked task, so a running timer counts on its own;
+// a paused one does not.
+const isTrayRunning = (): boolean =>
+  !!_lastCurrentTask?.title ||
+  (_lastIsFocusTimerRunning && _lastFocusTimerProgress !== undefined);
+
 const syncTrayIcon = (tr: Tray): void => {
-  // A break runs without a tracked task, so a running timer counts on its own;
-  // a paused one does not.
-  const isTimedSessionRunning =
-    _lastIsFocusTimerRunning && _lastFocusTimerProgress !== undefined;
-  if (isTimedSessionRunning || _lastCurrentTask?.title) {
+  if (isTrayRunning()) {
     const progress =
       _lastFocusTimerProgress ??
       (_lastCurrentTask?.timeEstimate
