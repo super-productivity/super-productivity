@@ -45,6 +45,8 @@ const PLANTS: Record<string, [from: string, to: string]> = {
   notNoted: ['this._rows.replayedUpTo = past.seq;', ''],
   // It counts as done now, and beats what others did later.
   asOfNow: ['this._pastMs = past.at', 'this._pastMs = Date.now()'],
+  // On the way back, only the account's copy counts.
+  forgotten: ['if (!unsent.length)', 'if (unsent)'],
 };
 const sent = new Map<string, Buffer>();
 const newVersion = (file: string): string => {

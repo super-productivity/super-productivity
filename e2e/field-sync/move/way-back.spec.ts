@@ -112,6 +112,21 @@ test('the account goes back', async ({ browser }, info) => {
     for (const [i, name] of ['B', 'C', 'Old'].entries())
       out[`A and ${name} differ`] = differences(ends[0], ends[i + 1]);
     out['changed since'] = differences(before, ends[0]);
+    const titles = Object.values(
+      (ends[0]['task'] as { entities: Record<string, { title: string }> }).entities,
+    ).map(({ title }) => title);
+    const isThere = (text: string): boolean => titles.some((x) => x.includes(text));
+    out.missing = [
+      ...[
+        'New from A',
+        'New from B',
+        'renamed by C offline',
+        'Never sent by C',
+        'Not seen by C',
+        'After the way back',
+      ].filter((x) => !isThere(x)),
+      ...(isThere('Shared 3') ? ['C deleted Shared 3'] : []),
+    ];
     out['time on Shared 2: C, end'] = [
       timeOf(has, 'Shared 2'),
       timeOf(ends[0], 'Shared 2'),
@@ -126,5 +141,10 @@ test('the account goes back', async ({ browser }, info) => {
     app.close();
   }
   expect(out.error).toBeUndefined();
-  expect(out['A lost']).toEqual([]);
+  for (const x of ['A lost', 'A and B differ', 'A and C differ', 'A and Old differ'])
+    expect(out[x]).toEqual([]);
+  expect(out.missing).toEqual([]);
+  const [had, end] = out['time on Shared 2: C, end'] as number[];
+  expect(had).toBeGreaterThan(0);
+  expect(end).toBe(had);
 });
