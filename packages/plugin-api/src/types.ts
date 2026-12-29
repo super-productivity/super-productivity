@@ -1112,6 +1112,7 @@ export interface PluginCreateTaskData {
    * end up with one task after syncing. If an active or archived task already
    * has this ID, nothing is created and the ID is returned. Without `projectId`, the task goes to the default
    * project instead of the open one, which may differ between devices.
+   * 1 to 100 letters, digits, `-` and `_`; any other ID is rejected.
    * Default: a random ID.
    */
   id?: string;
