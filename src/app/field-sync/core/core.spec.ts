@@ -71,6 +71,40 @@ describe('field sync kernel', () => {
   const device = (name: string): LocalStore =>
     new LocalStore(new Clock(name, () => ++time));
 
+  it('sends no more at once than fits, but a long row alone', () => {
+    const a = device('A');
+    for (const [id, length] of [
+      ['a', 40],
+      ['b', 40],
+      ['c', 500],
+      ['d', 1],
+    ] as const)
+      a.write(id, { notes: 'x'.repeat(length) });
+    const sizes = (isReplacing: boolean): number[] => {
+      const server = new Server();
+      const steps = syncSteps(a, { maxSize: 300, isReplacing });
+      const all: number[] = [];
+      for (let step = steps.next(); !step.done; ) {
+        const { rows, replaces } = step.value;
+        if (rows.length) all.push(rows.length);
+        const isPart = replaces && !replaces.isLast;
+        step = steps.next(
+          isPart
+            ? { ...server.ask({ cursor: 0, rows: [] }), versions: [] }
+            : {
+                ...server.ask(step.value),
+                ...(replaces ? { versions: [1, 2, 3, 4] } : {}),
+              },
+        );
+      }
+      return all;
+    };
+    expect(sizes(true)).toEqual([2, 1, 1]);
+    for (const id of ['a', 'b', 'c', 'd']) a.write(id, { title: 'again' });
+    a.life = undefined;
+    expect(sizes(false)).toEqual([2, 1, 1]);
+  });
+
   it('merges field by field, in any order', () => {
     const a: Row = { title: ['1', 'old'], notes: ['3', 'a'] };
     const b: Row = { title: ['2', 'new'], notes: ['1', 'b'] };
@@ -528,6 +562,32 @@ describe('field sync in the app state', () => {
       'dailySummaryNote',
       'misc',
     ]);
+  });
+
+  it('writes a time together with its day, which another time zone can have moved', () => {
+    const store = new LocalStore(new Clock('T', () => 1e13));
+    const at = new Date(`${day}T04:00`).getTime();
+    // Planned where it was still the evening before.
+    const plan: Row = {
+      day: ['1', '2020-01-01'],
+      at: ['1', [at, '2020-01-01']],
+      [`remind/${at}`]: ['1', at],
+    };
+    store.rows.set('project:INBOX_PROJECT', PROJECT);
+    store.rows.set('task:call', task('Call', plan));
+    const was = shown(store.rows) as unknown as AppStateSnapshot;
+    const { call } = (was.task as unknown as { entities: Record<string, object> })
+      .entities;
+    const snoozed = { ids: ['call'], entities: { call: { ...call, remindAt: at + 1 } } };
+    const now = { ...was, task: { ...(was.task as object), ...snoozed } };
+    capture(store, flatten(was, now), flatten(now, was), {
+      writes: ['dueWithTime', 'dueDay', 'remindAt'].map((field) => ({
+        entity: 'task:call',
+        field,
+      })),
+    });
+    const { dueWithTime, remindAt } = shown(store.rows).task.entities['call']!;
+    expect([dueWithTime, remindAt]).toEqual([at, at + 1]);
   });
 
   it('takes rounding for a typed number', () => {

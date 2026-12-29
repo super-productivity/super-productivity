@@ -1,3 +1,4 @@
+import { Clock, LocalStore } from './core/kernel';
 import { FieldRows } from './field-sync-rows';
 import { Cells } from './core/flatten';
 import { FieldDb, LiveState } from './field-sync.db';
@@ -88,6 +89,18 @@ describe('field sync rows on disk', () => {
     expect([...rows.store.rows.keys()].sort()).toEqual(all);
     await open();
     expect([...rows.store.rows.keys()].sort()).toEqual(all);
+  });
+
+  it('keeps what is of this device alone when all rows are replaced', async () => {
+    await land({ ['task:mine']: PARENT });
+    const other = new LocalStore(new Clock('B', () => Date.now()));
+    other.write('task:theirs', { title: 'Theirs' });
+    await rows.replaceBy(other, ['task:theirs'], state);
+    expect(await open()).toBeUndefined();
+    expect(await rows.oldState()).toEqual(state);
+    expect([...rows.store.rows.keys()]).toEqual(['task:theirs']);
+    // Closed before the app's own archive had it.
+    expect([...rows.toArchive]).toEqual(['task:theirs']);
   });
 
   it('does not trust a state that an app with other fields has saved', async () => {

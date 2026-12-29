@@ -126,6 +126,16 @@ const archiveWith = (tasks: Adapter): Archives => ({
   ...NO_ARCHIVES,
   archiveYoung: { ...NO_ARCHIVE, task: tasks as unknown as typeof NO_ARCHIVE.task },
 });
+const idsIn = ({ archiveYoung, archiveOld }: Archives): string[] =>
+  [archiveYoung, archiveOld].flatMap(({ task, timeTracking }) => [
+    ...Object.keys(task.entities).map((id) => `task:${id}`),
+    ...Object.entries(timeTracking as unknown as Record<string, TTMap>).flatMap(
+      ([type, all]) =>
+        Object.entries(all).flatMap(([ctx, days]) =>
+          Object.keys(days).map((day) => `tt:${type}:${ctx}:${day}`),
+        ),
+    ),
+  ]);
 /** If one of these goes or comes back, archived tasks that point to it look different. */
 const isWide = (id: string): boolean => /^(project|tag|repeat|provider):/.test(id);
 
@@ -769,25 +779,18 @@ export class FieldSyncEngineService implements Observer {
     await this._whenNoted();
     this._isSyncing = true;
     try {
-      // The archive is filled again from the rows, so it is emptied first.
-      const { archiveYoung, archiveOld } = await this._readArchives();
       const today = todayOf(this._root())[0];
-      this._isShown = false;
-      await this._rows.replaceBy(fresh);
-      for (const id of fresh.rows.keys())
-        if (id.startsWith('task:') || (id.startsWith('tt:') && !id.endsWith(today)))
-          this._rows.toArchive.add(id);
-      await this._archiveDb.saveArchivesAtomic(
-        {
-          ...archiveYoung,
-          ...{ task: NO_ARCHIVE.task, timeTracking: NO_ARCHIVE.timeTracking },
-        },
-        {
-          ...archiveOld,
-          ...{ task: NO_ARCHIVE.task, timeTracking: NO_ARCHIVE.timeTracking },
-        },
-      );
-      await this._show();
+      let written: Promise<void> | undefined;
+      await this._show((archives) => {
+        // What the archive here has goes, and what the account has comes, in one write. If
+        // the app is closed before that, the next start does it.
+        const ids = [...idsIn(archives), ...fresh.rows.keys()].filter(
+          (id) => id.startsWith('task:') || (id.startsWith('tt:') && !id.endsWith(today)),
+        );
+        this._isShown = false;
+        written = this._rows.replaceBy(fresh, ids, this._known);
+      });
+      await written;
       await this._beginNotebook('joined');
     } finally {
       this._isSyncing = false;
@@ -822,7 +825,7 @@ export class FieldSyncEngineService implements Observer {
    * Puts what the rows say on the screen, and into the archive if that is concerned.
    * `takeIn` changes the rows in the same moment.
    */
-  private async _show(takeIn?: () => void): Promise<void> {
+  private async _show(takeIn?: (archives: Archives) => void): Promise<void> {
     const { toArchive } = this._rows;
     await this._rows.load(toArchive);
     const show = async (): Promise<boolean> => {
@@ -831,7 +834,7 @@ export class FieldSyncEngineService implements Observer {
       // To wait in here could be for somebody who waits for the archive.
       if (!this._noteChanges() || !this._noteSilent()) return false;
       // Nothing else can run from here on, so no change can fall in between.
-      takeIn?.();
+      takeIn?.(archives);
       takeIn = undefined;
       const root = this._root();
       const now = liveStateOf(root);

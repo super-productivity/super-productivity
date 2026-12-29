@@ -6,6 +6,11 @@ import { pack, unpack } from './core/pack';
 
 /** As many rows as the server takes at once. */
 export const MAX_ROWS = 1000;
+/**
+ * The server takes 10 MB at once, packed after the encryption. In UTF-8 a character has up
+ * to 3 bytes.
+ */
+export const MAX_CHARACTERS = 3_000_000;
 
 /** Where a device is in an account: the version, and the proof that the server knows it. */
 interface Cursor {

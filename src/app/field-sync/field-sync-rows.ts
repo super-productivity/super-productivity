@@ -148,14 +148,22 @@ export class FieldRows {
         this.store[part].delete(id);
   }
 
-  /** Everything here is replaced by what another store has. */
-  async replaceBy(store: LocalStore): Promise<void> {
+  /**
+   * Everything here is replaced by what another store has, at once. Of the last state, only
+   * what belongs to this device alone is still good.
+   */
+  async replaceBy(
+    store: LocalStore,
+    toArchive: Iterable<string>,
+    last?: LiveState,
+  ): Promise<void> {
     for (const id of store.rows.keys()) store.unsaved.add(id);
     this.store = store;
     this._onDisk.clear();
     this._resting.clear();
     this.toArchive.clear();
-    await this.write(undefined, true);
+    for (const id of toArchive) this.toArchive.add(id);
+    await this.write(last, true, [], true);
   }
 
   /** Lets go of everything that can stay on disk. */
@@ -191,9 +199,14 @@ export class FieldRows {
 
   /**
    * Everything that is not on disk yet, in one transaction. With a state, that is saved
-   * too: it has to be what the rows say.
+   * too: it has to be what the rows say, unless it is known to be behind.
    */
-  write(state?: LiveState, isFirst = false, gone: readonly string[] = []): Promise<void> {
+  write(
+    state?: LiveState,
+    isFirst = false,
+    gone: readonly string[] = [],
+    isBehind = false,
+  ): Promise<void> {
     const { rows, base, dirty, unsaved, clock, life, cursor } = this.store;
     // A saved state stays good when only versions and "sent" were noted.
     if (this.store.hasNewContent || gone.length || isFirst) this.version++;
@@ -238,7 +251,7 @@ export class FieldRows {
       .write(
         writes,
         meta,
-        state && { version: this.version, model: MODEL, state },
+        state && { version: isBehind ? -1 : this.version, model: MODEL, state },
         isFirst,
         this.diary.splice(0),
         { put: notes, isNew },

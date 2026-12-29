@@ -323,6 +323,11 @@ How an account that was replaced as a whole is taken over is now one step, and n
 first all pages are fetched, then they are taken in and shown at once. If the connection breaks
 before the last page, the next sync fetches all of them again.
 
+Taking the account's data in place of one's own works the same way now, with the archive in one
+write. A question to the server is also limited by size, no longer only by 1,000 rows. And the
+old rule that a time only counts with its own day got an addition: where a device in another
+time zone shows another day for that time, it writes both again when it changes the plan.
+
 The other repairs apply rules that were there. An example: a task that lost its last subtask
 gets an estimate of its own again, and that is the app's doing, not a person's.
 
