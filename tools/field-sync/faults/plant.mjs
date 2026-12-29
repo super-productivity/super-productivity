@@ -117,6 +117,12 @@ for (const [from, to] of [
     join(HERE, '../../referee', from),
     join(root, 'src/app/field-sync/bench', to),
   );
+// One service more, for checks/by-itself.mjs.
+const hook = join(root, 'src/app/field-sync/bench/referee.ts');
+writeFileSync(
+  hook,
+  `import { PluginIssueProviderAdapterService } from '../../plugins/issue-provider/plugin-issue-provider-adapter.service';\n${readFileSync(hook, 'utf8').replace('const SERVICES = {', 'const SERVICES = {\n  pluginIssues: PluginIssueProviderAdapterService,')}`,
+);
 for (const edit of PLUMBING) apply(edit, 'plumbing');
 // A build of its own: quick code, but with the page helpers that today's tests use.
 const configFile = join(root, 'angular.json');

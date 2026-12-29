@@ -174,6 +174,8 @@ const isRealDifference = (line) => {
   )
     return false;
   if (isClockWrong && line.startsWith('tt ')) return false;
+  // An entry without anything in it.
+  if (/^tt (vanishes|appears)/.test(line)) return false;
   if (!line.startsWith('session')) return true;
   const [a, b] = line
     .slice(line.indexOf('): ') + 3)
@@ -185,7 +187,8 @@ const isRealDifference = (line) => {
         return x;
       }
     });
-  return !isClockWrong && a !== b;
+  const isNothing = (x) => x === 'nothing' || x === '{"x":{}}';
+  return !isClockWrong && a !== b && !(isNothing(a) && isNothing(b));
 };
 
 /** Kinds of action that meet often in the faults that were found by reading. */
@@ -201,7 +204,20 @@ const FAMILIES = {
 };
 
 const play = async (seed) => {
-  const R = rng(seed * 6133);
+  const draw = rng(seed * 6133);
+  // Another device can repeat what the last one drew, or draw the opposite of it: then both
+  // do the same to the same thing, or each does to the other's what the other does to its own.
+  let drawn_ = [];
+  let echo;
+  const R = () => {
+    if (echo?.numbers.length) {
+      const r = echo.numbers.shift();
+      return echo.isOpposite ? 1 - r - 1e-9 : r;
+    }
+    const r = draw();
+    drawn_.push(r);
+    return r;
+  };
   const pick = (a) => a[Math.floor(R() * a.length)];
   const chance = (p) => R() < p;
   shift = skew = 0;
@@ -347,9 +363,10 @@ const play = async (seed) => {
   const bag = drawn
     .filter((k) => !isSmall || !actions[k].isRare)
     .flatMap((k) => Array(WEIGHTS[k] ?? 1).fill(k));
-  const act = async (n, name) => {
+  const act = async (n, name, isEcho) => {
+    const minutes = isEcho ? 3 : 2 + Math.floor(R() * 4);
     // A few minutes pass. Around midnight everybody turns to the new day.
-    shift += (2 + Math.floor(R() * 4)) * 60_000;
+    shift += minutes * 60_000;
     for (const m of names)
       if (dayOf(dev[m]) !== dev[m].today) {
         use(m);
@@ -365,6 +382,13 @@ const play = async (seed) => {
     if (/^tick/.test(text)) (d.ticking ??= new Map()).set(text.slice(5), d.today);
     await settle(n);
     step++;
+    // Taking back a deletion forgets the section on this device; the others keep it. Open.
+    const undone = /^delete\+undo (\S+)/.exec(text)?.[1];
+    if (
+      undone &&
+      Object.keys(was.get(`task:${undone}`) ?? {}).some((f) => /^section/.test(f))
+    )
+      limbo.add(undone);
     truth.step(n, text, was, facts(view(d)), step);
     log.push(`${step} ${n} ${text}`);
     // One device's stamp has to be later than another's from the step before.
@@ -459,7 +483,7 @@ const play = async (seed) => {
     : 'addProject addTag addTask addTask addSub addSub addTask addHabit addSection addBoard addFolder repeat addProvider metric addNote'.split(
         ' ',
       );
-  for (const name of [...new Set(first.slice(5)), ...first.slice(0, 5)].reverse())
+  for (const name of [...first.slice(0, 5), ...new Set(first.slice(5))])
     await act('A', name);
   await all();
   let copy;
@@ -539,8 +563,18 @@ const play = async (seed) => {
       if (isSmall || chance(0.6)) await all();
       // The same kind of thing on all of them, or something else on each.
       const kind = chance(0.4) ? pick(bag) : undefined;
-      if (isSmall && chance(0.7)) for (const n of names) await act(n, kind);
-      else
+      if (isSmall && chance(0.7)) {
+        const isEcho = kind && chance(0.6);
+        const isOpposite = chance(0.6);
+        let numbers;
+        for (const n of names) {
+          drawn_ = [];
+          if (numbers) echo = { numbers: [...numbers], isOpposite };
+          await act(n, kind, isEcho);
+          if (isEcho) numbers ??= drawn_;
+          echo = undefined;
+        }
+      } else
         for (let i = 3 + Math.floor(R() * (isSmall ? 3 : 8)); i > 0; i--) {
           const n = pick(names);
           const y = R();

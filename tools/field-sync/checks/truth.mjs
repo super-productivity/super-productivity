@@ -174,6 +174,22 @@ export class Truth {
           this._of(key).got = at;
         }
     }
+    // A command can set what was there already: then it was touched, and nobody sees it.
+    for (const word of what.split(/[ ,]+/).slice(1))
+      for (const type of [
+        'task',
+        'project',
+        'tag',
+        'note',
+        'habit',
+        'repeat',
+        'section',
+        'provider',
+        'panel',
+        'board',
+        'folder',
+      ])
+        if (now.has(`${type}:${word}`)) this._of(`${type}:${word}`).got = at;
     const gone = [...was.keys()].filter((key) => !now.has(key));
     for (const key of gone) {
       const x = was.get(key);
@@ -217,7 +233,12 @@ export class Truth {
           e.contentAt = at;
           continue;
         }
-        if (isDelete || (isArchiving && field !== 'place')) {
+        // Taking back a deletion forgets the section. Being in it again is no loss.
+        if (
+          isDelete ||
+          (/undo/.test(what) && /^section of/.test(field)) ||
+          (isArchiving && field !== 'place')
+        ) {
           // A pointer to what is gone is not a change that somebody made. What goes to the
           // archive loses its plan there, wherever it comes from.
           e.fields.delete(field);
