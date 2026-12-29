@@ -843,7 +843,7 @@ describe('Text between the tasks', () => {
 
     it('indents a new subtask like the others if those would be read wrongly', async () => {
       await sync(lines('- [ ] A', '      - [ ] A1'));
-      await sync(app.file.replace('\n', '\n        - [ ] New\n'));
+      await sync(app.file.replace(/ A\n/, '$&        - [ ] New\n'));
       expect(readFile()).toBe(lines('- [ ] A', '      - [ ] New', '      - [ ] A1'));
     });
 
@@ -851,7 +851,7 @@ describe('Text between the tasks', () => {
       await sync(lines('- [ ] A', '      - [ ] A1'));
       await changeApp(() => app.addTask({ id: 'new', title: '' }));
 
-      await sync(app.file.replace('\n', '\n        - [ ] New\n'));
+      await sync(app.file.replace(/ A\n/, '$&        - [ ] New\n'));
 
       expect(readFile()).toContain('\n      - [ ] New\n      - [ ] A1\n');
     });
