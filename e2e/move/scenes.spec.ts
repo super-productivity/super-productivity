@@ -268,7 +268,8 @@ scene('5 two devices move at the same moment', async (w) => {
   await w.b.workView.addTask('Last one on the phone');
   const [a, b] = await Promise.all([
     moveTo(w, w.a, true, 'a'),
-    moveTo(w, w.b, false, 'b'),
+    // Neither knows of the other, so both set the password.
+    moveTo(w, w.b, true, 'b'),
   ]);
   for (const d of [a, b, a, b]) await syncNow(d.page);
   return {
