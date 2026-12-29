@@ -2,7 +2,7 @@ import { Task } from '@super-productivity/plugin-api';
 import {
   ID_COMMENT,
   ParsedTask,
-  parseMarkdownWithHeader,
+  parseMarkdownWithErrors,
   trimBlankLines,
 } from './markdown-parser';
 import { addKeptRows, findParentRows, matchRowsToTasks } from './match-rows';
@@ -26,8 +26,9 @@ const getStructure = (rows: ParsedTask[]): string => {
  */
 export const addMissingIds = (content: string, projectTasks: Task[]): string | null => {
   const taskById = new Map(projectTasks.map((task) => [task.id, task]));
+  // The file must be read right without the app's notes too, as they can change there
   const readRows = (text: string): ParsedTask[] => {
-    const { tasks, unparsedRows } = parseMarkdownWithHeader(text, projectTasks);
+    const { tasks, unparsedRows } = parseMarkdownWithErrors(text, projectTasks);
     return addKeptRows(tasks, unparsedRows, projectTasks);
   };
   const rows = readRows(content);

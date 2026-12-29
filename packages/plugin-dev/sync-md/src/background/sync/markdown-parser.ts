@@ -21,7 +21,14 @@ export interface TaskParseResult {
   errors: string[];
   header?: string;
   footer?: string;
+  /** All lines of each task, by the line of its row. That one comes first. */
+  linesOfRow: Map<number, number[]>;
+  /** One level of indentation, in characters. */
+  indentSize: number;
 }
+
+/** A task that is in the file; its notes and parent tell how its lines are to be read. */
+export type KnownTask = Pick<Task, 'id' | 'title' | 'notes' | 'parentId'>;
 
 /** An ID has no spaces inside. Any other comment before a title is the user's own text. */
 export const ID_COMMENT = String.raw`<!--\s*([^\s>]+)\s*-->`;
@@ -31,15 +38,68 @@ const TASK_LINE = new RegExp(
 // A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
 const UNPARSED_ROW = new RegExp(String.raw`^(\s*)[-*+]\s*\[[^\]]*\]\s*${ID_COMMENT}`);
 
-/** A checkbox in a task's notes; the app writes it at least this deep in the file. */
 export const NOTE_CHECKBOX = /^\s*- \[[ xX]\]/;
-export const NOTE_CHECKBOX_INDENT = 4;
+/** The app writes the checkboxes in a task's notes at least this deep in the file. */
+const CHECKLIST_LINE = /^(?:\s{4}|\t\t)\s*- \[[ xX]\]/;
 /** Indentation of subtasks and of the notes of a parent in files the app writes. */
 const DEFAULT_INDENT = 2;
+/**
+ * Ends the task above it, as in Markdown; other text needs a blank line for that. A
+ * mistyped checkbox (`- []`) becomes a note, so that it is at least seen in the app.
+ */
+const BLOCK_START =
+  /^\s*(?:#{1,6}(?:\s|$)|[-*+]\s(?!\[\])|\d+[.)]\s|>|```|~~~|<(?:[a-z][\w-]*[\s/>]|[/!])|(?:[-*_]\s*){3,}$)/i;
+const LIST_ITEM = /^(?:[-*+]|\d+[.)])\s/;
+
+/** An untitled checkbox starts nothing, so that the notes below it stay with their task. */
+const isBlockStart = (line: string, previousLine = ''): boolean =>
+  line.match(TASK_LINE)?.[4].trim() !== '' &&
+  (!previousLine.trim() || BLOCK_START.test(line));
+
+/**
+ * Only the lines from an unindented task to the next unindented block. The rows in the
+ * user's own text below that don't show how deep the subtasks of the file are.
+ */
+const hideText = (lines: string[]): string[] => {
+  let isTaskBlock = false;
+  return lines.map((line, i) => {
+    if (/^\S/.test(line) && isBlockStart(line, lines[i - 1])) {
+      isTaskBlock = TASK_LINE.test(line) || UNPARSED_ROW.test(line);
+    }
+    return isTaskBlock ? line : '';
+  });
+};
 
 /** Remove the blank lines before and after a text, but no indentation. */
 export const trimBlankLines = (text: string): string =>
   text.replace(/^(?:[^\S\n]*\n)+/, '').replace(/\s+$/, '');
+
+export const normalizeNotes = (notes?: string | null): string =>
+  trimBlankLines((notes ?? '').replace(/\r\n/g, '\n'));
+
+export const indentNotes = (
+  notes: string,
+  indent: string,
+  checkboxIndent: string,
+): string[] =>
+  (notes ? notes.split('\n') : []).map((line) =>
+    line ? (NOTE_CHECKBOX.test(line) ? checkboxIndent : indent) + line : '',
+  );
+
+/**
+ * Whether these lines of the file are the notes that the app has. How deep they are
+ * doesn't matter: one row more or less can change how the rest of the file is read.
+ */
+const isSameNotes = (lines: string[], notes: string, isSubtask: boolean): boolean => {
+  const [firstLine = ''] = lines;
+  const indent = firstLine.slice(0, firstLine.search(/\S/) - notes.search(/\S/));
+  // The app writes the checkboxes of a parent one level deeper than its other notes
+  const isCheckbox = !isSubtask && NOTE_CHECKBOX.test(notes);
+  const textIndent = isCheckbox ? indent.slice(indent.length / 2) : indent;
+  const checkboxIndent = isSubtask ? textIndent : textIndent + textIndent;
+  const appLines = indentNotes(notes, textIndent, checkboxIndent);
+  return lines.join('\n') === appLines.join('\n');
+};
 
 /**
  * Lines with a checkbox that belongs to the notes of a task. The file alone doesn't
@@ -49,7 +109,7 @@ export const trimBlankLines = (text: string): string =>
  */
 const findChecklistLines = (
   lines: string[],
-  knownTasks: Task[],
+  knownTasks: KnownTask[],
   isKnownSubtask: (line: string) => boolean,
 ): Set<number> => {
   const checklistLines = new Set<number>();
@@ -70,16 +130,12 @@ const findChecklistLines = (
   const knownIds = new Set(knownTasks.map((task) => task.id));
   let hasChecklist = false;
   lines.forEach((line, index) => {
+    const id = line.match(UNPARSED_ROW)?.[2] ?? '';
     if (/^- \[/.test(line)) {
-      const id = line.match(UNPARSED_ROW)?.[2] ?? '';
       hasChecklist = knownIds.has(id)
         ? ids.has(id)
         : titles.has(line.match(TASK_LINE)?.[4].trim() ?? '');
-    } else if (
-      hasChecklist &&
-      NOTE_CHECKBOX.test(line) &&
-      line.search(/\S/) >= NOTE_CHECKBOX_INDENT
-    ) {
+    } else if (hasChecklist && CHECKLIST_LINE.test(line) && !knownIds.has(id)) {
       checklistLines.add(index);
     }
   });
@@ -193,13 +249,31 @@ export const parseMarkdown = (content: string): ParsedTask[] => {
 
 /**
  * Parse markdown content and return the text around the task list
- * (header: before the first task, footer: unindented text after the last one)
+ * (header: before the first task, footer: unindented text after the last one).
+ * Notes that the app has already stay as they are there, however the file indents them.
  */
 export const parseMarkdownWithHeader = (
   content: string,
-  knownTasks?: Task[],
+  knownTasks?: KnownTask[],
 ): TaskParseResult => {
-  return parseMarkdownWithErrors(content, knownTasks);
+  const result = parseMarkdownWithErrors(content, knownTasks);
+  const lines = content.split(/\r?\n/);
+  const knownNotes = new Map<string | null, string>(
+    knownTasks?.map(({ id, notes }) => [id, normalizeNotes(notes)]),
+  );
+  const tasks = result.tasks.map((task) => {
+    const notes = knownNotes.get(task.id);
+    const [, ...noteLines] = result.linesOfRow.get(task.line) ?? [];
+    const isKnown =
+      notes &&
+      isSameNotes(
+        noteLines.map((line) => lines[line]),
+        notes,
+        task.isSubtask,
+      );
+    return isKnown ? { ...task, notes } : task;
+  });
+  return { ...result, tasks };
 };
 
 /**
@@ -209,7 +283,7 @@ export const parseMarkdownWithHeader = (
  */
 export const parseMarkdownWithErrors = (
   content: string,
-  knownTasks?: Task[],
+  knownTasks?: KnownTask[],
 ): TaskParseResult => {
   const knownTaskParents =
     knownTasks && new Map(knownTasks.map(({ id, parentId }) => [id, parentId ?? null]));
@@ -222,10 +296,12 @@ export const parseMarkdownWithErrors = (
   const unparsedRows: ParsedTask[] = [];
   const errors: string[] = [];
   const parentStack: Array<{
+    line: number;
     indent: number;
     id: string | null;
     taskIndex: number;
   }> = [];
+  const linesOfRow = new Map<number, number[]>();
   const seenIds = new Set<string>();
 
   const subtaskIds = new Set(
@@ -233,35 +309,53 @@ export const parseMarkdownWithErrors = (
   );
   const isKnownSubtask = (line: string): boolean =>
     /^\s/.test(line) && subtaskIds.has(line.match(UNPARSED_ROW)?.[2] ?? '');
-  const checklistLines = findChecklistLines(lines, knownTasks ?? [], isKnownSubtask);
+  const taskLines = hideText(lines);
+  const checklistLines = findChecklistLines(taskLines, knownTasks ?? [], isKnownSubtask);
+  const hasIndentedRow = taskLines.some(
+    (line, i) => /^\s+- \[/.test(line) && !checklistLines.has(i),
+  );
   const {
     size: indentSize,
     hasValidSample,
     identifiedRootNoteIndent,
-  } = detectIndentation(lines, checklistLines, isKnownSubtask);
+  } = detectIndentation(
+    hasIndentedRow ? taskLines : lines,
+    checklistLines,
+    // Those in the user's own text are deeper than one level
+    (line) => hasIndentedRow && isKnownSubtask(line),
+  );
   console.log(`[sync-md] Detected indent size: ${indentSize} spaces`);
 
   let currentTaskIndex = -1;
   let firstTaskLineIndex = -1;
+  let blockStart = 0;
   let header: string | undefined;
 
   const getDepth = (indentLevel: number): number =>
     indentLevel === 0 ? 0 : Math.floor(indentLevel / indentSize);
 
   // Blank lines count as notes only between two lines of the same notes
-  let noteTail: { taskIndex: number; blankLines: string[] } | undefined;
-  const addNoteLine = (line: string, checkboxIndent?: number): void => {
+  let noteTail: { row: number; blankLines: number[] } | undefined;
+  /** Returns the line with the blank lines above it that belong to the same task. */
+  const claimLine = (row: number, line: number): number[] => {
+    const claimed = [...(noteTail?.row === row ? noteTail.blankLines : []), line];
+    linesOfRow.get(row)?.push(...claimed);
+    noteTail = { row, blankLines: [] };
+    return claimed;
+  };
+  const addNoteLine = (lineIndex: number, checkboxIndent?: number): void => {
     const task = tasks[currentTaskIndex];
     const rootNoteIndent = task.id ? identifiedRootNoteIndent : indentSize;
     const textIndent = task.isSubtask ? task.indent + indentSize : rootNoteIndent;
-    const blankLines =
-      noteTail?.taskIndex === currentTaskIndex ? noteTail.blankLines : [];
     task.notes = [
       ...(task.notes ? [task.notes] : []),
-      ...blankLines.map((blankLine) => removeIndent(blankLine, textIndent)),
-      removeIndent(line, checkboxIndent ?? textIndent),
+      ...claimLine(task.line, lineIndex).map((index) =>
+        removeIndent(
+          lines[index],
+          (index === lineIndex ? checkboxIndent : undefined) ?? textIndent,
+        ),
+      ),
     ].join('\n');
-    noteTail = { taskIndex: currentTaskIndex, blankLines: [] };
   };
 
   // A valid task row takes precedence over a comment with the same ID in a note.
@@ -279,7 +373,10 @@ export const parseMarkdownWithErrors = (
   // When an unparsed subtask swallows a more-indented line, it could belong to
   // either the subtask or its parsed parent (e.g. a two-space-indented parent
   // note serialized at four spaces), so preserve the parent's existing notes.
-  const markAmbiguousParentNotes = (): void => {
+  const addToUnparsedRow = (lineIndex: number): void => {
+    if (parentStack.length > 0) {
+      claimLine(parentStack[parentStack.length - 1].line, lineIndex);
+    }
     for (let j = parentStack.length - 1; j >= 0; j--) {
       if (parentStack[j].taskIndex >= 0) {
         tasks[parentStack[j].taskIndex].preserveNotes = true;
@@ -308,6 +405,7 @@ export const parseMarkdownWithErrors = (
       parentStack.pop();
     }
     const isSubtask = depth === 1;
+    linesOfRow.set(lineIndex, [lineIndex]);
     unparsedRows.push({
       line: lineIndex,
       indent: indentLevel,
@@ -319,7 +417,7 @@ export const parseMarkdownWithErrors = (
       isSubtask,
       depth,
     });
-    parentStack.push({ indent: indentLevel, id, taskIndex: -1 });
+    parentStack.push({ line: lineIndex, indent: indentLevel, id, taskIndex: -1 });
     noteTail = undefined;
     // Lines below the row belong to its task, not to the task above it.
     currentTaskIndex = -1;
@@ -328,7 +426,7 @@ export const parseMarkdownWithErrors = (
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line.trim()) {
-      noteTail?.blankLines.push(line);
+      noteTail?.blankLines.push(i);
       continue;
     }
 
@@ -337,10 +435,28 @@ export const parseMarkdownWithErrors = (
     const unparsedMatch = taskMatch ? null : line.match(UNPARSED_ROW);
     const isBlankTitle = taskMatch && !taskMatch[4].trim();
     const unparsedWhitespace = isBlankTitle ? taskMatch[1] : unparsedMatch?.[1];
-    const unparsedIndent = unparsedWhitespace?.length ?? 0;
     const unparsedId = isBlankTitle ? taskMatch[3]?.trim() : unparsedMatch?.[2];
-    const rawDepth = getDepth(unparsedIndent);
     const root = parentStack[0];
+    const indentLevel = line.search(/\S/);
+    const isNewBlock = isBlockStart(line, lines[i - 1]);
+    if (isNewBlock && indentLevel === 0) {
+      blockStart = i;
+    }
+    const rowsOfBlock = parentStack.filter((row) => row.line >= blockStart);
+    const isBelowRow = rowsOfBlock.some((row) => row.indent < indentLevel);
+    const isBesideRow = rowsOfBlock.some((row) => row.indent === indentLevel);
+    // In the user's own text below a task
+    const isInText = !!root && root.line < blockStart;
+    const hasId = UNPARSED_ROW.test(line);
+    let rawDepth = getDepth(indentLevel);
+    if (indentLevel > 0 && (isInText || root?.indent !== 0)) {
+      if (isBelowRow && !isBesideRow && !hasId) {
+        rawDepth = 2;
+      } else if (hasId || firstTaskLineIndex >= 0 || LIST_ITEM.test(lines[blockStart])) {
+        // Not a note, as it was a task before or there is no row that it could belong to
+        rawDepth = 1;
+      }
+    }
     // A four-space malformed subtask can look like a note under the two-space
     // default. Recover it only under its known root and without a valid sample.
     const knownRootParent =
@@ -358,15 +474,37 @@ export const parseMarkdownWithErrors = (
       !!knownTaskParents &&
       !!unparsedId &&
       (validTaskIds.has(unparsedId) ||
-        (unparsedIndent > 0 && !knownTaskParents.has(unparsedId)));
+        (indentLevel > 0 && !knownTaskParents.has(unparsedId)));
     const unparsedDepth = knownRootParent ? 1 : rawDepth;
     const isUnparsedRow = !!unparsedId && unparsedDepth <= 1 && !isNoteCandidate;
+    const depth = checklistLines.has(i) ? 2 : rawDepth;
+    const isTaskRow = !!taskMatch && !isBlankTitle && depth <= 1;
+
+    // The user's own text
+    if (
+      !isTaskRow &&
+      !isUnparsedRow &&
+      !isBelowRow &&
+      (isNewBlock || !rowsOfBlock.length)
+    ) {
+      // Nothing below this line belongs to the rows above that are indented as deep
+      while ((parentStack[parentStack.length - 1]?.indent ?? 0) >= (indentLevel || 1)) {
+        parentStack.pop();
+      }
+      if (isBlankTitle) {
+        errors.push(`Skipping task with empty title at line ${i + 1}`);
+      }
+      continue;
+    }
+
+    if (isInText && (isTaskRow || isUnparsedRow)) {
+      // They all belong to the task above the text
+      parentStack.length = 1;
+    }
 
     if ((taskMatch && !isNoteCandidate) || isUnparsedRow) {
       // Mark the first task line if not already marked. An empty or too deeply indented
       // checkbox is not imported, so above the first task it is part of the header.
-      const isTaskRow =
-        !!taskMatch && !isBlankTitle && getDepth(taskMatch[1].length) <= 1;
       if (firstTaskLineIndex === -1 && (isTaskRow || isUnparsedRow)) {
         firstTaskLineIndex = i;
         // Extract header content (everything before the first task)
@@ -377,21 +515,21 @@ export const parseMarkdownWithErrors = (
 
       if (!taskMatch) {
         errors.push(`Could not parse task at line ${i + 1}, keeping it unchanged`);
-        addUnparsedRow(i, unparsedIndent, unparsedDepth, unparsedId!, knownRootParent);
+        addUnparsedRow(i, indentLevel, unparsedDepth, unparsedId!, knownRootParent);
         continue;
       }
 
-      const [, indent, completed, id, title] = taskMatch;
-      const indentLevel = indent.length;
-      const depth = checklistLines.has(i) ? 2 : getDepth(indentLevel);
+      const [, , completed, id, title] = taskMatch;
 
       // Check for empty task title
       if (!title.trim() && (depth <= 1 || unparsedId || currentTaskIndex < 0)) {
         errors.push(`Skipping task with empty title at line ${i + 1}`);
         if (unparsedId && unparsedDepth <= 1) {
           addUnparsedRow(i, indentLevel, unparsedDepth, unparsedId, knownRootParent);
-        } else if (currentTaskIndex < 0 && depth > 1) {
-          markAmbiguousParentNotes();
+        } else if (currentTaskIndex >= 0 && indentLevel > 0) {
+          linesOfRow.get(tasks[currentTaskIndex].line)?.push(i);
+        } else if (depth > 1) {
+          addToUnparsedRow(i);
         }
         continue;
       }
@@ -415,10 +553,12 @@ export const parseMarkdownWithErrors = (
           }
         }
 
+        // Even if it's slightly indented, a task takes the place of the one above
+        const stackIndent = isSubtask || root?.indent !== 0 ? indentLevel : 0;
         // Clean up stack for current level
         while (
           parentStack.length > 0 &&
-          parentStack[parentStack.length - 1].indent >= indentLevel
+          parentStack[parentStack.length - 1].indent >= stackIndent
         ) {
           parentStack.pop();
         }
@@ -451,6 +591,7 @@ export const parseMarkdownWithErrors = (
         };
 
         tasks.push(task);
+        linesOfRow.set(i, [i]);
         noteTail = undefined;
         currentTaskIndex = tasks.length - 1;
 
@@ -459,23 +600,20 @@ export const parseMarkdownWithErrors = (
         // This ensures subtasks can find their parent even when IDs haven't been assigned yet
         const stackId = task.id || `temp_${i}`;
         parentStack.push({
-          indent: indentLevel,
+          line: i,
+          indent: stackIndent,
           id: stackId,
           taskIndex: currentTaskIndex,
         });
       } else {
         // Depth 2+ - convert to notes content for the current task
         if (currentTaskIndex >= 0) {
+          const { isSubtask } = tasks[currentTaskIndex];
           // Checkboxes in the notes of a parent are as deep as those of a subtask
-          const parentCheckboxIndent = checklistLines.has(i)
-            ? NOTE_CHECKBOX_INDENT
-            : indentSize * 2;
-          addNoteLine(
-            line,
-            tasks[currentTaskIndex].isSubtask ? undefined : parentCheckboxIndent,
-          );
+          const parentCheckboxIndent = indentSize * 2;
+          addNoteLine(i, isSubtask ? undefined : parentCheckboxIndent);
         } else {
-          markAmbiguousParentNotes();
+          addToUnparsedRow(i);
         }
       }
     } else {
@@ -483,13 +621,13 @@ export const parseMarkdownWithErrors = (
       const subtaskIndent = tasks[currentTaskIndex]?.isSubtask
         ? tasks[currentTaskIndex].indent
         : -1;
-      const parentIndex = parentStack.findIndex((entry) => entry.indent < noteIndent);
+      const parentIndex = rowsOfBlock.findIndex((entry) => entry.indent < noteIndent);
       if (noteIndent <= subtaskIndent && parentIndex >= 0) {
         // Indented no deeper than the subtask above: the note belongs to its parent,
         // like the ones older versions wrote below the subtasks.
         parentStack.length = parentIndex + 1;
         currentTaskIndex = parentStack[parentIndex].taskIndex;
-      } else if (currentTaskIndex < 0) {
+      } else if (currentTaskIndex < 0 && !isInText) {
         // Notes below a malformed child belong to it, but dedented notes can
         // still belong to its parsed parent.
         while (
@@ -502,11 +640,11 @@ export const parseMarkdownWithErrors = (
         currentTaskIndex = parentStack[parentStack.length - 1]?.taskIndex ?? -1;
       }
       if (currentTaskIndex < 0) {
-        markAmbiguousParentNotes();
+        addToUnparsedRow(i);
         continue;
       }
       // Non-task line - add to current task's notes
-      addNoteLine(line);
+      addNoteLine(i);
     }
   }
 
@@ -515,7 +653,7 @@ export const parseMarkdownWithErrors = (
     header = lines.join('\n');
   }
 
-  return { tasks, unparsedRows, errors, header, footer };
+  return { tasks, unparsedRows, errors, header, footer, linesOfRow, indentSize };
 };
 
 /**
