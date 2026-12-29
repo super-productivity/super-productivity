@@ -69,9 +69,11 @@ const moveTo = async (
     return d;
   }
   const file = path.join(w.dir, `${name}-${Date.now()}.json`);
+  mark(`${name}: takes a backup`);
   await takeOut(d, file);
   const next = await w.start(FIELD_URL);
   await putIn(next, file);
+  mark(`${name}: signs in`);
   // The first one fills the account. Whoever comes later finds it in use, is asked, and a
   // careful person takes what is in the account.
   let wasAsked = false;
@@ -82,28 +84,34 @@ const moveTo = async (
     .then(async () => {
       wasAsked = true;
       next.said.push('was asked which data to keep');
-      await next.page
-        .locator('dialog-sync-conflict button')
-        .filter({ hasText: /server|remote|account/i })
-        .first()
-        .click();
-      await next.page
-        .locator('dialog-confirm button')
-        .last()
-        .click({ timeout: 4000 })
-        .catch(() => undefined);
+      const dialog = next.page.locator('dialog-sync-conflict');
+      await dialog
+        .locator('mat-radio-button')
+        .filter({ hasText: /^\s*Use my account/i })
+        .click({ timeout: 10_000 });
+      await dialog
+        .locator('button')
+        .filter({ hasText: /continue|remove/i })
+        .click({ timeout: 10_000 });
     })
     .catch(() => undefined);
   // The app syncs by itself as soon as it is signed in, and that one asks. A second sync
   // meanwhile says that it didn't go through. The one after the answer has to.
   await signInToFieldSync(next, w.config, isFirst).catch(async (e: Error) => {
+    mark(`${name}: ${e.message.slice(0, 80)}`);
     await answer;
+    mark(`${name}: was asked: ${wasAsked}`);
     if (!wasAsked) throw e;
     await next.page.waitForTimeout(4000);
     await syncNow(next.page);
   });
   await next.page.waitForTimeout(500);
+  mark(`${name}: moved`);
   return next;
+};
+
+const mark = (text: string): void => {
+  if (process.env.SHOW) console.log('STEP', new Date().toISOString().slice(14, 19), text);
 };
 
 const scene = (
@@ -111,7 +119,7 @@ const scene = (
   play: (w: World) => Promise<{ expected: string[]; devices: Device[] }>,
 ): void => {
   test(name, async ({ browser, request }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(Number(process.env.LIMIT ?? 300_000));
     const dir = path.join(OUT, `scene-${name.slice(0, 20).replace(/\W+/g, '-')}`);
     mkdirSync(dir, { recursive: true });
     const assets = await serveReleasedClientAssets(
