@@ -135,6 +135,12 @@ export class AddTaskBarParserService implements OnDestroy {
     const parseRunId = ++this._parseRunId;
 
     if (!text) {
+      if (this._previousParseResult?.tagIds.length) {
+        this._stateService.updateTagIdsFromTxt([]);
+      }
+      if (this._previousParseResult?.newTagTitles.length) {
+        this._stateService.updateNewTagTitles([]);
+      }
       if (this._previousParseResult?.isDeadlineFromSyntax) {
         this._stateService.updateDeadline(null, null);
         this._stateService.updateDeadlineRemindOption(null);
@@ -630,11 +636,19 @@ export class AddTaskBarParserService implements OnDestroy {
    * fridays"), which is worse than not clearing at all — the leftover words
    * stay in the task title.
    */
-  private _removeParsedRanges(text: string, type: ShortSyntaxTokenType): string | null {
+  private _removeParsedRanges(
+    text: string,
+    type: ShortSyntaxTokenType,
+    token?: string,
+  ): string | null {
     if (!this._lastParsedRanges || this._lastParsedRanges.forText !== text) {
       return null;
     }
-    const ranges = this._lastParsedRanges.ranges.filter((r) => r.type === type);
+    const ranges = this._lastParsedRanges.ranges.filter(
+      (r) =>
+        r.type === type &&
+        (!token || text.slice(r.start, r.end).toLowerCase() === token.toLowerCase()),
+    );
     if (!ranges.length) {
       return text;
     }
@@ -689,13 +703,14 @@ export class AddTaskBarParserService implements OnDestroy {
 
       case 'tags':
         if (specificTag) {
-          // Remove specific tag (e.g., #tagname). Stays token-based: the ranges
-          // record which characters were tags, not which tag they named.
+          // A leading issue number can look identical to a later tag.
           const tagRegex = new RegExp(
             `(^|\\s+)#${escapeRegExp(specificTag)}(?=[\\s#@+!]|$)`,
             'gi',
           );
-          cleanedInput = cleanedInput.replace(tagRegex, '');
+          cleanedInput =
+            this._removeParsedRanges(cleanedInput, 'tag', `#${specificTag}`) ??
+            cleanedInput.replace(tagRegex, '');
         } else {
           // Remove all tags (e.g., #tag1 #tag2)
           cleanedInput =

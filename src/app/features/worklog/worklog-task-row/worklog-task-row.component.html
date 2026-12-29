@@ -1,3 +1,4 @@
+@let fullTask = entry().task.unfilteredTask ?? entry().task;
 <td
   [class.isSubTask]="entry().task.parentId"
   class="title"
@@ -18,7 +19,7 @@
   }
   <button
     type="button"
-    (click)="taskClick.emit(entry().task)"
+    (click)="taskClick.emit(fullTask)"
     class="task-title task-title-clickable"
     [attr.aria-label]="
       (T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate) + ': ' + entry().task.title
@@ -28,7 +29,7 @@
   </button>
 </td>
 <td class="worked">
-  @if (entry().task.subTaskIds && entry().task.subTaskIds.length > 0) {
+  @if (fullTask.subTaskIds && fullTask.subTaskIds.length > 0) {
     <span>∑ {{ entry().task.timeSpentOnDay[dateStr()] | msToString }}</span>
   } @else {
     <inline-input
