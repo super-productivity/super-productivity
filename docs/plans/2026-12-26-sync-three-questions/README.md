@@ -372,8 +372,17 @@ _Set up on 2026-12-29._ The maintainer can imagine a hard cut: one date after wh
 
 1. **A third fresh reader** attacks field sync, with the four faults repaired. The line is the same as for the [simpler log](#the-second-attack): of 13 new scenes, at most 2 may be wrong with field sync and right with today's sync. The referee also plays its 14 days that no builder has seen.
 2. **A rehearsal of the move:** existing accounts, also old and large ones, go from the released versions to field sync, with changes that were never sent. And back again. With it comes the full list of what is missing before the old sync can be deleted. Its limits get written down before it starts.
+3. **The connector on field sync.** The [connector with the copy](#how-the-connector-came-out) reads the app's data and not the log, so it should run on field sync as it is. Nobody has tried that. If it does, the maintainer can decide about it without waiting for the sync. This one is small and runs beside the others.
 
-Neither replaces the question [whether clashes hurt anybody](#the-question-about-moved-tasks). It says how much people gain. The rest of the gain is less upkeep.
+**What the last hard cut cost.** On 2026-01-23, version 17 brought today's sync. Versions 16 and 17 [couldn't sync with each other](https://github.com/super-productivity/super-productivity/issues/6174). I read the reports on GitHub from those weeks ([list](last-hard-cut.csv)):
+
+- **How many:** about 2 a week with "sync" in the title before, 12 and 9 in the first two weeks, then about 3 a week again.
+- **About what:** in the first three weeks, 27 reports were about sync or about data after the update. In 3 of them, an old version ran beside a new one (one is a guess). In 5, the data hadn't moved well. The other 19 were faults of the new version, 14 of them with signing in or connecting to Dropbox and WebDAV, or on the iPhone.
+- **Not in it:** people who never wrote on GitHub.
+
+So the cut itself was the small part. What hurt was that the new version wasn't finished: it had been public as a pre-release for 12 days. For field sync that means three things. The code that signs in and talks to Dropbox and WebDAV stays as it is. The move of the data gets rehearsed. And after a yes, volunteers with real phones and real accounts use it for a month before there is a date for everybody.
+
+None of this replaces the question [whether clashes hurt anybody](#the-question-about-moved-tasks). It says how much people gain. The rest of the gain is less upkeep.
 
 ## What the answers lead to
 
