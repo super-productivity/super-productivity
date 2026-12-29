@@ -1,82 +1,14 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import {
-  enablePluginWithVerification,
-  waitForPluginManagementInit,
-} from '../../helpers/plugin-test.helpers';
+  addCalendarProvider,
+  CALENDAR_PATH,
+  stubCalendar,
+} from '../../utils/caldav-events-stub';
 import { dispatch, tasksTitled } from '../../utils/caldav-vtodo-stub';
 
 const TITLE = 'Write the quarterly report';
-const DAV_ROOT = '/e2e-caldav-events/';
-const CALENDAR_PATH = `${DAV_ROOT}calendars/e2e/blocks/`;
-const PROVIDER_ID = 'caldav-events-e2e';
 const DRAG_SETTLE_MS = 50;
-
-/** The calendar server: its events by path, and every write in order. */
-const stubCalendar = async (
-  page: Page,
-): Promise<{ events: Map<string, string>; writes: string[] }> => {
-  const events = new Map<string, string>();
-  const writes: string[] = [];
-  await page.route(`**${DAV_ROOT}**`, async (route) => {
-    const req = route.request();
-    const path = decodeURIComponent(new URL(req.url()).pathname);
-    if (req.method() === 'PUT') {
-      writes.push(`PUT ${path}`);
-      events.set(path, req.postData() ?? '');
-      return route.fulfill({ status: 201, body: '' });
-    }
-    if (req.method() === 'DELETE') {
-      writes.push(`DELETE ${path}`);
-      return route.fulfill({ status: events.delete(path) ? 204 : 404, body: '' });
-    }
-    return route.fulfill({
-      status: 207,
-      contentType: 'application/xml; charset=utf-8',
-      body: '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"></d:multistatus>',
-    });
-  });
-  return { events, writes };
-};
-
-const addCalendarProvider = async (page: Page): Promise<void> => {
-  const isRegistered = page.waitForEvent('console', {
-    predicate: (msg) =>
-      msg.text().includes('caldav-calendar-provider registered issue provider'),
-    timeout: 30000,
-  });
-  expect(await waitForPluginManagementInit(page)).toBe(true);
-  expect(await enablePluginWithVerification(page, 'CalDAV Events')).toBe(true);
-  await isRegistered;
-  await dispatch(page, {
-    type: '[IssueProvider/API] Add IssueProvider',
-    issueProvider: {
-      id: PROVIDER_ID,
-      issueProviderKey: 'plugin:caldav-calendar-provider',
-      isEnabled: true,
-      isAutoPoll: false,
-      isAutoAddToBacklog: false,
-      isIntegratedAddTaskBar: false,
-      defaultProjectId: null,
-      pinnedSearch: null,
-      pluginId: 'caldav-calendar-provider',
-      pluginConfig: {
-        serverUrl: new URL(page.url()).origin + DAV_ROOT,
-        username: 'synthetic-user',
-        password: 'synthetic-only-not-a-credential',
-        isAutoTimeBlock: true,
-        timeBlockCalendarId: CALENDAR_PATH,
-      },
-    },
-    meta: {
-      isPersistent: true,
-      entityType: 'ISSUE_PROVIDER',
-      entityId: PROVIDER_ID,
-      opType: 'CRT',
-    },
-  });
-  await page.goto('/#/tag/TODAY/tasks');
-};
 
 const enableTrayMode = (page: Page): Promise<void> =>
   dispatch(page, {

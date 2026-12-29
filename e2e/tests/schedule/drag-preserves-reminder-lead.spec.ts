@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { fillTimeInput } from '../../utils/time-input-helper';
 import { flushPendingWrites } from '../../utils/waits';
@@ -49,6 +49,24 @@ const centerOf = (box: {
   const halfWidth = box.width / 2;
   const halfHeight = box.height / 2;
   return { x: box.x + halfWidth, y: box.y + halfHeight };
+};
+
+const dragIntoDayPanel = async (
+  page: Page,
+  row: Locator,
+  targetY: number,
+): Promise<void> => {
+  const sourceBox = (await row.boundingBox())!;
+  const start = { x: sourceBox.x + 60, y: centerOf(sourceBox).y };
+  const targetX = centerOf((await page.locator('right-panel .side').boundingBox())!).x;
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 10, start.y, { steps: 3 });
+  await page.mouse.move(targetX, targetY, { steps: 25 });
+  await expect(
+    page.locator('schedule-day-panel schedule-event.custom-drag-preview'),
+  ).toBeVisible();
+  await page.mouse.up();
 };
 
 test.describe('Dragging a scheduled task keeps its reminder option', () => {
@@ -147,17 +165,7 @@ test.describe('Dragging a scheduled task keeps its reminder option', () => {
 
     await page.locator('.e2e-toggle-schedule-day-panel').first().click();
     await expect(page.locator('schedule-day-panel schedule-week')).toBeVisible();
-    const sourceBox = (await row.boundingBox())!;
-    const start = { x: sourceBox.x + 60, y: centerOf(sourceBox).y };
-    const targetX = centerOf((await page.locator('right-panel .side').boundingBox())!).x;
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(start.x + 10, start.y, { steps: 3 });
-    await page.mouse.move(targetX, 400, { steps: 25 });
-    await expect(
-      page.locator('schedule-day-panel schedule-event.custom-drag-preview'),
-    ).toBeVisible();
-    await page.mouse.up();
+    await dragIntoDayPanel(page, row, 400);
 
     await expect
       .poll(async () => (await readSchedule(page, 'Panel reminder')).dueWithTime)
@@ -170,4 +178,40 @@ test.describe('Dragging a scheduled task keeps its reminder option', () => {
     await workViewPage.waitForTaskList();
     expect(await readSchedule(page, 'Panel reminder')).toEqual(moved);
   });
+});
+
+test('dropping a task on a past time in the day panel sets no reminder', async ({
+  page,
+  workViewPage,
+  taskPage,
+}) => {
+  // Late in the day the panel also has room for the hours before.
+  const now = new Date('2026-06-15T21:00:00').getTime();
+  await page.goto('about:blank');
+  await page.clock.setSystemTime(now);
+  await page.goto('/');
+  await page.goto('/#/project/INBOX_PROJECT/tasks');
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask('Panel past 1h');
+  await workViewPage.addTask('Panel future 1h');
+  await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+  const currentTime = page.locator('schedule-day-panel .current-time');
+  await expect(currentTime).toBeInViewport();
+
+  const drop = async (title: string, offsetY: number): Promise<TaskSchedule> => {
+    const { y } = (await currentTime.boundingBox())!;
+    await dragIntoDayPanel(page, taskPage.getTaskByText(title), y + offsetY);
+    await expect
+      .poll(async () => (await readSchedule(page, title)).dueWithTime)
+      .toBeDefined();
+    return readSchedule(page, title);
+  };
+
+  const past = await drop('Panel past', -150);
+  expect(past.dueWithTime).toBeLessThan(now);
+  expect(past.remindAt).toBeUndefined();
+
+  const future = await drop('Panel future', 150);
+  expect(future.dueWithTime).toBeGreaterThan(now);
+  expect(future.remindAt).toBe(future.dueWithTime);
 });
