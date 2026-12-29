@@ -151,6 +151,61 @@ write(
   ]),
 );
 
+const changes = ['new', '1', 'master'].flatMap((v) => rows(`changes-end-${v}`));
+write(
+  'changes',
+  [
+    'what',
+    'version on the phone',
+    'answer at once',
+    'answer 2.5 s later',
+    'after another change',
+    'after an up-to-date device was open',
+    'logins that a handed key opens',
+  ],
+  changes
+    .filter((r) => r.phone)
+    .map((r) => [
+      r.what,
+      r.phone,
+      r.atOnce,
+      r.later,
+      r.afterMore,
+      r.withComputer,
+      r.loginsOpened.join('; '),
+    ]),
+);
+const tries = [
+  ...rows('fresh').map((r) => ['browser', r]),
+  ...rows('fresh-desktop').map((r) => ['desktop app', r]),
+];
+write(
+  'fresh',
+  ['app', 'closed after ms', 'tries', 'the next answer had it'],
+  [...new Set(tries.map(([app, r]) => `${app}|${r.wait}`))].map((k) => {
+    const mine = tries.filter(([app, r]) => `${app}|${r.wait}` === k);
+    return [...k.split('|'), mine.length, mine.filter(([, r]) => r.has).length];
+  }),
+);
+for (const [from, to, head] of [
+  [
+    'keys.csv',
+    'keys',
+    'written by,kind of change,texts,opened by a key that was handed over,with a login in it,',
+  ],
+  ['bench.csv', 'speed', ''],
+])
+  if (existsSync(path.join(dir, from))) {
+    const lines = readFileSync(path.join(dir, from), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((l) => !/^\d+ keys/.test(l));
+    writeFileSync(
+      path.join(DOCS, `q1-one-path-${to}.csv`),
+      `${[head, ...lines].filter(Boolean).join('\n')}\n`,
+    );
+  }
+
 // The 39 comparisons of the lead session: what did the person's own offline change cost?
 if (ownFile) {
   const parse = (l) =>

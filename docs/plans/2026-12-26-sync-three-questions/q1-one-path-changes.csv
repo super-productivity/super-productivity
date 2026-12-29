@@ -1,0 +1,10 @@
+what,version on the phone,answer at once,answer 2.5 s later,after another change,after an up-to-date device was open,logins that a handed key opens
+password,up to date,"refused: All data was replaced on a device, by an","one,two","one,three,two",,
+import,up to date,"refused: All data was replaced on a device, by an","one,two","one,three,two","one,three,two",
+repair,up to date,"refused: All data was replaced on a device, by an","one,two","one,three,two","one,three,two",
+password,v20.4.0,"refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an",,
+import,v20.4.0,"refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","one,three,two,x",ALL SYNC_IMPORT
+repair,v20.4.0,"refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","one,three,two,x",ALL REPAIR
+password,master,"refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an",,
+repair,master,"refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","one,three,two,x",ALL REPAIR
+import,master,"refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","refused: All data was replaced on a device, by an","one,three,two,x",ALL SYNC_IMPORT

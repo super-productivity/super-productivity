@@ -1,0 +1,5 @@
+app,closed after ms,tries,the next answer had it
+browser,2000,100,100
+browser,300,20,0
+browser,600,20,19
+desktop app,2000,100,100

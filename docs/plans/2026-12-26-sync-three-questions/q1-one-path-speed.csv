@@ -1,0 +1,28 @@
+start state KB,1000,5000,1151,350 bytes per task
+very first call,1000,5000,94
+call,1000,5000,find_tasks 100,p50 21,p95 28
+call,1000,5000,find_tasks with archive,p50 42,p95 53
+call,1000,5000,get_tasks 1,p50 17,p95 19
+call,1000,5000,edit_tasks 1,p50 72,p95 77
+call,1000,5000,create_tasks 1,p50 84,p95 105
+call,1000,5000,find_tasks 1000,p50 73,p95 88
+call,1000,5000,edit_tasks 20,p50 188,p95 238
+call,1000,5000,edit_tasks 100,p50 614,p95 662
+call,1000,5000,archive_tasks 5,p50 124,p95 277
+first after a restart,1000,5000,find_tasks with archive,max 546
+start state KB,10000,20000,5904,347 bytes per task
+very first call,10000,20000,385
+call,10000,20000,find_tasks 100,p50 78,p95 91
+call,10000,20000,find_tasks with archive,p50 162,p95 176
+call,10000,20000,get_tasks 1,p50 74,p95 91
+call,10000,20000,edit_tasks 1,p50 213,p95 253
+call,10000,20000,create_tasks 1,p50 258,p95 297
+call,10000,20000,find_tasks 1000,p50 253,p95 274
+call,10000,20000,edit_tasks 20,p50 497,p95 655
+call,10000,20000,edit_tasks 100,p50 1552,p95 1670
+call,10000,20000,archive_tasks 5,p50 409,p95 705
+first after a restart,10000,20000,find_tasks with archive,max 772
+50 people,round 1,calls 100,failed 0,p50 42,p95 72,cores 0.213,MB 267,highest MB 293
+sync median ms,round 1,quiet 3.68,busy 3.48,p95 4.40 4.00
+50 people,round 2,calls 100,failed 0,p50 52,p95 89,cores 0.283,MB 272,highest MB 293
+sync median ms,round 2,quiet 3.59,busy 3.45,p95 4.13 4.09

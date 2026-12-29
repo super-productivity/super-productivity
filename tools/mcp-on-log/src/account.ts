@@ -44,6 +44,9 @@ const BEHIND =
 const BLOCKED =
   'Nothing was changed. A device with another version of the app has changed the same thing, and ' +
   'that can not be read yet. The person has to open an up-to-date app once, then try again.';
+const PARTLY =
+  'The rest was changed on a device with another version of the app, and that can not be read ' +
+  'until an up-to-date app was open. ';
 const BUSY =
   'Nothing was changed. Other devices keep changing the same thing. Try again.';
 /** Written before an upload, so that a lost answer or a crash can be cleared up afterwards. */
@@ -316,9 +319,11 @@ export class Account {
   ): Promise<void> {
     let missing = journal.ops;
     const done: Operation[] = [];
+    let wasBehind = false;
     for (let i = 0; i < MAX_TRIES; i++) {
       const { stored, archive } = await this._base(vault);
-      const { got, seq } = await this._news(vault, wire, stored.seq);
+      const { got, seq, isBehind } = await this._news(vault, wire, stored.seq);
+      wasBehind = isBehind;
       const landed = new Set(got.map(({ op }) => op.id));
       done.push(...missing.filter((op) => landed.has(op.id)));
       missing = missing.filter((op) => !landed.has(op.id));
@@ -336,7 +341,9 @@ export class Account {
         await wire.upload(again.slice(k, k + 100), seq);
       missing = again;
     }
-    throw new Error('Only part of the change went through. Look before trying again.');
+    throw new StopError(
+      `Only part of the change went through. ${wasBehind ? PARTLY : ''}Look before trying again.`,
+    );
   }
 
   private async _save(
