@@ -40,4 +40,6 @@ export interface CalendarIntegrationEvent {
   color?: string;
   /** Color the calendar source reported for the event's calendar (plugin providers). */
   calendarColor?: string;
+  /** Color set on this one event; wins over `calendarColor`. */
+  eventColor?: string;
 }

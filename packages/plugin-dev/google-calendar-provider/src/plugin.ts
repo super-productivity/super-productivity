@@ -8,6 +8,7 @@ import type {
   PluginSearchResult,
   PluginWorkSession,
 } from '@super-productivity/plugin-api';
+import { getEventColor, toWebCalendarColor } from './google-colors';
 
 declare const PluginAPI: {
   registerIssueProvider(definition: IssueProviderPluginDefinition): void;
@@ -112,6 +113,7 @@ interface GoogleCalendarEvent {
   start?: { dateTime?: string; date?: string; timeZone?: string };
   end?: { dateTime?: string; date?: string; timeZone?: string };
   htmlLink?: string;
+  colorId?: string;
   attendees?: { self?: boolean; responseStatus?: string }[];
   extendedProperties?: {
     private?: Record<string, string>;
@@ -177,6 +179,7 @@ const mapEventToSearchResult = (
     duration,
     isAllDay,
     description: event.description,
+    eventColor: getEventColor(event.colorId),
   };
 };
 
@@ -385,9 +388,9 @@ const calendarColorsCache = new Map<
 
 /**
  * Each calendar's color as set in Google Calendar, keyed by calendar id ('primary'
- * included). Only the first calendarList page is read, and per-event colors
- * (`colorId`) are not used. Colors are cosmetic: a failed lookup keeps the last
- * known colors, or none, and the host falls back to its own color.
+ * included). Only the first calendarList page is read; an event's own color is
+ * reported separately as `eventColor`. Colors are cosmetic: a failed lookup keeps
+ * the last known colors, or none, and the host falls back to its own color.
  */
 const fetchCalendarColors = async (
   http: PluginHttp,
@@ -407,8 +410,9 @@ const fetchCalendarColors = async (
     const colors = new Map<string, string>();
     for (const cal of res.items || []) {
       if (!cal.backgroundColor) continue;
-      colors.set(cal.id, cal.backgroundColor);
-      if (cal.primary) colors.set('primary', cal.backgroundColor);
+      const color = toWebCalendarColor(cal.backgroundColor);
+      colors.set(cal.id, color);
+      if (cal.primary) colors.set('primary', color);
     }
     calendarColorsCache.set(cacheKey, { colors, fetchedAt: Date.now() });
     return colors;

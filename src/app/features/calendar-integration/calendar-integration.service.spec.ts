@@ -330,6 +330,42 @@ END:VCALENDAR`;
         expect((emittedValue as any[])[0].items[0].color).toBe('#fbe983');
         discardPeriodicTasks();
       }));
+
+      it('should prefer the own color of a cached event over its calendar color', fakeAsync(() => {
+        const cachedProvider = createMockProvider({ id: 'provider-1', color: undefined });
+        const cachedData = [
+          {
+            items: [
+              {
+                id: 'google-event',
+                calProviderId: 'provider-1',
+                issueProviderKey: 'ICAL',
+                title: 'Google Event',
+                start: Date.now() + 60000,
+                duration: 3600000,
+                color: 'hsl(1, 60%, 55%)',
+                calendarColor: '#fbe983',
+                eventColor: '#d50000',
+              },
+            ],
+          },
+        ];
+        localStorage.setItem('SUP_CAL_EVENTS_CACHE', JSON.stringify(cachedData));
+        store.overrideSelector(selectCalendarProviders, [cachedProvider]);
+        store.refreshState();
+
+        const newService = TestBed.inject(CalendarIntegrationService);
+
+        let emittedValue: unknown;
+        const sub = newService.calendarEvents$.pipe(take(1)).subscribe((val) => {
+          emittedValue = val;
+        });
+        subscriptions.push(sub);
+
+        tick(0);
+        expect((emittedValue as any[])[0].items[0].color).toBe('#d50000');
+        discardPeriodicTasks();
+      }));
     });
 
     describe('regex filter in initial cached emission', () => {
@@ -2683,6 +2719,14 @@ END:VCALENDAR`;
           isAllDay: true,
         },
         {
+          id: 'evt-own-color',
+          title: 'Own color',
+          start: 1701700000000,
+          dueWithTime: 1701700000000,
+          color: '#fbe983',
+          eventColor: '#d50000',
+        },
+        {
           // Must be filtered out (no start)
           id: 'evt-no-start',
           title: 'No start',
@@ -2729,7 +2773,7 @@ END:VCALENDAR`;
         mockPluginProvider,
       );
 
-      expect(events.length).toBe(2);
+      expect(events.length).toBe(3);
       const timed = events.find((e: any) => e.id === 'evt-with-time');
       const allDay = events.find((e: any) => e.id === 'evt-without-time');
       expect(timed).toEqual(
@@ -2741,6 +2785,13 @@ END:VCALENDAR`;
         jasmine.objectContaining({ color: '#fbe983', calendarColor: '#fbe983' }),
       );
       expect(allDay.calendarColor).toBeUndefined();
+      expect(events.find((e: any) => e.id === 'evt-own-color')).toEqual(
+        jasmine.objectContaining({
+          color: '#d50000',
+          calendarColor: '#fbe983',
+          eventColor: '#d50000',
+        }),
+      );
     });
   });
 
