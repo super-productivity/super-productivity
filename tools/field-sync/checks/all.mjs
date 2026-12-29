@@ -9,7 +9,11 @@
 //   itself    what the app does by itself against what a person did, in browsers
 //   night     two nights in which nobody touches one of the devices, in browsers
 //   arrives   what arrives is used by the running app, page by page, in browsers
-// It needs the server (tools/field-sync/server.sh start), and for the last three a build.
+// It needs the server (tools/field-sync/server.sh start), and for the last three a build with
+// the hook of the played days. That changes two files, so it is made in a second checkout:
+//   git worktree add --detach .tmp/hooked && ln -s "$PWD/node_modules" .tmp/hooked/node_modules
+//   tools/referee/build.sh .tmp/hooked field
+//   node tools/field-sync/checks/all.mjs --app=.tmp/hooked/.tmp/bench/fieldSyncBench/browser
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

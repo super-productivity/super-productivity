@@ -11,5 +11,10 @@ if [ -d src/app/features/tasks/agent-mailbox ]; then
   sed -i "1i import { AgentMailboxService } from '../../features/tasks/agent-mailbox/agent-mailbox.service';" src/app/field-sync/bench/referee.ts
   sed -i "s/^const SERVICES = {/&\n  mailbox: AgentMailboxService,/" src/app/field-sync/bench/referee.ts
 fi
+ISSUES=plugins/issue-provider/plugin-issue-provider-adapter.service
+if [ -f "src/app/$ISSUES.ts" ]; then
+  sed -i "1i import { PluginIssueProviderAdapterService } from '../../$ISSUES';" src/app/field-sync/bench/referee.ts
+  sed -i "s/^const SERVICES = {/&\n  pluginIssues: PluginIssueProviderAdapterService,/" src/app/field-sync/bench/referee.ts
+fi
 npm run env >/dev/null
 npx ng build --configuration "productionWeb,$2SyncBench" --output-path ".tmp/bench/$2SyncBench"
