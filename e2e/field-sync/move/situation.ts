@@ -2,30 +2,67 @@ import type { Browser } from '@playwright/test';
 import { TaskPage } from '../../pages/task.page';
 import {
   archiveDoneTasks,
-  createTestUser,
   deleteTask,
-  getSuperSyncConfig,
   getTaskElement,
   markTaskDone,
   startTimeTracking,
   stopTimeTracking,
-  SUPERSYNC_BASE_URL,
 } from '../../utils/supersync-helpers';
+import { SyncPage } from '../../pages/sync.page';
+import { WEBDAV_CONFIG_TEMPLATE } from '../../utils/sync-helpers';
 import type { SuperSyncConfig } from '../../pages/supersync.page';
 import { makeAccount, State } from './account';
-import { at, Device, exportOf, importInto, newDevice } from './devices';
-
-export const API = `${SUPERSYNC_BASE_URL}/api/**`;
+import { at, Device, exportOf, importInto, newDevice, tapSync } from './devices';
 
 export const goOffline = ({ page }: Device): Promise<void> =>
-  page.route(API, (route) => route.abort());
-export const goOnline = ({ page }: Device): Promise<void> => page.unroute(API);
+  page.route(
+    (url) => /^(1901|1902|2345)$/.test(url.port),
+    (route) => route.abort(),
+  );
+export const goOnline = ({ page }: Device): Promise<void> => page.unrouteAll();
 
 export const rename = async (d: Device, title: string, next: string): Promise<void> =>
   new TaskPage(d.page).editTaskTitle(getTaskElement(d, title).first(), next);
 
+/** How a device of a released version gets into the account, and how it syncs. */
+export interface Account {
+  join(d: Device): Promise<void>;
+  sync(d: Device): Promise<void>;
+}
+
+export const superSyncAccount = (config: SuperSyncConfig): Account => ({
+  join: async (d) => {
+    await d.sync.setupSuperSync(config);
+    await d.sync.syncAndWait();
+  },
+  sync: (d) => d.sync.syncAndWait(),
+});
+
+export const folderAccount = (folder: string, password?: string): Account => {
+  const sync = async (d: Device): Promise<void> => {
+    const said = [...(await tapSync(d)), ...(await tapSync(d))].join();
+    if (/error|failed|conflict/i.test(said)) throw new Error(`${d.clientName}: ${said}`);
+  };
+  return {
+    join: async (d) => {
+      await new SyncPage(d.page).setupWebdavSync({
+        ...WEBDAV_CONFIG_TEMPLATE,
+        syncFolderPath: `/${folder}`,
+        ...(password
+          ? {
+              isEncryptionEnabled: true,
+              encryptionPassword: password,
+              encryptAtSetup: true,
+            }
+          : {}),
+      });
+      await sync(d);
+    },
+    sync,
+  };
+};
+
 export interface Situation {
-  config: SuperSyncConfig;
   a: Device;
   b: Device;
   c: Device;
@@ -43,23 +80,19 @@ export const threeDevices = async (
   version: string,
   run: string,
   file: string,
+  account: Account,
   size: [open: number, archived: number] = [40, 60],
 ): Promise<Situation> => {
-  const config = getSuperSyncConfig(await createTestUser(run));
   const [a, b, c] = await Promise.all(
     ['A', 'B', 'C'].map((name) => newDevice(browser, url, name, version, run)),
   );
   await importInto(a, makeAccount(...size), file);
   for (let i = 1; i <= 6; i++) await a.workView.addTask(`Shared ${i}`);
   await a.workView.addTask('Archive me');
-  await a.sync.setupSuperSync(config);
-  await a.sync.syncAndWait();
-  await Promise.all(
-    [b, c].map(async (d) => {
-      await d.sync.setupSuperSync(config);
-      await d.sync.syncAndWait();
-    }),
-  );
+  await account.join(a);
+  for (const d of [b, c]) await account.join(d);
+  // Otherwise nothing after this would say anything.
+  for (const d of [b, c]) await getTaskElement(d, 'Archive me').first().waitFor();
   at('three devices are in sync');
   await Promise.all([b, c].map(goOffline));
   const doB = async (): Promise<void> => {
@@ -83,11 +116,11 @@ export const threeDevices = async (
   await a.workView.addTask('Sent by A');
   await rename(a, 'Shared 5', 'Shared 5, renamed by A');
   await deleteTask(a, 'Shared 6');
-  await a.sync.syncAndWait();
+  await account.sync(a);
   at('all have changed something');
   const states = await Promise.all([a, b, c].map(exportOf));
   at('exported');
-  return { config, a, b, c, has: { A: states[0], B: states[1], C: states[2] } };
+  return { a, b, c, has: { A: states[0], B: states[1], C: states[2] } };
 };
 
 /**

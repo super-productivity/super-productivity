@@ -1,5 +1,9 @@
 import { inject, Injectable, Injector } from '@angular/core';
-import { OperationLogEntry, OpType } from '../op-log/core/operation.types';
+import {
+  FULL_STATE_OP_TYPES,
+  OperationLogEntry,
+  OpType,
+} from '../op-log/core/operation.types';
 import { OperationLogCompactionService } from '../op-log/persistence/operation-log-compaction.service';
 import { OperationLogStoreService } from '../op-log/persistence/operation-log-store.service';
 import { SuperSyncStatusService } from '../op-log/sync/super-sync-status.service';
@@ -19,10 +23,17 @@ export class FieldSyncOpLogStoreService extends OperationLogStoreService {
     return 0;
   }
 
-  /** What was done before this device moved, and has never been sent. */
-  async unsentBeforeMove(replayedUpTo: number): Promise<OperationLogEntry[]> {
-    if ((await this.getLastSeq()) <= replayedUpTo) return [];
-    return (await super.getUnsynced()).filter(({ seq }) => seq > replayedUpTo);
+  /** What was done on this device with the old sync, and is not in the rows. */
+  async notMoved(upTo: number, isReplayingSent = false): Promise<OperationLogEntry[]> {
+    if ((await this.getLastSeq()) <= upTo) return [];
+    return (await this.getOpsAfterSeq(upTo)).filter(
+      ({ op, source, syncedAt, rejectedAt }) =>
+        source === 'local' &&
+        !rejectedAt &&
+        (isReplayingSent || !syncedAt) &&
+        // A person can restore a backup. Other full copies are something of the old sync.
+        (!FULL_STATE_OP_TYPES.has(op.opType) || op.opType === OpType.BackupImport),
+    );
   }
 
   /** The app only counts them, to know whether something is still waiting to be sent. */

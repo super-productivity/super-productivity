@@ -104,7 +104,8 @@ export const refuseOldWay = async (
   req: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply | void> => {
-  if (!moveFrom()) return;
+  // Also while no more accounts move: who has moved must not be split in two.
+  if (process.env.FIELD_SYNC_ENABLED !== 'true') return;
   const { movedSeq, isGoingBack } = await readMoved(getAuthUser(req).userId);
   if (movedSeq === null || isGoingBack) return;
   const isWrite = req.method === 'POST';

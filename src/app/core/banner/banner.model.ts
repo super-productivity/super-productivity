@@ -20,6 +20,7 @@ export enum BannerId {
   UpdateAvailable = 'UpdateAvailable',
   LocalRecoveryPoint = 'LocalRecoveryPoint',
   TrackingMovedToOtherDevice = 'TrackingMovedToOtherDevice',
+  FieldSyncMove = 'FieldSyncMove',
 }
 
 export const BANNER_SORT_PRIO_MAP = {
@@ -43,6 +44,7 @@ export const BANNER_SORT_PRIO_MAP = {
   [BannerId.LocalRecoveryPoint]: 1,
   // above StartTrackingReminder, which would contradict it while another device tracks
   [BannerId.TrackingMovedToOtherDevice]: 3,
+  [BannerId.FieldSyncMove]: 1,
 } as const;
 
 export interface BannerAction {

@@ -496,7 +496,7 @@ describe('Duplicate Operation Pre-check', () => {
         expect.objectContaining({ skipDuplicates: true }),
       );
       expect(tx.userSyncState.update).toHaveBeenNthCalledWith(1, {
-        where: { userId: 1 },
+        where: { userId: 1, OR: [{ movedSeq: null }, { isGoingBack: true }] },
         data: { lastSeq: { increment: 1 } },
         select: { lastSeq: true },
       });

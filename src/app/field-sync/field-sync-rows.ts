@@ -30,6 +30,7 @@ export class FieldRows {
   sentUpTo = '';
   /** See `FieldMeta.replayedUpTo`. */
   replayedUpTo?: number;
+  isReplayingSent?: boolean;
   /** See `FieldMeta.wayBack`. */
   wayBack?: FieldMeta['wayBack'];
   /** Archived rows that came from elsewhere and are not in the app's own archive yet. */
@@ -54,6 +55,7 @@ export class FieldRows {
     this.version = meta?.version ?? 0;
     this.sentUpTo = meta?.sentUpTo ?? '';
     this.replayedUpTo = meta?.replayedUpTo;
+    this.isReplayingSent = meta?.isReplayingSent;
     if (!meta) return { isNew: true };
     this.store.clock.position = meta.clock;
     this.store.life = meta.life;
@@ -158,10 +160,11 @@ export class FieldRows {
     store: LocalStore,
     state: LiveState,
     replayedUpTo: number,
-    { isBehind = false, toArchive = [] as string[] } = {},
+    { isBehind = false, isReplayingSent = false, toArchive = [] as string[] } = {},
   ): Promise<void> {
     this.store = store;
     this.replayedUpTo = replayedUpTo;
+    this.isReplayingSent = isReplayingSent;
     for (const id of store.rows.keys()) store.unsaved.add(id);
     for (const id of toArchive) this.toArchive.add(id);
     if (!store.dirty.size) this.sentUpTo = store.clock.next();
@@ -237,6 +240,7 @@ export class FieldRows {
       cursor,
       ...(this.sentUpTo ? { sentUpTo: this.sentUpTo } : {}),
       ...(this.toArchive.size ? { toArchive: [...this.toArchive] } : {}),
+      ...(this.isReplayingSent ? { isReplayingSent: true } : {}),
       ...(this.wayBack ? { wayBack: this.wayBack } : {}),
       ...(this.replayedUpTo !== undefined ? { replayedUpTo: this.replayedUpTo } : {}),
     };

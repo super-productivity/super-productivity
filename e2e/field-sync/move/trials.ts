@@ -85,7 +85,7 @@ export const killAt =
     const [phase, step] = point.split(':');
     const isNow = (): Promise<boolean> =>
       page
-        .evaluate(() => localStorage.getItem('SUP_IS_FIELD_SYNC') === 'true')
+        .evaluate(() => localStorage.getItem('SUP_SYNC_ENGINE') === 'fields')
         .then((isNew) => isNew === (phase === 'new'))
         .catch(() => false);
     let posts = 0;
@@ -101,8 +101,8 @@ export const killAt =
     await page.exposeBinding('killNow', kill);
     await page.addInitScript(
       ({ inPhase, at }) => {
-        const flag = 'SUP_IS_FIELD_SYNC';
-        const isNewNow = localStorage.getItem(flag) === 'true';
+        const flag = 'SUP_SYNC_ENGINE';
+        const isNewNow = localStorage.getItem(flag) === 'fields';
         if (isNewNow !== (inPhase === 'new')) return;
         const die = (name: string): void => {
           if (name !== at) return;

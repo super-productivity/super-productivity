@@ -77,14 +77,18 @@ describe('field sync (PGlite)', () => {
       storage_quota_bytes bigint NOT NULL DEFAULT 104857600
     );`);
     await db.exec(
-      readFileSync(
-        join(
-          __dirname,
-          '../prisma/migrations/20261226000000_field_sync_trial/migration.sql',
-        ),
-        'utf8',
-      ),
+      'CREATE TABLE user_sync_state (user_id integer PRIMARY KEY, last_seq integer NOT NULL DEFAULT 0)',
     );
+    for (const name of [
+      '20261226000000_field_sync_trial',
+      '20261229000000_field_sync_move',
+    ])
+      await db.exec(
+        readFileSync(
+          join(__dirname, `../prisma/migrations/${name}/migration.sql`),
+          'utf8',
+        ),
+      );
     Object.assign(mocked.prisma, createCapturePrisma(db));
     app = Fastify();
     await app.register(fieldSyncRoutes, { prefix: '/api/field-sync' });

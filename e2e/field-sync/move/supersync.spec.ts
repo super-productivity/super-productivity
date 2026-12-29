@@ -1,6 +1,10 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { closeClient } from '../../utils/supersync-helpers';
+import {
+  closeClient,
+  createTestUser,
+  getSuperSyncConfig,
+} from '../../utils/supersync-helpers';
 import type { State } from './account';
 import { differences } from './compare';
 import {
@@ -14,7 +18,13 @@ import {
   tapSync,
 } from './devices';
 import { letOldDevicesFade, movedAt, userOf } from './server';
-import { goOnline, isExplained, rename, threeDevices } from './situation';
+import {
+  goOnline,
+  isExplained,
+  rename,
+  superSyncAccount,
+  threeDevices,
+} from './situation';
 
 /** SuperSync: the account moves by itself, and one device was away for weeks. */
 const OUT = process.env.MOVE_OUT ?? '.tmp/move-results';
@@ -41,12 +51,14 @@ for (const version of VERSIONS)
     const app = await serveVersions();
     const devices: Device[] = [];
     try {
-      const { a, b, c, has, config } = await threeDevices(
+      const config = getSuperSyncConfig(await createTestUser(run));
+      const { a, b, c, has } = await threeDevices(
         browser,
         app.url,
         version,
         run,
         info.outputPath('account.json'),
+        superSyncAccount(config),
       );
       devices.push(a, b, c);
       const user = userOf(config);

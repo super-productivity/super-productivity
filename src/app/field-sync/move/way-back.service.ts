@@ -11,17 +11,19 @@ import { OperationLogStoreService } from '../../op-log/persistence/operation-log
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import type { GlobalConfigState } from '../../features/config/global-config.model';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
 import { OperationSyncCapable } from '../../op-log/sync-providers/provider.interface';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
 import { DateService } from '../../core/date/date.service';
-import { Clock, Row } from '../core/kernel';
+import { Clock, LocalStore, read, syncSteps } from '../core/kernel';
 import { project } from '../core/project';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 import { FieldSyncOpLogSyncService } from '../field-sync-op-log-sync.service';
-import { FieldDb } from '../field-sync.db';
-import { MoveStateService } from './move-state.service';
+import { FieldDb, FieldMeta } from '../field-sync.db';
+import { MOVE_ROW, MoveStateService } from './move-state.service';
+import { MovingFiles, movingFilesOf } from './moving-files.service';
 import { rowsOfState } from './rows-of-state';
-import { startWith } from './which-engine';
+import { noteEngine, startWith, whichEngine } from './which-engine';
 
 /** Field sync, on a device whose account may go back to today's sync. */
 @Injectable({ providedIn: 'root' })
@@ -33,11 +35,23 @@ export class MovedSyncService extends FieldSyncOpLogSyncService {
     provider: OperationSyncCapable,
     options?: { forceFromSeq0?: boolean },
   ): Promise<DownloadOutcome> {
-    if (/^(back|wasBrought)$/.test(await this._server.ask(provider))) {
-      await this._fieldEngine.prepareWayBack(await this._server.questionsTo(provider));
-      await startWith(false);
-    }
+    const row = this._fieldEngine.noteAboutAccount(MOVE_ROW);
+    const isBack = !!row && !!read(row, 'back');
+    if (isBack || /^(back|wasBrought)$/.test(await this._server.ask(provider)))
+      await this.goBack(provider);
+    const news = await this._server.lookAtOldFiles(provider, row);
+    if (news) this._fieldEngine.noteAboutAccount(MOVE_ROW, news);
     return super.downloadRemoteOps(provider, options);
+  }
+
+  /** For a folder, a person says so on the first device. */
+  async goBack(provider: OperationSyncCapable, isFirst = false): Promise<void> {
+    const ask = await this._server.questionsTo(
+      provider,
+      new LocalStore(new Clock('', () => 0)),
+    );
+    await this._fieldEngine.prepareWayBack(ask, isFirst);
+    await startWith('back');
   }
 }
 
@@ -53,33 +67,46 @@ export class WayBackHydratorService extends OperationLogHydratorService {
 
   override async hydrateStore(): Promise<void> {
     await super.hydrateStore();
+    if (whichEngine() !== 'back') return;
     const db = new FieldDb();
     const { meta, saved } = await db.start();
-    if (!meta?.wayBack || !saved) return;
     try {
+      if (!meta?.wayBack || !saved) throw new Error('Nothing to go back with');
       const { archiveYoung, archiveOld } = await this._archives();
       const mine = { ...saved.state, archiveYoung, archiveOld } as AppStateSnapshot;
-      await this._goBack(mine, meta.wayBack.unsent);
+      await this._goBack(mine, meta.wayBack);
       await db.clear();
+      noteEngine('today');
     } catch (e) {
       OpLog.err('FieldSync: Could not go back yet', { name: (e as Error)?.name });
       this._injector.get(MoveStateService).tryAgainLater();
-      await startWith(true);
+      await startWith('fields');
     }
   }
 
   private async _goBack(
     mine: AppStateSnapshot,
-    unsent: [id: string, row: Row][],
+    { unsent, isFirst }: NonNullable<FieldMeta['wayBack']>,
   ): Promise<void> {
     // The app does not know yet which one is active: that comes with the data.
+    const { syncProvider } = (mine.globalConfig as GlobalConfigState).sync;
     const provider = (await this._injector
-      .get(SyncProviderManager)
-      .getProviderById(
-        (mine.globalConfig as GlobalConfigState).sync.syncProvider as SyncProviderId,
-      )) as unknown as OperationSyncCapable;
-    const account = await this._injector.get(MoveStateService).ask(provider);
-    if (account === 'back') return this._bring(mine, provider);
+      .get(WrappedProviderService)
+      .getOperationSyncCapable(
+        (await this._injector
+          .get(SyncProviderManager)
+          .getProviderById(syncProvider as SyncProviderId)) ?? null,
+      ))!;
+    const files = movingFilesOf(provider);
+    const account = files
+      ? isFirst
+        ? 'back'
+        : 'wasBrought'
+      : await this._injector.get(MoveStateService).ask(provider);
+    if (account === 'back') {
+      await this._bring(mine, provider);
+      return files && this._tellOthers(files);
+    }
     if (account !== 'wasBrought') throw new Error('The account does not go back');
     // What had not been sent before the move was done again after it.
     const log = this._injector.get(OperationLogStoreService);
@@ -103,6 +130,18 @@ export class WayBackHydratorService extends OperationLogHydratorService {
       .get(BackupService)
       .importCompleteBackup(state as unknown as AppDataComplete, true, true, true);
     await this._injector.get(OperationLogSyncService).forceUploadLocalState(provider);
+  }
+
+  /** In a folder, a row says that everybody goes back. */
+  private async _tellOthers(files: MovingFiles): Promise<void> {
+    const store = new LocalStore(new Clock('way-back', () => Date.now()));
+    const pages = files.openNew(() => store.rows);
+    for (const isPullOnly of [true, false]) {
+      if (!isPullOnly) store.write(MOVE_ROW, { back: true });
+      const steps = syncSteps(store, { isPullOnly });
+      for (let step = steps.next(); !step.done; )
+        step = steps.next(await pages.ask(step.value));
+    }
   }
 
   private async _archives(): Promise<

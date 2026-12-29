@@ -132,7 +132,7 @@ const messageOn = async (page: Page): Promise<string> => {
 };
 
 export const isMoved = ({ page }: Device): Promise<boolean> =>
-  page.evaluate(() => localStorage.getItem('SUP_IS_FIELD_SYNC') === 'true');
+  page.evaluate(() => localStorage.getItem('SUP_SYNC_ENGINE') === 'fields');
 
 /** One tap on the sync button, and what the app says until it is quiet again. */
 export const tapSync = async (device: Device, timeout = 30_000): Promise<string[]> => {

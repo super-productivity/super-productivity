@@ -1,26 +1,45 @@
 import { inject, Injectable } from '@angular/core';
 import { nanoid } from 'nanoid';
+import { BannerId } from '../../core/banner/banner.model';
+import { BannerService } from '../../core/banner/banner.service';
 import { ClientIdService } from '../../core/util/client-id.service';
-import { Answer, Question } from '../core/kernel';
+import { Answer, LocalStore, Question, read, Row } from '../core/kernel';
+import { isFieldSyncFiles } from '../field-sync-file-adapter.service';
 import { askServer, FieldSyncProvider, refuseProduction } from '../field-sync-transport';
+import { MovingFiles, movingFilesOf } from './moving-files.service';
 
-/** What the server says about this account, see `field-move.ts` there. */
-export type MoveState = 'wait' | 'ready' | 'moved' | 'back' | 'wasBrought';
-const ASK_AGAIN_AFTER_MS = 60 * 60 * 1000;
+/**
+ * What the server says about this account, see `field-move.ts` there. Nobody can say it for
+ * a folder: there, a person decides, and the files and one row in them show how far it is.
+ * `left`: the folder has moved, and nobody has tapped on this device yet.
+ */
+export type MoveState = 'wait' | 'ready' | 'moved' | 'left' | 'back' | 'wasBrought';
+
+/** In a folder: where the old files were when it moved, and whether it has gone back. */
+export const MOVE_ROW = 'app:moved';
+const HOUR = 60 * 60 * 1000;
 const FAILED_AT = 'SUP_FIELD_SYNC_MOVE_FAILED_AT';
+const ASKED_PERSON_AT = 'SUP_FIELD_SYNC_MOVE_ASKED_AT';
+const isDue = (key: string, after: number): boolean =>
+  Number(localStorage.getItem(key)) < Date.now() - after;
+const note = (key: string): void => localStorage.setItem(key, String(Date.now()));
 
 /** Which way the account goes. Both engines ask, at every start and then once an hour. */
 @Injectable({ providedIn: 'root' })
 export class MoveStateService {
   private readonly _device = inject(ClientIdService);
+  private readonly _banners = inject(BannerService);
   private _state: MoveState = 'wait';
   private _askedAt = 0;
+  /** Somebody tapped "move" on this device. Only needed for folders. */
+  private _isWanted = false;
 
-  async ask(provider: FieldSyncProvider): Promise<MoveState> {
+  async ask(provider: FieldSyncProvider, onTap?: () => void): Promise<MoveState> {
+    if (!isDue(FAILED_AT, HOUR)) return 'wait';
+    const files = movingFilesOf(provider);
+    if (files) return onTap ? this._askFiles(files, onTap) : 'wait';
     if (!provider.askFieldMove || !(await provider.getEncryptKey?.())) return 'wait';
-    const failedAt = Number(localStorage.getItem(FAILED_AT));
-    if (Math.max(this._askedAt, failedAt) > Date.now() - ASK_AGAIN_AFTER_MS)
-      return this._state;
+    if (this._askedAt > Date.now() - HOUR) return this._state;
     try {
       const clientId = await this._device.getOrGenerateClientId();
       const answer = await provider.askFieldMove(clientId);
@@ -33,9 +52,53 @@ export class MoveStateService {
     return this._state;
   }
 
+  private async _askFiles(files: MovingFiles, onTap: () => void): Promise<MoveState> {
+    if (!this._isWanted && this._askedAt > Date.now() - HOUR) return this._state;
+    const isThere = await files.hasNew();
+    if (this._isWanted) return isThere ? 'moved' : 'ready';
+    this._askedAt = Date.now();
+    if (isThere || isDue(ASKED_PERSON_AT, 30 * 24 * HOUR))
+      this._say(
+        isThere
+          ? 'Another device uses the new sync for this folder now. Changes only reach it once this device does, too.'
+          : 'There is a new, more reliable sync for your files. All devices need the newest version of the app. The old files stay as they are.',
+        isThere ? 'Use the new sync' : 'Move to the new sync',
+        () => {
+          this._isWanted = true;
+          onTap();
+        },
+      );
+    note(ASKED_PERSON_AT);
+    return (this._state = isThere ? 'left' : 'wait');
+  }
+
+  /** Once a day: does an old version still write to the files that everybody left? */
+  async lookAtOldFiles(provider: object, row: Row | undefined): Promise<Row | undefined> {
+    const files = movingFilesOf(provider);
+    if (!files || !row || !isDue(ASKED_PERSON_AT, 24 * HOUR)) return undefined;
+    const old = await files.hashOfOld();
+    note(ASKED_PERSON_AT);
+    if (old === read(row, 'old')) return undefined;
+    this._say(
+      'A device still uses the old sync files, so its changes do not arrive here. Please update the app there and move it to the new sync.',
+      'OK',
+      () => undefined,
+    );
+    return { old: ['', old] };
+  }
+
+  private _say(msg: string, label: string, fn: () => void): void {
+    this._banners.open({
+      id: BannerId.FieldSyncMove,
+      ico: 'sync',
+      msg,
+      action: { label, fn },
+    });
+  }
+
   /** A move that does not work must not restart the app again and again. */
   tryAgainLater(): void {
-    localStorage.setItem(FAILED_AT, String(Date.now()));
+    note(FAILED_AT);
   }
 
   /** The next time, the server is asked again. */
@@ -45,8 +108,12 @@ export class MoveStateService {
 
   async questionsTo(
     provider: FieldSyncProvider,
+    store: LocalStore,
     endsLogAt?: number,
   ): Promise<(question: Question) => Promise<Answer>> {
+    if (isFieldSyncFiles(provider)) return (question) => provider.askFiles(question);
+    const files = movingFilesOf(provider)?.openNew(() => store.rows);
+    if (files) return (question) => files.ask(question);
     await refuseProduction(provider);
     const clientId = await this._device.getOrGenerateClientId();
     const key = await provider.getEncryptKey?.();

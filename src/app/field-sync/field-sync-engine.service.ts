@@ -244,7 +244,7 @@ export class FieldSyncEngineService implements Observer {
     const log = this._injector.get(
       OperationLogStoreService,
     ) as unknown as FieldSyncOpLogStoreService;
-    const entries = await log.unsentBeforeMove(replayedUpTo);
+    const entries = await log.notMoved(replayedUpTo, this._rows.isReplayingSent);
     if (!entries.length) return;
     await this._rowsReady;
     this._isShown = false;
@@ -522,6 +522,17 @@ export class FieldSyncEngineService implements Observer {
     );
   };
 
+  /** A row that is about the account and not about anything in it. */
+  noteAboutAccount(id: string): Row | undefined;
+  noteAboutAccount(id: string, news: Row): void;
+  noteAboutAccount(id: string, news?: Row): Row | undefined | void {
+    const { store } = this._rows;
+    if (!news) return store.rows.get(id);
+    const cells = Object.entries(news).map(([name, [, value]]) => [name, value]);
+    store.write(id, Object.fromEntries(cells));
+    this._writeSoon();
+  }
+
   /** Every row of this device. Only during a sync: afterwards the archive leaves the memory. */
   async allRows(): Promise<ReadonlyMap<string, Row>> {
     await this._rows.load('all');
@@ -746,7 +757,10 @@ export class FieldSyncEngineService implements Observer {
    * The account goes back to today's sync, and its rows stay as they are. Takes what is
    * new there, and notes what only this device has.
    */
-  async prepareWayBack(ask: (question: Question) => Promise<Answer>): Promise<void> {
+  async prepareWayBack(
+    ask: (question: Question) => Promise<Answer>,
+    isFirst = false,
+  ): Promise<void> {
     await this.sync(ask, { isPullOnly: true });
     const theirs = new LocalStore(new Clock('', () => 0));
     const steps = syncSteps(theirs, { isPullOnly: true });
@@ -754,6 +768,7 @@ export class FieldSyncEngineService implements Observer {
     await this.flush();
     const { rows, dirty, clock } = this._rows.store;
     this._rows.wayBack = {
+      isFirst,
       unsent: [...dirty].map((id) => [
         id,
         onlyIn(rows.get(id)!, theirs.rows.get(id), clock.device),
