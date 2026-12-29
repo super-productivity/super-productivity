@@ -7,6 +7,7 @@ import { LiveState } from '../field-sync.db';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TaskWithSubTasks } from '../../features/tasks/task.model';
 import { DEFAULT_TASK } from '../../features/tasks/task.model';
+import { DEFAULT_PROJECT } from '../../features/project/project.const';
 import { capture } from '../core/capture';
 import { flatten } from '../core/flatten';
 import { addDifference, lostInRows, rowsOfState } from './rows-of-state';
@@ -97,8 +98,13 @@ describe('the move to field sync', () => {
   it('keeps old work sessions if a restored backup is done again', () => {
     const state = stateWith({ id: 't1' });
     const day = { s: 1700000000000, e: 1700003600000, b: 1, bt: 60000 };
+    // A work session goes with its project, so there has to be one.
+    state.project = {
+      ids: ['INBOX_PROJECT'],
+      entities: { ['INBOX_PROJECT']: { ...DEFAULT_PROJECT, id: 'INBOX_PROJECT' } },
+    } as unknown as typeof state.project;
     state.timeTracking = {
-      project: { [Object.keys(state.project.entities)[0]]: { ['2023-11-14']: day } },
+      project: { ['INBOX_PROJECT']: { ['2023-11-14']: day } },
       tag: {},
     } as unknown as typeof state.timeTracking;
     const store = rowsOfState(state, new Clock('a', now));

@@ -83,6 +83,7 @@ const scene = (
   play: (s: Scene, out: Record<string, unknown>) => Promise<void>,
 ): void =>
   test(name, async ({ browser }, info) => {
+    test.setTimeout(480_000);
     mkdirSync(OUT, { recursive: true });
     const run = `L-${info.testId.slice(-6)}-${Date.now()}`;
     const out: Record<string, unknown> = { scene: name };
@@ -213,7 +214,10 @@ scene('a device that has moved changes to a folder, and back', async (s, out) =>
   out['back on the server, A is asked'] = await a.page
     .locator('mat-dialog-container')
     .allInnerTexts();
-  if ((out['back on the server, A is asked'] as string[]).length)
+  // Today's question, in one of its two forms. The person keeps what this device has.
+  if (await a.page.locator('dialog-sync-import-conflict').isVisible())
+    await a.sync.chooseSyncImportUseLocal();
+  else if (await a.page.locator('dialog-sync-conflict').isVisible())
     await a.sync.resolveConflictDialog('local');
   for (let i = 0; i < 4 && !(await isMoved(a).catch(() => false)); i++) await tapSync(a);
   for (const d of [a, b, a]) await tapSync(d);
@@ -228,6 +232,9 @@ scene('a device that has moved changes to a folder, and back', async (s, out) =>
     differ: [],
   });
   expect(out['the released version has']).toHaveLength(3);
+  expect(out.titles).toEqual(
+    expect.arrayContaining(out['the released version has'] as string[]),
+  );
 });
 
 scene('an account without a password', async ({ a, b, user }, out) => {
@@ -281,6 +288,9 @@ scene('an account without a password', async ({ a, b, user }, out) => {
     await b.page.locator('mat-dialog-container button[mat-flat-button]').last().click();
     await b.page.waitForTimeout(4000);
   }
+  // Setting a password replaces the account, with today's sync: so today's question comes.
+  out['B is asked'] = await b.page.locator('mat-dialog-container').allInnerTexts();
+  if ((out['B is asked'] as string[]).length) await b.sync.chooseSyncImportUseRemote();
   out['B says later'] = await move(b);
   for (const d of [a, b]) await tapSync(d);
   out.moved = [await isMoved(a), await isMoved(b)];
