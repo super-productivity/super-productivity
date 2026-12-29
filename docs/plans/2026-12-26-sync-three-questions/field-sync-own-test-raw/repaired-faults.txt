@@ -1,0 +1,28 @@
+GREEN time of an archived subtask: trip and tickets: 44,19 (44,19)
+GREEN deleted task comes back: left: nothing
+GREEN typed while all data is replaced: 5 requests, gone: none
+GREEN last change before "use this device's data": shows: after
+GREEN note of the old account: in the new account: true, note: none
+GREEN subtasks of a repeating task: the repeating task has: step, better | step 2 | step 3
+GREEN two time zones: snoozed: time and reminder on all three
+GREEN two time zones: an hour later: time and reminder on all three
+GREEN two time zones: a day later: time and reminder on all three
+GREEN two time zones: another title: time and reminder on all three
+GREEN closed while taking the data of an account, before the archive is written: 200 of 200 archived tasks, 0 others
+GREEN closed while taking the data of an account, after the first write: 200 of 200 archived tasks, 0 others
+GREEN long notes: 1000 of 1000 long notes, after the replacement 1000, a new task: true, unsent: 0
+GREEN all data replaced elsewhere: nothing in between: right on all three, 4 requests
+GREEN all data replaced elsewhere: the connection breaks after page 1: right on all three, 4 requests
+GREEN all data replaced elsewhere: the connection breaks after page 2: right on all three, 5 requests
+GREEN all data replaced elsewhere: the app is closed after page 1: right on all three, 4 requests
+GREEN all data replaced elsewhere: the app is closed after page 2: right on all three, 5 requests
+GREEN all data replaced elsewhere: typed before page 1: right on all three, 4 requests
+GREEN all data replaced elsewhere: typed during page 2: right on all three, 4 requests
+GREEN all data replaced elsewhere: typed during the last page: right on all three, 4 requests
+GREEN all data replaced elsewhere: typed after the last page: right on all three, 5 requests
+GREEN all data replaced elsewhere: typed all the time: right on all three, 6 requests
+GREEN all data replaced elsewhere: typed all the time, busy computer: right on all three, 90 requests
+GREEN all data replaced elsewhere: typed all the time, busy, small account: right on all three, 86 requests
+GREEN all data replaced elsewhere: replaced once more after page 1: right on all three, 5 requests
+GREEN all data replaced elsewhere: replaced once more after the last page: right on all three, 7 requests
+GREEN all data replaced elsewhere: typed after the last page, small account: right on all three, 3 requests

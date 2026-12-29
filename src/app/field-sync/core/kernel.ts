@@ -345,6 +345,11 @@ export class LocalStore {
     return changed;
   }
 
+  *unsent(): Generator<RemoteRow> {
+    for (const id of this.dirty)
+      yield { id, version: this.base.get(id) ?? 0, row: this.rows.get(id)! };
+  }
+
   /** A landed push: a row edited again meanwhile stays dirty. */
   pushed(sent: RemoteRow[], versions: number[]): void {
     sent.forEach(({ id, row }, i) => {
@@ -416,9 +421,28 @@ export interface SyncOptions {
   isOneRowPerId?: boolean;
   /** How many rows one question may carry. */
   maxRows?: number;
+  /** And how many characters, in all rows together. A longer row goes alone. */
+  maxSize?: number;
   /** All rows of this device take the place of what the remote has. */
   isReplacing?: boolean;
 }
+
+/** The first of these rows, as many as one question may carry. */
+const oneLoad = (
+  rows: Iterable<RemoteRow>,
+  maxRows: number,
+  maxSize: number,
+): RemoteRow[] => {
+  const load: RemoteRow[] = [];
+  let size = 0;
+  for (const r of rows) {
+    if (load.length >= maxRows) break;
+    size += maxSize === Infinity ? 0 : JSON.stringify(r.row).length;
+    if (load.length && size > maxSize) break;
+    load.push(r);
+  }
+  return load;
+};
 
 /**
  * Pull, merge, push what is still ahead; again if somebody was faster. Whoever runs it
@@ -431,6 +455,7 @@ export function* syncSteps(
     isPullOnly = false,
     isOneRowPerId = true,
     maxRows = Infinity,
+    maxSize = Infinity,
     isReplacing = false,
   }: SyncOptions = {},
 ): Generator<Question, Set<string>, Answer> {
@@ -438,10 +463,11 @@ export function* syncSteps(
   if (isReplacing) {
     const all = [...store.rows].map(([id, row]) => ({ id, version: 0, row }));
     const { life, cursor } = store;
-    for (let from = 0, isLast = false; !isLast; from += maxRows) {
-      const rows = all.slice(from, from + maxRows);
-      isLast = from + maxRows >= all.length;
+    for (let from = 0, isLast = false; !isLast; ) {
+      const rows = oneLoad(all.slice(from, from + maxRows), maxRows, maxSize);
+      isLast = from + rows.length >= all.length;
       const answer: Answer = yield { life, cursor, rows, replaces: { from, isLast } };
+      from += rows.length;
       if (!isLast) continue;
       store.join(answer.life);
       // Without versions it had landed before, and only the answer was lost. Then everything
@@ -456,16 +482,7 @@ export function* syncSteps(
   let isRetry = false;
   let isNews = false;
   for (;;) {
-    const rows: RemoteRow[] = [];
-    if (!isPulling && !isPullOnly)
-      for (const id of store.dirty) {
-        if (rows.length >= maxRows) break;
-        rows.push({
-          id,
-          version: store.base.get(id) ?? 0,
-          row: store.rows.get(id)!,
-        });
-      }
+    const rows = isPulling || isPullOnly ? [] : oneLoad(store.unsent(), maxRows, maxSize);
     const answer: Answer = yield { life: store.life, cursor: store.cursor, rows };
     if (answer.isFromStart || answer.life !== store.life) store.join(answer.life);
     for (const id of store.merge(answer.page, answer.cursor, isOneRowPerId))

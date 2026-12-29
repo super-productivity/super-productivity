@@ -4,6 +4,8 @@
 import { gunzipSync } from 'node:zlib';
 import { createAccount, Device, launch, serveApp } from './lib/bench.mjs';
 
+// So that "20:00" is the same here and in the browsers.
+process.env.TZ = 'Europe/Berlin';
 const only = process.argv[2] ?? '';
 const app = await serveApp('field');
 const browser = await launch();
@@ -41,7 +43,7 @@ const titles = async (d) =>
  */
 const replacedElsewhere = async (
   [a, b, c],
-  { open = 1700, breakAt, isClosed, typeAt = [], againAt },
+  { open = 1700, breakAt, isClosed, typeAt = [], againAt, isTyping },
 ) => {
   const known = (n) => `filled-${n}`.padEnd(21, 'x');
   await a.page.evaluate(([x, y]) => bench.fill(x, y), [open, open > 1000 ? 500 : 0]);
@@ -79,7 +81,27 @@ const replacedElsewhere = async (
     }
     await route.fulfill({ response: answer });
   });
+  let isOver = false;
+  const typing = (async () => {
+    if (!isTyping) return;
+    const cdp = await b.context.newCDPSession(b.page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    // Two at a time, and nothing waits for them to be saved.
+    for (let i = 0; !isOver && i < 120; i++) {
+      mine.push(`fast ${i}`);
+      await b.page.evaluate((n) => void bench.act({ t: 1, act: n }), {
+        k: 'add',
+        id: `fast ${i}`,
+        title: `fast ${i}`,
+        projectId: INBOX,
+      });
+      await wait(40);
+    }
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  })();
   const result = await b.sync();
+  isOver = true;
+  await typing;
   if (process.env.SHOW) console.log('  ', result, b.events, b.errors.slice(-3));
   await b.page.unroute('**/api/**/field**');
   if (isClosed) await b.restart();
@@ -104,6 +126,86 @@ const replacedElsewhere = async (
   if (breakAt ? asked < breakAt : typeAt.some((n) => n > asked && n < 5))
     wrong.push(`only ${asked} requests`);
   return [!wrong.length, wrong.join('; ') || `right on all three, ${asked} requests`];
+};
+
+/** Planned for 20:00 in Berlin (A, C). In Tokyo (B), that is already the next day. */
+const inTwoTimeZones = async ([a, b, c], change) => {
+  const plan = (d, task, more) =>
+    dispatch(d, {
+      type: '[Task Shared] reScheduleTaskWithTime',
+      task,
+      isMoveToBacklog: false,
+      ...more,
+      meta: {
+        isPersistent: true,
+        entityType: 'TASK',
+        entityId: task.id,
+        opType: 'UPD',
+      },
+    });
+  const get = async (d) => (await data(d)).task.entities['call'];
+  const dueWithTime = await a.page.evaluate(() => new Date().setHours(20, 0, 0, 0));
+  await add(a, 'call');
+  await plan(a, await get(a), { dueWithTime, remindAt: dueWithTime });
+  await a.sync();
+  await b.sync();
+  const wanted = { dueWithTime, remindAt: dueWithTime, title: 'call', ...change };
+  if (change.title) await update(b, 'call', change);
+  else {
+    const { dueWithTime: at, remindAt } = wanted;
+    const isIndirectDateChange = at === dueWithTime;
+    await plan(b, await get(b), { dueWithTime: at, remindAt, isIndirectDateChange });
+  }
+  for (const d of [b, a, c, b]) await d.sync();
+  const wrong = [];
+  for (const d of [a, b, c]) {
+    const task = await get(d);
+    for (const f in wanted)
+      if (task[f] !== wanted[f]) wrong.push(`${d.name}: ${f} is ${task[f]}`);
+  }
+  return [!wrong.length, wrong.join('; ') || 'time and reminder on all three'];
+};
+const HOUR = 3_600_000;
+const EVENING = (hours) => new Date().setHours(20 + hours, 0, 0, 0);
+
+/** B has data of its own, takes that of the account, and is closed at a bad moment. */
+const closedWhileTaking = async ([a, b], account, savesBefore) => {
+  await a.page.evaluate(() => bench.fill(30, 200));
+  await a.sync();
+  await add(b, 'own');
+  await add(b, 'own, archived');
+  await act(b, { k: 'archiveOne', id: 'own, archived' });
+  await b.page.evaluate((n) => {
+    const db = fieldSync._archiveDb;
+    const save = db.saveArchivesAtomic.bind(db);
+    db.saveArchivesAtomic = async (...args) => {
+      if (n-- > 0) return save(...args);
+      globalThis.__isClosing = true;
+      return new Promise(() => undefined);
+    };
+  }, savesBefore);
+  b.sync().catch(() => undefined);
+  await b.page
+    .waitForFunction(() => globalThis.__isClosing, undefined, { timeout: 30_000 })
+    .catch(() => undefined);
+  await wait(500);
+  await b.restart();
+  await wait(1000);
+  const isKnown = await b.sync().then(
+    () => true,
+    () => false,
+  );
+  if (!isKnown) await b.connect(account);
+  for (const d of [b, a, b]) await d.sync();
+  await b.restart();
+  await wait(1000);
+  const { archiveYoung, archiveOld } = await data(b);
+  const ids = [archiveYoung, archiveOld].flatMap((x) => Object.keys(x.task.entities));
+  const filled = ids.filter((id) => id.startsWith('filled')).length;
+  return [
+    isKnown && filled === 200 && ids.length === 200,
+    `${filled} of 200 archived tasks, ${ids.length - filled} others${isKnown ? '' : ', and it had to sign in again'}`,
+  ];
 };
 
 const SCENES = {
@@ -288,6 +390,54 @@ const SCENES = {
       `the repeating task has: ${shown[0]}${shown[0] === shown[1] ? '' : `, and on B ${shown[1]}`}`,
     ];
   },
+  'two time zones: snoozed': (devices) =>
+    inTwoTimeZones(devices, { remindAt: EVENING(0) + HOUR / 6 }),
+  'two time zones: an hour later': (devices) =>
+    inTwoTimeZones(devices, { dueWithTime: EVENING(1), remindAt: EVENING(1) }),
+  'two time zones: a day later': (devices) =>
+    inTwoTimeZones(devices, { dueWithTime: EVENING(24), remindAt: EVENING(24) }),
+  'two time zones: another title': (devices) =>
+    inTwoTimeZones(devices, { title: 'call Anna' }),
+  'closed while taking the data of an account, before the archive is written': (
+    d,
+    _,
+    account,
+  ) => closedWhileTaking(d, account, 0),
+  'closed while taking the data of an account, after the first write': (d, _, account) =>
+    closedWhileTaking(d, account, 1),
+  /** 1,000 tasks with 12 KB of notes each, then all of it again as a replacement. */
+  'long notes': async ([a, b]) => {
+    await a.page.evaluate(() => bench.fill(1000, 0));
+    await a.sync();
+    await a.page.evaluate(async () => {
+      for (let i = 0; i < 1000; i++)
+        void bench._player.harness.dispatch({
+          type: '[Task Shared] updateTask',
+          task: {
+            id: `filled-${i}`.padEnd(21, 'x'),
+            changes: { notes: `${i} ünd `.repeat(3000).slice(0, 12_000) },
+          },
+          meta: { isPersistent: true, entityType: 'TASK', opType: 'UPD' },
+        });
+      await bench.flush();
+    });
+    const count = async (d) =>
+      Object.values((await data(d)).task.entities).filter((t) => t.notes?.length > 11_000)
+        .length;
+    await a.sync();
+    await b.sync();
+    const first = await count(b);
+    await a.page.evaluate(() => bench.useMine()).catch(() => undefined);
+    await add(a, 'last');
+    await a.sync();
+    await b.sync();
+    const isThere = (await titles(b)).includes('last');
+    const left = await a.page.evaluate(() => fieldSync.unsentCount);
+    return [
+      first === 1000 && isThere && !left && (await count(b)) === 1000,
+      `${first} of 1000 long notes, after the replacement ${await count(b)}, a new task: ${isThere}, unsent: ${left}`,
+    ];
+  },
   ...Object.fromEntries(
     [
       ['nothing in between', {}],
@@ -300,6 +450,8 @@ const SCENES = {
       ['typed during the last page', { typeAt: [3] }],
       ['typed after the last page', { typeAt: [4] }],
       ['typed all the time', { typeAt: [1, 2, 3, 4, 5] }],
+      ['typed all the time, busy computer', { isTyping: true }],
+      ['typed all the time, busy, small account', { isTyping: true, open: 30 }],
       ['replaced once more after page 1', { againAt: 2 }],
       ['replaced once more after the last page', { againAt: 4 }],
       ['typed after the last page, small account', { typeAt: [2], open: 30 }],
@@ -317,16 +469,18 @@ for (const [name, play] of Object.entries(SCENES)) {
   try {
     const id = `known-${name.replace(/\W+/g, '')}-${Date.now()}`;
     const [account, other] = [await createAccount(id), await createAccount(`${id}-2`)];
-    for (const n of name.startsWith('all data') ? ['A', 'B', 'C'] : ['A', 'B']) {
+    for (const n of /^(all data|two time)/.test(name) ? ['A', 'B', 'C'] : ['A', 'B']) {
       const d = await Device.open(browser, n, {
         app: app.url,
         dayStart: new Date().setHours(0, 0, 0, 0),
         start: Date.now(),
+        timezoneId:
+          name.startsWith('two time') && n === 'B' ? 'Asia/Tokyo' : 'Europe/Berlin',
       });
       devices.push(d);
       if (n !== 'A' || !name.startsWith('note')) await d.connect(account);
     }
-    const [isRight, text] = await play(devices, other);
+    const [isRight, text] = await play(devices, other, account);
     isRed ||= !isRight;
     console.log(`${isRight ? 'GREEN' : 'RED  '} ${name}: ${text}`);
   } catch (e) {

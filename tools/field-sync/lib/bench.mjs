@@ -251,7 +251,7 @@ export class Device {
     const device = new Device();
     Object.assign(device, { name, options });
     device.context = await browser.newContext({
-      timezoneId: process.env.TZ ?? 'UTC',
+      timezoneId: options.timezoneId ?? process.env.TZ ?? 'UTC',
       serviceWorkers: 'block',
       viewport: { width: 1280, height: 800 },
     });

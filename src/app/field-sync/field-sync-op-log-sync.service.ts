@@ -34,7 +34,12 @@ import {
   LostText,
   SyncResult,
 } from './field-sync-engine.service';
-import { askServer, FieldSyncProvider, MAX_ROWS } from './field-sync-transport';
+import {
+  askServer,
+  FieldSyncProvider,
+  MAX_CHARACTERS,
+  MAX_ROWS,
+} from './field-sync-transport';
 
 /** A device moves to an account that is in use, and nothing on it would be lost. */
 class TakesAccountError extends Error {}
@@ -165,6 +170,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
       .sync(ask, {
         isPullOnly: !key,
         maxRows: MAX_ROWS,
+        maxSize: MAX_CHARACTERS,
         isReplacing: !!replaceWith,
         isOtherAccount: isOtherAccount || isMoving,
         onMeeting: async (exampleTaskIds) => {

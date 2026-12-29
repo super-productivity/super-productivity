@@ -176,6 +176,12 @@ export const capture = (
       if (at && at[1] === cells['day']) changed['at'] = undefined;
       else delete changed['at'];
     }
+    // Where it is another day at that time, the row can name that one. A time is only read
+    // with its own day, so the two are written together.
+    const next = (c: string): unknown =>
+      c in changed ? changed[c] : row && read(row, c);
+    if (cells['at'] && (next('at') as [number, string])?.[1] !== next('day'))
+      Object.assign(changed, { at: cells['at'], day: cells['day'] });
     const current = `remind/${(cells['at'] as [number])?.[0] ?? cells['day']}`;
     for (const c in changed)
       if (c.startsWith('remind/') && c !== current && !force) delete changed[c];
