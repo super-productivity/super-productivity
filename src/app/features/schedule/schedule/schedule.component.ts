@@ -62,6 +62,7 @@ import { DEFAULT_FIRST_DAY_OF_WEEK } from '../../../core/locale.constants';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { getWeekNumber } from '../../../util/get-week-number';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { anchorContextNow } from '../anchor-context-now';
 import {
   SwipePagerComponent,
@@ -633,6 +634,13 @@ export class ScheduleComponent {
   }
 
   selectTimeView(view: 'week' | 'month' | 'day'): void {
+    // Paging back to the current month anchors its grid on the first of the month.
+    // Do not carry that past date into a day or week view.
+    const selected = this._selectedDate();
+    const today = this._todayDateStr();
+    if (selected && today && getDbDateStr(selected) <= today) {
+      this.goToToday();
+    }
     this.layoutService.selectedTimeView.set(view);
     localStorage.setItem(LS.SELECTED_TIME_VIEW, view);
   }

@@ -988,6 +988,22 @@ describe('AddTaskBarParserService', () => {
         await service.parseAndUpdateText(text, cfg, [], [], defaultProject);
       };
 
+      it('keeps a leading issue number when clearing a tag with the same digits', async () => {
+        const input = '#123 Fix #123 #other';
+        await parse(input);
+        expect(service.removeShortSyntaxFromInput(input, 'tags', '123')).toBe(
+          '#123 Fix #other',
+        );
+      });
+
+      it('removes all parsed occurrences of the chosen tag regardless of case', async () => {
+        const input = 'Fix ref#work #Work #other #WORK';
+        await parse(input);
+        expect(service.removeShortSyntaxFromInput(input, 'tags', 'work')).toBe(
+          'Fix ref#work #other',
+        );
+      });
+
       // A whitespace-delimited fallback truncates these, leaving the tail words
       // behind in the task title
       it('should remove a multi-word due token whole', async () => {
@@ -2398,6 +2414,26 @@ describe('AddTaskBarParserService', () => {
       expect(realState.state().priority).toBeNull();
     });
 
+    it('should drop a typed estimate once the text is emptied and retyped', async () => {
+      await parse('Buy milk 30m');
+      expect(realState.state().estimate).toBe(30 * 60 * 1000);
+
+      await parse('');
+      expect(realState.state().estimate).toBeNull();
+
+      await parse('Other');
+      expect(realState.state().estimate).toBeNull();
+    });
+
+    it('should keep a picked estimate when the text is emptied', async () => {
+      await parse('Buy milk');
+      service.applyUserEstimatePick(30 * 60 * 1000);
+
+      await parse('');
+
+      expect(realState.state().estimate).toBe(30 * 60 * 1000);
+    });
+
     // With the day starting at 04:00, "@2am" typed at 22:00 means tonight, the
     // late night of logical today. The bar holds logical days, so the chip and
     // the submit place it on today, not on tomorrow's calendar date (#12012).
@@ -2502,6 +2538,19 @@ describe('AddTaskBarParserService', () => {
       ];
       const parseWithTags = (text: string): Promise<void> =>
         service.parseAndUpdateText(text, cfg, [], tags, defaultProject);
+
+      it('clears typed tags when the field is emptied and keeps picked tags', async () => {
+        realState.updateTagIds(['home-id']);
+        await parseWithTags('#shop #groceries');
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id']);
+        expect(realState.state().newTagTitles).toEqual(['groceries']);
+
+        await parseWithTags('');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+        expect(realState.state().newTagTitles).toEqual([]);
+        expect(realState.state().tagIds).toEqual(['home-id']);
+      });
 
       it('should clear the tag when its #word is deleted at once', async () => {
         await parseWithTags('Buy milk #shop');
