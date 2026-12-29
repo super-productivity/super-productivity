@@ -55,9 +55,39 @@ export const addDifference = (
   capture(store.atTimeOf(past), flatten(was), flatten(state));
 };
 
-/** What would look different if these rows were shown instead: should be nothing. */
+/**
+ * What would look different if these rows were shown instead: should be nothing. Three
+ * things that old accounts have are no loss. Lists are worked out, so a day plan that names a
+ * task which is not planned for that day says nothing. A parent task that is gone was shown
+ * nowhere. And time of a parent's own is shown on its first subtask: the family's is the same.
+ */
 export const lostInRows = (
   state: AppStateSnapshot,
   store: LocalStore,
   day: Day,
-): string[] => differences(state, project(store.rows, state, ...day));
+): string[] => {
+  const tasks: Record<string, { parentId?: string } | undefined> = Object.assign(
+    {},
+    ...[state.archiveOld, state.archiveYoung, state].map(
+      (part) => (part as { task: { entities: object } }).task.entities,
+    ),
+  );
+  const familyOf = (id: string): string => tasks[id]?.parentId ?? id;
+  const partsOf = (line: string): string[] =>
+    /^(task[. ]\w+) \(task:(.*) (\S+)\): (\S+) \| (\S+)$/.exec(line)?.slice(1) ?? [];
+  const lines = differences(state, project(store.rows, state, ...day));
+  const moved = new Map<string, number>();
+  for (const [kind, id, on, a, b] of lines.map(partsOf))
+    if (kind === 'task time') {
+      const key = `${familyOf(id)} ${on}`;
+      moved.set(key, (moved.get(key) ?? 0) + Number(b) - Number(a));
+    }
+  return lines.filter((line) => {
+    if (line.startsWith('list ')) return false;
+    const [kind, id, on] = partsOf(line);
+    if (kind === 'task time') return moved.get(`${familyOf(id)} ${on}`) !== 0;
+    if (kind === 'task.parentId' || kind === 'task.archived')
+      return !!tasks[familyOf(id)];
+    return true;
+  });
+};

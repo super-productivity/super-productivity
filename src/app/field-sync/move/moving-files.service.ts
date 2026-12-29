@@ -94,4 +94,7 @@ export class MovedFileAdapterService extends FieldSyncFileAdapterService {
     };
     return { ...adapter, ...movingFiles(...args), askFiles };
   }
+
+  /** Today's file lies beside the new ones wherever somebody has moved. */
+  protected override async _refuseRealData(): Promise<void> {}
 }

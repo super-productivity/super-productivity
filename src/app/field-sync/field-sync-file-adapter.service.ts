@@ -94,7 +94,7 @@ export class FieldSyncFileAdapterService extends FileBasedSyncAdapterService {
    * The trial is for test accounts. Dropbox and OneDrive have one folder per account for the
    * app, so the real app's data would lie beside. Only asks whether its file is there.
    */
-  private async _refuseRealData(
+  protected async _refuseRealData(
     provider: FileSyncProvider<SyncProviderId>,
   ): Promise<void> {
     if (!/^(Dropbox|OneDrive)$/.test(provider.id)) return;

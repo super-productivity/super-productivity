@@ -178,11 +178,7 @@ export class MovingSyncService extends OperationLogSyncService {
       const seen = Object.entries(clock).map(([id, n]) => [`clock/${id}`, n]);
       store.write(MOVE_ROW, { old: this._oldFiles, ...Object.fromEntries(seen) });
     }
-    // Lists are worked out: a day plan that names a task which is not planned for that day
-    // is no reason to stay.
-    const lost = lostInRows(state, store, todayOf(this._root())).filter(
-      (line) => !line.startsWith('list '),
-    );
+    const lost = lostInRows(state, store, todayOf(this._root()));
     if (lost.length) {
       OpLog.err('FieldSync: Not moving, the rows do not say the same', {
         count: lost.length,

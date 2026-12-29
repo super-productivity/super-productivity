@@ -18,6 +18,9 @@ const daysAgo = (n: number, ms = Date.now()): number => {
  * sections, notes, archived tasks with subtasks, work sessions, repeating tasks.
  */
 export const makeAccount = (open = 40, archived = 60): State => {
+  // Or a shared one: node tools/field-sync/own-test/accounts.mjs <folder>
+  const given = process.env.MOVE_ACCOUNT;
+  if (given) return JSON.parse(readFileSync(given, 'utf8')).data as State;
   const file = `${ROOT}/src/app/op-log/validation/test-fixtures/frozen-state-v18.15.json`;
   const text = readFileSync(file, 'utf8').replaceAll('"INBOX"', '"INBOX_PROJECT"');
   const s = JSON.parse(text).state as State;

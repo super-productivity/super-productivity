@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { State } from './account';
 
 /**
@@ -103,4 +107,21 @@ export const differences = (before: State, after: State): string[] => {
   return out
     .map((line) => line.replace('.entities.', ' ').replace(/^task\./, 'task '))
     .filter((line) => !/^\w+\.ids: another order$/.test(line));
+};
+
+/** What the comparison for people's own backups has no reason for. It shares nothing with ours. */
+export const sharedComparison = (before: State, after: State): string[] => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'move-compare-'));
+  const files = [before, after].map((data, i) => {
+    writeFileSync(`${dir}/${i}.json`, JSON.stringify({ data }));
+    return `${dir}/${i}.json`;
+  });
+  const tool = path.resolve(
+    __dirname,
+    '../../../tools/field-sync/own-test/compare-backup.mjs',
+  );
+  const { stdout, status } = spawnSync('node', [tool, ...files], { encoding: 'utf8' });
+  if (status === 0) return [];
+  const found = stdout.split('no known reason:\n')[1]?.split('\n\n')[0];
+  return found ? found.split('\n') : ['the comparison did not run'];
 };

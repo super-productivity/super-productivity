@@ -52,6 +52,26 @@ describe('the move to field sync', () => {
     expect(lostInRows(state, store, DAY).length).toBe(1);
   });
 
+  it('moves an account with time of a parent task, or a parent that is gone', () => {
+    const state = stateWith(
+      { id: 'dad', subTaskIds: ['t1', 't2'], ...track(5000) },
+      { id: 't1', parentId: 'dad', ...track(1000) },
+      { id: 't2', parentId: 'dad' },
+      { id: 'lost', parentId: 'nobody' },
+    );
+    const store = rowsOfState(state, new Clock('a', now));
+    expect(lostInRows(state, store, DAY)).toEqual([]);
+    // But not if some of the time is gone, or the parent is not.
+    const times = Object.keys(store.rows.get(T)!).filter((x) => x.startsWith('time/'));
+    const half = Object.fromEntries(times.map((x) => [x, ['1', 999]] as const));
+    const cut = rowsOfState(state, new Clock('a', now));
+    cut.rows.set(T, { ...cut.rows.get(T)!, ...half } as Row);
+    expect(times.length).toBe(1);
+    expect(lostInRows(state, cut, DAY)).not.toEqual([]);
+    store.rows.set('task:t2', { ...store.rows.get('task:t2')!, parentId: ['1', 'x'] });
+    expect(lostInRows(state, store, DAY)).not.toEqual([]);
+  });
+
   it('lets everything count that was done later than the move, or not known at it', () => {
     const state = stateWith({ id: 't1', title: 'Old' });
     const store = rowsOfState(state, new Clock('a', now), 40);

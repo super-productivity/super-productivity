@@ -210,7 +210,11 @@ export const missingIn = (end: State): string[] => {
     ['B: tracked time', (find(live, 'Shared 5')?.timeSpent ?? 0) >= 2500],
     ['C: a new task', !!find(live, 'Never sent by C')],
     ['C: a deleted task is gone', !find([...live, ...archive], 'Shared 3')],
-    ['C: archived tasks', !!find(archive, 'Archive me') && !!find(archive, 'open-4')],
+    [
+      'C: archived tasks',
+      !!find(archive, 'Archive me') &&
+        (!!process.env.MOVE_ACCOUNT || !!find(archive, 'open-4')),
+    ],
     ['C: they left the list', !find(live, 'Archive me')],
   ];
   return expected.flatMap(([what, isThere]) => (isThere ? [] : [what]));

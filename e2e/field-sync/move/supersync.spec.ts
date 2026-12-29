@@ -6,7 +6,7 @@ import {
   getSuperSyncConfig,
 } from '../../utils/supersync-helpers';
 import type { State } from './account';
-import { differences } from './compare';
+import { differences, sharedComparison } from './compare';
 import {
   at,
   Device,
@@ -102,6 +102,10 @@ for (const version of VERSIONS)
       const end: State[] = await Promise.all(devices.map(exportOf));
       out['A and B differ'] = differences(end[0], end[1]);
       out['A and C differ'] = differences(end[0], end[2]);
+      out['shared comparison, A and B'] = sharedComparison(end[0], end[1]);
+      out['shared comparison, A and C'] = sharedComparison(end[0], end[2]);
+      out['shared comparison, before and after'] = sharedComparison(has['A'], end[0]);
+      out.account = process.env.MOVE_ACCOUNT?.replace(/.*\/|\.json/g, '') ?? 'own';
       const changed = differences(has['A'], end[0]);
       out['changed as it should'] = changed.filter(isExplained(has, end[0]));
       out['not explained'] = changed.filter((x) => !isExplained(has, end[0])(x));
@@ -124,4 +128,6 @@ for (const version of VERSIONS)
     expect(out.missing).toEqual([]);
     expect(out['A and B differ']).toEqual([]);
     expect(out['A and C differ']).toEqual([]);
+    expect(out['shared comparison, A and B']).toEqual([]);
+    expect(out['shared comparison, A and C']).toEqual([]);
   });
