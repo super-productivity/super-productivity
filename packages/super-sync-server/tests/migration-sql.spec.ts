@@ -622,34 +622,6 @@ describe('performance migrations', () => {
     // applied to this initContainer sets a read-only root filesystem.
     expect(helmValues).toContain('readOnlyRootFilesystem: true');
   });
-
-  it('backfills operation payload bytes with per-user batched updates', () => {
-    const script = readFileSync(
-      join(currentDir, '../scripts/migrate-payload-bytes.ts'),
-      'utf8',
-    );
-    const packageJson = readFileSync(join(currentDir, '../package.json'), 'utf8');
-
-    expect(script).toContain('SELECT DISTINCT user_id');
-    // Batch size sized for throughput: a tiny batch made a 100M-row backfill take
-    // tens of hours, prolonging the slow octet_length() quota fallback window.
-    expect(script).toContain('const DEFAULT_BATCH_SIZE = 500');
-    expect(script).toContain('const MAX_BATCH_SIZE = 1000');
-    // The override is still clamped so a fat-fingered value cannot OOM the
-    // Node process building the VALUES string.
-    expect(script).toContain('Math.min(parsed, MAX_BATCH_SIZE)');
-    expect(script).toContain('userId,');
-    expect(script).toContain('FROM (VALUES ${values}) AS v(id, bytes)');
-    expect(script).toContain('SET payload_bytes = v.bytes');
-    expect(script).toContain('storage_used_bytes = usage.total_bytes');
-    expect(packageJson).toContain(
-      '"migrate-payload-bytes": "node dist/scripts/migrate-payload-bytes.js"',
-    );
-    expect(packageJson).toContain(
-      '"migrate-payload-bytes:dev": "ts-node scripts/migrate-payload-bytes.ts"',
-    );
-    expect(script).not.toContain('prisma.operation.update({');
-  });
 });
 
 // Regression coverage for issue #8187: the migration chain must be able to

@@ -43,7 +43,6 @@ import { selectAllTasks } from '../../tasks/store/task.selectors';
 import { normalizeStartOfNextDayConfig } from '../normalize-start-of-next-day-config';
 import { Log } from '../../../core/log';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
-import { FULL_STATE_OP_TYPES } from '../../../op-log/core/operation.types';
 
 const LAYOUT_DETECTION_TIMEOUT_MS = 1000;
 
@@ -123,9 +122,7 @@ export class GlobalConfigEffects {
           (action) =>
             action.type === loadAllData.type ||
             action.operations.some(
-              (op) =>
-                (op.entityType === 'GLOBAL_CONFIG' && op.entityId === 'keyboard') ||
-                FULL_STATE_OP_TYPES.has(op.opType),
+              (op) => op.entityType === 'GLOBAL_CONFIG' && op.entityId === 'keyboard',
             ),
         ),
         skipUntil(isHydrated$),
@@ -254,9 +251,7 @@ export class GlobalConfigEffects {
       ofType(bulkApplyOperations),
       filter(({ operations }) =>
         operations.some(
-          (op) =>
-            (op.entityType === 'GLOBAL_CONFIG' && op.entityId === 'misc') ||
-            FULL_STATE_OP_TYPES.has(op.opType),
+          (op) => op.entityType === 'GLOBAL_CONFIG' && op.entityId === 'misc',
         ),
       ),
       withLatestFrom(this._store.select(selectMiscConfig)),

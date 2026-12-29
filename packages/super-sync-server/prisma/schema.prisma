@@ -32,8 +32,6 @@ model User {
   storageQuotaBytes             BigInt   @default(104857600) @map("storage_quota_bytes") // 100MB default
   storageUsedBytes              BigInt   @default(0) @map("storage_used_bytes")
 
-  operations                  Operation[]
-  syncState                   UserSyncState?
   devices                     SyncDevice[]
   passkeys                    Passkey[]
   pendingPasskeyRegistrations PendingPasskeyRegistration[]
@@ -88,74 +86,6 @@ model PendingPasskeyRegistration {
 
   @@index([userId])
   @@map("pending_passkey_registrations")
-}
-
-model Operation {
-  id                  String   @id
-  userId              Int      @map("user_id")
-  clientId            String   @map("client_id")
-  serverSeq           Int      @map("server_seq")
-  actionType          String   @map("action_type")
-  opType              String   @map("op_type")
-  entityType          String   @map("entity_type")
-  entityId            String?  @map("entity_id")
-  // Entity set for multi-entity (batch) ops only — single-entity ops store [] and
-  // are matched via the scalar `entityId` (the client sets `entityId` to entityIds[0]
-  // but the server does not enforce that). Conflict detection consults this array so
-  // writes to a non-first entity are not invisible across uploads (#8334).
-  // Pre-migration rows have an empty array and fall back to `entityId` in the
-  // conflict lookups, so the backfill is forward-only (older entities 2..n are
-  // unrecoverable — they were never persisted).
-  entityIds           String[] @default([]) @map("entity_ids")
-  payload             Json
-  payloadBytes        BigInt   @default(0) @map("payload_bytes")
-  vectorClock         Json     @map("vector_clock")
-  schemaVersion       Int      @map("schema_version")
-  clientTimestamp     BigInt   @map("client_timestamp")
-  receivedAt          BigInt   @map("received_at")
-  isPayloadEncrypted  Boolean  @default(false) @map("is_payload_encrypted")
-  syncImportReason    String?  @map("sync_import_reason")
-  repairBaseServerSeq Int?     @map("repair_base_server_seq")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, serverSeq])
-  @@index([userId, entityType, entityId, serverSeq])
-  // Covering: serverSeq trails so the old-ops fresh-prefix probe answers its
-  // server_seq filter from the index tuple (index-only NO answers, #9692).
-  @@index([userId, receivedAt, serverSeq])
-  // Multi-entity conflict lookups (#8334) probe entity_ids with @> / &&. This MUST stay
-  // modelled here, not only in the 20260613000001 raw migration: `prisma db push` builds
-  // from this file alone, so while the GIN existed only as raw SQL the CI, E2E and
-  // documented manual-setup databases had NO index at all — and detectConflictForEntity's
-  // MATERIALIZED CTE carries no user_id predicate, so without it every probe Seq Scans
-  // EVERY tenant's rows, twice per accepted op. Worse than the outage this replaced.
-  // The map name matches the raw migration, so migrate-based deployments see no drift.
-  @@index([entityIds], type: Gin, map: "operations_entity_ids_gin")
-  // Two raw PARTIAL indexes on op_type live outside this file, because Prisma has no
-  // partial-index syntax: the BROAD 3-value one (20260512000000) that restore-point
-  // lookups and the legacy-REPAIR queries need, and the CAUSAL one (20260829000000)
-  // whose predicate matches CAUSAL_FULL_STATE_OPERATION_WHERE verbatim so the old-ops
-  // sweep's fleet-wide boundary scan runs index-only. Both are additive and both must
-  // exist; see 20260829000000 for why the broad one must not be tightened in place.
-  // db-push databases get NEITHER. Same trap, different indexes; tracked in #9192.
-  @@map("operations")
-}
-
-model UserSyncState {
-  userId                     Int     @id @map("user_id")
-  lastSeq                    Int     @default(0) @map("last_seq")
-  lastSnapshotSeq            Int?    @map("last_snapshot_seq")
-  snapshotData               Bytes?  @map("snapshot_data")
-  snapshotAt                 BigInt? @map("snapshot_at")
-  snapshotSchemaVersion      Int?    @default(1) @map("snapshot_schema_version")
-  latestFullStateSeq         Int?    @map("latest_full_state_seq")
-  latestFullStateVectorClock Json?   @map("latest_full_state_vector_clock")
-  latestStateReplacementSeq  Int?    @map("latest_state_replacement_seq")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("user_sync_state")
 }
 
 model SyncDevice {

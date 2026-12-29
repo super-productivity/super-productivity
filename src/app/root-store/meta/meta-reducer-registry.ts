@@ -1,8 +1,5 @@
 import { MetaReducer } from '@ngrx/store';
 import { isDevMode } from '@angular/core';
-import { operationCaptureMetaReducer } from '../../op-log/capture/operation-capture.meta-reducer';
-import { bulkOperationsMetaReducer } from '../../op-log/apply/bulk-hydration.meta-reducer';
-import { loadAllDataFailureGuardMetaReducer } from '../../op-log/apply/load-all-data-failure-guard.meta-reducer';
 import { reducerFailureGuardMetaReducer } from './reducer-failure-guard.meta-reducer';
 import { undoTaskDeleteMetaReducer } from './undo-task-delete.meta-reducer';
 import { taskSharedCrudMetaReducer } from './task-shared-meta-reducers/task-shared-crud.reducer';
@@ -17,7 +14,6 @@ import { issueProviderSharedMetaReducer } from './task-shared-meta-reducers/issu
 import { taskRepeatCfgSharedMetaReducer } from './task-shared-meta-reducers/task-repeat-cfg-shared.reducer';
 import { plannerSharedMetaReducer } from './task-shared-meta-reducers/planner-shared.reducer';
 import { shortSyntaxSharedMetaReducer } from './task-shared-meta-reducers/short-syntax-shared.reducer';
-import { lwwUpdateMetaReducer } from './task-shared-meta-reducers/lww-update.meta-reducer';
 import { actionLoggerReducer } from './action-logger.reducer';
 
 /**
@@ -95,35 +91,8 @@ export const META_REDUCERS: MetaReducer[] = [
   // PHASE 0: REDUCER FAILURE GUARD (#10195, MUST BE FIRST - OUTERMOST)
   // ═══════════════════════════════════════════════════════════════════════════
   // Converts a reducer throw on any action into "previous state + rejected
-  // action + devError" so the store stays alive. Outermost so the capture
-  // meta-reducer below never counts a rejected action as pending.
+  // action + devError" so the store stays alive.
   reducerFailureGuardMetaReducer,
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PHASE 1: OPERATION CAPTURE (MUST DIRECTLY FOLLOW THE GUARD)
-  // ═══════════════════════════════════════════════════════════════════════════
-  // Captures original state BEFORE any other meta-reducer modifies it.
-  // Critical for operation logging - if moved, logs will have wrong before-state.
-  operationCaptureMetaReducer,
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PHASE 2: BULK OPERATIONS
-  // ═══════════════════════════════════════════════════════════════════════════
-  // Unwraps BulkDispatch actions for:
-  // - Fast startup (local hydration)
-  // - Remote sync (operations from other clients)
-  // Must run early so all subsequent reducers see individual actions.
-  bulkOperationsMetaReducer,
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PHASE 2.5: LOAD-ALL-DATA FAILURE GUARD (#9140)
-  // ═══════════════════════════════════════════════════════════════════════════
-  // While the hydrator's failure collector is active, converts a reducer throw
-  // on loadAllData into a collected failure (returning the previous state) so
-  // startup can fall back to op-log replay instead of bricking to an empty
-  // store with a dead state observable. Must wrap every reducer that handles
-  // loadAllData, i.e. run before Phases 3-8. Pure pass-through otherwise.
-  loadAllDataFailureGuardMetaReducer,
 
   // ═══════════════════════════════════════════════════════════════════════════
   // PHASE 3: UNDO/DELETE CAPTURE
@@ -163,7 +132,6 @@ export const META_REDUCERS: MetaReducer[] = [
   // PHASE 7: SYNTHETIC MULTI-STEP OPERATIONS (Must run late)
   // ═══════════════════════════════════════════════════════════════════════════
   shortSyntaxSharedMetaReducer, // Atomic multi-step short syntax operations
-  lwwUpdateMetaReducer, // Conflict resolution entity replacement
 
   // ═══════════════════════════════════════════════════════════════════════════
   // PHASE 8: LOGGING (MUST BE LAST - INNERMOST)
@@ -194,20 +162,6 @@ const validateMetaReducerOrdering = (): void => {
   if (META_REDUCERS[0] !== reducerFailureGuardMetaReducer) {
     errors.push(
       'reducerFailureGuardMetaReducer MUST be at index 0 to box every reducer pass (#10195)',
-    );
-  }
-
-  // Check operationCaptureMetaReducer is second
-  if (META_REDUCERS[1] !== operationCaptureMetaReducer) {
-    errors.push(
-      'operationCaptureMetaReducer MUST be at index 1 to capture state before modifications',
-    );
-  }
-
-  // Check bulkOperationsMetaReducer is third
-  if (META_REDUCERS[2] !== bulkOperationsMetaReducer) {
-    errors.push(
-      'bulkOperationsMetaReducer MUST be at index 2 to unwrap bulk dispatches early',
     );
   }
 

@@ -125,10 +125,7 @@ export class DialogChangeEncryptionPasswordComponent {
         // Syncs first, then blocks sync for the re-upload itself.
         await this._fileBasedEncryptionService.changePassword(this.newPassword);
       } else {
-        // Always allow unsynced ops since password change does a clean slate + overwrite anyway
-        await this._encryptionPasswordChangeService.changePassword(this.newPassword, {
-          allowUnsyncedOps: true,
-        });
+        await this._encryptionPasswordChangeService.changePassword(this.newPassword);
       }
       this.newPassword = '';
       this.confirmPassword = '';

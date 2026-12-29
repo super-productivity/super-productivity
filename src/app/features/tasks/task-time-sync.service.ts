@@ -2,20 +2,12 @@ import { inject, Injectable, Injector, untracked } from '@angular/core';
 import { Action, ScannedActionsSubject, Store } from '@ngrx/store';
 import { filter, map, pairwise, tap } from 'rxjs/operators';
 import { defer } from 'rxjs';
-import { bulkApplyOperations } from '../../op-log/apply/bulk-hydration.action';
-import { extractActionPayload } from '../../op-log/core/operation.types';
 import { addSubTask, moveSubTask } from './store/task.actions';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
-import {
-  BatchedTimeSyncAccumulator,
-  BatchedTimeSyncEntry,
-} from '../../core/util/batched-time-sync-accumulator';
-import { AppStateSnapshot } from '../../op-log/core/types/backup.types';
+import { BatchedTimeSyncAccumulator } from '../../core/util/batched-time-sync-accumulator';
 import { RootState } from '../../root-store/root-state';
 import { syncTimeSpent } from '../time-tracking/store/time-tracking.actions';
-import { TaskState } from './task.model';
 import { selectCurrentTask, selectTaskEntities } from './store/task.selectors';
-import { projectPendingTimeFromTaskState } from './util/project-pending-time-from-task-state';
 
 /**
  * Owns the task-time batching state shared by live tracking and replay-safe snapshots.
@@ -95,13 +87,7 @@ export class TaskTimeSyncService {
     parentId: string,
     childIds: string[],
   ): { heirId: string } | 'dropped' | 'kept' {
-    const actions =
-      action.type === bulkApplyOperations.type
-        ? (action as ReturnType<typeof bulkApplyOperations>).operations.map((op) => ({
-            type: op.actionType as string,
-            ...(extractActionPayload(op.payload) as object),
-          }))
-        : [action];
+    const actions = [action];
     const attached: { childId: string; inherits: boolean; recalculates: boolean }[] = [];
     for (const candidate of actions) {
       if (candidate.type === addSubTask.type) {
@@ -178,24 +164,5 @@ export class TaskTimeSyncService {
 
   clear(): void {
     this._accumulator.clear();
-  }
-
-  projectSnapshot(
-    snapshot: AppStateSnapshot,
-    additionalPendingEntries: BatchedTimeSyncEntry[] = [],
-  ): AppStateSnapshot {
-    const pendingEntries = [
-      ...this._accumulator.getPendingEntries(),
-      ...additionalPendingEntries,
-    ];
-    if (pendingEntries.length === 0) {
-      return snapshot;
-    }
-
-    const taskState = snapshot.task as TaskState;
-    const projectedTaskState = projectPendingTimeFromTaskState(taskState, pendingEntries);
-    return projectedTaskState === taskState
-      ? snapshot
-      : { ...snapshot, task: projectedTaskState };
   }
 }

@@ -128,11 +128,9 @@ export class ImportEncryptionHandlerService {
     });
 
     try {
-      await this._snapshotUploadService.deleteAndReuploadWithNewEncryption({
-        encryptKey: isEncryptionEnabled ? newEncryptKey : undefined,
-        isEncryptionEnabled,
-        logPrefix: LOG_PREFIX,
-      });
+      await this._snapshotUploadService.replaceWithNewPassword(
+        isEncryptionEnabled ? newEncryptKey : undefined,
+      );
 
       SyncLog.normal(`${LOG_PREFIX}: Encryption state change handled successfully!`);
 

@@ -3,10 +3,10 @@ import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import rateLimit from '@fastify/rate-limit';
 import {
-  CLIENT_ID_REGEX,
-  MAX_CLIENT_ID_LENGTH,
-  isValidClientId,
-} from '../src/sync/sync.const';
+  SUPER_SYNC_CLIENT_ID_REGEX as CLIENT_ID_REGEX,
+  SUPER_SYNC_MAX_CLIENT_ID_LENGTH as MAX_CLIENT_ID_LENGTH,
+} from '@sp/shared-schema';
+import { isValidClientId } from '../src/sync/client-id';
 import {
   WS_CONNECTION_RATE_LIMIT_MAX,
   WS_CONNECTION_RATE_LIMIT_WINDOW,

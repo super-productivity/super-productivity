@@ -10,7 +10,6 @@ import {
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { selectTaskEntities } from '../store/task.selectors';
 
@@ -62,10 +61,6 @@ describe('NativeCaptureImporter', () => {
           useValue: hydration,
         },
         { provide: OperationWriteFlushService, useValue: flush },
-        {
-          provide: OperationCaptureService,
-          useValue: { hasUnrecoveredPersistFailure: () => false },
-        },
       ],
     });
     store = TestBed.inject(MockStore);

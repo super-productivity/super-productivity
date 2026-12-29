@@ -5,7 +5,6 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { WorkContextType } from '../../work-context/work-context.model';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { TaskLog } from '../../../core/log';
 import { AssistantCaptureResult } from '../../../../../electron/shared-with-frontend/assistant-access.model';
@@ -150,7 +149,6 @@ export class AssistantCaptureService {
   private readonly _taskService = inject(TaskService);
   private readonly _store = inject(Store);
   private readonly _hydrationState = inject(HydrationStateService);
-  private readonly _operationCapture = inject(OperationCaptureService);
   private readonly _writeFlush = inject(OperationWriteFlushService);
   private readonly _globalConfig = inject(GlobalConfigService);
   private readonly _dateService = inject(DateService);
@@ -161,10 +159,6 @@ export class AssistantCaptureService {
     // counted as pending writes, so the flush below would not wait for them.
     if (this._hydrationState.isApplyingRemoteOps()) {
       return { status: 'APP_BUSY' };
-    }
-    // Already unable to persist: adding would only put more unsaved state on top.
-    if (this._operationCapture.hasUnrecoveredPersistFailure()) {
-      return { status: 'PERSIST_DEGRADED' };
     }
 
     const knownTagIds: readonly (string | number)[] = this._tagIds();
@@ -248,9 +242,6 @@ export class AssistantCaptureService {
     try {
       await this._writeFlush.flushPendingWrites();
     } catch {
-      return { status: 'OUTCOME_UNKNOWN', id: task.id };
-    }
-    if (this._operationCapture.hasUnrecoveredPersistFailure()) {
       return { status: 'OUTCOME_UNKNOWN', id: task.id };
     }
     return { status: 'created', id: task.id };

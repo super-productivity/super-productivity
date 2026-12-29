@@ -1,5 +1,7 @@
 package com.superproductivity.superproductivity.widget
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -19,7 +21,6 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.superproductivity.superproductivity.App
 import com.superproductivity.superproductivity.CapacitorMainActivity
 import com.superproductivity.superproductivity.R
-import com.superproductivity.superproductivity.receiver.awaitWithin
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -583,3 +584,18 @@ internal fun finishBroadcast(finish: () -> Unit): Boolean =
     } catch (e: IllegalStateException) {
         false
     }
+
+/**
+ * Waits at most [budgetMs] for [block], which runs in [scope] so blocking work
+ * that ignores cancellation (system DNS) cannot hold the caller past budget.
+ * Returns null on timeout; the work keeps running in [scope]. Failures from
+ * [block] are rethrown.
+ */
+internal suspend fun <T> awaitWithin(
+    budgetMs: Long,
+    scope: CoroutineScope,
+    block: suspend () -> T,
+): T? {
+    val work = scope.async { block() }
+    return withTimeoutOrNull(budgetMs) { work.await() }
+}

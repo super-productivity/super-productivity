@@ -4,10 +4,7 @@ import { RootState } from '../../root-state';
 import { Tag } from '../../../features/tag/tag.model';
 import { Project } from '../../../features/project/project.model';
 import { Task } from '../../../features/tasks/task.model';
-import {
-  TASK_FEATURE_NAME,
-  taskAdapter,
-} from '../../../features/tasks/store/task.reducer';
+import { TASK_FEATURE_NAME } from '../../../features/tasks/store/task.reducer';
 import {
   PROJECT_FEATURE_NAME,
   projectAdapter,
@@ -233,88 +230,6 @@ export const removeTasksFromAllProjects = (
     [PROJECT_FEATURE_NAME]: projectAdapter.updateMany(
       projectUpdates,
       state[PROJECT_FEATURE_NAME],
-    ),
-  };
-};
-
-/**
- * Parses the authenticated LWW move footprint surfaced onto an action's `meta`
- * (`meta.projectMoveFootprint`, sourced from the E2EE-encrypted `payload
- * .projectMoveFootprint`). Returns `undefined` for legacy/non-move ops that
- * carry no authenticated footprint, so callers fall back to receiving-state
- * repair. Both LWW-TASK trust sites (project repair + section membership) MUST
- * use this — never the plaintext `meta.entityIds` envelope, which a compromised
- * sync server can tamper with. GHSA-8pxh-mgc7-gp3g.
- */
-export const parseMoveFootprint = (moveFootprint: unknown): string[] | undefined => {
-  if (!Array.isArray(moveFootprint)) return undefined;
-  const ids = moveFootprint.filter((id): id is string => typeof id === 'string');
-  // Empty means "no usable footprint" → fall back to receiving-state repair,
-  // never "relocate the root task alone" (which an empty array would imply).
-  return ids.length > 0 ? ids : undefined;
-};
-
-/**
- * Repairs a root task's project relationship after an LWW update. New LWW
- * operations derived from project moves carry an authenticated move footprint
- * (`meta.projectMoveFootprint`), which is the deterministic set of tasks to relocate.
- * Legacy LWW operations have no such footprint and fall back to deriving
- * children from receiving state.
- *
- * Every project is scanned so stale one-sided references are removed. The
- * destination project's existing root placement (regular vs backlog) and
- * ordering are preserved when possible; subtasks never belong in either list.
- */
-export const repairTaskProjectForLww = (
-  state: RootState,
-  task: Pick<Task, 'id' | 'projectId' | 'subTaskIds'>,
-  targetProjectId: string | undefined,
-  operationTaskIds?: string[],
-): RootState => {
-  const targetProject = targetProjectId
-    ? getProjectOrUndefined(state, targetProjectId)
-    : undefined;
-
-  // Project creation can arrive after a task recreation LWW. Preserve that
-  // out-of-order task snapshot until the referenced project is replayed.
-  if (targetProjectId && !targetProject) return state;
-
-  const allTaskIds = unique(
-    operationTaskIds !== undefined
-      ? [task.id, ...operationTaskIds]
-      : collectTaskAndSubTaskIds(state, [task.id], task.subTaskIds),
-  ).filter((id) => !Object.prototype.hasOwnProperty.call(Object.prototype, id));
-  let updatedState = removeTasksFromAllProjects(state, allTaskIds);
-
-  if (targetProjectId && targetProject) {
-    const childIds = new Set(allTaskIds.filter((id) => id !== task.id));
-    let taskIds = unique((targetProject.taskIds ?? []).filter((id) => !childIds.has(id)));
-    let backlogTaskIds = unique(
-      (targetProject.backlogTaskIds ?? []).filter((id) => !childIds.has(id)),
-    );
-
-    if (taskIds.includes(task.id)) {
-      backlogTaskIds = backlogTaskIds.filter((id) => id !== task.id);
-    } else if (!backlogTaskIds.includes(task.id)) {
-      taskIds = [...taskIds, task.id];
-    }
-
-    updatedState = updateProject(updatedState, targetProjectId, {
-      taskIds,
-      backlogTaskIds,
-    });
-  }
-
-  const taskUpdates: Update<Task>[] = allTaskIds.map((id) => ({
-    id,
-    changes: { projectId: targetProjectId },
-  }));
-
-  return {
-    ...updatedState,
-    [TASK_FEATURE_NAME]: taskAdapter.updateMany(
-      taskUpdates,
-      updatedState[TASK_FEATURE_NAME],
     ),
   };
 };

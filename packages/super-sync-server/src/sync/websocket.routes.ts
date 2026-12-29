@@ -4,7 +4,7 @@ import { getJwtSecret, verifyAccountTokenVersion, verifyToken } from '../auth';
 import { authenticate, getAuthUser } from '../middleware';
 import { getWsConnectionService } from './services/websocket-connection.service';
 import { Logger } from '../logger';
-import { isValidClientId } from './sync.const';
+import { isValidClientId } from './client-id';
 import { createWsTicketService, WS_TICKET_TTL_MS, WsTicketService } from './ws-ticket';
 
 let wsTicketService: WsTicketService | null = null;

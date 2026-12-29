@@ -8,7 +8,6 @@ import {
   PresenceWsMessage,
 } from '../../op-log/sync/super-sync-websocket.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
-import { OperationEncryptionService } from '../../op-log/sync/operation-encryption.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { BannerService } from '../../core/banner/banner.service';
 import { BannerId } from '../../core/banner/banner.model';
@@ -161,7 +160,6 @@ describe('TrackingPresenceService', () => {
             getProviderConfig: () => providerConfig(),
           },
         },
-        { provide: OperationEncryptionService, useValue: {} },
         { provide: SnackService, useValue: { open: snackOpenSpy } },
       ],
     });

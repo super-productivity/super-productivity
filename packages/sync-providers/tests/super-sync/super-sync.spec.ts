@@ -12,7 +12,6 @@ import {
   AuthFailSPError,
   ClientUpdateRequiredSPError,
   InvalidDataSPError,
-  MissingCredentialsSPError,
   NetworkUnavailableSPError,
   WebPageResponseSPError,
 } from '../../src/errors';
@@ -23,14 +22,7 @@ import {
   type NativeHttpResponse,
 } from '../../src/http';
 import type { ProviderPlatformInfo } from '../../src/platform';
-import type {
-  OpUploadResponse,
-  RestorePointsResponse,
-  RestoreSnapshotResponse,
-  SnapshotUploadResponse,
-  SuperSyncOpDownloadResponse,
-  SyncOperation,
-} from '../../src/provider-types';
+import type {} from '../../src/provider-types';
 import {
   PROVIDER_ID_SUPER_SYNC,
   SUPER_SYNC_DEFAULT_BASE_URL,
@@ -135,11 +127,6 @@ const createStorageMock = (): {
 };
 
 const createValidatorsPassthrough = (): SuperSyncResponseValidators => ({
-  validateOpUpload: (data) => data as OpUploadResponse,
-  validateOpDownload: (data) => data as SuperSyncOpDownloadResponse,
-  validateSnapshotUpload: (data) => data as SnapshotUploadResponse,
-  validateRestorePoints: (data) => data as RestorePointsResponse,
-  validateRestoreSnapshot: (data) => data as RestoreSnapshotResponse,
   validateDeleteAllData: (data) => data as { success: boolean },
   validateDevices: (data) => data as SuperSyncDeviceListResponse,
   validateReplaceToken: (data) => data as SuperSyncReplaceTokenResult,
@@ -230,7 +217,7 @@ const testConfig: SuperSyncPrivateCfg = {
   accessToken: 'test-access-token',
 };
 
-const createMockOperation = (overrides: Partial<SyncOperation> = {}): SyncOperation => ({
+const createMockOperation = (overrides: object = {}): object => ({
   id: 'op-123',
   clientId: 'client-1',
   actionType: 'ADD_TASK',
@@ -385,7 +372,7 @@ describe('SuperSyncProvider', () => {
         ...testConfig,
         baseUrl: 'https://server1.com',
       });
-      await provider.downloadOps(0);
+      await provider.getDevices();
 
       await provider.setPrivateCfg({
         ...testConfig,
@@ -396,30 +383,10 @@ describe('SuperSyncProvider', () => {
         ...testConfig,
         baseUrl: 'https://server2.com',
       });
-      await provider.downloadOps(0);
+      await provider.getDevices();
 
       const lastCallUrl = fetchMock.mock.calls.at(-1)?.[0];
       expect(String(lastCallUrl)).toContain('server2.com');
-    });
-
-    it('clears learned server capabilities when the config changes', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        okResponse({
-          ops: [],
-          hasMore: false,
-          latestSeq: 0,
-          capabilities: { causalRepairSnapshots: true },
-        }),
-      );
-
-      await provider.downloadOps(0);
-      expect(provider.supportsCausalRepairSnapshots()).toBe(true);
-
-      await provider.setPrivateCfg(testConfig);
-
-      expect(provider.supportsCausalRepairSnapshots()).toBe(false);
     });
   });
 
@@ -429,9 +396,9 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
 
-      await provider.downloadOps(0);
-      await provider.downloadOps(1);
-      await provider.downloadOps(2);
+      await provider.getDevices();
+      await provider.getDevices();
+      await provider.getDevices();
 
       expect(cfgStore.load).toHaveBeenCalledTimes(3);
     });
@@ -557,267 +524,6 @@ describe('SuperSyncProvider', () => {
 
       await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
         InvalidDataSPError,
-      );
-    });
-  });
-
-  describe('uploadOps', () => {
-    it('uploads operations successfully', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      const mockResponse = {
-        results: [{ opId: 'op-123', accepted: true, serverSeq: 1 }],
-        latestSeq: 1,
-      };
-      fetchMock.mockResolvedValue(okResponse(mockResponse));
-
-      const ops = [createMockOperation()];
-      const result = await provider.uploadOps(ops, 'client-1');
-
-      expect(result).toEqual(mockResponse);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-
-      const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toBe('https://sync.example.com/api/sync/ops');
-      expect(options.method).toBe('POST');
-      const headers = options.headers as Headers;
-      expect(headers.get('Authorization')).toBe('Bearer test-access-token');
-      expect(headers.get('Content-Type')).toBe('application/json');
-
-      const bodyJson = await decompressGzip(options.body as Blob);
-      const body = JSON.parse(bodyJson);
-      expect(body.ops).toEqual(ops);
-      expect(body.clientId).toBe('client-1');
-      expect(body.requestId).toMatch(/^ops-v1-/);
-      expect(body.requestId.length).toBeLessThanOrEqual(64);
-    });
-
-    it('uses a stable requestId across retries/key-reordering/encrypted IV changes', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ results: [], latestSeq: 5 }));
-
-      const firstOp = createMockOperation({
-        id: 'op-123',
-        payload: { top: 'value', nested: { a: 1, b: 2 } },
-        vectorClock: { client1: 1, client2: 2 },
-      });
-      const secondOp = createMockOperation({ id: 'op-456', entityId: 'task-2' });
-      const ops = [firstOp, secondOp];
-
-      // Call 0: original batch
-      await provider.uploadOps(ops, 'client-1', 2);
-      // Call 1: same batch, retried with different lastKnownServerSeq
-      await provider.uploadOps(ops, 'client-1', 4);
-      // Call 2: same batch with nested keys reordered (stable JSON)
-      await provider.uploadOps(
-        [
-          {
-            ...firstOp,
-            payload: { nested: { b: 2, a: 1 }, top: 'value' },
-            vectorClock: { client2: 2, client1: 1 },
-          },
-          secondOp,
-        ],
-        'client-1',
-        4,
-      );
-      // Call 3: same batch but first op's payload content changed
-      await provider.uploadOps(
-        [{ ...firstOp, payload: { title: 'Changed Task' } }, secondOp],
-        'client-1',
-        4,
-      );
-      // Call 4: extended batch (extra op appended)
-      await provider.uploadOps(
-        [...ops, createMockOperation({ id: 'op-789', entityId: 'task-3' })],
-        'client-1',
-        4,
-      );
-      const encryptedOp = createMockOperation({
-        id: 'op-encrypted',
-        payload: 'ciphertext-with-random-iv-a',
-        isPayloadEncrypted: true,
-      });
-      // Call 5: encrypted payload
-      await provider.uploadOps([encryptedOp], 'client-1', 4);
-      // Call 6: same logical encrypted op after re-encryption with a fresh IV
-      await provider.uploadOps(
-        [{ ...encryptedOp, payload: 'ciphertext-with-random-iv-b' }],
-        'client-1',
-        4,
-      );
-
-      const bodies = await Promise.all(
-        [0, 1, 2, 3, 4, 5, 6].map(async (i) => {
-          const [, options] = fetchMock.mock.calls[i] as [string, RequestInit];
-          return JSON.parse(await decompressGzip(options.body as Blob));
-        }),
-      );
-
-      expect(bodies[1].requestId).toBe(bodies[0].requestId);
-      expect(bodies[2].requestId).toBe(bodies[0].requestId);
-      expect(bodies[3].requestId).not.toBe(bodies[0].requestId);
-      expect(bodies[4].requestId).not.toBe(bodies[0].requestId);
-      expect(bodies[6].requestId).toBe(bodies[5].requestId);
-      expect(bodies[0].requestId.length).toBeLessThanOrEqual(64);
-    });
-
-    it('includes lastKnownServerSeq when provided', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        okResponse({
-          results: [],
-          latestSeq: 5,
-          newOps: [{ serverSeq: 3, op: createMockOperation(), receivedAt: Date.now() }],
-        }),
-      );
-
-      await provider.uploadOps([createMockOperation()], 'client-1', 2);
-
-      const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-      const body = JSON.parse(await decompressGzip(options.body as Blob));
-      expect(body.lastKnownServerSeq).toBe(2);
-    });
-
-    it('throws MissingCredentialsSPError when config is missing', async () => {
-      const { provider, cfgStore } = buildProvider();
-      cfgStore.load.mockResolvedValue(null);
-      await expect(
-        provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toBeInstanceOf(MissingCredentialsSPError);
-    });
-
-    it('throws on API failure (web path uses HTTP <status> <statusText> form)', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        errorResponse(500, 'Internal Server Error', 'Server error'),
-      );
-
-      await expect(
-        provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toThrow(/HTTP 500 Internal Server Error/);
-    });
-
-    it('strips trailing slash from baseUrl', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue({
-        ...testConfig,
-        baseUrl: 'https://sync.example.com/',
-      });
-      fetchMock.mockResolvedValue(okResponse({ results: [], latestSeq: 0 }));
-
-      await provider.uploadOps([createMockOperation()], 'client-1');
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).toBe('https://sync.example.com/api/sync/ops');
-    });
-  });
-
-  describe('downloadOps', () => {
-    it('learns causal repair support from the download response', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        okResponse({
-          ops: [],
-          hasMore: false,
-          latestSeq: 0,
-          capabilities: { causalRepairSnapshots: true },
-        }),
-      );
-
-      expect(provider.supportsCausalRepairSnapshots()).toBe(false);
-      await provider.downloadOps(0);
-
-      expect(provider.supportsCausalRepairSnapshots()).toBe(true);
-    });
-
-    it('reports the app version as a query parameter when the host supplies one (#9962)', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider({ appVersion: '18.22.0' });
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
-
-      await provider.downloadOps(0, 'client-1');
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).toBe(
-        'https://sync.example.com/api/sync/ops?sinceSeq=0&excludeClient=client-1&appVersion=18.22.0',
-      );
-    });
-
-    it('sends no appVersion parameter when the host supplies none', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
-
-      await provider.downloadOps(0, 'client-1');
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).not.toContain('appVersion');
-    });
-
-    it('downloads operations successfully', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      const mockResponse = {
-        ops: [{ serverSeq: 1, op: createMockOperation(), receivedAt: Date.now() }],
-        hasMore: false,
-        latestSeq: 1,
-      };
-      fetchMock.mockResolvedValue(okResponse(mockResponse));
-
-      const result = await provider.downloadOps(0);
-
-      expect(result).toEqual(mockResponse);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).toBe('https://sync.example.com/api/sync/ops?sinceSeq=0');
-    });
-
-    it('includes excludeClient parameter when provided', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
-
-      await provider.downloadOps(0, 'client-1');
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).toContain('excludeClient=client-1');
-    });
-
-    it('includes limit parameter when provided', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
-
-      await provider.downloadOps(0, undefined, 100);
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).toContain('limit=100');
-    });
-
-    it('includes all query parameters when provided', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
-
-      await provider.downloadOps(5, 'client-1', 50);
-
-      const [url] = fetchMock.mock.calls[0] as [string];
-      expect(url).toContain('sinceSeq=5');
-      expect(url).toContain('excludeClient=client-1');
-      expect(url).toContain('limit=50');
-    });
-
-    it('throws MissingCredentialsSPError when config is missing', async () => {
-      const { provider, cfgStore } = buildProvider();
-      cfgStore.load.mockResolvedValue(null);
-      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
-        MissingCredentialsSPError,
       );
     });
   });
@@ -1134,11 +840,11 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock
         .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockResolvedValueOnce(okResponse({ ops: [], hasMore: false, latestSeq: 7 }));
+        .mockResolvedValueOnce(okResponse({ devices: [7] }));
 
-      const result = await provider.downloadOps(0, 'client-1');
+      const result = await provider.getDevices();
 
-      expect(result.latestSeq).toBe(7);
+      expect(result.devices).toEqual([7]);
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(webRequestRetryDelay).toHaveBeenCalledWith(1000);
     });
@@ -1149,11 +855,11 @@ describe('SuperSyncProvider', () => {
       fetchMock
         .mockRejectedValueOnce(new TypeError('Failed to fetch'))
         .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockResolvedValueOnce(okResponse({ ops: [], hasMore: false, latestSeq: 9 }));
+        .mockResolvedValueOnce(okResponse({ devices: [9] }));
 
-      const result = await provider.downloadOps(0, 'client-1');
+      const result = await provider.getDevices();
 
-      expect(result.latestSeq).toBe(9);
+      expect(result.devices).toEqual([9]);
       expect(fetchMock).toHaveBeenCalledTimes(3);
       expect(webRequestRetryDelay.mock.calls).toEqual([[1000], [2000]]);
     });
@@ -1165,7 +871,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: unknown;
       try {
-        await provider.downloadOps(0, 'client-1');
+        await provider.getDevices();
       } catch (e) {
         caught = e;
       }
@@ -1192,7 +898,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await provider.downloadOps(0, 'client-1');
+        await provider.getDevices();
       } catch (e) {
         caught = e as Error;
       }
@@ -1207,7 +913,7 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(errorResponse(500, 'Internal Server Error', ''));
 
-      await expect(provider.downloadOps(0, 'client-1')).rejects.toThrow(/^HTTP 500/);
+      await expect(provider.getDevices()).rejects.toThrow(/^HTTP 500/);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(webRequestRetryDelay).not.toHaveBeenCalled();
     });
@@ -1219,9 +925,7 @@ describe('SuperSyncProvider', () => {
         errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Token expired' })),
       );
 
-      await expect(provider.downloadOps(0, 'client-1')).rejects.toBeInstanceOf(
-        AuthFailSPError,
-      );
+      await expect(provider.getDevices()).rejects.toBeInstanceOf(AuthFailSPError);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(webRequestRetryDelay).not.toHaveBeenCalled();
     });
@@ -1237,7 +941,7 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(provider.downloadOps(0)).rejects.toThrow(
+      await expect(provider.getDevices()).rejects.toThrow(
         'HTTP 500 Internal Server Error — database connection failed',
       );
     });
@@ -1251,7 +955,7 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(provider.downloadOps(0)).rejects.toThrow(
+      await expect(provider.getDevices()).rejects.toThrow(
         'HTTP 500 Internal Server Error',
       );
     });
@@ -1272,9 +976,7 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(
-        provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toThrow(
+      await expect(provider.exchangeFieldRows({ rows: [] })).rejects.toThrow(
         /HTTP 429 Too Many Requests — Too Many Requests — retry in 5 minutes/,
       );
     });
@@ -1290,17 +992,9 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(
-        provider.uploadSnapshot(
-          {},
-          'client-1',
-          'recovery',
-          {},
-          1,
-          undefined,
-          'test-op-id',
-        ),
-      ).rejects.toThrow(/HTTP 413.*Storage quota exceeded/);
+      await expect(provider.exchangeFieldRows({ rows: [] })).rejects.toThrow(
+        /HTTP 413.*Storage quota exceeded/,
+      );
     });
 
     it('preserves structured errorCode on web non-2xx responses', async () => {
@@ -1314,17 +1008,7 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(
-        provider.uploadSnapshot(
-          {},
-          'client-1',
-          'initial',
-          {},
-          1,
-          undefined,
-          'test-op-id',
-        ),
-      ).rejects.toMatchObject({
+      await expect(provider.exchangeFieldRows({ rows: [] })).rejects.toMatchObject({
         code: 'SYNC_IMPORT_EXISTS',
         status: 409,
       });
@@ -1341,9 +1025,7 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(
-        provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toMatchObject({
+      await expect(provider.exchangeFieldRows({ rows: [] })).rejects.toMatchObject({
         code: 'PAYLOAD_TOO_LARGE',
         status: 413,
       });
@@ -1359,7 +1041,7 @@ describe('SuperSyncProvider', () => {
 
       let captured: Error | undefined;
       try {
-        await provider.downloadOps(0);
+        await provider.getDevices();
       } catch (e) {
         captured = e as Error;
       }
@@ -1382,7 +1064,7 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(AuthFailSPError);
+      await expect(provider.getDevices()).rejects.toBeInstanceOf(AuthFailSPError);
     });
 
     it('throws AuthFailSPError on 403', async () => {
@@ -1392,7 +1074,7 @@ describe('SuperSyncProvider', () => {
         errorResponse(403, 'Forbidden', JSON.stringify({ error: 'Account deleted' })),
       );
 
-      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(AuthFailSPError);
+      await expect(provider.getDevices()).rejects.toBeInstanceOf(AuthFailSPError);
     });
 
     it('AuthFailSPError does NOT retain response body on `additionalLog` (privacy invariant)', async () => {
@@ -1404,7 +1086,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: AuthFailSPError | undefined;
       try {
-        await provider.downloadOps(0);
+        await provider.getDevices();
       } catch (e) {
         caught = e as AuthFailSPError;
       }
@@ -1435,9 +1117,9 @@ describe('SuperSyncProvider', () => {
         ),
       );
 
-      await expect(
-        provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toBeInstanceOf(AuthFailSPError);
+      await expect(provider.exchangeFieldRows({ rows: [] })).rejects.toBeInstanceOf(
+        AuthFailSPError,
+      );
     });
 
     it('throws AuthFailSPError for uploadSnapshot on 401', async () => {
@@ -1447,17 +1129,9 @@ describe('SuperSyncProvider', () => {
         errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Invalid token' })),
       );
 
-      await expect(
-        provider.uploadSnapshot(
-          {},
-          'client-1',
-          'recovery',
-          {},
-          1,
-          undefined,
-          'test-op-id',
-        ),
-      ).rejects.toBeInstanceOf(AuthFailSPError);
+      await expect(provider.exchangeFieldRows({ rows: [] })).rejects.toBeInstanceOf(
+        AuthFailSPError,
+      );
     });
 
     it("shows the server's reason in the AuthFailSPError message", async () => {
@@ -1467,7 +1141,7 @@ describe('SuperSyncProvider', () => {
         errorResponse(401, 'Unauthorized', JSON.stringify({ error: 'Token expired' })),
       );
 
-      await expect(provider.downloadOps(0)).rejects.toThrow('Token expired');
+      await expect(provider.getDevices()).rejects.toThrow('Token expired');
     });
   });
 
@@ -1488,7 +1162,7 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(errorResponse(status, '', body));
 
-      const error = await provider.downloadOps(0).catch((e: unknown) => e);
+      const error = await provider.getDevices().catch((e: unknown) => e);
 
       expect(error).toBeInstanceOf(WebPageResponseSPError);
       expect((error as Error).message).not.toContain('secret task title');
@@ -1501,9 +1175,7 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(new Response(BLOCK_PAGE, { status: 200 }));
 
-      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
-        WebPageResponseSPError,
-      );
+      await expect(provider.getDevices()).rejects.toBeInstanceOf(WebPageResponseSPError);
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -1516,7 +1188,7 @@ describe('SuperSyncProvider', () => {
         json: () => Promise.reject(new TypeError('network error')),
       } as unknown as Response);
 
-      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
+      await expect(provider.getDevices()).rejects.toBeInstanceOf(
         NetworkUnavailableSPError,
       );
     });
@@ -1532,7 +1204,7 @@ describe('SuperSyncProvider', () => {
           data: BLOCK_PAGE,
         });
 
-        await expect(ctx.provider.downloadOps(0)).rejects.toBeInstanceOf(
+        await expect(ctx.provider.getDevices()).rejects.toBeInstanceOf(
           WebPageResponseSPError,
         );
       },
@@ -1552,7 +1224,7 @@ describe('SuperSyncProvider', () => {
         errorResponse(426, 'Upgrade Required', updateRequiredBody),
       );
 
-      await expect(provider.downloadOps(0)).rejects.toBeInstanceOf(
+      await expect(provider.getDevices()).rejects.toBeInstanceOf(
         ClientUpdateRequiredSPError,
       );
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -1563,7 +1235,7 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(errorResponse(403, 'Forbidden', updateRequiredBody));
 
-      const error = await provider.downloadOps(0).catch((e: unknown) => e);
+      const error = await provider.getDevices().catch((e: unknown) => e);
 
       expect(error).toBeInstanceOf(ClientUpdateRequiredSPError);
       expect(error).not.toBeInstanceOf(AuthFailSPError);
@@ -1584,7 +1256,7 @@ describe('SuperSyncProvider', () => {
       );
 
       const error = (await provider
-        .uploadOps([createMockOperation()], 'client-1')
+        .exchangeFieldRows({ rows: [] })
         .catch((e: unknown) => e)) as Error;
 
       expect(error).toBeInstanceOf(ClientUpdateRequiredSPError);
@@ -1601,9 +1273,9 @@ describe('SuperSyncProvider', () => {
         data: { error: 'client_update_required', errorCode: 'CLIENT_UPDATE_REQUIRED' },
       });
 
-      await expect(
-        ctx.provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toBeInstanceOf(ClientUpdateRequiredSPError);
+      await expect(ctx.provider.exchangeFieldRows({ rows: [] })).rejects.toBeInstanceOf(
+        ClientUpdateRequiredSPError,
+      );
     });
 
     it('sends the app version on uploads and resets, not only on downloads', async () => {
@@ -1612,12 +1284,12 @@ describe('SuperSyncProvider', () => {
       fetchMock.mockResolvedValueOnce(okResponse({ results: [], latestSeq: 0 }));
       fetchMock.mockResolvedValueOnce(okResponse({ success: true }));
 
-      await provider.uploadOps([createMockOperation()], 'client-1');
+      await provider.exchangeFieldRows({ rows: [] });
       await provider.deleteAllData();
 
       const urls = fetchMock.mock.calls.map(([url]) => url as string);
       expect(urls).toEqual([
-        'https://sync.example.com/api/sync/ops?appVersion=19.2.0',
+        'https://sync.example.com/api/field-sync?appVersion=19.2.0',
         'https://sync.example.com/api/sync/data?appVersion=19.2.0',
       ]);
     });
@@ -1631,149 +1303,12 @@ describe('SuperSyncProvider', () => {
         data: { results: [], latestSeq: 0 },
       });
 
-      await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+      await ctx.provider.exchangeFieldRows({ rows: [] });
 
       const [request] = ctx.nativeHttpExecutor.mock.calls[0] as [NativeHttpRequestConfig];
-      expect(request.url).toBe('https://sync.example.com/api/sync/ops?appVersion=19.2.0');
-    });
-  });
-
-  describe('upload response with rejected ops', () => {
-    it('returns response with CONFLICT_CONCURRENT rejection', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      const mockResponse = {
-        results: [
-          {
-            opId: 'op-123',
-            accepted: false,
-            error: 'Concurrent modification detected for TASK:task-1',
-            errorCode: 'CONFLICT_CONCURRENT',
-          },
-        ],
-        latestSeq: 5,
-        newOps: [{ serverSeq: 3, op: createMockOperation(), receivedAt: Date.now() }],
-      };
-      fetchMock.mockResolvedValue(okResponse(mockResponse));
-
-      const result = await provider.uploadOps([createMockOperation()], 'client-1', 2);
-
-      expect(result.results.length).toBe(1);
-      expect(result.results[0].accepted).toBe(false);
-      expect(result.results[0].errorCode).toBe('CONFLICT_CONCURRENT');
-      expect(result.results[0].error).toContain('Concurrent modification');
-      expect(result.newOps).toBeDefined();
-      expect(result.newOps!.length).toBe(1);
-    });
-
-    it('returns response with CONFLICT_SUPERSEDED rejection', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        okResponse({
-          results: [
-            {
-              opId: 'op-123',
-              accepted: false,
-              error: 'Superseded',
-              errorCode: 'CONFLICT_SUPERSEDED',
-            },
-          ],
-          latestSeq: 5,
-        }),
+      expect(request.url).toBe(
+        'https://sync.example.com/api/field-sync?appVersion=19.2.0',
       );
-
-      const result = await provider.uploadOps([createMockOperation()], 'client-1');
-      expect(result.results[0].accepted).toBe(false);
-      expect(result.results[0].errorCode).toBe('CONFLICT_SUPERSEDED');
-    });
-
-    it('returns response with DUPLICATE_OPERATION rejection', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        okResponse({
-          results: [
-            {
-              opId: 'op-123',
-              accepted: false,
-              error: 'Duplicate operation ID',
-              errorCode: 'DUPLICATE_OPERATION',
-            },
-          ],
-          latestSeq: 5,
-        }),
-      );
-
-      const result = await provider.uploadOps([createMockOperation()], 'client-1');
-      expect(result.results[0].accepted).toBe(false);
-      expect(result.results[0].errorCode).toBe('DUPLICATE_OPERATION');
-    });
-
-    it('returns mixed accept/reject results correctly', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        okResponse({
-          results: [
-            { opId: 'op-1', accepted: true, serverSeq: 10 },
-            {
-              opId: 'op-2',
-              accepted: false,
-              error: 'Concurrent modification',
-              errorCode: 'CONFLICT_CONCURRENT',
-            },
-            { opId: 'op-3', accepted: true, serverSeq: 11 },
-          ],
-          latestSeq: 11,
-        }),
-      );
-
-      const ops = [
-        createMockOperation({ id: 'op-1' }),
-        createMockOperation({ id: 'op-2' }),
-        createMockOperation({ id: 'op-3' }),
-      ];
-      const result = await provider.uploadOps(ops, 'client-1');
-
-      expect(result.results.length).toBe(3);
-      expect(result.results[0].accepted).toBe(true);
-      expect(result.results[1].accepted).toBe(false);
-      expect(result.results[1].errorCode).toBe('CONFLICT_CONCURRENT');
-      expect(result.results[2].accepted).toBe(true);
-    });
-
-    it('includes piggybacked ops even when upload has rejections', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      const piggybackedOp = {
-        serverSeq: 5,
-        op: createMockOperation({ id: 'remote-op', entityId: 'task-2' }),
-        receivedAt: Date.now(),
-      };
-      fetchMock.mockResolvedValue(
-        okResponse({
-          results: [
-            {
-              opId: 'op-123',
-              accepted: false,
-              error: 'Concurrent modification',
-              errorCode: 'CONFLICT_CONCURRENT',
-            },
-          ],
-          latestSeq: 10,
-          newOps: [piggybackedOp],
-          hasMorePiggyback: true,
-        }),
-      );
-
-      const result = await provider.uploadOps([createMockOperation()], 'client-1', 4);
-
-      expect(result.results[0].accepted).toBe(false);
-      expect(result.newOps).toBeDefined();
-      expect(result.newOps!.length).toBe(1);
-      expect(result.newOps![0].op.id).toBe('remote-op');
-      expect(result.hasMorePiggyback).toBe(true);
     });
   });
 
@@ -2148,237 +1683,6 @@ describe('SuperSyncProvider', () => {
     });
   });
 
-  describe('uploadSnapshot', () => {
-    it('uploads snapshot with gzip compression', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ accepted: true, serverSeq: 5 }));
-
-      const state = { tasks: [{ id: 'task-1', title: 'Test' }] };
-      const result = await provider.uploadSnapshot(
-        state,
-        'client-1',
-        'recovery',
-        { clientA: 3 },
-        1,
-        undefined,
-        'test-op-id-snapshot',
-      );
-
-      expect(result).toEqual({ accepted: true, serverSeq: 5 });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toBe('https://sync.example.com/api/sync/snapshot');
-      expect(options.method).toBe('POST');
-      const headers = options.headers as Headers;
-      expect(headers.get('Authorization')).toBe('Bearer test-access-token');
-      expect(headers.get('Content-Type')).toBe('application/json');
-      expect(headers.get('Content-Encoding')).toBe('gzip');
-    });
-
-    it('sends gzip-compressed body', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(okResponse({ accepted: true }));
-
-      await provider.uploadSnapshot(
-        { data: 'test' },
-        'client-1',
-        'initial',
-        {},
-        1,
-        undefined,
-        'test-op-id-gzip',
-      );
-
-      const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-      const body = options.body as Blob;
-      expect(body).toBeInstanceOf(Blob);
-      const bytes = await blobToUint8Array(body);
-      expect(bytes[0]).toBe(0x1f);
-      expect(bytes[1]).toBe(0x8b);
-    });
-
-    it('includes all required fields in payload', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      let capturedBody: Blob | null = null;
-      fetchMock.mockImplementation(async (_url: unknown, options: unknown) => {
-        capturedBody = (options as RequestInit).body as Blob;
-        return okResponse({ accepted: true });
-      });
-
-      const state = { tasks: [] };
-      await provider.uploadSnapshot(
-        state,
-        'client-1',
-        'migration',
-        { clientA: 5 },
-        2,
-        undefined,
-        'test-op-id-fields',
-        false,
-        'REPAIR',
-        'REPAIR',
-        17,
-      );
-
-      expect(capturedBody).not.toBeNull();
-      const payload = JSON.parse(await decompressGzip(capturedBody!));
-      expect(payload.state).toEqual(state);
-      expect(payload.clientId).toBe('client-1');
-      expect(payload.reason).toBe('migration');
-      expect(payload.requestId).toMatch(/^snapshot-v1-/);
-      expect(payload.requestId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
-      expect(payload.vectorClock).toEqual({ clientA: 5 });
-      expect(payload.schemaVersion).toBe(2);
-      expect(payload.snapshotOpType).toBe('REPAIR');
-      expect(payload.repairBaseServerSeq).toBe(17);
-    });
-
-    it('produces a stable snapshot requestId for the same clientId+opId, regardless of state', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      const bodies: Array<{ requestId: string }> = [];
-      fetchMock.mockImplementation(async (_url: unknown, options: unknown) => {
-        const decoded = JSON.parse(
-          await decompressGzip((options as RequestInit).body as Blob),
-        );
-        bodies.push(decoded);
-        return okResponse({ accepted: true });
-      });
-
-      await provider.uploadSnapshot(
-        { tasks: [{ id: 'a' }] },
-        'client-stable',
-        'recovery',
-        { c: 1 },
-        2,
-        undefined,
-        'op-stable-1',
-      );
-      await provider.uploadSnapshot(
-        { tasks: [{ id: 'a' }, { id: 'b' }] }, // different state
-        'client-stable',
-        'recovery',
-        { c: 1 },
-        2,
-        undefined,
-        'op-stable-1', // same opId
-      );
-      await provider.uploadSnapshot(
-        { tasks: [{ id: 'a' }] },
-        'client-stable',
-        'recovery',
-        { c: 1 },
-        2,
-        undefined,
-        'op-stable-2', // different opId
-      );
-
-      expect(bodies[1].requestId).toBe(bodies[0].requestId);
-      expect(bodies[2].requestId).not.toBe(bodies[0].requestId);
-    });
-
-    it('throws MissingCredentialsSPError when config is missing', async () => {
-      const { provider, cfgStore } = buildProvider();
-      cfgStore.load.mockResolvedValue(null);
-      await expect(
-        provider.uploadSnapshot(
-          {},
-          'client-1',
-          'recovery',
-          {},
-          1,
-          undefined,
-          'test-op-id',
-        ),
-      ).rejects.toBeInstanceOf(MissingCredentialsSPError);
-    });
-
-    it('throws on API failure', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      fetchMock.mockResolvedValue(
-        errorResponse(413, 'Payload Too Large', 'Body too large'),
-      );
-
-      await expect(
-        provider.uploadSnapshot(
-          { largeData: 'x'.repeat(1000) },
-          'client-1',
-          'recovery',
-          {},
-          1,
-          undefined,
-          'test-op-id-error',
-        ),
-      ).rejects.toThrow(/HTTP 413/);
-    });
-
-    it('handles different snapshot reasons', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-
-      for (const reason of ['initial', 'recovery', 'migration'] as const) {
-        fetchMock.mockResolvedValueOnce(okResponse({ accepted: true }));
-
-        await provider.uploadSnapshot(
-          {},
-          'client-1',
-          reason,
-          {},
-          1,
-          undefined,
-          `test-op-id-${reason}`,
-        );
-
-        const [, options] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
-        const payload = JSON.parse(await decompressGzip(options.body as Blob));
-        expect(payload.reason).toBe(reason);
-      }
-    });
-
-    it('compresses large payloads effectively', async () => {
-      const { provider, cfgStore, fetchMock } = buildProvider();
-      cfgStore.load.mockResolvedValue(testConfig);
-      let capturedBody: Blob | null = null;
-      fetchMock.mockImplementation(async (_url: unknown, options: unknown) => {
-        capturedBody = (options as RequestInit).body as Blob;
-        return okResponse({ accepted: true });
-      });
-
-      const largeState = {
-        tasks: Array.from({ length: 100 }, (_, i) => ({
-          id: `task-${i}`,
-          title: `Task number ${i} with description`,
-          done: false,
-        })),
-      };
-
-      await provider.uploadSnapshot(
-        largeState,
-        'client-1',
-        'recovery',
-        {},
-        1,
-        undefined,
-        'test-op-id-compress',
-      );
-
-      const originalSize = JSON.stringify({
-        state: largeState,
-        clientId: 'client-1',
-        reason: 'recovery',
-        vectorClock: {},
-        schemaVersion: 1,
-      }).length;
-
-      expect(capturedBody).not.toBeNull();
-      expect(capturedBody!.size).toBeLessThan(originalSize * 0.5);
-    });
-  });
-
   describe('native platform routing', () => {
     /**
      * The previous Jasmine spec used a `TestableSuperSyncProvider` subclass
@@ -2407,9 +1711,9 @@ describe('SuperSyncProvider', () => {
 
     it('routes uploadOps through nativeHttpExecutor when isNativePlatform=true', async () => {
       const { ctx, requests } = captureNativeRequest();
-      await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+      await ctx.provider.exchangeFieldRows({ rows: [] });
       expect(requests).toHaveLength(1);
-      expect(requests[0].url).toBe('https://sync.example.com/api/sync/ops');
+      expect(requests[0].url).toBe('https://sync.example.com/api/field-sync');
       expect(requests[0].method).toBe('POST');
       expect(requests[0].headers?.Authorization).toBe('Bearer test-access-token');
       expect(requests[0].headers?.['Content-Encoding']).toBe('gzip');
@@ -2419,7 +1723,7 @@ describe('SuperSyncProvider', () => {
     it('sends valid base64-encoded gzip data on native path', async () => {
       const { ctx, requests } = captureNativeRequest();
       const ops = [createMockOperation()];
-      await ctx.provider.uploadOps(ops, 'client-1', 5);
+      await ctx.provider.exchangeFieldRows({ rows: ops });
 
       const base64 = requests[0].data as string;
       expect(typeof base64).toBe('string');
@@ -2427,9 +1731,7 @@ describe('SuperSyncProvider', () => {
 
       const decompressed = await decompressBase64Gzip(base64);
       const payload = JSON.parse(decompressed);
-      expect(payload.ops).toEqual(ops);
-      expect(payload.clientId).toBe('client-1');
-      expect(payload.lastKnownServerSeq).toBe(5);
+      expect(payload.rows).toEqual(ops);
     });
 
     it('routes via fetch (not native) when isNativePlatform=false', async () => {
@@ -2437,7 +1739,7 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(okResponse({ results: [], latestSeq: 0 }));
 
-      await provider.uploadOps([createMockOperation()], 'client-1');
+      await provider.exchangeFieldRows({ rows: [] });
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(nativeHttpExecutor).not.toHaveBeenCalled();
@@ -2459,43 +1761,8 @@ describe('SuperSyncProvider', () => {
         data: { results: [], latestSeq: 0 },
       });
 
-      await provider.uploadOps([createMockOperation()], 'client-1');
+      await provider.exchangeFieldRows({ rows: [] });
       expect(nativeHttpExecutor).toHaveBeenCalledTimes(1);
-    });
-
-    it('native snapshot payload contains state, vectorClock, reason after decompression', async () => {
-      const ctx = buildProvider({ isNativePlatform: true });
-      const requests: NativeHttpRequestConfig[] = [];
-      ctx.nativeHttpExecutor.mockImplementation(async (cfg: NativeHttpRequestConfig) => {
-        requests.push(cfg);
-        return {
-          status: 200,
-          headers: {},
-          data: { accepted: true },
-        } as NativeHttpResponse;
-      });
-      ctx.cfgStore.load.mockResolvedValue(testConfig);
-
-      const state = { tasks: [{ id: 'task-1' }] };
-      await ctx.provider.uploadSnapshot(
-        state,
-        'client-1',
-        'migration',
-        { clientA: 10 },
-        2,
-        true,
-        'test-op-id-native',
-      );
-
-      const base64 = requests[0].data as string;
-      const decompressed = await decompressBase64Gzip(base64);
-      const payload = JSON.parse(decompressed);
-      expect(payload.state).toEqual(state);
-      expect(payload.clientId).toBe('client-1');
-      expect(payload.reason).toBe('migration');
-      expect(payload.vectorClock).toEqual({ clientA: 10 });
-      expect(payload.schemaVersion).toBe(2);
-      expect(payload.isPayloadEncrypted).toBe(true);
     });
 
     /**
@@ -2517,9 +1784,7 @@ describe('SuperSyncProvider', () => {
         data: { error: 'server overloaded' },
       });
 
-      await expect(
-        ctx.provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toThrow(
+      await expect(ctx.provider.exchangeFieldRows({ rows: [] })).rejects.toThrow(
         'Unable to connect to SuperSync server. Check your internet connection.',
       );
     });
@@ -2533,9 +1798,9 @@ describe('SuperSyncProvider', () => {
         data: { error: 'invalid op' },
       });
 
-      await expect(
-        ctx.provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toThrow(/^HTTP 422 — invalid op$/);
+      await expect(ctx.provider.exchangeFieldRows({ rows: [] })).rejects.toThrow(
+        /^HTTP 422 — invalid op$/,
+      );
     });
 
     it('preserves structured errorCode on native non-2xx responses', async () => {
@@ -2550,17 +1815,7 @@ describe('SuperSyncProvider', () => {
         },
       });
 
-      await expect(
-        ctx.provider.uploadSnapshot(
-          {},
-          'client-1',
-          'recovery',
-          {},
-          1,
-          undefined,
-          'test-op-id-native',
-        ),
-      ).rejects.toMatchObject({
+      await expect(ctx.provider.exchangeFieldRows({ rows: [] })).rejects.toMatchObject({
         code: 'STORAGE_QUOTA_EXCEEDED',
         status: 413,
       });
@@ -2574,7 +1829,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+        await ctx.provider.exchangeFieldRows({ rows: [] });
       } catch (e) {
         caught = e as Error;
       }
@@ -2604,7 +1859,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+        await ctx.provider.exchangeFieldRows({ rows: [] });
       } catch (e) {
         caught = e as Error;
       }
@@ -2639,7 +1894,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+        await ctx.provider.exchangeFieldRows({ rows: [] });
       } catch (e) {
         caught = e as Error;
       }
@@ -2665,7 +1920,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+        await ctx.provider.exchangeFieldRows({ rows: [] });
       } catch (e) {
         caught = e as Error;
       }
@@ -2693,7 +1948,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+        await ctx.provider.exchangeFieldRows({ rows: [] });
       } catch (e) {
         caught = e as Error;
       }
@@ -2716,9 +1971,9 @@ describe('SuperSyncProvider', () => {
         data: { error: 'token expired' },
       });
 
-      await expect(
-        ctx.provider.uploadOps([createMockOperation()], 'client-1'),
-      ).rejects.toBeInstanceOf(AuthFailSPError);
+      await expect(ctx.provider.exchangeFieldRows({ rows: [] })).rejects.toBeInstanceOf(
+        AuthFailSPError,
+      );
     });
   });
 
@@ -2731,7 +1986,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await provider.downloadOps(0, 'client-1');
+        await provider.getDevices();
       } catch (e) {
         caught = e as Error;
       }
@@ -2747,7 +2002,7 @@ describe('SuperSyncProvider', () => {
       cfgStore.load.mockResolvedValue(testConfig);
       fetchMock.mockResolvedValue(okResponse({ ops: [], hasMore: false, latestSeq: 0 }));
 
-      await provider.downloadOps(0, 'client-1');
+      await provider.getDevices();
 
       const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(options.signal).toBeDefined();
@@ -2765,7 +2020,7 @@ describe('SuperSyncProvider', () => {
         okResponse({ ops: [], hasMore: false, latestSeq: 100 }),
       );
 
-      await ctx.provider.downloadOps(0, 'client-1');
+      await ctx.provider.getDevices();
 
       expect(spy.warn).not.toHaveBeenCalled();
     });
@@ -2777,13 +2032,13 @@ describe('SuperSyncProvider', () => {
       ctx.cfgStore.load.mockResolvedValue(testConfig);
       ctx.fetchMock.mockRejectedValue(new Error('Network error'));
 
-      await expect(ctx.provider.downloadOps(0, 'client-1')).rejects.toThrow();
+      await expect(ctx.provider.getDevices()).rejects.toThrow();
 
       expect(spy.error).toHaveBeenCalledWith(
         expect.stringContaining('SuperSync request failed'),
         undefined,
         expect.objectContaining({
-          path: '/api/sync/ops?sinceSeq=0&excludeClient=client-1',
+          path: '/api/sync/devices',
           errorName: 'Error',
         }),
       );
@@ -2797,13 +2052,13 @@ describe('SuperSyncProvider', () => {
       const abortError = new DOMException('The operation was aborted', 'AbortError');
       ctx.fetchMock.mockRejectedValue(abortError);
 
-      await expect(ctx.provider.downloadOps(0, 'client-1')).rejects.toThrow();
+      await expect(ctx.provider.getDevices()).rejects.toThrow();
 
       expect(spy.error).toHaveBeenCalledWith(
         expect.stringContaining('SuperSync request timeout'),
         undefined,
         expect.objectContaining({
-          path: '/api/sync/ops?sinceSeq=0&excludeClient=client-1',
+          path: '/api/sync/devices',
           timeoutMs: 75000,
         }),
       );
@@ -2883,7 +2138,7 @@ describe('SuperSyncProvider', () => {
 
       let caught: Error | undefined;
       try {
-        await ctx.provider.downloadOps(0, 'client-1');
+        await ctx.provider.getDevices();
       } catch (e) {
         caught = e as Error;
       }
@@ -2908,7 +2163,7 @@ describe('SuperSyncProvider', () => {
       ctx.cfgStore.load.mockResolvedValue(testConfig);
       ctx.fetchMock.mockRejectedValue(new Error('boom https://internal-host.invalid/'));
 
-      await expect(ctx.provider.downloadOps(0, 'client-1')).rejects.toThrow();
+      await expect(ctx.provider.getDevices()).rejects.toThrow();
 
       // SyncLogger.error signature is (msg, error?, meta?). SuperSync's
       // catch paths always pass `undefined` as the error arg (no raw

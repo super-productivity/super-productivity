@@ -20,18 +20,7 @@ import {
 import { isRetryableUploadError } from '../http/retryable-upload-error';
 import type { ProviderPlatformInfo } from '../platform/provider-platform-info';
 import type { WebFetchFactory } from '../platform/web-fetch-factory';
-import type {
-  OpUploadResponse,
-  OperationSyncCapable,
-  RestoreCapable,
-  RestorePoint,
-  RestoreSnapshotResponse,
-  SnapshotUploadResponse,
-  SuperSyncOpDownloadResponse,
-  SyncOperation,
-  SyncProviderBase,
-} from '../provider-types';
-import { createOpsUploadRequestId, createSnapshotUploadRequestId } from './request-id';
+import type { OperationSyncCapable, SyncProviderBase } from '../provider-types';
 import type { SuperSyncResponseValidators } from './response-validators';
 import type { SuperSyncStorage } from './storage';
 import {
@@ -164,18 +153,13 @@ export interface SuperSyncDeps {
 export class SuperSyncProvider
   implements
     SyncProviderBase<typeof PROVIDER_ID_SUPER_SYNC, SuperSyncPrivateCfg>,
-    OperationSyncCapable<'superSyncOps'>,
-    RestoreCapable,
+    OperationSyncCapable,
     SuperSyncWebSocketAccess
 {
   readonly id = PROVIDER_ID_SUPER_SYNC;
   readonly isUploadForcePossible = false;
   readonly maxConcurrentRequests = 10;
   readonly supportsOperationSync = true;
-  readonly providerMode = 'superSyncOps' as const;
-  // SuperSync is E2EE-mandatory: the upload path must never push plaintext ops.
-  // See `isEncryptionMandatory` on OperationSyncCapable (GHSA-9v8x-68pf-p5x7).
-  readonly isEncryptionMandatory = true;
 
   public privateCfg: SyncCredentialStorePort<
     typeof PROVIDER_ID_SUPER_SYNC,
@@ -183,7 +167,6 @@ export class SuperSyncProvider
   >;
 
   private _cachedServerSeqKeys: ServerSeqKeys | null = null;
-  private _causalRepairSnapshotsSupported = false;
 
   constructor(private readonly _deps: SuperSyncDeps) {
     this.privateCfg = _deps.credentialStore;
@@ -240,7 +223,6 @@ export class SuperSyncProvider
   async setPrivateCfg(cfg: SuperSyncPrivateCfg): Promise<void> {
     await this._getServerSeqKeys();
     this._cachedServerSeqKeys = null;
-    this._causalRepairSnapshotsSupported = false;
     await this.privateCfg.setComplete(cfg);
   }
 
@@ -271,84 +253,6 @@ export class SuperSyncProvider
 
   // === Operation Sync Implementation ===
 
-  async uploadOps(
-    ops: SyncOperation[],
-    clientId: string,
-    lastKnownServerSeq?: number,
-  ): Promise<OpUploadResponse> {
-    this._deps.logger.debug(`${this._logLabel}: uploadOps`, {
-      opsCount: ops.length,
-      clientId,
-    });
-    const cfg = await this._cfgOrError();
-
-    const jsonPayload = JSON.stringify({
-      ops,
-      clientId,
-      lastKnownServerSeq,
-      requestId: createOpsUploadRequestId(ops, clientId),
-    });
-
-    if (this.isNativePlatform) {
-      const nativeResponse = await this._fetchApiCompressedNative<unknown>(
-        cfg,
-        '/api/sync/ops',
-        jsonPayload,
-      );
-      return this._deps.responseValidators.validateOpUpload(nativeResponse);
-    }
-
-    const compressedPayload = await compressWithGzip(jsonPayload, {
-      logger: this._deps.logger,
-    });
-
-    this._deps.logger.debug(`${this._logLabel}: uploadOps compressed`, {
-      originalSize: jsonPayload.length,
-      compressedSize: compressedPayload.length,
-      ratio: ((compressedPayload.length / jsonPayload.length) * 100).toFixed(1) + '%',
-    });
-
-    const response = await this._fetchApiCompressed<unknown>(
-      cfg,
-      '/api/sync/ops',
-      compressedPayload,
-    );
-
-    return this._deps.responseValidators.validateOpUpload(response);
-  }
-
-  async downloadOps(
-    sinceSeq: number,
-    excludeClient?: string,
-    limit?: number,
-  ): Promise<SuperSyncOpDownloadResponse> {
-    this._deps.logger.debug(`${this._logLabel}: downloadOps`, {
-      sinceSeq,
-      excludeClient,
-      limit,
-    });
-    const cfg = await this._cfgOrError();
-
-    const params = new URLSearchParams({ sinceSeq: String(sinceSeq) });
-    if (excludeClient) {
-      params.set('excludeClient', excludeClient);
-    }
-    if (limit !== undefined) {
-      params.set('limit', String(limit));
-    }
-
-    const response = await this._fetchApi<unknown>(
-      cfg,
-      `/api/sync/ops?${params.toString()}`,
-      { method: 'GET' },
-    );
-
-    const validated = this._deps.responseValidators.validateOpDownload(response);
-    this._causalRepairSnapshotsSupported =
-      validated.capabilities?.causalRepairSnapshots === true;
-    return validated;
-  }
-
   /**
    * The one request of the field sync trial (docs/plans/2026-12-26-field-sync-trial.md).
    * No released app calls it, and a server without the trial answers 404.
@@ -364,10 +268,6 @@ export class SuperSyncProvider
       logger: this._deps.logger,
     });
     return this._fetchApiCompressed<unknown>(cfg, path, compressed);
-  }
-
-  supportsCausalRepairSnapshots(): boolean {
-    return this._causalRepairSnapshotsSupported;
   }
 
   async getLastServerSeq(): Promise<number> {
@@ -410,140 +310,6 @@ export class SuperSyncProvider
     const { account, tokenId } = await this._getServerSeqKeys();
     const last = this._deps.storage.getLastSyncedAccount();
     return last !== null && last.account !== account && last.tokenId !== tokenId;
-  }
-
-  async uploadSnapshot(
-    state: unknown,
-    clientId: string,
-    reason: 'initial' | 'recovery' | 'migration',
-    vectorClock: Record<string, number>,
-    schemaVersion: number,
-    isPayloadEncrypted: boolean | undefined,
-    opId: string,
-    isCleanSlate?: boolean,
-    snapshotOpType?: string,
-    syncImportReason?: string,
-    repairBaseServerSeq?: number,
-  ): Promise<SnapshotUploadResponse> {
-    this._deps.logger.normal(`${this._logLabel}: uploadSnapshot: Starting...`, {
-      clientId,
-      reason,
-      schemaVersion,
-      isPayloadEncrypted,
-      opId,
-      isCleanSlate,
-      snapshotOpType,
-      repairBaseServerSeq,
-    });
-    const cfg = await this._cfgOrError();
-
-    const requestId = createSnapshotUploadRequestId(clientId, opId);
-    const jsonPayload = JSON.stringify({
-      state,
-      clientId,
-      reason,
-      vectorClock,
-      schemaVersion,
-      isPayloadEncrypted,
-      opId, // CRITICAL: Server must use this ID to prevent ID mismatch bugs
-      isCleanSlate,
-      snapshotOpType,
-      ...(syncImportReason ? { syncImportReason } : {}),
-      ...(repairBaseServerSeq !== undefined ? { repairBaseServerSeq } : {}),
-      requestId,
-    });
-
-    if (this.isNativePlatform) {
-      const nativeResponse = await this._fetchApiCompressedNative<unknown>(
-        cfg,
-        '/api/sync/snapshot',
-        jsonPayload,
-      );
-      const validated =
-        this._deps.responseValidators.validateSnapshotUpload(nativeResponse);
-      this._deps.logger.normal(`${this._logLabel}: uploadSnapshot: Complete`, {
-        accepted: validated.accepted,
-        serverSeq: validated.serverSeq,
-        error: validated.error,
-      });
-      return validated;
-    }
-
-    const compressedPayload = await compressWithGzip(jsonPayload, {
-      logger: this._deps.logger,
-    });
-
-    // Diagnostic: gzip magic bytes must be 0x1f, 0x8b. The first 10
-    // bytes are the invariant gzip header (no user content). This
-    // diagnostic boundary is pinned — do NOT widen to log payload
-    // content.
-    const hasValidGzipMagic =
-      compressedPayload.length >= 2 &&
-      compressedPayload[0] === 0x1f &&
-      compressedPayload[1] === 0x8b;
-
-    this._deps.logger.debug(`${this._logLabel}: uploadSnapshot compressed`, {
-      originalSize: jsonPayload.length,
-      compressedSize: compressedPayload.length,
-      ratio: ((compressedPayload.length / jsonPayload.length) * 100).toFixed(1) + '%',
-      hasValidGzipMagic,
-    });
-
-    if (!hasValidGzipMagic) {
-      this._deps.logger.error(
-        `${this._logLabel}: uploadSnapshot: Invalid gzip magic bytes`,
-        undefined,
-        {
-          expectedByte0: 0x1f,
-          expectedByte1: 0x8b,
-          actualByte0: compressedPayload[0],
-          actualByte1: compressedPayload[1],
-        },
-      );
-    }
-
-    const response = await this._fetchApiCompressed<unknown>(
-      cfg,
-      '/api/sync/snapshot',
-      compressedPayload,
-    );
-
-    const validated = this._deps.responseValidators.validateSnapshotUpload(response);
-    this._deps.logger.normal(`${this._logLabel}: uploadSnapshot: Complete`, {
-      accepted: validated.accepted,
-      serverSeq: validated.serverSeq,
-      error: validated.error,
-    });
-
-    return validated;
-  }
-
-  // === Restore Point Methods ===
-
-  async getRestorePoints(limit: number = 30): Promise<RestorePoint[]> {
-    this._deps.logger.debug(`${this._logLabel}: getRestorePoints`, { limit });
-    const cfg = await this._cfgOrError();
-
-    const response = await this._fetchApi<unknown>(
-      cfg,
-      `/api/sync/restore-points?limit=${limit}`,
-      { method: 'GET' },
-    );
-
-    return this._deps.responseValidators.validateRestorePoints(response).restorePoints;
-  }
-
-  async getStateAtSeq(serverSeq: number): Promise<RestoreSnapshotResponse> {
-    this._deps.logger.debug(`${this._logLabel}: getStateAtSeq`, { serverSeq });
-    const cfg = await this._cfgOrError();
-
-    const response = await this._fetchApi<unknown>(
-      cfg,
-      `/api/sync/restore/${serverSeq}`,
-      { method: 'GET' },
-    );
-
-    return this._deps.responseValidators.validateRestoreSnapshot(response);
   }
 
   // === Devices ===

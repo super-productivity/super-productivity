@@ -100,7 +100,7 @@ import { PlannerEffects } from '../features/planner/store/planner.effects';
 import { AppStateEffects } from './app-state/app-state.effects';
 import { appStateFeature } from './app-state/app-state.reducer';
 import { PluginHooksEffects } from '../plugins/plugin-hooks.effects';
-import { OperationLogEffects } from '../op-log/capture/operation-log.effects';
+import { FieldSyncEffects } from '../field-sync/field-sync.effects';
 import { IssueTwoWaySyncEffects } from '../features/issue/two-way-sync/issue-two-way-sync.effects';
 import {
   PLUGIN_USER_DATA_FEATURE_NAME,
@@ -119,7 +119,7 @@ import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects
 @NgModule({
   declarations: [],
   imports: [
-    EffectsModule.forFeature([OperationLogEffects, ReducerFailureSnackEffects]),
+    EffectsModule.forFeature([FieldSyncEffects, ReducerFailureSnackEffects]),
 
     StoreModule.forFeature(appStateFeature),
     EffectsModule.forFeature([AppStateEffects]),

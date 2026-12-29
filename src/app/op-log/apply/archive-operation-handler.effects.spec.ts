@@ -13,7 +13,7 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { flushYoungToOld } from '../../features/archive/store/archive.actions';
 import { deleteTag } from '../../features/tag/store/tag.actions';
 import { Action } from '@ngrx/store';
-import { Task, TaskWithSubTasks } from '../../features/tasks/task.model';
+import { Task } from '../../features/tasks/task.model';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { SnackService } from '../../core/snack/snack.service';
 import { WorklogService } from '../../features/worklog/worklog.service';
@@ -31,14 +31,6 @@ describe('ArchiveOperationHandlerEffects', () => {
       title: `Task ${id}`,
       subTaskIds: [],
     }) as unknown as Task;
-
-  const createMockTaskWithSubTasks = (id: string): TaskWithSubTasks =>
-    ({
-      id,
-      title: `Task ${id}`,
-      subTaskIds: [],
-      subTasks: [],
-    }) as unknown as TaskWithSubTasks;
 
   beforeEach(() => {
     actions$ = new ReplaySubject<Action>(1);
@@ -64,36 +56,9 @@ describe('ArchiveOperationHandlerEffects', () => {
   });
 
   describe('handleArchiveOperations$', () => {
-    it('should call enqueueLocalOperation for moveToArchive action', (done) => {
-      const tasks = [createMockTaskWithSubTasks('task-1')];
-      const action = TaskSharedActions.moveToArchive({ tasks });
-
-      effects.handleArchiveOperations$.subscribe(() => {
-        expect(mockArchiveOperationHandler.enqueueLocalOperation).toHaveBeenCalledWith(
-          action,
-        );
-        done();
-      });
-
-      actions$.next(action);
-    });
-
     it('should call enqueueLocalOperation for restoreTask action', (done) => {
       const task = createMockTask('task-1');
       const action = TaskSharedActions.restoreTask({ task, subTasks: [] });
-
-      effects.handleArchiveOperations$.subscribe(() => {
-        expect(mockArchiveOperationHandler.enqueueLocalOperation).toHaveBeenCalledWith(
-          action,
-        );
-        done();
-      });
-
-      actions$.next(action);
-    });
-
-    it('should call enqueueLocalOperation for flushYoungToOld action', (done) => {
-      const action = flushYoungToOld({ timestamp: Date.now() });
 
       effects.handleArchiveOperations$.subscribe(() => {
         expect(mockArchiveOperationHandler.enqueueLocalOperation).toHaveBeenCalledWith(
@@ -197,9 +162,8 @@ describe('ArchiveOperationHandlerEffects', () => {
         return Promise.resolve();
       });
 
-      const tasks = [createMockTaskWithSubTasks('task-1')];
-      const action1 = TaskSharedActions.moveToArchive({ tasks });
-      const action2 = TaskSharedActions.moveToArchive({ tasks });
+      const action1 = deleteTag({ id: 'tag-1' });
+      const action2 = deleteTag({ id: 'tag-1' });
 
       let emitCount = 0;
       effects.handleArchiveOperations$.subscribe({
@@ -237,12 +201,8 @@ describe('ArchiveOperationHandlerEffects', () => {
       mockArchiveOperationHandler.enqueueLocalOperation.and.returnValue(
         new Promise<void>(() => undefined),
       );
-      const action1 = TaskSharedActions.moveToArchive({
-        tasks: [createMockTaskWithSubTasks('task-1')],
-      });
-      const action2 = TaskSharedActions.moveToArchive({
-        tasks: [createMockTaskWithSubTasks('task-2')],
-      });
+      const action1 = deleteTag({ id: 'tag-1' });
+      const action2 = deleteTag({ id: 'tag-2' });
       const subscription = effects.handleArchiveOperations$.subscribe();
 
       actions$.next(action1);
@@ -260,10 +220,7 @@ describe('ArchiveOperationHandlerEffects', () => {
     it('should use isArchiveAffectingAction to filter actions', () => {
       // Verify the filtering function is correctly identifying archive-affecting actions
       const archiveActions = [
-        TaskSharedActions.moveToArchive({ tasks: [] }),
         TaskSharedActions.restoreTask({ task: createMockTask('t1'), subTasks: [] }),
-        TaskSharedActions.updateTask({ task: { id: 't1', changes: { title: 'test' } } }),
-        flushYoungToOld({ timestamp: Date.now() }),
         TaskSharedActions.deleteProject({
           projectId: 'p1',
           noteIds: [],
@@ -280,7 +237,8 @@ describe('ArchiveOperationHandlerEffects', () => {
           isAddToBacklog: false,
           isAddToBottom: false,
         }),
-        // Note: updateTask is now archive-affecting (for syncing archived task updates)
+        // Writes the archive itself, before the command.
+        flushYoungToOld({ timestamp: Date.now() }),
       ];
 
       archiveActions.forEach((action) => {

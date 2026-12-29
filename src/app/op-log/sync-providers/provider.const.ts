@@ -43,17 +43,6 @@ export enum SyncStatus {
   NotConfigured = 'NotConfigured',
 }
 
-export enum ConflictReason {
-  NoLastSync = 'NoLastSync',
-  BothNewerLastSync = 'BothNewerLastSync',
-  MatchingModelChangeButLastSyncMismatch = 'MatchingModelChangeButLastSyncMismatch',
-  UnexpectedRevMismatch = 'UnexpectedRevMismatch',
-  /** The remote lost changes this device already synced (#10916). */
-  OwnUploadsMissing = 'OwnUploadsMissing',
-}
-
-export const REMOTE_FILE_CONTENT_PREFIX = 'pf_' as const;
-
 /**
  * Database key prefix for private configuration storage.
  * Format: PRIVATE_CFG_PREFIX + providerId

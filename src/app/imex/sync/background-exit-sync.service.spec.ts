@@ -10,7 +10,7 @@ import { SyncBusyService } from './sync-busy.service';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SyncTriggerService } from './sync-trigger.service';
 import { SyncWrapperService } from './sync-wrapper.service';
-import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
+import { FieldSyncEngineService } from '../../field-sync/field-sync-engine.service';
 import { SyncProviderId } from '../../op-log/sync-exports';
 import { SyncConfig } from '../../features/config/global-config.model';
 
@@ -69,9 +69,11 @@ describe('BackgroundExitSyncService', () => {
         },
         { provide: IS_ONLINE$, useValue: isOnline$ },
         {
-          provide: OperationLogStoreService,
+          provide: FieldSyncEngineService,
           useValue: {
-            getUnsynced: async () => new Array(unsyncedCount).fill({}),
+            get hasUnsent(): boolean {
+              return unsyncedCount > 0;
+            },
           },
         },
       ],
@@ -259,8 +261,8 @@ describe('BackgroundExitSyncService with the real cycle guard', () => {
         { provide: SyncTriggerService, useValue: { isInitialSyncDoneSync: () => true } },
         { provide: IS_ONLINE$, useValue: new BehaviorSubject(true) },
         {
-          provide: OperationLogStoreService,
-          useValue: { getUnsynced: async () => [{}] },
+          provide: FieldSyncEngineService,
+          useValue: { hasUnsent: true },
         },
       ],
     });

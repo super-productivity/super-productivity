@@ -15,8 +15,6 @@ import { ProjectService } from '../../features/project/project.service';
 import { IS_ELECTRON } from '../../app.constants';
 import { Log } from '../log';
 import { T } from '../../t.const';
-import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
-import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
 import { LegacyPfDbService } from '../persistence/legacy-pf-db.service';
 import { LegacySupDbService } from '../persistence/legacy-sup-db.service';
 import { confirmDialog } from '../../util/native-dialogs';
@@ -36,6 +34,7 @@ import { selectEnabledIssueProviders } from '../../features/issue/store/issue-pr
 import { isInternetNeeded } from './needs-internet.util';
 import { IPC } from '../../../../electron/shared-with-frontend/ipc-events.const';
 import { environment } from '../../../environments/environment';
+import { FieldSyncEngineService } from '../../field-sync/field-sync-engine.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { TrackingReminderService } from '../../features/tracking-reminder/tracking-reminder.service';
 import { CapacitorPlatformService } from '../platform/capacitor-platform.service';
@@ -78,7 +77,7 @@ export class StartupService {
   private _projectService = inject(ProjectService);
   private _trackingReminderService = inject(TrackingReminderService);
   private _updateCheckService = inject(UpdateCheckService);
-  private _opLogStore = inject(OperationLogStoreService);
+  private _engine = inject(FieldSyncEngineService);
   private _legacyPfDb = inject(LegacyPfDbService);
   private _legacySupDb = inject(LegacySupDbService);
   private _store = inject(Store);
@@ -193,7 +192,6 @@ export class StartupService {
       await this._initPlugins();
       // Last in the deferred body: the snack it may open is persistent and the
       // single snack slot must not be reclaimed by the productivity tip above.
-      await this._offerInterruptedRebuildRecoveryIfNeeded();
     }, DEFERRED_INIT_DELAY_MS);
 
     if (IS_ELECTRON) {
@@ -241,40 +239,11 @@ export class StartupService {
   private async _initBackups(): Promise<void> {
     // Local backups are available on Electron and native mobile (iOS/Android)
     const hasLocalBackups = IS_ELECTRON || this._platformService.isNative;
-    // #7901: only consider a restore on a genuinely blank store (fresh install /
-    // evicted storage): an empty op-log AND no state cache. A null state cache
-    // alone just means "no snapshot saved yet" — the op-log may still hold real
-    // operations the hydrator is concurrently replaying. Restoring then would be
-    // unnecessary (the hydrator loads that data) and would race the hydrator's
-    // replay against importCompleteBackup's destructive op-log replacement.
-    // The cheap one-row op-log probe runs first, so a store with data (every
-    // normal boot, now on the web too) never reads the full state snapshot here.
-    const lastSeq = await this._opLogStore.getLastSeq();
-    if (lastSeq === 0) {
-      // If no state cache exists, check if this is truly a fresh instance
-      // or if there's legacy v16 data waiting to be migrated
-      const stateCache = await this._opLogStore.loadStateCache();
-      if (!stateCache) {
-        // Check for legacy data - if it exists, don't show restore dialog
-        // The migration service will handle the legacy data
-        let hasLegacyData = false;
-        try {
-          hasLegacyData = await this._legacyPfDb.hasUsableEntityData();
-        } catch (e) {
-          // If legacy check fails, it means the database exists but can't be read
-          // The migration service will handle this error properly
-          Log.warn('StartupService: Legacy data check failed, skipping backup prompt', e);
-          hasLegacyData = true; // Assume there might be data, don't show backup dialog
-        }
-
-        // Only offer to restore if this is truly a fresh install
-        // (no state cache, no op-log, and no legacy data)
-        if (!hasLegacyData) {
-          const didImportPreV13Data = await this._offerPreV13DataImport();
-          if (!didImportPreV13Data && hasLocalBackups) {
-            await this._localBackupService.askForFileStoreBackupIfAvailable();
-          }
-        }
+    // Only on a blank store: a fresh install, or one whose storage was cleared (#7901).
+    if (this._engine.isNew) {
+      const didImportPreV13Data = await this._offerPreV13DataImport();
+      if (!didImportPreV13Data && hasLocalBackups) {
+        await this._localBackupService.askForFileStoreBackupIfAvailable();
       }
     }
     if (hasLocalBackups) {
@@ -319,32 +288,6 @@ export class StartupService {
       Log.err('StartupService: pre-v13 data download failed', e);
     }
     return this._localBackupService.restoreBackupStr(legacyDataStr);
-  }
-
-  /**
-   * An interrupted USE_REMOTE rebuild leaves the user booting into the rebuild
-   * baseline instead of their data. Sync (when it runs) resumes the rebuild by
-   * itself — but when it cannot (offline, or the user disabled sync after
-   * finding the app "emptied" by the crash), the pre-replace backup would have
-   * no visible entry point. Surfaces the persistent restore snack in that case.
-   */
-  private async _offerInterruptedRebuildRecoveryIfNeeded(): Promise<void> {
-    try {
-      const [isIncomplete, completedRecovery] = await Promise.all([
-        this._opLogStore.isRawRebuildIncomplete(),
-        this._opLogStore.loadRawRebuildRecovery(),
-      ]);
-      if (isIncomplete || completedRecovery) {
-        await this._injector
-          .get(OperationLogSyncService)
-          .offerInterruptedRebuildRecovery();
-      }
-    } catch (err) {
-      Log.err({
-        stage: 'interrupted-rebuild-recovery-check',
-        error: (err as Error)?.message,
-      });
-    }
   }
 
   private async _checkIsSingleInstance(): Promise<boolean> {

@@ -25,13 +25,7 @@ import { prisma, disconnectDb } from './db';
 import websocket from '@fastify/websocket';
 import { apiRoutes } from './api';
 import { pageRoutes } from './pages';
-import {
-  syncRoutes,
-  startCleanupJobs,
-  stopCleanupJobs,
-  initSyncService,
-  getSyncService,
-} from './sync';
+import { syncRoutes, startCleanupJobs, stopCleanupJobs, deviceService } from './sync';
 import { wsRoutes } from './sync/websocket.routes';
 import { connectRoutes } from './connect/connect.routes';
 import {
@@ -46,10 +40,7 @@ import {
 } from './sync/services/websocket-connection.service';
 import { testRoutes } from './test-routes';
 import { captureMcpRoutes, captureRoutes } from './capture';
-import {
-  clearFieldRowsWithAccount,
-  fieldSyncRoutes,
-} from './field-sync/field-sync.routes';
+import { fieldSyncRoutes } from './field-sync/field-sync.routes';
 
 // HTML escape to prevent XSS in generated HTML
 export const escapeHtml = (unsafe: string): string => {
@@ -473,7 +464,6 @@ export const createServer = (
   stop: () => Promise<void>;
 } => {
   const fullConfig = loadConfigFromEnv(config);
-  initSyncService();
 
   // Ensure data directory exists
   if (!fs.existsSync(fullConfig.dataDir)) {
@@ -643,9 +633,6 @@ export const createServer = (
         });
       }
 
-      if (fullConfig.fieldSyncEnabled)
-        fastifyServer.addHook('onSend', clearFieldRowsWithAccount);
-
       // Sync Routes (operation-based sync)
       await fastifyServer.register(syncRoutes, { prefix: '/api/sync' });
 
@@ -675,10 +662,7 @@ export const createServer = (
         await fastifyServer.register(captureRoutes, { prefix: '/api/capture' });
       }
 
-      if (fullConfig.fieldSyncEnabled) {
-        await fastifyServer.register(fieldSyncRoutes, { prefix: '/api/field-sync' });
-        Logger.warn('FIELD_SYNC_ENABLED: the field sync trial is on');
-      }
+      await fastifyServer.register(fieldSyncRoutes, { prefix: '/api/field-sync' });
 
       // Test Routes (only in test mode)
       if (fullConfig.testMode?.enabled) {
@@ -694,8 +678,9 @@ export const createServer = (
 
       // Start WebSocket heartbeat. It also refreshes the device row of every live
       // socket, so a long-lived read-only connection is not pruned as stale.
-      getWsConnectionService().startHeartbeat((userId, clientId) =>
-        getSyncService().touchDevice(userId, clientId),
+      getWsConnectionService().startHeartbeat(
+        (userId, clientId) =>
+          void deviceService.touchDevice(userId, clientId).catch(() => undefined),
       );
 
       try {

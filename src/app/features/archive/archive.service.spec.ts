@@ -380,126 +380,6 @@ describe('ArchiveService', () => {
     });
   });
 
-  describe('writeTasksToArchiveForRemoteSync', () => {
-    it('should replace a stale archived task on remote retry and keep ids deduped and sorted', async () => {
-      const staleTask = createMockTask('task-b', {
-        title: 'Stale remote title',
-        timeSpent: 1,
-      });
-      const otherTask = createMockTask('task-a');
-      mockArchiveDbAdapter.loadArchiveYoung.and.returnValue(
-        Promise.resolve({
-          ...createEmptyArchive(),
-          task: {
-            ids: ['task-b', 'task-a', 'task-b'],
-            entities: {
-              [otherTask.id]: otherTask,
-              [staleTask.id]: staleTask,
-            },
-          },
-        }),
-      );
-      const retriedTask = createMockTask('task-b', {
-        title: 'Newest remote title',
-        timeSpent: 84,
-      });
-
-      await service.writeTasksToArchiveForRemoteSync([retriedTask]);
-
-      const savedTaskState =
-        mockArchiveDbAdapter.saveArchiveYoung.calls.mostRecent().args[0].task;
-      expect(savedTaskState.ids).toEqual(['task-a', 'task-b']);
-      expect(savedTaskState.entities['task-b']!.title).toBe('Newest remote title');
-      expect(savedTaskState.entities['task-b']!.timeSpent).toBe(84);
-    });
-
-    it('should leave the archive unchanged when a duplicate archive op replays (#10102)', async () => {
-      let archiveYoung = createEmptyArchive();
-      mockArchiveDbAdapter.loadArchiveYoung.and.callFake(async () => archiveYoung);
-      mockArchiveDbAdapter.saveArchiveYoung.and.callFake(async (next) => {
-        archiveYoung = next;
-      });
-      const tasks = [createMockTask('task-a'), createMockTask('task-b')];
-
-      await service.writeTasksToArchiveForRemoteSync(tasks);
-      const afterFirstCopy = archiveYoung;
-      await service.writeTasksToArchiveForRemoteSync(tasks);
-
-      expect(archiveYoung).toEqual(afterFirstCopy);
-      expect(archiveYoung.task.ids).toEqual(['task-a', 'task-b']);
-    });
-
-    it('should keep undone subtasks undone when replaying a remote archive op (#11720)', async () => {
-      const undoneSub = createMockTask('sub-undone', {
-        parentId: 'task-1',
-        isDone: false,
-        doneOn: undefined,
-      });
-      const parentTask = createMockTask('task-1', {
-        subTaskIds: ['sub-undone'],
-        subTasks: [undoneSub],
-      });
-
-      await service.writeTasksToArchiveForRemoteSync([parentTask]);
-
-      const saved =
-        mockArchiveDbAdapter.saveArchiveYoung.calls.mostRecent().args[0].task.entities;
-      expect(saved['task-1']!.isDone).toBe(true);
-      expect(saved['sub-undone']!.isDone).toBe(false);
-      expect(saved['sub-undone']!.doneOn).toBeUndefined();
-    });
-
-    it('should ignore malformed tasks without valid ids', async () => {
-      const invalidTask = {
-        title: 'Invalid task',
-        subTasks: [],
-      } as unknown as TaskWithSubTasks;
-
-      await service.writeTasksToArchiveForRemoteSync([invalidTask]);
-
-      expect(mockArchiveDbAdapter.saveArchiveYoung).not.toHaveBeenCalled();
-    });
-
-    it('should drop malformed subtasks before persisting archive data', async () => {
-      const invalidSubTask = { title: 'Invalid subtask' } as unknown as TaskWithSubTasks;
-      const parentTask = createMockTask('task-1', {
-        subTaskIds: ['sub-1'],
-        subTasks: [invalidSubTask as any],
-      });
-
-      await service.writeTasksToArchiveForRemoteSync([parentTask]);
-
-      expect(mockArchiveDbAdapter.saveArchiveYoung).toHaveBeenCalled();
-      const savedData = mockArchiveDbAdapter.saveArchiveYoung.calls.mostRecent().args[0];
-      expect(savedData.task.ids).toEqual(['task-1']);
-      expect(Object.keys(savedData.task.entities)).toEqual(['task-1']);
-      expect(savedData.task.entities['task-1']!.subTaskIds).toEqual([]);
-    });
-
-    it('should sync subTaskIds with surviving subtasks when some are dropped', async () => {
-      // If a subtask is dropped because its id is invalid, the parent's subTaskIds
-      // must drop the same reference so the archived parent doesn't carry a
-      // dangling id that would re-surface on restore / remote sync.
-      const validSubTask = createMockTask('sub-ok', { parentId: 'task-1' });
-      const invalidSubTask = {
-        title: 'broken',
-        subTasks: [],
-      } as unknown as TaskWithSubTasks;
-      const parentTask = createMockTask('task-1', {
-        subTaskIds: ['sub-ok', 'sub-broken'],
-        subTasks: [validSubTask, invalidSubTask as any],
-      });
-
-      await service.writeTasksToArchiveForRemoteSync([parentTask]);
-
-      expect(mockArchiveDbAdapter.saveArchiveYoung).toHaveBeenCalled();
-      const savedData = mockArchiveDbAdapter.saveArchiveYoung.calls.mostRecent().args[0];
-      const savedParent = savedData.task.entities['task-1'];
-      expect(savedParent).toBeDefined();
-      expect(savedParent!.subTaskIds).toEqual(['sub-ok']);
-    });
-  });
-
   // Between midnight and a later start of the next day, the app is still on the
   // day before. Archiving that day while it is being tracked made the next tick
   // start it again, which replaced the real start time.
@@ -533,11 +413,6 @@ describe('ArchiveService', () => {
 
     it('should keep the logical day active when finishing the day', async () => {
       await service.moveTasksToArchiveAndFlushArchiveIfDue([createMockTask('task-1')]);
-      expectOnlyDayBeforeArchived();
-    });
-
-    it('should keep the logical day active when receiving a finished day', async () => {
-      await service.writeTasksToArchiveForRemoteSync([createMockTask('task-1')]);
       expectOnlyDayBeforeArchived();
     });
   });

@@ -27,32 +27,11 @@ object BackgroundSyncCredentialStore {
     private const val PREFS_NAME = "SuperProductivitySync"
     private const val KEY_BASE_URL = "BASE_URL"
     private const val KEY_ACCESS_TOKEN = "ACCESS_TOKEN"
-    private const val KEY_SEQ_PREFIX = "LAST_SERVER_SEQ_"
     private const val KEY_ENCRYPTION_PASSWORD = "ENCRYPTION_PASSWORD"
     private const val KEY_DERIVED_KEY_CACHE = "DERIVED_KEY_CACHE"
-    private const val KEY_FILE_URL = "FILE_SYNC_URL"
-    private const val KEY_FILE_AUTH = "FILE_SYNC_AUTH"
-    private const val KEY_FILE_ENCRYPTION_EXPECTED = "FILE_SYNC_ENCRYPTION_EXPECTED"
-    private const val KEY_FILE_ETAG = "FILE_SYNC_ETAG"
-    private const val KEY_FILE_REMINDER_SLOTS = "FILE_SYNC_REMINDER_SLOTS"
-    private val FILE_KEYS = listOf(
-        KEY_FILE_URL, KEY_FILE_AUTH, KEY_FILE_ENCRYPTION_EXPECTED, KEY_FILE_ETAG, KEY_FILE_REMINDER_SLOTS
-    )
-
     data class Credentials(
         val baseUrl: String,
         val accessToken: String
-    )
-
-    /**
-     * @param fileUrl GET target of the v2 sync file (sync-data.json)
-     * @param authorization ready-made Authorization header value
-     * @param isEncryptionExpected local encryption intent; a plaintext file is refused
-     */
-    data class FileSyncCredentials(
-        val fileUrl: String,
-        val authorization: String,
-        val isEncryptionExpected: Boolean,
     )
 
     // Created once per process: EncryptedSharedPreferences.create() does
@@ -126,12 +105,7 @@ object BackgroundSyncCredentialStore {
         val editor = prefs.edit()
             .putString(KEY_BASE_URL, baseUrl)
             .putString(KEY_ACCESS_TOKEN, accessToken)
-        FILE_KEYS.forEach { editor.remove(it) }
-        // After logout a saved URL cursor has no owner. Start fresh on any new login.
         val loginChanged = previousToken != accessToken || prefs.getString(KEY_BASE_URL, null) != baseUrl
-        if (loginChanged) {
-            editor.putLong(seqKey(baseUrl), 0L)
-        }
         editor.commit()
         // Account switch: the cached repeat schedule belongs to the old token.
         // A first SuperSync save (no previous token) keeps a file snapshot so
@@ -162,49 +136,6 @@ object BackgroundSyncCredentialStore {
     }
 
     /**
-     * Saves WebDAV/Nextcloud credentials and drops SuperSync ones. Any change
-     * resets the ETag so the next run re-reads the file; the scheduled-slot
-     * baseline only belongs to the file it was read from, so a new URL drops it.
-     */
-    @Synchronized
-    fun saveFileSync(context: Context, credentials: FileSyncCredentials) {
-        val prefs = getPrefs(context)
-        if (getFileSync(context) == credentials) return
-        val editor = prefs.edit()
-            .remove(KEY_BASE_URL)
-            .remove(KEY_ACCESS_TOKEN)
-            .remove(KEY_FILE_ETAG)
-            .putString(KEY_FILE_URL, credentials.fileUrl)
-            .putString(KEY_FILE_AUTH, credentials.authorization)
-            .putBoolean(KEY_FILE_ENCRYPTION_EXPECTED, credentials.isEncryptionExpected)
-        val urlChanged = prefs.getString(KEY_FILE_URL, null) != credentials.fileUrl
-        if (urlChanged) {
-            editor.remove(KEY_FILE_REMINDER_SLOTS)
-        }
-        editor.commit()
-        if (urlChanged) RepeatReminderCache.clear(context)
-    }
-
-    @Synchronized
-    fun getFileSync(context: Context): FileSyncCredentials? {
-        val prefs = getPrefs(context)
-        val fileUrl = prefs.getString(KEY_FILE_URL, null)?.takeIf { it.isNotEmpty() } ?: return null
-        val authorization = prefs.getString(KEY_FILE_AUTH, null)?.takeIf { it.isNotEmpty() } ?: return null
-        return FileSyncCredentials(
-            fileUrl, authorization, prefs.getBoolean(KEY_FILE_ENCRYPTION_EXPECTED, false)
-        )
-    }
-
-    @Synchronized
-    fun clearFileSync(context: Context) {
-        val hadCredentials = hasAnyCredentials(context)
-        val editor = getPrefs(context).edit()
-        FILE_KEYS.forEach { editor.remove(it) }
-        editor.commit()
-        dropRepeatCacheAfterLogout(context, hadCredentials)
-    }
-
-    /**
      * Only a real logout: with sync off the app clears the (absent) credentials
      * on every start, and the cache then belongs to [LocalRepeatReminderRefill].
      */
@@ -214,34 +145,7 @@ object BackgroundSyncCredentialStore {
 
     /** True when either provider kind is configured, i.e. the worker has work to do. */
     fun hasAnyCredentials(context: Context): Boolean =
-        get(context) != null || getFileSync(context) != null
-
-    @Synchronized
-    fun getFileETag(context: Context): String? = getPrefs(context).getString(KEY_FILE_ETAG, null)
-
-    /**
-     * Stores the outcome of one processed file read: its ETag (null when the
-     * server sent none) and the reminder slots it contained, as JSON owned by
-     * FileSyncReminderCheck.
-     */
-    @Synchronized
-    fun setFileReadResult(context: Context, eTag: String?, reminderSlotsJson: String) {
-        val editor = getPrefs(context).edit().putString(KEY_FILE_REMINDER_SLOTS, reminderSlotsJson)
-        if (eTag == null) editor.remove(KEY_FILE_ETAG) else editor.putString(KEY_FILE_ETAG, eTag)
-        editor.commit()
-    }
-
-    /** Remembers a file version without reading it, so it is not fetched again until it changes. */
-    @Synchronized
-    fun setFileETag(context: Context, eTag: String?) {
-        val editor = getPrefs(context).edit()
-        if (eTag == null) editor.remove(KEY_FILE_ETAG) else editor.putString(KEY_FILE_ETAG, eTag)
-        editor.commit()
-    }
-
-    @Synchronized
-    fun getFileReminderSlotsRaw(context: Context): String? =
-        getPrefs(context).getString(KEY_FILE_REMINDER_SLOTS, null)
+        get(context) != null
 
     /**
      * Mirrors the E2EE password so the background worker can decrypt op
@@ -255,7 +159,7 @@ object BackgroundSyncCredentialStore {
     fun setEncryptionPassword(context: Context, password: String) {
         val prefs = getPrefs(context)
         if ((prefs.getString(KEY_ENCRYPTION_PASSWORD, null) ?: "") == password) return
-        val editor = prefs.edit().remove(KEY_DERIVED_KEY_CACHE).remove(KEY_FILE_ETAG)
+        val editor = prefs.edit().remove(KEY_DERIVED_KEY_CACHE)
         if (password.isEmpty()) {
             editor.remove(KEY_ENCRYPTION_PASSWORD)
         } else {
@@ -278,21 +182,5 @@ object BackgroundSyncCredentialStore {
     @Synchronized
     fun setDerivedKeyCacheRaw(context: Context, value: String) {
         getPrefs(context).edit().putString(KEY_DERIVED_KEY_CACHE, value).commit()
-    }
-
-    @Synchronized
-    fun getLastServerSeq(context: Context, baseUrl: String): Long {
-        return getPrefs(context).getLong(seqKey(baseUrl), 0L)
-    }
-
-    @Synchronized
-    fun setLastServerSeq(context: Context, baseUrl: String, seq: Long) {
-        getPrefs(context).edit()
-            .putLong(seqKey(baseUrl), seq)
-            .commit()
-    }
-
-    private fun seqKey(baseUrl: String): String {
-        return KEY_SEQ_PREFIX + baseUrl.hashCode()
     }
 }

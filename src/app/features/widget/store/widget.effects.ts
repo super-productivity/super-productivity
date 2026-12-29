@@ -2,7 +2,7 @@ import { inject, Injectable, Injector } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { createEffect } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
-import { combineLatest, defer, firstValueFrom, merge, of } from 'rxjs';
+import { combineLatest, firstValueFrom, merge, of } from 'rxjs';
 import {
   concatMap,
   debounceTime,
@@ -38,9 +38,6 @@ import { Tag } from '../../tag/tag.model';
 import { Project } from '../../project/project.model';
 import { Router } from '@angular/router';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
-import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
-import { getDeferredActions } from '../../../op-log/capture/operation-capture.meta-reducer';
-import { OperationLogEffects } from '../../../op-log/capture/operation-log.effects';
 
 /**
  * Whether the current platform has a native home screen widget wired to the
@@ -95,7 +92,6 @@ interface DrainWidgetDoneQueueDependencies {
   setDone: (taskId: string) => void;
   setUnDone: (taskId: string) => void;
   flushPendingWrites: () => Promise<void>;
-  hasUnrecoveredPersistFailure: () => boolean;
   isInSyncWindow: () => boolean;
   waitUntilOutsideSyncWindow: () => Promise<void>;
   pushSnapshot: () => Promise<boolean>;
@@ -123,13 +119,6 @@ export const drainWidgetDoneQueue = async (
     taskEntities = await dependencies.readTaskEntities();
   } while (dependencies.isInSyncWindow());
 
-  // A swallowed write failure leaves live NgRx state ahead of the durable
-  // op-log. Even a target that now looks like a no-op is unsafe to acknowledge:
-  // reload must first restore durable state, then the retained lease can retry.
-  if (dependencies.hasUnrecoveredPersistFailure()) {
-    throw new Error('Cannot drain widget queue after an op-log persistence failure');
-  }
-
   const changes = getTaskDoneChangesToApply(lease.queueJson, taskEntities);
   for (const change of changes) {
     if (change.isDone) {
@@ -144,9 +133,6 @@ export const drainWidgetDoneQueue = async (
   }
 
   await dependencies.flushPendingWrites();
-  if (dependencies.hasUnrecoveredPersistFailure()) {
-    throw new Error('Widget task operation failed to persist');
-  }
   if (!(await dependencies.pushSnapshot())) {
     throw new Error('Failed to persist widget snapshot after draining done queue');
   }
@@ -156,8 +142,6 @@ export const drainWidgetDoneQueue = async (
 
 export type WidgetDoneAckDeps = {
   flushPendingWrites: () => Promise<void>;
-  hasUnrecoveredPersistFailure: () => boolean;
-  hasDeferredWrites: () => boolean;
   ack: (queueJson: string) => void;
 };
 
@@ -174,16 +158,9 @@ export const ackWidgetDoneQueueOnceWritten = async (
   deps: WidgetDoneAckDeps,
 ): Promise<void> => {
   try {
-    if (deps.hasDeferredWrites()) return;
     await deps.flushPendingWrites();
   } catch (e) {
     Log.err('Widget done queue kept: op writes did not finish', e);
-    return;
-  }
-  // The flush also resolves after a failed write; such a change exists only in
-  // memory and is gone after the reload the user is asked for.
-  if (deps.hasUnrecoveredPersistFailure()) {
-    Log.err('Widget done queue kept: an op write failed');
     return;
   }
   deps.ack(queueJson);
@@ -222,7 +199,6 @@ export class WidgetEffects {
   private _dataInitState = inject(DataInitStateService);
   private _router = inject(Router);
   private _opWriteFlush = inject(OperationWriteFlushService);
-  private _opCapture = inject(OperationCaptureService);
   // Targets already delivered to this running app, until the native queue is acknowledged.
   private _unacknowledgedQueue?: { json: string; ack: (json: string) => void };
 
@@ -297,9 +273,6 @@ export class WidgetEffects {
         merge(
           androidInterface.onResume$,
           androidInterface.onWidgetDoneDrainRequest$,
-          defer(() => this._injector.get(OperationLogEffects).deferredDrainSettled$).pipe(
-            filter(() => !!this._unacknowledgedQueue),
-          ),
         ).pipe(
           startWith(undefined),
           concatMap(() =>
@@ -386,8 +359,6 @@ export class WidgetEffects {
         setDone: (taskId) => this._taskService.setDone(taskId),
         setUnDone: (taskId) => this._taskService.setUnDone(taskId),
         flushPendingWrites: () => this._opWriteFlush.flushPendingWrites(),
-        hasUnrecoveredPersistFailure: () =>
-          this._opCapture.hasUnrecoveredPersistFailure(),
         isInSyncWindow: () => this._hydrationState.isInSyncWindow(),
         waitUntilOutsideSyncWindow: () =>
           waitUntilOutsideSyncWindow(() => this._hydrationState.isInSyncWindow()),
@@ -442,8 +413,6 @@ export class WidgetEffects {
     if (!read) return;
     await ackWidgetDoneQueueOnceWritten(read.json, {
       flushPendingWrites: () => this._opWriteFlush.flushPendingWrites(),
-      hasUnrecoveredPersistFailure: () => this._opCapture.hasUnrecoveredPersistFailure(),
-      hasDeferredWrites: () => getDeferredActions().length > 0,
       ack: (json) => {
         // A tap can change the target and change it back during the same flush.
         if (this._unacknowledgedQueue !== read) return;

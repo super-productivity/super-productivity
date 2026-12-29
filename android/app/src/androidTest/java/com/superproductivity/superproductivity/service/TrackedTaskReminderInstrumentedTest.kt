@@ -34,7 +34,7 @@ class TrackedTaskReminderInstrumentedTest {
         InstrumentationRegistry.getInstrumentation().targetContext
     }
     private val taskId = "instr-tracked-task"
-    private val notificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId)
+    private val notificationId = generateNotificationId(taskId)
     private val remindAt = System.currentTimeMillis() + 60 * 60_000L
 
     @Before

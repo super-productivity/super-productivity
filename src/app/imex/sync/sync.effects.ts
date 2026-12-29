@@ -17,7 +17,6 @@ import {
 } from 'rxjs/operators';
 import { SyncTriggerService } from './sync-trigger.service';
 import { BackgroundSyncSchedulerService } from './background-sync-scheduler.service';
-import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import {
   INITIAL_SYNC_DELAY_MS,
@@ -48,7 +47,6 @@ import { InitialPwaUpdateCheckService } from '../../core/initial-pwa-update-chec
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SyncLog } from '../../core/log';
 import { alertDialog } from '../../util/native-dialogs';
-import { vectorClockPruned$ } from '../../core/util/vector-clock';
 import { UiHelperService } from '../../features/ui-helper/ui-helper.service';
 
 @Injectable()
@@ -56,7 +54,6 @@ export class SyncEffects {
   private _syncWrapperService = inject(SyncWrapperService);
   private _syncTriggerService = inject(SyncTriggerService);
   private _backgroundSyncScheduler = inject(BackgroundSyncSchedulerService);
-  private _downloadService = inject(OperationLogDownloadService);
   private _isOnline$ = inject(IS_ONLINE$);
   private _snackService = inject(SnackService);
   private _taskService = inject(TaskService);
@@ -174,33 +171,6 @@ export class SyncEffects {
       }),
     );
   }
-  vectorClockPruningNotification$ = createEffect(
-    () =>
-      vectorClockPruned$.pipe(
-        // Pruning fires on essentially every download-merge once a user has
-        // accumulated >20 client IDs (see #8696). Show a calm breadcrumb at
-        // most once per app session — enough to recognise it is happening,
-        // without nagging. The durable record lives in the (WARN-level) log.
-        take(1),
-        tap(({ originalSize, maxSize }) => {
-          this._snackService.open({
-            msg: T.F.SYNC.S.VECTOR_CLOCK_LIMIT_REACHED,
-            // CUSTOM (not WARNING): this is a benign, self-healing cleanup, not
-            // an alert the user must act on. Neutral icon, auto-dismiss — long
-            // enough to read the optional clear-for-good remedy (#9105).
-            type: 'CUSTOM',
-            ico: 'sync',
-            translateParams: {
-              originalSize,
-              maxSize,
-            },
-            config: { duration: 8000 },
-          });
-        }),
-      ),
-    { dispatch: false },
-  );
-
   // private _wasJustEnabled$: Observable<boolean> = of(false);
   private _wasJustEnabled$: Observable<boolean> =
     this._dataInitStateService.isAllDataLoadedInitially$.pipe(
@@ -258,19 +228,6 @@ export class SyncEffects {
         // Offline background triggers were already no-ops; requesting here would
         // only queue work that fails. I_IS_ONLINE re-triggers on reconnect.
         filter(([, isOnline]) => !!isOnline),
-        tap(() => this._backgroundSyncScheduler.request()),
-      ),
-    { dispatch: false },
-  );
-
-  /**
-   * A download pass stopped at its in-memory cap with ops left on the server
-   * (#8763). The scheduler runs the follow-up once the current sync work
-   * settles, so the backlog drains without waiting for an unrelated trigger.
-   */
-  continueRemoteBacklog$ = createEffect(
-    () =>
-      this._downloadService.remoteBacklogRemains$.pipe(
         tap(() => this._backgroundSyncScheduler.request()),
       ),
     { dispatch: false },

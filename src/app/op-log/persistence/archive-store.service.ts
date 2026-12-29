@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { IDBPDatabase, openDB } from 'idb';
+import { DBSchema, IDBPDatabase, openDB } from 'idb';
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 import {
   DB_NAME,
@@ -8,9 +8,9 @@ import {
   SINGLETON_KEY,
   ArchiveStoreEntry,
 } from './db-keys.const';
+import type { BackupRow, BackupTx } from './import-backup-ring.util';
 import { runDbUpgrade } from './db-upgrade';
-import { OpLogDbAdapter } from './op-log-db-adapter';
-import { OP_LOG_DB_ADAPTER_FACTORY } from './op-log-db-adapter.token';
+import { ArchiveWriteNotifierService } from './archive-write-notifier.service';
 import {
   isConnectionClosingError,
   isIdbVersionError,
@@ -28,15 +28,10 @@ import { IndexedDBOpenError } from '../core/errors/indexed-db-open.error';
  * Minimal schema for archive-only database access.
  * Only includes the stores this service needs.
  */
-interface ArchiveDBSchema {
-  [STORE_NAMES.ARCHIVE_YOUNG]: {
-    key: string;
-    value: ArchiveStoreEntry;
-  };
-  [STORE_NAMES.ARCHIVE_OLD]: {
-    key: string;
-    value: ArchiveStoreEntry;
-  };
+interface ArchiveDBSchema extends DBSchema {
+  [STORE_NAMES.ARCHIVE_YOUNG]: { key: string; value: ArchiveStoreEntry };
+  [STORE_NAMES.ARCHIVE_OLD]: { key: string; value: ArchiveStoreEntry };
+  [STORE_NAMES.IMPORT_BACKUP]: { key: string; value: BackupRow };
 }
 
 /**
@@ -55,11 +50,7 @@ interface ArchiveDBSchema {
 export class ArchiveStoreService {
   private _db?: IDBPDatabase<ArchiveDBSchema>;
   private _initPromise?: Promise<void>;
-  // Archive reads/writes route through this adapter, which operates on this
-  // service's own SUP_OPS connection (adopted in _init, released on
-  // close/versionchange and on the iOS connection-closing retry path). It comes
-  // from DI and is always IndexedDB (the SQLite backend is parked).
-  private readonly _adapter: OpLogDbAdapter = inject(OP_LOG_DB_ADAPTER_FACTORY)();
+  private readonly _written$ = inject(ArchiveWriteNotifierService).written$;
 
   private async _ensureInit(): Promise<void> {
     if (!this._db) {
@@ -89,7 +80,6 @@ export class ArchiveStoreService {
       );
       this._db = undefined;
       this._initPromise = undefined;
-      this._adapter.adoptConnection(undefined);
     });
     // A newer tab is upgrading SUP_OPS (a future schema bump). Close now so this
     // connection does not block the upgrade; the next access reopens
@@ -98,16 +88,11 @@ export class ArchiveStoreService {
       db.close();
       this._db = undefined;
       this._initPromise = undefined;
-      this._adapter.adoptConnection(undefined);
     });
     this._db = db;
-    this._adapter.adoptConnection(db);
   }
 
   /**
-   * See OperationLogStoreService._openDbWithRetry for the rationale behind the
-   * lock-vs-non-lock retry budget split.
-   *
    * @see https://github.com/super-productivity/super-productivity/issues/7191
    */
   private async _openDbWithRetry(): Promise<IDBPDatabase<ArchiveDBSchema>> {
@@ -118,8 +103,8 @@ export class ArchiveStoreService {
     while (attempt <= 1 + maxRetries) {
       try {
         return await openDB<ArchiveDBSchema>(DB_NAME, DB_VERSION, {
-          upgrade: (db, oldVersion, _newVersion, transaction) => {
-            runDbUpgrade(db, oldVersion, transaction);
+          upgrade: (db) => {
+            runDbUpgrade(db);
           },
         });
       } catch (e) {
@@ -180,7 +165,6 @@ export class ArchiveStoreService {
         Log.warn('[ArchiveStore] Connection closing error detected, re-opening...', e);
         this._db = undefined;
         this._initPromise = undefined;
-        this._adapter.adoptConnection(undefined);
         return await fn();
       }
       throw e;
@@ -200,7 +184,7 @@ export class ArchiveStoreService {
   ): Promise<ArchiveModel | undefined> {
     return this._withRetryOnClose(async () => {
       await this._ensureInit();
-      const entry = await this._adapter.get<ArchiveStoreEntry>(storeName, SINGLETON_KEY);
+      const entry = await this._db!.get(storeName, SINGLETON_KEY);
       return entry?.data;
     });
   }
@@ -211,26 +195,12 @@ export class ArchiveStoreService {
   ): Promise<void> {
     return this._withRetryOnClose(async () => {
       await this._ensureInit();
-      await this._adapter.put(storeName, {
+      await this._db!.put(storeName, {
         id: SINGLETON_KEY,
         data,
         lastModified: Date.now(),
       });
-    });
-  }
-
-  private _hasEntry(
-    storeName: typeof STORE_NAMES.ARCHIVE_YOUNG | typeof STORE_NAMES.ARCHIVE_OLD,
-  ): Promise<boolean> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      // Count rather than get: a get would deserialize the whole archive (every
-      // archived task) just to learn that it exists, on every startup.
-      const count = await this._adapter.count(storeName, {
-        lower: SINGLETON_KEY,
-        upper: SINGLETON_KEY,
-      });
-      return count > 0;
+      this._written$.next(storeName);
     });
   }
 
@@ -250,14 +220,6 @@ export class ArchiveStoreService {
     return this._saveToStore(STORE_NAMES.ARCHIVE_OLD, data);
   }
 
-  async hasArchiveYoung(): Promise<boolean> {
-    return this._hasEntry(STORE_NAMES.ARCHIVE_YOUNG);
-  }
-
-  async hasArchiveOld(): Promise<boolean> {
-    return this._hasEntry(STORE_NAMES.ARCHIVE_OLD);
-  }
-
   /**
    * Atomically saves both archiveYoung and archiveOld in a single transaction.
    *
@@ -273,41 +235,60 @@ export class ArchiveStoreService {
   ): Promise<void> {
     return this._withRetryOnClose(async () => {
       await this._ensureInit();
-      const now = Date.now();
-      await this._adapter.transaction(
-        [STORE_NAMES.ARCHIVE_YOUNG, STORE_NAMES.ARCHIVE_OLD],
-        'readwrite',
-        async (tx) => {
-          await tx.put(STORE_NAMES.ARCHIVE_YOUNG, {
-            id: SINGLETON_KEY,
-            data: archiveYoung,
-            lastModified: now,
-          });
-          await tx.put(STORE_NAMES.ARCHIVE_OLD, {
-            id: SINGLETON_KEY,
-            data: archiveOld,
-            lastModified: now,
-          });
-        },
-      );
+      const lastModified = Date.now();
+      const { ARCHIVE_YOUNG, ARCHIVE_OLD } = STORE_NAMES;
+      const tx = this._db!.transaction([ARCHIVE_YOUNG, ARCHIVE_OLD], 'readwrite');
+      const id = SINGLETON_KEY;
+      const done = tx.done;
+      try {
+        // Data that can't be stored throws at once, which would not undo the first write.
+        const young = { id, data: archiveYoung, lastModified };
+        const old = { id, data: archiveOld, lastModified };
+        await Promise.all([
+          tx.objectStore(ARCHIVE_YOUNG).put(young),
+          tx.objectStore(ARCHIVE_OLD).put(old),
+        ]);
+      } catch (e) {
+        done.catch(() => undefined);
+        try {
+          tx.abort();
+        } catch {
+          // already over
+        }
+        throw e;
+      }
+      await done;
+      this._written$.next(ARCHIVE_YOUNG);
+      this._written$.next(ARCHIVE_OLD);
     });
   }
 
-  /**
-   * Clears all archive data. Used for testing only.
-   * @internal
-   */
-  async _clearAllDataForTesting(): Promise<void> {
+  /** One transaction on the copies that are kept before all data is replaced. */
+  backupTx<T>(
+    mode: 'readonly' | 'readwrite',
+    fn: (tx: BackupTx) => Promise<T>,
+  ): Promise<T> {
     return this._withRetryOnClose(async () => {
       await this._ensureInit();
-      await this._adapter.transaction(
-        [STORE_NAMES.ARCHIVE_YOUNG, STORE_NAMES.ARCHIVE_OLD],
-        'readwrite',
-        async (tx) => {
-          await tx.clear(STORE_NAMES.ARCHIVE_YOUNG);
-          await tx.clear(STORE_NAMES.ARCHIVE_OLD);
-        },
-      );
+      const tx = this._db!.transaction(STORE_NAMES.IMPORT_BACKUP, mode);
+      const result = await fn({
+        get: async <R>(key: string) => (await tx.store.get(key)) as R | undefined,
+        put: async (row) => void (await tx.store.put!(row)),
+        delete: (key) => tx.store.delete!(key),
+      });
+      await tx.done;
+      return result;
     });
+  }
+
+  /** @internal */
+  async _clearAllDataForTesting(): Promise<void> {
+    await this._ensureInit();
+    for (const name of [
+      STORE_NAMES.ARCHIVE_YOUNG,
+      STORE_NAMES.ARCHIVE_OLD,
+      STORE_NAMES.IMPORT_BACKUP,
+    ] as const)
+      await this._db!.clear(name);
   }
 }

@@ -41,7 +41,6 @@ import { SimpleCounterService } from '../../simple-counter/simple-counter.servic
 import { ExecBeforeCloseService } from '../../../core/electron/exec-before-close.service';
 import { InitialPwaUpdateCheckService } from '../../../core/initial-pwa-update-check.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
-import { OperationLogDownloadService } from '../../../op-log/sync/operation-log-download.service';
 import { UiHelperService } from '../../ui-helper/ui-helper.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 
@@ -803,10 +802,6 @@ describe('TaskDueEffects', () => {
             useValue: hydrationStateServiceSpy2,
           },
           { provide: IS_ONLINE$, useValue: new BehaviorSubject(true) },
-          {
-            provide: OperationLogDownloadService,
-            useValue: { remoteBacklogRemains$: new Subject<void>().asObservable() },
-          },
           {
             provide: BackgroundSyncSchedulerService,
             useValue: { request: jasmine.createSpy('request') },

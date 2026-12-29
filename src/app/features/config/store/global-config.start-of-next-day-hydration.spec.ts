@@ -13,9 +13,8 @@ import { DEFAULT_GLOBAL_CONFIG } from '../default-global-config.const';
 import { GlobalConfigState, MiscConfig } from '../global-config.model';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { AppDataComplete } from '../../../op-log/model/model-config';
-import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
-import { bulkOperationsMetaReducer } from '../../../op-log/apply/bulk-hydration.meta-reducer';
-import { ActionType, Operation, OpType } from '../../../op-log/core/operation.types';
+import { fieldSyncMetaReducer } from '../../../field-sync/field-sync-state';
+import { newsFromElsewhere } from '../../../field-sync/testing/news';
 import { initialTaskState, TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import {
@@ -30,7 +29,7 @@ import { KeyboardLayoutService } from '../../../core/keyboard-layout/keyboard-la
 import { IS_ELECTRON_TOKEN } from '../../../app.constants';
 import { IS_MAC_TOKEN } from '../../../util/is-mac';
 
-describe('start-of-next-day offset across operation replay', () => {
+describe('start-of-next-day offset when it changes elsewhere', () => {
   const SIX_AM_MS = 6 * 60 * 60 * 1000;
 
   const misc = (startOfNextDay: number, startOfNextDayTime: string): MiscConfig => ({
@@ -47,52 +46,6 @@ describe('start-of-next-day offset across operation replay', () => {
       } as GlobalConfigState,
     }) as unknown as AppDataComplete;
 
-  const configOp = (miscCfg: MiscConfig, clientId = 'client1'): Operation => ({
-    id: `op-cfg-misc-${clientId}`,
-    opType: OpType.Update,
-    entityType: 'GLOBAL_CONFIG',
-    entityId: 'misc',
-    actionType: ActionType.GLOBAL_CONFIG_UPDATE_SECTION,
-    payload: {
-      actionPayload: { sectionKey: 'misc', sectionCfg: miscCfg },
-      entityChanges: [],
-    },
-    vectorClock: { [clientId]: 1 },
-    clientId,
-    timestamp: 1_700_000_000_000,
-    schemaVersion: 1,
-  });
-
-  const fullStateOp = (miscCfg: MiscConfig, clientId = 'client2'): Operation => ({
-    id: `op-full-state-${clientId}`,
-    opType: OpType.SyncImport,
-    entityType: 'ALL',
-    actionType: ActionType.LOAD_ALL_DATA,
-    payload: appDataWithMisc(miscCfg),
-    vectorClock: { [clientId]: 1 },
-    clientId,
-    timestamp: 1_700_000_000_000,
-    schemaVersion: 1,
-  });
-
-  const repairOp = (miscCfg: MiscConfig, clientId = 'client2'): Operation => ({
-    ...fullStateOp(miscCfg, clientId),
-    id: `op-repair-${clientId}`,
-    opType: OpType.Repair,
-    actionType: ActionType.REPAIR_AUTO,
-    payload: {
-      appDataComplete: appDataWithMisc(miscCfg),
-      repairSummary: {
-        entityStateFixed: 1,
-        orphanedEntitiesRestored: 0,
-        invalidReferencesRemoved: 0,
-        relationshipsFixed: 0,
-        structureRepaired: 0,
-        typeErrorsFixed: 0,
-      },
-    },
-  });
-
   let store: Store;
   let dateService: DateService;
   let observedActions: Action[];
@@ -107,7 +60,7 @@ describe('start-of-next-day offset across operation replay', () => {
             [TASK_FEATURE_NAME]: () => initialTaskState,
             [appStateFeatureKey]: appStateReducer,
           },
-          { metaReducers: [bulkOperationsMetaReducer] },
+          { metaReducers: [fieldSyncMetaReducer] },
         ),
         EffectsModule.forRoot([GlobalConfigEffects]),
       ],
@@ -153,44 +106,20 @@ describe('start-of-next-day offset across operation replay', () => {
     observedActions = [];
   };
 
-  const replay = (operations: Operation[], localClientId = 'client1'): void => {
-    store.dispatch(bulkApplyOperations({ operations, localClientId }));
+  const fromElsewhere = (sections: Partial<GlobalConfigState>): void => {
+    let state: object = {};
+    store.pipe(take(1)).subscribe((x) => (state = x));
+    store.dispatch(
+      newsFromElsewhere(state, ({ globalConfig }) => ({
+        globalConfig: { ...(globalConfig as object), ...sections },
+      })),
+    );
   };
-
-  it('installs the offset when the config op is replayed at startup', () => {
-    bootFromSnapshotAt(misc(0, '00:00'));
-
-    replay([configOp(misc(6, '06:00'), 'client1')]);
-
-    expect(readStoreHour()).toBe(6);
-    expect(dateService.getStartOfNextDayDiffMs()).toBe(SIX_AM_MS);
-    expect(readAppStateOffset()).toBe(SIX_AM_MS);
-  });
 
   it('installs the offset when the config change arrives from another device', () => {
     bootFromSnapshotAt(misc(0, '00:00'));
 
-    replay([configOp(misc(6, '06:00'), 'client2')]);
-
-    expect(readStoreHour()).toBe(6);
-    expect(dateService.getStartOfNextDayDiffMs()).toBe(SIX_AM_MS);
-    expect(readAppStateOffset()).toBe(SIX_AM_MS);
-  });
-
-  it('installs the offset when a full-state operation is replayed', () => {
-    bootFromSnapshotAt(misc(0, '00:00'));
-
-    replay([fullStateOp(misc(6, '06:00'))]);
-
-    expect(readStoreHour()).toBe(6);
-    expect(dateService.getStartOfNextDayDiffMs()).toBe(SIX_AM_MS);
-    expect(readAppStateOffset()).toBe(SIX_AM_MS);
-  });
-
-  it('installs the offset when a repair operation is replayed', () => {
-    bootFromSnapshotAt(misc(0, '00:00'));
-
-    replay([repairOp(misc(6, '06:00'))]);
+    fromElsewhere({ misc: misc(6, '06:00') });
 
     expect(readStoreHour()).toBe(6);
     expect(dateService.getStartOfNextDayDiffMs()).toBe(SIX_AM_MS);
@@ -200,7 +129,7 @@ describe('start-of-next-day offset across operation replay', () => {
   it('does not re-mint task updates while replaying the config operation', () => {
     bootFromSnapshotAt(misc(0, '00:00'));
 
-    replay([configOp(misc(6, '06:00'))]);
+    fromElsewhere({ misc: misc(6, '06:00') });
 
     expect(
       observedActions.some(
@@ -211,17 +140,8 @@ describe('start-of-next-day offset across operation replay', () => {
 
   it('ignores bulk operations that cannot change the day-start config', () => {
     bootFromSnapshotAt(misc(0, '00:00'));
-    const unrelatedOp: Operation = {
-      ...configOp(misc(6, '06:00')),
-      id: 'op-cfg-sound-client1',
-      entityId: 'sound',
-      payload: {
-        actionPayload: { sectionKey: 'sound', sectionCfg: {} },
-        entityChanges: [],
-      },
-    };
 
-    replay([unrelatedOp]);
+    fromElsewhere({ sound: { ...DEFAULT_GLOBAL_CONFIG.sound } });
 
     expect(dateService.getStartOfNextDayDiffMs()).toBe(0);
     expect(

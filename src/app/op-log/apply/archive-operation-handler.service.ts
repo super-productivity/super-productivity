@@ -1,42 +1,16 @@
 import { inject, Injectable, Injector } from '@angular/core';
 import { Action, Store } from '@ngrx/store';
-import { firstValueFrom } from 'rxjs';
-import type { ArchiveSideEffectPort } from '@sp/sync-core';
 import { PersistentAction } from '../core/persistent-action.interface';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
-import {
-  compressArchive,
-  flushYoungToOld,
-} from '../../features/archive/store/archive.actions';
-import {
-  ArchiveService,
-  ARCHIVE_TASK_YOUNG_TO_OLD_THRESHOLD,
-} from '../../features/archive/archive.service';
+import { compressArchive } from '../../features/archive/store/archive.actions';
 import { TaskArchiveService } from '../../features/archive/task-archive.service';
-import { sortTimeTrackingAndTasksFromArchiveYoungToOld } from '../../features/archive/util/sort-data-to-flush';
 import { OpLog } from '../../core/log';
 import { lazyInject } from '../../util/lazy-inject';
 import { deleteTag, deleteTags } from '../../features/tag/store/tag.actions';
 import { TimeTrackingService } from '../../features/time-tracking/time-tracking.service';
 import { ArchiveCompressionService } from '../../features/archive/archive-compression.service';
-import { loadAllData } from '../../root-store/meta/load-all-data.action';
-import { ArchiveModel } from '../../features/archive/archive.model';
 import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
-import { OpType } from '../core/operation.types';
 import { LockService } from '../sync/lock.service';
-import { LOCK_NAMES } from '../core/operation-log.const';
-import { selectAllTagIds } from '../../features/tag/store/tag.reducer';
-import { dropDeletedTagsFromArchivedTasks } from './drop-deleted-tags-from-archived-tasks';
-
-/**
- * Creates an empty ArchiveModel with default values.
- * Used when archive has never been written (first-time usage).
- */
-const createEmptyArchiveModel = (): ArchiveModel => ({
-  task: { ids: [], entities: {} },
-  timeTracking: { project: {}, tag: {} },
-  lastTimeTrackingFlush: 0,
-});
 
 /**
  * Action types that affect archive storage and require special handling.
@@ -51,11 +25,7 @@ const createEmptyArchiveModel = (): ArchiveModel => ({
  * here would silently double-count time-tracking / counter deltas on this path.
  */
 const ARCHIVE_AFFECTING_ACTION_TYPES: string[] = [
-  TaskSharedActions.moveToArchive.type,
   TaskSharedActions.restoreTask.type,
-  TaskSharedActions.updateTask.type,
-  TaskSharedActions.updateTasks.type,
-  flushYoungToOld.type,
   compressArchive.type,
   TaskSharedActions.deleteProject.type,
   deleteTag.type,
@@ -63,7 +33,6 @@ const ARCHIVE_AFFECTING_ACTION_TYPES: string[] = [
   TaskSharedActions.deleteTaskRepeatCfg.type,
   TaskSharedActions.deleteIssueProvider.type,
   TaskSharedActions.deleteIssueProviders.type,
-  loadAllData.type, // For SYNC_IMPORT/BACKUP_IMPORT handling
 ];
 
 /**
@@ -120,7 +89,7 @@ export const isArchiveAffectingAction = (action: Action): action is PersistentAc
 @Injectable({
   providedIn: 'root',
 })
-export class ArchiveOperationHandler implements ArchiveSideEffectPort<PersistentAction> {
+export class ArchiveOperationHandler {
   // ═══════════════════════════════════════════════════════════════════════════
   // DEPENDENCY INJECTION NOTES
   // ═══════════════════════════════════════════════════════════════════════════
@@ -139,7 +108,6 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
   private _archiveDbAdapter = inject(ArchiveDbAdapter);
   private _lockService = inject(LockService);
   private _getStore = lazyInject<Store>(this._injector, Store);
-  private _getArchiveService = lazyInject(this._injector, ArchiveService);
   private _getTaskArchiveService = lazyInject(this._injector, TaskArchiveService);
   private _getTimeTrackingService = lazyInject(this._injector, TimeTrackingService);
   private _getArchiveCompressionService = lazyInject(
@@ -188,24 +156,8 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
    */
   async handleOperation(action: PersistentAction): Promise<void> {
     switch (action.type) {
-      case TaskSharedActions.moveToArchive.type:
-        await this._handleMoveToArchive(action);
-        break;
-
       case TaskSharedActions.restoreTask.type:
         await this._handleRestoreTask(action);
-        break;
-
-      case TaskSharedActions.updateTask.type:
-        await this._handleUpdateTask(action);
-        break;
-
-      case TaskSharedActions.updateTasks.type:
-        await this._handleUpdateTasks(action);
-        break;
-
-      case flushYoungToOld.type:
-        await this._handleFlushYoungToOld(action);
         break;
 
       case compressArchive.type:
@@ -232,35 +184,7 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
       case TaskSharedActions.deleteIssueProviders.type:
         await this._handleDeleteIssueProviders(action);
         break;
-
-      case loadAllData.type:
-        await this._handleLoadAllData(action);
-        break;
     }
-  }
-
-  /**
-   * Writes archived tasks to archiveYoung storage.
-   *
-   * @localBehavior SKIP - Archive written by ArchiveService.moveToArchive() before dispatch
-   * @remoteBehavior Executes - Writes tasks to archiveYoung, without tag ids
-   *   this client does not have (#11466). A tag delete is last-write-wins, so
-   *   a concurrent rename can bring the tag back afterwards (#11489); see
-   *   dropDeletedTagsFromArchivedTasks for what this does and does not settle.
-   */
-  private async _handleMoveToArchive(action: PersistentAction): Promise<void> {
-    if (!action.meta?.isRemote) {
-      return; // Local: already written by ArchiveService before dispatch
-    }
-    const tasks = (action as ReturnType<typeof TaskSharedActions.moveToArchive>).tasks;
-    // Archive side effects run after the whole batch's reducers, so this is the
-    // tag state after every op in the batch, deletes and recreations alike.
-    const existingTagIds = new Set(
-      (await firstValueFrom(this._getStore().select(selectAllTagIds))) as string[],
-    );
-    await this._getArchiveService().writeTasksToArchiveForRemoteSync(
-      dropDeletedTagsFromArchivedTasks(tasks, existingTagIds),
-    );
   }
 
   /**
@@ -272,127 +196,7 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
   private async _handleRestoreTask(action: PersistentAction): Promise<void> {
     const task = (action as ReturnType<typeof TaskSharedActions.restoreTask>).task;
     const taskIds = [task.id, ...task.subTaskIds];
-    const isRemote = !!action.meta?.isRemote;
-    await this._getTaskArchiveService().deleteTasks(
-      taskIds,
-      isRemote ? { isIgnoreDBLock: true } : {},
-    );
-  }
-
-  /**
-   * Updates an archived task in archive storage.
-   *
-   * @localBehavior SKIP - Archive written by TaskArchiveService.updateTask() before dispatch
-   * @remoteBehavior Executes - Updates task in archive if it exists there
-   */
-  private async _handleUpdateTask(action: PersistentAction): Promise<void> {
-    if (!action.meta?.isRemote) {
-      return; // Local: already written by TaskArchiveService before dispatch
-    }
-
-    const { id, changes } = (action as ReturnType<typeof TaskSharedActions.updateTask>)
-      .task;
-
-    // Check if task exists in archive before attempting update
-    // Non-archived tasks are handled by the NgRx reducer instead
-    const taskArchiveService = this._getTaskArchiveService();
-    if (!(await taskArchiveService.hasTask(id as string))) {
-      return;
-    }
-
-    // Yield after hasTask() check to prevent blocking the main thread
-    // hasTask() loads the entire archive from IndexedDB
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    await taskArchiveService.updateTask(id as string, changes, {
-      isSkipDispatch: true,
-      isIgnoreDBLock: true,
-    });
-  }
-
-  /**
-   * Updates multiple archived tasks in archive storage (batch operation).
-   *
-   * @localBehavior SKIP - Archive written by TaskArchiveService.updateTasks() before dispatch
-   * @remoteBehavior Executes - Updates tasks in archive if they exist there
-   */
-  private async _handleUpdateTasks(action: PersistentAction): Promise<void> {
-    if (!action.meta?.isRemote) {
-      return; // Local: already written by TaskArchiveService before dispatch
-    }
-
-    const taskUpdates = (action as ReturnType<typeof TaskSharedActions.updateTasks>)
-      .tasks;
-    const taskArchiveService = this._getTaskArchiveService();
-
-    // Use batch method - loads archives once for all tasks
-    // Performance: 50 tasks = 2 IndexedDB reads (vs 100 with per-task hasTask())
-    const taskIds = taskUpdates.map((u) => u.id as string);
-    const existenceMap = await taskArchiveService.hasTasksBatch(taskIds);
-
-    const archiveUpdates = taskUpdates.filter((update) =>
-      existenceMap.get(update.id as string),
-    );
-
-    if (archiveUpdates.length > 0) {
-      // Yield before writing to prevent UI blocking
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      await taskArchiveService.updateTasks(archiveUpdates, {
-        isSkipDispatch: true,
-        isIgnoreDBLock: true,
-      });
-    }
-  }
-
-  /**
-   * Executes the flush from archiveYoung to archiveOld.
-   * This operation is deterministic - given the same timestamp and archive state,
-   * it will produce the same result on all clients.
-   *
-   * Uses atomic transaction to ensure both archiveYoung and archiveOld are
-   * written together - either both succeed or neither does.
-   *
-   * @localBehavior SKIP - Flush performed by ArchiveService.moveTasksToArchiveAndFlushArchiveIfDue() before dispatch
-   * @remoteBehavior Executes - Uses ArchiveDbAdapter for direct IndexedDB access (bypasses PfapiService)
-   */
-  private async _handleFlushYoungToOld(action: PersistentAction): Promise<void> {
-    if (!action.meta?.isRemote) {
-      return; // Local: already written by ArchiveService before dispatch
-    }
-
-    const timestamp = (action as ReturnType<typeof flushYoungToOld>).timestamp;
-
-    // Serialize against local archive mutations: this is a read-modify-write
-    // over BOTH archives, so an unlocked run could silently drop a concurrent
-    // locked local write. TASK_ARCHIVE is separate from OPERATION_LOG, so
-    // acquiring it while sync holds the op-log lock is safe.
-    await this._lockService.request(LOCK_NAMES.TASK_ARCHIVE, async () => {
-      // Load current state using ArchiveDbAdapter
-      // Default to empty archives if they don't exist (first-time usage)
-      const currentArchiveYoung =
-        (await this._archiveDbAdapter.loadArchiveYoung()) ?? createEmptyArchiveModel();
-      const currentArchiveOld =
-        (await this._archiveDbAdapter.loadArchiveOld()) ?? createEmptyArchiveModel();
-
-      const newSorted = sortTimeTrackingAndTasksFromArchiveYoungToOld({
-        archiveYoung: currentArchiveYoung,
-        archiveOld: currentArchiveOld,
-        threshold: ARCHIVE_TASK_YOUNG_TO_OLD_THRESHOLD,
-        now: timestamp,
-      });
-
-      // Atomic write: both archives written in a single IndexedDB transaction.
-      // If either write fails, the entire transaction is rolled back automatically.
-      await this._archiveDbAdapter.saveArchivesAtomic(
-        { ...newSorted.archiveYoung, lastTimeTrackingFlush: timestamp },
-        { ...newSorted.archiveOld, lastTimeTrackingFlush: timestamp },
-      );
-    });
-
-    OpLog.log(
-      '______________________\nFLUSHED ALL FROM ARCHIVE YOUNG TO OLD (via remote op handler)\n_______________________',
-    );
+    await this._getTaskArchiveService().deleteTasks(taskIds);
   }
 
   /**
@@ -408,11 +212,10 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
    */
   private async _handleCompressArchive(action: PersistentAction): Promise<void> {
     const { oneYearAgoTimestamp } = action as ReturnType<typeof compressArchive>;
-    const isRemote = !!action.meta?.isRemote;
 
     await this._getArchiveCompressionService().compressArchive(oneYearAgoTimestamp);
 
-    OpLog.log(`Archive compressed (via ${isRemote ? 'remote' : 'local'} op handler)`);
+    OpLog.log(`Archive compressed `);
   }
 
   /**
@@ -424,11 +227,7 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
   private async _handleDeleteProject(action: PersistentAction): Promise<void> {
     const projectId = (action as ReturnType<typeof TaskSharedActions.deleteProject>)
       .projectId;
-    const isRemote = !!action.meta?.isRemote;
-    await this._getTaskArchiveService().removeAllArchiveTasksForProject(
-      projectId,
-      isRemote ? { isIgnoreDBLock: true } : undefined,
-    );
+    await this._getTaskArchiveService().removeAllArchiveTasksForProject(projectId);
     await this._getTimeTrackingService().cleanupDataEverywhereForProject(projectId);
   }
 
@@ -444,11 +243,7 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
         ? (action as ReturnType<typeof deleteTags>).ids
         : [(action as ReturnType<typeof deleteTag>).id];
 
-    const isRemote = !!action.meta?.isRemote;
-    await this._getTaskArchiveService().removeTagsFromAllTasks(
-      tagIdsToRemove,
-      isRemote ? { isIgnoreDBLock: true } : undefined,
-    );
+    await this._getTaskArchiveService().removeTagsFromAllTasks(tagIdsToRemove);
 
     for (const tagId of tagIdsToRemove) {
       await this._getTimeTrackingService().cleanupArchiveDataForTag(tagId);
@@ -465,11 +260,7 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
     const repeatCfgId = (
       action as ReturnType<typeof TaskSharedActions.deleteTaskRepeatCfg>
     ).taskRepeatCfgId;
-    const isRemote = !!action.meta?.isRemote;
-    await this._getTaskArchiveService().removeRepeatCfgFromArchiveTasks(
-      repeatCfgId,
-      isRemote ? { isIgnoreDBLock: true } : undefined,
-    );
+    await this._getTaskArchiveService().removeRepeatCfgFromArchiveTasks(repeatCfgId);
   }
 
   /**
@@ -482,10 +273,8 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
     const issueProviderId = (
       action as ReturnType<typeof TaskSharedActions.deleteIssueProvider>
     ).issueProviderId;
-    const isRemote = !!action.meta?.isRemote;
     await this._getTaskArchiveService().unlinkIssueProviderFromArchiveTasks(
       issueProviderId,
-      isRemote ? { isIgnoreDBLock: true } : undefined,
     );
   }
 
@@ -497,124 +286,10 @@ export class ArchiveOperationHandler implements ArchiveSideEffectPort<Persistent
    */
   private async _handleDeleteIssueProviders(action: PersistentAction): Promise<void> {
     const ids = (action as ReturnType<typeof TaskSharedActions.deleteIssueProviders>).ids;
-    const isRemote = !!action.meta?.isRemote;
     for (const issueProviderId of ids) {
       await this._getTaskArchiveService().unlinkIssueProviderFromArchiveTasks(
         issueProviderId,
-        isRemote ? { isIgnoreDBLock: true } : undefined,
       );
     }
-  }
-
-  /**
-   * Writes archive data to IndexedDB from a SYNC_IMPORT/BACKUP_IMPORT operation.
-   * Fixes bug where SYNC_IMPORT updated NgRx state but never persisted archive
-   * data to IndexedDB on remote client, causing data loss on restart.
-   *
-   * Both archive halves are preflighted before writing and, whenever both are
-   * available, committed in one IndexedDB transaction.
-   *
-   * @localBehavior SKIP - Archive written by BackupService.importCompleteBackup()
-   * @remoteBehavior Executes - Uses ArchiveDbAdapter for direct IndexedDB access
-   */
-  private async _handleLoadAllData(action: PersistentAction): Promise<void> {
-    if (!action.meta?.isRemote) {
-      return; // Local: archive written by BackupService._writeArchivesToIndexedDB()
-    }
-
-    const loadAllDataAction = action as unknown as ReturnType<typeof loadAllData>;
-    const appDataComplete = loadAllDataAction.appDataComplete;
-
-    const archiveYoung = (appDataComplete as { archiveYoung?: ArchiveModel })
-      .archiveYoung;
-    const archiveOld = (appDataComplete as { archiveOld?: ArchiveModel }).archiveOld;
-
-    const didWrite = await this._lockService.request(
-      LOCK_NAMES.TASK_ARCHIVE,
-      async () => {
-        // Load both originals before evaluating either guard. A refused/missing half
-        // is preserved in the same transaction as an accepted incoming half.
-        const originalArchiveYoung = await this._archiveDbAdapter.loadArchiveYoung();
-        const originalArchiveOld = await this._archiveDbAdapter.loadArchiveOld();
-
-        const shouldWriteYoung =
-          archiveYoung !== undefined &&
-          (await this._guardArchiveOverwrite({
-            label: 'archiveYoung',
-            existing: originalArchiveYoung,
-            incoming: archiveYoung,
-            opType: action.meta.opType,
-          }));
-        const shouldWriteOld =
-          archiveOld !== undefined &&
-          (await this._guardArchiveOverwrite({
-            label: 'archiveOld',
-            existing: originalArchiveOld,
-            incoming: archiveOld,
-            opType: action.meta.opType,
-          }));
-
-        if (!shouldWriteYoung && !shouldWriteOld) {
-          return false;
-        }
-
-        const nextArchiveYoung = shouldWriteYoung ? archiveYoung : originalArchiveYoung;
-        const nextArchiveOld = shouldWriteOld ? archiveOld : originalArchiveOld;
-
-        if (nextArchiveYoung !== undefined && nextArchiveOld !== undefined) {
-          await this._archiveDbAdapter.saveArchivesAtomic(
-            nextArchiveYoung,
-            nextArchiveOld,
-          );
-        } else if (shouldWriteYoung && nextArchiveYoung !== undefined) {
-          await this._archiveDbAdapter.saveArchiveYoung(nextArchiveYoung);
-        } else if (shouldWriteOld && nextArchiveOld !== undefined) {
-          await this._archiveDbAdapter.saveArchiveOld(nextArchiveOld);
-        }
-        return true;
-      },
-    );
-
-    if (didWrite) {
-      OpLog.log(
-        '[ArchiveOperationHandler] Wrote archive data from SYNC_IMPORT/BACKUP_IMPORT',
-      );
-    }
-  }
-
-  /**
-   * Safety guard: prevents overwriting a non-empty local archive with an empty
-   * incoming one. Returns true if the caller should proceed with the write.
-   *
-   * Handles two opType paths:
-   * - SYNC_IMPORT / REPAIR: silently preserves local (empty incoming is likely a bug)
-   * - BACKUP_IMPORT / default: allows the write. BACKUP_IMPORT is already an
-   *   explicit user decision on the originating client, so remote replay must
-   *   be deterministic and cannot prompt independently on every other client.
-   */
-  private async _guardArchiveOverwrite(opts: {
-    label: 'archiveYoung' | 'archiveOld';
-    existing: ArchiveModel | undefined;
-    incoming: ArchiveModel | undefined;
-    opType: OpType;
-  }): Promise<boolean> {
-    const hasExisting = (opts.existing?.task?.ids?.length ?? 0) > 0;
-    const isIncomingEmpty = !opts.incoming?.task?.ids?.length;
-
-    if (!hasExisting || !isIncomingEmpty) {
-      return true;
-    }
-
-    const existingCount = opts.existing?.task?.ids?.length ?? 0;
-
-    if (opts.opType === OpType.SyncImport || opts.opType === OpType.Repair) {
-      OpLog.warn(
-        `[ArchiveOperationHandler] ${opts.opType} has empty ${opts.label} but local has ${existingCount} tasks. ` +
-          'Preserving local archives (this is likely a bug in the full-state op source).',
-      );
-      return false;
-    }
-
-    return true;
   }
 }

@@ -1,5 +1,4 @@
-import { clearSessionKeyCache, setArgon2ParamsForTesting } from '@sp/sync-core';
-import { OperationEncryptionService } from '../../op-log/sync/operation-encryption.service';
+import { clearSessionKeyCache, encrypt, setArgon2ParamsForTesting } from '@sp/sync-core';
 import {
   getRepeatableSubTaskId,
   getRepeatableTaskId,
@@ -67,10 +66,7 @@ describe('tracking-presence wire size', () => {
 
   it('keeps a maximal encrypted state frame under the pre-18.21 frame limit', async () => {
     // The exact encrypt path the service uses for sends.
-    const data = await new OperationEncryptionService().encryptPayload(
-      maximalPayload,
-      'wire-size-test-password',
-    );
+    const data = await encrypt(JSON.stringify(maximalPayload), 'wire-size-test-password');
     const frame = toWireFrame({ enc: true, data });
 
     expect(utf8Bytes(frame)).toBeLessThan(

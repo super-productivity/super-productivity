@@ -1,4 +1,5 @@
 import { openDB } from 'idb';
+import { DB_SUFFIX } from '../../field-sync/is-field-sync.const';
 import { SyncCredentialStore } from './credential-store.service';
 import { SyncProviderId, PRIVATE_CFG_PREFIX } from './provider.const';
 
@@ -16,7 +17,7 @@ import { SyncProviderId, PRIVATE_CFG_PREFIX } from './provider.const';
 
 const LEGACY_DB = 'pf';
 const LEGACY_STORE = 'main';
-const NEW_DB = 'sup-sync';
+const NEW_DB = `sup-sync${DB_SUFFIX}`;
 const NEW_STORE = 'credentials';
 const WEBDAV_KEY = PRIVATE_CFG_PREFIX + SyncProviderId.WebDAV; // '__sp_cred_WebDAV'
 

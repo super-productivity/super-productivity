@@ -15,7 +15,6 @@ import { getCaptureImportErrorReason } from '../tasks/native-capture/native-capt
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SyncTriggerService } from '../../imex/sync/sync-trigger.service';
 import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
-import { OperationCaptureService } from '../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { TaskService } from '../tasks/task.service';
@@ -32,7 +31,6 @@ describe('AndroidCaptureImportService', () => {
   let store: MockStore;
   let taskService: jasmine.SpyObj<TaskService>;
   let flush: jasmine.SpyObj<OperationWriteFlushService>;
-  let capture: jasmine.SpyObj<OperationCaptureService>;
   let loaded: ReplaySubject<boolean>;
   let syncWindow: BehaviorSubject<boolean>;
   let pending: string | null;
@@ -76,7 +74,6 @@ describe('AndroidCaptureImportService', () => {
           },
         },
         { provide: OperationWriteFlushService, useValue: flush },
-        { provide: OperationCaptureService, useValue: capture },
         {
           provide: GlobalConfigService,
           useValue: {
@@ -116,8 +113,6 @@ describe('AndroidCaptureImportService', () => {
     }));
     flush = jasmine.createSpyObj('Flush', ['flushPendingWrites']);
     flush.flushPendingWrites.and.resolveTo();
-    capture = jasmine.createSpyObj('Capture', ['hasUnrecoveredPersistFailure']);
-    capture.hasUnrecoveredPersistFailure.and.returnValue(false);
     loaded = new ReplaySubject<boolean>(1);
     syncWindow = new BehaviorSubject(false);
     shares = undefined;
@@ -221,7 +216,7 @@ describe('AndroidCaptureImportService', () => {
   });
 
   it('keeps the capture when persistence fails', async () => {
-    capture.hasUnrecoveredPersistFailure.and.returnValue(true);
+    flush.flushPendingWrites.and.rejectWith(new Error('disk full'));
     loaded.next(true);
     await expectAsync(service.importPending()).toBeRejected();
     expect(acknowledge).not.toHaveBeenCalled();

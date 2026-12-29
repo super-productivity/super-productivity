@@ -1,18 +1,7 @@
-import type {
-  SyncFileHeadShape,
-  SyncFilePrefixInvalidPrefixDetails,
-} from '@sp/sync-core';
 import {
   AdditionalLogErrorBase as PackageAdditionalLogErrorBase,
   extractErrorMessage as packageExtractErrorMessage,
-  WebPageResponseSPError as PackageWebPageResponseSPError,
 } from '@sp/sync-providers/errors';
-import { FILE_BASED_SYNC_CONSTANTS } from '../../sync-providers/file-based/file-based-sync.types';
-import { KNOWN_ACTION_TYPES } from '../action-types.enum';
-import { ConflictReason } from '../../sync-providers/provider.const';
-
-/** Upper bound for the entity count reported in a sync diagnostic. */
-const MAX_REPORTED_ENTITY_COUNT = 9999;
 
 // Re-export provider-shared error classes from @sp/sync-providers.
 // Single class definition per error is critical for `instanceof` checks
@@ -61,37 +50,10 @@ export class ImpossibleError extends Error {
  */
 export class LocalDataConflictError extends Error {
   override name = 'LocalDataConflictError';
-  readonly conflictReason: ConflictReason = ConflictReason.NoLastSync;
 
-  constructor(
-    public readonly unsyncedCount: number,
-    // `null` when the remote side arrived as ops without a snapshot (#9391) —
-    // there is no full remote state to show.
-    public readonly remoteSnapshotState: Record<string, unknown> | null,
-    public readonly remoteVectorClock?: Record<string, number>,
-    // The client's vector clock as of its last successful sync. Used by the
-    // conflict dialog as an APPROXIMATE baseline for the per-client
-    // changes-since-last-sync delta. Note: compaction can fold still-unsynced ops
-    // into this clock, so the delta can under-count actual local changes — it is a
-    // display heuristic, not an exact "unsynced" figure. `null` for genuinely-fresh
-    // clients that have never synced (SPAP-7).
-    public readonly lastSyncedVectorClock?: Record<string, number> | null,
-    /** Actual `lastModified` recorded by the downloaded remote file. */
-    public readonly remoteLastModified?: number,
-  ) {
-    super(`Local data conflict: ${unsyncedCount} unsynced changes would be lost`);
+  constructor(unsentCount: number) {
+    super(`Local data conflict: ${unsentCount} changes that were never sent`);
   }
-}
-
-/**
- * The remote snapshot lost changes this device already synced (#10916).
- * Hydrating it would delete them here; skipping it (local clock dominates)
- * would leave them out of the remote for good. Routed to the same dialog as
- * LocalDataConflictError; its reason adds an explanation.
- */
-export class OwnUploadsMissingConflictError extends LocalDataConflictError {
-  override name = 'OwnUploadsMissingConflictError';
-  override readonly conflictReason = ConflictReason.OwnUploadsMissing;
 }
 
 export class LockAcquisitionTimeoutError extends Error {
@@ -104,74 +66,6 @@ export class LockAcquisitionTimeoutError extends Error {
     super(
       `Timed out waiting ${timeoutMs}ms to acquire lock "${lockName}". ` +
         `A previous lock holder may have crashed or stalled.`,
-    );
-  }
-}
-
-/**
- * flushThenRunExclusive could not find a moment with no capture in flight:
- * actions kept arriving between the flush and the lock. Transient — retrying
- * once dispatch activity settles succeeds.
- */
-export class OperationWriteCutoffError extends Error {
-  override name = 'OperationWriteCutoffError';
-
-  constructor(attempts: number) {
-    super(
-      `Operation write cutoff not reached after ${attempts} attempts — continuous dispatch activity. Try again.`,
-    );
-  }
-}
-
-export class ForceUploadFailedError extends Error {
-  override name = 'ForceUploadFailedError';
-}
-
-export class ForceUploadPendingOpsError extends Error {
-  override name = 'ForceUploadPendingOpsError';
-}
-
-/**
- * The multi-entity conflict preflight refused to auto-resolve (#9405). The
- * message is the whole diagnostic: it is shown to the user and written to the
- * exportable log, so it carries only allowlisted metadata: a fixed code, the
- * side, an action type that must be a known `ActionType`, and a clamped entity
- * count. Never widen this to ids, payloads, or titles.
- */
-export class UnsupportedMultiEntityConflictError extends Error {
-  override name = 'UnsupportedMultiEntityConflictError';
-
-  constructor(side: 'local' | 'remote', actionType: unknown, entityCount: unknown) {
-    const safeActionType =
-      typeof actionType === 'string' && KNOWN_ACTION_TYPES.has(actionType)
-        ? actionType
-        : 'UNKNOWN';
-    const safeEntityCount =
-      typeof entityCount === 'number' && Number.isInteger(entityCount) && entityCount >= 0
-        ? Math.min(entityCount, MAX_REPORTED_ENTITY_COUNT)
-        : 0;
-    super(
-      `SYNC_MULTI_ENTITY_UNSUPPORTED side=${side} actionType=${safeActionType} ` +
-        `entityCount=${safeEntityCount}`,
-    );
-  }
-}
-
-/**
- * The file-sync target changed (provider switch, account switch behind the same
- * provider id, or an identity-affecting config/folder change) while a file
- * upload was in flight — detected by a bumped adapter target generation before a
- * remote write. The in-flight write carries the previous target's merged data,
- * so it is abandoned rather than committed to the new target. The next sync
- * re-reads and re-uploads against the current target from zero. Transient by
- * design; not a corruption. (Task 2, docs/plans/2026-07-13-sync-simplification-plan.md.)
- */
-export class FileSyncTargetChangedError extends Error {
-  override name = 'FileSyncTargetChangedError';
-
-  constructor(capturedGeneration: number, currentGeneration: number) {
-    super(
-      `File sync target changed mid-operation (generation ${capturedGeneration} → ${currentGeneration}); write abandoned.`,
     );
   }
 }
@@ -196,47 +90,6 @@ export class SyncEpochChangedError extends Error {
   }
 }
 
-/**
- * A deferred action can never be persisted (invalid entity identifiers or an
- * invalid operation payload) — a deterministic condition, not a transient
- * I/O failure. The reducer already committed, so the action stays buffered and
- * sync remains blocked until reload restores the last durable state.
- */
-export class PermanentDeferredWriteError extends Error {
-  override name = 'PermanentDeferredWriteError';
-}
-
-/**
- * A local action was captured while a USE_REMOTE rebuild held the op-log lock,
- * after the destructive replacement committed. The attempt must abort — the
- * raced action's reducer ran against live state the replay rewrites, so
- * completing could let a later snapshot cover an op whose live effect is
- * missing. The raced ops are preserved and re-applied by the retry/resume.
- */
-export class CaptureRacedRebuildError extends Error {
-  override name = 'CaptureRacedRebuildError';
-
-  constructor() {
-    super(
-      'USE_REMOTE incomplete: a local change arrived during the rebuild and will be restored on retry.',
-    );
-  }
-}
-
-/** Previously downloaded operations have not completed reducer/archive recovery. */
-export class IncompleteRemoteOperationsError extends Error {
-  override name = 'IncompleteRemoteOperationsError';
-
-  constructor(cause?: unknown) {
-    super(
-      cause instanceof Error
-        ? cause.message
-        : 'Downloaded operations are not fully applied.',
-      cause === undefined ? undefined : { cause },
-    );
-  }
-}
-
 // -----ENCRYPTION & COMPRESSION----
 export class DecryptNoPasswordError extends AdditionalLogErrorBase {
   override name = 'DecryptNoPasswordError';
@@ -253,50 +106,8 @@ export class EncryptNoPasswordError extends AdditionalLogErrorBase {
   override name = 'EncryptNoPasswordError';
 }
 
-/**
- * The remote sync file is PLAINTEXT (its prefix carries no encryption flag) but
- * local config expects encryption (GHSA-vrc7-775g-ggqc). The prefix flags live
- * OUTSIDE the AEAD envelope, so a remote attacker (compromised Dropbox/WebDAV
- * account, or a non-TLS WebDAV MITM) can strip the flag and serve
- * attacker-authored plaintext. Deciding decrypt-or-not from that
- * attacker-controlled prefix alone would silently accept the injected data and
- * drop the E2EE authenticity guarantee, so the download path fails closed with
- * this error instead — the download-side mirror of EncryptNoPasswordError.
- * NEVER attach the payload: it is plaintext user (or attacker) content.
- */
-export class PlaintextWhenEncryptionExpectedError extends AdditionalLogErrorBase<{
-  isCompressed: boolean;
-  modelVersion: number;
-}> {
-  override name = 'PlaintextWhenEncryptionExpectedError';
-
-  constructor(info: { isCompressed: boolean; modelVersion: number }) {
-    super(
-      'Remote sync file is unencrypted but local encryption is enabled — ' +
-        'refusing to accept plaintext (possibly a tampered or downgraded remote).',
-    );
-    this.additionalLog = info;
-  }
-}
-
 export class DecryptError extends AdditionalLogErrorBase {
   override name = 'DecryptError';
-}
-
-/**
- * Thrown when a successfully-decrypted operation's UNAUTHENTICATED metadata is
- * inconsistent with its AUTHENTICATED payload — the signature of sync-server
- * (or MITM) tampering with the plaintext op fields that AES-GCM does not cover.
- * GHSA-8pxh-mgc7-gp3g.
- *
- * Distinct from DecryptError on purpose: it must not carry the raw
- * message to the user, and (being a sibling, not a subclass) it never matches
- * the DecryptError branch. SyncWrapperService has a dedicated branch that fails
- * closed (sync stops) and shows a calm, translated message instead of the raw
- * technical/GHSA string.
- */
-export class OperationIntegrityError extends AdditionalLogErrorBase {
-  override name = 'OperationIntegrityError';
 }
 
 export class CompressError extends AdditionalLogErrorBase {
@@ -331,38 +142,12 @@ const buildDecompressErrorMessage = (rawMessage: string): string => {
   if (looksTruncated) {
     return (
       `Remote sync file appears corrupted (compressed data is truncated). ` +
-      `To recover, delete the ${FILE_BASED_SYNC_CONSTANTS.SYNC_FILE} file on ` +
+      `To recover, delete the sync-data.json file on ` +
       `your sync server, then trigger a sync from the device with your latest data.`
     );
   }
   return `Failed to decompress sync data: ${rawMessage}`;
 };
-
-export class JsonParseError extends Error {
-  override name = 'JsonParseError';
-  position?: number;
-
-  // No raw-data sample: it had zero readers, and holding ±50 chars around the
-  // parse position retains user content (task titles, notes) on an error
-  // object (rule: log history is exportable, never log user content). The
-  // position in the message plus InvalidFilePrefixError's headShape cover the
-  // triage need.
-  constructor(originalError: unknown) {
-    // Extract position from SyntaxError message (e.g., "...at position 80999")
-    const positionMatch =
-      originalError instanceof Error
-        ? originalError.message.match(/position\s+(\d+)/i)
-        : null;
-    const position = positionMatch ? parseInt(positionMatch[1], 10) : undefined;
-
-    // Create human-readable message
-    const positionInfo = position !== undefined ? ` at position ${position}` : '';
-    const message = `Failed to parse JSON data${positionInfo}. The sync data may be corrupted or incomplete.`;
-
-    super(message);
-    this.position = position;
-  }
-}
 
 // --------------MODEL AND DB ERRORS--------------
 /**
@@ -380,106 +165,7 @@ export class BackupRepairFailedError extends Error {
 
 // --------------OTHER--------------
 
-export class InvalidFilePrefixError extends AdditionalLogErrorBase {
-  override name = 'InvalidFilePrefixError';
-  /**
-   * Coarse shape of what the body started with instead of the prefix.
-   * `markup` means the download was a RESPONSE page (WebDAV multistatus,
-   * proxy or captive-portal), not the stored file — handlers use this to
-   * withhold the force-overwrite offer, which would clobber a likely-intact
-   * remote file over a transient network problem.
-   */
-  readonly headShape: SyncFileHeadShape;
-
-  constructor(details: SyncFilePrefixInvalidPrefixDetails) {
-    super({
-      message: `Invalid sync file prefix. Expected prefix "${details.expectedPrefix}".`,
-      expectedPrefix: details.expectedPrefix,
-      endSeparator: details.endSeparator,
-      inputLength: details.inputLength,
-      prefixAt: details.prefixAt,
-      headShape: details.headShape,
-    });
-    this.headShape = details.headShape;
-  }
-}
-
-/** The server sent a web page or other markup, so the remote file is likely intact. */
-export const isBadServerResponseError = (error: unknown): boolean =>
-  error instanceof PackageWebPageResponseSPError ||
-  (error instanceof InvalidFilePrefixError && error.headShape === 'markup');
-
 // Re-export from @sp/sync-core (the canonical definition). Must remain a
 // re-export — never redefine locally — so `instanceof WebCryptoNotAvailableError`
 // works across all import paths. See the comment at the top of this file.
 export { WebCryptoNotAvailableError } from '@sp/sync-core';
-
-/**
- * Thrown when IndexedDB storage quota is exceeded during operation log write.
- * Callers should handle by running compaction or prompting user to clear data.
- */
-export class StorageQuotaExceededError extends Error {
-  override name = 'StorageQuotaExceededError';
-
-  constructor() {
-    super('Operation log storage quota exceeded');
-  }
-}
-
-/**
- * Thrown when sync data is incompatible with the expected format version.
- * This can occur when the remote file was written by a different (older or newer)
- * version of the app. Force-uploading is unsafe in this case because the remote
- * may be in a newer format.
- *
- * `isRemoteNewer` marks a file written in a format NEWER than this build reads:
- * it is healthy, so it must never be "recovered" from an older backup (#8764).
- */
-export class SyncDataCorruptedError extends Error {
-  override name = 'SyncDataCorruptedError';
-
-  constructor(
-    message: string,
-    public readonly filePath: string,
-    public readonly isRemoteNewer = false,
-  ) {
-    super(`Sync data incompatible at ${filePath}: ${message}`);
-  }
-}
-
-/**
- * Thrown when the remote sync provider has legacy pfapi files (__meta_) but no
- * sync-data.json. This means a v16.x client is still writing to the same provider
- * using the old per-file format. Cross-version sync is not supported — both devices
- * must run the same app version for sync to work.
- */
-export class LegacySyncFormatDetectedError extends Error {
-  override name = 'LegacySyncFormatDetectedError';
-
-  constructor() {
-    super(
-      'Sync format mismatch: the remote storage was last written by an older app version ' +
-        '(v16.x or earlier) that uses a different sync format. Please update all your ' +
-        'devices to the same app version so they use the same sync format.',
-    );
-  }
-}
-
-/**
- * SPAP-11: thrown when a client with the split-file ("Surgical sync") setting
- * OFF encounters a sync folder that has already been migrated to the split
- * format (a v3 tombstone `sync-data.json` and/or a `sync-ops.json`). This is a
- * SPECIFIC, actionable state — the caller surfaces a "turn on Surgical sync"
- * notice and pauses safely — distinct from a generic corruption error. No
- * upload happens, so there is no divergence.
- */
-export class SplitSyncFormatDetectedError extends Error {
-  override name = 'SplitSyncFormatDetectedError';
-
-  constructor() {
-    super(
-      'This sync folder was upgraded to the split-file format. Enable "Surgical sync" ' +
-        'in Sync settings to continue.',
-    );
-  }
-}

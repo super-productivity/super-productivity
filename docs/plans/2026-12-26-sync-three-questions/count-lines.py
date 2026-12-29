@@ -29,7 +29,7 @@ PURPOSES = [
     ('tests', r'^(android|electron)/.*(Sync(?!.*Widget)|RepeatCfg|SafBridge|WebDav|local-file-sync|sync-path).*(Test\.kt|\.test\.cjs)$'),
     ('', r'^(android/app/src/(test|androidTest)|electron/.*\.(test|spec))|^src/app/(util|core)/(?!.*(sync|vector-clock|local-actions)).*\.spec\.'),
     ('tests', r'\.(spec|test)\.|/androidTest/|^android/app/src/test/|^packages/[^/]+/tests?/|/op-log/testing/|'
-             r'/__tests__/|/test-helpers\.ts$|/testing/|test-harness|^packages/.*/(e2e|benchmarks?)/'),
+             r'/__tests__/|/test-helpers\.ts$|-test-utils\.ts$|/testing/|test-harness|^packages/.*/(e2e|benchmarks?)/'),
     ('trial tools', r'^tools/field-sync/|^src/app/field-sync/(bench/|field-sync-diary|field-sync\.providers\.bench)'),
     ('field sync', r'^src/app/field-sync/.*\.ts$|^packages/super-sync-server/src/field-sync/'),
     # The app's reducers. The LWW reducer and the check after a batch update are sync.

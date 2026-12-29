@@ -3,23 +3,15 @@ import { Observable, Subject, Subscription } from 'rxjs';
 import { debounceTime, filter, switchMap, take, tap } from 'rxjs/operators';
 import { isOnline } from '../../util/is-online';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
-import { OperationLogSyncService } from './operation-log-sync.service';
+import { FieldSyncService } from '../../field-sync/field-sync.service';
 import { isFileBasedProvider, isOperationSyncCapable } from './operation-sync.util';
 import { OpLog } from '../../core/log';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import { SyncBusyService } from '../../imex/sync/sync-busy.service';
-import { SyncSessionValidationService } from './sync-session-validation.service';
 import { SyncCycleGuardService } from './sync-cycle-guard.service';
-import {
-  ForceUploadFailedError,
-  ForceUploadPendingOpsError,
-  IncompleteRemoteOperationsError,
-  SyncEpochChangedError,
-} from '../core/errors/sync-errors';
+import { SyncEpochChangedError } from '../core/errors/sync-errors';
 import { WrappedProviderService } from '../sync-providers/wrapped-provider.service';
-import { SnackService } from '../../core/snack/snack.service';
-import { T } from '../../t.const';
 
 const IMMEDIATE_UPLOAD_DEBOUNCE_MS = 2000;
 
@@ -59,12 +51,10 @@ const IMMEDIATE_UPLOAD_DEBOUNCE_MS = 2000;
 })
 export class ImmediateUploadService implements OnDestroy {
   private _providerManager = inject(SyncProviderManager);
-  private _syncService = inject(OperationLogSyncService);
+  private _fieldSync = inject(FieldSyncService);
   private _dataInitStateService = inject(DataInitStateService);
   private _syncBusy = inject(SyncBusyService);
-  private _sessionValidation = inject(SyncSessionValidationService);
   private _syncCycleGuard = inject(SyncCycleGuardService);
-  private _snackService = inject(SnackService);
   private _wrappedProvider = inject(WrappedProviderService);
   private _storageQuotaNotice = inject(StorageQuotaNoticeService);
 
@@ -262,178 +252,17 @@ export class ImmediateUploadService implements OnDestroy {
       return;
     }
 
-    return this._sessionValidation.withSession(async () => {
-      try {
-        OpLog.verbose('ImmediateUploadService: Starting immediate upload...');
-
-        // Use sync service's uploadPendingOps which includes migration detection callback.
-        // This ensures SYNC_IMPORT is created when switching to a new/empty server.
-        const result = await this._syncService.uploadPendingOps(syncCapableProvider, {
-          fenceEpoch,
-        });
-        if (result.kind === 'blocked_fresh_client') {
-          OpLog.verbose('ImmediateUploadService: Upload blocked (fresh client)');
-          return;
-        }
-
-        if (result.kind === 'cancelled') {
-          OpLog.verbose(
-            'ImmediateUploadService: Upload cancelled (piggybacked SYNC_IMPORT conflict)',
-          );
-          return;
-        }
-
-        if (result.kind === 'blocked_incompatible') {
-          OpLog.warn(
-            'ImmediateUploadService: Piggyback processing blocked by an incompatible operation',
-          );
-          this._providerManager.setSyncStatus('ERROR');
-          return;
-        }
-
-        // result.kind === 'completed' from here
-
-        // If LWW local-wins created new update ops from piggybacked ops,
-        // do a follow-up upload to push them to the server immediately
-        let finalResult = result;
-        let totalUploadedCount = result.uploadedCount;
-        let hasPermanentRejection = result.permanentRejectionCount > 0;
-        let encryptionRequiredKeyMissing = result.encryptionRequiredKeyMissing === true;
-        let blockedByRejectedFullState = result.blockedByRejectedFullState === true;
-        if (result.localWinOpsCreated > 0) {
-          OpLog.verbose(
-            `ImmediateUploadService: LWW created ${result.localWinOpsCreated} local-win op(s), re-uploading`,
-          );
-          const followUpResult = await this._syncService.uploadPendingOps(
-            syncCapableProvider,
-            { fenceEpoch },
-          );
-          if (followUpResult.kind === 'blocked_incompatible') {
-            OpLog.warn(
-              'ImmediateUploadService: Local-win follow-up blocked by an incompatible operation',
-            );
-            this._providerManager.setSyncStatus('ERROR');
-            return;
-          }
-          if (
-            followUpResult.kind === 'cancelled' ||
-            followUpResult.kind === 'blocked_fresh_client'
-          ) {
-            return;
-          }
-          finalResult = followUpResult;
-          totalUploadedCount += followUpResult.uploadedCount;
-          hasPermanentRejection ||= followUpResult.permanentRejectionCount > 0;
-          encryptionRequiredKeyMissing ||=
-            followUpResult.encryptionRequiredKeyMissing === true;
-          blockedByRejectedFullState ||=
-            followUpResult.blockedByRejectedFullState === true;
-        }
-
-        // Read the validation latch BEFORE any IN_SYNC / deferred-checkmark
-        // decision. A failure during piggybacked-op processing (or the
-        // re-upload above) is otherwise lost when the next normal sync
-        // resets the latch on entry.
-        if (this._sessionValidation.hasFailed()) {
-          OpLog.err(
-            'ImmediateUploadService: Post-sync validation failed during immediate upload — reporting ERROR',
-          );
-          this._providerManager.setSyncStatus('ERROR');
-          return;
-        }
-
-        // Don't show checkmark when piggybacked ops exist - there may be more
-        // remote ops pending. Let normal sync cycle confirm full sync state.
-        if (hasPermanentRejection) {
-          this._providerManager.setSyncStatus('ERROR');
-          return;
-        }
-
-        if (blockedByRejectedFullState) {
-          this._providerManager.setSyncStatus('ERROR');
-          return;
-        }
-
-        if (encryptionRequiredKeyMissing) {
-          this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
-          return;
-        }
-
-        if (
-          finalResult.piggybackedOpsCount > 0 ||
-          finalResult.hasMorePiggyback ||
-          finalResult.localWinOpsCreated > 0
-        ) {
-          OpLog.verbose(
-            `ImmediateUploadService: Uploaded ${totalUploadedCount} ops, ` +
-              `processed ${finalResult.piggybackedOpsCount} piggybacked (checkmark deferred)`,
-          );
-          return;
-        }
-
-        // Show checkmark ONLY when server confirms no pending remote ops
-        // (empty piggybackedOps means we're confirmed in sync)
-        if (totalUploadedCount > 0) {
-          this._providerManager.setSyncStatus('IN_SYNC');
-          OpLog.verbose(
-            `ImmediateUploadService: Uploaded ${totalUploadedCount} ops, confirmed in sync`,
-          );
-        }
-      } catch (e) {
-        if (e instanceof SyncEpochChangedError) {
-          // #9074: a provider switch/encryption op landed mid-upload; this
-          // cycle is stale by design — silent skip, no ERROR status. The new
-          // epoch's own sync picks up whatever is still pending.
-          OpLog.verbose(
-            'ImmediateUploadService: Sync epoch changed mid-upload, abandoning stale cycle',
-          );
-          return;
-        }
-        if (e instanceof ForceUploadPendingOpsError) {
-          this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
-          return;
-        }
-
-        if (e instanceof ForceUploadFailedError) {
-          this._providerManager.setSyncStatus('ERROR');
-          this._snackService.open({
-            msg: T.F.SYNC.S.FORCE_UPLOAD_FAILED,
-            type: 'ERROR',
-          });
-          return;
-        }
-
-        if (e instanceof IncompleteRemoteOperationsError) {
-          this._providerManager.setSyncStatus('ERROR');
-          if (!this._snackService.hasPendingPersistentAction()) {
-            this._snackService.open({
-              msg: T.F.SYNC.S.INCOMPLETE_REMOTE_OPERATIONS,
-              type: 'ERROR',
-              config: { duration: 0 },
-            });
-          }
-          return;
-        }
-
-        // Check for storage quota exceeded - this requires user action
-        const message = e instanceof Error ? e.message : 'Unknown error';
-        this._storageQuotaNotice.handle(message);
-
-        // Validation failure is structural state corruption, not a transient
-        // network/throttle error — surface ERROR even though the upload
-        // itself threw afterward.
-        if (this._sessionValidation.hasFailed()) {
-          this._providerManager.setSyncStatus('ERROR');
-        }
-
-        // Silent failure for other errors - normal sync will pick up pending ops
-        OpLog.warn(
-          'ImmediateUploadService: Immediate upload failed, will retry on normal sync',
-          e,
-        );
-        // Don't emit ERROR state for non-validation failures - transient failures are expected
-      }
-    });
+    try {
+      const { sent, received, isKeyMissing } =
+        await this._fieldSync.upload(syncCapableProvider);
+      if (isKeyMissing) this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
+      // With news in the answer, the check mark waits for the next sync.
+      else if (sent && !received) this._providerManager.setSyncStatus('IN_SYNC');
+    } catch (e) {
+      if (e instanceof SyncEpochChangedError) return;
+      this._storageQuotaNotice.handle(e);
+      OpLog.warn('ImmediateUploadService: Failed, the next sync tries again', e);
+    }
   }
 
   ngOnDestroy(): void {

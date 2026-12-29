@@ -6,7 +6,6 @@ import {
 } from './assistant-capture.service';
 import { TaskService } from '../task.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { WorkContextType } from '../../work-context/work-context.model';
@@ -24,7 +23,6 @@ describe('AssistantCaptureService', () => {
   let dispatchSpy: jasmine.Spy;
   let taskService: jasmine.SpyObj<TaskService>;
   let hydrationState: jasmine.SpyObj<HydrationStateService>;
-  let operationCapture: jasmine.SpyObj<OperationCaptureService>;
   let writeFlush: jasmine.SpyObj<OperationWriteFlushService>;
   let config: { cfg: () => typeof DEFAULT_GLOBAL_CONFIG };
 
@@ -40,11 +38,6 @@ describe('AssistantCaptureService', () => {
       ['isApplyingRemoteOps'],
     );
     hydrationState.isApplyingRemoteOps.and.returnValue(false);
-    operationCapture = jasmine.createSpyObj<OperationCaptureService>(
-      'OperationCaptureService',
-      ['hasUnrecoveredPersistFailure'],
-    );
-    operationCapture.hasUnrecoveredPersistFailure.and.returnValue(false);
     writeFlush = jasmine.createSpyObj<OperationWriteFlushService>(
       'OperationWriteFlushService',
       ['flushPendingWrites'],
@@ -60,7 +53,6 @@ describe('AssistantCaptureService', () => {
         }),
         { provide: TaskService, useValue: taskService },
         { provide: HydrationStateService, useValue: hydrationState },
-        { provide: OperationCaptureService, useValue: operationCapture },
         { provide: OperationWriteFlushService, useValue: writeFlush },
         { provide: GlobalConfigService, useValue: config },
         {
@@ -103,20 +95,6 @@ describe('AssistantCaptureService', () => {
     hydrationState.isApplyingRemoteOps.and.returnValue(true);
     expect(await service.capture({ title: 'x' })).toEqual({ status: 'APP_BUSY' });
     expect(dispatchSpy).not.toHaveBeenCalled();
-  });
-
-  it('refuses when earlier writes already failed to persist', async () => {
-    operationCapture.hasUnrecoveredPersistFailure.and.returnValue(true);
-    expect(await service.capture({ title: 'x' })).toEqual({ status: 'PERSIST_DEGRADED' });
-    expect(dispatchSpy).not.toHaveBeenCalled();
-  });
-
-  it('does not claim success when a persist failure appears during the flush', async () => {
-    operationCapture.hasUnrecoveredPersistFailure.and.returnValues(false, true);
-    expect(await service.capture({ title: 'x' })).toEqual({
-      status: 'OUTCOME_UNKNOWN',
-      id: 'new-task',
-    });
   });
 
   it('does not claim success when the flush times out', async () => {

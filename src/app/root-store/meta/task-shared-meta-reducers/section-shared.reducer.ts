@@ -34,11 +34,8 @@ import { canApplyConvertToSubTask } from '../../../features/tasks/util/can-conve
 import {
   collectTaskAndSubTaskIds,
   enrichDeleteProjectAction,
-  getProjectOrUndefined,
   isValidTaskProjectIdUpdate,
-  parseMoveFootprint,
 } from './task-shared-helpers';
-import { toLwwUpdateActionType } from '../../../op-log/core/lww-update-action-types';
 
 // Must run before taskSharedCrudMetaReducer — handlers read pre-update
 // task state to compute cleanups. Position pinned by
@@ -490,90 +487,6 @@ const ACTION_HANDLERS: Record<string, Handler> = {
         affectedTaskIds,
         targetProjectId,
       ),
-    );
-  },
-  [toLwwUpdateActionType('TASK')]: (state, action) => {
-    const update = action as Action & {
-      id?: unknown;
-      parentId?: unknown;
-      projectId?: unknown;
-      meta?: { projectMoveFootprint?: readonly string[] };
-    };
-    if (typeof update.id !== 'string') return state;
-
-    const currentTaskCandidate = state[TASK_FEATURE_NAME].entities[update.id] as
-      | Task
-      | undefined;
-    const currentTask =
-      currentTaskCandidate?.id === update.id ? currentTaskCandidate : undefined;
-    // Use the AUTHENTICATED move footprint (meta.projectMoveFootprint from the encrypted
-    // payload), never the plaintext meta.entityIds envelope. Mirrors
-    // repairTaskProjectForLww so the two LWW-TASK trust sites cannot drift.
-    // GHSA-8pxh-mgc7-gp3g.
-    const authFootprint = parseMoveFootprint(update.meta?.projectMoveFootprint);
-    const affectedTaskIds =
-      authFootprint !== undefined
-        ? Array.from(new Set([update.id, ...authFootprint]))
-        : collectTaskAndSubTaskIds(state, [update.id]);
-
-    const hasParentId = Object.prototype.hasOwnProperty.call(update, 'parentId');
-    const hasProjectId = Object.prototype.hasOwnProperty.call(update, 'projectId');
-    if (!hasParentId && !hasProjectId) return state;
-
-    if (!currentTask) {
-      return withSectionStateUpdate(
-        state,
-        removeTaskIdsFromProjectSections(state[SECTION_FEATURE_NAME], affectedTaskIds),
-      );
-    }
-
-    let targetProjectId: string | undefined = currentTask.projectId;
-    let requestedProjectId: string | undefined = currentTask.projectId;
-    if (hasProjectId) {
-      // Only a valid destination moves the task; any invalid one (null/
-      // undefined, non-string, or an unknown project) leaves it in its current
-      // project — so its current-project section survives — mirroring the task
-      // slice and the local handleUpdateTask strip (#9025). '' is a valid
-      // no-project value.
-      if (
-        typeof update.projectId === 'string' &&
-        (update.projectId === '' || getProjectOrUndefined(state, update.projectId))
-      ) {
-        requestedProjectId = update.projectId;
-      }
-    }
-    const targetParentId =
-      hasParentId && typeof update.parentId === 'string' && update.parentId
-        ? update.parentId
-        : undefined;
-
-    if (targetParentId) {
-      const targetParentCandidate = state[TASK_FEATURE_NAME].entities[targetParentId] as
-        | Task
-        | undefined;
-      const targetParent =
-        targetParentCandidate?.id === targetParentId ? targetParentCandidate : undefined;
-      targetProjectId = targetParent?.projectId ?? requestedProjectId;
-    } else if (hasParentId || !currentTask.parentId) {
-      targetProjectId = requestedProjectId;
-    }
-
-    const becomesSubTask = hasParentId ? !!targetParentId : !!currentTask.parentId;
-    const leavesCurrentProjectSection =
-      (!currentTask.parentId && becomesSubTask) ||
-      targetProjectId !== currentTask.projectId;
-    const repairsRootProjectRefs = !becomesSubTask && hasProjectId;
-    if (!leavesCurrentProjectSection && !repairsRootProjectRefs) return state;
-
-    return withSectionStateUpdate(
-      state,
-      becomesSubTask
-        ? removeTaskIdsFromProjectSections(state[SECTION_FEATURE_NAME], affectedTaskIds)
-        : removeTaskIdsFromOtherProjectSections(
-            state[SECTION_FEATURE_NAME],
-            affectedTaskIds,
-            targetProjectId ?? '',
-          ),
     );
   },
   [TaskSharedActions.convertToSubTask.type]: (state, action) => {

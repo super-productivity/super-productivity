@@ -12,7 +12,6 @@ import { ChromeExtensionInterfaceService } from '../chrome-extension-interface/c
 import { ProjectService } from '../../features/project/project.service';
 import { TrackingReminderService } from '../../features/tracking-reminder/tracking-reminder.service';
 import { LegacyPfDbService } from '../persistence/legacy-pf-db.service';
-import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { LegacySupDbService } from '../persistence/legacy-sup-db.service';
 import { DataInitStateService } from '../data-init/data-init-state.service';
 import { CustomThemeService } from '../theme/custom-theme.service';
@@ -255,28 +254,21 @@ describe('StartupService', () => {
   // backups never initialised, so a later data loss had nothing to restore.
   describe('local backup initialisation', () => {
     let localBackupService: jasmine.SpyObj<LocalBackupService>;
-    let opLogStore: jasmine.SpyObj<OperationLogStoreService>;
+    let engine: { isNew: boolean };
 
     beforeEach(() => {
       localBackupService = TestBed.inject(
         LocalBackupService,
       ) as jasmine.SpyObj<LocalBackupService>;
-      opLogStore = jasmine.createSpyObj('OperationLogStoreService', [
-        'loadStateCache',
-        'getLastSeq',
-        'isRawRebuildIncomplete',
-        'loadRawRebuildRecovery',
-      ]);
-      opLogStore.isRawRebuildIncomplete.and.resolveTo(false);
-      opLogStore.loadRawRebuildRecovery.and.resolveTo(null);
+      engine = { isNew: true };
       Object.assign(service as object, {
-        _opLogStore: opLogStore,
+        _engine: engine,
         _platformService: { isNative: true },
       });
     });
 
     it('should initialise local backups on startup for existing data', fakeAsync(() => {
-      opLogStore.getLastSeq.and.resolveTo(1);
+      engine.isNew = false;
 
       service.init();
       flush();
@@ -286,9 +278,6 @@ describe('StartupService', () => {
     }));
 
     it('should offer a backup restore and then initialise backups on a blank store', fakeAsync(() => {
-      opLogStore.loadStateCache.and.resolveTo(null);
-      opLogStore.getLastSeq.and.resolveTo(0);
-
       service.init();
       flush();
 
@@ -306,7 +295,7 @@ describe('StartupService', () => {
     };
     let localBackupService: jasmine.SpyObj<LocalBackupService>;
     let legacySupDb: jasmine.SpyObj<LegacySupDbService>;
-    let opLogStore: jasmine.SpyObj<OperationLogStoreService>;
+    let engine: { isNew: boolean };
     let confirmSpy: jasmine.Spy;
     let translateService: jasmine.SpyObj<TranslateService>;
 
@@ -324,14 +313,9 @@ describe('StartupService', () => {
       translateService = TestBed.inject(
         TranslateService,
       ) as jasmine.SpyObj<TranslateService>;
-      opLogStore = jasmine.createSpyObj('OperationLogStoreService', [
-        'loadStateCache',
-        'getLastSeq',
-      ]);
-      opLogStore.loadStateCache.and.resolveTo(null);
-      opLogStore.getLastSeq.and.resolveTo(0);
+      engine = { isNew: true };
       Object.assign(service as object, {
-        _opLogStore: opLogStore,
+        _engine: engine,
         _platformService: { isNative: true },
       });
       // window.confirm is a global spy installed by the test setup.
@@ -389,33 +373,12 @@ describe('StartupService', () => {
     });
 
     it('should not look for it when the store holds data', async () => {
-      opLogStore.loadStateCache.and.resolveTo({} as never);
+      engine.isNew = false;
 
       await initBackups();
 
       expect(legacySupDb.loadUnmigratedData).not.toHaveBeenCalled();
       expect(confirmSpy).not.toHaveBeenCalled();
-    });
-
-    it('should not read the state snapshot when the op-log holds operations', async () => {
-      opLogStore.getLastSeq.and.resolveTo(5);
-
-      await initBackups();
-
-      expect(opLogStore.loadStateCache).not.toHaveBeenCalled();
-      expect(legacySupDb.loadUnmigratedData).not.toHaveBeenCalled();
-      expect(localBackupService.askForFileStoreBackupIfAvailable).not.toHaveBeenCalled();
-    });
-
-    it('should not look for it while v13–v16 pf data awaits migration', async () => {
-      const legacyPfDb = TestBed.inject(
-        LegacyPfDbService,
-      ) as jasmine.SpyObj<LegacyPfDbService>;
-      legacyPfDb.hasUsableEntityData.and.resolveTo(true);
-
-      await initBackups();
-
-      expect(legacySupDb.loadUnmigratedData).not.toHaveBeenCalled();
     });
 
     it('should stay silent when no such data exists', async () => {
@@ -425,59 +388,6 @@ describe('StartupService', () => {
 
       expect(confirmSpy).not.toHaveBeenCalled();
       expect(localBackupService.askForFileStoreBackupIfAvailable).toHaveBeenCalled();
-    });
-  });
-
-  describe('raw rebuild recovery', () => {
-    const callRecoveryCheck = async (): Promise<void> => {
-      await (
-        service as unknown as {
-          _offerInterruptedRebuildRecoveryIfNeeded: () => Promise<void>;
-        }
-      )._offerInterruptedRebuildRecoveryIfNeeded();
-    };
-
-    it('should re-offer Undo after reload when a completed recovery token exists', async () => {
-      const opLogStore = jasmine.createSpyObj('OperationLogStoreService', [
-        'isRawRebuildIncomplete',
-        'loadRawRebuildRecovery',
-      ]);
-      opLogStore.isRawRebuildIncomplete.and.resolveTo(false);
-      opLogStore.loadRawRebuildRecovery.and.resolveTo({
-        backupId: 'backup-4242',
-        backupSavedAt: 4242,
-        completedAt: 5000,
-      });
-      const syncService = jasmine.createSpyObj('OperationLogSyncService', [
-        'offerInterruptedRebuildRecovery',
-      ]);
-      syncService.offerInterruptedRebuildRecovery.and.resolveTo();
-      Object.assign(service as object, {
-        _opLogStore: opLogStore,
-        _injector: { get: () => syncService },
-      });
-
-      await callRecoveryCheck();
-
-      expect(syncService.offerInterruptedRebuildRecovery).toHaveBeenCalled();
-    });
-
-    it('should not instantiate sync recovery when no marker exists', async () => {
-      const opLogStore = jasmine.createSpyObj('OperationLogStoreService', [
-        'isRawRebuildIncomplete',
-        'loadRawRebuildRecovery',
-      ]);
-      opLogStore.isRawRebuildIncomplete.and.resolveTo(false);
-      opLogStore.loadRawRebuildRecovery.and.resolveTo(null);
-      const get = jasmine.createSpy('get');
-      Object.assign(service as object, {
-        _opLogStore: opLogStore,
-        _injector: { get },
-      });
-
-      await callRecoveryCheck();
-
-      expect(get).not.toHaveBeenCalled();
     });
   });
 

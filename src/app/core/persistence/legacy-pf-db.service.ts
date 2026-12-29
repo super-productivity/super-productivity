@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { openDB, IDBPDatabase } from 'idb';
-import { VectorClock } from '../util/vector-clock';
+
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -49,7 +49,7 @@ interface MigrationLock {
 }
 
 interface LegacyMetaModel {
-  vectorClock?: VectorClock;
+  vectorClock?: Record<string, number>;
   lastUpdate?: number;
   lastUpdateAction?: string;
 }

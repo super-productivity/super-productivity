@@ -15,10 +15,10 @@ import {
   MAX_RAW_BODY_SIZE_OPS,
   sendCompressedBodyParseFailure,
 } from '../sync/sync.routes.payload';
+import { deviceService } from '../sync/sync.service';
 import { getWsConnectionService } from '../sync/services/websocket-connection.service';
 import { SYNC_ERROR_CODES } from '../sync/sync.types';
 import {
-  clearFieldAccount,
   exchangeFieldRows,
   FieldIncompleteError,
   FieldQuotaError,
@@ -56,15 +56,6 @@ const RequestSchema = z.object({
     })
     .optional(),
 });
-
-/** "Delete all data" of an account means the rows too. */
-export const clearFieldRowsWithAccount = async (
-  req: FastifyRequest,
-  reply: FastifyReply,
-): Promise<void> => {
-  if (req.method !== 'DELETE' || req.routeOptions.url !== '/api/sync/data') return;
-  if (reply.statusCode === 200) await clearFieldAccount(getAuthUser(req).userId);
-};
 
 export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.addContentTypeParser(
@@ -121,6 +112,8 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
           .status(400)
           .send(createValidationErrorResponse(request.error.issues));
       const { clientId, ...exchange } = request.data;
+      // For the list of devices only, so it doesn't hold up or fail a sync.
+      deviceService.touchDevice(userId, clientId).catch(() => undefined);
       if (new Set(exchange.rows.map(([id]) => id)).size !== exchange.rows.length)
         return reply.status(400).send({ error: 'The same row twice' });
       try {

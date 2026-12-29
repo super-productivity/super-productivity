@@ -253,8 +253,8 @@ export class ClientIdService {
 
   private async _openSupOpsDb(): Promise<IDBPDatabase> {
     const db = await openDB(SUP_OPS_DB_NAME, SUP_OPS_DB_VERSION, {
-      upgrade: (database, oldVersion, _newVersion, transaction) => {
-        runDbUpgrade(database, oldVersion, transaction);
+      upgrade: (database) => {
+        runDbUpgrade(database);
       },
     });
     // Browser closed the connection — drop both handles, reopen on next access.

@@ -13,7 +13,7 @@ import { runDbUpgrade } from '../../op-log/persistence/db-upgrade';
 
 const openSupOps = (): ReturnType<typeof openDB> =>
   openDB(DB_NAME, DB_VERSION, {
-    upgrade: (db, oldVersion, _newVersion, tx) => runDbUpgrade(db, oldVersion, tx),
+    upgrade: (db) => runDbUpgrade(db),
   });
 
 const seedSupOps = async (value: unknown): Promise<void> => {

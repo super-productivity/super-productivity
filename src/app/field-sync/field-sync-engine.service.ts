@@ -147,6 +147,10 @@ export class FieldSyncEngineService implements Observer {
   private _isSyncing = false;
   /** How far this device's clock is behind the server's. */
   private _clockError = 0;
+  /** Rows on the server that this device couldn't read the last time it asked (#9256). */
+  unreadableCount = 0;
+  /** Nothing was here when the app started: a new install, or its storage was cleared. */
+  isNew = false;
   /** Tests plant a fault here, to see that they notice it. */
   readonly defect = DEFECT;
 
@@ -174,6 +178,7 @@ export class FieldSyncEngineService implements Observer {
       return !!sessions?.[type]?.[ctx]?.[day];
     };
     const { isNew, saved } = await this._rows.open(() => Date.now() + this._clockError);
+    this.isNew = isNew;
     if (isNew) {
       this._known = liveStateOf(this._root());
       const { store } = this._rows;
@@ -505,7 +510,7 @@ export class FieldSyncEngineService implements Observer {
         if (isMeeting && answer.page.some(({ id, row }) => isInUse(id, row))) {
           isMeeting = false;
           const examples = this._untouchedExamples();
-          await options.onMeeting?.(new Set(examples.map((id) => id.slice(5))));
+          await options.onMeeting?.(this.exampleTaskIds);
           // A new install starts with a few of them. Nobody wants them in a used account.
           if (examples.length) await this._rows.forget(examples);
         }
@@ -614,6 +619,10 @@ export class FieldSyncEngineService implements Observer {
     return [];
   }
 
+  /** Example tasks nobody has changed. */
+  get exampleTaskIds(): Set<string> {
+    return new Set(this._untouchedExamples().map((id) => id.slice(5)));
+  }
   private _untouchedExamples(): string[] {
     return [...this._rows.store.rows].flatMap(([id, row]) => {
       const at = row['example']?.[0];

@@ -4,29 +4,22 @@ import {
   SuperSyncWebSocketService,
   type NewOpsNotification,
 } from './super-sync-websocket.service';
-import { OperationLogSyncService } from './operation-log-sync.service';
+import { FieldSyncService } from '../../field-sync/field-sync.service';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import { WrappedProviderService } from '../sync-providers/wrapped-provider.service';
 import { WsTriggeredDownloadService } from './ws-triggered-download.service';
-import { SyncSessionValidationService } from './sync-session-validation.service';
 import { SyncCycleGuardService } from './sync-cycle-guard.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { AuthFailSPError, MissingCredentialsSPError } from '../sync-exports';
 import { ClientUpdateRequiredSPError } from '../core/errors/sync-errors';
-import {
-  ForceUploadFailedError,
-  ForceUploadPendingOpsError,
-  IncompleteRemoteOperationsError,
-  SyncEpochChangedError,
-} from '../core/errors/sync-errors';
+import { SyncEpochChangedError } from '../core/errors/sync-errors';
 import { SnackService } from '../../core/snack/snack.service';
-import { T } from '../../t.const';
 
 describe('WsTriggeredDownloadService', () => {
   let service: WsTriggeredDownloadService;
   let notification$: Subject<NewOpsNotification>;
   let mockWsService: Pick<SuperSyncWebSocketService, 'newOpsNotification$'>;
-  let mockSyncService: jasmine.SpyObj<OperationLogSyncService>;
+  let mockSyncService: jasmine.SpyObj<FieldSyncService>;
   let mockProviderManager: jasmine.SpyObj<SyncProviderManager>;
   let mockWrappedProvider: jasmine.SpyObj<WrappedProviderService>;
   let mockSyncWrapper: { isEncryptionOperationInProgress: boolean };
@@ -43,22 +36,8 @@ describe('WsTriggeredDownloadService', () => {
       id: 'sync-provider',
       getLastServerSeq: jasmine.createSpy('getLastServerSeq').and.resolveTo(0),
     };
-    mockSyncService = jasmine.createSpyObj('OperationLogSyncService', [
-      'downloadRemoteOps',
-      'uploadPendingOps',
-    ]);
-    mockSyncService.downloadRemoteOps.and.returnValue(
-      Promise.resolve({ kind: 'no_new_ops' as const }),
-    );
-    mockSyncService.uploadPendingOps.and.resolveTo({
-      kind: 'completed' as const,
-      uploadedCount: 0,
-      piggybackedOpsCount: 0,
-      localWinOpsCreated: 0,
-      permanentRejectionCount: 0,
-      hasMorePiggyback: false,
-      rejectedOps: [],
-    });
+    mockSyncService = jasmine.createSpyObj('FieldSyncService', ['download']);
+    mockSyncService.download.and.returnValue(Promise.resolve(0));
 
     mockProviderManager = jasmine.createSpyObj(
       'SyncProviderManager',
@@ -91,7 +70,7 @@ describe('WsTriggeredDownloadService', () => {
       providers: [
         WsTriggeredDownloadService,
         { provide: SuperSyncWebSocketService, useValue: mockWsService },
-        { provide: OperationLogSyncService, useValue: mockSyncService },
+        { provide: FieldSyncService, useValue: mockSyncService },
         { provide: SyncProviderManager, useValue: mockProviderManager },
         { provide: WrappedProviderService, useValue: mockWrappedProvider },
         { provide: SyncWrapperService, useValue: mockSyncWrapper },
@@ -118,10 +97,7 @@ describe('WsTriggeredDownloadService', () => {
     flushMicrotasks();
 
     expect(mockWrappedProvider.getOperationSyncCapable).toHaveBeenCalled();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledWith(
-      syncCapableProvider,
-      jasmine.objectContaining({}),
-    );
+    expect(mockSyncService.download).toHaveBeenCalledWith(syncCapableProvider);
   }));
 
   it('leaves the download to the full sync after a sync target switch (#12709)', fakeAsync(() => {
@@ -132,7 +108,7 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
   }));
 
   it('should debounce rapid notifications into a single download', fakeAsync(() => {
@@ -143,12 +119,12 @@ describe('WsTriggeredDownloadService', () => {
 
     tick(499);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
 
     tick(1);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   it('retains the highest sequence when later notifications arrive out of order', fakeAsync(() => {
@@ -162,7 +138,7 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   it('forgets the previous notification watermark when restarted', fakeAsync(() => {
@@ -171,16 +147,16 @@ describe('WsTriggeredDownloadService', () => {
     notification$.next({ latestSeq: 7 });
     tick(500);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
 
     service.stop();
-    mockSyncService.downloadRemoteOps.calls.reset();
+    mockSyncService.download.calls.reset();
     service.start();
     notification$.next({ latestSeq: 3 });
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
   }));
 
   it('should queue a notification while sync is already in progress', fakeAsync(() => {
@@ -199,13 +175,13 @@ describe('WsTriggeredDownloadService', () => {
     flushMicrotasks();
 
     expect(mockWrappedProvider.getOperationSyncCapable).not.toHaveBeenCalled();
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
 
     isSyncInProgress = false;
     tick(250);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   // A WS download must not decrypt/apply remote ops while an encryption
@@ -220,13 +196,13 @@ describe('WsTriggeredDownloadService', () => {
     flushMicrotasks();
 
     expect(mockWrappedProvider.getOperationSyncCapable).not.toHaveBeenCalled();
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
 
     mockSyncWrapper.isEncryptionOperationInProgress = false;
     tick(250);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   // #8309: the WS-download side channel claims the in-tab SyncCycleGuard and
@@ -243,18 +219,18 @@ describe('WsTriggeredDownloadService', () => {
     flushMicrotasks();
 
     expect(mockWrappedProvider.getOperationSyncCapable).not.toHaveBeenCalled();
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
 
     guard.end();
     tick(250);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   it('should drain a notification that arrives during an in-flight download', fakeAsync(() => {
-    let resolveFirstDownload!: (result: { kind: 'no_new_ops' }) => void;
-    mockSyncService.downloadRemoteOps.and.callFake(
+    let resolveFirstDownload!: (result: 0) => void;
+    mockSyncService.download.and.callFake(
       () =>
         new Promise((resolve) => {
           resolveFirstDownload = resolve;
@@ -265,19 +241,19 @@ describe('WsTriggeredDownloadService', () => {
     notification$.next({ latestSeq: 10 });
     tick(500);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
 
     notification$.next({ latestSeq: 11 });
     tick(500);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
 
-    resolveFirstDownload({ kind: 'no_new_ops' });
+    resolveFirstDownload(0);
     flushMicrotasks();
     tick(0);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(2);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(2);
   }));
 
   it('should skip a queued catch-up already covered by the local server cursor', fakeAsync(() => {
@@ -288,7 +264,7 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).not.toHaveBeenCalled();
+    expect(mockSyncService.download).not.toHaveBeenCalled();
   }));
 
   it('releases the guard after the download so a later cycle can run (#8309)', fakeAsync(() => {
@@ -299,7 +275,7 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
     expect(guard.isActive).toBe(false);
   }));
 
@@ -309,7 +285,7 @@ describe('WsTriggeredDownloadService', () => {
     // SyncEpochChangedError once the deferred promise resolves — the stale
     // cycle must become a no-op: no retry, no ERROR status, guard released.
     let rejectDownload!: (err: unknown) => void;
-    mockSyncService.downloadRemoteOps.and.callFake(
+    mockSyncService.download.and.callFake(
       () =>
         new Promise((_resolve, reject) => {
           rejectDownload = reject;
@@ -321,7 +297,7 @@ describe('WsTriggeredDownloadService', () => {
     notification$.next({ latestSeq: 10 });
     tick(500);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
 
     // Destructive config change lands mid-flight; the old promise settles after.
     rejectDownload(new SyncEpochChangedError(0, 1, 'provider.setLastServerSeq'));
@@ -334,11 +310,11 @@ describe('WsTriggeredDownloadService', () => {
     // No retry: a later tick must not re-trigger the stale download.
     tick(5000);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   it('should stop listening after an auth failure', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.callFake(async () => {
+    mockSyncService.download.and.callFake(async () => {
       throw new AuthFailSPError('unauthorized');
     });
 
@@ -351,11 +327,11 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   it('should stop without retrying when the server requires an app update', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.rejectWith(new ClientUpdateRequiredSPError());
+    mockSyncService.download.and.rejectWith(new ClientUpdateRequiredSPError());
 
     service.start();
     notification$.next({ latestSeq: 4 });
@@ -369,12 +345,12 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
     expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('ERROR');
   }));
 
   it('should stop listening after a MissingCredentialsSPError', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.callFake(async () => {
+    mockSyncService.download.and.callFake(async () => {
       throw new MissingCredentialsSPError('no creds');
     });
 
@@ -387,17 +363,17 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 
   it('should preserve the latest notification across a transient error', fakeAsync(() => {
     let callCount = 0;
-    mockSyncService.downloadRemoteOps.and.callFake(async () => {
+    mockSyncService.download.and.callFake(async () => {
       callCount++;
       if (callCount === 1) {
         throw new Error('network timeout');
       }
-      return { kind: 'no_new_ops' as const };
+      return 0;
     });
 
     service.start();
@@ -409,17 +385,17 @@ describe('WsTriggeredDownloadService', () => {
     tick(1_000);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(2);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(2);
   }));
 
   it('should retry a transient failure without requiring another WS notification', fakeAsync(() => {
     let callCount = 0;
-    mockSyncService.downloadRemoteOps.and.callFake(async () => {
+    mockSyncService.download.and.callFake(async () => {
       callCount++;
       if (callCount === 1) {
         throw new Error('network timeout');
       }
-      return { kind: 'no_new_ops' as const };
+      return 0;
     });
 
     service.start();
@@ -427,19 +403,19 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
 
     tick(999);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
 
     tick(1);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(2);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(2);
   }));
 
   it('should stop retrying and report an error after repeated download failures', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.rejectWith(new Error('network timeout'));
+    mockSyncService.download.and.rejectWith(new Error('network timeout'));
 
     service.start();
     notification$.next({ latestSeq: 6 });
@@ -453,72 +429,12 @@ describe('WsTriggeredDownloadService', () => {
     tick(4_000);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(4);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(4);
     expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
 
     tick(60_000);
     flushMicrotasks();
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(4);
-  }));
-
-  it('should report incomplete remote application as a sticky translated error', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.rejectWith(
-      new IncompleteRemoteOperationsError(new Error('archive failed')),
-    );
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-    expect(mockSnackService.open).toHaveBeenCalledWith({
-      msg: T.F.SYNC.S.INCOMPLETE_REMOTE_OPERATIONS,
-      type: 'ERROR',
-      config: { duration: 0 },
-    });
-  }));
-
-  it('should preserve an existing persistent recovery action for incomplete remote work', fakeAsync(() => {
-    mockSnackService.hasPendingPersistentAction.and.returnValue(true);
-    mockSyncService.downloadRemoteOps.and.rejectWith(
-      new IncompleteRemoteOperationsError(new Error('archive failed')),
-    );
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-    expect(mockSnackService.open).not.toHaveBeenCalled();
-  }));
-
-  it('should surface a force-upload failure raised by conflict resolution', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.rejectWith(new ForceUploadFailedError());
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-    expect(mockSnackService.open).toHaveBeenCalledWith({
-      msg: T.F.SYNC.S.FORCE_UPLOAD_FAILED,
-      type: 'ERROR',
-    });
-  }));
-
-  it('should keep sync pending when force upload leaves unresolved ops', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.rejectWith(new ForceUploadPendingOpsError());
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('UNKNOWN_OR_CHANGED');
-    expect(mockSnackService.open).not.toHaveBeenCalled();
+    expect(mockSyncService.download).toHaveBeenCalledTimes(4);
   }));
 
   it('should be idempotent when start is called twice', fakeAsync(() => {
@@ -529,177 +445,6 @@ describe('WsTriggeredDownloadService', () => {
     tick(500);
     flushMicrotasks();
 
-    expect(mockSyncService.downloadRemoteOps).toHaveBeenCalledTimes(1);
-  }));
-
-  // Codex review: WS-triggered downloads run outside the wrapper session
-  // contract. Without an explicit reset+read here, validation failures
-  // from realtime sync would be either silently dropped (next sync()'s
-  // reset clears them) or leak into the next session. The service must
-  // be its own session boundary.
-  it('sets sync status ERROR when the download flips the validation latch', fakeAsync(() => {
-    const latch = TestBed.inject(SyncSessionValidationService);
-    mockSyncService.downloadRemoteOps.and.callFake(async () => {
-      latch.setFailed();
-      return { kind: 'ops_processed' as const, newOpsCount: 1, localWinOpsCreated: 0 };
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-  }));
-
-  it('does not flag ERROR when the download leaves the latch reset', fakeAsync(() => {
-    const latch = TestBed.inject(SyncSessionValidationService);
-    latch._resetForTest();
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('ERROR');
-  }));
-
-  it('sets sync status ERROR when processing is blocked by an incompatible op', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.resolveTo({
-      kind: 'blocked_incompatible',
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-  }));
-
-  // A WS-triggered download that resolves a conflict against pending local ops
-  // appends LWW local-win replacement ops straight to the op-log (bypassing the
-  // capture effect). Unlike ImmediateUploadService / the main sync loop, this
-  // path previously had no follow-up upload, so the preserved edit sat unsynced
-  // until the next user edit or periodic sync (unbounded for manual-sync-only).
-  it('re-uploads LWW local-win ops created by a WS-triggered download', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.resolveTo({
-      kind: 'ops_processed' as const,
-      newOpsCount: 2,
-      localWinOpsCreated: 1,
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockSyncService.uploadPendingOps).toHaveBeenCalledWith(
-      syncCapableProvider,
-      jasmine.objectContaining({}),
-    );
-  }));
-
-  it('does not re-upload when a WS-triggered download created no local-win ops', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.resolveTo({
-      kind: 'ops_processed' as const,
-      newOpsCount: 2,
-      localWinOpsCreated: 0,
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
-  }));
-
-  it('reports ERROR when the local-win re-upload is blocked by an incompatible op', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.resolveTo({
-      kind: 'ops_processed' as const,
-      newOpsCount: 1,
-      localWinOpsCreated: 1,
-    });
-    mockSyncService.uploadPendingOps.and.resolveTo({
-      kind: 'blocked_incompatible' as const,
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-  }));
-
-  it('reports ERROR when the local-win re-upload is permanently rejected', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.resolveTo({
-      kind: 'ops_processed' as const,
-      newOpsCount: 1,
-      localWinOpsCreated: 1,
-    });
-    mockSyncService.uploadPendingOps.and.resolveTo({
-      kind: 'completed' as const,
-      uploadedCount: 0,
-      piggybackedOpsCount: 0,
-      localWinOpsCreated: 0,
-      permanentRejectionCount: 1,
-      hasMorePiggyback: false,
-      rejectedOps: [],
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
-  }));
-
-  it('reports UNKNOWN_OR_CHANGED when the local-win re-upload needs a missing key', fakeAsync(() => {
-    mockSyncService.downloadRemoteOps.and.resolveTo({
-      kind: 'ops_processed' as const,
-      newOpsCount: 1,
-      localWinOpsCreated: 1,
-    });
-    mockSyncService.uploadPendingOps.and.resolveTo({
-      kind: 'completed' as const,
-      uploadedCount: 0,
-      piggybackedOpsCount: 0,
-      localWinOpsCreated: 0,
-      permanentRejectionCount: 0,
-      hasMorePiggyback: false,
-      rejectedOps: [],
-      encryptionRequiredKeyMissing: true,
-    });
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('UNKNOWN_OR_CHANGED');
-  }));
-
-  // Defense against stale latch from a prior path: the WS service opens its
-  // own session, which resets the latch up front so the read at the end
-  // reflects only this session's outcome.
-  it('resets the latch before each WS download', fakeAsync(() => {
-    const latch = TestBed.inject(SyncSessionValidationService);
-    // Directly seed stale state via the test-only helper, mirroring "a
-    // prior session left the latch flipped." setFailed() outside a session
-    // would log a warning, which we don't want in test output.
-    latch._resetForTest();
-    (latch as unknown as { _failed: boolean })._failed = true;
-
-    service.start();
-    notification$.next({ latestSeq: 1 });
-    tick(500);
-    flushMicrotasks();
-
-    // After withSession's entry-reset and a clean download, the latch
-    // should be back to false.
-    expect(latch.hasFailed()).toBe(false);
+    expect(mockSyncService.download).toHaveBeenCalledTimes(1);
   }));
 });

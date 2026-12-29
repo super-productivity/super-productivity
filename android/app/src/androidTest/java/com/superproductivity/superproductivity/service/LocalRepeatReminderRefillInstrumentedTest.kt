@@ -35,7 +35,6 @@ class LocalRepeatReminderRefillInstrumentedTest {
     @After
     fun cleanUp() {
         BackgroundSyncCredentialStore.clear(context)
-        BackgroundSyncCredentialStore.clearFileSync(context)
         RepeatReminderCache.clear(context)
         BackgroundReminderSettingsStore.save(context, isDisabled = false, useAlarmStyle = false)
         armedIds().forEach { cancelReminderById(context, it) }
@@ -56,10 +55,9 @@ class LocalRepeatReminderRefillInstrumentedTest {
         .put("startTime", "09:00")
         .put("remindAt", "AtStart")
 
-    private fun snapshot(vararg cfgs: JSONObject, isSyncOff: Boolean = true): String = JSONObject()
+    private fun snapshot(vararg cfgs: JSONObject): String = JSONObject()
         .put("cfgs", JSONArray(cfgs.toList()))
         .put("archivedProjectIds", JSONArray())
-        .put("isSyncOff", isSyncOff)
         .toString()
 
     private fun runWorker(): ListenableWorker.Result =
@@ -72,7 +70,6 @@ class LocalRepeatReminderRefillInstrumentedTest {
         assertTrue(RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg())))
         // What the app does on every start with sync off
         BackgroundSyncCredentialStore.clear(context)
-        BackgroundSyncCredentialStore.clearFileSync(context)
 
         assertEquals(ListenableWorker.Result.success(), runWorker())
 
@@ -115,16 +112,6 @@ class LocalRepeatReminderRefillInstrumentedTest {
         LocalRepeatReminderRefill.run(context)
 
         assertEquals(armed, armedIds())
-    }
-
-    @Test
-    fun aProviderNativeCannotReadDropsTheConfigs() {
-        RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg()))
-
-        assertFalse(RepeatReminderCache.replaceFromApp(context, snapshot(dailyCfg(), isSyncOff = false)))
-
-        runWorker()
-        assertEquals(emptySet<String>(), armedIds())
     }
 
     @Test

@@ -4,16 +4,15 @@ import { BackupService } from './backup.service';
 import { OpLog } from '../../core/log';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { StateSnapshotService } from './state-snapshot.service';
-import { OperationLogStoreService } from '../persistence/operation-log-store.service';
+import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
+import { ImportBackupStoreService } from '../persistence/import-backup-store.service';
 import { ArchiveModel } from '../../features/archive/archive.model';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
-import { OpType } from '../core/operation.types';
 import { OperationWriteFlushService } from '../sync/operation-write-flush.service';
 import { LockService } from '../sync/lock.service';
 import { LOCK_NAMES } from '../core/operation-log.const';
 import { TaskTimeSyncService } from '../../features/tasks/task-time-sync.service';
 import { WORKLOG_EXPORT_DEFAULTS } from '../../features/work-context/work-context.const';
-import { migrateState } from '@sp/shared-schema';
 import { BackupRepairFailedError } from '../core/errors/sync-errors';
 import legacyV10Backup from './test-fixtures/legacy-v10-backup.json';
 import legacyPfV13Partial from '../validation/test-fixtures/legacy-pf-v13-partial-models.json';
@@ -24,10 +23,11 @@ describe('BackupService', () => {
   let mockStore: jasmine.SpyObj<Store>;
   let mockImexViewService: jasmine.SpyObj<ImexViewService>;
   let mockStateSnapshotService: jasmine.SpyObj<StateSnapshotService>;
-  let mockOpLogStore: jasmine.SpyObj<OperationLogStoreService>;
+  let mockOpLogStore: jasmine.SpyObj<ImportBackupStoreService>;
   let mockOperationWriteFlushService: jasmine.SpyObj<OperationWriteFlushService>;
   let mockLockService: jasmine.SpyObj<LockService>;
   const backupRef = { backupId: 'backup-123', savedAt: 123 };
+  let saveArchivesAtomic: jasmine.Spy;
   let mockTaskTimeSyncService: jasmine.SpyObj<TaskTimeSyncService>;
 
   // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
@@ -129,13 +129,12 @@ describe('BackupService', () => {
       'getAllSyncModelDataFromStoreAsync',
       'getStateSnapshotAsync',
     ]);
-    mockOpLogStore = jasmine.createSpyObj('OperationLogStoreService', [
+    mockOpLogStore = jasmine.createSpyObj('ImportBackupStoreService', [
       'saveImportBackup',
       'pruneImportBackups',
       'loadImportBackup',
       'loadImportBackupById',
       'clearImportBackup',
-      'runDestructiveStateReplacement',
     ]);
     mockOperationWriteFlushService = jasmine.createSpyObj('OperationWriteFlushService', [
       'flushPendingWrites',
@@ -150,7 +149,7 @@ describe('BackupService', () => {
     mockOpLogStore.saveImportBackup.and.resolveTo(backupRef);
     mockOpLogStore.loadImportBackup.and.resolveTo(null);
     mockOpLogStore.clearImportBackup.and.resolveTo();
-    mockOpLogStore.runDestructiveStateReplacement.and.resolveTo();
+    saveArchivesAtomic = jasmine.createSpy('saveArchivesAtomic').and.resolveTo();
     mockOperationWriteFlushService.flushPendingWrites.and.resolveTo();
     mockLockService.request.and.callFake(async (_lockName, fn) => fn());
 
@@ -160,12 +159,13 @@ describe('BackupService', () => {
         { provide: Store, useValue: mockStore },
         { provide: ImexViewService, useValue: mockImexViewService },
         { provide: StateSnapshotService, useValue: mockStateSnapshotService },
-        { provide: OperationLogStoreService, useValue: mockOpLogStore },
+        { provide: ImportBackupStoreService, useValue: mockOpLogStore },
         {
           provide: OperationWriteFlushService,
           useValue: mockOperationWriteFlushService,
         },
         { provide: LockService, useValue: mockLockService },
+        { provide: ArchiveDbAdapter, useValue: { saveArchivesAtomic } },
         { provide: TaskTimeSyncService, useValue: mockTaskTimeSyncService },
       ],
     });
@@ -183,7 +183,7 @@ describe('BackupService', () => {
       service.importCompleteBackup(truncated, true, true),
     ).toBeRejectedWithError('Data validation failed and repair not possible');
 
-    expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+    expect(saveArchivesAtomic).not.toHaveBeenCalled();
     expect(mockStore.dispatch).not.toHaveBeenCalled();
   });
 
@@ -196,7 +196,7 @@ describe('BackupService', () => {
       service.importCompleteBackup(truncated, true, true),
     ).toBeRejectedWithError('Data validation failed and repair not possible');
 
-    expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+    expect(saveArchivesAtomic).not.toHaveBeenCalled();
     expect(mockStore.dispatch).not.toHaveBeenCalled();
   });
 
@@ -209,7 +209,7 @@ describe('BackupService', () => {
       service.importCompleteBackup(backup, true, true),
     ).toBeRejectedWithError(BackupRepairFailedError);
 
-    expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+    expect(saveArchivesAtomic).not.toHaveBeenCalled();
     expect(mockStore.dispatch).not.toHaveBeenCalled();
   });
 
@@ -238,16 +238,7 @@ describe('BackupService', () => {
   // migration, validation and repair: the post-repair refusal (#8279) must
   // never turn a backup that imported before into one that is refused.
   describe('real legacy backup fixtures still import', () => {
-    const migrateFrozen = (): unknown => {
-      const migrated = migrateState(
-        structuredClone(frozenV18State.state),
-        frozenV18State.__frozenAtSchemaVersion,
-      );
-      if (!migrated.success) {
-        throw new Error(`migration of frozen fixture failed: ${migrated.error}`);
-      }
-      return migrated.data;
-    };
+    const migrateFrozen = (): unknown => structuredClone(frozenV18State.state);
     const fixtures: [string, () => unknown][] = [
       ['v10 legacy backup', () => structuredClone(legacyV10Backup)],
       ['v13 pf partial-model backup', () => structuredClone(legacyPfV13Partial)],
@@ -258,7 +249,7 @@ describe('BackupService', () => {
       it(`imports the ${name}`, async () => {
         await service.importCompleteBackup(load() as any, true, true);
 
-        expect(mockOpLogStore.runDestructiveStateReplacement).toHaveBeenCalledTimes(1);
+        expect(saveArchivesAtomic).toHaveBeenCalledTimes(1);
         expect(mockStore.dispatch).toHaveBeenCalledTimes(1);
       });
     });
@@ -371,7 +362,7 @@ describe('BackupService', () => {
 
       await expectAsync(service.restoreImportBackupById('r1')).toBeResolvedTo(true);
 
-      expect(mockOpLogStore.runDestructiveStateReplacement).toHaveBeenCalledTimes(1);
+      expect(saveArchivesAtomic).toHaveBeenCalledTimes(1);
     });
 
     it('should still fail when the retry after pruning fails too', async () => {
@@ -537,7 +528,7 @@ describe('BackupService', () => {
 
       await expectAsync(service.restoreImportBackup(backupRef)).toBeResolvedTo(true);
 
-      expect(mockOpLogStore.runDestructiveStateReplacement).toHaveBeenCalledTimes(1);
+      expect(saveArchivesAtomic).toHaveBeenCalledTimes(1);
       expect(mockOpLogStore.clearImportBackup).toHaveBeenCalledWith(backupRef.backupId);
     });
 
@@ -551,7 +542,7 @@ describe('BackupService', () => {
         BackupRepairFailedError,
       );
 
-      expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+      expect(saveArchivesAtomic).not.toHaveBeenCalled();
       expect(mockOpLogStore.clearImportBackup).not.toHaveBeenCalled();
     });
   });
@@ -571,7 +562,7 @@ describe('BackupService', () => {
       service.importCompleteBackup(truncated, true, true),
     ).toBeRejectedWithError(/repair not possible/);
 
-    expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+    expect(saveArchivesAtomic).not.toHaveBeenCalled();
     expect(mockStore.dispatch).not.toHaveBeenCalled();
   });
 
@@ -585,7 +576,7 @@ describe('BackupService', () => {
       await expectAsync(
         service.importCompleteBackup(backup, true, true, true, false, backupRef.backupId),
       ).toBeRejectedWithError(/requires exactly one verified recovery backup ID/);
-      expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+      expect(saveArchivesAtomic).not.toHaveBeenCalled();
     });
 
     it('should dispatch loadAllData with the imported data', async () => {
@@ -605,16 +596,16 @@ describe('BackupService', () => {
       );
     });
 
-    it('should persist import to operation log', async () => {
+    it('should replace the archives in one write', async () => {
       const backupData = createMinimalValidBackup();
 
       await service.importCompleteBackup(backupData as any, true, true);
 
       // Issue #7709: the destructive sequence is now a single atomic call.
-      expect(mockOpLogStore.runDestructiveStateReplacement).toHaveBeenCalledTimes(1);
+      expect(saveArchivesAtomic).toHaveBeenCalledTimes(1);
     });
 
-    it('should flush pending writes and hold the op-log lock during import replacement', async () => {
+    it('should flush pending writes and hold the archive lock during import replacement', async () => {
       const callOrder: string[] = [];
       mockOperationWriteFlushService.flushPendingWrites.and.callFake(async () => {
         callOrder.push('flush');
@@ -625,7 +616,7 @@ describe('BackupService', () => {
         callOrder.push('unlock');
         return r;
       });
-      mockOpLogStore.runDestructiveStateReplacement.and.callFake(async () => {
+      saveArchivesAtomic.and.callFake(async () => {
         callOrder.push('replace');
       });
 
@@ -633,7 +624,7 @@ describe('BackupService', () => {
 
       expect(callOrder).toEqual([
         'flush',
-        `lock:${LOCK_NAMES.OPERATION_LOG}`,
+        `lock:${LOCK_NAMES.TASK_ARCHIVE}`,
         'replace',
         'unlock',
       ]);
@@ -649,10 +640,11 @@ describe('BackupService', () => {
 
       await service.importCompleteBackup(backupData as any, true, true);
 
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-
-      const appendedPayload = args.syncImportOp.payload as any;
+      const appendedPayload = (
+        mockStore.dispatch.calls.mostRecent().args[0] as unknown as ReturnType<
+          typeof loadAllData
+        >
+      ).appDataComplete as any;
       expect(appendedPayload.globalConfig.misc.startOfNextDay).toBe(0);
       expect(appendedPayload.globalConfig.misc.startOfNextDayTime).toBe('00:00');
     });
@@ -667,9 +659,8 @@ describe('BackupService', () => {
 
       await service.importCompleteBackup(backupData as any, true, true);
 
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      expect(args.archiveYoung?.task.ids).toContain('archived-task-1');
+      const [young] = saveArchivesAtomic.calls.mostRecent().args;
+      expect(young.task.ids).toContain('archived-task-1');
     });
 
     it('should pass archiveOld separately to the atomic replacement when present in backup', async () => {
@@ -683,10 +674,9 @@ describe('BackupService', () => {
 
       await service.importCompleteBackup(backupData as any, true, true);
 
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      expect(args.archiveOld?.task.ids).toContain('archived-task-old');
-      expect(args.archiveYoung?.task.ids).toEqual([]);
+      const [young, old] = saveArchivesAtomic.calls.mostRecent().args;
+      expect(old.task.ids).toContain('archived-task-old');
+      expect(young.task.ids).toEqual([]);
     });
 
     it('should pass both archiveYoung and archiveOld to the atomic replacement when both present', async () => {
@@ -700,12 +690,11 @@ describe('BackupService', () => {
 
       await service.importCompleteBackup(backupData as any, true, true);
 
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      expect(args.archiveYoung?.task.ids).toContain('young-task');
-      expect(args.archiveYoung?.task.ids).not.toContain('old-task');
-      expect(args.archiveOld?.task.ids).toContain('old-task');
-      expect(args.archiveOld?.task.ids).not.toContain('young-task');
+      const [young, old] = saveArchivesAtomic.calls.mostRecent().args;
+      expect(young.task.ids).toContain('young-task');
+      expect(young.task.ids).not.toContain('old-task');
+      expect(old.task.ids).toContain('old-task');
+      expect(old.task.ids).not.toContain('young-task');
     });
 
     it('should pass default empty archives when not present in backup (added by dataRepair)', async () => {
@@ -715,10 +704,9 @@ describe('BackupService', () => {
 
       await service.importCompleteBackup(backupData as any, true, true);
 
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      expect(args.archiveYoung?.task.ids).toEqual([]);
-      expect(args.archiveOld?.task.ids).toEqual([]);
+      const [young, old] = saveArchivesAtomic.calls.mostRecent().args;
+      expect(young.task.ids).toEqual([]);
+      expect(old.task.ids).toEqual([]);
     });
 
     it('should handle CompleteBackup wrapper format with archives', async () => {
@@ -736,68 +724,8 @@ describe('BackupService', () => {
 
       await service.importCompleteBackup(wrappedBackup as any, true, true);
 
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      expect(args.archiveYoung?.task.ids).toContain('wrapped-task');
-    });
-
-    it('should pass a fresh { [clientId]: 1 } vector clock to the atomic helper', async () => {
-      const backupData = createMinimalValidBackup();
-
-      await service.importCompleteBackup(backupData as any, true, true);
-
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      // The clientId is freshly minted (generateClientId) — new compact format.
-      const op = args.syncImportOp;
-      expect(op.clientId).toMatch(/^[BEAI]_[a-zA-Z0-9]{6}$/);
-      expect(op.vectorClock).toEqual({ [op.clientId]: 1 });
-    });
-
-    it('should pass a fresh clock to the atomic helper on force-import', async () => {
-      const backupData = createMinimalValidBackup();
-
-      await service.importCompleteBackup(backupData as any, true, true, true);
-
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      const op = args.syncImportOp;
-      expect(op.clientId).toMatch(/^[BEAI]_[a-zA-Z0-9]{6}$/);
-      expect(op.vectorClock).toEqual({ [op.clientId]: 1 });
-    });
-
-    /**
-     * CRITICAL: Backup imports MUST use OpType.BackupImport (not SyncImport).
-     *
-     * This ensures the server receives reason='recovery' which bypasses the
-     * "SYNC_IMPORT already exists" check (409 error). Without this, users cannot
-     * recover by importing a backup when a SYNC_IMPORT already exists on the server.
-     *
-     * @see packages/super-sync-server/src/sync/sync.routes.ts:703-733
-     */
-    it('should use OpType.BackupImport for recovery (not SyncImport)', async () => {
-      const backupData = createMinimalValidBackup();
-
-      await service.importCompleteBackup(backupData as any, true, true);
-
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-
-      // CRITICAL: Must use BackupImport so server receives reason='recovery'
-      expect(args.syncImportOp.opType).toBe(OpType.BackupImport);
-      // Verify it's NOT using SyncImport (which would cause 409 errors)
-      expect(args.syncImportOp.opType).not.toBe(OpType.SyncImport);
-    });
-
-    it('should produce fresh { [clientId]: 1 } clock on import', async () => {
-      const backupData = createMinimalValidBackup();
-
-      await service.importCompleteBackup(backupData as any, true, true, true);
-
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      const op = args.syncImportOp;
-      expect(op.vectorClock).toEqual({ [op.clientId]: 1 });
+      const [young] = saveArchivesAtomic.calls.mostRecent().args;
+      expect(young.task.ids).toContain('wrapped-task');
     });
 
     it('should abort the import (and not dispatch loadAllData) when the pre-import backup fails', async () => {
@@ -813,7 +741,7 @@ describe('BackupService', () => {
         service.importCompleteBackup(backupData as any, true, true),
       ).toBeRejected();
 
-      expect(mockOpLogStore.runDestructiveStateReplacement).not.toHaveBeenCalled();
+      expect(saveArchivesAtomic).not.toHaveBeenCalled();
       expect(mockStore.dispatch).not.toHaveBeenCalled();
     });
 
@@ -835,6 +763,7 @@ describe('BackupService', () => {
     });
 
     it('should keep the recovery slot unchanged while restoring that backup', async () => {
+      mockOpLogStore.loadImportBackup.and.resolveTo({ ...backupRef } as never);
       await service.importCompleteBackup(
         createMinimalValidBackup() as any,
         true,
@@ -846,22 +775,7 @@ describe('BackupService', () => {
 
       expect(mockStateSnapshotService.getStateSnapshotAsync).not.toHaveBeenCalled();
       expect(mockOpLogStore.saveImportBackup).not.toHaveBeenCalled();
-      expect(mockOpLogStore.runDestructiveStateReplacement).toHaveBeenCalled();
-      expect(
-        mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent().args[0]
-          .requiredImportBackupId,
-      ).toBe(backupRef.backupId);
-    });
-
-    it('should pass snapshotEntityKeys derived from the imported data', async () => {
-      const backupData = createMinimalValidBackup();
-
-      await service.importCompleteBackup(backupData as any, true, true);
-
-      const args = mockOpLogStore.runDestructiveStateReplacement.calls.mostRecent()
-        .args[0] as Parameters<typeof mockOpLogStore.runDestructiveStateReplacement>[0];
-      expect(args.snapshotEntityKeys).toBeDefined();
-      expect(Array.isArray(args.snapshotEntityKeys)).toBe(true);
+      expect(saveArchivesAtomic).toHaveBeenCalled();
     });
   });
 });

@@ -1,7 +1,6 @@
 package com.superproductivity.superproductivity.service
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,14 +27,6 @@ class RepeatReminderCacheTest {
     fun `malformed snapshots keep the cache`() {
         assertNull(RepeatReminderCache.parseAppSnapshot("not json"))
         assertNull(RepeatReminderCache.parseAppSnapshot("""{"archivedProjectIds":[]}"""))
-    }
-
-    @Test
-    fun `only a snapshot that says so counts as sync off`() {
-        assertTrue(RepeatReminderCache.isSyncOffSnapshot("""{"cfgs":[],"isSyncOff":true}"""))
-        assertFalse(RepeatReminderCache.isSyncOffSnapshot("""{"cfgs":[],"isSyncOff":false}"""))
-        assertFalse(RepeatReminderCache.isSyncOffSnapshot("""{"cfgs":[]}"""))
-        assertFalse(RepeatReminderCache.isSyncOffSnapshot("not json"))
     }
 
     @Test

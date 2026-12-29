@@ -11,8 +11,6 @@ export {
   LocalFileSyncPrivateCfg,
   SyncProviderPrivateCfg,
   PrivateCfgByProviderId,
-  RevMap,
-  ConflictData,
   CompleteBackup,
   CurrentProviderPrivateCfg,
 } from './core/types/sync.types';
@@ -21,8 +19,6 @@ export {
 export {
   SyncProviderId,
   SyncStatus,
-  ConflictReason,
-  REMOTE_FILE_CONTENT_PREFIX,
   PRIVATE_CFG_PREFIX,
   toSyncProviderId,
 } from './sync-providers/provider.const';
@@ -32,7 +28,6 @@ export {
   ImpossibleError,
   DecryptError,
   DecryptNoPasswordError,
-  OperationIntegrityError,
   EncryptNoPasswordError,
   WebCryptoNotAvailableError,
   RemoteFileNotFoundAPIError,
@@ -44,15 +39,8 @@ export {
 } from './core/errors/sync-errors';
 
 // Provider interfaces
-export {
-  SyncProviderBase,
-  FileSyncProvider,
-  isFileSyncProvider,
-} from './sync-providers/provider.interface';
+export { SyncProviderBase, FileSyncProvider } from './sync-providers/provider.interface';
 
 // Provider types
 export type { DropboxPrivateCfg } from '@sp/sync-providers/dropbox';
 export type { OneDrivePrivateCfg } from '@sp/sync-providers/onedrive';
-
-// VectorClock from core
-export { VectorClock } from '../core/util/vector-clock';

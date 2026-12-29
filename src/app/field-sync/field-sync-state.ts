@@ -16,7 +16,6 @@ import { TASK_FEATURE_NAME } from '../features/tasks/store/task.reducer';
 import { TIME_TRACKING_FEATURE_KEY } from '../features/time-tracking/store/time-tracking.reducer';
 import { isPersistentAction } from '../op-log/core/persistent-action.interface';
 import { bulkApplyOperations } from '../op-log/apply/bulk-hydration.action';
-import { Operation, OpType } from '../op-log/core/operation.types';
 import { AppStateSnapshot } from '../op-log/core/types/backup.types';
 import { PLUGIN_METADATA_FEATURE_NAME } from '../plugins/store/plugin-metadata.reducer';
 import { PLUGIN_USER_DATA_FEATURE_NAME } from '../plugins/store/plugin-user-data.reducer';
@@ -85,17 +84,7 @@ export const showNews = (was: LiveState, news: LiveState): News => {
   const sections = Object.keys(after).filter((key) => after[key] !== before[key]);
   return {
     ...bulkApplyOperations({
-      operations: sections.map(
-        (entityId) =>
-          ({
-            id: entityId,
-            entityType: 'GLOBAL_CONFIG',
-            entityId,
-            opType: OpType.Update,
-            actionType: '',
-            payload: {},
-          }) as unknown as Operation,
-      ),
+      operations: sections.map((entityId) => ({ entityType: 'GLOBAL_CONFIG', entityId })),
     }),
     news,
   };

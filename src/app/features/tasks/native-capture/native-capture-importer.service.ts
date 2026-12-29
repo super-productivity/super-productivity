@@ -4,7 +4,6 @@ import { firstValueFrom } from 'rxjs';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
-import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { selectTaskEntities } from '../store/task.selectors';
 import { waitUntilOutsideSyncWindow } from '../../../util/wait-until-outside-sync-window';
@@ -63,7 +62,6 @@ export class NativeCaptureImporter {
   private _syncTrigger = inject(SyncTriggerService);
   private _hydration = inject(HydrationStateService);
   private _flush = inject(OperationWriteFlushService);
-  private _capture = inject(OperationCaptureService);
 
   /** Must be called serially per source (startup and resume). */
   async importPending<T extends { id: string }>(
@@ -115,10 +113,9 @@ export class NativeCaptureImporter {
     }
     // Flush drains writes even on failure; the sticky divergence marker is
     // essential here. Never acknowledge a task that exists only in memory.
-    await this._flush.flushPendingWrites();
-    if (this._capture.hasUnrecoveredPersistFailure()) {
+    await this._flush.flushPendingWrites().catch(() => {
       throw new Error(CAPTURE_IMPORT_ERR.PERSIST);
-    }
+    });
     return isNew;
   }
 

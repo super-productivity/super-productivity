@@ -67,13 +67,9 @@ describe('ImportEncryptionHandlerService', () => {
     mockProviderManager.setProviderConfig.and.resolveTo();
 
     mockSnapshotUploadService = jasmine.createSpyObj('SnapshotUploadService', [
-      'deleteAndReuploadWithNewEncryption',
+      'replaceWithNewPassword',
     ]);
-    mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.resolveTo({
-      accepted: true,
-      serverSeq: 1,
-      existingCfg: mockExistingCfg,
-    });
+    mockSnapshotUploadService.replaceWithNewPassword.and.resolveTo();
 
     TestBed.configureTestingModule({
       providers: [
@@ -161,36 +157,28 @@ describe('ImportEncryptionHandlerService', () => {
   });
 
   describe('handleEncryptionStateChange', () => {
-    it('should delegate to deleteAndReuploadWithNewEncryption with correct params when enabling', async () => {
+    it('should delegate to replaceWithNewPassword with correct params when enabling', async () => {
       await service.handleEncryptionStateChange(
         createMockImportedData(),
         'new-key',
         true,
       );
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).toHaveBeenCalledWith({
-        encryptKey: 'new-key',
-        isEncryptionEnabled: true,
-        logPrefix: 'ImportEncryptionHandlerService',
-      });
+      expect(mockSnapshotUploadService.replaceWithNewPassword).toHaveBeenCalledOnceWith(
+        'new-key',
+      );
     });
 
-    it('should delegate to deleteAndReuploadWithNewEncryption with correct params when disabling', async () => {
+    it('should delegate to replaceWithNewPassword with correct params when disabling', async () => {
       await service.handleEncryptionStateChange(
         createMockImportedData(),
         undefined,
         false,
       );
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).toHaveBeenCalledWith({
-        encryptKey: undefined,
-        isEncryptionEnabled: false,
-        logPrefix: 'ImportEncryptionHandlerService',
-      });
+      expect(mockSnapshotUploadService.replaceWithNewPassword).toHaveBeenCalledOnceWith(
+        undefined,
+      );
     });
 
     it('should return success result on successful upload', async () => {
@@ -206,8 +194,8 @@ describe('ImportEncryptionHandlerService', () => {
       expect(result.error).toBeUndefined();
     });
 
-    it('should return error result when deleteAndReuploadWithNewEncryption fails', async () => {
-      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.rejectWith(
+    it('should return error result when replaceWithNewPassword fails', async () => {
+      mockSnapshotUploadService.replaceWithNewPassword.and.rejectWith(
         new Error('Network error'),
       );
 
@@ -223,7 +211,7 @@ describe('ImportEncryptionHandlerService', () => {
     });
 
     it('should return error result when provider validation fails', async () => {
-      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.rejectWith(
+      mockSnapshotUploadService.replaceWithNewPassword.and.rejectWith(
         new Error('No active sync provider. Please enable sync first.'),
       );
 
@@ -247,9 +235,7 @@ describe('ImportEncryptionHandlerService', () => {
       const result = await service.handleImportEncryptionIfNeeded(importedData);
 
       expect(result).toBeNull();
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).not.toHaveBeenCalled();
+      expect(mockSnapshotUploadService.replaceWithNewPassword).not.toHaveBeenCalled();
     });
 
     it('should handle encryption state change when detected', async () => {
@@ -260,9 +246,7 @@ describe('ImportEncryptionHandlerService', () => {
 
       expect(result).not.toBeNull();
       expect(result?.encryptionStateChanged).toBeTrue();
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).toHaveBeenCalled();
+      expect(mockSnapshotUploadService.replaceWithNewPassword).toHaveBeenCalled();
     });
 
     it('should pass correct encryption key from imported data', async () => {
@@ -270,13 +254,9 @@ describe('ImportEncryptionHandlerService', () => {
 
       await service.handleImportEncryptionIfNeeded(importedData);
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).toHaveBeenCalledWith({
-        encryptKey: 'imported-encryption-key',
-        isEncryptionEnabled: true,
-        logPrefix: 'ImportEncryptionHandlerService',
-      });
+      expect(mockSnapshotUploadService.replaceWithNewPassword).toHaveBeenCalledOnceWith(
+        'imported-encryption-key',
+      );
     });
 
     it('should pass correct encryption key from wrapped backup data', async () => {
@@ -287,13 +267,9 @@ describe('ImportEncryptionHandlerService', () => {
 
       await service.handleImportEncryptionIfNeeded(importedData);
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).toHaveBeenCalledWith({
-        encryptKey: 'wrapped-imported-encryption-key',
-        isEncryptionEnabled: true,
-        logPrefix: 'ImportEncryptionHandlerService',
-      });
+      expect(mockSnapshotUploadService.replaceWithNewPassword).toHaveBeenCalledOnceWith(
+        'wrapped-imported-encryption-key',
+      );
     });
   });
 });

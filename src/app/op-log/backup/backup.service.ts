@@ -2,18 +2,15 @@ import { inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { StateSnapshotService } from './state-snapshot.service';
+import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
+import { ImportBackupStoreService } from '../persistence/import-backup-store.service';
 import {
   ImportBackupMeta,
   ImportBackupReason,
   ImportBackupRef,
-  OperationLogStoreService,
-} from '../persistence/operation-log-store.service';
+} from '../persistence/import-backup-ring.util';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
 import { hasRecoverableData } from './has-recoverable-data.util';
-import { generateClientId } from '../../core/util/generate-client-id';
-import { Operation, OpType, ActionType } from '../core/operation.types';
-import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
-import { uuidv7 } from '../../util/uuid-v7';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
 import { isDataRepairPossible } from '../validation/is-data-repair-possible.util';
 import { recordCriticalErrorTime } from '../../util/critical-error-signal';
@@ -27,7 +24,6 @@ import {
 } from '../model/model-config';
 import { CompleteBackup } from '../core/types/sync.types';
 import { normalizeGlobalConfigStartOfNextDay } from '../../features/config/normalize-start-of-next-day-config';
-import { extractEntityKeysFromState } from '../persistence/extract-entity-keys';
 import { OperationWriteFlushService } from '../sync/operation-write-flush.service';
 import { LockService } from '../sync/lock.service';
 import { LOCK_NAMES } from '../core/operation-log.const';
@@ -49,7 +45,7 @@ export class BackupService {
   private _imexViewService = inject(ImexViewService);
   private _store = inject(Store);
   private _stateSnapshotService = inject(StateSnapshotService);
-  private _opLogStore = inject(OperationLogStoreService);
+  private _opLogStore = inject(ImportBackupStoreService);
 
   /**
    * Ring entry that must survive the pre-restore capture, set only for the
@@ -58,7 +54,8 @@ export class BackupService {
    * already carries six positional parameters.
    */
   private _protectedBackupId: string | null = null;
-  private _operationWriteFlushService = inject(OperationWriteFlushService);
+  private _writeFlush = inject(OperationWriteFlushService);
+  private _archiveDb = inject(ArchiveDbAdapter);
   private _lockService = inject(LockService);
   private _taskTimeSyncService = inject(TaskTimeSyncService);
 
@@ -216,27 +213,16 @@ export class BackupService {
         }
       }
 
-      // 4. Persist to operation log
-      await this._operationWriteFlushService.flushPendingWrites();
-      await this._lockService.request(LOCK_NAMES.OPERATION_LOG, async () => {
-        await this._persistImportToOperationLog(
-          validatedData,
-          isSkipPreImportBackup,
-          requiredImportBackupId,
-        );
-
-        // The imported full state replaces the live task totals. Any batch from
-        // the pre-import state must not flush later onto that new baseline.
-        this._taskTimeSyncService.clear();
-      });
-
-      // 4c. Reset all sync providers' lastServerSeq to 0.
-      // After a backup import, the client must re-sync from the beginning to ensure
-      // that any ops on the server (which may conflict with the backup) are properly
-      // filtered by the local BACKUP_IMPORT operation.
-      // Without this reset, the sync would start from the old seq and skip server ops,
-      // meaning the BACKUP_IMPORT filter never runs and old ops are not filtered.
-      this._resetAllLastServerSeqs();
+      // 4. Keep a copy of what is here, then replace the archive, which is on disk only.
+      // The rest reaches the disk with the command below: field sync notices it.
+      await this._writeFlush.flushPendingWrites();
+      await this._replaceArchive(
+        validatedData,
+        isSkipPreImportBackup,
+        requiredImportBackupId,
+      );
+      // Tracked time from before must not be added to the imported data.
+      this._taskTimeSyncService.clear();
 
       // 5. Dispatch to NgRx
       this._store.dispatch(loadAllData({ appDataComplete: validatedData }));
@@ -398,18 +384,11 @@ export class BackupService {
     return true;
   }
 
-  private async _persistImportToOperationLog(
-    importedData: AppDataComplete,
+  private async _replaceArchive(
+    { archiveYoung, archiveOld }: AppDataComplete,
     isSkipPreImportBackup: boolean,
     requiredImportBackupId?: string,
   ): Promise<void> {
-    OpLog.normal('BackupService: Persisting import to operation log...');
-
-    // 1. Backup current state before clearing operations. If this fails we
-    // throw — the caller unconditionally replaces NgRx + archives + sync seqs
-    // after this method returns, so silently skipping the destructive write
-    // would leave the device in a hybrid state (imported NgRx/archives, old
-    // op-log) that is worse than either outcome.
     if (!isSkipPreImportBackup) {
       try {
         const currentState = await this._stateSnapshotService.getStateSnapshotAsync();
@@ -431,73 +410,14 @@ export class BackupService {
         );
       }
     }
-
-    // Mint a fresh clientId for the new sync baseline. It is pure here —
-    // persisted only inside runDestructiveStateReplacement's atomic SUP_OPS
-    // transaction, which also clears the ClientIdService cache. On a throw the
-    // tx aborts and the prior id stands.
-    const clientId = generateClientId();
-    const newClock = { [clientId]: 1 };
-    const opId = uuidv7();
-    // IMPORTANT: Uses OpType.BackupImport which maps to reason='recovery' on the server.
-    // This allows backup imports to succeed even when a SYNC_IMPORT already exists.
-    // See server validation at sync.routes.ts:703-733
-    const op: Operation = {
-      id: opId,
-      actionType: ActionType.LOAD_ALL_DATA,
-      opType: OpType.BackupImport,
-      entityType: 'ALL',
-      entityId: opId,
-      payload: importedData,
-      clientId,
-      vectorClock: newClock,
-      timestamp: Date.now(),
-      schemaVersion: CURRENT_SCHEMA_VERSION,
-      syncImportReason: 'BACKUP_RESTORE',
-    };
-
-    // Issue #7709: replace OPS + state_cache + vector_clock + clientId
-    // atomically so an interrupt during backup-restore can't leave the device
-    // in the `isWhollyFreshClient + meaningful store data` state that triggers
-    // the multi-device data-loss chain.
-    OpLog.normal('BackupService: Replacing op-log + state cache atomically');
-    await this._opLogStore.runDestructiveStateReplacement({
-      syncImportOp: op,
-      snapshotEntityKeys: extractEntityKeysFromState(importedData),
-      archiveYoung: importedData.archiveYoung,
-      archiveOld: importedData.archiveOld,
-      requiredImportBackupId,
-    });
-
-    OpLog.normal('BackupService: Import persisted to operation log.');
-  }
-
-  /**
-   * Resets all sync providers' lastServerSeq to 0 in localStorage.
-   *
-   * After a backup import, the client must re-sync from the beginning to ensure
-   * that server ops are properly filtered by the local BACKUP_IMPORT operation.
-   * Without this reset, the sync downloads from the old seq, skipping server ops,
-   * so the BACKUP_IMPORT filter never runs.
-   *
-   * We clear all keys matching the SuperSync prefix to handle any active provider.
-   */
-  private _resetAllLastServerSeqs(): void {
-    const PREFIX = 'super_sync_last_server_seq_';
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PREFIX)) {
-        keysToRemove.push(key);
-      }
+    if (
+      requiredImportBackupId !== undefined &&
+      (await this._opLogStore.loadImportBackup())?.backupId !== requiredImportBackupId
+    ) {
+      throw new Error('BackupService: The recovery point was replaced; aborting import.');
     }
-    for (const key of keysToRemove) {
-      localStorage.removeItem(key);
-    }
-    if (keysToRemove.length > 0) {
-      OpLog.normal(
-        `BackupService: Reset ${keysToRemove.length} lastServerSeq(s) to 0 after backup import.`,
-      );
-    }
+    await this._lockService.request(LOCK_NAMES.TASK_ARCHIVE, () =>
+      this._archiveDb.saveArchivesAtomic(archiveYoung, archiveOld),
+    );
   }
 }

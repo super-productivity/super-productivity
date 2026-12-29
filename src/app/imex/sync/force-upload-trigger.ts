@@ -5,13 +5,7 @@ import { T } from '../../t.const';
  * Logged on every invocation so a future sync-stuck incident can be traced
  * back to its origin without diff-archaeology.
  */
-export type ForceUploadTriggerSource =
-  | 'EmptyRemoteBodySPError'
-  | 'InvalidFilePrefixError'
-  | 'JsonParseError'
-  | 'LegacySyncFormatDetectedError'
-  | 'StorageQuotaExceeded'
-  | 'unknown';
+export type ForceUploadTriggerSource = 'StorageQuotaExceeded' | 'unknown';
 
 /**
  * Translation key of the confirmation shown before a forceUpload.

@@ -14,7 +14,7 @@ import {
   timer,
 } from 'rxjs';
 import { SyncProviderId, SyncStatus } from '../../op-log/sync-exports';
-import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
+import { FieldSyncEngineService } from '../../field-sync/field-sync-engine.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { IS_ONLINE$ } from '../../util/is-online.token';
 import { SyncLog } from '../../core/log';
@@ -50,7 +50,7 @@ export class BackgroundExitSyncService {
   private _syncTrigger = inject(SyncTriggerService);
   private _busy = inject(SyncBusyService);
   private _isOnline$ = inject(IS_ONLINE$);
-  private _opLogStore = inject(OperationLogStoreService);
+  private _engine = inject(FieldSyncEngineService);
 
   /**
    * Persists pending ops, then pushes them within
@@ -121,11 +121,10 @@ export class BackgroundExitSyncService {
     if (!this._syncTrigger.isInitialSyncDoneSync()) {
       return false;
     }
-    const [isReady, isOnline, cfg, unsynced] = await Promise.all([
+    const [isReady, isOnline, cfg] = await Promise.all([
       firstValueFrom(this._syncWrapper.isEnabledAndReady$),
       firstValueFrom(this._isOnline$),
       firstValueFrom(this._syncWrapper.syncCfg$),
-      this._opLogStore.getUnsynced(),
     ]);
     // Same gate as the background triggers this replaces: SyncEffects runs
     // them only while syncInterval$ is non-zero. Not read from syncInterval$:
@@ -136,6 +135,6 @@ export class BackgroundExitSyncService {
       (cfg.syncProvider === SyncProviderId.SuperSync || !!cfg.syncInterval);
     // Nothing to push: skip, so a file picker or permission dialog pausing the
     // app costs no sync. Downloads wait for resume, which triggers its own.
-    return isReady && isOnline && isAutoSync && unsynced.length > 0;
+    return isReady && isOnline && isAutoSync && this._engine.hasUnsent;
   }
 }

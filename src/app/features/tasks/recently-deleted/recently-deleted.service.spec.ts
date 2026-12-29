@@ -12,8 +12,6 @@ import { Project } from '../../project/project.model';
 import { selectProjectFeatureState } from '../../project/store/project.selectors';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
-import { Operation, OpType } from '../../../op-log/core/operation.types';
-import { ActionType } from '../../../op-log/core/action-types.enum';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SnackParams } from '../../../core/snack/snack.model';
 import { TaskService } from '../task.service';
@@ -62,24 +60,6 @@ const deleteAction = (
   title = id,
 ): ReturnType<typeof TaskSharedActions.deleteTask> =>
   TaskSharedActions.deleteTask({ task: { ...createTask({ id, title }), subTasks: [] } });
-
-const remoteOp = (
-  actionType: ActionType,
-  payload: Record<string, unknown>,
-  timestamp: number,
-): Operation =>
-  ({
-    id: `op-${Math.random()}`,
-    actionType,
-    opType: OpType.Delete,
-    entityType: 'TASK',
-    entityId: 'x',
-    payload,
-    clientId: 'other',
-    vectorClock: { other: 1 },
-    timestamp,
-    schemaVersion: 1,
-  }) as Operation;
 
 describe('RecentlyDeletedService', () => {
   let service: RecentlyDeletedService;
@@ -268,158 +248,5 @@ describe('RecentlyDeletedService', () => {
     await service.recordAction(deleteAction('b'), NOW, NOW);
 
     expect(store.entries.has('old')).toBeFalse();
-  });
-
-  describe('remote ops', () => {
-    // The callback is fire-and-forget; a later queued read waits for it.
-    const applyRemote = async (ops: Operation[], after?: () => void): Promise<void> => {
-      const onCommitted = service.beforeRemoteApply(ops);
-      after?.();
-      onCommitted(ops);
-      await service.getEntries();
-    };
-
-    it('records deletes with the op timestamp and ignores unrelated ops', async () => {
-      const ts = Date.now() - 1000;
-      await applyRemote([
-        remoteOp(
-          ActionType.TASK_SHARED_DELETE,
-          { task: { ...createTask({ id: 'r', title: 'Remote' }), subTasks: [] } },
-          ts,
-        ),
-        remoteOp(
-          ActionType.TASK_SHARED_UPDATE,
-          { task: { id: 'r', changes: { title: 'x' } } },
-          ts,
-        ),
-      ]);
-
-      expect([...store.entries.keys()]).toEqual(['r']);
-      expect(store.entries.get('r')?.deletedAt).toBe(ts);
-    });
-
-    it('clamps a sender timestamp from the future, so the entry still expires', async () => {
-      const before = Date.now();
-      await applyRemote([
-        remoteOp(
-          ActionType.TASK_SHARED_DELETE,
-          { task: { ...createTask({ id: 'r', title: 'R' }), subTasks: [] } },
-          before + RECENTLY_DELETED_RETENTION_MS,
-        ),
-      ]);
-
-      expect(store.entries.get('r')!.deletedAt).toBeLessThanOrEqual(Date.now());
-    });
-
-    it('writes a whole batch in one storage call', async () => {
-      const spy = spyOn(store, 'applyChanges').and.callThrough();
-      const ops = ['r1', 'r2', 'r3'].map((id) =>
-        remoteOp(
-          ActionType.TASK_SHARED_DELETE,
-          { task: { ...createTask({ id, title: id }), subTasks: [] } },
-          Date.now() - 1000,
-        ),
-      );
-
-      service.beforeRemoteApply(ops)(ops);
-      await service.empty();
-
-      expect(spy).toHaveBeenCalledTimes(1);
-      expect(spy.calls.first().args[0].map((e) => e.id)).toEqual(['r1', 'r2', 'r3']);
-    });
-
-    it('snapshots a synced bulk delete from pre-apply state (the upload strips its tasks)', async () => {
-      const parent = createTask({ id: 'p', title: 'Parent', subTaskIds: ['c'] });
-      const child = createTask({ id: 'c', title: 'Child', parentId: 'p' });
-      const other = createTask({ id: 'o', title: 'Untouched' });
-      taskEntities = { p: parent, c: child, o: other };
-      const ts = Date.now() - 1000;
-
-      // What arrives after upload sanitization: ids only, no `tasks`.
-      await applyRemote(
-        [
-          remoteOp(
-            ActionType.TASK_SHARED_DELETE_MULTIPLE,
-            { actionPayload: { taskIds: ['p'] }, entityChanges: [] },
-            ts,
-          ),
-        ],
-        // The ops apply: the tasks are gone from state afterwards.
-        () => (taskEntities = { o: other }),
-      );
-
-      expect([...store.entries.keys()]).toEqual(['p']);
-      expect(store.entries.get('p')?.subTasks.map((t) => t.id)).toEqual(['c']);
-      expect(store.entries.get('p')?.deletedAt).toBe(ts);
-    });
-
-    it('also trashes subtasks only this device has (the reducer deletes them too)', async () => {
-      const sentChild = createTask({ id: 'c1', title: 'Sent', parentId: 'p' });
-      const localChild = createTask({ id: 'c2', title: 'Local only', parentId: 'p' });
-      taskEntities = {
-        p: createTask({ id: 'p', subTaskIds: ['c1', 'c2'] }),
-        c1: sentChild,
-        c2: localChild,
-      };
-
-      await applyRemote([
-        remoteOp(
-          ActionType.TASK_SHARED_DELETE,
-          {
-            task: {
-              ...createTask({ id: 'p', title: 'Parent', subTaskIds: ['c1'] }),
-              subTasks: [sentChild],
-            },
-          },
-          Date.now() - 1000,
-        ),
-      ]);
-
-      expect(store.entries.get('p')?.subTasks.map((t) => t.id)).toEqual(['c1', 'c2']);
-    });
-
-    it('one unreadable op does not lose the rest of the batch', async () => {
-      taskEntities = new Proxy({} as Record<string, Task>, {
-        get: (_t, key) => {
-          if (key === 'bad') throw new Error('broken state');
-          return undefined;
-        },
-      });
-      const ts = Date.now() - 1000;
-
-      await applyRemote([
-        remoteOp(ActionType.TASK_SHARED_DELETE_MULTIPLE, { taskIds: ['bad'] }, ts),
-        remoteOp(
-          ActionType.TASK_SHARED_DELETE,
-          { task: { ...createTask({ id: 'ok', title: 'OK' }), subTasks: [] } },
-          ts,
-        ),
-      ]);
-
-      expect([...store.entries.keys()]).toEqual(['ok']);
-    });
-
-    it('records nothing for ops whose reducers did not commit', async () => {
-      const op = remoteOp(
-        ActionType.TASK_SHARED_DELETE,
-        { task: { ...createTask({ id: 'r', title: 'R' }), subTasks: [] } },
-        Date.now() - 1000,
-      );
-      service.beforeRemoteApply([op])([]);
-      await service.getEntries();
-      expect(store.entries.size).toBe(0);
-    });
-  });
-
-  it('never rejects or throws when storage fails, so the sync path stays unaffected', async () => {
-    store.isFailing = true;
-    await expectAsync(service.recordAction(deleteAction('a'), NOW, NOW)).toBeResolved();
-    const op = remoteOp(
-      ActionType.TASK_SHARED_DELETE,
-      { task: { ...createTask({ id: 'r', title: 'R' }), subTasks: [] } },
-      Date.now(),
-    );
-    expect(() => service.beforeRemoteApply([op])([op])).not.toThrow();
-    await expectAsync(service.getEntries()).toBeResolved();
   });
 });

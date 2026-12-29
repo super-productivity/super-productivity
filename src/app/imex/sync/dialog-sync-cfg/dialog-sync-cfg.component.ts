@@ -45,7 +45,6 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 import { isOnline } from '../../../util/is-online';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SyncLocalStateService } from '../../../op-log/sync/sync-local-state.service';
-import { DialogRestorePointComponent } from '../dialog-restore-point/dialog-restore-point.component';
 import { DialogSyncDevicesComponent } from '../dialog-sync-devices/dialog-sync-devices.component';
 import {
   NextcloudProvider,
@@ -171,7 +170,6 @@ export class DialogSyncCfgComponent implements AfterViewInit {
                 fieldGroup: [
                   ...(child.fieldGroup ?? []),
                   this._forceOverwriteBtn(),
-                  this._restoreBtn(),
                   this._devicesBtn(),
                 ],
               }
@@ -238,13 +236,6 @@ export class DialogSyncCfgComponent implements AfterViewInit {
       text: T.F.SYNC.S.BTN_FORCE_OVERWRITE,
       btnType: 'warn',
       onClick: () => this.forceOverwrite(),
-    });
-  }
-
-  private _restoreBtn(): FormlyFieldConfig {
-    return this._actionBtn({
-      text: T.F.SYNC.BTN_RESTORE_FROM_HISTORY,
-      onClick: () => this.restoreFromHistory(),
     });
   }
 
@@ -984,13 +975,6 @@ export class DialogSyncCfgComponent implements AfterViewInit {
       return;
     }
     this.syncWrapperService.forceUpload();
-  }
-
-  restoreFromHistory(): void {
-    this._matDialog.open(DialogRestorePointComponent, {
-      width: '500px',
-      maxWidth: '90vw',
-    });
   }
 
   showDevices(): void {

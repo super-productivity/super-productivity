@@ -97,7 +97,6 @@ describe('drainWidgetDoneQueue', () => {
       tasks.map((task) => [task.id, { id: task.id, isDone: !!task.isDone } as Task]),
     );
   const stablePersistence = {
-    hasUnrecoveredPersistFailure: (): boolean => false,
     isInSyncWindow: (): boolean => false,
     waitUntilOutsideSyncWindow: async (): Promise<void> => undefined,
   };
@@ -230,51 +229,6 @@ describe('drainWidgetDoneQueue', () => {
     expect(acknowledgeQueue).not.toHaveBeenCalled();
   });
 
-  it('keeps the lease when the real persistence path records a swallowed write failure', async () => {
-    let hasPersistFailure = false;
-    const acknowledgeQueue = jasmine.createSpy('acknowledgeQueue');
-
-    await expectAsync(
-      drainWidgetDoneQueue({
-        ...stablePersistence,
-        hasUnrecoveredPersistFailure: () => hasPersistFailure,
-        readQueue: async () => lease('{"a":true}'),
-        readTaskEntities: async () => taskEntities({ id: 'a' }),
-        setDone: () => undefined,
-        setUnDone: () => undefined,
-        flushPendingWrites: async () => {
-          hasPersistFailure = true;
-        },
-        pushSnapshot: async () => true,
-        acknowledgeQueue,
-      }),
-    ).toBeRejectedWithError('Widget task operation failed to persist');
-
-    expect(acknowledgeQueue).not.toHaveBeenCalled();
-  });
-
-  it('refuses a later no-op acknowledgement after any earlier write failure in the process', async () => {
-    const acknowledgeQueue = jasmine.createSpy('acknowledgeQueue');
-
-    await expectAsync(
-      drainWidgetDoneQueue({
-        ...stablePersistence,
-        hasUnrecoveredPersistFailure: () => true,
-        readQueue: async () => lease('{"a":true}'),
-        readTaskEntities: async () => taskEntities({ id: 'a', isDone: true }),
-        setDone: () => undefined,
-        setUnDone: () => undefined,
-        flushPendingWrites: async () => undefined,
-        pushSnapshot: async () => true,
-        acknowledgeQueue,
-      }),
-    ).toBeRejectedWithError(
-      'Cannot drain widget queue after an op-log persistence failure',
-    );
-
-    expect(acknowledgeQueue).not.toHaveBeenCalled();
-  });
-
   it('re-reads task state if a sync window opens during the async handoff', async () => {
     let isInSyncWindow = false;
     let readCount = 0;
@@ -319,8 +273,6 @@ describe('WidgetEffects - ackWidgetDoneQueueOnceWritten', () => {
             resolve();
           };
         }),
-      hasUnrecoveredPersistFailure: () => false,
-      hasDeferredWrites: () => false,
       ack: (queueJson) => calls.push(`ack ${queueJson}`),
     });
 
@@ -336,34 +288,8 @@ describe('WidgetEffects - ackWidgetDoneQueueOnceWritten', () => {
     const ack = jasmine.createSpy('ack');
     await ackWidgetDoneQueueOnceWritten('{"a":true}', {
       flushPendingWrites: () => Promise.reject(new Error('flush timeout')),
-      hasUnrecoveredPersistFailure: () => false,
-      hasDeferredWrites: () => false,
       ack,
     });
-    expect(ack).not.toHaveBeenCalled();
-  });
-
-  it('should keep the queue when an op write failed', async () => {
-    const ack = jasmine.createSpy('ack');
-    await ackWidgetDoneQueueOnceWritten('{"a":true}', {
-      flushPendingWrites: () => Promise.resolve(),
-      hasUnrecoveredPersistFailure: () => true,
-      hasDeferredWrites: () => false,
-      ack,
-    });
-    expect(ack).not.toHaveBeenCalled();
-  });
-
-  it('should keep the queue while a tap applied during a sync is still unwritten', async () => {
-    const ack = jasmine.createSpy('ack');
-    const flush = jasmine.createSpy('flush');
-    await ackWidgetDoneQueueOnceWritten('{"a":true}', {
-      flushPendingWrites: flush,
-      hasUnrecoveredPersistFailure: () => false,
-      hasDeferredWrites: () => true,
-      ack,
-    });
-    expect(flush).not.toHaveBeenCalled();
     expect(ack).not.toHaveBeenCalled();
   });
 });

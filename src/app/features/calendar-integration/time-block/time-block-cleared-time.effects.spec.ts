@@ -5,9 +5,8 @@ import { Action, ActionReducer, Store, StoreModule } from '@ngrx/store';
 import { of } from 'rxjs';
 import { first, map } from 'rxjs/operators';
 import { SnackService } from '../../../core/snack/snack.service';
-import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
-import { bulkOperationsMetaReducer } from '../../../op-log/apply/bulk-hydration.meta-reducer';
-import { ActionType, OpType } from '../../../op-log/core/operation.types';
+import { fieldSyncMetaReducer } from '../../../field-sync/field-sync-state';
+import { newsFromElsewhere } from '../../../field-sync/testing/news';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
@@ -98,7 +97,7 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
           {
             initialState,
             metaReducers: [
-              bulkOperationsMetaReducer,
+              fieldSyncMetaReducer,
               taskSharedCrudMetaReducer,
               taskSharedSchedulingMetaReducer,
               plannerSharedMetaReducer,
@@ -334,24 +333,20 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
 
   it('sends nothing for a synced operation', fakeAsync(() => {
     setup();
+    let state: object = {};
+    TestBed.inject(Store)
+      .pipe(first())
+      .subscribe((x) => (state = x));
     run(
-      bulkApplyOperations({
-        localClientId: 'local',
-        operations: [
-          {
-            id: 'op-1',
-            opType: OpType.Update,
-            entityType: 'TASK',
-            entityId: timed.id,
-            actionType: ActionType.PLANNER_PLAN_TASK_FOR_DAY,
-            payload: { task: timed, day: '2026-05-16' },
-            vectorClock: { remote: 1 },
-            clientId: 'remote',
-            timestamp: 1,
-            schemaVersion: 1,
+      newsFromElsewhere(state, ({ task }) => ({
+        task: {
+          ...task,
+          entities: {
+            ...task.entities,
+            [timed.id]: { ...timed, dueWithTime: undefined, dueDay: '2026-05-16' },
           },
-        ],
-      }),
+        },
+      })),
     );
 
     expect(getTask(timed.id).dueWithTime).toBeUndefined();

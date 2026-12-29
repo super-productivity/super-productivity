@@ -5,7 +5,6 @@ import { IOS_SHARE, IosSharePlugin, IosShareService } from './ios-share.service'
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
-import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { selectTaskEntities } from '../store/task.selectors';
 import { DEFAULT_TASK } from '../task.model';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -20,7 +19,6 @@ import { T } from '../../../t.const';
 describe('IosShareService', () => {
   let plugin: jasmine.SpyObj<IosSharePlugin>;
   let flush: jasmine.SpyObj<OperationWriteFlushService>;
-  let capture: jasmine.SpyObj<OperationCaptureService>;
   let service: IosShareService;
   let store: MockStore;
   let loaded: ReplaySubject<boolean>;
@@ -42,8 +40,6 @@ describe('IosShareService', () => {
     plugin.acknowledge.and.resolveTo();
     flush = jasmine.createSpyObj('Flush', ['flushPendingWrites']);
     flush.flushPendingWrites.and.resolveTo();
-    capture = jasmine.createSpyObj('Capture', ['hasUnrecoveredPersistFailure']);
-    capture.hasUnrecoveredPersistFailure.and.returnValue(false);
     loaded = new ReplaySubject<boolean>(1);
     syncWindow = new BehaviorSubject(false);
     TestBed.configureTestingModule({
@@ -66,7 +62,6 @@ describe('IosShareService', () => {
           },
         },
         { provide: OperationWriteFlushService, useValue: flush },
-        { provide: OperationCaptureService, useValue: capture },
         { provide: SnackService, useValue: { open: jasmine.createSpy('open') } },
         { provide: TranslateService, useValue: { stream: () => translations } },
       ],
@@ -128,8 +123,8 @@ describe('IosShareService', () => {
     expect(plugin.acknowledge).toHaveBeenCalled();
   });
 
-  it('retains the share when persistence fails even if the flush resolves', async () => {
-    capture.hasUnrecoveredPersistFailure.and.returnValue(true);
+  it('retains the share when persistence fails', async () => {
+    flush.flushPendingWrites.and.rejectWith(new Error('disk full'));
     loaded.next(true);
     await expectAsync(service.importPending()).toBeRejected();
     expect(plugin.acknowledge).not.toHaveBeenCalled();

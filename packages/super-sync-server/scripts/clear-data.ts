@@ -56,8 +56,10 @@ async function main() {
     try {
       // Clear database tables
       await prisma.$transaction([
-        prisma.operation.deleteMany(),
-        prisma.userSyncState.deleteMany(),
+        prisma.fieldAccount.deleteMany(),
+        prisma.fieldRow.deleteMany(),
+        prisma.fieldMark.deleteMany(),
+        prisma.fieldNextRow.deleteMany(),
         prisma.syncDevice.deleteMany(),
       ]);
       Logger.info('Deleted all rows from sync tables (operations, sync_state, devices)');
@@ -118,8 +120,10 @@ async function main() {
     try {
       // Clear database tables for this user
       await prisma.$transaction([
-        prisma.operation.deleteMany({ where: { userId: user.id } }),
-        prisma.userSyncState.deleteMany({ where: { userId: user.id } }),
+        prisma.fieldAccount.deleteMany({ where: { userId: user.id } }),
+        prisma.fieldRow.deleteMany({ where: { userId: user.id } }),
+        prisma.fieldMark.deleteMany({ where: { userId: user.id } }),
+        prisma.fieldNextRow.deleteMany({ where: { userId: user.id } }),
         prisma.syncDevice.deleteMany({ where: { userId: user.id } }),
       ]);
       Logger.info(`Deleted sync data for user ${user.id}`);

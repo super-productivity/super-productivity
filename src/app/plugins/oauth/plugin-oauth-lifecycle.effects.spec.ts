@@ -1,16 +1,15 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Action, provideStore, Store } from '@ngrx/store';
+import { provideStore, Store } from '@ngrx/store';
 import { firstValueFrom, Subject, Subscription } from 'rxjs';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { ISSUE_PROVIDER_DEFAULT_COMMON_CFG } from '../../features/issue/issue.const';
 import { IssueProviderPluginType } from '../../features/issue/issue.model';
 import { IssueProviderActions } from '../../features/issue/store/issue-provider.actions';
 import { issueProviderReducer } from '../../features/issue/store/issue-provider.reducer';
-import { bulkApplyOperations } from '../../op-log/apply/bulk-hydration.action';
-import { bulkOperationsMetaReducer } from '../../op-log/apply/bulk-hydration.meta-reducer';
+import { fieldSyncMetaReducer } from '../../field-sync/field-sync-state';
+import { newsFromElsewhere } from '../../field-sync/testing/news';
 import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
-import { ActionType, Operation, OpType } from '../../op-log/core/operation.types';
 import { AppDataComplete } from '../../op-log/model/model-config';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
@@ -44,18 +43,6 @@ describe('PluginOAuthLifecycleEffects', () => {
     pluginConfig: { readCalendarIds: ['primary'], isAutoTimeBlock: true },
     isEnabled: true,
   });
-  const operation = (action: Action, opType: OpType, id: string): Operation => ({
-    id: `remote-${id}-${opType}`,
-    actionType: action.type as ActionType,
-    opType,
-    entityType: 'ISSUE_PROVIDER',
-    entityId: id,
-    payload: action,
-    clientId: 'remote-client',
-    vectorClock: { ['remote-client']: 1 },
-    timestamp: 1000,
-    schemaVersion: 1,
-  });
   let store: Store;
   let hydration: HydrationStateService;
   let bridge: PluginOAuthBridgeService;
@@ -74,7 +61,7 @@ describe('PluginOAuthLifecycleEffects', () => {
         provideStore(
           { issueProvider: issueProviderReducer },
           {
-            metaReducers: [bulkOperationsMetaReducer],
+            metaReducers: [fieldSyncMetaReducer],
           },
         ),
         PluginOAuthLifecycleEffects,
@@ -107,6 +94,15 @@ describe('PluginOAuthLifecycleEffects', () => {
     action();
     await completed;
   };
+  const fromElsewhere = (...ids: string[]): void =>
+    store.dispatch(
+      newsFromElsewhere({}, () => ({
+        issueProvider: {
+          ids,
+          entities: Object.fromEntries(ids.map((id) => [id, provider(id)])),
+        },
+      })),
+    );
   const boot = async (ids: string[]): Promise<void> => {
     store.dispatch(
       IssueProviderActions.addIssueProviders({ issueProviders: ids.map(provider) }),
@@ -190,25 +186,7 @@ describe('PluginOAuthLifecycleEffects', () => {
     TestBed.tick();
     ready$.next(true);
     expect(await loadOAuthTokens(scopedKey('a'))).toBeNull();
-    store.dispatch(
-      bulkApplyOperations({
-        operations: [
-          operation(
-            TaskSharedActions.deleteIssueProvider({
-              issueProviderId: 'a',
-              taskIdsToUnlink: [],
-            }),
-            OpType.Delete,
-            'a',
-          ),
-          operation(
-            IssueProviderActions.addIssueProvider({ issueProvider: provider('b') }),
-            OpType.Create,
-            'b',
-          ),
-        ],
-      }),
-    );
+    fromElsewhere('b');
     await run(() => {
       hydration.endApplyingRemoteOps();
       TestBed.tick();
@@ -244,17 +222,7 @@ describe('PluginOAuthLifecycleEffects', () => {
     hydration.startApplyingRemoteOps();
     TestBed.tick();
     ready$.next(true);
-    store.dispatch(
-      bulkApplyOperations({
-        operations: [
-          operation(
-            IssueProviderActions.addIssueProvider({ issueProvider: provider('b') }),
-            OpType.Create,
-            'b',
-          ),
-        ],
-      }),
-    );
+    fromElsewhere('a', 'b');
     await run(() => {
       hydration.endApplyingRemoteOps();
       TestBed.tick();
@@ -299,22 +267,7 @@ describe('PluginOAuthLifecycleEffects', () => {
     await boot(['a']);
     hydration.startApplyingRemoteOps();
     TestBed.tick();
-    store.dispatch(
-      bulkApplyOperations({
-        operations: [
-          operation(
-            TaskSharedActions.deleteIssueProviders({ ids: ['a'], taskIdsToUnlink: [] }),
-            OpType.Delete,
-            'a',
-          ),
-          operation(
-            IssueProviderActions.addIssueProvider({ issueProvider: provider('b') }),
-            OpType.Create,
-            'b',
-          ),
-        ],
-      }),
-    );
+    fromElsewhere('b');
     await run(() => {
       hydration.endApplyingRemoteOps();
       TestBed.tick();

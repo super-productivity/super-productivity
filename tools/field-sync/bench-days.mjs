@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const option = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const [out, ...profiles] = args.filter((a) => !a.startsWith('--'));
-const engines = option('engines', 'today,field').split(',');
+const engines = option('engines', 'field').split(',');
 const [skewed, minutes] = option('clock', 'B:0').split(':');
 const defect = option('defect', '');
 const fault = option('fault', '');
@@ -31,13 +31,7 @@ if (!['', 'lost', 'restored'].includes(fault)) throw new Error(`No such fault: $
 
 /** The account as it is now, and the way back: what a restored database would hold. */
 const copyAccount = (userId) => {
-  const tables = [
-    'operations',
-    'user_sync_state',
-    'field_accounts',
-    'field_rows',
-    'field_marks',
-  ];
+  const tables = ['field_accounts', 'field_rows', 'field_marks'];
   for (const t of tables)
     sql(`create table copy_${t}_${userId} as select * from ${t} where user_id=${userId}`);
   return () => {

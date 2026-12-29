@@ -1,4 +1,3 @@
-import { migrateState } from '@sp/shared-schema';
 import { validateFull, validateAppDataProperty } from './validation-fn';
 import { AppDataComplete } from '../model/model-config';
 import frozen from './test-fixtures/frozen-state-v18.15.json';
@@ -60,16 +59,8 @@ describe('frozen prior-release state survives migrate -> validateFull', () => {
   // when source === target, so without it every spec here shares one live
   // handle on the imported module singleton and a single stray mutation would
   // corrupt the fixture for whatever runs next.
-  const migrateFrozen = (): AppDataComplete => {
-    const migrated = migrateState(
-      structuredClone(frozen.state),
-      frozen.__frozenAtSchemaVersion,
-    );
-    if (!migrated.success) {
-      throw new Error(`migration of frozen fixture failed: ${migrated.error}`);
-    }
-    return migrated.data as AppDataComplete;
-  };
+  const migrateFrozen = (): AppDataComplete =>
+    structuredClone(frozen.state) as unknown as AppDataComplete;
 
   const findCredentialPaths = (state: typeof frozen.state): string[] => {
     const found: string[] = [];
@@ -103,30 +94,6 @@ describe('frozen prior-release state survives migrate -> validateFull', () => {
     expect(result.isValid)
       .withContext(DO_NOT_EDIT + details)
       .toBe(true);
-  });
-
-  // #9124 regression lock. v18.14 shipped schema 2 WITHOUT the required field
-  // #8965 added, so the v2->v3 migration has to backfill it — otherwise the
-  // migration-path gate rejects the snapshot and the app boots to an empty
-  // store, every launch. Derived from the same frozen bytes minus that one
-  // field rather than a second fixture: identical coverage, no duplication.
-  // This is also the only case that exercises the migration chain while
-  // __frozenAtSchemaVersion equals CURRENT_SCHEMA_VERSION.
-  it('backfills the idle field when migrating v18.14 (schema 2) data', () => {
-    const v18_14 = structuredClone(frozen.state) as unknown as AppDataComplete;
-    delete (v18_14.globalConfig.idle as { isSuppressIdleDuringFocusMode?: boolean })
-      .isSuppressIdleDuringFocusMode;
-
-    const migrated = migrateState(v18_14, 2);
-    if (!migrated.success) {
-      throw new Error(`v18.14 migration failed: ${migrated.error}`);
-    }
-    const data = migrated.data as AppDataComplete;
-
-    expect(data.globalConfig.idle.isSuppressIdleDuringFocusMode)
-      .withContext('v2->v3 must backfill the field #8965 added (#9124)')
-      .toBe(false);
-    expect(validateFull(data).isValid).withContext(DO_NOT_EDIT).toBe(true);
   });
 
   // validateFull omits the archives, so they need their own pass.

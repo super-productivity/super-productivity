@@ -13,9 +13,8 @@ import { Project } from '../../features/project/project.model';
 import { Action, ActionReducer } from '@ngrx/store';
 import { DEFAULT_PROJECT } from '../../features/project/project.const';
 import { DEFAULT_TAG, TODAY_TAG } from '../../features/tag/tag.const';
-import { bulkOperationsMetaReducer } from '../../op-log/apply/bulk-hydration.meta-reducer';
-import { bulkApplyOperations } from '../../op-log/apply/bulk-hydration.action';
-import { ActionType, Operation, OpType } from '../../op-log/core/operation.types';
+import { fieldSyncMetaReducer } from '../../field-sync/field-sync-state';
+import { newsFromElsewhere } from '../../field-sync/testing/news';
 import { taskSharedCrudMetaReducer } from './task-shared-meta-reducers/task-shared-crud.reducer';
 import { createStateWithExistingTasks } from './task-shared-meta-reducers/test-utils';
 
@@ -402,38 +401,16 @@ describe('undoTaskDeleteMetaReducer', () => {
   });
 
   describe('a remote delete applied while an undo snack is open', () => {
-    // Real chain, no mocked reducer: the remote op goes through
-    // convertOpToAction inside bulkOperationsMetaReducer, which replays it
-    // as a deleteTask action with meta.isRemote.
+    // Real chain, no mocked reducer.
     const passThrough: ActionReducer<RootState, Action> = (s) => s as RootState;
-    const chain = bulkOperationsMetaReducer(
+    const chain: ActionReducer<any, Action> = fieldSyncMetaReducer<any, Action>(
       undoTaskDeleteMetaReducer(taskSharedCrudMetaReducer(passThrough)),
     );
-
-    const remoteDeleteOp = (task: TaskWithSubTasks): Operation => {
-      const { type, ...actionPayload } = TaskSharedActions.deleteTask({ task });
-      return {
-        id: 'remote-delete-op',
-        actionType: type as ActionType,
-        opType: OpType.Delete,
-        entityType: 'TASK',
-        entityId: task.id,
-        payload: { actionPayload, entityChanges: [] },
-        clientId: 'otherClient',
-        vectorClock: { otherClient: 1 },
-        timestamp: Date.now(),
-        schemaVersion: 1,
-      };
-    };
 
     it('should keep the local delete payload so undo restores the locally deleted task', () => {
       const state = createStateWithExistingTasks(['localTask', 'remoteTask']);
       const localTask = {
         ...state[TASK_FEATURE_NAME].entities['localTask']!,
-        subTasks: [],
-      };
-      const remoteTask = {
-        ...state[TASK_FEATURE_NAME].entities['remoteTask']!,
         subTasks: [],
       };
 
@@ -443,7 +420,9 @@ describe('undoTaskDeleteMetaReducer', () => {
       // Another client's delete of a different task arrives within the window.
       const afterRemote = chain(
         afterLocal,
-        bulkApplyOperations({ operations: [remoteDeleteOp(remoteTask)] }),
+        newsFromElsewhere(afterLocal, ({ task }) => ({
+          task: { ...task, ids: [], entities: {} },
+        })),
       );
       expect(afterRemote[TASK_FEATURE_NAME].entities['remoteTask']).toBeUndefined();
 

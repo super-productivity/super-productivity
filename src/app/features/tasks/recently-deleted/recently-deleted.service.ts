@@ -2,16 +2,8 @@ import { inject, Injectable, Injector } from '@angular/core';
 import { Action, Store } from '@ngrx/store';
 import { first } from 'rxjs/operators';
 import { TaskLog } from '../../../core/log';
-import { Operation } from '../../../op-log/core/operation.types';
-import {
-  ACTION_TYPE_ALIASES,
-  convertOpToAction,
-} from '../../../op-log/apply/operation-converter.util';
-import { RemoteApplyListener } from '../../../op-log/apply/remote-apply-listener.token';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
-import { Task } from '../task.model';
 import { TaskService } from '../task.service';
-import { selectTaskEntities } from '../store/task.selectors';
 import { selectProjectFeatureState } from '../../project/store/project.selectors';
 import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
@@ -21,11 +13,8 @@ import {
   getRecentlyDeletedChanges,
   getRestoreTaskPayload,
   isRecentlyDeletedEntryExpired,
-  RECENTLY_DELETED_RECORDED_ACTION_TYPES,
   RecentlyDeletedEntry,
 } from './recently-deleted.util';
-
-type TaskEntities = Readonly<Record<string, Task | undefined>>;
 
 /**
  * Device-local trash for deleted tasks ("Recently deleted").
@@ -41,11 +30,10 @@ type TaskEntities = Readonly<Record<string, Task | undefined>>;
 @Injectable({
   providedIn: 'root',
 })
-export class RecentlyDeletedService implements RemoteApplyListener {
+export class RecentlyDeletedService {
   private readonly _store = inject(RecentlyDeletedStoreService);
   private readonly _ngrxStore = inject(Store);
   private readonly _injector = inject(Injector);
-  private readonly _taskEntities = this._ngrxStore.selectSignal(selectTaskEntities);
   private readonly _projectState = this._ngrxStore.selectSignal(
     selectProjectFeatureState,
   );
@@ -61,40 +49,6 @@ export class RecentlyDeletedService implements RemoteApplyListener {
     now: number = Date.now(),
   ): Promise<void> {
     return this._enqueue(() => this._write([{ action, deletedAt }], now));
-  }
-
-  /**
-   * Reads what the trash needs from state while the remote ops have not applied
-   * yet, then records the ops whose reducers committed. Never throws: it runs
-   * on the sync path, and recording is fire-and-forget.
-   */
-  beforeRemoteApply(
-    ops: readonly Operation[],
-  ): (reducerCommittedOps: readonly Operation[]) => void {
-    const actionsByOpId = new Map<string, Action>();
-    let lookup: TaskLookup | undefined;
-    for (const op of ops) {
-      if (!RECENTLY_DELETED_RECORDED_ACTION_TYPES.has(getCanonicalActionType(op))) {
-        continue;
-      }
-      try {
-        const action = convertOpToAction(op);
-        lookup ??= createTaskLookup(this._taskEntities());
-        actionsByOpId.set(op.id, withLocalSnapshots(action, lookup));
-      } catch (e) {
-        TaskLog.err('[RecentlyDeleted] Could not read remote op', { opId: op.id }, e);
-      }
-    }
-    return (committedOps) => {
-      if (!actionsByOpId.size) return;
-      const now = Date.now();
-      const recorded = committedOps.flatMap((op) => {
-        const action = actionsByOpId.get(op.id);
-        // A sender clock ahead of ours must not keep an entry past retention.
-        return action ? [{ action, deletedAt: Math.min(op.timestamp, now) }] : [];
-      });
-      void this._enqueue(() => this._write(recorded, now));
-    };
   }
 
   /** Non-expired entries, newest first. Drops expired ones as a side effect. */
@@ -186,78 +140,8 @@ export class RecentlyDeletedService implements RemoteApplyListener {
   }
 }
 
-interface TaskLookup {
-  get(id: unknown): Task | undefined;
-  childrenOf(parentId: string): Task[];
-}
-
-const getCanonicalActionType = (op: Operation): string =>
-  ACTION_TYPE_ALIASES[op.actionType] ?? op.actionType;
-
 // Op-supplied ids index into a plain object: check the hit is really that task.
 const isActiveProject = (
   project: { id: string; isArchived?: boolean } | undefined,
   id: string,
 ): boolean => project?.id === id && !project.isArchived;
-
-const createTaskLookup = (entities: TaskEntities): TaskLookup => {
-  let childrenByParentId: Map<string, Task[]> | undefined;
-  const get = (id: unknown): Task | undefined => {
-    const task = typeof id === 'string' ? entities[id] : undefined;
-    return task?.id === id ? task : undefined;
-  };
-  return {
-    get,
-    // Built on first use. The delete reducer also removes subtasks found only
-    // by their parentId (deleteTaskHelper), so they must be trashed too.
-    childrenOf: (parentId) => {
-      if (!childrenByParentId) {
-        childrenByParentId = new Map();
-        for (const task of Object.values(entities)) {
-          if (!task?.parentId) continue;
-          const siblings = childrenByParentId.get(task.parentId);
-          if (siblings) siblings.push(task);
-          else childrenByParentId.set(task.parentId, [task]);
-        }
-      }
-      return childrenByParentId.get(parentId) ?? [];
-    },
-  };
-};
-
-/**
- * Completes a remote delete from this device's pre-apply state:
- * - `deleteTasks` arrives without `tasks` (the upload strips them), so the
- *   deleted tasks and their subtasks are read from state;
- * - `deleteTask` carries the sender's subtasks; subtasks only this device has
- *   are deleted with it, so they are added.
- * The snapshot is taken once per batch, before any of its ops apply.
- */
-const withLocalSnapshots = (action: Action, lookup: TaskLookup): Action => {
-  if (action.type === TaskSharedActions.deleteTasks.type) {
-    const { taskIds, tasks } = action as { taskIds?: unknown; tasks?: unknown };
-    if (Array.isArray(tasks) || !Array.isArray(taskIds)) return action;
-    const snapshots = new Map<string, Task>();
-    for (const id of taskIds) {
-      const task = lookup.get(id);
-      if (!task) continue;
-      snapshots.set(task.id, task);
-      for (const subTask of lookup.childrenOf(task.id)) {
-        snapshots.set(subTask.id, subTask);
-      }
-    }
-    return { ...action, tasks: [...snapshots.values()] } as Action;
-  }
-
-  if (action.type === TaskSharedActions.deleteTask.type) {
-    const { task } = action as { task?: { id?: unknown; subTasks?: unknown } };
-    if (!task || typeof task.id !== 'string') return action;
-    const sent = Array.isArray(task.subTasks) ? (task.subTasks as Task[]) : [];
-    const sentIds = new Set(sent.map((t) => t?.id));
-    const localOnly = lookup.childrenOf(task.id).filter((t) => !sentIds.has(t.id));
-    if (!localOnly.length) return action;
-    return { ...action, task: { ...task, subTasks: [...sent, ...localOnly] } } as Action;
-  }
-
-  return action;
-};

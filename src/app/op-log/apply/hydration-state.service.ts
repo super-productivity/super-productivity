@@ -1,7 +1,5 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import type { RemoteApplyWindowPort } from '@sp/sync-core';
-import { setIsApplyingRemoteOps } from '../capture/operation-capture.meta-reducer';
 import { POST_SYNC_COOLDOWN_MS } from '../core/operation-log.const';
 
 /**
@@ -61,7 +59,7 @@ const SYNC_WINDOW_FAILSAFE_MS = 2000;
  * effects fire immediately, creating conflicting operations. See `isInSyncWindow`.
  */
 @Injectable({ providedIn: 'root' })
-export class HydrationStateService implements RemoteApplyWindowPort {
+export class HydrationStateService {
   private _isApplyingRemoteOps = signal(false);
   private _isHydrationFallbackActive = false;
   private _isHydrationInProgress = false;
@@ -193,7 +191,6 @@ export class HydrationStateService implements RemoteApplyWindowPort {
   private _updateApplyingRemoteOpsState(): void {
     const isApplying = this._isDirectApplyActive || this._applyingRemoteOpsHoldCount > 0;
     this._isApplyingRemoteOps.set(isApplying);
-    setIsApplyingRemoteOps(isApplying);
   }
 
   /**

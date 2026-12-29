@@ -24,11 +24,9 @@ import com.superproductivity.superproductivity.app.LaunchUrlReplayGuard
 import com.superproductivity.superproductivity.plugins.NavigationBarPlugin
 import com.superproductivity.superproductivity.plugins.SafBridgePlugin
 import com.superproductivity.superproductivity.receiver.NotificationActionReceiver
-import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
 import com.superproductivity.superproductivity.service.FocusModeForegroundService
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
-import com.superproductivity.superproductivity.service.SyncReminderScheduler
 import com.superproductivity.superproductivity.util.printWebViewVersion
 import com.superproductivity.superproductivity.webview.ImeWebViewHeight
 import com.superproductivity.superproductivity.webview.JavaScriptInterface
@@ -309,25 +307,6 @@ class CapacitorMainActivity : BridgeActivity() {
             IntentFilter(TaskListWidgetProvider.ACTION_WIDGET_PROJECT_OPEN_DRAIN)
         )
         isWidgetProjectOpenDrainReceiverRegistered = true
-
-        // Schedule background sync worker if credentials are configured.
-        // Off the main thread: the first credential read opens the
-        // EncryptedSharedPreferences store (Keystore + Tink keyset setup), and
-        // in a WebView app the main thread also runs Chromium's browser side,
-        // so blocking it here stalls the page load super.onCreate() just
-        // started — on every cold start, sync configured or not. If a JS
-        // clear() lands between the read and the schedule, a periodic worker
-        // stays scheduled; it is a no-op (it skips without credentials).
-        val appContext = applicationContext
-        Thread({
-            try {
-                if (BackgroundSyncCredentialStore.hasAnyCredentials(appContext)) {
-                    SyncReminderScheduler.ensureScheduled(appContext)
-                }
-            } catch (e: Exception) {
-                Log.e("CapacitorMainActivity", "Background sync scheduling check failed", e)
-            }
-        }, "sync-schedule-check").start()
 
         // The launch intent was handled by load()'s replay (see onNewIntent).
     }

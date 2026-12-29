@@ -1,4 +1,5 @@
 import {
+  BackupTx,
   IMPORT_BACKUP_RING_SIZE,
   ImportBackupReason,
   listImportBackupsTx,
@@ -6,28 +7,25 @@ import {
   pruneImportBackupRingTx,
   saveImportBackupTx,
 } from './import-backup-ring.util';
-import { OpLogTx } from './op-log-db-adapter';
 
 /** In-memory stand-in for the `import_backup` object store. */
-const createTx = (): OpLogTx & { rows: Map<string, unknown> } => {
+const createTx = (): BackupTx & { rows: Map<string, unknown> } => {
   const rows = new Map<string, unknown>();
-  const key = (store: string, id: string): string => `${store}::${id}`;
   return {
     rows,
-    get: async <T>(store: string, id: string): Promise<T | undefined> =>
-      rows.get(key(store, id)) as T | undefined,
-    put: async (store: string, value: { id: string }): Promise<void> => {
-      rows.set(key(store, value.id), value);
+    get: async <T>(id: string): Promise<T | undefined> => rows.get(id) as T | undefined,
+    put: async (value: { id: string }): Promise<void> => {
+      rows.set(value.id, value);
     },
-    delete: async (store: string, id: string): Promise<void> => {
-      rows.delete(key(store, id));
+    delete: async (id: string): Promise<void> => {
+      rows.delete(id);
     },
-  } as unknown as OpLogTx & { rows: Map<string, unknown> };
+  } as unknown as BackupTx & { rows: Map<string, unknown> };
 };
 
 describe('import backup ring', () => {
   const save = (
-    tx: OpLogTx,
+    tx: BackupTx,
     state: unknown,
     reason: ImportBackupReason,
     protectBackupId?: string,

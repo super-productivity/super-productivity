@@ -47,32 +47,6 @@ internal object RepeatReminderCache {
     /** Bumped by every [replaceFromApp]; read it before [getState]. */
     fun getGeneration(context: Context): Long = prefs(context).getLong(KEY_GENERATION, 0L)
 
-    /**
-     * Saves a state folded from [getState] unless the app replaced the cache
-     * since [generation] was read: its snapshot is the newer full list, so the
-     * fold result is dropped and the caller continues from the snapshot.
-     */
-    @Synchronized
-    fun saveStateIfUnchanged(context: Context, page: ReminderChangeResult, generation: Long): Boolean {
-        if (getGeneration(context) != generation) return false
-        val editor = prefs(context).edit().putString(KEY_STATE, encodeState(page.nextRepeatState).toString())
-        val zone = TimeZone.getDefault()
-        // Transfer ownership of created instances to the task before advancing the
-        // cursor. Future slots stay in the baseline for cancellation, even on retry.
-        // An empty seed stays unknown, as in armRepeatReminders, so a later run can still seed.
-        val slots = if (page.detachedSeries.cfgs.isEmpty()) null else getSlots(context) ?: seedRepeatSlots(
-            ReminderAlarmStore.getAll(context).map { it.reminderId to it.triggerAtMs },
-            RepeatCfgSyncState(page.nextRepeatState.cfgs + page.detachedSeries.cfgs),
-            zone,
-        ).ifEmpty { null }
-        if (slots != null) {
-            val remaining = slots.filterKeys { !isLiveRepeatInstance(it, page.detachedSeries, zone) }
-            editor.putBoolean(KEY_SLOTS_KNOWN, true).putString(KEY_SLOTS, JSONObject(remaining).toString())
-        }
-        editor.commit()
-        return true
-    }
-
     /** Null until this worker has armed repeat alarms once. */
     fun getSlots(context: Context): Map<String, Long>? {
         val p = prefs(context)
@@ -111,26 +85,14 @@ internal object RepeatReminderCache {
                 Log.w(TAG, "Repeat config snapshot unreadable, keeping cache")
                 return false
             }
-            val hasCredentials = BackgroundSyncCredentialStore.hasAnyCredentials(context)
-            if (!hasCredentials && !isSyncOffSnapshot(json)) {
-                clear(context)
-                return false
-            }
             synchronized(this) {
                 prefs(context).edit()
                     .putString(KEY_STATE, encodeState(state).toString())
                     .putLong(KEY_GENERATION, getGeneration(context) + 1)
                     .commit()
             }
-            !hasCredentials
+            true
         }
-    }
-
-    /** False for bundles that do not send the flag, which keeps their old behavior. */
-    internal fun isSyncOffSnapshot(json: String): Boolean = try {
-        JSONObject(json).optBoolean("isSyncOff", false)
-    } catch (e: JSONException) {
-        false
     }
 
     /** Null on malformed input, so a bad bridge call never wipes the cache. */

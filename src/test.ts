@@ -24,7 +24,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { asyncScheduler } from 'rxjs';
-import { clearDeferredActions } from './app/op-log/capture/operation-capture.meta-reducer';
 import { _resetDevErrorState } from './app/util/dev-error';
 import { loadIcalModule } from './app/features/schedule/ical/ical-lazy-loader';
 import { MockStore } from '@ngrx/store/testing';
@@ -114,7 +113,6 @@ beforeEach(() => {
   // the Karma context. Actions left in it leak into later spec FILES, where
   // the phantom-change guard (#8751) reads it and silently skips compaction
   // and snapshot saves — an order-dependent failure that passes standalone.
-  clearDeferredActions();
 
   // The dialog spies below are created once at module load, so reset their
   // call history before every spec to prevent assertions from passing on a

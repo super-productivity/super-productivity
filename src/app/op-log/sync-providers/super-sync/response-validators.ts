@@ -5,12 +5,7 @@ import {
   SuperSyncCaptureConnectCodeResponseSchema,
   SuperSyncDeleteAllDataResponseSchema,
   SuperSyncDevicesResponseSchema,
-  SuperSyncDownloadOpsResponseSchema,
   SuperSyncReplaceTokenResponseSchema,
-  SuperSyncRestorePointsResponseSchema,
-  SuperSyncRestoreSnapshotResponseSchema,
-  SuperSyncSnapshotUploadResponseSchema,
-  SuperSyncUploadOpsResponseSchema,
 } from '@sp/shared-schema/supersync-http-contract';
 import type {
   SuperSyncCaptureClaimResult,
@@ -20,13 +15,6 @@ import type {
   SuperSyncDeviceListResponse,
   SuperSyncReplaceTokenResult,
 } from '@sp/sync-providers/super-sync';
-import {
-  OpUploadResponse,
-  SuperSyncOpDownloadResponse,
-  SnapshotUploadResponse,
-  RestorePointsResponse,
-  RestoreSnapshotResponse,
-} from '../provider.interface';
 import { InvalidDataSPError } from '../../core/errors/sync-errors';
 
 type ValidationIssue = {
@@ -40,13 +28,6 @@ type SafeParseResult<T> =
 
 type SafeParseSchema<T> = {
   safeParse: (data: unknown) => SafeParseResult<T>;
-};
-
-type ParsedSuperSyncOpDownloadResponse = Omit<
-  SuperSyncOpDownloadResponse,
-  'snapshotState'
-> & {
-  snapshotState?: unknown;
 };
 
 const formatIssuePath = (path: readonly PropertyKey[]): string =>
@@ -69,77 +50,6 @@ const parseResponse = <T>(
 
   throw new InvalidDataSPError(details || `${responseName} is invalid`);
 };
-
-/**
- * Validates OpUploadResponse from server.
- * Throws InvalidDataSPError if the response structure is invalid.
- */
-export const validateOpUploadResponse = (data: unknown): OpUploadResponse =>
-  parseResponse(
-    SuperSyncUploadOpsResponseSchema,
-    data,
-    'OpUploadResponse',
-  ) as unknown as OpUploadResponse;
-
-/**
- * Validates OpDownloadResponse from server.
- * Throws InvalidDataSPError if the response structure is invalid.
- */
-export const validateOpDownloadResponse = (
-  data: unknown,
-): SuperSyncOpDownloadResponse => {
-  const response = parseResponse(
-    SuperSyncDownloadOpsResponseSchema,
-    data,
-    'OpDownloadResponse',
-  ) as unknown as ParsedSuperSyncOpDownloadResponse;
-
-  if ('snapshotState' in response) {
-    const responseWithoutSnapshotState = { ...response };
-    delete responseWithoutSnapshotState.snapshotState;
-    return responseWithoutSnapshotState as SuperSyncOpDownloadResponse;
-  }
-
-  return response as SuperSyncOpDownloadResponse;
-};
-
-/**
- * Validates SnapshotUploadResponse from server.
- * Throws InvalidDataSPError if the response structure is invalid.
- */
-export const validateSnapshotUploadResponse = (data: unknown): SnapshotUploadResponse =>
-  parseResponse(
-    SuperSyncSnapshotUploadResponseSchema,
-    data,
-    'SnapshotUploadResponse',
-  ) as SnapshotUploadResponse;
-
-/**
- * Validates RestorePointsResponse from server.
- * Throws InvalidDataSPError if the response structure is invalid.
- *
- * `type` is a loose string on the wire (#8764): a restore point of a kind this
- * client does not know is kept — the dialog renders unknown types with a
- * generic icon/label and restoring works by serverSeq — so a newer client's
- * snapshot never hides the list, and never fails it.
- */
-export const validateRestorePointsResponse = (data: unknown): RestorePointsResponse =>
-  parseResponse(
-    SuperSyncRestorePointsResponseSchema,
-    data,
-    'RestorePointsResponse',
-  ) as RestorePointsResponse;
-
-/**
- * Validates RestoreSnapshotResponse from server.
- * Throws InvalidDataSPError if the response structure is invalid.
- */
-export const validateRestoreSnapshotResponse = (data: unknown): RestoreSnapshotResponse =>
-  parseResponse(
-    SuperSyncRestoreSnapshotResponseSchema,
-    data,
-    'RestoreSnapshotResponse',
-  ) as RestoreSnapshotResponse;
 
 /**
  * Validates DevicesResponse from server.

@@ -288,7 +288,7 @@ object ReminderNotificationHelper {
     /** Titles of [taskId]'s reminder notifications on screen now. */
     fun shownTitlesOf(context: Context, taskId: String): List<String> {
         val ids = listOf(taskId, dueDayReminderIdOf(taskId), deadlineReminderIdOf(taskId))
-            .map { SuperSyncBackgroundProvider.generateNotificationId(it) }
+            .map { generateNotificationId(it) }
             .toSet()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
         return nm.activeNotifications

@@ -1,11 +1,4 @@
 import type {
-  OpUploadResponse,
-  RestorePointsResponse,
-  RestoreSnapshotResponse,
-  SnapshotUploadResponse,
-  SuperSyncOpDownloadResponse,
-} from '../provider-types';
-import type {
   SuperSyncCaptureClaimResult,
   SuperSyncCaptureGrantList,
   SuperSyncCaptureTokenResult,
@@ -26,11 +19,6 @@ import type {
  * shim of `InvalidDataSPError`.
  */
 export interface SuperSyncResponseValidators {
-  validateOpUpload(data: unknown): OpUploadResponse;
-  validateOpDownload(data: unknown): SuperSyncOpDownloadResponse;
-  validateSnapshotUpload(data: unknown): SnapshotUploadResponse;
-  validateRestorePoints(data: unknown): RestorePointsResponse;
-  validateRestoreSnapshot(data: unknown): RestoreSnapshotResponse;
   validateDeleteAllData(data: unknown): { success: boolean };
   validateDevices(data: unknown): SuperSyncDeviceListResponse;
   validateReplaceToken(data: unknown): SuperSyncReplaceTokenResult;

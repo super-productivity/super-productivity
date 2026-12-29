@@ -5,55 +5,12 @@
  * This service handles device ownership and online status queries.
  */
 import { prisma } from '../../db';
-import {
-  DEVICE_TOUCH_THROTTLE_MS,
-  ONLINE_DEVICE_THRESHOLD_MS,
-  RETENTION_MS,
-  SyncDeviceInfo,
-} from '../sync.types';
-import { CheckpointGateFleetSummary, summarizeCheckpointGate } from '../checkpoint-gate';
+import { DEVICE_TOUCH_THROTTLE_MS, RETENTION_MS, SyncDeviceInfo } from '../sync.types';
 
 /** Upper bound on rows `listDevices` returns, and so on the dialog's row count. */
 const MAX_LISTED_DEVICES = 100;
 
 export class DeviceService {
-  /**
-   * Check if a device (identified by clientId) belongs to a user.
-   */
-  async isDeviceOwner(userId: number, clientId: string): Promise<boolean> {
-    const count = await prisma.syncDevice.count({
-      where: { userId, clientId },
-    });
-    return count > 0;
-  }
-
-  /**
-   * Get all user IDs that have sync state.
-   * Used for batch operations like cleanup.
-   */
-  async getAllUserIds(): Promise<number[]> {
-    const users = await prisma.userSyncState.findMany({
-      select: { userId: true },
-      distinct: ['userId'],
-    });
-    return users.map((u) => u.userId);
-  }
-
-  /**
-   * Get count of devices that have been seen recently for a user.
-   * A device is considered "online" if it was seen within the threshold.
-   */
-  async getOnlineDeviceCount(userId: number): Promise<number> {
-    const threshold = Date.now() - ONLINE_DEVICE_THRESHOLD_MS;
-    const count = await prisma.syncDevice.count({
-      where: {
-        userId,
-        lastSeenAt: { gt: BigInt(threshold) },
-      },
-    });
-    return count;
-  }
-
   /**
    * List the devices that have synced with this account, newest activity first.
    *
@@ -127,19 +84,6 @@ export class DeviceService {
          OR (${updateAppVersion}
              AND sync_devices.app_version IS DISTINCT FROM EXCLUDED.app_version)
     `;
-  }
-
-  /**
-   * Fleet-wide gate roll-up over every device seen after `sinceTime`. One row
-   * per device in the window (bounded by the stale-device cleanup, so tens of
-   * thousands at most); grouped in-process so the comparison has one home.
-   */
-  async summarizeCheckpointGate(sinceTime: number): Promise<CheckpointGateFleetSummary> {
-    const rows = await prisma.syncDevice.findMany({
-      where: { lastSeenAt: { gt: BigInt(sinceTime) } },
-      select: { userId: true, appVersion: true },
-    });
-    return summarizeCheckpointGate(rows);
   }
 
   async deleteStaleDevices(beforeTime: number): Promise<number> {

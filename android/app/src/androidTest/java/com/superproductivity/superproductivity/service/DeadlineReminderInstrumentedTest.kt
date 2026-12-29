@@ -43,11 +43,11 @@ class DeadlineReminderInstrumentedTest {
         InstrumentationRegistry.getInstrumentation().targetContext
     }
     private val taskId = "instr-deadline-task"
-    private val taskNotificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId)
+    private val taskNotificationId = generateNotificationId(taskId)
     private val deadlineNotificationId =
-        SuperSyncBackgroundProvider.generateNotificationId(taskId + "_deadline")
+        generateNotificationId(taskId + "_deadline")
     private val dueDayNotificationId =
-        SuperSyncBackgroundProvider.generateNotificationId(taskId + "_dueday")
+        generateNotificationId(taskId + "_dueday")
 
     @Before
     fun setUp() {

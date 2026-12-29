@@ -127,8 +127,7 @@ android {
         buildConfig = true
     }
 
-    // The background reminder op fixture (pinned to the app's real ops by
-    // background-reminder-ops.spec.ts) is shared with the instrumented tests,
+    // The background reminder op fixture is shared with the instrumented tests,
     // which read it as an asset of the test APK.
     sourceSets {
         androidTest {
@@ -180,7 +179,7 @@ dependencies {
     androidTestImplementation "com.android.support.test:runner:1.0.2"
     androidTestImplementation "com.android.support.test.espresso:espresso-core:3.0.2"
     androidTestImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
-    // Runs SyncReminderWorker directly (TestListenableWorkerBuilder); same
+    // Runs a worker directly (TestListenableWorkerBuilder); same
     // version as work-runtime-ktx above.
     androidTestImplementation "androidx.work:work-testing:2.10.0"
 }

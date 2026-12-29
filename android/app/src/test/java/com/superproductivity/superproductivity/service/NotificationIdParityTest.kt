@@ -12,10 +12,10 @@ class NotificationIdParityTest {
 
     @Test
     fun `task and deadline ids match the frontend`() {
-        assertEquals(1720157511, SuperSyncBackgroundProvider.generateNotificationId("instr-deadline-task"))
+        assertEquals(1720157511, generateNotificationId("instr-deadline-task"))
         assertEquals(
             971870494,
-            SuperSyncBackgroundProvider.generateNotificationId("instr-deadline-task_deadline"),
+            generateNotificationId("instr-deadline-task_deadline"),
         )
     }
 }

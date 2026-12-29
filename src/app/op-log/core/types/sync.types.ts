@@ -1,6 +1,5 @@
 import { IValidation } from 'typia';
-import { SyncProviderId, ConflictReason } from '../../sync-providers/provider.const';
-import { VectorClock } from '../../../core/util/vector-clock';
+import { SyncProviderId } from '../../sync-providers/provider.const';
 
 // ============================================================================
 // Core Types
@@ -107,56 +106,6 @@ export type PrivateCfgByProviderId<T extends SyncProviderId> =
 export interface CurrentProviderPrivateCfg {
   providerId: SyncProviderId;
   privateCfg: SyncProviderPrivateCfg | null;
-}
-
-// ============================================================================
-// Conflict Types
-// ============================================================================
-
-export interface RevMap {
-  [modelOrFileGroupId: string]: string;
-}
-
-interface MetaFileBase {
-  lastUpdate: number;
-  lastUpdateAction?: string;
-  revMap: RevMap;
-  crossModelVersion: number;
-  lastSyncedAction?: string;
-  vectorClock?: VectorClock;
-  lastSyncedVectorClock?: VectorClock | null;
-}
-
-interface MainModelData {
-  [modelId: string]: ModelBase;
-}
-
-interface RemoteMeta extends Omit<MetaFileBase, 'lastUpdate'> {
-  /** Null when the remote format does not provide a trustworthy timestamp. */
-  lastUpdate: number | null;
-  mainModelData: MainModelData;
-  isFullData?: boolean;
-}
-
-interface LocalMeta extends MetaFileBase {
-  lastSyncedUpdate: number | null;
-  metaRev: string | null;
-}
-
-export interface ConflictData {
-  reason: ConflictReason;
-  remote: RemoteMeta;
-  local: LocalMeta;
-  /**
-   * Exact number of unsynced local ops known at conflict time (from
-   * LocalDataConflictError.unsyncedCount). The conflict dialog prefers it over
-   * the vector-clock delta as the local change count: compaction can fold
-   * still-unsynced ops into the last-synced baseline clock, so the delta can
-   * under-count real pending local changes, while this is precisely what
-   * USE_REMOTE would discard.
-   */
-  localUnsyncedOpsCount?: number;
-  additional?: unknown;
 }
 
 // ============================================================================

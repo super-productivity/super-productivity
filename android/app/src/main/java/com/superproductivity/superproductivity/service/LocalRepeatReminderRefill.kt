@@ -42,7 +42,6 @@ internal object LocalRepeatReminderRefill {
     fun run(context: Context): Boolean = synchronized(BackgroundSyncCredentialStore) { refill(context) }
 
     private fun refill(context: Context): Boolean {
-        if (BackgroundSyncCredentialStore.hasAnyCredentials(context)) return false
         val settings = BackgroundReminderSettingsStore.get(context)
         val state = RepeatReminderCache.getState(context)
         // Disabled: the app cancelled its alarms, and the receiver drops the rest.

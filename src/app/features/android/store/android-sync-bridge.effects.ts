@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
-import { combineLatest, from, Observable, of } from 'rxjs';
+import { combineLatest, Observable, of } from 'rxjs';
 import {
   debounceTime,
   distinctUntilChanged,
@@ -23,8 +23,6 @@ import {
 import { skipWhileApplyingRemoteOps } from '../../../util/skip-during-sync.operator';
 import { DroidLog } from '../../../core/log';
 import { CurrentProviderPrivateCfg } from '../../../op-log/core/types/sync.types';
-import type { WebdavPrivateCfg } from '@sp/sync-providers/webdav';
-import { FILE_BASED_SYNC_CONSTANTS } from '../../../op-log/sync-providers/file-based/file-based-sync.types';
 import { isShallowEqual } from '../../../util/is-shallow-equal';
 import { GlobalConfigService } from '../../config/global-config.service';
 import {
@@ -78,58 +76,13 @@ export const getSuperSyncCredentialBridgeCommand = (
 };
 
 /**
- * File-based providers whose sync file the native worker can read. Both share
- * the WebDAV transport; the other file providers need OAuth refresh natively.
- */
-const BACKGROUND_FILE_SYNC_PROVIDER_IDS: ReadonlySet<SyncProviderId> = new Set([
-  SyncProviderId.WebDAV,
-  SyncProviderId.Nextcloud,
-]);
-
-export type FileSyncReadRequest = { url: string; authorization: string };
-
-type FileReadRequestProvider = {
-  getFileReadRequest(targetPath: string): Promise<FileSyncReadRequest>;
-};
-
-export type FileSyncCredentialBridgeCommand = {
-  type: 'set-file';
-  /** GET target of the v2 sync file (sync-data.json) */
-  fileUrl: string;
-  authorization: string;
-  /** Local encryption intent: native refuses a plaintext file when true */
-  isEncryptionExpected: boolean;
-  /** E2EE password for decrypting the file natively; '' clears it */
-  encryptionPassword: string;
-};
-
-export type BackgroundSyncBridgeCommand =
-  | SuperSyncCredentialBridgeCommand
-  | FileSyncCredentialBridgeCommand;
-
-export const isBackgroundFileSyncProvider = (providerId: SyncProviderId): boolean =>
-  BACKGROUND_FILE_SYNC_PROVIDER_IDS.has(providerId);
-
-export const getFileSyncCredentialBridgeCommand = (
-  privateCfg: Pick<WebdavPrivateCfg, 'encryptKey' | 'isEncryptionEnabled'>,
-  readRequest: FileSyncReadRequest,
-): FileSyncCredentialBridgeCommand => ({
-  type: 'set-file',
-  fileUrl: readRequest.url,
-  authorization: readRequest.authorization,
-  // Same fallback as the sync config: pre-flag configs encrypt iff a key exists
-  isEncryptionExpected: privateCfg.isEncryptionEnabled ?? !!privateCfg.encryptKey,
-  encryptionPassword: privateCfg.encryptKey || '',
-});
-
-/**
  * Two commands are equal when replaying the second would be a no-op on the
  * native side — comparing commands (not configs) means credential-irrelevant
  * config changes and repeated clears are suppressed automatically.
  */
 export const bridgeCommandEqual = (
-  a: BackgroundSyncBridgeCommand | null,
-  b: BackgroundSyncBridgeCommand | null,
+  a: SuperSyncCredentialBridgeCommand | null,
+  b: SuperSyncCredentialBridgeCommand | null,
 ): boolean => (a === null || b === null ? a === b : isShallowEqual(a, b));
 
 export type BackgroundReminderSettings = {
@@ -160,7 +113,7 @@ export const getBackgroundReminderBridgeSettings = (
   ),
 });
 
-const isSyncOffCommand = (command: BackgroundSyncBridgeCommand | null): boolean =>
+const isSyncOffCommand = (command: SuperSyncCredentialBridgeCommand | null): boolean =>
   command?.type === 'clear' && command.reason === 'sync-disabled';
 
 /**
@@ -198,7 +151,7 @@ export class AndroidSyncBridgeEffects {
    * otherwise the background worker keeps polling with the old login. Gated on
    * the data load so the pre-hydration default (sync off) never clears it.
    */
-  private readonly _bridgeCommand$: Observable<BackgroundSyncBridgeCommand | null> =
+  private readonly _bridgeCommand$: Observable<SuperSyncCredentialBridgeCommand | null> =
     this._dataInitStateService.isAllDataLoadedInitially$.pipe(
       switchMap(() => this._globalConfigService.sync$),
       map((syncCfg) => !!syncCfg.isEnabled),
@@ -207,9 +160,12 @@ export class AndroidSyncBridgeEffects {
         isSyncEnabled
           ? this._providerManager.currentProviderPrivateCfg$.pipe(
               this._skipWhileApplyingRemoteOps,
-              switchMap((cfg) => from(this._toBridgeCommand(cfg))),
+              map((cfg) => (cfg ? getSuperSyncCredentialBridgeCommand(cfg) : null)),
             )
-          : of<BackgroundSyncBridgeCommand>({ type: 'clear', reason: 'sync-disabled' }),
+          : of<SuperSyncCredentialBridgeCommand>({
+              type: 'clear',
+              reason: 'sync-disabled',
+            }),
       ),
       distinctUntilChanged(bridgeCommandEqual),
     );
@@ -221,19 +177,7 @@ export class AndroidSyncBridgeEffects {
         this._bridgeCommand$.pipe(
           filter(isNonNull),
           tap((command) => {
-            if (command.type === 'set-file') {
-              DroidLog.log('AndroidSyncBridgeEffects: Setting file sync credentials');
-              // Native drops any SuperSync credentials: one provider at a time.
-              // Optional chaining: old APKs don't have this method yet.
-              androidInterface.setFileSyncCredentials?.(
-                command.fileUrl,
-                command.authorization,
-                command.isEncryptionExpected,
-              );
-              androidInterface.setSuperSyncEncryptionPassword?.(
-                command.encryptionPassword,
-              );
-            } else if (command.type === 'set') {
+            if (command.type === 'set') {
               DroidLog.log('AndroidSyncBridgeEffects: Setting SuperSync credentials');
               androidInterface.setSuperSyncCredentials?.(
                 command.baseUrl,
@@ -249,45 +193,11 @@ export class AndroidSyncBridgeEffects {
                 reason: command.reason,
               });
               androidInterface.clearSuperSyncCredentials?.();
-              // Also on 'no-token': a previous WebDAV login must not outlive the switch
-              androidInterface.clearFileSyncCredentials?.();
             }
           }),
         ),
       { dispatch: false },
     );
-
-  private async _toBridgeCommand(
-    cfg: CurrentProviderPrivateCfg | null,
-  ): Promise<BackgroundSyncBridgeCommand | null> {
-    if (!cfg) {
-      return null;
-    }
-    if (isBackgroundFileSyncProvider(cfg.providerId) && cfg.privateCfg) {
-      try {
-        const provider = (await this._providerManager.getProviderById(cfg.providerId)) as
-          | Partial<FileReadRequestProvider>
-          | undefined;
-        const readRequest = await provider?.getFileReadRequest?.(
-          FILE_BASED_SYNC_CONSTANTS.SYNC_FILE,
-        );
-        if (readRequest) {
-          return getFileSyncCredentialBridgeCommand(
-            cfg.privateCfg as WebdavPrivateCfg,
-            readRequest,
-          );
-        }
-      } catch (e) {
-        // Incomplete config (e.g. no base URL yet): clear like any other
-        // provider the worker cannot read. Never log the error's cfg details.
-        DroidLog.log('AndroidSyncBridgeEffects: File sync config not readable', {
-          providerId: cfg.providerId,
-          errorName: (e as Error)?.name,
-        });
-      }
-    }
-    return getSuperSyncCredentialBridgeCommand(cfg);
-  }
 
   /**
    * Mirrors the reminder settings so the background worker does not schedule

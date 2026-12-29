@@ -76,11 +76,7 @@ export class SuperSyncEncryptionToggleService {
     }
 
     try {
-      await this._snapshotUploadService.deleteAndReuploadWithNewEncryption({
-        encryptKey,
-        isEncryptionEnabled: true,
-        logPrefix: LOG_PREFIX,
-      });
+      await this._snapshotUploadService.replaceWithNewPassword(encryptKey);
 
       // Drop any cached derived key from the pre-toggle password; subsequent
       // sync cycles must re-derive against the new `encryptKey`.

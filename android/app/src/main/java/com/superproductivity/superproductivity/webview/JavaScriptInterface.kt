@@ -28,7 +28,6 @@ import com.superproductivity.superproductivity.service.ReminderNotificationHelpe
 import com.superproductivity.superproductivity.service.ReminderNotificationTextsStore
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
 import com.superproductivity.superproductivity.service.RepeatReminderCache
-import com.superproductivity.superproductivity.service.SyncReminderScheduler
 import com.superproductivity.superproductivity.service.TimeEstimate
 import com.superproductivity.superproductivity.service.TrackingForegroundService
 import com.superproductivity.superproductivity.share.CaptureKeyStore
@@ -690,7 +689,6 @@ class JavaScriptInterface(
     fun setSuperSyncCredentials(baseUrl: String, accessToken: String) {
         safeCall("Failed to set SuperSync credentials") {
             BackgroundSyncCredentialStore.save(activity, baseUrl, accessToken)
-            SyncReminderScheduler.ensureScheduled(activity)
         }
     }
 
@@ -700,36 +698,6 @@ class JavaScriptInterface(
         safeCall("Failed to clear SuperSync credentials") {
             BackgroundSyncCredentialStore.clear(activity)
             CaptureKeyStore.set(activity, "")
-            SyncReminderScheduler.cancel(activity)
-        }
-    }
-
-    /**
-     * WebDAV/Nextcloud counterpart of [setSuperSyncCredentials]: the worker
-     * GETs [fileUrl] and reads reminders from it. Drops SuperSync credentials.
-     * The E2EE password comes via [setSuperSyncEncryptionPassword].
-     * NEVER log [authorization].
-     */
-    @Suppress("unused")
-    @JavascriptInterface
-    fun setFileSyncCredentials(fileUrl: String, authorization: String, isEncryptionExpected: Boolean) {
-        safeCall("Failed to set file sync credentials") {
-            BackgroundSyncCredentialStore.saveFileSync(
-                activity,
-                BackgroundSyncCredentialStore.FileSyncCredentials(fileUrl, authorization, isEncryptionExpected),
-            )
-            SyncReminderScheduler.ensureScheduled(activity)
-        }
-    }
-
-    @Suppress("unused")
-    @JavascriptInterface
-    fun clearFileSyncCredentials() {
-        safeCall("Failed to clear file sync credentials") {
-            BackgroundSyncCredentialStore.clearFileSync(activity)
-            if (!BackgroundSyncCredentialStore.hasAnyCredentials(activity)) {
-                SyncReminderScheduler.cancel(activity)
-            }
         }
     }
 

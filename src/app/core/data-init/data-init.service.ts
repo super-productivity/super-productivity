@@ -4,7 +4,9 @@ import { mapTo, take } from 'rxjs/operators';
 import { Store } from '@ngrx/store';
 import { allDataWasLoaded } from '../../root-store/meta/all-data-was-loaded.actions';
 import { DataInitStateService } from './data-init-state.service';
-import { OperationLogHydratorService } from '../../op-log/persistence/operation-log-hydrator.service';
+import { FieldSyncEngineService } from '../../field-sync/field-sync-engine.service';
+import { IndexedDBOpenError } from '../../op-log/core/errors/indexed-db-open.error';
+import { showIdbOpenError } from '../../op-log/persistence/show-idb-open-error';
 import { OpLog } from '../log';
 import { markBoot } from '../startup/boot-timing';
 
@@ -12,7 +14,7 @@ import { markBoot } from '../startup/boot-timing';
 export class DataInitService {
   private _store$ = inject<Store<any>>(Store);
   private _dataInitStateService = inject(DataInitStateService);
-  private _operationLogHydratorService = inject(OperationLogHydratorService);
+  private _engine = inject(FieldSyncEngineService);
 
   private _isAllDataLoadedInitially$: Observable<boolean> = from(this.reInit()).pipe(
     mapTo(true),
@@ -39,6 +41,11 @@ export class DataInitService {
   async reInit(): Promise<void> {
     markBoot('hydrate-start');
     // Hydrate from Operation Log (which handles migration from legacy if needed)
-    await this._operationLogHydratorService.hydrateStore();
+    try {
+      await this._engine.start();
+    } catch (e) {
+      if (e instanceof IndexedDBOpenError) showIdbOpenError(e);
+      throw e;
+    }
   }
 }

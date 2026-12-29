@@ -1,7 +1,5 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import type { RemoteApplyWindowPort } from '@sp/sync-core';
 import { HydrationStateService } from './hydration-state.service';
-import { getIsApplyingRemoteOps } from '../capture/operation-capture.meta-reducer';
 
 describe('HydrationStateService', () => {
   let service: HydrationStateService;
@@ -22,24 +20,6 @@ describe('HydrationStateService', () => {
     it('should start with isApplyingRemoteOps as false', () => {
       expect(service.isApplyingRemoteOps()).toBeFalse();
     });
-  });
-
-  describe('RemoteApplyWindowPort contract', () => {
-    it('should expose remote apply window state through the port methods', fakeAsync(() => {
-      const port: RemoteApplyWindowPort = service;
-
-      port.startApplyingRemoteOps();
-      expect(port.isApplyingRemoteOps?.()).toBeTrue();
-      expect(service.isInSyncWindow()).toBeTrue();
-
-      port.startPostSyncCooldown(50);
-      port.endApplyingRemoteOps();
-      expect(port.isApplyingRemoteOps?.()).toBeFalse();
-      expect(service.isInSyncWindow()).toBeTrue();
-
-      tick(100);
-      expect(service.isInSyncWindow()).toBeFalse();
-    }));
   });
 
   describe('startApplyingRemoteOps', () => {
@@ -77,18 +57,15 @@ describe('HydrationStateService', () => {
       service.endApplyingRemoteOps();
 
       expect(service.isApplyingRemoteOps()).toBeTrue();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
 
       releaseOuterHold();
       releaseOuterHold();
 
       expect(service.isApplyingRemoteOps()).toBeTrue();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
 
       releaseInnerHold();
 
       expect(service.isApplyingRemoteOps()).toBeFalse();
-      expect(getIsApplyingRemoteOps()).toBeFalse();
     });
   });
 
@@ -122,56 +99,6 @@ describe('HydrationStateService', () => {
 
       service.endApplyingRemoteOps();
       expect(secondService.isApplyingRemoteOps()).toBeFalse();
-    });
-  });
-
-  describe('meta-reducer integration', () => {
-    /**
-     * These tests verify that HydrationStateService correctly notifies the
-     * operation-capture meta-reducer to skip capturing during sync.
-     * This is critical for preventing the "slow device cascade" problem.
-     */
-    it('should set meta-reducer flag when startApplyingRemoteOps is called', () => {
-      expect(getIsApplyingRemoteOps()).toBeFalse();
-
-      service.startApplyingRemoteOps();
-
-      // Both the service state and meta-reducer flag should be true
-      expect(service.isApplyingRemoteOps()).toBeTrue();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
-    });
-
-    it('should clear meta-reducer flag when endApplyingRemoteOps is called', () => {
-      service.startApplyingRemoteOps();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
-
-      service.endApplyingRemoteOps();
-
-      // Both the service state and meta-reducer flag should be false
-      expect(service.isApplyingRemoteOps()).toBeFalse();
-      expect(getIsApplyingRemoteOps()).toBeFalse();
-    });
-
-    it('should keep service state and meta-reducer flag in sync', () => {
-      // Start sync
-      service.startApplyingRemoteOps();
-      expect(service.isApplyingRemoteOps()).toBeTrue();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
-
-      // End sync
-      service.endApplyingRemoteOps();
-      expect(service.isApplyingRemoteOps()).toBeFalse();
-      expect(getIsApplyingRemoteOps()).toBeFalse();
-
-      // Start again
-      service.startApplyingRemoteOps();
-      expect(service.isApplyingRemoteOps()).toBeTrue();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
-
-      // End again
-      service.endApplyingRemoteOps();
-      expect(service.isApplyingRemoteOps()).toBeFalse();
-      expect(getIsApplyingRemoteOps()).toBeFalse();
     });
   });
 
@@ -341,7 +268,6 @@ describe('HydrationStateService', () => {
       service.startApplyingRemoteOps();
 
       expect(service.isApplyingRemoteOps()).toBeTrue();
-      expect(getIsApplyingRemoteOps()).toBeTrue();
 
       // Single end should clear it
       service.endApplyingRemoteOps();
@@ -405,7 +331,6 @@ describe('HydrationStateService', () => {
       expect(service.isApplyingRemoteOps()).toBeFalse();
       expect(() => service.endApplyingRemoteOps()).not.toThrow();
       expect(service.isApplyingRemoteOps()).toBeFalse();
-      expect(getIsApplyingRemoteOps()).toBeFalse();
     });
   });
 });

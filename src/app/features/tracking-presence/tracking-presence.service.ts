@@ -25,7 +25,7 @@ import {
 } from '../../op-log/sync/super-sync-websocket.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
-import { OperationEncryptionService } from '../../op-log/sync/operation-encryption.service';
+import { decrypt, encrypt } from '@sp/sync-core';
 import { SnackService } from '../../core/snack/snack.service';
 import { BannerService } from '../../core/banner/banner.service';
 import { BannerId } from '../../core/banner/banner.model';
@@ -97,7 +97,6 @@ export class TrackingPresenceService implements OnDestroy {
   private _injector = inject(Injector);
   private _ws = inject(SuperSyncWebSocketService);
   private _providerManager = inject(SyncProviderManager);
-  private _encryption = inject(OperationEncryptionService);
   private _snackService = inject(SnackService);
   private _bannerService = inject(BannerService);
 
@@ -654,7 +653,7 @@ export class TrackingPresenceService implements OnDestroy {
       deviceLabel: await this._getDeviceLabel(),
     };
     const envelope: TrackingPresenceEnvelope = key
-      ? { enc: true, data: await this._encryption.encryptPayload(frame, key) }
+      ? { enc: true, data: await encrypt(JSON.stringify(frame), key) }
       : { enc: false, data: JSON.stringify(frame) };
     this._ws.sendPresence(type, JSON.stringify(envelope));
   }
@@ -697,7 +696,7 @@ export class TrackingPresenceService implements OnDestroy {
           );
           return null;
         }
-        return await this._encryption.decryptPayload(envelope.data, key);
+        return JSON.parse(await decrypt(envelope.data, key));
       }
       if (key) {
         // Encryption is configured: refuse plaintext — a hostile server could

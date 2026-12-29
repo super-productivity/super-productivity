@@ -42,8 +42,6 @@ import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
 import { MAT_DIALOG_DEFAULT_OPTIONS } from '@angular/material/dialog';
 import { createDialogDefaultOptions } from './app/util/dialog-auto-focus';
 import { FeatureStoresModule } from './app/root-store/feature-stores.module';
-import { REMOTE_APPLY_LISTENER } from './app/op-log/apply/remote-apply-listener.token';
-import { RecentlyDeletedService } from './app/features/tasks/recently-deleted/recently-deleted.service';
 import {
   MATERIAL_ANIMATIONS,
   MatNativeDateModule,
@@ -67,12 +65,8 @@ import { provideRouter, withHashLocation, withPreloading } from '@angular/router
 import { APP_ROUTES } from './app/app.routes';
 import { StoreModule, Store } from '@ngrx/store';
 import { META_REDUCERS } from './app/root-store/meta/meta-reducer-registry';
-import {
-  FIELD_SYNC_META_REDUCERS,
-  FIELD_SYNC_PROVIDERS,
-} from './app/field-sync/field-sync.providers';
-import { setOperationCaptureService } from './app/root-store/meta/task-shared-meta-reducers';
-import { OperationCaptureService } from './app/op-log/capture/operation-capture.service';
+import { FIELD_SYNC_PROVIDERS } from './app/field-sync/field-sync.providers';
+import { fieldSyncMetaReducer } from './app/field-sync/field-sync-state';
 import { LocalDraftService } from './app/core/draft/local-draft.service';
 import { EncryptionPasswordDialogOpenerService } from './app/imex/sync/encryption-password-dialog-opener.service';
 import { DataInitService } from './app/core/data-init/data-init.service';
@@ -204,7 +198,7 @@ bootstrapApplication(AppComponent, {
       // NOTE: both need to be present to use forFeature stores
       // Meta-reducers are defined in meta-reducer-registry.ts with detailed phase documentation
       StoreModule.forRoot(undefined, {
-        metaReducers: [...FIELD_SYNC_META_REDUCERS, ...META_REDUCERS],
+        metaReducers: [fieldSyncMetaReducer, ...META_REDUCERS],
         ...(environment.production
           ? {
               runtimeChecks: {
@@ -254,7 +248,6 @@ bootstrapApplication(AppComponent, {
     ShortTimePipe,
     { provide: DateAdapter, useClass: CustomDateAdapter },
     { provide: MatDatepickerIntl, useClass: TranslateMatDatepickerIntl },
-    { provide: REMOTE_APPLY_LISTENER, useExisting: RecentlyDeletedService },
     {
       provide: LOCAL_REST_API_FEATURE_ROUTES,
       useClass: LocalRestApiTaskRoutesService,
@@ -346,21 +339,9 @@ bootstrapApplication(AppComponent, {
     },
     provideRouter(APP_ROUTES, withHashLocation(), withPreloading(IdlePreloadingStrategy)),
     PLUGIN_INITIALIZER_PROVIDER,
-    // Empty except in the field sync trial build.
+    // Empty except in the build for measuring.
     ...FIELD_SYNC_PROVIDERS,
     provideZonelessChangeDetection(),
-    // Initialize operation capture service for synchronous state change capture
-    // This must run before any persistent actions are dispatched
-    {
-      provide: APP_INITIALIZER,
-      useFactory: (captureService: OperationCaptureService) => {
-        return () => {
-          setOperationCaptureService(captureService);
-        };
-      },
-      deps: [OperationCaptureService],
-      multi: true,
-    },
     // Ensure DataInitService is instantiated at bootstrap.
     // Its constructor triggers reInit() -> hydrateStore() -> loadAllData into NgRx.
     {
@@ -467,11 +448,6 @@ bootstrapApplication(AppComponent, {
       (window as unknown as { __e2eTestHelpers?: unknown }).__e2eTestHelpers = {
         store: storeRef,
         hydrationState: appRef.injector.get(m.HydrationStateService),
-        processDeferredActions: async () => {
-          const { processDeferredActions } =
-            await import('./app/op-log/sync/process-deferred-actions-flush.util');
-          await processDeferredActions(appRef.injector, false);
-        },
         flushPendingWrites: () =>
           appRef.injector.get(OperationWriteFlushService).flushPendingWrites(),
         // The renderer's side of the Local REST API, which only Electron calls.
@@ -481,11 +457,6 @@ bootstrapApplication(AppComponent, {
             if (response) return response;
           }
           return undefined;
-        },
-        compact: async () => {
-          const { OperationLogCompactionService } =
-            await import('./app/op-log/persistence/operation-log-compaction.service');
-          return appRef.injector.get(OperationLogCompactionService).compact();
         },
       };
     });

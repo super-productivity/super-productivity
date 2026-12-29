@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { SyncLog } from '../../core/log';
 import { SyncStatus } from '../../op-log/sync-providers/provider.const';
-import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { SYNC_WAIT_TIMEOUT_MS } from './sync.const';
@@ -26,7 +25,6 @@ const COMPLETED_SYNC_STATUSES: ReadonlySet<SyncStatus | 'HANDLED_ERROR'> = new S
 export class SyncBeforeReplacingRemoteService {
   private _syncWrapper = inject(SyncWrapperService);
   private _syncCycleGuard = inject(SyncCycleGuardService);
-  private _downloadService = inject(OperationLogDownloadService);
 
   /**
    * Syncs, still under the old protection.
@@ -43,11 +41,9 @@ export class SyncBeforeReplacingRemoteService {
       suppressEncryptionRequiredSnack: true,
     });
     // A very large backlog takes several syncs, and each of them reports success.
-    const hasUnseenRemoteOps = this._downloadService.hasUnseenRemoteOps();
-    if (!COMPLETED_SYNC_STATUSES.has(status) || hasUnseenRemoteOps) {
+    if (!COMPLETED_SYNC_STATUSES.has(status)) {
       SyncLog.warn('SyncBeforeReplacingRemoteService: Sync did not complete', {
         status,
-        hasUnseenRemoteOps,
       });
       throw new Error(
         'Sync did not complete, so encryption was not changed. Please sync, then try again.',

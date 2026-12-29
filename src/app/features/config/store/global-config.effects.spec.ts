@@ -33,7 +33,6 @@ import {
   selectLocalizationConfig,
 } from './global-config.reducer';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
-import { Operation, OpType } from '../../../op-log/core/operation.types';
 
 describe('GlobalConfigEffects', () => {
   let effects: GlobalConfigEffects;
@@ -530,9 +529,7 @@ describe('GlobalConfigEffects', () => {
       };
       const keyboardOp = (entityId: string): Action =>
         bulkApplyOperations({
-          operations: [
-            { entityType: 'GLOBAL_CONFIG', entityId, opType: OpType.Update } as Operation,
-          ],
+          operations: [{ entityType: 'GLOBAL_CONFIG', entityId }],
         });
       const snapshotLoad = (keyboard: KeyboardConfig): Action =>
         loadAllData({

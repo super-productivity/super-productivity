@@ -34,7 +34,6 @@ import {
   Mode,
 } from '../../op-log/testing/integration/sync-fuzz/days-script';
 import { automatically } from '../../util/automatic-action';
-import { IS_FIELD_SYNC } from '../is-field-sync.const';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 
 /** What a device has in memory beside the app, to go on after a restart. */
@@ -80,7 +79,7 @@ export class Bench {
     await firstValueFrom(
       this._get(DataInitStateService).isAllDataLoadedInitially$.pipe(filter(Boolean)),
     );
-    if (IS_FIELD_SYNC) {
+    {
       // The server's clock is the real one, the simulated day another: what the device
       // is off by is given, as a server of that day would have told it.
       const engine = this._get(FieldSyncEngineService);

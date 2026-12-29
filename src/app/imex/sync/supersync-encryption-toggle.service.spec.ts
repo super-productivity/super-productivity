@@ -8,7 +8,6 @@ import {
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
 import type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
-import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
 import { SyncWrapperService } from './sync-wrapper.service';
 import {
@@ -44,7 +43,6 @@ describe('SuperSyncEncryptionToggleService', () => {
       load: jasmine.createSpy('load').and.resolveTo(mockExistingCfg),
     } as any;
     mockSyncProvider.supportsOperationSync = true;
-    mockSyncProvider.providerMode = 'superSyncOps';
 
     mockProviderManager = jasmine.createSpyObj('SyncProviderManager', [
       'getActiveProvider',
@@ -54,13 +52,9 @@ describe('SuperSyncEncryptionToggleService', () => {
     mockProviderManager.setProviderConfig.and.resolveTo();
 
     mockSnapshotUploadService = jasmine.createSpyObj('SnapshotUploadService', [
-      'deleteAndReuploadWithNewEncryption',
+      'replaceWithNewPassword',
     ]);
-    mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.resolveTo({
-      accepted: true,
-      serverSeq: 42,
-      existingCfg: mockExistingCfg,
-    });
+    mockSnapshotUploadService.replaceWithNewPassword.and.resolveTo();
 
     mockSyncWrapper = jasmine.createSpyObj('SyncWrapperService', [
       'sync',
@@ -75,10 +69,6 @@ describe('SuperSyncEncryptionToggleService', () => {
         { provide: SnapshotUploadService, useValue: mockSnapshotUploadService },
         { provide: SyncProviderManager, useValue: mockProviderManager },
         { provide: SyncWrapperService, useValue: mockSyncWrapper },
-        {
-          provide: OperationLogDownloadService,
-          useValue: { hasUnseenRemoteOps: () => false },
-        },
       ],
     });
 
@@ -102,12 +92,9 @@ describe('SuperSyncEncryptionToggleService', () => {
         calls.push('block sync');
         return op();
       });
-      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.callFake(
-        async () => {
-          calls.push('replace');
-          return { accepted: true, serverSeq: 42, existingCfg: mockExistingCfg };
-        },
-      );
+      mockSnapshotUploadService.replaceWithNewPassword.and.callFake(async () => {
+        calls.push('replace');
+      });
 
       await service.enableEncryption('my-password');
 
@@ -119,9 +106,7 @@ describe('SuperSyncEncryptionToggleService', () => {
 
       await expectAsync(service.enableEncryption('my-password')).toBeRejected();
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).not.toHaveBeenCalled();
+      expect(mockSnapshotUploadService.replaceWithNewPassword).not.toHaveBeenCalled();
     });
 
     it('should skip when encryption is already enabled with this password', async () => {
@@ -133,9 +118,7 @@ describe('SuperSyncEncryptionToggleService', () => {
 
       await service.enableEncryption('existing-key');
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).not.toHaveBeenCalled();
+      expect(mockSnapshotUploadService.replaceWithNewPassword).not.toHaveBeenCalled();
     });
 
     it('should not report success when another password is in use already', async () => {
@@ -149,24 +132,18 @@ describe('SuperSyncEncryptionToggleService', () => {
         /already on/,
       );
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).not.toHaveBeenCalled();
+      expect(mockSnapshotUploadService.replaceWithNewPassword).not.toHaveBeenCalled();
     });
 
-    it('should delegate to deleteAndReuploadWithNewEncryption with correct params', async () => {
+    it('should delegate to replaceWithNewPassword with correct params', async () => {
       await seedSessionKeyCacheForOldPassword();
 
       try {
         await service.enableEncryption('my-secret-key');
 
-        expect(
-          mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-        ).toHaveBeenCalledWith({
-          encryptKey: 'my-secret-key',
-          isEncryptionEnabled: true,
-          logPrefix: 'SuperSyncEncryptionToggleService',
-        });
+        expect(mockSnapshotUploadService.replaceWithNewPassword).toHaveBeenCalledOnceWith(
+          'my-secret-key',
+        );
         // Drops keys derived before the toggle so later syncs re-derive
         expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
       } finally {
@@ -175,7 +152,7 @@ describe('SuperSyncEncryptionToggleService', () => {
     });
 
     it('should NOT revert to a keyless config on failure (would strand the wiped account)', async () => {
-      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.rejectWith(
+      mockSnapshotUploadService.replaceWithNewPassword.and.rejectWith(
         new Error('Upload failed'),
       );
 
@@ -184,14 +161,14 @@ describe('SuperSyncEncryptionToggleService', () => {
       );
 
       // The server is already wiped and the new key persisted by
-      // deleteAndReuploadWithNewEncryption. Reverting to encryptKey:undefined would
+      // replaceWithNewPassword. Reverting to encryptKey:undefined would
       // block every future upload (mandatory encryption + no key). The toggle service
       // must keep the key, so it must NOT write a keyless config on failure.
       expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
     });
 
     it('should throw with descriptive message including reason on failure', async () => {
-      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.rejectWith(
+      mockSnapshotUploadService.replaceWithNewPassword.and.rejectWith(
         new Error('Server rejected'),
       );
 
@@ -202,9 +179,7 @@ describe('SuperSyncEncryptionToggleService', () => {
 
     it('should preserve original error as cause', async () => {
       const originalError = new Error('Network error');
-      mockSnapshotUploadService.deleteAndReuploadWithNewEncryption.and.rejectWith(
-        originalError,
-      );
+      mockSnapshotUploadService.replaceWithNewPassword.and.rejectWith(originalError);
 
       try {
         await service.enableEncryption('my-secret-key');

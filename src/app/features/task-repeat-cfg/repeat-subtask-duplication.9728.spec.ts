@@ -37,7 +37,6 @@ import { createCombinedTaskSharedMetaReducer } from '../../root-store/meta/task-
 import { createBaseState } from '../../root-store/meta/task-shared-meta-reducers/test-utils';
 import { TASK_FEATURE_NAME, taskReducer } from '../tasks/store/task.reducer';
 import { appStateFeatureKey } from '../../root-store/app-state/app-state.reducer';
-import { toEntityKey } from '@sp/sync-core';
 import { addSubTask } from '../tasks/store/task.actions';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 
@@ -222,13 +221,13 @@ describe('Recurring task subtask duplication (#9728)', () => {
         [
           ...entityIdsOf(deviceA, TaskSharedActions.addTask.type),
           ...entityIdsOf(deviceB, TaskSharedActions.addTask.type),
-        ].map((id) => toEntityKey('TASK', id)),
+        ].map((id) => `TASK:${id}`),
       );
       const subTaskKeys = new Set(
         [
           ...entityIdsOf(deviceA, addSubTask.type),
           ...entityIdsOf(deviceB, addSubTask.type),
-        ].map((id) => toEntityKey('TASK', id)),
+        ].map((id) => `TASK:${id}`),
       );
 
       // One conflict group -> LWW picks a winner, no duplicate parent.

@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing';
 import { SyncStatus } from '../../op-log/sync-providers/provider.const';
-import { OperationLogDownloadService } from '../../op-log/sync/operation-log-download.service';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SyncBeforeReplacingRemoteService } from './sync-before-replacing-remote.service';
 import { SyncWrapperService } from './sync-wrapper.service';
@@ -9,20 +8,12 @@ describe('SyncBeforeReplacingRemoteService', () => {
   let service: SyncBeforeReplacingRemoteService;
   let syncCycleGuard: SyncCycleGuardService;
   let mockSyncWrapper: jasmine.SpyObj<SyncWrapperService>;
-  let mockDownloadService: jasmine.SpyObj<OperationLogDownloadService>;
 
   beforeEach(() => {
     mockSyncWrapper = jasmine.createSpyObj('SyncWrapperService', ['sync']);
     mockSyncWrapper.sync.and.resolveTo(SyncStatus.InSync);
-    mockDownloadService = jasmine.createSpyObj('OperationLogDownloadService', [
-      'hasUnseenRemoteOps',
-    ]);
-    mockDownloadService.hasUnseenRemoteOps.and.returnValue(false);
     TestBed.configureTestingModule({
-      providers: [
-        { provide: SyncWrapperService, useValue: mockSyncWrapper },
-        { provide: OperationLogDownloadService, useValue: mockDownloadService },
-      ],
+      providers: [{ provide: SyncWrapperService, useValue: mockSyncWrapper }],
     });
     service = TestBed.inject(SyncBeforeReplacingRemoteService);
     syncCycleGuard = TestBed.inject(SyncCycleGuardService);
@@ -51,14 +42,6 @@ describe('SyncBeforeReplacingRemoteService', () => {
         /Sync did not complete/,
       );
     });
-  });
-
-  it('should throw while a part of the backlog is not downloaded yet', async () => {
-    mockDownloadService.hasUnseenRemoteOps.and.returnValue(true);
-
-    await expectAsync(service.syncOrThrow()).toBeRejectedWithError(
-      /Sync did not complete/,
-    );
   });
 
   it('should wait for a running sync cycle before starting its own', async () => {

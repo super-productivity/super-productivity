@@ -69,7 +69,6 @@ import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 import { NoteStartupBannerService } from './features/note/note-startup-banner.service';
 import { SyncSafetyBannerService } from './imex/sync/sync-safety-banner.service';
-import { SyncCatchUpDialogService } from './imex/sync/sync-catch-up-dialog.service';
 import { SuperSyncEncryptionMigrationBannerService } from './imex/sync/super-sync-encryption-migration-banner.service';
 import { ProjectService } from './features/project/project.service';
 import { TagService } from './features/tag/tag.service';
@@ -169,7 +168,6 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   private _destroyRef = inject(DestroyRef);
   private _noteStartupBannerService = inject(NoteStartupBannerService);
   private _syncSafetyBannerService = inject(SyncSafetyBannerService);
-  private _syncCatchUpDialogService = inject(SyncCatchUpDialogService);
   private _superSyncEncryptionMigrationBannerService = inject(
     SuperSyncEncryptionMigrationBannerService,
   );
@@ -364,7 +362,6 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     });
 
     // Before the initial sync, which is where a long history arrives.
-    this._syncCatchUpDialogService.init();
 
     this._syncTriggerService.afterInitialSyncDoneAndDataLoadedInitially$
       .pipe(take(1))

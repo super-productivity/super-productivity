@@ -159,16 +159,10 @@ export const sql = (statement) =>
 export const storedOf = (userId) => {
   const part = (table) =>
     `select count(*), coalesce(sum(pg_column_size(t.*)),0) from ${table} t where user_id=${userId}`;
-  const [today, state, rows, marks] = [
-    'operations',
-    'user_sync_state',
-    'field_rows',
-    'field_marks',
-  ].map((table) => sql(part(table)).split('|').map(Number));
-  return {
-    rows: today[0] + rows[0],
-    bytes: today[1] + state[1] + rows[1] + marks[1],
-  };
+  const [rows, marks] = ['field_rows', 'field_marks'].map((table) =>
+    sql(part(table)).split('|').map(Number),
+  );
+  return { rows: rows[0], bytes: rows[1] + marks[1] };
 };
 
 /**

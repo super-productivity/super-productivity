@@ -12,23 +12,9 @@
 // Duplicate Operation Errors (Issue #6213)
 // ============================================================================
 
-/**
- * Error thrown when attempting to append a duplicate operation to the log.
- * Usually indicates a race condition where multiple syncs tried to write the same ops.
- * @see https://github.com/johannesjo/super-productivity/issues/6213
- */
-export const DUPLICATE_OPERATION_ERROR_MSG =
-  '[OpLogStore] Duplicate operation detected (likely race condition). See #6213.';
-
 // ============================================================================
 // Initialization Errors
 // ============================================================================
-
-/**
- * Error thrown when attempting to use OperationLogStore before initialization.
- */
-export const OPERATION_LOG_STORE_NOT_INITIALIZED =
-  'OperationLogStore not initialized. Ensure init() is called.';
 
 // ============================================================================
 // IndexedDB Open Errors (Issue #6255)

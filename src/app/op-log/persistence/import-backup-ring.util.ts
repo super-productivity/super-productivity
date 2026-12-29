@@ -1,5 +1,4 @@
-import { OpLogTx } from './op-log-db-adapter';
-import { SINGLETON_KEY, STORE_NAMES } from './db-keys.const';
+import { SINGLETON_KEY } from './db-keys.const';
 import { uuidv7 } from '../../util/uuid-v7';
 
 /**
@@ -45,6 +44,16 @@ export interface ImportBackupCaptureMeta {
   protectBackupId?: string;
 }
 
+export interface BackupRow {
+  id: string;
+}
+/** A transaction on the store of the copies. */
+export interface BackupTx {
+  get<T>(key: string): Promise<T | undefined>;
+  put<T extends BackupRow>(row: T): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 interface PointerRow {
   id: string;
   backupId?: string;
@@ -62,8 +71,8 @@ interface SnapshotRow extends ImportBackupEntry {
   id: string;
 }
 
-const readRingMeta = async (tx: OpLogTx): Promise<ImportBackupMeta[]> => {
-  const row = await tx.get<RingMetaRow>(STORE_NAMES.IMPORT_BACKUP, RING_META_KEY);
+const readRingMeta = async (tx: BackupTx): Promise<ImportBackupMeta[]> => {
+  const row = await tx.get<RingMetaRow>(RING_META_KEY);
   return row?.entries ?? [];
 };
 
@@ -116,7 +125,7 @@ const keepNewest = (
  * The evicted snapshots are deleted in this same transaction.
  */
 export const saveImportBackupTx = async (
-  tx: OpLogTx,
+  tx: BackupTx,
   state: unknown,
   meta: ImportBackupCaptureMeta = {},
 ): Promise<ImportBackupRef> => {
@@ -131,31 +140,31 @@ export const saveImportBackupTx = async (
   const entries = [entry, ...(await readRingMeta(tx))];
   const kept = keepNewest(entries, IMPORT_BACKUP_RING_SIZE, meta.protectBackupId);
   for (const evicted of entries.filter((e) => !kept.includes(e))) {
-    await tx.delete(STORE_NAMES.IMPORT_BACKUP, evicted.backupId);
+    await tx.delete(evicted.backupId);
   }
-  await tx.put(STORE_NAMES.IMPORT_BACKUP, {
+  await tx.put<SnapshotRow>({
     id: backupId,
     backupId,
     savedAt,
     state,
-  } satisfies SnapshotRow);
-  await tx.put(STORE_NAMES.IMPORT_BACKUP, {
+  });
+  await tx.put<RingMetaRow>({
     id: RING_META_KEY,
     entries: kept,
-  } satisfies RingMetaRow);
-  await tx.put(STORE_NAMES.IMPORT_BACKUP, {
+  });
+  await tx.put<PointerRow>({
     id: SINGLETON_KEY,
     backupId,
     savedAt,
-  } satisfies PointerRow);
+  });
   return { backupId, savedAt };
 };
 
 /** Resolves the undo pointer to its snapshot; handles legacy in-slot rows. */
 export const loadImportBackupTx = async (
-  tx: OpLogTx,
+  tx: BackupTx,
 ): Promise<ImportBackupEntry | null> => {
-  const pointer = await tx.get<PointerRow>(STORE_NAMES.IMPORT_BACKUP, SINGLETON_KEY);
+  const pointer = await tx.get<PointerRow>(SINGLETON_KEY);
   if (!pointer) {
     return null;
   }
@@ -165,7 +174,7 @@ export const loadImportBackupTx = async (
     // Undo marker.
     const backupId = pointer.backupId ?? uuidv7();
     if (pointer.backupId === undefined) {
-      await tx.put(STORE_NAMES.IMPORT_BACKUP, { ...pointer, backupId });
+      await tx.put<PointerRow>({ ...pointer, backupId });
     }
     return { state: pointer.state, savedAt: pointer.savedAt, backupId };
   }
@@ -173,15 +182,15 @@ export const loadImportBackupTx = async (
 };
 
 export const loadImportBackupByIdTx = async (
-  tx: OpLogTx,
+  tx: BackupTx,
   backupId: string,
 ): Promise<ImportBackupEntry | null> => {
-  const row = await tx.get<SnapshotRow>(STORE_NAMES.IMPORT_BACKUP, backupId);
+  const row = await tx.get<SnapshotRow>(backupId);
   return row ? { state: row.state, savedAt: row.savedAt, backupId: row.backupId } : null;
 };
 
 /** Newest first. Never loads snapshot state. */
-export const listImportBackupsTx = (tx: OpLogTx): Promise<ImportBackupMeta[]> =>
+export const listImportBackupsTx = (tx: BackupTx): Promise<ImportBackupMeta[]> =>
   readRingMeta(tx);
 
 /**
@@ -195,7 +204,7 @@ export const listImportBackupsTx = (tx: OpLogTx): Promise<ImportBackupMeta[]> =>
  * to the newest capture alone would delete the snapshot the retry is for.
  */
 export const pruneImportBackupRingTx = async (
-  tx: OpLogTx,
+  tx: BackupTx,
   keep: number,
   protectBackupId?: string,
 ): Promise<number> => {
@@ -206,15 +215,15 @@ export const pruneImportBackupRingTx = async (
     return 0;
   }
   for (const entry of evicted) {
-    await tx.delete(STORE_NAMES.IMPORT_BACKUP, entry.backupId);
+    await tx.delete(entry.backupId);
   }
-  await tx.put(STORE_NAMES.IMPORT_BACKUP, {
+  await tx.put({
     id: RING_META_KEY,
     entries: kept,
-  } satisfies RingMetaRow);
-  const pointer = await tx.get<PointerRow>(STORE_NAMES.IMPORT_BACKUP, SINGLETON_KEY);
+  });
+  const pointer = await tx.get<PointerRow>(SINGLETON_KEY);
   if (pointer?.backupId && evicted.some((e) => e.backupId === pointer.backupId)) {
-    await tx.delete(STORE_NAMES.IMPORT_BACKUP, SINGLETON_KEY);
+    await tx.delete(SINGLETON_KEY);
   }
   return evicted.length;
 };
@@ -225,14 +234,14 @@ export const pruneImportBackupRingTx = async (
  * at a newer capture.
  */
 export const clearImportBackupTx = async (
-  tx: OpLogTx,
+  tx: BackupTx,
   expectedBackupId?: string,
 ): Promise<void> => {
   if (expectedBackupId !== undefined) {
-    const pointer = await tx.get<PointerRow>(STORE_NAMES.IMPORT_BACKUP, SINGLETON_KEY);
+    const pointer = await tx.get<PointerRow>(SINGLETON_KEY);
     if (pointer?.backupId !== expectedBackupId) {
       return;
     }
   }
-  await tx.delete(STORE_NAMES.IMPORT_BACKUP, SINGLETON_KEY);
+  await tx.delete(SINGLETON_KEY);
 };

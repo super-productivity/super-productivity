@@ -3,7 +3,7 @@ import { IS_ELECTRON } from '../../app.constants';
 import { LocalDraftService } from '../../core/draft/local-draft.service';
 import { Log } from '../../core/log';
 import { BackupService } from '../../op-log/backup/backup.service';
-import { ImportBackupReason } from '../../op-log/persistence/operation-log-store.service';
+import { ImportBackupReason } from '../../op-log/persistence/import-backup-ring.util';
 import { T } from '../../t.const';
 import { countAllTasksInBackupStr } from './backup-ring.util';
 import { LocalBackupService } from './local-backup.service';
