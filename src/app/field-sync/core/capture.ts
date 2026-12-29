@@ -41,6 +41,9 @@ const optionalCells = (type: RowType): string[] => [
 /** What a new entry has without anybody choosing it. */
 const DEFAULTS: Partial<Record<RowType, object>> = { metric: DEFAULT_METRIC_FOR_DAY };
 
+/** By then, a device that is online has heard what was done on another one. */
+const NEWS_TAKE_MS = 60_000;
+
 /** One field that a command writes, as far as two states cannot show it. */
 export interface NamedWrite {
   /** Such as `task:<id>`. */
@@ -122,6 +125,20 @@ export const capture = (
     if (isAutomatic && !isSilent) return writeAutomatic(id, cells);
     const n = Object.keys(cells).length;
     if (!n) return;
+    if (isSilent) {
+      // A timer goes on until it hears that its task was deleted. That is no reason to undo
+      // the deletion, unless somebody worked on for longer. Nobody else writes these cells.
+      const row = store.rows.get(id);
+      const before = store.clock.ago(NEWS_TAKE_MS);
+      const mine: Row = {};
+      for (const c in cells) {
+        const old = row?.[c]?.[0];
+        const stamp = old && old >= before ? store.clock.after(old) : before;
+        mine[c] = cells[c] === undefined ? [stamp] : [stamp, cells[c]];
+      }
+      written += store.add(id, mine);
+      return;
+    }
     written += n;
     store.write(id, cells, (ofThisIntent ??= store.clock.next()));
   };
@@ -254,6 +271,10 @@ export const capture = (
       )
         changed['parentId'] = undefined;
       if ('archived' in changed && !cells['parentId']) becomesMain(row, cells, changed);
+      // It was archived with this task once and had left it before anybody noticed. Under it
+      // again, the old mark would count.
+      if (changed['parentId'] && !cells['archived'] && row && read(row, 'archived'))
+        changed['archived'] = undefined;
     }
     numbered(id, changed);
     if (before && !force && only.has(id)) {

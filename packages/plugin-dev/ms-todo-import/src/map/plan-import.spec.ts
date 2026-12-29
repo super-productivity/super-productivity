@@ -189,7 +189,7 @@ describe('planImport', () => {
     expect(plan.projects[0].followUps).toEqual([{ tempId: 'temp-a', doneOn: DONE_ON }]);
   });
 
-  it('leaves completed tasks undated, without a follow-up, when dates are skipped', () => {
+  it('plans no completion date, and no follow-up for it, when dates are skipped', () => {
     const DONE_ON = Date.UTC(2025, 2, 4, 9, 15);
     const plan = planImport(
       model({

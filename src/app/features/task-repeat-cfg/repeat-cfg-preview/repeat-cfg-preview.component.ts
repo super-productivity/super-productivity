@@ -16,7 +16,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { formatMonthDay } from '../../../util/format-month-day.util';
+import { formatMonthDayWithYearIfNeeded } from '../../../util/format-month-day.util';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
@@ -46,12 +46,11 @@ export class RepeatCfgPreviewComponent {
   // Day (`YYYY-MM-DD`) of the next copy, null when none can be named.
   nextDay = input<string | null>(null);
 
+  todayDateStr = this._globalTrackingIntervalService.todayDateStr;
+
   // A series paused until a day runs again from that day without a write.
   isPausedToday = computed(() =>
-    isRepeatCfgPaused(
-      this.repeatCfg(),
-      this._globalTrackingIntervalService.todayDateStr(),
-    ),
+    isRepeatCfgPaused(this.repeatCfg(), this.todayDateStr()),
   );
 
   @HostBinding('class.isPaused') get isPaused(): boolean {
@@ -94,8 +93,10 @@ export class RepeatCfgPreviewComponent {
   }
 
   private _monthDay(day: string): string {
-    return formatMonthDay(
+    return formatMonthDayWithYearIfNeeded(
       dateStrToUtcDate(day),
+      this._dateTimeFormatService.currentLocale(),
+      dateStrToUtcDate(this.todayDateStr()),
       this._dateTimeFormatService.monthDayLocale(),
     );
   }

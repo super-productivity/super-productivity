@@ -74,10 +74,10 @@ lists the counts and names the affected lists, tasks and files. Completed
 tasks are imported on opt-in (sign-in step): created done, then dated with
 `doneOn` from `completedDateTime` (UTC only; a midnight value is that local
 day, as with due days), without reminders or repeats. Dating costs one
-`updateTask` per completed task; with "Skip their completion dates" they stay
-undated until archiving stamps them with that day. Two more opt-ins set
-checked steps' `doneOn` (`checkedDateTime`) and every task's and step's
-`created` (`createdDateTime`). Everything a task needs after the batch create
+`updateTask` per completed task; with "Skip their completion dates" they keep
+the day of the import, which the batch create sets. Two more opt-ins set
+checked steps' `doneOn` (`checkedDateTime`, else also the day of the import)
+and every task's and step's `created` (`createdDateTime`). Everything a task needs after the batch create
 goes into its single `updateTask` follow-up; only a repeat needs a separate
 `addTaskRepeatCfg` call. Collision detection sees active projects only, so an
 archived prior import may not be recognized.

@@ -33,6 +33,26 @@ const isTempId = (id: string): boolean =>
 const resolveTempId = (id: string, createdTaskIds: Record<string, string>): string =>
   isTempId(id) ? createdTaskIds[id] || id : id;
 
+/** An earlier part of a split batch may have listed the subtask already. */
+const appendSubTaskId = (subTaskIds: string[], id: string): string[] =>
+  subTaskIds.includes(id) ? subTaskIds : [...subTaskIds, id];
+
+/**
+ * The completion date that goes with an `isDone` update. Only a real change sets
+ * it: repeating `isDone: true` keeps the original date, and with it a won't-do
+ * mark. Ops of clients that did not capture a time yet get no date, as any
+ * other value would differ per device.
+ */
+const getDoneOnChanges = (
+  wasDone: boolean,
+  isDone: boolean | undefined,
+  completedAt: number | undefined,
+): Pick<Partial<Task>, 'doneOn'> => {
+  if (isDone === undefined || isDone === wasDone) return {};
+  if (!isDone) return { doneOn: undefined };
+  return completedAt === undefined ? {} : { doneOn: completedAt };
+};
+
 /**
  * Meta reducer for handling batch updates to tasks within a project
  * This reducer processes all operations in a single state update for efficiency
@@ -146,6 +166,7 @@ export const taskBatchUpdateMetaReducer = <T extends Partial<RootState> = RootSt
               // New actions capture this before dispatch so replay is deterministic.
               // The fallback keeps legacy operations and direct test callers valid.
               created: createdTaskTimestamp ?? Date.now(),
+              ...getDoneOnChanges(false, createOp.data.isDone, createdTaskTimestamp),
             };
 
             tasksToAdd.push(newTask);
@@ -167,7 +188,7 @@ export const taskBatchUpdateMetaReducer = <T extends Partial<RootState> = RootSt
               mergeTaskUpdate(
                 parentId,
                 {
-                  subTaskIds: [...currentParentSubTaskIds, actualId],
+                  subTaskIds: appendSubTaskId(currentParentSubTaskIds, actualId),
                 },
                 true,
               ); // Merge when adding individual subtasks
@@ -179,7 +200,8 @@ export const taskBatchUpdateMetaReducer = <T extends Partial<RootState> = RootSt
             const updateOp = op as BatchTaskUpdate;
 
             // Skip if task doesn't exist
-            if (!newState[TASK_FEATURE_NAME].entities[updateOp.taskId]) {
+            const taskBefore = newState[TASK_FEATURE_NAME].entities[updateOp.taskId];
+            if (!taskBefore) {
               Log.warn(`Skipping update for non-existent task: ${updateOp.taskId}`);
               break;
             }
@@ -193,6 +215,15 @@ export const taskBatchUpdateMetaReducer = <T extends Partial<RootState> = RootSt
                   updates[field] = updateOp.updates[field];
                 }
               },
+            );
+
+            Object.assign(
+              updates,
+              getDoneOnChanges(
+                pendingUpdatesMap.get(updateOp.taskId)?.isDone ?? taskBefore.isDone,
+                updates.isDone,
+                createdTaskTimestamp,
+              ),
             );
 
             // Resolve temp IDs in subTaskIds — plugins may reference newly-created
@@ -242,7 +273,7 @@ export const taskBatchUpdateMetaReducer = <T extends Partial<RootState> = RootSt
                     mergeTaskUpdate(
                       newParentId,
                       {
-                        subTaskIds: [...currentSubTaskIds, updateOp.taskId],
+                        subTaskIds: appendSubTaskId(currentSubTaskIds, updateOp.taskId),
                       },
                       true,
                     ); // Merge when adding individual subtasks

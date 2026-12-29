@@ -86,11 +86,11 @@ describe('ImmediateUploadService', () => {
 
     mockProviderManager = jasmine.createSpyObj('SyncProviderManager', [
       'getActiveProvider',
-      'isSyncTargetSwitch',
+      'isLocalDataFromOtherTarget',
       'setSyncStatus',
     ]);
     mockProviderManager.getActiveProvider.and.returnValue(mockProvider);
-    mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
+    mockProviderManager.isLocalDataFromOtherTarget.and.resolveTo(false);
     syncEpoch = 0;
     Object.defineProperty(mockProviderManager, 'syncEpoch', { get: () => syncEpoch });
 
@@ -164,7 +164,7 @@ describe('ImmediateUploadService', () => {
 
   describe('after a sync target switch (#12690, #12709)', () => {
     const triggerWithSwitch = (isSwitch: boolean): void => {
-      mockProviderManager.isSyncTargetSwitch.and.resolveTo(isSwitch);
+      mockProviderManager.isLocalDataFromOtherTarget.and.resolveTo(isSwitch);
       mockSyncService.uploadPendingOps.and.resolveTo(completedResult());
       service.initialize();
       service.trigger();
@@ -182,7 +182,7 @@ describe('ImmediateUploadService', () => {
       triggerWithSwitch(true);
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
 
-      mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
+      mockProviderManager.isLocalDataFromOtherTarget.and.resolveTo(false);
       isSyncInProgress$.next(false);
       tick(2000);
       flush();

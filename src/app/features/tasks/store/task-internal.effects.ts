@@ -254,6 +254,7 @@ export class TaskInternalEffects {
         TaskSharedActions.updateTask,
         TaskSharedActions.deleteTask,
         TaskSharedActions.moveToArchive,
+        TaskSharedActions.batchUpdateForProject,
 
         moveProjectTaskToBacklogList.type,
         moveProjectTaskToBacklogListAuto.type,
@@ -293,6 +294,29 @@ export class TaskInternalEffects {
                   ? this._findNextTaskNowFirst(state, todaysTaskIds, oldId as string)
                   : null
                 : 'NO_UPDATE';
+            break;
+          }
+
+          case TaskSharedActions.batchUpdateForProject.type: {
+            const { operations } = action as ReturnType<
+              typeof TaskSharedActions.batchUpdateForProject
+            >;
+            const isCompletingCurrent = operations.some(
+              (op) =>
+                op.type === 'update' && op.taskId === currentId && op.updates.isDone,
+            );
+            if (!currentId) {
+              nextId = 'NO_UPDATE';
+            } else if (!state.entities[currentId]) {
+              // the batch deleted the tracked task
+              nextId = null;
+            } else if (isCompletingCurrent && state.entities[currentId].isDone) {
+              nextId = isAutoStartNextTask
+                ? this._findNextTaskNowFirst(state, todaysTaskIds, currentId)
+                : null;
+            } else {
+              nextId = 'NO_UPDATE';
+            }
             break;
           }
 
@@ -374,8 +398,9 @@ export class TaskInternalEffects {
     let nextId: string | null = null;
     const { entities } = state;
 
+    // A parent can list a subtask that a later part of a plugin batch creates
     const filterUndoneNotCurrent = (id: string): boolean =>
-      !(entities[id] as Task).isDone && id !== oldCurrentId;
+      !!entities[id] && !entities[id].isDone && id !== oldCurrentId;
     const flattenToSelectable = (arr: string[]): string[] =>
       arr.reduce((acc: string[], next: string) => {
         return (entities[next] as Task).subTaskIds.length > 0
@@ -387,7 +412,7 @@ export class TaskInternalEffects {
       const oldCurTask = entities[oldCurrentId];
       if (oldCurTask && oldCurTask.parentId) {
         (entities[oldCurTask.parentId] as Task).subTaskIds.some((id) => {
-          return id !== oldCurrentId && !(entities[id] as Task).isDone
+          return filterUndoneNotCurrent(id)
             ? (nextId = id) && true // assign !!!
             : false;
         });

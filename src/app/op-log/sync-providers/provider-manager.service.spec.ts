@@ -339,6 +339,19 @@ describe('SyncProviderManager target-change notification', () => {
       } as unknown as SyncProviderBase<SyncProviderId>;
       expect(await service.isSyncTargetSwitch(webdav)).toBe(false);
     });
+
+    it('isLocalDataFromOtherTarget() also covers an account without a cursor', async () => {
+      const provider = (isOther: boolean): SyncProviderBase<SyncProviderId> =>
+        ({
+          ...superSync(false),
+          isOtherAccountThanLastSynced: () => Promise.resolve(isOther),
+        }) as unknown as SyncProviderBase<SyncProviderId>;
+
+      expect(await service.isLocalDataFromOtherTarget(provider(false))).toBe(false);
+      expect(await service.isLocalDataFromOtherTarget(provider(true))).toBe(true);
+      service.setLastSyncedProviderId(SyncProviderId.WebDAV);
+      expect(await service.isLocalDataFromOtherTarget(provider(false))).toBe(true);
+    });
   });
 
   describe('invalidateCredentialCache()', () => {

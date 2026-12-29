@@ -247,7 +247,7 @@ export class ImmediateUploadService implements OnDestroy {
     // After a switch, leave it to the full sync: the user may have to choose
     // which side to keep first (#12690). Checked here, not in _canUpload(), so
     // that an edit made during that sync still waits for its end (#12694).
-    if (await this._providerManager.isSyncTargetSwitch(provider)) {
+    if (await this._providerManager.isLocalDataFromOtherTarget(provider)) {
       return;
     }
 

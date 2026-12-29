@@ -7,6 +7,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.superproductivity.superproductivity.R
 
 /**
@@ -18,6 +20,7 @@ import com.superproductivity.superproductivity.R
  */
 class QuickAddActivity : AppCompatActivity() {
     private lateinit var input: EditText
+    private var isKeyboardRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +32,20 @@ class QuickAddActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.quick_add_save).setOnClickListener { save() }
         findViewById<Button>(R.id.quick_add_cancel).setOnClickListener { finish() }
+        input.requestFocus()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The manifest's stateAlwaysVisible does not open the keyboard on
+        // current Android: the field has no focus in touch mode, so the user had
+        // to tap it first. Ask once the window can take input, and only once, so
+        // a keyboard the user closed stays closed (e.g. after the shade).
+        if (hasFocus && !isKeyboardRequested) {
+            isKeyboardRequested = true
+            input.requestFocus()
+            WindowCompat.getInsetsController(window, input).show(WindowInsetsCompat.Type.ime())
+        }
     }
 
     private fun save() {

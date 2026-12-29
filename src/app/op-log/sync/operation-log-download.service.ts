@@ -444,6 +444,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // Salts of those ops, so the log can say whether a failing op shares a
       // salt (and so likely the key) with ops that decrypted (#9256).
       const saltKeysDecryptedEarlier = new Set<string>();
+      const seenOpIds = new Set<string>();
 
       while (hasMore) {
         iterationCount++;
@@ -517,6 +518,7 @@ export class OperationLogDownloadService implements OnDestroy {
           hasResetForGap = true;
           allNewOps.length = 0; // Clear any ops we may have accumulated
           allOpClocks.length = 0; // Clear clocks too
+          seenOpIds.clear();
           // The re-delivery filter compares against the OLD server's cursor. A
           // gap means a reset/replaced server, so the re-fetched ops carry seqs
           // from a fresh epoch that the old cursor would wrongly cover — and
@@ -699,8 +701,11 @@ export class OperationLogDownloadService implements OnDestroy {
           }
         }
 
-        // Convert to Operation format
-        const newOps = syncOps.map((op) => syncOpToOperation(op));
+        // Convert to Operation format. Keep only the first copy of an op (#12947): a
+        // device that missed its upload response appends its ops to the sync file again.
+        const newOps = syncOps
+          .filter((op) => !seenOpIds.has(op.id) && seenOpIds.add(op.id))
+          .map((op) => syncOpToOperation(op));
         allNewOps.push(...newOps);
         if (!isCatchUpReported) {
           // After decryption, so a device without its password sees only that

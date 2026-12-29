@@ -55,6 +55,11 @@ export class Clock {
     }
     return b36(this._ms, MS_WIDTH) + b36(this._count, COUNT_WIDTH) + this.device;
   }
+  /** For what began a while ago. It does not move the clock. */
+  ago(ms: number): Stamp {
+    const then = Math.max(0, Math.floor(this._now()) - ms);
+    return b36(then, MS_WIDTH) + b36(0, COUNT_WIDTH) + this.device;
+  }
   /**
    * For what the app writes by itself: directly after the value it replaces, so whatever a
    * person did that this device had not seen still wins. Where nothing was written yet it

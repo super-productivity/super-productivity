@@ -9,7 +9,10 @@ import {
   addSimpleCounter,
   setSimpleCounterCounterForDate,
 } from '../features/simple-counter/store/simple-counter.actions';
-import { removeTimeSpent } from '../features/tasks/store/task.actions';
+import {
+  removeTimeSpent,
+  roundTimeSpentForDay,
+} from '../features/tasks/store/task.actions';
 import { Meaning, NamedWrite } from './core/capture';
 
 /**
@@ -57,6 +60,13 @@ const namedWrites = (action: Action): NamedWrite[] => {
     return [{ entity: `task:${id}`, field: 'parentId', isOnly: true }];
   if (type === removeTimeSpent.type)
     return [{ entity: `task:${id}`, field: 'timeSpentOnDay', number: 'add' }];
+  // Rounding says what the day shall be, so doing it on two devices rounds once.
+  if (type === roundTimeSpentForDay.type)
+    return (a['taskIds'] as string[]).map((task) => ({
+      entity: `task:${task}`,
+      field: 'timeSpentOnDay',
+      number: 'set',
+    }));
   // A tap says by how much (#12927): only a typed number replaces what others did.
   if (type === setSimpleCounterCounterForDate.type && !a['increaseBy'])
     return [{ entity: `habit:${id}`, field: 'countOnDay', number: 'set' }];

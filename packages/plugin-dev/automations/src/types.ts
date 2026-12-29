@@ -22,6 +22,9 @@ export interface TaskEvent {
   runId?: string; // only for "timeBased": the same on every device that runs the rule
 }
 
+// The root Prettier (pre-commit hook) and this workspace's newer one (lint) wrap this union
+// differently, so either would undo the other.
+// prettier-ignore
 export type ConditionType =
   | 'titleContains'
   | 'titleStartsWith'

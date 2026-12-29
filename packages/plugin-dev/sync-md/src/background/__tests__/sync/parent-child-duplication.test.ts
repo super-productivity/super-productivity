@@ -68,8 +68,9 @@ describe('Parent-Child Relationship Duplication Bug', () => {
     // Verify parent relationships in create operations
     expect(wheeeeatCreate!.data.parentId).toBeUndefined();
     expect(yeahCreate!.data.parentId).toBeUndefined();
-    expect(coolCreate!.data.parentId).toBe('xXKqQdbDd5dwtvHafeNCP');
-    expect(workingCreate!.data.parentId).toBe('xXKqQdbDd5dwtvHafeNCP');
+    // The app creates the parent under a new ID, so its row's ID would be a dead link
+    expect(coolCreate!.data.parentId).toBe(yeahCreate!.tempId);
+    expect(workingCreate!.data.parentId).toBe(yeahCreate!.tempId);
   });
 
   it('should handle the exact scenario from the bug report', () => {
