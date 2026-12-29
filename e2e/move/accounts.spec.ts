@@ -69,7 +69,7 @@ for (const [version, data] of VERSIONS)
           await first.sync();
           at = 'the second device signs in';
           const b = await start(old.url);
-          const second = await signIn(b, provider, account);
+          const second = await signIn(b, provider, account, true);
           await second.sync();
           await expect(
             b.page.locator('task', { hasText: 'Written in the old version' }),

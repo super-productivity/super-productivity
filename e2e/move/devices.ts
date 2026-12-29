@@ -121,6 +121,7 @@ export const signIn = async (
   { page, context }: Device,
   provider: string,
   account: Account,
+  isLater = false,
 ): Promise<Synced> => {
   if (provider === 'SuperSync') {
     const supersync = new SuperSyncPage(page);
@@ -136,7 +137,15 @@ export const signIn = async (
   const files = new SyncPage(page);
   // The page object waits for a check mark here, too.
   files.waitForSyncReady = () => syncNow(page);
-  await files.setupWebdavSync(account.webdav!);
+  // A second device can't turn encryption on, it is asked for the password it finds.
+  const { isEncryptionEnabled, encryptionPassword, ...plain } = account.webdav!;
+  await files.setupWebdavSync(isLater ? plain : account.webdav!);
+  if (isLater && isEncryptionEnabled) {
+    const question = page.locator('dialog-enter-encryption-password');
+    await question.locator('input[type="password"]').first().fill(encryptionPassword!);
+    await question.locator('button[mat-flat-button][color="primary"]').click();
+    await question.waitFor({ state: 'hidden' });
+  }
   await syncNow(page);
   return {
     sync: () => syncNow(page),
