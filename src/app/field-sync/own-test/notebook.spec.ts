@@ -51,6 +51,20 @@ describe('the diary of the self-test', () => {
     expect(note('a').base).toEqual({ title: '0' });
   });
 
+  it('says nothing about an example task that went when an account was joined', () => {
+    book.shows(state({}));
+    act(state({}), state({ tip: { title: 'Getting started' } }));
+    expect(note('tip').facts['there']).toBeDefined();
+    book.forget(['task:tip']);
+    expect(note('tip').facts).toEqual({});
+  });
+
+  it('knows what the screen showed differently from the start', () => {
+    book.startsWith(['task time (task:a time/2026-01-01): 5 | 0']);
+    open();
+    expect(book.head.screenAtStart).toEqual(['task time (task:a time/2026-01-01)']);
+  });
+
   it('goes on after a restart', () => {
     const [one, two, three] = ['1', '2', '3'].map((title) => state({ a: { title } }));
     book.shows(one);

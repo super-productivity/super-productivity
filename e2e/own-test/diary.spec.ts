@@ -65,10 +65,11 @@ test('says that everything is there, and notices a broken engine', async ({
 }) => {
   test.setTimeout(240_000);
   const dir = test.info().outputDir;
-  const [good, bad] = ['good', 'bad'].map((x) => path.join(dir, x));
+  const [first, good, bad] = ['first', 'good', 'bad'].map((x) => path.join(dir, x));
   const config = getSuperSyncConfig(await createTestUser(`diary-${Date.now()}`));
   const a = await createSimulatedClient(browser, OWN_APP_URL, 'A', 'diary', {
     serviceWorkers: 'block',
+    allowExampleTasks: true,
   });
   const page = new ImportPage(a.page);
   await page.navigateToImportPage();
@@ -77,9 +78,16 @@ test('says that everything is there, and notices a broken engine', async ({
   await a.sync.syncAndWait();
   const b = await createSimulatedClient(browser, OWN_APP_URL, 'B', 'diary', {
     serviceWorkers: 'block',
+    allowExampleTasks: true,
   });
   await b.sync.setupSuperSync(config);
   await b.sync.syncAndWait();
+  // Nobody has done anything yet, but the new apps came with a task of their own.
+  await save(a.page, first, 'computer');
+  await save(b.page, first, 'phone');
+  const untouched = compare(first);
+  console.log(untouched.text);
+  expect(untouched.text).toContain('Everything is there.');
   await Promise.all([today(a.page), today(b.page)]);
 
   await a.workView.addTask('Written on the computer');

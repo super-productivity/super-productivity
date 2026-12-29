@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
 import { OpLog } from '../core/log';
+import { SCHEMA } from './core/field-rules';
 import { typeOf } from './core/flatten';
 import { Clock, isArchived, isDeleted, LocalStore, read, Row } from './core/kernel';
 import { pack, unpack } from './core/pack';
@@ -11,6 +12,11 @@ import {
   LiveState,
   StoredRow,
 } from './field-sync.db';
+
+/** A short sum of all fields that this app knows, and how it reads them. */
+const MODEL = [...JSON.stringify(SCHEMA)]
+  .reduce((sum, c) => (Math.imul(sum, 31) + c.charCodeAt(0)) | 0, 0)
+  .toString(36);
 
 /** The row of the task that a row says it is in. */
 export const parentRowOf = (id: string, row?: Row): string | undefined => {
@@ -40,6 +46,7 @@ export class FieldRows {
   areNotesNew = false;
 
   private readonly _db = new FieldDb();
+  private _isOtherModel = false;
   /** Ids of what is only on disk. */
   private readonly _onDisk = new Set<string>();
   private _writing: Promise<void> = Promise.resolve();
@@ -57,10 +64,10 @@ export class FieldRows {
     this.store.life = meta.life;
     this.store.cursor = meta.cursor;
     for (const id of meta.toArchive ?? []) this.toArchive.add(id);
-    return {
-      isNew: false,
-      saved: saved?.version === meta.version ? saved.state : undefined,
-    };
+    // Another version of the app may show more of the rows, in the archive too.
+    this._isOtherModel = !!saved && saved.model !== MODEL;
+    const isGood = saved?.version === meta.version && !this._isOtherModel;
+    return { isNew: false, saved: isGood ? saved.state : undefined };
   }
 
   /** The last saved state, however old. Only it has what belongs to this device alone. */
@@ -73,9 +80,12 @@ export class FieldRows {
       this._db.all('live'),
       this._db.ids('archive'),
     ]);
-    for (const id of ids) this._onDisk.add(id);
+    for (const id of ids) {
+      this._onDisk.add(id);
+      if (this._isOtherModel && typeOf(id) === 'task') this.toArchive.add(id);
+    }
     for (const [id, value] of rows) this._remember(id, value);
-    await this.load(this._parentsOfLive());
+    await this.load(this._neededFamilies());
   }
 
   private _remember(id: string, { row, base, dirty }: StoredRow): void {
@@ -152,10 +162,11 @@ export class FieldRows {
   rest(): void {
     if (!this._resting.size) return;
     const { rows, base, unsaved } = this.store;
-    const needed = new Set(this._parentsOfLive());
+    const needed = new Set(this._neededFamilies());
     for (const id of this._resting) {
-      if (needed.has(id) || unsaved.has(id) || !rows.has(id) || !this._isAtRest(id))
-        continue;
+      const row = rows.get(id);
+      if (!row || needed.has(id) || unsaved.has(id) || !this._isAtRest(id)) continue;
+      if (needed.has(parentRowOf(id, row) ?? '') && !isDeleted(row)) continue;
       rows.delete(id);
       base.delete(id);
       this._onDisk.add(id);
@@ -165,11 +176,16 @@ export class FieldRows {
   /** In memory and also in the archive store. */
   private readonly _resting = new Set<string>();
 
-  /** A task in the list still needs its archived parent, to know its project. */
-  private _parentsOfLive(): string[] {
+  /**
+   * The main tasks of all that is in use here. A task in the list still needs its archived
+   * parent, to know its project. And an archived task is only read together with all its
+   * subtasks: without the first one, their times would be worked out wrong.
+   */
+  private _neededFamilies(): string[] {
     return [...this.store.rows].flatMap(([id, row]) => {
+      if (typeOf(id) !== 'task' || this._isAtRest(id)) return [];
       const parent = parentRowOf(id, row);
-      return parent && !this._isAtRest(id) ? [parent] : [];
+      return parent ? [parent] : isArchived(row) ? [id] : [];
     });
   }
 
@@ -222,7 +238,7 @@ export class FieldRows {
       .write(
         writes,
         meta,
-        state && { version: this.version, state },
+        state && { version: this.version, model: MODEL, state },
         isFirst,
         this.diary.splice(0),
         { put: notes, isNew },

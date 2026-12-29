@@ -42,6 +42,8 @@ export interface NotebookHead {
   problems: [at: number, what: string][];
   /** All that others had sent before this is here, and all of this device's is sent. */
   receivedUpTo?: number;
+  /** What the screen showed differently right after a backup was put in. */
+  screenAtStart?: string[];
   sentUpTo?: number;
 }
 
@@ -159,6 +161,20 @@ export class Notebook {
     this._host.put(START, this.start);
     this.head.begins = { at, why };
     this._putHead();
+  }
+  startsWith(screen: string[]): void {
+    this.head.screenAtStart = screen.map(placeOf).slice(0, 1000);
+    this._putHead();
+  }
+  /** Example tasks go when this device joins an account that is in use. */
+  forget(keys: string[]): void {
+    this._whenOpen(() => {
+      for (const key of keys) {
+        const nothing: EntryNotes = { since: this._host.now(), facts: {} };
+        this.entries.set(key, nothing);
+        this._host.put(key, nothing);
+      }
+    });
   }
   forgetAll(): void {
     this._whenOpen(() => {
@@ -330,6 +346,9 @@ const archivedFrom = (facts: Facts): Facts => {
     place: 'archive',
   };
 };
+
+/** What a line of `fieldSync.check()` is about, without the two values. */
+export const placeOf = (line: string): string => line.replace(/\): .*/s, ')');
 
 /** One short text for all facts of an entry. */
 export const seal = (facts: Facts): string => {

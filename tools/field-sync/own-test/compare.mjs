@@ -68,6 +68,13 @@ if (!problems.length) {
       `  ${p.at ? day(p.at) : 'at some time'}  ${nameOf(p)}: ${p.text}. Seen on: ${p.devices.join(', ')}`,
     );
   if (list.length > 40) console.log(`  … and ${list.length - 40} more`);
+  const early = devices.filter((d) =>
+    devices.some((other) => other.receivedUpTo > d.savedAt + 60_000),
+  );
+  if (early.length)
+    console.log(
+      `\nThe diary of ${early.map((d) => d.name).join(' and ')} is older than the last sync of another device, so changes can be missing in it. First sync all devices, save the diary on all of them again, and compare once more.`,
+    );
   console.log(
     '\nKeep these files. The normal app still has your data. See "Something looks wrong" in tools/field-sync/OWN-TEST.md.',
   );

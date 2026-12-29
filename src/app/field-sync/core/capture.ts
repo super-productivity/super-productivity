@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- '#' marks an order inside a cell */
 import { DEFAULT_METRIC_FOR_DAY } from '../../features/metric/metric.const';
 import { DEFECT } from './defect';
-import { RowType, SCHEMA } from './field-rules';
+import { OPEN, RowType, SCHEMA } from './field-rules';
 import { Cells, encode, Flat, nameOf, ruleOf, same, typeOf } from './flatten';
 import {
   CounterBase,
@@ -24,6 +24,28 @@ const cellOf = (type: RowType, field: string): string | undefined => {
   if (kind === 'view') return `view/${field}`;
   return kind === 'with' ? name : kind === 'cell' || kind === 'own' ? field : undefined;
 };
+
+/** What a newer app put into a cell that several fields share stays in it. */
+const withUnknown = (
+  type: RowType,
+  name: string,
+  row: Row | undefined,
+  value: unknown,
+): unknown => {
+  const rules = SCHEMA[type] as Record<string, string>;
+  const old = Object.values(rules).includes(`with ${name}`) && row && read(row, name);
+  const unknown = Object.entries(old || {}).filter(([field]) => !(field in rules));
+  return unknown.length
+    ? { ...Object.fromEntries(unknown), ...(value as object) }
+    : value;
+};
+
+/** Cells of a newer app are not known here, so that they are missing says nothing. */
+const isKnownCell = (type: RowType, name: string): boolean =>
+  OPEN.has(type) ||
+  name.includes('/') ||
+  ['day', 'example'].includes(name) ||
+  optionalCells(type).includes(name);
 
 const isValueCell = (name: string): boolean =>
   name !== 'deleted' && !/^(pos|time|count|focus|b|bt|s|e)\//.test(name);
@@ -249,6 +271,7 @@ export const capture = (
         if (force || !isKnown) changed[name] = cells[name];
       }
       for (const name in row ?? {}) {
+        if (!isKnownCell(typeOf(id), name)) continue;
         if (isValueCell(name) && !(name in cells) && read(row!, name) !== undefined) {
           if (!silent.includes(name)) changed[name] = undefined;
         }
@@ -276,7 +299,14 @@ export const capture = (
       if (changed['parentId'] && !cells['archived'] && row && read(row, 'archived'))
         changed['archived'] = undefined;
     }
+    // Its last subtask is gone, so its own estimate counts again. Nobody typed that.
+    if (before && !force && 'timeEstimate' in changed && !('timeEstimate' in before)) {
+      writeAutomatic(id, { timeEstimate: changed['timeEstimate'] });
+      delete changed['timeEstimate'];
+    }
     numbered(id, changed);
+    for (const name in changed)
+      changed[name] = withUnknown(typeOf(id), name, row, changed[name]);
     if (before && !force && only.has(id)) {
       // What a command changes beyond its purpose must not beat what a person chose.
       const purpose = (named.get(id) ?? []).map((field) => cellOf(typeOf(id), field));

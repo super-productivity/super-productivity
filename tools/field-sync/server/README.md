@@ -115,7 +115,9 @@ docker compose exec -T postgres pg_dump -U supersync supersync | gzip > ~/field-
 ```
 
 To go back to a backup. This deletes what the test server has now. Afterwards log in with
-the passkey and give every device the new token.
+the passkey and give every device the new token: hold or right-click the sync button, enter it
+and save. On your own computer, the server also has a new certificate then: first remove the
+old one from every device and install the new one, as above.
 
 ```bash
 docker compose down -v

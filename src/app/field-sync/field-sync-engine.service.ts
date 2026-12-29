@@ -149,10 +149,15 @@ export class FieldSyncEngineService implements Observer {
   /** False while rows from another device are in, but not on the screen yet. */
   private _isShown = true;
   private _isSyncing = false;
+  private _isChecking = false;
   /** How far this device's clock is behind the server's. */
   private _clockError = 0;
   /** Tests plant a fault here, to see that they notice it. */
   readonly defect = DEFECT;
+
+  private _tellIfNew!: (isNew: boolean) => void;
+  /** Whether nothing was here when the app started: a new install, or its data was cleared. */
+  readonly isNew = new Promise<boolean>((resolve) => (this._tellIfNew = resolve));
 
   // ------------------------------------------------------------------------- start
 
@@ -178,6 +183,7 @@ export class FieldSyncEngineService implements Observer {
       return !!sessions?.[type]?.[ctx]?.[day];
     };
     const { isNew, saved } = await this._rows.open(() => Date.now() + this._clockError);
+    this._tellIfNew(isNew);
     if (isNew) {
       this._known = liveStateOf(this._root());
       const { store } = this._rows;
@@ -267,6 +273,8 @@ export class FieldSyncEngineService implements Observer {
     await this._injector.get(ArchiveOperationHandler).whenLocalOperationsSettled();
     const state = await this._injector.get(StateSnapshotService).getStateSnapshotAsync();
     this.notebook.begin(why, state, at);
+    // The screen shows a backup as it was written until the next news are read.
+    if (why === 'replaced') this.notebook.startsWith(await this.check());
   }
 
   private _root(): StoreState {
@@ -470,7 +478,8 @@ export class FieldSyncEngineService implements Observer {
   }
 
   private _rest(): void {
-    if (this._isSyncing || this._loading || this._changes.length) return;
+    if (this._isSyncing || this._isChecking) return;
+    if (this._loading || this._changes.length) return;
     this._isAllLoaded = false;
     this._rows.rest();
   }
@@ -569,6 +578,7 @@ export class FieldSyncEngineService implements Observer {
           await options.onMeeting?.(new Set(examples.map((id) => id.slice(5))));
           // A new install starts with a few of them. Nobody wants them in a used account.
           if (examples.length) await this._rows.forget(examples);
+          this.notebook?.forget(examples);
         }
         const before = new Map(ids.map((id) => [id, store.rows.get(id)]));
         if (answer.life !== store.life && !isFirstTime && !options.isReplacing)
@@ -586,6 +596,8 @@ export class FieldSyncEngineService implements Observer {
           isReplaced && refilled && !answer.more
             ? this._takeAsItIs(refilled.unsent, refilled.rows)
             : [];
+        // Once: what is done from here on was done with the new data.
+        if (isReplaced && !answer.more) refilled = undefined;
         for (const id of gone) if (/^(task|tt):/.test(id)) toArchive.add(id);
         isNews ||= gone.length > 0;
         step = steps.next(answer);
@@ -726,6 +738,8 @@ export class FieldSyncEngineService implements Observer {
 
   /** This device's data is written again as a whole, and wins over everything older. */
   async claimAll(): Promise<void> {
+    // What was done a moment ago belongs to it.
+    await this.flush();
     if (!this._known) return;
     void this._beginNotebook('replaced');
     this._add({
@@ -871,7 +885,7 @@ export class FieldSyncEngineService implements Observer {
   /** For tests and the console: what would look different if it were read from the rows. */
   async check(): Promise<string[]> {
     await this.flush();
-    this._isSyncing = true;
+    this._isChecking = true;
     try {
       await this._rows.load('all');
       this._noteSilent();
@@ -879,7 +893,7 @@ export class FieldSyncEngineService implements Observer {
       const now = { ...liveStateOf(root), ...(await this._readArchives()) };
       return differences(now, this._project(now, root));
     } finally {
-      this._isSyncing = false;
+      this._isChecking = false;
       this._rest();
     }
   }

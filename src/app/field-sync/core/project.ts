@@ -1,3 +1,4 @@
+import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import { MenuTreeKind } from '../../features/menu-tree/store/menu-tree.model';
 import { Task } from '../../features/tasks/task.model';
 import { sumSubTaskTimeLeft } from '../../features/tasks/util/sum-sub-task-time-left';
@@ -386,6 +387,10 @@ export const project = (
   }
 
   const globalConfig: Record<string, unknown> = { ...b['globalConfig'] };
+  // One that not every account has, such as a note, belonged to another account.
+  for (const section in globalConfig)
+    if (!(section in DEFAULT_GLOBAL_CONFIG) && !of('config').has(section))
+      delete globalConfig[section];
   for (const [section, row] of of('config')) {
     const settings: Record<string, unknown> = { ...decode('config', section, row) };
     delete settings['id'];

@@ -1,0 +1,6 @@
+filled and sent, left to send: 0
+same version                       {"shownMs":447,"allDoneMs":1034,"longestPauseMs":173,"pausesAfterShownMs":509,"counts":{"live":10000,"archived":50000}}
+same version                       {"shownMs":483,"allDoneMs":1451,"longestPauseMs":208,"pausesAfterShownMs":553,"counts":{"live":10000,"archived":50000}}
+first start after the update       {"shownMs":1822,"allDoneMs":10091,"longestPauseMs":1923,"pausesAfterShownMs":3402,"counts":{"live":10000,"archived":50000}}
+second start after the update      {"shownMs":393,"allDoneMs":920,"longestPauseMs":146,"pausesAfterShownMs":489,"counts":{"live":10000,"archived":50000}}
+back to the older version          {"shownMs":1904,"allDoneMs":9652,"longestPauseMs":1989,"pausesAfterShownMs":3574,"counts":{"live":10000,"archived":50000}}
