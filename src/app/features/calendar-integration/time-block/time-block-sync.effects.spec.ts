@@ -27,17 +27,13 @@ import {
   selectAllTasksWithDueTimeSorted,
   selectAllUndoneTasksWithDueDay,
 } from '../../tasks/store/task.selectors';
+import { ISSUE_PROVIDER_DEFAULT_COMMON_CFG } from '../../issue/issue.const';
+import { IssueProviderPluginType } from '../../issue/issue.model';
 import { IssueProviderActions } from '../../issue/store/issue-provider.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { DateService } from '../../../core/date/date.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { WorkContextType } from '../../work-context/work-context.model';
-
-interface TestProvider {
-  id: string;
-  issueProviderKey: string;
-  pluginConfig: Record<string, unknown>;
-}
 
 describe('TimeBlockSyncEffects', () => {
   let effects: TimeBlockSyncEffects;
@@ -52,7 +48,7 @@ describe('TimeBlockSyncEffects', () => {
   let isCalendarPlugin: boolean;
   let getByIdOnce$Spy: jasmine.Spy;
   let store: MockStore;
-  let provider: TestProvider;
+  let provider: IssueProviderPluginType;
   let bulkDeleteSidecarIds: string[];
   let oauthTokensSpy: jasmine.Spy;
   let configFields: Array<{ type: string }>;
@@ -87,6 +83,9 @@ describe('TimeBlockSyncEffects', () => {
       .and.callFake((id: string) => of(createTask(id)));
 
     provider = {
+      ...ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
+      isEnabled: true,
+      pluginId: 'google-calendar-provider',
       id: 'ip-1',
       issueProviderKey: 'plugin:google-calendar',
       pluginConfig: { isAutoTimeBlock: true },
@@ -156,6 +155,19 @@ describe('TimeBlockSyncEffects', () => {
     store = TestBed.inject(MockStore);
     sub = effects.upsertOnTaskChange$.subscribe();
   });
+
+  const publishConfig = (): void => {
+    store.overrideSelector(selectEnabledIssueProviders, [{ ...provider }]);
+    store.refreshState();
+  };
+
+  const startBackfill = (): Subscription => {
+    store.overrideSelector(selectEnabledIssueProviders, []);
+    store.refreshState();
+    const subscription = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+    publishConfig();
+    return subscription;
+  };
 
   afterEach(() => {
     sub?.unsubscribe();
@@ -519,7 +531,7 @@ describe('TimeBlockSyncEffects', () => {
   }));
 
   it('queues backfill upserts so a later unschedule delete still wins', fakeAsync(() => {
-    const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+    const backfillSub = startBackfill();
     const deleteSub = effects.deleteOnUnschedule$.subscribe();
     const oneHourMs = 60 * 60 * 1000;
     const dueWithTime = Date.now() + oneHourMs;
@@ -561,8 +573,23 @@ describe('TimeBlockSyncEffects', () => {
     flush();
   }));
 
-  it('does not backfill a time-block mirror for a same-provider task', fakeAsync(() => {
+  it('does not backfill a second calendar that task edits and deletes skip', fakeAsync(() => {
     const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+    const second = { ...provider, id: 'ip-2' };
+    const task = createTask('task-1', { dueWithTime: Date.now() + 3_600_000 });
+    store.overrideSelector(selectAllTasksWithDueTimeSorted, [task as TaskWithDueTime]);
+    store.overrideSelector(selectEnabledIssueProviders, [provider, second]);
+    store.refreshState();
+    getByIdOnce$Spy.and.returnValue(of(task));
+    actions$.next(IssueProviderActions.addIssueProvider({ issueProvider: second }));
+    flushMicrotasks();
+
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    backfillSub.unsubscribe();
+  }));
+
+  it('does not backfill a time-block mirror for a same-provider task', fakeAsync(() => {
+    const backfillSub = startBackfill();
     const oneHourMs = 60 * 60 * 1000;
     const dueWithTime = Date.now() + oneHourMs;
     const task = createTask('task-1', {
@@ -950,7 +977,7 @@ describe('TimeBlockSyncEffects', () => {
         });
         getByIdOnce$Spy.and.returnValue(of(task));
         store.overrideSelector(selectAllUndoneTasksWithDueDay, [task as TaskWithDueDay]);
-        const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+        const backfillSub = startBackfill();
 
         planForDay(task, dayStr(1));
         tick(COALESCE_MS);
@@ -1169,7 +1196,7 @@ describe('TimeBlockSyncEffects', () => {
     }));
 
     it('backfills day tasks from today to the end of the sync range', fakeAsync(() => {
-      const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+      const backfillSub = startBackfill();
       const dayTasks = [
         createDayTask('past', dayStr(-1)),
         createDayTask('today', dayStr(0)),
@@ -1195,7 +1222,9 @@ describe('TimeBlockSyncEffects', () => {
       flush();
     }));
 
-    it('backfills day tasks once the option is turned on after timed blocks', fakeAsync(() => {
+    it('backfills timed and day tasks on add and only day tasks on re-enable', fakeAsync(() => {
+      store.overrideSelector(selectEnabledIssueProviders, []);
+      store.refreshState();
       const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
       const oneHourMs = 60 * 60 * 1000;
       const timed = createTask('timed', {
@@ -1206,28 +1235,39 @@ describe('TimeBlockSyncEffects', () => {
       store.overrideSelector(selectAllUndoneTasksWithDueDay, [day]);
       store.refreshState();
       getByIdOnce$Spy.and.callFake((id: string) => of(id === 'day' ? day : timed));
-      const configChanged = (): void =>
+      const configChanged = (): void => {
+        publishConfig();
         actions$.next(
           IssueProviderActions.updateIssueProvider({
-            issueProvider: { id: provider.id, changes: { pluginConfig: {} } },
+            issueProvider: {
+              id: provider.id,
+              changes: { pluginConfig: provider.pluginConfig },
+            },
           }),
         );
+      };
+
+      provider.pluginConfig = { isAutoTimeBlock: true, isAutoTimeBlockAllDay: true };
+      publishConfig();
+      actions$.next(IssueProviderActions.addIssueProvider({ issueProvider: provider }));
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
 
       provider.pluginConfig = { isAutoTimeBlock: true };
       configChanged();
       flushMicrotasks();
-      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
-      expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
+      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
 
       provider.pluginConfig = { isAutoTimeBlock: true, isAutoTimeBlockAllDay: true };
       configChanged();
       flushMicrotasks();
-      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
-      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(2);
 
       configChanged();
       flushMicrotasks();
-      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertAllDayEventSpy).toHaveBeenCalledTimes(2);
       backfillSub.unsubscribe();
       flush();
     }));
