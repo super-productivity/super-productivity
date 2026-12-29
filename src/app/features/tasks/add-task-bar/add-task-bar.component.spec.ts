@@ -781,6 +781,13 @@ describe('AddTaskBarComponent', () => {
         expect(addedTitles()).toEqual(['Buy milk']);
       });
 
+      it('leaves the space at the end of the text out of the title', async () => {
+        component.stateService.updateInputTxt('Buy milk ');
+        await component.addTask();
+
+        expect(addedTitles()).toEqual(['Buy milk']);
+      });
+
       it('gives the repeat template the cleaned title', async () => {
         const addRepeatCfgSpy = spyOn(
           TestBed.inject(TaskRepeatCfgService),

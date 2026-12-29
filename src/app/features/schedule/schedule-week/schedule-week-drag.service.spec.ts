@@ -986,5 +986,35 @@ describe('ScheduleWeekDragService', () => {
       // Task had schedule but no reminder, so remindAt should be undefined
       expect(dispatchedAction.remindAt).toBeUndefined();
     });
+
+    it('should not set a reminder when dropping an unscheduled task on a passed time', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const scheduleTime = Date.now() - ONE_HOUR_MS;
+
+      (service as any)._scheduleTask({ ...baseTask }, scheduleTime);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.scheduleTaskWithTime.type);
+      expect(dispatchedAction.dueWithTime).toBe(scheduleTime);
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+
+    it('should drop an existing reminder when moving a scheduled task to a passed time', () => {
+      setupTestBed(TaskReminderOptionId.AtStart);
+      const dueWithTime = Date.now() + TWO_HOURS_MS;
+      const task = {
+        ...baseTask,
+        dueWithTime,
+        remindAt: dueWithTime - THIRTY_MINUTES_MS,
+      };
+      const scheduleTime = Date.now() - ONE_HOUR_MS;
+
+      (service as any)._scheduleTask(task, scheduleTime);
+
+      const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
+      expect(dispatchedAction.type).toBe(TaskSharedActions.reScheduleTaskWithTime.type);
+      expect(dispatchedAction.dueWithTime).toBe(scheduleTime);
+      expect(dispatchedAction.remindAt).toBeUndefined();
+    });
   });
 });

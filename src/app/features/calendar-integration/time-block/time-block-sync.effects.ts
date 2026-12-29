@@ -14,7 +14,6 @@ import {
   map,
   mergeMap,
   pairwise,
-  tap,
   withLatestFrom,
 } from 'rxjs/operators';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -52,7 +51,7 @@ import { shouldScopePluginOAuth } from '../../../plugins/oauth/plugin-oauth-toke
  *   poll never creates an all-day block.
  * - `resync` (a task's day changed): like `upsertIfScheduled`, and while all-day
  *   blocks are on (`isAutoTimeBlockAllDay`) it deletes the block of a task left
- *   with neither a time nor a day.
+ *   with neither a time nor a day, or moved to a past day.
  * - `delete`: remove the block (while all-day blocks are on, a task left with a
  *   day gets its all-day block instead).
  */
@@ -92,9 +91,9 @@ export const COALESCE_MS = 1000;
 
 /**
  * Cap on parallel HTTP writes across tasks. Each task's queue is already
- * serialized internally; this limits cross-task fan-out (bulk delete, backfill)
- * to stay under Google Calendar's per-user QPS while still being faster than
- * strictly sequential.
+ * serialized internally; this limits cross-task fan-out (bulk delete, backfill,
+ * task import) to stay under Google Calendar's per-user QPS while still being
+ * faster than strictly sequential.
  */
 const MAX_PARALLEL_TIME_BLOCK_HTTP = 3;
 
@@ -164,6 +163,13 @@ export class TimeBlockSyncEffects {
           const request = this._toQueueRequest(action);
           return request ? [request] : [];
         }),
+        // The state around the action, see deleteOnTimeCleared$.
+        withLatestFrom(this._store.pipe(pairwise())),
+        filter(
+          ([{ taskId }, [before, after]]) =>
+            !this._isFirstPlannedWithoutBlock(taskId, before, after),
+        ),
+        map(([request]) => request),
         concatMap((request) =>
           this._hasTimeBlockContext$().pipe(
             filter(Boolean),
@@ -175,14 +181,11 @@ export class TimeBlockSyncEffects {
         groupBy(({ taskId, operation }) => `${operation === 'upsertIfTimed'}:${taskId}`, {
           duration: (g) => g.pipe(debounceTime(COALESCE_MS * 5)),
         }),
-        mergeMap((request$) =>
-          request$.pipe(
-            debounceTime(COALESCE_MS),
-            tap(
-              ({ taskId, operation }) =>
-                void this._queueTimeBlockOperation(taskId, { type: operation }),
-            ),
-          ),
+        mergeMap((request$) => request$.pipe(debounceTime(COALESCE_MS))),
+        mergeMap(
+          ({ taskId, operation }) =>
+            this._queueTimeBlockOperation(taskId, { type: operation }),
+          MAX_PARALLEL_TIME_BLOCK_HTTP,
         ),
       ),
     { dispatch: false },
@@ -413,6 +416,27 @@ export class TimeBlockSyncEffects {
     return { taskId: a.task.id, operation: 'upsert' };
   }
 
+  /**
+   * Whether the change gave a task its first day, and that day gets no block: it is
+   * past or the task is finished (e.g. a task import). A task that already had a day
+   * or a time may have a block to update or delete, so it is not skipped.
+   */
+  private _isFirstPlannedWithoutBlock(
+    taskId: string,
+    before: object,
+    after: object,
+  ): boolean {
+    const taskBefore = selectTaskEntities(before)[taskId];
+    const task = selectTaskEntities(after)[taskId];
+    if (!task?.dueDay || task.dueWithTime) return false;
+    if (taskBefore?.dueDay || taskBefore?.dueWithTime) return false;
+    return task.isDone || this._isPastDay(task.dueDay);
+  }
+
+  private _isPastDay(day: string): boolean {
+    return day < this._dateService.todayStr();
+  }
+
   private _hasTimeBlockContext$(): Observable<boolean> {
     return this._store.select(selectEnabledIssueProviders).pipe(
       first(),
@@ -512,7 +536,13 @@ export class TimeBlockSyncEffects {
             );
           }
           if (type === 'upsertIfTimed') return EMPTY;
-          if (isAllDay && task?.dueDay) {
+          // Setting a past day deletes the block, also when the day is unchanged: making
+          // an overdue task repeatable sets its day again, and an import does that too.
+          // Completing or renaming an overdue task still writes its block (or creates
+          // it: the providers insert a missing event).
+          const isMovedToPast =
+            type === 'resync' && !!task?.dueDay && this._isPastDay(task.dueDay);
+          if (isAllDay && task?.dueDay && !isMovedToPast) {
             return from(this._upsertAllDayEvent(ctx, task, task.dueDay)).pipe(
               catchError((err) => this._handleError(err, ctx)),
             );

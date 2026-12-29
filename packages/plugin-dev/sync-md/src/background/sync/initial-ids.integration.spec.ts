@@ -305,6 +305,22 @@ describe('Writing IDs into the file after the first import', () => {
     expect(app.file).toBe(file);
   });
 
+  it('adds no second row for a task whose row has no ID', async () => {
+    app.file = lines('- [ ] A', '- [ ] B');
+    await start();
+    app.setTask(app.find('A')!.id, { notes: '- a\n  - b' });
+    await app.exportFile();
+    app.file += '\n    - [ ] Sub';
+    await start();
+    expect(app.file).toMatch(/ {4}- \[ \] Sub$/);
+
+    app.setTask(app.find('Sub')!.id, { isDone: true });
+    await app.exportFile();
+
+    expect(app.file.match(/Sub/g)).toHaveLength(1);
+    expect(app.file).toMatch(/- \[x\] <!--.*--> Sub$/);
+  });
+
   it('keeps an indented checkbox above the first task', async () => {
     const header = lines('# H', '    - [ ] code sample');
     app.file = lines(header, '- [ ] A', '  - [ ] A1', '  - [ ] A2');

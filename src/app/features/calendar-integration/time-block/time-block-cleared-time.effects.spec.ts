@@ -4,6 +4,7 @@ import { EffectsModule } from '@ngrx/effects';
 import { Action, ActionReducer, Store, StoreModule } from '@ngrx/store';
 import { of } from 'rxjs';
 import { first, map } from 'rxjs/operators';
+import { DateService } from '../../../core/date/date.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { bulkOperationsMetaReducer } from '../../../op-log/apply/bulk-hydration.meta-reducer';
@@ -112,6 +113,7 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
       ],
       providers: [
         { provide: MatDialog, useValue: {} },
+        { provide: DateService, useValue: { todayStr: () => TODAY } },
         { provide: PluginBridgeService, useValue: {} },
         {
           provide: SnackService,
@@ -384,6 +386,44 @@ describe('TimeBlockSyncEffects: actions that clear the time', () => {
 
     expect(deleteEvent).not.toHaveBeenCalled();
   }));
+
+  describe('setting a day by updateTask, as a task import does', () => {
+    const setDay = (id: string, dueDay: string): void =>
+      run(TaskSharedActions.updateTask({ task: { id, changes: { dueDay } } }));
+    const unplanned = createMockTask({ id: 'unplanned' });
+
+    beforeEach(() => {
+      setup([unplanned, planned, timed], { isAutoTimeBlockAllDay: true });
+    });
+
+    it('sends nothing for a first day in the past', fakeAsync(() => {
+      setDay(unplanned.id, '2026-05-13');
+
+      expect(getTask(unplanned.id).dueDay).toBe('2026-05-13');
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+      expect(deleteEvent).not.toHaveBeenCalled();
+    }));
+
+    it('writes a block for a first day from today on', fakeAsync(() => {
+      setDay(unplanned.id, TODAY);
+
+      expect(upsertAllDayEvent).toHaveBeenCalledTimes(1);
+      expect(upsertAllDayEvent.calls.mostRecent().args[1].dueDay).toBe(TODAY);
+    }));
+
+    // The actions of updateTaskAfterMakingItRepeatable$, in its order.
+    it('writes nothing for an overdue task the import makes repeatable', fakeAsync(() => {
+      const { id } = unplanned;
+      const day = '2026-05-13';
+      for (const changes of [{ dueDay: day }, { dueDay: day }, { title: 'Repeating' }]) {
+        store.dispatch(TaskSharedActions.updateTask({ task: { id, changes } }));
+      }
+      run(PlannerActions.planTaskForDay({ task: getTask(id), day }));
+
+      expect(getTask(id).dueDay).toBe(day);
+      expect(upsertAllDayEvent).not.toHaveBeenCalled();
+    }));
+  });
 
   it('sends nothing for a synced operation', fakeAsync(() => {
     setup();
