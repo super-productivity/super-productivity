@@ -1,31 +1,31 @@
-what,how it uses today's sync,where,does the trial cover it,what is needed
-Starting the app,Replays the log on top of a saved state,"data-init.service.ts, startup.service.ts, operation-log-hydrator.service.ts",yes,Starts from its own saved state or its rows
-Offering a backup in an empty app,Asks the log whether anything was ever written,startup.service.ts,no,"In the trial that log is always empty, so with full data the app asks again. Needs one question to the rows"
-Data from version 16 and older,Moves it into the log at the first start,"operation-log-migration.service.ts, legacy-pf-db.service.ts",no,Give the data to the rows instead of the log
-Undo after deleting a task,Nothing: an ordinary command,undo-task-delete.meta-reducer.ts,yes,
-Recently deleted,Reads what other devices deleted from their operations,recently-deleted.service.ts,yes,Compares the state before and after news
-Restoring from the server's history,The server replays the log up to a day,"super-sync-restore.service.ts, snapshot-generation.service.ts",no,"Refused for encrypted accounts today, and encryption is required. Rows have no history"
-"Automatic backups and ""Backups"" on this device",Copies are kept in the log's database,"backup.service.ts, local-backup/",yes,The copies stay in that database
-"Importing a backup, also an old one",Writes one operation that replaces everything,"backup.service.ts, migrate-legacy-backup.ts, data-repair.ts",partly,The rows notice the new state. The code around it still writes to the log
-Checking and repairing data,"After every sync, and an operation if something was repaired","validate-state.service.ts, repair-operation.service.ts",no,Not needed for merging. Still needed for backups
-"Archive: moving, restoring, deleting a project or tag in it",Same code for this device and for operations of others,"archive-operation-handler.service.ts, archive.service.ts, task-archive.service.ts",yes,"The half for this device is used, the half for others is not"
-Archive: where it is stored,In the log's database,"archive-store.service.ts, db-upgrade.ts, client-id.service.ts",yes,"Same place, so that database has to stay, without the log"
-"Plugins: data, hooks, ""sync now""",Ordinary commands; the sync button,"plugin-bridge.service.ts, plugin-hooks.effects.ts",yes,
-"Issue providers, two-way sync, polling",Wait while operations of others are applied,"issue-two-way-sync.effects.ts, hydration-state.service.ts",yes,"The marks for ""the app did this"" are missing in part (trial results)"
-"Capture from widget, share menu, shortcuts, assistants",Wait until the operation is written before they confirm,"widget.effects.ts, native-capture-importer.service.ts, assistant-capture.service.ts",partly,Waiting works. They no longer notice when a write has failed
-Capture over the server (connector),Own tables and own encryption,"agent-capture/, super-sync-server/src/capture/",yes,Doesn't use the log
-Reminders on Android while the app is closed,"Reads operations from the server, or the file","SuperSyncBackgroundProvider.kt, RepeatCfgSync.kt, SyncReminderWorker.kt, SyncFileReminderReader.kt",no,"Has to read rows: decrypt, take the newest cells, compare with what it knew"
-"Local interface for other programs, MCP in the desktop app",Waits for the archive and for the write,"local-rest-api-task-routes.service.ts, electron/mcp/",yes,Works on the app's state
-Tracking shown on other devices,"WebSocket and encryption, no operations","tracking-presence.service.ts, super-sync-websocket.service.ts",yes,The WebSocket stays
-"Today list, day change, repeating tasks",Wait for the first sync and for a pause in it,"task-due.effects.ts, task-repeat-cleanup.effects.ts, skip-during-sync-window.operator.ts",yes,
-Tracked time in batches,Clears what waits when everything is replaced,task-time-sync.service.ts,yes,
-"Settings, shortcuts and start of day from other devices",Listen to the list of applied operations,"global-config.effects.ts, bulk-hydration.action.ts",yes,The trial sends such a list by itself
-"Finish day, closing the app, going to the background","Wait for the write, then sync","daily-summary.component.ts, background-exit-sync.service.ts",yes,
-"Two tabs, leaving the page",Lock around the log,"lock.service.ts, operation-write-flush.service.ts",yes,Own lock; the lock around the archive stays
-"""Storage is full"", ""saving failed""",Message when an operation can't be written,operation-log.effects.ts,no,"The trial only logs it. A person has to be told, and the write tried again"
-Account full on the server,"Limit in MB, message with a way out","storage-quota.service.ts, storage-quota-notice.service.ts",partly,The new endpoint has the limit. The app only shows a failed sync
-"Dropbox, WebDAV, Nextcloud, OneDrive, folder",A file with operations and a state,file-based-sync-adapter.service.ts,no,Being built on claude/field-sync-files
-"Accounts without encryption, turning it on or off",Every operation can be plain,supersync-encryption-toggle.service.ts,partly,Encryption is required
-"List of devices, app too old","Noted when a device sends or gets operations, with its version","super-sync-devices.service.ts, device.service.ts",partly,The new endpoint notes neither the device nor its version
-"Tools for running the server: size report, health alert, recovering a user, clearing",Read the table of operations,super-sync-server/scripts/,no,Need the new tables
-Old servers and self-hosted ones,Speak the protocol of the log,sync.routes*.ts,no,Have to be updated before their app
+what,how it uses today's sync,where,does the trial cover it,what is needed,after deleting on this branch
+Starting the app,Replays the log on top of a saved state,"data-init.service.ts, startup.service.ts, operation-log-hydrator.service.ts",yes,Starts from its own saved state or its rows,Same
+Offering a backup in an empty app,Asks the log whether anything was ever written,startup.service.ts,no,"In the trial that log is always empty, so with full data the app asks again. Needs one question to the rows","Works again: the engine says whether anything was here (one line). The trial asks on every start, and on Android restores silently if the latest backup has no sync set up"
+Data from version 16 and older,Moves it into the log at the first start,"operation-log-migration.service.ts, legacy-pf-db.service.ts",no,Give the data to the rows instead of the log,Gone. About 350 lines to bring it back
+Undo after deleting a task,Nothing: an ordinary command,undo-task-delete.meta-reducer.ts,yes,,Same
+Recently deleted,Reads what other devices deleted from their operations,recently-deleted.service.ts,yes,Compares the state before and after news,Same
+Restoring from the server's history,The server replays the log up to a day,"super-sync-restore.service.ts, snapshot-generation.service.ts",no,"Refused for encrypted accounts today, and encryption is required. Rows have no history","Gone, with its dialog"
+"Automatic backups and ""Backups"" on this device",Copies are kept in the log's database,"backup.service.ts, local-backup/",yes,The copies stay in that database,Same
+"Importing a backup, also an old one",Writes one operation that replaces everything,"backup.service.ts, migrate-legacy-backup.ts, data-repair.ts",partly,The rows notice the new state. The code around it still writes to the log,"Works, writes to the rows and the archive only. Checked with three old backup files"
+Checking and repairing data,"After every sync, and an operation if something was repaired","validate-state.service.ts, repair-operation.service.ts",no,Not needed for merging. Still needed for backups,Only runs for backups now
+"Archive: moving, restoring, deleting a project or tag in it",Same code for this device and for operations of others,"archive-operation-handler.service.ts, archive.service.ts, task-archive.service.ts",yes,"The half for this device is used, the half for others is not",Same
+Archive: where it is stored,In the log's database,"archive-store.service.ts, db-upgrade.ts, client-id.service.ts",yes,"Same place, so that database has to stay, without the log",The database has 4 stores left instead of 8
+"Plugins: data, hooks, ""sync now""",Ordinary commands; the sync button,"plugin-bridge.service.ts, plugin-hooks.effects.ts",yes,,Same
+"Issue providers, two-way sync, polling",Wait while operations of others are applied,"issue-two-way-sync.effects.ts, hydration-state.service.ts",yes,"The marks for ""the app did this"" are missing in part (trial results)",Same
+"Capture from widget, share menu, shortcuts, assistants",Wait until the operation is written before they confirm,"widget.effects.ts, native-capture-importer.service.ts, assistant-capture.service.ts",partly,Waiting works. They no longer notice when a write has failed,"Correction: the trial did notice failed writes, through the code of today. Kept: a failed write is passed on"
+Capture over the server (connector),Own tables and own encryption,"agent-capture/, super-sync-server/src/capture/",yes,Doesn't use the log,Same
+Reminders on Android while the app is closed,"Reads operations from the server, or the file","SuperSyncBackgroundProvider.kt, RepeatCfgSync.kt, SyncReminderWorker.kt, SyncFileReminderReader.kt",no,"Has to read rows: decrypt, take the newest cells, compare with what it knew",Gone for changes from other devices. Reminders this phone knows about still ring
+"Local interface for other programs, MCP in the desktop app",Waits for the archive and for the write,"local-rest-api-task-routes.service.ts, electron/mcp/",yes,Works on the app's state,Same
+Tracking shown on other devices,"WebSocket and encryption, no operations","tracking-presence.service.ts, super-sync-websocket.service.ts",yes,The WebSocket stays,Same
+"Today list, day change, repeating tasks",Wait for the first sync and for a pause in it,"task-due.effects.ts, task-repeat-cleanup.effects.ts, skip-during-sync-window.operator.ts",yes,,Same
+Tracked time in batches,Clears what waits when everything is replaced,task-time-sync.service.ts,yes,,Same
+"Settings, shortcuts and start of day from other devices",Listen to the list of applied operations,"global-config.effects.ts, bulk-hydration.action.ts",yes,The trial sends such a list by itself,Same
+"Finish day, closing the app, going to the background","Wait for the write, then sync","daily-summary.component.ts, background-exit-sync.service.ts",yes,,Same
+"Two tabs, leaving the page",Lock around the log,"lock.service.ts, operation-write-flush.service.ts",yes,Own lock; the lock around the archive stays,Same
+"""Storage is full"", ""saving failed""",Message when an operation can't be written,operation-log.effects.ts,no,"The trial only logs it. A person has to be told, and the write tried again","Correction: the trial did show it, through the code of today. Kept with 15 lines"
+Account full on the server,"Limit in MB, message with a way out","storage-quota.service.ts, storage-quota-notice.service.ts",partly,The new endpoint has the limit. The app only shows a failed sync,The message is connected again, not tried with a full account
+"Dropbox, WebDAV, Nextcloud, OneDrive, folder",A file with operations and a state,file-based-sync-adapter.service.ts,no,Being built on claude/field-sync-files,Gone: such a sync stops with an error. The connections to the storages are still there and counted
+"Accounts without encryption, turning it on or off",Every operation can be plain,supersync-encryption-toggle.service.ts,partly,Encryption is required,Gone: a password is always needed
+"List of devices, app too old","Noted when a device sends or gets operations, with its version","super-sync-devices.service.ts, device.service.ts",partly,The new endpoint notes neither the device nor its version,"The device is noted again, without its version"
+"Tools for running the server: size report, health alert, recovering a user, clearing",Read the table of operations,super-sync-server/scripts/,no,Need the new tables,"The health alert stays. Size report, recovering a user and the rest are gone (2,984 lines, not part of the 63,100)"
+Old servers and self-hosted ones,Speak the protocol of the log,sync.routes*.ts,no,Have to be updated before their app,Same

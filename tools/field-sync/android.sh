@@ -7,7 +7,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 npm run env
-npx ng build --configuration development,fieldSync --output-path .tmp/field-sync-android
+npx ng build --configuration development --output-path .tmp/field-sync-android
 # Capacitor copies what `webDir` names; the setting itself stays as it is.
 rm -rf dist/browser
 mkdir -p dist

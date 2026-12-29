@@ -1,0 +1,91 @@
+rule,group,what becomes of it,its form in field sync
+A1,settling clashes,gone,
+A2,settling clashes,gone,
+A3,settling clashes,gone,
+A4,settling clashes,another form,"per cell, the larger stamp wins"
+A5,settling clashes,another form,a cell per field; fields that belong together share one
+A6,settling clashes,gone,
+A7,settling clashes,another form,a command names the fields it means
+A8,settling clashes,another form,every device has its own share of a day
+A9,settling clashes,another form,"""set to X"" notes which shares it had seen"
+A10,settling clashes,another form,what the app writes by itself only beats what it replaced
+A11,settling clashes,gone,
+A12,settling clashes,gone,
+A13,settling clashes,gone,
+A14,settling clashes,gone,
+A15,settling clashes,another form,an archived task reads as archived; other fields are kept
+A16,settling clashes,gone,
+A17,settling clashes,another form,a delete holds unless content was written later
+A18,settling clashes,another form,an entry the app adds only fills gaps
+A19,settling clashes,another form,a habit a plugin creates twice is not counted twice
+A20,settling clashes,another form,each entry has its own place in a list
+A21,settling clashes,gone,
+A22,settling clashes,gone,
+B1,repairing and compensating,gone,
+B2,repairing and compensating,gone,
+B3,repairing and compensating,gone,
+B4,repairing and compensating,gone,
+B5,repairing and compensating,gone,
+B6,repairing and compensating,gone,
+B7,repairing and compensating,gone,
+B8,repairing and compensating,gone,
+B9,repairing and compensating,gone,
+B10,repairing and compensating,gone,
+B11,repairing and compensating,gone,
+B12,repairing and compensating,gone,
+B13,repairing and compensating,gone,
+B14,repairing and compensating,another form,a deleted task or project names what went with it
+B15,repairing and compensating,another form,what has left it since stays; without its parent a subtask is a main task
+B16,repairing and compensating,gone,
+B17,repairing and compensating,gone,
+B18,repairing and compensating,gone,
+B19,repairing and compensating,gone,
+B20,repairing and compensating,gone,
+C1,replaying and applying in a batch,another form,one intent is one stamp
+C2,replaying and applying in a batch,gone,
+C3,replaying and applying in a batch,same,same rule
+C4,replaying and applying in a batch,another form,what changed without a command is taken along with the next one
+C5,replaying and applying in a batch,gone,
+C6,replaying and applying in a batch,gone,
+C7,replaying and applying in a batch,same,same rule
+C8,replaying and applying in a batch,another form,a cleared field is a cell without a value
+C9,replaying and applying in a batch,another form,every device has its own share of a day
+C10,replaying and applying in a batch,another form,names of cells stay readable for good
+C11,replaying and applying in a batch,gone,
+C12,replaying and applying in a batch,another form,a row that cannot be read is left out and counted
+C13,replaying and applying in a batch,gone,
+C14,replaying and applying in a batch,gone,
+C15,replaying and applying in a batch,another form,a change made during a question belongs before the answer
+C16,replaying and applying in a batch,gone,
+C17,replaying and applying in a batch,gone,
+C18,replaying and applying in a batch,gone,
+C19,replaying and applying in a batch,gone,
+C20,replaying and applying in a batch,another form,missing fields read as defaults
+C21,replaying and applying in a batch,another form,a pointer to something gone is ignored when reading
+C22,replaying and applying in a batch,another form,lists and sums are worked out from the rows
+C23,replaying and applying in a batch,another form,the id is also inside the encrypted text
+C24,replaying and applying in a batch,another form,one cell per setting; boards one cell per column
+C25,replaying and applying in a batch,gone,
+C26,replaying and applying in a batch,gone,
+C27,replaying and applying in a batch,another form,fields marked as belonging to the device are in no row
+C28,replaying and applying in a batch,another form,the archive is written after the rows
+C29,replaying and applying in a batch,gone,
+D1,whole state and care of the log,another form,"after a backup, everything is written again and the account starts a new life"
+D2,whole state and care of the log,gone,
+D3,whole state and care of the log,gone,
+D4,whole state and care of the log,gone,
+D5,whole state and care of the log,gone,
+D6,whole state and care of the log,same,same rule
+D7,whole state and care of the log,same,same rule
+D8,whole state and care of the log,another form,a clock never gives a stamp at or below one it has seen
+D9,whole state and care of the log,gone,
+D10,whole state and care of the log,gone,
+D11,whole state and care of the log,another form,"same need, not decided yet: how an old app treats rows of a newer one"
+D12,whole state and care of the log,another form,an answer is on disk before the next question
+D13,whole state and care of the log,gone,
+D14,whole state and care of the log,another form,a device that meets a new server sends everything
+D15,whole state and care of the log,gone,
+D16,whole state and care of the log,same,same rule
+D17,whole state and care of the log,another form,only what is safely on the server leaves the memory
+D18,whole state and care of the log,gone,
+D19,whole state and care of the log,gone,
