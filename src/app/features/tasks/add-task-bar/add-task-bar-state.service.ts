@@ -217,6 +217,10 @@ export class AddTaskBarStateService {
     }
   }
 
+  updateIsDone(isDone: boolean): void {
+    this._taskInputState.update((state) => ({ ...state, isDone }));
+  }
+
   updateDeadlineRemindOption(deadlineRemindOption: TaskReminderOptionId | null): void {
     this._taskInputState.update((state) => ({ ...state, deadlineRemindOption }));
   }
@@ -251,6 +255,7 @@ export class AddTaskBarStateService {
       deadlineTime: null,
       deadlineRemindOption: null,
       priority: null,
+      isDone: false,
     }));
     this.inputTxt.set('');
     this.syntaxHighlight.set(null);

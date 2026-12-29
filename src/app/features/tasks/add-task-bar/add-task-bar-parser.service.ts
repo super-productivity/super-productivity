@@ -48,6 +48,7 @@ interface PreviousParseResult {
   repeat: AddTaskBarRepeat | null;
   isRepeatFromSyntax: boolean;
   priority: TaskPriority | null;
+  isDone: boolean;
 }
 
 const escapeRegExp = (text: string): string =>
@@ -174,6 +175,7 @@ export class AddTaskBarParserService implements OnDestroy {
         true,
         dateLocale,
         this._dateService.todayStr(),
+        true,
       );
     } catch (e) {
       // e.g. the date-parser chunk failed to load. A submit waits for this
@@ -249,6 +251,7 @@ export class AddTaskBarParserService implements OnDestroy {
         repeat: wasRepeatFromSyntax ? null : currentState.repeat || null,
         isRepeatFromSyntax: false,
         priority: null,
+        isDone: false,
       };
     } else {
       // Extract parsed values
@@ -339,7 +342,10 @@ export class AddTaskBarParserService implements OnDestroy {
       }
 
       currentResult = {
-        cleanText: parseResult.taskChanges.title || text,
+        cleanText:
+          parseResult.taskChanges.isDone && parseResult.taskChanges.title === ''
+            ? ''
+            : parseResult.taskChanges.title || text,
         projectId: parseResult.projectId || null,
         tagIds: tagIds,
         newTagTitles: newTagTitles,
@@ -355,6 +361,7 @@ export class AddTaskBarParserService implements OnDestroy {
         repeat,
         isRepeatFromSyntax: !!parseResult.repeat,
         priority: getTaskPriority(parseResult.taskChanges.priority),
+        isDone: parseResult.taskChanges.isDone === true,
       };
     }
 
@@ -485,6 +492,13 @@ export class AddTaskBarParserService implements OnDestroy {
         this._previousParseResult.priority !== currentResult.priority)
     ) {
       this._stateService.updatePriority(currentResult.priority);
+    }
+
+    if (
+      !this._previousParseResult ||
+      this._previousParseResult.isDone !== currentResult.isDone
+    ) {
+      this._stateService.updateIsDone(currentResult.isDone);
     }
 
     // Store current result as previous for next comparison

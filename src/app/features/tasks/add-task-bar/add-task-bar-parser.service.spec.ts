@@ -27,6 +27,7 @@ describe('AddTaskBarParserService', () => {
       'updateDeadline',
       'updateDeadlineRemindOption',
       'updatePriority',
+      'updateIsDone',
       'updateRepeatSetting',
       'clearRepeatSetting',
       'updateSyntaxHighlight',
@@ -52,6 +53,7 @@ describe('AddTaskBarParserService', () => {
       deadlineDate: null,
       deadlineTime: null,
       deadlineRemindOption: null,
+      isDone: false,
     };
     mockStateServiceSpy.state.and.returnValue(defaultMockState);
 
@@ -111,6 +113,7 @@ describe('AddTaskBarParserService', () => {
       mockStateService.updateAttachments.calls.reset();
       mockStateService.updateDeadline.calls.reset();
       mockStateService.updateDeadlineRemindOption.calls.reset();
+      mockStateService.updateIsDone.calls.reset();
     });
 
     it('reports a text as parsed only once its own parse has landed', async () => {
@@ -126,6 +129,33 @@ describe('AddTaskBarParserService', () => {
       await parse;
       expect(service.isParsed(input)).toBe(true);
       expect(service.isParsed(`${input} suffix`)).toBe(false);
+    });
+
+    it('cleans and tracks the task-creation completion marker', async () => {
+      const input = 'Fix login ^d';
+      await service.parseAndUpdateText(
+        input,
+        mockConfig,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+      );
+
+      expect(mockStateService.updateCleanText).toHaveBeenCalledWith('Fix login');
+      expect(mockStateService.updateIsDone).toHaveBeenCalledOnceWith(true);
+      expect(mockStateService.updateSyntaxHighlight).toHaveBeenCalledWith({
+        forText: input,
+        ranges: [{ type: 'done', start: 10, end: 12 }],
+      });
+
+      await service.parseAndUpdateText(
+        'Fix login',
+        mockConfig,
+        mockProjects,
+        mockTags,
+        mockDefaultProject,
+      );
+      expect(mockStateService.updateIsDone).toHaveBeenCalledWith(false);
     });
 
     it('does not report a superseded parse as landed', async () => {
@@ -1268,6 +1298,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1303,6 +1334,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1340,6 +1372,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1375,6 +1408,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1597,6 +1631,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1631,6 +1666,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1663,6 +1699,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1696,6 +1733,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1739,6 +1777,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1767,6 +1806,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1815,6 +1855,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1857,6 +1898,7 @@ describe('AddTaskBarParserService', () => {
         remindOption: null,
         attachments: [],
         repeat: null,
+        isDone: false,
       };
       mockStateService.state.and.returnValue(mockState);
 
@@ -1900,6 +1942,7 @@ describe('AddTaskBarParserService', () => {
       deadlineDate: null,
       deadlineTime: null,
       deadlineRemindOption: null,
+      isDone: false,
     };
 
     it('should publish the typed time when the anchor day springs forward', async () => {
@@ -2583,6 +2626,7 @@ describe('AddTaskBarParserService', () => {
       deadlineDate: null,
       deadlineTime: null,
       deadlineRemindOption: null,
+      isDone: false,
     };
 
     it('should publish ranges for detected tokens pinned to the input text', async () => {
