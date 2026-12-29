@@ -107,6 +107,10 @@ class WidgetRemoteChangesInstrumentedTest {
         ops = ops + "deleteTasks"
         runWorker()
         assertEquals(listOf("t:done"), rows())
+
+        ops = ops + listOf("deleteTask", "addTaskForToday")
+        runWorker()
+        assertEquals(listOf("t"), rows())
     }
 
     @Test

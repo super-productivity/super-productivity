@@ -47,11 +47,20 @@ class RemoteTaskChangeFoldTest {
 
     @Test
     fun `adds up what several ops change on one task`() {
-        assertEquals(
-            mapOf("t" to RemoteTaskChange(2, isDone = true, due = RemoteDue(day = "2100-01-05"))),
-            fold(op("planTaskForDay"), op("updateTaskDone")),
+        val added = RemoteTaskChange(
+            2, isDone = false, due = RemoteDue(day = "2100-01-01"),
+            title = "Renamed", projectId = "INBOX_PROJECT", parentId = "",
         )
+        assertEquals(mapOf("t" to added), fold(op("addTaskForToday"), op("updateTaskTitle")))
+        assertEquals(mapOf("t" to added.copy(seq = 3, isDone = true)), fold(op("addTaskForToday"), op("updateTaskTitle"), op("updateTaskDone")))
         assertEquals(false, fold(op("updateTaskDone"), op("updateTaskUndone")).getValue("t").isDone)
+    }
+
+    @Test
+    fun `an op that only carries the task does not undo a rename`() {
+        for (name in listOf("planTaskForDay", "scheduleTaskWithTime")) {
+            assertEquals(name, "Renamed", fold(op("updateTaskTitle"), op(name)).getValue("t").title)
+        }
     }
 
     @Test
@@ -91,6 +100,7 @@ class RemoteTaskChangeFoldTest {
             "b" to RemoteTaskChange(2, isDone = false, due = RemoteDue(day = "2100-01-05")),
             "c" to RemoteTaskChange(3, isDone = true, due = RemoteDue(timeMs = 4102444800000)),
             "d" to RemoteTaskChange(4, due = RemoteDue()),
+            "e" to RemoteTaskChange(5, title = "Title", projectId = "p", parentId = ""),
         )
         assertEquals(changes, RemoteTaskChangeStore.decode(RemoteTaskChangeStore.encode(changes)))
     }

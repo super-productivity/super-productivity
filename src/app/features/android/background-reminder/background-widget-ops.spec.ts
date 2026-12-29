@@ -2,6 +2,7 @@ import { Action } from '@ngrx/store';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { DEFAULT_TASK, Task, TaskWithSubTasks } from '../../tasks/task.model';
 import { PlannerActions } from '../../planner/store/planner.actions';
+import { WorkContextType } from '../../work-context/work-context.model';
 import { PersistentActionMeta } from '../../../op-log/core/persistent-action.interface';
 import { Operation } from '../../../op-log/core/operation.types';
 import { createLWWUpdateOp } from '../../../op-log/sync/lww-update-op.util';
@@ -63,6 +64,18 @@ const lwwReplace = (entity: Task): WireOp => {
 };
 
 const buildOps = (): Record<string, WireOp> => ({
+  addTaskForToday: fromAction(
+    TaskSharedActions.addTask({
+      task: task('t', { dueDay: TODAY }),
+      workContextId: 'TODAY',
+      workContextType: WorkContextType.TAG,
+      isAddToBacklog: false,
+      isAddToBottom: false,
+    }),
+  ),
+  updateTaskTitle: fromAction(
+    TaskSharedActions.updateTask({ task: { id: 't', changes: { title: 'Renamed' } } }),
+  ),
   updateTaskDone: fromAction(
     TaskSharedActions.updateTask({ task: { id: 't', changes: { isDone: true } } }),
   ),
@@ -139,6 +152,21 @@ const buildOps = (): Record<string, WireOp> => ({
       startOfNextDayDiffMs: 0,
     }),
   ),
+  planSubTaskForToday: fromAction(
+    TaskSharedActions.planTasksForToday({
+      taskIds: ['t'],
+      today: TODAY,
+      startOfNextDayDiffMs: 0,
+      parentTaskMap: { t: 'parent' },
+    }),
+  ),
+  convertToMainTaskForToday: fromAction(
+    TaskSharedActions.convertToMainTask({
+      task: task('t', { parentId: 'parent' }),
+      isPlanForToday: true,
+      today: TODAY,
+    }),
+  ),
   convertToSubTask: fromAction(
     TaskSharedActions.convertToSubTask({
       taskId: 't',
@@ -163,6 +191,7 @@ const buildOps = (): Record<string, WireOp> => ({
     TaskSharedActions.applyShortSyntax({
       task: task('t', { title: 'Call @friday' }),
       taskChanges: { title: 'Call' },
+      targetProjectId: 'other-project',
       schedulingInfo: { day: OTHER_DAY, isAddToTop: false },
     }),
   ),

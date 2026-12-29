@@ -15,6 +15,7 @@ import org.json.JSONObject
  * for today, archived projects, and full-state imports.
  */
 internal object RemoteTaskChangeFold {
+    private const val ACTION_ADD = "[Task Shared] addTask"
     private const val ACTION_DELETE = "[Task Shared] deleteTask"
     private const val ACTION_DELETE_MANY = "[Task Shared] deleteTasks"
     private const val ACTION_ARCHIVE = "[Task Shared] moveToArchive"
@@ -25,6 +26,7 @@ internal object RemoteTaskChangeFold {
     private const val ACTION_RESCHEDULE = "[Task Shared] reScheduleTaskWithTime"
     private const val ACTION_UNSCHEDULE = "[Task Shared] unscheduleTask"
     private const val ACTION_PLAN_FOR_TODAY = "[Task Shared] planTasksForToday"
+    private const val ACTION_CONVERT_TO_MAIN_TASK = "[Task Shared] convertToMainTask"
     private const val ACTION_CONVERT_TO_SUB_TASK = "[Task Shared] convertToSubTask"
     private const val ACTION_PLAN_FOR_DAY = "[Planner] Plan Task for Day"
     private const val ACTION_TRANSFER = "[Planner] Transfer Task"
@@ -74,7 +76,10 @@ internal object RemoteTaskChangeFold {
         val data = actionPayload(payload) ?: return
         val task = data.optJSONObject("task")
         val taskId = task?.optString("id", "").orEmpty()
+        // Many ops carry the whole task: what the widget needs to list one it lacks
+        fun setDueOfTask(due: RemoteDue) = task?.let { t -> update(taskId) { it.describedBy(t).copy(due = due) } }
         when (actionType) {
+            ACTION_ADD -> task?.let { t -> update(taskId) { snapshotOf(t, seq) } }
             ACTION_RESTORE -> {
                 val restored = listOfNotNull(task) + objects(data.optJSONArray("subTasks"))
                 restored.forEach { t -> update(t.optString("id", "")) { snapshotOf(t, seq) } }
@@ -87,7 +92,7 @@ internal object RemoteTaskChangeFold {
                 }
             }
             ACTION_SCHEDULE, ACTION_RESCHEDULE ->
-                if (data.optLong("dueWithTime", 0L) > 0L) setDue(taskId, RemoteDue(timeMs = data.getLong("dueWithTime")))
+                if (data.optLong("dueWithTime", 0L) > 0L) setDueOfTask(RemoteDue(timeMs = data.getLong("dueWithTime")))
             ACTION_UNSCHEDULE -> {
                 val today = data.optString("today", "")
                 when {
@@ -97,23 +102,53 @@ internal object RemoteTaskChangeFold {
             }
             ACTION_PLAN_FOR_TODAY -> {
                 val today = data.optString("today", "")
+                val parents = data.optJSONObject("parentTaskMap")
                 if (today.isNotEmpty()) {
-                    strings(data.optJSONArray("taskIds")).forEach { setDue(it, RemoteDue(day = today)) }
+                    strings(data.optJSONArray("taskIds")).forEach { id ->
+                        update(id) { it.copy(due = RemoteDue(day = today), parentId = text(parents, id) ?: it.parentId) }
+                    }
+                }
+            }
+            ACTION_CONVERT_TO_MAIN_TASK -> if (task != null) {
+                val isDone = data.optBoolean("isDone", false)
+                val today = data.optString("today", "")
+                val isPlanned = data.optBoolean("isPlanForToday", false) && task.optLong("dueWithTime", 0L) == 0L
+                update(taskId) {
+                    it.describedBy(task).copy(
+                        parentId = "",
+                        isDone = if (data.has("isDone")) isDone else it.isDone,
+                        due = if (today.isNotEmpty() && (isDone || isPlanned)) RemoteDue(day = today) else it.due,
+                    )
                 }
             }
             // Takes away the day, not a time
             ACTION_CONVERT_TO_SUB_TASK -> update(data.optString("taskId", "")) {
-                it.copy(due = it.due?.takeIf { due -> due.timeMs != null } ?: RemoteDue())
+                it.copy(
+                    due = it.due?.takeIf { due -> due.timeMs != null } ?: RemoteDue(),
+                    parentId = data.optString("targetParentId", ""),
+                )
             }
-            ACTION_PLAN_FOR_DAY -> setDue(taskId, RemoteDue(day = data.optString("day", "")))
-            ACTION_TRANSFER -> setDue(taskId, RemoteDue(day = data.optString("newDay", "")))
+            ACTION_PLAN_FOR_DAY -> setDueOfTask(RemoteDue(day = data.optString("day", "")))
+            ACTION_TRANSFER -> setDueOfTask(RemoteDue(day = data.optString("newDay", "")))
             else -> payload.value?.let(patches)?.forEach { patch ->
                 // Conflict winners bring a deleted task back; a plain update does not
                 if (changes[patch.taskId]?.isGone == true && actionType != ACTION_LWW) return@forEach
                 val isDone = if (patch.fields.has("isDone")) patch.fields.optBoolean("isDone") else null
                 val due = dueOf(patch)
-                if (isDone == null && due == null) return@forEach
-                update(patch.taskId) { it.copy(isGone = false, isDone = isDone ?: it.isDone, due = due ?: it.due) }
+                val title = text(patch.fields, "title")
+                if (isDone == null && due == null && title == null) return@forEach
+                update(patch.taskId) {
+                    // Short syntax carries the task as it was before; its patch goes on top
+                    val known = if (task?.has("title") == true) it.describedBy(task) else it
+                    known.copy(
+                        isGone = false,
+                        isDone = isDone ?: it.isDone,
+                        due = due ?: it.due,
+                        title = title ?: known.title,
+                        projectId = text(patch.fields, "projectId") ?: known.projectId,
+                        parentId = text(patch.fields, "parentId") ?: if (patch.isSnapshot) "" else known.parentId,
+                    )
+                }
             }
         }
     }
@@ -122,6 +157,13 @@ internal object RemoteTaskChangeFold {
         seq,
         isDone = task.optBoolean("isDone", false),
         due = dueOf(TaskPatch(task.optString("id", ""), task, "", isSnapshot = true)),
+    ).describedBy(task)
+
+    // The copy an op carries can be older than a rename seen here
+    private fun RemoteTaskChange.describedBy(task: JSONObject) = copy(
+        title = title ?: text(task, "title"),
+        projectId = text(task, "projectId") ?: projectId,
+        parentId = text(task, "parentId").orEmpty(),
     )
 
     /**
@@ -137,6 +179,10 @@ internal object RemoteTaskChangeFold {
     }
 
     private fun actionPayload(payload: Lazy<JSONObject?>): JSONObject? = payload.value?.optJSONObject("actionPayload")
+
+    /** Non-empty text; isNull because optString turns JSON null into "null". */
+    private fun text(obj: JSONObject?, key: String): String? =
+        if (obj == null || obj.isNull(key)) null else obj.optString(key).ifEmpty { null }
 
     private fun entityIds(op: JSONObject): Set<String> =
         (strings(op.optJSONArray("entityIds")) + op.optString("entityId", "")).filter { it.isNotEmpty() }.toSet()

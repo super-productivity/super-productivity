@@ -23,7 +23,7 @@ class WidgetDataRemoteChangesTest {
             {"id": "c", "title": "C", "isDone": false},
             {"id": "b", "title": "B", "isDone": true}
           ],
-          "projectColors": {},
+          "projectColors": {"p": "#ff0000"},
           "projects": [{"id": "p", "title": "P", "tasks": [
             {"id": "a", "title": "A", "isDone": false},
             {"id": "x", "title": "X", "isDone": false}
@@ -32,7 +32,8 @@ class WidgetDataRemoteChangesTest {
           "overdue": [{"id": "o", "title": "O", "isDone": false}],
           "nextDays": [
             {"dayStr": "2026-07-18", "validUntil": ${at(19, 4)}, "tasks": [
-              {"id": "n", "title": "N", "isDone": false}
+              {"id": "n", "title": "N", "isDone": false},
+              {"id": "rpt_r_2026-07-18", "title": "R", "isDone": false, "isPending": true}
             ]}
           ]
           $syncedSeq
@@ -149,8 +150,89 @@ class WidgetDataRemoteChangesTest {
     @Test
     fun judgesTheNextDayByItsOwnDate() {
         val tomorrow = at(18, 12)
-        assertEquals(listOf("n"), rows(nowMs = tomorrow))
-        assertEquals(listOf("n"), rows("n" to RemoteTaskChange(11, due = RemoteDue(day = "2026-07-18")), nowMs = tomorrow))
-        assertEquals(emptyList<String>(), rows("n" to RemoteTaskChange(11, due = RemoteDue(day = "2026-07-17")), nowMs = tomorrow))
+        assertEquals(listOf("n", "rpt_r_2026-07-18"), rows(nowMs = tomorrow))
+        assertEquals(listOf("n", "rpt_r_2026-07-18"), rows("n" to RemoteTaskChange(11, due = RemoteDue(day = "2026-07-18")), nowMs = tomorrow))
+        assertEquals(listOf("rpt_r_2026-07-18"), rows("n" to RemoteTaskChange(11, due = RemoteDue(day = "2026-07-17")), nowMs = tomorrow))
+    }
+
+    private val today = RemoteDue(day = "2026-07-17")
+
+    @Test
+    fun showsNewTitlesEverywhere() {
+        val renamed = mapOf("a" to RemoteTaskChange(11, title = "New"))
+        for (source in listOf(null, WidgetSource.Project("p"))) {
+            assertEquals("New", WidgetData.parse(blob(), emptyMap(), source, remoteChanges = renamed, nowMs = now)[0].title)
+        }
+    }
+
+    @Test
+    fun listsTasksPlannedForTodayNewestFirst() {
+        assertEquals(
+            listOf("n2", "n1") + all + "n3:done",
+            rows(
+                "n1" to RemoteTaskChange(11, title = "N1", due = today),
+                "n2" to RemoteTaskChange(12, title = "N2", due = RemoteDue(timeMs = at(17, 15))),
+                "n3" to RemoteTaskChange(13, title = "N3", due = today, isDone = true),
+                "later" to RemoteTaskChange(14, title = "Later", due = RemoteDue(day = "2026-07-18")),
+                "undated" to RemoteTaskChange(15, title = "Undated"),
+                "deleted" to RemoteTaskChange(16, title = "Deleted", due = today, isGone = true)
+            )
+        )
+    }
+
+    @Test
+    fun namesAPlannedTaskFromAnotherListOfTheSnapshot() {
+        val rows = WidgetData.parse(
+            blob(),
+            remoteChanges = mapOf(
+                "o" to RemoteTaskChange(11, due = today, projectId = "p"),
+                "unknown" to RemoteTaskChange(12, due = today)
+            ),
+            nowMs = now
+        )
+        assertEquals(WidgetTask("o", "O", false, "#ff0000"), rows[0])
+        assertEquals(4, rows.size)
+    }
+
+    @Test
+    fun addsPlannedTasksToTodayOnly() {
+        val new = "n1" to RemoteTaskChange(11, title = "N1", due = today, projectId = "p")
+        assertEquals(listOf("a", "x"), rows(new, source = WidgetSource.Project("p")))
+        assertEquals(listOf("o"), rows(new, source = WidgetSource.Overdue))
+    }
+
+    @Test
+    fun listsASubtaskOnlyWithoutItsParent() {
+        fun sub(parentId: String) = "s" to RemoteTaskChange(11, title = "S", due = today, parentId = parentId)
+        assertEquals(all, rows(sub("a")))
+        assertEquals(listOf("s") + all, rows(sub("elsewhere")))
+        assertEquals(
+            listOf("new") + all,
+            rows(sub("new"), "new" to RemoteTaskChange(12, title = "New", due = today))
+        )
+    }
+
+    @Test
+    fun aSubtaskShowsOnceItsParentHasLeftToday() {
+        assertEquals(
+            listOf("s", "c", "b:done"),
+            rows(
+                "a" to RemoteTaskChange(11, due = RemoteDue(day = "2026-07-18")),
+                "s" to RemoteTaskChange(12, title = "S", due = today, parentId = "a")
+            )
+        )
+    }
+
+    @Test
+    fun onlyATaskTheAppHasCanBeCheckedOff() {
+        val rows = WidgetData.parse(
+            blob(),
+            remoteChanges = mapOf(
+                "o" to RemoteTaskChange(11, due = today),
+                "new" to RemoteTaskChange(12, title = "New", due = today)
+            ),
+            nowMs = now
+        )
+        assertEquals(listOf("new" to true, "o" to false), rows.take(2).map { it.id to it.isPending })
     }
 }

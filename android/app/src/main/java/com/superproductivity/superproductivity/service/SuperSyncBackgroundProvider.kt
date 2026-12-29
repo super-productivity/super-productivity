@@ -425,6 +425,8 @@ class SuperSyncBackgroundProvider(
                         changes.put("dueDay", schedulingInfo.getString("day"))
                     }
                 }
+                val targetProjectId = actionPayload.optString("targetProjectId", "")
+                if (targetProjectId.isNotEmpty()) changes.put("projectId", targetProjectId)
                 val title = changes.optString("title", "").ifEmpty { task.optString("title", "") }
                 listOf(TaskPatch(id, changes, title))
             }

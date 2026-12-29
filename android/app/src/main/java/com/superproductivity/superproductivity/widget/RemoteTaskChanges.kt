@@ -15,12 +15,16 @@ data class RemoteDue(val day: String? = null, val timeMs: Long? = null)
  *
  * @param seq server sequence number of the latest op counted in here
  * @param isGone deleted or archived
+ * @param parentId empty when the task is known not to be a subtask
  */
 data class RemoteTaskChange(
     val seq: Long,
     val isGone: Boolean = false,
     val isDone: Boolean? = null,
     val due: RemoteDue? = null,
+    val title: String? = null,
+    val projectId: String? = null,
+    val parentId: String? = null,
 )
 
 /**
@@ -100,6 +104,9 @@ object RemoteTaskChangeStore {
                         due.timeMs?.let { put("timeMs", it) }
                     })
                 }
+                change.title?.let { put("title", it) }
+                change.projectId?.let { put("projectId", it) }
+                change.parentId?.let { put("parentId", it) }
             })
         }
         return root.toString()
@@ -109,6 +116,7 @@ object RemoteTaskChangeStore {
         val root = JSONObject(json)
         root.keys().asSequence().associateWith { id ->
             val o = root.getJSONObject(id)
+            fun text(key: String) = if (o.has(key)) o.getString(key) else null
             RemoteTaskChange(
                 seq = o.getLong("seq"),
                 isGone = o.optBoolean("isGone", false),
@@ -119,6 +127,9 @@ object RemoteTaskChangeStore {
                         timeMs = if (due.has("timeMs")) due.getLong("timeMs") else null,
                     )
                 },
+                title = text("title"),
+                projectId = text("projectId"),
+                parentId = text("parentId"),
             )
         }
     } catch (e: JSONException) {

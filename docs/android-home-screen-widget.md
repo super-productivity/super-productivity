@@ -147,11 +147,14 @@ widget. `WidgetData.parse` lays it over the snapshot:
 - deleted and archived: the row goes
 - a new due date: the row leaves Today or Overdue when it no longer belongs
   there, judged by the `dayStr` and `validUntil` Angular wrote for that list
+- a new title, in every list
+- new tasks and tasks planned for the listed day, on Today only: open ones on top,
+  newest first, done ones at the end
 
-A pending tap on the widget wins over the done state. A row whose done state comes
-from another device opens the app instead of taking a tap: the app applies queued
-taps before it syncs, finds the task already in the tapped state and would drop
-the tap.
+A pending tap on the widget wins over the done state. A row whose done state or
+whole task comes from another device opens the app instead of taking a tap: the
+app applies queued taps before it syncs, finds the task missing or already in the
+tapped state and would drop the tap.
 
 The worker's cursor is not the app's: it says nothing about what the snapshot
 contains. So Angular writes its own position into each snapshot as `syncedSeq`,
@@ -166,6 +169,10 @@ these wait for the app: deadlines that plan a task for today, archived projects,
 batch changes by plugins, and full-state imports. An action type missing in
 `RemoteTaskChangeFold` is ignored in the same way. `background-widget-ops.spec.ts`
 pins the payloads it reads to the ones the app produces.
+
+`planTasksForToday` carries ids only, so a planned task is left out when neither
+an op nor any list of the snapshot has its title. Project and tag lists do not
+get new tasks. The app's own order returns with its next snapshot.
 
 ## Deliberate limitations
 
@@ -182,8 +189,7 @@ pins the payloads it reads to the ones the app produces.
   widget until the app has applied it.
 - Changes from other devices reach a closed app's widget with SuperSync only, and
   as late as Android runs the worker (at best every 15 minutes, less often in
-  Doze). New and renamed tasks wait for the app. See
-  [Android background sync improvements](long-term-plans/android-background-sync-improvements.md).
+  Doze). See [Android background sync improvements](long-term-plans/android-background-sync-improvements.md).
 
 Changes should preserve the single-writer snapshot, queued-intent delivery,
 logical-day boundary, and post-sync refresh invariants.
