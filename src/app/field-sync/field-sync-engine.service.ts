@@ -477,6 +477,9 @@ export class FieldSyncEngineService implements Observer {
     options: EngineSyncOptions = {},
   ): Promise<SyncResult> {
     await this.flush();
+    // The app can be closed before the answer is there.
+    this._noteSilent();
+    await this.flush();
     const { store, toArchive } = this._rows;
     this._isSyncing = true;
     let sent = 0;

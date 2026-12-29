@@ -1,3 +1,4 @@
+import { markAutomatic } from '../../../util/automatic-action';
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -784,7 +785,8 @@ export class TaskRepeatCfgEffects {
 
         return rxOf([]);
       }),
-      mergeMap((actions) => actions),
+      // Only the tick was asked for, what follows from it the app does by itself.
+      mergeMap((actions) => actions.map(markAutomatic)),
     ),
   );
 

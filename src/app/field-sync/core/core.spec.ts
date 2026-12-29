@@ -4,6 +4,7 @@ import { Flat, flatten } from './flatten';
 import { project } from './project';
 import { Action } from '@ngrx/store';
 import { setSimpleCounterCounterForDate } from '../../features/simple-counter/store/simple-counter.actions';
+import { roundTimeSpentForDay } from '../../features/tasks/store/task.actions';
 import type { AppStateSnapshot } from '../../op-log/core/types/backup.types';
 import type { AppDataComplete } from '../../op-log/model/model-config';
 import { meaningOf } from '../meaning-of-actions';
@@ -107,6 +108,7 @@ describe('field sync kernel', () => {
     other.merge([{ id: 'habit:h', version: 1, row: store.rows.get('habit:h')! }], 1);
     other.write('habit:h', { deleted: true });
     const { deleted } = other.rows.get('habit:h')!;
+    time += 90_000;
     // The title changes on its own: nobody chose it. The count is one more cup of tea.
     capture(store, habit('Tea', 0), habit('TEA', 0), { isSilent: true });
     expect(isDeleted({ ...store.rows.get('habit:h')!, deleted })).toBe(true);
@@ -360,6 +362,66 @@ describe('field sync in the app state', () => {
       bt: 600_000,
       s: 5,
     });
+  });
+
+  it('keeps a task deleted whose timer still ran when that arrived', () => {
+    let time = 1_000_000;
+    const store = new LocalStore(new Clock('A', () => ++time));
+    const tracked = (ms: number): object => ({
+      task: {
+        ids: ['t'],
+        entities: { t: { id: 't', title: 'x', timeSpentOnDay: ms ? { [day]: ms } : {} } },
+      },
+    });
+    const silently = (from: number, to: number): void => {
+      const [a, b] = [from, to].map(
+        (ms) => ({ ...none, ...tracked(ms) }) as AppStateSnapshot,
+      );
+      capture(store, flatten(a, b), flatten(b, a), { isSilent: true });
+    };
+    write(store, {}, tracked(0));
+    silently(0, 1000);
+    store.write('task:t', { deleted: true });
+    silently(1000, 3000);
+    expect(shown(store.rows).task.entities['t']).toBeUndefined();
+    // Without the mark, the time is all there.
+    store.write('task:t', { deleted: undefined });
+    expect(shown(store.rows).task.entities['t']!.timeSpentOnDay).toEqual({ [day]: 3000 });
+    // Tracked for a while before the deletion was known here: that is work.
+    const deleted = store.clock.next();
+    time += 90_000;
+    silently(3000, 9000);
+    store.add('task:t', { deleted: [deleted, true] });
+    expect(shown(store.rows).task.entities['t']).toBeDefined();
+  });
+
+  it('forgets that a task was archived with the one it is put under again', () => {
+    const store = new LocalStore(new Clock('A', () => 1000));
+    const trip = task('Trip');
+    store.rows.set('project:INBOX_PROJECT', PROJECT);
+    store.rows.set('task:trip', trip);
+    store.rows.set('task:pack', task('Pack', { archived: ['3', 'trip'] }));
+    const was = shown(store.rows);
+    const again = { ...was.task.entities['pack']!, parentId: 'trip' };
+    const now = {
+      ...was,
+      task: { ...was.task, entities: { ...was.task.entities, pack: again } },
+    } as unknown as AppStateSnapshot;
+    capture(
+      store,
+      flatten(was as unknown as AppStateSnapshot, now),
+      flatten(now, was as unknown as AppStateSnapshot),
+    );
+    expect(shown(store.rows).task.entities['pack']!.parentId).toBe('trip');
+  });
+
+  it('takes rounding for a typed number', () => {
+    const type = roundTimeSpentForDay.type;
+    const { writes } = meaningOf({ type, taskIds: ['a', 'b'] } as Action);
+    expect(writes!.map(({ entity, number }) => [entity, number])).toEqual([
+      ['task:a', 'set'],
+      ['task:b', 'set'],
+    ]);
   });
 
   it('counts a tap on the habits page, and takes over what is typed in', () => {
