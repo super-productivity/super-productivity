@@ -623,6 +623,10 @@ globalThis.verbs = (() => {
     async renameFolder(name, title) {
       S('menu').updateFolderInProject(await folderId(name), title);
     },
+    /** Real time goes by, so that a timer on another device really runs. */
+    async pauseFor(ms) {
+      await new Promise((r) => setTimeout(r, ms));
+    },
     /** Opened or closed, as a click on it in the side menu does. */
     async toggleFolder(name) {
       const wanted = await folderId(name);
