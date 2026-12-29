@@ -802,6 +802,16 @@ describe('Text between the tasks', () => {
       });
     });
 
+    it('keeps a task that is indented as deep as the checklist in the notes above it', async () => {
+      await sync(lines('- [ ] A', '- [ ] B'));
+      await changeApp(() => app.setTask(idOf('A'), { notes: '- [ ] item' }));
+
+      await sync(app.file.replace(/^(?=- .* B$)/m, '    '));
+
+      expect(app.find('B')?.parentId).toBe(idOf('A'));
+      expect(app.find('A')!.notes).toBe('- [ ] item');
+    });
+
     it('changes no other row for a new subtask if those are indented by a space', async () => {
       const file = lines('- [ ] A', ' - [ ] A1', ' - [ ] A2', '- [ ] B');
       await sync(file);
