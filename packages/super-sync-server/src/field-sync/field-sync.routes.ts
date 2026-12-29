@@ -20,6 +20,7 @@ import { SYNC_ERROR_CODES } from '../sync/sync.types';
 import {
   clearFieldAccount,
   exchangeFieldRows,
+  FieldChangedError,
   FieldIncompleteError,
   FieldQuotaError,
 } from './field-sync.store';
@@ -53,6 +54,7 @@ const RequestSchema = z.object({
       life: z.string().min(16).max(64),
       from: z.number().int().min(0).max(10_000_000),
       isLast: z.boolean(),
+      isOnlyAsSeen: z.boolean().optional(),
     })
     .optional(),
 });
@@ -144,7 +146,7 @@ export const fieldSyncRoutes = async (fastify: FastifyInstance): Promise<void> =
             storageUsedBytes: err.used,
             storageQuotaBytes: err.quota,
           });
-        if (err instanceof FieldIncompleteError)
+        if (err instanceof FieldIncompleteError || err instanceof FieldChangedError)
           return reply.status(409).send({ error: err.message });
         Logger.error(`Field sync error: ${errorMessage(err)}`);
         return reply.status(500).send({ error: 'Internal server error' });

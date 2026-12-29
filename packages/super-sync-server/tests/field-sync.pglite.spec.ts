@@ -214,6 +214,31 @@ describe('field sync (PGlite)', () => {
     expect(late.news).toEqual([['task:1', 2, blob('new key')]]);
   });
 
+  it('replaces an account only as the device last saw it, if it asks for that', async () => {
+    const empty = await ask({});
+    const replaces = (n: number): Partial<FieldSyncRequest> => ({
+      replaces: { life: `the-next-life-no-${n}-of-it`, from: 0, isLast: true },
+      rows: [[`task:${n}`, 0, blob('new')]],
+    });
+    const seen = (n: number): Partial<FieldSyncRequest> => ({
+      ...replaces(n),
+      replaces: { ...replaces(n).replaces!, isOnlyAsSeen: true },
+    });
+    const refused = async (body: Partial<FieldSyncRequest>): Promise<boolean> =>
+      (await post({ since: 0, rows: [], ...body })).statusCode === 409;
+    // The other device was faster, first with a replacement of its own, then with a change.
+    const a = await ask({ ...after(empty), ...seen(1) });
+    expect(a.landed).toEqual([1]);
+    expect(await refused({ ...after(empty), ...seen(2) })).toBe(true);
+    const now = await ask({});
+    expect(now.news.map(([id]) => id)).toEqual(['task:1']);
+    await ask({ ...after(now), rows: [['task:x', 0, blob('x')]] });
+    expect(await refused({ ...after(now), ...seen(3) })).toBe(true);
+    // It has seen all of it, or somebody wants it whatever is there.
+    expect((await ask({ ...after(await ask({})), ...seen(4) })).landed).toHaveLength(1);
+    expect((await ask({ ...after(empty), ...replaces(5) })).landed).toHaveLength(1);
+  });
+
   describe('a replacement in several parts', () => {
     const part = (
       from: number,

@@ -28,7 +28,7 @@ export interface FieldSyncRequest {
    * A part of what replaces all rows of the account, with `from` rows sent before. Nothing
    * changes until the last part is there; then the account begins the life named here.
    */
-  replaces?: { life: string; from: number; isLast: boolean };
+  replaces?: { life: string; from: number; isLast: boolean; isOnlyAsSeen?: boolean };
 }
 
 export interface FieldSyncResponse {
@@ -61,6 +61,13 @@ export class FieldQuotaError extends Error {
 export class FieldIncompleteError extends Error {
   constructor() {
     super('Some of the rows are missing');
+  }
+}
+
+/** Somebody else has written since the device that wants to replace everything last asked. */
+export class FieldChangedError extends Error {
+  constructor() {
+    super('Another device has written meanwhile. Sync, then try again');
   }
 }
 
@@ -180,6 +187,8 @@ export const exchangeFieldRows = (
             time: Date.now(),
           };
         if (total !== replaces.from + ids.length) throw new FieldIncompleteError();
+        if (replaces.isOnlyAsSeen && !(isKnown && request.since === head))
+          throw new FieldChangedError();
         await tx.$executeRaw`DELETE FROM field_rows WHERE user_id = ${userId}`;
         await tx.$executeRaw`DELETE FROM field_marks WHERE user_id = ${userId}`;
         await tx.$executeRaw`

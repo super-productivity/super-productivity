@@ -22,10 +22,12 @@ export class FieldSyncSnapshotUploadService extends SnapshotUploadService {
   override async deleteAndReuploadWithNewEncryption({
     encryptKey,
     isEncryptionEnabled,
+    isAfterSync = false,
   }: {
     encryptKey: string | undefined;
     isEncryptionEnabled: boolean;
     logPrefix: string;
+    isAfterSync?: boolean;
   }): Promise<SnapshotUploadResult & { existingCfg: SuperSyncPrivateCfg | null }> {
     if (!isEncryptionEnabled || !encryptKey)
       throw new Error('Field sync sends nothing without encryption');
@@ -33,7 +35,7 @@ export class FieldSyncSnapshotUploadService extends SnapshotUploadService {
     const existingCfg = (await provider.privateCfg.load()) as SuperSyncPrivateCfg | null;
     // First the server, then the note here: if the app is closed in between, it asks for
     // the password. The other way round it would take its own rows for somebody else's.
-    await this._sync.replaceRemote(provider, encryptKey);
+    await this._sync.replaceRemote(provider, encryptKey, isAfterSync);
     await this._manager.setProviderConfig(SyncProviderId.SuperSync, {
       ...existingCfg,
       encryptKey,
@@ -56,13 +58,14 @@ export class FieldSyncPasswordChangeService extends EncryptionPasswordChangeServ
     options?: { allowUnsyncedOps?: boolean; skipSync?: boolean },
   ): Promise<void> {
     // A device without the right password can only start over, and was asked about that.
-    if (!options?.skipSync && !this._download.getUndecryptableRemoteOps())
-      await this._syncBefore.syncOrThrow();
+    const isAfterSync = !options?.skipSync && !this._download.getUndecryptableRemoteOps();
+    if (isAfterSync) await this._syncBefore.syncOrThrow();
     await this._wrapper.runWithSyncBlocked(async () => {
       await this._snapshot.deleteAndReuploadWithNewEncryption({
         encryptKey: newPassword,
         isEncryptionEnabled: true,
         logPrefix: 'FieldSync',
+        isAfterSync,
       });
       clearSessionKeyCache();
     });

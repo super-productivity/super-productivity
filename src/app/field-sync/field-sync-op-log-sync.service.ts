@@ -124,19 +124,30 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
 
   /**
    * Empties the account and fills it with this device's rows under another password. Who
-   * still has the old one can add nothing to them: the account has a new life.
+   * still has the old one can add nothing to them: the account has a new life. With
+   * `isOnlyAsSeen`, the server refuses if somebody else has written since the last sync.
    */
-  async replaceRemote(syncProvider: OperationSyncCapable, newKey: string): Promise<void> {
-    await this._exchange(syncProvider, { replaceWith: newKey });
+  async replaceRemote(
+    syncProvider: OperationSyncCapable,
+    newKey: string,
+    isOnlyAsSeen: boolean,
+  ): Promise<void> {
+    await this._exchange(syncProvider, { replaceWith: newKey, isOnlyAsSeen });
   }
 
   private async _exchange(
     provider: FieldSyncProvider,
     {
       replaceWith,
+      isOnlyAsSeen,
       isTaking = false,
       isOtherAccount = false,
-    }: { replaceWith?: string; isTaking?: boolean; isOtherAccount?: boolean } = {},
+    }: {
+      replaceWith?: string;
+      isOnlyAsSeen?: boolean;
+      isTaking?: boolean;
+      isOtherAccount?: boolean;
+    } = {},
   ): Promise<SyncResult> {
     const [key, clientId] = await Promise.all([
       replaceWith ?? provider.getEncryptKey?.(),
@@ -151,6 +162,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
         clientId,
         key,
         nextLife,
+        isOnlyAsSeen,
         onUndecryptable: (count) => this._download.noteUnreadable(count),
         onAnswer: (time, askedAt, answeredAt, newest) => {
           head = newest;

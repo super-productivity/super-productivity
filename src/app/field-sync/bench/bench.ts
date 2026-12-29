@@ -12,6 +12,7 @@ import { getDbDateStr } from '../../util/get-db-date-str';
 import { DateService } from '../../core/date/date.service';
 import { SyncConfig } from '../../features/config/global-config.model';
 import { SyncConfigService } from '../../imex/sync/sync-config.service';
+import { SuperSyncEncryptionToggleService } from '../../imex/sync/supersync-encryption-toggle.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { BackupService } from '../../op-log/backup/backup.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
@@ -333,9 +334,9 @@ export class Bench {
         syncProvider: SyncProviderId.SuperSync,
         syncInterval: 3_600_000,
         isManualSyncOnly: false,
-        isEncryptionEnabled: true,
+        isEncryptionEnabled: !!encryptKey,
         encryptKey,
-        superSync: { ...rest, encryptKey, isEncryptionEnabled: true },
+        superSync: { ...rest, encryptKey, isEncryptionEnabled: !!encryptKey },
       } as unknown as SyncConfig,
       true,
     );
@@ -364,6 +365,11 @@ export class Bench {
     const provider =
       await this._get(WrappedProviderService).getOperationSyncCapable(active);
     await this._get(OperationLogSyncService).forceUploadLocalState(provider!);
+  }
+
+  /** The first password of the account, as at the end of the setup. */
+  setPassword(encryptKey: string): Promise<void> {
+    return this._get(SuperSyncEncryptionToggleService).enableEncryption(encryptKey);
   }
 
   async seen(days: number): Promise<Seen> {

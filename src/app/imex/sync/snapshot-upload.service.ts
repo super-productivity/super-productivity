@@ -214,6 +214,8 @@ export class SnapshotUploadService {
     encryptKey: string | undefined;
     isEncryptionEnabled: boolean;
     logPrefix: string;
+    /** Only the field sync trial reads it: what others wrote since then must stay. */
+    isAfterSync?: boolean;
   }): Promise<SnapshotUploadResult & { existingCfg: SuperSyncPrivateCfg | null }> {
     const { encryptKey, isEncryptionEnabled, logPrefix } = options;
 

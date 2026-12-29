@@ -210,6 +210,64 @@ const closedWhileTaking = async ([a, b], account, savesBefore) => {
   ];
 };
 
+const archivedOn = async (d) => {
+  const { archiveYoung, archiveOld } = await data(d);
+  return [archiveYoung, archiveOld].flatMap((x) => Object.values(x.task.entities));
+};
+const compress = (d) =>
+  dispatch(d, {
+    type: '[Archive] Compress Archive',
+    timestamp: Date.now(),
+    oneYearAgoTimestamp: Date.now() - 365 * 24 * HOUR,
+    meta: { isPersistent: true, entityType: 'ALL', opType: 'BATCH' },
+  });
+
+/** 50 archived tasks are only missing in the archive on B's disk. What does B make of that? */
+const missingOnDisk = async ([a, b], then) => {
+  await a.page.evaluate(() => bench.fill(30, 50));
+  await add(a, 'trip');
+  await act(a, { k: 'sub', id: 'pack', title: 'pack', parentId: 'trip' });
+  await act(a, { k: 'archiveOne', id: 'trip' });
+  await a.sync();
+  await b.sync();
+  await b.page.evaluate(async () => {
+    const db = fieldSync._archiveDb;
+    const [young, old] = [await db.loadArchiveYoung(), await db.loadArchiveOld()];
+    const without = (x) => {
+      const entities = Object.fromEntries(
+        Object.entries(x.task.entities).filter(([id]) => !id.startsWith('filled')),
+      );
+      return { ...x, task: { ...x.task, ids: Object.keys(entities), entities } };
+    };
+    await db.saveArchivesAtomic(without(young), without(old));
+  });
+  const before = (await archivedOn(b)).length;
+  await then(b);
+  await wait(2000);
+  for (const d of [b, a, b]) await d.sync();
+  await wait(1000);
+  const [x, y] = [(await archivedOn(a)).length, (await archivedOn(b)).length];
+  return [before, x, y];
+};
+const WATER = {
+  type: '[SimpleCounter] Add SimpleCounter',
+  simpleCounter: {
+    id: 'water',
+    title: 'Water',
+    isEnabled: true,
+    icon: 'local_drink',
+    type: 'ClickCounter',
+    countOnDay: {},
+    isOn: false,
+  },
+  meta: {
+    isPersistent: true,
+    entityType: 'SIMPLE_COUNTER',
+    entityId: 'water',
+    opType: 'CRT',
+  },
+};
+
 const SCENES = {
   /** In the archive, a subtask gets a new title and later some time on another day. */
   'time of an archived subtask': async ([a, b]) => {
@@ -450,26 +508,39 @@ const SCENES = {
     const [x, y] = [await of(a), await of(b)];
     return [x === dueWithTime && y === x, `A: ${x}, B: ${y} (${dueWithTime})`];
   },
+  /** A deletes a habit. B doesn't know yet and taps it in the header a moment later. */
+  'habit tapped after it was deleted': async ([a, b]) => {
+    await dispatch(a, WATER);
+    await a.sync();
+    await b.sync();
+    const meta = (more) => ({
+      isPersistent: true,
+      entityType: 'SIMPLE_COUNTER',
+      entityId: 'water',
+      ...more,
+    });
+    await dispatch(a, {
+      type: '[SimpleCounter] Delete SimpleCounter',
+      id: 'water',
+      meta: meta({ opType: 'DEL' }),
+    });
+    await wait(1500);
+    const today = await b.page.evaluate(() => bench._player.dayStr(0));
+    await dispatch(b, {
+      type: '[SimpleCounter] Increase SimpleCounter Counter Today',
+      id: 'water',
+      increaseBy: 1,
+      today,
+    });
+    for (const d of [a, b, a]) await d.sync();
+    const [x, y] = [await data(a), await data(b)].map(
+      (all) => all.simpleCounter.entities['water']?.countOnDay[today] ?? 'gone',
+    );
+    return [x === 1 && y === 1, `the habit on A: ${x}, on B: ${y}`];
+  },
   /** The account holds a habit and nothing else. B has a task of its own. */
   'only habits in the account': async ([a, b]) => {
-    await dispatch(a, {
-      type: '[SimpleCounter] Add SimpleCounter',
-      simpleCounter: {
-        id: 'water',
-        title: 'Water',
-        isEnabled: true,
-        icon: 'local_drink',
-        type: 'ClickCounter',
-        countOnDay: {},
-        isOn: false,
-      },
-      meta: {
-        isPersistent: true,
-        entityType: 'SIMPLE_COUNTER',
-        entityId: 'water',
-        opType: 'CRT',
-      },
-    });
+    await dispatch(a, WATER);
     await a.sync();
     await add(b, 'own');
     await b.sync();
@@ -514,7 +585,8 @@ const SCENES = {
     await b.sync();
     await b.restart();
     await update(a, 'title', { title: 'earlier' });
-    await wait(1500);
+    // The app doesn't correct a few seconds, and the clock here isn't set more exactly.
+    await wait(6000);
     await update(b, 'title', { title: 'later' });
     for (const d of [a, b, a]) await d.sync();
     const shown = [...(await titles(a)), ...(await titles(b))];
@@ -535,6 +607,96 @@ const SCENES = {
   ) => closedWhileTaking(d, account, 0),
   'closed while taking the data of an account, after the first write': (d, _, account) =>
     closedWhileTaking(d, account, 1),
+  /** A new device joins a large account, and is closed before its archive is written. */
+  'closed while a large archive arrives': async ([a, b]) => {
+    await a.page.evaluate(() => bench.fill(10_000, 20_000));
+    for (let i = 0; i < 5; i++) await a.sync();
+    await b.page.evaluate(() => {
+      fieldSync._archiveDb.saveArchivesAtomic = () => {
+        globalThis.__isClosing = true;
+        return new Promise(() => undefined);
+      };
+    });
+    b.sync().catch(() => undefined);
+    await b.page.waitForFunction(() => globalThis.__isClosing, undefined, {
+      timeout: 80_000,
+    });
+    await wait(500);
+    // On a slower computer, the state is saved while the archive is still being filled.
+    const cdp = await b.context.newCDPSession(b.page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 5 });
+    await b.restart();
+    let n = 0;
+    for (let i = 0; i < 12 && n < 20_000; i++) {
+      await wait(2500);
+      n = (await archivedOn(b)).length;
+    }
+    await compress(b);
+    await wait(3000);
+    for (const d of [b, a, b]) await d.sync();
+    const [x, y] = [(await archivedOn(a)).length, (await archivedOn(b)).length];
+    return [
+      n === 20_000 && x === n && y === n,
+      `after the start B has ${n} of 20,000; compressed there: A ${x}, B ${y}`,
+    ];
+  },
+  'missing on the disk, then compressed': async (devices) => {
+    const [n, a, b] = await missingOnDisk(devices, compress);
+    // Compressing takes the one subtask away, and nothing else.
+    return [n === 2 && a === 51 && b === 51, `B had ${n}, then A ${a}, B ${b} (51)`];
+  },
+  'missing on the disk, then "use this device\'s data"': async (devices) => {
+    const [n, a, b] = await missingOnDisk(devices, (d) =>
+      d.page.evaluate(() => bench.useMine()),
+    );
+    return [n === 2 && a === 52 && b === 52, `B had ${n}, then A ${a}, B ${b} (52)`];
+  },
+  /** Both have data of their own and set up the same new account at the same moment. */
+  'two devices set the first password at once': async ([a, b], other) => {
+    for (const d of [a, b]) {
+      await add(d, `from ${d.name}`);
+      await act(d, { k: 'backup' });
+      await act(d, { k: 'restore' });
+      await d.connect(other, '');
+    }
+    await b.page.route('**/api/**/field**', async (route) => {
+      const { replaces } = JSON.parse(gunzipSync(route.request().postDataBuffer()));
+      if (replaces?.isLast) await a.page.evaluate(() => bench.setPassword('one'));
+      await route.continue();
+    });
+    const refused = await b.page
+      .evaluate(() => bench.setPassword('one'))
+      .then(
+        () => 'B replaced it',
+        (e) => (/another device has written/i.test(e) ? 'B was refused' : String(e)),
+      );
+    await b.page.unroute('**/api/**/field**');
+    // As a person does it: first the password of the account, then the question.
+    void b.page.evaluate(() => bench.sync('full')).catch(() => undefined);
+    const unlock = b.page.locator('dialog-enter-encryption-password');
+    const question = b.page.locator('dialog-sync-conflict');
+    await unlock
+      .or(question)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => undefined);
+    if (await unlock.isVisible()) {
+      await unlock.locator('input').first().fill('one');
+      await unlock.getByRole('button', { name: /unlock/i }).click();
+      await question.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    }
+    const isAsked = await question.isVisible();
+    if (isAsked) {
+      await question.getByText("Use my account's tasks").click();
+      await question.getByRole('button', { name: 'Continue' }).click();
+    }
+    await wait(4000);
+    for (const d of [b, a, b]) await d.sync();
+    const [x, y] = [(await titles(a)).join(), (await titles(b)).join()];
+    return [
+      isAsked && x === 'from A' && y === x,
+      `${refused}, B is ${isAsked ? '' : 'not '}asked; A has ${x}, B has ${y}`,
+    ];
+  },
   /** 1,000 tasks with 12 KB of notes each, then all of it again as a replacement. */
   'long notes': async ([a, b]) => {
     await a.page.evaluate(() => bench.fill(1000, 0));
@@ -610,7 +772,9 @@ for (const [name, play] of Object.entries(SCENES)) {
           name.startsWith('two time') && n === 'B' ? 'Asia/Tokyo' : 'Europe/Berlin',
       });
       devices.push(d);
-      if (n !== 'A' || !name.startsWith('note')) await d.connect(account);
+      const isLater =
+        name.startsWith('two devices') || (n === 'A' && name.startsWith('note'));
+      if (!isLater) await d.connect(account);
     }
     const [isRight, text] = await play(devices, other, account);
     isRed ||= !isRight;

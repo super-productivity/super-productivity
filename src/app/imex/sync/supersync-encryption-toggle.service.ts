@@ -80,6 +80,7 @@ export class SuperSyncEncryptionToggleService {
         encryptKey,
         isEncryptionEnabled: true,
         logPrefix: LOG_PREFIX,
+        isAfterSync: true,
       });
 
       // Drop any cached derived key from the pre-toggle password; subsequent

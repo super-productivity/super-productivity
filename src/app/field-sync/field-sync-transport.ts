@@ -40,6 +40,8 @@ export interface AskOptions {
   key: string | undefined;
   /** The name of the account's next life, if the rows replace everything it has. */
   nextLife?: string;
+  /** They only do so if nobody else has written since this device's last question. */
+  isOnlyAsSeen?: boolean;
   onUndecryptable?: (count: number) => void;
   onAnswer?: (time: number, askedAt: number, answeredAt: number, head: number) => void;
 }
@@ -50,7 +52,15 @@ export interface AskOptions {
  */
 export const askServer = async (
   { life, cursor, rows, replaces }: Question,
-  { provider, clientId, key, nextLife, onUndecryptable, onAnswer }: AskOptions,
+  {
+    provider,
+    clientId,
+    key,
+    nextLife,
+    isOnlyAsSeen,
+    onUndecryptable,
+    onAnswer,
+  }: AskOptions,
 ): Promise<Answer> => {
   if (!provider.exchangeFieldRows)
     throw new Error('Field sync only works with SuperSync');
@@ -69,7 +79,7 @@ export const askServer = async (
     since,
     ...(mark ? { mark } : {}),
     rows: rows.map(({ id, version }, i) => [id, version, blobs[i]]),
-    ...(replaces ? { replaces: { ...replaces, life: nextLife } } : {}),
+    ...(replaces ? { replaces: { ...replaces, life: nextLife, isOnlyAsSeen } } : {}),
   })) as WireAnswer;
   if (!answer?.life || !Array.isArray(answer.news))
     throw new Error('The server does not know field sync');

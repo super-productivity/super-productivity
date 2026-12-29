@@ -171,6 +171,8 @@ export class FieldSyncEngineService implements Observer {
   private _isShown = true;
   private _isSyncing = false;
   private _isChecking = false;
+  /** How often `_show` is running: it needs the rows that it has loaded. */
+  private _showing = 0;
   /** How far this device's clock is behind the server's. */
   private _clockError = 0;
   /** Tests plant a fault here, to see that they notice it. */
@@ -404,7 +406,8 @@ export class FieldSyncEngineService implements Observer {
 
   private _note(change: Change): boolean {
     const { store } = this._rows;
-    const { archive, meaning } = change;
+    const { archive } = change;
+    let { meaning } = change;
     const known = this._known!;
     // What changed without a command, such as the seconds that are being tracked.
     if (!meaning.isReplacement && change.before !== known) {
@@ -450,6 +453,12 @@ export class FieldSyncEngineService implements Observer {
         now = { ...now, ...archiveWith(archive.after(before)) };
       }
     }
+    if (archive?.whole === 'on disk') {
+      const missing = this._missingOnDisk(flatten(was), flatten(now), meaning);
+      meaning = { ...meaning, missing };
+      for (const id of missing) this._rows.toArchive.add(id);
+      this._isScreenBehind ||= missing.size > 0;
+    }
     if (meaning.isReplacement) {
       capture(store, flatten(was), flatten(now), meaning);
       store.write(REPLACEMENT_ROW, { at: store.clock.device });
@@ -466,6 +475,21 @@ export class FieldSyncEngineService implements Observer {
     }
     this._known = change.after;
     return true;
+  }
+
+  /**
+   * What the rows have and the app's archive has not, although nobody deleted it: writing the
+   * archive was cut off, for example. Compressing removes subtasks, but never a main task.
+   */
+  private _missingOnDisk(was: Flat, now: Flat, { isReplacement }: Meaning): Set<string> {
+    return new Set(
+      [...was.cells.keys(), ...was.sessions.keys()].filter((id) => {
+        if (now.has(id)) return false;
+        if (isReplacement) return /^(task|tt):/.test(id);
+        const parent = was.cells.get(id)?.['parentId'];
+        return id.startsWith('task:') && !(parent && now.has(`task:${parent}`));
+      }),
+    );
   }
 
   /**
@@ -538,7 +562,7 @@ export class FieldSyncEngineService implements Observer {
   }
 
   private _rest(): void {
-    if (this._isSyncing || this._isChecking) return;
+    if (this._isSyncing || this._isChecking || this._showing) return;
     if (this._loading || this._changes.length) return;
     this._isAllLoaded = false;
     this._rows.rest();
@@ -612,7 +636,9 @@ export class FieldSyncEngineService implements Observer {
     let sent = 0;
     let isNews = false;
     let isReplaced = false;
-    const isFirstTime = store.life === undefined;
+    // Also if this device has only ever seen the account empty: then somebody else has set it
+    // up meanwhile, and the two have not met.
+    const isFirstTime = store.life === undefined || !store.base.size;
     let isMeeting = !options.isReplacing && (isFirstTime || !!options.isOtherAccount);
     const lost: LostText[] = [];
     const meet = async (page: Answer['page']): Promise<void> => {
@@ -868,6 +894,16 @@ export class FieldSyncEngineService implements Observer {
    * `takeIn` changes the rows in the same moment.
    */
   private async _show(takeIn?: (archives: Archives) => void): Promise<void> {
+    this._showing++;
+    try {
+      await this._showNow(takeIn);
+    } finally {
+      this._showing--;
+      this._rest();
+    }
+  }
+
+  private async _showNow(takeIn?: (archives: Archives) => void): Promise<void> {
     const { toArchive } = this._rows;
     await this._rows.load(toArchive);
     const show = async (): Promise<boolean> => {

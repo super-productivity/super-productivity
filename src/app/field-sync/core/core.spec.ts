@@ -618,6 +618,23 @@ describe('field sync in the app state', () => {
     expect([dueWithTime, remindAt]).toEqual([at, at + 1]);
   });
 
+  it('does not delete what is only missing here', () => {
+    const store = new LocalStore(new Clock('A', () => 1e13));
+    store.rows.set('project:INBOX_PROJECT', PROJECT);
+    for (const id of ['kept', 'gone'])
+      store.rows.set(`task:${id}`, task(id, { archived: ['1', true] }));
+    const was = shown(store.rows) as unknown as AppStateSnapshot;
+    const now = {
+      ...was,
+      archiveYoung: none.archiveYoung,
+    } as unknown as AppStateSnapshot;
+    const missing = new Set(['task:kept']);
+    for (const isReplacement of [false, true])
+      capture(store, flatten(was), flatten(now), { isReplacement, missing });
+    expect(isDeleted(store.rows.get('task:kept')!)).toBe(false);
+    expect(isDeleted(store.rows.get('task:gone')!)).toBe(true);
+  });
+
   it('takes rounding for a typed number', () => {
     const type = roundTimeSpentForDay.type;
     const { writes } = meaningOf({ type, taskIds: ['a', 'b'] } as Action);

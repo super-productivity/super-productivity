@@ -1,12 +1,12 @@
-{"n":1000,"archived":2000,"what":"start","name":"today","median":410,"lowest":297,"highest":461,"all":[461,397,413,336,411,396,410,390,297,439,437,297]}
-{"n":1000,"archived":2000,"what":"start","name":"field sync","median":340,"lowest":208,"highest":413,"all":[310,208,354,311,379,340,261,413,361,312,242,371]}
-{"n":1000,"archived":2000,"what":"start","name":"field sync and diary","median":283,"lowest":183,"highest":402,"all":[291,183,240,353,266,184,339,262,196,402,283,380]}
-{"n":1000,"archived":2000,"what":"start right after a change","name":"today","median":483,"lowest":391,"highest":552,"all":[473,447,391,453,552,490,496,479,487,487,453,483]}
-{"n":1000,"archived":2000,"what":"start right after a change","name":"field sync","median":511,"lowest":434,"highest":579,"all":[503,484,434,542,510,563,511,500,579,543,547,494]}
-{"n":1000,"archived":2000,"what":"start right after a change","name":"field sync and diary","median":466,"lowest":389,"highest":553,"all":[458,470,455,466,394,542,505,439,510,553,389,447]}
-{"n":10000,"archived":20000,"what":"start","name":"today","median":731,"lowest":567,"highest":838,"all":[767,750,735,696,689,699,774,731,567,694,838,690]}
-{"n":10000,"archived":20000,"what":"start","name":"field sync","median":449,"lowest":353,"highest":605,"all":[499,478,605,385,439,469,447,432,449,443,353,456]}
-{"n":10000,"archived":20000,"what":"start","name":"field sync and diary","median":461,"lowest":330,"highest":515,"all":[461,351,330,504,402,425,470,355,469,515,470,335]}
-{"n":10000,"archived":20000,"what":"start right after a change","name":"today","median":706,"lowest":627,"highest":892,"all":[706,628,758,672,809,699,732,834,892,688,668,627]}
-{"n":10000,"archived":20000,"what":"start right after a change","name":"field sync","median":1363,"lowest":1102,"highest":1425,"all":[1248,1369,1364,1102,1360,1425,1317,1360,1369,1363,1206,1399]}
-{"n":10000,"archived":20000,"what":"start right after a change","name":"field sync and diary","median":1389,"lowest":1197,"highest":1590,"all":[1306,1197,1275,1392,1553,1544,1590,1389,1367,1356,1510,1297]}
+{"n":1000,"archived":2000,"what":"start","name":"today","median":415,"lowest":248,"highest":476,"all":[445,399,374,476,415,378,424,424,307,248,449,371]}
+{"n":1000,"archived":2000,"what":"start","name":"field sync","median":351,"lowest":208,"highest":393,"all":[260,208,392,295,388,353,254,351,345,393,249,392]}
+{"n":1000,"archived":2000,"what":"start","name":"field sync and diary","median":386,"lowest":206,"highest":431,"all":[327,206,429,386,394,251,421,256,399,431,313,376]}
+{"n":1000,"archived":2000,"what":"start right after a change","name":"today","median":493,"lowest":402,"highest":578,"all":[493,441,431,459,484,402,521,492,518,498,508,578]}
+{"n":1000,"archived":2000,"what":"start right after a change","name":"field sync","median":555,"lowest":473,"highest":603,"all":[553,518,583,474,555,603,572,529,473,492,594,557]}
+{"n":1000,"archived":2000,"what":"start right after a change","name":"field sync and diary","median":521,"lowest":397,"highest":575,"all":[417,542,521,513,455,549,537,397,520,558,423,575]}
+{"n":10000,"archived":20000,"what":"start","name":"today","median":741,"lowest":667,"highest":845,"all":[741,730,738,779,845,667,695,742,753,737,771,680]}
+{"n":10000,"archived":20000,"what":"start","name":"field sync","median":476,"lowest":346,"highest":530,"all":[492,494,427,372,530,476,353,346,462,502,488,442]}
+{"n":10000,"archived":20000,"what":"start","name":"field sync and diary","median":491,"lowest":384,"highest":576,"all":[387,576,422,514,393,526,453,543,491,505,384,467]}
+{"n":10000,"archived":20000,"what":"start right after a change","name":"today","median":820,"lowest":693,"highest":1037,"all":[705,831,771,802,826,820,886,882,1037,737,767,693]}
+{"n":10000,"archived":20000,"what":"start right after a change","name":"field sync","median":1364,"lowest":1243,"highest":1512,"all":[1364,1415,1332,1435,1512,1286,1448,1511,1306,1243,1363,1357]}
+{"n":10000,"archived":20000,"what":"start right after a change","name":"field sync and diary","median":1466,"lowest":1281,"highest":1776,"all":[1442,1466,1429,1281,1497,1516,1395,1394,1535,1776,1488,1345]}

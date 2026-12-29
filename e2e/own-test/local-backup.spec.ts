@@ -51,7 +51,9 @@ const play = async (
   // What is typed in the first moment is only in the backup after the next change.
   await page.waitForTimeout(3000);
   await work.addTask('Before the backup');
-  await expect.poll(hasBackup, { timeout: 60_000 }).toBe(true);
+  // Half a minute, but if nobody has touched the computer for a minute, every sign of that
+  // puts it off, and it comes with the timer of five minutes.
+  await expect.poll(hasBackup, { timeout: 330_000 }).toBe(true);
   await work.addTask('After the backup');
   await expect(new TaskPage(page).getTaskByText('After the backup')).toBeVisible();
   await page.waitForTimeout(1000);
@@ -100,7 +102,7 @@ for (const isSyncing of [false, true])
 
 test('desktop: keeps what is newer than its backup', async () => {
   test.skip(!OWN_APP, 'Needs OWN_APP');
-  test.setTimeout(180_000);
+  test.setTimeout(480_000);
   const home = test.info().outputPath('home');
   mkdirSync(home, { recursive: true });
   const env = { ...process.env, HOME: home } as Record<string, string>;

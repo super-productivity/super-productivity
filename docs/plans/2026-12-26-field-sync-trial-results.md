@@ -310,14 +310,15 @@ replaces a part of rule 4. The agreed limit was that the list stops growing at 2
 | A habit keeps a day with a 0                                                         | Finding 7                                                                         |
 | An account is replaced in one step                                                   | Findings 5 and 6                                                                  |
 
-**Before the self-test, four more:** there are **32** now.
+**Before the self-test, five more:** there are **33** now.
 
-| Rule                                                                                              | Case                                                                                 | What it costs                                                                                              |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| A running timer only brings a deleted task back if it went on for a minute after the deletion     | The timer goes on until the deletion arrives, and undid it                           | Up to a minute of tracked time goes with the deleted task                                                  |
-| A task that gets a parent loses an old mark as archived                                           | Back under its old parent, the task was in the archive again                         | Nothing known                                                                                              |
-| What a newer app wrote stays as it is: unknown fields, and unknown parts of a field that is known | An older app wiped them with a change, a restored backup or "use this device's data" | A backup restored in the older app doesn't remove them. After an update, the state is worked out anew once |
-| A settings section that not every account has is only shown if the account has it                 | The old account's note for the daily summary stayed after a move to another one      | Nothing known                                                                                              |
+| Rule                                                                                              | Case                                                                                                                    | What it costs                                                                                              |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| A running timer only brings a deleted task back if it went on for a minute after the deletion     | The timer goes on until the deletion arrives, and undid it                                                              | Up to a minute of tracked time goes with the deleted task                                                  |
+| A task that gets a parent loses an old mark as archived                                           | Back under its old parent, the task was in the archive again                                                            | Nothing known                                                                                              |
+| What a newer app wrote stays as it is: unknown fields, and unknown parts of a field that is known | An older app wiped them with a change, a restored backup or "use this device's data"                                    | A backup restored in the older app doesn't remove them. After an update, the state is worked out anew once |
+| A settings section that not every account has is only shown if the account has it                 | The old account's note for the daily summary stayed after a move to another one                                         | Nothing known                                                                                              |
+| What only the archive on the disk lacks was not deleted. It is written there again                | The app was closed while a large archive arrived. It stayed empty, and compressing it there deleted it for every device | An archived task that somebody takes out of the database by hand comes back                                |
 
 How an account that was replaced as a whole is taken over is now one step, and no new rule:
 first all pages are fetched, then they are taken in and shown at once. If the connection breaks
@@ -327,6 +328,13 @@ Taking the account's data in place of one's own works the same way now, with the
 write. A question to the server is also limited by size, no longer only by 1,000 rows. And the
 old rule that a time only counts with its own day got an addition: where a device in another
 time zone shows another day for that time, it writes both again when it changes the plan.
+
+The minute in the first rule is only for tasks and work sessions. A tap on a habit that was
+deleted elsewhere brings the habit back.
+
+A device that sets or changes the password replaces the account only if nobody else has written
+since its last sync. The server checks that. A device that has only seen the account empty is
+asked, like a new one, once somebody else has filled it.
 
 Two more things a device now remembers: when seconds were last tracked, because they are only
 written down later, and how wrong its clock was, until the server says it again after a start.
@@ -349,9 +357,6 @@ gets an estimate of its own again, and that is the app's doing, not a person's.
 - While time is tracked on a subtask, the estimate of its task is only right again after the next
   change.
 - If the account is full, a sync by hand or by the timer says nothing. Nothing is lost.
-- If two devices with data of their own join a new account and set its password within the same
-  second or two, one side can be gone without a question. Before a move that starts by itself on
-  several devices, that has to be repaired.
 - A hidden field `subTasks` stays on some tasks that were archived or restored.
 - A link to a repeating task that was deleted together with its project stays on one device
   until the next start.

@@ -166,6 +166,7 @@ describe('SuperSyncEncryptionToggleService', () => {
           encryptKey: 'my-secret-key',
           isEncryptionEnabled: true,
           logPrefix: 'SuperSyncEncryptionToggleService',
+          isAfterSync: true,
         });
         // Drops keys derived before the toggle so later syncs re-derive
         expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);

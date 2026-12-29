@@ -98,6 +98,8 @@ export interface Meaning {
    * again, so it wins over every older write, seen or not.
    */
   isReplacement?: boolean;
+  /** Not in `now`, but not deleted either: their rows stay as they are. */
+  missing?: ReadonlySet<string>;
 }
 
 /**
@@ -115,6 +117,7 @@ export const capture = (
     writes = [],
     notes,
     isReplacement: force = false,
+    missing,
   }: Meaning = {},
 ): number => {
   const named = new Map<string, string[]>();
@@ -154,7 +157,9 @@ export const capture = (
       // A timer goes on until it hears that its task was deleted. That is no reason to undo
       // the deletion, unless somebody worked on for longer. Nobody else writes these cells.
       const row = store.rows.get(id);
-      const before = store.clock.ago(silentFor + NEWS_TAKE_MS);
+      // Not for a habit: there it was a tap.
+      const isTimer = /^(task|tt):/.test(id);
+      const before = store.clock.ago(silentFor + (isTimer ? NEWS_TAKE_MS : 0));
       const mine: Row = {};
       for (const c in cells) {
         const old = row?.[c]?.[0];
@@ -343,7 +348,8 @@ export const capture = (
       if (l.cell === cell && l.in !== undefined && l.ids.includes(id)) return l.in;
     return undefined;
   };
-  const isGone = (id: string): boolean => was.has(id) && !now.has(id);
+  const isGone = (id: string): boolean =>
+    was.has(id) && !now.has(id) && !missing?.has(id);
   const parentOfGone = (id: string): string =>
     `task:${was.cells.get(id)!['parentId'] ?? ''}`;
   /** The deleted project that this task or note was in. */
