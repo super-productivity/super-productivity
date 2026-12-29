@@ -5,6 +5,8 @@ import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { download } from '../../util/download';
 import { DateService } from '../../core/date/date.service';
+import { IS_IOS } from '../../util/is-ios';
+import { IS_NATIVE_PLATFORM } from '../../util/is-native-platform';
 import { deviceName, nameDevice, readOwnDiary } from './own-diary';
 import { isQuiet, NOT_QUIET_KEY } from './own-test.const.on';
 
@@ -67,7 +69,13 @@ const open = async (injector: Injector): Promise<void> => {
 
   const save = el('button', 'Save the diary', `${wide}#ed9564`);
   save.setAttribute('data-own-test', 'save');
+  let ready: File | undefined;
   save.onclick = async () => {
+    if (ready) {
+      // Cancelling the menu keeps the file, so another tap opens it again.
+      await navigator.share({ files: [ready] }).catch(() => undefined);
+      return;
+    }
     nameDevice(name.value);
     save.disabled = true;
     save.textContent = 'Syncing, then saving …';
@@ -85,8 +93,17 @@ const open = async (injector: Injector): Promise<void> => {
     try {
       const diary = await readOwnDiary(injector);
       const file = `diary-${diary.device.name.replace(/[^\w-]+/g, '-')}-${injector.get(DateService).todayStr()}.json`;
-      await download(file, JSON.stringify(diary));
-      save.textContent = 'Saved. Save it again';
+      const text = JSON.stringify(diary);
+      const shared = new File([text], file, { type: 'text/plain' });
+      // An iPhone can't leave a download again in an app on the home screen, and it only opens
+      // the menu for sharing right after a tap.
+      if (IS_IOS && !IS_NATIVE_PLATFORM && navigator.canShare?.({ files: [shared] })) {
+        ready = shared;
+        save.textContent = 'Ready. Choose where to keep it';
+      } else {
+        await download(file, text);
+        save.textContent = 'Saved. Save it again';
+      }
       hint.textContent = `${file}: it has your task titles in it, so keep it to yourself.${note}`;
     } catch (e) {
       save.textContent = 'Save the diary';
