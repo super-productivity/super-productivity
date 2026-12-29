@@ -32,6 +32,7 @@ export class WorklogTaskRowComponent {
   // optional project color dot (only shown for the combined "Today" list)
   readonly projectColor = input<{ title: string; color: string } | null>(null);
   readonly showRepeatIcon = input<boolean>(true);
+  readonly showCompletionStatus = input<boolean>(false);
   // when set, renders the `t-<taskId>` scroll anchor used by deep-links
   readonly rowAnchorId = input<string | null>(null);
 

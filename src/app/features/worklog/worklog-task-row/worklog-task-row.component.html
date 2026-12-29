@@ -2,6 +2,23 @@
   [class.isSubTask]="entry().task.parentId"
   class="title"
 >
+  @if (showCompletionStatus()) {
+    @let completionLabel =
+      (entry().task.isDone
+        ? T.F.WORKLOG.CMP.TASK_COMPLETED
+        : T.F.WORKLOG.CMP.TASK_NOT_COMPLETED
+      ) | translate;
+    <span
+      class="task-completion-status"
+      role="img"
+      [attr.aria-label]="completionLabel"
+      [title]="completionLabel"
+    >
+      <mat-icon aria-hidden="true">
+        {{ entry().task.isDone ? 'check_box' : 'check_box_outline_blank' }}
+      </mat-icon>
+    </span>
+  }
   @if (projectColor(); as pc) {
     <div
       class="project-color"
