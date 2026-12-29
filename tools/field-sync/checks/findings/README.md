@@ -17,3 +17,5 @@ each of their runs would be red; the comments there say where.
 
 `backup-then-other-account.mjs` shows something that is **right**: a backup is restored, never
 sent, and the device then goes to another account. The person is asked first.
+
+`e2e/move/today-too.spec.ts` plays 7 and 8 with a released version of today's sync.
