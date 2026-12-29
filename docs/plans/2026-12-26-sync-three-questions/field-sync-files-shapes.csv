@@ -1,0 +1,17 @@
+tasks,layout,storage,polls that find nothing,uploads,down MB,up MB,requests,stored MB,new device MB
+6000,one file,WebDAV,960,40,1181.7,45.4,1120,1.1,1.1
+6000,one file per device,WebDAV,960,40,14.6,1.5,1160,2.3,2.3
+6000,small file on a base,WebDAV,960,40,12.8,0.7,1121,2.3,1.1
+6000,live tasks and archive apart,WebDAV,960,40,166.0,6.4,1120,1.1,1.1
+6000,one file,Dropbox,960,40,45.7,45.4,1040,1.1,1.1
+6000,one file per device,Dropbox,960,40,13.1,1.5,1080,2.3,2.3
+6000,small file on a base,Dropbox,960,40,1.0,0.7,1041,2.3,1.1
+6000,live tasks and archive apart,Dropbox,960,40,6.7,6.4,1040,1.1,1.1
+60000,one file,WebDAV,960,40,11831.9,455.1,1120,11.4,11.4
+60000,one file per device,WebDAV,960,40,41.9,15.2,1160,22.8,22.8
+60000,small file on a base,WebDAV,960,40,40.6,2.2,1120,22.8,11.4
+60000,live tasks and archive apart,WebDAV,960,40,1659.3,63.8,1120,11.4,11.4
+60000,one file,Dropbox,960,40,455.4,455.1,1040,11.4,11.4
+60000,one file per device,Dropbox,960,40,26.7,15.2,1080,22.8,22.8
+60000,small file on a base,Dropbox,960,40,2.5,2.2,1040,22.8,11.4
+60000,live tasks and archive apart,Dropbox,960,40,64.1,63.8,1040,11.4,11.4
