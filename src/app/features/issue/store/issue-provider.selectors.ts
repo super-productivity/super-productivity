@@ -1,3 +1,4 @@
+import { isQuiet } from '../../../field-sync/own-test/own-test.const';
 import { createFeatureSelector, createSelector } from '@ngrx/store';
 import {
   ISSUE_PROVIDER_FEATURE_KEY,
@@ -24,8 +25,9 @@ export const selectEnabledIssueProviders = createSelector(
 
   (issueProviders: IssueProvider[]): IssueProvider[] =>
     issueProviders.filter(
-      // TODO fix type
-      (issueProvider: IssueProvider) => issueProvider && (issueProvider as any).isEnabled,
+      (issueProvider: IssueProvider) =>
+        // TODO fix type
+        issueProvider && (issueProvider as any).isEnabled && !isQuiet(),
     ),
 );
 

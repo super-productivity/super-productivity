@@ -1,3 +1,4 @@
+import { IS_OWN_TEST_APP } from './own-test';
 import { app, ipcMain } from 'electron';
 import { debug, log, warn } from 'electron-log/main';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'http';
@@ -720,7 +721,8 @@ const toListenError = (code: string | undefined): LocalRestApiListenError => {
 };
 
 const startServer = (): void => {
-  if (!server || isListening) {
+  // The port belongs to the normal app.
+  if (!server || isListening || IS_OWN_TEST_APP) {
     return;
   }
 

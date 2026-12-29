@@ -206,7 +206,8 @@ export const launch = () =>
   });
 
 /** Runs in every page before the app: a clock that can be set, and no first-run help. */
-const beforeApp = ({ start, error, isRealtime }) => {
+const beforeApp = ({ start, error, isRealtime, keepsNotebook }) => {
+  if (keepsNotebook) localStorage.setItem('BENCH_NOTEBOOK', 'true');
   const Real = Date;
   const real = () => Real.now();
   let offset = Number(sessionStorage.getItem('__offset') ?? (start ? start - real() : 0));
@@ -258,6 +259,7 @@ export class Device {
       start: options.start,
       error: options.clockError ?? 0,
       isRealtime: !!options.isRealtime,
+      keepsNotebook: !!options.keepsNotebook,
     });
     device.page = await device.context.newPage();
     device.page.on('pageerror', (e) =>

@@ -169,9 +169,10 @@ export const project = (
     if (isArchived(row) && DEFECT.is !== 'rawArchive') {
       for (const name of ['dueDay', 'dueWithTime', 'remindAt', 'reminderId'])
         delete entity[name];
-      if (read(row, 'archived') === true) {
+      // One that was done already may have no date: old versions did not note it.
+      if (read(row, 'archived') === true && !entity['isDone']) {
         entity['isDone'] = true;
-        entity['doneOn'] ??= parseInt(row['archived'][0].slice(0, 9), 36);
+        entity['doneOn'] = parseInt(row['archived'][0].slice(0, 9), 36);
       }
     }
     entities.set(id, entity);

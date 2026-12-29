@@ -1,3 +1,4 @@
+import { IS_OWN_TEST_APP, OWN_TEST_DESKTOP_NAME, OWN_TEST_NAME } from './own-test';
 import { initIpcInterfaces } from './ipc-handler';
 import { initPluginOAuth } from './plugin-oauth';
 import { initCertTrust } from './cert-trust';
@@ -37,7 +38,7 @@ import { START_MINIMIZED_ARG } from './start-minimized';
 import * as fs from 'fs';
 
 const ICONS_FOLDER = __dirname + '/assets/icons/';
-const APP_DISPLAY_NAME = 'Super Productivity';
+const APP_DISPLAY_NAME = IS_OWN_TEST_APP ? OWN_TEST_NAME : 'Super Productivity';
 // Filename of the .desktop entry electron-builder installs, i.e.
 // `${linux.executableName}.desktop`. The `.desktop` suffix is required and is
 // what Electron's own default uses: `Browser::SetAsDefaultProtocolClient` hands
@@ -131,7 +132,7 @@ export const startApp = (): void => {
     // moment a `productName` is added to package.json, detaching every window
     // from `superproductivity.desktop`. Must run before the first window is
     // created. #9674, #9450.
-    app.setDesktopName(LINUX_DESKTOP_NAME);
+    app.setDesktopName(IS_OWN_TEST_APP ? OWN_TEST_DESKTOP_NAME : LINUX_DESKTOP_NAME);
 
     // Preserve the historical userData path based on package.json `name`, while
     // exposing a human-readable app name to Linux desktop environments (#8640).
