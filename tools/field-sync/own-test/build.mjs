@@ -1,11 +1,12 @@
 // Builds the app for the self-test. What it makes is in .tmp/own-test/, and nothing of the
 // normal app is touched.
-//   node tools/field-sync/own-test/build.mjs web|desktop [--quick: the plugins are built already]
+//   node tools/field-sync/own-test/build.mjs web|desktop
+//     --quick: the plugins are built already. --at-root: not for https://…/app/, but any address
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { brandWeb, icoOf, NAME, swapColours, swapFolder } from './brand.mjs';
-import { readFileSync } from 'node:fs';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const OUT = join(ROOT, '.tmp/own-test');
@@ -22,6 +23,7 @@ const run = (command, ...args) =>
   });
 
 if (!flags.includes('--quick')) run('npm', 'run', 'prebuild');
+const isServed = target === 'web' && !flags.includes('--at-root');
 const web = join(OUT, target === 'web' ? 'web' : 'desktop-web');
 run(
   'npx',
@@ -31,13 +33,28 @@ run(
   `${target === 'web' ? 'productionWeb' : 'production'},ownTest`,
   '--output-path',
   web,
+  // The address of the test server that serves it. The app then syncs with that one.
+  ...(isServed ? ['--base-href', '/app/'] : []),
 );
 const browser = join(web, 'browser');
 brandWeb(browser);
-run('npx', 'ngsw-config', browser, 'ngsw-config.json');
+// The service worker compares every file with a sum that was made before the renaming.
+run(
+  'npx',
+  'ngsw-config',
+  relative(ROOT, browser),
+  'ngsw-config.json',
+  ...(isServed ? ['/app/'] : []),
+);
+const { hashTable, index } = JSON.parse(readFileSync(join(browser, 'ngsw.json'), 'utf8'));
+const sum = createHash('sha1').update(readFileSync(join(browser, 'index.html')));
+if (hashTable[index] !== sum.digest('hex'))
+  throw new Error('The service worker would refuse this build');
 
 if (target === 'web') console.log(`\nThe web app is in ${browser}`);
 else {
+  // Only tells an idle computer on some Linux desktops, and needs Rust.
+  process.env.SP_SKIP_WAYLAND_IDLE_HELPER_BUILD ??= '1';
   run('npm', 'run', 'electron:build');
   const icons = join(OUT, 'icons');
   rmSync(icons, { recursive: true, force: true });
