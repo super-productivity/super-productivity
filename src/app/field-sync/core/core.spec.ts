@@ -476,6 +476,34 @@ describe('field sync in the app state', () => {
     expect(shown(store.rows).task.entities['t']).toBeDefined();
   });
 
+  it('dates what was tracked by when that was, not by when it is noted', () => {
+    const minute = 60_000;
+    let time = 1e13;
+    const store = new LocalStore(new Clock('A', () => time));
+    const tracked = (ms: number): AppStateSnapshot =>
+      ({
+        ...none,
+        task: {
+          ids: ['t'],
+          entities: { t: { id: 't', title: 'x', timeSpentOnDay: { [day]: ms } } },
+        },
+      }) as AppStateSnapshot;
+    const [a, b, c] = [1000, 2000, 3000].map(tracked);
+    write(store, {}, a);
+    const after = (ms: number): Row => ({
+      deleted: [new Clock('B', () => time + ms).next(), true],
+    });
+    const deletion = after(5 * minute);
+    time += 30 * minute;
+    const silentFor = 30 * minute;
+    capture(store, flatten(a, b), flatten(b, a), { isSilent: true, silentFor });
+    store.add('task:t', deletion);
+    expect(isDeleted(store.rows.get('task:t')!)).toBe(true);
+    // Tracked just now, long after the deletion: that is work.
+    capture(store, flatten(b, c), flatten(c, b), { isSilent: true });
+    expect(isDeleted(store.rows.get('task:t')!)).toBe(false);
+  });
+
   it('forgets that a task was archived with the one it is put under again', () => {
     const store = new LocalStore(new Clock('A', () => 1000));
     const trip = task('Trip');

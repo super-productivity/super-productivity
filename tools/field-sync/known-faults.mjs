@@ -390,6 +390,37 @@ const SCENES = {
       `the repeating task has: ${shown[0]}${shown[0] === shown[1] ? '' : `, and on B ${shown[1]}`}`,
     ];
   },
+  /** A minute is tracked on A. Later B deletes the task, and A syncs only after that. */
+  'tracked before the task was deleted': async ([a, b]) => {
+    await add(a, 'tracked');
+    await add(a, 'other');
+    await a.sync();
+    await b.sync();
+    // The first one also plans the task for today, and that takes the time along.
+    for (const ms of [1000, 60_000]) await act(a, { k: 'tick', id: 'tracked', ms });
+    const later = (d, minutes) =>
+      d.page.evaluate((t) => __setTime(t), Date.now() + minutes * 60_000);
+    await later(b, 5);
+    await act(b, { k: 'delete', id: 'tracked' });
+    await b.sync();
+    await later(a, 30);
+    for (const d of [a, b, a]) await d.sync();
+    const left = [...(await titles(a)), ...(await titles(b))];
+    return [left.join() === 'other,other', `left: ${left.join()}`];
+  },
+  /** B's clock is two hours slow. After a start, B doesn't sync before it writes. */
+  'slow clock: the later title wins': async ([a, b]) => {
+    await add(a, 'title');
+    await a.sync();
+    await b.sync();
+    await b.restart();
+    await update(a, 'title', { title: 'earlier' });
+    await wait(1500);
+    await update(b, 'title', { title: 'later' });
+    for (const d of [a, b, a]) await d.sync();
+    const shown = [...(await titles(a)), ...(await titles(b))];
+    return [shown.join() === 'later,later', `shows: ${shown.join()}`];
+  },
   'two time zones: snoozed': (devices) =>
     inTwoTimeZones(devices, { remindAt: EVENING(0) + HOUR / 6 }),
   'two time zones: an hour later': (devices) =>
@@ -470,10 +501,12 @@ for (const [name, play] of Object.entries(SCENES)) {
     const id = `known-${name.replace(/\W+/g, '')}-${Date.now()}`;
     const [account, other] = [await createAccount(id), await createAccount(`${id}-2`)];
     for (const n of /^(all data|two time)/.test(name) ? ['A', 'B', 'C'] : ['A', 'B']) {
+      const slow = name.startsWith('slow') && n === 'B' ? 2 * HOUR : 0;
       const d = await Device.open(browser, n, {
         app: app.url,
         dayStart: new Date().setHours(0, 0, 0, 0),
-        start: Date.now(),
+        start: Date.now() - slow,
+        clockError: -slow,
         timezoneId:
           name.startsWith('two time') && n === 'B' ? 'Asia/Tokyo' : 'Europe/Berlin',
       });

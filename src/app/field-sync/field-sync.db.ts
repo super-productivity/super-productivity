@@ -23,6 +23,8 @@ export interface FieldMeta {
   cursor?: unknown;
   /** The clock when this device last had nothing left to send. */
   sentUpTo?: string;
+  /** How far the clock of this device is behind the server's, in ms. */
+  clockError?: number;
   /** Rows that still have to be put into the app's own archive. */
   toArchive?: string[];
 }

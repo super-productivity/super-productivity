@@ -328,6 +328,9 @@ write. A question to the server is also limited by size, no longer only by 1,000
 old rule that a time only counts with its own day got an addition: where a device in another
 time zone shows another day for that time, it writes both again when it changes the plan.
 
+Two more things a device now remembers: when seconds were last tracked, because they are only
+written down later, and how wrong its clock was, until the server says it again after a start.
+
 The other repairs apply rules that were there. An example: a task that lost its last subtask
 gets an estimate of its own again, and that is the app's doing, not a person's.
 

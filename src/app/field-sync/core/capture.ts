@@ -88,6 +88,8 @@ export interface Meaning {
    * that is counted up. What is counted is a person's all the same.
    */
   isSilent?: boolean;
+  /** How long ago that was, in ms. */
+  silentFor?: number;
   writes?: readonly NamedWrite[];
   /** Cells that are no field of the app: notes of this engine about an entry. */
   notes?: ReadonlyMap<string, Cells>;
@@ -109,6 +111,7 @@ export const capture = (
   {
     isSilent = false,
     isAutomatic = isSilent,
+    silentFor = 0,
     writes = [],
     notes,
     isReplacement: force = false,
@@ -151,7 +154,7 @@ export const capture = (
       // A timer goes on until it hears that its task was deleted. That is no reason to undo
       // the deletion, unless somebody worked on for longer. Nobody else writes these cells.
       const row = store.rows.get(id);
-      const before = store.clock.ago(NEWS_TAKE_MS);
+      const before = store.clock.ago(silentFor + NEWS_TAKE_MS);
       const mine: Row = {};
       for (const c in cells) {
         const old = row?.[c]?.[0];

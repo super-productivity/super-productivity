@@ -194,6 +194,7 @@ export class FieldSyncEngineService implements Observer {
     this._known = undefined;
     this._isReady = false;
     this._saved = undefined;
+    this._silentAt = Date.now();
     this._rows.isLiveSession = (id) => {
       const [type, ctx, day] = id.split(':');
       if (day >= todayOf(this._root())[0]) return true;
@@ -202,6 +203,8 @@ export class FieldSyncEngineService implements Observer {
     };
     const { isNew, saved } = await this._rows.open(() => Date.now() + this._clockError);
     this._tellIfNew(isNew);
+    // Until the server says it again. A clock that was wrong mostly still is.
+    this._clockError = this._rows.clockError;
     if (isNew) {
       this._known = liveStateOf(this._root());
       const { store } = this._rows;
@@ -321,6 +324,12 @@ export class FieldSyncEngineService implements Observer {
     });
   }
 
+  /** Such as another second that is being tracked. It is only noted later. */
+  changedSilently(): void {
+    this._silentAt = Date.now();
+  }
+  private _silentAt = 0;
+
   replaced(action: Action, after: StoreState): void {
     if (!this._known) return;
     this._keepInDiary(action, after);
@@ -395,7 +404,8 @@ export class FieldSyncEngineService implements Observer {
       const [was, now] = [known, change.before].map((s) => ({ ...s, ...NO_ARCHIVES }));
       const flats = [flatten(was, now), flatten(now, was)] as const;
       if (this._isLoading([...flats[1].cells.keys()])) return false;
-      capture(store, ...flats, { isSilent: true });
+      const silentFor = Math.max(0, Date.now() - this._silentAt);
+      capture(store, ...flats, { isSilent: true, silentFor });
       this._known = change.before;
     }
     if (archive && this._isLoading(archive.needs)) return false;
@@ -947,6 +957,10 @@ export class FieldSyncEngineService implements Observer {
     const error = Math.round(serverNow - (answeredAt - half));
     // A few seconds are the network's.
     this._clockError = Math.abs(error) > 5000 ? error : 0;
+    if (Math.abs(this._clockError - this._rows.clockError) > 5000) {
+      this._rows.clockError = this._clockError;
+      void this._rows.write().catch(() => undefined);
+    }
     this._isClockSure = true;
   }
 
