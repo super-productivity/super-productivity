@@ -151,6 +151,36 @@ describe('Changes in the app and in the file', () => {
       expect(app.file).toContain('New');
     });
 
+    it.each(['- [ ] A', '- [ ] <!--altid--> A'])(
+      'keeps a subtask deleted when its parent %s is matched by title',
+      async (parent) => {
+        await startWith('- [ ] A', '  - [ ] Sub', '    note', '- [ ] B');
+        app.removeTask(app.find('Sub')!.id);
+
+        await syncFile((file) => file.replace(row('A'), parent));
+
+        expect(app.file).not.toContain('Sub');
+        expect(app.getTasks().map((task) => task.title)).toEqual(['A', 'B']);
+        expect(app.find('Sub')).toBeUndefined();
+      },
+    );
+
+    it.each([
+      ['under another parent', '  '],
+      ['to the top level', ''],
+    ])('keeps a row moved %s when its old parent was deleted', async (_move, indent) => {
+      await startWith('- [ ] A', '  - [ ] Sub', '    note', '- [ ] B');
+      const moved = lines(`${indent}${row('Sub')}`, `${indent}  note`);
+      const file = lines(row('A'), row('B'), moved);
+      app.removeTask(app.find('A')!.id);
+
+      await syncFile(() => file);
+
+      expect(app.find('Sub')?.notes).toBe('note');
+      expect(app.find('Sub')?.parentId ?? null).toBe(indent ? app.find('B')!.id : null);
+      expect(rowsOf(app.file)).toBe(rowsOf(lines(row('B'), moved)));
+    });
+
     it('writes them into the file on their own', async () => {
       await startWith('- [ ] A', '- [ ] B');
       app.addTask({ id: 'id901', title: 'Remote' });
