@@ -499,14 +499,14 @@ for (const platform of ['darwin', 'linux', 'win32']) {
     const task = { id: 'T1', title: 'Write release notes', timeSpent: 30 * 60000 };
     const menuTime = () => traySetContextMenuCalls.at(-1).template[0].label;
 
-    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1);
+    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, true);
     assert.equal(menuTime(), '17m');
     assert.equal(traySetTitleCalls.at(-1), '17m');
 
-    update({}, task, false, 0, true, 26 * 60000, 'Pomodoro', 1);
+    update({}, task, false, 0, true, 26 * 60000, 'Pomodoro', 1, true);
     assert.equal(menuTime(), '26m');
 
-    update({}, null, false, 0, true, 4 * 60000, 'Pomodoro', 0.2);
+    update({}, null, false, 0, true, 4 * 60000, 'Pomodoro', 0.2, true);
     assert.equal(menuTime(), '4m');
     assert.equal(traySetTitleCalls.at(-1), '4m');
 
@@ -531,6 +531,27 @@ for (const platform of ['darwin', 'linux', 'win32']) {
   });
 }
 
+for (const platform of ['darwin', 'linux', 'win32']) {
+  test(`${platform}: tray shows the stopped icon while a focus timer is paused and no task is tracked`, () => {
+    initIndicatorForMenu(platform);
+    const update = ipcHandlers.get('CURRENT_TASK_UPDATED');
+    const task = { id: 'T1', title: 'Write release notes', timeSpent: 30 * 60000 };
+    const iconPath = () => traySetImageCalls.at(-1).iconPath ?? traySetImageCalls.at(-1);
+
+    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, true);
+    assert.match(iconPath(), /\/running/);
+
+    update({}, null, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, false);
+    assert.match(iconPath(), /\/stopped-[dl]\.png$/);
+    // The remaining time stays readable in the menu.
+    assert.equal(traySetContextMenuCalls.at(-1).template[0].label, '17m');
+
+    // A tracked task still shows as running, whatever the focus timer does.
+    update({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.1, false);
+    assert.match(iconPath(), /\/running/);
+  });
+}
+
 test('tray icon uses the focus timer snapshot regardless of OS progress event order', () => {
   initIndicatorForMenu('darwin');
   const currentTaskUpdated = ipcHandlers.get('CURRENT_TASK_UPDATED');
@@ -547,21 +568,21 @@ test('tray icon uses the focus timer snapshot regardless of OS progress event or
   traySetImageCalls = [];
 
   setProgressBar({}, { progress: 0.2, progressBarMode: 'normal' });
-  currentTaskUpdated({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.2);
+  currentTaskUpdated({}, task, false, 0, true, 17 * 60000, 'Pomodoro', 0.2, true);
   assert.deepEqual(
     traySetImageCalls.map((image) => image.iconPath),
     ['/icons/indicator/running-anim-l/3.png'],
   );
 
   setProgressBar({}, { progress: 0.5, progressBarMode: 'normal' });
-  currentTaskUpdated({}, task, false, 0, true, 16 * 60000, 'Pomodoro', 0.3);
+  currentTaskUpdated({}, task, false, 0, true, 16 * 60000, 'Pomodoro', 0.3, true);
   setProgressBar({}, { progress: 0.3, progressBarMode: 'normal' });
   assert.deepEqual(
     traySetImageCalls.map((image) => image.iconPath),
     ['/icons/indicator/running-anim-l/3.png', '/icons/indicator/running-anim-l/5.png'],
   );
 
-  currentTaskUpdated({}, task, false, 0, true, 0, 'Flowtime');
+  currentTaskUpdated({}, task, false, 0, true, 0, 'Flowtime', undefined, true);
   assert.match(traySetImageCalls.at(-1).iconPath, /running-anim-l\/8\.png$/);
 });
 

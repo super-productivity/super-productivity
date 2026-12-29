@@ -64,6 +64,7 @@ let _lastIsFocusModeEnabled: boolean;
 let _lastCurrentFocusSessionTime: number;
 let _lastFocusModeMode: string;
 let _lastFocusTimerProgress: number | undefined;
+let _lastIsFocusTimerRunning = false;
 let _isAppListenersInitialized = false;
 let _isListenersInitialized = false;
 
@@ -257,7 +258,8 @@ function initListeners(): void {
       isFocusModeEnabled: boolean,
       currentFocusSessionTime: number,
       focusModeMode: string,
-      focusTimerProgress?: number,
+      focusTimerProgress: number | undefined,
+      isFocusTimerRunning: boolean,
     ) => {
       _isRunning = !!currentTask;
       _currentTaskId = currentTask ? currentTask.id : null;
@@ -270,6 +272,7 @@ function initListeners(): void {
       _lastCurrentFocusSessionTime = currentFocusSessionTime;
       _lastFocusModeMode = focusModeMode;
       _lastFocusTimerProgress = focusTimerProgress;
+      _lastIsFocusTimerRunning = isFocusTimerRunning;
 
       updateTaskWidgetTask(
         currentTask,
@@ -387,7 +390,11 @@ const syncTray = (tr: Tray): void => {
 };
 
 const syncTrayIcon = (tr: Tray): void => {
-  if (_lastFocusTimerProgress !== undefined || _lastCurrentTask?.title) {
+  // A break runs without a tracked task, so a running timer counts on its own;
+  // a paused one does not.
+  const isTimedSessionRunning =
+    _lastIsFocusTimerRunning && _lastFocusTimerProgress !== undefined;
+  if (isTimedSessionRunning || _lastCurrentTask?.title) {
     const progress =
       _lastFocusTimerProgress ??
       (_lastCurrentTask?.timeEstimate

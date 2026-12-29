@@ -7,6 +7,7 @@ import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.act
 import {
   adjustRemainingTime,
   completeFocusSession,
+  pauseFocusSession,
   selectFocusTask,
   startBreak,
   tick,
@@ -192,6 +193,7 @@ describe('TaskElectronEffects', () => {
           remaining,
           mode,
           0.2,
+          isRunning,
         ]);
         update.calls.reset();
 
@@ -205,9 +207,49 @@ describe('TaskElectronEffects', () => {
           remaining,
           mode,
           0.2,
+          isRunning,
         ]);
       });
     }
+
+    it('tells the tray that the focus timer is paused when tracking stops', () => {
+      spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(
+        FocusModeMode.Pomodoro,
+      );
+      const update = spyOn(window.ea, 'updateCurrentTask');
+      const remaining = 4 * 60000;
+      const expectedArgs: Parameters<typeof window.ea.updateCurrentTask> = [
+        null,
+        false,
+        0,
+        true,
+        remaining,
+        FocusModeMode.Pomodoro,
+        0.2,
+        false,
+      ];
+      displayedSessionTime$.next(remaining);
+      store.overrideSelector(selectCurrentTask, null);
+      store.overrideSelector(selectTimer, {
+        ...initialFocusModeState.timer,
+        purpose: 'work',
+        isRunning: false,
+        duration: 5 * 60000,
+        elapsed: 60000,
+      });
+      store.refreshState();
+
+      const sub = effects.taskChangeElectron$.subscribe();
+      actions$.next(pauseFocusSession({ pausedTaskId: task.id }));
+      sub.unsubscribe();
+
+      expect(update.calls.mostRecent()?.args).toEqual(expectedArgs);
+      update.calls.reset();
+
+      requestCurrentTask();
+
+      expect(update.calls.mostRecent()?.args).toEqual(expectedArgs);
+    });
 
     it('returns to task time when a Pomodoro ends with the overlay still open', () => {
       spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(
@@ -229,6 +271,7 @@ describe('TaskElectronEffects', () => {
         0,
         FocusModeMode.Pomodoro,
         undefined,
+        false,
       ]);
     });
     it('publishes the adjusted time of a paused Countdown without waiting for a tick', () => {
@@ -258,6 +301,7 @@ describe('TaskElectronEffects', () => {
         remaining,
         FocusModeMode.Countdown,
         0.2,
+        false,
       );
     });
 
@@ -275,6 +319,7 @@ describe('TaskElectronEffects', () => {
         0,
         FocusModeMode.Flowtime,
         undefined,
+        false,
       );
     });
 
@@ -299,6 +344,7 @@ describe('TaskElectronEffects', () => {
         0,
         FocusModeMode.Flowtime,
         undefined,
+        true,
       );
     });
   });
