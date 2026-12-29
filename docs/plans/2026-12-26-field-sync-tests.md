@@ -6,7 +6,7 @@
 >
 > **Evidence so far:** [evaluation](2026-12-26-field-sync-evaluation/README.md), [trial plan](2026-12-26-field-sync-trial.md), [review of the trial](2026-12-26-field-sync-trial-review.md), [trial results](https://github.com/super-productivity/super-productivity/blob/claude/field-sync-trial/docs/plans/2026-12-26-field-sync-trial-results.md).
 
-A yes needs all five. They run from the cheapest to the most expensive, and each of the first four can end the project before anyone spends a month on it.
+A yes needs all five. _Since 29 December, test 3 is no condition any more ([why](#when-to-stop))._ They run from the cheapest to the most expensive, and each of the first four can end the project before anyone spends a month on it.
 
 | Test                                | Passed when                                                                                                                                                                     | Who                                            | State on 2026-12-26                                                                                                                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,7 +20,7 @@ A yes needs all five. They run from the cheapest to the most expensive, and each
 
 - An everyday case loses data and no simple rule helps.
 - The phone is clearly slower than today.
-- Dropbox and WebDAV can't move. Today's sync would have to stay for them, and most of the gain would be gone.
+- ~~Dropbox and WebDAV can't move. Today's sync would have to stay for them, and most of the gain would be gone.~~ _The maintainer dropped this rule on 29 December. The storages had been measured by then, but test 3 itself had no result yet. SuperSync is enough for a start. Dropbox, WebDAV, OneDrive and folders keep today's sync in the same app and can follow later ([what that costs](2026-12-26-sync-three-questions/README.md#field-sync-in-practice)). The reason behind the rule still holds: as long as they need today's sync, hardly any of it can go._
 
 What counts as an everyday case was not discussed. The strict reading applies until the maintainer says otherwise: two or three devices in normal use, including days offline, an app or tab that closes in the middle of a sync, and a clock that is off. Tampering and developer tools do not count.
 
@@ -30,6 +30,7 @@ A yes is a decision to go on, not to switch. These have to be written down first
 
 - the end date for old versions
 - how long both run side by side
+- by when Dropbox, WebDAV, OneDrive and folders follow, and what happens to them if they can't
 - who deletes today's engine, and when
 - how long an account can go back
 
