@@ -49,7 +49,7 @@ The waiting until the app's timer syncs comes on top and is the same for all. Th
 - **A device that loses a race and never syncs again** keeps its last change to itself.
 - **If somebody deletes the large file,** a new device can't join until another one has looked, which happens once a day.
 - **A copied app profile** that is used on two devices loses tracked time. That isn't about files.
-- **Tracked time when the tab closes in the middle of a sync:** usually 2 to 6 seconds are lost, on one day 100. The same happens over SuperSync, so it belongs to the shared engine.
+- **Tracked time when the tab closes in the middle of a sync:** usually 2 to 6 seconds are lost, on two of 13 days 41 and 100. The same happens over SuperSync, so it belongs to the shared engine.
 
 ## What's worse than today's file sync
 
@@ -69,6 +69,6 @@ The waiting until the app's timer syncs comes on top and is the same for all. Th
 
 ## How to repeat it
 
-The commands are in [`tools/field-sync/files/README.md`](../../../tools/field-sync/files/README.md): four WebDAV servers in Docker, one script per limit, and planted faults with which every check turned red. The attacker's scripts are in `tools/field-sync/files/attack/`. Raw results beside this page: `field-sync-files-storage.csv`, `-shapes.csv` (calculated), `-races.csv`, `-days.csv`, `-referee.csv`, `-speed.csv`, `-old-versions.csv`.
+The commands are in [`tools/field-sync/files/README.md`](../../../tools/field-sync/files/README.md): four WebDAV servers in Docker, one script per limit. Planted faults turned the days, the races on hacdias, rclone and the folder, the old versions and the Dropbox test red. On Apache the planted fault stayed green: the provider reads back every upload, and that catches the loss there. The speed test and the referee's days had no planted fault. The attacker's scripts are in `tools/field-sync/files/attack/`. Raw results beside this page: `field-sync-files-storage.csv`, `-shapes.csv` (calculated), `-races.csv`, `-days.csv`, `-referee.csv`, `-speed.csv`, `-old-versions.csv`.
 
 **Changed in the shared engine,** which P15 uses as well: data is replaced only once per sync, "use this device's data" first waits for the last change, an empty row counts as missing, and a copied account isn't asked about again.
