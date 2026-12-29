@@ -34,6 +34,10 @@ import {
   LostText,
   SyncResult,
 } from './field-sync-engine.service';
+import {
+  FieldSyncFileProvider,
+  isFieldSyncFiles,
+} from './field-sync-file-adapter.service';
 import { askServer, FieldSyncProvider, MAX_ROWS } from './field-sync-transport';
 
 /** A device moves to an account that is in use, and nothing on it would be lost. */
@@ -86,10 +90,12 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
   override async uploadPendingOps(
     syncProvider: OperationSyncCapable,
   ): Promise<UploadOutcome> {
-    const key = await syncProvider.getEncryptKey?.();
+    // Over files, encryption is a choice, and the files refuse by themselves without a key.
+    const canSend =
+      isFieldSyncFiles(syncProvider) || !!(await syncProvider.getEncryptKey?.());
     // What was sent on the way down is not sent again: usually nothing is left.
     const { sent, received } =
-      key && this._engine.hasUnsent
+      canSend && this._engine.hasUnsent
         ? await this._exchange(syncProvider)
         : { sent: this._sentBefore, received: 0 };
     this._sentBefore = 0;
@@ -101,7 +107,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
       permanentRejectionCount: 0,
       hasMorePiggyback: false,
       rejectedOps: [],
-      encryptionRequiredKeyMissing: !key && this._engine.hasUnsent,
+      encryptionRequiredKeyMissing: !canSend && this._engine.hasUnsent,
     };
   }
 
@@ -125,23 +131,36 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
     await this._exchange(syncProvider, { replaceWith: newKey });
   }
 
+  /** The same for files, which already know how to write: other encryption, for example. */
+  async replaceFiles(files: FieldSyncFileProvider): Promise<void> {
+    await this._exchange(files, { isReplacing: true });
+  }
+
   private async _exchange(
     provider: FieldSyncProvider,
     {
       replaceWith,
+      isReplacing = !!replaceWith,
       isTaking = false,
       isOtherAccount = false,
-    }: { replaceWith?: string; isTaking?: boolean; isOtherAccount?: boolean } = {},
+    }: {
+      replaceWith?: string;
+      isReplacing?: boolean;
+      isTaking?: boolean;
+      isOtherAccount?: boolean;
+    } = {},
   ): Promise<SyncResult> {
     const [key, clientId] = await Promise.all([
       replaceWith ?? provider.getEncryptKey?.(),
       this._clientId.getOrGenerateClientId(),
     ]);
-    await this._refuseProduction(provider);
+    const files = isFieldSyncFiles(provider) ? provider : undefined;
+    if (!files) await this._refuseProduction(provider);
     const nextLife = nanoid();
     let head = 0;
-    const ask = (question: Question): Promise<Answer> =>
-      askServer(question, {
+    const ask = (question: Question): Promise<Answer> => {
+      if (files) return files.askFiles(question);
+      return askServer(question, {
         provider,
         clientId,
         key,
@@ -152,6 +171,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
           this._engine.setServerTime(time, askedAt, answeredAt);
         },
       });
+    };
     const isMoving =
       !isTaking && !isOtherAccount && !!(await provider.isOtherAccount?.());
     // All of it is in the account it came from.
@@ -163,9 +183,9 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
     if (isTaking) await this._engine.takeRemote(ask);
     const result = await this._engine
       .sync(ask, {
-        isPullOnly: !key,
-        maxRows: MAX_ROWS,
-        isReplacing: !!replaceWith,
+        isPullOnly: !key && !files,
+        maxRows: files ? Infinity : MAX_ROWS,
+        isReplacing,
         isOtherAccount: isOtherAccount || isMoving,
         onMeeting: async (exampleTaskIds) => {
           if (isSafeElsewhere) throw new TakesAccountError();
@@ -197,7 +217,8 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
     // The WebSocket compares it with what it announces.
     await provider.setLastServerSeq(head);
     this._status.updatePendingOpsStatus(this._engine.hasUnsent);
-    if (key) this._status.markRemoteChecked();
+    if (key || files) this._status.markRemoteChecked();
+    files?.noteSynced();
     return result;
   }
 
@@ -227,6 +248,11 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
   override async forceUploadLocalState(
     syncProvider: OperationSyncCapable,
   ): Promise<ForceUploadResult> {
+    if (isFieldSyncFiles(syncProvider)) {
+      await this._engine.claimAll();
+      await this.replaceFiles(syncProvider);
+      return { hasUnresolvedOps: false };
+    }
     const key = await syncProvider.getEncryptKey?.();
     if (!key) throw new EncryptNoPasswordError('Nothing is sent without encryption');
     await this._engine.claimAll();

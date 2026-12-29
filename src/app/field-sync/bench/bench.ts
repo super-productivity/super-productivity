@@ -10,6 +10,7 @@ import { WorkContextType } from '../../features/work-context/work-context.model'
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { DateService } from '../../core/date/date.service';
+import { GlobalConfigService } from '../../features/config/global-config.service';
 import { SyncConfig } from '../../features/config/global-config.model';
 import { SyncConfigService } from '../../imex/sync/sync-config.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
@@ -337,8 +338,36 @@ export class Bench {
     );
   }
 
+  /** A folder on a WebDAV server, as the dialog saves it. */
+  async connectFolder(o: {
+    baseUrl: string;
+    folder: string;
+    userName?: string;
+    password?: string;
+    encryptKey?: string;
+  }): Promise<void> {
+    const { baseUrl, folder: syncFolderPath, encryptKey } = o;
+    const { userName = 'admin', password = 'admin' } = o;
+    const encryption = encryptKey ? { encryptKey, isEncryptionEnabled: true } : {};
+    await this._get(SyncConfigService).updateSettingsFromForm(
+      {
+        isEnabled: true,
+        syncProvider: SyncProviderId.WebDAV,
+        syncInterval: 3_600_000,
+        isManualSyncOnly: false,
+        isEncryptionEnabled: false,
+        ...encryption,
+        webDav: { baseUrl, userName, password, syncFolderPath, ...encryption },
+      } as unknown as SyncConfig,
+      true,
+    );
+  }
+
   /** The same three ways that the app has: a full sync, only up, only down. */
   async sync(path: 'full' | 'upload' | 'download'): Promise<string> {
+    // Over files there is only one way.
+    const { sync } = this._get(GlobalConfigService).cfg() ?? {};
+    if (sync?.syncProvider !== SyncProviderId.SuperSync) path = 'full';
     if (path === 'full') return String(await this._get(SyncWrapperService).sync(true));
     if (path === 'upload') {
       const service = this._get(ImmediateUploadService) as unknown as {

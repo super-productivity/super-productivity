@@ -1,0 +1,23 @@
+diff --git a/tools/referee/lib/device.mjs b/tools/referee/lib/device.mjs
+index ad6726269e..f565b6e293 100644
+--- a/tools/referee/lib/device.mjs
++++ b/tools/referee/lib/device.mjs
+@@ -137,6 +137,9 @@ export const startProxy = async () => {
+ };
+ 
+ export const createAccount = async (id) => {
++  // Over files, a folder is all it needs. SUPERSYNC_URL is the WebDAV server then.
++  if (process.env.REFEREE_FILES)
++    return { folder: `/${id}`, encryptKey: process.env.REFEREE_FILES === 'encrypted' ? 'referee-password' : undefined };
+   const response = await fetch(`${SERVER}/api/test/create-user`, {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+@@ -255,6 +258,8 @@ export class Device {
+    * everything it has replaces what is on the server. The others only enter it.
+    */
+   connect(account, isFirst) {
++    if (account.folder)
++      return this.page.evaluate((cfg) => bench.connectFolder(cfg), { ...account, baseUrl: `${this.proxy.url}/` });
+     return this.page.evaluate(
+       async ([baseUrl, accessToken, encryptKey, first]) => {
+         const superSync = first

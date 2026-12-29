@@ -74,7 +74,8 @@ const r = await esbuild.build({
     js:
       "import { createRequire as __cr } from 'node:module'; const require = __cr('" +
       T +
-      "/package.json');",
+      "/package.json');" +
+      (process.env.BANNER ?? ''),
   },
   plugins: [field],
   logLevel: 'error',

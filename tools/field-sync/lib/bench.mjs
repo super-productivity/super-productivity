@@ -73,8 +73,8 @@ export const serveApp = async (engine) => {
  * Between one device and the server. Counts what goes over the wire, compressed as it is,
  * and can lose answers.
  */
-export const startProxy = async () => {
-  const target = new URL(SERVER);
+export const startProxy = async (server_ = SERVER) => {
+  const target = new URL(server_);
   const sum = () => ({ requests: 0, up: 0, down: 0, status: {} });
   const proxy = {
     count: sum(),
@@ -266,7 +266,10 @@ export class Device {
     device.page.on('console', (message) => {
       if (message.type() === 'error') device.errors.push(message.text().slice(0, 200));
     });
-    device.proxy = await startProxy();
+    // The app asks "are you sure?" with the browser's own window. Without this, the answer
+    // is always no, and the question comes back at every sync.
+    device.page.on('dialog', (d) => d.accept().catch(() => undefined));
+    device.proxy = await startProxy(options.server);
     await device.page.goto(options.app);
     await device.ready();
     return device;
@@ -298,7 +301,14 @@ export class Device {
     if (backup) await this.page.evaluate((text) => (bench.backup = text), backup);
   }
 
+  /** An account on SuperSync, or a folder on a WebDAV server. */
   connect(account, encryptKey = 'bench-password') {
+    if (account.folder)
+      return this.page.evaluate((cfg) => bench.connectFolder(cfg), {
+        baseUrl: `${this.proxy.url}/`,
+        folder: account.folder,
+        ...(account.isEncrypted ? { encryptKey } : {}),
+      });
     return this.page.evaluate((cfg) => bench.connect(cfg), {
       baseUrl: this.proxy.url,
       accessToken: account.token,
