@@ -1,6 +1,7 @@
 // Faults that other sessions found in the running app, each played as a person would meet it.
 // Every line has to be GREEN. With a build from before the repairs, all are RED.
 //   node tools/field-sync/known-faults.mjs [part of a name]      (BENCH_DIR: another build)
+import { gunzipSync } from 'node:zlib';
 import { createAccount, Device, launch, serveApp } from './lib/bench.mjs';
 
 const only = process.argv[2] ?? '';
@@ -33,6 +34,77 @@ const data = (d) =>
   });
 const titles = async (d) =>
   Object.values((await data(d)).task.entities).map((t) => t.title);
+
+/**
+ * B adds tasks and archives some, which A never hears of. A chooses "use this device's data".
+ * B has unsent work from before and after that, and syncs. An account of three pages.
+ */
+const replacedElsewhere = async (
+  [a, b, c],
+  { open = 1700, breakAt, isClosed, typeAt = [], againAt },
+) => {
+  const known = (n) => `filled-${n}`.padEnd(21, 'x');
+  await a.page.evaluate(([x, y]) => bench.fill(x, y), [open, open > 1000 ? 500 : 0]);
+  await a.sync();
+  await b.sync();
+  for (let i = 0; i < 60; i++) await add(b, `gone ${i}`);
+  for (let i = 0; i < 5; i++) await act(b, { k: 'archiveOne', id: `gone ${i}` });
+  await b.sync();
+  const mine = ['unsent 1', 'unsent 2', 'unsent 3'];
+  for (const id of mine) await add(b, id);
+  await update(b, known(3), { title: 'title 1' });
+  await a.page.evaluate(() => bench.useMine());
+  for (const id of ['unsent 4', 'unsent 5']) mine.push(id) && (await add(b, id));
+  await update(b, known(4), { title: 'title 2' });
+  // What is older than the replacement loses against it, field by field.
+  if (!againAt) mine.push('title 2');
+  let asked = 0;
+  await b.page.route('**/api/**/field**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const n = ++asked;
+    if (process.env.SHOW) {
+      const { rows, since, life } = JSON.parse(
+        gunzipSync(route.request().postDataBuffer()),
+      );
+      console.log(`  ${n}: ${rows?.length} rows, since ${since}, ${life}`);
+    }
+    // It stays broken: the app asks once more by itself.
+    if (n >= breakAt) return route.abort();
+    if (n === againAt) await a.page.evaluate(() => bench.useMine());
+    const answer = await route.fetch();
+    if (typeAt.includes(n)) {
+      await add(b, `typed ${n}`);
+      await update(b, known(10 + n), { title: `typed title ${n}` });
+      mine.push(`typed ${n}`, `typed title ${n}`);
+    }
+    await route.fulfill({ response: answer });
+  });
+  const result = await b.sync();
+  if (process.env.SHOW) console.log('  ', result, b.events, b.errors.slice(-3));
+  await b.page.unroute('**/api/**/field**');
+  if (isClosed) await b.restart();
+  for (const d of [b, a, b, a]) await d.sync();
+  await c.sync();
+  const wrong = [];
+  for (const d of [a, b, c]) {
+    const { task, archiveYoung, archiveOld } = await data(d);
+    const list = Object.values(task.entities);
+    const all = [archiveYoung, archiveOld]
+      .flatMap((x) => Object.values(x.task.entities))
+      .concat(list);
+    const count = (what, n) => n && wrong.push(`${d.name}: ${n} ${what}`);
+    count('are back', all.filter((t) => t.id.startsWith('gone')).length);
+    count('have no title', all.filter((t) => !t.title).length);
+    const titlesHere = new Set(list.map((t) => t.title));
+    const lost = mine.filter((t) => !titlesHere.has(t));
+    if (lost.length) wrong.push(`${d.name}: lost ${lost.join(', ')}`);
+    const jumps = await d.page.evaluate(() => fieldSync.check());
+    count(`differ from the rows, such as ${jumps[0]}`, jumps.length);
+  }
+  if (breakAt ? asked < breakAt : typeAt.some((n) => n > asked && n < 5))
+    wrong.push(`only ${asked} requests`);
+  return [!wrong.length, wrong.join('; ') || `right on all three, ${asked} requests`];
+};
 
 const SCENES = {
   /** In the archive, a subtask gets a new title and later some time on another day. */
@@ -216,6 +288,26 @@ const SCENES = {
       `the repeating task has: ${shown[0]}${shown[0] === shown[1] ? '' : `, and on B ${shown[1]}`}`,
     ];
   },
+  ...Object.fromEntries(
+    [
+      ['nothing in between', {}],
+      ['the connection breaks after page 1', { breakAt: 2 }],
+      ['the connection breaks after page 2', { breakAt: 3 }],
+      ['the app is closed after page 1', { breakAt: 2, isClosed: true }],
+      ['the app is closed after page 2', { breakAt: 3, isClosed: true }],
+      ['typed before page 1', { typeAt: [1] }],
+      ['typed during page 2', { typeAt: [2] }],
+      ['typed during the last page', { typeAt: [3] }],
+      ['typed after the last page', { typeAt: [4] }],
+      ['typed all the time', { typeAt: [1, 2, 3, 4, 5] }],
+      ['replaced once more after page 1', { againAt: 2 }],
+      ['replaced once more after the last page', { againAt: 4 }],
+      ['typed after the last page, small account', { typeAt: [2], open: 30 }],
+    ].map(([name, how]) => [
+      `all data replaced elsewhere: ${name}`,
+      (devices) => replacedElsewhere(devices, how),
+    ]),
+  ),
 };
 
 let isRed = false;
@@ -225,14 +317,14 @@ for (const [name, play] of Object.entries(SCENES)) {
   try {
     const id = `known-${name.replace(/\W+/g, '')}-${Date.now()}`;
     const [account, other] = [await createAccount(id), await createAccount(`${id}-2`)];
-    for (const n of ['A', 'B']) {
+    for (const n of name.startsWith('all data') ? ['A', 'B', 'C'] : ['A', 'B']) {
       const d = await Device.open(browser, n, {
         app: app.url,
         dayStart: new Date().setHours(0, 0, 0, 0),
         start: Date.now(),
       });
       devices.push(d);
-      if (n === 'B' || !name.startsWith('note')) await d.connect(account);
+      if (n !== 'A' || !name.startsWith('note')) await d.connect(account);
     }
     const [isRight, text] = await play(devices, other);
     isRed ||= !isRight;

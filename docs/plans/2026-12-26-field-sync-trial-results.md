@@ -319,6 +319,10 @@ replaces a part of rule 4. The agreed limit was that the list stops growing at 2
 | What a newer app wrote stays as it is: unknown fields, and unknown parts of a field that is known | An older app wiped them with a change, a restored backup or "use this device's data" | A backup restored in the older app doesn't remove them. After an update, the state is worked out anew once |
 | A settings section that not every account has is only shown if the account has it                 | The old account's note for the daily summary stayed after a move to another one      | Nothing known                                                                                              |
 
+How an account that was replaced as a whole is taken over is now one step, and no new rule:
+first all pages are fetched, then they are taken in and shown at once. If the connection breaks
+before the last page, the next sync fetches all of them again.
+
 The other repairs apply rules that were there. An example: a task that lost its last subtask
 gets an estimate of its own again, and that is the app's doing, not a person's.
 

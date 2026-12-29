@@ -91,6 +91,14 @@ export interface EngineSyncOptions extends SyncOptions {
   beforeReplacement?: () => Promise<void>;
 }
 
+/** What one answer did to the rows. */
+interface Taken {
+  before: ReadonlyMap<string, Row | undefined>;
+  changed: string[];
+  /** Not even a mark of these is left. */
+  gone: string[];
+}
+
 /** One row says when all data was last replaced, by a backup for example. */
 const REPLACEMENT_ROW = 'app:replaced';
 
@@ -546,7 +554,7 @@ export class FieldSyncEngineService implements Observer {
     // The app can be closed before the answer is there.
     this._noteSilent();
     await this.flush();
-    const { store, toArchive } = this._rows;
+    const { store } = this._rows;
     this._isSyncing = true;
     const askedAt = Date.now();
     let sent = 0;
@@ -555,16 +563,32 @@ export class FieldSyncEngineService implements Observer {
     const isFirstTime = store.life === undefined;
     let isMeeting = !options.isReplacing && (isFirstTime || !!options.isOtherAccount);
     const lost: LostText[] = [];
-    /** What the account has, if it was filled anew since this device was last here. */
-    let refilled: { unsent: Set<string>; rows: Map<string, Row> } | undefined;
+    const meet = async (page: Answer['page']): Promise<void> => {
+      if (!isMeeting || !page.some(({ id, row }) => isInUse(id, row))) return;
+      isMeeting = false;
+      await this._whenNoted();
+      const examples = this._untouchedExamples();
+      await options.onMeeting?.(new Set(examples.map((id) => id.slice(5))));
+      // A new install starts with a few of them. Nobody wants them in a used account.
+      if (examples.length) await this._rows.forget(examples);
+      this.notebook?.forget(examples);
+    };
     try {
       if (options.isReplacing) await this._rows.load('all');
       const steps = syncSteps(store, options);
       let step = steps.next();
       while (!step.done) {
-        const answer = await ask(step.value);
+        let answer = await ask(step.value);
+        // The account was filled anew since this device was last here.
+        const isNewLife =
+          answer.life !== store.life && !isFirstTime && !options.isReplacing;
+        if (isNewLife) {
+          await meet(answer.page);
+          answer = await this._allOf(answer, ask);
+        }
         if (answer.versions) sent += answer.versions.length;
-        const ids = answer.page.map(({ id }) => id);
+        const { page } = answer;
+        const ids = page.map(({ id }) => id);
         const isStale = step.value.rows.length > 0 && !answer.versions;
         // Everything is compared: the archive too.
         const isAll =
@@ -572,62 +596,46 @@ export class FieldSyncEngineService implements Observer {
         await this._rows.load(isAll ? 'all' : ids);
         // A change made while the question was on its way belongs before the answer.
         await this._whenNoted();
-        if (isMeeting && answer.page.some(({ id, row }) => isInUse(id, row))) {
-          isMeeting = false;
-          const examples = this._untouchedExamples();
-          await options.onMeeting?.(new Set(examples.map((id) => id.slice(5))));
-          // A new install starts with a few of them. Nobody wants them in a used account.
-          if (examples.length) await this._rows.forget(examples);
-          this.notebook?.forget(examples);
-        }
-        const before = new Map(ids.map((id) => [id, store.rows.get(id)]));
-        if (answer.life !== store.life && !isFirstTime && !options.isReplacing)
-          refilled = { unsent: new Set(store.dirty), rows: new Map() };
-        for (const { id, row } of answer.page) refilled?.rows.set(id, row);
-        for (const { id, row } of answer.page)
-          lost.push(...this._lostTexts(id, before.get(id), row));
-        isReplaced ||= answer.page.some(
-          ({ id, row }) =>
-            id === REPLACEMENT_ROW &&
-            row['at'][0] > (before.get(id)?.['at']?.[0] ?? '') &&
-            !isFirstTime,
-        );
-        const gone =
-          isReplaced && refilled && !answer.more
-            ? this._takeAsItIs(refilled.unsent, refilled.rows)
-            : [];
-        // Once: what is done from here on was done with the new data.
-        if (isReplaced && !answer.more) refilled = undefined;
-        for (const id of gone) if (/^(task|tt):/.test(id)) toArchive.add(id);
-        isNews ||= gone.length > 0;
-        step = steps.next(answer);
-        const isGone = (id: string): boolean => {
-          const [a, b] = [before.get(id), store.rows.get(id)];
-          return !!a !== !!b || (!!a && !!b && isDeleted(a) !== isDeleted(b));
+        await meet(page);
+        const hasReplacement = (): boolean =>
+          !isFirstTime &&
+          page.some(
+            ({ id, row }) =>
+              id === REPLACEMENT_ROW &&
+              row['at'][0] > (store.rows.get(id)?.['at']?.[0] ?? ''),
+          );
+        const takeIn = (): Taken => {
+          const before = new Map(ids.map((id) => [id, store.rows.get(id)]));
+          for (const { id, row } of page)
+            lost.push(...this._lostTexts(id, before.get(id), row));
+          const isReplacement = hasReplacement();
+          isReplaced ||= isReplacement;
+          const gone = isReplacement && isNewLife ? this._takeAsItIs(page) : [];
+          step = steps.next(answer);
+          const changed = ids.filter((id) => store.rows.get(id) !== before.get(id));
+          isNews ||= gone.length + changed.length > 0;
+          return { before, changed, gone };
         };
-        const changed = ids.filter((id) => store.rows.get(id) !== before.get(id));
-        if (changed.some((id) => isWide(id) && before.get(id) && isGone(id))) {
-          await this._rows.load('all');
-          for (const [id, row] of store.rows)
-            if (id.startsWith('task:') && isArchived(row)) toArchive.add(id);
+        if (isNewLife) {
+          if (hasReplacement()) await options.beforeReplacement?.();
+          let written: Promise<void> | undefined;
+          // Rows can go here that are still on the screen. A change in between would write
+          // them again, so nothing can come in between.
+          await this._show(() => {
+            const taken = takeIn();
+            this._noteForArchive(taken);
+            this._isShown = false;
+            written = this._rows.write(undefined, false, taken.gone);
+          });
+          await written;
+          isNews = false;
+          continue;
         }
-        const today = todayOf(this._root())[0];
-        for (const id of changed) {
-          const isOld = id.startsWith('tt:') && id.slice(id.lastIndexOf(':') + 1) < today;
-          if (id.startsWith('task:') || isOld) toArchive.add(id);
-          // The archive names a subtask in its parent and the other way round, and what
-          // was moved out has to leave both.
-          for (const row of [before.get(id), store.rows.get(id)]) {
-            const parent = parentRowOf(id, row);
-            if (parent) toArchive.add(parent);
-          }
-        }
-        if (changed.length)
-          for (const [id, row] of store.rows)
-            if (toArchive.has(parentRowOf(id, row) ?? '')) toArchive.add(id);
-        isNews ||= changed.length > 0;
+        const taken = takeIn();
+        if (this._isWideGone(taken)) await this._rows.load('all');
+        this._noteForArchive(taken);
         this._isShown = !isNews;
-        await this._rows.write(undefined, false, gone);
+        await this._rows.write();
       }
       if (!store.dirty.size) this._rows.sentUpTo = store.clock.next();
       this.notebook?.synced(askedAt + this._clockError, !store.dirty.size);
@@ -642,14 +650,33 @@ export class FieldSyncEngineService implements Observer {
   }
 
   /**
+   * All that the account has. Nothing is taken in before the last page is here: closed in
+   * between, the next sync starts again and still knows what nobody else has seen.
+   */
+  private async _allOf(
+    answer: Answer,
+    ask: (question: Question) => Promise<Answer>,
+  ): Promise<Answer> {
+    const rows = new Map(answer.page.map((r) => [r.id, r]));
+    while (answer.more) {
+      const { life, cursor } = answer;
+      answer = await ask({ life, cursor, rows: [] });
+      if (answer.isFromStart || answer.life !== life) rows.clear();
+      for (const r of answer.page) rows.set(r.id, r);
+    }
+    return { ...answer, isFromStart: true, versions: null, page: [...rows.values()] };
+  }
+
+  /**
    * Somebody chose to keep the data of another device. What the account had before and
    * has no longer goes here too. What nobody else has seen yet stays. Returns what went.
    */
-  private _takeAsItIs(unsent: Set<string>, news: Map<string, Row>): string[] {
+  private _takeAsItIs(page: Answer['page']): string[] {
     const { store } = this._rows;
+    const news = new Map(page.map(({ id, row }) => [id, row]));
     const gone: string[] = [];
     for (const id of [...store.rows.keys()]) {
-      if (unsent.has(id)) continue;
+      if (store.dirty.has(id)) continue;
       const row = news.get(id);
       if (row) store.rows.set(id, row);
       else gone.push(id);
@@ -657,6 +684,38 @@ export class FieldSyncEngineService implements Observer {
     store.hasNewContent = true;
     this._rows.drop(gone);
     return gone;
+  }
+
+  /** A project or a tag went or came back: archived tasks that point to it look different. */
+  private _isWideGone({ before, changed }: Taken): boolean {
+    return changed.some((id) => {
+      const [a, b] = [before.get(id), this._rows.store.rows.get(id)];
+      return isWide(id) && !!a && (!b || isDeleted(a) !== isDeleted(b));
+    });
+  }
+
+  /** What the app's archive has to be told. If `_isWideGone`, all rows have to be loaded. */
+  private _noteForArchive(taken: Taken): void {
+    const { before, changed, gone } = taken;
+    const { store, toArchive } = this._rows;
+    for (const id of gone) if (/^(task|tt):/.test(id)) toArchive.add(id);
+    if (this._isWideGone(taken))
+      for (const [id, row] of store.rows)
+        if (id.startsWith('task:') && isArchived(row)) toArchive.add(id);
+    const today = todayOf(this._root())[0];
+    for (const id of changed) {
+      const isOld = id.startsWith('tt:') && id.slice(id.lastIndexOf(':') + 1) < today;
+      if (id.startsWith('task:') || isOld) toArchive.add(id);
+      // The archive names a subtask in its parent and the other way round, and what
+      // was moved out has to leave both.
+      for (const row of [before.get(id), store.rows.get(id)]) {
+        const parent = parentRowOf(id, row);
+        if (parent) toArchive.add(parent);
+      }
+    }
+    if (changed.length)
+      for (const [id, row] of store.rows)
+        if (toArchive.has(parentRowOf(id, row) ?? '')) toArchive.add(id);
   }
 
   /**
@@ -759,15 +818,21 @@ export class FieldSyncEngineService implements Observer {
     return { archiveYoung: young ?? NO_ARCHIVE, archiveOld: old ?? NO_ARCHIVE };
   }
 
-  /** Puts what the rows say on the screen, and into the archive if that is concerned. */
-  private async _show(): Promise<void> {
+  /**
+   * Puts what the rows say on the screen, and into the archive if that is concerned.
+   * `takeIn` changes the rows in the same moment.
+   */
+  private async _show(takeIn?: () => void): Promise<void> {
     const { toArchive } = this._rows;
     await this._rows.load(toArchive);
     const show = async (): Promise<boolean> => {
-      const archives = toArchive.size ? await this._readArchives() : NO_ARCHIVES;
+      const archives =
+        takeIn || toArchive.size ? await this._readArchives() : NO_ARCHIVES;
       // To wait in here could be for somebody who waits for the archive.
       if (!this._noteChanges() || !this._noteSilent()) return false;
       // Nothing else can run from here on, so no change can fall in between.
+      takeIn?.();
+      takeIn = undefined;
       const root = this._root();
       const now = liveStateOf(root);
       const all = this._project({ ...now, ...archives }, root);
@@ -795,7 +860,7 @@ export class FieldSyncEngineService implements Observer {
     };
     for (let isDone = false; !isDone; ) {
       await this._whenNoted();
-      isDone = await (toArchive.size
+      isDone = await (takeIn || toArchive.size
         ? this._locks.request(LOCK_NAMES.TASK_ARCHIVE, show)
         : show());
     }
