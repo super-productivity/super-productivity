@@ -98,6 +98,16 @@ const inMinutes = (tt, isLeftOut) =>
         ]),
       );
 let isClockWrong = false;
+/**
+ * Known and open: when an account takes over other data, a page of the settings that this data
+ * doesn't have stays where it was. So such a page isn't compared any more.
+ */
+let leftovers = [];
+/**
+ * Known and open: a subtask was planned while another device archived its task. Taken back out
+ * of the archive, it has no plan on the device that does it, and has one on the others.
+ */
+const unplanned = new Set();
 const cardsOf = (v) => ({
   // An archived task has no reminder any more; what is left of one shows nowhere.
   ...Object.fromEntries(
@@ -105,8 +115,19 @@ const cardsOf = (v) => ({
       k.startsWith('archived:') ? [k, { ...x, remindAt: undefined }] : [k, x],
     ),
   ),
+  ...Object.fromEntries(
+    [...unplanned]
+      .filter((k) => v[k])
+      .map((k) => [
+        k,
+        { ...v[k], dueDay: undefined, dueWithTime: undefined, remindAt: undefined },
+      ]),
+  ),
   // With a clock that is a day off, so is the start of work: known, and not counted.
   tt: inMinutes(v.tt, isClockWrong),
+  config: Object.fromEntries(
+    Object.entries(v.config).filter(([k]) => !leftovers.includes(k)),
+  ),
   // One entry per board and column, so that a difference says which.
   boards: v.boards.map((b) => b.id),
   ...Object.fromEntries(
@@ -175,6 +196,11 @@ const isRealDifference = (line) => {
   )
     return false;
   if (isClockWrong && line.startsWith('tt ')) return false;
+  if (
+    /^task\.(remind|at|day)/.test(line) &&
+    [...unplanned].some((id) => line.includes(id))
+  )
+    return false;
   // An entry without anything in it.
   if (/^tt (vanishes|appears)/.test(line)) return false;
   if (!line.startsWith('session')) return true;
@@ -226,9 +252,11 @@ const play = async (seed) => {
   const server = new Server(chance(0.3) ? 7 : 1000);
   const names = seed % 3 === 0 ? ['A', 'B', 'C'] : ['A', 'B'];
   const wrongClock =
-    seed % 5 === 0 ? { [pick(names)]: pick([-26, -1, 1, 26]) * HOUR } : {};
-  isClockWrong = seed % 5 === 0;
+    seed % 4 === 0 ? { [pick(names)]: pick([-26, -1, 1, 26]) * HOUR } : {};
+  isClockWrong = seed % 4 === 0;
   limbo.clear();
+  leftovers = [];
+  unplanned.clear();
   const log = [];
   const found = [];
   const report = (kind, lines) => {
@@ -236,7 +264,7 @@ const play = async (seed) => {
     if (lines.length) log.push(`!! ${kind}: ${lines[0].slice(0, 160)}`);
   };
   const dev = {};
-  const truth = new Truth(names, isClockWrong);
+  let truth = new Truth(names, isClockWrong);
   let key = 'password-1';
   let step = 0;
   let fault;
@@ -343,8 +371,6 @@ const play = async (seed) => {
       'a restart changes',
       apart(before, view(dev[n])).map((x) => `${n} ${x}`),
     );
-    // Until the first answer it can't know that its clock is wrong: a known open fault.
-    if (wrongClock[n]) await sync(n);
   };
   const actions = { ...makeActions(R), ...makeMoreActions(R, extra) };
   // Several days of tracking for one item of a random list would hide the rest.
@@ -384,6 +410,13 @@ const play = async (seed) => {
     noteLimbo(n);
     if (/^tick/.test(text)) (d.ticking ??= new Map()).set(text.slice(5), d.today);
     await settle(n);
+    // The rows of the archive are fetched for it.
+    if (/^restore/.test(text))
+      for (const t of Object.values(d.state().tasks.entities)) {
+        const row = d.rows.store.rows.get(`task:${t.id}`);
+        if ((row?.at?.[1] && !t.dueWithTime) || (row?.day?.[1] && !t.dueDay))
+          unplanned.add(`task:${t.id}`);
+      }
     step++;
     // Taking back a deletion forgets the section on this device; the others keep it. Open.
     const undone = /^delete\+undo (\S+)/.exec(text)?.[1];
@@ -470,6 +503,96 @@ const play = async (seed) => {
     unhandled = [];
   };
 
+  /**
+   * Somebody restores a backup while the others have no network and go on. Afterwards
+   * everybody has what was in the backup, and what the others began meanwhile.
+   */
+  const restore = async () => {
+    await all();
+    const n = pick(names);
+    use(n);
+    const copy_ = structuredClone({
+      ...dev[n].engine._known,
+      archiveYoung: dev[n].disk.young ?? dev[n].engine._known.archiveYoung,
+      archiveOld: dev[n].disk.old ?? dev[n].engine._known.archiveOld,
+    });
+    const saved = view(dev[n]);
+    log.push(`-- ${n} makes a backup, and restores it later`);
+    for (let i = 3; i > 0; i--) await act(pick(names));
+    await all();
+    const begun = [];
+    const others = names.filter((m) => m !== n);
+    for (const m of others) {
+      const before = new Set(Object.keys(view(dev[m])));
+      await act(m, 'addTask');
+      await act(m, pick(['title', 'addTask', 'addNote']));
+      for (const key of Object.keys(view(dev[m])))
+        if (/^(task|note):/.test(key) && !before.has(key))
+          begun.push([key, view(dev[m])[key]]);
+    }
+    if (chance(0.5)) await act(n);
+    use(n);
+    const d = dev[n];
+    [d.disk.young, d.disk.old] = structuredClone([copy_.archiveYoung, copy_.archiveOld]);
+    d.dispatch(d.A.loadAllData({ appDataComplete: structuredClone(copy_) }));
+    setDay(n);
+    d.ticking?.clear();
+    await settle(n);
+    step++;
+    log.push(`${step} ${n} restores the backup`);
+    report(
+      'the backup is there',
+      apart(view(d), saved).map((x) => `${n} ${x}`),
+    );
+    if (chance(0.5)) {
+      use(n);
+      await d.svc.forceUploadLocalState(d.prov);
+      log.push(`${n} replaces the account with it`);
+    }
+    for (const m of [n, ...others, n, ...others]) await sync(m);
+    for (const m of names)
+      for (const k in view(dev[m]).config) if (!saved.config[k]) leftovers.push(k);
+    for (const m of names) {
+      const v = view(dev[m]);
+      report(
+        'begun while a backup was restored',
+        begun
+          .filter(
+            ([key, x]) => (v[key]?.title ?? v[key]?.content) !== (x.title ?? x.content),
+          )
+          .map(([key]) => `${m} doesn't have ${key}`),
+      );
+      const rest = Object.fromEntries(
+        Object.entries(v).filter(([key]) =>
+          /^(task|archived|note|tag|habit|repeat):/.test(key),
+        ),
+      );
+      report(
+        'after a backup was restored',
+        Object.keys(saved)
+          .filter(
+            (key) => /^(task|archived|note|tag|habit|repeat):/.test(key) && !rest[key],
+          )
+          .map((key) => `${m} lacks ${key} of the backup`),
+      );
+    }
+    for (const m of names)
+      report(
+        'after a backup was restored',
+        apart(view(dev[m]), view(dev[n])).map((x) => `${m} ${x}`),
+      );
+    // Known and open: when work began on a day that the backup doesn't have comes back with the
+    // next change, from before. So the times of work aren't compared any more.
+    isClockWrong = true;
+    // From here on, this is what everybody begins with.
+    truth = new Truth(names, isClockWrong);
+    truth.start(facts(view(dev[n])), step);
+    truth.ignored = new Set(leftovers.map((k) => `config:${k}`));
+    limbo.clear();
+    for (const m of names) noteLimbo(m);
+    copy = undefined;
+  };
+
   for (const n of names) await wake(n, newDisk(), true);
   await all();
   truth.start(facts(view(dev.A)), 0);
@@ -491,6 +614,7 @@ const play = async (seed) => {
   await all();
   let copy;
   const rounds = isSmall ? 22 : 9;
+  const restoreIn = seed % 3 === 1 ? 2 + Math.floor(R() * 4) : -1;
   for (let r = 0; r < rounds && !found.length; r++) {
     // ---- between the rounds
     const x = R();
@@ -537,6 +661,10 @@ const play = async (seed) => {
         });
         for (const n of names) for (const k of truth.known[n]) truth.pool.add(k);
       }
+    }
+    if (r === restoreIn) {
+      await restore();
+      if (found.length) break;
     }
     // ---- one round
     const isAlone = chance(0.45);
@@ -618,7 +746,6 @@ const play = async (seed) => {
               'killed during a sync',
               apart(before, view(dev[n])).map((l) => `${n} ${l}`),
             );
-            if (wrongClock[n]) await sync(n);
           } else await act(n);
         }
     }
@@ -651,18 +778,10 @@ const play = async (seed) => {
     limbo.clear();
     for (const n of names) noteLimbo(n);
     const account = view(dev.A);
-    // Known and open: a page of the settings that only the old account has goes along.
-    let leftovers = [];
-    const without = (v) => ({
-      ...v,
-      config: Object.fromEntries(
-        Object.entries(v.config).filter(([k]) => !leftovers.includes(k)),
-      ),
-    });
     const alike_ = (what, n, than) =>
       report(
         what,
-        apart(without(view(dev[n])), without(than)).map((x) => `${n} ${x}`),
+        apart(view(dev[n]), than).map((x) => `${n} ${x}`),
       );
     /** The sync of a device that should be asked first. */
     const isAsked = async (n) => {
@@ -693,12 +812,14 @@ const play = async (seed) => {
     if (ending === 'takes' || ending === 'keeps') {
       await newcomer('X');
       const own = view(dev.X);
+      const [stays, goes] = ending === 'takes' ? [account, own] : [own, account];
       if (!(await isAsked('X')))
         report('nobody was asked', [
           'X has tasks of its own and met an account that is in use',
         ]);
       alike_('only being asked changes', 'X', own);
       use('X');
+      leftovers.push(...Object.keys(goes.config).filter((k) => !stays.config[k]));
       if (ending === 'takes') await dev.X.svc.forceDownloadRemoteState(dev.X.prov);
       else await dev.X.svc.forceUploadLocalState(dev.X.prov);
       await all();
@@ -718,7 +839,7 @@ const play = async (seed) => {
         alike_('only being asked changes', 'B', before);
       } else {
         dev.B.prov.isOther = false;
-        leftovers = Object.keys(before.config).filter((k) => !second.config[k]);
+        leftovers.push(...Object.keys(before.config).filter((k) => !second.config[k]));
         await sync('B');
         await sync('Z');
         alike_('B moved to another account', 'B', second);

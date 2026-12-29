@@ -4,9 +4,12 @@
 // FAULTS=<name> plants a fault: then something has to turn red (../faults).
 //   specs     the unit tests of the server's part, with a database in memory
 //   server    the real server beside a model of it
+//   fields    every single field of every kind of data, on both devices, one after another
 //   days      random days without a browser: whole requests, and three rows at a time
 //   itself    what the app does by itself against what a person did, in browsers
-// It needs the server (tools/field-sync/server.sh start), and for `itself` a build.
+//   night     two nights in which nobody touches one of the devices, in browsers
+//   arrives   what arrives is used by the running app, page by page, in browsers
+// It needs the server (tools/field-sync/server.sh start), and for the last three a build.
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,9 +40,16 @@ const CHECKS = {
     join(checkout, 'packages/super-sync-server'),
   ],
   server: node('server.mjs', String(seed), String(seed + 17)),
+  fields: node('fields.mjs'),
   'days, whole': days(seed),
   'days, in parts': days(seed + 100_000, '--parts'),
-  ...(app ? { itself: node('by-itself.mjs', app) } : {}),
+  ...(app
+    ? {
+        itself: node('by-itself.mjs', app),
+        night: node('night.mjs', app),
+        arrives: node('arrives.mjs', app),
+      }
+    : {}),
 };
 const run = (name, [command, args, cwd]) =>
   new Promise((done) => {

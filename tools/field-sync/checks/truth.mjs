@@ -145,7 +145,9 @@ export class Truth {
     for (const [key, x] of f) {
       const e = this._of(key);
       for (const field in x)
-        if (!this._isCounter(key, field)) e.fields.set(field, { at, value: x[field] });
+        // A subtask is where its task is.
+        if (!this._isCounter(key, field) && !(field === 'projectId' && x.parentId))
+          e.fields.set(field, { at, value: x[field] });
       for (const field in x)
         if (this._isCounter(key, field))
           this._count(key, field, 'add', x[field], [...Object.keys(this.known), 'pool']);
@@ -284,7 +286,7 @@ export class Truth {
     const isThere = (key) => f.has(key);
     for (const [key, e] of this.entities) {
       const type = key.slice(0, key.indexOf(':'));
-      if (type === 'tt') continue;
+      if (type === 'tt' || this.ignored?.has(key)) continue;
       const shown = f.get(key);
       const isDead = this.isDead(key);
       // Somebody took it out of what was deleted, and the deleting device didn't know.

@@ -148,6 +148,8 @@ const play = async (seed) => {
   const log = [];
   const isBig = seed % 6 === 0;
   const isTight = seed % 6 === 3;
+  // Some years of tasks: more entries than fit into one answer.
+  const isMany = seed % 6 === 1;
   /** Texts of the size that a row has. The content is only compared. */
   const blobOf = () => {
     const size = isBig ? 3000 + Math.floor(R() * 9000) : 60 + Math.floor(R() * 200);
@@ -258,7 +260,7 @@ const play = async (seed) => {
       rows.forEach(([id], i) => c.seen.set(id, expected.landed[i]));
     return expected;
   };
-  const idOf = () => `task:${Math.floor(R() * (isBig ? 900 : 40))}`;
+  const idOf = () => `task:${Math.floor(R() * (isMany ? 4000 : isBig ? 900 : 40))}`;
   const some = (c, n) =>
     [...new Set(Array.from({ length: n }, idOf))].map((id) => [
       id,
@@ -273,7 +275,12 @@ const play = async (seed) => {
     const isLost = R() < 0.12;
     if (x < 0.25) await ask(c, [], {}, isLost);
     else if (x < 0.75)
-      await ask(c, some(c, 1 + Math.floor(R() * (isBig ? 200 : 6))), {}, isLost);
+      await ask(
+        c,
+        some(c, 1 + Math.floor(R() * (isMany ? 950 : isBig ? 200 : 6))),
+        {},
+        isLost,
+      );
     else if (x < 0.8) {
       // Based on something that it never saw, or only the last of several rows is old.
       const rows = some(c, 3);
