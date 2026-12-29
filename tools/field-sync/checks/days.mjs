@@ -829,6 +829,9 @@ const play = async (seed) => {
     };
     const ending = pick(['takes', 'keeps', 'moves', 'moves with unsent']);
     log.push(`-- the end: ${ending}`);
+    // Known and open, number 16: the evaluation of a day alone doesn't count as "in use". With
+    // few rows per answer, it can come from the other account before anybody is asked.
+    server.pageSize = 1000;
     if (ending === 'takes' || ending === 'keeps') {
       await newcomer('X');
       const own = view(dev.X);

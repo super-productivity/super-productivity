@@ -45,7 +45,7 @@ Two reviews had found 26 faults in field sync by reading and trying. 15 of them 
 | After a password change that broke off, the account has entries under two passwords                         | no         |
 | Sync fails for good after an event with a very long id was taken over as a task                             | no         |
 
-**On the way, 15 real faults of field sync turned up,** none of them planted. Eight were repaired on the same day. Of the other seven, numbers 6 and 15 lose something that a person did, and 14 loses the data of one device; v20.4.0 does 14, too. The [list](../../../tools/field-sync/checks/findings/README.md) says how to see each one, and whether v20.4.0 does the same.
+**On the way, 16 real faults of field sync turned up,** none of them planted. Eight were repaired on the same day. Of the other eight, numbers 6 and 15 lose something that a person did, and 14 loses the data of one device; v20.4.0 does 14, too. The [list](../../../tools/field-sync/checks/findings/README.md) says how to see each one, and whether v20.4.0 does the same.
 
 ## Today's tests: help or ballast?
 
@@ -70,7 +70,7 @@ As long as Dropbox, WebDAV and the others keep today's sync, 412 of the 945 have
 | **Before volunteers**           | Also an hour of random days, the 51 known days, the trial's 20 browser tests, and the first line met with 20 new faults  | about 2 hours, without the 20 faults |
 | **Before a date for everybody** | Also the 14 accounts and six scenes with the real move, data from before v17, and today's tests after they are rewritten | a night                              |
 
-**Random days aren't quiet yet.** On the newest state, 4 of 367 are red. The causes are open, and one may be the check's own mistake. A run with every change plays about 90 days, so more than half of these runs would be red. Until the four are cleared up, that run needs fixed days that are green, and the random ones belong into the night.
+**Random days aren't quiet yet.** On the newest state, 4 of 707 are red, all of them among the 330 that send three rows at a time. The causes are open, and one may be the check's own mistake. So about 4 in 10 runs with every change would be red. Until the four are cleared up, that run needs fixed days that are green, and the random ones belong into the night.
 
 ## What none of our tests can see
 
