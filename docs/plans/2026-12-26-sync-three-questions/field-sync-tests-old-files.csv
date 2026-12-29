@@ -63,7 +63,7 @@ e2e/tests/sync/supersync-import-same-client-ops.spec.ts,314,2,2,0,0,0
 e2e/tests/sync/supersync-interrupted-forced-download.spec.ts,253,1,0,0,1,0
 e2e/tests/sync/supersync-issue-provider-reorder-conflict.spec.ts,1050,15,0,0,8,7
 e2e/tests/sync/supersync-keep-local-archive-preservation.spec.ts,430,3,3,0,0,0
-e2e/tests/sync/supersync-last-subtask-delete-vs-add-12604.spec.ts,212,3,0,3,0,0
+e2e/tests/sync/supersync-last-subtask-delete-vs-add-12604.spec.ts,212,3,0,2,1,0
 e2e/tests/sync/supersync-lastseq-preservation.spec.ts,190,1,1,0,0,0
 e2e/tests/sync/supersync-late-join.spec.ts,202,2,2,0,0,0
 e2e/tests/sync/supersync-legacy-migration-sync.spec.ts,800,6,3,0,3,0
@@ -76,7 +76,7 @@ e2e/tests/sync/supersync-manual-only-from-webdav-12693.spec.ts,112,1,0,0,1,0
 e2e/tests/sync/supersync-max-retry-rejection.spec.ts,187,1,0,0,0,1
 e2e/tests/sync/supersync-models.spec.ts,685,4,4,0,0,0
 e2e/tests/sync/supersync-multi-select-bulk.spec.ts,132,1,1,0,0,0
-e2e/tests/sync/supersync-multi-tab.spec.ts,394,2,1,1,0,0
+e2e/tests/sync/supersync-multi-tab.spec.ts,394,2,1,0,0,1
 e2e/tests/sync/supersync-multi-task-drag.spec.ts,229,2,2,0,0,0
 e2e/tests/sync/supersync-nested-subtasks-released-client.spec.ts,216,2,0,0,0,2
 e2e/tests/sync/supersync-nested-subtasks.spec.ts,243,2,2,0,0,0
@@ -90,7 +90,7 @@ e2e/tests/sync/supersync-note-today-pin-reorder.spec.ts,359,5,0,0,5,0
 e2e/tests/sync/supersync-old-sign-in-12728.spec.ts,51,1,1,0,0,0
 e2e/tests/sync/supersync-op-log-loss-stale-cursor-11099.spec.ts,117,1,0,0,1,0
 e2e/tests/sync/supersync-password-change-interruption.spec.ts,184,3,0,0,3,0
-e2e/tests/sync/supersync-plainspace-poll-sync-window-11034.spec.ts,730,8,5,1,2,0
+e2e/tests/sync/supersync-plainspace-poll-sync-window-11034.spec.ts,730,8,6,0,2,0
 e2e/tests/sync/supersync-plainspace-pull-clears-time.spec.ts,106,1,1,0,0,0
 e2e/tests/sync/supersync-plainspace-update-poll-start.spec.ts,139,1,1,0,0,0
 e2e/tests/sync/supersync-plaintext-history-recovery-9439.spec.ts,587,2,0,0,0,2
@@ -113,12 +113,12 @@ e2e/tests/sync/supersync-recreated-task-later-snapshot.spec.ts,169,1,1,0,0,0
 e2e/tests/sync/supersync-reenable-and-account-switch.spec.ts,192,2,1,0,1,0
 e2e/tests/sync/supersync-rejected-ops-transient-download-8331.spec.ts,286,1,0,0,1,0
 e2e/tests/sync/supersync-released-client-compatibility.spec.ts,294,2,0,0,2,0
-e2e/tests/sync/supersync-remote-winner-beside-local-win-snapshot.spec.ts,359,4,2,0,0,2
+e2e/tests/sync/supersync-remote-winner-beside-local-win-snapshot.spec.ts,359,4,1,0,1,2
 e2e/tests/sync/supersync-remote-winner-server-order.spec.ts,270,1,0,0,1,0
 e2e/tests/sync/supersync-reopen-started-task-9904.spec.ts,114,2,2,0,0,0
 e2e/tests/sync/supersync-reorder-beside-conflict.spec.ts,639,18,0,0,11,7
-e2e/tests/sync/supersync-reorder-competing-and-delete.spec.ts,486,23,2,4,12,5
-e2e/tests/sync/supersync-reorder-conflict-wedge.spec.ts,1309,27,11,0,4,12
+e2e/tests/sync/supersync-reorder-competing-and-delete.spec.ts,486,23,0,4,14,5
+e2e/tests/sync/supersync-reorder-conflict-wedge.spec.ts,1309,27,7,0,8,12
 e2e/tests/sync/supersync-reorder-single-entity-rule.spec.ts,1166,41,0,0,36,5
 e2e/tests/sync/supersync-repair-lifecycle.spec.ts,1060,8,0,0,0,8
 e2e/tests/sync/supersync-repeat-complete-early.spec.ts,301,6,4,2,0,0
@@ -136,7 +136,7 @@ e2e/tests/sync/supersync-rowless-catch-up.spec.ts,123,1,0,0,0,1
 e2e/tests/sync/supersync-section-convergence.spec.ts,482,1,0,1,0,0
 e2e/tests/sync/supersync-section-delete-released-client.spec.ts,587,8,0,0,0,8
 e2e/tests/sync/supersync-section-move-bottom-anchor-delete.spec.ts,182,1,1,0,0,0
-e2e/tests/sync/supersync-section-move-vs-section-edit.spec.ts,471,18,14,4,0,0
+e2e/tests/sync/supersync-section-move-vs-section-edit.spec.ts,471,18,13,5,0,0
 e2e/tests/sync/supersync-server-backup-revert.spec.ts,854,8,1,0,7,0
 e2e/tests/sync/supersync-server-migration.spec.ts,316,3,3,0,0,0
 e2e/tests/sync/supersync-simple-counter-delete-update-7330.spec.ts,490,4,4,0,0,0
