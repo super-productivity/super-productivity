@@ -196,6 +196,49 @@ globalThis.verbs = (() => {
       if (!t.remindAt) throw new Gone(`no reminder on ${name}`);
       referee.dispatch(A.dismissReminderOnly({ id: t.id }));
     },
+    /** Snoozed for some minutes in the window that rings. */
+    async snooze(name, minutes) {
+      const t = await task(name);
+      if (!t.remindAt) throw new Gone(`no reminder on ${name}`);
+      const remindAt = Date.now() + minutes * MIN;
+      referee.dispatch(
+        A.reScheduleTaskWithTime({
+          task: t,
+          dueWithTime: t.dueWithTime || remindAt,
+          remindAt,
+          isMoveToBacklog: false,
+          isIndirectDateChange: true,
+        }),
+      );
+    },
+    /** The same time as before, but it rings earlier. */
+    async ringEarlier(name, option) {
+      const t = await task(name);
+      if (!t.dueWithTime) throw new Gone(`${name} has no time`);
+      S('scheduling').reScheduleTask({ task: t, due: t.dueWithTime, remindCfg: option });
+    },
+    async deadlineWithBell(name, dayOffset, clock) {
+      const t = await task(name);
+      referee.dispatch(
+        A.setDeadline({
+          taskId: t.id,
+          deadlineDay: day(dayOffset),
+          deadlineRemindAt: at(dayOffset, clock),
+        }),
+      );
+    },
+    /** The window with the deadline's bell is closed. */
+    async closeDeadlineBell(name) {
+      const t = await task(name);
+      if (!t.deadlineRemindAt) throw new Gone(`no deadline bell on ${name}`);
+      referee.dispatch(A.clearDeadlineReminder({ taskId: t.id }));
+    },
+    async compressArchive() {
+      const timestamp = Date.now();
+      const oneYearAgoTimestamp = timestamp - 365 * DAY;
+      referee.dispatch(A.compressArchive({ timestamp, oneYearAgoTimestamp }));
+      await new Promise((r) => setTimeout(r, 500));
+    },
     async deadline(name, dayOffset) {
       const t = await task(name);
       referee.dispatch(A.setDeadline({ taskId: t.id, deadlineDay: day(dayOffset) }));

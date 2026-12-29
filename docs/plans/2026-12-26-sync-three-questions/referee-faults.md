@@ -79,6 +79,15 @@ Played version of C: `90ee1be6c7` of `claude/field-sync-self-test`, app and serv
 
 **What is compared:** the app of C is newer than that of A now. So "the same day on one device without sync" comes from the same source as the way that is judged: for C from `90ee1be6c7`, for A from A.
 
+**Picked, before playing.** The reader returned 18 cases with 279,000 tokens in 6 minutes. The readers before it: 24, 21 and 24 cases, 410,000, 629,000 and 371,000 tokens, 8, 6 and 8 minutes.
+
+- **In, twelve:** cases 1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15 and 18.
+- **Filled up** with the first variant that the reader names, the one of case 1: only the bell is changed.
+- **Out, because a day or an older scene has them:** 7 (b06), 8 (d03), 9 (p45, k11), 16 (f8) and 17 (w13). C got b06 and f8 wrong before.
+- **Out, because nobody can meet it with this version:** 10, a released version in the same account. The two never see each other's changes. This build refuses the production server, where those accounts are, and the plan names locking old versions out as the price of field sync. If it counted, it would be a stopped sync and would miss the line on its own. So this is a decision that the lead should know of, and it was made before anything was played.
+
+For case 6 there has to be a version before. It is the same source without the four settings that really came after v20.4.0, for C and for A. The archive and the history needed two more entries in my hook, so both apps were built anew from the same commits. The scenes are x01 to x11 in `attacks-c3.mjs` and y03 to y18 in `account.mjs`.
+
 ## All 39 scenes on all three
 
 **Wrong: A 30, B 24, C 3.** The scenes come from three fresh readers with the same brief, 13 each. The first two sets were played on B as it was before its repairs (`67a9c42`), the third on the repaired version (`cc6791a`). A is the same build throughout, and so is C (`f2de9de`). Set by set, A and B were played twice, except A on the first set, which it played once, as C did all. C played what it got wrong in the third set a second time, with the same result.

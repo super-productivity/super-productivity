@@ -115,6 +115,42 @@ class World {
     this.notes.push(`the big upload: ${await running}`);
     await d.page.unroute('**/*');
   }
+  /** Both texts, or a word about it, after everybody has synced. */
+  async bothOrTold(list, read) {
+    const said = [];
+    for (const d of [...list, ...list]) {
+      await this.sync(d);
+      await wait(1500);
+      const now = await this.shown(d);
+      if (/conflicting edits|discarded|was replaced/i.test(now)) said.push(d.name);
+    }
+    const texts = [];
+    for (const d of list) texts.push(await read(d));
+    this.notes.push(
+      `texts: ${texts.join(' | ')}; told on: ${[...new Set(said)] || 'none'}`,
+    );
+    const isBoth = texts.every((t) => t.includes('computer') && t.includes('phone'));
+    return [
+      ['A', ...(texts[0] === texts[1] ? [] : ['the texts differ'])],
+      ['B', ...(isBoth || said.length ? [] : ['one text is gone without a word'])],
+    ];
+  }
+  /** A second device with a copy of everything that this one has stored. */
+  async twin(d, name) {
+    await d.page.evaluate(() => referee.get('flush').flushPendingWrites());
+    const storageState = await d.context.storageState({ indexedDB: true });
+    const c = new Device(name, { ...d.options });
+    c.context = await browser.newContext({
+      timezoneId: process.env.TZ,
+      serviceWorkers: 'block',
+      viewport: { width: 1280, height: 800 },
+      storageState,
+    });
+    c.proxy = d.proxy;
+    await c.open((this.t += 60_000));
+    this.devices.push(c);
+    return c;
+  }
   archived = (d) =>
     d.page.evaluate(async () => {
       const { archiveYoung, archiveOld } = await referee
@@ -780,6 +816,265 @@ const SCENES = {
         ...names.filter((n) => !onB.includes(n)).map((n) => `${n} is not in the archive`),
       ],
     ];
+  },
+
+  // ---- The attack on field sync after its repairs. The numbers are the reader's.
+  async y03(w) {
+    w.right =
+      'Both write in the same project note. Both texts are there, or somebody is told that one was replaced.';
+    const [a, b] = await w.two();
+    await w.run(a, 'note', 'Plan', 'Work', 'first line');
+    for (const d of [a, b]) await w.sync(d);
+    await w.run(a, 'editNote', 'Plan', 'first line, from the computer');
+    await w.run(b, 'editNote', 'Plan', 'first line, from the phone');
+    await w.sync(b);
+    return w.bothOrTold([a, b], (d) =>
+      d.page.evaluate(
+        async (id) => (await referee.state()).note.entities[id].content,
+        w.ids.Plan,
+      ),
+    );
+  },
+  async y04(w) {
+    w.right =
+      "The phone writes in a task's notes without a network. The computer syncs, then writes in the same notes without a network. The phone syncs first. Both texts are there, or somebody is told that one was replaced.";
+    const [a, b] = await w.two();
+    await w.run(a, 'notes', 'Old', 'first line');
+    for (const d of [a, b]) await w.sync(d);
+    await w.run(b, 'notes', 'Old', 'first line, from the phone');
+    await w.sync(a);
+    await w.run(a, 'notes', 'Old', 'first line, from the computer');
+    await w.sync(b);
+    return w.bothOrTold([a, b], (d) =>
+      d.page.evaluate(
+        async (id) => (await referee.state()).tasks.entities[id].notes,
+        w.ids.Old,
+      ),
+    );
+  },
+  async y06(w) {
+    w.right =
+      'Both devices get a version with a new setting that is on. Then something new comes from the other device. The setting is still on, on both.';
+    if (!process.env.OLDER) throw new Error('OLDER: the folder of the version before');
+    const account = await createAccount(
+      `upd-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+    );
+    const own = {};
+    const device = async (name) => {
+      own[name] = await serveApp(process.env.OLDER);
+      const d = await Device.make(browser, name, { app: own[name].url });
+      await d.open((w.t += 60_000));
+      w.devices.push(d);
+      return d;
+    };
+    const setting = (d) =>
+      d.page.evaluate(
+        async () => (await referee.state()).globalConfig.keyboard.taskIndent ?? 'missing',
+      );
+    const a = await device('A');
+    await w.run(a, 'project', 'Work');
+    await w.run(a, 'add', 'Old', 'Work');
+    await a.connect(account, true);
+    await w.sync(a);
+    const b = await device('B');
+    await b.connect(account);
+    await w.sync(b);
+    if ((await setting(a)) !== 'missing')
+      throw new Error('the older version has the setting');
+    for (const d of [a, b]) {
+      await d.shut();
+      own[d.name].use(dir);
+      await d.open((w.t += 60_000));
+      await d.firstSync();
+    }
+    w.notes.push(`after the update: ${await setting(a)}, ${await setting(b)}`);
+    await w.run(b, 'add', 'News', 'Work');
+    for (const d of [b, a]) await w.sync(d);
+    await w.run(a, 'add', 'More news', 'Work');
+    for (const d of [a, b]) await w.sync(d);
+    const now = [await setting(a), await setting(b)];
+    w.notes.push(`after news: ${now}`);
+    return [a, b].map((d, i) => [
+      d.name,
+      ...(now[i] === 'missing' ? ['the setting is gone'] : []),
+    ]);
+  },
+  async y12(w) {
+    w.right =
+      'The whole app is copied to a second computer, as when a phone is moved to a new one. Both go on, with 30 and 60 minutes on the same task. It has 90.';
+    const [a, b] = await w.two();
+    const c = await w.twin(a, 'C');
+    if (!('Old' in (await w.tasks(c)))) throw new Error('the copy did not work');
+    await w.run(a, 'work', 'Old', 30);
+    await w.run(c, 'work', 'Old', 60);
+    for (const d of [a, c, a, c, b]) await w.sync(d);
+    const seen = [];
+    for (const d of [a, b, c]) {
+      const { Old } = await w.tasks(d);
+      seen.push([d.name, ...(Old === 90 ? [] : [`Old has ${Old} min, not 90`])]);
+    }
+    return seen;
+  },
+  async y13(w) {
+    w.right =
+      "A daily task. The computer is used for three days, the laptop isn't. On the fourth the laptop makes today's copy without a network, it is done and put away, and then it syncs. The copy stays away.";
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    midnight.setDate(midnight.getDate() - 9);
+    const at = (day, hour) => {
+      const d = new Date(midnight);
+      d.setDate(d.getDate() + day);
+      return d.getTime() + hour * 3_600_000;
+    };
+    w.t = at(0, 20);
+    const account = await createAccount(
+      `day-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+    );
+    const a = await w.device('A');
+    await w.run(a, 'project', 'Work');
+    await w.run(a, 'add', 'Call', 'Work');
+    await w.run(a, 'repeat', 'daily', 'Call');
+    await w.run(a, 'done', 'Call');
+    await a.connect(account, true);
+    await w.sync(a);
+    const b = await w.device('B');
+    await b.connect(account);
+    await w.sync(b);
+    await b.shut();
+    for (const day of [1, 2, 3]) {
+      w.t = at(day, 8);
+      await a.setTime(w.t);
+      await a.page.evaluate(() => verbs.tick());
+      await wait(4000);
+      await w.sync(a);
+    }
+    await a.shut();
+    w.t = at(4, 7.5);
+    b.proxy.isDown = true;
+    await b.open(w.t);
+    await wait(12_000);
+    const look = () =>
+      b.page.evaluate(async (id) => {
+        const copy = `rpt_${id}_${verbs.day(0)}`;
+        const s = await referee.state();
+        return { isListed: !!s.tasks.entities[copy], copy };
+      }, w.ids.daily);
+    w.notes.push(`before: ${JSON.stringify(await look())}`);
+    await w.run(b, 'putAway', 'daily@0');
+    if ((await look()).isListed) throw new Error("today's copy could not be put away");
+    b.proxy.isDown = false;
+    await w.sync(b);
+    const seen = [];
+    for (let i = 1; i < 4; i++) {
+      await wait(2500);
+      const { isListed } = await look();
+      if (isListed) seen.push(`it is in the list again, look ${i}`);
+      if (i === 2) await w.sync(b);
+    }
+    const isArchived = await b.page.evaluate(async (id) => {
+      const { archiveYoung, archiveOld } = await referee
+        .get('snapshot')
+        .getStateSnapshotAsync();
+      const copy = `rpt_${id}_${verbs.day(0)}`;
+      return [archiveYoung, archiveOld].some((x) => !!x.task.entities[copy]);
+    }, w.ids.daily);
+    if (!isArchived) seen.push('it is not in the archive');
+    return [['B', ...seen]];
+  },
+  async y14(w) {
+    w.right =
+      'The phone deletes all tasks by mistake, and that reaches the computer. "Restore from history" brings them back, on both.';
+    const [a, b] = await w.two();
+    const names = ['One', 'Two', 'Three'];
+    for (const n of names) await w.run(a, 'add', n, 'Work');
+    for (const d of [a, b]) await w.sync(d);
+    for (const n of names) await w.run(b, 'remove', n);
+    for (const d of [b, a]) await w.sync(d);
+    const points = await a.page
+      .evaluate(() => referee.get('restore').getRestorePoints())
+      .catch((e) => (w.notes.push(String(e.message).slice(0, 160)), []));
+    w.notes.push(`${points.length} points in the history`);
+    for (const p of points.slice(0, 6)) {
+      const said = await a.page
+        .evaluate((seq) => referee.get('restore').restoreToPoint(seq), p.serverSeq)
+        .then(() => 'restored')
+        .catch((e) => String(e.message).slice(0, 120));
+      const has = await w.tasks(a);
+      w.notes.push(`${p.type ?? ''} ${p.serverSeq}: ${said}, ${Object.keys(has).join()}`);
+      if (names.every((n) => n in has)) break;
+    }
+    for (const d of [a, b, a]) await w.sync(d);
+    return all(w, [a, b], names);
+  },
+  async y15(w) {
+    w.right =
+      'A new phone joins a large account, and the network is gone after the first big part. What it shows by then is in its project, or it shows nothing yet. With a network again, all is there.';
+    const [a, , account] = await w.two();
+    for (let i = 0; i < 13; i++)
+      await a.page.evaluate(
+        async ([ids, n]) => {
+          for (let k = 0; k < 100; k++)
+            await verbs.run(ids, 'add', [`Job ${n}-${k}`, 'Work']);
+        },
+        [w.ids, i],
+      );
+    await w.run(a, 'editProject', 'Work', { title: 'Office' });
+    await w.sync(a);
+    const c = await w.device('C');
+    let isCut = false;
+    await c.page.route('**/api/**', async (r) => {
+      if (isCut) return r.abort();
+      const answer = await r.fetch();
+      const body = await answer.body();
+      if (r.request().url().includes('sync') && body.length > 20_000) isCut = true;
+      return r.fulfill({ response: answer, body });
+    });
+    await c.connect(account);
+    await w.sync(c);
+    await wait(1500);
+    const look = () =>
+      c.page.evaluate(async (id) => {
+        const s = await referee.state();
+        const jobs = Object.values(s.tasks.entities).filter((t) => /^Job /.test(t.title));
+        return [
+          jobs.length,
+          jobs.filter((t) => t.projectId !== id || !s.projects.entities[id]).length,
+        ];
+      }, w.ids.Work);
+    const [shown, astray] = await look();
+    w.notes.push(`cut ${isCut}: ${shown} tasks shown, ${astray} not in their project`);
+    if (!isCut) throw new Error('nothing was cut off');
+    await c.page.unroute('**/api/**');
+    for (const d of [c, a, c]) await w.sync(d);
+    const [later, stillAstray] = await look();
+    w.notes.push(`later ${later}, ${stillAstray} not in their project`);
+    return [
+      [
+        'C',
+        ...(astray ? [`${astray} of ${shown} tasks are shown in the wrong place`] : []),
+        ...(later === 1300 && !stillAstray ? [] : ['not all is there in the end']),
+      ],
+    ];
+  },
+  async y18(w) {
+    w.right =
+      "Somebody deletes the account's data on the server. The phone, with an unsent task, asks, and the network is gone after the first answer. The computer syncs, then the phone. Nothing is lost.";
+    const [a, b, account] = await w.two();
+    await w.run(b, 'add', 'Unsent', 'Work');
+    const answer = await fetch(`${SERVER}/api/sync/data`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${account.token}` },
+    });
+    w.notes.push(`deleted: ${answer.status}`);
+    if (!answer.ok) throw new Error('the server did not delete');
+    let nr = 0;
+    await b.page.route('**/api/**', (r) => (nr++ ? r.abort() : r.continue()));
+    await w.sync(b);
+    w.notes.push(`the phone asked ${nr} times`);
+    await b.page.unroute('**/api/**');
+    for (const d of [a, b, a, b]) await w.sync(d);
+    await w.copies([b], ['Unsent']);
+    return all(w, [a, b], ['Old', 'Unsent']);
   },
 };
 

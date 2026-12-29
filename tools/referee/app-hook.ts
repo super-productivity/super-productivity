@@ -19,6 +19,8 @@ import { TagService } from '../../features/tag/tag.service';
 import { TaskRepeatCfgService } from '../../features/task-repeat-cfg/task-repeat-cfg.service';
 import { moveSubTask } from '../../features/tasks/store/task.actions';
 import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archive-orchestrator.service';
+import { compressArchive } from '../../features/archive/store/archive.actions';
+import { SuperSyncRestoreService } from '../../imex/sync/super-sync-restore.service';
 import { TaskArchiveService } from '../../features/archive/task-archive.service';
 import { TaskAttachmentService } from '../../features/tasks/task-attachment/task-attachment.service';
 import { TaskDuplicateService } from '../../features/tasks/task-duplicate.service';
@@ -62,6 +64,7 @@ const SERVICES = {
   project: ProjectService,
   promotion: TaskPromotionService,
   repeat: TaskRepeatCfgService,
+  restore: SuperSyncRestoreService,
   scheduling: TaskSchedulingService,
   section: SectionService,
   snapshot: StateSnapshotService,
@@ -76,6 +79,7 @@ export class Referee {
     ...BoardsActions,
     ...IssueProviderActions,
     archiveProject,
+    compressArchive,
     moveSubTask,
   };
   readonly lastDeleted = getLastDeletePayload;
