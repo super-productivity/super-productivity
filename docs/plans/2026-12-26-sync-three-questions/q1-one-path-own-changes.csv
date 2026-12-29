@@ -1,0 +1,40 @@
+played,opens first,own changes,not kept here,not kept with an ordinary second device,not kept with the copy (lead session),not kept with an ordinary second device (lead session)
+"100 tasks changed, the phone changed others",computer,3,,,,
+archives what the phone tracks,computer,2,dueDay of b; timeSpentOnDay of b,dueDay of b; timeSpentOnDay of b,dueDay of b; timeSpentOnDay of b,dueDay of b; timeSpentOnDay of b
+"deletes 20 at once, the phone changed one",computer,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4,notes of t3; dueDay of t4; timeSpentOnDay of t4,notes of t3; dueDay of t4; timeSpentOnDay of t4
+deletes what the phone changes,computer,1,notes of b,notes of b,notes of b,notes of b
+"moves, the phone tags and plans",computer,2,,,,
+other fields of the same task,computer,2,,,,
+"plans for today, the phone too",computer,2,,,,
+same field,computer,1,notes of b,notes of b,notes of b,notes of b
+"same field, the phone first",computer,1,notes of b,notes of b,notes of b,notes of b
+subtasks of the same parent,computer,3,,,,
+the same note,computer,1,content of phone,content of phone,content of note,content of note
+time on both sides,computer,2,,,,
+archives what the phone tracks,phone,2,dueDay of b; timeSpentOnDay of b,dueDay of b; timeSpentOnDay of b,dueDay of b,dueDay of b; timeSpentOnDay of b
+deletes what the phone changes,phone,1,notes of b,notes of b,,notes of b
+"moves, the phone tags and plans",phone,2,,,,
+other fields of the same task,phone,2,,,,
+"plans for today, the phone too",phone,2,,,,
+same field,phone,1,notes of b,notes of b,,notes of b
+"same field, the phone first",phone,1,notes of b,notes of b,,notes of b
+subtasks of the same parent,phone,3,,,,
+the same note,phone,1,content of phone,content of phone,,content of note
+time on both sides,phone,2,,,,
+day 1,phone,4,,,dueDay of t4,subTaskIds of t1; dueDay of t4; timeSpentOnDay of t4
+day 8,phone,5,,,,deadlineDay of s13
+day 12,phone,8,,,,subTaskIds of t7; deadlineDay of s13; not told of ps16
+day 13,phone,2,,,,
+day 15,computer,9,,,,
+day 18,phone,7,,,,tagIds of t2; timeEstimate of t2; title of t8; timeEstimate of s13
+day 19,computer,2,,,,
+day 20,computer,10,,,,
+day 22,computer,5,,,deadlineDay of s14,deadlineDay of s14
+day 29,computer,1,,,,
+day 30,phone,5,,,,notes of s13
+day 36,phone,3,,,,subTaskIds of t2; not told of ps16
+day 40,computer,7,,,title of s11; notes of s13,title of s11; notes of s13
+day 42,computer,6,,,,
+day 51,phone,6,,,,deadlineDay of t7
+day 52,computer,5,,,,
+day 53,phone,6,,,,

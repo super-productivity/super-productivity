@@ -1,0 +1,49 @@
+scenario,version on the phone,opens first,earlier changes missing in an answer,told something else than on the devices,differing between devices,the same with an ordinary second device,only in order,the same with an ordinary second device,answers that said something is missing,own changes of the person,not kept,not kept with an ordinary second device
+"100 tasks changed, the phone changed others",up to date,phone,0,0,,,,,0,3,,
+"100 tasks done, the phone changed ten of them",up to date,phone,0,0,,,planner 2026-12-29; project taskIds,planner 2026-12-29; project taskIds,0,9,only told of t7,only told of t7
+"everything, one after the other",up to date,phone,0,0,,,,,0,0,,
+"100 tasks archived, the phone changed some",up to date,phone,0,0,,,,,0,3,dueDay of t1; notes of t0; timeSpentOnDay of t1,dueDay of t1; notes of t0; timeSpentOnDay of t1
+same field,up to date,phone,0,0,,,,,0,1,notes of b,notes of b
+"same field, the phone first",up to date,phone,0,0,,,,,0,1,notes of b,notes of b
+other fields of the same task,up to date,phone,0,0,,,,,0,2,,
+archives what the phone tracks,up to date,phone,0,0,,,,,0,2,dueDay of b; timeSpentOnDay of b,dueDay of b; timeSpentOnDay of b
+deletes what the phone changes,up to date,phone,0,0,,,,,0,1,notes of b,notes of b
+changes what the phone deletes,up to date,phone,0,0,,,project taskIds,project taskIds,0,1,only told of b,only told of b
+"moves, the phone tags and plans",up to date,phone,0,0,,,planner 2026-12-29,planner 2026-12-29,0,2,,
+subtasks of the same parent,up to date,phone,0,0,,,task subTaskIds,task subTaskIds,0,3,,
+time on both sides,up to date,phone,0,0,,,,,0,2,,
+"deletes a project, the phone adds to it",up to date,phone,0,0,,,,,0,1,,
+"deletes a tag, the phone uses it",up to date,phone,0,0,,,,,0,1,tagIds of b,tagIds of b
+the same note,up to date,phone,0,0,,,,,0,1,content of phone,content of phone
+"plans for today, the phone too",up to date,phone,0,0,,,tag taskIds,tag taskIds,0,2,,
+"restores, the phone archives another",up to date,phone,0,0,,,,,0,2,,
+"deletes 20 at once, the phone changed one",up to date,phone,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
+"archives 20 at once, the phone deleted and archived some of them",up to date,phone,0,0,,,,,0,7,,
+a new day: both add the repeating task,up to date,phone,0,0,task timeSpent; task timeSpentOnDay,task timeSpent; task timeSpentOnDay,,,0,1,,
+"a new day: done and archived, the phone adds it later",up to date,phone,0,0,,,,,0,1,,
+"adds 100 tasks, the phone adds ten",up to date,phone,0,0,,,project taskIds,project taskIds,0,10,,
+archives what the phone is tracking right now,up to date,phone,0,0,,,,,0,0,,
+"100 tasks changed, the phone changed others",up to date,computer,0,0,,,,,0,3,,
+"100 tasks done, the phone changed ten of them",up to date,computer,0,0,,,planner 2026-12-30; project taskIds,planner 2026-12-30; project taskIds,0,9,only told of t7,only told of t7
+"everything, one after the other",up to date,computer,0,0,,,,,0,0,,
+"100 tasks archived, the phone changed some",up to date,computer,0,0,,,,,0,3,dueDay of t1; notes of t0; timeSpentOnDay of t1,dueDay of t1; notes of t0; timeSpentOnDay of t1
+same field,up to date,computer,0,0,,,,,0,1,notes of b,notes of b
+"same field, the phone first",up to date,computer,0,0,,,,,0,1,notes of b,notes of b
+other fields of the same task,up to date,computer,0,0,,,,,0,2,,
+archives what the phone tracks,up to date,computer,0,0,,,,,0,2,dueDay of b; timeSpentOnDay of b,dueDay of b; timeSpentOnDay of b
+deletes what the phone changes,up to date,computer,0,0,,,,,0,1,notes of b,notes of b
+changes what the phone deletes,up to date,computer,0,0,,,project taskIds,project taskIds,0,1,only told of b,only told of b
+"moves, the phone tags and plans",up to date,computer,0,0,,,planner 2026-12-30,planner 2026-12-30,0,2,,
+subtasks of the same parent,up to date,computer,0,0,,,task subTaskIds,task subTaskIds,0,3,,
+time on both sides,up to date,computer,0,0,,,,,0,2,,
+"deletes a project, the phone adds to it",up to date,computer,0,0,,,,,0,1,,
+"deletes a tag, the phone uses it",up to date,computer,0,0,,,,,0,1,tagIds of b,tagIds of b
+the same note,up to date,computer,0,0,,,,,0,1,content of phone,content of phone
+"plans for today, the phone too",up to date,computer,0,0,,,tag taskIds,tag taskIds,0,2,,
+"restores, the phone archives another",up to date,computer,0,0,,,,,0,2,,
+"deletes 20 at once, the phone changed one",up to date,computer,0,0,,,,,0,3,dueDay of t4; notes of t3; timeSpentOnDay of t4,dueDay of t4; notes of t3; timeSpentOnDay of t4
+"archives 20 at once, the phone deleted and archived some of them",up to date,computer,0,0,,,,,0,7,,
+a new day: both add the repeating task,up to date,computer,0,0,task timeSpent; task timeSpentOnDay,task timeSpent; task timeSpentOnDay,,,0,1,,
+"a new day: done and archived, the phone adds it later",up to date,computer,0,0,,,,,0,1,,
+"adds 100 tasks, the phone adds ten",up to date,computer,0,0,,,project taskIds,project taskIds,0,10,,
+archives what the phone is tracking right now,up to date,computer,0,0,,,,,0,0,,

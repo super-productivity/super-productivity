@@ -90,6 +90,7 @@ import {
   TASK_FEATURE_NAME,
   taskReducer,
 } from '../../../src/app/features/tasks/store/task.reducer';
+import { getDeadlineAutoPlanDecision } from '../../../src/app/features/tasks/util/get-deadline-auto-plan-fields';
 import { TaskArchiveOrchestratorService } from '../../../src/app/features/tasks/task-archive-orchestrator.service';
 import { TaskService } from '../../../src/app/features/tasks/task.service';
 import { TaskSharedActions } from '../../../src/app/root-store/meta/task-shared.actions';
@@ -512,13 +513,31 @@ export class AppHost {
     const day = this.get(DateService).getLogicalTodayDate().getTime();
     const due = await firstValueFrom(repeats.getAllUnprocessedRepeatableTasks$(day));
     const asked = tool.isWrite ? JSON.stringify(args) : '';
-    const before = new Set(
-      (await firstValueFrom(this.get(TaskService).allTasks$)).map((t) => t.id),
-    );
+    const tasks = await firstValueFrom(this.get(TaskService).allTasks$);
+    const before = new Set(tasks.map((t) => t.id));
     for (const cfg of due)
       if (!tool.isWrite || asked.includes(`rpt_${cfg.id}_`))
         await repeats.createRepeatableTask(cfg, day);
-    if (due.length) await this.settle();
+    // Every app also plans what has its deadline today. It does so itself, so here it's only shown.
+    const today = this.get(DateService).todayStr();
+    const startOfNextDayDiffMs = this.get(DateService).getStartOfNextDayDiffMs();
+    const context = { today, startOfNextDayDiffMs };
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const planned = new Set(tasks.filter((t) => t.dueDay === today).map((t) => t.id));
+    const ends = tool.isWrite
+      ? []
+      : tasks.filter((t) => {
+          const parent = t.parentId ? byId.get(t.parentId) : undefined;
+          return getDeadlineAutoPlanDecision(t, context, planned, parent).shouldAutoPlan;
+        });
+    if (ends.length)
+      this._store.dispatch(
+        TaskSharedActions.planDeadlineTasksForToday({
+          taskIds: ends.map((t) => t.id),
+          ...context,
+        }),
+      );
+    if (due.length || ends.length) await this.settle();
     const result = await tool.run(this, args);
     await this.settle();
     if (this.errors.length) throw this.errors[0];
