@@ -11,8 +11,11 @@ data class WidgetTask(
     val isDone: Boolean,
     val projectColor: String?,
     /**
-     * A quick add the app has not imported yet, or a recurring task it has not
-     * created yet; either way there is no task to toggle.
+     * A quick add the app has not imported yet, a recurring task it has not
+     * created yet, or a task whose done state or existence it has yet to learn from
+     * another device. A tap queued for one of these would be dropped: the app
+     * applies the queue before it syncs, and skips tasks it lacks or that already
+     * have the target state.
      */
     val isPending: Boolean = false
 )
@@ -149,6 +152,9 @@ object WidgetData {
      * @param doneTapTimes when this device's widget checkbox last marked each task
      * done ([WidgetDoneQueue.peekDoneTapTimes]). Local instants only: a synced
      * `doneOn` comes from whichever device completed the task, with its clock.
+     * @param remoteChanges what other devices changed since the snapshot
+     * ([RemoteTaskChangeStore]). Only ops after its [syncedSeq] count; a pending tap
+     * on this widget wins over them.
      * @param nowMs picks the day a Today widget lists ([activeDay]) and ends the
      * done grace of the other lists' rows.
      */
@@ -157,6 +163,7 @@ object WidgetData {
         pendingDoneTargets: Map<String, Boolean> = emptyMap(),
         selectedSource: WidgetSource? = null,
         doneTapTimes: Map<String, Long> = emptyMap(),
+        remoteChanges: Map<String, RemoteTaskChange> = emptyMap(),
         nowMs: Long = System.currentTimeMillis()
     ): List<WidgetTask> {
         val root = JSONObject(json)
@@ -164,15 +171,27 @@ object WidgetData {
             return emptyList()
         }
         val listTasks = selectedSource?.let { sourceTasks(root, it) }
+        val day = activeDay(root, nowMs)
         val tasksArray = listTasks
-            ?: activeDay(root, nowMs).optJSONArray("tasks")
+            ?: day.optJSONArray("tasks")
             ?: return emptyList()
+        val dayWindow = WidgetDayWindow.of(day)
+        val syncedSeq = syncedSeq(root)
+        val changes =
+            if (syncedSeq == null) emptyMap() else remoteChanges.filterValues { it.seq > syncedSeq }
         val projectColors = root.optJSONObject("projectColors")
         val result = mutableListOf<WidgetTask>()
+        val doneIds = HashSet<String>()
         for (i in 0 until tasksArray.length()) {
             val task = tasksArray.getJSONObject(i)
             val id = task.getString("id")
-            val isDone = pendingDoneTargets[id] ?: task.optBoolean("isDone", false)
+            val change = changes[id]
+            if (change != null && !isStillListed(change, listTasks != null, selectedSource, dayWindow)) {
+                continue
+            }
+            val isDoneInApp = change?.isDone ?: task.optBoolean("isDone", false)
+            if (isDoneInApp) doneIds.add(id)
+            val isDone = pendingDoneTargets[id] ?: isDoneInApp
             // Today keeps its done tasks. Any other list shows one only for five
             // seconds after this widget's own checkbox tap, as confirmation; the
             // recent done tasks Angular adds to those lists exist just for that.
@@ -193,12 +212,54 @@ object WidgetData {
                     title = task.getString("title"),
                     isDone = isDone,
                     projectColor = color,
-                    isPending = task.optBoolean("isPending", false)
+                    isPending = isPending(task, change)
                 )
             )
         }
-        return result
+        if (listTasks != null || changes.isEmpty()) {
+            return result
+        }
+        // Like in the app, or tasks done elsewhere would push open ones past the row
+        // limit. A tap here does not move its row.
+        val (done, open) = result.partition { it.id in doneIds }
+        return open + done
     }
+
+    /** See [WidgetTask.isPending]. */
+    private fun isPending(task: JSONObject, change: RemoteTaskChange?): Boolean =
+        task.optBoolean("isPending", false) ||
+            change?.isDone != null && change.isDone != task.optBoolean("isDone", false)
+
+    /**
+     * Whether a listed task still belongs there after [change]: not once it is
+     * gone, nor on Today or Overdue once its new due date is outside of that. The
+     * day is the one the app wrote ([WidgetDayWindow]), so its start-of-next-day
+     * offset is already in it. Other lists do not depend on the due date.
+     */
+    private fun isStillListed(
+        change: RemoteTaskChange,
+        isOwnList: Boolean,
+        source: WidgetSource?,
+        day: WidgetDayWindow?
+    ): Boolean {
+        if (change.isGone) return false
+        val due = change.due
+        if (due == null || day == null) return true
+        return when {
+            !isOwnList -> day.contains(due)
+            source == WidgetSource.Overdue -> day.isAfter(due)
+            else -> true
+        }
+    }
+
+    /**
+     * The server sequence number up to which the app had applied other devices'
+     * ops when it wrote the snapshot, or null without SuperSync.
+     */
+    fun syncedSeq(json: String): Long? = syncedSeq(JSONObject(json))
+
+    private fun syncedSeq(root: JSONObject): Long? =
+        if (root.isNull("syncedSeq")) null else root.optLong("syncedSeq")
 
     /**
      * The part of the snapshot describing the day [nowMs] falls in: the snapshot

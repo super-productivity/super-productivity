@@ -56,7 +56,8 @@ private class TaskListRemoteViewsFactory(
                 json,
                 WidgetDoneQueue.peek(context),
                 source,
-                WidgetDoneQueue.peekDoneTapTimes(context)
+                WidgetDoneQueue.peekDoneTapTimes(context),
+                RemoteTaskChangeStore.get(context)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget data", e)

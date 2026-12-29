@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.superproductivity.superproductivity.widget.RemoteTaskChangeStore
 
 /**
  * EncryptedSharedPreferences-backed store for background sync credentials.
@@ -138,6 +139,8 @@ object BackgroundSyncCredentialStore {
         // the next op page can update it. Clear after the commit so a failed
         // write does not drop the cache while the old token is still current.
         if (previousToken != null && loginChanged) RepeatReminderCache.clear(context)
+        // The new login's cursor starts over and finds the widget's changes again.
+        if (loginChanged) RemoteTaskChangeStore.clear(context)
     }
 
     @Synchronized
@@ -159,6 +162,7 @@ object BackgroundSyncCredentialStore {
             .remove(KEY_DERIVED_KEY_CACHE)
             .commit()
         dropRepeatCacheAfterLogout(context, hadCredentials)
+        RemoteTaskChangeStore.clear(context)
     }
 
     /**
@@ -183,6 +187,7 @@ object BackgroundSyncCredentialStore {
         }
         editor.commit()
         if (urlChanged) RepeatReminderCache.clear(context)
+        RemoteTaskChangeStore.clear(context)
     }
 
     @Synchronized

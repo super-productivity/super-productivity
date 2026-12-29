@@ -2,7 +2,7 @@
 
 > **Status:** Maintained
 >
-> **Last verified:** 2026-12-11
+> **Last verified:** 2026-12-29
 
 The widget displays up to 20 tasks from the app's last snapshot of Today,
 Overdue, Inbox, one selected active project, or one tag and lets the user
@@ -73,6 +73,9 @@ the relaunch after a package update, does not repeat the navigation.
 - Native checkbox taps write only to `WidgetDoneQueue`. The renderer overlays
   queued target states immediately; Angular later drains, deduplicates, and
   applies those intents. Native code must never rewrite the snapshot.
+- Changes from other devices are a second overlay (see
+  [Changes from other devices](#changes-from-other-devices)). They too never
+  touch the snapshot, the op log, or app state.
 - Per-widget project selections and pending project navigation live in
   `task_list_widget` SharedPreferences. This file must remain excluded from
   Android backup and device transfer unless widget-ID remapping is implemented.
@@ -126,11 +129,43 @@ on a day the app did not run is not carried to the next, and the order can
 differ from what the app settles on. The app's next push replaces it.
 
 The widget reflects the last state produced while the app was able to run. When
-the process is dead it cannot create a new day's recurring tasks or receive
-cross-client changes. Its 30-minute platform refresh is inexact and may be
+the process is dead it cannot create a new day's recurring tasks. Its 30-minute platform refresh is inexact and may be
 deferred by Doze, so the move to a new day can lag its boundary by that much. A
 pre-`validUntil` snapshot cannot be classified as stale until the widget
 re-renders.
+
+## Changes from other devices
+
+With SuperSync, `SyncReminderWorker` downloads new ops about every 15 minutes
+while the app is closed, to keep reminders right. It also keeps what those ops
+mean for the widget (`RemoteTaskChangeFold`), stores it in
+`RemoteTaskChangeStore` in the same step as its server cursor, and redraws the
+widget. `WidgetData.parse` lays it over the snapshot:
+
+- done and not done, in every list; a done task moves to the end of Today and
+  leaves every other list
+- deleted and archived: the row goes
+- a new due date: the row leaves Today or Overdue when it no longer belongs
+  there, judged by the `dayStr` and `validUntil` Angular wrote for that list
+
+A pending tap on the widget wins over the done state. A row whose done state comes
+from another device opens the app instead of taking a tap: the app applies queued
+taps before it syncs, finds the task already in the tapped state and would drop
+the tap.
+
+The worker's cursor is not the app's: it says nothing about what the snapshot
+contains. So Angular writes its own position into each snapshot as `syncedSeq`,
+read before the state, and native applies only ops after it. An app opened
+offline therefore does not make the widget forget what the worker found, and the
+overlay goes by itself once the app has synced. Without the field (no SuperSync,
+or a snapshot from before it existed) nothing is laid over. A server reset and a
+new login clear the store.
+
+The fold reads only facts an op states outright. It never replays reducers, so
+these wait for the app: deadlines that plan a task for today, archived projects,
+batch changes by plugins, and full-state imports. An action type missing in
+`RemoteTaskChangeFold` is ignored in the same way. `background-widget-ops.spec.ts`
+pins the payloads it reads to the ones the app produces.
 
 ## Deliberate limitations
 
@@ -145,9 +180,9 @@ re-renders.
   last snapshot's list labelled outdated.
 - A reminder notification's "Done" (`ReminderDoneQueue`) is not shown on the
   widget until the app has applied it.
-- Cross-client freshness while the app is dead requires a separate background
-  sync design. The reminder worker's cursor is not an authoritative app-state
-  cursor; see
+- Changes from other devices reach a closed app's widget with SuperSync only, and
+  as late as Android runs the worker (at best every 15 minutes, less often in
+  Doze). New and renamed tasks wait for the app. See
   [Android background sync improvements](long-term-plans/android-background-sync-improvements.md).
 
 Changes should preserve the single-writer snapshot, queued-intent delivery,

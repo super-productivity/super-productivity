@@ -2,6 +2,8 @@ package com.superproductivity.superproductivity.service
 
 import android.content.Context
 import android.util.Log
+import com.superproductivity.superproductivity.widget.RemoteTaskChange
+import com.superproductivity.superproductivity.widget.RemoteTaskChanges
 import java.util.TimeZone
 
 private const val TAG = "ReminderSyncHelper"
@@ -171,6 +173,8 @@ data class ReminderChangeResult(
     val nextRepeatState: RepeatCfgSyncState = RepeatCfgSyncState.EMPTY,
     /** Configs explicitly deleted on this page, as they were when their tasks were detached. */
     val detachedSeries: RepeatCfgSyncState = RepeatCfgSyncState.EMPTY,
+    /** For the widget: folds this page's task ops onto the changes it already has. */
+    val foldTaskChanges: (RemoteTaskChanges) -> Map<String, RemoteTaskChange> = { it.byTaskId },
 ) {
     /**
      * Reminders to arm alarms for: those of [remindersToSchedule] still ahead.
