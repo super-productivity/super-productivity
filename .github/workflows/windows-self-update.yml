@@ -73,7 +73,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $dir = New-Item -ItemType Directory -Force .tmp/self-update
-          $tag = gh release view --repo super-productivity/super-productivity --json tagName --jq .tagName
+          gh api repos/super-productivity/super-productivity/releases/latest > "$dir/release.json"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $tag = (Get-Content "$dir/release.json" | ConvertFrom-Json).tag_name
           gh release download $tag --repo super-productivity/super-productivity --pattern Super-Productivity-Setup.exe --dir $dir
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -95,6 +97,7 @@ jobs:
 
           @(
             "RELEASE_VERSION=$($tag.TrimStart('v'))"
+            "RELEASE_RECORD=$dir\release.json"
             "RELEASE_SETUP=$dir\Super-Productivity-Setup.exe"
             "OTHER_SIGNER_SETUP=$dir\other-signer.exe"
             "TLS_PFX=$dir\tls.pfx"
