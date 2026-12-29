@@ -62,13 +62,13 @@ describe('WsTriggeredDownloadService', () => {
 
     mockProviderManager = jasmine.createSpyObj(
       'SyncProviderManager',
-      ['getActiveProvider', 'isSyncTargetSwitch', 'setSyncStatus'],
+      ['getActiveProvider', 'isLocalDataFromOtherTarget', 'setSyncStatus'],
       {
         isSyncInProgress: false,
       },
     );
     mockProviderManager.getActiveProvider.and.returnValue({ id: 'raw-provider' } as any);
-    mockProviderManager.isSyncTargetSwitch.and.resolveTo(false);
+    mockProviderManager.isLocalDataFromOtherTarget.and.resolveTo(false);
 
     mockWrappedProvider = jasmine.createSpyObj('WrappedProviderService', [
       'getOperationSyncCapable',
@@ -125,7 +125,7 @@ describe('WsTriggeredDownloadService', () => {
   }));
 
   it('leaves the download to the full sync after a sync target switch (#12709)', fakeAsync(() => {
-    mockProviderManager.isSyncTargetSwitch.and.resolveTo(true);
+    mockProviderManager.isLocalDataFromOtherTarget.and.resolveTo(true);
     service.start();
     notification$.next({ latestSeq: 1 });
 

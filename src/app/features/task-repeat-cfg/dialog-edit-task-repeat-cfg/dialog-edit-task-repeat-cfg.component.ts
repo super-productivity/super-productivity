@@ -44,7 +44,7 @@ import { unique } from '../../../util/unique';
 import { exists } from '../../../util/exists';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
-import { formatMonthDay } from '../../../util/format-month-day.util';
+import { formatMonthDayWithYearIfNeeded } from '../../../util/format-month-day.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import {
@@ -488,10 +488,7 @@ export class DialogEditTaskRepeatCfgComponent {
     const policyStr =
       cfg.isPaused && cfg.resumeOnDay
         ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_PAUSED_UNTIL, {
-            date: formatMonthDay(
-              dateStrToUtcDate(cfg.resumeOnDay),
-              this._dateTimeFormatService.monthDayLocale(),
-            ),
+            date: this._formatMonthDay(cfg.resumeOnDay),
           })
         : policyKey && translate.instant(policyKey);
     const withPolicy = (str: string): string =>
@@ -1301,12 +1298,17 @@ export class DialogEditTaskRepeatCfgComponent {
     return cfg;
   }
 
-  /** Same format as ShortDate2Pipe. */
+  /** Same format as LocalDateStrPipe: the year only outside the current one. */
   private _formatMonthDay(targetDate: string): string {
     const date = isDBDateStr(targetDate)
       ? dateStrToUtcDate(targetDate)
       : new Date(targetDate);
-    return formatMonthDay(date, this._dateTimeFormatService.monthDayLocale());
+    return formatMonthDayWithYearIfNeeded(
+      date,
+      this._dateTimeFormatService.currentLocale(),
+      this._dateService.getLogicalTodayDate(),
+      this._dateTimeFormatService.monthDayLocale(),
+    );
   }
 
   private _checkCanRemoveInstance(): void {

@@ -84,7 +84,15 @@ export const updateAllSimpleCounters = createAction(
 
 export const setSimpleCounterCounterToday = createAction(
   '[SimpleCounter] Set SimpleCounter Counter Today',
-  (counterProps: { id: string; newVal: number; today: string }) => ({
+  (counterProps: {
+    id: string;
+    newVal: number;
+    today: string;
+    // How much this count added (negative: took away). Only conflict resolution
+    // reads it, to add up counts of two devices (#12925). Absent when the user
+    // set a value, for stopwatches, in stored ops and in those of older clients.
+    increaseBy?: number;
+  }) => ({
     ...counterProps,
     meta: {
       isPersistent: true,
@@ -97,7 +105,8 @@ export const setSimpleCounterCounterToday = createAction(
 
 export const setSimpleCounterCounterForDate = createAction(
   '[Simple Counter] Set SimpleCounter Counter For Date',
-  (counterProps: { id: string; date: string; newVal: number }) => ({
+  // `increaseBy`: see setSimpleCounterCounterToday
+  (counterProps: { id: string; date: string; newVal: number; increaseBy?: number }) => ({
     ...counterProps,
     meta: {
       isPersistent: true,

@@ -1,9 +1,9 @@
 import { Dictionary, EntityState } from '@ngrx/entity';
-import { Task } from '../../tasks/task.model';
 import { getWeekNumber } from '../../../util/get-week-number';
 import { getWeekStartDate } from '../../../util/get-week-start-date';
 import {
   Worklog,
+  WorklogContextTask,
   WorklogDataForDay,
   WorklogDay,
   WorklogMonth,
@@ -14,15 +14,16 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 import { WorkStartEnd } from '../../work-context/work-context.model';
 import { formatDayStr } from '../../../util/format-day-str';
 import { sortWorklogEntriesAlphabetically } from './sort-worklog-entries';
+import { getTimeWithoutSubtasks } from './get-time-without-subtasks';
 
 // Provides defaults to display tasks without time spent on them: a subtask goes
 // on a day its parent tracked time on, any other task on its done or created day.
 // That last fallback is skipped after `todayStr`, because a recurring task whose
 // first occurrence lies ahead gets that day as `created`, which would otherwise
 // show up as a worked day in the future.
-const _getTimeSpentOnDay = (
-  entities: Dictionary<Task>,
-  task: Task,
+export const getWorklogTimeSpentOnDay = (
+  entities: Dictionary<WorklogContextTask>,
+  task: WorklogContextTask,
   todayStr: string,
 ): { [key: string]: number } => {
   const isTimeSpentTracked =
@@ -30,10 +31,18 @@ const _getTimeSpentOnDay = (
   if (isTimeSpentTracked) {
     return task.timeSpentOnDay;
   }
+  // Filtering out every tracked day by tag must not invent a new worked day.
+  if (
+    task.unfilteredTask &&
+    Object.keys(task.unfilteredTask.timeSpentOnDay ?? {}).length
+  ) {
+    return {};
+  }
   // Tag-specific worklogs can include a subtask without its differently tagged parent.
   const parent = task.parentId ? entities[task.parentId] : undefined;
   const parentTrackedDay =
-    parent?.timeSpentOnDay && Object.keys(parent.timeSpentOnDay)[0];
+    Object.keys(parent?.timeSpentOnDay ?? {})[0] ??
+    Object.keys(parent?.unfilteredTask?.timeSpentOnDay ?? {})[0];
   if (parentTrackedDay) {
     return { [parentTrackedDay]: 1 };
   }
@@ -43,7 +52,7 @@ const _getTimeSpentOnDay = (
 };
 
 export const mapArchiveToWorklog = (
-  taskState: EntityState<Task>,
+  taskState: EntityState<WorklogContextTask>,
   noRestoreIds: string[] = [],
   startEnd: { workStart: WorkStartEnd; workEnd: WorkStartEnd },
   firstDayOfWeek: number = 1,
@@ -56,8 +65,11 @@ export const mapArchiveToWorklog = (
   const worklog: Worklog = {};
   let totalTimeSpent = 0;
   Object.keys(entities).forEach((id) => {
-    const task = entities[id] as Task;
-    const timeSpentOnDay = _getTimeSpentOnDay(entities, task, todayStr);
+    const task = entities[id]!;
+    const timeSpentOnDay = getWorklogTimeSpentOnDay(entities, task, todayStr);
+    const ownTime = task.subTaskIds.length
+      ? getTimeWithoutSubtasks(task, (childId) => entities[childId])
+      : timeSpentOnDay;
 
     Object.keys(timeSpentOnDay).forEach((dateStr) => {
       const split = dateStr.split('-');
@@ -92,14 +104,11 @@ export const mapArchiveToWorklog = (
       }
 
       const timeSpentForTask = +timeSpentOnDay[dateStr];
-      if (task.subTaskIds.length === 0) {
-        worklog[year].ent[month].ent[day].timeSpent =
-          worklog[year].ent[month].ent[day].timeSpent + timeSpentForTask;
-        worklog[year].ent[month].timeSpent =
-          worklog[year].ent[month].timeSpent + timeSpentForTask;
-        worklog[year].timeSpent = worklog[year].timeSpent + timeSpentForTask;
-        totalTimeSpent += timeSpentForTask;
-      }
+      const countedTime = +(ownTime[dateStr] ?? 0);
+      worklog[year].ent[month].ent[day].timeSpent += countedTime;
+      worklog[year].ent[month].timeSpent += countedTime;
+      worklog[year].timeSpent += countedTime;
+      totalTimeSpent += countedTime;
 
       // TODO real types
       const newItem: WorklogDataForDay = {

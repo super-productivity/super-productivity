@@ -37,7 +37,7 @@ import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.servi
 import { MenuTouchFixDirective } from '../../tasks/task-context-menu/menu-touch-fix.directive';
 import { isDBDateStr } from '../../../util/get-db-date-str';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
-import { formatMonthDay } from '../../../util/format-month-day.util';
+import { formatMonthDayWithYearIfNeeded } from '../../../util/format-month-day.util';
 
 /**
  * Right-click / long-press menu for a recurring series: edit, move to another
@@ -120,8 +120,10 @@ export class RepeatCfgContextMenuComponent {
 
   /** Same format as in the dialog's buttons and on the rows. */
   monthDay(): string {
-    return formatMonthDay(
+    return formatMonthDayWithYearIfNeeded(
       dateStrToUtcDate(this.targetDate() ?? ''),
+      this._dateTimeFormatService.currentLocale(),
+      this._dateService.getLogicalTodayDate(),
       this._dateTimeFormatService.monthDayLocale(),
     );
   }

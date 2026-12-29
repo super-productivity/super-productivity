@@ -116,14 +116,20 @@ OmniFocus 4, Vikunja), not hands-on.
   `cols <= 1` means a list; `boardCols` is an integer ≥ 2 and is never removed.
   Follow-ups (#11384, #11385, #11386) must respect this: a new rule is a new
   word or a new optional field, not a new meaning for an old one.
+  The planned-date-only word `todayOrOverdueOrUnscheduled` (#11930) extends
+  `TaskPlannedDateRule` without extending deadline rules. Its fallback is
+  `scheduledState: All`, so earlier clients show all planned-date states and
+  keep the new word on an untouched save.
 - **Released edits that contradict a new rule:** the released board form edits
   only the fields it knows, so it can add required tags to an untagged column
   or set "not scheduled" next to a `dueState`. This client never stores either
   pair, so the released edit is the later intent and wins (`isPanelUntagged`,
   `hasStaleDueState`): the tags apply, or the column has no date; the stale
   flag or date rule is dropped on the next save, which keeps the edit. "All"
-  next to a `dueState` doesn't contradict it: the date rule keeps applying and
-  a save stores "scheduled" again.
+  next to a `dueState` requiring a date doesn't contradict it: the date rule
+  keeps applying and a save stores "scheduled" again. The rule including
+  unscheduled tasks instead stores "All"; either narrower scheduled state
+  alongside it is a released client's edit and overrides the new rule.
 - **Missing-tag guard.** A move or add that would write a tag id with no tag
   entity is refused: a dangling `tagIds` entry fails `isRelatedModelDataValid`
   and sends the state to data repair. All write-back paths go through one
@@ -137,9 +143,11 @@ OmniFocus 4, Vikunja), not hands-on.
 - **Date rules.** Logical day via `startOfNextDayDiffMs` (sync rule 4),
   reactive to day rollover and the day-start setting. `dueWithTime`
   wins over `dueDay` on boards. Date-string arithmetic only (DST safe); weeks
-  start on the user's first day of week. A task without a date never matches a
-  date rule. Write-back schedules for the target day (range rules: today, or
-  the range's first day; deadlines: the range's last day). An unsatisfiable rule
+  start on the user's first day of week. A task without a date matches `none`
+  or, for planned dates, `todayOrOverdueOrUnscheduled`. Write-back only changes
+  the date if the task does not already match. It schedules for the target day
+  (range rules: today, or the range's first day; deadlines: the range's last day).
+  An unsatisfiable rule
   (overdue, a minimum estimate or time spent the task lacks) refuses the whole
   move and hides the add row.
 - **Partial `updateBoard`.** Editor saves and title-bar actions send only

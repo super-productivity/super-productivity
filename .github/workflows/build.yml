@@ -282,9 +282,13 @@ jobs:
           # On tag builds the snap is already published by now; the release workflow
           # re-checks it before the store upload.
           bash tools/assert-snap-xdg-guard.sh "$SNAP_FILE"
+          # #12316: chrome-sandbox stays out of the snap (filtered, not deleted).
+          bash tools/assert-linux-chrome-sandbox.sh "$SNAP_FILE"
 
       # #11117: the app-builder-lib patch must point the .deb desktop entry at the
-      # spaceless /usr/bin link. On tag builds the .deb is already published by now.
+      # spaceless /usr/bin link, and (#12316) keep chrome-sandbox, which the snap
+      # build deleted from the shared app dir. On tag builds the .deb is already
+      # published by now.
       - name: Verify .deb desktop entry Exec
         run: |
           set -euo pipefail
@@ -294,6 +298,7 @@ jobs:
             exit 1
           fi
           bash tools/assert-deb-desktop-exec.sh "$DEB_FILE"
+          bash tools/assert-linux-chrome-sandbox.sh "$DEB_FILE"
 
       # #11136: same for the .rpm, plus the %posttrans that keeps the link on upgrade.
       - name: Verify .rpm desktop entry Exec
@@ -305,6 +310,7 @@ jobs:
             exit 1
           fi
           bash tools/assert-rpm-desktop-exec.sh "$RPM_FILE"
+          bash tools/assert-linux-chrome-sandbox.sh "$RPM_FILE"
 
       - name: Normalize snap file name
         if: false == startsWith(github.ref, 'refs/tags/v')

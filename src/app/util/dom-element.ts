@@ -21,3 +21,14 @@ export const isInputElement = (el: HTMLElement): boolean => {
     el.isContentEditable
   );
 };
+
+/**
+ * Checks if an event comes from an input, also when that input sits in an open
+ * shadow root (e.g. a plugin's UI): outside of it `ev.target` is only the host
+ * element. Must be called while the event is being dispatched; afterwards the
+ * path is empty and only `ev.target` is left. Closed shadow roots stay hidden.
+ */
+export const isEventFromInputElement = (ev: Event): boolean => {
+  const origin = ev.composedPath()[0] ?? ev.target;
+  return origin instanceof HTMLElement && isInputElement(origin);
+};

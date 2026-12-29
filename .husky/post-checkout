@@ -1,1 +1,7 @@
+# `git worktree add` runs this hook from the checkout it was started in, but a new
+# worktree has no .husky/_ (generated, git-ignored), so git would silently skip all
+# its hooks. Copy ours over.
+if [ -d .husky ] && [ ! -e .husky/_ ]; then
+  cp -R "$(dirname "$0")/_" .husky/_
+fi
 node tools/load-env.js --ensure

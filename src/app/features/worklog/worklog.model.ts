@@ -2,9 +2,12 @@ import { Task } from '../tasks/task.model';
 import { RoundTimeOption } from '../project/project.model';
 import { WeeksInMonth } from '../../util/get-week-in-month-model';
 
+// Tag history can show a subtotal. Opening the task still shows all its subtasks.
+export type WorklogContextTask = Task & { readonly unfilteredTask?: Task };
+
 export interface WorklogDataForDay {
   timeSpent: number;
-  task: Task;
+  task: WorklogContextTask;
   parentId?: string;
   isNoRestore: boolean;
 }

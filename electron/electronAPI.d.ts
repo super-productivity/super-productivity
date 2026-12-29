@@ -276,10 +276,11 @@ export interface ElectronAPI {
     task: Task | null,
     isPomodoroEnabled: boolean,
     currentPomodoroSessionTime: number,
-    isFocusModeEnabled?: boolean,
-    currentFocusSessionTime?: number,
-    focusModeMode?: string,
-    focusTimerProgress?: number,
+    isFocusModeEnabled: boolean,
+    currentFocusSessionTime: number,
+    focusModeMode: string,
+    focusTimerProgress: number | undefined,
+    isFocusTimerRunning: boolean,
   );
 
   updateTodayTasks(
