@@ -1,0 +1,9 @@
+case,syncs per device,old devices: own tasks,new devices: own tasks,after Keep remote,after Keep local,new files unchanged by all that,old files unchanged when field sync deletes its own,old devices at the end,syncs of the old app repeated
+"v19.1.0, single, plain",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",0
+"v19.1.0, split, plain",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",0
+"v19.1.0, single, encrypted",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",1
+"v19.1.0, split, encrypted",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",1
+"v20.4.0, single, plain",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",0
+"v20.4.0, single, encrypted",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",1
+"v20.4.0, split, plain",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",0
+"v20.4.0, split, encrypted",12 and more,24 and 24,24 and 24,24,"Old 902",true,true,"Old 902 Old 903 Old 999",0

@@ -72,7 +72,12 @@ export class Cloud {
         this.count.refused++;
         return 'refused';
       }
-      const file = { text: body, rev: `${(++n).toString(16).padStart(9, '0')}a` };
+      const file = {
+        at: Date.now(),
+        text: body,
+        at: Date.now(),
+        rev: `${(++n).toString(16).padStart(9, '0')}a`,
+      };
       this.files.set(name, file);
       return file;
     } finally {
@@ -89,6 +94,7 @@ export class Cloud {
     const file = this.files.get(arg.path);
     const metaOf = (f) => ({
       '.tag': 'file',
+      server_modified: new Date(f.at).toISOString(),
       name: arg.path,
       rev: f.rev,
       size: Buffer.byteLength(f.text),

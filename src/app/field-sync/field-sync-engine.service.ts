@@ -28,7 +28,9 @@ import {
   Answer,
   Clock,
   isArchived,
+  isAhead,
   isDeleted,
+  isSameAccount,
   LocalStore,
   Question,
   Row,
@@ -582,7 +584,14 @@ export class FieldSyncEngineService implements Observer {
     let isMeeting = !options.isReplacing && (isFirstTime || !!options.isOtherAccount);
     const lost: LostText[] = [];
     /** What the account has, if it was filled anew since this device was last here. */
-    let refilled: { unsent: Set<string>; rows: Map<string, Row> } | undefined;
+    let refilled:
+      | {
+          unsent: Set<string>;
+          rows: Map<string, Row>;
+          replaced?: ReadonlyMap<string, Row>;
+        }
+      | undefined;
+    const lifeBefore = store.life;
     try {
       if (options.isReplacing) await this._rows.load('all');
       const steps = syncSteps(store, options);
@@ -598,6 +607,8 @@ export class FieldSyncEngineService implements Observer {
         await this._rows.load(isAll ? 'all' : ids);
         // A change made while the question was on its way belongs before the answer.
         await this._whenNoted();
+        // A copy of the same files at another place is no other account.
+        if (isSameAccount(lifeBefore, answer.life)) isMeeting = false;
         if (isMeeting && answer.page.some(({ id, row }) => isInUse(id, row))) {
           isMeeting = false;
           const examples = this._untouchedExamples();
@@ -607,7 +618,11 @@ export class FieldSyncEngineService implements Observer {
         }
         const before = new Map(ids.map((id) => [id, store.rows.get(id)]));
         if (answer.life !== store.life && !isFirstTime && !options.isReplacing)
-          refilled = { unsent: new Set(store.dirty), rows: new Map() };
+          refilled = {
+            unsent: new Set(store.dirty),
+            rows: new Map(),
+            replaced: answer.replaced,
+          };
         for (const { id, row } of answer.page) refilled?.rows.set(id, row);
         for (const { id, row } of answer.page)
           lost.push(...this._lostTexts(id, before.get(id), row));
@@ -620,8 +635,10 @@ export class FieldSyncEngineService implements Observer {
         );
         const gone =
           isReplaced && refilled && !answer.more
-            ? this._takeAsItIs(refilled.unsent, refilled.rows)
+            ? this._takeAsItIs(refilled.unsent, refilled.rows, refilled.replaced)
             : [];
+        // Once: what is done from here on was done with the new data.
+        if (isReplaced && !answer.more) refilled = undefined;
         for (const id of gone) if (/^(task|tt):/.test(id)) toArchive.add(id);
         isNews ||= gone.length > 0;
         step = steps.next(answer);
@@ -668,11 +685,17 @@ export class FieldSyncEngineService implements Observer {
    * Somebody chose to keep the data of another device. What the account had before and
    * has no longer goes here too. What nobody else has seen yet stays. Returns what went.
    */
-  private _takeAsItIs(unsent: Set<string>, news: Map<string, Row>): string[] {
+  private _takeAsItIs(
+    unsent: Set<string>,
+    news: Map<string, Row>,
+    replaced?: ReadonlyMap<string, Row>,
+  ): string[] {
     const { store } = this._rows;
     const gone: string[] = [];
     for (const id of [...store.rows.keys()]) {
       if (unsent.has(id)) continue;
+      // Over files, "sent" does not mean that anybody has seen it.
+      if (replaced && isAhead(store.rows.get(id)!, replaced.get(id))) continue;
       const row = news.get(id);
       if (row) store.rows.set(id, row);
       else gone.push(id);
@@ -784,6 +807,8 @@ export class FieldSyncEngineService implements Observer {
 
   /** This device's data is written again as a whole, and wins over everything older. */
   async claimAll(): Promise<void> {
+    // What was done a moment ago belongs to it.
+    await this.flush();
     if (!this._known) return;
     this._add({
       before: this._known,

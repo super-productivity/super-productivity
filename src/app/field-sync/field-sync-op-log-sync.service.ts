@@ -208,7 +208,7 @@ export class FieldSyncOpLogSyncService extends OperationLogSyncService {
     await provider.setLastServerSeq(head);
     this._status.updatePendingOpsStatus(this._engine.hasUnsent);
     if (key || files) this._status.markRemoteChecked();
-    files?.noteSynced();
+    await files?.noteSynced();
     return result;
   }
 

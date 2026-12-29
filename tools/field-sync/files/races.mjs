@@ -2,7 +2,8 @@
 // round everybody syncs again, and then nothing may be missing and all have to be equal.
 //   node tools/field-sync/files/races.mjs <storage> <devices> <rounds> <seed> [--fault] [--key]
 //     [--defect=noSecondLook|noChecksum] [--csv=<file>]
-// Storages: apache, hacdias, rclone, nextcloud (see README), dropbox, onedrive, folder.
+// Storages: apache, hacdias, rclone, nextcloud (see README), dropbox, onedrive, folder,
+// syncthing (see `RealFolders`).
 // --fault: in every round one device is closed, loses its connection in the middle of an
 // upload, does not get an answer, or is told that there were too many requests.
 import http from 'node:http';
@@ -11,7 +12,7 @@ import { add, boot, close, newDisk, out, wait } from '../review/lib.mjs';
 import { makeActions } from '../review/actions.mjs';
 import { alike, diff, rng, view } from '../review/fuzz-lib.mjs';
 import { Cloud } from './clouds.mjs';
-import { SyncTool } from './sync-tool.mjs';
+import { RealFolders, SyncTool } from './sync-tool.mjs';
 
 process.env.DEVICE = '../files/device.mjs';
 const args = process.argv.slice(2);
@@ -32,7 +33,10 @@ const DAV = {
   nextcloud: ['nextcloud', 'http://localhost:2348', 'admin', 'admin-Pass-42'],
 }[kind];
 const cloud = ['dropbox', 'onedrive'].includes(kind) && new Cloud(kind);
-const tool = kind === 'folder' && new SyncTool(R);
+const tool =
+  kind === 'folder'
+    ? new SyncTool(R)
+    : kind === 'syncthing' && new RealFolders(process.env.REAL_FOLDERS.split(','));
 if (cloud) cloud.random = R;
 if (!DAV && !cloud && !tool) throw new Error(`No such storage: ${kind}`);
 const folder = `/race-${kind}-${count}-${seed}-${Date.now()}`;
@@ -112,7 +116,7 @@ class Device {
     const m = await import(`../files/device.mjs?${this.name}`);
     this.m = m;
     m.DEFECT.is = option('defect') || undefined;
-    const provider = m.makeProvider(DAV ? DAV[0] : kind, {
+    const provider = m.makeProvider(DAV ? DAV[0] : tool ? 'folder' : kind, {
       url: DAV?.[1],
       user: DAV?.[2],
       password: DAV?.[3],

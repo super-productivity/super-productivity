@@ -5,6 +5,7 @@ import { filter, take } from 'rxjs/operators';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { INBOX_PROJECT } from '../../features/project/project.const';
 import { DEFAULT_TASK, Task } from '../../features/tasks/task.model';
+import { TaskService } from '../../features/tasks/task.service';
 import { TimeTrackingActions } from '../../features/time-tracking/store/time-tracking.actions';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
@@ -19,6 +20,8 @@ import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service
 import { ImmediateUploadService } from '../../op-log/sync/immediate-upload.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { WsTriggeredDownloadService } from '../../op-log/sync/ws-triggered-download.service';
+import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 import {
   compare,
@@ -345,8 +348,10 @@ export class Bench {
     userName?: string;
     password?: string;
     encryptKey?: string;
+    /** Today's sync has two formats, field sync does not look at this. */
+    isSplit?: boolean;
   }): Promise<void> {
-    const { baseUrl, folder: syncFolderPath, encryptKey } = o;
+    const { baseUrl, folder: syncFolderPath, encryptKey, isSplit } = o;
     const { userName = 'admin', password = 'admin' } = o;
     const encryption = encryptKey ? { encryptKey, isEncryptionEnabled: true } : {};
     await this._get(SyncConfigService).updateSettingsFromForm(
@@ -356,11 +361,53 @@ export class Bench {
         syncInterval: 3_600_000,
         isManualSyncOnly: false,
         isEncryptionEnabled: false,
+        ...(isSplit ? { isUseSplitSyncFiles: true } : {}),
         ...encryption,
         webDav: { baseUrl, userName, password, syncFolderPath, ...encryption },
       } as unknown as SyncConfig,
       true,
     );
+  }
+
+  addTask(title: string): void {
+    this._get(TaskService).add(title);
+  }
+  change(title: string, changes: Partial<Task>): void {
+    const task = this._tasks().find((t) => t.title === title);
+    if (task) this._get(TaskService).update(task.id, changes);
+  }
+  private _tasks(): Task[] {
+    let tasks: Record<string, Task> = {};
+    this._get(Store)
+      .pipe(take(1))
+      .subscribe((root) => (tasks = root.tasks.entities));
+    return Object.values(tasks);
+  }
+  notes(): Record<string, string> {
+    return Object.fromEntries(this._tasks().map((t) => [t.title, t.notes ?? '']));
+  }
+  /** Whether somebody has signed in, and with which account, for `try-dropbox.mjs`. */
+  async signedIn(): Promise<{ provider: string; email?: string } | undefined> {
+    const provider = this._get(SyncProviderManager).getActiveProvider();
+    if (!provider || !(await provider.isReady())) return undefined;
+    const cfg = (await provider.privateCfg.load()) as { accessToken?: string } | null;
+    if (provider.id !== SyncProviderId.Dropbox) return { provider: provider.id };
+    const answer = await fetch('https://api.dropboxapi.com/2/users/get_current_account', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg?.accessToken}` },
+    }).catch(() => undefined);
+    const { email } = answer?.ok ? await answer.json() : { email: undefined };
+    return { provider: provider.id, email };
+  }
+  /** Takes everything of the trial out of the folder. */
+  async cleanUp(): Promise<void> {
+    const provider = this._get(SyncProviderManager).getActiveProvider();
+    const files =
+      await this._get(WrappedProviderService).getOperationSyncCapable(provider);
+    await files?.deleteAllData();
+  }
+  titles(): string[] {
+    return this._tasks().map(({ title }) => title);
   }
 
   /** The same three ways that the app has: a full sync, only up, only down. */
