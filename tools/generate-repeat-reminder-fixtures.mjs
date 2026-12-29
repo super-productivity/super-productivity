@@ -337,6 +337,21 @@ const cases = [
     expectCount: 0,
   },
   {
+    name: 'paused until a day resumes on that day',
+    timeZone: 'UTC',
+    now: NOW,
+    startOfNextDayDiffMs: 0,
+    soonestFirst: false,
+    archivedProjectIds: [],
+    cfgs: [
+      base({ id: 'until', isPaused: true, resumeOnDay: '2026-06-20' }),
+      base({ id: 'far', isPaused: true, resumeOnDay: '2026-07-20' }),
+    ],
+    expectCount: 10,
+    firstId: 'rpt_until_2026-06-20',
+    firstTrigger: '2026-06-20T09:00:00.000Z',
+  },
+  {
     name: 'deleted instance day is skipped',
     timeZone: 'UTC',
     now: NOW,
@@ -489,12 +504,13 @@ async function bundle() {
   };
   await esbuild.build({
     absWorkingDir: root,
-    // Both functions in one bundle: cases reach Kotlin through the app's own
+    // All in one bundle: cases reach Kotlin through the app's own
     // snapshot, so the bridge format is checked along with the schedule.
     stdin: {
       contents: [
         "export { getUpcomingRepeatReminders } from './src/app/features/task-repeat-cfg/get-upcoming-repeat-reminders';",
         "export { getRepeatCfgSnapshotForNative } from './src/app/features/android/store/get-repeat-cfg-snapshot-for-native';",
+        "export { getDbDateStr } from './src/app/util/get-db-date-str';",
       ].join('\n'),
       resolveDir: root,
       loader: 'ts',
@@ -589,7 +605,11 @@ async function workerMain(bundlePath) {
     }
     return {
       snapshot: JSON.parse(
-        mod.getRepeatCfgSnapshotForNative(entry.cfgs, new Set(entry.archivedProjectIds)),
+        mod.getRepeatCfgSnapshotForNative(
+          entry.cfgs,
+          new Set(entry.archivedProjectIds),
+          mod.getDbDateStr(Date.parse(entry.now) - entry.startOfNextDayDiffMs),
+        ),
       ),
       expect: got.map(({ taskId, triggerAtMs, title }) => ({
         taskId,

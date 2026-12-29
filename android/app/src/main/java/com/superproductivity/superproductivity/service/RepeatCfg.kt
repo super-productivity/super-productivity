@@ -22,6 +22,8 @@ data class RepeatCfg(
     val startTime: String? = null,
     val remindAt: String? = null,
     val isPaused: Boolean = false,
+    /** With [isPaused]: paused only before this day (see [isPausedOn]). */
+    val resumeOnDay: String? = null,
     val repeatCycle: String = "",
     val startDate: String? = null,
     val repeatUntilDay: String? = null,
@@ -52,10 +54,13 @@ data class RepeatCfg(
         else -> false
     }
 
+    /** isRepeatCfgPaused for the occurrence on [day]: from the resume day on, the series runs again. */
+    fun isPausedOn(day: String): Boolean = isPaused && (resumeOnDay == null || day < resumeOnDay)
+
     /** Enough of a schedule to ask the occurrence rules anything. */
     fun isArmable(): Boolean =
         isComplete &&
-            !isPaused &&
+            !(isPaused && resumeOnDay == null) &&
             !waitForCompletion &&
             isValidSplitTime(startTime) &&
             hasRemindOption(remindAt) &&
@@ -90,6 +95,11 @@ data class RepeatCfg(
             next = next.copy(isPaused = changes.optBoolean("isPaused", false))
         } else if ("isPaused" in cleared) {
             next = next.copy(isPaused = false)
+        }
+        // The two change together, as in the app's reducer: a pause that names no
+        // day must not keep the one of an earlier pause.
+        if (changes.has("isPaused") || changes.has("resumeOnDay") || "resumeOnDay" in cleared) {
+            next = next.copy(resumeOnDay = if (clearedOrNull("resumeOnDay")) null else dateOrNull(changes.optString("resumeOnDay", "")))
         }
         if (changes.has("repeatCycle") || "repeatCycle" in cleared) {
             next = next.copy(repeatCycle = if (clearedOrNull("repeatCycle")) "" else changes.optString("repeatCycle", ""))
@@ -152,6 +162,7 @@ data class RepeatCfg(
         put("startTime", startTime ?: JSONObject.NULL)
         put("remindAt", remindAt ?: JSONObject.NULL)
         put("isPaused", isPaused)
+        put("resumeOnDay", resumeOnDay ?: JSONObject.NULL)
         put("repeatCycle", repeatCycle)
         put("startDate", startDate ?: JSONObject.NULL)
         put("repeatUntilDay", repeatUntilDay ?: JSONObject.NULL)
@@ -191,6 +202,10 @@ data class RepeatCfgSyncState(
     val archivedProjectIds: Set<String> = emptySet(),
 ) {
     fun byId(id: String): RepeatCfg? = cfgs.firstOrNull { it.id == id }
+
+    /** Whether the config still has an alarm for its occurrence on [day]. */
+    fun isArmedOn(id: String, day: String): Boolean =
+        byId(id)?.let { it.isArmable() && !it.isPausedOn(day) && it.projectId !in archivedProjectIds } ?: false
 
     fun upsert(cfg: RepeatCfg): RepeatCfgSyncState {
         val idx = cfgs.indexOfFirst { it.id == cfg.id }

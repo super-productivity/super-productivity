@@ -39,14 +39,21 @@ class RepeatReminderCacheTest {
     }
 
     @Test
-    fun `the refill leaves occurrences of waiting and paused configs to the app`() {
-        val state = RepeatCfgSyncState(
-            listOf(RepeatCfg("a", waitForCompletion = true), RepeatCfg("b"), RepeatCfg("c", isPaused = true)),
-        )
+    fun `the refill protects waiting alarms except on days the config is paused`() {
+        val snapshot = RepeatReminderCache.parseAppSnapshot(
+            """{"isSyncOff":true,"cfgs":[{"id":"a","waitForCompletion":true},
+            {"id":"b","isPaused":true,"resumeOnDay":"2026-12-24"},
+            {"id":"c","isPaused":true,"waitForCompletion":true,"resumeOnDay":"2026-12-24"},
+            {"id":"d","isPaused":true,"waitForCompletion":true}]}""",
+        )!!
+        val state = RepeatReminderCache.decodeState(RepeatReminderCache.encodeState(snapshot))
         assertEquals(
             setOf("rpt_a_2026-12-24", "rpt_c_2026-12-24"),
             appOwnedRepeatSlots(
-                setOf("rpt_a_2026-12-24", "rpt_b_2026-12-24", "rpt_c_2026-12-24", "rpt_gone_2026-12-24"),
+                setOf(
+                    "rpt_a_2026-12-24", "rpt_b_2026-12-24", "rpt_c_2026-12-23", "rpt_c_2026-12-24",
+                    "rpt_d_2026-12-24", "rpt_gone_2026-12-24",
+                ),
                 state,
             ),
         )

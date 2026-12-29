@@ -68,7 +68,8 @@ describe('getRepeatCfgSnapshotForNative', () => {
       getRepeatCfgSnapshotForNative([pausedUntil], new Set(), '2026-06-20', false),
     );
     expect(before.cfgs[0].isPaused).toBe(true);
+    // Native arms the days from here on by itself
+    expect(before.cfgs[0].resumeOnDay).toBe('2026-06-20');
     expect(onDay.cfgs[0].isPaused).toBe(false);
-    expect(onDay.cfgs[0].resumeOnDay).toBeUndefined();
   });
 });
