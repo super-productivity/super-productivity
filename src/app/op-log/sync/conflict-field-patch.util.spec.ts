@@ -1,10 +1,12 @@
 import {
   aggregateEntityConflict,
   buildSurvivingFieldPatches,
+  fieldPatchGroups,
   isFieldPatchEligible,
   keptLocalTimeDeltas,
   localWinningFieldGroups,
   mergedSnapshotState,
+  promotionSnapshotGroups,
   supersededPatchFields,
   survivingLocalFields,
   timeDeltasSurvivingLww,
@@ -415,9 +417,11 @@ describe('conflict-field-patch.util', () => {
 
       it('keeps a rename and a done state from the other device', () => {
         const renamed = edit({ title: 'New' }, { id: 'renamed', timestamp: 3000 });
-        for (const other of [done, renamed]) {
-          expect(isFieldPatchEligible(sides([promote()], [other]))).toBeTrue();
-          expect(isFieldPatchEligible(sides([other], [promote()]))).toBeTrue();
+        for (const promotion of [promote(), promote({ isPlanForToday: true })]) {
+          for (const other of [done, renamed]) {
+            expect(isFieldPatchEligible(sides([promotion], [other]))).toBeTrue();
+            expect(isFieldPatchEligible(sides([other], [promotion]))).toBeTrue();
+          }
         }
         expect(localWinningFieldGroups(sides([promote()], [renamed]))).toEqual([
           { timestamp: 2000, changes: { parentId: undefined, tagIds: ['t1'] } },
@@ -436,10 +440,37 @@ describe('conflict-field-patch.util', () => {
 
       it('plans for today unless the subtask has a time', () => {
         const plan = { isPlanForToday: true };
-        expect(promotedChanges(promote(plan))['dueDay']).toBe('2026-12-23');
+        const promotion = { parentId: undefined, tagIds: ['t1'] };
+        expect(promotedChanges(promote(plan))).toEqual({
+          ...promotion,
+          dueDay: '2026-12-23',
+        });
+        expect(promotedChanges(promote(plan, { dueWithTime: 9, remindAt: 8 }))).toEqual(
+          promotion,
+        );
+      });
+
+      it('keeps an untimed promotion readable after rejection or a winning tag edit', () => {
+        const promotion = promote({ isPlanForToday: true });
+        const entityType = 'TASK' as EntityType;
+        expect(supersededPatchFields([promotion], entityType, 'task', 'task-1')).toEqual([
+          'parentId',
+          'tagIds',
+          'dueDay',
+        ]);
+        const tagged = edit({ tagIds: ['new'] }, { id: 'tagged', timestamp: 3000 });
         expect(
-          'dueDay' in promotedChanges(promote(plan, { dueWithTime: 9 })),
-        ).toBeFalse();
+          survivingLocalFields(
+            {
+              entityType,
+              entityId: 'task-1',
+              localOps: [promotion],
+              remoteOps: [tagged],
+            },
+            { tagIds: ['new'], dueDay: '2026-12-23' },
+            'task',
+          ),
+        ).toEqual({ parentId: undefined, dueDay: '2026-12-23' });
       });
 
       it('reads a drop on the done and on the open list', () => {
@@ -460,6 +491,81 @@ describe('conflict-field-patch.util', () => {
           isDone: false,
           doneOn: undefined,
         });
+      });
+
+      describe('planned for today beside an appointment from the other device', () => {
+        const task = { id: 'task-1' };
+        const promotion = promote({ isPlanForToday: true });
+        const appointment = (timestamp: number): Operation =>
+          op({
+            actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+            timestamp,
+            payload: { task, dueWithTime: 5000, remindAt: 4000 },
+          });
+        const typedAppointment = (taskChanges: Record<string, unknown>): Operation =>
+          op({
+            actionType: ActionType.TASK_SHARED_APPLY_SHORT_SYNTAX,
+            timestamp: 1000,
+            payload: { task, taskChanges, schedulingInfo: { dueWithTime: 5000 } },
+          });
+        const plannedForToday = {
+          timestamp: 2000,
+          changes: {
+            parentId: undefined,
+            tagIds: ['t1'],
+            dueDay: '2026-12-23',
+            dueWithTime: undefined,
+            remindAt: undefined,
+          },
+        };
+
+        it('re-sends only a later appointment, so the promotion stays', () => {
+          expect(fieldPatchGroups(sides([appointment(3000)], [promotion]))).toEqual([
+            {
+              timestamp: 3000,
+              changes: { dueWithTime: 5000, remindAt: 4000, dueDay: undefined },
+            },
+          ]);
+        });
+
+        it('clears an older appointment with a snapshot that keeps the other edits', () => {
+          const older = appointment(1000);
+          expect(fieldPatchGroups(sides([promotion], [done, older]))).toBeUndefined();
+          expect(promotionSnapshotGroups(sides([promotion], [done, older]))).toEqual([
+            plannedForToday,
+          ]);
+          expect(
+            promotionSnapshotGroups(
+              sides([promotion], [done, typedAppointment({ title: 'Call' })]),
+            ),
+          ).toEqual([plannedForToday]);
+        });
+
+        it('needs no such snapshot, or cannot build one', () => {
+          for (const remoteOps of [
+            [appointment(1000)], // nothing to keep
+            [done], // nothing to clear
+            [done, appointment(3000)], // the appointment is newer
+            [done, typedAppointment({ tagIds: ['t2'] })],
+            [edit({ tagIds: ['t2'] }), appointment(1000)],
+            [edit({ dueDay: '2026-12-30' }), appointment(1000)],
+            [delta(), appointment(1000)],
+          ]) {
+            expect(
+              promotionSnapshotGroups(sides([promotion], remoteOps)),
+            ).toBeUndefined();
+          }
+        });
+      });
+
+      it('does not admit an overlapping schedule beside a drop onto Done alone', () => {
+        const schedule = op({
+          actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+          timestamp: 3000,
+          payload: { task: { id: 'task-1' }, dueWithTime: 5000, remindAt: 4000 },
+        });
+        const dropped = promote({ isDone: true, doneOn: 2000 });
+        expect(isFieldPatchEligible(sides([schedule], [dropped]))).toBeFalse();
       });
 
       it('refuses beside a tag write, as the reducer keeps stored tags', () => {
