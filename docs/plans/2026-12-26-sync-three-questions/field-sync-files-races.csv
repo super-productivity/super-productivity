@@ -84,3 +84,7 @@ before the attack,onedrive,2,50,62,interrupted,plain,,0,50,34,{half:2 answer:8 c
 before the attack,nextcloud,2,40,71,same moment,plain,,0,0,39,{},{HttpNotOkAPIError:7},0,,,312
 before the attack,nextcloud,3,30,72,interrupted,plain,,0,0,30,{close:8 half:3 answer:7 limit:6},{HttpNotOkAPIError:17 TooManyRequestsAPIError:5},0,,,331
 before the attack,syncthing,2,30,2,same moment,plain,,0,30,,{},{},30,,10,372
+repaired,folder,2,12,81,same moment,plain,noSecondLook,60,12,,{},{},5,,12,16
+repaired,hacdias,2,20,81,same moment,plain,noSecondLook,38,13,20,{},{HttpNotOkAPIError:3},8,,,19
+repaired,apache,3,14,81,same moment,plain,noSecondLook,0,7,14,{},{},0,,,20
+repaired,hacdias,2,24,5,interrupted,plain,noChecksum,41,5,0,{close:1 half:1 answer:1},{DecompressError:182 HttpNotOkAPIError:2},0,,,54

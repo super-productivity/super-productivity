@@ -12,13 +12,18 @@ which it finds the real app's file, but please don't rely on that.
 
 1. Create a new account on dropbox.com with another e-mail address. The free plan is enough.
    Sign out of your own account in this browser first.
-2. In this repository, on this branch:
+2. In your normal checkout. This puts everything into a folder beside it:
 
    ```bash
-   npm ci
-   npm run field-sync:bench-build                  # once, a few minutes
-   node tools/field-sync/files/try-dropbox.mjs
+   git fetch origin claude/field-sync-files &&
+     git worktree add --detach ../sp-dropbox-test FETCH_HEAD &&
+     cd ../sp-dropbox-test &&
+     npm ci &&
+     npm run field-sync:bench-build &&
+     node tools/field-sync/files/try-dropbox.mjs
    ```
+
+   It takes a few minutes, until it says "Open http://localhost:4344".
 
 3. Open <http://localhost:4344> in a normal window and in a private window. In each of them,
    follow the bar at the bottom. It says step by step what to click. When Dropbox opens,
@@ -29,6 +34,15 @@ which it finds the real app's file, but please don't rely on that.
    the test files**. The details are in `.tmp/try-dropbox.json`.
 
 If a window says that the first sync did not work, stop there and pass on the text.
+
+**Afterwards:** press Ctrl+C in the terminal, then
+
+```bash
+cd - && git worktree remove --force ../sp-dropbox-test
+```
+
+In the normal window, delete the site data of `localhost:4344`. The private window forgets it
+by itself. Then you can delete the Dropbox test account.
 
 ## The measurements again
 

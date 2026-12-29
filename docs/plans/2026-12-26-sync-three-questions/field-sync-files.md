@@ -12,14 +12,14 @@ That comparison makes it safe, not the storage: **even Apache, which checks vers
 
 ## The limits
 
-| Limit                  | Result  |                                                                                                                                                                                                                               |
-| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Right**              | **Met** | In the running app over WebDAV, 1 of 67 trial days and 2 of the referee's 51 are wrong. The same three are wrong over SuperSync                                                                                               |
-| **At the same moment** | **Met** | 600 rounds each on Apache, hacdias, a Dropbox stand-in and a folder with a late sync tool, half with two devices, half with three: 0 lost, all equal. On hacdias 313 writes really were overwritten, in the folder 896        |
-| **Interrupted**        | **Met** | 530 rounds, 391 faults that hit: app closed 119, upload broken off 41, answer lost 116, too many requests 115. Nothing lost, no file left broken                                                                              |
-| **Fast and small**     | **Met** | See below                                                                                                                                                                                                                     |
-| **Old versions**       | **Met** | v19.1.0 and v20.4.0 beside field sync in one folder, 8 cases: each side only writes its own files, and the old versions go on                                                                                                 |
-| **Simple**             | Counted | 659 lines for files, about 80 in existing trial files. Nine files of today's sync could go, 2,694 lines. The providers stay. **One new rule, so 29:** if a device replaces all data, only what it had seen of the others goes |
+| Limit                  | Result  |                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Right**              | **Met** | In the running app over WebDAV, 1 of 67 trial days and 2 of the referee's 51 are wrong. The same three are wrong over SuperSync                                                                                                                                                                                                            |
+| **At the same moment** | **Met** | 600 rounds each on Apache, hacdias, a Dropbox stand-in and a folder with a late sync tool, half with two devices, half with three: 0 lost, all equal. On hacdias 313 writes really were overwritten, in the folder 896                                                                                                                     |
+| **Interrupted**        | **Met** | 630 rounds, 391 faults that hit: app closed 119, upload broken off 41, answer lost 116, too many requests 115. Nothing lost, no file left broken                                                                                                                                                                                           |
+| **Fast and small**     | **Met** | See below                                                                                                                                                                                                                                                                                                                                  |
+| **Old versions**       | **Met** | v19.1.0 and v20.4.0 beside field sync in one folder, 8 cases, two old and two new devices with 12 syncs each. Then "Keep remote", "Keep local" and another password in the old app: the new files don't change by a byte. The other way round, field sync deletes its own files and the old ones stay. Each side has everything of its own |
+| **Simple**             | Counted | 659 lines for files, about 80 in existing trial files. Nine files of today's sync could go, 2,694 lines. The providers stay. **One new rule, so 29:** if a device replaces all data, only what it had seen of the others goes                                                                                                              |
 
 With 1,000 open and 5,000 archived tasks, on 20 Mbit/s down and 5 up:
 
@@ -42,7 +42,7 @@ In two browsers, 50 rounds each:
 | hacdias, one upload lands on another                          | **50 of 100 tasks gone.** It asks each time which side to keep; the test always took the other device's | Nothing lost           |
 | Clock 10 minutes or a day ahead: the later of two names stays | 0 of 8                                                                                                  | 15 of 15               |
 
-- **The clock** is set from a tiny file that a device writes, looks at and deletes at its first sync after a start. OneDrive's provider would have to pass the time on, and a folder has no clock. A device that's a day ahead still creates tomorrow's repeating tasks, with both syncs.
+- **The clock** (about 50 lines, only in the file part) is set from a tiny file that a device writes, looks at and deletes at its first sync after a start. OneDrive's provider would have to pass the time on, and a folder has no clock. A device that's a day ahead still creates tomorrow's repeating tasks, with both syncs.
 - **Through the app's provider,** which reads back every upload, Apache replaced a change without its device noticing right away in 1 of 600 rounds. The next sync brought it back.
 - **The folder passes as well,** although our wiki advises against mirroring it with today's sync. With the real Syncthing, 30 of 30 rounds clashed and nothing was lost. Each clash leaves a conflict copy.
 
@@ -65,13 +65,13 @@ Two devices set up while the synced folder is still empty. "Use this device's da
 ## What isn't tested
 
 - Real Dropbox and OneDrive accounts. Microsoft doesn't document the version check for uploads, so that stand-in rests on its general error page.
-- The 600 and 530 rounds ran with the real engine and providers, but in Node. In the browser there were the rounds above and 26 days with lost answers and closed tabs.
+- The rounds of these two limits ran with the real engine and providers, but in Node. In the browser there were the rounds above and 26 days with lost answers and closed tabs.
 - The desktop app, phones, Android folders, and Nextcloud beyond 70 rounds.
-- The move of existing data. Before that, the trial's own guard has to go: on Dropbox and OneDrive it refuses an account with the real app's data.
+- The move of existing data. A stop sign for old versions is no longer in the code. In 16 cases it stopped v19.1.0 and v20.4.0 without a loss; commit `b69f2ce203` still has it. Before that, the trial's own guard has to go: on Dropbox and OneDrive it refuses an account with the real app's data.
 - The trial's documents don't name all seeds, so the 67 days may not all be the same ones.
 
 ## How to repeat it
 
-Commands: [`tools/field-sync/files/README.md`](../../../tools/field-sync/files/README.md). Planted faults turned the days, the races on hacdias, rclone and the folder, and the Dropbox test red. On Apache it stayed green, because the provider's read-back catches the loss. The speed test and the referee's days had none. Raw results: the `field-sync-files-*.csv` beside this page (`-shapes` is calculated).
+Commands: [`tools/field-sync/files/README.md`](../../../tools/field-sync/files/README.md). Planted faults turned the days, the races on hacdias and in the folder, and the Dropbox test red. On Apache it stayed green, because the provider's read-back catches the loss. The speed test and the referee's days had none. Raw results: the `field-sync-files-*.csv` beside this page (`-shapes` is calculated).
 
 **Changed in the shared engine,** about 40 lines. Two are faults over SuperSync, too: data is replaced only once per sync, and "use this device's data" first waits for the last change. Three are only for files: what a replacing device had seen, an empty row for a missing one, and a copied folder as the same account. They cost SuperSync a comparison or two per answer.
