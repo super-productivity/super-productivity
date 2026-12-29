@@ -61,6 +61,24 @@ Each seen at least twice with B. A and C played them once or twice.
 
 **Not a perfect match with B's reader:** the same brief, but A's reader needed more text (630,000 against 410,000 tokens) in less time (6 against 8 minutes) and returned 21 cases against 24. Every case of A's reader that I played was real, for B 9 of 13. Four of A's cases needed the new verbs, so A was attacked a little more freely. Without the five scenes that use them, it stands at 16 wrong for A and 9 for B.
 
+## The third attack: field sync after its repairs
+
+Played version of C: `90ee1be6c7` of `claude/field-sync-self-test`, app and server. A is the same build as before (`883f651` with #12927 and #12944). Everything down to "Results" was committed before the reader had begun and before anything was played.
+
+**The lines, set by the lead in `6fb753d919` before that:**
+
+- **13 new scenes:** "At most 2 are wrong with field sync and right with today's sync. None of these stops the sync or takes more than what both devices had changed."
+- **14 unseen days:** "At most 1 is wrong."
+- A fault that is known and not repaired counts like any other.
+
+**The reader:** a fresh agent with the brief of the last one, word for word but for the commit, the names and the idea of C. The idea is the paragraph from the trial plan that C's earlier reader had, too. It may also not read the lists of earlier faults, among them `tools/field-sync/own-test`, `known-faults.mjs`, `checks` and the end-to-end tests of field sync.
+
+**Picking, counting and the two terms** "stops the sync" and "takes more": as in [the second attack on B](#the-second-attack-on-b-after-its-repairs), with C in the place of B.
+
+**The 14 days:** committed, then played once on C and once on A. A day whose verdict surprises me is played again, and all runs are shown. They were played before, on `14b8998` and on A, and B's builder and C's never saw them. **The 65 days and the 11 scenes** that C got wrong are played once on C.
+
+**What is compared:** the app of C is newer than that of A now. So "the same day on one device without sync" comes from the same source as the way that is judged: for C from `90ee1be6c7`, for A from A.
+
 ## All 39 scenes on all three
 
 **Wrong: A 30, B 24, C 3.** The scenes come from three fresh readers with the same brief, 13 each. The first two sets were played on B as it was before its repairs (`67a9c42`), the third on the repaired version (`cc6791a`). A is the same build throughout, and so is C (`f2de9de`). Set by set, A and B were played twice, except A on the first set, which it played once, as C did all. C played what it got wrong in the third set a second time, with the same result.
