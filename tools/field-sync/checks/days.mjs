@@ -103,25 +103,12 @@ const stopwatches = (d) =>
     .map((h) => h.id)
     .sort();
 let isClockWrong = false;
-/**
- * Known and open: a subtask was planned while another device archived its task. Taken back out
- * of the archive, it has no plan on the device that does it, and has one on the others.
- */
-const unplanned = new Set();
 const cardsOf = (v) => ({
   // An archived task has no reminder any more; what is left of one shows nowhere.
   ...Object.fromEntries(
     Object.entries(v).map(([k, x]) =>
       k.startsWith('archived:') ? [k, { ...x, remindAt: undefined }] : [k, x],
     ),
-  ),
-  ...Object.fromEntries(
-    [...unplanned]
-      .filter((k) => v[k])
-      .map((k) => [
-        k,
-        { ...v[k], dueDay: undefined, dueWithTime: undefined, remindAt: undefined },
-      ]),
   ),
   // With a clock that is a day off, so is the start of work: known, and not counted.
   tt: inMinutes(
@@ -201,11 +188,6 @@ const isRealDifference = (line) => {
   )
     return false;
   if (isClockWrong && line.startsWith('tt ')) return false;
-  if (
-    /^task\.(remind|at|day)/.test(line) &&
-    [...unplanned].some((id) => line.includes(id))
-  )
-    return false;
   // An entry without anything in it.
   if (/^tt (vanishes|appears)/.test(line)) return false;
   if (!line.startsWith('session')) return true;
@@ -262,7 +244,6 @@ const play = async (seed) => {
     seed % 4 === 0 ? { [pick(names)]: pick([-26, -1, 1, 26]) * HOUR } : {};
   isClockWrong = seed % 4 === 0;
   limbo.clear();
-  unplanned.clear();
   const log = [];
   const found = [];
   const report = (kind, lines) => {
@@ -416,21 +397,7 @@ const play = async (seed) => {
     noteLimbo(n);
     if (/^tick/.test(text)) (d.ticking ??= new Map()).set(text.slice(5), d.today);
     await settle(n);
-    // The rows of the archive are fetched for it.
-    if (/^restore/.test(text))
-      for (const t of Object.values(d.state().tasks.entities)) {
-        const row = d.rows.store.rows.get(`task:${t.id}`);
-        if ((row?.at?.[1] && !t.dueWithTime) || (row?.day?.[1] && !t.dueDay))
-          unplanned.add(`task:${t.id}`);
-      }
     step++;
-    // Taking back a deletion forgets the section on this device; the others keep it. Open.
-    const undone = /^delete\+undo (\S+)/.exec(text)?.[1];
-    if (
-      undone &&
-      Object.keys(was.get(`task:${undone}`) ?? {}).some((f) => /^section/.test(f))
-    )
-      limbo.add(undone);
     truth.step(n, text, was, facts(view(d)), step);
     log.push(`${step} ${n} ${text}`);
     // One device's stamp has to be later than another's from the step before.
@@ -862,9 +829,6 @@ const play = async (seed) => {
     };
     const ending = pick(['takes', 'keeps', 'moves', 'moves with unsent']);
     log.push(`-- the end: ${ending}`);
-    // Known and open: habits alone don't count as "in use". With few rows per answer, the
-    // habits of the other account can come before anybody is asked.
-    server.pageSize = 1000;
     if (ending === 'takes' || ending === 'keeps') {
       await newcomer('X');
       const own = view(dev.X);

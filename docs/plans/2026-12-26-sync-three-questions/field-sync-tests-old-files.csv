@@ -155,8 +155,8 @@ e2e/tests/sync/supersync-superseded-covered-clock.spec.ts,260,1,0,0,0,1
 e2e/tests/sync/supersync-tag-delete-rename-race-11489.spec.ts,238,2,0,2,0,0
 e2e/tests/sync/supersync-tag-delete-vs-archive-11466.spec.ts,160,2,2,0,0,0
 e2e/tests/sync/supersync-task-move-conflict.spec.ts,437,9,9,0,0,0
-e2e/tests/sync/supersync-task-ordering.spec.ts,293,3,2,1,0,0
-e2e/tests/sync/supersync-time-delta-auto-plan-crossing.spec.ts,708,15,13,0,0,2
+e2e/tests/sync/supersync-task-ordering.spec.ts,293,3,3,0,0,0
+e2e/tests/sync/supersync-time-delta-auto-plan-crossing.spec.ts,708,15,12,0,1,2
 e2e/tests/sync/supersync-time-delta-beside-resolution-row.spec.ts,263,2,2,0,0,0
 e2e/tests/sync/supersync-time-delta-rejected-upload-new-delta.spec.ts,183,3,0,0,3,0
 e2e/tests/sync/supersync-time-delta-reload-mid-apply.spec.ts,272,7,0,0,7,0
@@ -164,7 +164,7 @@ e2e/tests/sync/supersync-time-delta-rename-crossing.spec.ts,543,6,0,0,6,0
 e2e/tests/sync/supersync-time-delta-upload-retry.spec.ts,284,4,0,0,4,0
 e2e/tests/sync/supersync-time-preserving-frozen-traces.spec.ts,281,5,5,0,0,0
 e2e/tests/sync/supersync-time-preserving-resolutions.spec.ts,188,20,19,1,0,0
-e2e/tests/sync/supersync-time-sheet-after-finish-day.spec.ts,90,1,1,0,0,0
+e2e/tests/sync/supersync-time-sheet-after-finish-day.spec.ts,90,1,0,0,1,0
 e2e/tests/sync/supersync-time-tracking-advanced.spec.ts,522,5,4,0,1,0
 e2e/tests/sync/supersync-timed-task-on-old-planner-day-12072.spec.ts,186,2,2,0,0,0
 e2e/tests/sync/supersync-title-shortcut-conflict.spec.ts,269,4,4,0,0,0
