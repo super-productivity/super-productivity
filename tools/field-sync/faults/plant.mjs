@@ -26,7 +26,7 @@ const PLUMBING = [
   process?: { env?: Record<string, string | undefined> };
 };
 /** Whether this planted fault is on, see tools/field-sync/faults. */
-export const planted = (id: string): boolean => plantedAll().split(',').includes(id);
+export const planted = (id: string): boolean => plantedAll().split(/[,;]/).includes(id);
 /** From the address, from the environment in Node, or from a test tool's own switch. */
 export const plantedAll = (): string =>
   (DEFECT.is as string | undefined) ?? G.__faults ?? G.process?.env?.['FAULTS'] ?? '';
