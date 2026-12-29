@@ -1,0 +1,22 @@
+<!-- The app's icon in the status bar, in a ring like the trial's launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+  <path
+      android:pathData="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 Z"
+      android:strokeColor="#ffffff"
+      android:strokeWidth="2" />
+  <group
+      android:scaleX="0.18"
+      android:scaleY="0.18"
+      android:translateX="6.2"
+      android:translateY="6.2">
+    <path
+        android:pathData="M0.6554,34.5828 L32.4523,63.8553 63.7915,0.9436 30.2226,47.722Z"
+        android:fillColor="#ffffff"
+        android:fillType="evenOdd" />
+  </group>
+</vector>

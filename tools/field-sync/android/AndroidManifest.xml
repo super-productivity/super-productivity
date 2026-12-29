@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged over the app's own manifest, in the field sync trial only (../android.init.gradle). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+  <!-- No backup to a Google account: after an uninstall an old copy of the test data, with the
+       old device's identity, would come back on its own. -->
+  <application
+    android:allowBackup="false"
+    tools:replace="android:allowBackup">
+    <!-- No links: both apps would answer com.super-productivity.app:// and Android would ask
+         which one, or open the wrong one. The trial only needs SuperSync, not the logins
+         (Dropbox, plugins) that come back over a link. -->
+    <activity android:name="com.superproductivity.superproductivity.CapacitorMainActivity">
+      <intent-filter tools:node="removeAll" />
+    </activity>
+  </application>
+</manifest>
