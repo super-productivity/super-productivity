@@ -20,9 +20,9 @@
     "authorUrl": "https://github.com/Zombiehamser",
     "id": "completed-task-report",
     "release": {
-      "version": "1.2.8",
-      "downloadUrl": "https://github.com/Zombiehamser/sp-completed-tasks-report-plugin/releases/download/v1.2.8/completed-task-report-1.2.8.zip",
-      "sha256": "530e79f74b937674fe2bf3712444202ee3ba4b39cd38f74ddade4a0841cbe306"
+      "version": "1.2.9",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-completed-tasks-report-plugin/releases/download/v1.2.9/completed-task-report-1.2.9.zip",
+      "sha256": "ab9f3e67faf412856b785df1c1b845c133ddf811f6449e3ffa97dbcddf331cbb"
     }
   },
   {
