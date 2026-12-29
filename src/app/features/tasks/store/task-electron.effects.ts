@@ -76,6 +76,7 @@ const selectTrayFocusTimer = createSelector(
     return {
       isShown: isTimed || (hasTimer && isOverlayShown),
       progress: isTimed ? progress / 100 : undefined,
+      isRunning: timer.isRunning,
     };
   },
 );
@@ -146,6 +147,7 @@ export class TaskElectronEffects {
             currentFocusSessionTime,
             this._focusModeService.mode(),
             focusTimer.progress,
+            focusTimer.isRunning,
           );
         });
     });
@@ -248,6 +250,7 @@ export class TaskElectronEffects {
             currentFocusSessionTime,
             this._focusModeService.mode(),
             focusTimer.progress,
+            focusTimer.isRunning,
           );
         }),
       ),
