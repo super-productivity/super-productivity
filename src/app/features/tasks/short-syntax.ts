@@ -808,8 +808,14 @@ const parseTagChanges = (
           (tag) => newTagTitle.toLowerCase() === tag.title.toLowerCase(),
         );
         if (existingTag) {
-          matchingTagIds.push(existingTag.id);
-        } else {
+          if (!matchingTagIds.includes(existingTag.id)) {
+            matchingTagIds.push(existingTag.id);
+          }
+        } else if (
+          !newTagTitlesToCreate.some(
+            (title) => title.toLowerCase() === newTagTitle.toLowerCase(),
+          )
+        ) {
           newTagTitlesToCreate.push(newTagTitle);
         }
       });

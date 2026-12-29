@@ -2414,6 +2414,26 @@ describe('AddTaskBarParserService', () => {
       expect(realState.state().priority).toBeNull();
     });
 
+    it('should drop a typed estimate once the text is emptied and retyped', async () => {
+      await parse('Buy milk 30m');
+      expect(realState.state().estimate).toBe(30 * 60 * 1000);
+
+      await parse('');
+      expect(realState.state().estimate).toBeNull();
+
+      await parse('Other');
+      expect(realState.state().estimate).toBeNull();
+    });
+
+    it('should keep a picked estimate when the text is emptied', async () => {
+      await parse('Buy milk');
+      service.applyUserEstimatePick(30 * 60 * 1000);
+
+      await parse('');
+
+      expect(realState.state().estimate).toBe(30 * 60 * 1000);
+    });
+
     // With the day starting at 04:00, "@2am" typed at 22:00 means tonight, the
     // late night of logical today. The bar holds logical days, so the chip and
     // the submit place it on today, not on tomorrow's calendar date (#12012).

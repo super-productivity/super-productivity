@@ -148,7 +148,10 @@ export class AddTaskBarParserService implements OnDestroy {
       if (this._previousParseResult?.isRepeatFromSyntax) {
         this._stateService.clearRepeatSetting();
       }
-      // A recorded priority always came from the text: picks record null
+      // A recorded estimate or priority always came from the text: picks record null
+      if (this._previousParseResult?.timeEstimate) {
+        this._stateService.updateEstimate(null);
+      }
       if (this._previousParseResult?.priority) {
         this._stateService.updatePriority(null);
       }

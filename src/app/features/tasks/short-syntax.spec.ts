@@ -869,6 +869,23 @@ describe('shortSyntax', () => {
       }
     });
 
+    it('should name a tag only once when it is typed repeatedly', async () => {
+      const known = await shortSyntax(
+        { ...TASK, title: 'Fun title #blu #Blu' },
+        CONFIG,
+        ALL_TAGS,
+      );
+      expect(known?.taskChanges).toEqual({ title: 'Fun title', tagIds: ['blu_id'] });
+
+      const added = await shortSyntax(
+        { ...TASK, title: 'Fun title #foo #Foo' },
+        CONFIG,
+        ALL_TAGS,
+      );
+      expect(added?.taskChanges.title).toBe('Fun title');
+      expect(added?.newTagTitles).toEqual(['foo']);
+    });
+
     describe('multi word tags (#10735)', () => {
       const DEEP_TAGS: Tag[] = [
         ...ALL_TAGS,
