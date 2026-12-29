@@ -89,7 +89,8 @@ const measure = async (way) => {
     // One change after the other.
     a.proxy.reset();
     b.proxy.reset();
-    const [there, busy] = [[], []];
+    const [there, busy, looks] = [[], [], []];
+    const sum = { requests: 0, up: 0, down: 0 };
     for (let i = 0; i < CHANGES; i++) {
       const [x, y] = i % 2 ? [b, a] : [a, b];
       await x.page.evaluate(([id, t]) => bench.rename(id, t), [idOf(i), `changed ${i}`]);
@@ -102,13 +103,23 @@ const measure = async (way) => {
       );
       there.push(send + get);
       busy.push(send);
+      for (const d of [a, b])
+        for (const [k, n] of Object.entries(total(d.proxy))) sum[k] += n;
+      // What it costs to look in vain now: the file that is read may have grown.
+      a.proxy.reset();
+      await a.sync();
+      looks.push(total(a.proxy));
+      a.proxy.reset();
+      b.proxy.reset();
     }
     row.changeToOtherMs = both(there);
     row.sendMs = both(busy);
-    const [p, q] = [total(a.proxy), total(b.proxy)];
     row.perChange = Object.fromEntries(
-      Object.keys(p).map((k) => [k, Math.round((p[k] + q[k]) / CHANGES)]),
+      Object.entries(sum).map(([k, n]) => [k, Math.round(n / CHANGES)]),
     );
+    const mean = (k) => looks.reduce((n, l) => n + l[k], 0) / looks.length;
+    row.idle = Object.fromEntries(Object.keys(sum).map((k) => [k, Math.round(mean(k))]));
+    row.lastLook = looks.at(-1);
     // 40 changes, and two devices that look every minute for eight hours, as they do now.
     const day = (k) => 40 * row.perChange[k] + (960 - 80) * row.idle[k];
     row.dayMb = {
