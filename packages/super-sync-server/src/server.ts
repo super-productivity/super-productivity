@@ -625,6 +625,8 @@ export const createServer = (
       // Plainspace account, and the address is public anyway.
       fastifyServer.get('/api/server-info', async () => ({
         plainspaceUrl: fullConfig.plainspaceUrl,
+        // The app of the field sync self-test talks to nobody who doesn't say this.
+        ...(fullConfig.fieldSyncEnabled ? { isFieldSync: true } : {}),
       }));
 
       // API Routes

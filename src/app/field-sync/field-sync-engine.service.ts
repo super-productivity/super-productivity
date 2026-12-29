@@ -48,6 +48,10 @@ import {
 import { LiveState } from './field-sync.db';
 import { FIELD_DB_NAME } from './is-field-sync.const';
 import { meaningOf } from './meaning-of-actions';
+import { getAppVersionStr } from '../util/get-app-version-str';
+import { StateSnapshotService } from '../op-log/backup/state-snapshot.service';
+import { NOTEBOOK } from './own-test/keeps-notebook';
+import { BeginsWith, Notebook } from './own-test/notebook';
 
 /** Writing the whole state takes a moment with thousands of tasks, so it waits for a pause. */
 const SAVE_STATE_AFTER_MS = 4000;
@@ -184,7 +188,9 @@ export class FieldSyncEngineService implements Observer {
       }
       this._rowsReady = this._rows.write(this._known, true);
       this._isReady = true;
+      this.notebook?.shows(this._known);
       await this._rowsReady;
+      await this._openNotebook();
       return;
     }
     let state = saved;
@@ -211,6 +217,7 @@ export class FieldSyncEngineService implements Observer {
       }),
     );
     this._known = liveStateOf(this._root());
+    this.notebook?.shows(this._known);
     if (saved) this._saved = { version: this._rows.version, state: this._known };
     this._rowsReady = this._rowsReady.then(async () => {
       this._isReady = true;
@@ -218,8 +225,48 @@ export class FieldSyncEngineService implements Observer {
       if (!saved) this._saveStateSoon();
       // The app was closed between "it is here" and "it is in the archive".
       if (this._rows.toArchive.size) await this._show();
+      await this._openNotebook();
     });
     this._rowsReady.catch((e) => OpLog.err('FieldSync: Could not read the rows', e));
+  }
+
+  /** Undefined except in the self-test. */
+  readonly notebook = NOTEBOOK.isKept
+    ? new Notebook({
+        now: () => Date.now() + this._clockError,
+        isClockSure: () => this._isClockSure,
+        put: (key, value) => {
+          this._rows.notes.set(key, value);
+          this._writeSoon();
+        },
+        clear: () => {
+          this._rows.notes.clear();
+          this._rows.areNotesNew = true;
+        },
+        version: getAppVersionStr(),
+      })
+    : undefined;
+  /** The clock was compared with the server's since the app was opened. */
+  private _isClockSure = false;
+  private _isNotebookOpen = false;
+
+  private async _openNotebook(): Promise<void> {
+    if (!this.notebook || this._isNotebookOpen) return;
+    this._isNotebookOpen = true;
+    if (this.notebook.open(await this._rows.readNotes()))
+      await this._beginNotebook('new');
+  }
+
+  /** Everything is replaced: what was noted before says nothing about it any more. */
+  private async _beginNotebook(why: BeginsWith): Promise<void> {
+    if (!this.notebook) return;
+    const at = Date.now() + this._clockError;
+    this.notebook.forgetAll();
+    // The app is still writing the archive.
+    await new Promise((resolve) => setTimeout(resolve));
+    await this._injector.get(ArchiveOperationHandler).whenLocalOperationsSettled();
+    const state = await this._injector.get(StateSnapshotService).getStateSnapshotAsync();
+    this.notebook.begin(why, state, at);
   }
 
   private _root(): StoreState {
@@ -237,11 +284,13 @@ export class FieldSyncEngineService implements Observer {
   changed(action: Action, before: StoreState, after: StoreState): void {
     if (!this._known) return;
     this._keepInDiary(action, after);
-    const was = liveStateOf(before);
+    const [was, now] = [before, after].map(liveStateOf);
+    const meaning = meaningOf(action);
+    this.notebook?.changed(action, was, now, meaning);
     this._add({
       before: was,
-      after: liveStateOf(after),
-      meaning: meaningOf(action),
+      after: now,
+      meaning,
       archive: archivePartOf(action, was),
     });
   }
@@ -250,6 +299,8 @@ export class FieldSyncEngineService implements Observer {
     if (!this._known) return;
     this._keepInDiary(action, after);
     const state = liveStateOf(after);
+    this.notebook?.shows(state);
+    void this._beginNotebook('replaced');
     this._add({
       before: state,
       after: state,
@@ -304,6 +355,7 @@ export class FieldSyncEngineService implements Observer {
    */
   private _noteSilent(): boolean {
     const now = liveStateOf(this._root());
+    this.notebook?.silent(now);
     this._add({ before: now, after: now, meaning: { isSilent: true } });
     return this._noteChanges();
   }
@@ -408,7 +460,7 @@ export class FieldSyncEngineService implements Observer {
     this._isWriteQueued = true;
     queueMicrotask(() => {
       this._isWriteQueued = false;
-      if (this._rows.store.unsaved.size || this._rows.diary.length)
+      if (this._rows.hasNews)
         void this._rows.write().then(
           () => this._rest(),
           () => undefined,
@@ -448,6 +500,11 @@ export class FieldSyncEngineService implements Observer {
     );
   };
 
+  /** Now, by the clock of the server. */
+  serverNow(): number {
+    return Date.now() + this._clockError;
+  }
+
   /** Resolves when everything done so far is safely on disk. */
   async flush(): Promise<void> {
     await this._rowsReady;
@@ -482,6 +539,7 @@ export class FieldSyncEngineService implements Observer {
     await this.flush();
     const { store, toArchive } = this._rows;
     this._isSyncing = true;
+    const askedAt = Date.now();
     let sent = 0;
     let isNews = false;
     let isReplaced = false;
@@ -560,6 +618,7 @@ export class FieldSyncEngineService implements Observer {
         await this._rows.write(undefined, false, gone);
       }
       if (!store.dirty.size) this._rows.sentUpTo = store.clock.next();
+      this.notebook?.synced(askedAt + this._clockError, !store.dirty.size);
       return { sent, received: step.value.size, lost };
     } finally {
       // Also after a broken connection: what has arrived is there to be seen.
@@ -658,6 +717,7 @@ export class FieldSyncEngineService implements Observer {
         },
       );
       await this._show();
+      await this._beginNotebook('joined');
     } finally {
       this._isSyncing = false;
       this._rest();
@@ -667,6 +727,7 @@ export class FieldSyncEngineService implements Observer {
   /** This device's data is written again as a whole, and wins over everything older. */
   async claimAll(): Promise<void> {
     if (!this._known) return;
+    void this._beginNotebook('replaced');
     this._add({
       before: this._known,
       after: this._known,
@@ -706,6 +767,7 @@ export class FieldSyncEngineService implements Observer {
           this._hydrationState.endApplyingRemoteOps();
         }
         this._known = next;
+        this.notebook?.shows(next);
         this._keepDeleted(now, next);
         this._saveStateSoon();
       }
@@ -803,6 +865,7 @@ export class FieldSyncEngineService implements Observer {
     const error = Math.round(serverNow - (answeredAt - half));
     // A few seconds are the network's.
     this._clockError = Math.abs(error) > 5000 ? error : 0;
+    this._isClockSure = true;
   }
 
   /** For tests and the console: what would look different if it were read from the rows. */

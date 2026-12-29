@@ -333,6 +333,17 @@ describe('field sync in the app state', () => {
     expect(archive['trip'].subTaskIds).toEqual(['pack']);
   });
 
+  it('gives a date only to what it ticks itself', () => {
+    const { archive } = read({
+      ['task:old']: task('Old', { done: ['1', { isDone: true }], archived: ['3', true] }),
+      ['task:open']: task('Open', { archived: ['00000000z0000A', true] }),
+    }) as unknown as { archive: Record<string, { isDone: boolean; doneOn?: number }> };
+    expect(archive['old'].isDone).toBe(true);
+    expect(archive['old'].doneOn).toBeUndefined();
+    expect(archive['open'].isDone).toBe(true);
+    expect(archive['open'].doneOn).toBe(35);
+  });
+
   const write = (store: LocalStore, was: object, now: object): void => {
     const [a, b] = [was, now].map((x) => ({ ...none, ...x }) as AppStateSnapshot);
     capture(store, flatten(a, b), flatten(b, a));

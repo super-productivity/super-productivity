@@ -1,3 +1,4 @@
+import { IS_OWN_TEST_APP } from './own-test';
 import { app, ipcMain, net } from 'electron';
 import { log, warn } from 'electron-log/main';
 import { execFile, spawn } from 'node:child_process';
@@ -61,7 +62,7 @@ const getUpdateDir = (): string =>
   path.join(app.getPath('temp'), 'super-productivity-update');
 
 const isWindowsInstallerBuild = (): boolean =>
-  app.isPackaged && getDistChannel() === 'win-nsis';
+  app.isPackaged && getDistChannel() === 'win-nsis' && !IS_OWN_TEST_APP;
 
 const runPowerShell = async (
   script: string,

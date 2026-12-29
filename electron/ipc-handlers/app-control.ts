@@ -1,3 +1,4 @@
+import { IS_OWN_TEST_APP } from '../own-test';
 import { app, ipcMain, ProgressBarOptions } from 'electron';
 import { existsSync } from 'fs';
 import { mkdir, readFile, rm, writeFile } from 'fs/promises';
@@ -48,7 +49,7 @@ const getLinuxAutostartPath = (): string => {
 
 const getOpenAtLogin = async (): Promise<boolean> => {
   const distChannel = getDistChannel();
-  if (!distChannel || !LOGIN_ITEM_CHANNELS.includes(distChannel)) {
+  if (!distChannel || !LOGIN_ITEM_CHANNELS.includes(distChannel) || IS_OWN_TEST_APP) {
     return false;
   }
   if (distChannel.startsWith('linux-')) {
@@ -114,7 +115,7 @@ export const initAppControlIpc = (): void => {
   ipcMain.handle(IPC.GET_OPEN_AT_LOGIN, getOpenAtLogin);
   ipcMain.handle(IPC.SET_OPEN_AT_LOGIN, async (ev, isOpenAtLogin: unknown) => {
     const distChannel = getDistChannel();
-    if (!distChannel || !LOGIN_ITEM_CHANNELS.includes(distChannel)) {
+    if (!distChannel || !LOGIN_ITEM_CHANNELS.includes(distChannel) || IS_OWN_TEST_APP) {
       return false;
     }
     if (distChannel.startsWith('linux-')) {

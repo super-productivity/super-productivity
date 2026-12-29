@@ -2,8 +2,10 @@
 // the real server, and compares what every device shows at the end with the same day done
 // on one device without any sync.
 //   node tools/field-sync/bench-days.mjs <out.jsonl> light:1-10 work:10+5 [--engines=today,field]
-//     [--fault=lost|restored] [--parallel=2] [--clock=B:20 (minutes)] [--defect=wholeRow]
-import { appendFileSync } from 'node:fs';
+//     [--diary=<folder>: with the diary of the self-test, which then has to agree]
+//     [--fault=lost|closed|restored] [--parallel=2] [--clock=B:20 (minutes)] [--defect=wholeRow]
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { judge } from './own-test/judge.mjs';
 import {
   createAccount,
   Device,
@@ -26,8 +28,10 @@ const engines = option('engines', 'today,field').split(',');
 const [skewed, minutes] = option('clock', 'B:0').split(':');
 const defect = option('defect', '');
 const fault = option('fault', '');
+const diaryDir = option('diary', '');
 // Or ordinary days would be counted as days with a fault.
-if (!['', 'lost', 'restored'].includes(fault)) throw new Error(`No such fault: ${fault}`);
+if (!['', 'lost', 'closed', 'restored'].includes(fault))
+  throw new Error(`No such fault: ${fault}`);
 
 /** The account as it is now, and the way back: what a restored database would hold. */
 const copyAccount = (userId) => {
@@ -84,6 +88,7 @@ const play = async (script, engine) => {
       dayStart,
       isIdeal,
       defect: engine === 'field' ? defect : '',
+      keepsNotebook: engine === 'field' && !!diaryDir,
     });
     devices.set(name, device);
     return device;
@@ -156,7 +161,10 @@ const play = async (script, engine) => {
           const underWay = new Promise((r) => {
             device.proxy.onRequest = () => ((hasBegun = true), r());
           });
-          const carried = await device.page.evaluate(() => [bench.carried(), bench.backup]);
+          const carried = await device.page.evaluate(() => [
+            bench.carried(),
+            bench.backup,
+          ]);
           const running = device
             .sync({ change: 'upload', push: 'download' }[event.sync] ?? 'full')
             .catch(() => undefined);
@@ -204,11 +212,25 @@ const play = async (script, engine) => {
     const clocks = {};
     for (const [name, { page }] of devices)
       clocks[name] = await page.evaluate(() => Date.now());
+    const diaries = [];
+    if (diaryDir && engine === 'field') {
+      mkdirSync(diaryDir, { recursive: true });
+      for (const [name, { page }] of devices) {
+        const diary = await page.evaluate((n) => bench.ownDiary(n), name);
+        diaries.push(diary);
+        const kind = defect || fault || 'right';
+        writeFileSync(
+          `${diaryDir}/${script.profile}-${script.seed}-${kind}-${name}.json`,
+          JSON.stringify(diary),
+        );
+      }
+    }
     const final = {};
     for (const [name, { page }] of devices)
       final[name] = await page.evaluate((n) => bench.seen(n), nDays);
     const { skipped, ambiguous } = await first.page.evaluate(() => bench.carried());
     return {
+      diary: diaries.length ? judge(diaries) : undefined,
       final,
       cost,
       serverMs,
@@ -246,15 +268,18 @@ const compareIn = async (page, a, b, ignored, isIdeal) =>
     [a, b, ignored, isIdeal],
   );
 
-const judge = await Device.open(browser, 'judge', { app: apps.today.url });
+const judgePage = await Device.open(browser, 'judge', { app: apps.today.url });
 const run = async ({ profile, seed }) => {
-  const script = await judge.page.evaluate(
+  const script = await judgePage.page.evaluate(
     ([s, p]) => bench.makeDay(s, p, 'live'),
     [seed, profile],
   );
   // A run that was stopped goes on where it was.
   const missing = engines.filter(
-    (engine) => !isDone.has(`${profile} ${seed} ${engine} ${defect || fault || (Number(minutes) ? `clock ${skewed}:${minutes}` : '')}`),
+    (engine) =>
+      !isDone.has(
+        `${profile} ${seed} ${engine} ${defect || fault || (Number(minutes) ? `clock ${skewed}:${minutes}` : '')}`,
+      ),
   );
   if (!missing.length) return;
   const ideal = await play(script, 'ideal');
@@ -276,7 +301,7 @@ const run = async ({ profile, seed }) => {
         row.split = {};
         for (const name of names) {
           const diff = await compareIn(
-            judge.page,
+            judgePage.page,
             result.final[name],
             ideal.final.A,
             ignored,
@@ -284,7 +309,7 @@ const run = async ({ profile, seed }) => {
           );
           if (diff.length) row.wrong[name] = diff.slice(0, 20);
           const apart = await compareIn(
-            judge.page,
+            judgePage.page,
             result.final[name],
             result.final[names[0]],
           );
@@ -294,6 +319,11 @@ const run = async ({ profile, seed }) => {
           acts: script.userActs,
           cost: result.cost,
           faults: result.faults,
+          diary: result.diary && {
+            problems: result.diary.problems.slice(0, 40),
+            hints: result.diary.hints.length,
+            compared: result.diary.compared,
+          },
           ahead: result.ahead,
           serverMs: result.serverMs,
           grown: result.grown,
@@ -321,7 +351,7 @@ const queue = [];
 for (const part of profiles) {
   const [profile, range] = part.split(':');
   if (range.includes('+')) {
-    const seeds = await judge.page.evaluate(
+    const seeds = await judgePage.page.evaluate(
       ([p, [x, o]]) => {
         const found = [];
         for (let seed = 1; (x > 0 || o > 0) && seed < 20_000; seed++)
@@ -335,7 +365,7 @@ for (const part of profiles) {
   } else {
     for (const one of range.split(',')) {
       const [from, to = from] = one.split('-').map(Number);
-    for (let seed = from; seed <= to; seed++) queue.push({ profile, seed });
+      for (let seed = from; seed <= to; seed++) queue.push({ profile, seed });
     }
   }
 }

@@ -35,6 +35,7 @@ import {
 } from '../../op-log/testing/integration/sync-fuzz/days-script';
 import { automatically } from '../../util/automatic-action';
 import { IS_FIELD_SYNC } from '../is-field-sync.const';
+import { nameDevice, OwnDiary, readOwnDiary } from '../own-test/own-diary';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 
 /** What a device has in memory beside the app, to go on after a restart. */
@@ -370,6 +371,12 @@ export class Bench {
         for (const [id, byDay] of Object.entries(part[type] ?? {}))
           timeTracking[type][id] = { ...timeTracking[type][id], ...byDay };
     return whatIsSeen({ ...state, timeTracking }, all[days - 1], all);
+  }
+
+  /** The diary of the self-test, if this device keeps one. */
+  ownDiary(name: string): Promise<OwnDiary> {
+    nameDevice(name);
+    return readOwnDiary(this._injector);
   }
 
   compare(a: Seen, b: Seen, ignored: string[] = [], isIdeal = false): [string, string][] {
