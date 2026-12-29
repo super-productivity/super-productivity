@@ -440,9 +440,20 @@ describe('ScheduleComponent', () => {
     });
   });
 
-  describe('openDayView', () => {
+  describe('switching schedule views', () => {
     // it saves the view like selectTimeView; later specs must not inherit it
     afterEach(() => localStorage.removeItem('SELECTED_TIME_VIEW'));
+
+    for (const view of ['day', 'week'] as const) {
+      it(`starts at logical today when switching from the current month to ${view}`, () => {
+        mockLayoutService.selectedTimeView.set('month');
+        component['_selectedDate'].set(new Date(2026, 1, 1));
+        component.goToPreviousPeriod();
+        component.selectTimeView(view);
+
+        expect(component['_selectedDate']()).toBeNull();
+      });
+    }
 
     it('opens the day view on a later day', () => {
       component.openDayView('2026-01-22');

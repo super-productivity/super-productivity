@@ -38,10 +38,7 @@ import { ScheduleEvent } from '../schedule.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { BoardsService } from '../../boards/boards.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import {
-  millisecondsDiffToRemindOption,
-  remindOptionToMilliseconds,
-} from '../../tasks/util/remind-option-to-milliseconds';
+import { getRemindAtForDroppedTime } from '../../tasks/util/remind-option-to-milliseconds';
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { MatBottomSheetRef } from '@angular/material/bottom-sheet';
@@ -376,20 +373,11 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
         formattedTime: this._formatTime(targetDate.getHours(), targetDate.getMinutes()),
       });
       const hasExistingSchedule = !!task.dueWithTime;
-      const hasReminder = !!(task.remindAt ?? task.reminderId);
-      let remindAt: number | undefined;
-      if (!hasExistingSchedule && !hasReminder) {
-        remindAt = remindOptionToMilliseconds(dropTime, this._getDefaultReminderOption());
-      } else if (hasReminder) {
-        // Keep the reminder's option (e.g. 30 minutes before), like the planner.
-        remindAt =
-          task.dueWithTime && typeof task.remindAt === 'number'
-            ? remindOptionToMilliseconds(
-                dropTime,
-                millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt),
-              )
-            : dropTime;
-      }
+      const remindAt = getRemindAtForDroppedTime(
+        task,
+        dropTime,
+        this._getDefaultReminderOption(),
+      );
 
       const payload = {
         task,
