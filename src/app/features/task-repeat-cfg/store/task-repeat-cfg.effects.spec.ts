@@ -347,6 +347,53 @@ describe('TaskRepeatCfgEffects - Repeatable Subtasks', () => {
       );
     });
 
+    describe('title and estimate of the config', () => {
+      const getWrittenToTask = (cfg: Partial<TaskRepeatCfgCopy>): Partial<Task> => {
+        const task: TaskWithSubTasks = {
+          ...mockTask,
+          title: 'Water plants',
+          timeEstimate: 3600000,
+          subTaskIds: [],
+          subTasks: [],
+        };
+        actions$ = of(
+          addTaskRepeatCfgToTask({
+            taskRepeatCfg: { ...mockRepeatCfg, priority: 3, ...cfg },
+            taskId: task.id,
+          }),
+        );
+        taskService.getByIdWithSubTaskData$.and.returnValue(of(task));
+
+        effects.updateTaskAfterMakingItRepeatable$.subscribe().unsubscribe();
+
+        return Object.assign(
+          {},
+          ...taskService.update.calls.allArgs().map(([, changes]) => changes),
+        );
+      };
+
+      it('are not written to a task that already has them', () => {
+        const written = getWrittenToTask({
+          title: 'Water plants',
+          defaultEstimate: 3600000,
+        });
+
+        expect(written.priority).toBe(3);
+        expect('title' in written).toBe(false);
+        expect('timeEstimate' in written).toBe(false);
+      });
+
+      it('are written to the task when they differ', () => {
+        const written = getWrittenToTask({
+          title: 'Water all plants',
+          defaultEstimate: 7200000,
+        });
+
+        expect(written.title).toBe('Water all plants');
+        expect(written.timeEstimate).toBe(7200000);
+      });
+    });
+
     it('should update task created and dispatch planTaskForDay when first occurrence is in the future (#6433)', (done) => {
       // Scenario: Task is created today, but repeat config only matches future days
       // Use a day that is 3 days from today (guaranteed to not be today)

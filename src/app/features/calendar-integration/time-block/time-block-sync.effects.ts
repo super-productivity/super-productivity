@@ -48,8 +48,8 @@ import { shouldScopePluginOAuth } from '../../../plugins/oauth/plugin-oauth-toke
 
 /**
  * - `upsert` / `upsertIfScheduled`: write the task's current block, if it has one.
- * - `upsertIfTimed` (a poll changed the task): write its timed block only, so a
- *   poll never creates an all-day block.
+ * - `upsertIfTimed` (a poll changed the task, or an update put it on a past day):
+ *   write its timed block only, so neither creates an all-day block.
  * - `resync` (a task's day changed): like `upsertIfScheduled`, and while all-day
  *   blocks are on (`isAutoTimeBlockAllDay`) it deletes the block of a task left
  *   with neither a time nor a day.
@@ -92,9 +92,9 @@ export const COALESCE_MS = 1000;
 
 /**
  * Cap on parallel HTTP writes across tasks. Each task's queue is already
- * serialized internally; this limits cross-task fan-out (bulk delete, backfill)
- * to stay under Google Calendar's per-user QPS while still being faster than
- * strictly sequential.
+ * serialized internally; this limits cross-task fan-out (bulk delete, backfill,
+ * a task import) to stay under Google Calendar's per-user QPS while still being
+ * faster than strictly sequential.
  */
 const MAX_PARALLEL_TIME_BLOCK_HTTP = 3;
 
@@ -172,18 +172,16 @@ export class TimeBlockSyncEffects {
           ),
         ),
         // Coalesce rapid changes to the same task; idle groups auto-complete.
-        // Polls get their own group, so one right after a user edit can't replace it.
+        // `upsertIfTimed` gets its own group, so one right after a user edit can't
+        // replace it.
         groupBy(({ taskId, operation }) => `${operation === 'upsertIfTimed'}:${taskId}`, {
           duration: (g) => g.pipe(debounceTime(COALESCE_MS * 5)),
         }),
-        mergeMap((request$) =>
-          request$.pipe(
-            debounceTime(COALESCE_MS),
-            tap(
-              ({ taskId, operation }) =>
-                void this._queueTimeBlockOperation(taskId, { type: operation }),
-            ),
-          ),
+        mergeMap((request$) => request$.pipe(debounceTime(COALESCE_MS))),
+        mergeMap(
+          ({ taskId, operation }) =>
+            this._queueTimeBlockOperation(taskId, { type: operation }),
+          MAX_PARALLEL_TIME_BLOCK_HTTP,
         ),
       ),
     { dispatch: false },
@@ -386,7 +384,12 @@ export class TimeBlockSyncEffects {
       // An issue or calendar poll, not the user (see base-issue-provider.service).
       const isPoll = changes.issueWasUpdated === true;
       if ('dueDay' in changes && !isPoll) {
-        return { taskId: a.task.id as string, operation: 'resync' };
+        return {
+          taskId: a.task.id as string,
+          // An import sets the days of overdue tasks this way. Like the backfill,
+          // it must not fill the calendar's past.
+          operation: this._isPastDay(changes.dueDay) ? 'upsertIfTimed' : 'resync',
+        };
       }
       const isRelevant =
         'title' in changes || 'timeEstimate' in changes || 'isDone' in changes;
@@ -399,7 +402,11 @@ export class TimeBlockSyncEffects {
     }
     if (action.type === PlannerActions.planTaskForDay.type) {
       const a = action as ReturnType<typeof PlannerActions.planTaskForDay>;
-      return { taskId: a.task.id, operation: 'resync' };
+      // Making an overdue task repeat plans it for its first occurrence, which can
+      // be past too.
+      const isOverdueRepeat =
+        !!a.task.repeatCfgId && this._isPastDay(a.task.dueDay) && this._isPastDay(a.day);
+      return isOverdueRepeat ? null : { taskId: a.task.id, operation: 'resync' };
     }
     if (action.type === PlannerActions.moveBeforeTask.type) {
       const a = action as ReturnType<typeof PlannerActions.moveBeforeTask>;
@@ -412,6 +419,10 @@ export class TimeBlockSyncEffects {
     }
     const a = action as ReturnType<typeof TaskSharedActions.scheduleTaskWithTime>;
     return { taskId: a.task.id, operation: 'upsert' };
+  }
+
+  private _isPastDay(day: string | null | undefined): boolean {
+    return !!day && day < this._dateService.todayStr();
   }
 
   private _hasTimeBlockContext$(filterProviderId?: string): Observable<boolean> {

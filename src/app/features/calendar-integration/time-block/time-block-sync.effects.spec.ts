@@ -734,6 +734,32 @@ describe('TimeBlockSyncEffects', () => {
     flush();
   }));
 
+  it('caps the writes for many changed tasks, so an import does not burst rate limits', fakeAsync(() => {
+    const resolvers: Array<() => void> = [];
+    upsertEventSpy.and.callFake(
+      () => new Promise<void>((resolve) => resolvers.push(resolve)),
+    );
+
+    ['t-1', 't-2', 't-3', 't-4', 't-5'].forEach((id) =>
+      actions$.next(
+        TaskSharedActions.updateTask({ task: { id, changes: { title: 'New' } } }),
+      ),
+    );
+    tick(COALESCE_MS);
+
+    expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+    resolvers[0]();
+    flushMicrotasks();
+    expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+
+    resolvers.slice(1).forEach((r) => r());
+    flushMicrotasks();
+    expect(upsertEventSpy).toHaveBeenCalledTimes(5);
+    resolvers[4]();
+    flush();
+  }));
+
   describe('all-day blocks (isAutoTimeBlockAllDay)', () => {
     const dayMs = 24 * 60 * 60 * 1000;
     const dayStr = (offsetDays: number): string => {
@@ -745,8 +771,11 @@ describe('TimeBlockSyncEffects', () => {
       dueDay: string,
       partial: Partial<Task> = {},
     ): Task => createTask(id, { dueWithTime: undefined, dueDay, ...partial });
+    // The action carries the task as it was before: here without a day.
     const planForDay = (task: Task, day: string): void => {
-      actions$.next(PlannerActions.planTaskForDay({ task, day }));
+      actions$.next(
+        PlannerActions.planTaskForDay({ task: { ...task, dueDay: undefined }, day }),
+      );
     };
 
     beforeEach(() => {
@@ -888,6 +917,61 @@ describe('TimeBlockSyncEffects', () => {
         expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
         expect(upsertEventSpy).not.toHaveBeenCalled();
         expect(deleteEventSpy).not.toHaveBeenCalled();
+        flush();
+      }));
+
+      it('skips the past days an import sets, not those from today on', fakeAsync(() => {
+        const days: Record<string, string> = {
+          overdue: dayStr(-30),
+          yesterday: dayStr(-1),
+          today: dayStr(0),
+          later: dayStr(5),
+        };
+        getByIdOnce$Spy.and.callFake((id: string) => of(createDayTask(id, days[id])));
+
+        // An importer creates its tasks first, then sets the day of each one.
+        Object.keys(days).forEach((id) =>
+          actions$.next(
+            TaskSharedActions.updateTask({ task: { id, changes: { dueDay: days[id] } } }),
+          ),
+        );
+        tick(COALESCE_MS);
+        flush();
+
+        expect(upsertAllDayEventSpy.calls.allArgs().map((args) => args[0])).toEqual([
+          'today',
+          'later',
+        ]);
+        expect(deleteEventSpy).not.toHaveBeenCalled();
+      }));
+
+      // updateTaskAfterMakingItRepeatable$ plans the task for its first occurrence:
+      // its own day, or a later one if it is due on another weekday.
+      it('skips an overdue task that starts to repeat', fakeAsync(() => {
+        const task = createDayTask('task-1', dayStr(-3), { repeatCfgId: 'cfg-1' });
+
+        [dayStr(-3), dayStr(-1)].forEach((day) => {
+          getByIdOnce$Spy.and.returnValue(of({ ...task, dueDay: day }));
+          actions$.next(PlannerActions.planTaskForDay({ task, day }));
+          tick(COALESCE_MS);
+        });
+
+        expect(upsertAllDayEventSpy).not.toHaveBeenCalled();
+        expect(deleteEventSpy).not.toHaveBeenCalled();
+        flush();
+      }));
+
+      it('writes a past day the user moves a task to, also an overdue one', fakeAsync(() => {
+        [dayStr(0), dayStr(-3)].forEach((dayBefore) => {
+          const task = createDayTask('task-1', dayBefore);
+          getByIdOnce$Spy.and.returnValue(of({ ...task, dueDay: dayStr(-2) }));
+          actions$.next(PlannerActions.planTaskForDay({ task, day: dayStr(-2) }));
+          tick(COALESCE_MS);
+        });
+
+        expect(
+          upsertAllDayEventSpy.calls.allArgs().map((args) => args[1].dueDay),
+        ).toEqual([dayStr(-2), dayStr(-2)]);
         flush();
       }));
 

@@ -930,17 +930,20 @@ export class TaskRepeatCfgEffects {
       // not updateTags: that is for user edits and would offer them to the series
       this._taskService.update(task.id, { tagIds: unique(changes.tagIds) });
     }
-    if (changes.title || 'priority' in changes) {
+    // A new config copies title and estimate from its task. Write them only if they
+    // differ: the calendar sync takes either for an edit and writes an event.
+    const newTitle = changes.title !== task.title ? changes.title : null;
+    if (newTitle || 'priority' in changes) {
       this._taskService.update(task.id, {
         ...('priority' in changes ? { priority: changes.priority ?? null } : {}),
-        ...(changes.title
-          ? {
-              title: changes.title,
-            }
-          : {}),
+        ...(newTitle ? { title: newTitle } : {}),
       });
     }
-    if (typeof changes.defaultEstimate === 'number' && task.subTaskIds.length === 0) {
+    if (
+      typeof changes.defaultEstimate === 'number' &&
+      changes.defaultEstimate !== task.timeEstimate &&
+      task.subTaskIds.length === 0
+    ) {
       this._taskService.update(task.id, {
         timeEstimate: changes.defaultEstimate,
       });
