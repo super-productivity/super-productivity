@@ -88,6 +88,7 @@ describe('which accounts move to field sync (PGlite)', () => {
         old.addHook('preHandler', refuseOldWay);
         old.get('/ops', async () => ({}));
         old.post('/ops', async () => ({}));
+        old.post('/snapshot', async () => ({}));
       },
       { prefix: '/api/sync' },
     );
@@ -187,10 +188,15 @@ describe('which accounts move to field sync (PGlite)', () => {
       rows: [['task:2', 0, blob]],
     });
     expect(write.statusCode).toBe(409);
-    expect((await call('POST', '/api/sync/ops', OLD, {})).statusCode).toBe(200);
+    // Nobody but a device that has the rows opens the log again.
+    for (const version of [OLD, NEW])
+      expect((await call('POST', '/api/sync/ops', version, {})).statusCode).toBe(503);
+    expect((await call('POST', '/api/sync/snapshot', OLD, {})).statusCode).toBe(503);
+    expect((await call('POST', '/api/sync/snapshot', NEW, {})).statusCode).toBe(200);
     await db.query('UPDATE user_sync_state SET last_seq = 8 WHERE user_id = $1', [
       userId,
     ]);
     expect(await state()).toBe('wasBrought');
+    expect((await call('POST', '/api/sync/ops', OLD, {})).statusCode).toBe(200);
   });
 });

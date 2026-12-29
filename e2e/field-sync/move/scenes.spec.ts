@@ -147,6 +147,8 @@ scene(
         }),
     );
     await a.page.goto(a.url);
+    // The app notices by itself and starts again.
+    await a.page.waitForTimeout(4000);
     await move(a);
     await tapSync(a);
     out.differ = differences(before, await exportOf(a));

@@ -99,7 +99,7 @@ export interface EngineSyncOptions extends SyncOptions {
 }
 
 /** One row says when all data was last replaced, by a backup for example. */
-const REPLACEMENT_ROW = 'app:replaced';
+export const REPLACEMENT_ROW = 'app:replaced';
 
 /** Something a person made, unlike the defaults that every account has. */
 const isInUse = (id: string, row: Row): boolean =>

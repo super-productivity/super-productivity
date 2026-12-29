@@ -42,7 +42,9 @@ export const isBusy = (): boolean =>
  * database where there is none.
  */
 export const checkEngine = async (): Promise<void> => {
-  const all = (await indexedDB.databases?.()) ?? [];
+  // Older browsers can't say what is there. Then only the note counts.
+  if (!indexedDB.databases) return;
+  const all = await indexedDB.databases();
   const isThere = all.some(({ name }) => name === FIELD_DB_NAME);
   const meta = isThere ? (await new FieldDb().start()).meta : undefined;
   const engine = meta?.wayBack

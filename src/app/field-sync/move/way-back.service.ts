@@ -1,5 +1,7 @@
 import { inject, Injectable, Injector } from '@angular/core';
 import { OpLog } from '../../core/log';
+import { promiseTimeout } from '../../util/promise-timeout';
+import { SnackService } from '../../core/snack/snack.service';
 import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
 import { BackupService } from '../../op-log/backup/backup.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
@@ -90,6 +92,8 @@ export class WayBackHydratorService extends OperationLogHydratorService {
     } catch (e) {
       OpLog.err('FieldSync: Could not go back yet', { name: (e as Error)?.name });
       this._injector.get(MoveStateService).tryAgainLater();
+      // Or the data would say again that this device is on its way back.
+      if (meta) await db.write([], { ...meta, wayBack: undefined });
       await startWith('fields');
     }
   }
@@ -112,7 +116,7 @@ export class WayBackHydratorService extends OperationLogHydratorService {
       ? isFirst
         ? 'back'
         : 'wasBrought'
-      : await this._injector.get(MoveStateService).ask(provider);
+      : await this._injector.get(MoveStateService).askServer(provider);
     if (account === 'back') {
       await this._bring(mine, provider);
       return files && this._tellOthers(files);
@@ -122,6 +126,11 @@ export class WayBackHydratorService extends OperationLogHydratorService {
     const log = this._injector.get(OperationLogStoreService);
     await log.markRejected((await log.getUnsynced()).map(({ op }) => op.id));
     await this._injector.get(OperationLogSyncService).forceDownloadRemoteState(provider);
+    // It offers to undo that, and would bring back what was here before the move.
+    await log.clearRawRebuildRecovery();
+    // It is drawn a moment later.
+    await promiseTimeout(300);
+    this._injector.get(SnackService).close();
     if (!unsent.length) return;
     const now = await this._injector.get(StateSnapshotService).getStateSnapshotAsync();
     const store = rowsOfState(now, new Clock('way-back', () => Date.now()));

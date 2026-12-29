@@ -106,11 +106,13 @@ export const refuseOldWay = async (
 ): Promise<FastifyReply | void> => {
   // Also while no more accounts move: who has moved must not be split in two.
   if (process.env.FIELD_SYNC_ENABLED !== 'true') return;
-  const { movedSeq, isGoingBack } = await readMoved(getAuthUser(req).userId);
-  if (movedSeq === null || isGoingBack) return;
-  const isWrite = req.method === 'POST';
+  const { movedSeq, lastSeq, isGoingBack } = await readMoved(getAuthUser(req).userId);
+  if (movedSeq === null || (isGoingBack && lastSeq > movedSeq)) return;
   const { appVersion } = req.query as { appVersion?: string };
-  if (canMove(appVersion) && !isWrite) return;
+  // On the way back, the log opens with a full copy from a device that has the rows. What
+  // others still have to send would otherwise pass for it.
+  const isCopy = isGoingBack && /\/snapshot$/.test(req.routeOptions.url ?? '');
+  if (canMove(appVersion) && (req.method !== 'POST' || isCopy)) return;
   return reply.status(503).send({
     error: 'Please update Super Productivity on this device to go on syncing.',
     errorCode: SYNC_ERROR_CODES.CLIENT_UPDATE_REQUIRED,

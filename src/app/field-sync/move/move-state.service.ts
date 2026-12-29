@@ -1,5 +1,8 @@
 import { inject, Injectable } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { nanoid } from 'nanoid';
+import { merge } from 'rxjs';
+import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { BannerId } from '../../core/banner/banner.model';
 import { BannerService } from '../../core/banner/banner.service';
 import { ClientIdService } from '../../core/util/client-id.service';
@@ -31,6 +34,14 @@ export class MoveStateService {
   /** Somebody tapped "move" on this device. Only needed for folders. */
   private _isWanted = false;
 
+  constructor() {
+    // Another account, or another provider: what was said about the last one is void.
+    const manager = inject(SyncProviderManager);
+    merge(manager.providerConfigChanged$, manager.activeProviderId$)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.forget());
+  }
+
   async ask(provider: FieldSyncProvider, onTap?: () => void): Promise<MoveState> {
     if (!isDue(FAILED_AT, HOUR)) return 'wait';
     const files = movingFilesOf(provider);
@@ -38,15 +49,18 @@ export class MoveStateService {
     if (!provider.askFieldMove || !(await provider.getEncryptKey?.())) return 'wait';
     if (this._askedAt > Date.now() - HOUR) return this._state;
     try {
-      const clientId = await this._device.getOrGenerateClientId();
-      const answer = await provider.askFieldMove(clientId);
-      this._state = (answer as { state: MoveState }).state;
+      this._state = await this.askServer(provider);
       this._askedAt = Date.now();
     } catch {
       // Offline, or a server that knows nothing of it.
       return 'wait';
     }
     return this._state;
+  }
+
+  async askServer(provider: FieldSyncProvider): Promise<MoveState> {
+    const clientId = await this._device.getOrGenerateClientId();
+    return ((await provider.askFieldMove!(clientId)) as { state: MoveState }).state;
   }
 
   private async _askFiles(files: MovingFiles, onTap: () => void): Promise<MoveState> {

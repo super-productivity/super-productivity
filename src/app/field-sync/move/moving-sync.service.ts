@@ -2,7 +2,10 @@ import { inject, Injectable, Injector } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { nanoid } from 'nanoid';
 import { first } from 'rxjs/operators';
-import { ClientUpdateRequiredSPError } from '../../op-log/core/errors/sync-errors';
+import {
+  ClientUpdateRequiredSPError,
+  LocalDataConflictError,
+} from '../../op-log/core/errors/sync-errors';
 import { OpLog } from '../../core/log';
 import { ClientIdService } from '../../core/util/client-id.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
@@ -26,6 +29,9 @@ import { FieldRows } from '../field-sync-rows';
 import { StoreState, todayOf } from '../field-sync-state';
 import { LiveState } from '../field-sync.db';
 import { MAX_ROWS } from '../field-sync-transport';
+import { ForceUploadResult } from '../../op-log/sync/sync-import-conflict-coordinator.service';
+import { promiseTimeout } from '../../util/promise-timeout';
+import { REPLACEMENT_ROW } from '../field-sync-engine.service';
 import { isTransientNetworkError } from '@sp/sync-providers/http';
 import { MoveState, MoveStateService } from './move-state.service';
 import { MOVE_ROW, movingFilesOf } from './moving-files.service';
@@ -62,6 +68,7 @@ export class MovingSyncService extends OperationLogSyncService {
   private readonly _wrapper = lazyInject(inject(Injector), SyncWrapperService);
   private _account: MoveState = 'wait';
   private _oldFiles = '';
+  private _isOldLogRead = true;
 
   override async downloadRemoteOps(
     provider: OperationSyncCapable,
@@ -72,7 +79,7 @@ export class MovingSyncService extends OperationLogSyncService {
       this._server.ask(provider, () => void this._wrapper().sync(true));
     this._account = await ask();
     // This folder has moved, and this device waits for the tap: it leaves the old files alone.
-    if (this._account === 'left') return { kind: 'cancelled' };
+    if (/^(left|back)$/.test(this._account)) return { kind: 'cancelled' };
     // From here on, somebody else's change to the old files is one too late.
     if (files && this._account !== 'wait') this._oldFiles = await files.hashOfOld();
     // The old log to its end, also if the account has moved: what was done there and what
@@ -84,6 +91,7 @@ export class MovingSyncService extends OperationLogSyncService {
     const download = isRestored
       ? Promise.resolve<DownloadOutcome>({ kind: 'no_new_ops' })
       : super.downloadRemoteOps(provider, options);
+    this._isOldLogRead = true;
     const outcome = await download.catch(async (e: unknown): Promise<DownloadOutcome> => {
       if (isTransientNetworkError(e)) throw e;
       if (files && this._account !== 'moved') {
@@ -92,7 +100,10 @@ export class MovingSyncService extends OperationLogSyncService {
         this._account = await ask();
       }
       if (this._account === 'left') return { kind: 'cancelled' };
-      if (this._account !== 'moved') throw e;
+      // Somebody comes back to this account from elsewhere, and has to say what counts.
+      const isQuestion = !files && e instanceof LocalDataConflictError;
+      if (this._account !== 'moved' || isQuestion) throw e;
+      this._isOldLogRead = false;
       return { kind: 'no_new_ops' };
     });
     const isDone = !/cancelled|skipped|blocked/.test(outcome.kind);
@@ -114,6 +125,26 @@ export class MovingSyncService extends OperationLogSyncService {
       if (e instanceof ClientUpdateRequiredSPError) this._server.forget();
       throw e;
     }
+  }
+
+  /** "Replace my account", if it has moved: today's sync could not send it any more. */
+  override async forceUploadLocalState(
+    provider: OperationSyncCapable,
+  ): Promise<ForceUploadResult> {
+    if (this._account !== 'moved') return super.forceUploadLocalState(provider);
+    const { state, logSeq } = await this._cut();
+    const store = rowsOfState(state, new Clock(nanoid(6), () => Date.now()), Date.now());
+    store.write(REPLACEMENT_ROW, { at: store.clock.device });
+    await this._send(provider, store, state, logSeq);
+    return { hasUnresolvedOps: false };
+  }
+
+  /** "Use my account's tasks": without anything that was done here. */
+  override async forceDownloadRemoteState(
+    ...args: Parameters<OperationLogSyncService['forceDownloadRemoteState']>
+  ): Promise<void> {
+    if (this._account !== 'moved') return super.forceDownloadRemoteState(...args);
+    await this._take(args[0], true);
   }
 
   /** This device's data and how far its log is in it, with nothing in between. */
@@ -147,11 +178,6 @@ export class MovingSyncService extends OperationLogSyncService {
       const seen = Object.entries(clock).map(([id, n]) => [`clock/${id}`, n]);
       store.write(MOVE_ROW, { old: this._oldFiles, ...Object.fromEntries(seen) });
     }
-    const ask = await this._server.questionsTo(
-      provider,
-      store,
-      files ? undefined : await provider.getLastServerSeq(),
-    );
     // Lists are worked out: a day plan that names a task which is not planned for that day
     // is no reason to stay.
     const lost = lostInRows(state, store, todayOf(this._root())).filter(
@@ -165,17 +191,35 @@ export class MovingSyncService extends OperationLogSyncService {
       this._account = 'wait';
       return;
     }
-    const steps = syncSteps(store, {
-      isReplacing: true,
-      maxRows: files ? Infinity : MAX_ROWS,
-    });
+    await this._send(
+      provider,
+      store,
+      state,
+      logSeq,
+      files ? undefined : await provider.getLastServerSeq(),
+    );
+  }
+
+  private async _send(
+    provider: OperationSyncCapable,
+    store: LocalStore,
+    state: AppStateSnapshot,
+    logSeq: number,
+    endsLogAt?: number,
+  ): Promise<void> {
+    const ask = await this._server.questionsTo(provider, store, endsLogAt);
+    const maxRows = movingFilesOf(provider) ? Infinity : MAX_ROWS;
+    const steps = syncSteps(store, { isReplacing: true, maxRows });
     for (let step = steps.next(); !step.done; ) step = steps.next(await ask(step.value));
     await new FieldRows().begin(store, this._liveOf(state), logSeq);
     await this._restart();
   }
 
   /** Every other device: it takes the account as it is. */
-  private async _take(provider: OperationSyncCapable): Promise<void> {
+  private async _take(
+    provider: OperationSyncCapable,
+    isWithoutMine = false,
+  ): Promise<void> {
     const store = new LocalStore(new Clock(nanoid(6), () => Date.now()));
     const ask = await this._server.questionsTo(provider, store);
     const steps = syncSteps(store, { isPullOnly: true });
@@ -183,10 +227,15 @@ export class MovingSyncService extends OperationLogSyncService {
     if (!store.rows.has(`project:${INBOX}`))
       throw new Error('FieldSync: There is nothing in the account that has moved');
     await this._backups.captureRecoveryPointIfMeaningful('REMOTE_IMPORT');
+    const isFolder = !!movingFilesOf(provider);
+    if (!isFolder) await this._noteWhatArrived(provider);
     const cut = await this._cut();
     const { state } = cut;
-    const isFolder = !!movingFilesOf(provider);
-    const upTo = isFolder ? await this._addFromFolder(store, cut) : 0;
+    const upTo = isWithoutMine
+      ? cut.logSeq
+      : isFolder
+        ? await this._addFromFolder(store, cut)
+        : 0;
     const flat = flatten(state);
     const toArchive = [
       ...store.rows.keys(),
@@ -199,6 +248,22 @@ export class MovingSyncService extends OperationLogSyncService {
       toArchive: [...new Set(toArchive.filter((id) => /^(task|tt):/.test(id)))],
     });
     await this._restart();
+  }
+
+  /** The answer to an upload can get lost. Then it is there, but this device does not know. */
+  private async _noteWhatArrived(provider: OperationSyncCapable): Promise<void> {
+    const unsent = new Map((await this._log.getUnsynced()).map((e) => [e.op.id, e.seq]));
+    const arrived: number[] = [];
+    for (let since = 0, isMore = unsent.size > 0; isMore; ) {
+      const { ops, hasMore } = await provider.downloadOps(since, undefined, 1000);
+      for (const { op, serverSeq } of ops) {
+        const seq = unsent.get(op.id);
+        if (seq !== undefined) arrived.push(seq);
+        since = Math.max(since, serverSeq);
+      }
+      isMore = hasMore && ops.length > 0;
+    }
+    if (arrived.length) await this._log.markSynced(arrived);
   }
 
   /**
@@ -216,13 +281,20 @@ export class MovingSyncService extends OperationLogSyncService {
     const next = (await this._log.getOpsAfterSeq(0)).find(
       ({ source, op }) => source === 'local' && op.vectorClock[me] > known,
     );
-    if (next?.op.vectorClock[me] === known + 1) return next.seq - 1;
+    const isWhole = next?.op.vectorClock[me] === known + 1;
+    // Without the old files, what this device lacks would look like something it deleted.
+    if (next && (isWhole || !this._isOldLogRead)) return next.seq - 1;
+    if (!this._isOldLogRead) return logSeq;
     // Sent and cleared away weeks ago.
     addDifference(store, state, todayOf(this._root()), sumOf(clock));
     return logSeq;
   }
 
-  private _restart(): Promise<never> {
+  private async _restart(): Promise<never> {
+    // What is done until then is in the old log, and is done again after it.
+    while (isBusy()) await promiseTimeout(500);
+    this._times.flush();
+    await this._writes.flushPendingWrites();
     keepTracking((this._root()[TASK_FEATURE_NAME] as TaskState).currentTaskId);
     return startWith('fields');
   }
