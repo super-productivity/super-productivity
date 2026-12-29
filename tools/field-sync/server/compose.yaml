@@ -1,0 +1,67 @@
+# A SuperSync server for the field sync self-test, built from this checkout. README.md has
+# the commands. It is a project of its own: its own containers, volumes, networks and
+# database, and nothing with a fixed name or port that the real server could have too.
+# Everything but the lines below comes from the self-host stack.
+name: field-sync-trial
+
+services:
+  # Not called `supersync`: Docker makes the service name an address in every network of the
+  # container, and a proxy that serves the real `supersync` too would mix the two up.
+  field-sync:
+    extends:
+      {
+        file: &stack ../../../packages/super-sync-server/self-host/compose.yaml,
+        service: supersync,
+      }
+    # No name for the image, so that `down --rmi local` removes it.
+    image: !reset null
+    build: &build
+      context: ../../..
+      dockerfile: packages/super-sync-server/Dockerfile
+    environment:
+      - PUBLIC_URL=https://${SUPERSYNC_DOMAIN:?Put SUPERSYNC_DOMAIN=<name of the test server> into .env}
+      - FIELD_SYNC_ENABLED=true
+      # Only for a test app that this server does not serve itself.
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:4343}
+    ports:
+      - '127.0.0.1:${FIELD_SYNC_PORT:-1910}:1900'
+    volumes:
+      # The test app, if there is one: https://<name>/app/
+      - ./app:/app/public/app:ro
+    networks:
+      internal: { aliases: [supersync] }
+      proxy:
+
+  secrets:
+    extends: { file: *stack, service: secrets }
+  postgres:
+    extends: { file: *stack, service: postgres }
+
+  # Only on your own computer (COMPOSE_PROFILES=home): HTTPS with a certificate of its own.
+  tls-setup:
+    extends: { file: *stack, service: tls-setup }
+    profiles: [home]
+    image: !reset null
+    build: *build
+  caddy:
+    extends: { file: *stack, service: caddy }
+    profiles: [home]
+    depends_on: !override
+      tls-setup: { condition: service_completed_successfully }
+      field-sync: { condition: service_started }
+    networks: !override [internal]
+
+volumes:
+  supersync-data:
+  postgres-data:
+  db-secrets:
+  plainspace-db-password:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:
+  # For the proxy of the real server, which meets nothing but `field-sync` here. `internal`
+  # keeps Docker from moving the proxy's way to the internet into this network.
+  proxy:
+    internal: true
