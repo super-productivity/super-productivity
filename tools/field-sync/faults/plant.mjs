@@ -29,7 +29,7 @@ const PLUMBING = [
 export const planted = (id: string): boolean => plantedAll().split(',').includes(id);
 /** From the address, from the environment in Node, or from a test tool's own switch. */
 export const plantedAll = (): string =>
-  DEFECT.is ?? G.__faults ?? G.process?.env?.['FAULTS'] ?? '';
+  (DEFECT.is as string | undefined) ?? G.__faults ?? G.process?.env?.['FAULTS'] ?? '';
 
 /** Faults that a test plants, to prove that it can fail. Never set in the app. */`,
   },

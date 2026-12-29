@@ -126,6 +126,13 @@ const entriesOf = (backup) => {
   );
   list('plugin data', s.pluginUserData);
   list('plugin', s.pluginMetadata);
+  // Nothing writes these any more, but an old account can still have some.
+  list('old reminder', Array.isArray(s.reminders) ? s.reminders : []);
+  table('old reminder', s.reminders);
+  if (s.planner?.addPlannedTasksDialogLastShown)
+    kind('planner').set('planner', {
+      dialogLastShown: s.planner.addPlannedTasksDialogLastShown,
+    });
   const days = kind('work day');
   for (const part of [s.archiveOld, s.archiveYoung, s])
     for (const type of ['project', 'tag'])

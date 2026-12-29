@@ -9,6 +9,7 @@
 //   3. In every field is what a person wrote last (truth.mjs), and nothing is gone that nobody
 //      deleted, or in the list and in the archive, or in no list.
 //   4. What the screen shows is what the rows say (`fieldSync.check()`), and no sync fails.
+import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -250,7 +251,7 @@ const play = async (seed) => {
           const was = skew;
           skew = 0;
           try {
-            return server.exchange(user, wire);
+            return server.exchange(o.user ?? user, wire);
           } finally {
             skew = was;
           }
@@ -305,6 +306,8 @@ const play = async (seed) => {
     use(n);
     const d = dev[n];
     d.net.fault = mishap;
+    // Four seconds after a change the engine saves the whole state, whatever is going on.
+    if (chance(0.3)) setTimeout(() => d.engine._saveState(), Math.floor(R() * 12));
     try {
       await d.svc._exchange(d.prov);
       if (!mishap || d.net.fault === mishap) truth.synced(n);
@@ -642,6 +645,85 @@ const play = async (seed) => {
     await all();
     await checkAll('with a new device');
   }
+  // ---- how it ends: somebody signs in who has tasks already, or moves to another account
+  if (!found.length && !chance(0.25)) {
+    await all();
+    limbo.clear();
+    for (const n of names) noteLimbo(n);
+    const account = view(dev.A);
+    const alike_ = (what, n, than) =>
+      report(
+        what,
+        apart(view(dev[n]), than).map((x) => `${n} ${x}`),
+      );
+    /** The sync of a device that should be asked first. */
+    const isAsked = async (n) => {
+      use(n);
+      try {
+        await dev[n].svc._exchange(dev[n].prov, dev[n].how);
+        return false;
+      } catch (e) {
+        if (e?.name !== 'LocalDataConflictError') throw e;
+        return true;
+      }
+    };
+    const others = [...names];
+    const newcomer = async (n, user) => {
+      names.push(n);
+      truth.known[n] = new Set();
+      await wake(n, newDisk(), false);
+      dev[n].net.user = user;
+      for (const k of ['addProject', 'addTask', 'addTask', 'addSub', 'tapHabit', 'done'])
+        await act(n, k);
+      if (chance(0.5)) await act(n);
+    };
+    const ending = pick(['takes', 'keeps', 'moves', 'moves with unsent']);
+    log.push(`-- the end: ${ending}`);
+    // Known and open: habits alone don't count as "in use". With few rows per answer, the
+    // habits of the other account can come before anybody is asked.
+    server.pageSize = 1000;
+    if (ending === 'takes' || ending === 'keeps') {
+      await newcomer('X');
+      const own = view(dev.X);
+      if (!(await isAsked('X')))
+        report('nobody was asked', [
+          'X has tasks of its own and met an account that is in use',
+        ]);
+      alike_('only being asked changes', 'X', own);
+      use('X');
+      if (ending === 'takes') await dev.X.svc.forceDownloadRemoteState(dev.X.prov);
+      else await dev.X.svc.forceUploadLocalState(dev.X.prov);
+      await all();
+      for (const n of names) alike_(`X ${ending}`, n, ending === 'takes' ? account : own);
+    } else {
+      await newcomer('Z', 2);
+      await isAsked('Z');
+      const second = view(dev.Z);
+      if (ending === 'moves with unsent') await act('B', 'addTask');
+      const before = view(dev.B);
+      dev.B.net.user = 2;
+      dev.B.prov.isOther = true;
+      const wasAsked = await isAsked('B');
+      if (ending === 'moves with unsent') {
+        if (!wasAsked)
+          report('nobody was asked', ['B had something unsent and met another account']);
+        alike_('only being asked changes', 'B', before);
+      } else {
+        dev.B.prov.isOther = false;
+        await sync('B');
+        await sync('Z');
+        alike_('B moved to another account', 'B', second);
+        alike_('B moved to another account', 'Z', second);
+        for (const n of others) if (n !== 'B') await sync(n);
+        alike_('B moved to another account', 'A', account);
+        await act('B', 'addTask');
+        for (const n of ['B', 'Z', 'A']) await sync(n);
+        alike_('B works in the other account', 'Z', view(dev.B));
+        alike_('B works in the other account', 'A', account);
+      }
+    }
+    for (const n of names) await restart(n, chance(0.5));
+  }
   for (const n of names) {
     globalThis.indexedDB = dev[n].disk_.idb;
     clearTimeout(dev[n].engine._saveStateTimer);
@@ -671,6 +753,13 @@ for (let seed = from; seed <= to && RealDate.now() - t0 < limit && bad < stopAt;
   if (!r.found.length) continue;
   bad++;
   out(`seed ${seed}\n   ${[...new Set(r.found)].slice(0, 5).join('\n   ')}`);
+  // Some things depend on the moment and don't come back with the same seed.
+  const kept = join(
+    HERE,
+    '.built',
+    `red-${seed}${process.env.FAULTS ? `-${process.env.FAULTS}` : ''}.txt`,
+  );
+  writeFileSync(kept, [...r.found, ...r.log].join('\n'));
   if (args.includes('--show')) out(r.log.join('\n'));
 }
 out(

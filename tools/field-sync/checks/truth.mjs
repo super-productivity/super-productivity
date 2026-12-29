@@ -306,8 +306,8 @@ export class Truth {
       }
       for (const [field, { value, at }] of e.fields) {
         if (shown[field] === value) continue;
-        // Whatever is archived is done.
-        if (field === 'done' && shown.place === 'archive') continue;
+        // Whatever is archived is done and has no plan.
+        if (/^(done|plan)$/.test(field) && shown.place === 'archive') continue;
         if (this.moved.has(key) && PLACES.test(field)) continue;
         if (e.unsure && /^(plan|done|place)/.test(field)) continue;
         // The same day planned twice, once with a time: both hold.
