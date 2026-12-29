@@ -1,3 +1,4 @@
+import { isQuiet } from '../../../field-sync/own-test/own-test.const';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import {
@@ -131,6 +132,7 @@ export class MobileNotificationEffects {
     this._globalConfigService.cfg$.pipe(
       map((c) => c?.reminder),
       distinctUntilChanged(),
+      map((c) => (c && isQuiet() ? { ...c, disableReminders: true } : c)),
     );
 
   // Wait for hydration: with tracking seeded from the previous run, a pass over

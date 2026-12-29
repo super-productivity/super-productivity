@@ -34,9 +34,15 @@ adb install -r android/app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
 adb reverse tcp:1901 tcp:1901        # the phone reaches the server over USB
 ```
 
-The app has its own ID and sits beside the real one. Without a cable, start the server
-with `FIELD_SYNC_HOST=0.0.0.0`, in a private network only, and enter this computer's
-address in the app.
+"SP Field Test", with an orange icon, sits beside the real app and has its own data. It opens no
+`com.super-productivity.app://` links, and Android makes no backup of it. Without a cable,
+start the server with `FIELD_SYNC_HOST=0.0.0.0`, in a private network only, and enter this
+computer's address in the app.
+
+**Keep the signing key.** The first build makes it: `android.keystore` in
+`~/.super-productivity-field-sync`. An update keeps the data only if it has the same key, so
+copy the file to a safe place and to every other computer that builds. Never commit it, and
+never uninstall the app to get past a failed update: that deletes its data.
 
 ## Did it come out right?
 

@@ -1,3 +1,4 @@
+import { IS_FIELD_SYNC } from '../../../field-sync/is-field-sync.const';
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import { combineLatest, from, Observable, of } from 'rxjs';
@@ -62,7 +63,8 @@ export type SuperSyncCredentialBridgeCommand =
 export const getSuperSyncCredentialBridgeCommand = (
   cfg: CurrentProviderPrivateCfg,
 ): SuperSyncCredentialBridgeCommand => {
-  if (cfg.providerId === SyncProviderId.SuperSync && cfg.privateCfg) {
+  // The phone's background worker only knows today's sync.
+  if (cfg.providerId === SyncProviderId.SuperSync && cfg.privateCfg && !IS_FIELD_SYNC) {
     const privateCfg = cfg.privateCfg as SuperSyncPrivateCfg;
     if (privateCfg.accessToken) {
       return {

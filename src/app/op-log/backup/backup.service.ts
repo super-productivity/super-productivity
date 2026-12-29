@@ -1,3 +1,4 @@
+import { IS_OWN_TEST } from '../../field-sync/own-test/own-test.const';
 import { inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
@@ -172,6 +173,17 @@ export class BackupService {
         backupData = {
           ...backupData,
           globalConfig: normalizedGlobalConfig,
+        };
+      }
+
+      // The self-test starts with a backup of the normal app, and that one's sync settings
+      // must not come along.
+      if (IS_OWN_TEST) {
+        const { sync } = this._stateSnapshotService.getStateSnapshot()
+          .globalConfig as AppDataComplete['globalConfig'];
+        backupData = {
+          ...backupData,
+          globalConfig: { ...backupData.globalConfig, sync },
         };
       }
 

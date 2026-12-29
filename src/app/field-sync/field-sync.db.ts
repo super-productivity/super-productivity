@@ -62,6 +62,8 @@ interface FieldDbSchema extends DBSchema {
   state: { key: 'state'; value: SavedState };
   /** Only filled when asked for: what should have come out, see `field-sync-diary.ts`. */
   diary: { key: number; value: DiaryEntry };
+  /** What the self-test notes about each entry, see `own-test/notebook.ts`. */
+  notes: { key: string; value: unknown };
 }
 
 export type FieldStore = 'live' | 'archive';
@@ -78,8 +80,10 @@ export class FieldDb {
   private _db?: Promise<IDBPDatabase<FieldDbSchema>>;
 
   private _open(): Promise<IDBPDatabase<FieldDbSchema>> {
-    return (this._db ??= openDB<FieldDbSchema>(FIELD_DB_NAME, 1, {
-      upgrade: (db) => {
+    return (this._db ??= openDB<FieldDbSchema>(FIELD_DB_NAME, 2, {
+      upgrade: (db, from) => {
+        db.createObjectStore('notes');
+        if (from) return;
         for (const name of ['live', 'meta', 'state'] as const) db.createObjectStore(name);
         db.createObjectStore('archive').createIndex('parent', 'parent');
         db.createObjectStore('diary', { autoIncrement: true });
@@ -105,6 +109,12 @@ export class FieldDb {
 
   async diary(): Promise<DiaryEntry[]> {
     return (await this._open()).getAll('diary');
+  }
+
+  async notes(): Promise<Map<string, unknown>> {
+    const { store } = (await this._open()).transaction('notes');
+    const [keys, values] = await Promise.all([store.getAllKeys(), store.getAll()]);
+    return new Map(keys.map((key, i) => [key, values[i]]));
   }
 
   async ids(store: FieldStore): Promise<string[]> {
@@ -141,9 +151,10 @@ export class FieldDb {
     saved?: SavedState,
     isFirst = false,
     diary: readonly DiaryEntry[] = [],
+    notes: { put: readonly [string, unknown][]; isNew?: boolean } = { put: [] },
   ): Promise<void> {
     const tx = (await this._open()).transaction(
-      ['live', 'archive', 'meta', 'state', 'diary'],
+      ['live', 'archive', 'meta', 'state', 'diary', 'notes'],
       'readwrite',
     );
     if (isFirst)
@@ -156,6 +167,8 @@ export class FieldDb {
     void tx.objectStore('meta').put(meta, 'meta');
     if (saved) void tx.objectStore('state').put(saved, 'state');
     for (const entry of diary) void tx.objectStore('diary').add(entry);
+    if (notes.isNew) void tx.objectStore('notes').clear();
+    for (const [key, value] of notes.put) void tx.objectStore('notes').put(value, key);
     await tx.done;
   }
 }

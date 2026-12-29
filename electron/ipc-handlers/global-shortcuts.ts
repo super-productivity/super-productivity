@@ -1,3 +1,4 @@
+import { IS_OWN_TEST_APP } from '../own-test';
 import { globalShortcut, ipcMain } from 'electron';
 import { IPC } from '../shared-with-frontend/ipc-events.const';
 import {
@@ -19,7 +20,8 @@ const registerShowAppShortCuts = (cfg: KeyboardConfig): void => {
   // unregister all previous
   globalShortcut.unregisterAll();
 
-  if (cfg) {
+  // A shortcut can only belong to one app, and that is the normal one.
+  if (cfg && !IS_OWN_TEST_APP) {
     const mainWin = getWin();
     Object.keys(cfg)
       .filter((key: string) => GLOBAL_KEY_CFG_KEYS.includes(key as keyof KeyboardConfig))

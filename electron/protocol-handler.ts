@@ -1,3 +1,4 @@
+import { IS_OWN_TEST_APP } from './own-test';
 import { App, BrowserWindow } from 'electron';
 import { log } from 'electron-log/main';
 import * as path from 'path';
@@ -220,7 +221,9 @@ export const initializeProtocolHandling = (
   getMainWindow: () => BrowserWindow | null,
 ): void => {
   // Register protocol handler
-  if (IS_DEV && process.defaultApp) {
+  if (IS_OWN_TEST_APP) {
+    // Links open the normal app.
+  } else if (IS_DEV && process.defaultApp) {
     if (process.argv.length >= 2) {
       const launchArgsForProtocol = [path.resolve(process.argv[1])];
       const userDataDirArg = process.argv.find((arg) =>

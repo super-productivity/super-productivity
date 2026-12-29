@@ -1,3 +1,4 @@
+import { IS_OWN_TEST } from '../../field-sync/own-test/own-test.const';
 import { effect, inject, Injectable } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
@@ -23,7 +24,7 @@ export class BrowserTitleService {
   private _taskService = inject(TaskService);
   private _dateService = inject(DateService);
 
-  private readonly _baseTitle = 'Super Productivity';
+  private readonly _baseTitle = IS_OWN_TEST ? 'SP Field Test' : 'Super Productivity';
   private readonly _currentTask = toSignal(this._taskService.currentTask$, {
     initialValue: null,
   });

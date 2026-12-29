@@ -1,9 +1,30 @@
-// Only for the field sync trial: an app of its own beside the real one, with its own data.
+// Only for the field sync trial: an app of its own beside the real one, with its own data,
+// name, icon and signing key. A normal build never reads this file.
+def key = new File(System.getenv('FIELD_SYNC_KEYSTORE') ?:
+        "${System.getProperty('user.home')}/.super-productivity-field-sync/android.keystore")
+def overlay = new File(initscript.sourceFile.parentFile, 'android')
+
 allprojects {
     plugins.withId('com.android.application') {
+        // Never fall back to another key: Android then refuses the update, and the only way
+        // out is to uninstall, which deletes the data of the test.
+        if (!key.exists()) throw new GradleException("No signing key: $key (see tools/field-sync/android.sh)")
+        android.signingConfigs {
+            fieldSync {
+                storeFile key
+                storePassword 'fieldsync'
+                keyAlias 'fieldsync'
+                keyPassword 'fieldsync'
+            }
+        }
         android.buildTypes.debug {
             applicationIdSuffix '.fieldsync'
             versionNameSuffix '-field-sync-trial'
+            signingConfig android.signingConfigs.fieldSync
+        }
+        android.sourceSets.debug {
+            manifest.srcFile new File(overlay, 'AndroidManifest.xml')
+            res.srcDir new File(overlay, 'res')
         }
     }
 }

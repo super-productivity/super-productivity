@@ -1,3 +1,4 @@
+import { isQuiet } from '../../../field-sync/own-test/own-test.const';
 import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/store';
 import { TASK_FEATURE_NAME } from './task.reducer';
 import {
@@ -1076,7 +1077,7 @@ export const selectAllTasksWithReminder = createSelector(
   selectAllTasksInActiveProjects,
   (tasks: Task[]): TaskWithReminder[] => {
     return tasks.filter(
-      (task) => task && typeof task.remindAt === 'number' && !task.isDone,
+      (task) => task && typeof task.remindAt === 'number' && !task.isDone && !isQuiet(),
     ) as TaskWithReminder[];
   },
 );
@@ -1085,7 +1086,8 @@ export const selectAllTasksWithDeadlineReminder = createSelector(
   selectAllTasksInActiveProjects,
   (tasks: Task[]): Task[] => {
     return tasks.filter(
-      (task) => task && typeof task.deadlineRemindAt === 'number' && !task.isDone,
+      (task) =>
+        task && typeof task.deadlineRemindAt === 'number' && !task.isDone && !isQuiet(),
     );
   },
 );

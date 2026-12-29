@@ -40,6 +40,9 @@ export class FieldRows {
 
   /** What was done, if a diary is kept. */
   readonly diary: DiaryEntry[] = [];
+  /** Notes of the self-test that are not on disk yet. */
+  readonly notes = new Map<string, unknown>();
+  areNotesNew = false;
 
   private readonly _db = new FieldDb();
   /** Ids of what is only on disk. */
@@ -244,6 +247,10 @@ export class FieldRows {
       ...(this.wayBack ? { wayBack: this.wayBack } : {}),
       ...(this.replayedUpTo !== undefined ? { replayedUpTo: this.replayedUpTo } : {}),
     };
+    const notes = [...this.notes];
+    this.notes.clear();
+    const isNew = this.areNotesNew;
+    this.areNotesNew = false;
     // The browser copies the values now, and transactions run in the order they start.
     const write = this._db
       .write(
@@ -252,10 +259,14 @@ export class FieldRows {
         state && { version: isBehind ? -1 : this.version, state },
         isFirst,
         this.diary.splice(0),
+        { put: notes, isNew },
       )
       .catch((error) => {
         // Nothing is lost while the app is open: the next write takes these rows along.
         for (const id of ids) unsaved.add(id);
+        this.areNotesNew ||= isNew;
+        for (const [key, value] of notes)
+          if (!this.notes.has(key)) this.notes.set(key, value);
         OpLog.err('FieldSync: Could not write to the disk', {
           name: (error as Error)?.name,
         });
@@ -268,11 +279,20 @@ export class FieldRows {
     return this._writing;
   }
 
+  readNotes(): Promise<Map<string, unknown>> {
+    return this._db.notes();
+  }
+
   readDiary(): Promise<DiaryEntry[]> {
     return this._db.diary();
   }
 
+  /** Whether something is not on disk yet. */
+  get hasNews(): boolean {
+    return !!(this.store.unsaved.size || this.diary.length || this.notes.size);
+  }
+
   written(): Promise<void> {
-    return this.store.unsaved.size || this.diary.length ? this.write() : this._writing;
+    return this.hasNews ? this.write() : this._writing;
   }
 }
