@@ -39,6 +39,10 @@ export const superSyncAccount = (config: SuperSyncConfig): Account => ({
 });
 
 export const folderAccount = (folder: string, password?: string): Account => {
+  // Development builds put their files into a folder of their own, `DEV`. Then old and new
+  // versions never meet, and everything looks fine.
+  if (!process.env.MOVE_BUILD?.includes('prod'))
+    throw new Error('Files need the production build: MOVE_BUILD=.tmp/move-prod/browser');
   const sync = async (d: Device): Promise<void> => {
     const said = [...(await tapSync(d)), ...(await tapSync(d))].join();
     if (/error|failed|conflict/i.test(said)) throw new Error(`${d.clientName}: ${said}`);

@@ -25,6 +25,8 @@ import {
  */
 const OUT = process.env.MOVE_OUT ?? '.tmp/move-results';
 const [OPEN, ARCHIVED] = (process.env.MOVE_SIZE ?? '1000,5000').split(',').map(Number);
+/** After a change, the new engine saves its state for a fast start only 4 s later. */
+const WAIT = Number(process.env.MOVE_WAIT ?? 6000);
 const TIMES = Number(process.env.MOVE_TIMES ?? 15);
 
 const startTime = async (device: Device, version: string): Promise<number> => {
@@ -32,8 +34,19 @@ const startTime = async (device: Device, version: string): Promise<number> => {
   const ms = await device.page.evaluate(
     () => (window as unknown as { firstTaskAt: number }).firstTaskAt,
   );
+  if (process.env.MOVE_MARKS)
+    console.log(
+      version,
+      Math.round(ms),
+      await device.page.evaluate(() =>
+        performance
+          .getEntriesByType('mark')
+          .map((m) => `${m.name} ${Math.round(m.startTime)}`)
+          .join(', '),
+      ),
+    );
   // Whatever the app still does after its start is over.
-  await device.page.waitForTimeout(1500);
+  await device.page.waitForTimeout(WAIT);
   return ms;
 };
 const watch = (page: Page): Promise<unknown> =>

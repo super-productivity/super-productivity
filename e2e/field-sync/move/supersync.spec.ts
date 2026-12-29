@@ -17,7 +17,7 @@ import {
   serveVersions,
   tapSync,
 } from './devices';
-import { letOldDevicesFade, movedAt, userOf } from './server';
+import { letOldDevicesFade, movedAt, sql, userOf } from './server';
 import {
   goOnline,
   isExplained,
@@ -72,6 +72,12 @@ for (const version of VERSIONS)
       out['the update alone changes'] = differences(has['A'], updated).length;
       has['A'] = updated;
       letOldDevicesFade(user);
+      // The control: everybody updates, but one more old device keeps the account where it is.
+      if (process.env.MOVE_CONTROL)
+        sql(
+          `INSERT INTO sync_devices (client_id, user_id, app_version, last_seen_at, created_at)
+           VALUES ('B_old', ${user}, '20.4.0', ${Date.now()}, 0)`,
+        );
       await goOnline(b);
       await openWith(b, NEW);
       out['B says'] = await settle(b);
@@ -90,7 +96,9 @@ for (const version of VERSIONS)
       out['C says'] = await settle(c);
       for (const d of [a, b, c]) await tapSync(d);
       out['on the new sync'] = await Promise.all(devices.map(isMoved));
-      out['screen and rows differ'] = (await Promise.all(devices.map(check))).flat();
+      out['screen and rows differ'] = process.env.MOVE_CONTROL
+        ? []
+        : (await Promise.all(devices.map(check))).flat();
       const end: State[] = await Promise.all(devices.map(exportOf));
       out['A and B differ'] = differences(end[0], end[1]);
       out['A and C differ'] = differences(end[0], end[2]);

@@ -46,7 +46,7 @@ const PLANTS: Record<string, [from: string, to: string]> = {
   // It counts as done now, and beats what others did later.
   asOfNow: ['this._pastMs = past.at', 'this._pastMs = Date.now()'],
 };
-const sent = new Map<string, string | Buffer>();
+const sent = new Map<string, Buffer>();
 const newVersion = (file: string): string => {
   let text = readFileSync(file, 'utf8').replace(/(["`])20\.4\.0\1/g, '$120.9.0$1');
   const plant = PLANTS[process.env.MOVE_PLANT ?? ''];
@@ -77,7 +77,9 @@ export const serveVersions = async (
     if (!sent.has(file))
       sent.set(
         file,
-        version === NEW && file.endsWith('.js') ? newVersion(file) : readFileSync(file),
+        version === NEW && file.endsWith('.js')
+          ? Buffer.from(newVersion(file))
+          : readFileSync(file),
       );
     res.end(sent.get(file));
   });

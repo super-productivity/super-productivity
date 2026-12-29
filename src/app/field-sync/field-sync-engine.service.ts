@@ -231,8 +231,10 @@ export class FieldSyncEngineService implements Observer {
       if (this._rows.toArchive.size) await this._show();
     });
     this._rowsReady.catch((e) => OpLog.err('FieldSync: Could not read the rows', e));
-    if (this._rows.replayedUpTo !== undefined)
-      await this._replay(this._rows.replayedUpTo);
+    const { replayedUpTo } = this._rows;
+    // Once: afterwards nobody writes to the old log any more.
+    if (replayedUpTo !== undefined && replayedUpTo !== Infinity)
+      await this._replay(replayedUpTo);
   }
 
   /**
@@ -245,8 +247,11 @@ export class FieldSyncEngineService implements Observer {
       OperationLogStoreService,
     ) as unknown as FieldSyncOpLogStoreService;
     const entries = await log.notMoved(replayedUpTo, this._rows.isReplayingSent);
-    if (!entries.length) return;
     await this._rowsReady;
+    if (!entries.length) {
+      this._rows.replayedUpTo = Infinity;
+      return this._rows.write();
+    }
     this._isShown = false;
     this._hydrationState.startApplyingRemoteOps();
     observeStore(undefined);
@@ -274,7 +279,7 @@ export class FieldSyncEngineService implements Observer {
       this._hydrationState.endApplyingRemoteOps();
     }
     await this.flush();
-    this._rows.replayedUpTo = entries[entries.length - 1].seq;
+    this._rows.replayedUpTo = Infinity;
     await this._rows.write();
     await this._show();
     OpLog.normal('FieldSync: Did again what had not been sent', {
