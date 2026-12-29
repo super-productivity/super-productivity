@@ -5,7 +5,7 @@ e2e/tests/sync/dropbox-sign-in-again-pending-12731.spec.ts,177,4,4,0,0,0
 e2e/tests/sync/import-sync.spec.ts,338,2,2,0,0,0
 e2e/tests/sync/supersync-account-deletion.spec.ts,193,2,2,0,0,0
 e2e/tests/sync/supersync-account-reset.spec.ts,236,2,2,0,0,0
-e2e/tests/sync/supersync-account-switch-return.spec.ts,222,6,0,6,0,0
+e2e/tests/sync/supersync-account-switch-return.spec.ts,262,7,7,0,0,0
 e2e/tests/sync/supersync-advanced-edge-cases.spec.ts,110,1,1,0,0,0
 e2e/tests/sync/supersync-advanced.spec.ts,266,2,2,0,0,0
 e2e/tests/sync/supersync-agent-capture.spec.ts,780,9,9,0,0,0
@@ -17,7 +17,7 @@ e2e/tests/sync/supersync-archive-subtasks.spec.ts,445,3,3,0,0,0
 e2e/tests/sync/supersync-backlog-8763.spec.ts,275,2,0,0,1,1
 e2e/tests/sync/supersync-backup-recovery.spec.ts,195,1,0,1,0,0
 e2e/tests/sync/supersync-board-reorder-11414.spec.ts,314,3,0,0,3,0
-e2e/tests/sync/supersync-browser-sign-in.spec.ts,182,2,1,0,1,0
+e2e/tests/sync/supersync-browser-sign-in.spec.ts,182,2,2,0,0,0
 e2e/tests/sync/supersync-bulk-duplicate.spec.ts,179,2,2,0,0,0
 e2e/tests/sync/supersync-cascade-delete.spec.ts,209,1,1,0,0,0
 e2e/tests/sync/supersync-clear-field-9776.spec.ts,142,1,1,0,0,0
@@ -45,7 +45,7 @@ e2e/tests/sync/supersync-example-task-fresh-client.spec.ts,218,2,2,0,0,0
 e2e/tests/sync/supersync-field-patch-timestamp.spec.ts,229,2,2,0,0,0
 e2e/tests/sync/supersync-final-page-decrypt-failure-9256.spec.ts,789,5,0,0,5,0
 e2e/tests/sync/supersync-finish-day-after-midnight.spec.ts,166,2,2,0,0,0
-e2e/tests/sync/supersync-first-subtask-live-time.spec.ts,458,5,5,0,0,0
+e2e/tests/sync/supersync-first-subtask-live-time.spec.ts,458,5,4,1,0,0
 e2e/tests/sync/supersync-first-sync-choice.spec.ts,211,3,2,1,0,0
 e2e/tests/sync/supersync-forced-download-pruned-import.spec.ts,317,1,0,0,0,1
 e2e/tests/sync/supersync-fresh-client-first-page-stop.spec.ts,282,2,0,0,1,1
@@ -54,7 +54,7 @@ e2e/tests/sync/supersync-global-config-edge-cases.spec.ts,250,2,1,1,0,0
 e2e/tests/sync/supersync-habit-counts-released-client.spec.ts,93,3,0,0,0,3
 e2e/tests/sync/supersync-habit-streak-clear-12445.spec.ts,143,1,1,0,0,0
 e2e/tests/sync/supersync-import-clean-server-state.spec.ts,420,3,0,0,3,0
-e2e/tests/sync/supersync-import-clean-slate.spec.ts,880,4,2,2,0,0
+e2e/tests/sync/supersync-import-clean-slate.spec.ts,880,4,1,3,0,0
 e2e/tests/sync/supersync-import-conflict-dialog.spec.ts,733,6,5,1,0,0
 e2e/tests/sync/supersync-import-encryption-change.spec.ts,102,1,1,0,0,0
 e2e/tests/sync/supersync-import-encryption-preserve.spec.ts,315,2,2,0,0,0
@@ -81,7 +81,7 @@ e2e/tests/sync/supersync-multi-task-drag.spec.ts,229,2,2,0,0,0
 e2e/tests/sync/supersync-nested-subtasks-released-client.spec.ts,216,2,0,0,0,2
 e2e/tests/sync/supersync-nested-subtasks.spec.ts,243,2,2,0,0,0
 e2e/tests/sync/supersync-network-failure.spec.ts,926,9,4,0,5,0
-e2e/tests/sync/supersync-new-token-same-account.spec.ts,294,3,0,1,2,0
+e2e/tests/sync/supersync-new-token-same-account.spec.ts,294,3,1,0,2,0
 e2e/tests/sync/supersync-no-op-sync.spec.ts,81,1,1,0,0,0
 e2e/tests/sync/supersync-note-delete-edit-recreate.spec.ts,405,6,0,0,4,2
 e2e/tests/sync/supersync-note-move-into-deleted-project.spec.ts,395,4,0,2,2,0
@@ -129,6 +129,7 @@ e2e/tests/sync/supersync-repeat-series-notes.spec.ts,120,4,4,0,0,0
 e2e/tests/sync/supersync-repeat-skip-overdue-revert-10958.spec.ts,264,4,4,0,0,0
 e2e/tests/sync/supersync-repeat-skip-vs-series-edit.spec.ts,238,8,4,4,0,0
 e2e/tests/sync/supersync-repeat-subtask-duplication-9728.spec.ts,235,1,1,0,0,0
+e2e/tests/sync/supersync-rest-api-sections-vs-section-edit.spec.ts,158,6,6,0,0,0
 e2e/tests/sync/supersync-restored-task-keeps-same-sync-edits.spec.ts,147,1,1,0,0,0
 e2e/tests/sync/supersync-round-time-conflict.spec.ts,488,6,5,1,0,0
 e2e/tests/sync/supersync-rowless-catch-up.spec.ts,123,1,0,0,0,1
@@ -184,6 +185,7 @@ e2e/tests/sync/supersync-wont-do-released-client.spec.ts,212,1,0,0,0,1
 e2e/tests/sync/supersync-worklog.spec.ts,253,2,2,0,0,0
 e2e/tests/sync/supersync-wrong-password-error.spec.ts,338,2,2,0,0,0
 e2e/tests/sync/supersync.spec.ts,1070,10,10,0,0,0
+e2e/tests/sync/sync-provider-switch-stored-settings.spec.ts,169,3,3,0,0,0
 e2e/tests/sync/sync-sign-in-dialog.spec.ts,77,2,2,0,0,0
 e2e/tests/sync/webdav-android-foreground-interval-10685.spec.ts,105,1,1,0,0,0
 e2e/tests/sync/webdav-android-pause-push-interrupted.spec.ts,129,2,0,0,2,0
@@ -191,6 +193,7 @@ e2e/tests/sync/webdav-concurrent-habit-counts.spec.ts,64,4,4,0,0,0
 e2e/tests/sync/webdav-conflict-use-remote-restore-8107.spec.ts,133,1,1,0,0,0
 e2e/tests/sync/webdav-done-first-vs-plan-for-today-11883.spec.ts,335,10,10,0,0,0
 e2e/tests/sync/webdav-done-vs-plan-for-today-11184.spec.ts,261,2,2,0,0,0
+e2e/tests/sync/webdav-done-vs-schedule-for-time-11184.spec.ts,107,2,2,0,0,0
 e2e/tests/sync/webdav-encryption-conflict-use-local.spec.ts,226,1,1,0,0,0
 e2e/tests/sync/webdav-encryption-disable.spec.ts,188,1,0,0,1,0
 e2e/tests/sync/webdav-encryption-disabled-on-other-device.spec.ts,145,1,0,0,1,0
@@ -206,6 +209,7 @@ e2e/tests/sync/webdav-keep-remote-own-clock-regression.spec.ts,197,2,0,0,2,0
 e2e/tests/sync/webdav-late-snapshot.spec.ts,311,2,0,0,2,0
 e2e/tests/sync/webdav-legacy-migration-sync.spec.ts,704,4,4,0,0,0
 e2e/tests/sync/webdav-lost-update-concurrent-snapshot-10916.spec.ts,196,2,0,0,2,0
+e2e/tests/sync/webdav-lost-upload-response-12947.spec.ts,112,2,2,0,0,0
 e2e/tests/sync/webdav-manual-only-startup-4565.spec.ts,102,1,1,0,0,0
 e2e/tests/sync/webdav-multi-archive-recovery.spec.ts,201,2,0,0,0,2
 e2e/tests/sync/webdav-newer-format-8764.spec.ts,90,1,0,0,1,0
@@ -221,6 +225,7 @@ e2e/tests/sync/webdav-reorder-beside-conflict.spec.ts,161,6,6,0,0,0
 e2e/tests/sync/webdav-reorder-competing-and-delete.spec.ts,180,6,0,3,3,0
 e2e/tests/sync/webdav-repeat-conflict-warning-11871.spec.ts,188,3,0,0,3,0
 e2e/tests/sync/webdav-reset-db-overwrite-11063.spec.ts,244,2,0,0,2,0
+e2e/tests/sync/webdav-rest-api-sections-vs-section-edit.spec.ts,202,5,5,0,0,0
 e2e/tests/sync/webdav-returning-device-trim-10972.spec.ts,199,6,3,0,0,3
 e2e/tests/sync/webdav-reverted-remote-own-uploads-10916.spec.ts,181,3,0,0,3,0
 e2e/tests/sync/webdav-section-delete-released-client.spec.ts,570,8,0,0,0,8
@@ -244,7 +249,7 @@ e2e/tests/sync/webdav-sync-task-order.spec.ts,101,1,1,0,0,0
 e2e/tests/sync/webdav-sync-today-tag.spec.ts,502,3,3,0,0,0
 e2e/tests/sync/webdav-tag-delete-vs-archive-11466.spec.ts,152,1,1,0,0,0
 e2e/tests/sync/webdav-time-delta-beside-resolution-row.spec.ts,211,2,2,0,0,0
-e2e/tests/sync/webdav-time-delta-upload-retry.spec.ts,102,1,0,0,1,0
+e2e/tests/sync/webdav-time-delta-upload-retry.spec.ts,105,1,0,0,1,0
 e2e/tests/sync/webdav-time-preserving-resolutions.spec.ts,197,13,13,0,0,0
 e2e/tests/sync/webdav-transient-404-no-reset-12876.spec.ts,184,3,3,0,0,0
 e2e/tests/sync/webdav-upgrade-baseline.spec.ts,351,6,0,0,0,6

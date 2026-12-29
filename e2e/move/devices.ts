@@ -134,6 +134,8 @@ export const signIn = async (
     };
   }
   const files = new SyncPage(page);
+  // The page object waits for a check mark here, too.
+  files.waitForSyncReady = () => syncNow(page);
   await files.setupWebdavSync(account.webdav!);
   await syncNow(page);
   return {

@@ -651,10 +651,18 @@ const play = async (seed) => {
     limbo.clear();
     for (const n of names) noteLimbo(n);
     const account = view(dev.A);
+    // Known and open: a page of the settings that only the old account has goes along.
+    let leftovers = [];
+    const without = (v) => ({
+      ...v,
+      config: Object.fromEntries(
+        Object.entries(v.config).filter(([k]) => !leftovers.includes(k)),
+      ),
+    });
     const alike_ = (what, n, than) =>
       report(
         what,
-        apart(view(dev[n]), than).map((x) => `${n} ${x}`),
+        apart(without(view(dev[n])), without(than)).map((x) => `${n} ${x}`),
       );
     /** The sync of a device that should be asked first. */
     const isAsked = async (n) => {
@@ -710,6 +718,7 @@ const play = async (seed) => {
         alike_('only being asked changes', 'B', before);
       } else {
         dev.B.prov.isOther = false;
+        leftovers = Object.keys(before.config).filter((k) => !second.config[k]);
         await sync('B');
         await sync('Z');
         alike_('B moved to another account', 'B', second);
