@@ -54,6 +54,8 @@ docker run -d -p 2348:80 -e SQLITE_DATABASE=nc -e NEXTCLOUD_ADMIN_USER=admin \
 - **The referee's days:** a checkout of `claude/sync-referee` with `referee-files.patch`, then
   its `play.mjs` with `REFEREE_FILES=1 SUPERSYNC_URL=http://localhost:2345`.
 - **Speed and traffic:** `node tools/field-sync/files/speed.mjs speed.jsonl 1000 5000`
-- **Old versions:** see the top of `e2e/old-versions/files-move.spec.ts`.
+- **Beside today's sync, in the browser:** `browser-races.mjs` and `clock-scene.mjs`, with
+  `WEBDAV_URL` for the server
+- **Old versions:** see the top of `e2e/old-versions/files-beside.spec.ts`
 
 With another browser than Playwright's own, set `BROWSER_BIN` (`CHROMIUM` for the old versions).

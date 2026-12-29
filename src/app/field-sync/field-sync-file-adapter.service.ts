@@ -1,4 +1,5 @@
 import { inject, Injectable, Injector } from '@angular/core';
+import { nanoid } from 'nanoid';
 import {
   FileSyncTargetChangedError,
   RemoteFileNotFoundAPIError,
@@ -12,27 +13,23 @@ import {
   OperationSyncCapable,
   SnapshotUploadResponse,
 } from '../op-log/sync-providers/provider.interface';
+import { environment } from '../../environments/environment';
 import { lazyInject } from '../util/lazy-inject';
 import { Answer, Question } from './core/kernel';
 import { FieldSyncEngineService } from './field-sync-engine.service';
 import { FieldFiles } from './field-sync-files';
 import { FieldSyncOpLogSyncService } from './field-sync-op-log-sync.service';
-import { putStopSigns } from './field-sync-stop-sign';
 
 export type FieldSyncFileProvider = OperationSyncCapable<'fileSnapshotOps'> & {
   askFiles(question: Question): Promise<Answer>;
   /** After a sync that went through. */
   noteSynced(): Promise<void>;
-  /** Old versions stop here from now on, see `field-sync-stop-sign.ts`. */
-  stopOldVersions(): Promise<string[]>;
 };
 export const isFieldSyncFiles = (provider: object): provider is FieldSyncFileProvider =>
   'askFiles' in provider;
 
 /** Set while the folder or the account is another one than at the last sync. */
 const MOVED_KEY = 'SUP_FIELD_SYNC_MOVED';
-/** Set once this device has put up the signs for old versions. */
-const SIGNED_KEY = 'SUP_FIELD_SYNC_SIGNED';
 
 /**
  * Stands in for today's file sync in the trial build. It takes the app's own providers and
@@ -65,16 +62,12 @@ export class FieldSyncFileAdapterService extends FileBasedSyncAdapterService {
       askFiles: async (question) => {
         // This device has never met these files.
         if (question.life === undefined) await this._refuseRealData(provider);
+        // Before anything is sent: a time from the future would count for all devices.
+        await (this._clock ??= this._readClock(target).catch(() => undefined));
         return files.ask(question);
       },
       noteSynced: async () => {
         localStorage.removeItem(MOVED_KEY);
-        // An old app may have finished an upload after the sign was put up.
-        if (localStorage.getItem(SIGNED_KEY)) await adapter.stopOldVersions();
-      },
-      stopOldVersions: () => {
-        localStorage.setItem(SIGNED_KEY, '1');
-        return putStopSigns(target, isEncrypt, key);
       },
       isOtherAccount: async () => !!localStorage.getItem(MOVED_KEY),
       // The dialogs for encryption call this: the state is written again in another way.
@@ -114,8 +107,26 @@ export class FieldSyncFileAdapterService extends FileBasedSyncAdapterService {
     throw new Error('This account has data of the real app. Use a test account');
   }
 
+  /**
+   * A storage tells no time, but it notes when a file was written. So a small one is written
+   * once per start, looked at and deleted. OneDrive's provider would have to pass the time on,
+   * and a folder has no clock of its own.
+   */
+  private async _readClock(provider: FileSyncProvider<SyncProviderId>): Promise<void> {
+    if (!canTellTime(provider)) return;
+    const name = `field-sync-time-${nanoid(6)}.json`;
+    const askedAt = Date.now();
+    await provider.uploadFile(name, `{"at":"${name}"}`, null, true);
+    const answeredAt = Date.now();
+    const at = await fileTimeOf(provider, name);
+    if (at) this._engine().setServerTime(at, askedAt, answeredAt);
+    await provider.removeFile(name);
+  }
+  private _clock?: Promise<void>;
+
   override invalidateAllTargets(): void {
     this._target++;
+    this._clock = undefined;
     localStorage.setItem(MOVED_KEY, '1');
   }
 
@@ -145,9 +156,55 @@ export class FieldSyncFileAdapterService extends FileBasedSyncAdapterService {
       removeFile: guarded('removeFile'),
       downloadFile: guarded('downloadFile'),
       getFileRev: guarded('getFileRev'),
+      privateCfg: provider.privateCfg,
+      ...('getFileReadRequest' in provider
+        ? {
+            getFileReadRequest: (path: string) =>
+              (provider as unknown as WithReadRequest).getFileReadRequest(path),
+          }
+        : {}),
       ...(provider.assertStorageAnswers
         ? { assertStorageAnswers: () => provider.assertStorageAnswers!() }
         : {}),
     } as FileSyncProvider<SyncProviderId>;
   }
 }
+
+/** What WebDAV and Nextcloud offer besides. */
+interface WithReadRequest {
+  getFileReadRequest(path: string): Promise<{ url: string; authorization: string }>;
+}
+
+const canTellTime = (provider: FileSyncProvider<SyncProviderId>): boolean =>
+  provider.id === SyncProviderId.Dropbox || 'getFileReadRequest' in provider;
+
+/** When the storage says that this file was written. */
+const fileTimeOf = async (
+  provider: FileSyncProvider<SyncProviderId>,
+  name: string,
+): Promise<number | undefined> => {
+  if (provider.id === SyncProviderId.Dropbox) {
+    const cfg = (await provider.privateCfg.load()) as { accessToken?: string } | null;
+    const answer = await fetch('https://api.dropboxapi.com/2/files/get_metadata', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg?.accessToken}`,
+        'Content-Type': 'application/json', // eslint-disable-line @typescript-eslint/naming-convention
+      },
+      // As in `sync-providers.factory.ts`.
+      body: JSON.stringify({
+        path: `${environment.production ? '/' : '/DEV/'}${name}`,
+      }),
+    });
+    return answer.ok ? Date.parse((await answer.json()).server_modified) : undefined;
+  }
+  const dav = provider as unknown as WithReadRequest;
+  const { url, authorization } = await dav.getFileReadRequest(name);
+  // A page may read this header without the server allowing it, unlike `Date`.
+  const answer = await fetch(url, {
+    method: 'HEAD',
+    cache: 'no-store',
+    headers: { Authorization: authorization },
+  });
+  return Date.parse(answer.headers.get('last-modified') ?? '') || undefined;
+};

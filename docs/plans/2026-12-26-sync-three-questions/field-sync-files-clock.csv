@@ -1,0 +1,8 @@
+way,storage,minutes ahead,times,later name stayed
+today,Apache,10,4,0
+today,Apache,1440,4,0
+"field, before the clock was read at the start",Apache,10,4,0
+"field, before the clock was read at the start",Apache,1440,4,0
+"field, final",Apache,10,5,5
+"field, final",Apache,1440,5,5
+"field, final",hacdias,10,5,5

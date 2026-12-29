@@ -40,7 +40,6 @@ import {
 import { automatically } from '../../util/automatic-action';
 import { IS_FIELD_SYNC } from '../is-field-sync.const';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
-import type { FieldSyncFileProvider } from '../field-sync-file-adapter.service';
 
 /** What a device has in memory beside the app, to go on after a restart. */
 interface Carried {
@@ -368,14 +367,6 @@ export class Bench {
       } as unknown as SyncConfig,
       true,
     );
-  }
-
-  /** What a move would do at its end, see `field-sync-stop-sign.ts`. */
-  async stopOldVersions(): Promise<string[]> {
-    const provider = this._get(SyncProviderManager).getActiveProvider();
-    const files =
-      await this._get(WrappedProviderService).getOperationSyncCapable(provider);
-    return (files as FieldSyncFileProvider).stopOldVersions();
   }
 
   addTask(title: string): void {
