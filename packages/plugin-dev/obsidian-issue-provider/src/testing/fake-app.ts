@@ -28,7 +28,7 @@ export interface FakeApp {
   finishDay: () => Promise<void>;
   /** "Move completed tasks to archive", which many use without ever finishing the day. */
   archive: () => Promise<void>;
-  testConnection: () => Promise<boolean | undefined>;
+  testConnection: (draft?: Record<string, unknown>) => Promise<boolean | undefined>;
   getLink: (title: string) => string;
   /** The app's own sync: the other device then has the same tasks. */
   syncTo: (other: FakeApp) => void;
@@ -201,9 +201,9 @@ export const createFakeApp = async ({
         archiveDone();
       }),
     archive: () => step(() => tell('moveToArchive', { tasks: archiveDone() })),
-    testConnection: async () => {
+    testConnection: async (draft = config) => {
       vi.stubGlobal('PluginAPI', api);
-      return plugin.testConnection?.(config, http);
+      return plugin.testConnection?.(draft, http);
     },
     getLink: (title) => plugin.getIssueLink(getTask(title).issueId, config),
     syncTo: (other) => other.setTasks(structuredClone(tasks), [...archivedIds]),

@@ -15,7 +15,7 @@ import { createFieldMappings } from './field-mappings';
 import { getUrl, toIssue, VaultIssue } from './issue';
 import { isClosed } from './task-line';
 import { toMarker } from './task-text';
-import { createVault, VaultTask } from './vault';
+import { createVault, Vault, VaultTask } from './vault';
 import {
   catchUp,
   catchUpForGood,
@@ -57,18 +57,23 @@ const getKey = (config: Config): string => {
   return JSON.stringify([vaultPath, toMarker(tag)]);
 };
 
+const createConfiguredVault = (config: Config): Vault => {
+  const { vaultPath = '', tag } = asConfig<ObsidianConfig>(config);
+  return createVault({
+    folder: vaultPath,
+    marker: toMarker(tag),
+    run: runOnDesktop,
+    hasFocus: () => document.hasFocus(),
+  });
+};
+
 /** Connects to the vault and reads what is new. Throws an error for the user. */
 const connect = async (config: Config): Promise<Connection> => {
-  const { vaultPath = '', tag, twoWaySync } = asConfig<ObsidianConfig>(config);
+  const { tag, twoWaySync } = asConfig<ObsidianConfig>(config);
   const tickDirection = twoWaySync?.isDone ?? 'both';
   const key = getKey(config);
   const connection = connections.get(key) ?? {
-    vault: createVault({
-      folder: vaultPath,
-      marker: toMarker(tag),
-      run: runOnDesktop,
-      hasFocus: () => document.hasFocus(),
-    }),
+    vault: createConfiguredVault(config),
     marker: toMarker(tag),
     deletedIds: new Set<string>(),
     tickDirection,
@@ -143,7 +148,8 @@ registerIssueProvider({
   extractSyncValues: pickSyncValues('completed', 'title', 'scheduled', 'due', 'labels'),
 
   testConnection: async (config) => {
-    await connect(config);
+    // Finish Day writes to cached connections. A draft may never be saved.
+    await createConfiguredVault(config).refresh();
     return true;
   },
 
