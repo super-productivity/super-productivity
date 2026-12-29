@@ -125,7 +125,7 @@ export const getSubTaskCopies = (
  * subtask the estimate of its parent if it has none; a copy keeps its own.
  */
 export const getAddSubTaskCopyActions = (task: Task, parentId: string): Action[] => [
-  addSubTask({ task, parentId, isIgnoreParentTimes: true }),
+  addSubTask({ task, parentId, isIgnoreParentTimes: true, isIgnoreShortSyntax: true }),
   ...(task.tagIds.length
     ? [
         TaskSharedActions.updateTask({
