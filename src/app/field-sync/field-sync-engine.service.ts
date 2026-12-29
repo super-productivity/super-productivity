@@ -551,7 +551,7 @@ export class FieldSyncEngineService implements Observer {
   }
 
   private _rest(): void {
-    if (this._isSyncing || this._loading || this._changes.length) return;
+    if (this._isSyncing || this._loading || this._changes.length || this._showing) return;
     this._isAllLoaded = false;
     this._rows.rest();
   }
@@ -899,6 +899,18 @@ export class FieldSyncEngineService implements Observer {
 
   /** Puts what the rows say on the screen, and into the archive if that is concerned. */
   private async _show(): Promise<void> {
+    // A row that is let go of before it is in the archive would look deleted there.
+    this._showing++;
+    try {
+      await this._showNow();
+    } finally {
+      this._showing--;
+      this._rest();
+    }
+  }
+  private _showing = 0;
+
+  private async _showNow(): Promise<void> {
     const { toArchive } = this._rows;
     await this._rows.load(toArchive);
     const show = async (): Promise<boolean> => {
