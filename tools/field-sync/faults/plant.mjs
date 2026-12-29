@@ -99,7 +99,13 @@ const apply = ({ file, old, new: text, create, imports }, from) => {
     throw new Error(`${from}: not exactly once in ${file}: ${old.slice(0, 90)}`);
   // A function: "$" in the new text means nothing special.
   code = code.replace(old, () => text);
-  for (const line of imports ?? []) if (!code.includes(line)) code = `${line}\n${code}`;
+  // `planted` may be there already, together with others from the same file.
+  const isThere = (line) =>
+    code.includes(line) ||
+    new RegExp(
+      `import \\{[^}]*\\bplanted\\b[^}]*\\} from ${/'[^']*'/.exec(line)?.[0]}`,
+    ).test(code);
+  for (const line of imports ?? []) if (!isThere(line)) code = `${line}\n${code}`;
   writeFileSync(path, code);
 };
 const FOLDERS = [

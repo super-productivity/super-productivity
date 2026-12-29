@@ -124,7 +124,15 @@ const cardsOf = (v) => ({
       ]),
   ),
   // With a clock that is a day off, so is the start of work: known, and not counted.
-  tt: inMinutes(v.tt, isClockWrong),
+  tt: inMinutes(
+    // The times of a project that is deleted stay on the other devices. No page shows them.
+    Object.fromEntries(
+      Object.entries(v.tt).filter(
+        ([k]) => !k.startsWith('project:') || v[`project:${k.split(':')[1]}`],
+      ),
+    ),
+    isClockWrong,
+  ),
   config: Object.fromEntries(
     Object.entries(v.config).filter(([k]) => !leftovers.includes(k)),
   ),
@@ -490,7 +498,13 @@ const play = async (seed) => {
       report(`written last, on ${n}`, truth.check(facts(view(dev[n]))));
       report(
         'the screen and the rows',
-        (await dev[n].engine.check()).filter(isRealDifference).map((x) => `${n} ${x}`),
+        (await dev[n].engine.check())
+          .filter(isRealDifference)
+          .filter((x) => {
+            const project = /tt:project:([^:]+):/.exec(x)?.[1];
+            return !project || dev[n].state().projects.entities[project];
+          })
+          .map((x) => `${n} ${x}`),
       );
       if (dev[n].errors.length)
         report(
