@@ -462,6 +462,74 @@ describe('field sync in the app state', () => {
     expect(shown(store.rows).task.entities['pack']!.parentId).toBe('trip');
   });
 
+  it('keeps a task deleted whose last subtask is deleted elsewhere', () => {
+    const store = new LocalStore(new Clock('B', () => 1e13));
+    store.rows.set('project:INBOX_PROJECT', PROJECT);
+    store.rows.set('task:trip', task('Trip'));
+    store.rows.set('task:pack', task('Pack', { parentId: ['1', 'trip'] }));
+    const was = shown(store.rows) as unknown as AppStateSnapshot;
+    const { trip } = (was.task as unknown as { entities: Record<string, object> })
+      .entities;
+    const alone = { ids: ['trip'], entities: { trip: { ...trip, subTaskIds: [] } } };
+    const now = {
+      ...was,
+      task: { ...(was.task as object), ...alone },
+    } as AppStateSnapshot;
+    capture(store, flatten(was, now), flatten(now, was));
+    expect(shown(store.rows).task.entities['trip']).toBeDefined();
+    store.add('task:trip', { deleted: ['2', true], ['gone/task:pack']: ['2', true] });
+    expect(isDeleted(store.rows.get('task:trip')!)).toBe(true);
+  });
+
+  it('leaves alone what a newer app has written', () => {
+    const store = new LocalStore(new Clock('O', () => 1000));
+    const newer: Row = {
+      energy: ['1', 'high'],
+      done: ['1', { isDone: true, doneMood: 'proud' }],
+    };
+    store.rows.set('project:INBOX_PROJECT', PROJECT);
+    store.rows.set('task:t', task('T', newer));
+    const was = shown(store.rows) as unknown as AppStateSnapshot;
+    const { t } = (was.task as unknown as { entities: Record<string, object> }).entities;
+    const changed = { ids: ['t'], entities: { t: { ...t, doneOn: 5 } } };
+    const now = {
+      ...was,
+      task: { ...(was.task as object), ...changed },
+    } as AppStateSnapshot;
+    capture(store, flatten(was, now), flatten(now, was));
+    expect(store.rows.get('task:t')!['done'][1]).toEqual({
+      isDone: true,
+      doneOn: 5,
+      doneMood: 'proud',
+    });
+    // A restored backup says nothing about it either.
+    capture(store, flatten(now), flatten(now), { isReplacement: true });
+    expect(store.rows.get('task:t')!['energy']).toEqual(['1', 'high']);
+    expect(store.rows.get('task:t')!['done'][1]).toEqual(
+      jasmine.objectContaining({ doneMood: 'proud' }),
+    );
+  });
+
+  it('does not keep a setting that only another account had', () => {
+    const base = {
+      ...none,
+      globalConfig: { dailySummaryNote: { txt: 'Call the bank' }, misc: { a: 1 } },
+    } as unknown as AppStateSnapshot;
+    const sections = (rows: Record<string, Row>): string[] =>
+      Object.keys(
+        project(
+          new Map(Object.entries({ ['project:INBOX_PROJECT']: PROJECT, ...rows })),
+          base,
+          day,
+        ).globalConfig as object,
+      );
+    expect(sections({})).toEqual(['misc']);
+    expect(sections({ ['config:dailySummaryNote']: { txt: ['1', 'x'] } })).toEqual([
+      'dailySummaryNote',
+      'misc',
+    ]);
+  });
+
   it('takes rounding for a typed number', () => {
     const type = roundTimeSpentForDay.type;
     const { writes } = meaningOf({ type, taskIds: ['a', 'b'] } as Action);

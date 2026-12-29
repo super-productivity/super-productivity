@@ -4,7 +4,7 @@ import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service
 import { getAppVersionStr } from '../../util/get-app-version-str';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 import { allFacts, Facts } from './facts';
-import type { EntryNotes, NotebookHead } from './notebook';
+import { EntryNotes, NotebookHead, placeOf } from './notebook';
 
 /** What one device hands in. Read by `tools/field-sync/own-test/judge.mjs`. */
 export interface OwnDiary {
@@ -39,7 +39,9 @@ export const readOwnDiary = async (injector: Injector): Promise<OwnDiary> => {
   const { notebook } = engine;
   if (!notebook) throw new Error('This app keeps no diary');
   // First: it also writes down the seconds that are being tracked.
-  const screen = (await engine.check()).slice(0, 50);
+  const all = await engine.check();
+  const old = new Set(notebook.head.screenAtStart ?? []);
+  const screen = all.filter((line) => !old.has(placeOf(line))).slice(0, 50);
   await engine.flush();
   const state = await injector.get(StateSnapshotService).getStateSnapshotAsync();
   const { entries, lost } = allFacts(state);

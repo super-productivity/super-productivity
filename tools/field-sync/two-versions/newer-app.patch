@@ -1,0 +1,415 @@
+diff --git a/packages/shared-schema/src/entity-types.ts b/packages/shared-schema/src/entity-types.ts
+index a1ba59c..fc6bf80 100644
+--- a/packages/shared-schema/src/entity-types.ts
++++ b/packages/shared-schema/src/entity-types.ts
+@@ -26,6 +26,7 @@ export const ENTITY_TYPES = [
+   'PLANNER',
+   'MENU_TREE',
+   'METRIC',
++  'MOOD',
+   'BOARD',
+   'SECTION',
+   'REMINDER',
+diff --git a/src/app/features/mood/mood.ts b/src/app/features/mood/mood.ts
+new file mode 100644
+index 0000000..f550013
+--- /dev/null
++++ b/src/app/features/mood/mood.ts
+@@ -0,0 +1,52 @@
++import { createEntityAdapter, EntityState } from '@ngrx/entity';
++import {
++  createAction,
++  createFeatureSelector,
++  createReducer,
++  createSelector,
++  on,
++} from '@ngrx/store';
++import { PersistentActionMeta } from '../../op-log/core/persistent-action.interface';
++import { OpType } from '../../op-log/core/operation.types';
++import { loadAllData } from '../../root-store/meta/load-all-data.action';
++
++/** Only in the newer of two app versions, see `two-versions.mjs`. */
++export interface MoodCopy {
++  id: string;
++  title: string;
++  level: number;
++}
++export type MoodState = EntityState<MoodCopy>;
++export const MOOD_FEATURE_NAME = 'mood';
++export const moodAdapter = createEntityAdapter<MoodCopy>();
++export const initialMoodState: MoodState = moodAdapter.getInitialState();
++
++export const upsertMood = createAction(
++  '[Mood] Upsert Mood',
++  (props: { mood: MoodCopy }) => ({
++    ...props,
++    meta: {
++      isPersistent: true,
++      entityType: 'MOOD',
++      entityId: props.mood.id,
++      opType: OpType.Update,
++    } satisfies PersistentActionMeta,
++  }),
++);
++
++export const moodReducer = createReducer(
++  initialMoodState,
++  on(
++    loadAllData,
++    (_, { appDataComplete }) =>
++      (appDataComplete as { mood?: MoodState }).mood ?? initialMoodState,
++  ),
++  on(upsertMood, (state, { mood }) => moodAdapter.upsertOne(mood, state)),
++);
++
++export const selectMoodState = createFeatureSelector<MoodState>(MOOD_FEATURE_NAME);
++export const selectMoodEntities = createSelector(selectMoodState, (s) => s.entities);
++export const selectMoodById = createSelector(
++  selectMoodState,
++  (s: MoodState, { id }: { id: string }) => s.entities[id] as MoodCopy,
++);
+diff --git a/src/app/features/tasks/task.model.ts b/src/app/features/tasks/task.model.ts
+index c9ed1cb..b872205 100644
+--- a/src/app/features/tasks/task.model.ts
++++ b/src/app/features/tasks/task.model.ts
+@@ -109,7 +109,10 @@ export interface TaskCopy
+    * Clients predating priorities ignore the field. Older priority-aware builds
+    * accept only one encoding and must upgrade before syncing mixed data.
+    */
+-  priority?: TaskPriority | 'high' | 'medium' | 'low' | null;
++  energy?: string;
++  /** Shares a cell with `isDone` and `doneOn`. */
++  doneMood?: string;
++  priority?: { level: number } | 'urgent' | TaskPriority | 'high' | 'medium' | 'low' | null;
+ 
+   /**
+    * Scheduled time as Unix timestamp (ms). For tasks scheduled with a specific time.
+diff --git a/src/app/features/tasks/util/copy-task.ts b/src/app/features/tasks/util/copy-task.ts
+index f5fea2a..07eb400 100644
+--- a/src/app/features/tasks/util/copy-task.ts
++++ b/src/app/features/tasks/util/copy-task.ts
+@@ -50,6 +50,8 @@ export const TASK_COPY_RULES: { [K in keyof Required<TaskCopy>]: CopyRule<K> } =
+   isDone: 'copy',
+   doneOn: (task) => (task.isDone ? task.doneOn : undefined),
+   wontDoOn: (task) => (isWontDoTask(task) ? task.wontDoOn : undefined),
++  doneMood: 'reset',
++  energy: 'reset',
+ 
+   dueDay: 'copy',
+   dueWithTime: 'copy',
+diff --git a/src/app/field-sync/core/field-rules.ts b/src/app/field-sync/core/field-rules.ts
+index ba14a1a..2ef4e55 100644
+--- a/src/app/field-sync/core/field-rules.ts
++++ b/src/app/field-sync/core/field-rules.ts
+@@ -3,6 +3,7 @@ import { LOCAL_ONLY_SYNC_KEYS } from '../../features/config/local-only-sync-sett
+ import { GlobalConfigState } from '../../features/config/global-config.model';
+ import { MenuTreeFolderNode } from '../../features/menu-tree/store/menu-tree.model';
+ import { MetricCopy } from '../../features/metric/metric.model';
++import { MoodCopy } from '../../features/mood/mood';
+ import { Note, NoteState } from '../../features/note/note.model';
+ import { PlannerState } from '../../features/planner/store/planner.reducer';
+ import { ProjectCopy } from '../../features/project/project.model';
+@@ -75,6 +76,8 @@ const TASK = {
+   isDone: 'with done',
+   doneOn: 'with done',
+   wontDoOn: 'with done',
++  doneMood: 'with done',
++  energy: 'cell',
+   // A subtask is where its parent is.
+   projectId: 'own rule',
+   parentId: 'cell',
+@@ -262,6 +265,12 @@ const METRIC = {
+   plannedTasks: 'cell',
+ } as const satisfies Rules<MetricCopy>;
+ 
++const MOOD = {
++  id: 'id',
++  title: 'cell',
++  level: 'cell',
++} as const satisfies Rules<MoodCopy>;
++
+ const PLUGIN_DATA = { id: 'id', data: 'cell' } as const satisfies Rules<PluginUserData>;
+ const PLUGIN = { id: 'id', isEnabled: 'cell' } as const satisfies Rules<PluginMetadata>;
+ 
+@@ -289,6 +298,7 @@ export const SCHEMA = {
+   panel: PANEL,
+   folder: FOLDER,
+   metric: METRIC,
++  mood: MOOD,
+   pluginData: PLUGIN_DATA,
+   plugin: PLUGIN,
+   tt: SESSION,
+@@ -352,6 +362,7 @@ export const PARTS = {
+   boards: { rows: 'board, panel' },
+   menuTree: { rows: 'folder' },
+   metric: { rows: 'metric' },
++  mood: { rows: 'mood' },
+   planner: {
+     rows: 'app',
+     beside: {
+diff --git a/src/app/field-sync/core/flatten.ts b/src/app/field-sync/core/flatten.ts
+index 1667e1b..d02aa29 100644
+--- a/src/app/field-sync/core/flatten.ts
++++ b/src/app/field-sync/core/flatten.ts
+@@ -207,6 +207,7 @@ const ADAPTERS: Partial<Record<RowType, string>> = {
+   section: 'section',
+   provider: 'issueProvider',
+   metric: 'metric',
++  mood: 'mood',
+ };
+ 
+ const NO_IDS: string[] = [];
+@@ -465,6 +466,7 @@ export const flatten = (snapshot: AppStateSnapshot, against?: AppStateSnapshot):
+   all('taskRepeatCfg', 'repeat', 'repeats');
+   all('issueProvider', 'provider', 'providers');
+   each(s['metric'], other?.['metric'], (e) => put('metric', e.id, e));
++  each(s['mood'], other?.['mood'], (e) => put('mood', e.id, e));
+   for (const [slice, type] of [
+     ['pluginUserData', 'pluginData'],
+     ['pluginMetadata', 'plugin'],
+diff --git a/src/app/field-sync/core/project.ts b/src/app/field-sync/core/project.ts
+index 3aa6197..7cc402a 100644
+--- a/src/app/field-sync/core/project.ts
++++ b/src/app/field-sync/core/project.ts
+@@ -469,6 +469,7 @@ export const project = (
+     section: { ...b['section'], ...byPlace('section', sections) },
+     issueProvider: { ...b['issueProvider'], ...byPlace('provider', providers) },
+     metric: { ...b['metric'], ...byId(read1('metric')) },
++    mood: { ...b['mood'], ...byId(read1('mood')) },
+     boards: { ...b['boards'], boardCfgs },
+     menuTree,
+     globalConfig,
+diff --git a/src/app/field-sync/field-sync-state.ts b/src/app/field-sync/field-sync-state.ts
+index 93a4180..03ff08c 100644
+--- a/src/app/field-sync/field-sync-state.ts
++++ b/src/app/field-sync/field-sync-state.ts
+@@ -4,6 +4,7 @@ import { CONFIG_FEATURE_NAME } from '../features/config/store/global-config.redu
+ import { ISSUE_PROVIDER_FEATURE_KEY } from '../features/issue/store/issue-provider.reducer';
+ import { menuTreeFeatureKey } from '../features/menu-tree/store/menu-tree.reducer';
+ import { METRIC_FEATURE_NAME } from '../features/metric/store/metric.reducer';
++import { MOOD_FEATURE_NAME } from '../features/mood/mood';
+ import { NOTE_FEATURE_NAME } from '../features/note/store/note.reducer';
+ import { plannerFeatureKey } from '../features/planner/store/planner.reducer';
+ import { PROJECT_FEATURE_NAME } from '../features/project/store/project.reducer';
+@@ -36,6 +37,7 @@ const SLICES: Record<keyof LiveState, string> = {
+   planner: plannerFeatureKey,
+   boards: boardsFeature.name,
+   metric: METRIC_FEATURE_NAME,
++  mood: MOOD_FEATURE_NAME,
+   simpleCounter: SIMPLE_COUNTER_FEATURE_NAME,
+   taskRepeatCfg: TASK_REPEAT_CFG_FEATURE_NAME,
+   menuTree: menuTreeFeatureKey,
+diff --git a/src/app/op-log/backup/state-snapshot.service.ts b/src/app/op-log/backup/state-snapshot.service.ts
+index 8bd0027..25574f4 100644
+--- a/src/app/op-log/backup/state-snapshot.service.ts
++++ b/src/app/op-log/backup/state-snapshot.service.ts
+@@ -6,6 +6,7 @@ import { selectBoardsState } from '../../features/boards/store/boards.selectors'
+ import { selectConfigFeatureState } from '../../features/config/store/global-config.reducer';
+ import { selectIssueProviderState } from '../../features/issue/store/issue-provider.selectors';
+ import { selectMenuTreeState } from '../../features/menu-tree/store/menu-tree.selectors';
++import { selectMoodState } from '../../features/mood/mood';
+ import { selectMetricFeatureState } from '../../features/metric/store/metric.selectors';
+ import { selectPluginUserDataFeatureState } from '../../plugins/store/plugin-user-data.reducer';
+ import { selectPluginMetadataFeatureState } from '../../plugins/store/plugin-metadata.reducer';
+@@ -62,6 +63,7 @@ const SNAPSHOT_SELECTORS: readonly {
+   { key: 'planner', selector: selectPlannerState },
+   { key: 'boards', selector: selectBoardsState },
+   { key: 'metric', selector: selectMetricFeatureState },
++  { key: 'mood', selector: selectMoodState },
+   { key: 'simpleCounter', selector: selectSimpleCounterFeatureState },
+   { key: 'taskRepeatCfg', selector: selectTaskRepeatCfgFeatureState },
+   { key: 'menuTree', selector: selectMenuTreeState },
+diff --git a/src/app/op-log/core/action-types.enum.ts b/src/app/op-log/core/action-types.enum.ts
+index 2b7f920..544768c 100644
+--- a/src/app/op-log/core/action-types.enum.ts
++++ b/src/app/op-log/core/action-types.enum.ts
+@@ -30,6 +30,7 @@ export enum ActionType {
+   GLOBAL_CONFIG_UPDATE_SECTION = '[Global Config] Update Global Config Section',
+ 
+   // Metric actions (E)
++  MOOD_UPSERT = '[Mood] Upsert Mood',
+   METRIC_ADD = '[Metric] Add Metric',
+   METRIC_DELETE = '[Metric] Delete Metric',
+   METRIC_UPDATE = '[Metric] Update Metric',
+diff --git a/src/app/op-log/core/entity-registry.ts b/src/app/op-log/core/entity-registry.ts
+index 1630b94..470a036 100644
+--- a/src/app/op-log/core/entity-registry.ts
++++ b/src/app/op-log/core/entity-registry.ts
+@@ -74,6 +74,12 @@ import {
+   adapter as issueProviderAdapter,
+   ISSUE_PROVIDER_FEATURE_KEY,
+ } from '../../features/issue/store/issue-provider.reducer';
++import {
++  MOOD_FEATURE_NAME,
++  moodAdapter,
++  selectMoodById,
++  selectMoodEntities,
++} from '../../features/mood/mood';
+ import { CONFIG_FEATURE_NAME } from '../../features/config/store/global-config.reducer';
+ import { TIME_TRACKING_FEATURE_KEY } from '../../features/time-tracking/store/time-tracking.reducer';
+ import { plannerFeatureKey } from '../../features/planner/store/planner.reducer';
+@@ -231,6 +237,15 @@ export const buildEntityRegistry = (): EntityRegistry<EntityType> =>
+       selectById: selectTaskRepeatCfgById,
+     },
+ 
++    MOOD: {
++      storagePattern: 'adapter',
++      featureName: MOOD_FEATURE_NAME,
++      payloadKey: 'mood',
++      adapter: moodAdapter,
++      selectEntities: selectMoodEntities,
++      selectById: selectMoodById,
++    },
++
+     METRIC: {
+       storagePattern: 'adapter',
+       featureName: METRIC_FEATURE_NAME,
+diff --git a/src/app/op-log/core/types/backup.types.ts b/src/app/op-log/core/types/backup.types.ts
+index 46b4f96..c98ea7d 100644
+--- a/src/app/op-log/core/types/backup.types.ts
++++ b/src/app/op-log/core/types/backup.types.ts
+@@ -14,6 +14,7 @@ export interface AppStateSnapshot {
+   planner: unknown;
+   boards: unknown;
+   metric: unknown;
++  mood: unknown;
+   simpleCounter: unknown;
+   taskRepeatCfg: unknown;
+   menuTree: unknown;
+diff --git a/src/app/op-log/model/model-config.ts b/src/app/op-log/model/model-config.ts
+index d1f3a68..f7e31f5 100644
+--- a/src/app/op-log/model/model-config.ts
++++ b/src/app/op-log/model/model-config.ts
+@@ -13,6 +13,7 @@ import {
+ } from '../../features/boards/store/boards.reducer';
+ import { NoteState } from '../../features/note/note.model';
+ import { IssueProviderState } from '../../features/issue/issue.model';
++import { initialMoodState, MoodState } from '../../features/mood/mood';
+ import { MetricState } from '../../features/metric/metric.model';
+ import { TaskState } from '../../features/tasks/task.model';
+ import { TagState } from '../../features/tag/tag.model';
+@@ -55,6 +56,7 @@ export type AllModelConfig = {
+   note: ModelCfg<NoteState>;
+   issueProvider: ModelCfg<IssueProviderState>;
+   metric: ModelCfg<MetricState>;
++  mood: ModelCfg<MoodState>;
+   task: ModelCfg<TaskState>;
+   tag: ModelCfg<TagState>;
+   simpleCounter: ModelCfg<SimpleCounterState>;
+@@ -138,6 +140,11 @@ export const MODEL_CONFIGS: AllModelConfig = {
+     defaultData: issueProviderInitialState,
+     repair: fixEntityStateConsistency,
+   },
++  mood: {
++    defaultData: initialMoodState,
++    isMainFileModel: true,
++    repair: fixEntityStateConsistency,
++  },
+   metric: {
+     defaultData: initialMetricState,
+     repair: fixEntityStateConsistency,
+diff --git a/src/app/op-log/persistence/compact/action-type-codes.ts b/src/app/op-log/persistence/compact/action-type-codes.ts
+index e13adf6..7095d11 100644
+--- a/src/app/op-log/persistence/compact/action-type-codes.ts
++++ b/src/app/op-log/persistence/compact/action-type-codes.ts
+@@ -50,6 +50,7 @@ export const ACTION_TYPE_TO_CODE: Record<ActionType, string> = {
+   [ActionType.GLOBAL_CONFIG_UPDATE_SECTION]: 'CU',
+ 
+   // Metric actions (E)
++  [ActionType.MOOD_UPSERT]: 'ZM',
+   [ActionType.METRIC_ADD]: 'EA',
+   [ActionType.METRIC_DELETE]: 'ED',
+   [ActionType.METRIC_UPDATE]: 'EU',
+diff --git a/src/app/op-log/persistence/extract-entity-keys.ts b/src/app/op-log/persistence/extract-entity-keys.ts
+index 006679a..753f2ab 100644
+--- a/src/app/op-log/persistence/extract-entity-keys.ts
++++ b/src/app/op-log/persistence/extract-entity-keys.ts
+@@ -25,6 +25,7 @@ export const extractEntityKeysFromState = (state: AppStateSnapshot): string[] =>
+     { key: 'SIMPLE_COUNTER', state: state.simpleCounter as EntityState },
+     { key: 'TASK_REPEAT_CFG', state: state.taskRepeatCfg as EntityState },
+     { key: 'METRIC', state: state.metric as EntityState },
++    { key: 'MOOD', state: state.mood as EntityState },
+     { key: 'SECTION', state: state.section as EntityState },
+   ];
+ 
+diff --git a/src/app/op-log/sync/time-preserving-task-snapshot.util.ts b/src/app/op-log/sync/time-preserving-task-snapshot.util.ts
+index 7fe6d05..4427084 100644
+--- a/src/app/op-log/sync/time-preserving-task-snapshot.util.ts
++++ b/src/app/op-log/sync/time-preserving-task-snapshot.util.ts
+@@ -31,6 +31,8 @@ const OPTIONAL_TASK_FIELDS = Object.keys({
+   updated: true,
+   doneOn: true,
+   wontDoOn: true,
++  doneMood: true,
++  energy: true,
+   parentId: true,
+   nestedUnderId: true,
+   remindAt: true,
+diff --git a/src/app/op-log/validation/state-validity-test-utils.ts b/src/app/op-log/validation/state-validity-test-utils.ts
+index faa5645..eaa955c 100644
+--- a/src/app/op-log/validation/state-validity-test-utils.ts
++++ b/src/app/op-log/validation/state-validity-test-utils.ts
+@@ -102,6 +102,7 @@ export const createValidAppData = (
+     boards: initialBoardsState,
+     issueProvider: issueProviderInitialState,
+     metric: initialMetricState,
++    mood: { ids: [], entities: {} } as never,
+     timeTracking: initialTimeTrackingState,
+     pluginUserData: [],
+     pluginMetadata: [],
+@@ -353,6 +354,7 @@ export const rootStateToAppData = (
+     taskRepeatCfg: additionalData.taskRepeatCfg || initialTaskRepeatCfgState,
+     issueProvider: additionalData.issueProvider || issueProviderInitialState,
+     metric: additionalData.metric || initialMetricState,
++    mood: { ids: [], entities: {} } as never,
+     reminders: additionalData.reminders || [],
+     pluginUserData: additionalData.pluginUserData || [],
+     pluginMetadata: additionalData.pluginMetadata || [],
+diff --git a/src/app/op-log/validation/validation-fn.ts b/src/app/op-log/validation/validation-fn.ts
+index 9d0d675..7a462e5 100644
+--- a/src/app/op-log/validation/validation-fn.ts
++++ b/src/app/op-log/validation/validation-fn.ts
+@@ -20,6 +20,7 @@ import { NoteState } from '../../features/note/note.model';
+ import { TaskRepeatCfgState } from '../../features/task-repeat-cfg/task-repeat-cfg.model';
+ import { BoardsState } from '../../features/boards/store/boards.reducer';
+ import { IssueProviderState } from '../../features/issue/issue.model';
++import { MoodState } from '../../features/mood/mood';
+ import { MetricState } from '../../features/metric/metric.model';
+ import { GlobalConfigState } from '../../features/config/global-config.model';
+ import { AppDataComplete } from '../model/model-config';
+@@ -50,6 +51,7 @@ const _validatePlanner = createValidate<PlannerState>();
+ const _validateBoards = createValidate<BoardsState>();
+ const _validateIssueProvider = createValidate<IssueProviderState>();
+ const _validateMetric = createValidate<MetricState>();
++const _validateMood = createValidate<MoodState>();
+ const _validateGlobalConfig = createValidate<GlobalConfigState>();
+ const _validateTimeTracking = createValidate<TimeTrackingState>();
+ const _validatePluginUserData = createValidate<PluginUserDataState>();
+@@ -182,6 +184,7 @@ export const appDataValidators: {
+     _wrapValidate(_validateBoards(d), d, false, 'boards'),
+   issueProvider: (d) =>
+     _wrapValidate(_validateIssueProvider(d), d, true, 'issueProvider'),
++  mood: <R>(d: R | MoodState) => _wrapValidate(_validateMood(d), d, true, 'mood'),
+   metric: <R>(d: R | MetricState) => _wrapValidate(_validateMetric(d), d, true, 'metric'),
+   globalConfig: <R>(d: R | GlobalConfigState) =>
+     _wrapValidate(_validateGlobalConfig(d), d, false, 'globalConfig'),
+diff --git a/src/app/root-store/feature-stores.module.ts b/src/app/root-store/feature-stores.module.ts
+index 3d74f0c..dbad497 100644
+--- a/src/app/root-store/feature-stores.module.ts
++++ b/src/app/root-store/feature-stores.module.ts
+@@ -20,6 +20,7 @@ import { IdleEffects } from '../features/idle/store/idle.effects';
+ import { issueProvidersFeature } from '../features/issue/store/issue-provider.reducer';
+ import { PollToBacklogEffects } from '../features/issue/store/poll-to-backlog.effects';
+ import { PollIssueUpdatesEffects } from '../features/issue/store/poll-issue-updates.effects';
++import { MOOD_FEATURE_NAME, moodReducer } from '../features/mood/mood';
+ import {
+   METRIC_FEATURE_NAME,
+   metricReducer,
+@@ -140,6 +141,7 @@ import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects
+     EffectsModule.forFeature([PollToBacklogEffects, PollIssueUpdatesEffects]),
+ 
+     StoreModule.forFeature(METRIC_FEATURE_NAME, metricReducer),
++    StoreModule.forFeature(MOOD_FEATURE_NAME, moodReducer),
+ 
+     StoreModule.forFeature(NOTE_FEATURE_NAME, noteReducer),
+     EffectsModule.forFeature([NoteEffects]),

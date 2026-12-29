@@ -39,6 +39,8 @@ export interface DiaryEntry {
 
 export interface SavedState {
   version: number;
+  /** Which fields and types the app knew that saved it. */
+  model?: string;
   state: LiveState;
 }
 

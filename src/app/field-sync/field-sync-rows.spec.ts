@@ -1,6 +1,6 @@
 import { FieldRows } from './field-sync-rows';
 import { Cells } from './core/flatten';
-import { LiveState } from './field-sync.db';
+import { FieldDb, LiveState } from './field-sync.db';
 import { followTasks } from './field-sync-state';
 
 /** On a real IndexedDB, as in the app. */
@@ -56,10 +56,55 @@ describe('field sync rows on disk', () => {
       ['task:late']: { parentId: 'parent' },
     });
     rows.rest();
-    expect([...rows.store.rows.keys()].sort()).toEqual(['task:late', 'task:parent']);
+    const all = ['task:late', 'task:parent', 'task:sub'];
+    expect([...rows.store.rows.keys()].sort()).toEqual(all);
     await open();
     expect([...rows.store.rows.keys()]).toContain('task:late');
     expect([...rows.store.rows.keys()]).toContain('task:parent');
+  });
+
+  it('lets go of an archived family only as a whole', async () => {
+    const sub = (title: string): Cells => ({ ...SUB, title });
+    await land({
+      ['task:parent']: PARENT,
+      ['task:pack']: sub('Pack'),
+      ['task:tickets']: sub('Tickets'),
+    });
+    rows.rest();
+    await rows.load(['task:tickets']);
+    // Changed in the archive and not sent yet.
+    rows.store.write('task:tickets', { title: 'Tickets for two' });
+    await rows.write();
+    rows.rest();
+    const all = ['task:pack', 'task:parent', 'task:tickets'];
+    expect([...rows.store.rows.keys()].sort()).toEqual(all);
+    await open();
+    expect([...rows.store.rows.keys()].sort()).toEqual(all);
+    // The parent alone is waiting: the same.
+    await land({ ['task:tickets']: { title: 'Three' } });
+    rows.store.write('task:parent', { title: 'Trip' });
+    await rows.write();
+    rows.rest();
+    expect([...rows.store.rows.keys()].sort()).toEqual(all);
+    await open();
+    expect([...rows.store.rows.keys()].sort()).toEqual(all);
+  });
+
+  it('does not trust a state that an app with other fields has saved', async () => {
+    await land({ ['task:old']: PARENT });
+    rows.store.write('task:a', { title: 'A' });
+    await rows.write(state);
+    expect(await open()).toEqual(state);
+    const { meta, saved } = await new FieldDb().start();
+    spyOn(FieldDb.prototype, 'start').and.resolveTo({
+      meta,
+      saved: { ...saved!, model: 'another' },
+    });
+    rows = new FieldRows();
+    expect((await rows.open(() => Date.now())).saved).toBeUndefined();
+    await rows.readLive();
+    // The app's own archive lacks what the older app could not show.
+    expect([...rows.toArchive]).toEqual(['task:old']);
   });
 
   it('has the subtasks of a restored task again after the next start', async () => {

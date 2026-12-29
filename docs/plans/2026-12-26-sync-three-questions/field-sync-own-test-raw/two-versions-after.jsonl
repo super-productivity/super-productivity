@@ -1,0 +1,36 @@
+{"engine":"field","scene":"everyday","step":"older app, after the news","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":["t_title.title = \"t_title\"","t_archived.place = \"list\"","t_value.title = \"t_value\"","t_format.title = \"t_format\""],"shows":{"t_archived":{"place":"list","title":"t_archived","isDone":false},"t_back":{"place":"list","title":"t_back","isDone":false},"t_format":{"place":"list","title":"t_format","priority":{"level":2},"isDone":false},"t_shared":{"place":"list","title":"t_shared","doneMood":"proud","isDone":true},"t_title":{"place":"list","title":"t_title","isDone":false},"t_value":{"place":"list","title":"t_value","priority":"urgent","isDone":false}},"syncResult":"UpdateRemote","problems":[]}
+{"engine":"field","scene":"everyday","step":"older app, restarted","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"everyday","step":"newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"everyday","step":"a new device with the newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"everyday","step":"updated, first start, no sync","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"everyday","step":"updated, 3 s later, no sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"everyday","step":"updated, after a change and a sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"everyday","step":"updated, after news from elsewhere","lostOfNewer":[],"lostOfOlder":[],"problems":[],"jumps":[]}
+{"engine":"field","scene":"everyday","step":"newer app, at the end","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"busy","step":"older app, after the news","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":["t_title.title = \"t_title\"","t_archived.place = \"list\"","t_value.title = \"t_value\"","t_format.title = \"t_format\""],"shows":{"t_archived":{"place":"list","title":"t_archived","isDone":false},"t_back":{"place":"list","title":"t_back","isDone":false},"t_format":{"place":"list","title":"t_format","priority":{"level":2},"isDone":false},"t_shared":{"place":"list","title":"t_shared","doneMood":"proud","isDone":true},"t_title":{"place":"list","title":"t_title","isDone":false},"t_value":{"place":"list","title":"t_value","priority":"urgent","isDone":false}},"syncResult":"UpdateRemote","problems":[]}
+{"engine":"field","scene":"busy","step":"older app, restarted","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"busy","step":"newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"busy","step":"a new device with the newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"busy","step":"updated, first start, no sync","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"busy","step":"updated, 3 s later, no sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"busy","step":"updated, after a change and a sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"busy","step":"updated, after news from elsewhere","lostOfNewer":[],"lostOfOlder":[],"problems":[],"jumps":[]}
+{"engine":"field","scene":"busy","step":"newer app, at the end","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"backup","step":"older app, after the news","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":["t_title.title = \"t_title\"","t_archived.place = \"list\"","t_value.title = \"t_value\"","t_format.title = \"t_format\""],"shows":{"t_archived":{"place":"list","title":"t_archived","isDone":false},"t_back":{"place":"list","title":"t_back","isDone":false},"t_format":{"place":"list","title":"t_format","isDone":false},"t_shared":{"place":"list","title":"t_shared","doneMood":"proud","isDone":true},"t_title":{"place":"list","title":"t_title","isDone":false},"t_value":{"place":"list","title":"t_value","isDone":false}},"syncResult":"UpdateRemote","problems":[]}
+{"engine":"field","scene":"backup","step":"older app, restarted","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"backup","step":"newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"backup","step":"a new device with the newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"backup","step":"updated, first start, no sync","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"backup","step":"updated, 3 s later, no sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"backup","step":"updated, after a change and a sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"backup","step":"updated, after news from elsewhere","lostOfNewer":[],"lostOfOlder":[],"problems":[],"jumps":[]}
+{"engine":"field","scene":"backup","step":"newer app, at the end","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"replace","step":"older app, after the news","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":["t_title.title = \"t_title\"","t_archived.place = \"list\"","t_value.title = \"t_value\"","t_format.title = \"t_format\""],"shows":{"t_archived":{"place":"list","title":"t_archived","isDone":false},"t_back":{"place":"list","title":"t_back","isDone":false},"t_format":{"place":"list","title":"t_format","priority":{"level":2},"isDone":false},"t_shared":{"place":"list","title":"t_shared","doneMood":"proud","isDone":true},"t_title":{"place":"list","title":"t_title","isDone":false},"t_value":{"place":"list","title":"t_value","priority":"urgent","isDone":false}},"syncResult":"UpdateRemote","problems":[]}
+{"engine":"field","scene":"replace","step":"older app, restarted","lostOfNewer":["t_title.energy = nothing","t_archived.energy = nothing","t_back.energy = nothing","m_1.level = nothing"],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"replace","step":"newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"replace","step":"a new device with the newer app","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"replace","step":"updated, first start, no sync","lostOfNewer":[],"lostOfOlder":[],"problems":[]}
+{"engine":"field","scene":"replace","step":"updated, 3 s later, no sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"replace","step":"updated, after a change and a sync","lostOfNewer":[],"lostOfOlder":[]}
+{"engine":"field","scene":"replace","step":"updated, after news from elsewhere","lostOfNewer":[],"lostOfOlder":[],"problems":[],"jumps":[]}
+{"engine":"field","scene":"replace","step":"newer app, at the end","lostOfNewer":[],"lostOfOlder":[]}

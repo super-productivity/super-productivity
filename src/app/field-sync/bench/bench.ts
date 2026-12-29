@@ -15,6 +15,9 @@ import { SyncConfigService } from '../../imex/sync/sync-config.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { BackupService } from '../../op-log/backup/backup.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
+import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
+import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
 import { ImmediateUploadService } from '../../op-log/sync/immediate-upload.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { WsTriggeredDownloadService } from '../../op-log/sync/ws-triggered-download.service';
@@ -353,6 +356,14 @@ export class Bench {
       await service._downloadOpsInner(Number.MAX_SAFE_INTEGER);
     }
     return path;
+  }
+
+  /** "Use this device's data": it replaces what is in the account. */
+  async useMine(): Promise<void> {
+    const active = this._get(SyncProviderManager).getActiveProvider();
+    const provider =
+      await this._get(WrappedProviderService).getOperationSyncCapable(active);
+    await this._get(OperationLogSyncService).forceUploadLocalState(provider!);
   }
 
   async seen(days: number): Promise<Seen> {

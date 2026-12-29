@@ -11,7 +11,8 @@ Android app also Java 21 and the Android SDK (`ANDROID_HOME`), which come with A
 
 Follow [`server/README.md`](server/README.md): **"Beside a real server"** if you have one
 with a domain, or **"On your own computer"**. At the end you have an address, called
-`https://field.example.com` here, and an account that nobody else can add to.
+`https://field.example.com` here, and an account that nobody else can add to. (The server and the
+app each get a folder of their own, also on one computer.)
 
 ## 2. The app
 
@@ -25,9 +26,9 @@ node tools/field-sync/own-test/build.mjs desktop
 node tools/field-sync/own-test/build.mjs web
 ```
 
-- **Computer:** the app is in `.tmp/own-test/desktop/`. Move it to where you like and open it.
-  (Linux: `sp-field-test` in the folder. Mac: the app is not signed, so open it the first time
-  with a right click.)
+- **Computer:** the app is in a folder in `.tmp/own-test/desktop/`. Move that folder to where you
+  like and open the app in it. (Linux: `sp-field-test`. Mac: it is not signed, so open it the
+  first time with a right click.)
 - **Browser, and iPhone:** copy what is in `.tmp/own-test/web/browser/` into the folder
   `tools/field-sync/server/app/` beside the server, run `docker compose restart field-sync`
   there, and open `https://field.example.com/app/`. On an iPhone, open it in Safari and add it
@@ -43,12 +44,14 @@ node tools/field-sync/own-test/build.mjs web
 
 1. **Normal app:** Settings > Sync & Backup > Import/Export > Export Data. Keep this file.
 2. **First test device:** the same place > Import from File. Then the sync button > the small
-   server button at the bottom left > your server's address > **Sign in with SuperSync**, and
-   log in with your passkey in the browser that opens. Choose a **new** password for the
-   encryption.
-3. **Every other test device:** only connect it the same way, with the same password. Don't
-   import there. No passkey on that device? Hold the sync button (or right-click it), choose
-   SuperSync, and enter the access token, and the address under "Advanced Config".
+   server button at the bottom left > your server's address > **Sign in with SuperSync**. In
+   the browser that opens, log in with your name and passkey, and click Connect if both show the
+   same code. Then choose a **new** password for the encryption.
+3. **Every other test device:** only connect it the same way, with the same password, and click
+   **Unlock**, never "Start over from this device": that empties the account. Don't import there.
+   No passkey on that device? Then instead of signing in, take **Use WebDAV, Dropbox or a
+   folder** > SuperSync, and enter the access token and, under "Advanced Config", the address.
+   You see the token when you log in on your server's page.
 4. **Is everything there?** On the second device, Export Data. Then, on your computer:
 
    ```bash
@@ -72,9 +75,9 @@ Do that on one device at a time for issue providers, as with the normal app.
 
 ## Once a week, a minute
 
-On each device: TEST mark > **Save the diary** (on an iPhone, tap once more when it's ready, and
-choose "Save to Files"). Bring the files into one folder on your
-computer, then:
+First sync all devices. Then on each of them, one right after the other: TEST mark > **Save the
+diary**. On a computer it goes to your downloads. On an iPhone, tap once more when it's ready, and
+choose "Save to Files". Bring the files into a new folder on your computer, then:
 
 ```bash
 node tools/field-sync/own-test/compare.mjs <folder>
@@ -107,6 +110,6 @@ other with it.
 ## Update
 
 If a fault gets repaired: `git pull && npm ci` in `field-sync-app`, build as in step 2, and
-replace the app, on Android with the same `adb install -r` line. Never uninstall it there: that
+replace the app (in the browser: copy the files to the server again), on Android with the same `adb install -r` line. Never uninstall it there: that
 deletes its data. Your data and the diary stay. The server: `git pull && docker compose up -d
 --build` in `tools/field-sync/server`.

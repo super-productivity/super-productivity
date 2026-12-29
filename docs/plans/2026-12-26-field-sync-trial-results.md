@@ -310,6 +310,18 @@ replaces a part of rule 4. The agreed limit was that the list stops growing at 2
 | A habit keeps a day with a 0                                                         | Finding 7                                                                         |
 | An account is replaced in one step                                                   | Findings 5 and 6                                                                  |
 
+**Before the self-test, four more:** there are **32** now.
+
+| Rule                                                                                              | Case                                                                                 | What it costs                                                                                              |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| A running timer only brings a deleted task back if it went on for a minute after the deletion     | The timer goes on until the deletion arrives, and undid it                           | Up to a minute of tracked time goes with the deleted task                                                  |
+| A task that gets a parent loses an old mark as archived                                           | Back under its old parent, the task was in the archive again                         | Nothing known                                                                                              |
+| What a newer app wrote stays as it is: unknown fields, and unknown parts of a field that is known | An older app wiped them with a change, a restored backup or "use this device's data" | A backup restored in the older app doesn't remove them. After an update, the state is worked out anew once |
+| A settings section that not every account has is only shown if the account has it                 | The old account's note for the daily summary stayed after a move to another one      | Nothing known                                                                                              |
+
+The other repairs apply rules that were there. An example: a task that lost its last subtask
+gets an estimate of its own again, and that is the app's doing, not a person's.
+
 ## What the running app showed that the simulation didn't
 
 All fixed.

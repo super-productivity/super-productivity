@@ -19,6 +19,11 @@ export class FieldSyncOpLogStoreService extends OperationLogStoreService {
     return 0;
   }
 
+  /** 0 means an empty app to those who ask: they offer an old backup then. */
+  override async getLastSeq(): Promise<number> {
+    return (await this._engine().isNew) ? 0 : 1;
+  }
+
   /** The app only counts them, to know whether something is still waiting to be sent. */
   override async getUnsynced(): Promise<OperationLogEntry[]> {
     return Array.from(

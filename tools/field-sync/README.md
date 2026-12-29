@@ -7,6 +7,8 @@ your own, keeps its data apart from the real app's, and is for **test accounts o
 > **Tried it before?** Data from before the fixes to the review isn't read any more: create a
 > new test account. The old data stays in the browser under another name.
 
+**For 30 days with a copy of your own data:** [the guide for the self-test](OWN-TEST.md).
+
 ## Two browsers
 
 ```bash
@@ -75,3 +77,12 @@ node tools/field-sync/bench-scale.mjs scale.jsonl 300,1000,10000
 
 `FIELD_SYNC_DIR` is where the server keeps its data, `npm run field-sync:server -- stop`
 stops it.
+
+## Faults that were repaired
+
+```bash
+node tools/field-sync/known-faults.mjs    # each one in the running app: all have to be GREEN
+```
+
+`two-versions/` plays an older and a newer version of the app in one account. See the top of
+`play.mjs` for the builds it needs.
