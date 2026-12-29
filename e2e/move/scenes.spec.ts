@@ -74,10 +74,13 @@ const moveTo = async (
   await putIn(next, file);
   // The first one fills the account. Whoever comes later finds it in use, is asked, and a
   // careful person takes what is in the account.
-  const asked = next.page
-    .locator('dialog-sync-conflict')
-    .waitFor({ timeout: 25_000 })
+  let wasAsked = false;
+  const answer = next.page
+    .locator('dialog-sync-conflict button')
+    .first()
+    .waitFor({ timeout: 20_000 })
     .then(async () => {
+      wasAsked = true;
       next.said.push('was asked which data to keep');
       await next.page
         .locator('dialog-sync-conflict button')
@@ -91,10 +94,14 @@ const moveTo = async (
         .catch(() => undefined);
     })
     .catch(() => undefined);
-  await Promise.race([
-    signInToFieldSync(next, w.config, isFirst),
-    asked.then(() => new Promise((r) => setTimeout(r, 6000))),
-  ]);
+  // The app syncs by itself as soon as it is signed in, and that one asks. A second sync
+  // meanwhile says that it didn't go through. The one after the answer has to.
+  await signInToFieldSync(next, w.config, isFirst).catch(async (e: Error) => {
+    await answer;
+    if (!wasAsked) throw e;
+    await next.page.waitForTimeout(4000);
+    await syncNow(next.page);
+  });
   await next.page.waitForTimeout(500);
   return next;
 };

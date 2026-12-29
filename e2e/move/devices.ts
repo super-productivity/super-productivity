@@ -156,6 +156,8 @@ export const signInToFieldSync = async (
   { baseUrl, accessToken }: { baseUrl: string; accessToken: string },
   isFirst: boolean,
 ): Promise<void> => {
+  if (process.env.SHOW)
+    page.on('console', (m) => console.log('APP', m.text().slice(0, 300)));
   await page.waitForFunction(() => 'referee' in globalThis);
   await page.evaluate(
     async ([url, token, password, first]) => {
