@@ -4,7 +4,6 @@ import { BannerId } from '../../core/banner/banner.model';
 import { BannerService } from '../../core/banner/banner.service';
 import { ClientIdService } from '../../core/util/client-id.service';
 import { Answer, LocalStore, Question, read, Row } from '../core/kernel';
-import { isFieldSyncFiles } from '../field-sync-file-adapter.service';
 import { askServer, FieldSyncProvider, refuseProduction } from '../field-sync-transport';
 import { MovingFiles, movingFilesOf } from './moving-files.service';
 
@@ -15,8 +14,6 @@ import { MovingFiles, movingFilesOf } from './moving-files.service';
  */
 export type MoveState = 'wait' | 'ready' | 'moved' | 'left' | 'back' | 'wasBrought';
 
-/** In a folder: where the old files were when it moved, and whether it has gone back. */
-export const MOVE_ROW = 'app:moved';
 const HOUR = 60 * 60 * 1000;
 const FAILED_AT = 'SUP_FIELD_SYNC_MOVE_FAILED_AT';
 const ASKED_PERSON_AT = 'SUP_FIELD_SYNC_MOVE_ASKED_AT';
@@ -111,7 +108,6 @@ export class MoveStateService {
     store: LocalStore,
     endsLogAt?: number,
   ): Promise<(question: Question) => Promise<Answer>> {
-    if (isFieldSyncFiles(provider)) return (question) => provider.askFiles(question);
     const files = movingFilesOf(provider)?.openNew(() => store.rows);
     if (files) return (question) => files.ask(question);
     await refuseProduction(provider);

@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -14,11 +14,15 @@ import { asBackup, State } from './account';
 
 const ROOT = path.resolve(__dirname, '../../..');
 export const NEW = 'new';
+/** This branch without the move: `ng build --configuration productionWeb`. */
+export const TODAY = 'today';
 /** The build that a page gets, by a cookie. One origin, so an update keeps the data. */
 const directoryOf = (version: string): string =>
   version === NEW
     ? path.join(ROOT, process.env.MOVE_BUILD ?? '.tmp/move-dev/browser')
-    : path.join(ROOT, '.tmp/rel', version);
+    : version === TODAY
+      ? path.join(ROOT, '.tmp/prod-today/browser')
+      : path.join(ROOT, '.tmp/rel', version);
 const TYPES: Record<string, string> = {
   html: 'text/html',
   js: 'text/javascript',
@@ -42,14 +46,13 @@ const PLANTS: Record<string, [from: string, to: string]> = {
   // It counts as done now, and beats what others did later.
   asOfNow: ['this._pastMs = past.at', 'this._pastMs = Date.now()'],
 };
-const planted = new Set<string>();
+const sent = new Map<string, string | Buffer>();
 const newVersion = (file: string): string => {
-  let text = readFileSync(file, 'utf8').replaceAll('"20.4.0"', '"20.9.0"');
+  let text = readFileSync(file, 'utf8').replace(/(["`])20\.4\.0\1/g, '$120.9.0$1');
   const plant = PLANTS[process.env.MOVE_PLANT ?? ''];
   if (plant && text.includes(plant[0])) {
     text = text.replaceAll(...plant);
-    if (!planted.has(file)) console.log(`planted in ${path.basename(file)}`);
-    planted.add(file);
+    console.log(`planted in ${path.basename(file)}`);
   }
   return text;
 };
@@ -70,8 +73,13 @@ export const serveVersions = async (
     );
     res.setHeader('Cache-Control', 'no-store');
     // The new build says that it is a later version, or the server could not tell.
-    if (version === NEW && file.endsWith('.js')) return void res.end(newVersion(file));
-    createReadStream(file).pipe(res);
+    // All from memory, so that no version starts faster because of this server.
+    if (!sent.has(file))
+      sent.set(
+        file,
+        version === NEW && file.endsWith('.js') ? newVersion(file) : readFileSync(file),
+      );
+    res.end(sent.get(file));
   });
   await new Promise<void>((done) => server.listen(port, '127.0.0.1', done));
   return {

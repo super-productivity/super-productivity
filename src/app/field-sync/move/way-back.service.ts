@@ -15,13 +15,18 @@ import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-prov
 import { OperationSyncCapable } from '../../op-log/sync-providers/provider.interface';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
 import { DateService } from '../../core/date/date.service';
-import { Clock, LocalStore, read, syncSteps } from '../core/kernel';
+import { Clock, LocalStore, syncSteps } from '../core/kernel';
 import { project } from '../core/project';
 import { FieldSyncEngineService } from '../field-sync-engine.service';
 import { FieldSyncOpLogSyncService } from '../field-sync-op-log-sync.service';
 import { FieldDb, FieldMeta } from '../field-sync.db';
-import { MOVE_ROW, MoveStateService } from './move-state.service';
-import { MovingFiles, movingFilesOf } from './moving-files.service';
+import { MoveStateService } from './move-state.service';
+import {
+  FolderWentBackError,
+  MOVE_ROW,
+  MovingFiles,
+  movingFilesOf,
+} from './moving-files.service';
 import { rowsOfState } from './rows-of-state';
 import { noteEngine, startWith, whichEngine } from './which-engine';
 
@@ -30,27 +35,32 @@ import { noteEngine, startWith, whichEngine } from './which-engine';
 export class MovedSyncService extends FieldSyncOpLogSyncService {
   private readonly _server = inject(MoveStateService);
   private readonly _fieldEngine = inject(FieldSyncEngineService);
+  /** Set by a person whose account is a folder. The next sync goes back. */
+  wantsBack = false;
 
   override async downloadRemoteOps(
     provider: OperationSyncCapable,
     options?: { forceFromSeq0?: boolean },
   ): Promise<DownloadOutcome> {
+    if (this.wantsBack || /^(back|wasBrought)$/.test(await this._server.ask(provider)))
+      await this._leave(provider);
     const row = this._fieldEngine.noteAboutAccount(MOVE_ROW);
-    const isBack = !!row && !!read(row, 'back');
-    if (isBack || /^(back|wasBrought)$/.test(await this._server.ask(provider)))
-      await this.goBack(provider);
     const news = await this._server.lookAtOldFiles(provider, row);
     if (news) this._fieldEngine.noteAboutAccount(MOVE_ROW, news);
-    return super.downloadRemoteOps(provider, options);
+    try {
+      return await super.downloadRemoteOps(provider, options);
+    } catch (e) {
+      if (e instanceof FolderWentBackError) await this._leave(provider);
+      throw e;
+    }
   }
 
-  /** For a folder, a person says so on the first device. */
-  async goBack(provider: OperationSyncCapable, isFirst = false): Promise<void> {
+  private async _leave(provider: OperationSyncCapable): Promise<void> {
     const ask = await this._server.questionsTo(
       provider,
       new LocalStore(new Clock('', () => 0)),
     );
-    await this._fieldEngine.prepareWayBack(ask, isFirst);
+    await this._fieldEngine.prepareWayBack(ask, this.wantsBack);
     await startWith('back');
   }
 }

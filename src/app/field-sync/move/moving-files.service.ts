@@ -8,7 +8,15 @@ import {
   FileSyncProvider,
   OperationSyncCapable,
 } from '../../op-log/sync-providers/provider.interface';
-import { Row } from '../core/kernel';
+import {
+  Answer,
+  Clock,
+  LocalStore,
+  Question,
+  read,
+  Row,
+  syncSteps,
+} from '../core/kernel';
 import { FieldSyncFileAdapterService } from '../field-sync-file-adapter.service';
 import { FieldFiles, MAIN_FILE } from '../field-sync-files';
 
@@ -16,12 +24,19 @@ import { FieldFiles, MAIN_FILE } from '../field-sync-files';
 export interface MovingFiles {
   /** The new files, for a device that is not on the new sync itself. */
   openNew(allRows: () => ReadonlyMap<string, Row>): FieldFiles;
+  /** Whether this folder has moved, and not gone back. */
   hasNew(): Promise<boolean>;
   /** Changes when anybody writes the old files. They are only read. */
   hashOfOld(): Promise<string>;
 }
 export const movingFilesOf = (provider: object): MovingFiles | undefined =>
   'openNew' in provider ? (provider as unknown as MovingFiles) : undefined;
+
+/** In a folder: where the old files were when it moved, and whether it has gone back. */
+export const MOVE_ROW = 'app:moved';
+/** Before anything is written: nobody would read it any more. */
+export class FolderWentBackError extends Error {}
+const hasGoneBack = (row: Row | undefined): boolean => !!row && !!read(row, 'back');
 
 /** The main files of today's sync: one for v2, the other for v3. */
 const OLD_FILES = ['sync-data.json', 'sync-ops.json'];
@@ -31,7 +46,7 @@ const movingFiles = (
   { isEncrypt }: EncryptAndCompressCfg,
   key: string | undefined,
 ): MovingFiles => {
-  const read = async (name: string): Promise<string> => {
+  const readFile = async (name: string): Promise<string> => {
     try {
       return (await provider.downloadFile(name)).dataStr;
     } catch (e) {
@@ -39,11 +54,20 @@ const movingFiles = (
       return '';
     }
   };
+  const openNew: MovingFiles['openNew'] = (allRows) =>
+    new FieldFiles({ provider, isEncrypt, key, allRows: async () => allRows() });
   return {
-    openNew: (allRows) =>
-      new FieldFiles({ provider, isEncrypt, key, allRows: async () => allRows() }),
-    hasNew: async () => !!(await read(MAIN_FILE)),
-    hashOfOld: async () => md5((await Promise.all(OLD_FILES.map(read))).join('\n')),
+    openNew,
+    hasNew: async () => {
+      if (!(await readFile(MAIN_FILE))) return false;
+      const store = new LocalStore(new Clock('', () => 0));
+      const files = openNew(() => store.rows);
+      const steps = syncSteps(store, { isPullOnly: true });
+      for (let step = steps.next(); !step.done; )
+        step = steps.next(await files.ask(step.value));
+      return !hasGoneBack(store.rows.get(MOVE_ROW));
+    },
+    hashOfOld: async () => md5((await Promise.all(OLD_FILES.map(readFile))).join('\n')),
   };
 };
 
@@ -61,6 +85,13 @@ export class MovedFileAdapterService extends FieldSyncFileAdapterService {
   override createAdapter(
     ...args: Parameters<FieldSyncFileAdapterService['createAdapter']>
   ): ReturnType<FieldSyncFileAdapterService['createAdapter']> {
-    return Object.assign(super.createAdapter(...args), movingFiles(...args));
+    const adapter = super.createAdapter(...args);
+    const askFiles = async (question: Question): Promise<Answer> => {
+      const answer = await adapter.askFiles(question);
+      if (answer.page.some(({ id, row }) => id === MOVE_ROW && hasGoneBack(row)))
+        throw new FolderWentBackError();
+      return answer;
+    };
+    return { ...adapter, ...movingFiles(...args), askFiles };
   }
 }

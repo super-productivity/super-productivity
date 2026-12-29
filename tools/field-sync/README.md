@@ -58,6 +58,41 @@ npm run field-sync:diary -- diary-a.json diary-b.json
 It does everything again in the order of time, on one device without sync, and prints what
 each device shows differently. Settings and the order of lists differ even without a fault.
 
+## The move from today's sync, and back
+
+A build with both engines (`fieldSyncMove`), on a server that lets accounts move. Off
+everywhere else. The rehearsal runs released versions beside it:
+
+```bash
+bash scripts/fetch-released-client-assets.sh .tmp/rel v18.14.0 v19.1.0 v20.4.0
+tools/field-sync/move/build.sh dev                 # .tmp/move-dev
+tools/field-sync/move/test-server.sh               # SuperSync on port 1901
+docker compose up -d --build webdav-e2e            # WebDAV on port 2345
+npx playwright test --config e2e/field-sync/move/playwright.config.ts supersync
+```
+
+| Name          | What it plays                                                                 |
+| ------------- | ----------------------------------------------------------------------------- |
+| `supersync`   | Three devices, one of them away for weeks. `MOVE_VERSIONS=v19.1.0,v18.14.0`   |
+| `webdav`      | The same over files. `MOVE_PASSWORDS=none,secret-pw`                          |
+| `killed`      | The app is killed at each step. `MOVE_ONLY="B new:"`, `MOVE_GROUPS=2`         |
+| `same-moment` | Two devices start at once. `MOVE_WAYS=SuperSync,WebDAV`, `MOVE_TIMES=5`       |
+| `way-back`    | There and back, and a released version afterwards                             |
+| `scenes`      | A lost note, a deleted database, typing, a restored backup, the server's stop |
+| `start`       | Start times, with production builds: see the top of the file                  |
+| `compare`     | The comparison itself: one change in each of the 19 parts                     |
+
+`MOVE_OUT=<folder>` is where the results go, one line of JSON per case. `MOVE_PLANT=noReplay`
+(or `asOfNow`, `notNoted`) plants a fault, to see a test turn red. `MOVE_BUILD=<folder>`
+tests another build. `node tools/field-sync/move/rows.mjs [backup.json]` says in a second
+whether the rows would show a backup as it is, and `tools/field-sync/move/count.sh` counts
+the lines.
+
+**On the server:** `FIELD_SYNC_MOVE_FROM=20.9.0` is the first version that can move,
+`FIELD_SYNC_MOVE_PERCENT=10` lets one account in ten move, and `FIELD_SYNC_MOVE_ALL=true`
+doesn't wait for old devices any more. `FIELD_SYNC_MOVE_PERCENT=0` stops it. To send
+accounts back: `UPDATE user_sync_state SET is_going_back = true WHERE moved_seq IS NOT NULL`.
+
 ## Measuring
 
 ```bash

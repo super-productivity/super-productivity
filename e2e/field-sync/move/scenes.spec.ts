@@ -21,7 +21,8 @@ import {
   tapSync,
 } from './devices';
 import { letOldDevicesFade, movedAt, sql, userOf } from './server';
-import { goOffline, goOnline, superSyncAccount } from './situation';
+import { createSyncFolder, generateSyncFolderName } from '../../utils/sync-helpers';
+import { folderAccount, goOffline, goOnline, superSyncAccount } from './situation';
 
 /** Single scenes around the move, each with one or two devices and a small account. */
 const OUT = process.env.MOVE_OUT ?? '.tmp/move-results';
@@ -31,6 +32,7 @@ interface Scene {
   b: Device;
   user: number;
   move: (d: Device) => Promise<void>;
+  addDevice: (name: string, version: string) => Promise<Device>;
 }
 const titlesIn = (state: State): string[] =>
   (Object.values(state['task'].entities) as { title: string }[])
@@ -55,6 +57,7 @@ const current = ({ page }: Device): Promise<string | null> =>
 const scene = (
   name: string,
   play: (s: Scene, out: Record<string, unknown>) => Promise<void>,
+  isFolder = false,
 ): void =>
   test(name, async ({ browser }, info) => {
     mkdirSync(OUT, { recursive: true });
@@ -67,7 +70,13 @@ const scene = (
         devices.push(await newDevice(browser, app.url, d, 'v20.4.0', run));
       const [a, b] = devices;
       const config = getSuperSyncConfig(await createTestUser(run));
-      const account = superSyncAccount(config);
+      const folder = generateSyncFolderName(run);
+      if (isFolder) {
+        const context = await browser.newContext();
+        await createSyncFolder(context.request, folder);
+        await context.close();
+      }
+      const account = isFolder ? folderAccount(folder) : superSyncAccount(config);
       await importInto(a, makeAccount(), info.outputPath('account.json'));
       await a.workView.addTask('Scene 1');
       await account.join(a);
@@ -79,7 +88,13 @@ const scene = (
           await tapSync(d);
         await d.page.locator('.sync-btn').first().waitFor();
       };
-      await play({ a, b, user: userOf(config), move }, out);
+      const addDevice = async (name2: string, version: string): Promise<Device> => {
+        const d = await newDevice(browser, app.url, name2, version, run);
+        devices.push(d);
+        await account.join(d);
+        return d;
+      };
+      await play({ a, b, user: userOf(config), move, addDevice }, out);
       at(name);
     } catch (e) {
       out.error = String(e).slice(0, 1500);
@@ -244,3 +259,72 @@ scene('the server stops the move, and lets it go on', async ({ a, user, move }, 
     ['moved without it']: 'yes',
   });
 });
+
+scene('a new device signs in to an account that has moved', async (s, out) => {
+  const { a, b, move, addDevice } = s;
+  await move(a);
+  await move(b);
+  await a.workView.addTask('Scene 2, after the move');
+  await tapSync(a);
+  const d = await addDevice('D', NEW);
+  for (let i = 0; i < 4 && !(await isMoved(d).catch(() => false)); i++) await tapSync(d);
+  await d.page.locator('.sync-btn').first().waitFor();
+  await tapSync(d);
+  await d.workView.addTask('Scene 3, from the new device');
+  for (const x of [d, a, b]) await tapSync(x);
+  const ends = await Promise.all([a, b, d].map(exportOf));
+  out.moved = await isMoved(d);
+  out.titles = titlesIn(ends[0]);
+  out.differ = [...differences(ends[0], ends[1]), ...differences(ends[0], ends[2])];
+  expect(out).toMatchObject({ moved: true, differ: [] });
+  expect(out.titles).toHaveLength(3);
+});
+
+scene(
+  'a folder goes back, too',
+  async ({ a, b }, out) => {
+    for (const d of [a, b]) {
+      await openWith(d, NEW);
+      await tapSync(d);
+      await Promise.all([
+        d.page.waitForEvent('load', { timeout: 60_000 }),
+        d.page.locator('banner button', { hasText: 'new sync' }).last().click(),
+      ]);
+      await d.page.locator('.sync-btn').first().waitFor();
+      await tapSync(d);
+    }
+    out.moved = await Promise.all([a, b].map(isMoved));
+    await a.workView.addTask('Scene 2, with the new sync');
+    await tapSync(a);
+    await tapSync(b);
+    await goOffline(b);
+    await b.workView.addTask('Scene 3, never sent');
+    const before = await exportOf(a);
+    await Promise.all([
+      a.page.waitForEvent('load', { timeout: 60_000 }),
+      a.page.evaluate(() => {
+        const { fieldSyncMove } = window as unknown as {
+          fieldSyncMove: () => { wantsBack: boolean };
+        };
+        fieldSyncMove().wantsBack = true;
+        document.querySelector<HTMLElement>('.sync-btn')?.click();
+      }),
+    ]);
+    await a.page.locator('.sync-btn').first().waitFor();
+    await tapSync(a);
+    out['A lost'] = differences(before, await exportOf(a));
+    await a.workView.addTask('Scene 4, back on the old sync');
+    await tapSync(a);
+    await goOnline(b);
+    for (let i = 0; i < 4 && (await isMoved(b).catch(() => true)); i++) await tapSync(b);
+    await b.page.locator('.sync-btn').first().waitFor();
+    for (const d of [b, a, b, a]) await tapSync(d);
+    const ends = await Promise.all([a, b].map(exportOf));
+    out.back = (await Promise.all([a, b].map(isMoved))).map((x) => !x);
+    out.titles = titlesIn(ends[0]);
+    out.differ = differences(ends[0], ends[1]);
+    expect(out).toMatchObject({ ['A lost']: [], differ: [], back: [true, true] });
+    expect(out.titles).toHaveLength(4);
+  },
+  true,
+);
