@@ -121,9 +121,10 @@ below a subtask belongs to the subtask if it is indented deeper than the subtask
 row, and to the parent otherwise.
 
 Checkboxes in notes are indented one level deeper than subtasks. Indent a new subtask like
-the others in the file, or by two spaces if there are none yet: if it is deeper, it is
-read as part of the notes. So are new rows below a task if the whole list is indented:
-start top-level tasks at the beginning of the line.
+the others in the file, or by two spaces if there are none yet. A tab instead of the
+spaces works as well. If the row is deeper, it is read as part of the notes. So are new
+rows below a task if the whole list is indented: start top-level tasks at the beginning of
+the line.
 
 A checkbox row with a title also counts as a task in the middle of your own text. If it is
 indented there, for example below a list item, it becomes a subtask of the last task that

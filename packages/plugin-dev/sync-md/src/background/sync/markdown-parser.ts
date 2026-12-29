@@ -2,6 +2,7 @@ import { Task } from '@super-productivity/plugin-api';
 
 export interface ParsedTask {
   line: number;
+  /** In characters. A tab can count as more than one, see `expandTabs`. */
   indent: number;
   completed: boolean;
   id: string | null;
@@ -28,7 +29,10 @@ export interface TaskParseResult {
 }
 
 /** A task that is in the file; its notes and parent tell how its lines are to be read. */
-export type KnownTask = Pick<Task, 'id' | 'title' | 'notes' | 'parentId'>;
+export type KnownTask = Pick<Task, 'id' | 'title' | 'notes' | 'parentId'> & {
+  /** Indentation of its row at the last sync. If it has another one now, the user moved it. */
+  lastIndent?: string;
+};
 
 /** An ID has no spaces inside. Any other comment before a title is the user's own text. */
 export const ID_COMMENT = String.raw`<!--\s*([^\s>]+)\s*-->`;
@@ -142,6 +146,10 @@ const findChecklistLines = (
   return checklistLines;
 };
 
+/** Whether the line is the row of a task. A checkbox without a title or an ID never is. */
+const isRow = (line: string): boolean =>
+  !!line.match(TASK_LINE)?.[4].trim() || UNPARSED_ROW.test(line);
+
 /**
  * Index of the first line below the task list, including the blank lines before it.
  * The app always indents the notes it writes, so unindented text after the last
@@ -152,8 +160,7 @@ const findFooterStart = (lines: string[]): number => {
   while (
     lastTaskRow >= 0 &&
     // An empty checkbox is never imported as a task, so it doesn't extend the task list
-    !lines[lastTaskRow].match(TASK_LINE)?.[4].trim() &&
-    !UNPARSED_ROW.test(lines[lastTaskRow])
+    !isRow(lines[lastTaskRow])
   ) {
     lastTaskRow--;
   }
@@ -170,6 +177,47 @@ const findFooterStart = (lines: string[]): number => {
   return start;
 };
 
+interface TabOptions {
+  indentSize: number;
+  checklistLines: ReadonlySet<number>;
+  knownTasks: KnownTask[];
+}
+
+/**
+ * Some editors indent with a tab, whatever the file uses. In a file indented with spaces,
+ * a tab fills up one level, before a new row as well as in the notes below it. All tabs
+ * before a linked subtask are one level together.
+ */
+const expandTabs = (
+  lines: string[],
+  { indentSize, checklistLines, knownTasks }: TabOptions,
+): string[] => {
+  const rootIds = new Set(
+    knownTasks
+      .filter((task) => !task.parentId && task.lastIndent !== '')
+      .map((task) => task.id),
+  );
+  const unit = ' '.repeat(indentSize);
+  /** What stands for one level in the row above and in its notes. */
+  let level = '';
+  return lines.map((line, i) => {
+    const depth = Math.floor(line.search(/\S|$/) / indentSize);
+    if (isRow(line) && depth < 2 && !checklistLines.has(i)) {
+      const id = line.match(UNPARSED_ROW)?.[2];
+      if (!id) {
+        level = line.startsWith(unit) ? unit : (line.match(/^ *\t/)?.[0] ?? '');
+      } else {
+        // A linked row stays a task and as deep as it was, or the next sync would delete
+        // or move the task
+        level = depth > 0 || rootIds.has(id) ? '' : line.match(/^(?: *\t)*/)![0];
+      }
+    }
+    return level && line.startsWith(level)
+      ? unit + line.slice(level.length).replace(/^\t/, unit)
+      : line;
+  });
+};
+
 /** Remove up to `size` leading whitespace characters, never any text. */
 const removeIndent = (line: string, size: number): string =>
   line.slice(Math.min(size, line.search(/\S|$/)));
@@ -182,9 +230,14 @@ const detectIndentation = (
   lines: string[],
   checklistLines: ReadonlySet<number>,
   isKnownSubtask: (line: string) => boolean,
-): { size: number; hasValidSample: boolean; identifiedRootNoteIndent: number } => {
-  const allCounts = new Map<number, number>();
-  const identifiedCounts = new Map<number, number>();
+): {
+  size: number;
+  hasSpaces: boolean;
+  hasValidSample: boolean;
+  identifiedRootNoteIndent: number;
+} => {
+  const allIndents: string[] = [];
+  const identifiedIndents: string[] = [];
   const hasKnownSubtask = lines.some(isKnownSubtask);
   let hasValidSample = false;
   let hasIdentifiedRoot = false;
@@ -200,25 +253,35 @@ const detectIndentation = (
     // Rows that never get an ID must not count, or the size changes once the others have one
     if (indentSize > 0 && /^\s+- \[/.test(line) && (isTask || isIdentified)) {
       hasValidSample ||= isTask;
-      allCounts.set(indentSize, (allCounts.get(indentSize) || 0) + 1);
+      allIndents.push(line.slice(0, indentSize));
       // Other IDs may be comments in notes, so they only count if there is nothing better
       if (hasKnownSubtask ? isKnownSubtask(line) : isIdentified) {
-        identifiedCounts.set(indentSize, (identifiedCounts.get(indentSize) || 0) + 1);
+        identifiedIndents.push(line.slice(0, indentSize));
       }
     }
   }
+  // Checkboxes in notes have no ID and must not pass for subtasks
+  const hasIdentified = identifiedIndents.length > 0;
+  const indents = hasIdentified ? identifiedIndents : allIndents;
+  // Next to rows with spaces only, those with a tab don't tell the size
+  const spaceIndents = indents.filter((indent) => !indent.includes('\t'));
+  const hasSpaces = spaceIndents.length > 0;
+  const indentCounts = new Map<number, number>();
+  for (const { length } of hasSpaces ? spaceIndents : indents) {
+    indentCounts.set(length, (indentCounts.get(length) || 0) + 1);
+  }
+
   // The app wrote this file and no subtask has an ID: the deeper rows are checkboxes
   // in notes, however many there are, and the others are new subtasks
-  if (hasIdentifiedRoot && identifiedCounts.size === 0 && allCounts.size > 0) {
+  if (hasIdentifiedRoot && !hasIdentified && indentCounts.size > 0) {
     return {
-      size: Math.min(...allCounts.keys()),
+      size: Math.min(...indentCounts.keys()),
+      hasSpaces,
       hasValidSample,
       // As without these new rows, or they would change the notes of other tasks
       identifiedRootNoteIndent: DEFAULT_INDENT,
     };
   }
-  // Checkboxes in notes have no ID and must not pass for subtasks
-  const indentCounts = identifiedCounts.size > 0 ? identifiedCounts : allCounts;
 
   // Find the most common indent size
   let mostCommonIndent = DEFAULT_INDENT;
@@ -233,6 +296,7 @@ const detectIndentation = (
 
   return {
     size: mostCommonIndent,
+    hasSpaces,
     hasValidSample,
     identifiedRootNoteIndent: mostCommonIndent,
   };
@@ -304,11 +368,11 @@ export const parseMarkdownWithErrors = (
   const linesOfRow = new Map<number, number[]>();
   const seenIds = new Set<string>();
 
-  const subtaskIds = new Set(
-    (knownTasks ?? []).filter((task) => task.parentId).map((task) => task.id),
+  const subtasks = new Map(
+    (knownTasks ?? []).filter((task) => task.parentId).map((task) => [task.id, task]),
   );
   const isKnownSubtask = (line: string): boolean =>
-    /^\s/.test(line) && subtaskIds.has(line.match(UNPARSED_ROW)?.[2] ?? '');
+    /^\s/.test(line) && subtasks.has(line.match(UNPARSED_ROW)?.[2] ?? '');
   const taskLines = hideText(lines);
   const checklistLines = findChecklistLines(taskLines, knownTasks ?? [], isKnownSubtask);
   const hasIndentedRow = taskLines.some(
@@ -316,15 +380,22 @@ export const parseMarkdownWithErrors = (
   );
   const {
     size: indentSize,
+    hasSpaces,
     hasValidSample,
     identifiedRootNoteIndent,
   } = detectIndentation(
-    hasIndentedRow ? taskLines : lines,
+    // Without one, the rows in the user's own text set the size. Those with a tab have to
+    // count as well, or a deeper checkbox in their notes would set it
+    hasIndentedRow ? taskLines : lines.map((line) => line.replace(/\t/g, ' ')),
     checklistLines,
     // Those in the user's own text are deeper than one level
     (line) => hasIndentedRow && isKnownSubtask(line),
   );
   console.log(`[sync-md] Detected indent size: ${indentSize} spaces`);
+  const tabOptions = { indentSize, checklistLines, knownTasks: knownTasks ?? [] };
+  const expandedLines = hasSpaces
+    ? expandTabs(taskLines, tabOptions).map((line, i) => line || lines[i])
+    : lines;
 
   let currentTaskIndex = -1;
   let firstTaskLineIndex = -1;
@@ -351,7 +422,7 @@ export const parseMarkdownWithErrors = (
       ...(task.notes ? [task.notes] : []),
       ...claimLine(task.line, lineIndex).map((index) =>
         removeIndent(
-          lines[index],
+          expandedLines[index],
           (index === lineIndex ? checkboxIndent : undefined) ?? textIndent,
         ),
       ),
@@ -424,7 +495,7 @@ export const parseMarkdownWithErrors = (
   };
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const line = expandedLines[i];
     if (!line.trim()) {
       noteTail?.blankLines.push(i);
       continue;
@@ -447,15 +518,25 @@ export const parseMarkdownWithErrors = (
     const isBesideRow = rowsOfBlock.some((row) => row.indent === indentLevel);
     // In the user's own text below a task
     const isInText = !!root && root.line < blockStart;
-    const hasId = UNPARSED_ROW.test(line);
+    const rowId = line.match(UNPARSED_ROW)?.[2] ?? '';
     let rawDepth = getDepth(indentLevel);
     if (indentLevel > 0 && (isInText || root?.indent !== 0)) {
-      if (isBelowRow && !isBesideRow && !hasId) {
+      if (isBelowRow && !isBesideRow && !rowId) {
         rawDepth = 2;
-      } else if (hasId || firstTaskLineIndex >= 0 || LIST_ITEM.test(lines[blockStart])) {
+      } else if (rowId || firstTaskLineIndex >= 0 || LIST_ITEM.test(lines[blockStart])) {
         // Not a note, as it was a task before or there is no row that it could belong to
         rawDepth = 1;
       }
+    }
+    // Changes to other rows, such as removing the last one with spaces, can change how tabs
+    // are read. A linked subtask stays one if its row is indented as at the last sync.
+    const lastIndent = subtasks.get(rowId)?.lastIndent;
+    const isUnmoved =
+      !!lastIndent?.includes('\t') &&
+      lines[i].startsWith(`${lastIndent}-`) &&
+      (rawDepth < 2 || !validTaskIds.has(rowId));
+    if (isUnmoved) {
+      rawDepth = 1;
     }
     // A four-space malformed subtask can look like a note under the two-space
     // default. Recover it only under its known root and without a valid sample.
@@ -497,9 +578,12 @@ export const parseMarkdownWithErrors = (
       continue;
     }
 
-    if (isInText && (isTaskRow || isUnparsedRow)) {
-      // They all belong to the task above the text
-      parentStack.length = 1;
+    // Next to spaces, a row with a tab can look deeper than the subtask above
+    const isBesideSubtasks =
+      isInText || isUnmoved || (hasSpaces && /^ *\t/.test(lines[i]));
+    if (isBesideSubtasks && (isTaskRow || isUnparsedRow)) {
+      // They all belong to the top-level task above
+      parentStack.splice(1);
     }
 
     if ((taskMatch && !isNoteCandidate) || isUnparsedRow) {
@@ -584,7 +668,7 @@ export const parseMarkdownWithErrors = (
           completed: completed !== ' ',
           id: taskId,
           title: title.trim(),
-          originalLine: line,
+          originalLine: lines[i],
           parentId,
           isSubtask,
           depth,

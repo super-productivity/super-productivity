@@ -190,7 +190,7 @@ const findUnit = (
   isReformat: boolean,
 ): string => {
   // Any other row can be a checkbox from notes that were replaced in the app
-  const subtaskRow = rows.find((row) => row.indent === indentSize);
+  const subtaskRow = rows.find((row) => getIndent(row).length === indentSize);
   const unit = subtaskRow ? getIndent(subtaskRow) : DEFAULT_INDENT;
   // With a single space, checkboxes in notes can be read back as subtasks
   return isReformat && unit === ' ' ? DEFAULT_INDENT : unit;
