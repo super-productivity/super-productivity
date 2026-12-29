@@ -35,8 +35,13 @@ const what = (list) =>
       ),
     ),
   ].join('; ');
-const real = (r) => r.same.filter((d) => !isOrder(d));
-const order = (r) => [...r.same.filter(isOrder), ...(r.listOrder ?? [])];
+/** Which tasks are in Today comes from their day. The stored list only has the order. */
+const isToday = (d) => /^\w+: tag TODAY\.taskIds: /.test(d);
+const real = (r) => r.same.filter((d) => !isOrder(d) && !isToday(d));
+const order = (r) => [
+  ...r.same.filter((d) => isOrder(d) || isToday(d)),
+  ...(r.listOrder ?? []),
+];
 
 const scenarios = [];
 for (const [file, phone] of [

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { _electron, ElectronApplication, Page, test } from '@playwright/test';
 import { SuperSyncPage } from '../../../e2e/pages/supersync.page';
 import { createTestUser, getSuperSyncConfig } from '../../../e2e/utils/supersync-helpers';
-import { Assistant, call } from './assistant';
+import { Assistant, call, SERVER } from './assistant';
 import { install } from './device';
 
 /**
@@ -49,9 +49,8 @@ for (let lane = 0; lane < Number(process.env.LANES ?? 2); lane++)
       }),
     );
     const token = await page.evaluate(
-      async () =>
-        (await (window as any).sp.get('AgentCaptureService').createToken('T', 'change'))
-          .token,
+      (url) => (window as any).sp.get('AssistantLinkService').connect(url),
+      SERVER,
     );
     const assistant = new Assistant(token);
     for (let i = 0; i < TRIES; i++) {

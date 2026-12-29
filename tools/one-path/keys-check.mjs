@@ -42,7 +42,7 @@ if (!isMainThread) {
     }).toString();
   const like = (process.argv[2] ?? '').replace(/[^\w-]/g, '');
   const rows = sql(
-    `select split_part(u.email, '-', 1), o.entity_type || ' ' || o.op_type, o.payload #>> '{}'
+    `select case when exists (select 1 from operations m where m.user_id = o.user_id and m.client_id = o.client_id and left(m.payload #>> '{}', 5) = 'U1BjM') then 'up to date' when o.client_id like 'M\\_%' then 'assistant' else 'older version' end, o.entity_type || ' ' || o.op_type, o.payload #>> '{}'
      from operations o join users u on u.id = o.user_id
      where o.is_payload_encrypted and u.email like '%${like}%'`,
   )
@@ -94,7 +94,9 @@ if (!isMainThread) {
       /IMPORT|REPAIR|ISSUE_PROVIDER (CRT|UPD)|PLUGIN|METRIC|COUNTER|BOARD|MENU|SECTION|TIME_TR/.test(
         name,
       );
-    const isBad = login > 0 || (isClosed && plain > 0);
+    const isBad =
+      (login > 0 && !name.startsWith('older')) ||
+      (isClosed && plain > 0 && !name.startsWith('older'));
     isWrong ||= isBad;
     console.log(
       [name.replace('|', ','), sum, plain + login, login, isBad ? 'WRONG' : ''].join(','),

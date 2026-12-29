@@ -41,6 +41,11 @@ const REPLACED =
 const BEHIND =
   'Something newer was changed on a device with another version of the app, and this answer does ' +
   'not show it. Say so. It will be there once an up-to-date app was open.';
+const BLOCKED =
+  'Nothing was changed. A device with another version of the app has changed the same thing, and ' +
+  'that can not be read yet. The person has to open an up-to-date app once, then try again.';
+const BUSY =
+  'Nothing was changed. Other devices keep changing the same thing. Try again.';
 /** Written before an upload, so that a lost answer or a crash can be cleared up afterwards. */
 interface Journal {
   call: string;
@@ -126,12 +131,14 @@ export class Account {
     const call = createHash('sha256')
       .update(JSON.stringify([tool.name, args]))
       .digest('hex');
+    let wasBehind = false;
     try {
       for (let i = 0; i < MAX_TRIES; i++) {
         const done = await this._try(vault, secrets, wire, tool, args, call);
-        if (done) return done.answer;
+        if ('answer' in done) return done.answer;
+        wasBehind = done.isBehind;
       }
-      throw new Error('Other devices keep changing the same entries. Try again.');
+      throw new StopError(wasBehind ? BLOCKED : BUSY);
     } finally {
       for (const key of keys.values()) (await key.catch(() => undefined))?.fill(0);
       secrets.syncToken = '';
@@ -192,7 +199,7 @@ export class Account {
     };
   }
 
-  /** Undefined if somebody else was faster: then the whole call runs again on what is new. */
+  /** No answer if somebody else was faster: then the whole call runs again on what is new. */
   private async _try(
     vault: Vault,
     secrets: Secrets,
@@ -200,7 +207,7 @@ export class Account {
     tool: Tool,
     args: Record<string, unknown>,
     call: string,
-  ): Promise<{ answer: unknown } | undefined> {
+  ): Promise<{ answer: unknown } | { isBehind: boolean }> {
     const { stored, archive, timeZone } = await this._base(vault);
     if (timeZone) secrets.timeZone = timeZone;
     const { got, seq, isBehind } = await this._news(vault, wire, stored.seq);
@@ -217,7 +224,7 @@ export class Account {
         // The rest only if the assistant asks again. Later it could undo newer changes.
         if (missing.length && isRepeat) await this._finish(vault, secrets, wire, journal);
         await vault.write('journal', { ...journal, isDone: true });
-        return undefined;
+        return { isBehind };
       }
     }
     if (isRepeat && journal.isDone && !journal.isHeard) return { answer: journal.answer };
@@ -255,7 +262,7 @@ export class Account {
         isDone: false,
       }))
     )
-      return undefined;
+      return { isBehind };
     if (news.isNew)
       await vault.write('told', {
         ...news.told,

@@ -305,3 +305,48 @@ test(`a login on a phone with ${OLD_NAME}`, async ({ browser }) => {
   });
   for (const d of [phone, computer]) await d.close().catch(() => undefined);
 });
+
+test(`three ordinary runs of a phone with ${OLD_NAME}`, async ({ browser }) => {
+  test.skip(!process.env.OLD, 'needs an older version');
+  const { phone, computer, assistant } = await start(browser, 'ordinary', OLD);
+  const { results } = await phone.do('create_tasks', { tasks: [{ title: 'work' }] });
+  await phone.sync();
+  await settled(computer);
+  const link = /sp_mcp_([^.]+)/.exec(assistant.token)![1];
+  const starts = (): number =>
+    readFileSync(LEDGER.replace('keys-handed-over', 'starts'), 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith(link)).length;
+  const seen = [starts()];
+  for (let run = 0; run < 3; run++) {
+    await shut(phone);
+    await open(phone);
+    await add(phone, `run ${run}`);
+    if (run > 0) {
+      // Track for a moment, as somebody does who works on a task.
+      const track = (id: string | null): Promise<void> =>
+        phone.page.evaluate(
+          (x) => (window as any).sp.get('TaskService').setCurrentId(x),
+          id,
+        );
+      await track(results[0].id);
+      await phone.page.waitForTimeout(4000);
+      await track(null);
+      await phone.page.waitForTimeout(1500);
+    }
+    if (run === 2)
+      await phone.page.evaluate(() =>
+        (window as any).sp.get('MetricService').logFocusSession(60_000),
+      );
+    await phone.sync();
+    await settled(computer);
+    await phone.sync();
+    seen.push(starts());
+  }
+  say({
+    what: `ordinary runs of ${OLD_NAME}: a task; also tracked; also a focus session`,
+    starts: seen,
+    told: await titles(assistant),
+  });
+  for (const d of [phone, computer]) await d.close().catch(() => undefined);
+});

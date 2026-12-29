@@ -68,6 +68,8 @@ import {
   simpleCounterReducer,
 } from '../../../src/app/features/simple-counter/store/simple-counter.reducer';
 import { LocalRestApiTagRoutesService } from '../../../src/app/features/tag/local-rest-api-tag-routes.service';
+import { TODAY_TAG } from '../../../src/app/features/tag/tag.const';
+import { TagService } from '../../../src/app/features/tag/tag.service';
 import { TagEffects } from '../../../src/app/features/tag/store/tag.effects';
 import {
   TAG_FEATURE_NAME,
@@ -530,13 +532,23 @@ export class AppHost {
           const parent = t.parentId ? byId.get(t.parentId) : undefined;
           return getDeadlineAutoPlanDecision(t, context, planned, parent).shouldAutoPlan;
         });
-    if (ends.length)
+    if (ends.length) {
+      // As in the app, yesterday's tasks leave the list first: it also counts for their subtasks.
+      const { taskIds } = await firstValueFrom(
+        this.get(TagService).getTagById$(TODAY_TAG.id),
+      );
+      this._store.dispatch(
+        TaskSharedActions.removeTasksFromTodayTag({
+          taskIds: taskIds.filter((id) => !planned.has(id)),
+        }),
+      );
       this._store.dispatch(
         TaskSharedActions.planDeadlineTasksForToday({
           taskIds: ends.map((t) => t.id),
           ...context,
         }),
       );
+    }
     if (due.length || ends.length) await this.settle();
     const result = await tool.run(this, args);
     await this.settle();
