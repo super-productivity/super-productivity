@@ -27,6 +27,7 @@ interface Backup {
   task: { entities: Record<string, { title: string }> };
   globalConfig: { dailySummaryNote?: { txt?: string } };
 }
+const EMPTY: Backup = { task: { entities: {} }, globalConfig: {} };
 const dataOf = async (d: Device, file: string): Promise<Backup> => {
   await takeOut(d, file);
   const all = JSON.parse(readFileSync(file, 'utf8')) as Backup & { data?: Backup };
@@ -253,5 +254,47 @@ test('a subtask planned while its task is archived elsewhere', async ({
   console.log(
     `RESULT after: A ${await planned(a, 'plan-a2.json')}; B ${await planned(b, 'plan-b2.json')}`,
   );
+  await assets.close();
+});
+
+test('two devices with a restored backup each join at the same moment', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  const assets = await serveReleasedClientAssets(
+    { old: path.join(OLD_DIR, VERSION), new: path.join(OLD_DIR, VERSION) },
+    0,
+  );
+  const account = await makeAccount(`both-${Date.now()}`, 'SuperSync', true, request);
+  const make = async (name: string): Promise<Device> => {
+    const file = path.join(OUT, `both-${name}.json`);
+    const first = await open(browser as Browser, assets.url);
+    await first.workView.addTask(`Written on ${name}`);
+    await takeOut(first, file);
+    const next = await open(browser as Browser, assets.url);
+    await putIn(next, file);
+    return next;
+  };
+  const both = [await make('A'), await make('B')];
+  // Neither helper waits for the other one, and neither answers for a person.
+  const ended = await Promise.all(
+    both.map((d) =>
+      signIn(d, 'SuperSync', account).then(
+        () => 'signed in',
+        (e: Error) => e.message.split('\n')[0].slice(0, 200),
+      ),
+    ),
+  );
+  const asked = await Promise.all(
+    both.map((d) => d.page.locator('mat-dialog-container').allInnerTexts()),
+  );
+  console.log(`RESULT ${JSON.stringify({ ended, asked }).slice(0, 1200)}`);
+  for (const d of [...both, ...both]) await syncNow(d.page).catch(() => undefined);
+  const [x, y] = [
+    titlesOf(await dataOf(both[0], path.join(OUT, 'both-a2.json')).catch(() => EMPTY)),
+    titlesOf(await dataOf(both[1], path.join(OUT, 'both-b2.json')).catch(() => EMPTY)),
+  ];
+  console.log(`RESULT A has [${x}], B has [${y}]`);
   await assets.close();
 });

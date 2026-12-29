@@ -214,16 +214,20 @@ export class Truth {
       const fields = new Set([...Object.keys(before ?? {}), ...Object.keys(x)]);
       if (what.startsWith(`title ${key.slice(5)}`)) fields.add('title');
       if (what.startsWith(`notes ${key.slice(5)}`)) fields.add('notes');
+      const isEstimate = what === `estimate ${key.slice(5)}`;
+      if (isEstimate) fields.add('timeEstimate');
       // Taken off its time, but left on today: that is a choice, though nothing is to be seen.
       const isPlanSet = /^(un)?schedule |^plan/.test(what) && what.includes(key.slice(5));
       if (isPlanSet && key.startsWith('task:')) fields.add('plan');
       if (what === `updateNote ${key.slice(5)}`) e.fields.delete('isLock');
       for (const field of fields) {
         const [a, b] = [before?.[field], x[field]];
-        // Notes that are emptied although they were empty: that counts, and can't be seen.
+        // Notes that are emptied although they were empty, or an estimate that is set to 0
+        // once more: that counts, and can't be seen.
         if (
           a === b &&
           !(field === 'plan' && isPlanSet) &&
+          !(field === 'timeEstimate' && isEstimate) &&
           !(before && what.startsWith(`${field} ${key.slice(5)}`))
         )
           continue;

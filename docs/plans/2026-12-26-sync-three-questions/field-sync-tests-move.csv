@@ -1,21 +1,21 @@
-part,what,data,whole,different_after_the_move,on_the_second_device,after_the_way_back,never_sent_change_is_there,seconds,error
-account,"v20.4.0 SuperSync, no password",everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,106,
-account,v18.14.0 SuperSync,old,yes,archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),True,94,
-account,"v18.14.0 SuperSync, no password",old,yes,archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),True,90,
-account,v18.14.0 WebDAV,old,yes,archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),True,81,
-account,"v18.14.0 WebDAV, no password",old,yes,archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),archived task.doneOn: was empty (2); old reminder: missing (1),True,74,
-account,v19.1.0 SuperSync,everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,82,
-account,"v19.1.0 SuperSync, no password",everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,85,
-account,v19.1.0 WebDAV,everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,86,
-account,"v19.1.0 WebDAV, no password",everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,68,
-account,v20.4.0 SuperSync,everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,87,
-account,v20.4.0 WebDAV,everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,90,
-account,"v20.4.0 WebDAV, no password",everything,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,73,
-account,v20.4.0 large SuperSync,large,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,153,
-account,v20.4.0 large WebDAV,large,yes,archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),archived task.doneOn: was empty (2),True,162,
-scene,"1 a device that never sent its changes moves after the others (by a backup, from v20.4.0)",,no,"device 1 lacks ""Only on the phone""; device 2 lacks ""Only on the phone""",,,,,was asked which data to keep
-scene,"2 a device comes back after five weeks (by a backup, from v20.4.0)",,no,"device 1 lacks ""Before the holiday""; device 2 lacks ""Before the holiday""",,,,,was asked which data to keep
-scene,"3 a device stays with the old version and goes on syncing (by a backup, from v20.4.0)",,no,"device 1 lacks ""From the old version""; device 2 lacks ""From the old version""",,,,,was asked which data to keep
-scene,"4 the move breaks off in the middle (by a backup, from v20.4.0)",,yes,,,,,,was asked which data to keep
-scene,"6 the way back (by a backup, from v20.4.0)",,yes,,,,,,
-scene,"5 two devices move at the same moment (by a backup, from v20.4.0)",,no,"device 1 lacks ""Last one on the phone""; device 2 lacks ""Last one on the phone""",,,,,
+part,what,whole,different_after_the_move,on_the_second_device,after_the_way_back,never_sent_change_is_there,seconds,remark
+account,v18.14.0 SuperSync,yes,old reminder: missing (1),old reminder: missing (1),old reminder: missing (1),yes,82,
+account,"v18.14.0 SuperSync, no password",yes,old reminder: missing (1),old reminder: missing (1),old reminder: missing (1),yes,82,
+account,v18.14.0 WebDAV,yes,old reminder: missing (1),old reminder: missing (1),old reminder: missing (1),yes,74,
+account,"v18.14.0 WebDAV, no password",yes,old reminder: missing (1),old reminder: missing (1),old reminder: missing (1),yes,69,
+account,v19.1.0 SuperSync,yes,,,,yes,74,
+account,"v19.1.0 SuperSync, no password",yes,,,,yes,78,
+account,v19.1.0 WebDAV,yes,,,,yes,82,
+account,"v19.1.0 WebDAV, no password",yes,,,,yes,68,
+account,v20.4.0 SuperSync,yes,,,,yes,74,
+account,"v20.4.0 SuperSync, no password",yes,,,,yes,76,
+account,v20.4.0 WebDAV,yes,,,,yes,84,
+account,"v20.4.0 WebDAV, no password",yes,,,,yes,70,
+account,v20.4.0 large SuperSync,yes,,,,yes,159,
+account,v20.4.0 large WebDAV,yes,,,,yes,170,
+scene,"1 a device that never sent its changes moves after the others (by a backup, from v20.4.0)",no,"device 1 lacks ""Only on the phone""; device 2 lacks ""Only on the phone""",,,,,was asked which data to keep
+scene,"2 a device comes back after five weeks (by a backup, from v20.4.0)",no,"device 1 lacks ""Before the holiday""; device 2 lacks ""Before the holiday""",,,,,was asked which data to keep
+scene,"3 a device stays with the old version and goes on syncing (by a backup, from v20.4.0)",no,"device 1 lacks ""From the old version""; device 2 lacks ""From the old version""",,,,,was asked which data to keep
+scene,"4 the move breaks off in the middle (by a backup, from v20.4.0)",yes,,,,,,was asked which data to keep
+scene,"5 two devices move at the same moment (by a backup, from v20.4.0)",no,"device 1 lacks ""Last one on the phone""; device 2 lacks ""Last one on the phone""",,,,,nobody was asked
+scene,"6 the way back (by a backup, from v20.4.0)",yes,,,,,,nobody was asked
