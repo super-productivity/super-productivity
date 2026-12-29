@@ -8,6 +8,8 @@ import {
   closeClient,
   createTestUser,
   getSuperSyncConfig,
+  startTimeTracking,
+  stopTimeTracking,
 } from '../../utils/supersync-helpers';
 import {
   createSyncFolder,
@@ -58,6 +60,10 @@ const titlesIn = (state: State): string[] =>
     .map(({ title }) => title.replace(/^.*\d{13}-/, ''))
     .filter((title) => /^(Scene|Task A)/.test(title))
     .sort();
+const timeOn = (state: State, title: string): number =>
+  (Object.values(state['task'].entities) as { title: string; timeSpent: number }[]).find(
+    (t) => t.title.includes(title),
+  )?.timeSpent ?? -1;
 const move = async (d: Device, more = 4): Promise<string[]> => {
   const said: string[] = [];
   await openWith(d, NEW);
@@ -235,6 +241,47 @@ scene('a device that has moved changes to a folder, and back', async (s, out) =>
   expect(out.titles).toEqual(
     expect.arrayContaining(out['the released version has'] as string[]),
   );
+});
+
+scene('a device goes back to the older version, twice', async (s, out) => {
+  const { a, b, user } = s;
+  letOldDevicesFade(user);
+  await move(a);
+  await move(b);
+  await b.workView.addTask('Scene 2, with the new sync');
+  await tapSync(b);
+  const inTheOldVersion = async (n: number): Promise<void> => {
+    await openWith(a, 'v20.4.0');
+    await a.workView.addTask(`Scene ${n}, in the older version`);
+    await startTimeTracking(a, 'Scene 1');
+    await a.page.waitForTimeout(3000);
+    await stopTimeTracking(a, 'Scene 1');
+    await a.page.waitForTimeout(1000);
+    out[`the older version says, ${n}`] = await tapSync(a);
+    out[`its time on Scene 1, ${n}`] = timeOn(await exportOf(a), 'Scene 1');
+    await openWith(a, NEW);
+    await tapSync(a);
+  };
+  await inTheOldVersion(3);
+  const once = timeOn(await exportOf(a), 'Scene 1');
+  await inTheOldVersion(4);
+  const twice = timeOn(await exportOf(a), 'Scene 1');
+  // Nothing of it is done again at the next starts.
+  for (let i = 0; i < 2; i++) await openWith(a, NEW);
+  for (const d of [a, b]) await tapSync(d);
+  const ends = await Promise.all([a, b].map(exportOf));
+  out.titles = titlesIn(ends[1]);
+  out.differ = differences(ends[0], ends[1]);
+  out['time on Scene 1: once, twice, at the end'] = [
+    once,
+    twice,
+    timeOn(ends[1], 'Scene 1'),
+  ];
+  expect(out.titles).toHaveLength(4);
+  expect(out.differ).toEqual([]);
+  expect(once).toBeGreaterThan(0);
+  expect(twice).toBeGreaterThan(once);
+  expect(timeOn(ends[1], 'Scene 1')).toBe(twice);
 });
 
 scene('an account without a password', async ({ a, b, user }, out) => {

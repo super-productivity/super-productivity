@@ -104,7 +104,11 @@ export class WayBackHydratorService extends OperationLogHydratorService {
       OpLog.err('FieldSync: Could not go back yet', { name: (e as Error)?.name });
       this._injector.get(MoveStateService).tryAgainLater();
       // Or the data would say again that this device is on its way back.
-      if (meta) await db.write([], { ...meta, wayBack: undefined });
+      // What the try has written to the old log is nothing that this person did.
+      const replayedUpTo = await this._injector
+        .get(OperationLogStoreService)
+        .getLastSeq();
+      if (meta) await db.write([], { ...meta, wayBack: undefined, replayedUpTo });
       await startWith('fields');
     }
   }

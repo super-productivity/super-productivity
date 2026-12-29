@@ -45,6 +45,8 @@ const PLANTS: Record<string, [from: string, to: string]> = {
   notNoted: ['this._rows.replayedUpTo = past.seq;', ''],
   // It counts as done now, and beats what others did later.
   asOfNow: ['this._pastMs = past.at', 'this._pastMs = Date.now()'],
+  // Something in the account that the rows can't say.
+  cannotMove: ['line.startsWith("list ")', 'false'],
   // On the way back, only the account's copy counts.
   forgotten: ['if (!unsent.length)', 'if (unsent)'],
 };

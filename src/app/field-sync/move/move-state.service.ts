@@ -3,6 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { nanoid } from 'nanoid';
 import { merge } from 'rxjs';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { getGithubBugReportUrl } from '../../core/error-handler/global-error-handler.util';
+import { T } from '../../t.const';
 import { BannerId } from '../../core/banner/banner.model';
 import { BannerService } from '../../core/banner/banner.service';
 import { ClientIdService } from '../../core/util/client-id.service';
@@ -21,6 +23,7 @@ export type MoveState = 'wait' | 'ready' | 'moved' | 'left' | 'back' | 'wasBroug
 const CAN_FILES_MOVE = !!localStorage.getItem('SUP_SYNC_FILES_CAN_MOVE');
 const HOUR = 60 * 60 * 1000;
 const FAILED_AT = 'SUP_FIELD_SYNC_MOVE_FAILED_AT';
+const STAYS_AT = 'SUP_FIELD_SYNC_MOVE_STAYS_AT';
 const ASKED_PERSON_AT = 'SUP_FIELD_SYNC_MOVE_ASKED_AT';
 const isDue = (key: string, after: number): boolean =>
   Number(localStorage.getItem(key)) < Date.now() - after;
@@ -111,6 +114,21 @@ export class MoveStateService {
       () => undefined,
     );
     return { old: ['', old] };
+  }
+
+  /**
+   * The rows of the new sync would not show the same as this app. Said once. The report
+   * gets the names of the fields that differ, and nothing of what is in them.
+   */
+  sayItStays(kinds: string[]): void {
+    if (localStorage.getItem(STAYS_AT)) return;
+    note(STAYS_AT);
+    const title = encodeURIComponent(`Can't move to the new sync: ${kinds.join(', ')}`);
+    this._say(
+      'This account can’t move to the new sync yet, so it stays on the one it has. Everything goes on as before. Please report it, so that it can be repaired.',
+      T.MH.HM.REPORT_A_PROBLEM,
+      () => void window.open(`${getGithubBugReportUrl()}&title=${title}`, '_blank'),
+    );
   }
 
   private _say(msg: string, label: string, fn: () => void): void {

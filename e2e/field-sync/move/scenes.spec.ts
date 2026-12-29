@@ -265,6 +265,31 @@ scene('the server stops the move, and lets it go on', async ({ a, user, move }, 
   });
 });
 
+// Such an account has to be planted: every one that is known can move.
+if (process.env.MOVE_PLANT === 'cannotMove')
+  scene('an account that cannot move stays, and says so once', async (s, out) => {
+    const { a, b, user } = s;
+    await openWith(a, NEW);
+    out['A says'] = [...(await tapSync(a)), ...(await tapSync(a))];
+    out['A says after the next start'] = [];
+    await a.page.evaluate(
+      () => (window.open = (url) => ((window.name = `${url}`), null)),
+    );
+    await a.page.locator('banner button', { hasText: 'Report a problem' }).click();
+    out['the report'] = await a.page.evaluate(() => window.name);
+    await a.workView.addTask('Scene 2, still with the old sync');
+    await openWith(a, NEW);
+    out['A says after the next start'] = [...(await tapSync(a)), ...(await tapSync(a))];
+    await tapSync(b);
+    out.moved = [await isMoved(a), movedAt(user) || 'no'];
+    out.titles = titlesIn(await exportOf(b));
+    expect(out.moved).toEqual([false, 'no']);
+    expect(String(out['A says'])).toContain('stays on the one it has');
+    expect(String(out['A says after the next start'])).not.toContain('stays on the one');
+    expect(String(out['the report'])).toContain('title=Can');
+    expect(out.titles).toHaveLength(2);
+  });
+
 scene('a new device signs in to an account that has moved', async (s, out) => {
   const { a, b, move, addDevice } = s;
   await move(a);

@@ -93,7 +93,7 @@ npx playwright test --config e2e/field-sync/move/playwright.config.ts supersync
 `later` needs `tools/field-sync/move/more-servers.sh start` and the production build.
 `MOVE_ACCOUNT=<backup.json>` plays with another account, such as those of
 `own-test/accounts.mjs`. `MOVE_OUT=<folder>` is where the results go, one line of JSON per case. `MOVE_PLANT=noReplay`
-(or `asOfNow`, `notNoted`, `forgotten`) plants a fault, to see a test turn red. `MOVE_BUILD=<folder>`
+(or `asOfNow`, `notNoted`, `forgotten`, `cannotMove`) plants a fault, to see a test turn red. `MOVE_BUILD=<folder>`
 tests another build. `node tools/field-sync/move/rows.mjs [backup.json]` says in a second
 whether the rows would show a backup as it is, `tools/field-sync/move/count.sh` counts
 the lines, and `to-csv.py` beside it makes a table of the results.

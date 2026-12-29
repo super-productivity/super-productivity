@@ -180,11 +180,16 @@ export class MovingSyncService extends OperationLogSyncService {
     }
     const lost = lostInRows(state, store, todayOf(this._root()));
     if (lost.length) {
+      const kinds = [...new Set(lost.map((x) => x.slice(0, x.indexOf(' ('))))].slice(
+        0,
+        20,
+      );
       OpLog.err('FieldSync: Not moving, the rows do not say the same', {
         count: lost.length,
-        kinds: [...new Set(lost.map((x) => x.slice(0, x.indexOf(' ('))))].slice(0, 20),
+        kinds: kinds.join(', '),
       });
       this._account = 'wait';
+      this._server.sayItStays(kinds);
       return;
     }
     await this._send(

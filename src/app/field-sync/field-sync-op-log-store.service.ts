@@ -23,9 +23,13 @@ export class FieldSyncOpLogStoreService extends OperationLogStoreService {
     return 0;
   }
 
+  /** Where the log of the old sync ends. */
+  lastOfOldLog(): Promise<number> {
+    return super.getLastSeq();
+  }
+
   /** What was done on this device with the old sync, and is not in the rows. */
   async notMoved(upTo: number, isReplayingSent = false): Promise<OperationLogEntry[]> {
-    if ((await this.getLastSeq()) <= upTo) return [];
     return (await this.getOpsAfterSeq(upTo)).filter(
       ({ op, source, syncedAt, rejectedAt }) =>
         source === 'local' &&

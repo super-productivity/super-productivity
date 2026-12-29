@@ -1,4 +1,4 @@
-import type { Browser } from '@playwright/test';
+import { type Browser, expect } from '@playwright/test';
 import { TaskPage } from '../../pages/task.page';
 import {
   archiveDoneTasks,
@@ -19,8 +19,24 @@ export const goOffline = async ({ page }: Device): Promise<void> =>
   void (await page.route(isServer, (route) => route.abort()));
 export const goOnline = ({ page }: Device): Promise<void> => page.unrouteAll();
 
-export const rename = async (d: Device, title: string, next: string): Promise<void> =>
-  new TaskPage(d.page).editTaskTitle(getTaskElement(d, title).first(), next);
+/** With many tasks, the app draws the list again now and then and takes the field away. */
+export const rename = (d: Device, title: string, next: string): Promise<void> =>
+  expect(async () => {
+    if (await getTaskElement(d, next).count()) return;
+    await new TaskPage(d.page).editTaskTitle(getTaskElement(d, title).first(), next);
+  }).toPass({ timeout: 40_000 });
+
+/** A task that was just added takes the focus a moment later, and would go instead. */
+export const remove = async (d: Device, title: string): Promise<void> => {
+  const task = getTaskElement(d, title).first();
+  await expect(async () => {
+    await task.focus();
+    await d.page.waitForTimeout(300);
+    await expect(task).toBeFocused({ timeout: 100 });
+  }).toPass({ timeout: 10_000 });
+  await deleteTask(d, title);
+  await expect(task).toHaveCount(0);
+};
 
 /** How a device of a released version gets into the account, and how it syncs. */
 export interface Account {
@@ -108,7 +124,7 @@ export const threeDevices = async (
   const doC = async (): Promise<void> => {
     await rename(c, 'Shared 5', 'Shared 5, renamed by C before A');
     await c.workView.addTask('Never sent by C');
-    await deleteTask(c, 'Shared 3');
+    await remove(c, 'Shared 3');
     await rename(c, 'Shared 4', 'Shared 4, renamed by C');
     // "Finish day" puts everything that is done into the archive.
     await markTaskDone(c, 'Archive me');
@@ -117,7 +133,7 @@ export const threeDevices = async (
   await Promise.all([doB(), doC()]);
   await a.workView.addTask('Sent by A');
   await rename(a, 'Shared 5', 'Shared 5, renamed by A');
-  await deleteTask(a, 'Shared 6');
+  await remove(a, 'Shared 6');
   await account.sync(a);
   at('all have changed something');
   const states = await Promise.all([a, b, c].map(exportOf));
